@@ -44,9 +44,9 @@ describe('the retry after a refused call', () => {
     expect(requiredExample(toolByName('phone_setting')!)).toBe('{"setting": "torch"}');
     expect(requiredExample(toolByName('message')!)).toMatch(/^\{"to": "\.\.\.", "\w+": /);
   });
-  it('says what the media choices mean, so "skip" is next', () => {
+  it('offers skip for the next song ("Skip this song" got {"none": true} with next)', () => {
     expect(fillPrompt('skip this song', new Date(2026, 10, 28), toolByName('media')!)).toContain(
-      'next skips to the next track',
+      'skip goes to the next song',
     );
   });
 });
@@ -221,6 +221,13 @@ describe('decidePrompt', () => {
     expect(p).toContain('I asked "Is the museum in town open on Mondays?"');
     expect(p).toContain('I can look that up if you like.');
     expect(p.endsWith('\nRequest: Yes')).toBe(true);
+  });
+  it('leaves the earlier exchange out for a request that stands alone', () => {
+    const previous = { q: 'Turn on online lookup', a: 'Done: turn on online lookup.' };
+    expect(decidePrompt('What did Tom say about the plumber?', previous)).toBe(
+      'Request: What did Tom say about the plumber?',
+    );
+    expect(decidePrompt('and in French?', previous)).toContain('I asked "Turn on online lookup"');
   });
   it('clips a long earlier exchange', () => {
     const p = decidePrompt('ok', { q: 'q'.repeat(500), a: 'a'.repeat(900) });

@@ -382,7 +382,8 @@ flow_delete_confirm() {
   type_text 'DELETE'
   sleep 1
   keyboard_down
-  tap '^Delete$' || return 1
+  # Case matters here: the field now holds DELETE, and a tap on it brings the keyboard back.
+  tap '(?-i:Delete)' || return 1
   wait_gone 'Type DELETE to confirm' 60
 }
 

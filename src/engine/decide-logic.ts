@@ -18,6 +18,33 @@ export const DECIDE_TOOLS: ToolSpec[] = TOOLS.filter(
 );
 
 /**
+ * Tools that answer from somewhere else than an attached file: the camera, what the phone or
+ * memory holds, or a sum typed in the request. Not offered while a file is attached, so a
+ * question about it goes to the file: with them offered, "What is in this file?" and questions
+ * about a CSV, slides or a ZIP went to scan, and an Excel total to calculate (emulator flows).
+ * Phone actions (settings, messages, alarms) stay.
+ */
+export const NOT_WITH_FILE = new Set([
+  'scan',
+  'watch',
+  'stop_watching',
+  'list_watches',
+  'camera',
+  'camera_setting',
+  'find_on_phone',
+  'clipboard',
+  'phone_info',
+  'read_messages',
+  'texts',
+  'calls',
+  'missed',
+  'recap',
+  'play_recording',
+  'calculate',
+  'convert',
+]);
+
+/**
  * What may run while the phone is locked (hands-free, screen off): nothing personal. Checked on
  * the model's filled call, so it holds in any wording: timers, alarms, sums and dates, the
  * torch and volume, battery, ringing the phone, speech speed, the camera, and stopping listening.
@@ -187,6 +214,15 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
  * it; the earlier exchange is clipped so the pass stays short). A photo taken or shared with it is
  * said, from the app's state: without it "What is this?" read as a question about what is playing.
  */
+/**
+ * The longest request that gets the chat's last exchange with it ("yes", "and in French?",
+ * "make it 7:30"). A longer one stands alone: given an unrelated exchange before it, the sorter
+ * got 180 of 202 bench requests right instead of 192, and "What did Tom say about the plumber?"
+ * went to the phone search (laptop and cloud emulator, 28 Nov). At 14 characters no bench
+ * request changed.
+ */
+export const SHORT_REPLY_CHARS = 14;
+
 export function decidePrompt(
   question: string,
   previous?: { q: string; a: string },
@@ -198,7 +234,7 @@ export function decidePrompt(
     : file
       ? `Request (with a file attached): ${question}`
       : `Request: ${question}`;
-  if (!previous) return line;
+  if (!previous || question.trim().length > SHORT_REPLY_CHARS) return line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (
     `Earlier, for context only: I asked "${clip(previous.q, 200)}" and you replied ` +

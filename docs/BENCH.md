@@ -743,6 +743,59 @@ one minute, tell me a fun fact" (answered). In the chat: "Stop the interpreter" 
 the last hour" opens the DELETE sheet, "Turn on online lookup" shows the Approve card, and "What
 did I do yesterday?" goes to memory with no web offer.
 
+### Root fixes: totals per group, timer cancel, media skip, files (28 Nov 2026)
+
+**Totals per group.** The model could not be made to write one total per team as a formula. Now
+`query_sheet` takes `group_by` (the column), `aggregate` (sum, count, average, max, min) and
+`of` (the column to add up; the sheet's only number column if left out), and code writes the
+formula. The question decides what is shown: a group named by its header ("per team", "which
+team") gives one result for each group, largest first; groups named by value ("team Red") give
+their own totals; no group named ("the total cost") gives one total over all rows. Formulas stay
+for everything else. On the 11 Team/Item/Cost questions: **10 of 11** right, against 8 with PR 73
+and 5 on main. "Which team spent the most" and "count the items per team" are right; "the total
+cost per team" is answered by one conditional total per team and the sum.
+
+**Refused requests.** The timer can now be cancelled and music can skip a song. Android has no
+way for an app to cancel a timer that is still counting down, so cancel stops a ringing timer and
+opens the Clock's timers, and the reply says so. On iPhone, the timer and music controls say
+plainly that iPhone doesn't let apps do it, and where to do it. "What is the keep period for
+recordings?" made up a setting id; `keep_periods` now names all the keep settings, says each one,
+and asks which one to change. Argument step (laptop, 159 requests): 149 on the first try, **158
+after the retry**. Only e-mailing yourself is refused, on purpose.
+
+**With a file attached**, tools that read the camera, the phone or a typed sum (scan, camera,
+watch, find on phone, clipboard, messages, calls, recap, calculate, convert, …) are not offered
+to the sorter, so a question about a CSV, slides, a ZIP or "what is in this file?" goes to the
+file. Phone actions such as app settings, alarms and messages are still offered.
+
+**The DELETE sheet** was there in the cloud but hidden behind the keyboard: with edge-to-edge on
+Android 16 the window isn't resized for it. The sheet now moves up above the keyboard. The
+check's tap on Delete also matched the field holding DELETE (the match ignored case), so it now
+matches case.
+
+**Sorter** (laptop): **192/202**, held out **40/41**, against 191 and 40 with PR 73. Skip a song,
+cancel the timer, the keep period and "what did Tom say about the plumber" were right. A new
+line for the timer made 189 (held out 38), so the timer line is unchanged and cancel is only an
+argument.
+
+**The earlier exchange.** Within 10 minutes of the last answer the sorter saw that exchange
+before every request, for replies like "yes". In the cloud chat flows, "What did Tom say about
+the plumber?" after another question went to the phone search, and "Delete everything from the
+last hour" after "Turn on online lookup" was answered with a refusal. On the laptop, each bench
+request after an unrelated exchange scored **180/202** (held out 37/41) against 192: the
+plumber, the bins and Priya's boiler all went to the phone search. The exchange is now given only
+with a request of up to 14 characters ("yes", "and in French?", "make it 7:30", "at 6"); at that
+length no bench request changed, and a longer one is sorted on its own. Putting the exchange after
+the request, or saying it is only for replies, did not help (176/202).
+
+**A total with aggregate and of only.** The Excel check's "What is the total of the net prices?"
+sometimes filled `{"aggregate": "sum", "of": "B"}` with no formula and no group, which was refused.
+That is now the total over all rows. On a made-up Item/Net price sheet, 7 of 8 questions were
+right (the net-price total each time); "What do the items cost in total?" listed each item.
+
+**In the cloud** (Android emulator checks on this branch): decide **193/202** and 191/202 on two
+runs (main with PR 73: 190); the file questions go to the file, and every flow passes.
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is
