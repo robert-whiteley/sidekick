@@ -769,7 +769,9 @@ to the sorter, so a question about a CSV, slides, a ZIP or "what is in this file
 file. Phone actions such as app settings, alarms and messages are still offered.
 
 **The DELETE sheet** was there in the cloud but hidden behind the keyboard: with edge-to-edge on
-Android 16 the window isn't resized for it. The sheet now moves up above the keyboard.
+Android 16 the window isn't resized for it. The sheet now moves up above the keyboard. The
+check's tap on Delete also matched the field holding DELETE (the match ignored case), so it now
+matches case.
 
 **Sorter** (laptop): **192/202**, held out **40/41**, against 191 and 40 with PR 73. Skip a song,
 cancel the timer, the keep period and "what did Tom say about the plumber" were right. A new
