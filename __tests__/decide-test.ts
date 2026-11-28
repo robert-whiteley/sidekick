@@ -222,6 +222,13 @@ describe('decidePrompt', () => {
     expect(p).toContain('I can look that up if you like.');
     expect(p.endsWith('\nRequest: Yes')).toBe(true);
   });
+  it('leaves the earlier exchange out for a request that stands alone', () => {
+    const previous = { q: 'Turn on online lookup', a: 'Done: turn on online lookup.' };
+    expect(decidePrompt('What did Tom say about the plumber?', previous)).toBe(
+      'Request: What did Tom say about the plumber?',
+    );
+    expect(decidePrompt('and in French?', previous)).toContain('I asked "Turn on online lookup"');
+  });
   it('clips a long earlier exchange', () => {
     const p = decidePrompt('ok', { q: 'q'.repeat(500), a: 'a'.repeat(900) });
     expect(p.length).toBeLessThan(560);

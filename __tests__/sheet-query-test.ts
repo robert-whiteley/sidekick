@@ -174,3 +174,13 @@ test('group_by on a question about all rows: the total, not one per group', asyn
   expect(r).toMatchObject({ kind: 'answer', formula: '=SUM([Cost])' });
   expect(r.kind === 'answer' && r.text).toMatch(/^64\.84\n/);
 });
+
+test('aggregate and of with no group_by and no formula: one result over all rows', async () => {
+  const { ask } = stub('{"query_sheet": {"aggregate": "sum", "of": "Cost"}}');
+  const r = await answerSheetQuestion('Add up the costs', teams, 0, ask);
+  expect(r).toMatchObject({ kind: 'answer', formula: '=SUM([Cost])' });
+  expect(groupedFormula('', 'count', '', null, 'Cost')).toBe('=COUNTA([Cost])');
+  expect(() => groupedFormula('', 'count', '', null, null)).toThrow(
+    /say in "of" which column to count$/,
+  );
+});

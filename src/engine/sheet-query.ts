@@ -145,10 +145,11 @@ export function groupedFormula(
 ): string {
   const col = (c: string) => `[${c.trim().replace(/^\[|\]$/g, '')}]`;
   const name = aggregate.trim().toLowerCase();
-  const over = of.trim() || (name === 'count' ? '' : (numbers ?? ''));
+  const over = of.trim() || (name === 'count' && group ? '' : (numbers ?? ''));
   const [all, ifs] = AGGREGATES[name] ?? AGGREGATES[over ? 'sum' : 'count'];
-  if (!over && all !== 'COUNTA')
-    throw new FormulaError(`say in "of" which column to ${name || 'sum'} for each ${group}`);
+  const each = group ? ` for each ${group}` : '';
+  if (!over && (all !== 'COUNTA' || !group))
+    throw new FormulaError(`say in "of" which column to ${name || 'sum'}${each}`);
   const g = col(group);
   const values = over ? col(over) : g;
   if (asked && 'values' in asked) {
@@ -194,13 +195,16 @@ export async function answerSheetQuestion(
       const group = typeof v.args.group_by === 'string' ? v.args.group_by.trim() : '';
       let formula = typeof v.args.formula === 'string' ? v.args.formula : '';
       try {
-        if (group && !column) {
-          const asked = groupAsked(question, sheets[sheet], group);
+        const aggregate = String(v.args.aggregate ?? '').trim();
+        // aggregate and of alone, with no formula, are one result over all rows ("add up the net
+        // prices" filled {"aggregate": "sum", "of": "B"}: cloud emulator, 28 Nov).
+        if ((group || (aggregate && !formula.trim())) && !column) {
+          const asked = group ? groupAsked(question, sheets[sheet], group) : null;
           // The model's formula is kept unless one result for each value is asked, or it gave none.
           if ((asked && 'each' in asked) || !formula.trim())
             formula = groupedFormula(
               group,
-              String(v.args.aggregate ?? ''),
+              aggregate,
               String(v.args.of ?? ''),
               asked,
               onlyNumberColumn(sheets[sheet]),

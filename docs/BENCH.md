@@ -776,8 +776,25 @@ matches case.
 **Sorter** (laptop): **192/202**, held out **40/41**, against 191 and 40 with PR 73. Skip a song,
 cancel the timer, the keep period and "what did Tom say about the plumber" were right. A new
 line for the timer made 189 (held out 38), so the timer line is unchanged and cancel is only an
-argument. The plumber question still changes with the order of the prompt, so it may be wrong now
-and then.
+argument.
+
+**The earlier exchange.** Within 10 minutes of the last answer the sorter saw that exchange
+before every request, for replies like "yes". In the cloud chat flows, "What did Tom say about
+the plumber?" after another question went to the phone search, and "Delete everything from the
+last hour" after "Turn on online lookup" was answered with a refusal. On the laptop, each bench
+request after an unrelated exchange scored **180/202** (held out 37/41) against 192: the
+plumber, the bins and Priya's boiler all went to the phone search. The exchange is now given only
+with a request of up to 14 characters ("yes", "and in French?", "make it 7:30", "at 6"); at that
+length no bench request changed, and a longer one is sorted on its own. Putting the exchange after
+the request, or saying it is only for replies, did not help (176/202).
+
+**A total with aggregate and of only.** The Excel check's "What is the total of the net prices?"
+sometimes filled `{"aggregate": "sum", "of": "B"}` with no formula and no group, which was refused.
+That is now the total over all rows. On a made-up Item/Net price sheet, 7 of 8 questions were
+right (the net-price total each time); "What do the items cost in total?" listed each item.
+
+**In the cloud** (Android emulator checks on this branch): decide **193/202** (main with PR 73:
+190); the file questions go to the file.
 
 ### Thinking
 
