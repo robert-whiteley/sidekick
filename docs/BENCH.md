@@ -793,8 +793,8 @@ sometimes filled `{"aggregate": "sum", "of": "B"}` with no formula and no group,
 That is now the total over all rows. On a made-up Item/Net price sheet, 7 of 8 questions were
 right (the net-price total each time); "What do the items cost in total?" listed each item.
 
-**In the cloud** (Android emulator checks on this branch): decide **193/202** (main with PR 73:
-190); the file questions go to the file.
+**In the cloud** (Android emulator checks on this branch): decide **193/202** and 191/202 on two
+runs (main with PR 73: 190); the file questions go to the file, and every flow passes.
 
 ### Thinking
 
