@@ -5,20 +5,22 @@ import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
 import {
   buildQuery,
-  cleanModelQuery,
   duckDuckGoUrl,
-  LOOKUP_FAILED_NOTE,
+  lookupFailedNote,
+  LOOKUP_OFFLINE_NOTE,
   LOOKUP_TIMEOUT_MS,
   NEWS_TIMEOUT_MS,
   mergeSources,
   MAX_SOURCES,
   MODEL_QUERY_BUDGET_MS,
   MODEL_QUERY_MAX_TOKENS,
+  type ModelQuery,
   modelQueryPrompt,
   normaliseSearxUrl,
   parseDuckDuckGo,
   parseSearx,
-  parseWikipedia,
+  parseModelQuery,
+  parseWikipediaPages,
   searxUrl,
   USER_AGENT,
   webContext,
@@ -200,9 +202,9 @@ export async function searchWeb(
     general
       ? get
           .json(wikipediaUrl(query))
-          .then(parseWikipedia)
-          .catch(() => null)
-      : null,
+          .then((j) => parseWikipediaPages(j))
+          .catch(() => [])
+      : [],
     general
       ? get
           .json(duckDuckGoUrl(query))
@@ -236,13 +238,16 @@ export async function searchWeb(
       ),
     ).then((lists) => feedSources(lists.flat(), words)),
   ]);
-  if (!opts.news) return mergeSources([wiki, ddg, sx]);
+  // One Wikipedia page, then the other engines, then Wikipedia's next page: a second page never
+  // pushes out a DuckDuckGo answer or the user's SearXNG.
+  if (!opts.news) return mergeSources([wiki[0] ?? null, ddg, sx, wiki.slice(1)]);
   const news = interleave([events, gd.slice(0, 2), feedItems]);
   return mergeSources([news, wiki, ddg, sx], MAX_SOURCES + 2);
 }
 
 /**
- * Gemma's search words for [question] within [budgetMs], or null (then the rules are used).
+ * Gemma's search words for [question], and whether it reads it as news, within [budgetMs]; or
+ * null (then the rules are used).
  * Past the budget the side task is cancelled and waited for (briefly), so the answer that follows
  * has the model to itself.
  */
@@ -253,9 +258,10 @@ export async function queryFromModel(
   cancel: () => void,
   budgetMs = MODEL_QUERY_BUDGET_MS,
   previous?: string,
-): Promise<string | null> {
+  today?: Date,
+): Promise<ModelQuery | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const gen = write(modelQueryPrompt(question, previous)).then(
+  const gen = write(modelQueryPrompt(question, previous, today)).then(
     (t) => ({ t }),
     () => null,
   );
@@ -269,7 +275,7 @@ export async function queryFromModel(
     await Promise.race([gen, new Promise((res) => setTimeout(res, 1000))]);
     return null;
   }
-  return r ? cleanModelQuery(r.t, knownNames) : null;
+  return r ? parseModelQuery(r.t, knownNames) : null;
 }
 
 const writeAside = (prompt: string) => askLlmAside(prompt, MODEL_QUERY_MAX_TOKENS);
@@ -282,7 +288,7 @@ const writeAside = (prompt: string) => askLlmAside(prompt, MODEL_QUERY_MAX_TOKEN
 export async function browserSearchQuery(question: string): Promise<string> {
   const names = await knownNames();
   const fromModel = await queryFromModel(question, names, writeAside, cancelLlm).catch(() => null);
-  return fromModel ?? buildQuery(question, names);
+  return fromModel?.query ?? buildQuery(question, names);
 }
 
 export async function isOnline(): Promise<boolean> {
@@ -308,9 +314,12 @@ export type LookupDeps = {
    * get out (a firewall or VPN app, Data Saver, a dead Wi-Fi). Treated like being offline.
    */
   unreachable?: () => boolean;
-  /** Gemma's search words (names already stripped), or null to use the rule-based query. */
-  /** [previous]: the earlier spoken question, for a follow-up that leans on it. */
-  writeQuery: (question: string, names: string[], previous?: string) => Promise<string | null>;
+  /**
+   * Gemma's search words (names already stripped) and whether it reads the question as news, or
+   * null to use the rule-based query. [previous]: the earlier spoken question, for a follow-up
+   * that leans on it.
+   */
+  writeQuery: (question: string, names: string[], previous?: string) => Promise<ModelQuery | null>;
   now: () => Date;
 };
 
@@ -338,7 +347,7 @@ const defaultDeps: LookupDeps = {
   // Loading the model isn't counted in the budget: the answer needs it next anyway.
   writeQuery: async (question, names, previous) => {
     await ensureLlm();
-    return queryFromModel(question, names, writeAside, cancelLlm, undefined, previous);
+    return queryFromModel(question, names, writeAside, cancelLlm, undefined, previous, new Date());
   },
   now: () => new Date(),
 };
@@ -369,7 +378,8 @@ export async function askWithLookup<T extends Asked>(
   onStatus?: (line: string) => void,
   /**
    * force: look it up (the model asked for it, or a question kept until back online); news: the
-   * model read it as a news question, so news feeds are searched too.
+   * sorter read it as a news question, so news feeds are searched too. The model also says so
+   * when it writes the search words (a "lookup" about something recent), and either is enough.
    */
   opts: { force?: boolean; news?: boolean } = {},
 ): Promise<T & { web: WebSource[]; webQuery?: string; offline?: boolean }> {
@@ -389,13 +399,13 @@ export async function askWithLookup<T extends Asked>(
     onStatus?.('Looking it up online…');
     const t0 = Date.now();
     const fromModel = await deps.writeQuery(question, names, previous).catch(() => null);
-    const q = fromModel ?? buildQuery(question, names);
+    const q = fromModel?.query ?? buildQuery(question, names);
     if (!q) return [];
     webQuery = q;
     const tWords = Date.now() - t0;
     const opts: SearchOptions = {
       searx: deps.searxUrl(),
-      news: wantNews,
+      news: wantNews || !!fromModel?.news,
       feeds: deps.feeds(),
       now: deps.now(),
     };
@@ -414,8 +424,15 @@ export async function askWithLookup<T extends Asked>(
   };
 
   const web = await lookup();
+  // Three different things to tell the model: what was found, that the search found nothing, or
+  // that no search could run. Only the last may be answered as "could not get online".
+  const webPart = web.length
+    ? webContext(web, deps.now())
+    : offline
+      ? LOOKUP_OFFLINE_NOTE
+      : lookupFailedNote(webQuery);
   return {
-    ...(await ask(build(web.length ? webContext(web, deps.now()) : LOOKUP_FAILED_NOTE), onText)),
+    ...(await ask(build(webPart), onText)),
     web,
     webQuery,
     offline,
