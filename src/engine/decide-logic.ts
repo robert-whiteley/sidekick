@@ -291,9 +291,26 @@ export function decidePrompt(
   return (
     `Earlier, for context only: I asked "${clip(previous.q, 200)}" and you replied ` +
     `"${clip(previous.a, 240)}"
+${ABOUT_THE_REPLY}
 ${line}`
   );
 }
+
+/**
+ * Said with the earlier exchange. Without it a question about a story just written ("How old is
+ * Mara?") was sorted as memory, a person the owner knows, and memory notes about another Mara
+ * came with the question (bench/llm/context.ts).
+ */
+const ABOUT_THE_REPLY = '(A question about what you replied there is answer.)';
+
+/**
+ * The chat itself answers the request: the model said it is a reply to the chat's last exchange
+ * (REPLY_SYSTEM) and needs no tool, lookup or memory. No memory notes go with such a question
+ * (assistant.ts): the nearest notes are about something else, and the model answered from them
+ * instead of from its own last answer.
+ */
+export const answersFromChat = (d: Decision, follow: boolean): boolean =>
+  follow && d.kind === 'answer' && !d.memory;
 
 /** The sorter's one word → a decision. A tool name inside it ("stop_listening") counts. */
 export function parseClassify(text: string, tools: ToolSpec[] = DECIDE_TOOLS): Decision {

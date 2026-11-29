@@ -29,6 +29,7 @@ import {
   isContextFull,
   SUMMARY_MAX_TOKENS,
   SUMMARY_SYSTEM,
+  verbatimTokens,
 } from './conversation';
 import { getSettings, onSettingsChange } from './settings';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
@@ -54,7 +55,7 @@ import {
   savedFacts,
   searchMemory,
 } from '@/memory/store';
-import { asksAboutSomethingSeen } from '@/memory/search-logic';
+import { asksAboutSomethingSeen, exchangeText, withoutHeld } from '@/memory/search-logic';
 import { ocrPromptLine } from '@/memory/photo-text';
 import { photoTextOrNull } from './photo-ocr';
 import { memoryStatus } from './progress';
@@ -83,7 +84,7 @@ import { decideRequest } from './decide';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone } from './phone-search';
-import { decisionLabel, lockSafe, type Decision } from './decide-logic';
+import { answersFromChat, decisionLabel, lockSafe, type Decision } from './decide-logic';
 import { NOT_IN_ROUTINES } from './tools-logic';
 import { forgetRanges } from '@/memory/time-range';
 import type { PlannedAction } from '@/integrations/types';
@@ -165,7 +166,7 @@ function chatBudget(): number {
 export const answerSystem = () => withAnswerStyle(SYSTEM_PROMPT, getSettings().answerStyle);
 /** The chat's instructions with the conversation so far, the owner's own text last. */
 const chatPrompt = (state: ChatState) =>
-  chatSystem(SYSTEM_PROMPT, state, getSettings().answerStyle);
+  chatSystem(SYSTEM_PROMPT, state, getSettings().answerStyle, verbatimTokens(chatBudget()));
 
 /** The one continuous conversation (loaded from the phone on first use). */
 export function conversation(): Conversation {
@@ -587,6 +588,8 @@ export async function answer(
   let newsWanted = false;
   // Whether the model said the answer is in the owner's memories (undefined: no sorter ran).
   let memoryWanted: boolean | undefined;
+  // The model said the request replies to the chat's last exchange and the chat answers it.
+  let fromChat = false;
   if (!opts?.routed && !opts?.forceLookup) {
     // A spoken answer to the draft just read back ("yes", "change it to …"): only while one is
     // waiting, never from a routine run (its text isn't the user's reply).
@@ -595,12 +598,12 @@ export async function answer(
     const draftOpen = !!drafts.latestOpen();
     const chatNow = conversation();
     const last = chatNow.state.turns.at(-1);
-    const { decision, ms, reply } = await decideRequest(question, {
+    const { decision, ms, reply, follow } = await decideRequest(question, {
       previous: last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS ? last : undefined,
       draftOpen,
       photo: !!photoNow,
       file: !!opts?.attached,
-    }).catch(() => ({ decision: { kind: 'answer' } as Decision, ms: 0, reply: '' }));
+    }).catch(() => ({ decision: { kind: 'answer' } as Decision, ms: 0, reply: '', follow: false }));
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
     console.log(`[decide] ${decisionLabel(decision)}${mem} (${reply}) in ${ms} ms`);
     // Phone locked (screen off, hands-free): nothing personal until it is unlocked. Routine and
@@ -635,30 +638,37 @@ export async function answer(
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
+    fromChat = answersFromChat(decision, follow);
   }
 
+  // A follow-up the chat itself answers gets no memory notes: the nearest notes are about
+  // something else (another Mara, a shopping list), and with them the model answered from them
+  // alone: "I do not have any information about…", or the notes listed with "these do not say"
+  // (phone chat, 27–28 Nov; bench/llm/context.ts). It also saves reading them.
+  const useMemory = !fromChat || !!photoNow;
   let sources: Moment[] = [];
   let facts: string[] = [];
-  status('Searching memory…');
+  if (useMemory) status('Searching memory…');
   try {
-    [sources, facts] = await Promise.all([
-      // A few extra candidates so a remembered photo can still be found below.
-      searchMemory(question, photoNow ? MEMORY_LIMIT.photo : MEMORY_LIMIT.text + 2, new Date(), {
-        // On a small phone, by meaning only when the model said the answer is in memory: the
-        // memory-search model would unload the chat model (residency-logic.ts).
-        words: !searchByMeaning({
-          evictsChat: embedderEvictsChat(),
-          photo: !!photoNow,
-          memory: memoryWanted,
+    if (useMemory)
+      [sources, facts] = await Promise.all([
+        // A few extra candidates so a remembered photo can still be found below.
+        searchMemory(question, photoNow ? MEMORY_LIMIT.photo : MEMORY_LIMIT.text + 2, new Date(), {
+          // On a small phone, by meaning only when the model said the answer is in memory: the
+          // memory-search model would unload the chat model (residency-logic.ts).
+          words: !searchByMeaning({
+            evictsChat: embedderEvictsChat(),
+            photo: !!photoNow,
+            memory: memoryWanted,
+          }),
         }),
-      }),
-      savedFacts().then((f) =>
-        pickFacts(
-          f.filter((x) => x.status === 'saved').map((x) => x.text),
-          question,
+        savedFacts().then((f) =>
+          pickFacts(
+            f.filter((x) => x.status === 'saved').map((x) => x.text),
+            question,
+          ),
         ),
-      ),
-    ]);
+      ]);
   } catch (e) {
     console.log(`[assistant] memory unavailable: ${String(e)}`);
   }
@@ -675,6 +685,14 @@ export async function answer(
         .find((p) => p !== null) ?? null;
   }
 
+  // The chat's own last exchanges are in memory too; the model's chat holds them in full.
+  if (!offRecord)
+    sources = withoutHeld(
+      sources,
+      conversation()
+        .held()
+        .map((t) => exchangeText(t.q, t.a)),
+    );
   // Only the best few notes reach the model: each prompt token delays the first word.
   sources = sources.slice(0, photoNow ? MEMORY_LIMIT.photo : MEMORY_LIMIT.text);
   // "What do I need to do?": the approved follow-ups go first.
@@ -735,7 +753,7 @@ export async function answer(
     question,
     !!image,
     (webPart) =>
-      `${agenda}${person}${webPart}${notes}${seenText}${recallPart}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}`,
+      `${agenda}${person}${webPart}${seenText}${recallPart}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}${notes}`,
     async (prompt, t, o) => {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.

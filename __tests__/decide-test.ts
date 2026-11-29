@@ -1,4 +1,5 @@
 import {
+  answersFromChat,
   catalogSystem,
   DECIDE_EXAMPLES,
   decidePrompt,
@@ -224,8 +225,23 @@ describe('decidePrompt', () => {
   });
   it('clips a long earlier exchange', () => {
     const p = decidePrompt('ok', { q: 'q'.repeat(500), a: 'a'.repeat(900) });
-    expect(p.length).toBeLessThan(560);
+    expect(p.length).toBeLessThan(620);
   });
+  it('says a question about the earlier reply is an answer, only with an earlier exchange', () => {
+    const p = decidePrompt('How old is Mara?', { q: 'Write a story', a: 'Mara kept the light.' });
+    expect(p).toContain('\n(A question about what you replied there is answer.)\nRequest: ');
+    expect(decidePrompt('How old is Mara?')).not.toContain('replied');
+  });
+});
+
+test('the chat answers a reply to its last exchange that needs no tool, lookup or memory', () => {
+  expect(answersFromChat({ kind: 'answer' }, true)).toBe(true);
+  // Not a reply to the last exchange: memory notes may answer it.
+  expect(answersFromChat({ kind: 'answer' }, false)).toBe(false);
+  // A reply that the model says memory, the web or a tool answers.
+  expect(answersFromChat({ kind: 'answer', memory: true }, true)).toBe(false);
+  expect(answersFromChat({ kind: 'lookup' }, true)).toBe(false);
+  expect(answersFromChat({ kind: 'do', tool: 'timer' }, true)).toBe(false);
 });
 
 // The sorter's prompt after PR 64 (laptop, the app's Gemma, all 202 bench items, classify only:

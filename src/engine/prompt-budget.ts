@@ -94,6 +94,14 @@ function who(m: Moment): string {
 }
 
 /**
+ * Said above the notes. The nearest notes are often about something else, and under a bare
+ * "Notes from the user's memory:" the model answered from them alone (bench/llm/context.ts).
+ */
+export const NOTES_HEADER =
+  "Notes from the user's memory, in case the question is about their own life (they may be " +
+  'about something else: then ignore them):';
+
+/**
  * Memory notes as compact lines for the prompt: at most [FACT_LIMIT] facts and [maxMoments]
  * moments (already ranked best first), each clipped.
  */
@@ -112,5 +120,5 @@ export function memoryContext(
           `- [${when(m.at)}${m.place ? `, in ${m.place}` : ''}] (${who(m)}) ${clipAround(m.text, question, MOMENT_CHARS)}`,
       ),
   ];
-  return lines.length ? `Notes from the user's memory:\n${lines.join('\n')}\n\n` : '';
+  return lines.length ? `\n\n${NOTES_HEADER}\n${lines.join('\n')}` : '';
 }

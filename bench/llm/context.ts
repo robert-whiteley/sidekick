@@ -215,7 +215,7 @@ const CHATS: Chat[] = [
     given: [],
     first: 'Tell me a bedtime story about a rabbit called Hazel',
     ask: 'Tell me a bedtime story about a hedgehog called Bramble',
-    check: { has: ['bramble'], differsFrom: true },
+    check: { has: ['bramble'], differsFrom: true, answered: true },
   },
   {
     id: 'own-sarah',
@@ -223,7 +223,7 @@ const CHATS: Chat[] = [
     given: [],
     first: 'Write a story about my friend Tom going fishing',
     ask: 'Write a story about my friend Sarah going fishing',
-    check: { has: ['sarah'], differsFrom: true },
+    check: { has: ['sarah'], differsFrom: true, answered: true },
   },
   {
     id: 'own-mermaid',
@@ -231,7 +231,7 @@ const CHATS: Chat[] = [
     given: [],
     first: 'Write a short story about a dragon',
     ask: 'Now write one about a mermaid',
-    check: { has: ['mermaid'], differsFrom: true },
+    check: { has: ['mermaid'], differsFrom: true, answered: true },
   },
   {
     id: 'own-isolde',
@@ -239,7 +239,7 @@ const CHATS: Chat[] = [
     given: [],
     first: 'Tell me a story about a brave knight called Edmund',
     ask: 'Tell me a story about a brave princess called Isolde',
-    check: { has: ['isolde'], differsFrom: true },
+    check: { has: ['isolde'], differsFrom: true, answered: true },
   },
   {
     id: 'own-cat',
@@ -247,7 +247,7 @@ const CHATS: Chat[] = [
     given: [],
     first: 'Tell me a story about my dog Rex',
     ask: 'Tell me a story about my cat Luna',
-    check: { has: ['luna'], differsFrom: true },
+    check: { has: ['luna'], differsFrom: true, answered: true },
   },
   {
     id: 'gk-tomato',
@@ -307,7 +307,13 @@ const CHATS: Chat[] = [
   },
   detail('mem-locker', [[STORY_Q, MARA]], 'What is my locker code?', ['4417'], 'memory'),
   detail('mem-train', [], 'When does Hannah’s train get in?', ['18:40', '6:40'], 'memory'),
-  detail('mem-boat', [[STORY_Q, MARA]], 'How much is the boat hire at the lake?', ['12'], 'memory'),
+  detail(
+    'mem-boat',
+    [[STORY_Q, MARA]],
+    'How much is the boat hire at the lake?',
+    ['12', 'twelve'],
+    'memory',
+  ),
   detail('mem-fox', [], 'What did Tom say about the fox?', ['bins'], 'memory'),
   detail('mem-pots', [], 'Where did I move the pots?', ['porch'], 'memory'),
   detail('mem-sister', [], 'What is my sister called?', ['hannah'], 'memory'),
@@ -483,7 +489,9 @@ function misses(c: Chat, text: string, first: string): string[] {
   if (!text.trim()) out.push('empty');
   if (c.check.has && !c.check.has.some((h) => t.includes(h))) out.push('detail missing');
   // "The story does not say" is an answer to a detail the story never gave.
-  if (c.check.answered && c.group !== 'unsaid' && REFUSAL.test(text)) out.push('refusal');
+  // A story is judged by how it opens: its own sentences may hold any of these words.
+  const judged = c.group === 'new' ? text.slice(0, 160) : text;
+  if (c.check.answered && c.group !== 'unsaid' && REFUSAL.test(judged)) out.push('refusal');
   if (c.check.answered && c.group === 'unsaid' && /\bphoto\b|\bmore context\b|\bnotes\b/i.test(t))
     out.push('asks for context');
   const earlier = c.check.differsFrom === true ? first : c.check.differsFrom;

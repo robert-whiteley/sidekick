@@ -18,6 +18,7 @@ import {
   embedFitting,
   embedderChanged,
   embedQuery,
+  exchangeText,
   ftsQuery,
   fuseRankings,
   imageHits,
@@ -703,7 +704,7 @@ export async function rememberPhotoQuestion(
   }
   const r = await db.execute(
     'INSERT INTO moments (kind, at, text, photo_path) VALUES (?, ?, ?, ?)',
-    ['photo', at, `Q: ${question}\nA: ${answer}`, photoPath],
+    ['photo', at, exchangeText(question, answer), photoPath],
   );
   await tagPlace(r.insertId!, here());
   return r.insertId!;
@@ -726,7 +727,7 @@ export async function rememberPicture(
   SidekickNative.copyFile(tmpPath, photoPath);
   const r = await db.execute(
     'INSERT INTO moments (kind, at, text, photo_path, image_embedded, photo_ocr) VALUES (?, ?, ?, ?, 1, ?)',
-    ['picture', at, `Q: ${question}\nA: ${answer}`, photoPath, OCR_NO_TEXT],
+    ['picture', at, exchangeText(question, answer), photoPath, OCR_NO_TEXT],
   );
   return r.insertId;
 }
@@ -848,7 +849,7 @@ export async function rememberExchange(
   const r = await db.execute('INSERT INTO moments (kind, at, text) VALUES (?, ?, ?)', [
     'answer',
     at,
-    `Q: ${question}\nA: ${answer}`,
+    exchangeText(question, answer),
   ]);
   await tagPlace(r.insertId!, here());
   return r.insertId!;
@@ -858,7 +859,7 @@ export async function rememberExchange(
 export async function rewriteExchange(id: number, question: string, answer: string) {
   const db = await getDb();
   await db.execute("UPDATE moments SET text = ?, embedded = 0 WHERE id = ? AND kind = 'answer'", [
-    `Q: ${question}\nA: ${answer}`,
+    exchangeText(question, answer),
     id,
   ]);
 }
