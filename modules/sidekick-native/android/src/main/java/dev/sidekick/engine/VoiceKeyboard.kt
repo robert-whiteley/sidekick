@@ -68,7 +68,7 @@ class VoiceKeyboardService : InputMethodService() {
   private var mic: TextView? = null
   private var micShape: GradientDrawable? = null
   @Volatile private var session: Session? = null
-  private var colors = Palette(false)
+  private var palette = Palette(false)
 
   private class Palette(dark: Boolean) {
     val bg = if (dark) 0xFF1B1C1F.toInt() else 0xFFECEEF2.toInt()
@@ -83,16 +83,16 @@ class VoiceKeyboardService : InputMethodService() {
 
   override fun onCreateInputView(): View {
     val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    colors = Palette(dark)
+    palette = Palette(dark)
     val root =
       LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundColor(colors.bg)
+        setBackgroundColor(palette.bg)
         setPadding(dp(8f), dp(8f), dp(8f), dp(10f))
       }
     status =
       TextView(this).apply {
-        setTextColor(colors.muted)
+        setTextColor(palette.muted)
         textSize = 13f
         gravity = Gravity.CENTER
         minHeight = dp(22f)
@@ -102,7 +102,7 @@ class VoiceKeyboardService : InputMethodService() {
     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     row.addView(iconKey(KeyIcon.GLOBE, "Switch keyboard") { switchKeyboard() }.also { it.setOnLongClickListener { showPicker(); true } }, keyParams(1f))
     row.addView(textKey("space", "Space") { type(" ") }, keyParams(1.6f))
-    micShape = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(colors.accent) }
+    micShape = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(palette.accent) }
     mic =
       TextView(this).apply {
         text = MIC_IDLE
@@ -124,12 +124,12 @@ class VoiceKeyboardService : InputMethodService() {
   private fun keyParams(weight: Float) =
     LinearLayout.LayoutParams(0, dp(56f), weight).apply { marginStart = dp(3f); marginEnd = dp(3f) }
 
-  private fun keyBackground() = GradientDrawable().apply { cornerRadius = dp(10f).toFloat(); setColor(colors.key) }
+  private fun keyBackground() = GradientDrawable().apply { cornerRadius = dp(10f).toFloat(); setColor(palette.key) }
 
   private fun textKey(label: String, description: String, onTap: () -> Unit): View =
     TextView(this).apply {
       text = label
-      setTextColor(colors.ink)
+      setTextColor(palette.ink)
       textSize = 15f
       gravity = Gravity.CENTER
       background = keyBackground()
@@ -139,7 +139,7 @@ class VoiceKeyboardService : InputMethodService() {
 
   private fun iconKey(icon: Int, description: String, onTap: () -> Unit): View =
     ImageView(this).apply {
-      setImageDrawable(KeyIcon(icon, colors.ink, dp(2f).toFloat()))
+      setImageDrawable(KeyIcon(icon, palette.ink, dp(2f).toFloat()))
       scaleType = ImageView.ScaleType.CENTER
       background = keyBackground()
       contentDescription = description
@@ -197,7 +197,7 @@ class VoiceKeyboardService : InputMethodService() {
   private fun showState(state: State, note: String?) {
     main.post {
       mic?.text = if (state == State.LISTENING || state == State.TYPING) MIC_ON else MIC_IDLE
-      micShape?.setColor(if (state == State.IDLE) colors.accent else colors.live)
+      micShape?.setColor(if (state == State.IDLE) palette.accent else palette.live)
       status?.text =
         note
           ?: when (state) {

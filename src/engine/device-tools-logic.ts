@@ -15,9 +15,11 @@ export type FileDo = (typeof FILE_DOS)[number];
 
 export const FILE_TOOL: ToolSpec = {
   name: 'file_action',
+  // The thing first, then the verbs: as "do something with the photo or file…", "Delete it from
+  // my phone" after a found invoice went to delete_event (cloud bench, 29 Nov).
   desc:
-    'do something with the photo or file that was just found on the phone: share it, rename ' +
-    'it, move it to another folder, delete it, or open it',
+    'the photo or file just found on my phone: share it, rename it, move it to another ' +
+    'folder, delete it from the phone, or open it',
   kind: 'action',
   args: {
     do: { type: 'string', values: [...FILE_DOS], required: true },
@@ -47,9 +49,8 @@ export type ScreenDo = (typeof SCREEN_DOS)[number];
 export const SCREEN_TOOL: ToolSpec = {
   name: 'screen_text',
   desc:
-    'use the exact words on the screen I am asking about: read_aloud reads the whole screen ' +
-    'out to me; answer is for a question that needs its exact text (a number, a code, an ' +
-    'address, a long text to sum up)',
+    'the screenshot of my screen that comes with the request: read_aloud reads everything on ' +
+    'it out loud to me; answer finds exact text on it (a number, a code, a name, an address)',
   kind: 'info',
   args: { do: { type: 'string', values: [...SCREEN_DOS], required: true } },
 };

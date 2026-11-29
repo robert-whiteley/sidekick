@@ -63,7 +63,13 @@ export async function decideRequest(
   );
   const sort = async (previous?: { q: string; a: string }) => {
     const { text } = await askLlm(
-      decidePrompt(question, previous, opts.photo, opts.file),
+      decidePrompt(
+        question,
+        previous,
+        opts.photo,
+        opts.file,
+        !!opts.device?.screen && !!opts.photo,
+      ),
       null,
       () => {},
       {
