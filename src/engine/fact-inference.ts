@@ -3,14 +3,18 @@ import { askLlmInBackground, cancelLlm } from './llm';
 import {
   factPrompt,
   MAX_FACT_LINES,
+  notFactCheckPrompt,
   parseFacts,
   parseSensitive,
+  saidAt,
+  type SaidLine,
   sensitiveCheckPrompt,
   unmarked,
 } from '@/memory/fact-extraction';
 import { finishPersonFactCheck, uncheckedPersonFacts } from '@/memory/people';
 import { markFactsScanned, ownerLinesToScan, suggestFacts } from '@/memory/store';
 import { getSettings } from './settings';
+import { errorLabel } from './log';
 
 let running: Promise<void> | null = null;
 let cancelled = false;
@@ -28,23 +32,23 @@ export function inferFactsIfIdle(): Promise<void> {
     const lines = await ownerLinesToScan(MAX_FACT_LINES);
     if (!lines.length) return;
     const sensitiveOk = getSettings().suggestSensitiveFacts;
-    const prompt = factPrompt(
-      lines.map((l) => l.text),
-      sensitiveOk,
-    );
+    const prompt = factPrompt(lines, sensitiveOk);
     const { text } = await askLlmInBackground(prompt, null, { maxTokens: 120 });
     if (cancelled) return; // partial output: try these lines again later
-    const facts = parseFacts(
+    const parsed = parseFacts(
       text,
       lines.map((l) => l.text),
     );
+    const facts = await withoutNonFacts(parsed, lines);
+    if (cancelled) return;
     const kept = sensitiveOk ? facts : await withoutPrivate(facts);
     if (cancelled) return;
-    await suggestFacts(kept);
+    // Each fact is dated from when its line was said ("tomorrow" → that day's date).
+    await suggestFacts(kept.map((f) => ({ text: f, at: saidAt(f, lines) })));
     await markFactsScanned(lines.map((l) => l.id));
   })()
     .catch((e) => {
-      if (!cancelled) console.log(`[facts] inference failed: ${String(e)}`);
+      if (!cancelled) console.log(`[facts] inference failed: ${errorLabel(e)}`);
     })
     .finally(() => {
       running = null;
@@ -87,6 +91,21 @@ async function checkPersonFacts() {
 export async function withoutPrivate(facts: string[]): Promise<string[]> {
   if (!facts.length) return facts;
   const { text } = await askLlmInBackground(sensitiveCheckPrompt(facts), null, { maxTokens: 20 });
+  return unmarked(facts, parseSensitive(text, facts.length));
+}
+
+/**
+ * The suggested facts minus those the model, asked separately, says are not facts: a request or
+ * question to the assistant or a person ("resume the camera" had become "My preference is to
+ * resume the camera"), something about that moment only, or a line with no value. The fact
+ * prompt says so too; like the private-topic check, the separate question is the one that holds.
+ * An unclear reply drops them all.
+ */
+export async function withoutNonFacts(facts: string[], lines: SaidLine[]): Promise<string[]> {
+  if (!facts.length) return facts;
+  const { text } = await askLlmInBackground(notFactCheckPrompt(facts, lines), null, {
+    maxTokens: 20,
+  });
   return unmarked(facts, parseSensitive(text, facts.length));
 }
 

@@ -73,10 +73,11 @@ export async function decideRequest(
       system: REPLY_SYSTEM,
       maxTokens: 3,
       scratch: true,
-      // Not kept read in: the phone keeps two system prompts (the chat's and the sorter's), and a
-      // third kept one pushed them out (a queued question's sort took 30 s on the emulator). Asked
-      // under the sorter's prompt instead, its examples moved the sorter's own picks.
-      cacheSystem: false,
+      // Kept read in like the sorter's prompt (the phone keeps three: LlmEngine MAX_BASES). Read
+      // fresh each time it cost about 6 s a request on a Pixel 5; kept as a third prompt while
+      // the phone kept two, it pushed the others out. Under the sorter's own prompt its examples
+      // moved the sorter's picks.
+      cacheSystem: true,
     });
     follow = parseReply(text);
     first = `${text.trim().slice(0, 10)} > `;

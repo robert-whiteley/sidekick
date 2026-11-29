@@ -805,16 +805,16 @@ benches workflow (`bench/llm`, Gemma 4 E2B on the runner's CPU through litert-lm
 the app's own prompts and parsers); the sorter bench now also asks the 202 routing cases after an
 unrelated exchange, as the app does within a few minutes of the last answer.
 
-| Sorter, follow-ups                                       | 202 alone | after an unrelated exchange | follow-ups (12) |
-| -------------------------------------------------------- | --------- | --------------------------- | --------------- |
-| main: exchange before a request of up to 14 characters   | 191       | 191                         | 9               |
-| `follow_up` choice in the sorter                         | 192       | 192                         | 4               |
-| … with made-up `follow_up` examples                      | 191       | 191                         | 4               |
-| … and "just after another exchange" said in the request  | 192       | 186                         | 5               |
-| separate pass, words "reply" / "alone"                   | 191       | 188–191                     | 5               |
-| separate pass, forced A or B after the exchange          | 191       | 191                         | 10              |
-| the same, asked under the sorter's own system prompt     | 192       | 189                         | 10              |
-| **the same, its own prompt read fresh each time (kept)** | **193**   | **193**                     | **10**          |
+| Sorter, follow-ups                                      | 202 alone | after an unrelated exchange | follow-ups (12) |
+| ------------------------------------------------------- | --------- | --------------------------- | --------------- |
+| main: exchange before a request of up to 14 characters  | 191       | 191                         | 9               |
+| `follow_up` choice in the sorter                        | 192       | 192                         | 4               |
+| … with made-up `follow_up` examples                     | 191       | 191                         | 4               |
+| … and "just after another exchange" said in the request | 192       | 186                         | 5               |
+| separate pass, words "reply" / "alone"                  | 191       | 188–191                     | 5               |
+| separate pass, forced A or B after the exchange         | 191       | 191                         | 10              |
+| the same, asked under the sorter's own system prompt    | 192       | 189                         | 10              |
+| **the same, as its own kept prompt (kept)**             | **193**   | **193**                     | **10**          |
 
 The sorter rarely picked `follow_up`: alone, "yes" is just an answer and "make it 7:30" an alarm.
 Asked as its own question, with the words "reply" or "alone", the model answered the request
@@ -824,12 +824,14 @@ Chinese) said B, and "and on Sunday?" after the weather was read as memory. The 
 median 0.8 s on the runner and runs only after a recent exchange. A tool chosen for a reply gets
 the exchange in its argument prompt too, so "send that to Sarah as well" knows what "that" is.
 
-The pass's system prompt is read fresh each time, not kept: the phone keeps two read in (the
-chat's and the sorter's), and as a kept third one it pushed them out, so a queued question's
-sorting took 30 s instead of about 4 on the cloud emulator and its "send while answering" check
-failed. Asked under the sorter's own prompt instead (the A or B examples at its end), the
-sorter's picks moved: "What did Tom say about the plumber?" went to the phone search in both
-emulator tries.
+The pass has its own short system prompt, kept read in next to the chat's and the sorter's (the
+phone now keeps three). Two things were tried first. Kept as a third prompt while the phone kept
+two, it pushed the others out: a queued question's sorting took 30 s instead of about 4 on the
+cloud emulator. Read fresh each time instead, it passed the emulator but on the Pixel 5 (store
+build 1.0.1, 29 Nov) the sorter took 7.5–8.9 s a request, about 6 s of it re-reading that prompt
+at 66 tokens a second, so a one-line answer took 13 s. Asked under the sorter's own prompt (the
+A or B examples at its end), the sorter's picks moved: "What did Tom say about the plumber?"
+went to the phone search in both emulator tries.
 
 **Sheet questions.** `query_sheet` takes `show`: each, most, least or named (with `groups`); one
 result over all rows is asked by leaving `group_by` out. With a free-text `show` that also

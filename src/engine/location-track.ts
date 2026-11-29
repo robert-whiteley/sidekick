@@ -12,6 +12,7 @@ import SidekickNative from '../../modules/sidekick-native';
 import { type Fix, type NamedPlace, placeAt, type PlaceEvent, placeEvents } from './location-logic';
 import { getSettings } from './settings';
 import { addFix, namedPlaces } from '@/memory/places-store';
+import { errorLabel } from './log';
 
 let places: NamedPlace[] | null = null;
 let insideId: number | null = null;
@@ -84,7 +85,7 @@ export async function noteFix(e: {
         try {
           l(ev);
         } catch (err) {
-          console.log(`[location] place listener failed: ${String(err)}`);
+          console.log(`[location] place listener failed: ${errorLabel(err)}`);
         }
       }
   }

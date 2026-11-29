@@ -3,7 +3,7 @@
  * someone ("Sam, can you send the report by Friday"), things people said about themselves, and
  * their recent conversations. Pure functions; tested.
  */
-import { parseWhen } from './followup-logic';
+import { parseWhen, titleWithoutDay } from './followup-logic';
 import { asName } from './names';
 
 export type PersonRef = {
@@ -14,7 +14,12 @@ export type PersonRef = {
   labelNo: number | null;
   /** What they seem to be from context ("Waiter", "Bus driver", "Man"), until a name is known. */
   description?: string | null;
+  /** Not a person: a voice from a TV, radio or video playing nearby (conversation-note-logic). */
+  broadcast?: boolean;
 };
+
+/** What a broadcast voice is called wherever a line of it shows. */
+export const BROADCAST_LABEL = 'TV or radio';
 
 /** Descriptions that say nothing about the person's role: kept apart by number ("Man 3"). */
 const GENERIC = new Set([
@@ -34,6 +39,7 @@ export function speakerLabel(p: PersonRef | null | undefined): string {
   if (!p) return 'Someone';
   if (p.isOwner) return 'You';
   if (p.name) return p.name;
+  if (p.broadcast) return BROADCAST_LABEL;
   const n = p.labelNo ?? p.id;
   if (p.description) {
     const d = p.description.charAt(0).toUpperCase() + p.description.slice(1);
@@ -41,6 +47,19 @@ export function speakerLabel(p: PersonRef | null | undefined): string {
   }
   return `Person ${n}`;
 }
+
+/** The People list: people, and apart from them the voices that are a broadcast. */
+export function splitBroadcast<T extends { broadcast?: boolean }>(
+  people: T[],
+): { listed: T[]; broadcast: T[] } {
+  return {
+    listed: people.filter((p) => !p.broadcast),
+    broadcast: people.filter((p) => p.broadcast),
+  };
+}
+
+export const broadcastSummary = (n: number) =>
+  `${n} ${n === 1 ? 'voice' : 'voices'} from a TV, radio or video, not listed as people`;
 
 /** The label number for a new voice: one more than any used so far (never reused). */
 export function nextLabelNo(existing: (number | null)[]): number {
@@ -151,7 +170,9 @@ export function whenWords(task: string): string {
 export function requestFollowup(r: PersonRequest, now: Date) {
   const whenText = whenWords(r.task);
   const due = whenText ? parseWhen(whenText, now) : null;
-  const title = r.task[0].toUpperCase() + r.task.slice(1);
+  // The day is kept as the due date: "tomorrow" in a title would be wrong the day after.
+  const title =
+    (due && titleWithoutDay(r.task, now)?.title) || r.task[0].toUpperCase() + r.task.slice(1);
   return {
     kind: 'todo' as const,
     title,

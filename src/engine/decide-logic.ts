@@ -146,8 +146,8 @@ const replyCase = (q: string, a: string, request: string) =>
 
 /**
  * A forced choice, asked after the exchange: with a "reply / alone" word the model answered the
- * request itself ("Portuguese", "yes") and called "Call me" a reply (cloud bench, 29 Nov). Read
- * fresh each time (not kept, decide.ts), so it stays short.
+ * request itself ("Portuguese", "yes") and called "Call me" a reply (cloud bench, 29 Nov). Kept
+ * read in as its own prompt (decide.ts).
  */
 export const REPLY_SYSTEM =
   'You do not answer requests. You only say whether a new request to a phone assistant is a ' +

@@ -130,6 +130,7 @@ describe('every setting is in the registry', () => {
     galleryStats: 'read',
     photoAccess: 'read',
     fileLabel: 'read',
+    errorLabel: 'read', // src/engine/log.ts: an error as a log line may print it
     // Work a change does (run by app-settings.ts too), or reading and showing values.
     applyRetention: 'read',
     applySpeechModel: 'read',
@@ -140,6 +141,8 @@ describe('every setting is in the registry', () => {
     refreshPlaces: 'read',
     askNotificationPermission: 'read',
     askToDelete: 'read',
+    splitBroadcast: 'read',
+    broadcastSummary: 'read',
     // One item of the user's own data, not a setting (people, facts, follow-ups, notes, places).
     acceptSuggestedName: 'item',
     dismissSuggestedName: 'item',
@@ -147,6 +150,7 @@ describe('every setting is in the registry', () => {
     deleteSpeaker: 'item',
     deleteFact: 'item',
     saveFact: 'item',
+    approveFact: 'item',
     deleteMoment: 'item',
     addNote: 'item',
     addToCalendar: 'item',

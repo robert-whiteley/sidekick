@@ -5,6 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
 import { notices } from '@/engine/notices';
+import { errorLabel } from '@/engine/log';
 
 /**
  * The encrypted memory database (SQLCipher). The key is random, made on first run, and kept in
@@ -245,6 +246,9 @@ export const MIGRATIONS: { table: string; column: string; ddl: string; after?: s
     column: 'checked',
     ddl: 'ALTER TABLE facts ADD COLUMN checked INTEGER NOT NULL DEFAULT 1',
   },
+  // What a voice turned out to be: 'broadcast' (a TV, radio or video playing; not listed as a
+  // person), 'met' (took turns with the owner in a real conversation), or null (not known yet).
+  { table: 'speakers', column: 'heard_as', ddl: 'ALTER TABLE speakers ADD COLUMN heard_as TEXT' },
 ];
 
 function migrate(d: DB) {
@@ -339,7 +343,7 @@ function setAside(path: string) {
       f.move(new File(uri(`${path}.unreadable-${stamp}${suffix}`)));
       moved.push(suffix || 'db');
     } catch (e) {
-      console.log(`[db] could not set ${suffix || 'the file'} aside: ${String(e)}`);
+      console.log(`[db] could not set ${suffix || 'the file'} aside: ${errorLabel(e)}`);
       try {
         new File(from).delete();
       } catch {

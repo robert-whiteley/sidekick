@@ -11,7 +11,11 @@ and transcription accuracy, in quiet rooms and in noise.
 
 **Every voice bench must score both names and descriptions** (SPEC item 3): a person counts as
 shown right when the voice that is mainly them shows their name or their role. `score.mjs` prints
-this as `shown` (everyone) and `roles` (people who are never named). Each person in
+this as `shown` (everyone) and `roles` (people who are never named). `turns` is the share of
+people who took turns with the owner by the app's own count (`tookTurnsWithOwner`): the half
+of the TV-or-person decision that code makes; a person without it is taken for a TV voice if the
+model calls their conversation a broadcast. The model's half runs only on the phone, and there
+is no TV scene in the dataset yet (it needs new audio and a regenerated set). Each person in
 `dialogues.py` has a `role`; add one to every new person, and keep some people unnamed. Offline,
 only the role phrases (`roleFromLines`) run; the model's reading runs on the phone, so check
 descriptions there too.

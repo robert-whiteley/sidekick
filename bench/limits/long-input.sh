@@ -13,14 +13,12 @@ i=0
 while [ ${#text} -lt "$n" ]; do text="$text ${words[$((i % ${#words[@]}))]}"; i=$((i + 1)); done
 ensure
 a logcat -c
-field=$(center "Ask Sidekick")
-[ -z "$field" ] && { echo "composer not found" >&2; exit 1; }
+field=$(need "Ask Sidekick") || { echo "composer not found" >&2; exit 1; }
 tap $field
 sleep 0.5
-for ((o = 0; o < ${#text}; o += 400)); do typetext "${text:o:400}"; done
+for ((o = 0; o < ${#text}; o += 400)); do typetext "${text:o:400}" "${text:0:o+400}"; done
 sleep 1
-send=$(center "| Send |")
-[ -z "$send" ] && { echo "send not found" >&2; exit 1; }
+send=$(need "| Send |") || { echo "send not found" >&2; exit 1; }
 t0=$(date +%s)
 tap $send
 while [ $(($(date +%s) - t0)) -lt 300 ]; do

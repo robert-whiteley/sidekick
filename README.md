@@ -39,7 +39,7 @@ cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 
 Cloud builds and Play uploads: `scripts/release.sh` (dry run unless `--real`), see [docs/RELEASE.md](docs/RELEASE.md).
 
-Architecture: [ARCHITECTURE.md](ARCHITECTURE.md) · Roadmap: [ROADMAP.md](ROADMAP.md) · Decisions: [docs/decisions](docs/decisions) · Privacy: [PRIVACY.md](PRIVACY.md) · Security: [SECURITY.md](SECURITY.md)
+Philosophy: [docs/PHILOSOPHY.md](docs/PHILOSOPHY.md) · Architecture: [ARCHITECTURE.md](ARCHITECTURE.md) · Roadmap: [ROADMAP.md](ROADMAP.md) · Decisions: [docs/decisions](docs/decisions) · Privacy: [PRIVACY.md](PRIVACY.md) · Security: [SECURITY.md](SECURITY.md)
 
 ## Licence
 

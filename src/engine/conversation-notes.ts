@@ -8,36 +8,75 @@ import {
   conversationEnded,
   freshLive,
   joinNames,
+  kindPrompt,
   type LiveNote,
+  markBroadcast,
   mergeNotes,
   notePassDue,
   notePrompt,
   noticeWanted,
   noteText,
+  parseKind,
   parseNote,
   splitConversations,
+  voicesHeardAs,
   withSomeone,
 } from '@/memory/conversation-note-logic';
 import {
   heardLinesSince,
   loadLive,
+  markHeardAs,
   notesUntil,
+  removeNote,
   saveLive,
   saveNote,
   setNotesUntil,
   syncNoteFollowups,
   updateNote,
 } from '@/memory/conversation-notes';
+import { errorLabel } from './log';
 
 let running: Promise<void> | null = null;
 let cancelled = false;
 
+/**
+ * The model's reading of what [c] is, applied to its voices: broadcast voices stop being people
+ * and people who took turns with the owner are confirmed (voicesHeardAs). Returns [c] as it now
+ * stands; when nobody is left in it, it was a TV or radio playing and gets no note.
+ */
+async function applyKind(c: Conversation, reply: string): Promise<Conversation> {
+  const kind = parseKind(reply);
+  if (!kind) return c;
+  const v = voicesHeardAs(c, kind);
+  const marked = await markHeardAs(v.broadcast, v.met);
+  if (marked.length) console.log(`[notes] ${marked.length} voice(s) are a broadcast, not people`);
+  return markBroadcast(c, marked);
+}
+
+/** Notes off: only asks what the talk is, once it is over, so a TV still makes no people. */
+async function kindPass(c: Conversation, live: LiveNote, now: number): Promise<LiveNote | null> {
+  const { text } = await askLlmInBackground(kindPrompt(c), null, { maxTokens: 8 });
+  if (cancelled) return null;
+  await applyKind(c, text);
+  return { ...live, handled: c.lines.length, passAt: now };
+}
+
 /** One model pass over [c]: writes or rewrites its note. Null if cancelled (try again later). */
-async function notePass(c: Conversation, live: LiveNote, ended: boolean, now: number) {
-  const { text } = await askLlmInBackground(notePrompt(c, live.note, live.handled), null, {
+async function notePass(heard: Conversation, live: LiveNote, ended: boolean, now: number) {
+  const { text } = await askLlmInBackground(notePrompt(heard, live.note, live.handled), null, {
     maxTokens: 240,
   });
   if (cancelled) return null;
+  const c = await applyKind(heard, text);
+  if (!withSomeone(c)) {
+    // A broadcast: no note of it (one begun before that was clear is removed). A voice heard
+    // later in it that is not yet known as a broadcast voice gets a fresh pass.
+    if (live.noteId != null) {
+      await removeNote(live.noteId);
+      notices.dismiss(`conversation-note-${live.noteId}`);
+    }
+    return { ...freshLive(c.from), handled: c.lines.length, passAt: now };
+  }
   const parsed = parseNote(text, c);
   const next: LiveNote = { ...live, handled: c.lines.length, passAt: now };
   if (!parsed) return next; // nothing useful yet: the next pass reads the whole conversation again
@@ -66,10 +105,12 @@ async function notePass(c: Conversation, live: LiveNote, ended: boolean, now: nu
  * conversation and something useful was said, updated every few lines or at a pause while it
  * goes on. Like the other background passes it runs only when the model is already loaded,
  * after any answer, in a scratch chat; a question cancels it. Off the record: nothing is written.
+ * Each pass also says whether the talk is people or a broadcast (TV, radio, a video); with notes
+ * off, that one question is still asked once per conversation.
  */
 export function updateConversationNotes(now = Date.now()): Promise<void> {
-  const s = getSettings();
-  if (running || (s.conversationNotes ?? 'auto') === 'off') return running ?? Promise.resolve();
+  if (running) return running;
+  const notesOn = (getSettings().conversationNotes ?? 'auto') !== 'off';
   cancelled = false;
   running = (async () => {
     const convs = splitConversations(await heardLinesSince(await notesUntil(), now));
@@ -85,15 +126,19 @@ export function updateConversationNotes(now = Date.now()): Promise<void> {
       const c = convs[i];
       const ended = conversationEnded(c, i === convs.length - 1, now, listening);
       let state = live?.from === c.from ? live : freshLive(c.from);
-      if (notePassDue(c, state, now, ended)) {
+      const due = notesOn
+        ? notePassDue(c, state, now, ended)
+        : ended && withSomeone(c) && state.handled < c.lines.length;
+      if (due) {
         if (!SidekickNative.llmIsLoaded()) return; // written when the model is next loaded
-        const next = await notePass(c, state, ended, now);
+        const next = notesOn ? await notePass(c, state, ended, now) : await kindPass(c, state, now);
         if (!next) return;
         state = next;
         live = next;
         await saveLive(next);
       }
-      const finished = !withSomeone(c) || state.handled >= c.lines.length;
+      // A note deleted on its page gets no more passes: its conversation counts as finished.
+      const finished = !withSomeone(c) || !!state.deleted || state.handled >= c.lines.length;
       if (!ended || !finished) return;
       if (state.noteId != null && state.note && !state.deleted && noticeWanted(c, now)) {
         // The line says "Notes from…" once the conversation is over.
@@ -111,7 +156,7 @@ export function updateConversationNotes(now = Date.now()): Promise<void> {
     }
   })()
     .catch((e) => {
-      if (!cancelled) console.log(`[notes] conversation note failed: ${String(e)}`);
+      if (!cancelled) console.log(`[notes] conversation note failed: ${errorLabel(e)}`);
     })
     .finally(() => {
       running = null;

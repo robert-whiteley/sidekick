@@ -103,10 +103,12 @@ test('with no recent exchange there is no reply pass', async () => {
   expect(mockAsk).toHaveBeenCalledTimes(1);
 });
 
-test('the reply pass is not kept read in, so the chat and sorter prompts stay kept', async () => {
+test("the reply pass keeps its own short prompt read in, next to the sorter's", async () => {
   mockAsk.mockClear();
   mockAsk.mockResolvedValueOnce({ text: 'B' }).mockResolvedValueOnce({ text: 'answer' });
   await decideRequest('Who wrote Hamlet?', { previous: { q: 'Hi', a: 'Hello!' } });
-  expect(mockAsk.mock.calls[0][3]).toMatchObject({ cacheSystem: false });
+  expect(mockAsk.mock.calls[0][3]).toMatchObject({ cacheSystem: true });
   expect(mockAsk.mock.calls[1][3]).toMatchObject({ cacheSystem: true });
+  const sys = (i: number) => (mockAsk.mock.calls[i][3] as { system: string }).system;
+  expect(sys(0)).not.toBe(sys(1));
 });

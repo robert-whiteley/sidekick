@@ -31,6 +31,7 @@ import {
   undoAutoName,
 } from '@/memory/people';
 import { AppText, Page, TextButton, TextField } from '@/ui';
+import { errorLabel } from '@/engine/log';
 
 type Person = NonNullable<Awaited<ReturnType<typeof getSpeaker>>>;
 
@@ -70,7 +71,7 @@ export default function PersonScreen() {
       setTalks(t);
       setLabels(new Map(all.map((x) => [x.id, speakerLabel(x)])));
     } catch (e) {
-      console.log(`[person] unavailable: ${String(e)}`);
+      console.log(`[person] unavailable: ${errorLabel(e)}`);
     } finally {
       setLoaded(true);
     }

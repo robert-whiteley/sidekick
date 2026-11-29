@@ -34,6 +34,7 @@ import {
   syncNow,
 } from '@/memory/sources';
 import { AppText, TextButton } from '@/ui';
+import { errorLabel } from '@/engine/log';
 
 const isAndroid = Platform.OS === 'android';
 
@@ -68,7 +69,7 @@ export default function PhoneSearchScreen() {
       setStats(g);
       setPassages(f);
     } catch (e) {
-      console.log(`[phone-search] settings: ${String(e)}`);
+      console.log(`[phone-search] settings: ${errorLabel(e)}`);
     }
   }, []);
 

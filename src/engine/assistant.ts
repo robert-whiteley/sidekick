@@ -36,7 +36,7 @@ import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/m
 import { IPHONE, onIphone, platformText } from './platform-text';
 import { questionPart, SYSTEM_PROMPT, withAnswerStyle } from './prompts';
 import { keptFile } from '@/memory/media-files';
-import { speechClipFor, usedSpeechClip } from './speech-clip';
+import { clipCheckWanted, speechClipFor, usedSpeechClip } from './speech-clip';
 import {
   WEB_OFFER_MAX_TOKENS,
   WEB_OFFER_SYSTEM,
@@ -88,6 +88,7 @@ import { decisionLabel, lockSafe, type Decision, usesMemory } from './decide-log
 import { NOT_IN_ROUTINES } from './tools-logic';
 import { forgetRanges } from '@/memory/time-range';
 import type { PlannedAction } from '@/integrations/types';
+import { errorLabel, logWord } from './log';
 
 export { SYSTEM_PROMPT, memoryContext };
 
@@ -605,7 +606,7 @@ export async function answer(
       file: !!opts?.attached,
     }).catch(() => ({ decision: { kind: 'answer' } as Decision, ms: 0, reply: '', follow: false }));
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
-    console.log(`[decide] ${decisionLabel(decision)}${mem} (${reply}) in ${ms} ms`);
+    console.log(`[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)}) in ${ms} ms`);
     // Phone locked (screen off, hands-free): nothing personal until it is unlocked. Routine and
     // back-online runs are the user's own standing requests: they answer into a notification.
     const locked = !opts?.routine && phoneLocked();
@@ -673,7 +674,7 @@ export async function answer(
         ),
       ]);
   } catch (e) {
-    console.log(`[assistant] memory unavailable: ${String(e)}`);
+    console.log(`[assistant] memory unavailable: ${errorLabel(e)}`);
   }
 
   if (noPlace && !sources.length) return done(noPlace);
@@ -774,7 +775,7 @@ export async function answer(
       } catch (e) {
         // Fuller than estimated: once more in a fresh chat, or every later question would fail.
         if (!keep || !isContextFull(e)) throw e;
-        console.log(`[chat] model chat full (${String(e)}); asking again in a fresh one`);
+        console.log(`[chat] model chat full (${errorLabel(e)}); asking again in a fresh one`);
         if (!offRecord) conv.restart();
         keep = false;
         r = await ask();
@@ -855,9 +856,11 @@ export async function answer(
   // line it used, if any (only lines that were in the prompt), after the answer is shown.
   if (!recall?.media && !wantsRecording && opts?.onFound) {
     const show = opts.onFound;
-    void usedSpeechClip(question, text, notes ? sources : [], askUsedClip).then(
-      (clip) => clip && show(clip),
-    );
+    // Not when the sorter read the request as no question about the owner's memories, or the
+    // answer came from the web: with Listen on, heard lines sit in the notes of every question.
+    const heardLines =
+      notes && clipCheckWanted({ memoryWanted, web: web.length > 0 }) ? sources : [];
+    void usedSpeechClip(question, text, heardLines, askUsedClip).then((clip) => clip && show(clip));
   }
 
   // Online lookup off, and nothing offered yet: if the answer couldn't give the facts asked for

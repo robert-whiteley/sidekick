@@ -8,6 +8,7 @@ import { mayGrowMemory } from '@/engine/storage-guard';
 import { keptFile } from './media-files';
 import { OCR_NO_TEXT, OCR_PENDING, readTextOf } from './photo-ocr';
 import type { Segment } from '@/features/media/media-logic';
+import { errorLabel } from '@/engine/log';
 
 /**
  * Live camera frames in memory. The native pipeline embeds each kept frame (EmbeddingGemma 2,
@@ -202,7 +203,7 @@ export async function videoSegments(fromMs: number, toMs: number): Promise<Segme
     const slices = await SidekickNative.cameraVideoBetween(fromMs, toMs);
     return slices.map((v) => ({ path: v.path, startMs: v.startMs, endMs: v.endMs }));
   } catch (e) {
-    console.log(`[video] lookup failed: ${String(e)}`);
+    console.log(`[video] lookup failed: ${errorLabel(e)}`);
     return [];
   }
 }

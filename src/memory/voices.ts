@@ -282,3 +282,27 @@ export function voiceFromPending(
   if (matchSpeaker(centroid, speakers, rules)) return null;
   return { group, centroid };
 }
+
+// --- Turn-taking (people, as against a TV or radio playing: conversation-note-logic.ts) ---
+
+/** Lines this close together are an exchange. */
+export const TURN_MS = 20_000;
+
+/**
+ * The voices that took turns with the owner: they spoke right after the owner at least once,
+ * and the owner spoke right after them at least once. Owner lines are what the owner said to
+ * the room; what they said to Sidekick is not among the heard lines.
+ */
+export function tookTurnsWithOwner(
+  lines: { at: number; isOwner: boolean; speakerId?: number | null }[],
+): Set<number> {
+  const answered = new Set<number>();
+  const wasAnswered = new Set<number>();
+  for (let i = 1; i < lines.length; i++) {
+    const [a, b] = [lines[i - 1], lines[i]];
+    if (b.at - a.at > TURN_MS) continue;
+    if (a.isOwner && !b.isOwner && b.speakerId != null) answered.add(b.speakerId);
+    if (!a.isOwner && b.isOwner && a.speakerId != null) wasAnswered.add(a.speakerId);
+  }
+  return new Set([...answered].filter((id) => wasAnswered.has(id)));
+}

@@ -8,6 +8,7 @@ import {
   roleFromLines,
 } from '@/memory/names';
 import { currentConversationForNames, setSpeakerDescription, suggestName } from '@/memory/store';
+import { errorLabel } from './log';
 
 let running: Promise<void> | null = null;
 let cancelled = false;
@@ -19,8 +20,8 @@ const counted = new Set<string>();
 /**
  * Live, as each line is heard: reads the conversation going on and works out who is who from
  * context, not only "my name is …": names (who answers to one, who is introduced) and otherwise
- * a description ("Waiter", "Bus driver"). A name is evidence for that voice (applied once another
- * cue agrees); a description shows at once until a name is known. Only when the model is already
+ * a description ("Waiter", "Bus driver"). A name is evidence for that voice (applied only once a
+ * spoken cue agrees: readings alone never name anyone); a description shows at once until a name is known. Only when the model is already
  * loaded; waits behind questions and is stopped by them.
  */
 export function inferNamesIfIdle(): Promise<void> {
@@ -53,12 +54,12 @@ export function inferNamesIfIdle(): Promise<void> {
       const key = `${convo.startId}:${id}:${g.name}`;
       if (g.name && !counted.has(key)) {
         counted.add(key);
-        await suggestName(id, g.name, CONTEXT_WEIGHT);
+        await suggestName(id, g.name, CONTEXT_WEIGHT, true);
       }
     }
   })()
     .catch((e) => {
-      if (!cancelled) console.log(`[names] inference failed: ${String(e)}`);
+      if (!cancelled) console.log(`[names] inference failed: ${errorLabel(e)}`);
     })
     .finally(() => {
       running = null;

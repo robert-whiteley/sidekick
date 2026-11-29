@@ -657,7 +657,8 @@ class SidekickNativeModule : Module() {
       dev.sidekick.engine.usb.UsbCameras.listener = null
       dev.sidekick.engine.usb.AudioRoutes.listener = null
       dev.sidekick.engine.usb.MediaButtons.listener = null
-      if (!ListenService.active) llm.unload()
+      // An answer that will not stop keeps the model (unload throws then); never crash on exit.
+      if (!ListenService.active) runCatching { llm.unload() }
     }
   }
 }
