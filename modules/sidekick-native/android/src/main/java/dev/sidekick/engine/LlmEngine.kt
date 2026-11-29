@@ -108,8 +108,8 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
   /** The chat as it was before the last undoable turn (see [undoLast]); dropped at the next chat turn. */
   @Volatile private var before: Conversation? = null
   /** A conversation with only the system prompt read in; fresh questions start from a clone of it. */
-  // Up to [MAX_BASES] system prompts stay read in (the chat's, and the request sorter's in
-  // decide-logic.ts), most recently used kept, so switching between them re-reads neither.
+  // Up to [MAX_BASES] system prompts stay read in (the chat's, the request sorter's and its
+  // reply pass's in decide-logic.ts), most recently used kept, so switching re-reads none.
   private val bases = LinkedHashMap<String, Conversation>(4, 0.75f, true)
   @Volatile var tuning = LlmTuning()
   var loaded: LlmLoadResult? = null
@@ -467,8 +467,12 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
 
   companion object {
     private const val TAG = "SidekickLlm"
-    /** System prompts kept read in at once (see [bases]): two keeps RAM use small on 4 GB phones. */
-    private const val MAX_BASES = 2
+    /**
+     * System prompts kept read in at once (see [bases]): the chat's, the request sorter's and the
+     * short reply pass's (decide-logic.ts REPLY_SYSTEM). With two, the reply pass was read fresh
+     * on every request: about 6 s of the 8 s the sorter took on a Pixel 5 (store build, 29 Nov).
+     */
+    private const val MAX_BASES = 3
   }
 }
 
