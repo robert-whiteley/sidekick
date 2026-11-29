@@ -10,8 +10,7 @@ qs=$1
 gap=${2:-2}
 tsv="$OUT/chat-run.tsv"
 echo -e "turn\tms\tttft_ms\tpss_mb\tcpu_s\tbattery\tstatus\tquestion" >"$tsv"
-ensure; field=$(center "Ask Sidekick")
-[ -z "$field" ] && { echo "composer not found" >&2; exit 1; }
+field=$(need "Ask Sidekick") || { echo "composer not found" >&2; exit 1; }
 send=""
 n=0
 while IFS= read -r q <&3; do
@@ -19,15 +18,14 @@ while IFS= read -r q <&3; do
   n=$((n + 1))
   ensure; a logcat -c
   # Found again each turn: the keyboard moves the composer.
-  field=$(center "Ask Sidekick")
-  [ -z "$field" ] && { echo "composer not found" >&2; exit 1; }
+  field=$(need "Ask Sidekick") || { echo "composer not found" >&2; exit 1; }
   tap $field
   # The keyboard moves the Send button: wait for it to settle (right after a launch it is slow).
   sleep 1.5
   typetext "$q"
   sleep 1.5
-  send=$(center "| Send |")
-  [ -z "$send" ] && { echo "send not found" >&2; exit 1; }
+  # A dropped connection is made again and the screen read again (was: "send not found").
+  send=$(need "| Send |") || { echo "send not found" >&2; exit 1; }
   t0=$(date +%s)
   tap $send
   st=timeout ms="" ttft=""

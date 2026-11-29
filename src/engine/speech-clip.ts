@@ -35,6 +35,17 @@ export function parseUsedClip(reply: string, lines: HeardLine[]): HeardLine | un
 }
 
 /**
+ * Whether an answer may get a heard line's play button at all. While Listen is on, heard lines
+ * with a recording are among the notes of every question, and the short check below then put a
+ * play button on typed questions nobody had spoken (phone check, 29 Nov). The request's sorter
+ * already said whether it is about the owner's memories (memoryWanted; undefined: no sorter
+ * ran, e.g. a request passed on by a tool): only then can the answer be drawn from a recording.
+ * Never an answer written from an online lookup.
+ */
+export const clipCheckWanted = (s: { memoryWanted?: boolean; web: boolean }) =>
+  s.memoryWanted !== false && !s.web;
+
+/**
  * "What did Tom say about the meeting?": the recording of the heard line the answer was actually
  * drawn from, decided by the model in a short throwaway check; nothing when the answer used none
  * (or no heard line with audio was in the prompt, so no check is run).
