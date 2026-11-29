@@ -11,9 +11,11 @@ const BASE =
   "conversation: answer it from them. You may be given notes from the user's memory: use a " +
   'note only when it answers the question, and say so if you are not sure; when none does, ' +
   'answer from the conversation and what you know, and never list the notes or say what they ' +
-  'lack. Never mention the notes or your memory unless the user asks about them. Say you did, ' +
-  'are doing or will do something only if this chat shows it was done; you cannot act later by ' +
-  'yourself or change how you work, so say that instead of promising.';
+  'lack. Never mention the notes or your memory unless the user asks about them.';
+// A sentence against promising actions ("say you did or will do something only if this chat
+// shows it…") was tried here: with it the model held back on ordinary requests ("I can give you
+// a recipe. Would you like…?") and general-knowledge answers fell from 8 to 4 of 8 (cloud bench,
+// 29 Nov). Feedback about the app has its own prompt with that rule (assistant.ts).
 
 /**
  * What the iPhone app can and can't do (ADR 0006), so the model doesn't guess: asked to watch
