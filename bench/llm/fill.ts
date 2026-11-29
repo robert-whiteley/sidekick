@@ -90,8 +90,16 @@ const EXTRA: [string, string, Record<string, unknown>?][] = [
   ['show_saved', 'Open my to-do list in memory', { page: 'todos' }],
   ['feedback', 'The mic button is too small'],
   ['feedback', 'Send feedback to the makers: the camera is slow', { send: true }],
+  ['help', 'What does the online lookup setting do?', { about: 'settings' }],
+  ['help', 'Which setting should I change so answers are read out loud?', { about: 'settings' }],
   ['app_setting', 'Delete everything Sidekick has saved', { setting: 'delete_everything' }],
   ['weather', 'When will it next rain?'],
+  ['help', 'Tell me what you can do', { about: 'abilities' }],
+  ['help', 'What happens if I hold down the mic button?', { about: 'controls' }],
+  ['help', 'What does the ear button at the top do?', { about: 'controls' }],
+  ['new_chat', 'Delete the chat'],
+  ['last_photo', 'What did I just take a photo of?'],
+  ['look', "I'm live streaming. What am I looking at right now?"],
 ];
 
 type Item = { id: string; q: string; spec: ToolSpec; want?: Record<string, unknown> };

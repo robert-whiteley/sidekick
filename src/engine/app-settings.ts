@@ -58,6 +58,9 @@ import {
   settingOp,
   SWITCH_OF,
   writePatch,
+  formatValue,
+  REGISTRY,
+  type SectionId,
 } from './settings-registry';
 import { diskSpace, keepPeriods, setStillsKeepDays, stillsKeepDays } from './storage-monitor';
 import { connectGoogle } from '@/integrations/google';
@@ -489,7 +492,11 @@ function postApproval(
       expiresAt: now + APPROVE_EXPIRES_MS,
     },
     () => {
-      void apply(d, plan.next, plan.item).then((why) => report(key, why, `Done: ${plan.phrase}.`));
+      void apply(d, plan.next, plan.item).then((why) => {
+        report(key, why, `Done: ${plan.phrase}.`);
+        // A request that waited for this setting (pending-request.ts) carries on.
+        if (!why && plan.next === true) setTimeout(() => pendingRequests.settingOn(d.id), 0);
+      });
     },
   );
 }
@@ -577,6 +584,11 @@ function watchPending() {
 }
 
 /**
+ * Generic "needs a setting or permission → approve → continue": any on/off entry of the settings
+ * registry works, also a connection switch or one whose effect asks for a phone permission
+ * (calendar, contacts, location). A tool's handler only has to say which setting it needs
+ * (e.g. `LocationAnswer.needs`) and the caller passes it here with the request as asked.
+ *
  * [question] was refused because the on/off setting [id] is off. Its Approve card goes into the
  * chat at once (the same card "turn on …" gives, with the consequence), and the request is kept
  * (pending-request.ts): once the setting is on in time, by this card, another one or the
@@ -587,13 +599,50 @@ export function offerBlockedSetting(id: string, question: string, now = Date.now
   const d = settingById(id);
   if (!d) return '';
   const where = `Turn it on in Settings → ${SECTION_NAMES[d.section]} → ${d.name}.`;
-  if (d.type !== 'boolean' || d.store !== 'settings' || (d.android && iphone())) return where;
+  if (d.type !== 'boolean' || (d.android && iphone())) return where;
   const plan = planSetting(d, 'on', undefined, currentValue(d), ctx(), runtimeChoices(d));
   if (plan.kind !== 'change') return where;
   pendingRequests.remember(question, id, now);
   watchPending();
   postApproval(d, plan, now);
   return 'Tap Approve below to turn it on, and I’ll carry on with what you asked.';
+}
+
+// --- What the settings are, for a question about the app (app-guide.ts) ---
+
+/**
+ * Every setting on this platform with its current value, from the registry, for the model to
+ * answer from ("what does X do", "what should I change so that …"). With [section]: that part
+ * of Settings in full, each with its plain description. Without: every part, names and values
+ * only (short enough to read on a phone).
+ */
+export function settingsGuide(section?: string): string {
+  const platform = iphone() ? 'ios' : 'android';
+  const on = (d: SettingDef) => !(d.android && platform === 'ios');
+  const value = (d: SettingDef) => formatValue(d, currentValue(d), runtimeChoices(d));
+  const parts = (Object.keys(SECTION_NAMES) as SectionId[]).filter(
+    (s) => !section || s === section,
+  );
+  const lines: string[] = [];
+  for (const s of parts) {
+    const defs = REGISTRY.filter((d) => d.section === s && on(d));
+    if (!defs.length) continue;
+    if (section) {
+      lines.push(`Settings → ${SECTION_NAMES[s]}:`);
+      for (const d of defs)
+        lines.push(
+          d.type === 'action'
+            ? `- ${d.name} (an action): ${d.desc}`
+            : `- ${d.name}: ${d.desc}. Now: ${value(d)}`,
+        );
+    } else
+      lines.push(
+        `${SECTION_NAMES[s]}: ${defs
+          .map((d) => (d.type === 'action' ? d.name : `${d.name} (${value(d)})`))
+          .join('; ')}`,
+      );
+  }
+  return lines.join('\n');
 }
 
 // --- The tool ---

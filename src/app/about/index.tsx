@@ -48,13 +48,6 @@ export default function AboutScreen() {
           href="/about/licences"
         />
       </Section>
-      <Section title="Your feedback">
-        <NavRow
-          label="Your feedback"
-          hint="What you told Sidekick about the app, kept on this phone, to share if you wish"
-          href="/about/feedback"
-        />
-      </Section>
       {email ? (
         <Section title="Feedback">
           <ActionRow

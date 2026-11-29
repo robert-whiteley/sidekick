@@ -14,6 +14,8 @@ const mockAskLlm = jest.fn(
   },
 );
 const mockDecide = jest.fn();
+const mockRemember = jest.fn(async (..._a: unknown[]) => 7);
+const mockSaveChat = jest.fn();
 const mockRunTool = jest.fn();
 const mockLocation = jest.fn();
 const mockOffer = jest.fn((_id: string, _q: string) => 'Tap Approve below to turn it on.');
@@ -36,7 +38,11 @@ jest.mock('../modules/sidekick-native', () => ({
     kvSet: () => {},
   },
 }));
-jest.mock('@/engine/about-app', () => ({ aboutAppNow: () => 'ABOUT-THIS-APP\n' }));
+jest.mock('@/engine/about-app', () => ({
+  aboutAppNow: (topic?: string, section?: string) =>
+    `ABOUT-THIS-APP ${topic}${section ? ` ${section}` : ''}\n`,
+  feedbackNow: () => 'FEEDBACK-FACTS\n',
+}));
 jest.mock('@/engine/app-settings', () => ({
   offerBlockedSetting: (id: string, q: string) => mockOffer(id, q),
 }));
@@ -102,7 +108,7 @@ jest.mock('@/memory/chat-state', () => ({
   clearChatState: jest.fn(),
   loadChatState: () => ({ summary: '', turns: [] }),
   saveChatStart: jest.fn(),
-  saveChatState: jest.fn(),
+  saveChatState: (...a: unknown[]) => mockSaveChat(...a),
 }));
 jest.mock('@/memory/followups', () => ({ addFollowup: jest.fn(), listFollowups: async () => [] }));
 jest.mock('@/memory/frames', () => ({ latestFramePaths: () => mockFrames }));
@@ -112,7 +118,7 @@ jest.mock('@/memory/recall', () => ({ recallContext: (q: string) => mockRecall(q
 jest.mock('@/memory/store', () => ({
   deleteMoment: jest.fn(),
   latestPhoto: async () => mockLastPhoto,
-  rememberExchange: jest.fn(async () => 7),
+  rememberExchange: (...a: unknown[]) => mockRemember(...a),
   rememberPhotoQuestion: jest.fn(async () => 8),
   rememberPicture: jest.fn(),
   rewriteExchange: jest.fn(),
@@ -146,20 +152,22 @@ beforeEach(() => {
   mockFrames = [];
   mockLastPhoto = null;
   mockLocation.mockResolvedValue(null);
+  mockRemember.mockResolvedValue(7);
   startNewChat(0);
+  mockSaveChat.mockClear();
 });
 
 describe('a question about the app (help)', () => {
   beforeEach(() => {
     sortedAs('help');
-    mockRunTool.mockResolvedValue({ kind: 'answer', about: true });
+    mockRunTool.mockResolvedValue({ kind: 'answer', about: 'controls' });
   });
 
   it('is answered by the model, with the app guide in its prompt and no unrelated notes', async () => {
     const r = await answer('What happens if I hold down the mic button?', null, () => {});
     expect(r.text).toBe('model answer');
     expect(r.local).toBeUndefined(); // written by the model, not a fixed text
-    expect(lastPrompt()).toMatch(/^ABOUT-THIS-APP\n/);
+    expect(lastPrompt()).toMatch(/^ABOUT-THIS-APP controls\n/);
     expect(lastPrompt()).toMatch(/Question: What happens if I hold down the mic button\?$/);
     expect(lastPrompt()).not.toMatch(/UNRELATED-NOTE/);
     expect(mockRecall).not.toHaveBeenCalled();
@@ -172,7 +180,33 @@ describe('a question about the app (help)', () => {
     const second = mockAskLlm.mock.calls.at(-1)![3] as { keepHistory: boolean };
     expect(first.keepHistory).toBe(false); // a fresh chat starts
     expect(second.keepHistory).toBe(true); // the follow-up continues it
-    expect(lastPrompt()).toMatch(/^ABOUT-THIS-APP\n/);
+    expect(lastPrompt()).toMatch(/^ABOUT-THIS-APP controls\n/);
+  });
+});
+
+describe('feedback about the app', () => {
+  it('is answered from the facts in a throwaway chat; no memory, no chat turn, no note', async () => {
+    sortedAs('feedback');
+    mockRunTool.mockResolvedValue({ kind: 'answer', feedback: true });
+    const r = await answer('The mic button is too small', null, () => {});
+    expect(r.text).toBe('model answer');
+    expect(lastPrompt()).toMatch(/^FEEDBACK-FACTS\n.*Question: The mic button is too small$/s);
+    expect(mockAskLlm.mock.calls.at(-1)![3]).toMatchObject({ scratch: true });
+    expect(r.momentId).toBeUndefined();
+    expect(mockRemember).not.toHaveBeenCalled();
+    expect(mockSaveChat).not.toHaveBeenCalled();
+    // The next question starts from a chat that never heard of it.
+    sortedAs('help');
+    mockRunTool.mockResolvedValue({ kind: 'answer', about: 'abilities' });
+    await answer('Tell me what you can do', null, () => {});
+    expect((mockAskLlm.mock.calls.at(-1)![3] as { keepHistory: boolean }).keepHistory).toBe(false);
+  });
+
+  it('a question about settings brings the settings part, for the part of Settings meant', async () => {
+    sortedAs('help');
+    mockRunTool.mockResolvedValue({ kind: 'answer', about: 'settings', section: 'privacy' });
+    await answer('What does online lookup do?', null, () => {});
+    expect(lastPrompt()).toMatch(/^ABOUT-THIS-APP settings privacy\n/);
   });
 });
 

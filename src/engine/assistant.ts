@@ -80,7 +80,7 @@ import { runPhotoEdit } from './photo-edit';
 import { makePicture } from './picture';
 import { answerLocation } from './location';
 import { liveCameraOn } from './live-camera';
-import { aboutAppNow } from './about-app';
+import { aboutAppNow, feedbackNow } from './about-app';
 import { latestFramePaths } from '@/memory/frames';
 import { recallPrompt } from '@/memory/recall-logic';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
@@ -414,6 +414,10 @@ export async function answer(
   // The model sorted the request as about the app itself (help): the app guide and its state
   // now go into the answer prompt (app-guide.ts).
   let aboutApp = false;
+  let aboutTopic: string | undefined;
+  let aboutSection: string | undefined;
+  // Feedback about the app: the model replies with the facts; nothing is kept.
+  let feedbackGiven = false;
   // The model chose the live camera's view now (look), or the last photo taken here (last_photo).
   let lookNow = false;
   let lastPhotoWanted = false;
@@ -449,6 +453,9 @@ export async function answer(
         useClipboard = !!o.clipboard;
         wantsRecording = !!o.recording;
         aboutApp = !!o.about;
+        aboutTopic = o.about;
+        aboutSection = o.section;
+        feedbackGiven = !!o.feedback;
         lookNow = !!o.look;
         lastPhotoWanted = !!o.lastPhoto;
         return null;
@@ -669,6 +676,20 @@ export async function answer(
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
   }
 
+  // Feedback about the app ("the mic button is too small"): answered in a throwaway chat from
+  // the facts (it can't change itself, nothing is kept or sent), and neither the chat's context
+  // nor memory keeps the exchange. It used to be answered as a task, with promises.
+  if (feedbackGiven) {
+    const t0 = Date.now();
+    const { text } = await askLlm(
+      `${feedbackNow()}${questionPart(fitQuestion(question), new Date(), !!opts?.voiceAnswer)}`,
+      null,
+      onText,
+      { system: answerSystem(), maxTokens: 120, scratch: true },
+    );
+    return { text, usedPhoto: null, sources: [], ms: Date.now() - t0, ttftMs: 0 };
+  }
+
   let sources: Moment[] = [];
   let facts: string[] = [];
   status('Searching memory…');
@@ -765,7 +786,7 @@ export async function answer(
       : (recall?.promptPart ?? '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
-  const aboutPart = aboutApp ? aboutAppNow() : '';
+  const aboutPart = aboutApp ? aboutAppNow(aboutTopic, aboutSection) : '';
   // A camera frame answers the question: unrelated notes would only pull the model away from it
   // ("I have no information about what you saw"), so they stay out of the prompt.
   const notes =

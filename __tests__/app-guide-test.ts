@@ -7,6 +7,7 @@
 import {
   abilityLines,
   aboutAppPart,
+  feedbackPart,
   CAN_DO,
   CONTROLS,
   type GuideState,
@@ -100,7 +101,7 @@ describe('what it can do', () => {
 
   it('follows what is switched on and installed now', () => {
     const off = abilityLines(android).join('\n');
-    expect(off).toMatch(/draw a new picture.*\(the picture model is not downloaded/);
+    expect(off).toMatch(/draw a new picture.*\(the picture model is not downloaded: Settings/);
     expect(off).toMatch(/research a topic.*\(Online lookup is off/);
     expect(off).toMatch(/\(the live camera is off now\)/);
     expect(off).toMatch(/\(Phone search is off/);
@@ -129,14 +130,46 @@ describe('the prompt part', () => {
   it('lists the Settings parts from the settings registry and asks for an answer in its own words', () => {
     const part = aboutAppPart(android);
     for (const name of Object.values(SECTION_NAMES)) expect(part).toContain(name);
-    expect(part).toMatch(/in your own words/);
+    expect(part).toMatch(/in plain words for someone who is not technical, and say where to tap/);
     // A follow-up carries on instead of repeating.
-    expect(part).toMatch(/if this chat already listed some, go on with others/);
+    expect(part).toMatch(/if this chat already gave some, go on with others/);
     // Not covered: say so, never guess.
     expect(part).toMatch(/say you don't know rather than guess/);
   });
 
   it('stays short: it is read on the phone before the first word of the answer', () => {
-    expect(aboutAppPart(android).length).toBeLessThan(5200);
+    expect(aboutAppPart(android).length).toBeLessThan(5000);
+  });
+
+  it('brings only the half the model said the question is about', () => {
+    const can = aboutAppPart(android, 'abilities');
+    expect(can).toMatch(/You can:/);
+    expect(can).not.toMatch(/Chat screen:|Microphone button/);
+    expect(can).toMatch(/Now: Online lookup off/);
+    const how = aboutAppPart(android, 'controls');
+    expect(how).toMatch(/Microphone button/);
+    expect(how).toMatch(/Memory screen pages: You /);
+    expect(how).not.toMatch(/You can:/);
+    expect(can.length).toBeLessThan(2900);
+    expect(how.length).toBeLessThan(2900);
+    expect(aboutAppPart(android, 'both')).toBe(aboutAppPart(android));
+  });
+
+  it('for a settings question it carries the settings it is given, not the rest', () => {
+    const part = aboutAppPart(android, 'settings', 'Privacy: Online lookup (off)');
+    expect(part).toMatch(/Your settings and their values now.*\nPrivacy: Online lookup \(off\)\n/s);
+    expect(part).toMatch(/You can change any of them when asked/);
+    expect(part).not.toMatch(/You can:|Microphone button/);
+  });
+});
+
+describe('feedback about the app', () => {
+  it('the model is told the facts and to promise nothing', () => {
+    const part = feedbackPart(true);
+    expect(part).toMatch(/nothing about it is saved or sent/);
+    expect(part).toMatch(/you cannot change how you work/);
+    expect(part).toMatch(/Promise nothing/);
+    expect(part).toMatch(/Settings → About Sidekick → Send feedback/);
+    expect(feedbackPart(false)).not.toMatch(/Send feedback/);
   });
 });

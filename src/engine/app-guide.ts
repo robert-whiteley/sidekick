@@ -177,8 +177,8 @@ export const CAN_DO: GuideAbility[] = [
   },
   {
     says:
-      'remember what the user tells it, find what was said, seen or noted earlier, recap a ' +
-      'day or a topic, and show its Memory pages',
+      'remember what the user tells you, find what was said, seen or noted earlier, recap a ' +
+      'day or a topic, and show your Memory pages',
     tools: ['memory_search', 'recap', 'remember', 'show_saved', 'play_recording'],
   },
   {
@@ -192,19 +192,19 @@ export const CAN_DO: GuideAbility[] = [
   {
     says:
       'read and answer about attached files (documents, spreadsheets with exact sums, ' +
-      'recordings, videos) and about the text the user copied',
+      'recordings, videos) and about text the user copied',
     tools: ['clipboard'],
   },
   {
     says:
       'with the live camera on: say what it sees now, watch for something and say when it ' +
-      'appears, and change the camera (front or back, frame rate, detail)',
+      'appears, and change the camera: front or back, frame rate, detail',
     tools: ['look', 'watch', 'stop_watching', 'list_watches', 'camera', 'camera_setting'],
     ios: false,
     needs: (s) => (s.liveCamera ? null : 'the live camera is off now'),
   },
   {
-    says: 'listen in the background and keep notes of conversations (Listen)',
+    says: 'Listen: listen in the background and keep notes of conversations',
     tools: ['listening'],
     ios: false,
     needs: (s) => (s.listening ? null : 'Listen is off now'),
@@ -214,12 +214,12 @@ export const CAN_DO: GuideAbility[] = [
     tools: ['make_picture'],
     ios: false,
     needs: (s) =>
-      s.pictureModel ? null : 'the picture model is not downloaded (Settings → Make pictures)',
+      s.pictureModel ? null : 'the picture model is not downloaded: Settings → Make pictures',
   },
   {
     says: "find a photo or file in the phone's gallery and chosen folders and say what it shows",
     tools: ['find_on_phone'],
-    needs: (s) => (s.phoneSearch ? null : 'Phone search is off (Settings → Phone search)'),
+    needs: (s) => (s.phoneSearch ? null : 'Phone search is off: Settings → Phone search'),
   },
   {
     says:
@@ -240,16 +240,16 @@ export const CAN_DO: GuideAbility[] = [
     ],
     ios: 'write messages and emails for the user to send, phone someone, and give a contact’s number',
     needs: (s) =>
-      android(s) && !s.messages ? 'reading messages is off (Settings → Connections)' : null,
+      android(s) && !s.messages ? 'reading messages is off: Settings → Connections' : null,
   },
   {
     says: 'add and move calendar events, set reminders, to-dos, alarms and timers, and say birthdays',
     tools: ['event', 'move_event', 'reminder', 'alarm', 'timer', 'birthdays'],
     ios: 'add and move calendar events, set reminders and to-dos, and say birthdays',
-    needs: (s) => (s.calendar ? null : 'the calendar is not connected (Settings → Connections)'),
+    needs: (s) => (s.calendar ? null : 'the calendar is not connected: Settings → Connections'),
   },
   {
-    says: 'routines: do something later or regularly (every morning, when a message comes)',
+    says: 'routines: do something later or regularly, such as every morning or when a message comes',
     tools: ['routine'],
     ios: false,
   },
@@ -289,12 +289,12 @@ export const CAN_DO: GuideAbility[] = [
   {
     says: 'look things up online and research a topic into a short report with sources',
     tools: ['research'],
-    needs: (s) => (s.online ? null : 'Online lookup is off (it can be switched on by asking)'),
+    needs: (s) => (s.online ? null : 'Online lookup is off; it can be switched on by asking'),
   },
   {
     says:
-      'say or change any of its own settings when asked, start a new chat, explain itself, ' +
-      'and keep feedback about the app',
+      'say what any of your settings does and its value now, change it when asked, start ' +
+      'a new chat, and explain yourself',
     tools: ['app_setting', 'new_chat', 'help', 'feedback'],
   },
 ];
@@ -318,12 +318,20 @@ const IOS_LIMITS =
 
 const onOff = (b: boolean) => (b ? 'on' : 'off');
 
+/** What a question about the app is about (the help tool's choice): each brings its part. */
+export const GUIDE_TOPICS = ['abilities', 'controls', 'settings', 'both'] as const;
+export type GuideTopic = (typeof GUIDE_TOPICS)[number];
+
 /**
- * The part of the answer prompt for a question about the app itself. The model answers from it
- * in its own words; a follow-up ("what more can you do?") gets it again with the chat so far, so
- * the answer carries on instead of starting over.
+ * The part of the answer prompt for a question about the app itself; never in the prompt
+ * otherwise. The model answers from it in its own words; a follow-up ("what more can you do?")
+ * gets it again with the chat so far, so the answer carries on instead of starting over.
+ * [topic]: the model's choice of what the question is about, so only that part is read (each
+ * token delays the first word on a phone): what it can do, its buttons and screens, or its
+ * settings ([settings]: every setting with its value now, from the settings registry,
+ * app-settings.ts settingsGuide); both of the first two when it didn't say.
  */
-export function aboutAppPart(s: GuideState): string {
+export function aboutAppPart(s: GuideState, topic: GuideTopic = 'both', settings = ''): string {
   const ios = s.os === 'ios';
   const controls = CONTROLS.filter((c) => c.says && !(ios && c.androidOnly)).map(
     (c) => `- ${ios && c.ios ? c.ios : c.says}`,
@@ -334,18 +342,38 @@ export function aboutAppPart(s: GuideState): string {
     ...(ios ? [] : [`Listen ${onOff(s.listening)}`, `live camera ${onOff(s.liveCamera)}`]),
     `spoken answers ${onOff(s.speakAnswers)}`,
   ].join(', ');
-  return `About this app (you are Sidekick; this is how you really work, for questions about yourself):
-It runs on the phone; nothing is sent anywhere unless Online lookup or a connection is switched on.
-Chat screen:
+  const screens = `Chat screen:
 ${controls.join('\n')}
 Memory screen pages: ${memory}.
-Settings parts: ${Object.values(SECTION_NAMES).join(', ')}. About Sidekick (in Settings): what's new, privacy policy, licences, your feedback.
-You can:
+Settings parts: ${Object.values(SECTION_NAMES).join(', ')}. About Sidekick (in Settings): what's new, privacy policy, licences, send feedback.
+`;
+  const abilities = `You can:
 ${abilityLines(s)
   .map((l) => `- ${l}`)
   .join('\n')}
-Now: ${state}.${ios ? `\n${IOS_LIMITS}` : ''}
-Answer the question about the app from this only, in your own words and briefly: for "what can you do", a few things that fit, not the whole list; if this chat already listed some, go on with others. If it is not covered here, say you don't know rather than guess.
+`;
+  const settingsPart = `Your settings and their values now (the cog button, top right, opens Settings):
+${settings}
+You can change any of them when asked; a change that records, sends or deletes more asks the user to approve first.
+`;
+  const body =
+    topic === 'settings'
+      ? settingsPart
+      : `${topic === 'abilities' ? '' : screens}${topic === 'controls' ? '' : abilities}`;
+  return `About this app (you are Sidekick; this is how you really work, for questions about yourself):
+It runs on the phone; nothing is sent anywhere unless Online lookup or a connection is switched on.
+${body}Now: ${state}.${ios ? `\n${IOS_LIMITS}` : ''}
+Answer the question about the app from this only, briefly, in plain words for someone who is not technical, and say where to tap. Asked what you can do, give a few things that fit, not the whole list; if this chat already gave some, go on with others. Asked which setting to change, name it, say what it is now and offer to change it. If it is not covered here, say you don't know rather than guess.
+`;
+}
+
+/** What the model is told when the user gives feedback about the app: the truth, no promises. */
+export function feedbackPart(sendable: boolean): string {
+  return `The user is giving feedback about this app (you are Sidekick). The facts: nothing about it is saved or sent, you cannot change how you work, and you cannot pass it on.${
+    sendable
+      ? ' The user can send it to the makers themselves: Settings → About Sidekick → Send feedback.'
+      : ''
+  } Reply in one or two plain sentences: acknowledge what they said and say these facts. Promise nothing and do not say you will do, note, remember or look into anything.
 `;
 }
 

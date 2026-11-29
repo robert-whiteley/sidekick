@@ -81,6 +81,12 @@ const APP: [string, string, string[], { prev?: { q: string; a: string }; live?: 
   ['app-more', 'What more can you do?', ['do:help'], { prev: CAN }],
   ['app-mic', 'What happens if I hold down the mic button?', ['do:help']],
   ['app-ear', 'What does the ear button at the top do?', ['do:help']],
+  ['app-setting-what', 'What does the consent mode setting do?', ['do:help', 'do:app_setting']],
+  [
+    'app-setting-which',
+    'Which setting should I change to make the battery last longer?',
+    ['do:help', 'do:app_setting'],
+  ],
   ['app-photo', 'What did I just take a photo of?', ['do:last_photo']],
   ['app-people', 'Show me all the people you have saved from my conversations', ['do:show_saved']],
   ['app-people2', 'Who is in your people list?', ['do:show_saved']],

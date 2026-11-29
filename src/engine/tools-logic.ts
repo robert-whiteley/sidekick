@@ -11,7 +11,7 @@
  * read-back, and the same prompt works on every backend and on the iPhone.
  */
 
-import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS } from './settings-registry';
+import { SECTION_NAMES, SETTING_GROUPS, SETTING_IDS, SETTING_OPS } from './settings-registry';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
 
@@ -532,16 +532,20 @@ export const TOOLS: ToolSpec[] = [
     args: {},
   },
   {
-    // Saved on the phone (feedback-store.ts; About → Your feedback), sent only when asked: typed
-    // into the chat, feedback was answered as a task with promises ("I will strive to…").
+    // Typed into the chat, feedback was answered as a task with promises ("I will strive to…").
+    // Now the reply says plainly that Sidekick can't change itself; nothing is kept. Sent to
+    // the makers (an email draft) only when asked.
     name: 'feedback',
     desc:
       'I give feedback about Sidekick itself (a complaint, a bug or a wish about the app, its ' +
-      'buttons or its answers): kept as feedback, or sent to its makers if I ask',
+      'buttons or its answers), or ask to send feedback to its makers',
     kind: 'action',
     args: {
       text: req('the feedback, as said'),
-      send: { type: 'boolean', desc: 'true only if I ask to send it to the makers' },
+      send: {
+        type: 'boolean',
+        desc: 'true if I ask to send or tell it to the makers; false if I only say it',
+      },
     },
   },
   {
@@ -626,7 +630,18 @@ export const TOOLS: ToolSpec[] = [
     name: 'help',
     desc: 'a question about Sidekick itself: what it can do, or how its own buttons, screens and features work',
     kind: 'info',
-    args: {},
+    args: {
+      about: {
+        type: 'string',
+        values: ['abilities', 'controls', 'settings', 'both'],
+        desc: 'abilities: what it can do; controls: its buttons and screens and how to use them; settings: what its settings do or which to change',
+      },
+      section: {
+        type: 'string',
+        values: Object.keys(SECTION_NAMES),
+        desc: 'for settings: the part of Settings meant, if one',
+      },
+    },
   },
   {
     // The chat screen's New chat (assistant.ts startNewChat): nothing saved is deleted.

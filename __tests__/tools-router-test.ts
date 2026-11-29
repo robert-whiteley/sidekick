@@ -1,12 +1,6 @@
 /** Tool calls: how the model's arguments are checked, and what each tool does with them. */
 import { planIntent, planTelephony } from '@/engine/actions';
-import {
-  FEEDBACK_NOTED,
-  fillTool,
-  locationPhrase,
-  resolveTimeWithModel,
-  runTool,
-} from '@/engine/tools';
+import { fillTool, locationPhrase, resolveTimeWithModel, runTool } from '@/engine/tools';
 import { NEW_CHAT_CARD, onNewChatRequest } from '@/engine/new-chat';
 import { notices } from '@/engine/notices';
 import { listSpeakers } from '@/memory/store';
@@ -205,31 +199,24 @@ describe('running a tool', () => {
     const out = await runTool('weather', { place: 'Leeds' }, 'umbrella needed in Leeds?', quiet);
     expect(out).toEqual({ kind: 'rules', text: "what's the weather in Leeds" });
   });
-  it('keeps feedback on the phone and says so, without sending or promising anything', async () => {
-    mockKv['feedback.v1'] = null;
+  it('feedback about the app is handed to the model with the facts; nothing is kept or sent', async () => {
     const out = await runTool('feedback', { text: 'the mic button is too small' }, 'q', quiet, NOW);
-    expect(out).toEqual({
-      kind: 'reply',
-      text: FEEDBACK_NOTED,
-      link: { label: 'Open your feedback', href: '/about/feedback' },
-    });
-    expect(FEEDBACK_NOTED).toMatch(/nothing was sent/);
-    expect(FEEDBACK_NOTED).toMatch(/can't change how I work/);
-    expect(JSON.parse(mockKv['feedback.v1']!)).toMatchObject([
-      { text: 'the mic button is too small', at: NOW.getTime() },
-    ]);
+    expect(out).toEqual({ kind: 'answer', feedback: true });
     expect(planIntent).not.toHaveBeenCalled();
-    // Off the record nothing is kept.
-    mockKv['feedback.v1'] = null;
-    const off = await runTool('feedback', { text: 'x' }, 'q', { ...quiet, offRecord: true }, NOW);
-    expect(off).toMatchObject({ kind: 'reply', text: expect.stringMatching(/off the record/) });
-    expect(mockKv['feedback.v1']).toBeNull();
+    expect(Object.keys(mockKv)).toEqual([]);
   });
   it('a question about the app, the camera now and the last photo go to the answer path', async () => {
     expect(await runTool('help', {}, 'what can you do?', quiet, NOW)).toEqual({
       kind: 'answer',
-      about: true,
+      about: 'both',
     });
+    expect(await runTool('help', { about: 'controls' }, 'the mic?', quiet, NOW)).toEqual({
+      kind: 'answer',
+      about: 'controls',
+    });
+    expect(
+      await runTool('help', { about: 'settings', section: 'privacy' }, 'q', quiet, NOW),
+    ).toEqual({ kind: 'answer', about: 'settings', section: 'privacy' });
     expect(await runTool('look', {}, 'q', quiet, NOW)).toEqual({ kind: 'answer', look: true });
     expect(await runTool('last_photo', {}, 'q', quiet, NOW)).toEqual({
       kind: 'answer',

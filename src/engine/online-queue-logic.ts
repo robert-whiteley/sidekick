@@ -100,7 +100,7 @@ export const TOOL_NET: Record<string, NetNeed> = {
   camera_setting: 'offline',
   app_setting: 'offline',
   missed: 'offline',
-  feedback: 'queue', // kept on the phone; sent on request as an email: the outbox
+  feedback: 'queue', // sent on request as an email: the outbox
   calculate: 'offline',
   convert: 'offline',
   date: 'offline',

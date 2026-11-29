@@ -3,7 +3,14 @@
  * prompt part; this reads what is switched on and installed). Each reading is guarded: a part of
  * the app that can't be read counts as off.
  */
-import { aboutAppPart, type GuideState } from './app-guide';
+import {
+  aboutAppPart,
+  feedbackPart,
+  GUIDE_TOPICS,
+  type GuideState,
+  type GuideTopic,
+} from './app-guide';
+import { supportEmail } from './feedback';
 import { isListening } from './listen';
 import { liveCameraOn } from './live-camera';
 import { locationMemoryOn } from './location-track';
@@ -37,5 +44,20 @@ export function guideState(): GuideState {
   };
 }
 
-/** The prompt part for a question about the app, from the guide and the state now. */
-export const aboutAppNow = (): string => aboutAppPart(guideState());
+/**
+ * The prompt part for a question about the app, from the guide and the state now. [topic]: the
+ * help tool's choice of what the question is about (anything else: abilities and controls);
+ * [section]: for settings, the part of Settings meant.
+ */
+export function aboutAppNow(topic?: string, section?: string): string {
+  const t = GUIDE_TOPICS.includes(topic as GuideTopic) ? (topic as GuideTopic) : 'both';
+  if (t !== 'settings') return aboutAppPart(guideState(), t);
+  // Loaded on use: it reaches every part of the app the settings touch.
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { settingsGuide } = require('./app-settings') as typeof import('./app-settings');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  return aboutAppPart(guideState(), t, settingsGuide(section));
+}
+
+/** The prompt for feedback about the app (send: whether a feedback address is set up). */
+export const feedbackNow = (): string => feedbackPart(!!supportEmail());

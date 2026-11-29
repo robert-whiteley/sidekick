@@ -7,7 +7,6 @@
 import { Linking } from 'react-native';
 import { moveEventTo, planIntent, planTelephony, scheduleDraft } from './actions';
 import { feedbackIntent, supportEmail } from './feedback';
-import { addFeedback } from './feedback-store';
 import { memoryTab } from './app-guide';
 import { offerNewChat } from './new-chat';
 import { controlInterpreter, openInterpreter } from './interpreter';
@@ -64,15 +63,19 @@ export type RouteOutcome =
    * recording of the heard line it finds is shown with the answer, to play.
    */
   /**
-   * about: a question about the app itself, answered from the app guide and its state now
-   * (app-guide.ts); look: from the live camera's view now; lastPhoto: from the last photo taken
+   * about: a question about the app itself, answered from the part of the app guide the model
+   * chose and the app's state now (app-guide.ts); look: from the live camera's view now; lastPhoto: from the last photo taken
    * or sent in the app.
    */
   | {
       kind: 'answer';
       clipboard?: boolean;
       recording?: boolean;
-      about?: boolean;
+      about?: string;
+      /** With about "settings": the part of Settings meant, if one. */
+      section?: string;
+      /** Feedback about the app: a truthful reply, nothing kept. */
+      feedback?: boolean;
       look?: boolean;
       lastPhoto?: boolean;
     }
@@ -140,12 +143,6 @@ async function showSaved(page: string): Promise<RouteOutcome> {
   }
   return { kind: 'reply', text: `${label} is a page of Memory.`, link };
 }
-
-/** Feedback kept on the phone: said truthfully, with where it is and that nothing was sent. */
-export const FEEDBACK_NOTED =
-  "Noted. I've kept that as feedback on this phone; nothing was sent, and I can't change how " +
-  'I work myself. You can read it and share it with the makers under About → Your feedback.';
-const FEEDBACK_LINK = { label: 'Open your feedback', href: '/about/feedback' };
 
 async function runFeedback(text: string): Promise<RouteOutcome> {
   const intent = feedbackIntent(text);
@@ -407,19 +404,11 @@ export async function runTool(
       const { appSettingTool } = require('./app-settings') as typeof import('./app-settings');
       return { kind: 'reply', text: await appSettingTool(a) };
     }
-    case 'feedback': {
-      if (ctx.offRecord)
-        return {
-          kind: 'reply',
-          text: "You're off the record, so I won't keep that. Leave Off the record and say it again.",
-        };
-      const kept = addFeedback(str(a.text), now.getTime());
-      // Asked to send it to the makers: the email draft, as before (also kept here).
+    case 'feedback':
+      // Asked to send it to the makers: the email draft. Otherwise the model replies, told
+      // that nothing is kept and that it can't change itself (assistant.ts).
       if (a.send === true) return runFeedback(str(a.text));
-      return kept
-        ? { kind: 'reply', text: FEEDBACK_NOTED, link: FEEDBACK_LINK }
-        : { kind: 'reply', text: "I couldn't save that feedback on this phone." };
-    }
+      return { kind: 'answer', feedback: true };
     case 'new_chat':
       return { kind: 'reply', text: offerNewChat() };
     case 'show_saved':
@@ -459,7 +448,11 @@ export async function runTool(
     case 'repeat':
       return command({ type: 'repeat' });
     case 'help':
-      return { kind: 'answer', about: true };
+      return {
+        kind: 'answer',
+        about: str(a.about) || 'both',
+        section: str(a.section) || undefined,
+      };
     case 'scan':
       return command({ type: 'scan' });
     case 'list_watches':

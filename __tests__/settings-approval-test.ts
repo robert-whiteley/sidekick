@@ -123,7 +123,7 @@ jest.mock('@/memory/sources', () => ({
 }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { appSettingTool, offerBlockedSetting } =
+const { appSettingTool, offerBlockedSetting, settingsGuide } =
   require('@/engine/app-settings') as typeof import('@/engine/app-settings');
 const { pendingRequests, PENDING_WINDOW_MS } =
   require('@/engine/pending-request') as typeof import('@/engine/pending-request');
@@ -132,6 +132,8 @@ const { getSettings, updateSettings } =
 const { deleteAllData } = require('@/engine/data-export') as { deleteAllData: jest.Mock };
 const gallery = require('@/memory/gallery') as Record<string, jest.Mock>;
 const sources = require('@/memory/sources') as Record<string, jest.Mock>;
+const { REGISTRY, SECTION_NAMES } =
+  require('@/engine/settings-registry') as typeof import('@/engine/settings-registry');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 beforeAll(() => {
@@ -375,9 +377,49 @@ describe('a request refused because a setting is off', () => {
     expect(asked).toEqual([]);
   });
 
+  it('works for a connection switch too (needs a permission or setting → approve → continue)', async () => {
+    const id = REGISTRY.find((d) => d.store === 'prefs' && d.type === 'boolean')!.id;
+    await appSettingTool({ do: 'off', setting: id });
+    clearNotices();
+    expect(offerBlockedSetting(id, 'what is on my calendar today')).toMatch(/^Tap Approve below/);
+    const card = notices.all.find((n) => n.armAt !== undefined)!;
+    notices.act(card.key, 'approve', card.armAt!);
+    await tick();
+    expect(asked).toEqual(['what is on my calendar today']);
+  });
+
   it('a setting that cannot be approved here says where it is', () => {
     expect(offerBlockedSetting('delete_everything', 'x')).toMatch(/^Turn it on in Settings → /);
     expect(offerBlockedSetting('no_such_setting', 'x')).toBe('');
     expect(pendingRequests.waiting()).toBeNull();
+  });
+});
+
+describe('the AI knows every setting (for questions about the app)', () => {
+  it('each setting of the registry is in the guide with a plain description and its value now', () => {
+    for (const section of Object.keys(SECTION_NAMES)) {
+      const part = settingsGuide(section);
+      for (const d of REGISTRY.filter((x) => x.section === section)) {
+        // A description a lay user can read: a few words, not an id or a code name.
+        expect({ id: d.id, plain: d.desc.trim().length >= 12 && !/[_{}<>]/.test(d.desc) }).toEqual({
+          id: d.id,
+          plain: true,
+        });
+        expect(part).toContain(`- ${d.name}`);
+        expect(part).toContain(d.desc);
+      }
+    }
+    expect(settingsGuide('privacy')).toMatch(/- Online lookup: .*\. Now: off/);
+    updateSettings({ webLookup: true });
+    expect(settingsGuide('privacy')).toMatch(/- Online lookup: .*\. Now: on/);
+  });
+
+  it('without a part named: every part with names and values, short enough for the phone', () => {
+    const all = settingsGuide();
+    for (const d of REGISTRY) expect(all).toContain(d.name);
+    for (const name of Object.values(SECTION_NAMES))
+      expect(all).toMatch(new RegExp(`^${name}: `, 'm'));
+    expect(all).toMatch(/Online lookup \(off\)/);
+    expect(all.length).toBeLessThan(6500);
   });
 });
