@@ -1,0 +1,72 @@
+/**
+ * Several requests in one sentence ("Set an alarm for 7 and text Sam I'm running late"): the
+ * model says whether a request holds more than one thing to do and, if so, writes each as its own
+ * request; the sorter and the argument step then run for each part as for any request
+ * (decide.ts, tools.ts). No word or punctuation rules: "Text Sam that Ana and I are late" and
+ * "bread and butter pudding recipe" are one thing because the model says so.
+ *
+ * Measured against the sorter naming several tools and the argument step returning a list in
+ * docs/BENCH.md ("Several requests in one sentence"; bench/llm/multi.ts).
+ * Pure; tested in __tests__/multi-test.ts.
+ */
+
+/** Made up (not bench lines): near pairs of one thing with "and" in it, and several things. */
+export const SPLIT_EXAMPLES: [string, string[]][] = [
+  ['Turn on the torch and call Mum', ['Turn on the torch', 'Call Mum']],
+  ['Email Jo that Max and I will come on Sunday', []],
+  ['Fish and chips near me', []],
+  [
+    "What's the capital of Peru, and start a 5 minute timer",
+    ["What's the capital of Peru?", 'Start a 5 minute timer'],
+  ],
+  ['Write a poem about cats and dogs and give it a title', []],
+  [
+    'Put the vet in my calendar for Monday at 10 and remind me about it the day before',
+    ['Put the vet in my calendar for Monday at 10', 'Remind me about the vet the day before'],
+  ],
+  ['Remind me to buy tea and sugar at 4', []],
+  ['Allume la lampe et appelle Marie', ['Allume la lampe', 'Appelle Marie']],
+  ['Why is the sky blue and the sunset red?', []],
+  [
+    'Play some jazz, open the wifi settings and wake me at 6',
+    ['Play some jazz', 'Open the wifi settings', 'Wake me at 6'],
+  ],
+];
+
+const splitCase = (q: string) => `Request: ${q}`;
+
+/**
+ * The split pass's system prompt. One thing is answered with "1", a single token, so a plain
+ * request costs only its own words; several things are written out, one a line.
+ */
+export const SPLIT_SYSTEM =
+  'You do not answer or carry out requests. You only say whether a request to a phone assistant ' +
+  'asks for one thing or for several separate things.\n' +
+  'One thing: a single action, question or piece of writing, also when it names several people, ' +
+  'items or details. Reply with only 1.\n' +
+  'Several things: things the phone would do or answer separately. Write each as its own ' +
+  'complete request on its own line, in my words and language, in the order asked, naming what ' +
+  '"it" or "that" refers to. Nothing else.\n\n' +
+  SPLIT_EXAMPLES.map(([q, parts]) => `${splitCase(q)}\n${parts.join('\n') || '1'}`).join('\n\n');
+
+export const splitPrompt = (question: string) => splitCase(question);
+
+/** Room for a few parts written out; a plain request ends after one token. */
+export const SPLIT_MAX_TOKENS = 80;
+
+/**
+ * The split pass's reply as the request's parts: the request itself unless the model wrote two
+ * or more lines. List marks the model may add ("1. ", "- ") are dropped.
+ */
+export function parseSplit(text: string, question: string): string[] {
+  const lines = text
+    .split('\n')
+    .map((l) =>
+      l
+        .replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '')
+        .replace(/^Request:\s*/i, '')
+        .trim(),
+    )
+    .filter((l) => l && !/^\W*1\W*$/.test(l));
+  return lines.length >= 2 ? lines : [question];
+}
