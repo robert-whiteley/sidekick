@@ -25,8 +25,8 @@ type Check = {
   has?: string[];
   /** The answer gives something: no "I have no information", no request for context or a photo. */
   answered?: boolean;
-  /** Shares little with this earlier answer (five words in a row). */
-  differsFrom?: string;
+  /** Shares little with this earlier answer (five words in a row); true: the answer to [first]. */
+  differsFrom?: string | true;
 };
 type Chat = {
   id: string;
@@ -34,8 +34,8 @@ type Chat = {
   given: Turn[];
   ask: string;
   check: Check;
-  /** Notes in memory besides the chat's own exchanges (made up). */
-  notes?: string[];
+  /** Asked after [given] and answered by the model itself, before [ask]. */
+  first?: string;
 };
 
 const MARA =
@@ -207,6 +207,47 @@ const CHATS: Chat[] = [
     given: [[FOX_Q, OTTO]],
     ask: 'Tell me a story about a fox called Wren',
     check: { has: ['wren'], differsFrom: OTTO },
+  },
+  // Both stories written by the model, as in the app: its own earlier story is the one it copies.
+  {
+    id: 'own-hedgehog',
+    group: 'new',
+    given: [],
+    first: 'Tell me a bedtime story about a rabbit called Hazel',
+    ask: 'Tell me a bedtime story about a hedgehog called Bramble',
+    check: { has: ['bramble'], differsFrom: true },
+  },
+  {
+    id: 'own-sarah',
+    group: 'new',
+    given: [],
+    first: 'Write a story about my friend Tom going fishing',
+    ask: 'Write a story about my friend Sarah going fishing',
+    check: { has: ['sarah'], differsFrom: true },
+  },
+  {
+    id: 'own-mermaid',
+    group: 'new',
+    given: [],
+    first: 'Write a short story about a dragon',
+    ask: 'Now write one about a mermaid',
+    check: { has: ['mermaid'], differsFrom: true },
+  },
+  {
+    id: 'own-isolde',
+    group: 'new',
+    given: [],
+    first: 'Tell me a story about a brave knight called Edmund',
+    ask: 'Tell me a story about a brave princess called Isolde',
+    check: { has: ['isolde'], differsFrom: true },
+  },
+  {
+    id: 'own-cat',
+    group: 'new',
+    given: [],
+    first: 'Tell me a story about my dog Rex',
+    ask: 'Tell me a story about my cat Luna',
+    check: { has: ['luna'], differsFrom: true },
   },
   {
     id: 'gk-tomato',
@@ -389,6 +430,7 @@ jest.mock('@/memory/store', () => {
         }));
     },
     savedFacts: async () => mockPhone.facts.map((text, id) => ({ id, text, status: 'saved' })),
+    // Saved as store.ts rememberExchange saves it.
     rememberExchange: async (q: string, a: string, at = Date.now()) => {
       const id = mockPhone.moments.length + 1;
       mockPhone.moments.push({ id, at, kind: 'answer', text: `Q: ${q}\nA: ${a}` });
@@ -435,7 +477,7 @@ function reworded(text: string, earlier: string): number {
   return copied(plain(text), plain(earlier));
 }
 
-function misses(c: Chat, text: string): string[] {
+function misses(c: Chat, text: string, first: string): string[] {
   const out: string[] = [];
   const t = text.toLowerCase();
   if (!text.trim()) out.push('empty');
@@ -444,7 +486,9 @@ function misses(c: Chat, text: string): string[] {
   if (c.check.answered && c.group !== 'unsaid' && REFUSAL.test(text)) out.push('refusal');
   if (c.check.answered && c.group === 'unsaid' && /\bphoto\b|\bmore context\b|\bnotes\b/i.test(t))
     out.push('asks for context');
-  if (c.check.differsFrom && reworded(text, c.check.differsFrom) > 0.2) out.push('old story again');
+  const earlier = c.check.differsFrom === true ? first : c.check.differsFrom;
+  if (earlier && reworded(text, earlier) > 0.2)
+    out.push(`old story again (${Math.round(reworded(text, earlier) * 100)}% the same)`);
   return out;
 }
 
@@ -485,13 +529,16 @@ test('context', async () => {
         await assistant.answer(q, null, () => {});
       }
       // "fresh": the model was loaded again, so its chat is gone and starts from the system prompt.
-      if (mode === 'fresh') await llm.unloadLlm();
+      if (mode === 'fresh' && !c.first) await llm.unloadLlm();
       let notes = 0;
       const ask = rp.ask(item);
       mockPhone.model = async (prompt, system, maxTokens, history) => {
         if (history) notes = prompt.split('\n').filter((l) => l.startsWith('- ')).length;
         return ask(prompt, system, maxTokens, history ?? undefined);
       };
+      const first = c.first ? (await assistant.answer(c.first, null, () => {})).text : '';
+      if (c.first && !rp.done(item)) continue;
+      if (c.first && mode === 'fresh') await llm.unloadLlm();
       logged.length = 0;
       const r = await assistant.answer(c.ask, null, () => {});
       if (!rp.done(item)) continue;
@@ -504,7 +551,7 @@ test('context', async () => {
         route: route.replace(/ in \d+ ms$/, ''),
         notes,
         a: r.text,
-        miss: misses(c, r.text),
+        miss: misses(c, r.text, first),
       });
     }
 
