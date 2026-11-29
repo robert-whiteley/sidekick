@@ -629,7 +629,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, or how its own buttons, screens and features work',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, or what one of its settings does or which to change',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes

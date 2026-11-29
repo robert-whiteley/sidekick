@@ -130,6 +130,7 @@ test("the app's own data and chat have tools of their own, apart from the phone'
   expect(plain).toMatch(/^app_setting: .*not clearing the chat/m);
   expect(plain).toMatch(/^feedback: /m);
   expect(plain).toMatch(/^help: .*buttons, screens and features/m);
+  expect(plain).toMatch(/^app_setting: .*default assistant/m);
   // With a photo sent, a question is about that photo.
   expect(await systemFor({ photo: true })).not.toMatch(/^last_photo: /m);
 });
