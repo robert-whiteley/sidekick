@@ -21,6 +21,16 @@ android {
         arguments "-DCMAKE_JOB_POOLS=compile=2", "-DCMAKE_JOB_POOL_COMPILE=compile"
       }
     }
+    // Only the ABIs the app is built for (-PreactNativeArchitectures, as the emulator checks pass
+    // x86_64). React Native's own modules follow that property; this library's C++ did not, so the
+    // emulator build also compiled stable-diffusion.cpp and ggml for arm64 (minutes of work the
+    // emulator never runs). Without the property every ABI is built, as before (store builds).
+    def archs = project.findProperty("reactNativeArchitectures")
+    if (archs) {
+      ndk {
+        abiFilters(*archs.toString().split(",").collect { it.trim() }.findAll { it })
+      }
+    }
   }
   // JNI bridge to ONNX Runtime for photo OCR (src/main/cpp/ort_shim.cpp).
   externalNativeBuild {
