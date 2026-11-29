@@ -171,8 +171,19 @@ export const isMicTap = (startedAt: number, now = Date.now()) => now - startedAt
  */
 export type Dictation = { base: string; skip: number; heard: string };
 
-/** Tap-to-talk dictation stops on its own after this long; what was heard stays in the field. */
-export const DICTATION_MAX_MS = 120_000;
+/**
+ * Tap-to-talk dictation listens until the mic is tapped again: no pause or silence ends it. This
+ * is only the limit for a mic left on by mistake; what was heard stays in the field. (1.0.1 ended
+ * a tapped mic after 12 s, which cut spoken messages off mid-sentence.)
+ */
+export const DICTATION_MAX_MS = 10 * 60_000;
+
+/**
+ * Hands-free (driving / walking): a tap on the mic button also listens until tapped again, and
+ * what was said is asked. Its limit is shorter, as nothing shows on a screen nobody looks at.
+ * The headset button, tile, widget and assistant keep their short one (HANDS_FREE_MAX_MS).
+ */
+export const MIC_TAP_MAX_MS = 2 * 60_000;
 
 const wordsOf = (t: string) => t.trim().split(/\s+/).filter(Boolean);
 

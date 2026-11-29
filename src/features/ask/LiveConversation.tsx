@@ -4,6 +4,7 @@ import { ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-nat
 import SidekickNative from '../../../modules/sidekick-native';
 import { type LiveLine, liveTranscript, ORPHAN_WAIT_MS } from '@/engine/live-transcript';
 import { configureListening } from '@/engine/listen';
+import { LISTEN_SWITCH_HINTS } from './listen-intro';
 import { getSettings, onSettingsChange, updateSettings } from '@/engine/settings';
 import { labelFor, type PersonRef } from '@/memory/people-logic';
 import { isUnsavedId } from '@/memory/unsaved-voices';
@@ -23,6 +24,8 @@ async function loadPeople(): Promise<People> {
  * While listening: each phrase as soon as it is transcribed, labelled with who said it. Lines from
  * voices that haven't agreed (consent mode) are greyed and marked "not saved": they are shown
  * because they are on screen only, never stored. Tap a name to rename that person everywhere.
+ * It sits fixed at the top of the chat screen, under the header (AskScreen); the two switches
+ * above it each say what they do.
  */
 export function LiveConversation({ listening }: { listening: boolean }) {
   const st = useStyles();
@@ -84,8 +87,18 @@ export function LiveConversation({ listening }: { listening: boolean }) {
   // Two separate switches: what is heard (instructions only) vs what is shown (conversation).
   const modes = (
     <View style={local.modes}>
-      <MiniSwitch label="Instructions only" value={commandsOnly} onChange={setInstructionsOnly} />
-      <MiniSwitch label="Show conversation" value={show} onChange={setShowing} />
+      <MiniSwitch
+        label="Instructions only"
+        hint={LISTEN_SWITCH_HINTS.instructionsOnly}
+        value={commandsOnly}
+        onChange={setInstructionsOnly}
+      />
+      <MiniSwitch
+        label="Show conversation"
+        hint={LISTEN_SWITCH_HINTS.showConversation}
+        value={show}
+        onChange={setShowing}
+      />
     </View>
   );
 
@@ -170,14 +183,27 @@ export function LiveConversation({ listening }: { listening: boolean }) {
   );
 }
 
-/** A compact labelled switch for the two live modes above the transcript. */
-function MiniSwitch(props: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+/** A compact labelled switch for the two live modes above the transcript, with what it does. */
+function MiniSwitch(props: {
+  label: string;
+  hint: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+}) {
   return (
     <View style={local.mini}>
-      <AppText variant="bodySmall" tone="muted">
-        {props.label}
-      </AppText>
-      <Toggle value={props.value} onChange={props.onChange} accessibilityLabel={props.label} />
+      <View style={local.miniText}>
+        <AppText variant="bodySmall">{props.label}</AppText>
+        <AppText variant="caption" tone="muted">
+          {props.hint}
+        </AppText>
+      </View>
+      <Toggle
+        value={props.value}
+        onChange={props.onChange}
+        accessibilityLabel={props.label}
+        accessibilityHint={props.hint}
+      />
     </View>
   );
 }
@@ -200,12 +226,12 @@ const local = StyleSheet.create({
   text: { flexShrink: 1 },
   modes: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     columnGap: space.lg,
-    rowGap: space.xs,
     marginHorizontal: space.lg,
     marginTop: space.sm,
   },
-  mini: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  // Two equal columns: the label with its hint under it, then the switch.
+  mini: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  miniText: { flex: 1 },
   renameRow: { flexDirection: 'row', gap: space.sm, alignItems: 'center', marginTop: space.xs },
 });

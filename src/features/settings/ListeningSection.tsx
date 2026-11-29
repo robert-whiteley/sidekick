@@ -129,6 +129,16 @@ export function ListeningSection({
             value={s.rememberPhotos}
             onChange={(v) => set({ rememberPhotos: v })}
           />
+          <Row
+            label="Also save photos I take to the phone’s gallery"
+            hint={
+              iphone
+                ? 'Photos you take with Sidekick’s camera also go to the iPhone’s Photos. Off: they stay inside Sidekick only.'
+                : 'Photos you take with Sidekick’s camera also go to the gallery (Pictures/Sidekick), where other apps and a photo backup can see them. Off: they stay inside Sidekick only.'
+            }
+            value={s.savePhotosToGallery}
+            onChange={(v) => set({ savePhotosToGallery: v })}
+          />
         </>
       )}
       {show('privacy') && !iphone && (

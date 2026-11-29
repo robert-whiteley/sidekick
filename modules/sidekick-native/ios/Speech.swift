@@ -4,15 +4,34 @@ import Speech
 
 /// Push-to-talk on the iPhone: Apple's speech recognizer, on the phone only
 /// (requiresOnDeviceRecognition), so no audio is sent to Apple. Android uses Parakeet instead.
+///
+/// It listens until `stop`: nothing here ends it on a pause. Apple's recogniser does end a
+/// stretch by itself (after a pause, or at its own time limit); its words are then kept and a new
+/// stretch starts on the same open microphone, so a long dictation carries on (`carryOn`).
 final class PushToTalk {
   static let shared = PushToTalk()
 
   private let queue = DispatchQueue(label: "dev.sidekick.ptt")
   private let audio = AVAudioEngine()
+  /// The request the microphone feeds: read on the audio thread, swapped on `queue`.
+  private let requestLock = NSLock()
   private var request: SFSpeechAudioBufferRecognitionRequest?
   private var task: SFSpeechRecognitionTask?
+  private var recognizer: SFSpeechRecognizer?
+  /// The words of the stretch being recognised now.
   private var text = ""
+  /// The words of the stretches before it in this listening.
+  private var kept = ""
+  /// The recogniser marked the end of an utterance: its next words may start afresh.
+  private var utteranceEnded = false
   private var final = false
+  /// The microphone is open for the user (between `start` and `stop`).
+  private var listening = false
+  /// Counts recognition stretches: results of an older one are ignored.
+  private var stretch = 0
+  private var stretchStartedAt = Date()
+  /// Stretches that ended at once with nothing heard (the recogniser is failing): no endless retry.
+  private var quickEnds = 0
   private var startError: String?
   private var tapped = false
   /// Words so far while the user is still talking (onPartialTranscript).
@@ -52,9 +71,87 @@ final class PushToTalk {
     }
   }
 
+  private func currentRequest() -> SFSpeechAudioBufferRecognitionRequest? {
+    requestLock.lock()
+    defer { requestLock.unlock() }
+    return request
+  }
+
+  private func setRequest(_ r: SFSpeechAudioBufferRecognitionRequest?) {
+    requestLock.lock()
+    request = r
+    requestLock.unlock()
+  }
+
+  /// Everything heard in this listening: the kept stretches, then the current one.
+  private func heard() -> String {
+    [kept, text].filter { !$0.isEmpty }.joined(separator: " ")
+  }
+
+  /// A new recognition stretch on the open microphone (the first, or after Apple ended one).
+  private func startStretch() {
+    guard let recognizer = recognizer else { return }
+    let req = SFSpeechAudioBufferRecognitionRequest()
+    req.requiresOnDeviceRecognition = true
+    req.shouldReportPartialResults = true
+    setRequest(req)
+    text = ""
+    utteranceEnded = false
+    final = false
+    stretch += 1
+    stretchStartedAt = Date()
+    let mine = stretch
+    task = recognizer.recognitionTask(with: req) { [weak self] result, error in
+      guard let self = self else { return }
+      self.queue.async {
+        guard mine == self.stretch else { return }
+        if let r = result {
+          let words = r.bestTranscription.formattedString
+          // After the end of an utterance the recogniser may start its text again from nothing
+          // (newer iOS does, on the phone): the words so far are kept, not replaced.
+          if self.utteranceEnded, !self.text.isEmpty,
+            !words.lowercased().hasPrefix(String(self.text.lowercased().prefix(12)))
+          {
+            self.kept = self.heard()
+          }
+          self.utteranceEnded = r.speechRecognitionMetadata != nil
+          self.text = words
+          if !r.isFinal { self.onPartial?(self.heard()) }
+        }
+        if result?.isFinal == true || error != nil { self.stretchEnded() }
+      }
+    }
+  }
+
+  /// Apple ended the stretch. Still listening: keep its words and carry on with a new one.
+  private func stretchEnded() {
+    guard listening else {
+      final = true
+      return
+    }
+    let nothing = text.isEmpty && Date().timeIntervalSince(stretchStartedAt) < 1
+    quickEnds = nothing ? quickEnds + 1 : 0
+    kept = heard()
+    text = ""
+    if quickEnds >= 3 {
+      // The recogniser keeps failing at once: stop retrying; what was heard so far is returned.
+      final = true
+      task = nil
+      setRequest(nil)
+      return
+    }
+    startStretch()
+  }
+
   private func begin() {
     finishAudio()
+    listening = false
+    stretch += 1
+    task?.cancel()
+    task = nil
     text = ""
+    kept = ""
+    quickEnds = 0
     final = false
     startError = nil
     guard SFSpeechRecognizer.authorizationStatus() == .authorized else {
@@ -91,30 +188,21 @@ final class PushToTalk {
       startError = "Microphone permission is needed."
       return
     }
-    let req = SFSpeechAudioBufferRecognitionRequest()
-    req.requiresOnDeviceRecognition = true
-    req.shouldReportPartialResults = true
-    request = req
+    self.recognizer = recognizer
     input.removeTap(onBus: 0)
-    input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-      req.append(buffer)
+    // The microphone feeds whichever stretch is current.
+    input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+      self?.currentRequest()?.append(buffer)
     }
     tapped = true
-    task = recognizer.recognitionTask(with: req) { [weak self] result, error in
-      guard let self = self else { return }
-      self.queue.async {
-        if let r = result {
-          self.text = r.bestTranscription.formattedString
-          if r.isFinal { self.final = true } else { self.onPartial?(self.text) }
-        }
-        if error != nil { self.final = true }
-      }
-    }
+    listening = true
+    startStretch()
     audio.prepare()
     do {
       try audio.start()
     } catch {
       startError = "Couldn't start the microphone: \(error.localizedDescription)"
+      listening = false
       finishAudio()
     }
   }
@@ -125,7 +213,7 @@ final class PushToTalk {
       tapped = false
     }
     if audio.isRunning { audio.stop() }
-    request?.endAudio()
+    currentRequest()?.endAudio()
   }
 
   /// Stops listening and returns what was said (waits up to 3 s for the final words).
@@ -135,6 +223,7 @@ final class PushToTalk {
         self.startError = nil
         return done(.failure(NSError(domain: "Sidekick", code: 4, userInfo: [NSLocalizedDescriptionKey: e])))
       }
+      self.listening = false
       self.finishAudio()
       self.waitForFinal(deadline: Date().addingTimeInterval(3), done)
     }
@@ -142,10 +231,13 @@ final class PushToTalk {
 
   private func waitForFinal(deadline: Date, _ done: @escaping (Result<String, Error>) -> Void) {
     if final || Date() > deadline || task == nil {
-      let said = text
+      let said = heard()
+      stretch += 1
       task?.cancel()
       task = nil
-      request = nil
+      setRequest(nil)
+      text = ""
+      kept = ""
       try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
       return done(.success(said))
     }
@@ -155,10 +247,12 @@ final class PushToTalk {
   /// Stops at once without a result (the app went away, Off).
   func cancel() {
     queue.async {
+      self.listening = false
+      self.stretch += 1
       self.finishAudio()
       self.task?.cancel()
       self.task = nil
-      self.request = nil
+      self.setRequest(nil)
     }
   }
 }

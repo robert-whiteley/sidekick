@@ -10,6 +10,7 @@ export { IconButton } from './IconButton';
 export { Card, Divider, Page, Paragraph, Section, TextField } from './Layout';
 export { ListRow } from './ListRow';
 export { Markdown } from './Markdown';
+export { plainText } from './markdown-logic';
 export { OptionItem } from './OptionItem';
 export { Sheet } from './Sheet';
 export { Toggle } from './Toggle';

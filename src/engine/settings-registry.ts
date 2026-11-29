@@ -469,6 +469,17 @@ const STATIC: SettingDef[] = [
     consequence: 'Photos you ask about are kept in memory.',
     effect: 'listening',
   }),
+  s('savePhotosToGallery', {
+    id: 'save_photos_to_gallery',
+    name: 'Also save photos I take to the phone’s gallery',
+    desc: 'photos taken with Sidekick’s camera also go to the phone’s gallery (Pictures/Sidekick); off keeps them inside the app only',
+    section: 'camera',
+    type: 'boolean',
+    risk: 'critical',
+    riskOf: whenOn('critical'),
+    consequence:
+      'Photos you take in Sidekick are also saved to the phone’s gallery, where other apps and a photo backup can see them.',
+  }),
 
   // Privacy
   s('appLock', {

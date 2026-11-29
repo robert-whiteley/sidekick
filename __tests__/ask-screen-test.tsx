@@ -70,10 +70,11 @@ jest.mock('@/engine/name-inference', () => ({
 }));
 jest.mock('@/engine/followup-notify', () => ({ startFollowupNotifications: jest.fn() }));
 const mockListening = { on: false };
+const mockMic = { ask: jest.fn(async () => true) };
 jest.mock('@/engine/listen', () => ({
   configureListening: jest.fn(),
   isListening: () => mockListening.on,
-  askMicPermission: async () => true,
+  askMicPermission: () => mockMic.ask(),
   startListening: async () => null,
   stopListening: jest.fn(),
   resumeListening: jest.fn(async () => false),
@@ -231,6 +232,144 @@ test('hold the mic: let go and the words stay in the box after what was typed', 
   }
 });
 
+test('the mic shows listening the moment it is pressed; only the first press waits for the permission', async () => {
+  mockPtt.start.mockClear();
+  mockMic.ask.mockClear();
+  let allow: (ok: boolean) => void = () => {};
+  mockMic.ask.mockImplementationOnce(() => new Promise<boolean>((res) => (allow = res)));
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await tapMic();
+  // The permission prompt is still up: the button already shows listening, with how to end it.
+  expect(screen.getByLabelText('Listening, tap when done')).toBeTruthy();
+  expect(screen.getByText('Tap the mic when done')).toBeTruthy();
+  expect(mockPtt.start).not.toHaveBeenCalled();
+  await act(async () => allow(true));
+  expect(mockPtt.start).toHaveBeenCalledTimes(1);
+  await tapMic();
+  expect(await screen.findByLabelText('Talk')).toBeTruthy();
+  // The next press starts the microphone in the same step: nothing is asked again.
+  await fireEvent(screen.getByLabelText('Talk'), 'pressIn');
+  expect(mockPtt.start).toHaveBeenCalledTimes(2);
+  expect(mockMic.ask).toHaveBeenCalledTimes(1);
+  await fireEvent(screen.getByLabelText('Listening, tap when done'), 'pressOut');
+  await tapMic();
+  expect(await screen.findByLabelText('Talk')).toBeTruthy();
+});
+
+test('the mic tapped off while the permission is still being asked: nothing starts later', async () => {
+  mockPtt.start.mockClear();
+  mockPtt.stop.mockClear();
+  let allow: (ok: boolean) => void = () => {};
+  mockMic.ask.mockImplementationOnce(() => new Promise<boolean>((res) => (allow = res)));
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await tapMic();
+  await tapMic();
+  expect(screen.getByLabelText('Talk')).toBeTruthy();
+  await act(async () => allow(true));
+  expect(mockPtt.start).not.toHaveBeenCalled();
+  expect(mockPtt.stop).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Talk')).toBeTruthy();
+});
+
+test('a tapped mic keeps listening through a long pause: no timer ends it for minutes', async () => {
+  jest.useFakeTimers();
+  try {
+    mockPtt.stop.mockClear();
+    await render(<AskScreen />);
+    await screen.findByText('Level 2, by the lift.');
+    await tapMic();
+    // 1.0.1 ended a tapped mic after 12 s, cutting spoken messages off mid-sentence.
+    await act(async () => {
+      jest.advanceTimersByTime(5 * 60_000);
+    });
+    expect(screen.getByLabelText('Listening, tap when done')).toBeTruthy();
+    expect(mockPtt.stop).not.toHaveBeenCalled();
+    await tapMic();
+    expect(mockPtt.stop).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('the first-run tips go once a message is sent, and do not come back', async () => {
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await act(async () => {
+    notices.post({
+      key: 'intro',
+      kind: 'decision',
+      text: 'Hello. Three things to try:',
+      actions: [{ label: 'What did I do yesterday?', id: '0' }],
+    });
+  });
+  expect(screen.getByText('Not now')).toBeTruthy();
+  await fireEvent.changeText(screen.getByPlaceholderText('Ask Sidekick'), 'what car?');
+  await fireEvent.press(screen.getByLabelText('Send'));
+  expect(await screen.findByText('A red car.')).toBeTruthy();
+  expect(screen.queryByText('Hello. Three things to try:')).toBeNull();
+  expect(screen.queryByText('Not now')).toBeNull();
+});
+
+test('the first press on Listen explains it once, above the chat; a message sent then is answered', async () => {
+  Platform.OS = 'android';
+  try {
+    await render(<AskScreen />);
+    await screen.findByText('Level 2, by the lift.');
+    await fireEvent.press(screen.getByLabelText('Listen in the background'));
+    expect(await screen.findByText(/^Listen is on: /)).toBeTruthy();
+    // Fixed above the chat, not among the messages.
+    const drawn = JSON.stringify(screen.toJSON());
+    expect(drawn.indexOf('Listen is on: ')).toBeLessThan(drawn.indexOf('Level 2, by the lift.'));
+    await fireEvent.changeText(
+      screen.getByPlaceholderText('Ask Sidekick'),
+      'is that where conversations are recorded?',
+    );
+    await fireEvent.press(screen.getByLabelText('Send'));
+    expect(await screen.findByText('A red car.')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Got it'));
+    expect(screen.queryByText(/^Listen is on: /)).toBeNull();
+  } finally {
+    Platform.OS = 'ios';
+  }
+});
+
+test('the camera sits at the top of the screen, above the chat', async () => {
+  mockCamera.granted = true;
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await fireEvent.press(screen.getByLabelText('Camera'));
+  const drawn = JSON.stringify(screen.toJSON());
+  expect(drawn.indexOf('Take photo')).toBeGreaterThan(0);
+  expect(drawn.indexOf('Take photo')).toBeLessThan(drawn.indexOf('Level 2, by the lift.'));
+});
+
+test('said to Sidekick while it is answering: it waits its turn and is answered, nothing is stopped', async () => {
+  mockStop.mockReset();
+  const finish: ((text: string) => void)[] = [];
+  mockAnswer.mockImplementation(
+    (_q: string, _p: unknown, onText: (t: string) => void) =>
+      new Promise((resolve) => {
+        onText('Part of it');
+        finish.push((text) => resolve({ text, usedPhoto: null, sources: [], ms: 1, ttftMs: 1 }));
+      }),
+  );
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await fireEvent.changeText(screen.getByPlaceholderText('Ask Sidekick'), 'long story?');
+  await fireEvent.press(screen.getByLabelText('Send'));
+  expect(await screen.findByText('Part of it')).toBeTruthy();
+  await act(async () => mockListeners.onQuestion({ text: 'and the weather', followUp: false }));
+  expect(mockStop).not.toHaveBeenCalled();
+  await act(async () => finish.shift()!('The whole story.'));
+  expect(await screen.findByText('The whole story.')).toBeTruthy();
+  expect(screen.queryByText('Stopped')).toBeNull();
+  expect(mockAnswer.mock.calls[1][0]).toBe('and the weather');
+  await act(async () => finish.shift()!('Sunny.'));
+  expect(await screen.findByText('Sunny.')).toBeTruthy();
+});
+
 test('typing while dictating is kept; later words go after it; nothing heard keeps the box', async () => {
   mockPtt.stop.mockResolvedValueOnce({ text: 'call mum tonight please', voice: null });
   await render(<AskScreen />);
@@ -373,30 +512,85 @@ test('Send now stops the answer (kept, marked stopped); an unanswered one is ask
   expect(screen.getByText('and tomorrow?')).toBeTruthy();
 });
 
-test('long-press send while answering sends now', async () => {
-  mockStop.mockReset();
-  const pending: ((text: string) => void)[] = [];
+/** An answer that stays open until the test ends it: `finish.shift()!('the answer')`. */
+const slowAnswers = () => {
+  const finish: ((text: string) => void)[] = [];
   mockAnswer.mockImplementation(
     (_q: string, _p: unknown, onText: (t: string) => void) =>
       new Promise((resolve) => {
         onText('Part of it');
-        pending.push((text) => resolve({ text, usedPhoto: null, sources: [], ms: 1, ttftMs: 1 }));
+        finish.push((text) => resolve({ text, usedPhoto: null, sources: [], ms: 1, ttftMs: 1 }));
       }),
   );
+  return finish;
+};
+
+test('a long press on Send while answering is an ordinary send: it waits, the answer is not stopped', async () => {
+  mockStop.mockReset();
+  const finish = slowAnswers();
   await render(<AskScreen />);
   await screen.findByText('Level 2, by the lift.');
   const box = screen.getByPlaceholderText('Ask Sidekick');
   await fireEvent.changeText(box, 'long story?');
   await fireEvent.press(screen.getByLabelText('Send'));
   await fireEvent.changeText(box, 'short one');
+  // A press held a little too long used to be "Send now": it stopped the answer being written.
   await fireEvent(screen.getByLabelText('Send'), 'longPress');
-  expect(mockStop).toHaveBeenCalledTimes(1);
-  await act(async () => pending.shift()!('Part of it'));
-  expect(await screen.findByText('Stopped')).toBeTruthy();
-  // Something was written: the new message is asked alone (the model has the part-answer).
+  await fireEvent.press(screen.getByLabelText('Send'));
+  expect(mockStop).not.toHaveBeenCalled();
+  expect(screen.getByText('Next')).toBeTruthy();
+  expect(mockAnswer).toHaveBeenCalledTimes(1);
+  await act(async () => finish.shift()!('The whole story.'));
+  expect(await screen.findByText('The whole story.')).toBeTruthy();
+  expect(screen.queryByText('Stopped')).toBeNull();
   expect(mockAnswer.mock.calls[1][0]).toBe('short one');
-  expect(mockAnswer.mock.calls[1][3]).toMatchObject({ offTheRecord: false });
-  await act(async () => pending.shift()!('Done.'));
+  await act(async () => finish.shift()!('Done.'));
+  expect(await screen.findByText('Done.')).toBeTruthy();
+});
+
+test('dictated while answering, then sent: it waits its turn and is answered; nothing is stopped or lost', async () => {
+  mockStop.mockReset();
+  mockPtt.stop.mockResolvedValueOnce({ text: 'and what about tomorrow', voice: null });
+  const finish = slowAnswers();
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await fireEvent.changeText(screen.getByPlaceholderText('Ask Sidekick'), 'weather today?');
+  await fireEvent.press(screen.getByLabelText('Send'));
+  expect(await screen.findByText('Part of it')).toBeTruthy();
+  // The mic while the answer is being written: the words go into the box, the answer goes on.
+  await tapMic();
+  await heard('and what about');
+  await tapMic();
+  expect(await screen.findByDisplayValue('and what about tomorrow')).toBeTruthy();
+  expect(mockStop).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByLabelText('Send'));
+  expect(mockStop).not.toHaveBeenCalled();
+  expect(screen.getByText('Next')).toBeTruthy();
+  await act(async () => finish.shift()!('Sunny.'));
+  expect(await screen.findByText('Sunny.')).toBeTruthy();
+  expect(screen.queryByText('Stopped')).toBeNull();
+  expect(mockAnswer.mock.calls[1][0]).toBe('and what about tomorrow');
+  await act(async () => finish.shift()!('Rain.'));
+  expect(await screen.findByText('Rain.')).toBeTruthy();
+});
+
+test('Stop with a message waiting: the answer is marked stopped and the waiting message is still answered', async () => {
+  mockStop.mockReset();
+  const finish = slowAnswers();
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  const box = screen.getByPlaceholderText('Ask Sidekick');
+  await fireEvent.changeText(box, 'long story?');
+  await fireEvent.press(screen.getByLabelText('Send'));
+  await fireEvent.changeText(box, 'short one');
+  await fireEvent.press(screen.getByLabelText('Send'));
+  await fireEvent.press(screen.getByLabelText('Stop'));
+  expect(mockStop).toHaveBeenCalledTimes(1);
+  await act(async () => finish.shift()!('Part of it'));
+  expect(await screen.findByText('Stopped')).toBeTruthy();
+  expect(mockAnswer.mock.calls[1][0]).toBe('short one');
+  await act(async () => finish.shift()!('Short answer.'));
+  expect(await screen.findByText('Short answer.')).toBeTruthy();
 });
 
 test('with a file attached the request is still sorted: a setting is changed, not answered about the file', async () => {

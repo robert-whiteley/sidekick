@@ -41,6 +41,11 @@ export type Settings = {
   suggestSensitiveFacts: boolean;
   /** Save photos taken for questions into memory. */
   rememberPhotos: boolean;
+  /**
+   * Also put photos taken with Sidekick's camera into the phone's gallery (Pictures/Sidekick; the
+   * iPhone's Photos). Off: they stay inside the app only.
+   */
+  savePhotosToGallery: boolean;
   /** Delete memories older than this many days (0 = keep forever). */
   retentionDays: number;
   /** Auto-pause listening every day between quietStart and quietEnd (minutes since midnight). */
@@ -174,6 +179,7 @@ export const DEFAULTS: Settings = {
   answerStyle: '',
   suggestSensitiveFacts: false,
   rememberPhotos: true,
+  savePhotosToGallery: false,
   retentionDays: 0,
   quietHours: false,
   quietStart: 22 * 60,

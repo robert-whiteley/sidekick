@@ -32,11 +32,24 @@ object MicLoop {
 
   @Volatile var ambient = false
     private set
+  /**
+   * Push-to-talk audio not yet turned into text. A long one (dictation runs until the mic is
+   * tapped again) is settled into [pttDone] part by part while the user talks (PttCut), so this
+   * stays short. The list, [pttDone] and [pttSamples] are only touched under [pttLock].
+   */
   @Volatile private var ptt: MutableList<FloatArray>? = null
+  private val pttLock = Any()
+  /** The words of the parts already settled. */
+  private val pttDone = StringBuilder()
   /** Live words while the user talks (push-to-talk, or a spoken question): see Partials. */
   @Volatile var partialsEnabled = true
   @Volatile private var pttWantsPartials = true
+  /** Settle a long push-to-talk as it goes (not the interpreter: its languages use other models). */
+  @Volatile private var pttSettles = true
+  /** Samples in [ptt]. */
   private var pttSamples = 0
+  /** [pttSamples] at the last look (mic thread): smaller now means a part was settled. */
+  private var pttSeen = 0
   private val pttPartials = PartialPolicy()
   private val questionPartials = PartialPolicy()
   @Volatile private var paused = false
@@ -142,23 +155,110 @@ object MicLoop {
     stopIfIdle()
   }
 
-  /** Push-to-talk; [partials] = live words while talking (off for the interpreter's other languages). */
+  /**
+   * Push-to-talk; [partials] = live words while talking (off for the interpreter's other
+   * languages, whose audio is transcribed whole by another model). Nothing here ends it: no
+   * silence, pause or end-of-turn check runs on push-to-talk audio; it records until [stopPtt].
+   */
   fun startPtt(ctx: Context, partials: Boolean = true) {
     Partials.next()
     pttWantsPartials = partials
-    pttSamples = 0
+    pttSettles = partials
+    synchronized(pttLock) {
+      pttSamples = 0
+      pttDone.setLength(0)
+      ptt = mutableListOf()
+    }
     pttPartials.reset()
-    ptt = mutableListOf()
     ensureRunning(ctx)
   }
 
-  /** Ends push-to-talk and returns the recorded audio. */
-  fun stopPtt(): FloatArray {
-    val chunks = ptt ?: return FloatArray(0)
-    ptt = null
+  /** What push-to-talk heard: the words of the parts already settled, and the audio after them. */
+  class PttHeard(val text: String, val audio: FloatArray)
+
+  /** Ends push-to-talk. A part being settled right now is not waited for: its audio is in the result. */
+  fun stopPtt(): PttHeard {
+    val heard =
+      synchronized(pttLock) {
+        val chunks = ptt ?: return PttHeard("", FloatArray(0))
+        ptt = null
+        val h = PttHeard(pttDone.toString(), concat(chunks))
+        pttDone.setLength(0)
+        pttSamples = 0
+        h
+      }
     Partials.next() // the final text replaces any partial still being decoded
     stopIfIdle()
-    return concat(chunks)
+    return heard
+  }
+
+  /**
+   * One microphone chunk of push-to-talk (mic thread): kept, and now and then the words so far
+   * are worked out on the partial thread. Once [PttCut.SETTLE_AFTER] of audio waits, the part up
+   * to a pause is transcribed once and kept as text, so a long dictation stays quick to finish.
+   */
+  private fun feedPtt(ctx: Context, list: MutableList<FloatArray>, samples: FloatArray, nowMs: Long) {
+    val waiting =
+      synchronized(pttLock) {
+        list.add(samples)
+        pttSamples += samples.size
+        pttSamples
+      }
+    if (waiting < pttSeen) pttPartials.reset() // a part was settled: the clip is shorter again
+    pttSeen = waiting
+    val settle = pttSettles && waiting >= PttCut.SETTLE_AFTER
+    val words = partialsEnabled && pttWantsPartials
+    if (!settle && !words) return
+    if (Partials.isBusy) return
+    if (!settle && !pttPartials.due(nowMs, waiting, false)) return
+    pttPartials.started(nowMs, waiting)
+    val sofar = synchronized(pttLock) { concat(list) }
+    Partials.run { current ->
+      val engine = runCatching { Speech.engine(ctx, wakeKeywords) }.getOrNull() ?: return@run
+      val cut = if (settle) PttCut.at(sofar) else -1
+      val text =
+        if (cut > 0) {
+          val part = engine.transcribe(sofar.copyOfRange(0, cut))
+          synchronized(pttLock) {
+            // Ended meanwhile: stopPtt took this audio with it, so nothing is settled twice.
+            if (ptt !== list) return@run
+            PttCut.dropFirst(list, cut)
+            pttSamples -= cut
+            val all = PttCut.join(pttDone.toString(), part)
+            pttDone.setLength(0)
+            pttDone.append(all)
+            all
+          }
+        } else {
+          val rest = engine.transcribe(sofar)
+          synchronized(pttLock) { if (ptt === list) PttCut.join(pttDone.toString(), rest) else "" }
+        }
+      if (words && text.isNotBlank() && current() && ptt === list) {
+        emit("onPartialTranscript", mapOf("text" to text, "source" to "ptt"))
+      }
+    }
+  }
+
+  /**
+   * Loads the speech models (seconds, the first time Listen starts) on a thread of their own
+   * while the mic thread keeps reading, so a push-to-talk started meanwhile loses none of its
+   * audio. It used to wait behind the load with the microphone unread: the first words of a
+   * message spoken right after switching Listen on were dropped.
+   */
+  private fun loadEngine(ctx: Context, rec: AudioRecord): SpeechEngine? {
+    val loaded = java.util.concurrent.atomic.AtomicReference<Result<SpeechEngine>?>(null)
+    val loader =
+      Thread({ loaded.set(runCatching { Speech.engine(ctx, wakeKeywords) }) }, "sidekick-speech-load").apply { start() }
+    val chunk = FloatArray(SpeechEngine.VAD_WINDOW)
+    while (loader.isAlive) {
+      val n = rec.read(chunk, 0, chunk.size, AudioRecord.READ_BLOCKING)
+      if (n <= 0) {
+        Thread.sleep(10)
+        continue
+      }
+      ptt?.let { feedPtt(ctx, it, chunk.copyOf(n), System.currentTimeMillis()) }
+    }
+    return loaded.get()?.onFailure { emitError(it) }?.getOrNull()
   }
 
   /** Mute processing while Sidekick itself is talking, so it doesn't transcribe its own voice. */
@@ -216,9 +316,12 @@ object MicLoop {
     val turns = Voice.turns
     var conversation = turns.active(System.currentTimeMillis())
     var (rec, aec) = openRecorder(conversation)
-    val engine =
-      if (ambient || conversation) runCatching { Speech.engine(ctx, wakeKeywords) }.onFailure { emitError(it) }.getOrNull()
-      else null
+    // Push-to-talk alone needs no models here (its text is worked out when it ends).
+    val wantedEngine = ambient || conversation
+    val engine = if (wantedEngine) loadEngine(ctx, rec) else null
+    // Listen (or a spoken conversation) began while a push-to-talk-only loop was running: that
+    // loop has no models, so it hands over to a fresh one once the push-to-talk is done.
+    var restart = false
     // Raised only after the models are loaded: ONNX Runtime's worker threads are created at load
     // and inherit the creating thread's priority, and speech-to-text must not compete with the mic.
     Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
@@ -252,21 +355,14 @@ object MicLoop {
         if (n <= 0) continue
         val samples = if (n == chunk.size) chunk.copyOf() else chunk.copyOf(n)
         samplesSeen += n
-        ptt?.add(samples)
         val nowMs = System.currentTimeMillis()
-        val pttList = ptt
-        if (pttList != null && partialsEnabled && pttWantsPartials) {
-          pttSamples += samples.size
-          if (pttPartials.due(nowMs, pttSamples, Partials.isBusy)) {
-            pttPartials.started(nowMs, pttSamples)
-            val sofar = concat(pttList.toList())
-            Partials.offer(sofar, "ptt", { runCatching { Speech.engine(ctx, wakeKeywords) }.getOrNull() }, { it.trim() }) {
-              if (ptt === pttList) emit("onPartialTranscript", it)
-            }
-          }
-        }
+        ptt?.let { feedPtt(ctx, it, samples, nowMs) }
         val inConversation = turns.active(nowMs)
         if (!needed(nowMs)) break
+        if (!wantedEngine && ptt == null && (ambient || inConversation)) {
+          restart = true
+          break
+        }
         if (inConversation != conversation && ptt == null) {
           conversation = inConversation
           runCatching { rec.stop() }
@@ -435,6 +531,7 @@ object MicLoop {
       wake?.release()
       vad?.release()
       running = false
+      if (restart) ensureRunning(ctx)
     }
   }
 
