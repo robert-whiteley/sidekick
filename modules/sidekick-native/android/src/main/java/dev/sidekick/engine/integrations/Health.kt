@@ -73,15 +73,16 @@ object Health {
     val p = permission(type)
     val a = activity as? ComponentActivity
     if (p == null || a == null) return done(false)
-    var launcher: ActivityResultLauncher<Set<String>>? = null
-    launcher =
+    val held = arrayOfNulls<ActivityResultLauncher<Set<String>>>(1)
+    val launcher =
       a.activityResultRegistry.register(
         "sidekick-health-${System.nanoTime()}",
         PermissionController.createRequestPermissionResultContract(),
       ) { granted ->
-        launcher?.unregister()
+        held[0]?.unregister()
         done(granted.contains(p))
       }
+    held[0] = launcher
     try {
       launcher.launch(setOf(p))
     } catch (e: Exception) {

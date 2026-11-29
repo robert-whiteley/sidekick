@@ -443,7 +443,13 @@ export async function runTool(
           kind: 'plan',
           plan: await lazy
             .health()
-            .healthTool('steps', day || 'today', question, ctx.ask ?? defaultAsk, now),
+            .healthTool(
+              'steps',
+              day === 'week' ? 'this week' : day || 'today',
+              question,
+              ctx.ask ?? defaultAsk,
+              now,
+            ),
         };
       return extra({
         type: 'screenTime',
