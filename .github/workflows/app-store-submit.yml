@@ -1,5 +1,6 @@
 name: App Store submit
-# Sends the newest processed iPhone build to App Store review once nothing else is in review
+# Sends the newest processed iPhone build to App Store review once nothing else is in review,
+# checked every 15 minutes (Apple sends no notice to a repository when a review ends)
 # (Apple reviews one version at a time), so a release made while an older version waits goes to
 # review, and then live, by itself (scripts/asc-submit.mjs --if-ready: the next version, released
 # automatically once approved). Does nothing when there is nothing newer to send.
@@ -7,7 +8,7 @@ name: App Store submit
 on:
   workflow_dispatch:
   schedule:
-    - cron: '41 */3 * * *'
+    - cron: '*/15 * * * *'
 permissions:
   contents: read
 concurrency: app-store-submit
