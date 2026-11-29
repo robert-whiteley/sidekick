@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { AppText, radius, space, Tappable } from '@/ui';
 
@@ -26,11 +26,25 @@ export function QueuedMessages({
 }) {
   return queue.map((m, i) => (
     <View key={m.id} style={styles.row}>
-      <View style={[styles.bubble, { backgroundColor: theme.userBubble }]}>
-        <AppText variant="chat" style={{ color: theme.userText }}>
-          {m.text}
+      {m.photo ? (
+        <Image
+          source={{ uri: `file://${m.photo.path}` }}
+          style={styles.thumb}
+          accessibilityLabel="Photo"
+        />
+      ) : null}
+      {m.file ? (
+        <AppText variant="bodySmall" style={{ color: theme.faint }} numberOfLines={1}>
+          {m.file.label}
         </AppText>
-      </View>
+      ) : null}
+      {m.text ? (
+        <View style={[styles.bubble, { backgroundColor: theme.userBubble }]}>
+          <AppText variant="chat" style={{ color: theme.userText }}>
+            {m.text}
+          </AppText>
+        </View>
+      ) : null}
       <View style={styles.actions}>
         <AppText variant="bodySmall" style={{ color: theme.faint }}>
           {editingId === m.id ? 'Editing' : i === 0 ? 'Next' : 'Queued'}
@@ -62,5 +76,6 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm,
     opacity: 0.6,
   },
+  thumb: { width: 96, height: 96, borderRadius: radius.md, opacity: 0.6 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.md },
 });

@@ -67,6 +67,22 @@ export const MessageBubble = memo(function MessageBubble({
       {m.media?.map((media) => (
         <MediaMoment key={`${media.kind}${media.momentAt}${media.path ?? ''}`} media={media} />
       ))}
+      {user && m.file ? (
+        <View
+          style={[styles.file, { borderColor: theme.border }]}
+          accessible
+          accessibilityLabel={`Attached: ${m.file.label}`}
+        >
+          <Icon name="attach" size={18} color={theme.icon} />
+          <AppText
+            variant="bodySmall"
+            style={[styles.fileName, { color: theme.text }]}
+            numberOfLines={1}
+          >
+            {m.file.label}
+          </AppText>
+        </View>
+      ) : null}
       {text ? (
         <Tappable
           feedback="none"
@@ -152,6 +168,17 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm,
   },
   assistant: { maxWidth: '100%' },
+  file: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    maxWidth: '85%',
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+  },
+  fileName: { flexShrink: 1 },
   mute: { borderWidth: 1, borderRadius: radius.lg, padding: space.xs },
   linkButton: {
     borderWidth: 1,

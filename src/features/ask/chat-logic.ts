@@ -4,6 +4,8 @@
  */
 import type { WebSource } from '@/web/lookup';
 
+import type { SentFile } from './composer-attachments';
+
 /** A stored moment shown in the chat (D2's MomentPlayer opens it at `momentAt`). */
 export type ChatMedia = { momentAt: number; kind: 'video' | 'photo' | 'audio'; path?: string };
 
@@ -18,6 +20,8 @@ export type ChatMessage = {
   /** The question behind the browser link ('' = no link) and the search words used. */
   webAsk?: { question: string; query?: string };
   media?: ChatMedia[];
+  /** A user message sent with a file from the composer: its chip, shown above the words. */
+  file?: SentFile;
   /** A phone action waiting for OK (engine/actions.ts), shown as a card under the answer. */
   draftId?: string;
   /** Said while Off the record: shown now, never saved, gone when the mode is left. */
