@@ -826,6 +826,8 @@ export function AskScreen({
     micPress.current = null;
     if (!p) return;
     if (p === 'end') return void holdEnd();
+    // The microphone was refused meanwhile: nothing is listening, so nothing to keep open.
+    if (!holdingRef.current) return;
     if (isMicTap(p.start)) {
       // Tapped: it listens until the mic is tapped again. Nothing ends it on a pause; only a
       // long safety limit does (a mic left on by mistake).

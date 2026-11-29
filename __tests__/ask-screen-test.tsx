@@ -273,6 +273,23 @@ test('the mic tapped off while the permission is still being asked: nothing star
   expect(screen.getByLabelText('Talk')).toBeTruthy();
 });
 
+test('the microphone refused: the button goes back, says why, and the next tap asks again', async () => {
+  mockPtt.start.mockClear();
+  mockMic.ask.mockClear();
+  mockMic.ask.mockResolvedValueOnce(false);
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await tapMic();
+  expect(await screen.findByText('Microphone permission is needed.')).toBeTruthy();
+  expect(screen.getByLabelText('Talk')).toBeTruthy();
+  expect(mockPtt.start).not.toHaveBeenCalled();
+  await tapMic();
+  expect(mockMic.ask).toHaveBeenCalledTimes(2);
+  expect(mockPtt.start).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText('Listening, tap when done')).toBeTruthy();
+  await tapMic();
+});
+
 test('a tapped mic keeps listening through a long pause: no timer ends it for minutes', async () => {
   jest.useFakeTimers();
   try {
