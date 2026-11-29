@@ -1,6 +1,15 @@
 /** Tool calls: how the model's arguments are checked, and what each tool does with them. */
 import { planIntent, planTelephony } from '@/engine/actions';
-import { fillTool, locationPhrase, resolveTimeWithModel, runTool } from '@/engine/tools';
+import {
+  FEEDBACK_NOTED,
+  fillTool,
+  locationPhrase,
+  resolveTimeWithModel,
+  runTool,
+} from '@/engine/tools';
+import { NEW_CHAT_CARD, onNewChatRequest } from '@/engine/new-chat';
+import { notices } from '@/engine/notices';
+import { listSpeakers } from '@/memory/store';
 import {
   parseRangeReply,
   parseToolReply,
@@ -28,7 +37,24 @@ jest.mock('@/engine/app-settings', () => ({
 jest.mock('@/integrations/extras', () => ({ runExtra: jest.fn() }));
 jest.mock('@/integrations/phone-controls', () => ({ runControl: jest.fn() }));
 jest.mock('@/integrations/prefs', () => ({ isOn: jest.fn(() => true) }));
-jest.mock('@/memory/store', () => ({ searchMemory: jest.fn(async () => []) }));
+jest.mock('@/memory/store', () => ({
+  searchMemory: jest.fn(async () => []),
+  listSpeakers: jest.fn(async () => []),
+  savedFacts: jest.fn(async () => [
+    { id: 1, text: 'likes tea', status: 'saved' },
+    { id: 2, text: 'maybe a cat', status: 'suggested' },
+  ]),
+}));
+const mockKv: Record<string, string | null> = {};
+jest.mock('../modules/sidekick-native', () => ({
+  __esModule: true,
+  default: {
+    kvGet: (k: string) => mockKv[k] ?? null,
+    kvSet: (k: string, v: string | null) => {
+      mockKv[k] = v;
+    },
+  },
+}));
 jest.mock('expo-constants', () => ({
   __esModule: true,
   default: { expoConfig: { extra: { support: { email: 'support@example.com' } } } },
@@ -179,9 +205,82 @@ describe('running a tool', () => {
     const out = await runTool('weather', { place: 'Leeds' }, 'umbrella needed in Leeds?', quiet);
     expect(out).toEqual({ kind: 'rules', text: "what's the weather in Leeds" });
   });
-  it('drafts feedback to support with the words and phone details', async () => {
+  it('keeps feedback on the phone and says so, without sending or promising anything', async () => {
+    mockKv['feedback.v1'] = null;
+    const out = await runTool('feedback', { text: 'the mic button is too small' }, 'q', quiet, NOW);
+    expect(out).toEqual({
+      kind: 'reply',
+      text: FEEDBACK_NOTED,
+      link: { label: 'Open your feedback', href: '/about/feedback' },
+    });
+    expect(FEEDBACK_NOTED).toMatch(/nothing was sent/);
+    expect(FEEDBACK_NOTED).toMatch(/can't change how I work/);
+    expect(JSON.parse(mockKv['feedback.v1']!)).toMatchObject([
+      { text: 'the mic button is too small', at: NOW.getTime() },
+    ]);
+    expect(planIntent).not.toHaveBeenCalled();
+    // Off the record nothing is kept.
+    mockKv['feedback.v1'] = null;
+    const off = await runTool('feedback', { text: 'x' }, 'q', { ...quiet, offRecord: true }, NOW);
+    expect(off).toMatchObject({ kind: 'reply', text: expect.stringMatching(/off the record/) });
+    expect(mockKv['feedback.v1']).toBeNull();
+  });
+  it('a question about the app, the camera now and the last photo go to the answer path', async () => {
+    expect(await runTool('help', {}, 'what can you do?', quiet, NOW)).toEqual({
+      kind: 'answer',
+      about: true,
+    });
+    expect(await runTool('look', {}, 'q', quiet, NOW)).toEqual({ kind: 'answer', look: true });
+    expect(await runTool('last_photo', {}, 'q', quiet, NOW)).toEqual({
+      kind: 'answer',
+      lastPhoto: true,
+    });
+  });
+  it('clearing the chat posts a card with New chat; nothing is cleared until it is tapped', async () => {
+    const cleared = jest.fn();
+    const stop = onNewChatRequest(cleared);
+    const out = await runTool('new_chat', {}, 'delete the chat', quiet, NOW);
+    expect(out).toMatchObject({ kind: 'reply', text: expect.stringMatching(/Nothing saved/) });
+    const card = notices.all.find((n) => n.key.startsWith('new-chat:'))!;
+    expect(card.text).toBe(NEW_CHAT_CARD);
+    expect(card.actions).toEqual([{ label: 'New chat', id: 'new' }]);
+    expect(cleared).not.toHaveBeenCalled();
+    notices.act(card.key, 'new');
+    expect(cleared).toHaveBeenCalledTimes(1);
+    stop();
+  });
+  it("shows Sidekick's own saved people with a button to the Memory page", async () => {
+    jest.mocked(listSpeakers).mockResolvedValue([
+      { name: 'Ana', isOwner: false },
+      { name: null, description: null, labelNo: 3, isOwner: false },
+      { name: 'Me', isOwner: true },
+    ] as never);
+    expect(await runTool('show_saved', { page: 'people' }, 'q', quiet, NOW)).toEqual({
+      kind: 'reply',
+      text: 'People saved (2): Ana, Person 3.',
+      link: { label: 'Open People', href: '/memory?tab=people' },
+    });
+    jest.mocked(listSpeakers).mockResolvedValue([] as never);
+    expect(await runTool('show_saved', { page: 'people' }, 'q', quiet, NOW)).toMatchObject({
+      text: 'No people are saved yet.',
+    });
+    expect(await runTool('show_saved', { page: 'facts' }, 'q', quiet, NOW)).toMatchObject({
+      text: 'Facts saved about you (1): likes tea.',
+      link: { href: '/memory?tab=you' },
+    });
+    expect(await runTool('show_saved', { page: 'todos' }, 'q', quiet, NOW)).toMatchObject({
+      link: { label: 'Open To-dos', href: '/memory?tab=todos' },
+    });
+  });
+  it('drafts feedback to support with the words and phone details when asked to send it', async () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'draft', draft: { id: 'f' } } as never);
-    await runTool('feedback', { text: 'the camera is slow' }, 'tell the makers…', quiet, NOW);
+    await runTool(
+      'feedback',
+      { text: 'the camera is slow', send: true },
+      'tell the makers…',
+      quiet,
+      NOW,
+    );
     const intent = jest.mocked(planIntent).mock.calls[0][0] as {
       name: string;
       subject: string;
@@ -351,5 +450,8 @@ describe('location phrases', () => {
   it('turns the model choice into a phrase the rules know', () => {
     expect(locationPhrase('where_now', '', '')).toMatch(/where am i/i);
     expect(locationPhrase('parked', '', '')).toMatch(/park/i);
+    // The nearest town or city is a question of its own, not "where am I" again.
+    expect(locationPhrase('nearest_city', '', '')).toBe('what is the nearest city');
+    expect(locationPhrase('nearest_town', '', '')).toBe('what is the nearest town');
   });
 });

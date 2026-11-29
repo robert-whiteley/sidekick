@@ -1,5 +1,8 @@
+import { setGeoPack } from '@/engine/geo';
 import { answerLocation } from '@/engine/location';
 import { _resetLocationTrack, noteFix, onPlaceChange } from '@/engine/location-track';
+
+declare const __dirname: string;
 
 const mockFixes: {
   at: number;
@@ -117,8 +120,43 @@ it('where was I at a time without data', async () => {
   expect((await answerLocation('where am I?', { now }))?.empty).toBeUndefined();
 });
 
-it('weather needs online lookup', async () => {
-  expect((await answerLocation('will it rain today?', { now }))?.text).toMatch(/Online lookup/);
+it('weather needs online lookup, and names the setting so its Approve card can be offered', async () => {
+  const r = await answerLocation('will it rain today?', { now });
+  expect(r?.text).toMatch(/Online lookup, which is off/);
+  expect(r?.text).not.toMatch(/Settings/);
+  expect(r?.needs).toBe('online_lookup');
+});
+
+it('the nearest town or city is its own answer, from the offline place list', async () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { parseGeoPack } = require('@/engine/geo-pack') as typeof import('@/engine/geo-pack');
+  const fs = jest.requireActual<{ readFileSync: (p: string) => Uint8Array }>('fs');
+  setGeoPack(
+    parseGeoPack(
+      new Uint8Array(
+        fs.readFileSync(
+          `${__dirname}/../modules/sidekick-native/android/src/main/assets/geo/places500.bin`,
+        ),
+      ),
+    ),
+  );
+  // Bloxham, a village near Banbury.
+  mockHere = { lat: 52.0205, lon: -1.3735, accuracyM: 10, at: Date.now() };
+  expect((await answerLocation('what is the nearest town', { now }))?.text).toBe(
+    'The nearest town is Banbury, about 5.2 km north-east of here.',
+  );
+  expect((await answerLocation('what is the nearest city', { now }))?.text).toBe(
+    'The nearest city is Oxford, about 31 km south of here.',
+  );
+  // In a city: said, with the next one.
+  mockHere = { lat: 53.7965, lon: -1.5478, accuracyM: 10, at: Date.now() };
+  expect((await answerLocation('what is the nearest city', { now }))?.text).toMatch(
+    /^You're in Leeds\. The next nearest city is \w+, about [\d.]+ km [a-z-]+ of here\.$/,
+  );
+  setGeoPack(null);
+  expect((await answerLocation('what is the nearest city', { now }))?.text).toBe(
+    "I don't know a city near here.",
+  );
 });
 
 it('location memory off: history questions say so, where am I still works', async () => {

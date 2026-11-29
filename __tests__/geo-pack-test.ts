@@ -1,4 +1,14 @@
-import { parseGeoPack, packFind, packNearest, packRegion, utf8 } from '@/engine/geo-pack';
+import {
+  CITY_MIN_PEOPLE,
+  nearestBySize,
+  parseGeoPack,
+  packFind,
+  packNearest,
+  packRegion,
+  popSteps,
+  TOWN_MIN_PEOPLE,
+  utf8,
+} from '@/engine/geo-pack';
 
 declare const __dirname: string;
 const fs = jest.requireActual<{ readFileSync: (p: string) => Uint8Array }>('fs');
@@ -47,4 +57,27 @@ test('utf8 decoding', () => {
     utf8(new Uint8Array([0x5a, 0xc3, 0xbc, 0x72, 0xe2, 0x82, 0xac, 0xf0, 0x9f, 0x98, 0x80])),
   ).toBe('Zür€😀');
   expect(() => parseGeoPack(new Uint8Array(64))).toThrow();
+});
+
+test('the nearest town and city, told apart by the population the pack keeps', () => {
+  // Bloxham (a village): the nearest town is Banbury; the nearest city is further off.
+  const bloxham = { lat: 52.0205, lon: -1.3735 };
+  const town = nearestBySize(g, bloxham, TOWN_MIN_PEOPLE)[0];
+  expect(town.name).toBe('Banbury');
+  expect(town.km).toBeGreaterThan(3);
+  expect(town.km).toBeLessThan(8);
+  const city = nearestBySize(g, bloxham, CITY_MIN_PEOPLE)[0];
+  expect(city.name).not.toBe('Banbury');
+  expect(city.name).not.toBe('Bloxham');
+  expect(city.km).toBeGreaterThan(town.km);
+  expect(city.km).toBeLessThan(60);
+  // In a city, the first is the city itself and the next one follows.
+  const leeds = nearestBySize(g, { lat: 53.7965, lon: -1.5478 }, CITY_MIN_PEOPLE);
+  expect(leeds[0].name).toBe('Leeds');
+  expect(leeds[0].km).toBeLessThan(2);
+  expect(leeds[1].km).toBeGreaterThan(leeds[0].km);
+  // Nothing within reach in mid-ocean.
+  expect(nearestBySize(g, { lat: 40, lon: -40 }, TOWN_MIN_PEOPLE)).toEqual([]);
+  expect(popSteps(0)).toBe(0);
+  expect(popSteps(1023)).toBe(80);
 });

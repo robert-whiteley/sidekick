@@ -1,0 +1,255 @@
+/**
+ * What answer() (src/engine/assistant.ts) does with the tools about the app itself, once the
+ * model has chosen one: a question about the app is answered by the model from the app guide,
+ * the live camera's view and the last photo taken here are looked at, a reply's button reaches
+ * the chat, and a request refused for a setting that is off is kept with its Approve card.
+ * The model, memory and the phone are fakes; the sorter's choice is given.
+ */
+import { answer, startNewChat } from '@/engine/assistant';
+
+const mockAskLlm = jest.fn(
+  async (_prompt: string, _image: string | null, onText: (t: string) => void, _o?: unknown) => {
+    onText('model answer');
+    return { text: 'model answer', stats: { totalMs: 1, ttftMs: 1 } };
+  },
+);
+const mockDecide = jest.fn();
+const mockRunTool = jest.fn();
+const mockLocation = jest.fn();
+const mockOffer = jest.fn((_id: string, _q: string) => 'Tap Approve below to turn it on.');
+const mockRecall = jest.fn(async (_q: string) => ({
+  promptPart: '',
+  images: [],
+  refs: [],
+  intent: 'none',
+}));
+let mockLive = false;
+let mockFrames: string[] = [];
+let mockLastPhoto: { at: number; photoPath: string | null } | null = null;
+
+jest.mock('../modules/sidekick-native', () => ({
+  __esModule: true,
+  default: {
+    getDeviceInfo: () => ({ totalRamMb: 8000 }),
+    llmIsLoaded: () => true,
+    kvGet: () => null,
+    kvSet: () => {},
+  },
+}));
+jest.mock('@/engine/about-app', () => ({ aboutAppNow: () => 'ABOUT-THIS-APP\n' }));
+jest.mock('@/engine/app-settings', () => ({
+  offerBlockedSetting: (id: string, q: string) => mockOffer(id, q),
+}));
+jest.mock('@/engine/codes', () => ({ postCodeCards: jest.fn(), scanCodes: async () => [] }));
+jest.mock('@/engine/decide', () => ({ decideRequest: (...a: unknown[]) => mockDecide(...a) }));
+jest.mock('@/engine/hands-free', () => ({ readBackOn: () => false }));
+jest.mock('@/engine/live-camera', () => ({ liveCameraOn: () => mockLive }));
+jest.mock('@/engine/llm', () => ({
+  askLlm: (p: string, i: string | null, t: (x: string) => void, o?: unknown) =>
+    mockAskLlm(p, i, t, o),
+  askLlmInBackground: jest.fn(async () => ({ text: '' })),
+  answerStopped: () => false,
+  backgroundPreemptions: () => 0,
+  ensureLlm: async () => {},
+  llmLoadCount: () => 1,
+  prepareChat: jest.fn(),
+  setChatSystemSource: jest.fn(),
+}));
+jest.mock('@/engine/location', () => ({ answerLocation: (...a: unknown[]) => mockLocation(...a) }));
+jest.mock('@/engine/phone-search', () => ({ findOnPhone: jest.fn() }));
+jest.mock('@/engine/photo-edit', () => ({ runPhotoEdit: jest.fn() }));
+jest.mock('@/engine/photo-ocr', () => ({ photoTextOrNull: async () => null }));
+jest.mock('@/engine/picture', () => ({ makePicture: jest.fn() }));
+jest.mock('@/engine/quick-commands', () => ({ trackAnswer: (f: unknown) => f }));
+jest.mock('@/engine/recap', () => ({ answerRecap: jest.fn() }));
+jest.mock('@/engine/residency', () => ({ embedderEvictsChat: () => false }));
+jest.mock('@/engine/routines-store', () => ({
+  postRoutineCard: jest.fn(),
+  routineRequest: () => null,
+}));
+jest.mock('@/engine/settings', () => ({
+  getSettings: () => ({ webLookup: false, answerStyle: '', offTheRecord: false }),
+  onSettingsChange: () => () => {},
+}));
+jest.mock('@/engine/shared-doc', () => ({
+  answerAboutPage: jest.fn(),
+  answerPastedTable: jest.fn(),
+}));
+jest.mock('@/engine/speech-clip', () => ({
+  speechClipFor: () => undefined,
+  usedSpeechClip: async () => null,
+}));
+jest.mock('@/engine/tools', () => ({
+  fillTool: async (_q: string, tool: string) => ({ offered: [tool], tool, args: {}, ms: 0 }),
+  resolveTimeWithModel: async () => null,
+  runTool: (...a: unknown[]) => mockRunTool(...a),
+}));
+jest.mock('@/engine/actions', () => ({
+  answerReadBack: async () => null,
+  autoSend: jest.fn(),
+  beginReadBack: jest.fn(),
+  draftSummary: () => '',
+  drafts: { latestOpen: () => null },
+}));
+jest.mock('@/engine/online-queue', () => ({ queueOnline: jest.fn(() => 'queued') }));
+jest.mock('@/integrations/extras', () => ({ withClipboard: (q: string) => q }));
+jest.mock('@/integrations/phone-controls', () => ({
+  phoneLocked: () => false,
+  UNLOCK_FIRST: 'Unlock first.',
+}));
+jest.mock('@/integrations/translate', () => ({ translatePrompt: () => '' }));
+jest.mock('@/memory/chat-state', () => ({
+  clearChatState: jest.fn(),
+  loadChatState: () => ({ summary: '', turns: [] }),
+  saveChatStart: jest.fn(),
+  saveChatState: jest.fn(),
+}));
+jest.mock('@/memory/followups', () => ({ addFollowup: jest.fn(), listFollowups: async () => [] }));
+jest.mock('@/memory/frames', () => ({ latestFramePaths: () => mockFrames }));
+jest.mock('@/memory/media-files', () => ({ keptFile: (p: string | null) => p }));
+jest.mock('@/memory/people', () => ({ personPromptContext: async () => '' }));
+jest.mock('@/memory/recall', () => ({ recallContext: (q: string) => mockRecall(q) }));
+jest.mock('@/memory/store', () => ({
+  deleteMoment: jest.fn(),
+  latestPhoto: async () => mockLastPhoto,
+  rememberExchange: jest.fn(async () => 7),
+  rememberPhotoQuestion: jest.fn(async () => 8),
+  rememberPicture: jest.fn(),
+  rewriteExchange: jest.fn(),
+  savedFacts: async () => [],
+  searchMemory: async () => [
+    { id: 1, kind: 'note', at: 1, text: 'UNRELATED-NOTE about the garden', photoPath: null },
+  ],
+}));
+jest.mock('@/web/lookup', () => ({
+  askWithLookup: async (
+    _q: string,
+    _photo: boolean,
+    build: (web: string) => string,
+    ask: (p: string, t: (x: string) => void) => Promise<object>,
+    onText: (x: string) => void,
+  ) => ({ ...(await ask(build(''), onText)), web: [] }),
+}));
+jest.mock('@/web/research', () => ({ research: jest.fn() }));
+
+// The chat plans its idle tidy-up minutes ahead: with real timers the test run would wait for it.
+jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'] });
+
+const sortedAs = (tool: string) =>
+  mockDecide.mockResolvedValue({ decision: { kind: 'do', tool }, ms: 0, reply: tool });
+const lastPrompt = () => mockAskLlm.mock.calls.at(-1)![0];
+const lastImage = () => mockAskLlm.mock.calls.at(-1)![1];
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockLive = false;
+  mockFrames = [];
+  mockLastPhoto = null;
+  mockLocation.mockResolvedValue(null);
+  startNewChat(0);
+});
+
+describe('a question about the app (help)', () => {
+  beforeEach(() => {
+    sortedAs('help');
+    mockRunTool.mockResolvedValue({ kind: 'answer', about: true });
+  });
+
+  it('is answered by the model, with the app guide in its prompt and no unrelated notes', async () => {
+    const r = await answer('What happens if I hold down the mic button?', null, () => {});
+    expect(r.text).toBe('model answer');
+    expect(r.local).toBeUndefined(); // written by the model, not a fixed text
+    expect(lastPrompt()).toMatch(/^ABOUT-THIS-APP\n/);
+    expect(lastPrompt()).toMatch(/Question: What happens if I hold down the mic button\?$/);
+    expect(lastPrompt()).not.toMatch(/UNRELATED-NOTE/);
+    expect(mockRecall).not.toHaveBeenCalled();
+  });
+
+  it('"what more can you do?" is asked in the same chat, so the model has what it already said', async () => {
+    await answer('Tell me what you can do', null, () => {});
+    const first = mockAskLlm.mock.calls.at(-1)![3] as { keepHistory: boolean };
+    await answer('What more can you do?', null, () => {});
+    const second = mockAskLlm.mock.calls.at(-1)![3] as { keepHistory: boolean };
+    expect(first.keepHistory).toBe(false); // a fresh chat starts
+    expect(second.keepHistory).toBe(true); // the follow-up continues it
+    expect(lastPrompt()).toMatch(/^ABOUT-THIS-APP\n/);
+  });
+});
+
+describe('the live camera now (look)', () => {
+  beforeEach(() => {
+    sortedAs('look');
+    mockRunTool.mockResolvedValue({ kind: 'answer', look: true });
+    mockLive = true;
+  });
+
+  it('the sorter is told the camera is on, and the answer looks at its newest frame', async () => {
+    mockFrames = ['/frames/2.jpg'];
+    await answer("I'm live streaming. What am I looking at right now?", null, () => {});
+    expect(mockDecide.mock.calls[0][1]).toMatchObject({ live: true, photo: false });
+    expect(lastImage()).toBe('/frames/2.jpg');
+    expect(lastPrompt()).toMatch(/Camera now: the last 1 frame/);
+    expect(lastPrompt()).not.toMatch(/UNRELATED-NOTE/);
+  });
+
+  it('says so when the camera has no picture yet, instead of answering blind', async () => {
+    const r = await answer('What am I looking at right now?', null, () => {});
+    expect(r.text).toMatch(/no picture yet/);
+    expect(mockAskLlm).not.toHaveBeenCalled();
+  });
+});
+
+describe('the last photo taken here (last_photo)', () => {
+  beforeEach(() => {
+    sortedAs('last_photo');
+    mockRunTool.mockResolvedValue({ kind: 'answer', lastPhoto: true });
+  });
+
+  it('is looked at again', async () => {
+    mockLastPhoto = { at: new Date(2026, 10, 29, 9, 5).getTime(), photoPath: '/photos/1.jpg' };
+    await answer('What did I just take a photo of?', null, () => {});
+    expect(lastImage()).toBe('/photos/1.jpg');
+    expect(lastPrompt()).toMatch(/The attached image is the last photo taken in this app, at /);
+  });
+
+  it('with no photo kept, the chat and memory answer (no image, no phone search)', async () => {
+    await answer('What did I just take a photo of?', null, () => {});
+    expect(lastImage()).toBeNull();
+    expect(lastPrompt()).toMatch(/UNRELATED-NOTE/);
+  });
+});
+
+describe('replies from tools', () => {
+  it('a reply with a button gives the chat its link (Open People, Open your feedback)', async () => {
+    sortedAs('show_saved');
+    const link = { label: 'Open People', href: '/memory?tab=people' };
+    mockRunTool.mockResolvedValue({ kind: 'reply', text: 'People saved (1): Ana.', link });
+    const r = await answer('Show me the people you have saved', null, () => {});
+    expect(r).toMatchObject({ text: 'People saved (1): Ana.', local: true, link });
+    expect(mockAskLlm).not.toHaveBeenCalled();
+  });
+
+  it('a request refused for a setting that is off is kept with its Approve card', async () => {
+    sortedAs('weather');
+    mockRunTool.mockResolvedValue({ kind: 'rules', text: "what's the weather today" });
+    mockLocation.mockResolvedValue({
+      text: 'The weather needs Online lookup, which is off.',
+      needs: 'online_lookup',
+    });
+    const r = await answer('when will it next rain', null, () => {});
+    // Kept as the user asked it, not as the words written for the weather rules.
+    expect(mockOffer).toHaveBeenCalledWith('online_lookup', 'when will it next rain');
+    expect(r.text).toBe(
+      'The weather needs Online lookup, which is off. Tap Approve below to turn it on.',
+    );
+  });
+
+  it('a routine run gets no card: it has no chat to show one in', async () => {
+    sortedAs('weather');
+    mockRunTool.mockResolvedValue({ kind: 'rules', text: "what's the weather today" });
+    mockLocation.mockResolvedValue({ text: 'Needs Online lookup.', needs: 'online_lookup' });
+    const r = await answer('tell me the weather', null, () => {}, { routine: true });
+    expect(mockOffer).not.toHaveBeenCalled();
+    expect(r.text).toBe('Needs Online lookup.');
+  });
+});

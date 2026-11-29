@@ -5,6 +5,7 @@ import SidekickNative from '../../modules/sidekick-native';
 import { closeDb } from '@/memory/db';
 import { deleteEverything, exportEverything } from '@/memory/store';
 import { forgetConversation } from './assistant';
+import { clearFeedback } from './feedback-store';
 import { updateSettings } from './settings';
 import { dataDir, modelsDir } from './paths';
 import { mediaDirs } from './storage-monitor';
@@ -90,6 +91,7 @@ export async function deleteAllData(): Promise<void> {
     // Not listening.
   }
   forgetConversation();
+  clearFeedback();
   // "How Sidekick answers" goes too (settings are wiped below; this covers every path).
   updateSettings({ answerStyle: '' });
   await SidekickNative.llmUnload().catch(() => {});

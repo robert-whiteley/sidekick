@@ -151,6 +151,41 @@ export function nearestPlaceIndex(g: GeoPack, p: LatLon, maxKm = 30): number | n
   return pick.i;
 }
 
+/** The pack's population byte for [people] (the scale build-places.mjs writes). */
+export const popSteps = (people: number) => Math.min(255, Math.round(Math.log2(people + 1) * 8));
+
+/** A place counts as a town from this many people, as a city from this many (GeoNames counts). */
+export const TOWN_MIN_PEOPLE = 5_000;
+export const CITY_MIN_PEOPLE = 100_000;
+
+/**
+ * The places with at least [minPeople] people within [maxKm] of [p], nearest first (at most
+ * [limit]): "the nearest town", "the nearest city". The pack keeps each place's population on a
+ * log scale, so a village and a city are told apart without any other data.
+ */
+export function nearestBySize(
+  g: GeoPack,
+  p: LatLon,
+  minPeople: number,
+  maxKm = 400,
+  limit = 2,
+): { name: string; lat: number; lon: number; km: number }[] {
+  const min = popSteps(minPeople);
+  const bandDeg = maxKm / 111.2;
+  const from = lowerBound(g.lat, Math.floor((p.lat - bandDeg) * 1e4));
+  const to = lowerBound(g.lat, Math.ceil((p.lat + bandDeg) * 1e4));
+  const found: { i: number; km: number }[] = [];
+  for (let i = from; i < to; i++) {
+    if (g.pop[i] < min) continue;
+    const km = haversineM(p, { lat: g.lat[i] / 1e4, lon: g.lon[i] / 1e4 }) / 1000;
+    if (km <= maxKm) found.push({ i, km });
+  }
+  return found
+    .sort((a, b) => a.km - b.km)
+    .slice(0, limit)
+    .map(({ i, km }) => ({ name: packName(g, i), lat: g.lat[i] / 1e4, lon: g.lon[i] / 1e4, km }));
+}
+
 export function packNearest(g: GeoPack, p: LatLon, maxKm = 30): string | null {
   const i = nearestPlaceIndex(g, p, maxKm);
   return i == null ? null : packLabel(g, i);

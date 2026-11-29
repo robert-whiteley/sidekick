@@ -38,7 +38,8 @@ import {
   openExactRoutineSettings,
   updateRoutine,
 } from './routines-store';
-import { DEFAULTS, getSettings, updateSettings } from './settings';
+import { pendingRequests } from './pending-request';
+import { DEFAULTS, getSettings, onSettingsChange, updateSettings } from './settings';
 import {
   changeRisk,
   type Choice,
@@ -556,6 +557,43 @@ async function openDeleteSheet(d: SettingDef, plan: Extract<SettingPlan, { kind:
       if (why) notices.post({ key: cardKey(d.id), kind: 'info', text: why });
     },
   });
+}
+
+// --- A request refused because a setting is off ---
+
+let watchingPending = false;
+
+/** Once a request waits: every settings change is checked for the setting it needs coming on. */
+function watchPending() {
+  if (watchingPending) return;
+  watchingPending = true;
+  onSettingsChange(() => {
+    const p = pendingRequests.waiting();
+    const d = p ? settingById(p.setting) : undefined;
+    if (p && d && d.store === 'settings' && currentValue(d) === true)
+      // After the change's own "Done" line, so the request follows it in the chat.
+      setTimeout(() => pendingRequests.settingOn(p.setting), 0);
+  });
+}
+
+/**
+ * [question] was refused because the on/off setting [id] is off. Its Approve card goes into the
+ * chat at once (the same card "turn on …" gives, with the consequence), and the request is kept
+ * (pending-request.ts): once the setting is on in time, by this card, another one or the
+ * Settings screen, the chat asks it again by itself. Returns the line to add to the refusal:
+ * what to tap, or where the setting is when it can't be offered here.
+ */
+export function offerBlockedSetting(id: string, question: string, now = Date.now()): string {
+  const d = settingById(id);
+  if (!d) return '';
+  const where = `Turn it on in Settings → ${SECTION_NAMES[d.section]} → ${d.name}.`;
+  if (d.type !== 'boolean' || d.store !== 'settings' || (d.android && iphone())) return where;
+  const plan = planSetting(d, 'on', undefined, currentValue(d), ctx(), runtimeChoices(d));
+  if (plan.kind !== 'change') return where;
+  pendingRequests.remember(question, id, now);
+  watchPending();
+  postApproval(d, plan, now);
+  return 'Tap Approve below to turn it on, and I’ll carry on with what you asked.';
 }
 
 // --- The tool ---

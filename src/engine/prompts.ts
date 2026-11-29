@@ -9,7 +9,9 @@ const BASE =
   'spoken sentences only. If you are given a photo, ' +
   "use what you can see in it. You may be given notes from the user's memory; use them only " +
   'when they answer the question, and say so if you are not sure. Never mention the notes, ' +
-  'your memory or earlier questions unless the user asks about them.';
+  'your memory or earlier questions unless the user asks about them. Say you did, are doing or ' +
+  'will do something only if this chat shows it was done; you cannot act later by yourself or ' +
+  'change how you work, so say that instead of promising.';
 
 /**
  * What the iPhone app can and can't do (ADR 0006), so the model doesn't guess: asked to watch

@@ -8,7 +8,12 @@ import { decideRequest } from '@/engine/decide';
 const mockAsk = jest.fn(async (..._a: unknown[]) => ({ text: 'answer' }));
 jest.mock('@/engine/llm', () => ({ askLlm: (...a: unknown[]) => mockAsk(...a) }));
 
-const systemFor = async (opts: { draftOpen?: boolean; photo?: boolean; file?: boolean }) => {
+const systemFor = async (opts: {
+  draftOpen?: boolean;
+  photo?: boolean;
+  file?: boolean;
+  live?: boolean;
+}) => {
   mockAsk.mockClear();
   await decideRequest('make the background white', opts);
   return (mockAsk.mock.calls[0][3] as { system: string }).system;
@@ -109,4 +114,28 @@ test('the reply pass is not kept read in, so the chat and sorter prompts stay ke
   await decideRequest('Who wrote Hamlet?', { previous: { q: 'Hi', a: 'Hello!' } });
   expect(mockAsk.mock.calls[0][3]).toMatchObject({ cacheSystem: false });
   expect(mockAsk.mock.calls[1][3]).toMatchObject({ cacheSystem: true });
+});
+
+test('look (what the live camera sees now) only while it is on, and never with a photo sent', async () => {
+  expect(await systemFor({})).not.toMatch(/^look: /m);
+  const live = await systemFor({ live: true });
+  expect(live).toMatch(/^look: .*right now/m);
+  // Its example comes and goes with it.
+  expect(live).toMatch(/\nlook$/m);
+  expect(await systemFor({})).not.toMatch(/\nlook$/m);
+  expect(await systemFor({ live: true, photo: true })).not.toMatch(/^look: /m);
+  expect(await systemFor({ live: true, file: true })).not.toMatch(/^look: /m);
+});
+
+test("the app's own data and chat have tools of their own, apart from the phone's files", async () => {
+  const plain = await systemFor({});
+  expect(plain).toMatch(/^find_on_phone: .*phone's own gallery.*not Sidekick's memory/m);
+  expect(plain).toMatch(/^last_photo: /m);
+  expect(plain).toMatch(/^show_saved: .*people/m);
+  expect(plain).toMatch(/^new_chat: .*nothing saved in memory is deleted/m);
+  expect(plain).toMatch(/^app_setting: .*not clearing the chat/m);
+  expect(plain).toMatch(/^feedback: /m);
+  expect(plain).toMatch(/^help: .*buttons, screens and features/m);
+  // With a photo sent, a question is about that photo.
+  expect(await systemFor({ photo: true })).not.toMatch(/^last_photo: /m);
 });

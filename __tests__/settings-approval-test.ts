@@ -123,8 +123,10 @@ jest.mock('@/memory/sources', () => ({
 }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { appSettingTool } =
+const { appSettingTool, offerBlockedSetting } =
   require('@/engine/app-settings') as typeof import('@/engine/app-settings');
+const { pendingRequests, PENDING_WINDOW_MS } =
+  require('@/engine/pending-request') as typeof import('@/engine/pending-request');
 const { getSettings, updateSettings } =
   require('@/engine/settings') as typeof import('@/engine/settings');
 const { deleteAllData } = require('@/engine/data-export') as { deleteAllData: jest.Mock };
@@ -323,5 +325,59 @@ describe('phone search', () => {
     expect(getSettings().indexOnBattery).toBe(false);
     await appSettingTool({ do: 'set', setting: 'lowest_battery_for_reading', value: '50%' });
     expect(getSettings().indexMinBattery).toBe(50);
+  });
+});
+
+describe('a request refused because a setting is off', () => {
+  const asked: string[] = [];
+  let stop = () => {};
+  beforeEach(() => {
+    asked.length = 0;
+    pendingRequests.clear();
+    stop = pendingRequests.onRun((q) => asked.push(q));
+  });
+  afterEach(() => stop());
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+
+  it('offers the Approve card at once and asks the request again after the approval', async () => {
+    const how = offerBlockedSetting('online_lookup', 'when will it next rain');
+    expect(how).toMatch(/^Tap Approve below/);
+    const card = notices.all.find((n) => n.armAt !== undefined)!;
+    expect(card.text).toMatch(/Turn on online lookup\?/);
+    expect(getSettings().webLookup).toBe(false);
+    expect(asked).toEqual([]);
+    notices.act(card.key, 'approve', card.armAt!);
+    await tick();
+    expect(getSettings().webLookup).toBe(true);
+    expect(asked).toEqual(['when will it next rain']);
+    // Asked once: a later change doesn't ask it again.
+    updateSettings({ webLookup: false });
+    updateSettings({ webLookup: true });
+    await tick();
+    expect(asked).toHaveLength(1);
+  });
+
+  it('runs it too when the setting is switched on another way ("turn on online lookup")', async () => {
+    offerBlockedSetting('online_lookup', 'will it rain tomorrow');
+    clearNotices(); // the first card ignored
+    await appSettingTool({ do: 'on', setting: 'online_lookup' });
+    const card = notices.all.find((n) => n.armAt !== undefined)!;
+    notices.act(card.key, 'approve', card.armAt!);
+    await tick();
+    expect(asked).toEqual(['will it rain tomorrow']);
+  });
+
+  it('does nothing when the setting comes on after the window, or another setting changes', async () => {
+    offerBlockedSetting('online_lookup', 'will it rain', Date.now() - PENDING_WINDOW_MS - 1000);
+    updateSettings({ imageDetail: 'high' });
+    updateSettings({ webLookup: true });
+    await tick();
+    expect(asked).toEqual([]);
+  });
+
+  it('a setting that cannot be approved here says where it is', () => {
+    expect(offerBlockedSetting('delete_everything', 'x')).toMatch(/^Turn it on in Settings → /);
+    expect(offerBlockedSetting('no_such_setting', 'x')).toBe('');
+    expect(pendingRequests.waiting()).toBeNull();
   });
 });

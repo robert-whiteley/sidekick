@@ -137,6 +137,10 @@ export const SHEET_TOOL: ToolSpec = {
   },
 };
 
+/** The Memory screen's pages show_saved can open (src/app/memory/index.tsx TABS; tested). */
+export const MEMORY_PAGES = ['people', 'facts', 'todos', 'timeline', 'saved'] as const;
+export type MemoryPage = (typeof MEMORY_PAGES)[number];
+
 export const TOOLS: ToolSpec[] = [
   EDIT_TOOL,
   PICTURE_TOOL,
@@ -154,9 +158,13 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'find_on_phone',
+    // "the phone's own": asked for "the photo I just took" and "the people you have saved", the
+    // sorter came here and the reply was "Phone search is off" (phone, 1.0.1). Those are
+    // Sidekick's own data (last_photo, show_saved).
     desc:
-      "find a photo, screenshot, document or file saved on the phone (the user's gallery and " +
-      'chosen folders) and say what it shows or says, e.g. the latest invoice and its total',
+      "find a photo, screenshot, document or file in the phone's own gallery and folders (not " +
+      "Sidekick's memory, saved people or the photos taken in this chat) and say what it shows " +
+      'or says, e.g. the latest invoice and its total',
     kind: 'info',
     args: {
       what: req('what to look for, in a few words'),
@@ -165,6 +173,22 @@ export const TOOLS: ToolSpec[] = [
       from: when('start, if a time is meant'),
       to: when('end'),
     },
+  },
+  {
+    // Sidekick's own latest photo (assistant.ts looks at it again), never the phone's gallery.
+    name: 'last_photo',
+    desc: 'a question about the photo I just took or sent in this chat (the last photo taken here in Sidekick)',
+    kind: 'info',
+    args: {},
+  },
+  {
+    // The Memory screen's pages (src/app/memory): the page opens from a button under the reply.
+    name: 'show_saved',
+    desc:
+      'show what Sidekick itself has saved in its Memory pages: the people it knows from my ' +
+      'conversations, facts about me, to-dos, the timeline, saved items',
+    kind: 'info',
+    args: { page: oneOf([...MEMORY_PAGES], true) },
   },
   {
     name: 'recap',
@@ -400,11 +424,22 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'location',
-    desc: 'where I am, was, parked, or how long I stayed somewhere',
+    desc: 'where I am, the nearest town or city, where I was, parked, or how long I stayed somewhere',
     kind: 'info',
     args: {
+      // nearest_town / nearest_city: "What's the nearest city to here?" had no value of its
+      // own, was filled as where_now and got "You're in <village>" again (phone, 1.0.1).
       question: oneOf(
-        ['where_now', 'where_was', 'parked', 'last_visit', 'time_at', 'visited'],
+        [
+          'where_now',
+          'nearest_town',
+          'nearest_city',
+          'where_was',
+          'parked',
+          'last_visit',
+          'time_at',
+          'visited',
+        ],
         true,
       ),
       place: s(),
@@ -418,8 +453,16 @@ export const TOOLS: ToolSpec[] = [
     args: { name: req() },
   },
   {
+    // The live camera's view now (assistant.ts answers from its last frames). Offered only while
+    // the live camera is on (decide.ts): "What am I looking at right now?" was taken as a watch.
+    name: 'look',
+    desc: 'say what the live camera sees right now (what I am looking at, what is in front of me)',
+    kind: 'info',
+    args: {},
+  },
+  {
     name: 'watch',
-    desc: 'keep an eye out with the camera and tell me when it sees something',
+    desc: 'keep watching with the camera from now on and tell me later, when something I name comes into view (not what it sees now)',
     kind: 'action',
     args: { thing: req(), every: bool(false) },
   },
@@ -468,8 +511,8 @@ export const TOOLS: ToolSpec[] = [
     desc:
       "say or change one of Sidekick's own settings (privacy, listening, online lookup, " +
       'consent, app lock, keep periods, voices, connections, models, routines), list a part of ' +
-      'Settings, or delete what Sidekick kept (the last hour, today, everything). Not the ' +
-      'phone’s own settings',
+      'Settings, or delete what Sidekick has saved in memory (the last hour, today, everything ' +
+      'with all models). Not the phone’s own settings, and not clearing the chat',
     kind: 'action',
     args: {
       do: oneOf([...SETTING_OPS]),
@@ -489,10 +532,17 @@ export const TOOLS: ToolSpec[] = [
     args: {},
   },
   {
+    // Saved on the phone (feedback-store.ts; About → Your feedback), sent only when asked: typed
+    // into the chat, feedback was answered as a task with promises ("I will strive to…").
     name: 'feedback',
-    desc: 'send feedback about Sidekick to its makers',
+    desc:
+      'I give feedback about Sidekick itself (a complaint, a bug or a wish about the app, its ' +
+      'buttons or its answers): kept as feedback, or sent to its makers if I ask',
     kind: 'action',
-    args: { text: req('the feedback, as said') },
+    args: {
+      text: req('the feedback, as said'),
+      send: { type: 'boolean', desc: 'true only if I ask to send it to the makers' },
+    },
   },
   {
     name: 'calculate',
@@ -572,8 +622,16 @@ export const TOOLS: ToolSpec[] = [
     args: {},
   },
   {
+    // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'say what Sidekick can do',
+    desc: 'a question about Sidekick itself: what it can do, or how its own buttons, screens and features work',
+    kind: 'info',
+    args: {},
+  },
+  {
+    // The chat screen's New chat (assistant.ts startNewChat): nothing saved is deleted.
+    name: 'new_chat',
+    desc: 'start a new chat: clear this chat or conversation from the screen (nothing saved in memory is deleted)',
     kind: 'action',
     args: {},
   },
@@ -632,6 +690,12 @@ export const NOT_IN_ROUTINES = new Set([
   'call_back',
   'move_event',
   'clipboard',
+  // The chat screen's own: a routine has no chat to clear, no camera view and no feedback to give.
+  'new_chat',
+  'look',
+  'last_photo',
+  'show_saved',
+  'feedback',
 ]);
 const norm = (q: string) =>
   ` ${q

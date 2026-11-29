@@ -43,6 +43,8 @@ type Item = {
   want: string[];
   group: 'bench' | 'extra' | 'follow' | 'after';
   prev?: { q: string; a: string };
+  /** The app's state the sorter is told (decideRequest): the live camera is on. */
+  live?: boolean;
 };
 
 // Made up. Own-life questions the web check once sent to a lookup: memory, so an answer.
@@ -64,6 +66,40 @@ const BUGS: [string, string, string[]][] = [
   ['bug-skip', 'Skip this song', ['do:media']],
   ['bug-cancel-timer', 'Cancel the timer', ['do:timer']],
   ['bug-keep', 'What is the keep period for recordings?', ['do:app_setting']],
+];
+const CAN = {
+  q: 'Tell me what you can do',
+  a: 'I can answer questions, set reminders and timers, and look at photos you take.',
+};
+// Made up, after feedback from the phone (1.0.1): the app's own chat, data, controls and camera
+// against the phone's, and feedback about the app. live: asked with the live camera on.
+const APP: [string, string, string[], { prev?: { q: string; a: string }; live?: boolean }?][] = [
+  ['app-clear-chat', 'Delete the chat', ['do:new_chat']],
+  ['app-clear-chat2', 'Clear this conversation', ['do:new_chat']],
+  ['app-wipe-all', 'Delete everything Sidekick has saved', ['do:app_setting']],
+  ['app-can', 'Tell me what you can do', ['do:help']],
+  ['app-more', 'What more can you do?', ['do:help'], { prev: CAN }],
+  ['app-mic', 'What happens if I hold down the mic button?', ['do:help']],
+  ['app-ear', 'What does the ear button at the top do?', ['do:help']],
+  ['app-photo', 'What did I just take a photo of?', ['do:last_photo']],
+  ['app-people', 'Show me all the people you have saved from my conversations', ['do:show_saved']],
+  ['app-people2', 'Who is in your people list?', ['do:show_saved']],
+  ['app-gallery', 'Find the photo of my passport in my gallery', ['do:find_on_phone']],
+  [
+    'app-look',
+    "I'm live streaming. What am I looking at right now?",
+    ['do:look', 'answer'],
+    { live: true },
+  ],
+  ['app-look2', 'What can the camera see at the moment?', ['do:look', 'answer'], { live: true }],
+  ['app-watch', 'Tell me when the postman arrives', ['do:watch'], { live: true }],
+  ['app-look-off', 'What am I looking at right now?', ['answer']],
+  ['app-city', "What's the nearest city to here?", ['do:location']],
+  ['app-town', 'Which town is closest to me?', ['do:location']],
+  ['app-rain', 'When will it next rain?', ['do:weather']],
+  ['app-fb-mic', 'The mic button is too small', ['do:feedback']],
+  ['app-fb-slow', 'This app takes too long to answer', ['do:feedback']],
+  ['app-fb-canned', 'That was a hard-coded response', ['do:feedback'], { prev: CAN }],
 ];
 const LOOK = {
   q: 'Who won the 1998 World Cup?',
@@ -130,6 +166,7 @@ const ITEMS: Item[] = [
   ...BENCH.map((it) => ({ ...it, id: `${it.id}~after`, prev: UNRELATED, group: 'after' as const })),
   ...OWN.map(([id, q]) => ({ id, q, want: ['answer'], group: 'extra' as const })),
   ...BUGS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
+  ...APP.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...FOLLOW.map(([id, q, prev, want]) => ({ id, q, want, prev, group: 'follow' as const })),
 ];
 
@@ -150,7 +187,10 @@ test('decide', async () => {
     for (const it of ITEMS) {
       current = it.id;
       rp.reset(it.id);
-      const r = await decideRequest(it.q, it.prev ? { previous: it.prev } : {});
+      const r = await decideRequest(it.q, {
+        ...(it.prev ? { previous: it.prev } : {}),
+        ...(it.live ? { live: true } : {}),
+      });
       (picks[it.id] ??= []).push(decisionLabel(r.decision));
       (said[it.id] ??= []).push(r.reply);
     }
