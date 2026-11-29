@@ -2,7 +2,8 @@
 """Claude Code PreToolUse hook: the project's checkable rules, enforced instead of written down.
 
 Silent when a call is fine. Blocks with exit 2 and one line on stderr, or asks the owner
-(permissionDecision "ask") for things only the owner may approve. Commands are parsed like a shell
+(permissionDecision "ask") for things only the owner may approve, unless the owner's own message in
+this session already approved that kind of step (owner_approved). Commands are parsed like a shell
 (quotes, heredocs, ;, &&, |, $(...)), so text inside a commit message or a grep pattern never
 matches; only real commands do. Tests: __tests__/claude-guard-test.ts.
 """
@@ -29,8 +30,65 @@ def deny(reason):
     raise Verdict('deny', reason)
 
 
-def ask(reason):
-    raise Verdict('ask', reason)
+def ask(reason, kind=None):
+    v = Verdict('ask', reason)
+    v.approval = kind
+    raise v
+
+
+# ---------- the owner's own go-ahead, in this session ----------
+
+GO = r'\b(approved?|approving|go ahead|go for it|yes|ok(ay)?|do it|run it|start it|ship it|proceed)\b'
+# What the owner's message must name for each kind of ask.
+APPROVES = {
+    'store': r'\b(builds?|release|ship|testflight|play)\b',
+    'quickfix': r'\b(quick fix(es)?|eas update|updates?|ota)\b',
+    'production': r'\bproduction\b',
+}
+
+
+def owner_texts(transcript):
+    """What the owner typed in this session: user turns only, without tool results, hook or
+    system text, or tags the harness adds."""
+    out = []
+    try:
+        lines = open(transcript, encoding='utf-8').read().splitlines()
+    except (OSError, TypeError):
+        return out
+    for line in lines:
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(e, dict) or e.get('isMeta') or e.get('isCompactSummary'):
+            continue
+        texts = []
+        if e.get('type') == 'user':
+            c = (e.get('message') or {}).get('content')
+            if isinstance(c, str):
+                texts = [c]
+            elif isinstance(c, list):
+                if any(isinstance(p, dict) and p.get('type') == 'tool_result' for p in c):
+                    continue
+                texts = [p.get('text', '') for p in c if isinstance(p, dict) and p.get('type') == 'text']
+        elif e.get('type') == 'attachment' and isinstance(e.get('attachment'), dict):
+            a = e['attachment']
+            if a.get('type') == 'queued_command' and isinstance(a.get('prompt'), str):
+                texts = [a['prompt']]  # a message typed while a turn was running
+        for t in texts:
+            t = re.sub(r'<([a-z_-]+)[^>]*>.*?</\1>', ' ', t, flags=re.S)
+            if t.strip() and not t.lstrip().startswith(('[SYSTEM', 'This session')):
+                out.append(t)
+    return out
+
+
+def owner_approved(kind, transcript):
+    """The owner already said go ahead for this kind of step in this session (\"I approve that
+    build now\"), so the step runs without asking again."""
+    if not kind:
+        return False
+    need = APPROVES[kind]
+    return any(re.search(GO, t, re.I) and re.search(need, t, re.I) for t in owner_texts(transcript))
 
 
 def lock_dir():
@@ -120,7 +178,7 @@ def check_eas(w):
             deny("Store builds go through 'gh workflow run release.yml -f track=alpha' (both stores "
                  "from one commit). Phone test builds: local gradle or --profile preview.")
     if sub.startswith('update') and to_production(w[2:]):
-        ask('Publishes a quick fix to every user (production channel): needs the owner\'s OK.')
+        ask('Publishes a quick fix to every user (production channel): needs the owner\'s OK.', 'quickfix')
 
 
 def flag_value(args, flags, value):
@@ -144,19 +202,19 @@ def check_release_sh(w):
         deny("Store builds go through 'gh workflow run release.yml -f track=alpha' (both stores "
              "from one commit), not scripts/release.sh ship.")
     if sub == 'promote' and flag_value(w[2:], ('--to',), 'production'):
-        ask('Promotes a release to production on Google Play: needs the owner\'s OK.')
+        ask('Promotes a release to production on Google Play: needs the owner\'s OK.', 'production')
     if sub == 'update' and not flag_value(w[2:], ('--channel',), 'preview'):
-        ask('Publishes a quick fix to every user (production channel): needs the owner\'s OK.')
+        ask('Publishes a quick fix to every user (production channel): needs the owner\'s OK.', 'quickfix')
 
 
 def check_gh(w):
     store = "Store build for Google Play and the App Store: needs the owner's OK."
     if len(w) >= 4 and w[1] == 'workflow' and w[2] == 'run' and re.fullmatch(r'release(\.ya?ml)?', w[3]):
-        ask(store)
+        ask(store, 'store')
     # The same through the REST API (cloud sessions, scripts/checks.mjs).
     if len(w) >= 3 and w[1] == 'api' and any(
             re.search(r'actions/workflows/release(\.ya?ml)?/dispatches', a) for a in w[2:]):
-        ask(store)
+        ask(store, 'store')
 
 
 def check_package_add(p, w):
@@ -429,6 +487,8 @@ def main():
             text += ''.join(e.get('new_string', '') for e in inp.get('edits') or [] if isinstance(e, dict))
             check_edit(inp.get('file_path') or inp.get('notebook_path') or '', text)
     except Verdict as v:
+        if v.kind == 'ask' and owner_approved(getattr(v, 'approval', None), data.get('transcript_path')):
+            return 0
         if v.kind == 'deny':
             print('Blocked: ' + v.reason, file=sys.stderr)
             return 2
