@@ -10,9 +10,12 @@ import {
   isContextFull,
   isNaturalEnd,
   KEEP_VERBATIM,
+  MAX_SAVED_TURNS,
   parseSummary,
   summaryPrompt,
   SUMMARY_INPUT_CHARS,
+  verbatimCount,
+  verbatimTokens,
   type CompactDeps,
 } from '../src/engine/conversation';
 import { parseChatState } from '../src/memory/chat-state';
@@ -82,32 +85,76 @@ test('compaction is due on size, natural end, or 10 minutes idle', () => {
   turn(c, 'two', 1, 2000);
   expect(c.compactReason(2)).toBe('size');
 
+  // Long answers: only the last two fit word for word.
   const d = new Conversation(undefined, 99_999);
+  const long = (q: string, at: number) => d.record(q, 'x'.repeat(100_000), 400, at);
   d.started(100);
-  turn(d, 'a', 0);
-  turn(d, 'b', 1);
+  long('a', 0);
+  long('b', 1);
   expect(d.compactReason(IDLE_COMPACT_MS)).toBeNull(); // only the verbatim turns: nothing to summarise
-  turn(d, 'c', 2);
+  long('c', 2);
   expect(d.compactReason(1 + IDLE_COMPACT_MS)).toBeNull();
   expect(d.compactReason(2 + IDLE_COMPACT_MS)).toBe('idle');
   expect(d.compactReason(3, "I'm going out")).toBe('end');
 });
 
 test('a fresh chat starts from the summary and the last turns word for word', () => {
-  const sys = chatSystem('BASE', {
+  const state = {
     summary: 'Talked about the bus to town.',
     turns: [
       { q: 'old', a: 'old answer', at: 0 },
       { q: 'When is the next bus?', a: 'At 10:15.', at: 1 },
       { q: 'And after that?', a: 'At 10:45.', at: 2 },
     ],
-  });
+  };
+  const sys = chatSystem('BASE', state, undefined, 0);
   expect(sys.startsWith('BASE')).toBe(true);
   expect(sys).toContain('Talked about the bus to town.');
   expect(sys).toContain('User: And after that?\nYou: At 10:45.');
   expect(sys).toContain('When is the next bus?');
   expect(sys).not.toContain('old answer');
+  // With room, older turns stay word for word too.
+  expect(chatSystem('BASE', state, undefined, 100)).toContain('User: old\nYou: old answer');
   expect(chatSystem('BASE', { summary: '', turns: [] })).toBe('BASE');
+});
+
+test('turns stay word for word while they fit the share of the budget, the last two always', () => {
+  const t = (chars: number) => ({ q: 'q', a: 'x'.repeat(chars - 1), at: 0 });
+  // 100 tokens each.
+  const turns = [t(400), t(400), t(400), t(400)];
+  expect(verbatimCount(turns, 1000)).toBe(4);
+  expect(verbatimCount(turns, 300)).toBe(3);
+  expect(verbatimCount(turns, 250)).toBe(2);
+  expect(verbatimCount(turns, 0)).toBe(KEEP_VERBATIM);
+  expect(verbatimCount(turns.slice(0, 1), 0)).toBe(1);
+  expect(verbatimCount([], 1000)).toBe(0);
+  // Never more than are saved across a restart.
+  expect(
+    verbatimCount(
+      Array.from({ length: 40 }, () => t(4)),
+      100_000,
+    ),
+  ).toBe(MAX_SAVED_TURNS);
+  expect(verbatimTokens(2500)).toBe(1000);
+});
+
+test('a story stays in a fresh chat after several questions about it', () => {
+  const c = new Conversation(undefined, 2500);
+  c.started(600);
+  c.record(
+    'Write a story about Mara',
+    `Mara kept the light on Skerrin. ${'x'.repeat(1500)}`,
+    400,
+    0,
+  );
+  for (const q of ['How old is she?', 'What is her boat called?', 'What does she eat?'])
+    turn(c, q, 1);
+  expect(c.older()).toHaveLength(0);
+  c.restart(); // the model was loaded again
+  expect(chatSystem('BASE', c.state, undefined, c.keepTokens())).toContain('Skerrin');
+  // A phone with a small budget keeps what fits: the last exchanges.
+  const small = new Conversation(structuredClone(c.state), 500);
+  expect(small.older().map((x) => x.q)).toEqual(['Write a story about Mara']);
 });
 
 test("the owner's own answer style comes after the conversation, last", () => {
@@ -135,7 +182,7 @@ function deps(reply: string | (() => string), over?: Partial<CompactDeps>) {
 }
 
 test('compaction folds the older turns into the summary and restarts the chat', async () => {
-  const c = new Conversation();
+  const c = new Conversation(undefined, 0);
   c.started(100);
   for (const q of ['a', 'b', 'c', 'd']) turn(c, q, 1);
   const { d, saved, prepared } = deps('Summary: The user asked a, b.');
@@ -149,7 +196,7 @@ test('compaction folds the older turns into the summary and restarts the chat', 
 });
 
 test('a question that interrupts the summary leaves everything as it was', async () => {
-  const c = new Conversation();
+  const c = new Conversation(undefined, 0);
   c.started(100);
   for (const q of ['a', 'b', 'c']) turn(c, q, 1);
   let n = 0;
@@ -167,7 +214,7 @@ test('a question that interrupts the summary leaves everything as it was', async
 });
 
 test('an empty summary is not used', async () => {
-  const c = new Conversation();
+  const c = new Conversation(undefined, 0);
   c.started(100);
   for (const q of ['a', 'b', 'c']) turn(c, q, 1);
   expect(await compact(c, deps('  ').d, 'BASE')).toBe(false);
