@@ -45,6 +45,15 @@ def main(argv):
     if len(argv) < 4:
         return 2
     rx = re.compile(argv[3], re.I | re.S)
+    if cmd == 'findlast':
+        # The last match on the screen (the composer's Stop, not a Stop under an earlier answer).
+        hits = [n for n in all_nodes if any(rx.fullmatch(v) for v in labels(n))]
+        for n in reversed(hits):
+            c = centre(n)
+            if c:
+                print(c[0], c[1], len(hits))
+                return 0
+        return 1
     if cmd == 'find':
         # Enabled nodes first: a disabled button is skipped while an enabled match exists.
         hits = [n for n in all_nodes if any(rx.fullmatch(v) for v in labels(n))]

@@ -363,7 +363,14 @@ flow_send_queue() {
     local look
     for look in 1 2 3 4 5 6 7 8; do
       [ "$(answers)" -gt "$before" ] && break # the story ended by itself
-      if tap '^Stop$'; then
+      # The composer's Stop is the last one on the screen: an answer being read aloud has a Stop
+      # of its own under it.
+      local at
+      if at=$(dump && python3 "$UI" findlast "$DUMP" '^Stop$'); then
+        # shellcheck disable=SC2086
+        set -- $at
+        [ "${3:-1}" -gt 1 ] && note "$3 Stop buttons on the screen; tapping the last"
+        A shell input tap "$1" "$2"
         stopped=1
         break
       fi
