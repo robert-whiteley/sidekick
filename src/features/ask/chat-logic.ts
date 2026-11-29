@@ -171,8 +171,41 @@ export const isMicTap = (startedAt: number, now = Date.now()) => now - startedAt
  */
 export type Dictation = { base: string; skip: number; heard: string };
 
-/** Tap-to-talk dictation stops on its own after this long; what was heard stays in the field. */
-export const DICTATION_MAX_MS = 120_000;
+/**
+ * Tap-to-talk dictation listens until the mic is tapped again: no pause or silence ends it. This
+ * is only the limit for a mic left on by mistake; what was heard stays in the field. (1.0.1 ended
+ * a tapped mic after 12 s, which cut spoken messages off mid-sentence.)
+ */
+export const DICTATION_MAX_MS = 10 * 60_000;
+
+/**
+ * Hands-free (driving / walking): a tap on the mic button also listens until tapped again, and
+ * what was said is asked. Its limit is shorter, as nothing shows on a screen nobody looks at.
+ * The headset button, tile, widget and assistant keep their short one (HANDS_FREE_MAX_MS).
+ */
+export const MIC_TAP_MAX_MS = 2 * 60_000;
+
+/**
+ * "Stop listening by itself when I pause" (a setting, off by default): a tapped mic ends once no
+ * new word has been heard for this long. The live words come in steps (each is a fresh decode of
+ * the clip so far, which takes a moment on a slow phone), so the pause has to be clearly longer
+ * than one step.
+ */
+export const PAUSE_STOP_MS = 4000;
+/** With that setting on and nothing heard at all, the mic ends after this long. */
+export const SILENT_STOP_MS = 10_000;
+
+/** Whether a tapped mic has been quiet long enough to end by itself (only with the setting on). */
+export function pausedLongEnough(o: {
+  startedAt: number;
+  /** When the heard words last changed; null while nothing was heard. */
+  lastWordAt: number | null;
+  now: number;
+}): boolean {
+  return o.lastWordAt === null
+    ? o.now - o.startedAt >= SILENT_STOP_MS
+    : o.now - o.lastWordAt >= PAUSE_STOP_MS;
+}
 
 const wordsOf = (t: string) => t.trim().split(/\s+/).filter(Boolean);
 

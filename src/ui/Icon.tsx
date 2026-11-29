@@ -41,6 +41,15 @@ export const ICONS = {
   copy: { name: 'content_copy', code: 0xe14d },
   retry: { name: 'refresh', code: 0xe5d5 },
   readAloud: { name: 'volume_up', code: 0xe050 },
+  // Settings sections.
+  chat: { name: 'chat', code: 0xe0b7 },
+  link: { name: 'link', code: 0xe157 },
+  search: { name: 'search', code: 0xe8b6 },
+  lock: { name: 'lock', code: 0xe897 },
+  phone: { name: 'smartphone', code: 0xe32c },
+  tune: { name: 'tune', code: 0xe429 },
+  history: { name: 'history', code: 0xe889 },
+  storage: { name: 'folder', code: 0xe2c7 },
 } as const;
 
 export type IconName = keyof typeof ICONS;

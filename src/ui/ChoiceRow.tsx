@@ -33,6 +33,7 @@ export function ChoiceRow<T extends string | number>(props: {
       <ListRow
         title={props.label}
         supporting={current?.label ?? null}
+        help={props.hint}
         onPress={() => setOpen(true)}
         disabled={props.disabled}
         accessibilityHint="Opens the choices"
@@ -84,6 +85,7 @@ export function PickerRow<T extends string | number>(props: {
       <ListRow
         title={props.label}
         supporting={current?.label ?? null}
+        help={props.hint}
         onPress={() => setOpen(true)}
         disabled={props.disabled}
         accessibilityHint="Opens the choices"

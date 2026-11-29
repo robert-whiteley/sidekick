@@ -2,6 +2,7 @@ import {
   awayFromMoment,
   cleanAlbum,
   fractionOf,
+  framesWithStill,
   nearestIndex,
   spotAt,
   spotAtFraction,
@@ -65,5 +66,33 @@ describe('clipLabel', () => {
     expect(clipLabel(false, 75)).toBe('▶ Play 1:15');
     expect(clipLabel(false, 0)).toBe('▶ Play');
     expect(clipLabel(true, 7)).toBe('■ Stop');
+  });
+});
+
+describe('a photo moment shows its own photo', () => {
+  const near = [
+    { at: 100, path: '/data/photos/100.jpg' },
+    { at: 200, path: '/data/photos/200.jpg' },
+    { at: 900, path: '/data/photos/900.jpg' },
+  ];
+
+  it('a photo just sent (not stored yet) is shown, not the nearest stored frame', () => {
+    const r = framesWithStill(near, '/cache/shot.jpg', 300);
+    expect(r.frames.map((f) => f.at)).toEqual([100, 200, 300, 900]);
+    expect(r.frames[r.index].path).toBe('/cache/shot.jpg');
+  });
+
+  it('a stored photo is shown where it already is among its neighbours', () => {
+    const r = framesWithStill(near, 'file:///data/photos/200.jpg', 210);
+    expect(r.frames).toBe(near);
+    expect(r.index).toBe(1);
+  });
+
+  it('with no photo of its own, the neighbour nearest the moment shows', () => {
+    expect(framesWithStill(near, null, 850).index).toBe(2);
+    expect(framesWithStill([], '/cache/shot.jpg', 5)).toEqual({
+      frames: [{ at: 5, path: '/cache/shot.jpg' }],
+      index: 0,
+    });
   });
 });

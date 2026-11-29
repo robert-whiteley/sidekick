@@ -4,6 +4,8 @@ import { DEFAULTS } from '@/engine/settings';
 import { ChipSection } from '@/features/settings/ChipSection';
 import { Page } from '@/features/settings/Page';
 import { Button, ChoiceRow, NavRow, Row, Section } from '@/features/settings/ui';
+// The speed test (/bench) is a development screen: it has no row here; the emulator and
+// simulator checks open it by its deep link.
 import { useSettings } from '@/features/settings/useSettings';
 import { AppText } from '@/ui';
 
@@ -67,7 +69,6 @@ export default function AdvancedSettings() {
           }
         />
       </Section>
-      <NavRow label="Speed test (developer)" href="/bench" />
     </Page>
   );
 }

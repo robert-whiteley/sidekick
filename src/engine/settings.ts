@@ -30,6 +30,11 @@ export type Settings = {
   consent: ConsentChoice;
   speakAnswers: boolean;
   /**
+   * A tapped mic ends by itself after a pause in speech. Off (the default): it listens until the
+   * mic is tapped again.
+   */
+  micStopsOnPause: boolean;
+  /**
    * "How Sidekick answers": the user's own short instructions (at most 300 characters, e.g.
    * "keep answers short, call me Rob, metric units"), added to the chat's system prompt.
    */
@@ -41,6 +46,11 @@ export type Settings = {
   suggestSensitiveFacts: boolean;
   /** Save photos taken for questions into memory. */
   rememberPhotos: boolean;
+  /**
+   * Also put photos taken with Sidekick's camera into the phone's gallery (Pictures/Sidekick; the
+   * iPhone's Photos). Off: they stay inside the app only.
+   */
+  savePhotosToGallery: boolean;
   /** Delete memories older than this many days (0 = keep forever). */
   retentionDays: number;
   /** Auto-pause listening every day between quietStart and quietEnd (minutes since midnight). */
@@ -171,9 +181,11 @@ export const DEFAULTS: Settings = {
   recordConversations: true,
   consent: 'auto',
   speakAnswers: true,
+  micStopsOnPause: false,
   answerStyle: '',
   suggestSensitiveFacts: false,
   rememberPhotos: true,
+  savePhotosToGallery: false,
   retentionDays: 0,
   quietHours: false,
   quietStart: 22 * 60,
