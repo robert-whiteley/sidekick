@@ -453,8 +453,8 @@ export const TOOLS: ToolSpec[] = [
     args: { name: req() },
   },
   {
-    // The live camera's view now (assistant.ts answers from its last frames). Offered only while
-    // the live camera is on (decide.ts): "What am I looking at right now?" was taken as a watch.
+    // The live camera's view now (assistant.ts answers from its last frames; camera off: it
+    // says so). "What am I looking at right now?" was taken as a watch, camera on or off.
     name: 'look',
     desc: 'say what the live camera sees right now (what I am looking at, what is in front of me)',
     kind: 'info',
@@ -462,7 +462,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'watch',
-    desc: 'keep watching with the camera from now on and tell me later, when something I name comes into view (not what it sees now)',
+    desc: 'keep an eye out with the camera and tell me when it sees something (from now on, not what it sees now)',
     kind: 'action',
     args: { thing: req(), every: bool(false) },
   },

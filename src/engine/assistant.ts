@@ -639,7 +639,6 @@ export async function answer(
     const { decision, ms, reply } = await decideRequest(question, {
       previous: last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS ? last : undefined,
       draftOpen,
-      live: liveNow(),
       photo: !!photoNow,
       file: !!opts?.attached,
     }).catch(() => ({ decision: { kind: 'answer' } as Decision, ms: 0, reply: '' }));
@@ -729,8 +728,15 @@ export async function answer(
   const lastPhotoPath = lastShot ? keptFile(lastShot.photoPath) : null;
   // The live camera's view now: its newest frame.
   const liveFrame = !image && lookNow ? (latestFramePaths(1).at(-1) ?? null) : null;
+  // Asked what the camera sees with nothing to look at: said, never answered blind.
   if (lookNow && !image && !liveFrame)
-    return done('The live camera has no picture yet. Try again in a moment.');
+    return done(
+      onIphone()
+        ? IPHONE.takePhotoFirst
+        : liveNow()
+          ? 'The live camera has no picture yet. Try again in a moment.'
+          : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
+    );
   if (lastPhotoPath) image = lastPhotoPath;
   else if (liveFrame) image = liveFrame;
   else if (!image && asksAboutSomethingSeen(question)) {

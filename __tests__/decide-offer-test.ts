@@ -8,12 +8,7 @@ import { decideRequest } from '@/engine/decide';
 const mockAsk = jest.fn(async (..._a: unknown[]) => ({ text: 'answer' }));
 jest.mock('@/engine/llm', () => ({ askLlm: (...a: unknown[]) => mockAsk(...a) }));
 
-const systemFor = async (opts: {
-  draftOpen?: boolean;
-  photo?: boolean;
-  file?: boolean;
-  live?: boolean;
-}) => {
+const systemFor = async (opts: { draftOpen?: boolean; photo?: boolean; file?: boolean }) => {
   mockAsk.mockClear();
   await decideRequest('make the background white', opts);
   return (mockAsk.mock.calls[0][3] as { system: string }).system;
@@ -116,15 +111,14 @@ test('the reply pass is not kept read in, so the chat and sorter prompts stay ke
   expect(mockAsk.mock.calls[1][3]).toMatchObject({ cacheSystem: true });
 });
 
-test('look (what the live camera sees now) only while it is on, and never with a photo sent', async () => {
-  expect(await systemFor({})).not.toMatch(/^look: /m);
-  const live = await systemFor({ live: true });
-  expect(live).toMatch(/^look: .*right now/m);
-  // Its example comes and goes with it.
-  expect(live).toMatch(/\nlook$/m);
-  expect(await systemFor({})).not.toMatch(/\nlook$/m);
-  expect(await systemFor({ live: true, photo: true })).not.toMatch(/^look: /m);
-  expect(await systemFor({ live: true, file: true })).not.toMatch(/^look: /m);
+test('look (what the live camera sees now) is offered unless a photo or file comes with the request', async () => {
+  const plain = await systemFor({});
+  expect(plain).toMatch(/^look: .*right now/m);
+  expect(plain).toMatch(/\nlook$/m); // its example
+  expect(plain).toMatch(/^watch: .*not what it sees now/m);
+  expect(await systemFor({ photo: true })).not.toMatch(/^look: /m);
+  expect(await systemFor({ photo: true })).not.toMatch(/\nlook$/m);
+  expect(await systemFor({ file: true })).not.toMatch(/^look: /m);
 });
 
 test("the app's own data and chat have tools of their own, apart from the phone's files", async () => {

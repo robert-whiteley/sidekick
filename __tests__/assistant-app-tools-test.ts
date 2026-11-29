@@ -5,6 +5,8 @@
  * the chat, and a request refused for a setting that is off is kept with its Approve card.
  * The model, memory and the phone are fakes; the sorter's choice is given.
  */
+import { Platform } from 'react-native';
+
 import { answer, startNewChat } from '@/engine/assistant';
 
 const mockAskLlm = jest.fn(
@@ -146,6 +148,13 @@ const sortedAs = (tool: string) =>
 const lastPrompt = () => mockAskLlm.mock.calls.at(-1)![0];
 const lastImage = () => mockAskLlm.mock.calls.at(-1)![1];
 
+beforeAll(() => {
+  Platform.OS = 'android';
+});
+afterAll(() => {
+  Platform.OS = 'ios';
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockLive = false;
@@ -221,10 +230,9 @@ describe('the live camera now (look)', () => {
     mockLive = true;
   });
 
-  it('the sorter is told the camera is on, and the answer looks at its newest frame', async () => {
+  it('the answer looks at its newest frame', async () => {
     mockFrames = ['/frames/2.jpg'];
     await answer("I'm live streaming. What am I looking at right now?", null, () => {});
-    expect(mockDecide.mock.calls[0][1]).toMatchObject({ live: true, photo: false });
     expect(lastImage()).toBe('/frames/2.jpg');
     expect(lastPrompt()).toMatch(/Camera now: the last 1 frame/);
     expect(lastPrompt()).not.toMatch(/UNRELATED-NOTE/);
@@ -233,6 +241,14 @@ describe('the live camera now (look)', () => {
   it('says so when the camera has no picture yet, instead of answering blind', async () => {
     const r = await answer('What am I looking at right now?', null, () => {});
     expect(r.text).toMatch(/no picture yet/);
+    expect(mockAskLlm).not.toHaveBeenCalled();
+  });
+
+  it('with the live camera off it says so and where to tap', async () => {
+    mockLive = false;
+    mockFrames = ['/frames/old.jpg'].slice(1);
+    const r = await answer('What am I looking at right now?', null, () => {});
+    expect(r.text).toMatch(/live camera is off.*Tap the camera button/);
     expect(mockAskLlm).not.toHaveBeenCalled();
   });
 });

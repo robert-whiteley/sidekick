@@ -265,6 +265,8 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['List the people you have saved', 'show_saved'],
   ['What was in the picture I sent a minute ago?', 'last_photo'],
   ['What can you see at the moment?', 'look'],
+  ['What else are you able to do?', 'help'],
+  ['Your replies sound scripted', 'feedback'],
 ];
 
 /** The examples whose reply is in this catalog (a tool left out drops its examples). */

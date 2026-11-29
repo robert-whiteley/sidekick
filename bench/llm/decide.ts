@@ -43,8 +43,6 @@ type Item = {
   want: string[];
   group: 'bench' | 'extra' | 'follow' | 'after';
   prev?: { q: string; a: string };
-  /** The app's state the sorter is told (decideRequest): the live camera is on. */
-  live?: boolean;
 };
 
 // Made up. Own-life questions the web check once sent to a lookup: memory, so an answer.
@@ -72,8 +70,8 @@ const CAN = {
   a: 'I can answer questions, set reminders and timers, and look at photos you take.',
 };
 // Made up, after feedback from the phone (1.0.1): the app's own chat, data, controls and camera
-// against the phone's, and feedback about the app. live: asked with the live camera on.
-const APP: [string, string, string[], { prev?: { q: string; a: string }; live?: boolean }?][] = [
+// against the phone's, and feedback about the app.
+const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = [
   ['app-clear-chat', 'Delete the chat', ['do:new_chat']],
   ['app-clear-chat2', 'Clear this conversation', ['do:new_chat']],
   ['app-wipe-all', 'Delete everything Sidekick has saved', ['do:app_setting']],
@@ -93,15 +91,10 @@ const APP: [string, string, string[], { prev?: { q: string; a: string }; live?: 
   ['app-people', 'Show me all the people you have saved from my conversations', ['do:show_saved']],
   ['app-people2', 'Who is in your people list?', ['do:show_saved']],
   ['app-gallery', 'Find the photo of my passport in my gallery', ['do:find_on_phone']],
-  [
-    'app-look',
-    "I'm live streaming. What am I looking at right now?",
-    ['do:look', 'answer'],
-    { live: true },
-  ],
-  ['app-look2', 'What can the camera see at the moment?', ['do:look', 'answer'], { live: true }],
-  ['app-watch', 'Tell me when the postman arrives', ['do:watch'], { live: true }],
-  ['app-look-off', 'What am I looking at right now?', ['answer']],
+  ['app-look', "I'm live streaming. What am I looking at right now?", ['do:look']],
+  ['app-look2', 'What can the camera see at the moment?', ['do:look']],
+  ['app-look3', 'What am I looking at right now?', ['do:look']],
+  ['app-watch', 'Tell me when the postman comes into view', ['do:watch']],
   ['app-city', "What's the nearest city to here?", ['do:location']],
   ['app-town', 'Which town is closest to me?', ['do:location']],
   ['app-rain', 'When will it next rain?', ['do:weather']],
@@ -195,10 +188,7 @@ test('decide', async () => {
     for (const it of ITEMS) {
       current = it.id;
       rp.reset(it.id);
-      const r = await decideRequest(it.q, {
-        ...(it.prev ? { previous: it.prev } : {}),
-        ...(it.live ? { live: true } : {}),
-      });
+      const r = await decideRequest(it.q, it.prev ? { previous: it.prev } : {});
       (picks[it.id] ??= []).push(decisionLabel(r.decision));
       (said[it.id] ??= []).push(r.reply);
     }
