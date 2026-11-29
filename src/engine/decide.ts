@@ -11,6 +11,9 @@ import {
   DECIDE_TOOLS,
   NOT_WITH_FILE,
   parseClassify,
+  parseReply,
+  REPLY_SYSTEM,
+  replyPrompt,
   type Decision,
 } from './decide-logic';
 
@@ -29,7 +32,7 @@ export async function decideRequest(
     photo?: boolean;
     /** A file is attached in the chat (a question about it is an answer). */
     file?: boolean;
-    /** The chat's last exchange, when recent: a short reply ("yes", "and in French?") is read with it. */
+    /** The chat's last exchange, when recent: read only when the model says the request replies to it. */
     previous?: { q: string; a: string };
   } = {},
 ): Promise<{ decision: Decision; ms: number; reply: string }> {
@@ -42,20 +45,38 @@ export async function decideRequest(
       (t.name !== 'edit_photo' || opts.photo) &&
       !(opts.file && NOT_WITH_FILE.has(t.name)),
   );
-  const { text } = await askLlm(
-    decidePrompt(question, opts.previous, opts.photo, opts.file),
-    null,
-    () => {},
-    {
-      system: catalogSystem(tools),
-      maxTokens: 5,
-      scratch: true,
-      cacheSystem: true,
-    },
-  );
-  return {
-    decision: parseClassify(text, tools),
-    ms: Date.now() - t0,
-    reply: text.trim().slice(0, 30),
+  const sort = async (previous?: { q: string; a: string }) => {
+    const { text } = await askLlm(
+      decidePrompt(question, previous, opts.photo, opts.file),
+      null,
+      () => {},
+      {
+        system: catalogSystem(tools),
+        maxTokens: 5,
+        scratch: true,
+        cacheSystem: true,
+      },
+    );
+    return { decision: parseClassify(text, tools), reply: text.trim().slice(0, 30) };
   };
+  // With a recent exchange, the model first says whether the request replies to it (REPLY_SYSTEM).
+  let follow = false;
+  let first = '';
+  if (opts.previous) {
+    const { text } = await askLlm(replyPrompt(question, opts.previous), null, () => {}, {
+      system: REPLY_SYSTEM,
+      maxTokens: 3,
+      scratch: true,
+      // Not kept read in: the phone keeps two system prompts (the chat's and the sorter's), and a
+      // third kept one pushed them out (a queued question's sort took 30 s on the emulator). Asked
+      // under the sorter's prompt instead, its examples moved the sorter's own picks.
+      cacheSystem: false,
+    });
+    follow = parseReply(text);
+    first = `${text.trim().slice(0, 10)} > `;
+  }
+  const r = await sort(follow ? opts.previous : undefined);
+  if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
+  r.reply = first + r.reply;
+  return { decision: r.decision, ms: Date.now() - t0, reply: r.reply };
 }

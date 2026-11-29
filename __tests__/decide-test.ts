@@ -222,13 +222,6 @@ describe('decidePrompt', () => {
     expect(p).toContain('I can look that up if you like.');
     expect(p.endsWith('\nRequest: Yes')).toBe(true);
   });
-  it('leaves the earlier exchange out for a request that stands alone', () => {
-    const previous = { q: 'Turn on online lookup', a: 'Done: turn on online lookup.' };
-    expect(decidePrompt('What did Tom say about the plumber?', previous)).toBe(
-      'Request: What did Tom say about the plumber?',
-    );
-    expect(decidePrompt('and in French?', previous)).toContain('I asked "Turn on online lookup"');
-  });
   it('clips a long earlier exchange', () => {
     const p = decidePrompt('ok', { q: 'q'.repeat(500), a: 'a'.repeat(900) });
     expect(p.length).toBeLessThan(560);
@@ -316,4 +309,19 @@ test('the sorter has an example for the interpreter and for deleting what Sideki
   expect(sys).toContain('Request: Close the interpreter\ninterpreter');
   expect(sys).toContain('Request: Delete everything from today\napp_setting');
   expect(sys).toMatch(/^app_setting: .*delete what Sidekick kept/m);
+});
+
+describe('a follow-up', () => {
+  const prev = { q: 'Text Tom I am late', a: 'Sent to Tom: I am late.' };
+  it("fills the tool's arguments with the exchange it follows", () => {
+    const tool = toolByName('message')!;
+    const p = fillPrompt('send that to Sarah as well', new Date(2026, 10, 28), tool, prev);
+    expect(p).toContain(
+      'Said just before: I asked "Text Tom I am late" and you replied "Sent to Tom: I am late.".\nRequest: "send that to Sarah as well"',
+    );
+    expect(fillRetryPrompt('send that to Sarah as well', new Date(), tool, 'x', prev)).toContain(
+      'Said just before:',
+    );
+    expect(fillPrompt('Text Tom I am late', new Date(), tool)).not.toContain('Said just before');
+  });
 });

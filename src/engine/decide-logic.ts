@@ -90,7 +90,11 @@ export type Decision =
   | { kind: 'answer'; memory?: boolean }
   /** news: headlines (news feeds are searched too). */
   | { kind: 'lookup'; news?: boolean }
-  | { kind: 'do'; tool: string };
+  /**
+   * previous: the chat's last exchange, when the model said the request is a follow-up to it
+   * ("send that to Sarah as well"): the tool's arguments are filled with it.
+   */
+  | { kind: 'do'; tool: string; previous?: { q: string; a: string } };
 
 const DO = /^\W*DO\W+([a-z_]+)\b/i;
 
@@ -124,6 +128,63 @@ export function wantsThinking(text: string): boolean {
   const t = text.trim();
   return /^\W*THINK\b/.test(t) || (t.length <= 20 && /^\W*THINK\W*$/i.test(t));
 }
+
+/**
+ * Whether a request is a reply to the chat's last exchange ("yes" to "I can look that up"): its
+ * own short pass, asked only when there was a recent exchange, so the model judges that one thing.
+ * The sorter then reads the request with that exchange, or on its own. Given before every
+ * request, an unrelated exchange cost the sorter up to 12 of 202 bench requests and sent "What
+ * did Tom say about the plumber?" to the phone search; a follow_up choice in the sorter itself
+ * was picked for 4 or 5 of 12 follow-ups (cloud bench, 29 Nov; docs/BENCH.md).
+ */
+const REPLY_QUESTION =
+  'Is the new request a reply to the earlier exchange, which needs it to make sense (A), or a ' +
+  'request of its own (B)? Answer A or B.';
+
+const replyCase = (q: string, a: string, request: string) =>
+  `Earlier exchange: I asked "${q}" and you replied "${a}"\nNew request: "${request}"\n${REPLY_QUESTION}`;
+
+/**
+ * A forced choice, asked after the exchange: with a "reply / alone" word the model answered the
+ * request itself ("Portuguese", "yes") and called "Call me" a reply (cloud bench, 29 Nov). Read
+ * fresh each time (not kept, decide.ts), so it stays short.
+ */
+export const REPLY_SYSTEM =
+  'You do not answer requests. You only say whether a new request to a phone assistant is a ' +
+  'reply to the exchange just before it, with one letter.\n\n' +
+  [
+    [
+      replyCase(
+        'Who wrote Dracula?',
+        'Bram Stoker. I can find more about him if you like.',
+        'ok do it',
+      ),
+      'A',
+    ],
+    [
+      replyCase(
+        'Set a timer for 5 minutes',
+        'Timer set for 5 minutes.',
+        "What's the capital of Peru?",
+      ),
+      'B',
+    ],
+    [
+      replyCase("What's on at the cinema?", 'Dune and Wicked.', 'book two seats for the first one'),
+      'A',
+    ],
+    [replyCase('Turn on the torch', 'Done.', 'Call me'), 'B'],
+  ]
+    .map(([c, x]) => `${c}\n${x}`)
+    .join('\n\n');
+
+export function replyPrompt(question: string, previous: { q: string; a: string }): string {
+  const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  return replyCase(clip(previous.q, 200), clip(previous.a, 240), question);
+}
+
+/** The reply pass's letter: A is a reply. Anything else stands alone. */
+export const parseReply = (text: string) => /^\W*A\b/.test(text.trim());
 
 // --- Variants measured on the phone and not used (kept for the bench, docs/BENCH.md) ---
 
@@ -209,20 +270,11 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
 }
 
 /**
- * The sorter's prompt: the request, after the chat's last exchange when there was a recent one,
- * so a reply such as "yes" to "I can look that up" is sorted by what it answers (the model reads
- * it; the earlier exchange is clipped so the pass stays short). A photo taken or shared with it is
- * said, from the app's state: without it "What is this?" read as a question about what is playing.
+ * The sorter's prompt: the request, after the chat's last exchange when the reply pass said it
+ * answers that exchange (the earlier exchange is clipped so the pass stays short). A photo taken or shared
+ * with it is said, from the app's state: without it "What is this?" read as a question about
+ * what is playing.
  */
-/**
- * The longest request that gets the chat's last exchange with it ("yes", "and in French?",
- * "make it 7:30"). A longer one stands alone: given an unrelated exchange before it, the sorter
- * got 180 of 202 bench requests right instead of 192, and "What did Tom say about the plumber?"
- * went to the phone search (laptop and cloud emulator, 28 Nov). At 14 characters no bench
- * request changed.
- */
-export const SHORT_REPLY_CHARS = 14;
-
 export function decidePrompt(
   question: string,
   previous?: { q: string; a: string },
@@ -234,7 +286,7 @@ export function decidePrompt(
     : file
       ? `Request (with a file attached): ${question}`
       : `Request: ${question}`;
-  if (!previous || question.trim().length > SHORT_REPLY_CHARS) return line;
+  if (!previous) return line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (
     `Earlier, for context only: I asked "${clip(previous.q, 200)}" and you replied ` +
