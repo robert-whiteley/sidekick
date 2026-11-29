@@ -20,7 +20,7 @@ Other App content items:
 
 - Ads: No ads.
 - News app: No (news headlines are an optional answer source).
-- Health / financial features / government app: No.
+- Financial features / government app: No. Health: **Activity and fitness** and **Sleep management** (answers about the user's own steps, sleep, heart rate and workouts, read on the phone; texts in docs/store/permissions-declaration.md).
 - COVID-19 contact tracing: No.
 - Data safety: docs/store/data-safety.md.
 - Privacy policy URL: https://robert-whiteley.github.io/sidekick-site/privacy

@@ -357,7 +357,8 @@ export const TOOLS: ToolSpec[] = [
   {
     // The list the user chose (reminders-tool.ts): Sidekick's own, or Apple Reminders on iPhone.
     name: 'my_reminders',
-    desc: 'my reminders and to-do list: say what is on it, tick one off as done, change one, or delete some (I confirm on a card first)',
+    // "(not alarms or calendar events)": "Show me my alarms" came here (cloud bench, 29 Nov).
+    desc: 'the reminders and to-dos already on my list (not alarms or calendar events): read the list out, tick one off as done, change one, or delete some (I confirm on a card first)',
     kind: 'action',
     args: {
       do: oneOf(['show', 'done', 'change', 'delete'], true),
