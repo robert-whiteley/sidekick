@@ -2,15 +2,21 @@ name: Model benches
 # The app's chat model on the app's real prompts (bench/llm): the app's code under jest builds
 # every prompt and reads every reply, and LiteRT-LM's Python package (litert-lm-api, the version
 # the app ships) runs Gemma 4 E2B on the runner's CPU. Manual only:
-#   gh workflow run model-benches.yml --ref <branch> [-f bench=decide] [-f ref=<commit>] [-f runs=3]
+#   gh workflow run model-benches.yml --ref <branch> [-f bench=decide,fill] [-f ref=<commit>] [-f runs=3]
 # Any branch can be benched this way, so no extra branches are pushed just to run it.
-# One job per bench, in parallel; each job's summary has one score line, and its folder
-# (replies, misses, score) is kept as an artefact for 30 days.
+# The benches run side by side, and the long ones in parts (PART=k/n, bench/llm/replay.ts): each
+# part asks its share of the cases on its own runner, and a short "score" job puts the parts'
+# replies together and scores them with the same code as a run in one piece, so a bench still
+# has one score line (in its summary) and one folder (replies, misses, score), kept as the
+# artefact "bench-<name>" for 30 days. At most 10 runners at once (free public runners: about 20
+# jobs at a time for the whole account, shared with the emulator checks). The model (2.6 GB) is
+# downloaded in each job: that takes as long as restoring it from the cache did, and leaves the
+# 10 GB cache to what is slow to make.
 on:
   workflow_dispatch:
     inputs:
       bench:
-        description: 'Bench: all, decide, webno, sheet, fill or context'
+        description: 'Benches: all, or any of decide, webno, sheet, fill, context (commas or spaces between)'
         default: all
       ref:
         description: 'Branch, tag or commit to bench (default: the one the run is on)'
@@ -18,61 +24,55 @@ on:
       runs:
         description: 'Times each prompt is asked (the app samples, so runs can differ)'
         default: '1'
+      parts:
+        description: 'Parts per long bench (empty: decide 2, context 4, fill 2; 1: every bench in one job)'
+        default: ''
 permissions:
   contents: read
 concurrency:
   group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}
   cancel-in-progress: true
 jobs:
-  models:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     outputs:
-      key: ${{ steps.key.outputs.key }}
-      benches: ${{ steps.key.outputs.benches }}
+      jobs: ${{ steps.plan.outputs.jobs }}
+      merge: ${{ steps.plan.outputs.merge }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - name: Model list from the app's code
-        id: key
+      - name: One job per bench, the long ones in parts of a few minutes each
+        id: plan
         env:
           BENCH: ${{ inputs.bench || 'all' }}
+          PARTS: ${{ inputs.parts }}
         run: |
-          FILES=llm MANIFEST="$RUNNER_TEMP/manifest.json" npx jest --ci --silent --testMatch '<rootDir>/bench/llm/files.ts'
-          cp "$RUNNER_TEMP/manifest.json" manifest.json
-          echo "key=llm-models-$(sha256sum manifest.json | cut -c1-16)" >> "$GITHUB_OUTPUT"
-          case "$BENCH" in
-            all) echo 'benches=["decide","webno","sheet","fill","context"]' ;;
-            decide|webno|sheet|fill|context) echo "benches=[\"$BENCH\"]" ;;
-            *) echo "::error::unknown bench $BENCH"; exit 1 ;;
-          esac >> "$GITHUB_OUTPUT"
-      - id: cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/models
-          key: ${{ steps.key.outputs.key }}
-          lookup-only: true
-      - if: steps.cache.outputs.cache-hit != 'true'
-        run: python3 -I bench/llm/fetch.py manifest.json "$RUNNER_TEMP/models"
-      - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/models
-          key: ${{ steps.key.outputs.key }}
+          python3 - >> "$GITHUB_OUTPUT" <<'EOF'
+          import json, os, re, sys
+          parts = {'decide': 2, 'context': 4, 'webno': 1, 'fill': 2, 'sheet': 1}
+          asked = [b for b in re.split(r'[,\s]+', os.environ['BENCH'].strip()) if b]
+          benches = list(parts) if 'all' in asked or not asked else list(dict.fromkeys(asked))
+          unknown = [b for b in benches if b not in parts]
+          if unknown:
+              sys.exit(f'::error::unknown bench {" ".join(unknown)}')
+          if os.environ.get('PARTS', '').strip().isdigit():
+              n = max(1, int(os.environ['PARTS']))
+              parts = {b: (n if k > 1 else 1) for b, k in parts.items()}
+          jobs = [{'bench': b, 'part': f'{k}/{parts[b]}' if parts[b] > 1 else '',
+                   'name': f'{b} {k}/{parts[b]}' if parts[b] > 1 else b,
+                   'artefact': f'bench-{b}-part-{k}' if parts[b] > 1 else f'bench-{b}'}
+                  for b in benches for k in range(1, parts[b] + 1)]
+          print('jobs=' + json.dumps(jobs))
+          print('merge=' + json.dumps([b for b in benches if parts[b] > 1]))
+          EOF
   bench:
-    needs: models
+    needs: plan
+    name: bench (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        bench: ${{ fromJSON(needs.models.outputs.benches) }}
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,22 +82,60 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/models
-          key: ${{ needs.models.outputs.key }}
-          fail-on-cache-miss: true
-      - name: LiteRT-LM for Python
+      - name: The model, from the app's own list, and LiteRT-LM for Python
         run: |
+          FILES=llm MANIFEST="$RUNNER_TEMP/manifest.json" npx jest --ci --silent --testMatch '<rootDir>/bench/llm/files.ts'
+          python3 -I bench/llm/fetch.py "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/models"
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet litert-lm-api==0.20.0
       - name: Bench
         env:
           BENCH: ${{ matrix.bench }}
+          PART: ${{ matrix.part }}
           RUNS: ${{ inputs.runs || '1' }}
         run: |
           PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/run.sh "$BENCH" \
             "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out/$BENCH" --runs "${RUNS:-1}"
+          # A part has no score of its own: the score job writes the bench's line.
+          [ -n "$PART" ] || echo "$(git rev-parse --short HEAD): $(cat "$RUNNER_TEMP/out/$BENCH/score.txt")" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.artefact }}
+          path: ${{ runner.temp }}/out/${{ matrix.bench }}
+          retention-days: ${{ matrix.part && 3 || 30 }}
+          if-no-files-found: ignore
+  # The parts of a long bench, put together and scored by the app's code as one run: the same
+  # score line and miss lines as a bench asked in one job (no model here, about a minute).
+  score:
+    needs: [plan, bench]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.merge != '[]'
+    name: score (${{ matrix.bench }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        bench: ${{ fromJSON(needs.plan.outputs.merge) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bench-${{ matrix.bench }}-part-*
+          path: ${{ runner.temp }}/parts
+      - name: Score
+        env:
+          BENCH: ${{ matrix.bench }}
+        run: |
+          python3 -I bench/llm/merge.py "$RUNNER_TEMP/out/$BENCH" "$RUNNER_TEMP"/parts/*
+          bash bench/llm/run.sh "$BENCH" - "$RUNNER_TEMP/out/$BENCH"
           echo "$(git rev-parse --short HEAD): $(cat "$RUNNER_TEMP/out/$BENCH/score.txt")" >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

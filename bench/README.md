@@ -93,7 +93,8 @@ prompt or a parser to drift.
 | ----------------- | --------------------------------------------------------------------------------------------------------------- |
 | `run.sh`          | Runs one bench: jest (the app's code) ⇄ `ask.py` (the model), round by round until nothing is pending.          |
 | `replay.ts`       | Answers the app's model calls from `replies.json`; a call with no reply yet goes to `pending.json`.             |
-| `ask.py`          | Asks the pending prompts, each system prompt read once and copied; a chat's earlier turns are read first.       |
+| `merge.py`        | Puts the `replies.json` of a bench's parts (`PART=k/n`) together, to be scored as one run.                      |
+| `ask.py`          | Asks the pending prompts, each system prompt read once and kept (how, and what was measured: its header).       |
 | `decide.ts`       | Sorter: 202 routing cases, again after an unrelated exchange, own-life, bug-report, app and follow-up requests. |
 | `fill.ts`         | Argument step: every routing case with a tool plus made-up requests per tool, with the app's one retry.         |
 | `sheet.ts`        | Questions about a pasted table (`query_sheet`), with the app's one retry.                                       |
@@ -104,14 +105,26 @@ prompt or a parser to drift.
 | `sorter_flows.py` | Sorter variants on `decide.ts`'s `dump.json`; the variants are in `flows/` (`fu.py`: the follow-up pass).       |
 | `decide_eval.py`  | One sorter system prompt over `dump.json`, several runs, the cases whose pick changes.                          |
 
-In the cloud (no model on the machine needed): the **Model benches** workflow runs each bench in
-its own job, with the model cached, and puts one score line per bench in the run's summary; each
-job's folder (replies, misses, score) is an artefact.
+In the cloud (no model on the machine needed): the **Model benches** workflow runs the benches
+side by side and puts one score line per bench in the run's summary; each bench's folder (replies,
+misses, score) is the artefact `bench-<name>`.
 
 ```bash
-gh workflow run model-benches.yml --ref <branch> -f bench=decide   # all, decide, webno, sheet, fill, context
+gh workflow run model-benches.yml --ref <branch> -f bench=decide   # all, or any of decide, webno, sheet, fill, context ("decide,fill")
 node scripts/checks.mjs                                             # then read the summary
+node scripts/ship.mjs <branch> --no-merge                           # or: only the benches the change can affect, waited for, scores printed
 ```
+
+**Parts.** The long benches run in parts on runners side by side (decide in 2, context in 4, fill
+in 2; `-f parts=1` for one job each). `PART=k/n` makes a run ask only its share of the
+cases, picked by a stable hash of the case's id (`replay.ts inPart`, as `heldOut` picks the
+held-out cases), so every case is in exactly one part. A part writes no score. The workflow's
+`score (<bench>)` job puts the parts' replies together (`merge.py` stops if two parts hold the
+same reply) and runs the bench once more with no model (`run.sh <bench> - <dir>`, which stops if
+a reply is missing): the same code scores the same replies as in a run that asked everything
+itself, so the score line and the `miss:` lines are the same. Checked with a stand-in model whose
+reply depends only on the prompt: decide, fill, sheet and webno in parts and merged gave, byte for byte, the
+`score.txt`, `result.json` and replies of the run in one piece.
 
 Any branch can be benched with `--ref`; nothing needs pushing under another name. `context.ts`
 drives the whole answer path (`assistant.ts answer`) with the phone swapped out: the model's chat
