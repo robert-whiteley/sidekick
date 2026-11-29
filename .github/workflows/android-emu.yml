@@ -36,7 +36,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: android-emu-${{ github.ref }}
+  group: android-emu-${{ github.ref }}-${{ inputs.flows }}
   cancel-in-progress: true
 jobs:
   plan:
