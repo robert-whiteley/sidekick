@@ -373,7 +373,7 @@ export async function runTool(
       if (apple) return { kind: 'plan', plan: apple };
       return rules(`remind me to ${str(a.what)} ${str(a.when)}`);
     }
-    case 'my_reminders':
+    case 'todo_list':
       if (ctx.routine) return null;
       return {
         kind: 'plan',

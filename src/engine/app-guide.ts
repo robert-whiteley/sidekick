@@ -269,7 +269,7 @@ export const CAN_DO: GuideAbility[] = [
       'move_event',
       'delete_event',
       'reminder',
-      'my_reminders',
+      'todo_list',
       'alarm',
       'timer',
       'birthdays',

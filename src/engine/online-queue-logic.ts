@@ -90,7 +90,7 @@ export const TOOL_NET: Record<string, NetNeed> = {
   open_app: 'offline',
   phone_setting: 'offline',
   phone_info: 'offline',
-  my_reminders: 'offline',
+  todo_list: 'offline',
   run_automation: 'app', // the Shortcuts app or Tasker runs it
   health: 'offline',
   smart_home: 'offline', // the user's own box on the home network, not the internet

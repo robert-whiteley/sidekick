@@ -148,15 +148,17 @@ export const SHEET_TOOL: ToolSpec = {
 export const SMART_HOME_TOOL: ToolSpec = {
   name: 'smart_home',
   desc:
+    // The verbs are the values of do: with "switch them on or off" the model wrote
+    // {"do": "switch", "value": "on"} for "Turn on the kitchen light" (cloud bench, 29 Nov).
     'the devices in my home (lights, heating, plugs, blinds, locks, alarm, scenes): say their ' +
-    'state, switch them on or off, open, close, lock or unlock them, set a value, or run a scene',
+    'state, turn them on or off, open, close, lock or unlock them, set a value, or run a scene',
   kind: 'action',
   args: {
     do: {
       type: 'string',
       values: [...HOME_ACTIONS],
       required: true,
-      desc: 'state only reads; set needs value; run starts a scene or script',
+      desc: 'state only reads; on and off turn a device on or off; set needs value; run starts a scene or script',
     },
     value: s('the value to set, as said, e.g. 21 degrees, 50%, blue'),
   },
@@ -356,9 +358,9 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     // The list the user chose (reminders-tool.ts): Sidekick's own, or Apple Reminders on iPhone.
-    name: 'my_reminders',
-    // "(not alarms or calendar events)": "Show me my alarms" came here (cloud bench, 29 Nov).
-    desc: 'the reminders and to-dos already on my list (not alarms or calendar events): read the list out, tick one off as done, change one, or delete some (I confirm on a card first)',
+    name: 'todo_list',
+    // Named for the list, not "my reminders": "Show me my alarms" came here (cloud bench, 29 Nov).
+    desc: 'my to-do and reminders list: read out what is on it, tick one off as done, change a reminder on it, or delete some (I confirm on a card first)',
     kind: 'action',
     args: {
       do: oneOf(['show', 'done', 'change', 'delete'], true),
@@ -497,7 +499,8 @@ export const TOOLS: ToolSpec[] = [
   {
     // Read when asked from Health Connect or Apple Health (health.ts); nothing is stored.
     name: 'health',
-    desc: 'my health and fitness numbers: steps, distance walked, how I slept, heart rate, workouts',
+    // Sleep first: "How did I sleep last night?" was sorted as a memory question (cloud bench, 29 Nov).
+    desc: "how long or how well I slept, how many steps I took, how far I walked, my heart rate, my workouts (the phone's health data)",
     kind: 'info',
     args: {
       what: oneOf([...HEALTH_KINDS], true),
@@ -817,7 +820,7 @@ export const NOT_IN_ROUTINES = new Set([
   // Automations and reminders act at once or need the user's card; smart_home may only read
   // from a routine (smart-home.ts refuses the rest).
   'run_automation',
-  'my_reminders',
+  'todo_list',
   // The chat screen's own: a routine has no chat to clear, no camera view and no feedback to give.
   'new_chat',
   'look',

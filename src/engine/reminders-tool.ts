@@ -1,7 +1,7 @@
 /**
  * Reminders and to-dos by request, in whichever list the user chose (the reminders_list
  * setting): Sidekick's own list, or on iPhone the phone's Reminders app. The reminder tool adds
- * one; the my_reminders tool reads the list, ticks off, changes and deletes (deleting after a
+ * one; the todo_list tool reads the list, ticks off, changes and deletes (deleting after a
  * confirmation card that says exactly what and how many). Which reminder a request means is the
  * model's pick from the real list (data-answer.ts), never a guess in code.
  */
@@ -138,7 +138,7 @@ export async function addToAppleReminders(
 
 export type RemindersCall = { do: string; when: string; title: string };
 
-/** The my_reminders tool: show, done, change or delete, in the list the user chose. */
+/** The todo_list tool: show, done, change or delete, in the list the user chose. */
 export async function remindersTool(
   a: RemindersCall,
   question: string,

@@ -45,7 +45,7 @@ export const NOT_WITH_FILE = new Set([
   'calculate',
   'convert',
   'health',
-  'my_reminders',
+  'todo_list',
 ]);
 
 /**
@@ -270,10 +270,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['What can you see at the moment?', 'look'],
   ['What else are you able to do?', 'help'],
   ['Your replies sound scripted', 'feedback'],
-  // Health numbers against my own life in memory, the reminders list against a new event, and a
-  // scene at home against an answer (cloud bench, 29 Nov; docs/BENCH.md).
-  ['How long did I sleep on Monday night?', 'health'],
-  ['Move the reminder about the bins to Friday morning', 'my_reminders'],
+  // Only with Smart home on: "Run the movie night scene" was an answer (cloud bench, 29 Nov).
   ['Start the bedtime scene', 'smart_home'],
 ];
 
