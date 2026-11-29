@@ -91,6 +91,11 @@ export function OnlineSection() {
               ) : null}
             </>
           )}
+          {/* Attribution the sources' licences ask for: kept here. */}
+          <AppText variant="bodySmall" tone="muted">
+            Wikipedia text is CC BY-SA 4.0; news headlines from GDELT (gdeltproject.org) link to the
+            publisher.
+          </AppText>
         </>
       ) : null}
     </Section>
