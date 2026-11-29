@@ -102,20 +102,33 @@ jobs:
           echo "android=$android" >> "$GITHUB_OUTPUT"
           echo "ios=$ios" >> "$GITHUB_OUTPUT"
       - name: Upload to Play
+        id: play
         if: steps.kind.outputs.kind == 'build' && steps.build.outputs.android != '-'
-        run: >-
-          eas submit --platform android --id ${{ steps.build.outputs.android }} --non-interactive
-          --profile ${{ inputs.track == 'internal' && 'production' || (inputs.track == 'beta' && 'open' || (inputs.track == 'store' && 'store' || 'closed')) }}
+        env:
+          ID: ${{ steps.build.outputs.android }}
+          PROFILE: ${{ inputs.track == 'internal' && 'production' || (inputs.track == 'beta' && 'open' || (inputs.track == 'store' && 'store' || 'closed')) }}
+        run: |
+          track=$([ "$PROFILE" = store ] && echo production || echo "${{ inputs.track }}")
+          if ! eas submit --platform android --id "$ID" --non-interactive --profile "$PROFILE" 2>&1 | tee submit.log; then
+            # Play keeps production closed to a new app until its closed test is done ("Precondition
+            # check failed"): the build then goes to closed testing (alpha) instead.
+            grep -q 'Precondition check failed' submit.log && [ "$PROFILE" = store ] || exit 1
+            echo 'Play production is not open to this app yet: uploaded to closed testing (alpha) instead.' | tee -a "$GITHUB_STEP_SUMMARY"
+            eas submit --platform android --id "$ID" --non-interactive --profile closed
+            track=alpha
+          fi
+          echo "track=$track" >> "$GITHUB_OUTPUT"
       - name: Upload to TestFlight
         if: steps.kind.outputs.kind == 'build' && steps.build.outputs.ios != '-'
         run: eas submit --platform ios --id ${{ steps.build.outputs.ios }} --non-interactive --profile production
-      - name: Play production rollout
-        if: inputs.track == 'store' && steps.kind.outputs.kind == 'build' && steps.build.outputs.android != '-'
+      - name: Play rollout
+        if: steps.kind.outputs.kind == 'build' && steps.build.outputs.android != '-'
         env:
           ID: ${{ steps.build.outputs.android }}
+          TRACK: ${{ steps.play.outputs.track }}
         run: |
           code=$(eas build:view "$ID" --json | node -p 'JSON.parse(require("fs").readFileSync(0)).appBuildVersion')
-          GOOGLE_SERVICE_ACCOUNT_KEY_PATH=google-service-account.json node scripts/play-rollout.mjs "$code" production | tee -a "$GITHUB_STEP_SUMMARY"
+          GOOGLE_SERVICE_ACCOUNT_KEY_PATH=google-service-account.json node scripts/play-rollout.mjs "$code" "$TRACK" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: App Store review
         if: inputs.track == 'store' && steps.kind.outputs.kind == 'build' && steps.build.outputs.ios != '-'
         env:

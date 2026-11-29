@@ -7,13 +7,15 @@ import { AppText } from '@/ui';
 export function ChipSection() {
   const [backend, setBackend] = useState(savedBackend());
   return (
-    <Section title="AI chip">
-      <AppText>
-        Sidekick times each chip on this phone once and uses the fastest:{' '}
-        {backend ? backend.toUpperCase() : 'not measured yet'}.
+    <Section title="Speed">
+      <AppText variant="bodySmall" tone="muted">
+        {backend
+          ? 'Sidekick tried each of this phone’s processors once and uses the fastest one. If answers have become slow, for example after a phone update, let it check again.'
+          : 'Sidekick will try each of this phone’s processors on your next question and keep the fastest one.'}
       </AppText>
       <Button
-        title="Measure again on next question"
+        title="Check again on my next question"
+        disabled={!backend}
         onPress={async () => {
           resetBackendChoice();
           await unloadLlm();

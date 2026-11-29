@@ -3,7 +3,10 @@
  * short note of who is there, topics, decisions and action items, created as soon as there is
  * anything useful and updated as more is said (actions added, changed or marked done). Pure; tested.
  */
-import { isDuplicate, parseWhen, type ProposedFollowup, TIME_WORDS } from './followup-logic';
+import { isDuplicate, parseWhen, type ProposedFollowup, splitWhen } from './followup-logic';
+import { tookTurnsWithOwner } from './voices';
+
+export { tookTurnsWithOwner, TURN_MS } from './voices';
 
 /** A gap this long (or Listen off) ends a conversation; the next line starts a new one. */
 export const NOTE_SILENCE_MS = 5 * 60_000;
@@ -28,6 +31,10 @@ export type HeardLine = {
   /** Live name or label ("Sam", "Person 3"); the owner is 'Me'. */
   who: string;
   isOwner: boolean;
+  /** The voice (null: not told apart). */
+  speakerId?: number | null;
+  /** The voice is known to be a TV, radio or video playing, not a person. */
+  broadcast?: boolean;
 };
 
 export type Conversation = { from: number; to: number; lines: HeardLine[] };
@@ -51,8 +58,76 @@ export const conversationEnded = (
   listening: boolean,
 ) => !isLast || !listening || now - c.to >= NOTE_SILENCE_MS;
 
-/** Someone other than the owner is in it (talking alone gets no note). */
-export const withSomeone = (c: Conversation) => c.lines.some((l) => !l.isOwner);
+/**
+ * Someone other than the owner is in it (talking alone gets no note). Voices known to be a
+ * broadcast are not someone; nor, next to such voices, are lines whose voice was not told apart.
+ */
+export function withSomeone(c: Conversation): boolean {
+  const tv = c.lines.some((l) => l.broadcast);
+  return c.lines.some((l) => !l.isOwner && !l.broadcast && !(tv && l.speakerId === null));
+}
+
+// --- People or a broadcast ---
+
+/**
+ * What a stretch of heard talk is. The model says which when it reads it (KIND in every note
+ * prompt, or kindPrompt alone when notes are off); code adds the part it can count: who took
+ * turns with the owner.
+ */
+export type TalkKind = 'conversation' | 'broadcast';
+
+const KIND =
+  'Kind: conversation if these are people talking with me or around me, or broadcast if it is ' +
+  'a TV, radio, video, podcast or game playing nearby (presenters, commentators, narration, ' +
+  'actors, adverts)\n';
+
+/** Asked on its own when conversation notes are off. */
+export function kindPrompt(c: Conversation): string {
+  return (
+    'Below is what my phone heard around me (Me is me). Write one line exactly as:\n' +
+    `${KIND}\n${said(sample(c.lines))}`
+  );
+}
+
+/** The model's Kind line; null when it is missing or names both (the prompt echoed back). */
+export function parseKind(reply: string): TalkKind | null {
+  const m = /^\s*[-*•]?\s*\**kind\**\s*:\**\s*(.*)$/im.exec(reply);
+  if (!m) return null;
+  const broadcast = /\bbroadcast\b/i.test(m[1]);
+  const conversation = /\bconversation\b/i.test(m[1]);
+  if (broadcast === conversation) return null;
+  return broadcast ? 'broadcast' : 'conversation';
+}
+
+/**
+ * What the voices in [c] turn out to be, given the model's [kind] for it. Both signs must agree:
+ * a voice is a broadcast voice only when the model called the talk a broadcast AND the voice
+ * never took turns with the owner in it; it is someone the owner met only when the model called
+ * it a conversation AND it did take turns with the owner. Anyone else stays as they were.
+ */
+export function voicesHeardAs(
+  c: Conversation,
+  kind: TalkKind,
+): { broadcast: number[]; met: number[] } {
+  const turns = tookTurnsWithOwner(c.lines);
+  const ids = [
+    ...new Set(c.lines.flatMap((l) => (!l.isOwner && l.speakerId != null ? [l.speakerId] : []))),
+  ];
+  return kind === 'broadcast'
+    ? { broadcast: ids.filter((id) => !turns.has(id)), met: [] }
+    : { broadcast: [], met: ids.filter((id) => turns.has(id)) };
+}
+
+/** [c] with the voices in [ids] marked as broadcast voices (after a pass found them). */
+export function markBroadcast(c: Conversation, ids: number[]): Conversation {
+  if (!ids.length) return c;
+  return {
+    ...c,
+    lines: c.lines.map((l) =>
+      l.speakerId != null && ids.includes(l.speakerId) ? { ...l, broadcast: true } : l,
+    ),
+  };
+}
 
 /** What has been done for the conversation being written up (kept between passes). */
 export type LiveNote = {
@@ -94,7 +169,7 @@ export function notePassDue(c: Conversation, live: LiveNote, now: number, ended:
 /** Who was there, by live name, the owner last ("Sam, Alex and me"). */
 export function peopleIn(lines: HeardLine[]): string[] {
   const out: string[] = [];
-  for (const l of lines) if (!l.isOwner && !out.includes(l.who)) out.push(l.who);
+  for (const l of lines) if (!l.isOwner && !l.broadcast && !out.includes(l.who)) out.push(l.who);
   return out;
 }
 
@@ -113,6 +188,7 @@ const said = (lines: HeardLine[]) =>
   lines.map((l) => `${l.who}: ${l.text.slice(0, 200)}`).join('\n');
 
 const FORMAT =
+  KIND +
   'Topics: what was talked about, separated by ;\n' +
   'Decisions: what was agreed, separated by ;, or none\n' +
   'Actions: who will do what and when, as said (like "Sam will send the deck by Friday"), ' +
@@ -262,19 +338,9 @@ export function actionFollowups(
 ): ProposedFollowup[] {
   const out: ProposedFollowup[] = [];
   for (const a of actions) {
-    let title = ` ${a} `;
-    let whenText = '';
-    for (const re of TIME_WORDS) {
-      title = title.replace(new RegExp(re.source, 'gi'), (w) => {
-        whenText += `${whenText ? ' ' : ''}${w.trim()}`;
-        return ' ';
-      });
-    }
-    title = title
-      .replace(/\s+/g, ' ')
-      .trim()
-      .replace(/\s+(by|before|on|at|until|from)$/i, '')
-      .replace(/[,.!]+$/, '');
+    const split = splitWhen(a);
+    let title = split.rest;
+    const whenText = split.whenText;
     if (title.length < 3) continue;
     title = title.charAt(0).toUpperCase() + title.slice(1);
     const when = whenText ? parseWhen(whenText, new Date(endedAt)) : null;

@@ -113,6 +113,28 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
 }
 
 /**
+ * Sidekick's own voice in the mic, told by time (sample counts, pure logic). The voice counts as
+ * stopped as soon as its last sound is handed to the speaker, which plays on a little, and the
+ * VAD closes a line only after its silence: so the end of every spoken answer came out as a line
+ * of its own just after "talking" ended. Unless its words matched what was said closely enough
+ * ([Turns.isEcho]), it could be taken for a reply or kept as something heard, with its recording
+ * (phone check, 29 Nov: play buttons on typed questions while listening). A line that
+ * began while Sidekick talked and ended by [TAIL_MS] after it is its own voice, unless the owner
+ * talked over it (barge-in). Someone who starts as it finishes and keeps talking is still heard.
+ */
+object OwnVoice {
+  /** The speaker's buffer playing out, the room, and the VAD's slack at a line's end. */
+  const val TAIL_MS = 1000
+
+  /**
+   * [segStart], [segEnd]: the line; [voiceFrom], [voiceLast]: the first and last mic sample taken
+   * while Sidekick talked (-1: it has not talked); all absolute sample indices.
+   */
+  fun isOwn(segStart: Long, segEnd: Long, voiceFrom: Long, voiceLast: Long, tailSamples: Long): Boolean =
+    voiceLast >= 0 && segStart in voiceFrom until voiceLast && segEnd <= voiceLast + tailSamples
+}
+
+/**
  * Decides, per 32 ms mic chunk while Sidekick is speaking, whether the user is talking over it:
  * on the first likely-speech chunk the voice is turned down (duck), and after [confirmMs] of
  * speech it stops. The threshold is higher than normal listening, since echo leaks through.

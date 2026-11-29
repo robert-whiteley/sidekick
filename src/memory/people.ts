@@ -21,6 +21,9 @@ import {
 } from './people-logic';
 import { addresseeOf, ADDRESS_WINDOW_MS } from './names';
 
+/** SQL: the voice of row `s` is not from a broadcast (so it can be spoken to, named, asked). */
+export const NOT_BROADCAST = "(s.heard_as IS NULL OR s.heard_as <> 'broadcast')";
+
 export type KeptLine = {
   id: number;
   at: number;
@@ -46,11 +49,13 @@ export async function assignLabel(speakerId: number) {
  */
 export async function applyAutoName(speakerId: number, name: string): Promise<boolean> {
   const db = await getDb();
-  const r = await db.execute('SELECT name, is_owner, dismissed_names FROM speakers WHERE id = ?', [
-    speakerId,
-  ]);
+  const r = await db.execute(
+    'SELECT name, is_owner, dismissed_names, heard_as FROM speakers WHERE id = ?',
+    [speakerId],
+  );
   const row = r.rows[0];
-  if (!row || row.name || row.is_owner === 1) return false;
+  // "I'm Gary, welcome back to the show": a voice from a broadcast is not someone to name.
+  if (!row || row.name || row.is_owner === 1 || row.heard_as === 'broadcast') return false;
   if (
     String(row.dismissed_names ?? '')
       .split('|')
@@ -87,7 +92,7 @@ export async function setPersonNotes(speakerId: number, notes: string) {
 async function people(): Promise<(PersonRef & { notes: string })[]> {
   const db = await getDb();
   const r = await db.execute(
-    'SELECT id, name, is_owner, label_no, description, notes FROM speakers',
+    'SELECT id, name, is_owner, label_no, description, notes, heard_as FROM speakers',
   );
   return r.rows.map((x) => ({
     id: x.id as number,
@@ -96,6 +101,7 @@ async function people(): Promise<(PersonRef & { notes: string })[]> {
     labelNo: (x.label_no as number | null) ?? null,
     description: (x.description as string | null) ?? null,
     notes: (x.notes as string | null) ?? '',
+    broadcast: x.heard_as === 'broadcast',
   }));
 }
 
@@ -110,6 +116,10 @@ export async function peopleById(): Promise<Map<number, PersonRef>> {
  */
 export async function collectPersonInfo(lines: KeptLine[], now = new Date()) {
   const db = await getDb();
+  // Voices from a TV or radio are not people: nothing they say is a fact about someone.
+  const broadcast = lines.some((l) => !l.isOwner && l.speakerId != null)
+    ? new Set((await people()).filter((p) => p.broadcast).map((p) => p.id))
+    : new Set<number>();
   for (const line of lines) {
     if (line.isOwner) {
       const req = findRequest(line.text);
@@ -117,7 +127,7 @@ export async function collectPersonInfo(lines: KeptLine[], now = new Date()) {
       let personId = personByName(req.name, await people())?.id ?? null;
       if (personId == null) {
         const r = await db.execute(
-          'SELECT m.at, m.speaker_id, s.is_owner FROM moments m JOIN speakers s ON s.id = m.speaker_id WHERE m.at BETWEEN ? AND ?',
+          `SELECT m.at, m.speaker_id, s.is_owner FROM moments m JOIN speakers s ON s.id = m.speaker_id WHERE ${NOT_BROADCAST} AND m.at BETWEEN ? AND ?`,
           [line.at - ADDRESS_WINDOW_MS, line.at + ADDRESS_WINDOW_MS],
         );
         personId = addresseeOf(
@@ -130,7 +140,7 @@ export async function collectPersonInfo(lines: KeptLine[], now = new Date()) {
         );
       }
       await addPersonRequest(req, personId, line.id, now);
-    } else if (line.speakerId != null) {
+    } else if (line.speakerId != null && !broadcast.has(line.speakerId)) {
       for (const quote of selfFacts(line.text)) await addPersonFact(line.speakerId, quote);
     }
   }

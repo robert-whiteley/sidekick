@@ -17,6 +17,7 @@ export function Toggle(props: {
   onChange: (v: boolean) => void;
   disabled?: boolean;
   accessibilityLabel?: string;
+  accessibilityHint?: string;
 }) {
   const c = useColors();
   const [x] = useState(() => new Animated.Value(props.value ? 1 : 0));
@@ -34,6 +35,7 @@ export function Toggle(props: {
       hitSlop={8}
       accessibilityRole="switch"
       accessibilityLabel={props.accessibilityLabel}
+      accessibilityHint={props.accessibilityHint}
       accessibilityState={{ checked: props.value, disabled: props.disabled }}
       style={[
         styles.track,

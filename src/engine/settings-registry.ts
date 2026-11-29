@@ -256,6 +256,14 @@ const STATIC: SettingDef[] = [
     risk: 'normal',
     effect: 'listening',
   }),
+  s('micStopsOnPause', {
+    id: 'mic_stops_on_pause',
+    name: 'Stop listening by itself when I pause',
+    desc: 'after you tap the mic, stop listening when you pause for a few seconds; off, it listens until you tap the mic again',
+    section: 'assistant',
+    type: 'boolean',
+    risk: 'normal',
+  }),
   s('understandOtherLanguages', {
     id: 'understand_other_languages',
     name: 'Understand other languages around me',
@@ -484,6 +492,17 @@ const STATIC: SettingDef[] = [
     riskOf: whenOn('critical'),
     consequence: 'Photos you ask about are kept in memory.',
     effect: 'listening',
+  }),
+  s('savePhotosToGallery', {
+    id: 'save_photos_to_gallery',
+    name: 'Also save photos I take to the phone’s gallery',
+    desc: 'photos taken with Sidekick’s camera also go to the phone’s own photos, where other apps and a photo backup can see them; off keeps them inside Sidekick only',
+    section: 'camera',
+    type: 'boolean',
+    risk: 'critical',
+    riskOf: whenOn('critical'),
+    consequence:
+      'Photos you take in Sidekick are also saved to the phone’s gallery, where other apps and a photo backup can see them.',
   }),
 
   // Privacy
@@ -927,7 +946,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'phone_assistant',
     name: 'Phone assistant',
-    desc: 'make Sidekick the phone’s default assistant (opens the phone’s Digital assistant screen)',
+    desc: 'make Sidekick the phone’s assistant: the assistant gesture then opens it to ask about the screen, and it can read texts and call history when asked (chosen in the phone’s settings)',
     detail:
       'Android lets one app be the phone’s digital assistant. As that app, Sidekick opens ' +
       'with the assist gesture (a long press on the power or home button, or a swipe from a ' +

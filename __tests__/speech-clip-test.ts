@@ -1,6 +1,7 @@
 import { DECIDE_TOOLS, parseClassify } from '@/engine/decide-logic';
 import {
   clipCandidates,
+  clipCheckWanted,
   parseUsedClip,
   speechClipFor,
   usedClipPrompt,
@@ -63,4 +64,13 @@ test('a failed check shows nothing', async () => {
     throw new Error('busy');
   });
   expect(await usedSpeechClip('q', 'a', lines, ask)).toBeUndefined();
+});
+
+test('a play button only for a question about the owner’s memories, never a web answer', () => {
+  expect(clipCheckWanted({ memoryWanted: true, web: false })).toBe(true);
+  // No sorter ran (a request passed on by a tool such as recap).
+  expect(clipCheckWanted({ memoryWanted: undefined, web: false })).toBe(true);
+  // A general question typed while Listen is on: heard lines are in its notes all the same.
+  expect(clipCheckWanted({ memoryWanted: false, web: false })).toBe(false);
+  expect(clipCheckWanted({ memoryWanted: true, web: true })).toBe(false);
 });

@@ -155,3 +155,28 @@ export function parseMarkdown(text: string): Block[] {
 }
 
 const indentOf = (ws: string) => Math.min(2, Math.floor(ws.replace(/\t/g, '  ').length / 2));
+
+const spanText = (spans: Span[]) => spans.map((s) => s.text).join('');
+
+/**
+ * The words of an answer with the formatting marks taken out, one block per line: the accessible
+ * name of an answer bubble (what a screen reader says and a UI dump shows).
+ */
+export function plainText(text: string): string {
+  return parseMarkdown(text)
+    .map((b) => {
+      switch (b.kind) {
+        case 'para':
+        case 'heading':
+          return spanText(b.spans);
+        case 'item':
+          return `${b.marker} ${spanText(b.spans)}`;
+        case 'code':
+          return b.text;
+        case 'table':
+          return [b.header, ...b.rows].map((row) => row.map(spanText).join(', ')).join('\n');
+      }
+    })
+    .filter((line) => line.trim())
+    .join('\n');
+}

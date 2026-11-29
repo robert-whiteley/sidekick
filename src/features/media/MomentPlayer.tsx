@@ -1,5 +1,4 @@
 import { useEventListener } from 'expo';
-import { Album, Asset, requestPermissionsAsync } from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -21,6 +20,7 @@ import {
   cleanAlbum,
   clock,
   fractionOf,
+  framesWithStill,
   nearestIndex,
   spotAt,
   spotAtFraction,
@@ -31,6 +31,7 @@ import {
   type Spot,
 } from './media-logic';
 import { AudioClip } from './AudioClip';
+import { saveToGallery } from './save-to-gallery';
 import { keptFile } from '@/memory/media-files';
 import {
   AppText,
@@ -299,20 +300,20 @@ function PhotoMoment({ momentAt, path, topic, full, onExpand }: Inner) {
     let live = true;
     framesNear(momentAt, 10)
       .then((f) => {
-        if (!live || !f.length) return;
-        setFrames(f);
-        setIndex(
-          nearestIndex(
-            f.map((x) => x.at),
-            momentAt,
-          ),
-        );
+        if (!live) return;
+        // The moment's own photo stays the one shown; stored neighbours are beside it to swipe
+        // to. (A photo just sent is not stored yet: the nearest stored frame, from a while ago,
+        // used to take its place in the bubble.)
+        const shown = framesWithStill(f, still, momentAt);
+        if (!shown.frames.length) return;
+        setFrames(shown.frames);
+        setIndex(shown.index);
       })
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [momentAt]);
+  }, [momentAt, still]);
   const w = full ? width : Math.min(width - 48, 320);
   if (!frames.length)
     return path ? (
@@ -461,20 +462,10 @@ export function SaveShare({
   const save = async (name: string) => {
     setEditing(false);
     try {
-      const p = await requestPermissionsAsync(true, [kind]);
-      if (!p.granted) return setStatus('Saving needs access to your photos');
-      if (iphone) {
-        await Asset.create(uri(file));
-        return setStatus(IPHONE.savedToPhotos);
-      }
       const clean = cleanAlbum(name);
-      try {
-        await Album.create(clean, [uri(file)], false);
-      } catch {
-        // The phone's media store refused the folder: save to the main gallery instead.
-        await Asset.create(uri(file));
-      }
-      setStatus(`Saved to ${clean}`);
+      if ((await saveToGallery(file, kind, clean)) === 'denied')
+        return setStatus('Saving needs access to your photos');
+      setStatus(iphone ? IPHONE.savedToPhotos : `Saved to ${clean}`);
     } catch (e) {
       setStatus(`Couldn't save: ${String(e).slice(0, 80)}`);
     }

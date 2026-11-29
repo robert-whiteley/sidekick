@@ -2,6 +2,15 @@
 # Connects adb to the test phone over Wi-Fi with no manual steps (after a one-time pairing).
 # Prints the adb serial to use. The phone's address is cached outside the repo.
 set -u
+# This checkout up to date with GitHub first (fast-forward only; never over local changes), so the
+# phone is always driven from the same code as main, also from a cloud session working in a
+# folder shared from the laptop (where the SessionStart update doesn't run).
+(
+  cd "$(dirname "$0")/.." || exit 0
+  [ "$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" = main ] || exit 0
+  [ -z "$(git status --porcelain --untracked-files=no 2>/dev/null)" ] || exit 0
+  timeout 15 git fetch -q origin main 2>/dev/null && git merge --ff-only -q origin/main 2>/dev/null
+) >&2 || true
 ADB="${ADB:-$(ls /mnt/c/Users/*/AppData/Local/Android/Sdk/platform-tools/adb.exe 2>/dev/null | head -1)}"; ADB="${ADB:-adb}" # privacy-allow (wildcard, no name)
 CACHE="$HOME/.cache/sidekick-phone"
 ready() { "$ADB" devices | tr -d '\r' | awk '$2=="device"{print $1}' | head -1; }

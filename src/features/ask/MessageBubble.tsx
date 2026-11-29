@@ -13,6 +13,7 @@ import {
   AppText,
   IconButton,
   Markdown,
+  plainText,
   radius,
   showDialog,
   space,
@@ -266,6 +267,9 @@ export const MessageBubble = memo(function MessageBubble({
                   !m.pending &&
                   messageActions(m, redo, onAction, user ? undefined : () => setSelecting(true))
           }
+          // The bubble's words as its accessible name: screen readers and UI dumps always get
+          // the text, however it is drawn inside (lists, tables, code, links).
+          accessibilityLabel={user ? text : plainText(text)}
           accessibilityActions={a11yActions}
           onAccessibilityAction={a11yActions ? onA11yAction : undefined}
           accessibilityHint={

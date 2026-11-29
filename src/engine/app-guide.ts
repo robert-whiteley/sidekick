@@ -54,16 +54,22 @@ export const CONTROLS: GuideControl[] = [
     id: 'send',
     says:
       'Send arrow (shown once there is text or an attachment): sends the message. Return makes ' +
-      'a new line. While an answer is being written a Stop button shows; a message sent then ' +
-      'waits its turn, and a long press on Send sends it now and stops the answer.',
+      'a new line. While an answer is being written a Stop button shows, which stops it; a ' +
+      'message sent then waits above the message box until the answer is finished, with Send ' +
+      'now, Edit and Remove.',
     file: COMPOSER,
-    marks: ['accessibilityLabel="Send"', 'accessibilityLabel="Stop"', 'onLongPress={answering'],
+    marks: [
+      'accessibilityLabel="Send"',
+      'accessibilityLabel="Stop"',
+      'It waits until this answer is finished',
+    ],
   },
   {
     id: 'camera',
     says:
-      'Camera button (left of the message box): opens the camera view. The round button takes ' +
-      'a photo, which waits above the message box until Send; the cross closes the camera.',
+      'Camera button (left of the message box; hidden while text is typed): opens the camera ' +
+      'view. The round button takes a photo, which waits above the message box until Send; ' +
+      'the cross closes the camera.',
     file: COMPOSER,
     marks: ['accessibilityLabel="Camera"'],
   },

@@ -35,7 +35,7 @@ import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/m
 import { IPHONE, onIphone, platformText } from './platform-text';
 import { questionPart, SYSTEM_PROMPT, withAnswerStyle } from './prompts';
 import { keptFile } from '@/memory/media-files';
-import { speechClipFor, usedSpeechClip } from './speech-clip';
+import { clipCheckWanted, speechClipFor, usedSpeechClip } from './speech-clip';
 import {
   WEB_OFFER_MAX_TOKENS,
   WEB_OFFER_SYSTEM,
@@ -914,9 +914,11 @@ export async function answer(
   // line it used, if any (only lines that were in the prompt), after the answer is shown.
   if (!recall?.media && !wantsRecording && opts?.onFound) {
     const show = opts.onFound;
-    void usedSpeechClip(question, text, notes ? sources : [], askUsedClip).then(
-      (clip) => clip && show(clip),
-    );
+    // Not when the sorter read the request as no question about the owner's memories, or the
+    // answer came from the web: with Listen on, heard lines sit in the notes of every question.
+    const heardLines =
+      notes && clipCheckWanted({ memoryWanted, web: web.length > 0 }) ? sources : [];
+    void usedSpeechClip(question, text, heardLines, askUsedClip).then((clip) => clip && show(clip));
   }
 
   // Online lookup off, and nothing offered yet: if the answer couldn't give the facts asked for

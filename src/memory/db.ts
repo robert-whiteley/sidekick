@@ -246,6 +246,9 @@ export const MIGRATIONS: { table: string; column: string; ddl: string; after?: s
     column: 'checked',
     ddl: 'ALTER TABLE facts ADD COLUMN checked INTEGER NOT NULL DEFAULT 1',
   },
+  // What a voice turned out to be: 'broadcast' (a TV, radio or video playing; not listed as a
+  // person), 'met' (took turns with the owner in a real conversation), or null (not known yet).
+  { table: 'speakers', column: 'heard_as', ddl: 'ALTER TABLE speakers ADD COLUMN heard_as TEXT' },
 ];
 
 function migrate(d: DB) {
