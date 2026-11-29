@@ -7,6 +7,10 @@
  * too, exactly as the app would build it.
  *
  *   BENCH_DIR  folder for replies.json (read), pending.json, result.json and score.txt (written)
+ *   PART       "k/n": ask only this share of the cases (a stable hash of the case's id), so n
+ *              jobs side by side ask one bench. A part writes no score: its replies.json is put
+ *              together with the other parts' (merge.py) and scored by a run without PART, which
+ *              is then the same as a run that asked everything itself.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 
@@ -35,9 +39,13 @@ export class Replay {
   private counts = new Map<string, number>();
   /** Which run's reply to use when ask.py asked each prompt several times (--runs). */
   run = 0;
+  /** "k/n" when this run asks only its share of the cases. */
+  readonly part: string | undefined;
 
-  constructor(dir = benchDir()) {
+  constructor(dir = benchDir(), part = process.env.PART || undefined) {
     this.replies = readJson(`${dir}/replies.json`, {});
+    if (part && !/^[1-9]\d*\/[1-9]\d*$/.test(part)) throw new Error(`PART ${part}: use k/n`);
+    this.part = part;
   }
 
   /** How many replies each prompt has (1 unless ask.py ran with --runs). */
@@ -66,6 +74,8 @@ export class Replay {
       const key = `${item}#${n}`;
       const r = this.replies[key];
       if (r !== undefined) return Array.isArray(r) ? (r[this.run] ?? r[0]) : r;
+      // Another part's case: not asked here (and nothing is scored in a part).
+      if (!inPart(item, this.part)) return '';
       if (!this.waiting.has(item)) {
         this.waiting.add(item);
         this.pending.push({
@@ -86,12 +96,14 @@ export class Replay {
   }
 
   /**
-   * Writes pending.json; when nothing is pending, also the result and the one-line score.
+   * Writes pending.json; when nothing is pending, also the result and the one-line score (a
+   * part writes neither: it holds only its share of the replies).
    * Returns whether the bench is complete.
    */
   finish(score: () => { line: string; result: unknown }, dir = benchDir()): boolean {
     writeFileSync(`${dir}/pending.json`, JSON.stringify({ items: this.pending }));
     if (this.pending.length) return false;
+    if (this.part) return true;
     const { line, result } = score();
     writeFileSync(`${dir}/result.json`, JSON.stringify(result, null, 1));
     writeFileSync(`${dir}/score.txt`, `${line}\n`);
@@ -99,11 +111,26 @@ export class Replay {
   }
 }
 
-/** A stable split: about one case in five is held out (never used to tune prompts). */
-export function heldOut(id: string): boolean {
+/** A stable number for a case's id (FNV-1a), the same on every machine. */
+function hash(id: string): number {
   let h = 0x811c9dc5;
   for (const ch of id) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
-  return h % 5 === 0;
+  return h;
+}
+
+/** A stable split: about one case in five is held out (never used to tune prompts). */
+export function heldOut(id: string): boolean {
+  return hash(id) % 5 === 0;
+}
+
+/**
+ * Whether a case belongs to part "k/n" (every case is in exactly one of the n parts; no part:
+ * every case). The id is salted so the parts are not the held-out split over again.
+ */
+export function inPart(id: string, part?: string): boolean {
+  const m = part?.match(/^(\d+)\/(\d+)$/);
+  if (!m) return true;
+  return hash(`part:${id}`) % Number(m[2]) === Number(m[1]) - 1;
 }
 
 export const frac = (ok: number, n: number) => `${ok}/${n}`;
