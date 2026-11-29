@@ -11,7 +11,7 @@
  * read-back, and the same prompt works on every backend and on the iPhone.
  */
 
-import { SECTION_NAMES, SETTING_GROUPS, SETTING_IDS, SETTING_OPS } from './settings-registry';
+import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS } from './settings-registry';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
 
@@ -510,7 +510,8 @@ export const TOOLS: ToolSpec[] = [
     name: 'app_setting',
     desc:
       "say or change one of Sidekick's own settings (privacy, listening, online lookup, " +
-      'consent, app lock, keep periods, voices, connections, models, routines), list a part of ' +
+      'consent, app lock, keep periods, voices, connections, models, routines, making ' +
+      'Sidekick the phone’s default assistant), list a part of ' +
       'Settings, or delete what Sidekick has saved in memory (the last hour, today, everything ' +
       'with all models). Not the phone’s own settings, and not clearing the chat',
     kind: 'action',
@@ -631,20 +632,18 @@ export const TOOLS: ToolSpec[] = [
     desc: 'a question about Sidekick itself: what it can do, or how its own buttons, screens and features work',
     kind: 'info',
     args: {
+      // Required, so the reply's example shows it: left optional, the model wrote other shapes
+      // ({"help": {"controls": "…"}}) and the whole guide was read (cloud bench, 29 Nov).
       about: {
         type: 'string',
-        values: ['abilities', 'controls', 'settings', 'both'],
+        values: ['abilities', 'controls', 'settings'],
+        required: true,
         desc: 'abilities: what it can do; controls: its buttons and screens and how to use them; settings: what its settings do or which to change',
       },
       setting: {
         type: 'string',
         values: [...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
-        desc: 'for settings: the one setting asked about, if one',
-      },
-      section: {
-        type: 'string',
-        values: Object.keys(SECTION_NAMES),
-        desc: 'for settings: else the part of Settings meant, if one',
+        desc: 'with about settings: the one setting asked about, if one',
       },
     },
   },
@@ -861,7 +860,11 @@ export function parseFillReply(reply: string, tool: string): ToolCall | null {
   const only = keys.length === 1 ? r[tool] : undefined;
   const named = only && typeof only === 'object' ? only : undefined;
   const inner = r.args ?? r.arguments ?? named;
-  const args = inner && typeof inner === 'object' ? (inner as Record<string, unknown>) : r;
+  const given = inner && typeof inner === 'object' ? (inner as Record<string, unknown>) : r;
+  // An optional argument's name copied with its mark from the tool's line ({"setting?": "…"}).
+  const args = Object.fromEntries(
+    Object.entries(given).map(([k, v]) => [k.endsWith('?') ? k.slice(0, -1) : k, v]),
+  );
   return { tool, args };
 }
 

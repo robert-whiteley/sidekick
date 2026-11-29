@@ -5,6 +5,7 @@ import { NEW_CHAT_CARD, onNewChatRequest } from '@/engine/new-chat';
 import { notices } from '@/engine/notices';
 import { listSpeakers } from '@/memory/store';
 import {
+  parseFillReply,
   parseRangeReply,
   parseToolReply,
   validateCall,
@@ -206,17 +207,24 @@ describe('running a tool', () => {
     expect(Object.keys(mockKv)).toEqual([]);
   });
   it('a question about the app, the camera now and the last photo go to the answer path', async () => {
-    expect(await runTool('help', {}, 'what can you do?', quiet, NOW)).toEqual({
+    expect(await runTool('help', { about: 'abilities' }, 'what can you do?', quiet, NOW)).toEqual({
       kind: 'answer',
-      about: 'both',
+      about: 'abilities',
     });
     expect(await runTool('help', { about: 'controls' }, 'the mic?', quiet, NOW)).toEqual({
       kind: 'answer',
       about: 'controls',
     });
-    expect(
-      await runTool('help', { about: 'settings', section: 'privacy' }, 'q', quiet, NOW),
-    ).toEqual({ kind: 'answer', about: 'settings', section: 'privacy' });
+    expect(await runTool('help', { about: 'settings' }, 'q', quiet, NOW)).toEqual({
+      kind: 'answer',
+      about: 'settings',
+    });
+    // The optional argument's name copied with its "?" from the tool's line still counts.
+    expect(parseFillReply('{"about": "settings", "setting?": "speak_answers"}', 'help')).toEqual({
+      tool: 'help',
+      args: { about: 'settings', setting: 'speak_answers' },
+    });
+    expect(validateCall({ tool: 'help', args: {} })).toEqual({ ok: false, error: 'about missing' });
     expect(await runTool('help', { setting: 'online_lookup' }, 'q', quiet, NOW)).toEqual({
       kind: 'answer',
       about: 'settings',
