@@ -56,3 +56,9 @@ for it in items:
     replies[it['id']] = out if runs > 1 else out[0]
     json.dump(replies, open(path, 'w'), ensure_ascii=False)
 print(f'asked {len(items)} x {runs}, median {statistics.median(times) if times else 0:.2f} s', flush=True)
+# The kept chats are closed before the engine goes: left open, the engine's own clean-up crashed
+# at exit (a segmentation fault after the replies were written), which failed the bench.
+for b in bases.values():
+    b.close()
+sys.stdout.flush()
+os._exit(0)

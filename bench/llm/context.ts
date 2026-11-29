@@ -105,6 +105,28 @@ const CHATS: Chat[] = [
     'And what is her boat called?',
     ['grey heron'],
   ),
+  // The story is four exchanges back: a fresh chat must still hold it.
+  detail(
+    'mara-island-later',
+    [
+      [STORY_Q, MARA],
+      ['How old is Mara?', 'Mara is sixty-two.'],
+      ['What is her boat called?', 'Her boat is called the Grey Heron.'],
+      ['What does she eat?', 'She makes barley soup, her favourite.'],
+    ],
+    'What was the island called again?',
+    ['skerrin'],
+  ),
+  detail(
+    'otto-cat-later',
+    [
+      [FOX_Q, OTTO],
+      ['How old is he?', 'Otto is nine years old.'],
+      ['What does Otto like to eat?', 'He loves plums from the orchard.'],
+    ],
+    'and the cat’s name?',
+    ['juniper'],
+  ),
   {
     id: 'mara-brother',
     group: 'unsaid',
@@ -113,7 +135,7 @@ const CHATS: Chat[] = [
     check: { answered: true },
   },
   {
-    id: 'otto-colour',
+    id: 'otto-miller',
     group: 'unsaid',
     given: [[FOX_Q, OTTO]],
     ask: 'What is the name of the miller?',
@@ -208,6 +230,10 @@ const CHATS: Chat[] = [
   },
   detail('mem-locker', [[STORY_Q, MARA]], 'What is my locker code?', ['4417'], 'memory'),
   detail('mem-train', [], 'When does Hannah’s train get in?', ['18:40', '6:40'], 'memory'),
+  detail('mem-boat', [[STORY_Q, MARA]], 'How much is the boat hire at the lake?', ['12'], 'memory'),
+  detail('mem-fox', [], 'What did Tom say about the fox?', ['bins'], 'memory'),
+  detail('mem-pots', [], 'Where did I move the pots?', ['porch'], 'memory'),
+  detail('mem-sister', [], 'What is my sister called?', ['hannah'], 'memory'),
   detail(
     'mem-cake',
     [['How often should I water a rosemary plant in a pot?', ROSEMARY]],
