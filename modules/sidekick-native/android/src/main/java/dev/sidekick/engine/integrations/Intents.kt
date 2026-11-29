@@ -69,6 +69,34 @@ object Intents {
     return start(ctx, activity, Intent(AlarmClock.ACTION_SHOW_TIMERS))
   }
 
+  /**
+   * Asks the Clock app to dismiss an alarm: the one at [hour]:[minute] (24-hour), or the next one
+   * for hour -1. The Clock app shows a list when several match; no app can delete an alarm itself.
+   */
+  fun dismissAlarm(ctx: Context, activity: Activity?, hour: Int, minute: Int): Boolean {
+    val i = Intent(AlarmClock.ACTION_DISMISS_ALARM)
+    if (hour in 0..23) {
+      i.putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_TIME)
+        .putExtra(AlarmClock.EXTRA_HOUR, hour)
+        .putExtra(AlarmClock.EXTRA_MINUTES, minute.coerceIn(0, 59))
+    } else {
+      i.putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_NEXT)
+    }
+    return start(ctx, activity, i)
+  }
+
+  /** Asks the Clock app to snooze the alarm that is ringing now. */
+  fun snoozeAlarm(ctx: Context, activity: Activity?): Boolean =
+    start(ctx, activity, Intent(AlarmClock.ACTION_SNOOZE_ALARM))
+
+  /** Opens the Clock app's list of alarms or timers (no app can open one alarm by itself). */
+  fun showClock(ctx: Context, activity: Activity?, what: String): Boolean =
+    start(
+      ctx,
+      activity,
+      Intent(if (what == "timers") AlarmClock.ACTION_SHOW_TIMERS else AlarmClock.ACTION_SHOW_ALARMS),
+    )
+
   fun call(ctx: Context, activity: Activity?, number: String, direct: Boolean): Boolean {
     val uri = Uri.fromParts("tel", number, null)
     val canCall = direct &&

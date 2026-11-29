@@ -180,6 +180,7 @@ import { LiveConversation } from './LiveConversation';
 import { ListenIntro } from './ListenIntro';
 import { listenIntroText, takeListenIntro } from './listen-intro';
 import { DraftCard } from './DraftCard';
+import { setRerunner } from '@/engine/continue-request';
 import { Icon } from './Icon';
 import { type MessageAction, MessageBubble } from './MessageBubble';
 import { NoticeItem, useNotices } from './NoticeLines';
@@ -1454,6 +1455,7 @@ export function AskScreen({
           momentId: r.momentId,
           picture: r.picture,
           link: r.link,
+          links: r.links,
           stopped,
           // A picture is saved with its drawing, so it is not a version of a written answer.
           ...(r.picture ? { versions: undefined, version: undefined } : {}),
@@ -1664,6 +1666,14 @@ export function AskScreen({
   useEffect(() => {
     actionRef.current = onMessageAction;
     askRef.current = (q: string, followUp?: boolean) => void ask(q, followUp);
+    // After Allow on a permission card: the request it stopped is asked again, its answer taking
+    // the place of the "I need…" reply when that is still the last one (continue-request.ts).
+    setRerunner((q) => {
+      const x = busyRef.current ? null : lastExchange(messagesRef.current);
+      if (x && x.question.text === q)
+        void ask(undefined, false, offRecordRef.current, { text: q, replace: x });
+      else void ask(q);
+    });
     routineAskRef.current = (q: string) => ask(q);
     holdEndRef.current = () => void holdEnd();
     holdStartRef.current = (free, maxMs) => void holdStart(free, maxMs);

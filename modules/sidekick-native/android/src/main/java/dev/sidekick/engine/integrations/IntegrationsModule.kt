@@ -21,6 +21,9 @@ class IntegrationsModule : Module() {
     Function("setAlarm") { hour: Int, minute: Int, label: String -> Intents.setAlarm(context, activity, hour, minute, label) }
     Function("setTimer") { seconds: Int, label: String -> Intents.setTimer(context, activity, seconds, label) }
     Function("cancelTimer") { Intents.cancelTimer(context, activity) }
+    Function("dismissAlarm") { hour: Int, minute: Int -> Intents.dismissAlarm(context, activity, hour, minute) }
+    Function("snoozeAlarm") { Intents.snoozeAlarm(context, activity) }
+    Function("showClock") { what: String -> Intents.showClock(context, activity, what) }
     Function("call") { number: String, direct: Boolean -> Intents.call(context, activity, number, direct) }
     Function("navigate") { destination: String, mode: String -> Intents.navigate(context, activity, destination, mode) }
     Function("openMessage") { app: String, number: String?, text: String ->

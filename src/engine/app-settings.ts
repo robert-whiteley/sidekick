@@ -25,6 +25,7 @@ import { configureListening, pushAssistantPrompt, wakeLine } from './listen';
 import { resetBackendChoice, unloadLlm } from './llm';
 import { availableModels, type ChatChoice } from './model-catalog';
 import { chatChoice, setChatChoice } from './model-updates';
+import { requestAccess } from './access';
 import { APPROVE_ARM_MS, APPROVE_EXPIRES_MS, notices } from './notices';
 import {
   addPausePlaceHere,
@@ -379,6 +380,15 @@ async function runAction(d: SettingDef, value: SettingValue): Promise<string | n
       resetBackendChoice();
       await unloadLlm();
       return null;
+    case 'calendar_access':
+    case 'contacts_access':
+    case 'notification_access': {
+      const access = ({ calendar_access: 'calendar', contacts_access: 'contacts' } as const)[
+        d.id as 'calendar_access'
+      ];
+      const r = await requestAccess(access ?? 'notifications');
+      return r === false ? `${d.name} was not given.` : null;
+    }
     case 'phone_assistant':
       return SidekickNative.openAssistantSettings() ? null : 'Couldn’t open the phone’s settings.';
     case 'quick_settings_tile':

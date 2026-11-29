@@ -14,12 +14,29 @@
  *   and Google Tasks sync runs (when switched on).
  * Nothing is sent to anyone without a Send tap or "send it" on a visible draft.
  */
-import { PermissionsAndroid, Platform } from 'react-native';
+import { Linking, PermissionsAndroid, Platform } from 'react-native';
 import { parseWhen } from '@/memory/followup-logic';
 import { onFollowupsChange } from '@/memory/followups';
 import * as outbox from '@/memory/outbox';
 import { syncGoogleTasks } from '@/integrations/google-tasks';
-import { calendarAllowed, findEvent, saveEvent } from '@/integrations/calendar';
+import {
+  calendarAllowed,
+  deleteEvents,
+  findEvent,
+  listEvents,
+  saveEvent,
+} from '@/integrations/calendar';
+import {
+  deletedLine,
+  deletePlan,
+  describeEvents,
+  matchEvents,
+  MAX_LISTED,
+  parseSpan,
+  savedLine,
+  type Span,
+} from '@/integrations/calendar-logic';
+import { clockLink, conversationLink, eventLink } from '@/integrations/open-item';
 import { findContact } from '@/integrations/contacts';
 import { gmailConfigured, OfflineError, sendGmail } from '@/integrations/gmail';
 import {
@@ -34,12 +51,21 @@ import { integrationsNative, messageThreads, nowPlaying } from '@/integrations/n
 import type { Intent } from '@/integrations/parse';
 import { isOn } from '@/integrations/prefs';
 import { sendsAtText } from '@/integrations/schedule-logic';
-import type { Draft, DraftKind, DraftFieldsByKind, PlannedAction } from '@/integrations/types';
+import type {
+  Draft,
+  DraftKind,
+  DraftFieldsByKind,
+  ItemLink,
+  PlannedAction,
+} from '@/integrations/types';
 import type { MessageThread } from '@/integrations/native';
 import { answerCalls, lastCaller } from '@/integrations/calllog';
 import { answerTexts } from '@/integrations/sms';
 import type { TelephonyAsk } from '@/integrations/sms-logic';
+import type * as Sources from '@/memory/sources';
+import { needAccess, needContacts } from './access';
 import { notices } from './notices';
+import { continueAfter } from './continue-request';
 import {
   confirmFromModel,
   confirmPrompt,
@@ -131,7 +157,7 @@ export function titleFor(d: Draft): string {
     case 'email':
       return `Email to ${d.fields.name}`;
     case 'event':
-      return `${d.fields.eventId ? 'Move' : 'Add'} "${d.fields.title}", ${when(d.fields.start, d.fields.allDay)}`;
+      return `${d.fields.eventId ? (d.fields.was ? 'Change' : 'Move') : 'Add'} "${d.fields.was ?? d.fields.title}", ${when(d.fields.start, d.fields.allDay)}`;
     case 'call':
       return `Call ${d.fields.name}`;
   }
@@ -177,24 +203,8 @@ const off = (what: string) => ({
   text: `${what} is off in Settings → Connections.`,
 });
 
-function needNotificationAccess(what: string): PlannedAction {
-  const native = integrationsNative();
-  notices.post(
-    {
-      key: 'integrations.notification-access',
-      kind: 'decision',
-      text: `To ${what}, Sidekick needs Notification access. Notifications stay on this phone.`,
-      actions: [
-        { label: 'Allow', id: 'open' },
-        { label: 'Not now', id: 'later' },
-      ],
-    },
-    (id) => {
-      if (id === 'open') native?.openNotificationAccess();
-    },
-  );
-  return { kind: 'reply', text: `I need Notification access to ${what}. Tap Allow below.` };
-}
+/** The Allow card (access.ts): the phone's settings open, and the request carries on after. */
+const needNotificationAccess = (what: string): PlannedAction => needAccess('notifications', what);
 
 function notOnPhone(): PlannedAction {
   return { kind: 'reply', text: "That isn't possible on this phone yet." };
@@ -231,15 +241,52 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       drafts.cancel(d.id);
       return { kind: 'reply', text: 'Cancelled.' };
     }
+    case 'showAlarms': {
+      if (!native?.showClock) return notOnIphone('open the Clock app', 'Open the Clock app.');
+      return {
+        kind: 'reply',
+        text: native.showClock('alarms')
+          ? 'Your alarms are open in the Clock app. Android doesn’t let other apps read them, so I can’t list them here.'
+          : 'Your phone has no alarm app I can use.',
+      };
+    }
+    case 'snoozeAlarm': {
+      if (!native?.snoozeAlarm)
+        return notOnIphone('snooze Clock alarms', 'Snooze it on the alarm.');
+      if (!isOn('alarms', 'set')) return off('Alarms and timers');
+      return {
+        kind: 'reply',
+        text: native.snoozeAlarm()
+          ? 'I asked your Clock app to snooze the ringing alarm.'
+          : 'Your phone has no alarm app I can use.',
+      };
+    }
+    case 'cancelAlarm': {
+      if (!native?.dismissAlarm)
+        return notOnIphone('change Clock alarms', 'Turn it off in the Clock app.');
+      if (!isOn('alarms', 'set')) return off('Alarms and timers');
+      const at = intent.hour === null ? '' : ` ${pad(intent.hour)}:${pad(intent.minute ?? 0)}`;
+      const ok = native.dismissAlarm(intent.hour ?? -1, intent.minute ?? 0);
+      const link = ok ? clockLink('alarms') : undefined;
+      return {
+        kind: 'reply',
+        text: ok
+          ? `I asked your Clock app to turn off the${at || ' next'} alarm. If it asks which one, choose it there.`
+          : 'Your phone has no alarm app I can use.',
+        links: link ? [link] : undefined,
+      };
+    }
     case 'alarm': {
       if (!native) return notOnPhone();
       if (!isOn('alarms', 'set')) return off('Alarms and timers');
       const ok = native.setAlarm(intent.hour, intent.minute, intent.label);
+      const link = ok ? clockLink('alarms') : undefined;
       return {
         kind: 'reply',
         text: ok
-          ? `Alarm set for ${pad(intent.hour)}:${pad(intent.minute)}.`
+          ? `Alarm set for ${pad(intent.hour)}:${pad(intent.minute)}${intent.label ? ` (${intent.label})` : ''} in your Clock app.`
           : 'Your phone has no alarm app I can use.',
+        links: link ? [link] : undefined,
       };
     }
     case 'timer': {
@@ -254,9 +301,13 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       ]
         .filter(Boolean)
         .join(' ');
+      const link = ok ? clockLink('timers') : undefined;
       return {
         kind: 'reply',
-        text: ok ? `Timer set for ${len}.` : 'Your phone has no timer app I can use.',
+        text: ok
+          ? `Timer set for ${len}${intent.label ? ` (${intent.label})` : ''} in your Clock app.`
+          : 'Your phone has no timer app I can use.',
+        links: link ? [link] : undefined,
       };
     }
     case 'cancelTimer': {
@@ -377,7 +428,6 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       return { kind: 'draft', draft };
     }
     case 'email': {
-      if (!isOn('email', 'send')) return off('Sending emails');
       const c = await findContact(intent.name).catch(() => null);
       const draft = makeDraft(
         'email',
@@ -438,23 +488,31 @@ export async function planTelephony(tel: TelephonyAsk, now: Date): Promise<Plann
   return { kind: 'draft', draft };
 }
 
-/** "Move the dentist to 4pm": [what] and [when] as the model read them (tools.ts). */
+/**
+ * "Move the dentist to 4pm", "rename my 3pm meeting to Budget review", "the dentist is at Smile
+ * Clinic now": [what] and [when] as the model read them (tools.ts), with a new title or place.
+ * A card shows the changed event; nothing is saved until Save.
+ */
 export async function moveEventTo(
   what: string,
   when: string,
   now: Date,
+  change: { title?: string; place?: string } = {},
 ): Promise<PlannedAction | null> {
   if (!isOn('calendar', 'write'))
     return { kind: 'reply', text: 'Changing events is off in Settings → Connections.' };
-  const to = parseWhen(when, now);
-  if (!to) return { kind: 'reply', text: `When should "${what}" move to? Say a day and time.` };
-  if (!(await calendarAllowed(true)))
-    return { kind: 'reply', text: 'I need Calendar access to change events.' };
+  const other = !!change.title || !!change.place;
+  const to = when.trim() ? parseWhen(when, now) : null;
+  if (!to && (when.trim() || !other))
+    return { kind: 'reply', text: `When should "${what}" move to? Say a day and time.` };
+  if (!(await calendarAllowed(false)))
+    return needAccess('calendar', 'move events in your calendar');
   const ev = await findEvent(what, now.getTime());
   if (!ev) return { kind: 'reply', text: `I can't find "${what}" in your calendar.` };
   const len = ev.end - ev.start;
-  const start =
-    to.allDay && !ev.allDay
+  const start = !to
+    ? ev.start
+    : to.allDay && !ev.allDay
       ? new Date(
           new Date(to.at).setHours(new Date(ev.start).getHours(), new Date(ev.start).getMinutes()),
         ).getTime()
@@ -463,17 +521,162 @@ export async function moveEventTo(
     'event',
     'calendar',
     {
-      title: ev.title,
+      title: change.title || ev.title,
       start,
       end: start + len,
       allDay: ev.allDay,
-      location: ev.location,
+      location: change.place || ev.location,
       eventId: ev.id,
+      was: to ? undefined : ev.title,
     },
     now.getTime(),
   );
   drafts.put(draft);
   return { kind: 'draft', draft };
+}
+
+/**
+ * "What's Mia's number?": from the contacts copy, with a button that opens the contact. Contacts
+ * not connected yet: the Allow card asks, reads them and the request carries on (access.ts).
+ */
+export async function contactNumber(name: string): Promise<PlannedAction> {
+  if (!getSettings().sourceContacts) return needContacts('look up numbers in your contacts');
+  // Loaded on use: the memory database opens with it.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { contactDetails, contactLinks } = require('@/memory/sources') as typeof Sources;
+  return {
+    kind: 'reply',
+    text: await contactDetails(name),
+    links: await contactLinks(name).catch(() => []),
+  };
+}
+
+/**
+ * "Save Mia's number, 07700 900123": the phone's own new-contact screen opens with the details
+ * filled in, and the user saves it there (that screen is the confirmation; Sidekick has no
+ * permission to write contacts). Android and iPhone.
+ */
+export async function addContact(
+  name: string,
+  phone: string,
+  email: string,
+): Promise<PlannedAction> {
+  if (!phone.trim() && !email.trim())
+    return { kind: 'reply', text: `What is ${name}'s number or email?` };
+  try {
+    const [first, ...rest] = name.trim().split(/\s+/);
+    // Loaded on use (a native module).
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Contacts = require('expo-contacts/legacy') as typeof import('expo-contacts/legacy');
+    // Not awaited: on iPhone it resolves only when the screen is closed.
+    void Contacts.presentFormAsync(
+      null,
+      {
+        contactType: 'person',
+        name: name.trim(),
+        firstName: first,
+        lastName: rest.join(' ') || undefined,
+        phoneNumbers: phone.trim() ? [{ label: 'mobile', number: phone.trim() }] : undefined,
+        emails: email.trim() ? [{ label: 'home', email: email.trim() }] : undefined,
+      },
+      { isNew: true },
+    ).catch(() => {});
+    const what = [phone.trim(), email.trim()].filter(Boolean).join(', ');
+    return {
+      kind: 'reply',
+      text: `Your Contacts app is open with ${name.trim()} (${what}) filled in. Tap Save there to keep it.`,
+    };
+  } catch {
+    return { kind: 'reply', text: "I couldn't open your Contacts app." };
+  }
+}
+
+/** How far ahead "when is my dentist?" looks when no day is said. */
+const CALENDAR_AHEAD_MS = 366 * 86_400_000;
+
+/**
+ * "What's on my calendar tomorrow?", "When is my dentist?": read from the phone's calendar now
+ * and said exactly (calendar-logic.ts), with a button for each event that opens it in the
+ * calendar app. [when]: the day or span as said; [about]: an event's name, if one was named.
+ */
+export async function readCalendar(
+  when: string,
+  about: string,
+  now: Date,
+): Promise<PlannedAction | null> {
+  if (!isOn('calendar', 'read')) return off('Reading your calendar');
+  if (!(await calendarAllowed(false))) return needAccess('calendar', 'read your calendar');
+  const t = now.getTime();
+  const said = parseSpan(when, now);
+  // No day said: a named event is looked for over the coming year, anything else over a week.
+  const span: Span =
+    said ??
+    (about.trim()
+      ? { from: t, to: t + CALENDAR_AHEAD_MS, label: 'in the coming year' }
+      : { from: t, to: t + 7 * 86_400_000, label: 'in the next 7 days' });
+  const all = await listEvents(span.from, span.to);
+  const events = matchEvents(all, about);
+  // A named thing with no day that isn't in the calendar ("when does my car registration run
+  // out?") may be in memory instead: null lets the normal answer look there.
+  if (!events.length && about.trim() && !said) return null;
+  return {
+    kind: 'reply',
+    text: describeEvents(events, span, about.trim()),
+    links: events.slice(0, MAX_LISTED).map((e) => eventLink(e.id, e.title)),
+  };
+}
+
+/**
+ * "Delete my dentist appointment on Friday": finds the events and shows a card that lists
+ * exactly what would go (titles, dates, how many). Nothing is deleted until its Delete button is
+ * tapped; the button works after a short delay and the card expires (notices.ts), and it is
+ * never done by voice or from a routine.
+ */
+export async function planDeleteEvents(
+  what: string,
+  when: string,
+  now: Date,
+): Promise<PlannedAction> {
+  if (!isOn('calendar', 'write'))
+    return { kind: 'reply', text: 'Changing events is off in Settings → Connections.' };
+  if (!what.trim() && !when.trim())
+    return { kind: 'reply', text: 'Which event should I delete? Say its name or the day.' };
+  if (!(await calendarAllowed(false)))
+    return needAccess('calendar', 'find and delete events in your calendar');
+  const t = now.getTime();
+  const span = parseSpan(when, now);
+  if (when.trim() && !span)
+    return { kind: 'reply', text: `Which day do you mean by "${when.trim()}"?` };
+  const events = await listEvents(span?.from ?? t, span?.to ?? t + CALENDAR_AHEAD_MS);
+  const plan = deletePlan(events, what, span, span ? span.from : t);
+  if (plan.kind === 'say') return { kind: 'reply', text: plan.text };
+  const chosen = plan.events;
+  continueAfter({
+    key: 'calendar-delete',
+    text: plan.card,
+    label: plan.button,
+    approval: true,
+    noRerun: true,
+    run: async () => {
+      let text: string;
+      try {
+        const r = await deleteEvents(chosen.map((e) => e.id));
+        text = deletedLine(
+          chosen.filter((e) => r.deleted.includes(e.id)),
+          r.failed,
+        );
+      } catch (e) {
+        text = `Nothing was deleted: ${e instanceof Error ? e.message : String(e)}.`;
+      }
+      notices.post({ key: `calendar-deleted:${Date.now()}`, kind: 'info', text });
+      return true;
+    },
+  });
+  return {
+    kind: 'reply',
+    text: plan.text,
+    links: chosen.map((e) => eventLink(e.id, e.title)),
+  };
 }
 
 /** A message or email draft held in the outbox until [at] ("text Sam at 6pm …"). */
@@ -582,8 +785,8 @@ export async function answerReadBack(
 
 // --- Running an approved draft ---
 
-function finish(d: Draft, status: Draft['status'], note: string): Draft {
-  const next = { ...d, status, note } as Draft;
+function finish(d: Draft, status: Draft['status'], note: string, link?: ItemLink): Draft {
+  const next = { ...d, status, note, link } as Draft;
   drafts.put(next);
   return next;
 }
@@ -659,11 +862,23 @@ export async function runAction(id: string): Promise<Draft> {
     switch (d.kind) {
       case 'message': {
         const r = await sendMessage(d.fields);
-        return finish(d, 'sent', r.note);
+        return finish(d, 'sent', r.note, r.app && conversationLink(r.app, d.fields.to));
       }
       case 'email': {
         if (!d.fields.to) return finish(d, 'failed', `No email address for ${d.fields.name}`);
-        if (!gmailConfigured()) return finish(d, 'failed', 'Email sending is not set up yet');
+        // No Gmail sending here (iPhone, the switch off, or not set up): the phone's own email
+        // app opens with the email written, and the user presses Send there.
+        if (!isOn('email', 'send') || !gmailConfigured()) {
+          const f = d.fields;
+          const url = `mailto:${encodeURIComponent(f.to ?? '')}?subject=${encodeURIComponent(f.subject)}&body=${encodeURIComponent(f.body)}`;
+          const ok = await Linking.openURL(url).then(
+            () => true,
+            () => false,
+          );
+          return ok
+            ? finish(d, 'sent', 'Opened your email app with the email ready: tap Send there')
+            : finish(d, 'failed', 'No email app is set up on this phone');
+        }
         try {
           await sendGmail(d.fields);
           return finish(d, 'sent', 'Email sent');
@@ -674,8 +889,14 @@ export async function runAction(id: string): Promise<Draft> {
         }
       }
       case 'event': {
-        await saveEvent(d.fields);
-        return finish(d, 'sent', d.fields.eventId ? 'Event moved' : 'Added to your calendar');
+        // Said exactly: which calendar, the title, the day and time; the card opens the event.
+        const saved = await saveEvent(d.fields);
+        return finish(
+          d,
+          'sent',
+          savedLine(d.fields, saved.calendar, !!d.fields.eventId),
+          eventLink(saved.id),
+        );
       }
       case 'call': {
         const native = integrationsNative();

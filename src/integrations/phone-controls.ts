@@ -3,6 +3,7 @@
  * control has its own switch in Settings → Connections → Phone controls.
  */
 import type { PlannedAction } from './types';
+import { needAccess } from '@/engine/access';
 import { integrationsNative } from './native';
 import { isOn } from './prefs';
 import {
@@ -75,24 +76,15 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
     case 'dnd': {
       if (!isOn('phone', 'dnd')) return off('Do Not Disturb');
       if (!n.dndAccess || !n.setDnd) return reply(NOT_HERE);
-      if (!n.dndAccess()) {
-        n.openDndAccess?.();
-        return reply(
-          'Allow Sidekick to change Do Not Disturb on the screen I opened, then ask again.',
-        );
-      }
+      // The Allow card opens the phone's screen for it; back in Sidekick the request carries on.
+      if (!n.dndAccess()) return needAccess('dnd', 'change Do Not Disturb');
       n.setDnd(c.on);
       return reply(c.on ? 'Do Not Disturb is on (priority only).' : 'Do Not Disturb is off.');
     }
     case 'brightness': {
       if (!isOn('phone', 'brightness')) return off('Brightness');
       if (!n.setBrightness || !n.canWriteSettings) return reply(NOT_HERE);
-      if (!n.canWriteSettings()) {
-        n.openWriteSettings?.();
-        return reply(
-          'Turn on "Modify system settings" for Sidekick on the screen I opened, then ask again.',
-        );
-      }
+      if (!n.canWriteSettings()) return needAccess('writeSettings', 'change the brightness');
       let p: number;
       if (c.percent === 'auto') p = -1;
       else if (c.percent === 'up' || c.percent === 'down') {

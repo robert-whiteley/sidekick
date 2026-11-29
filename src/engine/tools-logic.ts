@@ -237,10 +237,38 @@ export const TOOLS: ToolSpec[] = [
     args: {},
   },
   {
-    name: 'move_event',
-    desc: 'move one of my calendar events to a new time',
+    // Read from the phone's calendar when asked (actions.ts readCalendar), not from memory: asked
+    // "what's in my calendar today" right after adding an event, the answer was "I do not have
+    // access" (owner's phone, 29 Nov).
+    name: 'calendar',
+    // "On a day or in a week" took "What day of the week is Christmas Day?" from the date tool
+    // (cloud bench, 29 Nov).
+    desc: 'say what is in my own calendar: the events, appointments and meetings I have at some time, or when one of mine is',
+    kind: 'info',
+    args: {
+      when: s('the day or time span as said, e.g. today, tomorrow, Friday, this week'),
+      about: s('the event asked about, only if one is named, e.g. dentist'),
+    },
+  },
+  {
+    name: 'delete_event',
+    desc: 'delete or cancel events in my calendar (I confirm on a card first)',
     kind: 'action',
-    args: { event: req('which event, as said'), to: req('the new time words') },
+    args: {
+      event: s('which event, as said; left out for every event in that time'),
+      when: s('the day or time span as said, if any'),
+    },
+  },
+  {
+    name: 'move_event',
+    desc: 'change one of my calendar events: move it to a new time, rename it, or change its place',
+    kind: 'action',
+    args: {
+      event: req('which event, as said'),
+      to: s('the new time words, if it moves'),
+      title: s('its new name, only if renamed'),
+      place: s('its new place, only if that changes'),
+    },
   },
   {
     name: 'texts',
@@ -288,9 +316,16 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'alarm',
-    desc: 'an alarm clock that rings at a time (e.g. to wake me up)',
+    desc: 'an alarm clock that rings at a time (e.g. to wake me up); also turn one off, snooze it, or show my alarms',
     kind: 'action',
-    args: { time: req('HH:MM, 24-hour'), label: s() },
+    args: {
+      time: s('HH:MM, 24-hour'),
+      label: s(),
+      do: {
+        ...oneOf(['set', 'cancel', 'snooze', 'show']),
+        desc: 'cancel turns an alarm off; show opens my alarms',
+      },
+    },
   },
   {
     name: 'timer',
@@ -590,6 +625,12 @@ export const TOOLS: ToolSpec[] = [
     args: {},
   },
   {
+    name: 'add_contact',
+    desc: 'save a new person in my contacts with the phone number or email I give',
+    kind: 'action',
+    args: { name: req(), phone: s('the number, as said'), email: s() },
+  },
+  {
     name: 'contact_number',
     desc: "a contact's phone number or email",
     kind: 'info',
@@ -631,6 +672,8 @@ export const NOT_IN_ROUTINES = new Set([
   'reply_message',
   'call_back',
   'move_event',
+  'delete_event',
+  'add_contact',
   'clipboard',
 ]);
 const norm = (q: string) =>
