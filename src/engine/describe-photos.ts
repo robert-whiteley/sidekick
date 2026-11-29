@@ -13,6 +13,7 @@ import { nextUncaptionedFrame, nextUndescribedPhoto, savePhotoDescription } from
 import { batteryState, chargerFallingBehind } from './battery';
 import { askLlmInBackground, cancelLlm, ensureLlm } from './llm';
 import { getSettings } from './settings';
+import { errorLabel } from './log';
 
 let running: Promise<void> | null = null;
 let cancelled = false;
@@ -44,7 +45,7 @@ export async function describeOnePhoto(busy: boolean): Promise<boolean> {
     console.log(`[photos] described ${next.id}`);
     done = true;
   })()
-    .catch((e) => console.log(`[photos] describe failed: ${String(e)}`))
+    .catch((e) => console.log(`[photos] describe failed: ${errorLabel(e)}`))
     .finally(() => {
       running = null;
     });
@@ -107,7 +108,7 @@ export async function captionOneFrame(busy: boolean): Promise<boolean> {
     console.log(`[frames] captioned ${next.id}`);
     done = true;
   })()
-    .catch((e) => console.log(`[frames] caption failed: ${String(e)}`))
+    .catch((e) => console.log(`[frames] caption failed: ${errorLabel(e)}`))
     .finally(() => {
       running = null;
     });

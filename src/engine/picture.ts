@@ -26,6 +26,7 @@ import {
   pictureStatus,
   pictureUnavailable,
 } from './picture-logic';
+import { errorLabel, logWord } from './log';
 
 export type PictureResult = {
   text: string;
@@ -133,7 +134,7 @@ export async function pictureAllowed(question: string, prompt: string): Promise<
     .then((r) => r.text)
     .catch(() => '');
   const ok = pictureCheckAllows(reply);
-  console.log(`[picture] check ${ok ? 'ok' : 'refused'} (${reply.trim().slice(0, 12)})`);
+  console.log(`[picture] check ${ok ? 'ok' : 'refused'} (${logWord(reply)})`);
   return ok;
 }
 
@@ -189,7 +190,7 @@ export async function makePicture(
     console.log(`[picture] ${r.width}x${r.height} in ${r.ms} ms`);
     return res(pictureReply(prompt, r.ms), { path: r.path });
   } catch (e) {
-    console.log(`[picture] failed: ${String(e)}`);
+    console.log(`[picture] failed: ${errorLabel(e)}`);
     return res(stopped || /cancel/i.test(String(e)) ? PICTURE_STOPPED : PICTURE_FAILED);
   } finally {
     sub.remove();

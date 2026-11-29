@@ -38,6 +38,7 @@ import {
   type SyncedSource,
 } from './sources-logic';
 import { deleteKind, deleteMoment } from './store';
+import { errorLabel, fileKind } from '@/engine/log';
 
 /**
  * "Your data sources": notes, picked folders, calendar, contacts and (Android) notifications.
@@ -184,7 +185,7 @@ export async function pickFolder(initialUri?: string): Promise<string | null> {
     return dir.uri;
   } catch (e) {
     // Cancelled.
-    console.log(`[sources] folder pick: ${String(e)}`);
+    console.log(`[sources] folder pick: ${errorLabel(e)}`);
     return null;
   }
 }
@@ -228,7 +229,7 @@ export async function pickFiles(initialUri?: string): Promise<number> {
     updateSettings({ fileUris: [...uris, ...picked.filter((u) => !uris.includes(u))] });
     return await syncPickedFiles();
   } catch (e) {
-    console.log(`[sources] file pick: ${String(e)}`);
+    console.log(`[sources] file pick: ${errorLabel(e)}`);
     return 0;
   }
 }
@@ -295,7 +296,7 @@ async function syncPickedFiles(): Promise<number> {
         ...fileItems(PICKED, uri, file.name, modified, r.text, ver, PDF_LIMITS.maxChunks),
       );
     } catch (e) {
-      console.log(`[sources] can't read a picked file: ${String(e)}`);
+      console.log(`[sources] can't read a picked file: ${errorLabel(e)}`);
     }
   }
   return syncItems('file', folderKeyPrefix(PICKED), incoming);
@@ -315,7 +316,7 @@ function walk(dir: Directory, path: string, depth: number, out: FoundFile[], ima
   try {
     items = dir.list();
   } catch (e) {
-    console.log(`[sources] can't list ${path}: ${String(e)}`);
+    console.log(`[sources] can't list a folder: ${errorLabel(e)}`);
     return;
   }
   for (const item of items) {
@@ -449,7 +450,7 @@ async function syncFolder(folderUri: string): Promise<number> {
         incoming.push(...items);
       } catch (e) {
         // Password-protected, damaged, or not seekable (some cloud folders).
-        console.log(`[sources] can't read ${path}: ${String(e)}`);
+        console.log(`[sources] can't read a ${fileKind(path)}: ${errorLabel(e)}`);
       }
       continue;
     }
@@ -457,7 +458,7 @@ async function syncFolder(folderUri: string): Promise<number> {
       const text = (await readAnyFile(file))?.text ?? '';
       if (text) incoming.push(...fileItems(folderUri, file.uri, path, modified, text));
     } catch (e) {
-      console.log(`[sources] can't read ${path}: ${String(e)}`);
+      console.log(`[sources] can't read a ${fileKind(path)}: ${errorLabel(e)}`);
     }
   }
   if (hasPdfs || Object.keys(wasEmpty).length) await saveEmptyPdfs(folderUri, nowEmpty);
@@ -470,13 +471,13 @@ export async function syncFolders(): Promise<number> {
     try {
       n += await syncPickedFiles();
     } catch (e) {
-      console.log(`[sources] picked files sync failed: ${String(e)}`);
+      console.log(`[sources] picked files sync failed: ${errorLabel(e)}`);
     }
   for (const uri of getSettings().folderUris) {
     try {
       n += await syncFolder(uri);
     } catch (e) {
-      console.log(`[sources] folder sync failed: ${String(e)}`);
+      console.log(`[sources] folder sync failed: ${errorLabel(e)}`);
     }
   }
   return n;
@@ -637,14 +638,14 @@ export async function syncSourcesIfDue(now = Date.now()): Promise<number> {
     try {
       n += await fn();
     } catch (e) {
-      console.log(`[sources] ${source} sync failed: ${String(e)}`);
+      console.log(`[sources] ${source} sync failed: ${errorLabel(e)}`);
     }
     await markRun(source, now);
   };
   try {
     n += await ingestNotifications();
   } catch (e) {
-    console.log(`[sources] notifications failed: ${String(e)}`);
+    console.log(`[sources] notifications failed: ${errorLabel(e)}`);
   }
   await run(
     s.sourceFolders && !s.searchPaused && (s.folderUris.length > 0 || s.fileUris.length > 0),

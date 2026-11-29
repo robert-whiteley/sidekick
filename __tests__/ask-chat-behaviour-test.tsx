@@ -269,3 +269,48 @@ test('a request that waited for a setting is asked again in the chat once it is 
   expect(await screen.findByText('when will it next rain')).toBeTruthy();
   expect(await screen.findByText('A red car.')).toBeTruthy();
 });
+
+/** Two presses of Send handled before the screen has drawn again (a fast double tap). */
+const doubleTapSend = async () => {
+  const button = screen.getByLabelText('Send');
+  await act(async () => {
+    void fireEvent.press(button);
+    void fireEvent.press(button);
+  });
+};
+
+test('a double tap on Send asks once: no second turn with the same words', async () => {
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await fireEvent.changeText(screen.getByPlaceholderText('Ask Sidekick'), 'what colour is it?');
+  await doubleTapSend();
+  expect(await screen.findByText('A red car.')).toBeTruthy();
+  await act(async () => {});
+  expect(mockAnswer).toHaveBeenCalledTimes(1);
+  expect(screen.getAllByText('what colour is it?')).toHaveLength(1);
+  expect(screen.getAllByText('A red car.')).toHaveLength(1);
+});
+
+test('a double tap on Send while answering queues the message once', async () => {
+  let finish: () => void = () => {};
+  mockAnswer.mockImplementationOnce(
+    async (_q: string, _p: unknown, onText: (t: string) => void) => {
+      onText('Thinking it over');
+      await new Promise<void>((r) => (finish = r));
+      return { text: 'Thinking it over', usedPhoto: null, sources: [], ms: 1, ttftMs: 1 };
+    },
+  );
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await send('first question');
+  await screen.findByText('Thinking it over');
+  await fireEvent.changeText(screen.getByPlaceholderText('Ask Sidekick'), 'second question');
+  await doubleTapSend();
+  expect(screen.getAllByText('second question')).toHaveLength(1);
+  await act(async () => finish());
+  expect(await screen.findByText('A red car.')).toBeTruthy();
+  await act(async () => {});
+  expect(mockAnswer).toHaveBeenCalledTimes(2);
+  expect(mockAnswer.mock.calls[1][0]).toBe('second question');
+  expect(screen.getAllByText('second question')).toHaveLength(1);
+});

@@ -18,6 +18,7 @@ import {
 import { llmCandidates } from './llm-candidates';
 import { modelsDir } from './paths';
 import { SYSTEM_PROMPT } from './prompts';
+import { errorLabel } from './log';
 
 const SAVED_KEY = 'llm.backend.v1';
 
@@ -71,10 +72,10 @@ export function ensureLlm(onStatus?: (s: string) => void): Promise<LlmLoadResult
         try {
           if (chatSystemSource) chatSystemNow = chatSystemSource();
         } catch (e) {
-          console.log(`[llm] chat prompt unavailable: ${String(e)}`);
+          console.log(`[llm] chat prompt unavailable: ${errorLabel(e)}`);
         }
         await SidekickNative.llmPrepare(chatSystemNow).catch((e) =>
-          console.log(`[llm] prepare failed: ${String(e)}`),
+          console.log(`[llm] prepare failed: ${errorLabel(e)}`),
         );
         loaded = r;
         loading = null;
@@ -82,7 +83,7 @@ export function ensureLlm(onStatus?: (s: string) => void): Promise<LlmLoadResult
           try {
             l(r);
           } catch (e) {
-            console.log(`[llm] load listener failed: ${String(e)}`);
+            console.log(`[llm] load listener failed: ${errorLabel(e)}`);
           }
         }
         return r;
@@ -118,7 +119,7 @@ async function load(onStatus?: (s: string) => void): Promise<LlmLoadResult> {
         `[llm] ${c.backend}: read ${stats.prefillTokensPerSec.toFixed(0)}/s write ${stats.decodeTokensPerSec.toFixed(1)}/s`,
       );
     } catch (e) {
-      console.log(`[llm] ${c.backend} unusable: ${String(e)}`);
+      console.log(`[llm] ${c.backend} unusable: ${errorLabel(e)}`);
     }
     await SidekickNative.llmUnload();
   }
@@ -241,7 +242,7 @@ export function prepareChat(system: string) {
   void foreground
     .idle()
     .then(() => queue.run(true, () => SidekickNative.llmPrepare(system)))
-    .catch((e) => console.log(`[llm] prepare failed: ${String(e)}`));
+    .catch((e) => console.log(`[llm] prepare failed: ${errorLabel(e)}`));
 }
 
 /** Background passes stopped by a question so far. */

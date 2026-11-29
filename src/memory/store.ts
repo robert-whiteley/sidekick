@@ -53,6 +53,7 @@ import { liveTranscript } from '@/engine/live-transcript';
 import { noteFix } from '@/engine/location-track';
 import { momentIdsAtNamedPlace } from './places-store';
 import { AckPolicy, takeJournal } from './journal-take';
+import { errorLabel } from '@/engine/log';
 
 export type Moment = {
   id: number;
@@ -460,19 +461,19 @@ async function ingestJournalNow(): Promise<number> {
     } catch (err) {
       // Kept on the phone and tried again at the next drain (a full disk, a locked database).
       failed = true;
-      console.log(`[memory] journal line not saved: ${String(err)}`);
+      console.log(`[memory] journal line not saved: ${errorLabel(err)}`);
     }
   }
   if (journalAcks.done(failed)) batch.ack();
   try {
     await suggestNamesFrom(kept);
   } catch (err) {
-    console.log(`[memory] name suggestions failed: ${String(err)}`);
+    console.log(`[memory] name suggestions failed: ${errorLabel(err)}`);
   }
   try {
     await collectPersonInfo(kept);
   } catch (err) {
-    console.log(`[memory] person notes failed: ${String(err)}`);
+    console.log(`[memory] person notes failed: ${errorLabel(err)}`);
   }
   return added;
 }
@@ -912,7 +913,7 @@ async function embedPendingPhotos(
       }
     } catch (e) {
       // A photo that can't be read is skipped rather than retried forever.
-      console.log(`[embed] photo ${id} failed: ${String(e)}`);
+      console.log(`[embed] photo ${id} failed: ${errorLabel(e)}`);
     }
     await db.execute('UPDATE moments SET image_embedded = 1 WHERE id = ?', [id]);
     done++;
@@ -1029,7 +1030,7 @@ export async function searchMemory(
       );
       lists.push(p.rows.map((x) => x.id as number));
     } catch (e) {
-      console.log(`[memory] vector search failed: ${String(e)}`);
+      console.log(`[memory] vector search failed: ${errorLabel(e)}`);
     }
   }
   const fq = ftsQuery(question);

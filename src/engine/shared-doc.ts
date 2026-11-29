@@ -48,6 +48,7 @@ import {
   videoText,
 } from './shared-doc-logic';
 import { answerSheetQuestion } from './sheet-query';
+import { errorLabel } from './log';
 
 export type SharedAnswer = {
   text: string;
@@ -147,7 +148,7 @@ export async function fileAttachment(
         return { kind: 'file', name, at, typeLabel, error: r.text };
     }
   } catch (e) {
-    console.log(`[share] read failed: ${String(e)}`);
+    console.log(`[share] read failed: ${errorLabel(e)}`);
     return { kind: 'file', name, at, error: "I couldn't read that file." };
   } finally {
     // The text is in the chat now; the copy in the cache isn't needed.
@@ -188,7 +189,7 @@ export async function pickAttachment(): Promise<SharedItem | null> {
       at,
     };
   } catch (e) {
-    console.log(`[attach] copy failed: ${String(e)}`);
+    console.log(`[attach] copy failed: ${errorLabel(e)}`);
     return { fileError: name, at };
   }
 }
@@ -206,7 +207,7 @@ async function startVideo(path: string, name: string, at: number): Promise<Attac
     frames =
       (await SidekickNative.videoFrames?.(path, VIDEO_FRAMES, dir, FRAME_EDGE))?.frames ?? [];
   } catch (e) {
-    console.log(`[share] video frames failed: ${String(e)}`);
+    console.log(`[share] video frames failed: ${errorLabel(e)}`);
   }
   const speech = startRecording(path, name, at);
   // Another recording still being read: try again after it.

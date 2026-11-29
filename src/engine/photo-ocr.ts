@@ -3,6 +3,7 @@ import SidekickNative from '../../modules/sidekick-native';
 import { formatOcr } from '@/memory/photo-text';
 import { isDownloaded, modelPath } from './downloads';
 import { OCR_FILES } from './models';
+import { errorLabel } from './log';
 
 /**
  * Photo text: PP-OCRv6 small on Android (needs its three files), Apple's on-device Vision on
@@ -35,7 +36,7 @@ export async function photoTextOrNull(photoPath: string | null): Promise<string 
   try {
     return await readPhotoText(photoPath);
   } catch (e) {
-    console.log(`[ocr] failed: ${String(e)}`);
+    console.log(`[ocr] failed: ${errorLabel(e)}`);
     return null;
   }
 }

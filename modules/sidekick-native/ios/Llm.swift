@@ -7,6 +7,10 @@ final class LlmState {
   private let lock = NSLock()
   private var _loaded = false
   private var _running: Conversation?
+  /// The library has the running conversation's message: from here a cancel can reach it.
+  private var _started = false
+  /// A cancel came before that; it is sent as soon as the answer has started.
+  private var _cancelWanted = false
   private var _cancelled = false
 
   var loaded: Bool {
@@ -18,20 +22,36 @@ final class LlmState {
   func setRunning(_ c: Conversation?) {
     lock.lock()
     _running = c
+    _started = false
+    _cancelWanted = false
     _cancelled = false
     lock.unlock()
+  }
+
+  /// The running conversation's message was handed to the library.
+  func started() {
+    lock.lock()
+    defer { lock.unlock() }
+    guard let c = _running else { return }
+    _started = true
+    if _cancelWanted { try? c.cancel() }
   }
 
   var cancelled: Bool {
     lock.lock(); defer { lock.unlock() }; return _cancelled
   }
 
+  /// Stops the answer being written, if there is one; with none running nothing native is
+  /// touched. The lock is held across the library call, so the answer cannot end and its
+  /// conversation be let go or replaced in the middle of it, and a cancel never reaches a
+  /// conversation whose message the library does not have yet (as on Android, where that was a
+  /// native crash: ConversationGuard.kt).
   func cancel() {
     lock.lock()
-    let c = _running
-    _cancelled = c != nil
-    lock.unlock()
-    try? c?.cancel()
+    defer { lock.unlock() }
+    guard let c = _running else { return }
+    _cancelled = true
+    if _started { try? c.cancel() } else { _cancelWanted = true }
   }
 }
 
@@ -325,7 +345,9 @@ actor Llm {
     LlmState.shared.setRunning(conv)
     defer { LlmState.shared.setRunning(nil) }
     do {
-      for try await chunk in conv.sendMessageStream(message, maxOutputTokens: maxTokens) {
+      let stream = conv.sendMessageStream(message, maxOutputTokens: maxTokens)
+      LlmState.shared.started()
+      for try await chunk in stream {
         let text = chunk.toString
         if !text.isEmpty { onText(text) }
       }

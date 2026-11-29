@@ -27,6 +27,7 @@ import {
   splitFileText,
 } from '@/memory/gallery-logic';
 import { ftsQuery, fuseRankings } from '@/memory/search-logic';
+import { errorLabel } from './log';
 
 export type FindRequest = {
   what: string;
@@ -152,10 +153,10 @@ export async function findOnPhone(
     await readRecentNow({
       ...range,
       onProgress: (n) => status(`Reading ${n === 1 ? 'a new photo' : `${n} new photos`}…`),
-    }).catch((e) => console.log(`[phone-search] recent photos: ${String(e)}`));
+    }).catch((e) => console.log(`[phone-search] recent photos: ${errorLabel(e)}`));
   if (req.type !== 'photo')
     await embedPending(16, { photos: false }).catch((e) =>
-      console.log(`[phone-search] file vectors: ${String(e)}`),
+      console.log(`[phone-search] file vectors: ${errorLabel(e)}`),
     );
   const queryVec = await queryVector(what);
   // Only what the user allowed is in the index: photos (library or picked folders) and files.

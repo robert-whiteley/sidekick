@@ -92,6 +92,7 @@ import { decisionLabel, lockSafe, type Decision } from './decide-logic';
 import { NOT_IN_ROUTINES } from './tools-logic';
 import { forgetRanges } from '@/memory/time-range';
 import type { PlannedAction } from '@/integrations/types';
+import { errorLabel, logWord } from './log';
 
 export { SYSTEM_PROMPT, memoryContext };
 
@@ -641,7 +642,7 @@ export async function answer(
       file: !!opts?.attached,
     }).catch(() => ({ decision: { kind: 'answer' } as Decision, ms: 0, reply: '' }));
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
-    console.log(`[decide] ${decisionLabel(decision)}${mem} (${reply}) in ${ms} ms`);
+    console.log(`[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)}) in ${ms} ms`);
     // Phone locked (screen off, hands-free): nothing personal until it is unlocked. Routine and
     // back-online runs are the user's own standing requests: they answer into a notification.
     const locked = !opts?.routine && phoneLocked();
@@ -713,7 +714,7 @@ export async function answer(
       ),
     ]);
   } catch (e) {
-    console.log(`[assistant] memory unavailable: ${String(e)}`);
+    console.log(`[assistant] memory unavailable: ${errorLabel(e)}`);
   }
 
   if (noPlace && !sources.length) return done(noPlace);
@@ -826,7 +827,7 @@ export async function answer(
       } catch (e) {
         // Fuller than estimated: once more in a fresh chat, or every later question would fail.
         if (!keep || !isContextFull(e)) throw e;
-        console.log(`[chat] model chat full (${String(e)}); asking again in a fresh one`);
+        console.log(`[chat] model chat full (${errorLabel(e)}); asking again in a fresh one`);
         if (!offRecord) conv.restart();
         keep = false;
         r = await ask();

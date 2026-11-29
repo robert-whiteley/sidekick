@@ -5,6 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
 import { notices } from '@/engine/notices';
+import { errorLabel } from '@/engine/log';
 
 /**
  * The encrypted memory database (SQLCipher). The key is random, made on first run, and kept in
@@ -339,7 +340,7 @@ function setAside(path: string) {
       f.move(new File(uri(`${path}.unreadable-${stamp}${suffix}`)));
       moved.push(suffix || 'db');
     } catch (e) {
-      console.log(`[db] could not set ${suffix || 'the file'} aside: ${String(e)}`);
+      console.log(`[db] could not set ${suffix || 'the file'} aside: ${errorLabel(e)}`);
       try {
         new File(from).delete();
       } catch {

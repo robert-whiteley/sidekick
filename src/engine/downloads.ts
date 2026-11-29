@@ -9,6 +9,7 @@ import { modelsDir } from './paths';
 import { getSettings } from './settings';
 import { spaceNeeded } from './storage';
 import { currentSpace, guardDownload, spaceMessage, StorageFullError } from './storage-guard';
+import { errorLabel } from './log';
 
 /** Wi-Fi (or cable) vs mobile data, online at all, and charging. Safe defaults on error. */
 export async function connection(): Promise<{ wifi: boolean; online: boolean; charging: boolean }> {
@@ -118,7 +119,7 @@ export async function downloadFile(
       await SidekickNative.downloadResume(f.url, dest);
       status = 'done';
     } catch (e) {
-      console.log(`[download] ${f.name}: resume failed: ${String(e)}`);
+      console.log(`[download] ${f.name}: resume failed: ${errorLabel(e)}`);
       await new Promise((r) => setTimeout(r, 3000));
     } finally {
       clearInterval(timer);
@@ -209,7 +210,7 @@ async function downloadFileIos(
       break;
     } catch (e) {
       if (e instanceof DownloadCancelled) throw e;
-      console.log(`[download] ${f.name}: attempt ${attempt + 1} failed: ${String(e)}`);
+      console.log(`[download] ${f.name}: attempt ${attempt + 1} failed: ${errorLabel(e)}`);
       if (afterSystemDownload('failed', attempt) === 'fail')
         throw new Error(`${f.name} could not be downloaded; please try again`);
       await sleep(3000);
