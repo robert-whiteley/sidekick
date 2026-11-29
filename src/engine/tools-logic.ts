@@ -367,7 +367,8 @@ export const TOOLS: ToolSpec[] = [
     args: {
       do: oneOf(['show', 'add', 'done', 'change', 'delete'], true),
       when: s('its new time words, only when it moves'),
-      title: s('what to add, or its new wording when reworded'),
+      // "Only the thing": the whole request came as the title (cloud bench, 29 Nov).
+      title: s('only the thing to add (e.g. stamps), or its new wording when reworded'),
     },
   },
   {
