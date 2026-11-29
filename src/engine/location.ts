@@ -45,7 +45,7 @@ import {
 import { geoPack } from './geo';
 import { maybeOfferPlaceName } from './place-naming';
 import { queueOnline } from './online-queue';
-import { packFind } from './geo-pack';
+import { CITY_MIN_PEOPLE, nearestBySize, packFind, TOWN_MIN_PEOPLE } from './geo-pack';
 import { haversineM, type LatLon } from './place-logic';
 import { askLocationPermission, currentRegion, placeName } from './places';
 import { platformText } from './platform-text';
@@ -158,7 +158,29 @@ export type LocationAnswer = {
   waitingOnline?: boolean;
   /** Nothing recorded for this question: memory notes may still answer it (assistant.ts). */
   empty?: boolean;
+  /**
+   * Refused because this setting (a settings-registry id) is off: the chat offers its Approve
+   * card and runs the request again once it is on (app-settings.ts offerBlockedSetting).
+   */
+  needs?: string;
 };
+
+/** Inside this distance of a town's or city's centre point, "the nearest" is the one you are in. */
+const IN_PLACE_KM = 3;
+
+/** "The nearest city is Oxford, about 28 km north-east of here." From the offline place list. */
+export function nearestAnswer(f: LatLon, size: 'town' | 'city'): string {
+  const g = geoPack();
+  const near = g ? nearestBySize(g, f, size === 'city' ? CITY_MIN_PEOPLE : TOWN_MIN_PEOPLE) : [];
+  if (!near.length) return `I don't know a ${size} near here.`;
+  const far = (x: (typeof near)[number]) =>
+    `${x.name}, about ${distanceText(x.km * 1000)} ${bearingWord(f, x)} of here`;
+  const [first, next] = near;
+  if (first.km > IN_PLACE_KM) return `The nearest ${size} is ${far(first)}.`;
+  return next
+    ? `You're in ${first.name}. The next nearest ${size} is ${far(next)}.`
+    : `You're in ${first.name}.`;
+}
 
 const OFF = 'Location memory is off. Turn it on in Settings → Privacy → Location.';
 const notRecorded = () => platformText('locationNotRecorded');
@@ -206,6 +228,11 @@ export async function answerLocation(
         ? ` You've been here on ${freq.days} days; say "call this place …" to name it.`
         : '';
       return { text: `You're ${w}${also}.${hint}` };
+    }
+    case 'nearest': {
+      const f = await fixNow();
+      if (!f) return { text: "I can't get your location right now. Is location turned on?" };
+      return { text: nearestAnswer(f, q.size) };
     }
     case 'name': {
       if (opts.offRecord)
@@ -361,7 +388,8 @@ async function weatherAnswer(
 ): Promise<LocationAnswer> {
   if (!getSettings().webLookup)
     return {
-      text: 'The weather needs Online lookup (Settings → Online lookup). It sends only your rough location, to about 1 km, to MET Norway.',
+      text: 'The weather needs Online lookup, which is off. It sends only your rough location, to about 1 km, to MET Norway.',
+      needs: 'online_lookup',
     };
   let pos: LatLon | null = null;
   let placeLabel: string | null = null;

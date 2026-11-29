@@ -1206,6 +1206,15 @@ async function narrowByPlaceOrPerson(question: string, ids: number[]): Promise<n
   return kept.length ? kept : [...wanted];
 }
 
+/** The last photo taken or sent in the app that is still kept ("the photo I just took"). */
+export async function latestPhoto(): Promise<Moment | null> {
+  const db = await getDb();
+  const r = await db.execute(
+    `${MOMENT_SELECT} WHERE m.kind = 'photo' AND m.photo_path IS NOT NULL ORDER BY m.at DESC LIMIT 1`,
+  );
+  return r.rows.length ? toMoment(r.rows[0]) : null;
+}
+
 export async function recentMoments(limit = 100, offset = 0): Promise<Moment[]> {
   const db = await getDb();
   const r = await db.execute(`${MOMENT_SELECT} ORDER BY m.at DESC LIMIT ? OFFSET ?`, [

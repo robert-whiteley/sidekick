@@ -50,6 +50,7 @@ import {
   rememberExchange,
   rememberPhotoQuestion,
   rememberPicture,
+  latestPhoto,
   rewriteExchange,
   savedFacts,
   searchMemory,
@@ -78,6 +79,10 @@ import { research } from '@/web/research';
 import { runPhotoEdit } from './photo-edit';
 import { makePicture } from './picture';
 import { answerLocation } from './location';
+import { liveCameraOn } from './live-camera';
+import { aboutAppNow, feedbackNow } from './about-app';
+import { latestFramePaths } from '@/memory/frames';
+import { recallPrompt } from '@/memory/recall-logic';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { decideRequest } from './decide';
 import { embedderEvictsChat } from './residency';
@@ -341,6 +346,8 @@ async function answerRequest(
     routine?: boolean;
     /** Re-run of a request the tool router rewrote: rules only, no second routing pass. */
     routed?: boolean;
+    /** With routed: the request as the user asked it (kept when a setting it needs is off). */
+    asked?: string;
     /** A question kept until back online (online-queue.ts): look it up whatever the rules say. */
     forceLookup?: boolean;
     /**
@@ -367,9 +374,9 @@ async function answerRequest(
 ): Promise<AnswerResult> {
   onText = trackAnswer(onText); // "repeat that"
   const status = opts?.onStatus ?? (() => {});
-  const done = (text: string): AnswerResult => {
+  const done = (text: string, link?: AnswerResult['link']): AnswerResult => {
     onText(text);
-    return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true };
+    return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true, link };
   };
   if (!opts?.routed) forgetRanges();
   const offRecord = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
@@ -428,14 +435,28 @@ async function answerRequest(
   let useClipboard = false;
   // The model chose to play back a recording (play_recording): the heard line's clip is shown.
   let wantsRecording = false;
+  // The model sorted the request as about the app itself (help): the app guide and its state
+  // now go into the answer prompt (app-guide.ts).
+  let aboutApp = false;
+  let aboutTopic: string | undefined;
+  let aboutSetting: string | undefined;
+  // Feedback about the app: the model replies with the facts; nothing is kept.
+  let feedbackGiven = false;
+  // The model chose the live camera's view now (look), or the last photo taken here (last_photo).
+  let lookNow = false;
+  let lastPhotoWanted = false;
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
-        return done(o.text);
+        return done(o.text, o.link);
       case 'plan':
         return finishPlan(o.plan);
       case 'rules':
-        return answer(o.text, null, onText, { ...opts, routed: true });
+        return answer(o.text, null, onText, {
+          ...opts,
+          routed: true,
+          asked: opts?.asked ?? question,
+        });
       case 'translate':
         // "Translate this" with a file attached: the file is translated by the caller.
         if (opts?.attached && !o.text.trim()) return null;
@@ -455,6 +476,12 @@ async function answerRequest(
       case 'answer':
         useClipboard = !!o.clipboard;
         wantsRecording = !!o.recording;
+        aboutApp = !!o.about;
+        aboutTopic = o.about;
+        aboutSetting = o.setting;
+        feedbackGiven = !!o.feedback;
+        lookNow = !!o.look;
+        lastPhotoWanted = !!o.lastPhoto;
         return null;
       case 'research': {
         // Several searches, pages read on the phone, one report with numbered sources.
@@ -544,6 +571,17 @@ async function answerRequest(
     const loc = await answerLocation(question, { offRecord }).catch(() => null);
     noPlace = loc?.empty ? loc.text : null;
     if (loc && !noPlace) {
+      // Refused because a setting is off (the weather without Online lookup): its Approve card
+      // is offered here and the request runs again once it is on (pending-request.ts). A routine
+      // has no chat to show a card in.
+      if (loc.needs && !opts.routine) {
+        /* eslint-disable @typescript-eslint/no-require-imports */
+        const { offerBlockedSetting } =
+          require('./app-settings') as typeof import('./app-settings');
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        const how = offerBlockedSetting(loc.needs, opts.asked ?? question);
+        if (how) loc.text = `${loc.text} ${how}`;
+      }
       onText(loc.text);
       return {
         text: loc.text,
@@ -664,6 +702,20 @@ async function answerRequest(
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
   }
 
+  // Feedback about the app ("the mic button is too small"): answered in a throwaway chat from
+  // the facts (it can't change itself, nothing is kept or sent), and neither the chat's context
+  // nor memory keeps the exchange. It used to be answered as a task, with promises.
+  if (feedbackGiven) {
+    const t0 = Date.now();
+    const { text } = await askLlm(
+      `${feedbackNow()}${questionPart(fitQuestion(question), new Date(), !!opts?.voiceAnswer)}`,
+      null,
+      onText,
+      { system: answerSystem(), maxTokens: 120, scratch: true },
+    );
+    return { text, usedPhoto: null, sources: [], ms: Date.now() - t0, ttftMs: 0 };
+  }
+
   let sources: Moment[] = [];
   let facts: string[] = [];
   status('Searching memory…');
@@ -693,7 +745,25 @@ async function answerRequest(
   if (noPlace && !sources.length) return done(noPlace);
 
   let image = photoNow;
-  if (!image && asksAboutSomethingSeen(question)) {
+  // "What did I just take a photo of?": the last photo taken or sent here, looked at again.
+  // None kept (Remember photos off): the answer comes from the chat and memory, which hold
+  // what was said about it.
+  const lastShot = !image && lastPhotoWanted ? await latestPhoto().catch(() => null) : null;
+  const lastPhotoPath = lastShot ? keptFile(lastShot.photoPath) : null;
+  // The live camera's view now: its newest frame.
+  const liveFrame = !image && lookNow ? (latestFramePaths(1).at(-1) ?? null) : null;
+  // Asked what the camera sees with nothing to look at: said, never answered blind.
+  if (lookNow && !image && !liveFrame)
+    return done(
+      onIphone()
+        ? IPHONE.takePhotoFirst
+        : liveNow()
+          ? 'The live camera has no picture yet. Try again in a moment.'
+          : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
+    );
+  if (lastPhotoPath) image = lastPhotoPath;
+  else if (liveFrame) image = liveFrame;
+  else if (!image && asksAboutSomethingSeen(question)) {
     // A picture Sidekick drew is never something the user saw.
     image =
       sources
@@ -713,7 +783,9 @@ async function answerRequest(
   const person = await personPromptContext(question).catch(() => '');
   // What the camera saw (live frames, clips): empty unless the question is about it. Its
   // frame beats an older photo note: it is what the question is about.
-  const recall = photoNow ? null : await recallContext(question).catch(() => null);
+  const chosenImage = !!lastPhotoPath || !!liveFrame;
+  const recall =
+    photoNow || chosenImage || aboutApp ? null : await recallContext(question).catch(() => null);
   if (recall?.images.length) image = recall.images[0];
   if (recall?.media)
     opts?.onFound?.([
@@ -740,12 +812,20 @@ async function answerRequest(
   // A QR code or barcode in the photo: its content for the model, and a card with its buttons.
   if (codes.length) postCodeCards(codes);
   const seenText = ocrPromptLine(ocrText) + codePromptLine(codes);
-  const recallPart = recall?.promptPart ?? '';
+  const recallPart = lastPhotoPath
+    ? `The attached image is the last photo taken in this app, at ${new Date(lastShot!.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}. Answer from it.\n`
+    : liveFrame
+      ? recallPrompt('live', [], { frames: 1 })
+      : (recall?.promptPart ?? '');
+  // A question about the app: the guide and the app's state now, written into the answer by
+  // the model. The chat so far is in the model's context, so "what more?" carries on.
+  const aboutPart = aboutApp ? aboutAppNow(aboutTopic, undefined, aboutSetting) : '';
   // A camera frame answers the question: unrelated notes would only pull the model away from it
   // ("I have no information about what you saw"), so they stay out of the prompt.
-  const notes = recall?.images.length
-    ? ''
-    : memoryContext(sources, facts, sources.length, question);
+  const notes =
+    recall?.images.length || chosenImage || aboutApp
+      ? ''
+      : memoryContext(sources, facts, sources.length, question);
   const conv = conversation();
   if (conv.keepHistory() && chatLoad !== llmLoadCount()) conv.restart(); // the model was reloaded
   const idleBefore = conv.compactReason(Date.now()) === 'idle';
@@ -762,7 +842,7 @@ async function answerRequest(
     question,
     !!image,
     (webPart) =>
-      `${agenda}${person}${webPart}${notes}${seenText}${recallPart}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}`,
+      `${aboutPart}${agenda}${person}${webPart}${notes}${seenText}${recallPart}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}`,
     async (prompt, t, o) => {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.
@@ -872,6 +952,7 @@ async function answerRequest(
   // when the sorter said the answer is in the owner's memories: no web search knows their life.
   if (
     opts?.onWebOffer &&
+    !aboutApp &&
     webOfferCheckWanted({
       lookupOn: !!getSettings().webLookup,
       lookupWanted,
@@ -917,6 +998,15 @@ async function answerRequest(
         ? speechClipFor(sources)
         : undefined,
   };
+}
+
+/** The live camera is on (false where it can't be read: tests, iPhone). */
+function liveNow(): boolean {
+  try {
+    return liveCameraOn();
+  } catch {
+    return false;
+  }
 }
 
 /** The short throwaway check behind usedSpeechClip (speech-clip.ts). */

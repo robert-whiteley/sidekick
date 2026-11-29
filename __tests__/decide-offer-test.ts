@@ -112,3 +112,27 @@ test("the reply pass keeps its own short prompt read in, next to the sorter's", 
   const sys = (i: number) => (mockAsk.mock.calls[i][3] as { system: string }).system;
   expect(sys(0)).not.toBe(sys(1));
 });
+
+test('look (what the live camera sees now) is offered unless a photo or file comes with the request', async () => {
+  const plain = await systemFor({});
+  expect(plain).toMatch(/^look: .*right now/m);
+  expect(plain).toMatch(/\nlook$/m); // its example
+  expect(plain).toMatch(/^watch: .*not what it sees now/m);
+  expect(await systemFor({ photo: true })).not.toMatch(/^look: /m);
+  expect(await systemFor({ photo: true })).not.toMatch(/\nlook$/m);
+  expect(await systemFor({ file: true })).not.toMatch(/^look: /m);
+});
+
+test("the app's own data and chat have tools of their own, apart from the phone's files", async () => {
+  const plain = await systemFor({});
+  expect(plain).toMatch(/^find_on_phone: .*phone's own gallery.*not Sidekick's memory/m);
+  expect(plain).toMatch(/^last_photo: /m);
+  expect(plain).toMatch(/^show_saved: .*people/m);
+  expect(plain).toMatch(/^new_chat: .*nothing saved in memory is deleted/m);
+  expect(plain).toMatch(/^app_setting: .*not clearing the chat/m);
+  expect(plain).toMatch(/^feedback: /m);
+  expect(plain).toMatch(/^help: .*buttons, screens and features/m);
+  expect(plain).toMatch(/^app_setting: .*default assistant/m);
+  // With a photo sent, a question is about that photo.
+  expect(await systemFor({ photo: true })).not.toMatch(/^last_photo: /m);
+});

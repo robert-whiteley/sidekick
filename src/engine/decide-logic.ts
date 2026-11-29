@@ -32,6 +32,8 @@ export const NOT_WITH_FILE = new Set([
   'camera',
   'camera_setting',
   'find_on_phone',
+  'look',
+  'last_photo',
   'clipboard',
   'phone_info',
   'read_messages',
@@ -257,6 +259,15 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['What did I eat on Sunday?', 'memory'],
   ['Wake me at quarter past six', 'alarm'],
   ['Have I got anything on this Thursday?', 'calendar'],
+  // The app's own chat, data and controls (phone feedback on 1.0.1; docs/BENCH.md).
+  ['Wipe this conversation off the screen', 'new_chat'],
+  ['The text in this app is too small for me', 'feedback'],
+  ['How do I attach a file in this app?', 'help'],
+  ['List the people you have saved', 'show_saved'],
+  ['What was in the picture I sent a minute ago?', 'last_photo'],
+  ['What can you see at the moment?', 'look'],
+  ['What else are you able to do?', 'help'],
+  ['Your replies sound scripted', 'feedback'],
 ];
 
 /** The examples whose reply is in this catalog (a tool left out drops its examples). */

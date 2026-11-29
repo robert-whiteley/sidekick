@@ -19,8 +19,8 @@ import {
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
- * (send or cancel) only while a draft waits, "edit_photo" only with a photo, and the request says when
- * a photo comes with it. "make_picture" is always
+ * (send or cancel) only while a draft waits, "edit_photo" only with a photo, "look" (the live
+ * camera's view now) and "last_photo" not with one, and the request says when a photo comes with it. "make_picture" is always
  * offered: without the picture model (or on iPhone) its answer says so and offers the download, so
  * a drawing request is never sent to a web search instead. A lookup is offered even with online lookup off:
  * then the answer is offline and the chat offers a web search in the browser instead.
@@ -43,6 +43,9 @@ export async function decideRequest(
     (t) =>
       (t.name !== 'draft' || opts.draftOpen) &&
       (t.name !== 'edit_photo' || opts.photo) &&
+      // With a photo sent, a question is about that photo, not the camera or an earlier photo.
+      (t.name !== 'look' || !opts.photo) &&
+      (t.name !== 'last_photo' || !opts.photo) &&
       !(opts.file && NOT_WITH_FILE.has(t.name)),
   );
   const sort = async (previous?: { q: string; a: string }) => {

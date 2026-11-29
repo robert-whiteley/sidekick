@@ -241,6 +241,35 @@ test('New chat clears the screen, starts a fresh model chat and offers things to
   expect(await screen.findByText('A red car.')).toBeTruthy();
 });
 
+test('"Clear the chat" asked in the chat: its card\'s New chat button does what the menu\'s does', async () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { offerNewChat } = require('@/engine/new-chat') as typeof import('@/engine/new-chat');
+  const { notices } = require('@/engine/notices') as typeof import('@/engine/notices');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await act(async () => void offerNewChat());
+  expect(mockNewChat).not.toHaveBeenCalled();
+  const card = notices.all.find((n) => n.key.startsWith('new-chat:'))!;
+  await act(async () => void notices.act(card.key, 'new'));
+  expect(mockNewChat).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText('Level 2, by the lift.')).toBeNull();
+});
+
+test('a request that waited for a setting is asked again in the chat once it is on', async () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { pendingRequests } =
+    require('@/engine/pending-request') as typeof import('@/engine/pending-request');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  pendingRequests.remember('when will it next rain', 'online_lookup');
+  await act(async () => void pendingRequests.settingOn('online_lookup'));
+  expect(mockAnswer.mock.calls.at(-1)![0]).toBe('when will it next rain');
+  expect(await screen.findByText('when will it next rain')).toBeTruthy();
+  expect(await screen.findByText('A red car.')).toBeTruthy();
+});
+
 /** Two presses of Send handled before the screen has drawn again (a fast double tap). */
 const doubleTapSend = async () => {
   const button = screen.getByLabelText('Send');

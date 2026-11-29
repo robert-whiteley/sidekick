@@ -1,7 +1,7 @@
 /**
- * Short spoken/typed commands answered without the model: speech speed, "repeat that", "what can
- * you do?", listening and camera on/off, camera watches ("tell me when you see my bus"), and
- * "scan this" (QR / barcode).
+ * Short spoken/typed commands answered without the model: speech speed, "repeat that",
+ * listening and camera on/off, camera watches ("tell me when you see my bus"), and "scan this"
+ * (QR / barcode). "What can you do?" is answered by the model from the app guide (app-guide.ts).
  * Pure parsing; tested in __tests__/quick-commands-test.ts.
  */
 
@@ -10,7 +10,6 @@ import type { CameraChange } from './camera-settings-logic';
 export type VoiceCommand =
   | { type: 'speed'; rate: number | 'faster' | 'slower' | 'normal' }
   | { type: 'repeat' }
-  | { type: 'help' }
   | { type: 'listening'; on: boolean }
   | { type: 'camera'; on: boolean; pause?: boolean }
   | { type: 'watch'; what: string; every: boolean }
@@ -42,49 +41,4 @@ export function rateReply(rate: number): string {
   if (rate <= MIN_RATE) return 'This is the slowest I can speak.';
   if (rate >= MAX_RATE) return 'This is the fastest I can speak.';
   return `OK, speaking at ${Math.round(rate * 100)}% speed.`;
-}
-
-/** What "what can you do?" says, from what is actually switched on. */
-export function helpText(on: {
-  camera: boolean;
-  listening: boolean;
-  memory: boolean;
-  calendar: boolean;
-  messages: boolean;
-  email: boolean;
-  online: boolean;
-  location: boolean;
-  /** iPhone: no timers, alarms or background Listen to offer. */
-  iphone?: boolean;
-}): string {
-  const can: string[] = [
-    'answer questions and remember things you tell me',
-    on.iphone ? 'set reminders' : 'set reminders, timers and alarms',
-    'do sums and conversions, and translate',
-  ];
-  if (on.camera)
-    can.push(
-      'tell you what the camera sees, and watch for something ("tell me when you see my bus")',
-    );
-  else if (on.iphone) can.push('look at a photo you take with the camera button');
-  else can.push('look at a photo ("what am I looking at?")');
-  if (!on.iphone)
-    can.push('edit a photo you send me ("make the background white", "crop it square")');
-  if (on.memory)
-    can.push(
-      on.iphone
-        ? 'find what you told me or showed me earlier ("what was the wifi password on that sign?") and recap any time'
-        : 'find what you saw or heard earlier ("what did Sam say this morning?") and recap any time',
-    );
-  if (on.listening) can.push('keep live notes of conversations');
-  if (on.calendar) can.push('read and add calendar events');
-  if (on.messages) can.push('read and reply to messages');
-  if (on.email) can.push('send emails');
-  if (on.location) can.push('say where you were');
-  if (on.online) can.push('look things up online, or research a topic and write a short report');
-  const off: string[] = [];
-  if (!on.listening && !on.iphone) off.push('Listen');
-  if (!on.online) off.push('Online lookup');
-  const tail = off.length ? ` More with ${off.join(' and ')} in Settings.` : '';
-  return `I can ${can.slice(0, -1).join(', ')} and ${can.at(-1)}.${tail}`;
 }

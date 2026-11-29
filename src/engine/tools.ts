@@ -16,6 +16,8 @@ import {
   scheduleDraft,
 } from './actions';
 import { feedbackIntent, supportEmail } from './feedback';
+import { memoryTab } from './app-guide';
+import { offerNewChat } from './new-chat';
 import { controlInterpreter, openInterpreter } from './interpreter';
 import { navigateOffline } from './online-queue';
 import { askLlm } from './llm';
@@ -44,7 +46,7 @@ import { isOn } from '@/integrations/prefs';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseWhen } from '@/memory/followup-logic';
-import { saveFact } from '@/memory/store';
+import { listSpeakers, savedFacts, saveFact } from '@/memory/store';
 import {
   calculateTool,
   convertTool,
@@ -57,8 +59,8 @@ import { parseTimeRangeRules, rememberRange, type TimeRange } from '@/memory/tim
 
 /** What the assistant does with a routed request. */
 export type RouteOutcome =
-  /** Say this (done, or an answer from a tool). */
-  | { kind: 'reply'; text: string }
+  /** Say this (done, or an answer from a tool); link: a button under it that opens a screen. */
+  | { kind: 'reply'; text: string; link?: { label: string; href: string } }
   /** A draft card or a done action: handled like a rule's plan (read-back, countdown). */
   | { kind: 'plan'; plan: PlannedAction }
   /** Run this canonical request through the rules (reminders, routines, location, weather). */
@@ -68,7 +70,23 @@ export type RouteOutcome =
    * Answer normally; clipboard: with the copied text added (extras.ts); recording: the saved
    * recording of the heard line it finds is shown with the answer, to play.
    */
-  | { kind: 'answer'; clipboard?: boolean; recording?: boolean }
+  /**
+   * about: a question about the app itself, answered from the part of the app guide the model
+   * chose and the app's state now (app-guide.ts); look: from the live camera's view now; lastPhoto: from the last photo taken
+   * or sent in the app.
+   */
+  | {
+      kind: 'answer';
+      clipboard?: boolean;
+      recording?: boolean;
+      about?: string;
+      /** With about "settings": the one setting meant, if one. */
+      setting?: string;
+      /** Feedback about the app: a truthful reply, nothing kept. */
+      feedback?: boolean;
+      look?: boolean;
+      lastPhoto?: boolean;
+    }
   /** Several web searches and a short report with sources (src/web/research.ts). */
   | { kind: 'research'; topic: string; news?: boolean }
   /** An edited copy of the photo sent with the request (photo-edit.ts). */
@@ -98,6 +116,41 @@ const computed = (text: string | null, fail: string): RouteOutcome => ({
   kind: 'reply',
   text: text ?? fail,
 });
+
+/** The Memory page asked for: who or how much is saved there, with a button that opens it. */
+async function showSaved(page: string): Promise<RouteOutcome> {
+  const { tab, label } = memoryTab(page);
+  const link = { label: `Open ${label}`, href: `/memory?tab=${tab}` };
+  if (page === 'people') {
+    const people = (await listSpeakers().catch(() => []))
+      .filter((p) => !p.isOwner)
+      .map((p) => p.name ?? p.description ?? (p.labelNo != null ? `Person ${p.labelNo}` : null))
+      .filter((n): n is string => !!n);
+    const shown = people.slice(0, 20);
+    const more = people.length - shown.length;
+    return {
+      kind: 'reply',
+      text: people.length
+        ? `People saved (${people.length}): ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`
+        : 'No people are saved yet.',
+      link,
+    };
+  }
+  if (page === 'facts') {
+    const facts = (await savedFacts().catch(() => [])).filter((f) => f.status === 'saved');
+    return {
+      kind: 'reply',
+      text: facts.length
+        ? `Facts saved about you (${facts.length}): ${facts
+            .slice(0, 10)
+            .map((f) => f.text)
+            .join('; ')}${facts.length > 10 ? '; …' : ''}.`
+        : 'No facts about you are saved yet.',
+      link,
+    };
+  }
+  return { kind: 'reply', text: `${label} is a page of Memory.`, link };
+}
 
 async function runFeedback(text: string): Promise<RouteOutcome> {
   const intent = feedbackIntent(text);
@@ -381,7 +434,18 @@ export async function runTool(
       return { kind: 'reply', text: await appSettingTool(a) };
     }
     case 'feedback':
-      return runFeedback(str(a.text));
+      // Asked to send it to the makers: the email draft. Otherwise the model replies, told
+      // that nothing is kept and that it can't change itself (assistant.ts).
+      if (a.send === true) return runFeedback(str(a.text));
+      return { kind: 'answer', feedback: true };
+    case 'new_chat':
+      return { kind: 'reply', text: offerNewChat() };
+    case 'show_saved':
+      return showSaved(str(a.page));
+    case 'last_photo':
+      return { kind: 'answer', lastPhoto: true };
+    case 'look':
+      return { kind: 'answer', look: true };
     case 'calculate':
       return computed(calculateTool(str(a.expression)), "I couldn't work that sum out.");
     case 'convert':
@@ -413,7 +477,12 @@ export async function runTool(
     case 'repeat':
       return command({ type: 'repeat' });
     case 'help':
-      return command({ type: 'help' });
+      return {
+        kind: 'answer',
+        // A setting named: a settings question, whatever else was filled.
+        about: str(a.setting) || str(a.about) === 'settings' ? 'settings' : 'both',
+        setting: str(a.setting) || undefined,
+      };
     case 'scan':
       return command({ type: 'scan' });
     case 'list_watches':
@@ -462,6 +531,10 @@ function settingControl(a: Record<string, unknown>): Control {
 /** The location question as words the location rules read. */
 export function locationPhrase(kind: string, place: string, when: string): string {
   switch (kind) {
+    case 'nearest_town':
+      return 'what is the nearest town';
+    case 'nearest_city':
+      return 'what is the nearest city';
     case 'where_was':
       return `where was I ${when || 'earlier'}`;
     case 'parked':

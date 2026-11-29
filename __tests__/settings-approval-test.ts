@@ -123,13 +123,17 @@ jest.mock('@/memory/sources', () => ({
 }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { appSettingTool } =
+const { appSettingTool, offerBlockedSetting, settingsGuide } =
   require('@/engine/app-settings') as typeof import('@/engine/app-settings');
+const { pendingRequests, PENDING_WINDOW_MS } =
+  require('@/engine/pending-request') as typeof import('@/engine/pending-request');
 const { getSettings, updateSettings } =
   require('@/engine/settings') as typeof import('@/engine/settings');
 const { deleteAllData } = require('@/engine/data-export') as { deleteAllData: jest.Mock };
 const gallery = require('@/memory/gallery') as Record<string, jest.Mock>;
 const sources = require('@/memory/sources') as Record<string, jest.Mock>;
+const { REGISTRY, SECTION_NAMES } =
+  require('@/engine/settings-registry') as typeof import('@/engine/settings-registry');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 beforeAll(() => {
@@ -323,5 +327,149 @@ describe('phone search', () => {
     expect(getSettings().indexOnBattery).toBe(false);
     await appSettingTool({ do: 'set', setting: 'lowest_battery_for_reading', value: '50%' });
     expect(getSettings().indexMinBattery).toBe(50);
+  });
+});
+
+describe('a request refused because a setting is off', () => {
+  const asked: string[] = [];
+  let stop = () => {};
+  beforeEach(() => {
+    asked.length = 0;
+    pendingRequests.clear();
+    stop = pendingRequests.onRun((q) => asked.push(q));
+  });
+  afterEach(() => stop());
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+
+  it('offers the Approve card at once and asks the request again after the approval', async () => {
+    const how = offerBlockedSetting('online_lookup', 'when will it next rain');
+    expect(how).toMatch(/^Tap Approve below/);
+    const card = notices.all.find((n) => n.armAt !== undefined)!;
+    expect(card.text).toMatch(/Turn on online lookup\?/);
+    expect(getSettings().webLookup).toBe(false);
+    expect(asked).toEqual([]);
+    notices.act(card.key, 'approve', card.armAt!);
+    await tick();
+    expect(getSettings().webLookup).toBe(true);
+    expect(asked).toEqual(['when will it next rain']);
+    // Asked once: a later change doesn't ask it again.
+    updateSettings({ webLookup: false });
+    updateSettings({ webLookup: true });
+    await tick();
+    expect(asked).toHaveLength(1);
+  });
+
+  it('runs it too when the setting is switched on another way ("turn on online lookup")', async () => {
+    offerBlockedSetting('online_lookup', 'will it rain tomorrow');
+    clearNotices(); // the first card ignored
+    await appSettingTool({ do: 'on', setting: 'online_lookup' });
+    const card = notices.all.find((n) => n.armAt !== undefined)!;
+    notices.act(card.key, 'approve', card.armAt!);
+    await tick();
+    expect(asked).toEqual(['will it rain tomorrow']);
+  });
+
+  it('does nothing when the setting comes on after the window, or another setting changes', async () => {
+    offerBlockedSetting('online_lookup', 'will it rain', Date.now() - PENDING_WINDOW_MS - 1000);
+    updateSettings({ imageDetail: 'high' });
+    updateSettings({ webLookup: true });
+    await tick();
+    expect(asked).toEqual([]);
+  });
+
+  it('works for a connection switch too (needs a permission or setting → approve → continue)', async () => {
+    const id = REGISTRY.find((d) => d.store === 'prefs' && d.type === 'boolean')!.id;
+    await appSettingTool({ do: 'off', setting: id });
+    clearNotices();
+    expect(offerBlockedSetting(id, 'what is on my calendar today')).toMatch(/^Tap Approve below/);
+    const card = notices.all.find((n) => n.armAt !== undefined)!;
+    notices.act(card.key, 'approve', card.armAt!);
+    await tick();
+    expect(asked).toEqual(['what is on my calendar today']);
+  });
+
+  it('a setting that cannot be approved here says where it is', () => {
+    expect(offerBlockedSetting('delete_everything', 'x')).toMatch(/^Turn it on in Settings → /);
+    expect(offerBlockedSetting('no_such_setting', 'x')).toBe('');
+    expect(pendingRequests.waiting()).toBeNull();
+  });
+});
+
+describe('the AI knows every setting (for questions about the app)', () => {
+  it('each setting of the registry is in the guide with a plain description and its value now', () => {
+    for (const section of Object.keys(SECTION_NAMES)) {
+      const part = settingsGuide(section);
+      for (const d of REGISTRY.filter((x) => x.section === section)) {
+        // A description a lay user can read: a few words, not an id or a code name.
+        expect({ id: d.id, plain: d.desc.trim().length >= 12 && !/[_{}<>]/.test(d.desc) }).toEqual({
+          id: d.id,
+          plain: true,
+        });
+        expect(part).toContain(`- ${d.name}`);
+        expect(part).toContain(d.desc);
+      }
+    }
+    expect(settingsGuide('privacy')).toMatch(/- Online lookup: .*\. Now: off/);
+    updateSettings({ webLookup: true });
+    expect(settingsGuide('privacy')).toMatch(/- Online lookup: .*\. Now: on/);
+  });
+
+  it('one setting named: only that one, with the short description and the longer detail kept beside it', () => {
+    for (const d of REGISTRY) {
+      const part = settingsGuide(undefined, d.id);
+      expect(part.split('\n')).toHaveLength(1);
+      expect(part).toContain(`${d.name} (Settings → ${SECTION_NAMES[d.section]}): ${d.desc}.`);
+      if (d.detail !== undefined) {
+        expect(d.detail.trim().length).toBeGreaterThan(40);
+        expect(part).toContain(d.detail);
+      }
+      expect(part.length).toBeLessThan(1400);
+    }
+    const lookup = settingsGuide(undefined, 'online_lookup');
+    expect(lookup).toMatch(/MET Norway/);
+    expect(lookup).toMatch(/Now: off\./);
+    // A group ("keep periods") brings its settings; an unknown id falls back to the lists.
+    expect(settingsGuide(undefined, 'keep_periods').split('\n').length).toBeGreaterThan(2);
+    expect(settingsGuide(undefined, 'no_such')).toBe(settingsGuide());
+  });
+
+  it('without a part named: every part with names and values, short enough for the phone', () => {
+    const all = settingsGuide();
+    for (const d of REGISTRY) expect(all).toContain(d.name);
+    for (const name of Object.values(SECTION_NAMES))
+      expect(all).toMatch(new RegExp(`^${name}: `, 'm'));
+    expect(all).toMatch(/Online lookup \(off\)/);
+    expect(all.length).toBeLessThan(6500);
+  });
+});
+
+describe('"set Sidekick as my default assistant"', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const native = require('../modules/sidekick-native').default as {
+    openAssistantSettings?: jest.Mock;
+  };
+  it("opens the phone's Digital assistant screen at once and says what to tap there", async () => {
+    native.openAssistantSettings = jest.fn(() => true);
+    const said = await appSettingTool({ setting: 'phone_assistant' });
+    expect(native.openAssistantSettings).toHaveBeenCalledTimes(1);
+    expect(said).toMatch(/assistant screen is open\. Tap “Digital assistant app”.*choose Sidekick/);
+    native.openAssistantSettings = jest.fn(() => false);
+    expect(await appSettingTool({ setting: 'phone_assistant' })).toMatch(/Couldn’t open/);
+  });
+
+  it('on an iPhone it says truthfully that there is no such role, and what there is', async () => {
+    Platform.OS = 'ios';
+    native.openAssistantSettings = jest.fn(() => true);
+    const said = await appSettingTool({ setting: 'phone_assistant' });
+    expect(said).toMatch(/only Siri can be its assistant.*Shortcuts app.*Action Button/);
+    expect(native.openAssistantSettings).not.toHaveBeenCalled();
+    Platform.OS = 'android';
+  });
+
+  it('the AI is told what the role unlocks', () => {
+    const part = settingsGuide(undefined, 'phone_assistant');
+    expect(part).toMatch(/assist gesture/);
+    expect(part).toMatch(/texts \(SMS\) and the call history/);
+    expect(part).toMatch(/only while Sidekick holds the role/);
   });
 });

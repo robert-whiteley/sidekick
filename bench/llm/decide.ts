@@ -92,6 +92,43 @@ const APPS: [string, string, string[]][] = [
   ['app-alarm-show', 'Show me my alarms', ['do:alarm']],
   ['app-allow', 'Allow Sidekick to use my calendar', ['do:app_setting']],
 ];
+const CAN = {
+  q: 'Tell me what you can do',
+  a: 'I can answer questions, set reminders and timers, and look at photos you take.',
+};
+// Made up, after feedback from the phone (1.0.1): the app's own chat, data, controls and camera
+// against the phone's, and feedback about the app.
+const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = [
+  ['app-clear-chat', 'Delete the chat', ['do:new_chat']],
+  ['app-clear-chat2', 'Clear this conversation', ['do:new_chat']],
+  ['app-wipe-all', 'Delete everything Sidekick has saved', ['do:app_setting']],
+  ['app-can', 'Tell me what you can do', ['do:help']],
+  ['app-more', 'What more can you do?', ['do:help'], { prev: CAN }],
+  ['app-mic', 'What happens if I hold down the mic button?', ['do:help']],
+  ['app-ear', 'What does the ear button at the top do?', ['do:help']],
+  ['app-setting-what', 'What does the consent mode setting do?', ['do:help', 'do:app_setting']],
+  [
+    'app-setting-which',
+    'Which setting should I change to make the battery last longer?',
+    ['do:help', 'do:app_setting'],
+  ],
+  ['app-assistant', 'Set Sidekick as my default assistant', ['do:app_setting']],
+  ['app-assistant2', 'Make yourself the assistant app on this phone', ['do:app_setting']],
+  ['app-photo', 'What did I just take a photo of?', ['do:last_photo']],
+  ['app-people', 'Show me all the people you have saved from my conversations', ['do:show_saved']],
+  ['app-people2', 'Who is in your people list?', ['do:show_saved']],
+  ['app-gallery', 'Find the photo of my passport in my gallery', ['do:find_on_phone']],
+  ['app-look', "I'm live streaming. What am I looking at right now?", ['do:look']],
+  ['app-look2', 'What can the camera see at the moment?', ['do:look']],
+  ['app-look3', 'What am I looking at right now?', ['do:look']],
+  ['app-watch', 'Tell me when the postman comes into view', ['do:watch']],
+  ['app-city', "What's the nearest city to here?", ['do:location']],
+  ['app-town', 'Which town is closest to me?', ['do:location']],
+  ['app-rain', 'When will it next rain?', ['do:weather']],
+  ['app-fb-mic', 'The mic button is too small', ['do:feedback']],
+  ['app-fb-slow', 'This app takes too long to answer', ['do:feedback']],
+  ['app-fb-canned', 'That was a hard-coded response', ['do:feedback'], { prev: CAN }],
+];
 const LOOK = {
   q: 'Who won the 1998 World Cup?',
   a: "I'm not sure. I can look that up online if you like.",
@@ -158,6 +195,7 @@ const ITEMS: Item[] = [
   ...OWN.map(([id, q]) => ({ id, q, want: ['answer'], group: 'extra' as const })),
   ...BUGS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...APPS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
+  ...APP.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...FOLLOW.map(([id, q, prev, want]) => ({ id, q, want, prev, group: 'follow' as const })),
 ];
 
