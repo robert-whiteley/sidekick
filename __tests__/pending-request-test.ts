@@ -1,0 +1,57 @@
+import { PENDING_WINDOW_MS, PendingRequests } from '@/engine/pending-request';
+
+describe('a request waiting for a setting', () => {
+  it('is handed to the chat when its setting comes on in time, once', () => {
+    const p = new PendingRequests();
+    const asked: string[] = [];
+    p.onRun((q) => asked.push(q));
+    p.remember(' when will it next rain ', 'online_lookup', 1000);
+    expect(p.waiting(1000)).toEqual({
+      question: 'when will it next rain',
+      setting: 'online_lookup',
+      at: 1000,
+    });
+    expect(p.settingOn('location_memory', 2000)).toBe(false); // another setting
+    expect(asked).toEqual([]);
+    expect(p.settingOn('online_lookup', 1000 + PENDING_WINDOW_MS)).toBe(true);
+    expect(asked).toEqual(['when will it next rain']);
+    expect(p.settingOn('online_lookup', 3000)).toBe(false);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('is dropped after the window', () => {
+    const p = new PendingRequests();
+    const run = jest.fn();
+    p.onRun(run);
+    p.remember('will it rain', 'online_lookup', 0);
+    expect(p.settingOn('online_lookup', PENDING_WINDOW_MS + 1)).toBe(false);
+    expect(run).not.toHaveBeenCalled();
+    expect(p.waiting(PENDING_WINDOW_MS + 1)).toBeNull();
+  });
+
+  it('keeps only the latest request, and nothing for an empty one', () => {
+    const p = new PendingRequests();
+    p.remember('first', 'online_lookup', 0);
+    p.remember('second', 'online_lookup', 10);
+    expect(p.take('online_lookup', 20)).toBe('second');
+    expect(p.take('online_lookup', 20)).toBeNull();
+    p.remember('  ', 'online_lookup', 30);
+    expect(p.waiting(30)).toBeNull();
+    p.remember('third', 'online_lookup', 40);
+    p.clear();
+    expect(p.waiting(40)).toBeNull();
+  });
+
+  it('waits for a chat to be open: with nobody to ask it, the request stays', () => {
+    const p = new PendingRequests();
+    p.remember('will it rain', 'online_lookup', 0);
+    expect(p.settingOn('online_lookup', 10)).toBe(false);
+    const asked: string[] = [];
+    const stop = p.onRun((q) => asked.push(q));
+    expect(p.settingOn('online_lookup', 20)).toBe(true);
+    expect(asked).toEqual(['will it rain']);
+    stop();
+    p.remember('again', 'online_lookup', 30);
+    expect(p.settingOn('online_lookup', 40)).toBe(false);
+  });
+});

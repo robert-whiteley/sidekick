@@ -174,7 +174,7 @@ it('approved texts to a number are sent directly', async () => {
   const done = await runAction(p.draft.id);
   expect(native.sendSms).toHaveBeenCalledWith('+441234567890', 'Running late');
   expect(native.openMessage).not.toHaveBeenCalled();
-  expect(done.note).toBe('Sent');
+  expect(done.note).toBe('Sent to Sam Taylor by text');
 });
 
 it('without the role, texts still open Messages ready to send', async () => {

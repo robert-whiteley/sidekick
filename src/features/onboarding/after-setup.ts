@@ -3,6 +3,7 @@ import { CALIBRATION_PROMPT } from '@/engine/backend-choice';
 import { askLlmInBackground, ensureLlm } from '@/engine/llm';
 import { updateSettings } from '@/engine/settings';
 import { introMessage, type IntroMessage } from './first-run';
+import { errorLabel } from '@/engine/log';
 
 const INTRO_KEY = 'onboarding.intro.v1';
 const SPEED_KEY = 'onboarding.speed.v1';
@@ -40,7 +41,7 @@ export function runSpeedCheck(): Promise<void> {
         SidekickNative.kvSet(SPEED_KEY, String(Date.now()));
       }
     } catch (e) {
-      console.log(`[setup] speed check skipped: ${String(e)}`);
+      console.log(`[setup] speed check skipped: ${errorLabel(e)}`);
     } finally {
       speed = null;
     }

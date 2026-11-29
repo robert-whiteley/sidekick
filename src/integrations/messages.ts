@@ -75,7 +75,8 @@ export function readThreads(): MessageThread[] {
   return messageThreads(true);
 }
 
-export type SendOutcome = { sent: boolean; note: string };
+/** app: where it went, when the conversation can be opened afterwards (open-item.ts). */
+export type SendOutcome = { sent: boolean; note: string; app?: OpenMessageApp };
 
 /** Runs an approved message draft. */
 export async function sendMessage(f: MessageFields): Promise<SendOutcome> {
@@ -96,8 +97,8 @@ export async function sendMessage(f: MessageFields): Promise<SendOutcome> {
   }
   // Sidekick is the phone's assistant and may send texts: sent straight away, no app to open.
   if (app === 'sms' && f.to && (await sendTextDirect(f.to, f.text)))
-    return { sent: true, note: 'Sent' };
+    return { sent: true, note: `Sent to ${f.name} by text`, app };
   if (!native.openMessage(app, f.to, f.text)) throw new Error(`${APP_LABEL[app]} isn't installed`);
   const pick = app === 'telegram' || app === 'signal' ? `pick ${f.name} and ` : '';
-  return { sent: true, note: `Opened ${APP_LABEL[app]}: ${pick}tap Send there` };
+  return { sent: true, note: `Opened ${APP_LABEL[app]}: ${pick}tap Send there`, app };
 }

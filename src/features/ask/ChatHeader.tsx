@@ -7,7 +7,7 @@ import type { ChatTheme } from './theme';
 import { OnlineBadge } from './WebLookupUi';
 import { AppText, IconButton, radius, space, Tappable } from '@/ui';
 
-/** Top bar: menu (Memory, Off the record), online state, background listening, Settings. */
+/** Top bar: menu (New chat, Memory, Off the record), online state, background listening, Settings. */
 export function ChatHeader({
   theme,
   offRecord,
@@ -17,6 +17,7 @@ export function ChatHeader({
   webUsed,
   live = false,
   onStopLive,
+  onNewChat,
 }: {
   theme: ChatTheme;
   offRecord: boolean;
@@ -27,6 +28,8 @@ export function ChatHeader({
   /** Live camera memory is running (also with the camera view closed): tap to stop. */
   live?: boolean;
   onStopLive?: () => void;
+  /** Clears the screen and starts the model on a fresh chat (memories stay). */
+  onNewChat?: () => void;
 }) {
   const [menu, setMenu] = useState(false);
   const item = (label: string, run: () => void) => (
@@ -90,6 +93,7 @@ export function ChatHeader({
       </View>
       {menu ? (
         <View style={[styles.menu, { backgroundColor: theme.card, borderColor: theme.border }]}>
+          {onNewChat ? item('New chat', onNewChat) : null}
           {item('Memory', () => router.push('/memory'))}
           {item(offRecord ? 'Leave Off the record' : 'Off the record', () =>
             onOffRecord(!offRecord),

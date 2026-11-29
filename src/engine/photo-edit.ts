@@ -18,6 +18,7 @@ import {
   upscaleRefusal,
   type EditCall,
 } from './photo-edit-logic';
+import { errorLabel } from './log';
 
 export type EditResult = {
   text: string;
@@ -84,7 +85,7 @@ export async function runPhotoEdit(
     console.log(`[photo-edit] done in ${r.ms} ms (model ${r.segMs} ms), ${r.width}x${r.height}`);
     return { text: editReply(edit) + EDIT_FOOTER, path: r.path, ms: Date.now() - t0, op: edit.op };
   } catch (e) {
-    console.log(`[photo-edit] failed: ${String(e)}`);
+    console.log(`[photo-edit] failed: ${errorLabel(e)}`);
     return {
       text: upscaleRefusal(String(e)) ?? "Sorry, I couldn't edit that photo.",
       path: null,

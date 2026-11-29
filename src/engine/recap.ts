@@ -26,6 +26,7 @@ import {
   TOPIC_MAX_MS,
 } from '@/memory/recap-logic';
 import { embedQuery } from '@/memory/search-logic';
+import { errorLabel } from './log';
 
 const DAY = 86_400_000;
 /** Rows read for one recap at most (spread evenly over the range). */
@@ -88,7 +89,7 @@ async function nearest(text: string, k = 300): Promise<Map<number, number>> {
     );
     for (const x of r.rows) out.set(x.id as number, x.distance as number);
   } catch (e) {
-    console.log(`[recap] vector search failed: ${String(e)}`);
+    console.log(`[recap] vector search failed: ${errorLabel(e)}`);
   }
   return out;
 }

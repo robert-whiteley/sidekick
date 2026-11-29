@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { type Draft, drafts, holdDraft, runAction } from '@/engine/actions';
+import { openItem } from '@/integrations/open-item';
 import { sendsAtText } from '@/integrations/schedule-logic';
 import type { ChatTheme as Theme } from './theme';
 import { AppText, Button, radius, space, TextField } from '@/ui';
@@ -114,6 +115,11 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
           {status}
         </AppText>
       ) : null}
+      {d.status === 'sent' && d.link ? (
+        <View style={styles.row}>
+          <Btn label={d.link.label} onPress={() => void openItem(d.link!.open)} theme={theme} />
+        </View>
+      ) : null}
       {d.status === 'queued' && d.scheduledAt ? (
         <View style={styles.row}>
           <Btn label="Cancel" onPress={() => drafts.cancel(id)} theme={theme} />
@@ -126,7 +132,7 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
           ) : (
             <>
               <Btn
-                label={ACTION[d.kind]}
+                label={d.kind === 'event' && d.fields.eventId ? 'Save' : ACTION[d.kind]}
                 primary
                 onPress={() => void runAction(id)}
                 theme={theme}

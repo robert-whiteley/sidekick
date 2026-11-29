@@ -97,12 +97,13 @@ keyboard_down() {
 home() {
   local i
   for i in 1 2 3 4; do
-    has '^(Ask Sidekick|Ask about it)$' && return 0
+    # The chat's own header button: other pages have an "Ask Sidekick" bar too.
+    has '^Menu$' && return 0
     A shell input keyevent KEYCODE_BACK
     sleep 1.5
   done
   A shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
-  wait_for '^(Ask Sidekick|Ask about it)$' 60
+  wait_for '^Menu$' 60
 }
 
 # ---------- the app's log ----------
@@ -131,20 +132,27 @@ wait_log() {
 send() {
   # While an answer streams, the screen never settles and uiautomator often can't read it, so
   # this reads the screen only when it must: the field is tapped only when the keyboard is down,
-  # and the message goes with Send when it can be found, else with the keyboard's send key.
+  # and the message goes with the Send button (the keyboard's Return is a new line).
   if ! A shell dumpsys input_method | grep -q 'mInputShown=true'; then
     tap '^(Ask Sidekick|Ask about it)$' || { home && tap '^(Ask Sidekick|Ask about it)$'; } || return 1
     sleep 1
   fi
   type_text "$1"
   sleep 2
-  local c
-  if c=$(where '^Send$'); then
-    # shellcheck disable=SC2086
-    A shell input tap $c
-  else
-    A shell input keyevent KEYCODE_ENTER
-  fi
+  # Return is a new line in the field, so only the Send button sends: read a few times (a
+  # streaming answer can hide the screen from uiautomator), else tap where Send was last seen.
+  local c='' i
+  # One look when its place is already known (each failed look costs seconds of the answer).
+  for i in 1 ${SEND_AT:+stop} 2 3 4 5 6; do
+    [ "$i" = stop ] && break
+    c=$(where '^Send$') && break
+    c=''
+    sleep 1
+  done
+  [ -n "$c" ] && SEND_AT=$c
+  [ -n "${SEND_AT:-}" ] || { note 'no Send button found'; return 1; }
+  # shellcheck disable=SC2086
+  A shell input tap $SEND_AT
 }
 # idle: until no answer is running (no Stop button), so each flow starts on a quiet chat.
 idle() { wait_gone '^Stop$' "${1:-$SLOW}"; }
@@ -343,7 +351,9 @@ flow_send_queue() {
   local stop before started
   started=$(grep -ac '\[decide\] answer' "$LOGS/app.log")
   before=$(answers)
-  send 'Write a 300 word story about a lighthouse keeper named Tamsin' || return 1
+  # Long enough to still be streaming when Stop is tapped (a fast runner wrote 300 words in 54 s,
+  # less than the looks at the screen below take; asked for 900, the model once wrote one line).
+  send 'Write a 450 word story about a lighthouse keeper named Tamsin' || return 1
   wait_for '^Stop$' 120 || return 1
   # Where Stop is (keyboard down, as when it is tapped), read now: once the words stream the
   # screen may not be readable.
@@ -364,7 +374,7 @@ flow_send_queue() {
     [ $SECONDS -ge $end ] && { note 'the story never started'; return 1; }
     sleep 3
   done
-  sleep 20
+  sleep 4
   # shellcheck disable=SC2086
   A shell input tap $stop
   wait_answers $((before + 2)) || return 1

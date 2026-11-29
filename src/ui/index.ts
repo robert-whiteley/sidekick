@@ -2,13 +2,17 @@
 export { Button, ButtonRow, type ButtonVariant, TextButton } from './Button';
 export { ChoiceRow, PickerRow } from './ChoiceRow';
 export { choiceChips, daysLabel, hoursLabel, type Option } from './choice-logic';
+export { useCopied } from './copy';
 export { DialogHost, showDialog } from './Dialog';
 export { ErrorDetailsButton } from './ErrorDetailsButton';
 export { Icon, type IconName } from './Icon';
 export { IconButton } from './IconButton';
 export { Card, Divider, Page, Paragraph, Section, TextField } from './Layout';
 export { ListRow } from './ListRow';
+export { RowHelpContext, type RowHelpRequest } from './RowHelp';
+export { firstSentence, hasMore } from './text-logic';
 export { Markdown } from './Markdown';
+export { plainText } from './markdown-logic';
 export { OptionItem } from './OptionItem';
 export { Sheet } from './Sheet';
 export { Toggle } from './Toggle';

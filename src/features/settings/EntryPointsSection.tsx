@@ -3,8 +3,12 @@ import { useCallback, useState } from 'react';
 import { Platform } from 'react-native';
 
 import SidekickNative from '../../../modules/sidekick-native';
+import { settingDesc } from './registry-text';
 import { Button, Section } from './ui';
 import { AppText } from '@/ui';
+
+/** The registry's words for the phone assistant (the same ones the assistant uses in chat). */
+const ASSISTANT_DESC = settingDesc('phone_assistant');
 
 /** Android only: phone assistant ("ask about my screen"), Quick Settings tile, widget. */
 export function EntryPointsSection() {
@@ -25,14 +29,14 @@ export function EntryPointsSection() {
     <Section title="Quick ways to ask">
       <AppText>
         {isAssistant
-          ? 'Sidekick is your phone assistant: long-press home or swipe up from a bottom corner to ask about your screen.'
-          : 'Make Sidekick your phone assistant to ask about whatever is on your screen.'}
+          ? 'Sidekick is your phone’s assistant.'
+          : 'Sidekick isn’t your phone’s assistant yet.'}
       </AppText>
       <AppText variant="bodySmall" tone="muted">
-        The screenshot stays on this phone. Save it from the Ask screen if you want to keep it.
+        {`${ASSISTANT_DESC} The screenshot stays on this phone. Save it from the Ask screen if you want to keep it.`}
       </AppText>
       <Button
-        title="Digital assistant app settings"
+        title={isAssistant ? 'Phone assistant settings' : 'Make Sidekick the phone’s assistant'}
         onPress={() => {
           if (!SidekickNative.openAssistantSettings()) setNote("Couldn't open settings.");
         }}

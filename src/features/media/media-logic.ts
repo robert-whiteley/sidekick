@@ -118,6 +118,38 @@ export function cleanAlbum(input: string): string {
   return parts.join('/');
 }
 
+const samePath = (a: string, b: string) =>
+  a.replace(/^file:\/\//, '') === b.replace(/^file:\/\//, '');
+
+/**
+ * The photos a photo moment shows, and which one first. `still`: the moment's own photo, when it
+ * has one on the phone; it is always among them and is the one shown, with the stored neighbours
+ * (`near`, in time order) on either side. Without one, the neighbour nearest the moment shows.
+ */
+export function framesWithStill(
+  near: { at: number; path: string }[],
+  still: string | null,
+  momentAt: number,
+): { frames: { at: number; path: string }[]; index: number } {
+  if (!still)
+    return {
+      frames: near,
+      index: nearestIndex(
+        near.map((x) => x.at),
+        momentAt,
+      ),
+    };
+  const at = near.findIndex((x) => samePath(x.path, still));
+  if (at >= 0) return { frames: near, index: at };
+  // No stored photo may share its time (the list is keyed by time).
+  const others = near.filter((x) => x.at !== momentAt);
+  const index = others.filter((x) => x.at < momentAt).length;
+  return {
+    frames: [...others.slice(0, index), { at: momentAt, path: still }, ...others.slice(index)],
+    index,
+  };
+}
+
 /** Index of the photo shown first among neighbours (the one nearest the moment). */
 export function nearestIndex(times: number[], at: number): number {
   let best = 0;

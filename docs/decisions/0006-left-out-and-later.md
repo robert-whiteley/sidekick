@@ -143,7 +143,7 @@ Read this before proposing any of these again. Each line says why.
 - Live words are a re-decode of the growing clip (Parakeet is offline-only; no new model, no new
   licence). Every 0.7 s, one at a time, clips up to 30 s; longer push-to-talk shows no more live
   words until the end. A partial can delay the final text by up to one decode. Shown on the status
-  line (last 14 words), not in the composer: editing AskScreen's composer was kept out.
+  line (last 14 words) for spoken questions; the composer's mic (dictation) puts them in the field.
 - Wi-Fi, Bluetooth, mobile data and airplane mode can't be switched by a Play app since Android 10:
   Sidekick opens the system switch (Settings panel) instead.
 - Do Not Disturb sets "priority only", not "alarms only" or "total silence".
@@ -350,7 +350,7 @@ Left out on iPhone, with why (users see the reason in Phone features, Connection
   there is no USB camera API for apps. Reply: "iPhone apps can't film in the background, so there is
   no live camera. Tap the camera button to take a photo, then ask about it." "What am I looking at?"
   (or "what is this?", "watch live") with the camera closed opens the camera instead of asking the
-  model; the next send takes the photo. The iPhone system prompt says the same, so the model doesn't
+  model; the shutter puts the photo in the composer with the question, and Send asks (29 Nov: photos and files wait in the composer until Send, ARCHITECTURE.md "Composer attachments"). The iPhone system prompt says the same, so the model doesn't
   guess (it once talked about "Android phones").
 - **Routines:** an iPhone app can't wake itself at a time or on an event to run the model. Reply:
   "Routines aren't possible on iPhone…"; the Routines settings row is hidden. Reminders still arrive (local

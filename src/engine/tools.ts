@@ -5,7 +5,16 @@
  * a handler (times, places) are read by code that computes, never to guess what was meant.
  */
 import { Linking } from 'react-native';
-import { moveEventTo, planIntent, planTelephony, scheduleDraft } from './actions';
+import {
+  addContact,
+  contactNumber,
+  moveEventTo,
+  planDeleteEvents,
+  planIntent,
+  planTelephony,
+  readCalendar,
+  scheduleDraft,
+} from './actions';
 import { feedbackIntent, supportEmail } from './feedback';
 import { controlInterpreter, openInterpreter } from './interpreter';
 import { navigateOffline } from './online-queue';
@@ -36,7 +45,6 @@ import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseWhen } from '@/memory/followup-logic';
 import { saveFact } from '@/memory/store';
-import { contactDetails } from '@/memory/sources';
 import {
   calculateTool,
   convertTool,
@@ -195,8 +203,19 @@ export async function runTool(
       return { kind: 'answer', clipboard: true };
     case 'play_recording':
       return { kind: 'answer', recording: true };
+    case 'calendar': {
+      const p = await readCalendar(str(a.when), str(a.about), now);
+      return p ? { kind: 'plan', plan: p } : null;
+    }
+    case 'delete_event':
+      // Never from a routine or off the record run by outside text: the card needs the user.
+      if (ctx.routine) return null;
+      return { kind: 'plan', plan: await planDeleteEvents(str(a.event), str(a.when), now) };
     case 'move_event': {
-      const p = await moveEventTo(str(a.event), str(a.to), now);
+      const p = await moveEventTo(str(a.event), str(a.to), now, {
+        title: str(a.title),
+        place: str(a.place),
+      });
       return p ? { kind: 'plan', plan: p } : null;
     }
     case 'texts':
@@ -236,7 +255,17 @@ export async function runTool(
     }
     case 'alarm': {
       const m = /^(\d{1,2})[:.](\d{2})$/.exec(str(a.time));
-      if (!m || +m[1] > 23 || +m[2] > 59) return null;
+      const bad = !m || +m[1] > 23 || +m[2] > 59;
+      if (a.do === 'show') return intent({ type: 'showAlarms' });
+      if (a.do === 'snooze') return intent({ type: 'snoozeAlarm' });
+      // "Turn off my 7am alarm": the Clock app is asked to dismiss it (no time: the next one).
+      if (a.do === 'cancel')
+        return intent({
+          type: 'cancelAlarm',
+          hour: bad ? null : +m[1],
+          minute: bad ? null : +m[2],
+        });
+      if (bad) return null;
       return intent({ type: 'alarm', hour: +m[1], minute: +m[2], label: str(a.label) });
     }
     case 'timer':
@@ -389,8 +418,11 @@ export async function runTool(
       return command({ type: 'scan' });
     case 'list_watches':
       return command({ type: 'watchList' });
+    case 'add_contact':
+      if (ctx.routine) return null;
+      return { kind: 'plan', plan: await addContact(str(a.name), str(a.phone), str(a.email)) };
     case 'contact_number':
-      return { kind: 'reply', text: await contactDetails(str(a.name)) };
+      return { kind: 'plan', plan: await contactNumber(str(a.name)) };
     default:
       return null;
   }

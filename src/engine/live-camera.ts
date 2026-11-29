@@ -9,6 +9,7 @@ import { notices } from './notices';
 import { getSettings, onSettingsChange } from './settings';
 import { EMBED_DIMS } from '@/memory/db';
 import { ingestFrames } from '@/memory/frames';
+import { errorLabel } from './log';
 
 /**
  * Live camera memory: the native recorder (in the listening service) samples frames, embeds
@@ -97,7 +98,7 @@ export function startLiveCamera(): boolean {
     listeners.forEach((l) => l(ok));
     return ok;
   } catch (e) {
-    console.log(`[camera] start failed: ${String(e)}`);
+    console.log(`[camera] start failed: ${errorLabel(e)}`);
     return false;
   }
 }
@@ -155,7 +156,7 @@ export function watchLiveCamera(): () => void {
     try {
       SidekickNative.cameraConfigure(cfg);
     } catch (e) {
-      console.log(`[camera] configure failed: ${String(e)}`);
+      console.log(`[camera] configure failed: ${errorLabel(e)}`);
     }
   });
   const sub = SidekickNative.addListener('onCamera', (e) => {

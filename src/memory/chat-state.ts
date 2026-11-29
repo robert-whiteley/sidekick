@@ -1,5 +1,6 @@
 import SidekickNative from '../../modules/sidekick-native';
 import type { ChatState, Turn } from '@/engine/conversation';
+import { errorLabel } from '@/engine/log';
 
 /** The continuous chat's running summary and recent turns, kept across app restarts. */
 export const CHAT_STATE_KEY = 'chat.state.v1';
@@ -34,7 +35,7 @@ export function saveChatState(s: ChatState) {
   try {
     SidekickNative.kvSet(CHAT_STATE_KEY, JSON.stringify(s));
   } catch (e) {
-    console.log(`[chat] state not saved: ${String(e)}`);
+    console.log(`[chat] state not saved: ${errorLabel(e)}`);
   }
 }
 
@@ -44,5 +45,25 @@ export function clearChatState() {
     SidekickNative.kvSet(CHAT_STATE_KEY, null);
   } catch {
     // nothing saved
+  }
+}
+
+/** When the chat on screen began (New chat): older exchanges stay in memory, not on screen. */
+export const CHAT_START_KEY = 'chat.start.v1';
+
+export function loadChatStart(): number {
+  try {
+    const n = Number(SidekickNative.kvGet(CHAT_START_KEY) ?? 0);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveChatStart(at: number) {
+  try {
+    SidekickNative.kvSet(CHAT_START_KEY, String(at));
+  } catch (e) {
+    console.log(`[chat] start not saved: ${errorLabel(e)}`);
   }
 }

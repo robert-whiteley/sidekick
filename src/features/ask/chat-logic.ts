@@ -4,6 +4,8 @@
  */
 import type { WebSource } from '@/web/lookup';
 
+import type { SentFile } from './composer-attachments';
+
 /** A stored moment shown in the chat (D2's MomentPlayer opens it at `momentAt`). */
 export type ChatMedia = { momentAt: number; kind: 'video' | 'photo' | 'audio'; path?: string };
 
@@ -18,6 +20,8 @@ export type ChatMessage = {
   /** The question behind the browser link ('' = no link) and the search words used. */
   webAsk?: { question: string; query?: string };
   media?: ChatMedia[];
+  /** A user message sent with a file from the composer: its chip, shown above the words. */
+  file?: SentFile;
   /** A phone action waiting for OK (engine/actions.ts), shown as a card under the answer. */
   draftId?: string;
   /** Said while Off the record: shown now, never saved, gone when the mode is left. */
@@ -34,7 +38,72 @@ export type ChatMessage = {
   picture?: { prompt: string };
   /** A button under the answer that opens a screen in the app (open: a found original). */
   link?: { label: string; href: string; open?: string };
+  /** What the reply added or found in another app: a button each, opening it there. */
+  links?: { label: string; open: string }[];
+  /**
+   * The answer failed or stalled: a plain line in the bubble with Retry, and the raw details
+   * (no personal content, error-details-logic.ts) only behind "Copy error details".
+   */
+  failed?: { message: string; details?: () => string };
+  /**
+   * Try again kept the earlier answers: every version of this answer, oldest first, and which
+   * one is shown ([version]; the bubble's other fields are that version). ‹ 2/2 › flips them.
+   */
+  versions?: AnswerVersion[];
+  version?: number;
 };
+
+/** One version of an answer: what the bubble shows for it. */
+export type AnswerVersion = Pick<
+  ChatMessage,
+  'text' | 'web' | 'webAsk' | 'media' | 'link' | 'links' | 'stopped' | 'failed'
+>;
+
+const VERSION_FIELDS = [
+  'text',
+  'web',
+  'webAsk',
+  'media',
+  'link',
+  'links',
+  'stopped',
+  'failed',
+] as const;
+
+/** The version an answer shows now. */
+export function shownVersion(m: ChatMessage): AnswerVersion {
+  const v: AnswerVersion = { text: m.text };
+  for (const k of VERSION_FIELDS) if (m[k] !== undefined) Object.assign(v, { [k]: m[k] });
+  return v;
+}
+
+/** The answer's versions, the shown one as it is now ([m] alone when it has only one). */
+export function versionsOf(m: ChatMessage): AnswerVersion[] {
+  if (!m.versions?.length) return [shownVersion(m)];
+  const i = Math.min(Math.max(m.version ?? m.versions.length - 1, 0), m.versions.length - 1);
+  return m.versions.map((v, j) => (j === i ? shownVersion(m) : v));
+}
+
+/**
+ * Try again on [reply]: the versions it keeps for the new answer (which comes after them). A
+ * failed or empty attempt is not kept, nor a picture (its answer is the picture, saved apart).
+ */
+export function keptVersions(reply: ChatMessage): AnswerVersion[] {
+  if (reply.picture || reply.offRecord) return [];
+  return versionsOf(reply).filter((v) => !v.failed && v.text.trim());
+}
+
+/** [m] showing its version [i] (the same message when there is no such version). */
+export function withVersion(m: ChatMessage, i: number): ChatMessage {
+  const all = versionsOf(m);
+  if (all.length < 2 || i < 0 || i >= all.length || i === (m.version ?? all.length - 1)) return m;
+  const next: ChatMessage = { ...m, versions: all, version: i };
+  for (const k of VERSION_FIELDS) delete next[k];
+  return { ...next, ...all[i] };
+}
+
+/** What a failed answer says in its bubble (the raw error is only in Copy error details). */
+export const FAILED_TEXT = "Sorry, something went wrong and I couldn't answer that.";
 
 /** The chat's last question and its answer, when Edit / Try again may replace them. */
 export type Exchange = { question: ChatMessage; reply: ChatMessage };
@@ -42,13 +111,15 @@ export type Exchange = { question: ChatMessage; reply: ChatMessage };
 /**
  * Edit and Try again work on the last exchange only, so the one continuous chat stays
  * consistent: a model answer that was saved (not a rule's reply, a draft or Off the record),
- * finished, to a question without a photo (the photo can't be taken again).
+ * or one that failed or stalled (nothing was saved, so there is nothing to take back), finished,
+ * to a question without a photo (the photo can't be taken again).
  */
 export function lastExchange(msgs: ChatMessage[]): Exchange | null {
   const reply = msgs.at(-1);
   const question = msgs.at(-2);
   if (!reply || !question || reply.role !== 'assistant' || question.role !== 'user') return null;
-  if (reply.pending || reply.momentId == null || reply.offRecord || reply.draftId) return null;
+  if (reply.pending || reply.draftId) return null;
+  if (!reply.failed && (reply.momentId == null || reply.offRecord)) return null;
   if (question.media?.length || !question.text.trim()) return null;
   return { question, reply };
 }
@@ -57,14 +128,117 @@ export function lastExchange(msgs: ChatMessage[]): Exchange | null {
 export const withoutExchange = (msgs: ChatMessage[], x: Exchange) =>
   msgs.filter((m) => m.id !== x.question.id && m.id !== x.reply.id);
 
-/** How many past exchanges the chat shows when it opens. */
+/** How many past exchanges the chat shows when it opens (and loads each time it is scrolled to the top). */
 export const HISTORY_EXCHANGES = 30;
+
+/**
+ * Where older history continues from: the oldest saved exchange on screen (undefined: none, so
+ * there is nothing older to load).
+ */
+export function oldestSavedAt(msgs: ChatMessage[]): number | undefined {
+  let oldest: number | undefined;
+  for (const m of msgs)
+    if (m.momentId != null && (oldest === undefined || m.at < oldest)) oldest = m.at;
+  return oldest;
+}
+
+/** Scroll position of the chat, as a ScrollView reports it. */
+export type ScrollMetrics = { offsetY: number; contentHeight: number; viewHeight: number };
+
+/** Within this many points of the end, the chat counts as at the bottom (and follows the answer). */
+export const NEAR_BOTTOM_PT = 80;
+/** Within this many points of the top, older history is loaded. */
+export const NEAR_TOP_PT = 120;
+
+export const nearBottom = (s: ScrollMetrics, slack = NEAR_BOTTOM_PT) =>
+  s.contentHeight - s.viewHeight - s.offsetY <= slack;
+
+export const nearTop = (s: ScrollMetrics, slack = NEAR_TOP_PT) => s.offsetY <= slack;
+
+/**
+ * The screen-reader line when an answer finishes: the answer itself if short, else that it is
+ * ready. Nothing when Sidekick reads it out anyway (two voices at once).
+ */
+export const ANNOUNCE_MAX_CHARS = 300;
+export function finishedAnnouncement(text: string, spokenAloud: boolean): string {
+  const t = text.trim();
+  if (!t || spokenAloud) return '';
+  if (t.length > ANNOUNCE_MAX_CHARS) return 'Answer ready';
+  return `Answer: ${t}`;
+}
 
 /** A press on the mic shorter than this is a tap: listen until tapped again. */
 export const MIC_TAP_MS = 350;
 
 /** A mic press that started at `startedAt` and ends now was a tap. */
 export const isMicTap = (startedAt: number, now = Date.now()) => now - startedAt < MIC_TAP_MS;
+
+/**
+ * Dictation into the composer (the chat's mic, like ChatGPT's): the words heard so far stream into
+ * the field after what was already there, and stay there to edit or send; nothing is sent.
+ * `base`: the field when dictation started (or when it was last edited by hand); `skip`: how many
+ * heard words are already part of `base` (typed edits mid-dictation keep them); `heard`: the
+ * recogniser's latest text for the whole clip (each partial is the whole clip so far).
+ */
+export type Dictation = { base: string; skip: number; heard: string };
+
+/**
+ * Tap-to-talk dictation listens until the mic is tapped again: no pause or silence ends it. This
+ * is only the limit for a mic left on by mistake; what was heard stays in the field. (1.0.1 ended
+ * a tapped mic after 12 s, which cut spoken messages off mid-sentence.)
+ */
+export const DICTATION_MAX_MS = 10 * 60_000;
+
+/**
+ * Hands-free (driving / walking): a tap on the mic button also listens until tapped again, and
+ * what was said is asked. Its limit is shorter, as nothing shows on a screen nobody looks at.
+ * The headset button, tile, widget and assistant keep their short one (HANDS_FREE_MAX_MS).
+ */
+export const MIC_TAP_MAX_MS = 2 * 60_000;
+
+/**
+ * "Stop listening by itself when I pause" (a setting, off by default): a tapped mic ends once no
+ * new word has been heard for this long. The live words come in steps (each is a fresh decode of
+ * the clip so far, which takes a moment on a slow phone), so the pause has to be clearly longer
+ * than one step.
+ */
+export const PAUSE_STOP_MS = 4000;
+/** With that setting on and nothing heard at all, the mic ends after this long. */
+export const SILENT_STOP_MS = 10_000;
+
+/** Whether a tapped mic has been quiet long enough to end by itself (only with the setting on). */
+export function pausedLongEnough(o: {
+  startedAt: number;
+  /** When the heard words last changed; null while nothing was heard. */
+  lastWordAt: number | null;
+  now: number;
+}): boolean {
+  return o.lastWordAt === null
+    ? o.now - o.startedAt >= SILENT_STOP_MS
+    : o.now - o.lastWordAt >= PAUSE_STOP_MS;
+}
+
+const wordsOf = (t: string) => t.trim().split(/\s+/).filter(Boolean);
+
+export const startDictation = (field: string): Dictation => ({ base: field, skip: 0, heard: '' });
+
+/** The field's text with `heard` (the whole clip so far) after what was there before. */
+export function dictationText(d: Dictation, heard: string): string {
+  const said = d.skip ? wordsOf(heard).slice(d.skip).join(' ') : heard.trim();
+  if (!said) return d.base;
+  if (!d.base.trim()) return said;
+  return /\s$/.test(d.base) ? `${d.base}${said}` : `${d.base} ${said}`;
+}
+
+/**
+ * The user edited the field while dictating: their text is the new base, and the words heard so
+ * far are not added again; later words go after it.
+ */
+export const editedDuringDictation = (d: Dictation, typed: string): Dictation => ({
+  base: typed,
+  skip: Math.max(d.skip, wordsOf(d.heard).length),
+  heard: d.heard,
+});
 
 const QA = /^Q: ([\s\S]*?)\nA: ([\s\S]*)$/;
 

@@ -244,6 +244,14 @@ const STATIC: SettingDef[] = [
     risk: 'normal',
     effect: 'listening',
   }),
+  s('micStopsOnPause', {
+    id: 'mic_stops_on_pause',
+    name: 'Stop listening by itself when I pause',
+    desc: 'after you tap the mic, stop listening when you pause for a few seconds; off, it listens until you tap the mic again',
+    section: 'assistant',
+    type: 'boolean',
+    risk: 'normal',
+  }),
   s('understandOtherLanguages', {
     id: 'understand_other_languages',
     name: 'Understand other languages around me',
@@ -468,6 +476,17 @@ const STATIC: SettingDef[] = [
     riskOf: whenOn('critical'),
     consequence: 'Photos you ask about are kept in memory.',
     effect: 'listening',
+  }),
+  s('savePhotosToGallery', {
+    id: 'save_photos_to_gallery',
+    name: 'Also save photos I take to the phone’s gallery',
+    desc: 'photos taken with Sidekick’s camera also go to the phone’s own photos, where other apps and a photo backup can see them; off keeps them inside Sidekick only',
+    section: 'camera',
+    type: 'boolean',
+    risk: 'critical',
+    riskOf: whenOn('critical'),
+    consequence:
+      'Photos you take in Sidekick are also saved to the phone’s gallery, where other apps and a photo backup can see them.',
   }),
 
   // Privacy
@@ -895,7 +914,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'phone_assistant',
     name: 'Phone assistant',
-    desc: 'make Sidekick the phone’s assistant, to ask about the screen (system settings)',
+    desc: 'make Sidekick the phone’s assistant: the assistant gesture then opens it to ask about the screen, and it can read texts and call history when asked (chosen in the phone’s settings)',
     section: 'assistant',
     type: 'action',
     store: 'runtime',
@@ -924,6 +943,84 @@ const STATIC: SettingDef[] = [
     store: 'runtime',
     risk: 'normal',
     verb: 'add the home-screen widget',
+    android: true,
+  },
+  // Permissions for other apps' data (access.ts): asked in the chat the first time a request
+  // needs one, and from each app's page under Connections.
+  {
+    id: 'calendar_access',
+    name: 'Calendar permission',
+    desc:
+      'lets Sidekick read your calendar on this phone to say what is on, and add, move or ' +
+      'delete events after you confirm; asked the first time you need it',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'ask for the calendar permission',
+    consequence: 'Your events are read on this phone and never leave it.',
+  },
+  {
+    id: 'contacts_access',
+    name: 'Contacts permission',
+    desc:
+      'lets Sidekick find the number or email of a person you name; asked the first time you ' +
+      'need it',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'ask for the contacts permission',
+    consequence: 'Your contacts are read on this phone and never leave it.',
+  },
+  {
+    id: 'notification_access',
+    name: 'Notification access',
+    desc:
+      'lets Sidekick read and answer your messages and control music through their ' +
+      'notifications; allowed in the phone’s settings',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'open the phone’s Notification access settings',
+    consequence: 'Notifications are read on this phone and never leave it.',
+    android: true,
+  },
+  {
+    id: 'usage_access',
+    name: 'Usage access',
+    desc: 'lets Sidekick see how long each app was open, to answer about screen time; allowed in the phone’s settings',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'open the phone’s Usage access settings',
+    consequence: 'App usage is read on this phone and never leaves it.',
+    android: true,
+  },
+  {
+    id: 'dnd_access',
+    name: 'Do Not Disturb access',
+    desc: 'lets Sidekick switch Do Not Disturb on and off when you ask; allowed in the phone’s settings',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'open the phone’s Do Not Disturb access settings',
+    consequence: 'Sidekick changes Do Not Disturb only when you ask.',
+    android: true,
+  },
+  {
+    id: 'modify_settings_access',
+    name: 'Modify system settings',
+    desc: 'lets Sidekick change the screen brightness when you ask; allowed in the phone’s settings',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'open the phone’s Modify system settings screen',
+    consequence: 'Sidekick changes the brightness only when you ask.',
     android: true,
   },
   {

@@ -43,6 +43,7 @@ import {
 } from './gallery-logic';
 import { embedQuery, ftsQuery, fuseRankings } from './search-logic';
 import { scheduleReclaim } from './reclaim';
+import { errorLabel, logLabel } from '@/engine/log';
 
 const mediaLibrary = () => import('expo-media-library');
 
@@ -89,7 +90,7 @@ export async function askPhotoAccess(): Promise<PhotoAccess> {
     if (p.status !== 'granted') return 'none';
     return p.accessPrivileges === 'limited' ? 'limited' : 'all';
   } catch (e) {
-    console.log(`[gallery] permission: ${String(e)}`);
+    console.log(`[gallery] permission: ${errorLabel(e)}`);
     return 'none';
   }
 }
@@ -162,7 +163,7 @@ export async function syncGalleryItems(origin: string, items: GalleryItem[]): Pr
   const n = plan.insert.length + plan.update.length + plan.remove.length;
   if (n)
     console.log(
-      `[gallery] ${origin.slice(0, 40)}: +${plan.insert.length} ~${plan.update.length} -${plan.remove.length}`,
+      `[gallery] ${logLabel(origin.split(':')[0])}: +${plan.insert.length} ~${plan.update.length} -${plan.remove.length}`,
     );
   return n;
 }
@@ -243,7 +244,7 @@ function listImages(dir: Directory, depth: number, out: ImageFile[]) {
   try {
     items = dir.list();
   } catch (e) {
-    console.log(`[gallery] can't list a photo folder: ${String(e)}`);
+    console.log(`[gallery] can't list a photo folder: ${errorLabel(e)}`);
     return;
   }
   for (const item of items) {
@@ -267,7 +268,7 @@ export async function addPhotoFolder(initialUri?: string): Promise<string | null
     uri = (await Directory.pickDirectoryAsync(initialUri)).uri;
   } catch (e) {
     // Cancelled.
-    console.log(`[gallery] photo folder pick: ${String(e)}`);
+    console.log(`[gallery] photo folder pick: ${errorLabel(e)}`);
     return null;
   }
   const uris = getSettings().photoFolderUris;
@@ -328,7 +329,7 @@ async function prepare(ref: string, edge: number, name: string) {
   try {
     return await SidekickNative.galleryPrepare(ref, edge, `${tmpDir()}/${name}`);
   } catch (e) {
-    console.log(`[gallery] can't read a photo: ${String(e)}`);
+    console.log(`[gallery] can't read a photo: ${errorLabel(e)}`);
     return null;
   }
 }
@@ -345,7 +346,7 @@ async function readOne(row: { id: number; key: string; name: string }) {
   try {
     read = ocrReady() ? await readPhotoText(p.path) : null;
   } catch (e) {
-    console.log(`[gallery] text: ${String(e)}`);
+    console.log(`[gallery] text: ${errorLabel(e)}`);
   }
   const lat = p.lat ?? null;
   const lon = p.lon ?? null;
@@ -371,7 +372,7 @@ async function vectorOne(row: { id: number; key: string }) {
     await d.execute('INSERT INTO gallery_vec (id, embedding) VALUES (?, ?)', [row.id, vecParam(v)]);
     await d.execute('UPDATE gallery SET state = ? WHERE id = ?', [G_DONE, row.id]);
   } catch (e) {
-    console.log(`[gallery] vector: ${String(e)}`);
+    console.log(`[gallery] vector: ${errorLabel(e)}`);
     await d.execute('UPDATE gallery SET state = ? WHERE id = ?', [G_FAILED, row.id]);
   }
   SidekickNative.deleteFile(p.path);
@@ -480,7 +481,7 @@ async function indexTick(isBusy: () => boolean, now: number) {
             for (const uri of s.photoFolderUris) await listPhotoFolder(uri);
           }
         : listLibrary;
-      await list().catch((e) => console.log(`[gallery] listing failed: ${String(e)}`));
+      await list().catch((e) => console.log(`[gallery] listing failed: ${errorLabel(e)}`));
       await markListed(now);
     }
   }
@@ -515,7 +516,7 @@ export async function readRecentNow(
   opts: { from?: number; to?: number; now?: number; onProgress?: (n: number) => void } = {},
 ): Promise<number> {
   const now = opts.now ?? Date.now();
-  await listRecent(now).catch((e) => console.log(`[gallery] recent listing: ${String(e)}`));
+  await listRecent(now).catch((e) => console.log(`[gallery] recent listing: ${errorLabel(e)}`));
   if (!ocrReady() || getSettings().searchPaused) return 0;
   const from = opts.from ?? now - PHOTO_BUDGET.recentMs;
   const to = opts.to ?? now + 60_000;
@@ -656,7 +657,7 @@ export async function queryVector(query: string): Promise<number[] | null> {
     );
     return v;
   } catch (e) {
-    console.log(`[gallery] query vector: ${String(e)}`);
+    console.log(`[gallery] query vector: ${errorLabel(e)}`);
     return null;
   }
 }
@@ -677,7 +678,7 @@ export async function shownCopy(ref: string): Promise<string | null> {
     );
     if (p) return p.path;
   } catch (e) {
-    console.log(`[gallery] show: ${String(e)}`);
+    console.log(`[gallery] show: ${errorLabel(e)}`);
   }
   const d = await getDb();
   const r = await d.execute('SELECT id FROM gallery WHERE key = ?', [ref]);
@@ -693,7 +694,7 @@ export function cleanShownCopies(now = Date.now()) {
     for (const f of dir.list())
       if (f instanceof File && now - (f.modificationTime ?? now) > 2 * 86_400_000) f.delete();
   } catch (e) {
-    console.log(`[gallery] cleaning found copies: ${String(e)}`);
+    console.log(`[gallery] cleaning found copies: ${errorLabel(e)}`);
   }
 }
 

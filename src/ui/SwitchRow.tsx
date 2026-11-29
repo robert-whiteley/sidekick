@@ -7,6 +7,8 @@ import { Toggle } from './Toggle';
 export function SwitchRow(props: {
   title: string;
   supporting?: string | null;
+  /** The full text for the press-and-hold help, when `supporting` shows only its first sentence. */
+  help?: string | null;
   value: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
@@ -15,6 +17,7 @@ export function SwitchRow(props: {
     <ListRow
       title={props.title}
       supporting={props.supporting}
+      help={props.help}
       onPress={props.disabled ? undefined : () => props.onChange(!props.value)}
       accessibilityRole="switch"
       accessibilityState={{ checked: props.value, disabled: props.disabled }}

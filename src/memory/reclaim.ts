@@ -11,6 +11,7 @@
  */
 import type { DB } from '@op-engineering/op-sqlite';
 import { getDb, vecTableSql } from './db';
+import { errorLabel } from '../engine/log';
 
 export const VEC_TABLES = ['moments_vec', 'photos_vec', 'gallery_vec'] as const;
 /** vec0's default chunk size. */
@@ -98,6 +99,6 @@ export function scheduleReclaim(delayMs = 5_000) {
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;
-    reclaimSpace().catch((e) => console.log(`[storage] reclaim failed: ${String(e)}`));
+    reclaimSpace().catch((e) => console.log(`[storage] reclaim failed: ${errorLabel(e)}`));
   }, delayMs);
 }

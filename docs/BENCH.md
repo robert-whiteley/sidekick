@@ -805,16 +805,16 @@ benches workflow (`bench/llm`, Gemma 4 E2B on the runner's CPU through litert-lm
 the app's own prompts and parsers); the sorter bench now also asks the 202 routing cases after an
 unrelated exchange, as the app does within a few minutes of the last answer.
 
-| Sorter, follow-ups                                       | 202 alone | after an unrelated exchange | follow-ups (12) |
-| -------------------------------------------------------- | --------- | --------------------------- | --------------- |
-| main: exchange before a request of up to 14 characters   | 191       | 191                         | 9               |
-| `follow_up` choice in the sorter                         | 192       | 192                         | 4               |
-| … with made-up `follow_up` examples                      | 191       | 191                         | 4               |
-| … and "just after another exchange" said in the request  | 192       | 186                         | 5               |
-| separate pass, words "reply" / "alone"                   | 191       | 188–191                     | 5               |
-| separate pass, forced A or B after the exchange          | 191       | 191                         | 10              |
-| the same, asked under the sorter's own system prompt     | 192       | 189                         | 10              |
-| **the same, its own prompt read fresh each time (kept)** | **193**   | **193**                     | **10**          |
+| Sorter, follow-ups                                      | 202 alone | after an unrelated exchange | follow-ups (12) |
+| ------------------------------------------------------- | --------- | --------------------------- | --------------- |
+| main: exchange before a request of up to 14 characters  | 191       | 191                         | 9               |
+| `follow_up` choice in the sorter                        | 192       | 192                         | 4               |
+| … with made-up `follow_up` examples                     | 191       | 191                         | 4               |
+| … and "just after another exchange" said in the request | 192       | 186                         | 5               |
+| separate pass, words "reply" / "alone"                  | 191       | 188–191                     | 5               |
+| separate pass, forced A or B after the exchange         | 191       | 191                         | 10              |
+| the same, asked under the sorter's own system prompt    | 192       | 189                         | 10              |
+| **the same, as its own kept prompt (kept)**             | **193**   | **193**                     | **10**          |
 
 The sorter rarely picked `follow_up`: alone, "yes" is just an answer and "make it 7:30" an alarm.
 Asked as its own question, with the words "reply" or "alone", the model answered the request
@@ -824,12 +824,14 @@ Chinese) said B, and "and on Sunday?" after the weather was read as memory. The 
 median 0.8 s on the runner and runs only after a recent exchange. A tool chosen for a reply gets
 the exchange in its argument prompt too, so "send that to Sarah as well" knows what "that" is.
 
-The pass's system prompt is read fresh each time, not kept: the phone keeps two read in (the
-chat's and the sorter's), and as a kept third one it pushed them out, so a queued question's
-sorting took 30 s instead of about 4 on the cloud emulator and its "send while answering" check
-failed. Asked under the sorter's own prompt instead (the A or B examples at its end), the
-sorter's picks moved: "What did Tom say about the plumber?" went to the phone search in both
-emulator tries.
+The pass has its own short system prompt, kept read in next to the chat's and the sorter's (the
+phone now keeps three). Two things were tried first. Kept as a third prompt while the phone kept
+two, it pushed the others out: a queued question's sorting took 30 s instead of about 4 on the
+cloud emulator. Read fresh each time instead, it passed the emulator but on the Pixel 5 (store
+build 1.0.1, 29 Nov) the sorter took 7.5–8.9 s a request, about 6 s of it re-reading that prompt
+at 66 tokens a second, so a one-line answer took 13 s. Asked under the sorter's own prompt (the
+A or B examples at its end), the sorter's picks moved: "What did Tom say about the plumber?"
+went to the phone search in both emulator tries.
 
 **Sheet questions.** `query_sheet` takes `show`: each, most, least or named (with `groups`); one
 result over all rows is asked by leaving `group_by` out. With a free-text `show` that also
@@ -837,6 +839,31 @@ offered "total", the model picked total for "a total for each team" and "the tot
 the total for Blue": 7 of 11. With the fixed choices: **10 of 11** (main, reading the words:
 11). The miss is "Average cost per item", grouped by team. Argument step 157/159 (main 158) and
 the browser-link check are unchanged.
+
+**Other apps' data (29 Nov, cloud, Gemma 4 E2B).** Three tools were added (`calendar`: what is
+in the phone's calendar; `delete_event`; `add_contact`), `move_event` also renames an event or
+changes its place, and `alarm` also turns one off, snoozes or shows the list. Made-up requests
+for them are scored with "own life and bugs" (bench/llm/decide.ts `APPS`), apart from the 202.
+
+| Build                                      | decide              | own life, bugs, apps | follow-ups | after an exchange | fill        |
+| ------------------------------------------ | ------------------- | -------------------- | ---------- | ----------------- | ----------- |
+| before (chat-like)                         | 193/202             | —                    | 10/12      | 193/202           | 157–158/159 |
+| `calendar` + `delete_event`                | 192/202             | 27/32                | 11/12      | 192/202           | 165/167     |
+| + `add_contact`, alarm off, rename (final) | 191, 192 (two runs) | 31/37                | 11/12      | 191, 192          | 170/172     |
+
+Every request to read the calendar (7) or delete from it (4) was sorted right in both runs, and
+all 13 new argument cases were filled right; the two argument misses are the old ones ("Email
+myself a note…", "Switch on do not disturb"). With the first line for `calendar` ("…on a day or
+in a week…") "What day of the week is Christmas Day this year?" left the date tool for it; the
+line now says "my own calendar… at some time", and it went back. The 202 moved by cases that sit
+at the edge between runs ("Text me a fun fact" → message, "What did Tom say about the bins?" →
+phone search; the earlier build scored 193 and 191 on two runs). Still wrong among the new ones:
+"Push my haircut back to 5pm" (reminder, then event; "Move my dentist appointment…" is right),
+"What's Priya's phone number?" (lookup) and "Allow Sidekick to use my calendar" (event). "What
+time is my train tomorrow?" and "When does my car registration run out?" now go to `calendar`
+(counted as misses: the bench wants memory); a named thing with no day that is not in the
+calendar is handed on to the normal answer, which looks in memory. Web check and sheet bench
+unchanged (15/15 through the sorter, 10/11).
 
 ### Thinking
 

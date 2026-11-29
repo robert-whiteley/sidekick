@@ -18,6 +18,7 @@ import {
 } from '@/memory/sources';
 import { Button, NavRow, Row, Section, styles } from './ui';
 import { AppText, TextButton, TextField } from '@/ui';
+import { errorLabel } from '@/engine/log';
 
 const isAndroid = Platform.OS === 'android';
 
@@ -47,7 +48,7 @@ export function SourcesSection({ onChanged }: { onChanged: () => void }) {
       ]);
       setCounts({ note, file, event, notification });
     } catch (e) {
-      console.log(`[sources] counts: ${String(e)}`);
+      console.log(`[sources] counts: ${errorLabel(e)}`);
     }
     setNotifAccess(notificationAccessGranted());
   }, []);

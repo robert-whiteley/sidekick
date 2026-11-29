@@ -35,6 +35,12 @@ export const USER_AGENT = 'SidekickApp/1.0 (on-device assistant app)';
 /** Each source's text in the prompt; every prompt token delays the first word on a phone. */
 export const SOURCE_CHARS = 360;
 export const MAX_SOURCES = 3;
+/**
+ * Wikipedia pages read per lookup. With one, a search that ranked a list page first gave the
+ * answer nothing else to go on (phone check, 29 Nov: "most recent Formula 1 race" read only
+ * "List of Formula One drivers").
+ */
+export const WIKI_RESULTS = 2;
 const QUERY_CHARS = 120;
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -76,9 +82,10 @@ export function wikipediaUrl(query: string, lang = 'en'): string {
     formatversion: '2',
     generator: 'search',
     gsrsearch: query,
-    gsrlimit: '1',
+    gsrlimit: String(WIKI_RESULTS),
     prop: 'extracts|info',
     exintro: '1',
+    exlimit: String(WIKI_RESULTS),
     explaintext: '1',
     exsentences: '3',
     inprop: 'url',
@@ -129,16 +136,25 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' ? (v as Json) : {});
 
-export function parseWikipedia(json: unknown): WebSource | null {
+/** The search's pages in its own order (best match first), those with some text. */
+export function parseWikipediaPages(json: unknown, max = WIKI_RESULTS): WebSource[] {
   const pages = obj(obj(json).query).pages;
-  if (!Array.isArray(pages) || !pages.length) return null;
-  const page = [...pages].map(obj).sort((a, b) => Number(a.index ?? 0) - Number(b.index ?? 0))[0];
-  const text = clipText(str(page.extract));
-  const title = str(page.title);
-  if (!text || !title) return null;
-  const url = str(page.fullurl) || `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`;
-  return { name: 'Wikipedia', title, url, text, licence: WIKI_LICENCE };
+  if (!Array.isArray(pages)) return [];
+  const out: WebSource[] = [];
+  const ranked = [...pages].map(obj).sort((a, b) => Number(a.index ?? 0) - Number(b.index ?? 0));
+  for (const page of ranked) {
+    const text = clipText(str(page.extract));
+    const title = str(page.title);
+    if (!text || !title) continue;
+    const url = str(page.fullurl) || `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`;
+    out.push({ name: 'Wikipedia', title, url, text, licence: WIKI_LICENCE });
+  }
+  return out.slice(0, max);
 }
+
+/** The search's best page, or null. */
+export const parseWikipedia = (json: unknown): WebSource | null =>
+  parseWikipediaPages(json, 1)[0] ?? null;
 
 export function parseDuckDuckGo(json: unknown): WebSource | null {
   const j = obj(json);
@@ -213,28 +229,79 @@ export function webContext(sources: WebSource[], today: Date): string {
         : `- [${s.name}: ${s.title}] ${s.text}`,
     )
     .join('\n');
+  // The search ran, whatever it found: with sources that did not hold the answer, the model
+  // fell back to "I do not have real-time access…" under "Searched the web" (phone check, 29 Nov).
   return (
-    `Today is ${today.toISOString().slice(0, 10)}. From an online lookup (may be incomplete or ` +
-    `out of date; say which source you used):\n${lines}\n`
+    `Today is ${today.toISOString().slice(0, 10)}. An online search for this question just ran ` +
+    `and found the sources below (may be incomplete or out of date). Answer from them and say ` +
+    `which source you used. If they do not hold the answer, say that the search did not find ` +
+    `it and what it found instead; the internet was reached, so never say you have no access ` +
+    `to it:\n${lines}\n`
   );
 }
 
-export const LOOKUP_FAILED_NOTE =
-  'The online lookup found nothing; answer from what you know and say you could not check.\n';
+/** The search ran and came back empty. [query]: the words searched for, named in the answer. */
+export function lookupFailedNote(query?: string): string {
+  const q = query?.trim();
+  return (
+    `An online search for this question just ran${q ? ` (searched for: ${q})` : ''} and found ` +
+    'nothing. Say that the search found nothing, then answer from what you know and say you ' +
+    'could not check it; the internet was reached, so never say you have no access to it.\n'
+  );
+}
+
+/** No search could run (no connection, or the requests reached no server). */
+export const LOOKUP_OFFLINE_NOTE =
+  'The online lookup could not run: the internet could not be reached just now. Answer from ' +
+  'what you know and say you could not check it online.\n';
 
 /** Gemma writes the search words; a fresh, memory-free chat sees only this and the question. */
 export const MODEL_QUERY_BUDGET_MS = 1500;
-export const MODEL_QUERY_MAX_TOKENS = 24;
+export const MODEL_QUERY_MAX_TOKENS = 28;
 const MODEL_QUERY_WORDS = 8;
 
-export function modelQueryPrompt(question: string, previous?: string): string {
+/**
+ * The model's search plan: the words, and where to look. news: it read the question as one about
+ * something recent, so news reports are searched too; undefined: it didn't say.
+ */
+export type ModelQuery = { query: string; news?: boolean };
+
+/**
+ * The model writes the words and says where to look (NEWS or FACTS), for any wording: whether a
+ * question is about something recent is its reading, not a word list. It is told today's date so
+ * it can name the current season or year, which is what finds this year's page and not a list.
+ */
+export function modelQueryPrompt(question: string, previous?: string, today?: Date): string {
   const p = previous?.trim();
   return (
-    'Write a short web search query (at most 8 words) for the question below. Reply with only ' +
-    'the query: no quotes, no explanation.\n' +
+    'Write a web search for the question below. Reply with one line only: NEWS or FACTS, then ' +
+    'a short search query (at most 8 words); no quotes, no explanation.\n' +
+    'NEWS: the answer is something that happened lately or keeps changing, so news reports are ' +
+    'needed. FACTS: an encyclopedia article answers it.\n' +
+    'Name the exact thing asked about' +
+    (today
+      ? ` (today is ${today.toISOString().slice(0, 10)}: give the year for a current event or season)`
+      : '') +
+    '.\n' +
     (p ? `Earlier question (use it only if this one refers to it): ${p}\n` : '') +
     `Question: ${question.trim()}`
   );
+}
+
+/**
+ * The model's line as a search plan: its NEWS or FACTS word first (if it gave one), then the
+ * words, cleaned as in [cleanModelQuery]. Null when no usable words are left.
+ */
+export function parseModelQuery(text: string, knownNames: string[]): ModelQuery | null {
+  const line =
+    text
+      .split('\n')
+      .map((l) => l.trim())
+      .find(Boolean) ?? '';
+  const m = /^[^\p{L}]*(NEWS|FACTS)\b[^\p{L}\p{N}]*/iu.exec(line);
+  const query = cleanModelQuery(m ? line.slice(m[0].length) : line, knownNames);
+  if (!query) return null;
+  return m ? { query, news: m[1].toUpperCase() === 'NEWS' } : { query };
 }
 
 /**

@@ -31,11 +31,11 @@ import {
   SUMMARY_SYSTEM,
 } from './conversation';
 import { getSettings, onSettingsChange } from './settings';
-import { clearChatState, loadChatState, saveChatState } from '@/memory/chat-state';
+import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
 import { IPHONE, onIphone, platformText } from './platform-text';
 import { questionPart, SYSTEM_PROMPT, withAnswerStyle } from './prompts';
 import { keptFile } from '@/memory/media-files';
-import { speechClipFor, usedSpeechClip } from './speech-clip';
+import { clipCheckWanted, speechClipFor, usedSpeechClip } from './speech-clip';
 import {
   WEB_OFFER_MAX_TOKENS,
   WEB_OFFER_SYSTEM,
@@ -50,6 +50,7 @@ import {
   rememberExchange,
   rememberPhotoQuestion,
   rememberPicture,
+  rewriteExchange,
   savedFacts,
   searchMemory,
 } from '@/memory/store';
@@ -85,7 +86,10 @@ import { findOnPhone } from './phone-search';
 import { decisionLabel, lockSafe, type Decision } from './decide-logic';
 import { NOT_IN_ROUTINES } from './tools-logic';
 import { forgetRanges } from '@/memory/time-range';
-import type { PlannedAction } from '@/integrations/types';
+import type { ItemLink, PlannedAction } from '@/integrations/types';
+import { screenLink } from '@/integrations/open-item';
+import { beginRequest, endRequest } from './continue-request';
+import { errorLabel, logWord } from './log';
 
 export { SYSTEM_PROMPT, memoryContext };
 
@@ -128,6 +132,11 @@ export type AnswerResult = {
   /** A button under the answer that opens a screen in the app (e.g. the erase brush). */
   /** open: Android opens this original (a found photo or file) in the phone's own app. */
   link?: { label: string; href: string; open?: string };
+  /**
+   * What the reply added or found in another app (a calendar event, a contact, the Clock's
+   * alarms): a button each, opening it there (integrations/open-item.ts).
+   */
+  links?: ItemLink[];
   /**
    * Asked with [attached]: the model chose no phone tool, so nothing was done here and the caller
    * answers about the attached file itself (shared-doc.ts answerShared).
@@ -236,6 +245,22 @@ export function forgetConversation() {
 }
 
 /**
+ * New chat (the chat screen's menu): the model starts a fresh context. The running summary and
+ * recent turns go, so neither the chat nor the request sorter's "previous exchange" carries the
+ * old conversation over; memories stay (questions still search all of them) and nothing saved is
+ * deleted. The chat screen shows only exchanges from [now] on.
+ */
+export function startNewChat(now = Date.now()) {
+  const c = conversation();
+  c.reset();
+  saveChatState(c.state);
+  saveChatStart(now);
+  prepareChat(chatPrompt(c.state));
+  lastQuestion = undefined;
+  offRecordStarted = false;
+}
+
+/**
  * Edit / Try again on the last exchange: it is taken back before the question is asked again,
  * so the one continuous chat stays consistent. Its turn leaves the conversation (the model's
  * chat starts fresh from the summary and the turns left), and its saved memory is deleted.
@@ -249,7 +274,54 @@ export async function forgetLastExchange(answerText: string, momentId?: number):
   if (momentId != null) await deleteMoment(momentId);
 }
 
-export async function answer(
+/**
+ * The chat shows another version of an answer (Try again keeps the earlier ones, chat-logic.ts
+ * AnswerVersion): that version becomes the answer the model's chat and memory hold, so later
+ * questions follow what is on screen. [from]: the version shown until now (undefined: a failed
+ * attempt, nothing stored); [to]: the one now shown (undefined: a failed attempt, so nothing is
+ * stored). Returns the saved moment that holds it now (undefined: none).
+ */
+export async function chooseAnswerVersion(o: {
+  question: string;
+  at: number;
+  from?: { text: string; momentId?: number };
+  to?: string;
+}): Promise<number | undefined> {
+  const c = conversation();
+  if (c.swapAnswer(o.question, o.from?.text, o.to, o.at)) {
+    saveChatState(c.state);
+    prepareChat(chatPrompt(c.state));
+    lastQuestion = c.state.turns.at(-1)?.q;
+  }
+  const id = o.from?.momentId;
+  if (id != null) {
+    if (o.to === undefined) {
+      await deleteMoment(id);
+      return undefined;
+    }
+    await rewriteExchange(id, o.question, o.to);
+    return id;
+  }
+  // Shown until now: a failed attempt (nothing saved), so the chosen answer is saved again.
+  return o.from || o.to === undefined ? undefined : rememberExchange(o.question, o.to, o.at);
+}
+
+/**
+ * The request being answered is marked while it runs (continue-request.ts), so a tool that needs
+ * a permission first can ask on a card and have the same request asked again after Allow.
+ */
+export async function answer(...args: Parameters<typeof answerRequest>): Promise<AnswerResult> {
+  const [question, photoNow, , opts] = args;
+  if (opts?.routed) return answerRequest(...args);
+  beginRequest(question, !photoNow && !opts?.routine && !opts?.attached && !opts?.callerSaves);
+  try {
+    return await answerRequest(...args);
+  } finally {
+    endRequest();
+  }
+}
+
+async function answerRequest(
   question: string,
   photoNow: string | null,
   onText: (full: string) => void,
@@ -328,6 +400,7 @@ export async function answer(
       draftId,
       readBackId,
       browserQuery: plan.kind === 'reply' ? plan.browserQuery : undefined,
+      links: plan.kind === 'reply' ? plan.links : undefined,
     };
   };
   // Translation of [given] (or, from the camera, the text in view read exactly by OCR).
@@ -491,11 +564,14 @@ export async function answer(
         ? `${repeatLabel(reminder.repeat)} at ${new Date(reminder.dueAt!).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
         : formatDue(reminder, new Date()).replace(/ (\d{1,2}[:.]\d{2}\D*)$/, ' at $1');
       const what = reminder.title.charAt(0).toLowerCase() + reminder.title.slice(1);
-      return done(
-        due
-          ? `OK, I'll remind you to ${what} ${due}.`
-          : `I've added "${reminder.title}" to your to-dos. Say a time if you want a reminder.`,
-      );
+      return {
+        ...done(
+          due
+            ? `OK, I'll remind you to ${what} ${due}. It is in your Sidekick to-dos.`
+            : `I've added "${reminder.title}" to your to-dos. Say a time if you want a reminder.`,
+        ),
+        links: [screenLink('Open to-dos', '/memory?tab=todos')],
+      };
     }
     const routine = opts.routine || offRecord ? null : routineRequest(question);
     if (routine) {
@@ -553,7 +629,7 @@ export async function answer(
       file: !!opts?.attached,
     }).catch(() => ({ decision: { kind: 'answer' } as Decision, ms: 0, reply: '' }));
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
-    console.log(`[decide] ${decisionLabel(decision)}${mem} (${reply}) in ${ms} ms`);
+    console.log(`[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)}) in ${ms} ms`);
     // Phone locked (screen off, hands-free): nothing personal until it is unlocked. Routine and
     // back-online runs are the user's own standing requests: they answer into a notification.
     const locked = !opts?.routine && phoneLocked();
@@ -611,7 +687,7 @@ export async function answer(
       ),
     ]);
   } catch (e) {
-    console.log(`[assistant] memory unavailable: ${String(e)}`);
+    console.log(`[assistant] memory unavailable: ${errorLabel(e)}`);
   }
 
   if (noPlace && !sources.length) return done(noPlace);
@@ -703,7 +779,7 @@ export async function answer(
       } catch (e) {
         // Fuller than estimated: once more in a fresh chat, or every later question would fail.
         if (!keep || !isContextFull(e)) throw e;
-        console.log(`[chat] model chat full (${String(e)}); asking again in a fresh one`);
+        console.log(`[chat] model chat full (${errorLabel(e)}); asking again in a fresh one`);
         if (!offRecord) conv.restart();
         keep = false;
         r = await ask();
@@ -784,9 +860,11 @@ export async function answer(
   // line it used, if any (only lines that were in the prompt), after the answer is shown.
   if (!recall?.media && !wantsRecording && opts?.onFound) {
     const show = opts.onFound;
-    void usedSpeechClip(question, text, notes ? sources : [], askUsedClip).then(
-      (clip) => clip && show(clip),
-    );
+    // Not when the sorter read the request as no question about the owner's memories, or the
+    // answer came from the web: with Listen on, heard lines sit in the notes of every question.
+    const heardLines =
+      notes && clipCheckWanted({ memoryWanted, web: web.length > 0 }) ? sources : [];
+    void usedSpeechClip(question, text, heardLines, askUsedClip).then((clip) => clip && show(clip));
   }
 
   // Online lookup off, and nothing offered yet: if the answer couldn't give the facts asked for

@@ -1,16 +1,39 @@
 import { memo, useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { useCopied } from './copy';
+import { Icon } from './Icon';
 import { parseMarkdown, type Span } from './markdown-logic';
+import { Tappable } from './Tappable';
 import { AppText } from './Text';
-import { makeStyles } from './theme';
+import { makeStyles, useColors } from './theme';
 import { radius, space, type TypeVariant } from './tokens';
 
-function Spans({ spans }: { spans: Span[] }) {
+/** The phone's own fixed-width font. */
+const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
+
+/** A link opens in the phone's browser (or mail app) only when tapped; nothing is fetched here. */
+const openLink = (href: string) => void Linking.openURL(href).catch(() => {});
+
+function Spans({ spans, codeBg }: { spans: Span[]; codeBg?: string }) {
   return (
     <>
       {spans.map((s, i) =>
-        s.bold || s.italic ? (
+        s.href ? (
+          <Text
+            key={i}
+            style={styles.link}
+            onPress={() => openLink(s.href!)}
+            accessibilityRole="link"
+            accessibilityHint="Opens in your browser"
+          >
+            {s.text}
+          </Text>
+        ) : s.code ? (
+          <Text key={i} style={[styles.mono, codeBg ? { backgroundColor: codeBg } : null]}>
+            {s.text}
+          </Text>
+        ) : s.bold || s.italic ? (
           // Nested in an AppText: inherits its size and colour.
           <Text key={i} style={[s.bold && styles.bold, s.italic && styles.italic]}>
             {s.text}
@@ -23,37 +46,102 @@ function Spans({ spans }: { spans: Span[] }) {
   );
 }
 
+/** A fenced code block: fixed-width, scrolls sideways (lines aren't wrapped), with Copy. */
+function CodeBlock(props: {
+  text: string;
+  lang: string;
+  tone?: { color: string };
+  bg: string;
+  border: string;
+  faint: string;
+  selectable?: boolean;
+  onCopy?: (text: string) => void;
+}) {
+  const { copied, copy } = useCopied(props.onCopy);
+  return (
+    <View style={[styles.code, { backgroundColor: props.bg, borderColor: props.border }]}>
+      <View style={styles.codeHead}>
+        <AppText variant="caption" style={[styles.flex, { color: props.faint }]}>
+          {props.lang}
+        </AppText>
+        <Tappable
+          feedback="dim"
+          onPress={() => copy(props.text)}
+          accessibilityRole="button"
+          accessibilityLabel={copied ? 'Copied' : 'Copy code'}
+          style={styles.codeCopy}
+        >
+          <Icon name={copied ? 'check' : 'copy'} size={16} color={props.faint} />
+          <AppText variant="caption" style={{ color: props.faint }}>
+            {copied ? 'Copied' : 'Copy'}
+          </AppText>
+        </Tappable>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.codeBody}>
+        <AppText
+          variant="bodySmall"
+          selectable={props.selectable}
+          style={[props.tone, styles.mono]}
+        >
+          {props.text}
+        </AppText>
+      </ScrollView>
+    </View>
+  );
+}
+
 /**
- * A typed answer with simple formatting (lists, steps, bold, small tables; markdown-logic.ts),
- * in the screen's colour scheme. Plain text looks exactly like an AppText.
+ * A typed answer with simple formatting (lists, steps, bold, code, links, small tables;
+ * markdown-logic.ts), in the screen's colour scheme. Plain text looks exactly like an AppText.
  */
 export const Markdown = memo(function Markdown({
   text,
   color,
   variant = 'chat',
+  surface,
+  border,
+  faint,
+  selectable,
+  onCopy,
 }: {
   text: string;
   /** Text colour (the chat's own theme); default the scheme's text colour. */
   color?: string;
   variant?: TypeVariant;
+  /** Code backgrounds, borders and the code block's label (the chat's own theme). */
+  surface?: string;
+  border?: string;
+  faint?: string;
+  /** The text can be selected (press and drag) to copy part of it. */
+  selectable?: boolean;
+  /** Copy a code block (default: to the clipboard). */
+  onCopy?: (text: string) => void;
 }) {
   const s = useStyles();
+  const c = useColors();
   const blocks = useMemo(() => parseMarkdown(text), [text]);
   const tone = color ? { color } : undefined;
+  const codeBg = surface ?? c.surface;
+  const spans = (x: Span[]) => <Spans spans={x} codeBg={codeBg} />;
   return (
     <View style={styles.col}>
       {blocks.map((b, i) => {
         switch (b.kind) {
           case 'para':
             return (
-              <AppText key={i} variant={variant} style={tone}>
-                <Spans spans={b.spans} />
+              <AppText key={i} variant={variant} style={tone} selectable={selectable}>
+                {spans(b.spans)}
               </AppText>
             );
           case 'heading':
             return (
-              <AppText key={i} variant={variant} style={[tone, styles.bold]}>
-                <Spans spans={b.spans} />
+              <AppText
+                key={i}
+                variant={variant}
+                style={[tone, styles.bold]}
+                selectable={selectable}
+              >
+                {spans(b.spans)}
               </AppText>
             );
           case 'item':
@@ -62,23 +150,38 @@ export const Markdown = memo(function Markdown({
                 <AppText variant={variant} style={[tone, styles.marker]}>
                   {b.marker}
                 </AppText>
-                <AppText variant={variant} style={[tone, styles.flex]}>
-                  <Spans spans={b.spans} />
+                <AppText variant={variant} style={[tone, styles.flex]} selectable={selectable}>
+                  {spans(b.spans)}
                 </AppText>
               </View>
+            );
+          case 'code':
+            return (
+              <CodeBlock
+                key={i}
+                text={b.text}
+                lang={b.lang}
+                tone={tone}
+                bg={codeBg}
+                border={border ?? c.border}
+                faint={faint ?? c.faint}
+                selectable={selectable}
+                onCopy={onCopy}
+              />
             );
           case 'table':
             return (
               <View key={i} style={s.table} accessibilityRole="summary">
                 {[b.header, ...b.rows].map((row, r) => (
                   <View key={r} style={[styles.tr, r > 0 && s.rowLine, r === 0 && s.head]}>
-                    {b.header.map((_, c) => (
+                    {b.header.map((_, col) => (
                       <AppText
-                        key={c}
+                        key={col}
                         variant="bodySmall"
                         style={[tone, styles.td, r === 0 && styles.bold]}
+                        selectable={selectable}
                       >
-                        <Spans spans={row[c] ?? []} />
+                        {spans(row[col] ?? [])}
                       </AppText>
                     ))}
                   </View>
@@ -95,6 +198,23 @@ const styles = StyleSheet.create({
   col: { gap: space.sm },
   bold: { fontWeight: '700' },
   italic: { fontStyle: 'italic' },
+  mono: { fontFamily: MONO },
+  link: { textDecorationLine: 'underline' },
+  code: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, overflow: 'hidden' },
+  codeHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: space.md,
+    minHeight: space.xxl,
+  },
+  codeCopy: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+  },
+  codeBody: { paddingHorizontal: space.md, paddingBottom: space.sm },
   item: { flexDirection: 'row', gap: space.sm },
   marker: { minWidth: space.lg },
   flex: { flex: 1 },

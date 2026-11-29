@@ -22,6 +22,7 @@ import {
 } from './storage';
 import { pruneMissingMedia } from '@/memory/media-files';
 import { forgetSpaceLevel, spaceLevel, spaceStateMessage } from './storage-guard';
+import { errorLabel } from './log';
 
 /**
  * Measures the phone's storage, keeps a daily history, applies keep periods, frees space when
@@ -178,7 +179,7 @@ export function applyCameraRetention(total = diskSpace().total) {
       reserveMb: Math.round(reserveBytes() / 1e6),
     });
   } catch (e) {
-    console.log(`[storage] camera retention not set: ${String(e)}`);
+    console.log(`[storage] camera retention not set: ${errorLabel(e)}`);
   }
 }
 
@@ -270,10 +271,10 @@ export function startStorageMonitor(): () => void {
     try {
       checkStorage();
     } catch (e) {
-      console.log(`[storage] check failed: ${String(e)}`);
+      console.log(`[storage] check failed: ${errorLabel(e)}`);
     }
     // Memories whose photo or audio was cleaned up stop pointing at the missing file.
-    pruneMissingMedia().catch((e) => console.log(`[storage] prune failed: ${String(e)}`));
+    pruneMissingMedia().catch((e) => console.log(`[storage] prune failed: ${errorLabel(e)}`));
   };
   run();
   const t = setInterval(run, 60 * 60_000);

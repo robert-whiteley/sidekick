@@ -6,6 +6,7 @@
  */
 
 import { withAnswerStyle } from './prompts';
+import { errorLabel } from './log';
 
 /** How long after Sidekick stops talking a new question still counts as a spoken follow-up (Turns.kt). */
 export const FOLLOW_UP_MS = 8000;
@@ -204,6 +205,35 @@ export class Conversation {
     return match;
   }
 
+  /**
+   * Answer versions (Try again keeps the earlier answers): the one now shown becomes the turn's
+   * answer. [from]: the answer stored now (undefined: none, a failed attempt); [to]: the one to
+   * store (undefined: none). The turn is found by its answer, newest first; a turn
+   * gained goes in order of [at]. The model's chat starts fresh from the summary and the turns,
+   * so it sees only the version on screen. True if a turn changed.
+   */
+  swapAnswer(q: string, from: string | undefined, to: string | undefined, at: number): boolean {
+    const turns = this.state.turns;
+    let changed = false;
+    if (from !== undefined) {
+      const i = turns.findLastIndex((t) => t.a.trim() === from.trim());
+      if (i >= 0) {
+        if (to === undefined) turns.splice(i, 1);
+        else turns[i] = { ...turns[i], a: to };
+        changed = true;
+      }
+    } else if (to !== undefined) {
+      const i = turns.findLastIndex((t) => t.at <= at);
+      turns.splice(i + 1, 0, { q, a: to, at });
+      changed = true;
+    }
+    if (changed) {
+      this.lastAt = turns.at(-1)?.at ?? -Infinity;
+      this.restart();
+    }
+    return changed;
+  }
+
   /** Sidekick finished speaking (Voice idle): the spoken follow-up window starts again. */
   answered(now: number) {
     this.lastSpokeAt = now;
@@ -269,7 +299,7 @@ export class Conversation {
     this.used = 0;
   }
 
-  /** Forget everything (Delete all data). */
+  /** Forget everything: Delete all data, or New chat (memories stay; only this chat starts over). */
   reset() {
     this.state = { summary: '', turns: [] };
     this.fresh = true;
@@ -317,7 +347,7 @@ export async function compact(
     deps.prepare?.(chatSystem(base, conv.state, style));
     return true;
   } catch (e) {
-    console.log(`[chat] compaction failed: ${String(e)}`);
+    console.log(`[chat] compaction failed: ${errorLabel(e)}`);
     return false;
   } finally {
     conv.compacting = false;
