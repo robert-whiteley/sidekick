@@ -73,30 +73,30 @@ test('with a file attached, tools reading the camera, the phone or a typed sum a
   expect(plain).toMatch(/^calculate: /m);
 });
 
-test('follow_up: sorted again with the last exchange, and the tool gets that exchange', async () => {
+test('a reply to the last exchange: sorted with it, and the tool gets that exchange', async () => {
   const previous = { q: 'Text Tom I am late', a: 'Sent to Tom: I am late.' };
   mockAsk.mockClear();
-  mockAsk.mockResolvedValueOnce({ text: 'follow_up' }).mockResolvedValueOnce({ text: 'message' });
+  mockAsk.mockResolvedValueOnce({ text: 'reply' }).mockResolvedValueOnce({ text: 'message' });
   const r = await decideRequest('send that to Sarah as well', { previous });
-  expect(mockAsk.mock.calls[0][0]).toBe('Request: send that to Sarah as well');
+  expect(mockAsk.mock.calls[0][0]).toContain('Just before: I asked "Text Tom I am late"');
+  expect((mockAsk.mock.calls[0][3] as { system: string }).system).toMatch(/^You read the request/);
   expect(mockAsk.mock.calls[1][0]).toContain('I asked "Text Tom I am late"');
   expect(r.decision).toEqual({ kind: 'do', tool: 'message', previous });
 });
 
-test('a request the model sorts on its own is sorted once, without the last exchange', async () => {
+test('a request that stands alone is sorted without the last exchange', async () => {
   mockAsk.mockClear();
-  mockAsk.mockResolvedValueOnce({ text: 'memory' });
+  mockAsk.mockResolvedValueOnce({ text: 'alone' }).mockResolvedValueOnce({ text: 'memory' });
   const r = await decideRequest('What did Tom say about the plumber?', {
     previous: { q: 'Turn on online lookup', a: 'Done.' },
   });
-  expect(mockAsk).toHaveBeenCalledTimes(1);
+  expect(mockAsk.mock.calls[1][0]).toBe('Request: What did Tom say about the plumber?');
   expect(r.decision).toEqual({ kind: 'answer', memory: true });
 });
 
-test('follow_up with no last exchange is an answer', async () => {
+test('with no recent exchange there is no reply pass', async () => {
   mockAsk.mockClear();
-  mockAsk.mockResolvedValueOnce({ text: 'follow_up' });
-  const r = await decideRequest('yes');
+  mockAsk.mockResolvedValueOnce({ text: 'answer' });
+  await decideRequest('yes');
   expect(mockAsk).toHaveBeenCalledTimes(1);
-  expect(r.decision).toEqual({ kind: 'answer' });
 });

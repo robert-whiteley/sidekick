@@ -5,7 +5,6 @@ import {
   DECIDE_TOOLS,
   decideHint,
   decisionLabel,
-  FOLLOW_UP,
   lockSafe,
   parseClassify,
   parseDecision,
@@ -254,7 +253,7 @@ describe('the sorter examples', () => {
       expect(sys).toContain(`Request: ${q}\n${a}`);
       const d = parseClassify(a);
       expect(decisionLabel(d)).toBe(
-        a === 'memory' || a === FOLLOW_UP
+        a === 'memory'
           ? 'answer'
           : a === 'news'
             ? 'lookup'
