@@ -6,8 +6,8 @@
 import {
   answerSheetQuestion,
   conditionalTerms,
-  groupAsked,
   groupedFormula,
+  readShow,
   sheetTool,
 } from '@/engine/sheet-query';
 import { csvSheet, toCsv } from '@/files/sheet';
@@ -152,15 +152,15 @@ test('the column to add up defaults to the only one of numbers; count needs none
   expect(() => groupedFormula('Team', 'average', '', each, null)).toThrow(/say in "of"/);
 });
 
-test('the question decides: each group, the groups it names, or all rows', () => {
-  const sheet = teams[0];
-  expect(groupAsked('What is the total cost per team?', sheet, 'Team')).toEqual({ each: true });
-  expect(groupAsked('Count the items for each team', sheet, 'Team')).toEqual({ each: true });
-  expect(groupAsked('How much did team Red spend?', sheet, 'Team')).toEqual({ values: ['Red'] });
-  expect(groupAsked('The total for Red and for Blue?', sheet, 'Team')).toEqual({
-    values: ['Red', 'Blue'],
-  });
-  expect(groupAsked('What is the total cost?', sheet, 'Team')).toBeNull();
+test('the model decides with show: each group, the top one, the groups it names, or all rows', () => {
+  expect(readShow(undefined)).toEqual({ each: true });
+  expect(readShow('each')).toEqual({ each: true });
+  expect(readShow('most')).toEqual({ top: 'most' });
+  expect(readShow('least')).toEqual({ top: 'least' });
+  expect(readShow('Red')).toEqual({ values: ['Red'] });
+  expect(readShow('Red, Blue')).toEqual({ values: ['Red', 'Blue'] });
+  expect(readShow(['Red', 'Blue'])).toEqual({ values: ['Red', 'Blue'] });
+  expect(readShow('total')).toBeNull();
   expect(groupedFormula('Team', 'sum', 'Cost', { values: ['Red', 'Blue'] })).toBe(
     '=SUMIFS([Cost],[Team],"Red"); =SUMIFS([Cost],[Team],"Blue")',
   );
@@ -168,11 +168,22 @@ test('the question decides: each group, the groups it names, or all rows', () =>
   expect(groupedFormula('Team', 'max', 'Cost', null)).toBe('=MAX([Cost])');
 });
 
-test('group_by on a question about all rows: the total, not one per group', async () => {
-  const { ask } = stub('{"group_by": "Team", "aggregate": "sum", "of": "Cost"}');
+test('show total: one result over all rows, not one per group', async () => {
+  const { ask } = stub('{"group_by": "Team", "aggregate": "sum", "of": "Cost", "show": "total"}');
   const r = await answerSheetQuestion('What is the total cost?', teams, 0, ask);
   expect(r).toMatchObject({ kind: 'answer', formula: '=SUM([Cost])' });
   expect(r.kind === 'answer' && r.text).toMatch(/^64\.84\n/);
+});
+
+test('show most: the one group with the largest result, named ("the most expensive item")', async () => {
+  const { ask } = stub('{"group_by": "Item", "aggregate": "max", "of": "Cost", "show": "most"}');
+  const r = await answerSheetQuestion('Which item is the most expensive?', teams, 0, ask);
+  expect(r).toMatchObject({
+    kind: 'answer',
+    formula: '=TAKE(SORT(GROUPBY([Item],[Cost],MAX),2,-1),1)',
+  });
+  expect(r.kind === 'answer' && r.text).toMatch(/Paint: 24\.6/);
+  expect(r.kind === 'answer' && r.text).not.toMatch(/Rollers/);
 });
 
 test('aggregate and of with no group_by and no formula: one result over all rows', async () => {

@@ -87,7 +87,7 @@ export type Decision =
    * memory: the model said the answer is in the owner's saved memories ("memory"), so memory is
    * searched by meaning even when that means swapping the chat model out on a small phone.
    */
-  | { kind: 'answer'; memory?: boolean }
+  | { kind: 'answer'; memory?: boolean; followUp?: boolean }
   /** news: headlines (news feeds are searched too). */
   | { kind: 'lookup'; news?: boolean }
   | { kind: 'do'; tool: string };
@@ -148,6 +148,8 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'file that comes with the request.\n' +
     'memory: a question about my own life that my saved memories answer: what I saw, heard, said, ' +
     'did or noted, people I know, where I left things, and recaps.\n' +
+    `${FOLLOW_UP}: a reply that only makes sense with what was said just before (yes, no, and in ` +
+    'French?, make it 7:30).\n' +
     (lookup
       ? 'lookup: needs current facts from the internet (prices, scores, recent events).\n' +
         'news: the latest news or headlines, in general or on a topic.\n'
@@ -209,20 +211,20 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
 }
 
 /**
- * The sorter's prompt: the request, after the chat's last exchange when there was a recent one,
- * so a reply such as "yes" to "I can look that up" is sorted by what it answers (the model reads
- * it; the earlier exchange is clipped so the pass stays short). A photo taken or shared with it is
- * said, from the app's state: without it "What is this?" read as a question about what is playing.
+ * The sorter's choice for a reply that needs the chat's last exchange ("yes" to "I can look that
+ * up"). Every request is sorted on its own first, and only when the model says follow_up is it
+ * sorted again with that exchange (decide.ts). Given before every request, an unrelated exchange
+ * cost 12 of 202 bench requests and sent "What did Tom say about the plumber?" to the phone
+ * search (laptop and cloud emulator, 28 Nov).
  */
-/**
- * The longest request that gets the chat's last exchange with it ("yes", "and in French?",
- * "make it 7:30"). A longer one stands alone: given an unrelated exchange before it, the sorter
- * got 180 of 202 bench requests right instead of 192, and "What did Tom say about the plumber?"
- * went to the phone search (laptop and cloud emulator, 28 Nov). At 14 characters no bench
- * request changed.
- */
-export const SHORT_REPLY_CHARS = 14;
+export const FOLLOW_UP = 'follow_up';
 
+/**
+ * The sorter's prompt: the request, after the chat's last exchange when it is sorted again as a
+ * follow-up (the earlier exchange is clipped so the pass stays short). A photo taken or shared
+ * with it is said, from the app's state: without it "What is this?" read as a question about
+ * what is playing.
+ */
 export function decidePrompt(
   question: string,
   previous?: { q: string; a: string },
@@ -234,7 +236,7 @@ export function decidePrompt(
     : file
       ? `Request (with a file attached): ${question}`
       : `Request: ${question}`;
-  if (!previous || question.trim().length > SHORT_REPLY_CHARS) return line;
+  if (!previous) return line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (
     `Earlier, for context only: I asked "${clip(previous.q, 200)}" and you replied ` +
@@ -246,6 +248,7 @@ ${line}`
 /** The sorter's one word → a decision. A tool name inside it ("stop_listening") counts. */
 export function parseClassify(text: string, tools: ToolSpec[] = DECIDE_TOOLS): Decision {
   const w = /[a-z_]+/i.exec(text.trim())?.[0]?.toLowerCase() ?? '';
+  if (w === FOLLOW_UP || w === 'followup') return { kind: 'answer', followUp: true };
   if (w === 'lookup') return { kind: 'lookup' };
   // "memory_search" (an app tool's name the model may reach for) counts too.
   if (w === 'memory' || w === 'memory_search') return { kind: 'answer', memory: true };
