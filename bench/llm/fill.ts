@@ -116,6 +116,7 @@ const EXTRA: [string, string, Record<string, unknown>?][] = [
   ['run_automation', 'Run my Bedtime shortcut', { name: 'Bedtime' }],
   ['run_automation', 'Run the Tasker task Car Mode', { name: 'Car Mode' }],
   ['todo_list', "What's on my to-do list?", { do: 'show' }],
+  ['todo_list', 'Put eggs on my to-do list', { do: 'add', title: 'eggs' }],
   ['todo_list', 'Tick buy milk off my to-do list', { do: 'done' }],
   ['todo_list', 'Delete the reminder about the dentist', { do: 'delete' }],
   ['todo_list', 'Change my reminder to call Sam to tomorrow at 9', { do: 'change' }],

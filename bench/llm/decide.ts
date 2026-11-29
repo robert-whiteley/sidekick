@@ -139,6 +139,7 @@ const CONNECT: [string, string, string[], { smartHome?: boolean }?][] = [
   ['con-tasker', 'Run the Tasker task Car Mode', ['do:run_automation']],
   ['con-todo-show', "What's on my to-do list?", ['do:todo_list']],
   ['con-todo-show2', 'Read me my reminders', ['do:todo_list']],
+  ['con-todo-add', 'Put eggs on my to-do list', ['do:todo_list', 'do:reminder']],
   ['con-todo-done', 'Tick buy milk off my to-do list', ['do:todo_list']],
   ['con-todo-del', 'Delete the reminder about the dentist', ['do:todo_list']],
   ['con-todo-move', 'Change my reminder to call Sam to tomorrow at 9', ['do:todo_list']],

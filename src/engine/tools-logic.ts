@@ -360,12 +360,14 @@ export const TOOLS: ToolSpec[] = [
     // The list the user chose (reminders-tool.ts): Sidekick's own, or Apple Reminders on iPhone.
     name: 'todo_list',
     // Named for the list, not "my reminders": "Show me my alarms" came here (cloud bench, 29 Nov).
-    desc: 'my to-do and reminders list: read out what is on it, tick one off as done, change a reminder on it, or delete some (I confirm on a card first)',
+    // add: "Add bread to my to-do list" was sorted here, not as a reminder (cloud bench, 29 Nov);
+    // it is added as the reminder tool adds it.
+    desc: 'my to-do and reminders list: read out what is on it, add to it, tick one off as done, change a reminder on it, or delete some (I confirm on a card first)',
     kind: 'action',
     args: {
-      do: oneOf(['show', 'done', 'change', 'delete'], true),
+      do: oneOf(['show', 'add', 'done', 'change', 'delete'], true),
       when: s('its new time words, only when it moves'),
-      title: s('its new wording, only when reworded'),
+      title: s('what to add, or its new wording when reworded'),
     },
   },
   {
@@ -500,7 +502,7 @@ export const TOOLS: ToolSpec[] = [
     // Read when asked from Health Connect or Apple Health (health.ts); nothing is stored.
     name: 'health',
     // Sleep first: "How did I sleep last night?" was sorted as a memory question (cloud bench, 29 Nov).
-    desc: "how long or how well I slept, how many steps I took, how far I walked, my heart rate, my workouts (the phone's health data)",
+    desc: "how long or how well I slept, how many steps I took, how far I walked, my heart rate, my workouts (read from the phone's health data, not from memory)",
     kind: 'info',
     args: {
       what: oneOf([...HEALTH_KINDS], true),

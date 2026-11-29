@@ -375,6 +375,11 @@ export async function runTool(
     }
     case 'todo_list':
       if (ctx.routine) return null;
+      // Adding is the reminder tool's work, whichever of the two the model named.
+      if (a.do === 'add') {
+        if (!str(a.title)) return { kind: 'reply', text: 'What should I add to your list?' };
+        return runTool('reminder', { what: str(a.title), when: str(a.when) }, question, ctx, now);
+      }
       return {
         kind: 'plan',
         plan: await lazy
