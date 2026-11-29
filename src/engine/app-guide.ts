@@ -41,13 +41,14 @@ export const CONTROLS: GuideControl[] = [
   {
     id: 'mic',
     says:
-      'Microphone button (in the message box): tap it to dictate and tap again when done, or ' +
-      'hold it while talking and let go. The words appear in the message box to edit; nothing ' +
-      'is sent until Send is pressed.',
+      'Microphone button (in the message box): tap it to dictate; it becomes Send, and Stop ' +
+      'dictating beside it keeps the words to edit. Or hold it while talking and let go to ' +
+      'send (slide away to keep the words).',
     file: COMPOSER,
     marks: [
-      "accessibilityLabel={micOn ? 'Listening, tap when done' : 'Talk'}",
-      'onPressIn={onMicIn}',
+      "accessibilityLabel={dictating ? 'Send' : micOn ? 'Listening, tap when done' : 'Talk'}",
+      'accessibilityLabel="Stop dictating"',
+      'onPressIn={(e) => onMicIn(touchAt(e))}',
     ],
   },
   {

@@ -1,9 +1,10 @@
 // ui-exception: the chat composer is a one-off rounded message field with round buttons, not a form field
-import { StyleSheet, TextInput, View } from 'react-native';
+import { type GestureResponderEvent, StyleSheet, TextInput, View } from 'react-native';
 import { useEffect, useState } from 'react';
 
 import { AppText, radius, space, Tappable, TOUCH, type as typeScale } from '@/ui';
 
+import type { Point } from './chat-logic';
 import { Icon } from './Icon';
 import type { ChatTheme } from './theme';
 
@@ -18,6 +19,19 @@ export function composerSizes(large = false) {
     ? { button: 64, primary: 72, icon: 32, gap: space.md }
     : { button: TOUCH, primary: TOUCH, icon: 24, gap: space.sm };
 }
+
+/** Where the finger is, from a press event (0, 0 when the event has none: tests, screen readers). */
+const touchAt = (e?: GestureResponderEvent): Point => ({
+  x: e?.nativeEvent?.pageX ?? 0,
+  y: e?.nativeEvent?.pageY ?? 0,
+});
+
+/**
+ * A press on the mic stays its press wherever the finger goes (it is never cut off by leaving the
+ * button, which moves once listening starts): letting go far from where it began is the slide to
+ * cancel (chat-logic.ts slidOff), judged from where it began.
+ */
+const HOLD_ANYWHERE = { top: 2000, bottom: 2000, left: 2000, right: 2000 };
 
 /** m:ss since the mic opened. */
 export const listeningClock = (ms: number) => {
@@ -57,11 +71,15 @@ function ListeningLine({
 /**
  * "Ask Sidekick": camera, the field (with the paperclip), then the round buttons: Stop while
  * answering, the mic, and Send once there is text or an attachment. The mic is the main button
- * until there is something to send (filled; red while listening): tap to dictate and tap again
- * when done, or hold and let go; the words appear in the field as they are heard and stay there
- * to edit or send. It turns red the moment it is pressed. Return is a new line; only Send sends.
+ * until there is something to send. Dictating (like ChatGPT and WhatsApp), the words appear in the
+ * field as they are heard and the mic turns into the Send arrow in the same place: tap it to stop
+ * and send at once, or tap Stop dictating (just left of it) to keep the words in the field to edit.
+ * Held and let go, the mic sends too; slide the finger away before letting go to keep the words
+ * instead. In hands-free (driving / walking) the mic turns red while listening and a tap on it
+ * ends it (what was said is asked). Return is a new line; only Send sends.
  * What is sent while answering waits its turn (send-queue.ts) and never stops the answer; only
- * Stop (or Send now on a queued message) does. To keep room for the words, the camera hides
+ * Stop (or Send now on a queued message) does: it is outlined in the accent colour, and Stop
+ * dictating is a filled circle with a red square. To keep room for the words, the camera hides
  * while there is text and the paperclip while listening. The paperclip attaches a file to ask
  * about (any kind; not in hands-free); what it picks, and a photo from the camera's shutter,
  * waits above the field until Send. `large`: hands-free (driving / walking) sizes.
@@ -75,10 +93,13 @@ export function Composer({
   answering,
   onStop,
   micOn,
+  dictating = false,
   micSince,
   micHint = 'Tap the mic when done',
   onMicIn,
   onMicOut,
+  onMicActivate,
+  onStopDictating,
   cameraOn,
   onCamera,
   onAttach,
@@ -93,12 +114,18 @@ export function Composer({
   answering: boolean;
   onStop: () => void;
   micOn: boolean;
+  /** The mic is dictating into the field: it shows as the Send arrow, with Stop dictating. */
+  dictating?: boolean;
   /** When the mic opened (ms): the line above the field counts from it. */
   micSince?: number | null;
   /** How this listening ends ("Tap the mic when done", "Let go when done"). */
   micHint?: string;
-  onMicIn: () => void;
-  onMicOut: () => void;
+  /** The mic pressed and let go, with where the finger was (for the slide to cancel). */
+  onMicIn: (at: Point) => void;
+  onMicOut: (at: Point) => void;
+  /** A screen reader's double tap on the mic (no press and release): start, or end and send. */
+  onMicActivate?: () => void;
+  onStopDictating?: () => void;
   cameraOn: boolean;
   onCamera: () => void;
   onAttach?: () => void;
@@ -176,25 +203,60 @@ export function Composer({
             <Icon name="stop" size={size.icon - 4} color={theme.accent} />
           </Tappable>
         ) : null}
+        {dictating ? (
+          <Tappable
+            feedback="dim"
+            hitSlop={0}
+            onPress={onStopDictating}
+            style={[button, { backgroundColor: theme.field }]}
+            accessibilityRole="button"
+            accessibilityLabel="Stop dictating"
+            accessibilityHint="Stops listening. Your words stay in the box to edit or send."
+          >
+            <Icon name="stop" size={size.icon} color={theme.danger} />
+          </Tappable>
+        ) : null}
         <Tappable
           feedback="dim"
           hitSlop={0}
-          onPressIn={onMicIn}
-          onPressOut={onMicOut}
+          pressRetentionOffset={HOLD_ANYWHERE}
+          cancelable={false}
+          onPressIn={(e) => onMicIn(touchAt(e))}
+          onPressOut={(e) => onMicOut(touchAt(e))}
+          accessibilityActions={[{ name: 'activate' }]}
+          onAccessibilityAction={(e) => {
+            if (e.nativeEvent.actionName === 'activate') onMicActivate?.();
+          }}
           style={[
             micMain ? primary : button,
-            { backgroundColor: micOn ? theme.danger : micMain ? theme.accent : theme.field },
+            {
+              backgroundColor: dictating
+                ? theme.accent
+                : micOn
+                  ? theme.danger
+                  : micMain
+                    ? theme.accent
+                    : theme.field,
+            },
           ]}
           accessibilityRole="button"
           accessibilityState={{ selected: micOn }}
-          accessibilityLabel={micOn ? 'Listening, tap when done' : 'Talk'}
+          accessibilityLabel={dictating ? 'Send' : micOn ? 'Listening, tap when done' : 'Talk'}
           accessibilityHint={
-            micOn
-              ? 'Your words stay in the box to edit or send'
-              : 'Tap to talk and tap again when done, or hold to talk. Your words appear in the box.'
+            dictating
+              ? answering
+                ? 'Stops listening and sends what you said. It waits until this answer is finished.'
+                : 'Stops listening and sends what you said'
+              : micOn
+                ? 'Stops listening and asks what you said'
+                : 'Tap to talk, then tap Send. Or hold to talk and let go to send.'
           }
         >
-          <Icon name="mic" size={size.icon} color={micOn || micMain ? theme.bg : theme.icon} />
+          <Icon
+            name={dictating ? 'send' : 'mic'}
+            size={size.icon}
+            color={micOn || micMain ? theme.bg : theme.icon}
+          />
         </Tappable>
         {canSend ? (
           <Tappable

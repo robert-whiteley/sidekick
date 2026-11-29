@@ -111,6 +111,44 @@ describe('composer buttons', () => {
     expect(listeningClock(125_000)).toBe('2:05');
   });
 
+  it('dictating, the mic is the Send arrow, with Stop dictating left of it, unlike the answer Stop', async () => {
+    const onStopDictating = jest.fn();
+    const onMicIn = jest.fn();
+    await render(
+      composer({
+        micOn: true,
+        dictating: true,
+        answering: true,
+        value: 'so far',
+        onStopDictating,
+        onMicIn,
+      }),
+    );
+    expect(screen.queryByLabelText('Talk')).toBeNull();
+    expect(screen.getAllByLabelText('Send')).toHaveLength(1);
+    const style = (label: string) =>
+      StyleSheet.flatten(screen.getByLabelText(label).props.style as ViewStyle) ?? {};
+    expect(style('Send').backgroundColor).toBe(LIGHT.accent);
+    // The two stops look different: the answer's is outlined, dictation's is filled.
+    expect(style('Stop').borderWidth).toBe(2);
+    expect(style('Stop dictating').borderWidth).toBeUndefined();
+    expect(style('Stop dictating').backgroundColor).toBe(LIGHT.field);
+    for (const label of ['Stop', 'Stop dictating', 'Send']) {
+      expect(target(label).width).toBeGreaterThanOrEqual(TOUCH_MIN);
+      expect(target(label).hitSlop).toBe(0);
+    }
+    // In order: Stop, Stop dictating, then the Send arrow on the right.
+    const drawn = JSON.stringify(screen.toJSON());
+    expect(drawn.indexOf('"Stop"')).toBeLessThan(drawn.indexOf('"Stop dictating"'));
+    expect(drawn.indexOf('"Stop dictating"')).toBeLessThan(drawn.indexOf('"Send"'));
+    await fireEvent.press(screen.getByLabelText('Stop dictating'));
+    expect(onStopDictating).toHaveBeenCalledTimes(1);
+    await fireEvent(screen.getByLabelText('Send'), 'pressIn', {
+      nativeEvent: { pageX: 5, pageY: 7 },
+    });
+    expect(onMicIn).toHaveBeenCalledWith({ x: 5, y: 7 });
+  });
+
   it('a long press on Send does nothing special: only a plain press sends', async () => {
     const onSend = jest.fn();
     await render(composer({ value: 'hello', answering: true, onSend }));
