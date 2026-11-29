@@ -169,6 +169,8 @@ const REVIEWED: Record<string, string[]> = {
     'decision.tool',
     "fill?.error ?? fill?.tool ?? 'none'", // "<argument name> missing", a tool name
     'recall.intent',
+    'split.ms',
+    "outcomes.map((o) => o.state).join(', ')", // done | waiting | failed | stopped, per part
     "recall.media?.kind ?? 'none'",
   ],
   'src/engine/describe-photos.ts': ['next.id'],

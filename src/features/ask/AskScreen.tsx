@@ -34,6 +34,7 @@ import {
 import SidekickNative from '../../../modules/sidekick-native';
 import {
   answer as answerQuestion,
+  type AnswerResult as Answer,
   chooseAnswerVersion,
   DEFAULT_PHOTO_QUESTION,
   forgetLastExchange,
@@ -183,6 +184,7 @@ import { ListenIntro } from './ListenIntro';
 import { listenIntroText, takeListenIntro } from './listen-intro';
 import { DraftCard } from './DraftCard';
 import { setRerunner } from '@/engine/continue-request';
+import { type PartOutcome, skippedText } from '@/engine/multi-run';
 import { Icon } from './Icon';
 import { type MessageAction, MessageBubble } from './MessageBubble';
 import { NoticeItem, useNotices } from './NoticeLines';
@@ -1320,6 +1322,11 @@ export function AskScreen({
     setSpeakingId(speak ? replyId : null);
     setProgress('');
     let tick: ReturnType<typeof setInterval> | undefined;
+    // A request that holds several things gets a bubble for each part (assistant.ts answerParts):
+    // the one being written, and what the parts before it said (for the voice).
+    let bubbleId = replyId;
+    let saidBefore = '';
+    const partId = (i: number) => (i ? `${replyId}p${i}` : replyId);
     try {
       await Promise.all([
         stopFactInference(),
@@ -1366,17 +1373,73 @@ export function AskScreen({
           if (shownFinal && !imagePath && !grab)
             setMessages((m) => patchMessage(m, replyId, { webAsk: { question: q } }));
         },
+        onPart: (i: number, of: number, question: string) => {
+          const id = partId(i);
+          bubbleId = id;
+          const part = { index: i, of, question };
+          answered = false;
+          showStep('Thinking…');
+          setPhase('thinking');
+          setMessages((m) =>
+            i
+              ? [
+                  ...m,
+                  {
+                    id,
+                    role: 'assistant',
+                    text: '',
+                    at: Date.now(),
+                    pending: true,
+                    offRecord: offRecordNow,
+                    part,
+                  },
+                ]
+              : patchMessage(m, id, { part }),
+          );
+        },
+        onPartDone: (i: number, o: PartOutcome<Answer>) => {
+          if (!o.result) return;
+          const done = o.result;
+          if (done.text) saidBefore += `${done.text}\n`;
+          setMessages((m) =>
+            patchMessage(m, partId(i), {
+              ...resultPatch(done, o.question),
+              stopped: o.state === 'stopped' || undefined,
+            }),
+          );
+        },
+        onPartWebOffer: (i: number, question: string) =>
+          setMessages((m) => patchMessage(m, partId(i), { webAsk: { question } })),
       } as Parameters<typeof answerQuestion>[3];
+      // What a finished answer puts in its bubble.
+      const resultPatch = (x: Answer, asked: string): Partial<ChatMessage> => ({
+        text: x.text,
+        pending: false,
+        web: x.web ?? [],
+        webAsk: x.browserQuery
+          ? { question: asked, query: x.browserQuery }
+          : (x.webLink || (webOffered && asked === q)) && !imagePath && !grab
+            ? { question: asked, query: x.webQuery }
+            : { question: '' },
+        media: mediaForAnswer(x as Answer & { media?: ChatMedia[] }),
+        draftId: x.draftId,
+        textResult: att?.kind === 'selection' || undefined,
+        momentId: x.momentId,
+        picture: x.picture,
+        link: x.link,
+        links: x.links,
+      });
       holdLiveCamera(true);
       const onAnswerText = (full: string) => {
         if (gaveUp) return;
         watch.alive(Date.now());
         if (!answered) setProgress('');
         answered = true;
-        written = full;
+        written = saidBefore + full;
         setPhase('answering');
-        setMessages((m) => patchMessage(m, replyId, { text: full }));
-        sp.update(full);
+        const id = bubbleId;
+        setMessages((m) => patchMessage(m, id, { text: full }));
+        sp.update(written);
       };
       const aboutFile = (a: Attachment): Promise<Awaited<ReturnType<typeof answerQuestion>>> =>
         answerShared(a, modelQ, onAnswerText, showStep, offRecordNow).then((x) => {
@@ -1415,9 +1478,10 @@ export function AskScreen({
         });
         const message = imagePath ? STALLED_PHOTO_TEXT : STALLED_TEXT;
         // What was written so far stays; the plain line and Retry follow it in the bubble.
+        const id = bubbleId;
         setMessages((m) =>
-          patchMessage(m, replyId, {
-            text: written,
+          patchMessage(m, id, {
+            text: written.slice(saidBefore.length),
             pending: false,
             failed: {
               message,
@@ -1444,30 +1508,30 @@ export function AskScreen({
         speaker.current = rb;
         if (awaitingVoiceRef.current) setSpeakingId(replyId);
         rb.finish(r.text);
-      } else sp.finish(r.text);
-      setWebUsed((r.web ?? []).length > 0);
-      setMessages((m) =>
-        patchMessage(m, replyId, {
-          text: r.text,
-          pending: false,
-          web: r.web ?? [],
-          webAsk: r.browserQuery
-            ? { question: q, query: r.browserQuery }
-            : (r.webLink || webOffered) && !imagePath && !grab
-              ? { question: q, query: r.webQuery }
-              : { question: '' },
-          media: mediaForAnswer(r as typeof r & { media?: ChatMedia[] }),
-          draftId: r.draftId,
-          textResult: att?.kind === 'selection' || undefined,
-          momentId: r.momentId,
-          picture: r.picture,
-          link: r.link,
-          links: r.links,
-          stopped,
-          // A picture is saved with its drawing, so it is not a version of a written answer.
-          ...(r.picture ? { versions: undefined, version: undefined } : {}),
-        }),
-      );
+      } else sp.finish(r.parts ? `${saidBefore}${skippedText(r.parts)}`.trimEnd() : r.text);
+      setWebUsed((r.parts?.flatMap((x) => x.result?.web ?? []) ?? r.web ?? []).length > 0);
+      // Several things: each part's bubble already shows its result; parts Stop skipped are said.
+      const skipped = r.parts ? skippedText(r.parts) : '';
+      const lastId = bubbleId;
+      if (r.parts)
+        setMessages((m) => [
+          // A part Stop ended before it wrote anything leaves no bubble waiting.
+          ...m.map((x) =>
+            x.id === lastId && x.pending ? { ...x, pending: false, stopped: true } : x,
+          ),
+          ...(skipped
+            ? [{ id: `${replyId}s`, role: 'assistant' as const, text: skipped, at: Date.now() }]
+            : []),
+        ]);
+      else
+        setMessages((m) =>
+          patchMessage(m, replyId, {
+            ...resultPatch(r, q),
+            stopped,
+            // A picture is saved with its drawing, so it is not a version of a written answer.
+            ...(r.picture ? { versions: undefined, version: undefined } : {}),
+          }),
+        );
       shownFinal = true;
       if (r.momentId != null) setMessages((m) => patchMessage(m, userId, { momentId: r.momentId }));
       if (!speak) conversation.current.answered(Date.now());
@@ -1482,8 +1546,9 @@ export function AskScreen({
       const stopped = stopReasonRef.current ? true : undefined;
       // Stopped (Stop, Send now, talking over it): the cancelled pass is no failure to report.
       // Failed: a plain line with Retry in the bubble; the raw error only in its details.
+      const id = bubbleId;
       setMessages((m) =>
-        patchMessage(m, replyId, {
+        patchMessage(m, id, {
           pending: false,
           stopped,
           failed: stopped

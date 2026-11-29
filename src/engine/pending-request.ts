@@ -5,8 +5,10 @@
  * "turn on online lookup", and then nothing happened (phone, 1.0.1).
  *
  * State only, no phrases: what is kept is the request as it was asked and the id of the setting
- * (settings-registry.ts) that blocked it. One request at a time (the latest); it is dropped when
- * taken, when another replaces it, or when the window has passed. Never saved to disk.
+ * (settings-registry.ts) that blocked it. One request for each thing that blocks (the latest): a
+ * request that held several things can leave two parts waiting, each for its own permission
+ * (multi-run.ts). A request is dropped when taken, when another waiting for the same thing
+ * replaces it, or when the window has passed. Never saved to disk.
  * Pure; tested in __tests__/pending-request-test.ts. Wired in app-settings.ts (offerBlockedSetting).
  */
 
@@ -16,19 +18,21 @@ export const PENDING_WINDOW_MS = 5 * 60_000;
 export type PendingRequest = { question: string; setting: string; at: number };
 
 export class PendingRequests {
-  private item: PendingRequest | null = null;
+  /** By what blocks them, oldest first. */
+  private items = new Map<string, PendingRequest>();
   private listeners = new Set<(question: string) => void>();
 
   /** Keeps [question], blocked by [setting] being off. */
   remember(question: string, setting: string, now = Date.now()) {
     const q = question.trim();
-    this.item = q ? { question: q, setting, at: now } : null;
+    this.items.delete(setting);
+    if (q) this.items.set(setting, { question: q, setting, at: now });
   }
 
-  /** The waiting request, if still in its window. */
+  /** The latest waiting request still in its window. */
   waiting(now = Date.now()): PendingRequest | null {
-    if (this.item && now - this.item.at > PENDING_WINDOW_MS) this.item = null;
-    return this.item;
+    for (const [k, p] of this.items) if (now - p.at > PENDING_WINDOW_MS) this.items.delete(k);
+    return [...this.items.values()].at(-1) ?? null;
   }
 
   /**
@@ -36,14 +40,15 @@ export class PendingRequests {
    * setting's, or too late).
    */
   take(setting: string, now = Date.now()): string | null {
-    const p = this.waiting(now);
-    if (!p || p.setting !== setting) return null;
-    this.item = null;
+    this.waiting(now);
+    const p = this.items.get(setting);
+    if (!p) return null;
+    this.items.delete(setting);
     return p.question;
   }
 
   clear() {
-    this.item = null;
+    this.items.clear();
   }
 
   /** The chat screen asks the request again (AskScreen.tsx). */

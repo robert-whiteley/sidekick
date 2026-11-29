@@ -1,4 +1,11 @@
-import { answerReadBack, autoSend, beginReadBack, draftSummary, drafts } from '@/engine/actions';
+import {
+  answerReadBack,
+  autoSend,
+  awaitingReadBack,
+  beginReadBack,
+  draftSummary,
+  drafts,
+} from '@/engine/actions';
 import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
@@ -94,7 +101,9 @@ import { NOT_IN_ROUTINES } from './tools-logic';
 import { forgetRanges } from '@/memory/time-range';
 import type { ItemLink, PlannedAction } from '@/integrations/types';
 import { screenLink } from '@/integrations/open-item';
-import { beginRequest, endRequest } from './continue-request';
+import { beginRequest, cardsAsked, endRequest } from './continue-request';
+import { splitRequest } from './multi';
+import { partFailedText, type PartOutcome, partsText, runParts } from './multi-run';
 import { errorLabel, logWord } from './log';
 
 export { SYSTEM_PROMPT, memoryContext };
@@ -148,6 +157,11 @@ export type AnswerResult = {
    * answers about the attached file itself (shared-doc.ts answerShared).
    */
   notTool?: boolean;
+  /**
+   * The request held several things to do (multi-logic.ts): each part with how it ended and its
+   * own result, in order. [text] is then all of them as one text.
+   */
+  parts?: PartOutcome<AnswerResult>[];
 };
 
 /**
@@ -317,14 +331,79 @@ export async function chooseAnswerVersion(o: {
  * a permission first can ask on a card and have the same request asked again after Allow.
  */
 export async function answer(...args: Parameters<typeof answerRequest>): Promise<AnswerResult> {
-  const [question, photoNow, , opts] = args;
+  const [question, photoNow, onText, opts] = args;
   if (opts?.routed) return answerRequest(...args);
+  // Several things in one request ("set an alarm for 7 and text Sam I'm late"): the model says
+  // so and writes each as its own request (multi.ts); each then runs as a request of its own.
+  // Not with a photo or file (the request is about it), pasted cells or a link (read as one), a
+  // reply to a draft just read back, or a question kept until back online.
+  const whole =
+    !!opts?.part ||
+    !!photoNow ||
+    !!opts?.attached ||
+    !!opts?.forceLookup ||
+    !!opts?.dryActions ||
+    !!pastedTable(question) ||
+    !!firstUrl(question) ||
+    (!opts?.routine && !!awaitingReadBack());
+  if (!whole) {
+    const split = await splitRequest(question).catch(() => null);
+    if (split) console.log(`[multi] ${split.parts.length} part(s) in ${split.ms} ms`);
+    if (split && split.parts.length > 1) return answerParts(split.parts, onText, opts);
+  }
   beginRequest(question, !photoNow && !opts?.routine && !opts?.attached && !opts?.callerSaves);
   try {
     return await answerRequest(...args);
   } finally {
     endRequest();
   }
+}
+
+/**
+ * A request that held several things: each part is answered in order as a request of its own
+ * (its own sorter, card, confirmation and permission prompt; multi-run.ts). [onText] gets the
+ * part being written, alone; the result's text is all parts together.
+ */
+async function answerParts(
+  parts: string[],
+  onText: (full: string) => void,
+  opts: Parameters<typeof answerRequest>[3],
+): Promise<AnswerResult> {
+  const t0 = Date.now();
+  const outcomes = await runParts<AnswerResult>(parts, {
+    run: (q, i, previous) =>
+      answer(q, null, onText, {
+        ...opts,
+        part: { previous },
+        onWebOffer: opts?.onPartWebOffer ? () => opts.onPartWebOffer?.(i, q) : undefined,
+      }),
+    begin: opts?.onPart,
+    end: opts?.onPartDone,
+    stopped: answerStopped,
+    cards: cardsAsked,
+    failed: (q, e) => {
+      console.log(`[multi] a part failed: ${errorLabel(e)}`);
+      return {
+        text: partFailedText(q),
+        usedPhoto: null,
+        sources: [],
+        ms: 0,
+        ttftMs: 0,
+        local: true,
+      };
+    },
+  });
+  console.log(`[multi] ${outcomes.map((o) => o.state).join(', ')}`);
+  return {
+    text: partsText(outcomes),
+    usedPhoto: null,
+    sources: [],
+    ms: Date.now() - t0,
+    ttftMs: outcomes[0]?.result?.ttftMs ?? 0,
+    // The last draft read back is the one waiting for "yes" (actions.ts beginReadBack).
+    readBackId: outcomes.findLast((o) => o.result?.readBackId)?.result?.readBackId,
+    parts: outcomes,
+  };
 }
 
 async function answerRequest(
@@ -371,6 +450,17 @@ async function answerRequest(
      * about the file.
      */
     attached?: boolean;
+    /**
+     * One part of a request that held several things (answerParts): never split again, and read
+     * after the part before it ([previous], with its result) instead of the chat's last exchange.
+     */
+    part?: { previous?: { q: string; a: string } };
+    /** A request that held several things: a part starts (the chat opens its own bubble). */
+    onPart?: (index: number, of: number, question: string) => void;
+    /** That part has ended, with its result. */
+    onPartDone?: (index: number, outcome: PartOutcome<AnswerResult>) => void;
+    /** [onWebOffer] for one part. */
+    onPartWebOffer?: (index: number, question: string) => void;
   },
 ): Promise<AnswerResult> {
   onText = trackAnswer(onText); // "repeat that"
@@ -658,13 +748,19 @@ async function answerRequest(
   if (!opts?.routed && !opts?.forceLookup) {
     // A spoken answer to the draft just read back ("yes", "change it to …"): only while one is
     // waiting, never from a routine run (its text isn't the user's reply).
-    const readBack = opts?.routine ? null : await answerReadBack(question).catch(() => null);
+    // (Nor from a part of a longer request: the draft the part before it made is not its reply.)
+    const readBack =
+      opts?.routine || opts?.part ? null : await answerReadBack(question).catch(() => null);
     if (readBack) return finishPlan(readBack);
     const draftOpen = !!drafts.latestOpen();
     const chatNow = conversation();
     const last = chatNow.state.turns.at(-1);
     const { decision, ms, reply, follow } = await decideRequest(question, {
-      previous: last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS ? last : undefined,
+      previous: opts?.part
+        ? opts.part.previous
+        : last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS
+          ? last
+          : undefined,
       draftOpen,
       photo: !!photoNow,
       file: !!opts?.attached,
