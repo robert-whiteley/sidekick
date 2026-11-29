@@ -14,9 +14,7 @@ export default function PhoneFeatures() {
   return (
     <Page title="Phone features">
       <AppText variant="bodySmall" tone="muted">
-        {`${p.manufacturer} ${p.model}`.trim() || 'This phone'}
-        {p.ramMb ? ` · ${Math.round(p.ramMb / 1024)} GB memory` : ''}
-        {p.soc ? ` · ${p.soc}` : ''} · {TIER[speedTier(p)]} for AI
+        {`${p.manufacturer} ${p.model}`.trim() || 'This phone'} · {TIER[speedTier(p)]} for AI
       </AppText>
       <Section title="On this phone">
         {features.map((f) => (

@@ -7,6 +7,7 @@ import { type Fact, FactsSection } from '@/features/settings/FactsSection';
 import { FollowupsSection } from '@/features/settings/FollowupsSection';
 import { Page } from '@/features/settings/Page';
 import { PeopleSection, type Person } from '@/features/settings/PeopleSection';
+import { pageText } from '@/features/settings/registry-text';
 import { NavRow, Section } from '@/features/settings/ui';
 import { listSpeakers, type Moment, recentMoments, savedFacts } from '@/memory/store';
 import { Tabs } from '@/ui';
@@ -73,8 +74,8 @@ export default function MemoryScreen() {
       {tab === 'saved' && <SavedSection moments={moments} />}
       {tab === 'storage' && (
         <Section title="Storage">
-          <NavRow label="Storage" hint="What uses space and how long it is kept" href="/storage" />
-          <NavRow label="Export or delete" hint="In Settings → Privacy" href="/settings/privacy" />
+          <NavRow {...pageText('storage')} href="/storage" />
+          <NavRow {...pageText('privacy')} href="/settings/privacy" />
         </Section>
       )}
     </Page>

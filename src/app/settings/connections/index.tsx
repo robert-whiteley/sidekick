@@ -1,10 +1,11 @@
 import { useState } from 'react';
 
 import { readDeviceProfile } from '@/engine/device-profile';
-import { onIphone, platformText } from '@/engine/platform-text';
+import { onIphone } from '@/engine/platform-text';
 import type { ReadIncomingMode } from '@/engine/hands-free-logic';
 import { INTEGRATIONS } from '@/integrations/registry';
 import { Page } from '@/features/settings/Page';
+import { st } from '@/features/settings/registry-text';
 import { SourcesSection } from '@/features/settings/SourcesSection';
 import { useSettings } from '@/features/settings/useSettings';
 import { ChoiceRow, NavRow, Section } from '@/features/settings/ui';
@@ -17,8 +18,7 @@ export default function ConnectionsSettings() {
     <Page title="Connections">
       <Section title="Sending">
         <ChoiceRow
-          label={platformText('sendingLabel')}
-          hint={platformText('sendingHint')}
+          {...st('sending')}
           options={[
             { value: 'countdown', label: 'After 5 s' },
             { value: 'instant', label: 'At once' },
@@ -31,10 +31,7 @@ export default function ConnectionsSettings() {
         {/* iPhone apps can't read other apps' messages (ADR 0006). */}
         {onIphone() ? null : (
           <ChoiceRow<ReadIncomingMode>
-            label="Read new messages aloud"
-            hint={
-              'Reads new messages as they arrive; say "reply …" to answer. Needs Notification access.'
-            }
+            {...st('read_messages_aloud')}
             options={[
               { value: 'off', label: 'Off' },
               { value: 'headphones', label: 'With headphones or in the car' },

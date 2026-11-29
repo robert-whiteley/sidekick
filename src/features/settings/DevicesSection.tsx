@@ -8,13 +8,13 @@ import {
   setCamera,
   watchDevices,
 } from '@/engine/devices';
+import { type RowText, st } from './registry-text';
 import { ChoiceRow, Section } from './ui';
 import { AppText } from '@/ui';
 
 /** One row of devices: Recommended is the automatic pick; a tap pins another one. */
 function DeviceRow(props: {
-  label: string;
-  hint: string;
+  text: RowText;
   devices: DeviceChoice[];
   onChange: (key: string | null) => void;
 }) {
@@ -26,8 +26,7 @@ function DeviceRow(props: {
   return (
     <>
       <ChoiceRow
-        label={props.label}
-        hint={props.hint}
+        {...props.text}
         options={usable.map((d) => ({ value: d.key, label: d.name }))}
         value={active && active.key !== rec.key ? active.key : null}
         recommended={rec.key}
@@ -59,8 +58,7 @@ export function DevicesSection() {
   return (
     <Section title="Inputs and outputs">
       <DeviceRow
-        label="Camera"
-        hint="A plugged-in USB camera is used first, else the phone camera."
+        text={st('camera_device')}
         devices={inputs.cameras}
         onChange={(k) => {
           setCamera(k);
@@ -68,8 +66,7 @@ export function DevicesSection() {
         }}
       />
       <DeviceRow
-        label="Microphone"
-        hint="Camera or headphone microphone when connected, else the phone microphone."
+        text={st('microphone')}
         devices={inputs.mics}
         onChange={(k) => {
           setAudioOverride('input', k);
@@ -77,8 +74,7 @@ export function DevicesSection() {
         }}
       />
       <DeviceRow
-        label="Sound"
-        hint="Headphones when connected, else the phone speaker."
+        text={st('sound_output')}
         devices={outputs}
         onChange={(k) => {
           setAudioOverride('output', k);

@@ -22,6 +22,8 @@ export function snap(v: number, min: number, max: number, step: number): number 
 export function SliderRow(props: {
   label: string;
   hint?: string;
+  /** Its id in the settings registry (unused here: the hint is always shown). */
+  settingId?: string;
   min: number;
   max: number;
   step: number;

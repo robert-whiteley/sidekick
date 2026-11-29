@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 
 import SidekickNative from '../../../modules/sidekick-native';
-import { AppText, OptionItem, Page, Section } from '@/ui';
+import { AppText, OptionItem, Section } from '@/ui';
+import { Page } from '@/features/settings/Page';
+import { st as row } from '@/features/settings/registry-text';
 import {
   availableModels,
   bytesFor,
@@ -22,14 +24,10 @@ import {
 } from '@/engine/model-updates';
 import { getSettings, updateSettings } from '@/engine/settings';
 
-const POLICIES: { id: UpdatePolicy; label: string; hint: string }[] = [
-  {
-    id: 'auto',
-    label: 'Automatic (Recommended)',
-    hint: 'On Wi-Fi while charging; switches once it works',
-  },
-  { id: 'ask', label: 'Ask me', hint: 'Asks before downloading a better model' },
-  { id: 'off', label: 'Off', hint: 'Keeps the current model' },
+const POLICIES: { id: UpdatePolicy; label: string }[] = [
+  { id: 'auto', label: 'Automatic (Recommended)' },
+  { id: 'ask', label: 'Ask me first' },
+  { id: 'off', label: 'Off' },
 ];
 
 function stateLine(s: UpdateState): string | null {
@@ -68,11 +66,13 @@ export default function ModelsScreen() {
   const line = stateLine(st);
   return (
     <Page title="Model">
+      <AppText variant="bodySmall" tone="muted">
+        {row('ai_model').hint}
+      </AppText>
       {line ? <AppText tone="primary">{line}</AppText> : null}
       <Section title="Recommended">
         <Option
           title={`Recommended for this phone: ${catalogModel(rec).label}`}
-          hint="Changes by itself if a better model for this phone comes out"
           on={choice === 'recommended'}
           onPress={() => pick('recommended')}
         />
@@ -88,12 +88,14 @@ export default function ModelsScreen() {
           />
         ))}
       </Section>
-      <Section title="Model updates">
+      <Section title={row('better_models').label}>
+        <AppText variant="bodySmall" tone="muted">
+          {row('better_models').hint}
+        </AppText>
         {POLICIES.map((p) => (
           <Option
             key={p.id}
             title={p.label}
-            hint={p.hint}
             on={policy === p.id}
             onPress={() => {
               setPolicy(p.id);
@@ -102,14 +104,10 @@ export default function ModelsScreen() {
           />
         ))}
       </Section>
-      <AppText variant="bodySmall" tone="muted">
-        Models are downloaded once and then run on this phone with no internet. A switch only
-        happens after the new model has been checked; the old one is deleted once the new one works.
-      </AppText>
     </Page>
   );
 }
 
-function Option(p: { title: string; hint: string; on: boolean; onPress: () => void }) {
+function Option(p: { title: string; hint?: string; on: boolean; onPress: () => void }) {
   return <OptionItem label={p.title} supporting={p.hint} selected={p.on} onPress={p.onPress} />;
 }

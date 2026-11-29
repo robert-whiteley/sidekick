@@ -135,14 +135,13 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
     <ScrollView style={bg} contentContainerStyle={styles.page}>
       <AppText variant="headline">Getting Sidekick ready</AppText>
       <AppText tone="muted">
-        A one-time download of {formatBytes(total)}. You can leave the app; it carries on by itself.
+        A one-time download of {formatBytes(total)}; you can leave the app while it runs.
       </AppText>
 
       {step?.step === 'short-space' ? (
         <Card>
           <AppText>
-            Sidekick needs {formatBytes(step.shortBy)} more free space on this phone (it always
-            leaves some free for the phone itself).
+            Sidekick needs {formatBytes(step.shortBy)} more free space on this phone.
           </AppText>
           <Button
             title="Open storage settings"

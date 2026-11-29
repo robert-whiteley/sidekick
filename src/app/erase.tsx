@@ -72,7 +72,7 @@ export default function EraseScreen() {
       setHistory((h) => [...h, current]);
       setCurrent(r.path);
       setStrokes([]);
-      setStatus(`Done in ${(r.ms / 1000).toFixed(1)} s. Not right? Undo, or brush a bit wider.`);
+      setStatus('Done: if it isn’t right, undo or brush a bit wider.');
     } catch (e) {
       setStatus(e instanceof Error ? e.message : "Sorry, I couldn't erase that.");
     } finally {
@@ -96,7 +96,7 @@ export default function EraseScreen() {
     <View style={[styles.page, { backgroundColor: c.bg }]}>
       <Stack.Screen options={{ title: 'Erase' }} />
       <AppText variant="bodySmall" tone="muted">
-        Brush over what to remove, a little wider than it. Then tap Erase.
+        Brush over what to remove, a little wider than it, then tap Erase.
       </AppText>
       <View
         style={styles.canvas}

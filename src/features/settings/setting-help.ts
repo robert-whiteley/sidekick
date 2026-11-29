@@ -9,9 +9,12 @@
  */
 import SidekickNative from '../../../modules/sidekick-native';
 import { REGISTRY, type SettingDef } from '@/engine/settings-registry';
+import { onIphone } from '@/engine/platform-text';
 
 export type SettingHelpEntry = {
   title: string;
+  /** The setting's id in the registry, when the row is one: "Ask about this" sends it. */
+  id?: string;
   /** One line: what it does. */
   desc: string;
   /** The longer explanation, when there is one. */
@@ -39,19 +42,23 @@ export function registrySetting(title: string, registry: SettingDef[] = REGISTRY
 }
 
 /**
- * What the sheet says about a row. Hook: once the registry carries a longer `detail` per setting
- * (branch feedback-routing), it is read here; until then the row's own full text is the detail.
+ * What the sheet says about a row: for a registry setting (by the row's id, else its name) the
+ * registry's one line, with its longer `detail` behind More; else the row's own text.
  */
 export function helpEntry(
-  row: { title: string; text?: string | null },
+  row: { title: string; text?: string | null; id?: string },
   registry: SettingDef[] = REGISTRY,
+  iphone = onIphone(),
 ): SettingHelpEntry {
-  const def = registrySetting(row.title, registry);
+  const def =
+    (row.id ? registry.find((d) => d.id === row.id) : undefined) ??
+    registrySetting(row.title, registry);
   const own = (row.text ?? '').trim();
-  const desc = def ? sentence(def.desc) : '';
-  const detail = ((def as { detail?: string } | undefined)?.detail ?? '').trim() || own;
+  const desc = def ? sentence((iphone && def.descIos) || def.desc) : '';
+  const detail = (def?.detail ?? '').trim() || own;
   return {
     title: row.title,
+    id: def?.id,
     desc: desc || own,
     detail: desc && detail !== desc ? detail : '',
     consequence: typeof def?.consequence === 'string' ? def.consequence : '',

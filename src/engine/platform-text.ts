@@ -21,39 +21,7 @@ export const ANDROID_ONLY_WORDS =
 type Pair = { android: string; ios: string };
 
 const TEXTS = {
-  // Settings home
-  settingsAssistantHint: {
-    android: 'Voice, model, wake word, follow-ups',
-    ios: 'Voice, model, follow-ups',
-  },
-  settingsCameraHint: {
-    android: 'Inputs and outputs, frame rate, how long video is kept',
-    ios: 'Photos you ask about',
-  },
-  settingsConnectionsHint: {
-    android: 'Calendar, messages, email and other apps',
-    ios: 'Calendar, contacts, maps and your data sources',
-  },
-  settingsPrivacyHint: {
-    android: 'Recording consent, pause places, online lookup, export, delete',
-    ios: 'App lock, location, quiet hours, online lookup, export, delete',
-  },
-  settingsAdvancedHint: {
-    android: 'Storage reserve, downloads, AI chip',
-    ios: 'Storage reserve, downloads',
-  },
-  quickFixesHint: {
-    android:
-      'Small fixes arrive without a Play Store update, on Wi-Fi only. Off: Sidekick never contacts Expo, the update service; fixes come with Play Store updates.',
-    ios: 'Small fixes arrive without an App Store update, on Wi-Fi only. Off: Sidekick never contacts Expo, the update service; fixes come with App Store updates.',
-  },
-
   // Privacy → App lock
-  appLockHint: {
-    android:
-      'Asks for your fingerprint, face or phone PIN to open Sidekick. Spoken answers while the screen is off still need the phone unlocked for anything personal.',
-    ios: 'Asks for Face ID or your iPhone passcode to open Sidekick.',
-  },
   appLockUnavailable: {
     android:
       'Not possible on this phone: it has no screen lock. Set one in the phone’s Settings → Security first.',
@@ -69,16 +37,6 @@ const TEXTS = {
   },
 
   // Privacy → Location, and location answers
-  locationHint: {
-    android:
-      'While Sidekick is listening or open, it notes where the phone is (every few minutes, ' +
-      'after moving) so you can ask "where was I at 3?", "where did I park?" or "how long ' +
-      'was I at work?". Stays on this phone, encrypted.',
-    ios:
-      'While Sidekick is open, it notes where the phone is (every few minutes, after moving) so ' +
-      'you can ask "where was I at 3?" or "how long was I at work?". iPhone apps can’t note it ' +
-      'while closed. Stays on this phone, encrypted.',
-  },
   locationNotRecorded: {
     android:
       "I don't know: your location is only remembered while Sidekick is listening or open, with location allowed.",
@@ -90,44 +48,7 @@ const TEXTS = {
     ios: "I don't know where you parked: on iPhone I only note where you are while Sidekick is open.",
   },
 
-  // Assistant → Hands-free
-  quietSpeechHint: {
-    android:
-      'No speaking out loud from {start} to {end} or in Do Not Disturb. Headphones and the car still get answers. Times: Privacy › Auto-pause.',
-    ios: 'No speaking out loud from {start} to {end}. Times: Privacy › Quiet hours.',
-  },
-  readBackHint: {
-    android:
-      'Says what it is about to send ("Text to Sam: running late. Send it?") and listens for yes, no, "change it to …" or "add …". The countdown starts after.',
-    ios: 'Says what it is about to add ("Add lunch with Jo, tomorrow at 1pm, to your calendar?") before the countdown starts.',
-  },
-  handsFreeHint: {
-    android:
-      "Spoken answers, read-back and bigger buttons. Automatic: when the car's Bluetooth connects or you ask with the headset button.",
-    ios: 'Spoken answers, read-back and bigger buttons. iPhone apps can’t tell when you’re driving, so choose Always on for the car.',
-  },
-
-  // Connections → Sending
-  sendingLabel: {
-    android: 'Messages, emails, events and calls',
-    ios: 'Adding calendar events',
-  },
-  sendingHint: {
-    android: 'A card shows what will be sent; Cancel or say stop during the countdown.',
-    ios: 'A card shows the event; tap Cancel during the countdown.',
-  },
-
   // Privacy → Your data
-  exportHint: {
-    android:
-      'Everything is stored encrypted on this phone only. Export copies all of it (text, photos, video and audio) to a folder you choose.',
-    ios: 'Everything is stored encrypted on this iPhone only. Export copies all of it (text and photos) to a folder you choose in Files.',
-  },
-  storageCleanupNote: {
-    android:
-      'When space runs low, the oldest video goes first, then camera stills past their keep period. Text, memories and photos you asked about are never deleted without asking.',
-    ios: 'Text, memories and photos you asked about are never deleted without asking.',
-  },
   deleteAllBody: {
     android:
       'All memories, people, facts, photos, video, settings and downloaded models are permanently deleted, as if Sidekick was uninstalled. The app then closes.',

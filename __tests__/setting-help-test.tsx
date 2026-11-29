@@ -9,6 +9,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AskBar } from '@/features/ask/AskBar';
 import { aboutMessage, chatBridge, ChatBridge, chatTail } from '@/features/ask/chat-bridge';
 import type { ChatMessage } from '@/features/ask/chat-logic';
+import { validateCall } from '@/engine/tools-logic';
 import { Row } from '@/features/settings/ui';
 import { SettingHelpHint, SettingHelpHost } from '@/features/settings/SettingHelp';
 import { helpEntry, registrySetting } from '@/features/settings/setting-help';
@@ -65,12 +66,16 @@ describe('one short sentence on the page', () => {
 });
 
 describe('what the sheet says', () => {
-  it('uses the registry description for a registry setting, with the row’s longer text as detail', () => {
+  it('uses the registry’s line for a setting, with its detail behind More, found by id or name', () => {
     expect(registrySetting('Speak answers')?.id).toBe('speak_answers');
     expect(registrySetting('Get quick fixes (Recommended)')?.id).toBeDefined();
-    const e = helpEntry({ title: 'Speak answers', text: 'Longer words from the screen.' });
-    expect(e.desc).toBe('Say answers out loud.');
-    expect(e.detail).toBe('Longer words from the screen.');
+    const e = helpEntry({ title: 'Speak answers', text: 'Words from the screen.' });
+    expect(e).toMatchObject({ id: 'speak_answers', desc: 'Say answers out loud.' });
+    expect(e.detail).toMatch(/read aloud/);
+    // A row whose title is not the registry's name (a switch on an app's page) is found by id.
+    const sw = helpEntry({ title: 'Read my calendar', id: 'calendar_read' });
+    expect(sw.id).toBe('calendar_read');
+    expect(sw.detail).toMatch(/Connections → Calendar/);
   });
 
   it('falls back to the row’s own text', () => {
@@ -86,6 +91,16 @@ describe('the one main chat, from another page', () => {
     );
     expect(aboutMessage('Online lookup', '')).toBe('About “Online lookup”: What does this do?');
     expect(aboutMessage(null, ' hello ')).toBe('hello');
+    // The help tool takes the setting alone: a setting named is a question about settings.
+    expect(validateCall({ tool: 'help', args: { setting: 'online_lookup' } })).toEqual({
+      ok: true,
+      args: { about: 'settings', setting: 'online_lookup' },
+    });
+    expect(validateCall({ tool: 'help', args: {} }).ok).toBe(false);
+    // A registry setting: its id is in the message, word for word the help tool's argument.
+    expect(aboutMessage({ name: 'Online lookup', id: 'online_lookup' }, '')).toBe(
+      'About the “Online lookup” setting (online_lookup): What does this do?',
+    );
   });
 
   it('the end of the chat: the last question with its answer so far', () => {
@@ -100,16 +115,41 @@ describe('the one main chat, from another page', () => {
     expect(chatTail([])).toMatchObject({ question: null, reply: null });
   });
 
-  it('sends through the chat screen’s own path, and not at all when the chat is not there', () => {
+  it('sends through the chat screen’s own path', () => {
     const b = new ChatBridge();
-    expect(b.send('hello')).toBe(false);
     const got: string[] = [];
     b.setSender((t) => void got.push(t));
-    b.askAbout('Speak answers');
+    b.askAbout('Speak answers', 'speak_answers');
     expect(b.send('')).toBe(true);
     expect(b.send('and now?')).toBe(true);
-    expect(got).toEqual(['About “Speak answers”: What does this do?', 'and now?']);
+    expect(got).toEqual([
+      'About the “Speak answers” setting (speak_answers): What does this do?',
+      'and now?',
+    ]);
     expect(b.send('  ')).toBe(false);
+  });
+
+  it('sent while the chat screen is not mounted (a page opened by a link): delivered when it mounts', async () => {
+    const b = new ChatBridge();
+    expect(b.available).toBe(false);
+    b.askAbout('Storage');
+    expect(b.send('how much is free?')).toBe(true);
+    expect(b.send('and video?')).toBe(true);
+    expect(b.undelivered).toBe(2);
+    const got: string[] = [];
+    b.setSender((t) => void got.push(t));
+    // After the screen's own effects have run, in the order sent.
+    expect(got).toEqual([]);
+    await Promise.resolve();
+    expect(got).toEqual(['About “Storage”: how much is free?', 'and video?']);
+    expect(b.undelivered).toBe(0);
+    // A chat that went away again before delivery keeps them for the next one.
+    const c = new ChatBridge();
+    c.send('later');
+    c.setSender(() => {});
+    c.setSender(null);
+    await Promise.resolve();
+    expect(c.undelivered).toBe(1);
   });
 });
 
@@ -119,7 +159,7 @@ describe('in Settings', () => {
       <SettingHelpHint />
       <Row
         label="Speak answers"
-        hint="Say answers out loud. More words that only the sheet shows."
+        hint="Say answers out loud. More words that only the row has."
         value
         onChange={() => {}}
       />
@@ -130,13 +170,14 @@ describe('in Settings', () => {
   it('the row shows one sentence; press and hold shows its description, with More', async () => {
     await render(page);
     expect(screen.getAllByText('Say answers out loud.')).toHaveLength(1);
-    expect(screen.queryByText(/only the sheet shows/)).toBeNull();
+    expect(screen.queryByText(/only the row has/)).toBeNull();
     expect(screen.getByText('Press and hold any setting to ask about it.')).toBeTruthy();
     await fireEvent(screen.getAllByRole('switch')[0], 'longPress');
     expect(screen.getAllByText('Say answers out loud.')).toHaveLength(2);
-    expect(screen.queryByText(/only the sheet shows/)).toBeNull();
+    expect(screen.queryByText(/A question asked by voice is still answered aloud/)).toBeNull();
+    // More: the registry's detail (how it works, what it costs).
     await fireEvent.press(screen.getByText('More'));
-    expect(screen.getByText(/only the sheet shows/)).toBeTruthy();
+    expect(screen.getByText(/A question asked by voice is still answered aloud/)).toBeTruthy();
     // Used once: the tip is not shown the next time Settings opens.
     await screen.unmount();
     await render(page);
@@ -150,14 +191,20 @@ describe('in Settings', () => {
     expect(screen.getByText('About “Speak answers”')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText('Ask Sidekick'), 'does it work in the car?');
     await fireEvent.press(screen.getByLabelText('Send'));
-    expect(sent).toEqual(['About “Speak answers”: does it work in the car?']);
+    expect(sent).toEqual([
+      'About the “Speak answers” setting (speak_answers): does it work in the car?',
+    ]);
     // The chat screen answers; the bar shows the same exchange.
     await act(async () =>
       chatBridge.publish(
         chatTail([user(sent[0]), reply('Yes, it reads answers aloud there too.')]),
       ),
     );
-    expect(screen.getByText('About “Speak answers”: does it work in the car?')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'About the “Speak answers” setting (speak_answers): does it work in the car?',
+      ),
+    ).toBeTruthy();
     expect(screen.getByText('Yes, it reads answers aloud there too.')).toBeTruthy();
     expect(screen.getByText('Open chat')).toBeTruthy();
     // The next message is an ordinary one in the same chat.
@@ -183,9 +230,18 @@ describe('in Settings', () => {
     expect(screen.queryByText('Press and hold any setting to ask about it.')).toBeNull();
   });
 
-  it('with no chat to send to, there is no bar', async () => {
+  it('with the chat screen not mounted, the bar is there: the message waits and the chat is opened', async () => {
+    const { router } = jest.requireMock('expo-router') as { router: { dismissTo: jest.Mock } };
+    router.dismissTo.mockClear();
     chatBridge.setSender(null);
     await render(page);
-    expect(screen.queryByLabelText('Ask Sidekick')).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Ask Sidekick'), 'what is using space?');
+    await fireEvent.press(screen.getByLabelText('Send'));
+    expect(sent).toEqual([]);
+    expect(chatBridge.undelivered).toBe(1);
+    expect(router.dismissTo).toHaveBeenCalledWith('/');
+    // The chat screen mounts and takes it.
+    await act(async () => chatBridge.setSender((t) => void sent.push(t)));
+    expect(sent).toEqual(['what is using space?']);
   });
 });

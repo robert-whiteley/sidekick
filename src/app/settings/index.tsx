@@ -1,5 +1,5 @@
-import { platformText } from '@/engine/platform-text';
 import { Page } from '@/features/settings/Page';
+import { pageText } from '@/features/settings/registry-text';
 import { SettingHelpHint } from '@/features/settings/SettingHelp';
 import { NavRow } from '@/features/settings/ui';
 
@@ -7,66 +7,16 @@ export default function SettingsScreen() {
   return (
     <Page title="Settings">
       <SettingHelpHint />
-      <NavRow
-        icon="chat"
-        label="Assistant"
-        hint={platformText('settingsAssistantHint')}
-        href="/settings/assistant"
-      />
-      <NavRow
-        icon="camera"
-        label="Camera & audio"
-        hint={platformText('settingsCameraHint')}
-        href="/settings/camera"
-      />
-      <NavRow
-        icon="link"
-        label="Connections"
-        hint={platformText('settingsConnectionsHint')}
-        href="/settings/connections"
-      />
-      <NavRow
-        icon="search"
-        label="Phone search"
-        hint="Photos, folders and files Sidekick may search"
-        href="/settings/phone-search"
-      />
-      <NavRow
-        icon="lock"
-        label="Privacy"
-        hint={platformText('settingsPrivacyHint')}
-        href="/settings/privacy"
-      />
-      <NavRow
-        icon="phone"
-        label="Phone features"
-        hint="What this phone can and can't do"
-        href="/settings/features"
-      />
-      <NavRow
-        icon="tune"
-        label="Advanced"
-        hint={platformText('settingsAdvancedHint')}
-        href="/settings/advanced"
-      />
-      <NavRow
-        icon="history"
-        label="Memory"
-        hint="You, people, to-dos, timeline, saved"
-        href="/memory"
-      />
-      <NavRow
-        icon="storage"
-        label="Storage"
-        hint="What's using space, how long things are kept"
-        href="/storage"
-      />
-      <NavRow
-        icon="info"
-        label="About Sidekick"
-        hint="Version, what's new, privacy policy, licences, feedback"
-        href="/about"
-      />
+      <NavRow icon="chat" {...pageText('assistant')} href="/settings/assistant" />
+      <NavRow icon="camera" {...pageText('camera')} href="/settings/camera" />
+      <NavRow icon="link" {...pageText('connections')} href="/settings/connections" />
+      <NavRow icon="search" {...pageText('phoneSearch')} href="/settings/phone-search" />
+      <NavRow icon="lock" {...pageText('privacy')} href="/settings/privacy" />
+      <NavRow icon="phone" {...pageText('features')} href="/settings/features" />
+      <NavRow icon="history" {...pageText('memory')} href="/memory" />
+      <NavRow icon="storage" {...pageText('storage')} href="/storage" />
+      <NavRow icon="tune" {...pageText('advanced')} href="/settings/advanced" />
+      <NavRow icon="info" {...pageText('about')} href="/about" />
     </Page>
   );
 }

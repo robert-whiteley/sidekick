@@ -4,6 +4,7 @@ import { pushAssistantPrompt } from '@/engine/listen';
 import { ANSWER_STYLE_MAX } from '@/engine/prompts';
 import { getSettings, updateSettings } from '@/engine/settings';
 import { AppText, TextField } from '@/ui';
+import { st } from './registry-text';
 import { Section } from './ui';
 
 /**
@@ -22,17 +23,17 @@ export function AnswerStyleSection() {
     return () => clearTimeout(t);
   }, [text]);
   return (
-    <Section title="How Sidekick answers">
+    <Section title={st('answer_style').label}>
       <TextField
         value={text}
         onChangeText={setText}
         placeholder="e.g. keep answers short, call me Rob, metric units"
-        accessibilityLabel="How Sidekick answers"
+        accessibilityLabel={st('answer_style').label}
         maxLength={ANSWER_STYLE_MAX}
         multiline
       />
       <AppText variant="bodySmall" tone="muted">
-        {`Sidekick follows this in every answer. It stays on this phone. ${text.length}/${ANSWER_STYLE_MAX}`}
+        {`${st('answer_style').hint} ${text.length}/${ANSWER_STYLE_MAX}`}
       </AppText>
     </Section>
   );

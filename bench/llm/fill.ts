@@ -127,7 +127,6 @@ const EXTRA: [string, string, Record<string, unknown>?][] = [
     'About the “Read back before sending” setting (read_back): What does this do?',
     { setting: 'read_back' },
   ],
-  ['help', 'About “Online lookup”: what does this do?', { setting: 'online_lookup' }],
   ['help', 'Which setting should I change to make the battery last longer?', { about: 'settings' }],
   ['app_setting', 'Make yourself the assistant app on this phone', { setting: 'phone_assistant' }],
   ['new_chat', 'Delete the chat'],

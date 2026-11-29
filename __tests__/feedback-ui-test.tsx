@@ -14,7 +14,7 @@ import {
   pausedLongEnough,
   SILENT_STOP_MS,
 } from '@/features/ask/chat-logic';
-import { settingText } from '@/features/settings/registry-text';
+import { st } from '@/features/settings/registry-text';
 import { listenIntroText, takeListenIntro } from '@/features/ask/listen-intro';
 import { MessageBubble } from '@/features/ask/MessageBubble';
 import { LIGHT } from '@/features/ask/theme';
@@ -134,9 +134,10 @@ describe('"Stop listening by itself when I pause"', () => {
     expect(DEFAULTS.micStopsOnPause).toBe(false);
     const d = settingById('mic_stops_on_pause');
     expect(d?.name).toBe('Stop listening by itself when I pause');
-    expect(settingText('micStopsOnPause')).toEqual({
+    expect(st('mic_stops_on_pause')).toEqual({
       label: d?.name,
       hint: expect.stringMatching(/^After you tap the mic, .*\.$/),
+      settingId: 'mic_stops_on_pause',
     });
   });
 

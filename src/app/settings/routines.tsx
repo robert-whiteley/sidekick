@@ -14,6 +14,7 @@ import {
   updateRoutine,
 } from '@/engine/routines-store';
 import { Page } from '@/features/settings/Page';
+import { pageText, st } from '@/features/settings/registry-text';
 import { Button, Section, confirm, formatTime, styles } from '@/features/settings/ui';
 import { AppText, ListRow, SwitchRow, TextButton, TextField } from '@/ui';
 
@@ -60,15 +61,11 @@ export default function RoutinesSettings() {
   return (
     <Page title="Routines">
       <AppText variant="bodySmall" tone="muted">
-        Routines run on this phone at a time you choose or when something happens. The answer shows
-        in the chat and as a notification, and is spoken into headphones or the car (not during
-        quiet hours). Messages a routine writes wait for you to tap Send. Set one up by saying or
-        typing it in the chat, e.g. &quot;every evening at 6 give me a recap of my day&quot;.
+        {pageText('routines').hint}
       </AppText>
       {!exact ? (
         <TextButton
-          title="Allow exact times (Alarms &amp; reminders); otherwise routines may run a few minutes
-            late"
+          title={st('exact_times').label}
           onPress={() => {
             openExactRoutineSettings();
             setTimeout(() => setExact(exactRoutinesAllowed()), 3000);
@@ -140,7 +137,7 @@ export default function RoutinesSettings() {
         ) : null}
         {unused.length ? (
           <AppText variant="bodySmall" tone="muted">
-            Suggestions (tap one to add it):
+            Tap one to add it.
           </AppText>
         ) : null}
         {unused.map((t) => (
@@ -152,13 +149,6 @@ export default function RoutinesSettings() {
           />
         ))}
       </Section>
-      <AppText variant="bodySmall" tone="muted">
-        Limits: up to {MAX_ROUTINES} routines, at most every 15 minutes. Routines that need the AI
-        model wait while battery saver is on or the battery is under 15% (unless charging), and run
-        later marked late; a time missed by more than 12 hours is skipped. Charging, unlock and
-        headphone triggers work while Sidekick is running (for example with Listen on). Message
-        triggers need Notification access (Settings › Connections).
-      </AppText>
     </Page>
   );
 }

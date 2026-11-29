@@ -24,6 +24,13 @@ export type ArgSpec = {
   values?: string[];
   min?: number;
   max?: number;
+  /**
+   * When this argument is left out and [arg] is given, it is [value]: what the other argument
+   * already says (help: a setting named is a question about settings). Without it a reply with
+   * only the setting was refused for the missing argument, and the retry then dropped the
+   * setting (cloud bench, 29 Nov: 0 of 3 "Ask about this" messages kept their setting).
+   */
+  impliedBy?: { arg: string; value: string };
 };
 
 /**
@@ -676,6 +683,7 @@ export const TOOLS: ToolSpec[] = [
         values: ['features', 'settings'],
         required: true,
         desc: 'features: what it can do and how its buttons and screens work; settings: what a setting does or which to change',
+        impliedBy: { arg: 'setting', value: 'settings' },
       },
       setting: {
         type: 'string',
@@ -981,6 +989,10 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
         (k) => a.values!.includes(k.toLowerCase()) && flag(call.args[k]),
       );
       if (keys.length === 1) v = keys[0].toLowerCase();
+    }
+    if ((v === '' || v === null || v === undefined) && a.impliedBy) {
+      const other = call.args[a.impliedBy.arg];
+      if (typeof other === 'string' && other.trim()) v = a.impliedBy.value;
     }
     if (v === '' || v === null || v === undefined) {
       if (a.required) return { ok: false, error: `${name} missing` };
