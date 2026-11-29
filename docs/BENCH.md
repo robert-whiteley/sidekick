@@ -551,6 +551,97 @@ Edit / Try again, "How Sidekick answers", formatted answers, private facts kept 
     share one lock and cancel only a live conversation (`LlmEngine.kt`).
   - Read aloud is audible: not tested (waits for the owner).
 
+## Chat context (29 Nov 2026)
+
+A review of the owner's real chat (dev build, 27–28 Nov) found answers that ignored the chat:
+questions about a detail of a story Sidekick had just written were refused ("I do not have any
+information about…", with a request for context or a photo), unrelated memory notes were listed
+as not saying, a general question got "no specific information", and a story about someone new
+came back as the last story with the name changed.
+
+**What is measured.** `bench/llm/context.ts`: 47 made-up chats through the app's own answer path
+(`assistant.ts answer`: the reply pass, the sorter, memory search, the chat's system prompt and
+turns) on Gemma 4 E2B in the cloud (bench/README.md). The memory holds seven made-up notes that
+share words with the chats (another Mara, a shopping list with tomatoes, a locker code) and three
+saved facts, plus the chat's own saved exchanges. Each chat is a few given exchanges and one
+question the model answers, run with the model's chat kept and again after a reload (the turns
+then come from the system prompt): 94 questions. Checks are simple: the answer names the detail
+from the earlier answer or the note, is not a refusal or a request for context, a new story
+shares under 35 % of its five-word runs with the earlier one (names and pronouns left out), and
+a general question has nothing from memory in its prompt. One run each; the app samples, so a
+score moves by one or two between runs.
+
+| Group (questions)                                       | Before     | After   |
+| ------------------------------------------------------- | ---------- | ------- |
+| A detail of the story just written (30)                 | 27         | **30**  |
+| A detail the story never gave, no photo asked (6)       | 5          | 5       |
+| A new story after an old one (24)                       | 22         | 23      |
+| General knowledge, nothing from memory in it (8)        | 0          | **8**   |
+| A short follow-up in a thread (8)                       | 7          | 8       |
+| A question the memory notes or a saved fact answer (18) | 18         | 16      |
+| **All (94)**                                            | **79**     | **90**  |
+| Chat kept / after a reload (47 each)                    | 37 / 42    | 46 / 44 |
+| Prompt of a question that is not about memory           | 180 tokens | **23**  |
+| Prompt of a memory question                             | 169 tokens | 159     |
+
+Before is the app without this change (bench on `chat-like` of 29 Nov), after is the final
+commit; its two runs of the bench as it is now (102 questions, with four more requests for the
+same story under another name) gave 99, 98 and 98. The poem follow-up ("What is it about?")
+was answered in a kept chat each time, but after a reload got "I do not have any context" in 3
+of 4 runs.
+
+Prompt sizes are the question as the model gets it (notes included, not the system prompt), at
+four characters a token. Before, six of the eight general questions were answered, but all had
+notes and saved facts in the prompt, and "Which variety of tomato suits small pots?" was refused
+both times.
+
+**Causes and fixes** (each seen in the bench's replies):
+
+- **Notes before every question.** The nearest notes and five saved facts went with every
+  question, related or not. With them in front of it the model answers from them alone: after a
+  story about Mara, "How old is Mara?" got "I do not have information about how old Mara is"
+  (the notes had another Mara), and the tomato question "no specific information" (a shopping
+  list). In a kept chat it then no longer used its own last turn at all: with the notes kept
+  and the story's own saved copy taken out of them, 29 of 40 kept chats were right; with the
+  notes moved after the question, 43 of 45. Now memory is searched only when the model said the
+  request needs it (`usesMemory`): the sorter's memory for a request of its own, a lookup, a
+  tool's own request, a recording. Nothing from memory is in the chat by default.
+- **A follow-up sorted as memory.** "How old is Mara?" and "Where does the fox live?" after a
+  story were sorted as memory (people I know). A request the reply pass calls a reply to the
+  last exchange is now answered from the chat. Telling the sorter instead ("a question about
+  that reply is answer") moved the story questions but cost its own follow-ups: "yes" to "I can
+  look that up" became an answer (10 of 12 to 7 or 8), so the sorter's prompt is unchanged.
+- **Two turns kept.** A chat that starts again (model reloaded, compaction, Try again) kept the
+  last two turns word for word, so a story was gone after two questions about it; before, the
+  bench was saved by the story's copy among the memory notes, which a longer story's 180
+  characters would not hold. Turns now stay while they fit 40 % of the chat budget.
+- **The old story again.** Seen only in a chat that had started again, never in a kept one:
+  its system prompt lists the last exchanges, which read as a pattern, and "Write a short story
+  about a lighthouse keeper called Jonas" came back as Mara's story with the name and pronouns
+  changed. With the notes gone it showed more (the notes had been drawing the model away): 4 of
+  18 such requests. The list now says what it is for, tells each turn ("The user asked", "You
+  answered") and ends with "Write each new answer from scratch": the full request with another
+  name was then new in 10 of 10, but "Now one about a lighthouse keeper called Ada" was still
+  the old story in 2 of 3 runs. Not fixed by wording; in a kept chat, where the turns are real
+  turns, it never happened (0 of about 50), so the fix is to give a restarted chat its turns as
+  turns (LiteRT-LM's initial messages, a native change on both platforms; not done here). The
+  stories the model wrote itself in the bench were never copied (10 a run); a story request
+  with "my cat Luna" was refused twice before ("I do not have any stories about your cat
+  Luna"), another answer from the notes.
+
+**What it costs.** A question whose answer is in memory but which the sorter calls a plain answer
+gets no notes: "Who is bringing the lemon cake on Thursday?" (the note names Mara) is now "I do
+not have that information", 2 of the 18 memory questions; the other 16, the saved fact among
+them ("What is my middle name?"), are found. A follow-up that needs a new memory search ("what
+else did Tom say?") must be asked as a question of its own.
+
+**Other benches** (`model-benches/context-last`, the commit before the last wording change to
+the restarted chat's list): fill 158/159, sheet 10/11, webno as before; decide, whose prompts
+this change does not touch, 191/202 with follow-ups 10/12 and after an unrelated exchange
+191/202, the same as `chat-like` without the change in a run of the same hour (main had 193,
+10/12, 193 the day before). `ask.py` now closes its kept chats before exit: the engine's own
+clean-up crashed after the replies were written and failed two jobs of one run.
+
 ## Rules vs model, thinking (27 Nov 2026)
 
 Owner: "It should be dynamic and intelligent, hardcoding is brittle, unless it's always better

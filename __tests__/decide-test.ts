@@ -8,6 +8,7 @@ import {
   lockSafe,
   parseClassify,
   parseDecision,
+  usesMemory,
   wantsThinking,
 } from '../src/engine/decide-logic';
 import {
@@ -226,6 +227,22 @@ describe('decidePrompt', () => {
     const p = decidePrompt('ok', { q: 'q'.repeat(500), a: 'a'.repeat(900) });
     expect(p.length).toBeLessThan(560);
   });
+});
+
+test('memory is searched only when the model said the request needs it', () => {
+  expect(usesMemory({ routed: false, memory: true })).toBe(true);
+  // A reply to the chat's last exchange: the chat answers it, whatever the sorter called it.
+  expect(usesMemory({ routed: false, memory: true, follow: true })).toBe(false);
+  expect(usesMemory({ routed: false, memory: false, follow: true })).toBe(false);
+  expect(usesMemory({ routed: false, memory: false, follow: true, lookup: true })).toBe(true);
+  // A plain answer or no sorter reply: nothing from memory by default.
+  expect(usesMemory({ routed: false, memory: false })).toBe(false);
+  // Facts from outside the chat: the owner may have noted them.
+  expect(usesMemory({ routed: false, memory: false, lookup: true })).toBe(true);
+  expect(usesMemory({ routed: false, memory: undefined })).toBe(false);
+  // A tool's own request, sent back to be answered from memory.
+  expect(usesMemory({ routed: true, memory: undefined })).toBe(true);
+  expect(usesMemory({ routed: false, memory: undefined, recording: true })).toBe(true);
 });
 
 // The sorter's prompt after PR 64 (laptop, the app's Gemma, all 202 bench items, classify only:

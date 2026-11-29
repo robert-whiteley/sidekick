@@ -296,6 +296,34 @@ ${line}`
   );
 }
 
+/**
+ * Whether memory is searched for the question (assistant.ts): notes, saved facts, to-dos and
+ * what is kept about a named person. Only when the model said the request needs it: the answer
+ * is in the owner's memories (the sorter's "memory") and the request stands on its own, it needs
+ * facts from outside the chat (a lookup: a train time or a price may be one the owner noted), a
+ * tool sent its own request back to be answered from memory ([routed]), or it chose to play back
+ * something heard.
+ *
+ * Nothing from memory is in the chat by default: the nearest notes are mostly about something
+ * else, they are read again with every question, and with them in front of it the model answered
+ * from them alone ("I do not have any information about…", or the notes listed with "these do
+ * not say"; phone chat, 27–28 Nov, bench/llm/context.ts).
+ *
+ * [follow]: the model said the request is a reply to the chat's last exchange (REPLY_SYSTEM).
+ * Then the chat answers it, also when the sorter calls it memory: asked "How old is Mara?" after
+ * a story about her, the sorter said memory (a person the owner knows), notes about another Mara
+ * came with the question, and the story's own Mara was refused, with the notes before or after
+ * the question. Telling the sorter so instead cost its "yes" follow-ups (10 of 12 to 7 or 8).
+ */
+export const usesMemory = (o: {
+  routed: boolean;
+  memory: boolean | undefined;
+  follow?: boolean;
+  lookup?: boolean;
+  /** The model chose to play back something heard (play_recording): the line is in memory. */
+  recording?: boolean;
+}): boolean => o.routed || (o.memory === true && !o.follow) || !!o.lookup || !!o.recording;
+
 /** The sorter's one word → a decision. A tool name inside it ("stop_listening") counts. */
 export function parseClassify(text: string, tools: ToolSpec[] = DECIDE_TOOLS): Decision {
   const w = /[a-z_]+/i.exec(text.trim())?.[0]?.toLowerCase() ?? '';
