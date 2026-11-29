@@ -225,14 +225,7 @@ describe('decidePrompt', () => {
   });
   it('clips a long earlier exchange', () => {
     const p = decidePrompt('ok', { q: 'q'.repeat(500), a: 'a'.repeat(900) });
-    expect(p.length).toBeLessThan(700);
-  });
-  it('says a question about the earlier reply is an answer, only with an earlier exchange', () => {
-    const p = decidePrompt('How old is Mara?', { q: 'Write a story', a: 'Mara kept the light.' });
-    expect(p).toMatch(
-      /\nIf the request asks about that reply .* it is answer, not memory\.\nRequest: /,
-    );
-    expect(decidePrompt('How old is Mara?')).not.toContain('replied');
+    expect(p.length).toBeLessThan(560);
   });
 });
 

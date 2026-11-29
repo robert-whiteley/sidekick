@@ -66,12 +66,15 @@ describe('memoryContext', () => {
       expect(l.slice(l.indexOf('(Anna) ') + 7).length).toBeLessThanOrEqual(MOMENT_CHARS);
     }
   });
-  it('comes after the question, under a line that says the notes may be about something else', () => {
-    const ctx = memoryContext([moment(1, 'The locker code is 4417.')], ['I live in Leeds.']);
-    expect(ctx.startsWith(`\n\n${NOTES_HEADER}\n- Saved fact: I live in Leeds.\n- [`)).toBe(true);
+  it('goes before the question, or after it for a question that continues the chat', () => {
+    const ms = [moment(1, 'The locker code is 4417.')];
+    const before = memoryContext(ms, ['I live in Leeds.']);
+    expect(before.startsWith(`${NOTES_HEADER}\n- Saved fact: I live in Leeds.\n- [`)).toBe(true);
+    expect(before.endsWith('The locker code is 4417.\n\n')).toBe(true);
     expect(NOTES_HEADER).toMatch(/may be about something else/);
-    expect(ctx.endsWith('The locker code is 4417.')).toBe(true);
-    expect(`Question: What is my locker code?${ctx}`).toMatch(/^Question: .*\n\nNotes found in/);
+    const after = memoryContext(ms, ['I live in Leeds.'], 4, '', true);
+    expect(after).toBe(`\n\n${before.trimEnd()}`);
+    expect(memoryContext([], [], 4, '', true)).toBe('');
   });
   it('stays short for a typical question: far below the old 6 x 300 char budget', () => {
     const ms = Array.from({ length: 6 }, (_, i) => moment(i, 'blah '.repeat(80)));

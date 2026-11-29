@@ -588,6 +588,8 @@ export async function answer(
   let newsWanted = false;
   // Whether the model said the answer is in the owner's memories (undefined: no sorter ran).
   let memoryWanted: boolean | undefined;
+  // The model said the request is a reply to the chat's last exchange.
+  let continuesChat = false;
   if (!opts?.routed && !opts?.forceLookup) {
     // A spoken answer to the draft just read back ("yes", "change it to …"): only while one is
     // waiting, never from a routine run (its text isn't the user's reply).
@@ -596,12 +598,12 @@ export async function answer(
     const draftOpen = !!drafts.latestOpen();
     const chatNow = conversation();
     const last = chatNow.state.turns.at(-1);
-    const { decision, ms, reply } = await decideRequest(question, {
+    const { decision, ms, reply, follow } = await decideRequest(question, {
       previous: last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS ? last : undefined,
       draftOpen,
       photo: !!photoNow,
       file: !!opts?.attached,
-    }).catch(() => ({ decision: { kind: 'answer' } as Decision, ms: 0, reply: '' }));
+    }).catch(() => ({ decision: { kind: 'answer' } as Decision, ms: 0, reply: '', follow: false }));
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
     console.log(`[decide] ${decisionLabel(decision)}${mem} (${reply}) in ${ms} ms`);
     // Phone locked (screen off, hands-free): nothing personal until it is unlocked. Routine and
@@ -636,6 +638,7 @@ export async function answer(
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
+    continuesChat = follow;
   }
 
   // Memory is searched only when the model said the request needs it (decide-logic.ts
@@ -736,7 +739,8 @@ export async function answer(
   // ("I have no information about what you saw"), so they stay out of the prompt.
   const notes = recall?.images.length
     ? ''
-    : memoryContext(sources, facts, sources.length, question);
+    : // After the question when it continues the chat: the chat comes first then.
+      memoryContext(sources, facts, sources.length, question, continuesChat);
   const conv = conversation();
   if (conv.keepHistory() && chatLoad !== llmLoadCount()) conv.restart(); // the model was reloaded
   const idleBefore = conv.compactReason(Date.now()) === 'idle';
@@ -753,7 +757,7 @@ export async function answer(
     question,
     !!image,
     (webPart) =>
-      `${agenda}${person}${webPart}${seenText}${recallPart}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}${notes}`,
+      `${agenda}${person}${webPart}${continuesChat ? '' : notes}${seenText}${recallPart}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}${continuesChat ? notes : ''}`,
     async (prompt, t, o) => {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.

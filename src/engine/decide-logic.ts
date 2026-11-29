@@ -291,19 +291,9 @@ export function decidePrompt(
   return (
     `Earlier, for context only: I asked "${clip(previous.q, 200)}" and you replied ` +
     `"${clip(previous.a, 240)}"
-${ABOUT_THE_REPLY}
 ${line}`
   );
 }
-
-/**
- * Said with the earlier exchange. Without it a question about a story just written ("How old is
- * Mara?") was sorted as memory, a person the owner knows, and memory notes about another Mara
- * came with the question (bench/llm/context.ts).
- */
-const ABOUT_THE_REPLY =
-  'If the request asks about that reply (a detail of what you wrote, or who or what is in it), ' +
-  'it is answer, not memory.';
 
 /**
  * Whether memory is searched for the question (assistant.ts): notes, saved facts, to-dos and
