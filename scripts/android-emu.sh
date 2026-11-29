@@ -358,7 +358,8 @@ flow_send_queue() {
     send 'Write a 450 word story about a lighthouse keeper named Tamsin' || return 1
     wait_for '^Stop$' 120 || { note "try $try: the story was over before Stop showed"; continue; }
     send 'What is the capital of France?' || return 1
-    keyboard_down
+    # The keyboard stays as it is: closing it moves Stop while the screen is being read, and
+    # the tap then lands where Stop was.
     stopped=''
     local look
     for look in 1 2 3 4 5 6 7 8; do
