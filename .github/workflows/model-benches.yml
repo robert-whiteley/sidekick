@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       bench:
-        description: 'Bench: all, decide, webno, sheet or fill'
+        description: 'Bench: all, decide, webno, sheet, fill or context'
         default: all
       ref:
         description: 'Branch, tag or commit to bench (default: the one the run is on)'
@@ -50,8 +50,8 @@ jobs:
           cp "$RUNNER_TEMP/manifest.json" manifest.json
           echo "key=llm-models-$(sha256sum manifest.json | cut -c1-16)" >> "$GITHUB_OUTPUT"
           case "$BENCH" in
-            all) echo 'benches=["decide","webno","sheet","fill"]' ;;
-            decide|webno|sheet|fill) echo "benches=[\"$BENCH\"]" ;;
+            all) echo 'benches=["decide","webno","sheet","fill","context"]' ;;
+            decide|webno|sheet|fill|context) echo "benches=[\"$BENCH\"]" ;;
             *) echo "::error::unknown bench $BENCH"; exit 1 ;;
           esac >> "$GITHUB_OUTPUT"
       - id: cache

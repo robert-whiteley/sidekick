@@ -15,6 +15,8 @@ export type Pending = {
   prompt: string;
   system: string;
   max_tokens: number;
+  /** The model's chat before this prompt (user, model), for a prompt that continues one. */
+  history?: [string, string][];
 };
 
 export const benchDir = () => {
@@ -53,7 +55,12 @@ export class Replay {
 
   /** The model for one case: its n-th call gets the reply stored as "<item>#<n>". */
   ask(item: string) {
-    return async (prompt: string, system: string, maxTokens: number): Promise<string> => {
+    return async (
+      prompt: string,
+      system: string,
+      maxTokens: number,
+      history?: [string, string][],
+    ): Promise<string> => {
       const n = this.counts.get(item) ?? 0;
       this.counts.set(item, n + 1);
       const key = `${item}#${n}`;
@@ -61,7 +68,13 @@ export class Replay {
       if (r !== undefined) return Array.isArray(r) ? (r[this.run] ?? r[0]) : r;
       if (!this.waiting.has(item)) {
         this.waiting.add(item);
-        this.pending.push({ id: key, prompt, system, max_tokens: maxTokens });
+        this.pending.push({
+          id: key,
+          prompt,
+          system,
+          max_tokens: maxTokens,
+          ...(history ? { history } : {}),
+        });
       }
       return '';
     };
