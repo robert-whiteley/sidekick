@@ -22,10 +22,14 @@ import {
   type ChatStart,
   type CompactDeps,
 } from '../src/engine/conversation';
+import { questionPart } from '../src/engine/prompts';
 import { parseChatState } from '../src/memory/chat-state';
 import { exchangeText, withoutHeld } from '../src/memory/search-logic';
 
 jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
+
+/** A user turn as a fresh chat is handed it: the question line every question ends with. */
+const asked = (q: string, at = 0) => questionPart(q, new Date(at));
 
 const turn = (c: Conversation, q: string, at: number, promptChars = 400) =>
   c.record(q, `answer to ${q}`, promptChars, at);
@@ -50,7 +54,7 @@ test('a stopped answer: the next question starts a fresh chat that holds the par
   c.record('ten tips for Pebble', '1. Habitat: a large', 400, 2000);
   expect(c.keepHistory()).toBe(false);
   expect(chatTurns(c.state).slice(-2)).toEqual([
-    { role: 'user', text: 'ten tips for Pebble' },
+    { role: 'user', text: asked('ten tips for Pebble', 2000) },
     { role: 'model', text: '1. Habitat: a large' },
   ]);
 });
@@ -121,20 +125,22 @@ test('a fresh chat starts from the summary and the last turns as real turns, wor
   expect(system).not.toContain('10:45');
   expect(system).not.toContain('next bus');
   expect(turns).toEqual([
-    { role: 'user', text: 'When is the next bus?' },
+    { role: 'user', text: asked('When is the next bus?', 1) },
     { role: 'model', text: 'At 10:15.' },
-    { role: 'user', text: 'And after that?' },
+    { role: 'user', text: asked('And after that?', 2) },
     { role: 'model', text: 'At 10:45.' },
   ]);
+  // The user's side reads as every question does when it is asked.
+  expect(turns[2].text).toMatch(/Question: And after that\?$/);
   // With room, older turns stay word for word too.
   expect(chatTurns(state, 100).slice(0, 2)).toEqual([
-    { role: 'user', text: 'old' },
+    { role: 'user', text: asked('old') },
     { role: 'model', text: 'old answer' },
   ]);
   expect(chatStart('BASE', { summary: '', turns: [] })).toEqual({ system: 'BASE', turns: [] });
   // What the chat starts with counts towards its size: the system prompt and the turns.
   expect(startChars({ system: 'BASE', turns })).toBe(
-    4 + 'When is the next bus?At 10:15.And after that?At 10:45.'.length,
+    4 + turns.reduce((n, t) => n + t.text.length, 0),
   );
 });
 
@@ -149,7 +155,7 @@ test('a turn with no answer (or no question) is not handed to a fresh chat', () 
     ],
   });
   expect(turns).toEqual([
-    { role: 'user', text: 'And the bus?' },
+    { role: 'user', text: asked('And the bus?', 2) },
     { role: 'model', text: 'At 10:15.' },
   ]);
 });
@@ -200,7 +206,7 @@ test('with no summary the system prompt of a fresh chat is the usual one: the tu
   };
   expect(chatSystem('BASE', state)).toBe('BASE');
   expect(chatTurns(state)).toEqual([
-    { role: 'user', text: 'Write a story about Mara' },
+    { role: 'user', text: asked('Write a story about Mara') },
     { role: 'model', text: 'Mara kept the light.' },
   ]);
 });
@@ -243,9 +249,9 @@ test('compaction folds the older turns into the summary and restarts the chat', 
   expect(prepared[0].system).toContain('The user asked a, b.');
   // The turns kept word for word are prepared with it, as turns.
   expect(prepared[0].turns.map((t) => `${t.role}:${t.text}`)).toEqual([
-    'user:c',
+    expect.stringMatching(/^user:.*Question: c$/s),
     expect.stringMatching(/^model:/),
-    'user:d',
+    expect.stringMatching(/^user:.*Question: d$/s),
     expect.stringMatching(/^model:/),
   ]);
 });

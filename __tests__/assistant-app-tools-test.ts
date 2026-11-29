@@ -7,7 +7,7 @@
  */
 import { Platform } from 'react-native';
 
-import { answer, startNewChat } from '@/engine/assistant';
+import { answer, conversation, startNewChat } from '@/engine/assistant';
 
 const mockAskLlm = jest.fn(
   async (_prompt: string, _image: string | null, onText: (t: string) => void, _o?: unknown) => {
@@ -190,6 +190,26 @@ describe('a question about the app (help)', () => {
     expect(first.keepHistory).toBe(false); // a fresh chat starts
     expect(second.keepHistory).toBe(true); // the follow-up continues it
     expect(lastPrompt()).toMatch(/^ABOUT-THIS-APP controls\n/);
+  });
+
+  it('a chat that starts again is handed its last turns as turns, not in the system prompt', async () => {
+    type Opts = { keepHistory: boolean; system: string; turns?: unknown[] };
+    startNewChat();
+    await answer('Tell me what you can do', null, () => {});
+    conversation().restart(); // the model was loaded again
+    await answer('What more can you do?', null, () => {});
+    const again = mockAskLlm.mock.calls.at(-1)![3] as Opts;
+    expect(again.keepHistory).toBe(false);
+    expect(again.turns).toEqual([
+      { role: 'user', text: expect.stringMatching(/Question: Tell me what you can do$/) },
+      { role: 'model', text: 'model answer' },
+    ]);
+    expect(again.system).not.toContain('Tell me what you can do');
+    // The chat it continues already holds its turns: none are sent again.
+    await answer('And what else?', null, () => {});
+    const kept = mockAskLlm.mock.calls.at(-1)![3] as Opts;
+    expect(kept.keepHistory).toBe(true);
+    expect(kept.turns).toBeUndefined();
   });
 });
 

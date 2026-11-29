@@ -7,7 +7,7 @@
  */
 
 import type { ChatTurn } from '../../modules/sidekick-native';
-import { withAnswerStyle } from './prompts';
+import { questionPart, withAnswerStyle } from './prompts';
 import { errorLabel } from './log';
 
 /** How long after Sidekick stops talking a new question still counts as a spoken follow-up (Turns.kt). */
@@ -152,7 +152,11 @@ export function chatSystem(base: string, state: ChatState, style?: string): stri
 /**
  * The newest turns a fresh chat holds word for word ([verbatimCount]), as the user and model
  * messages they were, oldest first. A turn with no question or no answer text is left out (the
- * chat's sides must alternate).
+ * chat's sides must alternate). The user's side is written as every question reaches the model
+ * ([questionPart]: the time it was asked, then "Question: …"), so the turns handed back and the
+ * next question look alike, as they do in a kept chat. With the earlier ones bare, the model
+ * read the next question's date line as the thing asked about ("What is it about?" after a poem:
+ * "I do not have any information about what is happening on Sunday, November 29…").
  */
 export function chatTurns(
   state: ChatState,
@@ -162,7 +166,10 @@ export function chatTurns(
   const out: ChatTurn[] = [];
   for (const t of n ? state.turns.slice(-n) : []) {
     if (!t.q.trim() || !t.a.trim()) continue;
-    out.push({ role: 'user', text: t.q }, { role: 'model', text: t.a });
+    out.push(
+      { role: 'user', text: questionPart(t.q, new Date(t.at)) },
+      { role: 'model', text: t.a },
+    );
   }
   return out;
 }
