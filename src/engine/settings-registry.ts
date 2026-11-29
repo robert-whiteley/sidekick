@@ -994,6 +994,30 @@ const STATIC: SettingDef[] = [
     android: true,
   },
   {
+    id: 'voice_typing_keyboard',
+    name: 'Voice typing keyboard',
+    desc: 'a Sidekick keyboard with a microphone: tap it and speak to type in any app (switched on in the phone’s keyboard settings)',
+    detail:
+      'Android only. Sidekick comes with a small on-screen keyboard: a microphone, space, ' +
+      'delete, enter and a key that switches back to the usual keyboard. Tap the microphone ' +
+      'and speak; the words are typed into whatever app is in front, and listening stops when ' +
+      'it is tapped again or after a while without speech. Speech is turned into text on the ' +
+      'phone by the same speech model the app uses; nothing goes online and nothing typed is ' +
+      'kept or logged. It must be switched on once in the phone’s settings (System → Keyboard ' +
+      '→ On-screen keyboard), where Android warns, as for every keyboard, that a keyboard can ' +
+      'see what is typed. After that, pick it with the keyboard-switch key of any keyboard. ' +
+      'It needs the microphone permission and the speech model, both set up in the app.',
+    section: 'assistant',
+    type: 'action',
+    store: 'runtime',
+    // Only opens the phone's own screen; the keyboard is switched on there by the user.
+    risk: 'normal',
+    verb: 'open the phone’s keyboard settings',
+    done: 'The phone’s keyboard list is open. Switch on “Sidekick voice typing” there. Then, in any app, tap the keyboard-switch key and choose it.',
+    ios: 'On iPhone a keyboard made by an app may not use the microphone, so there is no Sidekick keyboard; the dictation key on the iPhone’s own keyboard types by voice.',
+    android: true,
+  },
+  {
     id: 'quick_settings_tile',
     name: 'Quick Settings tile',
     desc: 'add the Ask Sidekick tile',

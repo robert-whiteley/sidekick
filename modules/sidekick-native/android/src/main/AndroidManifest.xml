@@ -133,6 +133,18 @@
         <action android:name="android.speech.RecognitionService" />
       </intent-filter>
     </service>
+    <!-- Voice typing in any app: the Sidekick keyboard (VoiceKeyboard.kt), shown only after the
+         user switches it on in the phone's keyboard settings. -->
+    <service
+      android:name="dev.sidekick.engine.VoiceKeyboardService"
+      android:exported="true"
+      android:label="@string/sidekick_keyboard_label"
+      android:permission="android.permission.BIND_INPUT_METHOD">
+      <intent-filter>
+        <action android:name="android.view.InputMethod" />
+      </intent-filter>
+      <meta-data android:name="android.view.im" android:resource="@xml/sidekick_keyboard" />
+    </service>
     <service
       android:name="dev.sidekick.engine.AskTileService"
       android:exported="true"

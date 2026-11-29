@@ -253,7 +253,8 @@ export const CAN_DO: GuideAbility[] = [
   {
     says:
       'as the phone’s assistant: answer about the screen that was open or a part picked on ' +
-      'it, and read it out loud; answer or decline a call by voice when driving or walking',
+      'it, and read it out loud; answer or decline a call by voice when driving or walking; ' +
+      'a Sidekick keyboard that types by voice in any app',
     tools: ['screen_text'],
     ios: false,
   },

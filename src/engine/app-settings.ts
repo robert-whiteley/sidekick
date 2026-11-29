@@ -403,6 +403,10 @@ async function runAction(d: SettingDef, value: SettingValue): Promise<string | n
     }
     case 'phone_assistant':
       return SidekickNative.openAssistantSettings() ? null : 'Couldn’t open the phone’s settings.';
+    case 'voice_typing_keyboard':
+      return SidekickNative.openKeyboardSettings?.()
+        ? null
+        : 'Couldn’t open the phone’s keyboard settings.';
     case 'quick_settings_tile':
       return SidekickNative.requestAddTile()
         ? null

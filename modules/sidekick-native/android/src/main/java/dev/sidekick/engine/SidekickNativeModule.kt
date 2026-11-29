@@ -70,6 +70,9 @@ class SidekickNativeModule : Module() {
     Function("openAssistantSettings") { EntryPoints.openAssistantSettings(context) }
     Function("requestAddTile") { EntryPoints.requestAddTile(context) }
     Function("requestAddWidget") { EntryPoints.requestAddWidget(context) }
+    // Voice typing keyboard (VoiceKeyboard.kt): switched on by the user in the phone's settings.
+    Function("keyboardEnabled") { VoiceKeyboardService.enabled(context) }
+    Function("openKeyboardSettings") { VoiceKeyboardService.openSettings(context) }
 
     // Country for laws that depend on location: SIM, then mobile network, then language setting.
     Function("countryCode") {
