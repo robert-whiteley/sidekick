@@ -43,13 +43,18 @@ jobs:
           ' | tee info.txt | grep -v '^LOG' | tee -a "$GITHUB_STEP_SUMMARY"
           # The end of the build log, where the failure is.
           for u in $(sed -n 's/^LOG //p' info.txt); do
-            curl -fsSL "$u" | tail -c 400000 > log.txt || continue
+            curl -fsSL "$u" -o raw.log || continue
+            # The logs come gzip-compressed.
+            if gzip -t raw.log 2>/dev/null; then gunzip -c raw.log; else cat raw.log; fi | tail -c 2000000 > log.txt
             node -e '
               const lines = require("fs").readFileSync("log.txt", "utf8").split("\n").filter(Boolean);
               const out = [];
               for (const l of lines) { try { const j = JSON.parse(l); out.push(`${j.phase ?? ""} ${j.msg ?? ""}`); } catch { out.push(l); } }
-              const err = out.map((l, i) => /error|failed|exception/i.test(l) ? i : -1).filter((i) => i >= 0);
-              const from = err.length ? Math.max(0, err[0] - 20) : Math.max(0, out.length - 80);
+              // Gradle prints its real reason after "What went wrong"; else the first error lines.
+              const wrong = out.findIndex((l) => /What went wrong|FAILURE:/.test(l));
+              const err = out.findIndex((l) => /error:|\berror\b|failed|exception/i.test(l));
+              const at = wrong >= 0 ? wrong : err;
+              const from = at >= 0 ? Math.max(0, at - 30) : Math.max(0, out.length - 80);
               console.log(out.slice(from, from + 120).join("\n"));
             ' | cut -c1-300
           done
