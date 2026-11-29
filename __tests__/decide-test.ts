@@ -231,6 +231,10 @@ describe('decidePrompt', () => {
 
 test('memory is searched only when the model said the request needs it', () => {
   expect(usesMemory({ routed: false, memory: true })).toBe(true);
+  // A reply to the chat's last exchange: the chat answers it, whatever the sorter called it.
+  expect(usesMemory({ routed: false, memory: true, follow: true })).toBe(false);
+  expect(usesMemory({ routed: false, memory: false, follow: true })).toBe(false);
+  expect(usesMemory({ routed: false, memory: false, follow: true, lookup: true })).toBe(true);
   // A plain answer or no sorter reply: nothing from memory by default.
   expect(usesMemory({ routed: false, memory: false })).toBe(false);
   // Facts from outside the chat: the owner may have noted them.

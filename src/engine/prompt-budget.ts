@@ -103,19 +103,14 @@ export const NOTES_HEADER =
   'about something else):';
 
 /**
- * Memory notes as compact lines: at most [FACT_LIMIT] facts and [maxMoments] moments (already
- * ranked best first), each clipped. They go before the question, or with [after] behind it: for
- * a question that continues the chat. With notes first the model took such a question to be
- * about the notes and no longer used its own earlier turns (35 of 45 kept chats right, 43 of 45
- * with the notes after); a question of its own about the owner's life is answered best with the
- * notes first (bench/llm/context.ts).
+ * Memory notes as compact lines for the prompt: at most [FACT_LIMIT] facts and [maxMoments]
+ * moments (already ranked best first), each clipped.
  */
 export function memoryContext(
   moments: Moment[],
   facts: string[],
   maxMoments: number = MEMORY_LIMIT.text,
   question = '',
-  after = false,
 ): string {
   const lines = [
     ...facts.slice(0, FACT_LIMIT).map((f) => `- Saved fact: ${clip(f, FACT_CHARS)}`),
@@ -126,7 +121,5 @@ export function memoryContext(
           `- [${when(m.at)}${m.place ? `, in ${m.place}` : ''}] (${who(m)}) ${clipAround(m.text, question, MOMENT_CHARS)}`,
       ),
   ];
-  if (!lines.length) return '';
-  const block = `${NOTES_HEADER}\n${lines.join('\n')}`;
-  return after ? `\n\n${block}` : `${block}\n\n`;
+  return lines.length ? `${NOTES_HEADER}\n${lines.join('\n')}\n\n` : '';
 }

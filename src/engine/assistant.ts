@@ -647,6 +647,7 @@ export async function answer(
   const useMemory = usesMemory({
     routed: !!opts?.routed,
     memory: memoryWanted,
+    follow: continuesChat,
     lookup: lookupWanted,
     recording: wantsRecording,
   });
@@ -740,8 +741,7 @@ export async function answer(
   // ("I have no information about what you saw"), so they stay out of the prompt.
   const notes = recall?.images.length
     ? ''
-    : // After the question when it continues the chat: the chat comes first then.
-      memoryContext(sources, facts, sources.length, question, continuesChat);
+    : memoryContext(sources, facts, sources.length, question);
   const conv = conversation();
   if (conv.keepHistory() && chatLoad !== llmLoadCount()) conv.restart(); // the model was reloaded
   const idleBefore = conv.compactReason(Date.now()) === 'idle';
@@ -758,7 +758,7 @@ export async function answer(
     question,
     !!image,
     (webPart) =>
-      `${agenda}${person}${webPart}${continuesChat ? '' : notes}${seenText}${recallPart}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}${continuesChat ? notes : ''}`,
+      `${agenda}${person}${webPart}${notes}${seenText}${recallPart}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}`,
     async (prompt, t, o) => {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.
