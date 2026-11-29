@@ -1,0 +1,33 @@
+name: App Store submit
+# Sends the newest processed iPhone build to App Store review once nothing else is in review
+# (Apple reviews one version at a time), so a release made while an older version waits goes to
+# review, and then live, by itself (scripts/asc-submit.mjs --if-ready: the next version, released
+# automatically once approved). Does nothing when there is nothing newer to send.
+#   gh workflow run app-store-submit.yml
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 */3 * * *'
+permissions:
+  contents: read
+concurrency: app-store-submit
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Submit when ready
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          [ -n "$ASC_KEY_ID" ] || { echo 'No ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_P8 secrets.'; exit 0; }
+          node scripts/asc-submit.mjs --if-ready | tee -a "$GITHUB_STEP_SUMMARY"

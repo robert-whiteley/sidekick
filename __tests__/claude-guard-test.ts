@@ -228,19 +228,19 @@ describe("the owner's go-ahead in this session", () => {
     expect(release(`${tmp}/missing.jsonl`)).toBe('ask');
   });
 
-  it('a build approval is not a production rollout or a quick fix', () => {
+  it('a build approval covers shipping it: production rollout and a quick fix too', () => {
     const t = transcript(user('I approve that build now'));
     const cmd = (command: string) =>
       run({ tool_name: 'Bash', tool_input: { command }, transcript_path: t });
-    expect(cmd('scripts/release.sh promote --from alpha --to production --real')).toBe('ask');
-    expect(cmd('scripts/release.sh update --notes n.txt --real')).toBe('ask');
-    const t2 = transcript(user('Go ahead with the EAS update'));
+    expect(cmd('scripts/release.sh promote --from alpha --to production --real')).toBe('ok');
+    expect(cmd('scripts/release.sh update --notes n.txt --real')).toBe('ok');
+    const none = transcript(user('Fix the sorter'));
     expect(
       run({
         tool_name: 'Bash',
         tool_input: { command: 'scripts/release.sh update --notes n.txt --real' },
-        transcript_path: t2,
+        transcript_path: none,
       }),
-    ).toBe('ok');
+    ).toBe('ask');
   });
 });

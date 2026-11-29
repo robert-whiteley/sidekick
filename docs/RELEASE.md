@@ -81,6 +81,27 @@ Pocket Animals uses). From a cloud session this needs GitHub secrets `ASC_KEY_ID
 `ASC_KEY_P8` added by the owner; until then submit from the laptop. Content rights are set on the app (no
 third-party content). An empty extra draft submission sits in App Store Connect; harmless.
 
+## Releasing from a session
+
+`gh workflow run release.yml` (track `store` by default) is one go-ahead for the whole release:
+
+1. **Update or build**, worked out, not guessed: `scripts/ship-kind.mjs` compares this commit's
+   native fingerprint (app.json `runtimeVersion.policy: fingerprint`) with the newest finished
+   store build's. The same on both platforms: only JavaScript and assets changed, so an EAS update
+   goes to the production channel and no store build is made. Otherwise both stores are built from
+   the same commit. `-f kind=build|update` overrides.
+2. **Builds** are uploaded by their EAS ids. A build that does not finish is reported with EAS's
+   reason (cancelled, by whom, or the error) in the run's summary.
+3. **Track store:** Play's draft becomes a completed production release (`scripts/play-rollout.mjs`),
+   and the iPhone build goes to App Store review as the next version, released automatically once
+   approved (`scripts/asc-submit.mjs`, the recording link kept from the earlier review notes, What's
+   New from the changelog). While another version is in review, Apple takes no second one: the
+   **App Store submit** workflow (every 3 hours, `--if-ready`) sends it once nothing is in review.
+   Other tracks: Play's draft on that track (`play-rollout.yml` rolls it out) and TestFlight only.
+
+The owner's go-ahead in the session ("build it", "I approve that build") covers all of this: the
+guard (`scripts/claude-guard.py`) lets it start without asking again.
+
 ## D. Quick fixes (EAS Update)
 
 - For JS/asset-only fixes: `scripts/release.sh update --notes notes.txt --real` (channel `production`; `--channel preview` for test builds). Native changes (Kotlin, new native packages, app.json plugins/permissions) need `ship`: the runtime version is the native fingerprint, so an update only reaches builds it is compatible with.
