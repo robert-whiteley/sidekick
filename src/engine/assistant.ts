@@ -29,6 +29,7 @@ import {
   isContextFull,
   SUMMARY_MAX_TOKENS,
   SUMMARY_SYSTEM,
+  verbatimTokens,
 } from './conversation';
 import { getSettings, onSettingsChange } from './settings';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
@@ -165,7 +166,7 @@ function chatBudget(): number {
 export const answerSystem = () => withAnswerStyle(SYSTEM_PROMPT, getSettings().answerStyle);
 /** The chat's instructions with the conversation so far, the owner's own text last. */
 const chatPrompt = (state: ChatState) =>
-  chatSystem(SYSTEM_PROMPT, state, getSettings().answerStyle);
+  chatSystem(SYSTEM_PROMPT, state, getSettings().answerStyle, verbatimTokens(chatBudget()));
 
 /** The one continuous conversation (loaded from the phone on first use). */
 export function conversation(): Conversation {
@@ -637,28 +638,36 @@ export async function answer(
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
   }
 
+  // Memory notes go with the question only when it may be about the owner's own life: the model
+  // said so (the sorter's "memory"), no sorter ran, or a photo came with it. For anything else
+  // (a follow-up to the chat, general knowledge, some writing) the nearest notes are about
+  // something else, and with them in front of it the model answered from them alone: "I do not
+  // have any information about…", or the notes listed with "these do not say" (phone chat,
+  // 27–28 Nov; bench/llm/context.ts).
+  const useMemory = memoryWanted !== false || !!photoNow;
   let sources: Moment[] = [];
   let facts: string[] = [];
-  status('Searching memory…');
+  if (useMemory) status('Searching memory…');
   try {
-    [sources, facts] = await Promise.all([
-      // A few extra candidates so a remembered photo can still be found below.
-      searchMemory(question, photoNow ? MEMORY_LIMIT.photo : MEMORY_LIMIT.text + 2, new Date(), {
-        // On a small phone, by meaning only when the model said the answer is in memory: the
-        // memory-search model would unload the chat model (residency-logic.ts).
-        words: !searchByMeaning({
-          evictsChat: embedderEvictsChat(),
-          photo: !!photoNow,
-          memory: memoryWanted,
+    if (useMemory)
+      [sources, facts] = await Promise.all([
+        // A few extra candidates so a remembered photo can still be found below.
+        searchMemory(question, photoNow ? MEMORY_LIMIT.photo : MEMORY_LIMIT.text + 2, new Date(), {
+          // On a small phone, by meaning only when the model said the answer is in memory: the
+          // memory-search model would unload the chat model (residency-logic.ts).
+          words: !searchByMeaning({
+            evictsChat: embedderEvictsChat(),
+            photo: !!photoNow,
+            memory: memoryWanted,
+          }),
         }),
-      }),
-      savedFacts().then((f) =>
-        pickFacts(
-          f.filter((x) => x.status === 'saved').map((x) => x.text),
-          question,
+        savedFacts().then((f) =>
+          pickFacts(
+            f.filter((x) => x.status === 'saved').map((x) => x.text),
+            question,
+          ),
         ),
-      ),
-    ]);
+      ]);
   } catch (e) {
     console.log(`[assistant] memory unavailable: ${String(e)}`);
   }
