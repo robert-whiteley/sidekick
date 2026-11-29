@@ -31,7 +31,7 @@ import type { ChatTheme } from './theme';
 import { WebSearchLink, WebSources } from './WebLookupUi';
 
 /** What a long-press can ask the chat to do with a message. */
-export type MessageAction = 'edit' | 'retry' | 'read';
+export type MessageAction = 'edit' | 'retry' | 'read' | 'previous' | 'next';
 
 const share = (text: string) => void Share.share({ message: text }).catch(() => {});
 
@@ -61,6 +61,53 @@ export function messageActions(
 }
 
 /**
+ * ‹ 2/3 › after Try again: flips between the versions of an answer (the one shown is the one the
+ * chat and memory keep, AskScreen). The ends are greyed out, not hidden, so the row stays put.
+ */
+function VersionSwitch({
+  m,
+  theme,
+  onAction,
+}: {
+  m: ChatMessage;
+  theme: ChatTheme;
+  onAction?: (m: ChatMessage, action: MessageAction) => void;
+}) {
+  const n = m.versions?.length ?? 1;
+  const i = m.version ?? n - 1;
+  return (
+    <View style={styles.versions}>
+      <IconButton
+        name="chevronLeft"
+        size={18}
+        color={theme.faint}
+        disabled={i <= 0 || !onAction}
+        onPress={() => onAction?.(m, 'previous')}
+        accessibilityLabel="Previous version"
+      />
+      <AppText
+        variant="bodySmall"
+        style={{ color: theme.faint }}
+        accessibilityLabel={`Version ${i + 1} of ${n}`}
+      >
+        {`${i + 1}/${n}`}
+      </AppText>
+      <IconButton
+        name="chevron"
+        size={18}
+        color={theme.faint}
+        disabled={i >= n - 1 || !onAction}
+        onPress={() => onAction?.(m, 'next')}
+        accessibilityLabel="Next version"
+      />
+    </View>
+  );
+}
+
+/** The answer has more than one version (Try again kept the earlier ones). */
+const hasVersions = (m: ChatMessage) => m.role === 'assistant' && (m.versions?.length ?? 0) > 1;
+
+/**
  * The icon row under a finished answer, as in other chat apps: Copy (a tick shows it worked),
  * Try again (last exchange only), Read aloud (Stop while it is being read) and Share.
  */
@@ -82,6 +129,7 @@ function AnswerActions({
   const { copied, copy } = useCopied(copyText);
   return (
     <View style={styles.actions}>
+      {hasVersions(m) ? <VersionSwitch m={m} theme={theme} onAction={onAction} /> : null}
       <IconButton
         name={copied ? 'check' : 'copy'}
         size={18}
@@ -157,8 +205,20 @@ export const MessageBubble = memo(function MessageBubble({
   const [selecting, setSelecting] = useState(false);
   // A finished answer gets the icon row (an answer about selected text has its own buttons).
   const actions = !user && !m.pending && !!m.text && !m.textResult && !m.failed;
+  // A failed Try again still flips back to the earlier answers (its row has no other icons).
+  const versionsOnly = !user && !m.pending && !actions && hasVersions(m);
+  const n = m.versions?.length ?? 1;
+  const shown = m.version ?? n - 1;
+  const versionActions =
+    hasVersions(m) && onAction
+      ? [
+          ...(shown > 0 ? [{ name: 'previous', label: 'Previous version' }] : []),
+          ...(shown < n - 1 ? [{ name: 'next', label: 'Next version' }] : []),
+        ]
+      : [];
   const a11yActions = actions
     ? [
+        ...versionActions,
         { name: 'copy', label: 'Copy' },
         ...(redo && onAction ? [{ name: 'retry', label: 'Try again' }] : []),
         ...(onAction ? [{ name: 'read', label: 'Read aloud' }] : []),
@@ -171,7 +231,7 @@ export const MessageBubble = memo(function MessageBubble({
       copyText(m.text);
       AccessibilityInfo.announceForAccessibility?.('Copied');
     } else if (a === 'share') share(m.text);
-    else if (a === 'retry' || a === 'read') onAction?.(m, a);
+    else if (a === 'retry' || a === 'read' || a === 'previous' || a === 'next') onAction?.(m, a);
   };
   return (
     <View style={[styles.row, user && styles.rowUser]}>
@@ -245,6 +305,11 @@ export const MessageBubble = memo(function MessageBubble({
           details={m.failed.details}
           onRetry={redo && onAction ? () => onAction(m, 'retry') : undefined}
         />
+      ) : null}
+      {versionsOnly ? (
+        <View style={styles.actions}>
+          <VersionSwitch m={m} theme={theme} onAction={onAction} />
+        </View>
       ) : null}
       {selecting && !user ? (
         <TextButton title="Done selecting" onPress={() => setSelecting(false)} />
@@ -333,6 +398,7 @@ const styles = StyleSheet.create({
   fileName: { flexShrink: 1 },
   // The icons line up with the answer's text (each keeps its 48 pt target).
   actions: { flexDirection: 'row', marginLeft: -space.md, marginTop: -space.sm },
+  versions: { flexDirection: 'row', alignItems: 'center' },
   mute: { borderWidth: 1, borderRadius: radius.lg, padding: space.xs },
   linkButton: {
     borderWidth: 1,

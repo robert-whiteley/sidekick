@@ -25,6 +25,7 @@ export const ICONS = {
   listen: { name: 'hearing', code: 0xe023 },
   shutter: { name: 'circle', code: 0xef4a },
   chevron: { name: 'chevron_right', code: 0xe5cc },
+  chevronLeft: { name: 'chevron_left', code: 0xe5cb },
   check: { name: 'check', code: 0xe5ca },
   play: { name: 'play_arrow', code: 0xe037 },
   pause: { name: 'pause', code: 0xe034 },

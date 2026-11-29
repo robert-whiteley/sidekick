@@ -32,6 +32,7 @@ import {
 import SidekickNative from '../../../modules/sidekick-native';
 import {
   answer as answerQuestion,
+  chooseAnswerVersion,
   DEFAULT_PHOTO_QUESTION,
   forgetLastExchange,
   leaveOffTheRecord,
@@ -140,6 +141,7 @@ import {
   FAILED_TEXT,
   finishedAnnouncement,
   isMicTap,
+  keptVersions,
   startDictation,
   lastExchange,
   mediaForAnswer,
@@ -153,6 +155,7 @@ import {
   shouldSpeak,
   withoutExchange,
   withoutOffRecord,
+  withVersion,
 } from './chat-logic';
 import {
   editQueued,
@@ -242,6 +245,9 @@ export function AskScreen({
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const messagesRef = useRef(messages);
+  // Flipping an answer's versions saves the one shown (chooseAnswerVersion), one flip at a time;
+  // Try again waits for it, so it takes back the version that is stored.
+  const versionWorkRef = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
@@ -1118,11 +1124,17 @@ export function AskScreen({
     const userId = `u${at}`;
     const replyId = `a${at}`;
     lastReplyRef.current = replyId;
+    // Try again keeps the earlier answers as versions of the new one (‹ 1/2 ›); Edit doesn't.
+    let kept: ReturnType<typeof keptVersions> = [];
     if (replace) {
+      await versionWorkRef.current;
+      // The version shown now is the one stored (a flip may have just finished).
+      const reply = messagesRef.current.find((m) => m.id === replace.reply.id) ?? replace.reply;
+      if (again) kept = keptVersions(reply);
       // Out of the model's chat, the saved chat and memory before it is asked again (a failed
       // answer saved nothing, so its bubbles just go).
-      if (!replace.reply.failed)
-        await forgetLastExchange(replace.reply.text, replace.reply.momentId).catch((e) =>
+      if (!reply.failed)
+        await forgetLastExchange(reply.text, reply.momentId).catch((e) =>
           console.log(`[chat] forgetting the last exchange failed: ${String(e)}`),
         );
       setMessages((m) => withoutExchange(m, replace));
@@ -1141,7 +1153,15 @@ export function AskScreen({
         ...(photoNow ? { media: [{ momentAt: at, kind: 'photo', path: photoNow.path }] } : {}),
         ...(fileNow ? { file: fileNow } : {}),
       },
-      { id: replyId, role: 'assistant', text: '', at, pending: true, offRecord: offRecordNow },
+      {
+        id: replyId,
+        role: 'assistant',
+        text: '',
+        at,
+        pending: true,
+        offRecord: offRecordNow,
+        ...(kept.length ? { versions: [...kept, { text: '' }], version: kept.length } : {}),
+      },
     ]);
     setPhase('thinking');
     speaker.current?.stop();
@@ -1300,6 +1320,8 @@ export function AskScreen({
           picture: r.picture,
           link: r.link,
           stopped,
+          // A picture is saved with its drawing, so it is not a version of a written answer.
+          ...(r.picture ? { versions: undefined, version: undefined } : {}),
         }),
       );
       shownFinal = true;
@@ -1447,6 +1469,40 @@ export function AskScreen({
       true,
     );
   };
+  /**
+   * ‹ › on an answer Try again kept versions of: shows the next or previous one, and that one
+   * becomes the answer the model's chat and memory hold (chooseAnswerVersion), so a follow-up
+   * question is about what is on screen. Off the record nothing is stored, so only the view
+   * changes.
+   */
+  const flipVersion = (id: string, step: 1 | -1) => {
+    const apply = (f: (msgs: ChatMessage[]) => ChatMessage[]) => {
+      messagesRef.current = f(messagesRef.current);
+      setMessages(f);
+    };
+    versionWorkRef.current = versionWorkRef.current.then(async () => {
+      const msgs = messagesRef.current;
+      const i = msgs.findIndex((x) => x.id === id);
+      const m = msgs[i];
+      const q = msgs[i - 1];
+      if (!m?.versions || m.pending || q?.role !== 'user') return;
+      const next = withVersion(m, (m.version ?? m.versions.length - 1) + step);
+      if (next === m) return;
+      apply((all) => all.map((x) => (x.id === id ? next : x)));
+      announce(`Version ${(next.version ?? 0) + 1} of ${next.versions?.length ?? 1}`);
+      if (m.offRecord) return;
+      const momentId = await chooseAnswerVersion({
+        question: q.text,
+        at: m.at,
+        from: m.failed ? undefined : { text: m.text, momentId: m.momentId },
+        to: next.failed ? undefined : next.text,
+      }).catch((e) => {
+        console.log(`[chat] keeping the shown version failed: ${String(e)}`);
+        return m.momentId;
+      });
+      apply((all) => patchMessage(patchMessage(all, id, { momentId }), q.id, { momentId }));
+    });
+  };
   // Long-press on a message: Edit, Try again (last exchange only) or Read aloud.
   const onMessageAction = (m: ChatMessage, action: MessageAction) => {
     if (busyRef.current) return;
@@ -1457,6 +1513,10 @@ export function AskScreen({
       // Android says when the voice is done (onVoiceIdle clears the mute button).
       setSpeakingId(Platform.OS === 'android' ? m.id : null);
       sp.finish(m.text);
+      return;
+    }
+    if (action === 'previous' || action === 'next') {
+      flipVersion(m.id, action === 'next' ? 1 : -1);
       return;
     }
     const x = lastExchange(messagesRef.current);

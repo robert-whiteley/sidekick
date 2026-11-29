@@ -43,7 +43,53 @@ export type ChatMessage = {
    * (no personal content, error-details-logic.ts) only behind "Copy error details".
    */
   failed?: { message: string; details?: () => string };
+  /**
+   * Try again kept the earlier answers: every version of this answer, oldest first, and which
+   * one is shown ([version]; the bubble's other fields are that version). ‹ 2/2 › flips them.
+   */
+  versions?: AnswerVersion[];
+  version?: number;
 };
+
+/** One version of an answer: what the bubble shows for it. */
+export type AnswerVersion = Pick<
+  ChatMessage,
+  'text' | 'web' | 'webAsk' | 'media' | 'link' | 'stopped' | 'failed'
+>;
+
+const VERSION_FIELDS = ['text', 'web', 'webAsk', 'media', 'link', 'stopped', 'failed'] as const;
+
+/** The version an answer shows now. */
+export function shownVersion(m: ChatMessage): AnswerVersion {
+  const v: AnswerVersion = { text: m.text };
+  for (const k of VERSION_FIELDS) if (m[k] !== undefined) Object.assign(v, { [k]: m[k] });
+  return v;
+}
+
+/** The answer's versions, the shown one as it is now ([m] alone when it has only one). */
+export function versionsOf(m: ChatMessage): AnswerVersion[] {
+  if (!m.versions?.length) return [shownVersion(m)];
+  const i = Math.min(Math.max(m.version ?? m.versions.length - 1, 0), m.versions.length - 1);
+  return m.versions.map((v, j) => (j === i ? shownVersion(m) : v));
+}
+
+/**
+ * Try again on [reply]: the versions it keeps for the new answer (which comes after them). A
+ * failed or empty attempt is not kept, nor a picture (its answer is the picture, saved apart).
+ */
+export function keptVersions(reply: ChatMessage): AnswerVersion[] {
+  if (reply.picture || reply.offRecord) return [];
+  return versionsOf(reply).filter((v) => !v.failed && v.text.trim());
+}
+
+/** [m] showing its version [i] (the same message when there is no such version). */
+export function withVersion(m: ChatMessage, i: number): ChatMessage {
+  const all = versionsOf(m);
+  if (all.length < 2 || i < 0 || i >= all.length || i === (m.version ?? all.length - 1)) return m;
+  const next: ChatMessage = { ...m, versions: all, version: i };
+  for (const k of VERSION_FIELDS) delete next[k];
+  return { ...next, ...all[i] };
+}
 
 /** What a failed answer says in its bubble (the raw error is only in Copy error details). */
 export const FAILED_TEXT = "Sorry, something went wrong and I couldn't answer that.";

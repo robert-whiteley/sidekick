@@ -50,6 +50,7 @@ import {
   rememberExchange,
   rememberPhotoQuestion,
   rememberPicture,
+  rewriteExchange,
   savedFacts,
   searchMemory,
 } from '@/memory/store';
@@ -263,6 +264,38 @@ export async function forgetLastExchange(answerText: string, momentId?: number):
   prepareChat(chatPrompt(c.state));
   lastQuestion = c.state.turns.at(-1)?.q;
   if (momentId != null) await deleteMoment(momentId);
+}
+
+/**
+ * The chat shows another version of an answer (Try again keeps the earlier ones, chat-logic.ts
+ * AnswerVersion): that version becomes the answer the model's chat and memory hold, so later
+ * questions follow what is on screen. [from]: the version shown until now (undefined: a failed
+ * attempt, nothing stored); [to]: the one now shown (undefined: a failed attempt, so nothing is
+ * stored). Returns the saved moment that holds it now (undefined: none).
+ */
+export async function chooseAnswerVersion(o: {
+  question: string;
+  at: number;
+  from?: { text: string; momentId?: number };
+  to?: string;
+}): Promise<number | undefined> {
+  const c = conversation();
+  if (c.swapAnswer(o.question, o.from?.text, o.to, o.at)) {
+    saveChatState(c.state);
+    prepareChat(chatPrompt(c.state));
+    lastQuestion = c.state.turns.at(-1)?.q;
+  }
+  const id = o.from?.momentId;
+  if (id != null) {
+    if (o.to === undefined) {
+      await deleteMoment(id);
+      return undefined;
+    }
+    await rewriteExchange(id, o.question, o.to);
+    return id;
+  }
+  // Shown until now: a failed attempt (nothing saved), so the chosen answer is saved again.
+  return o.from || o.to === undefined ? undefined : rememberExchange(o.question, o.to, o.at);
 }
 
 export async function answer(
