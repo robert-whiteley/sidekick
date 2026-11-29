@@ -8,7 +8,6 @@
  */
 import {
   addColumn,
-  findColumn,
   FormulaError,
   type FormulaContext,
   resultError,
@@ -17,14 +16,7 @@ import {
   splitFormulas,
   splitTop,
 } from '@/files/formula';
-import {
-  columnValues,
-  formatValue,
-  onlyNumberColumn,
-  type Sheet,
-  sheetSummary,
-  tableOf,
-} from '@/files/sheet';
+import { formatValue, onlyNumberColumn, type Sheet, sheetSummary } from '@/files/sheet';
 import {
   fillPrompt,
   parseFillReply,
@@ -96,42 +88,34 @@ const AGGREGATES: Record<string, [string, string]> = {
   min: ['MIN', 'MINIFS'],
 };
 
-const words = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
-
-/** What [question] asks of column [group]: a result for each of its values, for the values it names, or over all rows. */
-export type GroupAsk = { each: true } | { values: string[] } | null;
+/**
+ * What the model asked of column [group] (query_sheet's "show"): a result for each value, the one
+ * value with the largest or smallest result, the values it names, or one result over all rows.
+ */
+export type GroupShow = { each: true } | { top: 'most' | 'least' } | { values: string[] } | null;
 
 /**
- * Reads [question] for column [group]: the values of it the question names ("team Red", "Red
- * and Blue"), else each value when it names the column ("each team", "per team"), else none
- * (over all rows). The model gave group_by for "the total cost" and "the most expensive item"
- * too (laptop, 28 Nov), so the question decides, not the reply.
+ * The model's "show" read as a [GroupShow]: each (also when left out), most, least, total, or
+ * the group values it names, comma-separated. The model decides; the question's words are not read.
  */
-export function groupAsked(question: string, sheet: Sheet, group: string): GroupAsk {
-  const t = tableOf(sheet);
-  const c = findColumn(t, group.trim().replace(/^\[|\]$/g, ''));
-  if (c < 0) return { each: true }; // an unknown column is refused, with its reason, when worked out
-  const q = words(question);
-  const seen = new Set<string>();
-  const values: string[] = [];
-  for (const v of columnValues(t, c)) {
-    const text = formatValue(v);
-    const w = words(text);
-    if (!w.trim() || seen.has(w)) continue;
-    seen.add(w);
-    if (q.includes(w)) values.push(text);
-  }
-  if (values.length) return { values };
-  const header = words(t.headers[c] || group).trim();
-  return header && (q.includes(` ${header} `) || q.includes(` ${header}s `))
-    ? { each: true }
-    : null;
+export function readShow(show: unknown): GroupShow {
+  const raw = typeof show === 'string' ? show.trim() : Array.isArray(show) ? show.join(',') : '';
+  const word = raw.toLowerCase();
+  if (!word || word === 'each' || word === 'each group') return { each: true };
+  if (word === 'most' || word === 'least') return { top: word };
+  if (word === 'total') return null;
+  const values = raw
+    .split(',')
+    .map((v) => v.trim())
+    .filter(Boolean);
+  return values.length ? { values } : { each: true };
 }
 
 /**
  * The formula for [aggregate] of column [of] by column [group], as [asked]: one result for each
- * value, largest first (smallest first for min) so "which team spent the most" is the top line;
- * one for each named value; or one over all rows. The model only names the columns and the
+ * value, largest first (smallest first for min); the one value with the largest or smallest
+ * result ("which team spent the most", "the most expensive item" names it); one for each named
+ * value; or one over all rows. The model only names the columns and the
  * aggregate: it wrote per-group formulas wrongly (SUMIF+SUMIF+SUMIF, a grand total; GROUPBY with
  * COUNT inside; one team's average). [numbers] is the sheet's only column of numbers, meant
  * when "of" is left out ("how much did each team spend").
@@ -140,7 +124,7 @@ export function groupedFormula(
   group: string,
   aggregate: string,
   of: string,
-  asked: GroupAsk,
+  asked: GroupShow,
   numbers: string | null = null,
 ): string {
   const col = (c: string) => `[${c.trim().replace(/^\[|\]$/g, '')}]`;
@@ -158,6 +142,8 @@ export function groupedFormula(
       .map((v) => (all === 'COUNTA' ? `=${ifs}(${cond(v)})` : `=${ifs}(${values},${cond(v)})`))
       .join('; ');
   }
+  if (asked && 'top' in asked)
+    return `=TAKE(SORT(GROUPBY(${g},${values},${all}),2,${asked.top === 'most' ? -1 : 1}),1)`;
   if (asked) return `=SORT(GROUPBY(${g},${values},${all}),2,${all === 'MIN' ? 1 : -1})`;
   return `=${all}(${values})`;
 }
@@ -199,9 +185,9 @@ export async function answerSheetQuestion(
         // aggregate and of alone, with no formula, are one result over all rows ("add up the net
         // prices" filled {"aggregate": "sum", "of": "B"}: cloud emulator, 28 Nov).
         if ((group || (aggregate && !formula.trim())) && !column) {
-          const asked = group ? groupAsked(question, sheets[sheet], group) : null;
-          // The model's formula is kept unless one result for each value is asked, or it gave none.
-          if ((asked && 'each' in asked) || !formula.trim())
+          const asked = group ? readShow(v.args.show) : null;
+          // The model's formula is kept unless it asked for each value or the top one, or gave none.
+          if ((asked && ('each' in asked || 'top' in asked)) || !formula.trim())
             formula = groupedFormula(
               group,
               aggregate,
