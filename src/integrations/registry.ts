@@ -23,6 +23,11 @@ export type Integration = {
   /** `needs` on iPhone, when it differs. */
   needsIphone?: string;
   /**
+   * The permission it runs on (engine/access.ts): its page shows whether it is allowed, with an
+   * Allow button, and a request that needs it asks in the chat and then carries on.
+   */
+  access?: 'calendar' | 'contacts' | 'notifications';
+  /**
    * Uses the optional Google sign-in: hidden as "Not set up yet" until the OAuth client id is
    * configured (google.ts googleConfigured). Turning its switch on must go through
    * `connectGoogle(feature)`, which asks Google for just that scope first.
@@ -40,6 +45,7 @@ export const INTEGRATIONS: Integration[] = [
       { id: 'write', label: 'Add and change events', default: true },
     ],
     needs: 'Calendar permission (asked the first time)',
+    access: 'calendar',
   },
   {
     id: 'alarms',
@@ -101,6 +107,7 @@ export const INTEGRATIONS: Integration[] = [
       { id: 'birthdays', label: 'Answer about birthdays', default: true },
     ],
     needs: 'Contacts permission (asked the first time)',
+    access: 'contacts',
   },
   {
     id: 'calls',
@@ -133,6 +140,7 @@ export const INTEGRATIONS: Integration[] = [
     ],
     androidOnly: true,
     needs: 'Notification access',
+    access: 'notifications',
   },
   {
     id: 'notifications',
@@ -142,6 +150,7 @@ export const INTEGRATIONS: Integration[] = [
     switches: [{ id: 'read', label: 'Read notifications when asked', default: true }],
     androidOnly: true,
     needs: 'Notification access',
+    access: 'notifications',
   },
   {
     id: 'messages',
@@ -160,6 +169,7 @@ export const INTEGRATIONS: Integration[] = [
     ],
     androidOnly: true,
     needs: 'Notification access for reading and replying',
+    access: 'notifications',
   },
   {
     id: 'email',

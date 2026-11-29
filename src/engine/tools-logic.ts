@@ -237,6 +237,27 @@ export const TOOLS: ToolSpec[] = [
     args: {},
   },
   {
+    // Read from the phone's calendar when asked (actions.ts readCalendar), not from memory: asked
+    // "what's in my calendar today" right after adding an event, the answer was "I do not have
+    // access" (owner's phone, 29 Nov).
+    name: 'calendar',
+    desc: 'say what is in my calendar: my events and appointments on a day or in a week, or when one of them is',
+    kind: 'info',
+    args: {
+      when: s('the day or time span as said, e.g. today, tomorrow, Friday, this week'),
+      about: s('the event asked about, only if one is named, e.g. dentist'),
+    },
+  },
+  {
+    name: 'delete_event',
+    desc: 'delete or cancel events in my calendar (I confirm on a card first)',
+    kind: 'action',
+    args: {
+      event: s('which event, as said; left out for every event in that time'),
+      when: s('the day or time span as said, if any'),
+    },
+  },
+  {
     name: 'move_event',
     desc: 'move one of my calendar events to a new time',
     kind: 'action',
@@ -631,6 +652,7 @@ export const NOT_IN_ROUTINES = new Set([
   'reply_message',
   'call_back',
   'move_event',
+  'delete_event',
   'clipboard',
 ]);
 const norm = (q: string) =>

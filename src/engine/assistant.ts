@@ -86,7 +86,9 @@ import { findOnPhone } from './phone-search';
 import { decisionLabel, lockSafe, type Decision } from './decide-logic';
 import { NOT_IN_ROUTINES } from './tools-logic';
 import { forgetRanges } from '@/memory/time-range';
-import type { PlannedAction } from '@/integrations/types';
+import type { ItemLink, PlannedAction } from '@/integrations/types';
+import { screenLink } from '@/integrations/open-item';
+import { beginRequest, endRequest } from './pending-request';
 import { errorLabel, logWord } from './log';
 
 export { SYSTEM_PROMPT, memoryContext };
@@ -130,6 +132,11 @@ export type AnswerResult = {
   /** A button under the answer that opens a screen in the app (e.g. the erase brush). */
   /** open: Android opens this original (a found photo or file) in the phone's own app. */
   link?: { label: string; href: string; open?: string };
+  /**
+   * What the reply added or found in another app (a calendar event, a contact, the Clock's
+   * alarms): a button each, opening it there (integrations/open-item.ts).
+   */
+  links?: ItemLink[];
   /**
    * Asked with [attached]: the model chose no phone tool, so nothing was done here and the caller
    * answers about the attached file itself (shared-doc.ts answerShared).
@@ -299,7 +306,22 @@ export async function chooseAnswerVersion(o: {
   return o.from || o.to === undefined ? undefined : rememberExchange(o.question, o.to, o.at);
 }
 
-export async function answer(
+/**
+ * The request being answered is marked while it runs (pending-request.ts), so a tool that needs
+ * a permission first can ask on a card and have the same request asked again after Allow.
+ */
+export async function answer(...args: Parameters<typeof answerRequest>): Promise<AnswerResult> {
+  const [question, photoNow, , opts] = args;
+  if (opts?.routed) return answerRequest(...args);
+  beginRequest(question, !photoNow && !opts?.routine && !opts?.attached && !opts?.callerSaves);
+  try {
+    return await answerRequest(...args);
+  } finally {
+    endRequest();
+  }
+}
+
+async function answerRequest(
   question: string,
   photoNow: string | null,
   onText: (full: string) => void,
@@ -378,6 +400,7 @@ export async function answer(
       draftId,
       readBackId,
       browserQuery: plan.kind === 'reply' ? plan.browserQuery : undefined,
+      links: plan.kind === 'reply' ? plan.links : undefined,
     };
   };
   // Translation of [given] (or, from the camera, the text in view read exactly by OCR).
@@ -541,11 +564,14 @@ export async function answer(
         ? `${repeatLabel(reminder.repeat)} at ${new Date(reminder.dueAt!).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
         : formatDue(reminder, new Date()).replace(/ (\d{1,2}[:.]\d{2}\D*)$/, ' at $1');
       const what = reminder.title.charAt(0).toLowerCase() + reminder.title.slice(1);
-      return done(
-        due
-          ? `OK, I'll remind you to ${what} ${due}.`
-          : `I've added "${reminder.title}" to your to-dos. Say a time if you want a reminder.`,
-      );
+      return {
+        ...done(
+          due
+            ? `OK, I'll remind you to ${what} ${due}. It is in your Sidekick to-dos.`
+            : `I've added "${reminder.title}" to your to-dos. Say a time if you want a reminder.`,
+        ),
+        links: [screenLink('Open to-dos', '/memory?tab=todos')],
+      };
     }
     const routine = opts.routine || offRecord ? null : routineRequest(question);
     if (routine) {

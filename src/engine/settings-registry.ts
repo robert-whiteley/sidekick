@@ -926,6 +926,48 @@ const STATIC: SettingDef[] = [
     verb: 'add the home-screen widget',
     android: true,
   },
+  // Permissions for other apps' data (access.ts): asked in the chat the first time a request
+  // needs one, and from each app's page under Connections.
+  {
+    id: 'calendar_access',
+    name: 'Calendar permission',
+    desc:
+      'lets Sidekick read your calendar on this phone to say what is on, and add, move or ' +
+      'delete events after you confirm; asked the first time you need it',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'ask for the calendar permission',
+    consequence: 'Your events are read on this phone and never leave it.',
+  },
+  {
+    id: 'contacts_access',
+    name: 'Contacts permission',
+    desc:
+      'lets Sidekick find the number or email of a person you name; asked the first time you ' +
+      'need it',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'ask for the contacts permission',
+    consequence: 'Your contacts are read on this phone and never leave it.',
+  },
+  {
+    id: 'notification_access',
+    name: 'Notification access',
+    desc:
+      'lets Sidekick read and answer your messages and control music through their ' +
+      'notifications; allowed in the phone’s settings',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'open the phone’s Notification access settings',
+    consequence: 'Notifications are read on this phone and never leave it.',
+    android: true,
+  },
   {
     id: 'exact_times',
     name: 'Exact reminder and routine times',

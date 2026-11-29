@@ -18,6 +18,7 @@ import {
   type ContactRow,
   eventItem,
   type Existing,
+  findContacts,
   FILE_LIMITS,
   fileItems,
   fileKeyPrefix,
@@ -39,6 +40,8 @@ import {
 } from './sources-logic';
 import { deleteKind, deleteMoment } from './store';
 import { errorLabel, fileKind } from '@/engine/log';
+import { contactLink } from '@/integrations/open-item';
+import type { ItemLink } from '@/integrations/types';
 
 /**
  * "Your data sources": notes, picked folders, calendar, contacts and (Android) notifications.
@@ -575,6 +578,21 @@ export async function clearContacts() {
 
 /** Questions answered straight from the phone's data, with no model: "what's Sam's number". */
 /** A contact's number or email by name (the model read the request; contacts must be on). */
+/** A button for each contact the name finds (up to 3), opening it in the Contacts app. */
+export async function contactLinks(name: string): Promise<ItemLink[]> {
+  if (!getSettings().sourceContacts) return [];
+  const d = await db();
+  const r = await d.execute('SELECT id, name, phones FROM contacts ORDER BY name');
+  const rows = r.rows.map((x) => ({
+    id: String(x.id),
+    name: x.name as string,
+    phones: JSON.parse((x.phones as string) || '[]') as ContactRow['phones'],
+  }));
+  const found = findContacts(name, rows).filter((c) => c.phones.length);
+  if (found.length > 3) return [];
+  return found.map((c) => contactLink((c as (typeof rows)[number]).id, c.name));
+}
+
 export async function contactDetails(name: string): Promise<string> {
   if (!getSettings().sourceContacts)
     return 'Contacts are off. Turn them on in Settings, Your data, to ask for numbers.';

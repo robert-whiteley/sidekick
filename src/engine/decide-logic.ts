@@ -256,6 +256,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Delete everything from today', 'app_setting'],
   ['What did I eat on Sunday?', 'memory'],
   ['Wake me at quarter past six', 'alarm'],
+  ['Have I got anything on this Thursday?', 'calendar'],
 ];
 
 /** The examples whose reply is in this catalog (a tool left out drops its examples). */

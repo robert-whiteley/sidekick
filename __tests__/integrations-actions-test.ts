@@ -120,7 +120,7 @@ it('replies through the notification', async () => {
 it('sets alarms and timers at once, respects switches', async () => {
   expect(await planIntent({ type: 'alarm', hour: 6, minute: 30, label: '' }, now)).toEqual({
     kind: 'reply',
-    text: 'Alarm set for 06:30.',
+    text: 'Alarm set for 06:30 in your Clock app.',
   });
   expect(native.setAlarm).toHaveBeenCalledWith(6, 30, '');
   setSwitch('alarms', 'set', false);
@@ -131,7 +131,7 @@ it('sets alarms and timers at once, respects switches', async () => {
 it('asks for notification access when missing', async () => {
   native.notificationAccess.mockReturnValueOnce(false);
   const r = await planIntent({ type: 'readMessages', name: null }, now);
-  expect(r).toMatchObject({ kind: 'reply', text: expect.stringMatching(/Notification access/) });
+  expect(r).toMatchObject({ kind: 'reply', text: expect.stringMatching(/notification access/) });
 });
 
 it("what's playing", async () => {

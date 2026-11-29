@@ -38,6 +38,8 @@ export type ChatMessage = {
   picture?: { prompt: string };
   /** A button under the answer that opens a screen in the app (open: a found original). */
   link?: { label: string; href: string; open?: string };
+  /** What the reply added or found in another app: a button each, opening it there. */
+  links?: { label: string; open: string }[];
   /**
    * The answer failed or stalled: a plain line in the bubble with Retry, and the raw details
    * (no personal content, error-details-logic.ts) only behind "Copy error details".
@@ -54,10 +56,19 @@ export type ChatMessage = {
 /** One version of an answer: what the bubble shows for it. */
 export type AnswerVersion = Pick<
   ChatMessage,
-  'text' | 'web' | 'webAsk' | 'media' | 'link' | 'stopped' | 'failed'
+  'text' | 'web' | 'webAsk' | 'media' | 'link' | 'links' | 'stopped' | 'failed'
 >;
 
-const VERSION_FIELDS = ['text', 'web', 'webAsk', 'media', 'link', 'stopped', 'failed'] as const;
+const VERSION_FIELDS = [
+  'text',
+  'web',
+  'webAsk',
+  'media',
+  'link',
+  'links',
+  'stopped',
+  'failed',
+] as const;
 
 /** The version an answer shows now. */
 export function shownVersion(m: ChatMessage): AnswerVersion {

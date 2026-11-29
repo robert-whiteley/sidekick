@@ -5,7 +5,15 @@
  * a handler (times, places) are read by code that computes, never to guess what was meant.
  */
 import { Linking } from 'react-native';
-import { moveEventTo, planIntent, planTelephony, scheduleDraft } from './actions';
+import {
+  contactNumber,
+  moveEventTo,
+  planDeleteEvents,
+  planIntent,
+  planTelephony,
+  readCalendar,
+  scheduleDraft,
+} from './actions';
 import { feedbackIntent, supportEmail } from './feedback';
 import { controlInterpreter, openInterpreter } from './interpreter';
 import { navigateOffline } from './online-queue';
@@ -36,7 +44,6 @@ import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseWhen } from '@/memory/followup-logic';
 import { saveFact } from '@/memory/store';
-import { contactDetails } from '@/memory/sources';
 import {
   calculateTool,
   convertTool,
@@ -195,6 +202,12 @@ export async function runTool(
       return { kind: 'answer', clipboard: true };
     case 'play_recording':
       return { kind: 'answer', recording: true };
+    case 'calendar':
+      return { kind: 'plan', plan: await readCalendar(str(a.when), str(a.about), now) };
+    case 'delete_event':
+      // Never from a routine or off the record run by outside text: the card needs the user.
+      if (ctx.routine) return null;
+      return { kind: 'plan', plan: await planDeleteEvents(str(a.event), str(a.when), now) };
     case 'move_event': {
       const p = await moveEventTo(str(a.event), str(a.to), now);
       return p ? { kind: 'plan', plan: p } : null;
@@ -390,7 +403,7 @@ export async function runTool(
     case 'list_watches':
       return command({ type: 'watchList' });
     case 'contact_number':
-      return { kind: 'reply', text: await contactDetails(str(a.name)) };
+      return { kind: 'plan', plan: await contactNumber(str(a.name)) };
     default:
       return null;
   }

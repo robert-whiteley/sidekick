@@ -65,6 +65,28 @@ const BUGS: [string, string, string[]][] = [
   ['bug-cancel-timer', 'Cancel the timer', ['do:timer']],
   ['bug-keep', 'What is the keep period for recordings?', ['do:app_setting']],
 ];
+// Made up: reading the phone's calendar, deleting from it, and the near pairs (adding and moving
+// an event, a reminder, the date tool, deleting what Sidekick kept), scored apart from the 202.
+const APPS: [string, string, string[]][] = [
+  ['app-cal-today', "What's in my calendar today?", ['do:calendar']],
+  ['app-cal-tomorrow', "What's on my calendar tomorrow?", ['do:calendar']],
+  ['app-cal-week', 'What have I got on this week?', ['do:calendar']],
+  ['app-cal-when', 'When is my dentist appointment?', ['do:calendar', 'answer']],
+  ['app-cal-free', 'Am I free on Friday afternoon?', ['do:calendar']],
+  ['app-cal-meetings', 'Do I have any meetings on Monday?', ['do:calendar']],
+  ['app-cal-next', "What's my next appointment?", ['do:calendar']],
+  ['app-del-dentist', 'Delete my dentist appointment on Friday', ['do:delete_event']],
+  ['app-del-cancel', 'Cancel my 3pm meeting tomorrow', ['do:delete_event']],
+  ['app-del-remove', 'Remove the gym session from my calendar', ['do:delete_event']],
+  ['app-del-all', 'Clear my calendar for Saturday', ['do:delete_event']],
+  ['app-add', 'Put the vet in my calendar for Monday at 10', ['do:event']],
+  ['app-move', 'Push my haircut back to 5pm', ['do:move_event']],
+  ['app-remind', 'Remind me about the dentist an hour before', ['do:reminder']],
+  ['app-date', 'What day of the week is the 14th of March?', ['do:date', 'answer']],
+  ['app-kept', 'Delete everything you kept today', ['do:app_setting']],
+  ['app-number', "What's Priya's phone number?", ['do:contact_number']],
+  ['app-allow', 'Allow Sidekick to use my calendar', ['do:app_setting']],
+];
 const LOOK = {
   q: 'Who won the 1998 World Cup?',
   a: "I'm not sure. I can look that up online if you like.",
@@ -130,6 +152,7 @@ const ITEMS: Item[] = [
   ...BENCH.map((it) => ({ ...it, id: `${it.id}~after`, prev: UNRELATED, group: 'after' as const })),
   ...OWN.map(([id, q]) => ({ id, q, want: ['answer'], group: 'extra' as const })),
   ...BUGS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
+  ...APPS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...FOLLOW.map(([id, q, prev, want]) => ({ id, q, want, prev, group: 'follow' as const })),
 ];
 

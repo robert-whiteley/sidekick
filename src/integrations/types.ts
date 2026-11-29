@@ -60,6 +60,8 @@ export type Draft<K extends DraftKind = DraftKind> = {
     status: DraftStatus;
     /** Short reason when failed or queued ("Waiting for internet"). */
     note?: string;
+    /** Done: the item it made or changed, opened in its own app from the card (open-item.ts). */
+    link?: ItemLink;
     at: number;
     /** Sends by itself at this time unless cancelled (the countdown setting). */
     sendAt?: number;
@@ -67,6 +69,12 @@ export type Draft<K extends DraftKind = DraftKind> = {
     scheduledAt?: number;
   };
 }[K];
+
+/**
+ * A button under a reply or on a finished card that opens the item in its own app (the event in
+ * the calendar, the contact, the Clock's alarms): open-item.ts.
+ */
+export type ItemLink = { label: string; open: string };
 
 /** What the chat should do with a request. */
 export type PlannedAction =
@@ -79,4 +87,6 @@ export type PlannedAction =
       readBackId?: string;
       /** Offline: search words for the "Search the web in your browser" link, opened on tap. */
       browserQuery?: string;
+      /** The items the reply is about, each opened in its own app on tap. */
+      links?: ItemLink[];
     };

@@ -69,6 +69,14 @@ object Intents {
     return start(ctx, activity, Intent(AlarmClock.ACTION_SHOW_TIMERS))
   }
 
+  /** Opens the Clock app's list of alarms or timers (no app can open one alarm by itself). */
+  fun showClock(ctx: Context, activity: Activity?, what: String): Boolean =
+    start(
+      ctx,
+      activity,
+      Intent(if (what == "timers") AlarmClock.ACTION_SHOW_TIMERS else AlarmClock.ACTION_SHOW_ALARMS),
+    )
+
   fun call(ctx: Context, activity: Activity?, number: String, direct: Boolean): Boolean {
     val uri = Uri.fromParts("tel", number, null)
     val canCall = direct &&

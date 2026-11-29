@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 
 import { openOriginal } from '@/memory/gallery';
+import { hrefOf, openItem } from '@/integrations/open-item';
 import {
   AppText,
   IconButton,
@@ -357,6 +358,28 @@ export const MessageBubble = memo(function MessageBubble({
           </AppText>
         </Tappable>
       ) : null}
+      {!user && !m.pending && m.links?.length ? (
+        <View style={styles.itemLinks}>
+          {m.links.map((l) => (
+            <Tappable
+              key={l.open}
+              feedback="dim"
+              onPress={() => {
+                // The event, contact or alarm list opens in its own app; a Sidekick screen here.
+                const href = hrefOf(l.open);
+                if (href) router.push(href as never);
+                else void openItem(l.open);
+              }}
+              style={[styles.linkButton, { borderColor: theme.border }]}
+              accessibilityRole="button"
+            >
+              <AppText variant="bodySmall" tone="primary">
+                {l.label}
+              </AppText>
+            </Tappable>
+          ))}
+        </View>
+      ) : null}
       {!user && m.web?.length ? <WebSources sources={m.web} /> : null}
       {!user && !m.pending && m.webAsk?.question ? (
         <WebSearchLink question={m.webAsk.question} query={m.webAsk.query} />
@@ -400,6 +423,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', marginLeft: -space.md, marginTop: -space.sm },
   versions: { flexDirection: 'row', alignItems: 'center' },
   mute: { borderWidth: 1, borderRadius: radius.lg, padding: space.xs },
+  itemLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
   linkButton: {
     borderWidth: 1,
     borderRadius: radius.lg,

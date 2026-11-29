@@ -44,6 +44,8 @@ type IntegrationsNative = {
   setTimer(seconds: number, label: string): boolean;
   /** Stops ringing timers and opens the Clock's timers (no app can cancel a running one). */
   cancelTimer?(): boolean;
+  /** Opens the Clock app's alarms or timers. */
+  showClock?(what: 'alarms' | 'timers'): boolean;
   call(number: string, direct: boolean): boolean;
   navigate(destination: string, mode: 'driving' | 'walking' | 'transit' | 'cycling'): boolean;
   openMessage(app: OpenMessageApp, number: string | null, text: string): boolean;

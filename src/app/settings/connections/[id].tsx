@@ -6,6 +6,7 @@ import { connectGoogle } from '@/integrations/google';
 import { isOn, onPrefsChange, setSwitch } from '@/integrations/prefs';
 import { integration } from '@/integrations/registry';
 import { integrationAvailability } from '@/features/settings/connections-logic';
+import { AccessRow } from '@/features/settings/AccessRow';
 import { Page } from '@/features/settings/Page';
 import { Row, Section } from '@/features/settings/ui';
 import { AppText } from '@/ui';
@@ -52,6 +53,7 @@ export default function ConnectionSettings() {
                 }}
               />
             ))}
+        {a.available && item.access ? <AccessRow id={item.access} /> : null}
         {a.available && needs ? (
           <AppText variant="bodySmall" tone="muted">
             Needs: {needs}

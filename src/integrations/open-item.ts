@@ -1,0 +1,84 @@
+/**
+ * Opens what a reply is about in its own app: a calendar event, a contact, the Clock's alarms or
+ * timers, a conversation, or a screen of Sidekick. A target is a short string kept with the chat
+ * message (`event:<id>`, `contact:<id>`, `clock:alarms`, `sms:<number>`, `whatsapp:<number>`,
+ * `href:/memory`), made by the functions below so each tool says what it can open.
+ *
+ * What can't be opened, and why: one alarm or timer (the Clock app gives no id back: its list is
+ * opened instead); a sent email (Sidekick may send through Gmail but not read it); a Telegram or
+ * Signal chat (they take a shared text, not a chat to open); anything in another app on iPhone
+ * except calendar events and contacts (Apple gives apps no way in).
+ */
+import { Linking, Platform } from 'react-native';
+
+import { integrationsNative, type OpenMessageApp } from './native';
+import type { ItemLink } from './types';
+
+export const eventLink = (id: string, title = ''): ItemLink => ({
+  label: title ? `Open ${clip(title)}` : 'Open in Calendar',
+  open: `event:${id}`,
+});
+
+export const contactLink = (id: string, name: string): ItemLink => ({
+  label: `Open ${clip(name)} in Contacts`,
+  open: `contact:${id}`,
+});
+
+/** Android only: the Clock app's alarms or timers. */
+export function clockLink(what: 'alarms' | 'timers'): ItemLink | undefined {
+  if (Platform.OS !== 'android') return undefined;
+  return { label: what === 'alarms' ? 'Open alarms' : 'Open timers', open: `clock:${what}` };
+}
+
+/** The conversation a message went to, where the app can be opened at it (Android). */
+export function conversationLink(app: OpenMessageApp, number: string | null): ItemLink | undefined {
+  if (Platform.OS !== 'android' || !number) return undefined;
+  if (app === 'sms') return { label: 'Open in Messages', open: `sms:${number}` };
+  if (app === 'whatsapp') return { label: 'Open in WhatsApp', open: `whatsapp:${number}` };
+  return undefined;
+}
+
+/** A screen of Sidekick itself (to-dos and reminders). */
+export const screenLink = (label: string, href: string): ItemLink => ({
+  label,
+  open: `href:${href}`,
+});
+
+const clip = (t: string) => (t.length > 28 ? `${t.slice(0, 27)}…` : t);
+
+/** The in-app screen a target names, if it is one (the chat pushes it). */
+export const hrefOf = (target: string) => (target.startsWith('href:') ? target.slice(5) : null);
+
+/** Opens the target in its app; false when this phone can't. */
+export async function openItem(target: string): Promise<boolean> {
+  const at = target.indexOf(':');
+  const kind = target.slice(0, at);
+  const id = target.slice(at + 1);
+  const native = integrationsNative();
+  try {
+    switch (kind) {
+      case 'event': {
+        const { openEvent } = await import('./calendar');
+        return await openEvent(id);
+      }
+      case 'contact': {
+        if (Platform.OS === 'android' && native?.openLink)
+          return native.openLink(`content://com.android.contacts/contacts/${id}`, '');
+        const Contacts = await import('expo-contacts/legacy');
+        await Contacts.presentFormAsync(id, null, { allowsEditing: false });
+        return true;
+      }
+      case 'clock':
+        return native?.showClock?.(id === 'timers' ? 'timers' : 'alarms') ?? false;
+      case 'sms':
+        await Linking.openURL(`sms:${id}`);
+        return true;
+      case 'whatsapp':
+        return native?.openMessage('whatsapp', id, '') ?? false;
+      default:
+        return false;
+    }
+  } catch {
+    return false;
+  }
+}
