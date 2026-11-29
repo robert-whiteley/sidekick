@@ -79,9 +79,10 @@ test('a reply to the last exchange: sorted with it, and the tool gets that excha
   mockAsk.mockResolvedValueOnce({ text: 'A' }).mockResolvedValueOnce({ text: 'message' });
   const r = await decideRequest('send that to Sarah as well', { previous });
   expect(mockAsk.mock.calls[0][0]).toContain('Earlier exchange: I asked "Text Tom I am late"');
-  expect((mockAsk.mock.calls[0][3] as { system: string }).system).toMatch(
-    /^You do not answer requests/,
-  );
+  // One kept system prompt for both passes (the phone keeps two: the chat's and the sorter's).
+  const sys = (i: number) => (mockAsk.mock.calls[i][3] as { system: string }).system;
+  expect(sys(0)).toBe(sys(1));
+  expect(sys(0)).toMatch(/answer only A or B/);
   expect(mockAsk.mock.calls[1][0]).toContain('I asked "Text Tom I am late"');
   expect(r.decision).toEqual({ kind: 'do', tool: 'message', previous });
 });

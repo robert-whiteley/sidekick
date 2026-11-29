@@ -146,11 +146,14 @@ const replyCase = (q: string, a: string, request: string) =>
 
 /**
  * A forced choice, asked after the exchange: with a "reply / alone" word the model answered the
- * request itself ("Portuguese", "yes") and called "Call me" a reply (cloud bench, 29 Nov).
+ * request itself ("Portuguese", "yes") and called "Call me" a reply (cloud bench, 29 Nov). Its
+ * examples close the sorter's own system prompt, so both passes share one kept prefix: the
+ * phone keeps two read in (the chat's and the sorter's), and a third prompt of its own made the
+ * emulator's sort take 30 s instead of 4 (cloud emulator, 29 Nov).
  */
-export const REPLY_SYSTEM =
-  'You do not answer requests. You only say whether a new request to a phone assistant is a ' +
-  'reply to the exchange just before it, with one letter.\n\n' +
+export const REPLY_EXAMPLES =
+  '\n\nSometimes I ask instead whether a new request is a reply to the exchange before it. ' +
+  'Then answer only A or B, for example:\n' +
   [
     [
       replyCase(
@@ -216,7 +219,8 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     tools.map((t) => `${t.name}: ${t.desc}`).join('\n') +
     '\nPick a tool only when I want the phone to do that now; talking about a thing is answer. ' +
     'Asking you to text, call or email me myself is answer (you reply here).' +
-    examplesFor(tools, lookup)
+    examplesFor(tools, lookup) +
+    REPLY_EXAMPLES
   );
 }
 

@@ -12,7 +12,6 @@ import {
   NOT_WITH_FILE,
   parseClassify,
   parseReply,
-  REPLY_SYSTEM,
   replyPrompt,
   type Decision,
 } from './decide-logic';
@@ -59,12 +58,12 @@ export async function decideRequest(
     );
     return { decision: parseClassify(text, tools), reply: text.trim().slice(0, 30) };
   };
-  // With a recent exchange, the model first says whether the request replies to it (REPLY_SYSTEM).
+  // With a recent exchange, the model first says whether the request replies to it (same system prompt, REPLY_EXAMPLES).
   let follow = false;
   let first = '';
   if (opts.previous) {
     const { text } = await askLlm(replyPrompt(question, opts.previous), null, () => {}, {
-      system: REPLY_SYSTEM,
+      system: catalogSystem(tools),
       maxTokens: 3,
       scratch: true,
       cacheSystem: true,
