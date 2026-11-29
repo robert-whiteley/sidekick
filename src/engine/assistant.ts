@@ -558,7 +558,9 @@ export async function answer(
     // back-online runs are the user's own standing requests: they answer into a notification.
     const locked = !opts?.routine && phoneLocked();
     if (decision.kind === 'do' && !(opts?.routine && NOT_IN_ROUTINES.has(decision.tool))) {
-      const fill = await fillTool(question, decision.tool).catch(() => null);
+      const fill = await fillTool(question, decision.tool, {
+        previous: decision.previous,
+      }).catch(() => null);
       console.log(`[decide] ${decision.tool} args ${fill?.error ?? fill?.tool ?? 'none'}`);
       if (fill && fill.tool === decision.tool && !fill.error) {
         if (locked && !lockSafe(fill.tool, fill.args)) return done(UNLOCK_FIRST);
