@@ -788,9 +788,9 @@ export const TOOLS: ToolSpec[] = [
     // list", "Recap my day" and "What did I do yesterday?" (cloud bench, 29 Nov): the line
     // now says it is a question about the assistant's own past actions.
     desc:
-      'a question about your own past actions, asked to you the assistant: whether or what you ' +
-      'already added, sent, set, changed or deleted for me (not what I did, not my day, and ' +
-      'not doing something new)',
+      'did you do it, and what have you done: asks you, the assistant, whether or what you ' +
+      'already added, sent, set, changed or deleted for me, from your own record (not what I ' +
+      'did myself or my day, and not doing it now)',
     kind: 'info',
     args: {
       from: when('start, if a time is meant'),
