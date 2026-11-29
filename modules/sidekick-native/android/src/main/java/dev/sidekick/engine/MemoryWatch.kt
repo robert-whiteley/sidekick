@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
  * Android's low-memory signals (onTrimMemory, onLowMemory, and the "low memory" flag while a
  * model sits loaded): frees what can be freed before Android kills the app. Everything freed loads
  * again on demand (the chat model at the next question, the embedder at the next search, OCR at
- * the next photo). An answer being written is never cut off. Process-wide, so it also covers the
+ * the next photo, speech-to-text at the next speech). An answer being written is never cut off. Process-wide, so it also covers the
  * background listen service with the app closed.
  */
 object MemoryWatch : ComponentCallbacks2 {
@@ -46,6 +46,9 @@ object MemoryWatch : ComponentCallbacks2 {
   override fun onConfigurationChanged(newConfig: Configuration) {}
 
   private fun poll() {
+    // Speech-to-text (the biggest speech model) goes after a few quiet minutes; the next speech
+    // loads it again (SpeechEngine.ASR_IDLE_MS).
+    runCatching { SpeechEngine.releaseAsrIfIdle() }
     val ctx = app ?: return
     if (!(Embedder.isLoaded && Engines.llm(ctx).isLoaded)) return
     val mem = ActivityManager.MemoryInfo()
@@ -56,7 +59,8 @@ object MemoryWatch : ComponentCallbacks2 {
   private fun release(free: MemoryPressure.Free, why: String) {
     val ctx = app ?: return
     val llm = Engines.llm(ctx)
-    val plan = MemoryPressure.plan(free, llmLoaded = llm.isLoaded, embedderLoaded = Embedder.isLoaded)
+    val plan =
+      MemoryPressure.plan(free, llmLoaded = llm.isLoaded, embedderLoaded = Embedder.isLoaded, speechLoaded = SpeechEngine.asrInMemory)
     val freed = mutableListOf<String>()
     Ocr.unload()
     PhotoEdit.unload()
@@ -65,6 +69,8 @@ object MemoryWatch : ComponentCallbacks2 {
       Embedder.unload()
       freed += "embedder"
     }
+    // Not while a line is being transcribed (then it stays); the next speech loads it again.
+    if (plan.speech && SpeechEngine.releaseAsr()) freed += "speech-to-text"
     if (plan.llm && llm.unloadIfIdle()) freed += "chat model"
     Log.i(TAG, "$why: freed ${if (freed.isEmpty()) "small caches" else freed.joinToString()}")
     listener?.invoke(mapOf("level" to if (free == MemoryPressure.Free.ALL) "critical" else "low", "freed" to freed))
@@ -95,17 +101,18 @@ object MemoryPressure {
       else -> Free.NONE
     }
 
-  data class Plan(val embedder: Boolean, val llm: Boolean)
+  data class Plan(val embedder: Boolean, val llm: Boolean, val speech: Boolean = false)
 
   /**
    * ONE_MODEL: the two big models must not stay together (ARCHITECTURE "Memory budget"): the
    * embedder goes (questions need the chat model; search reloads it in ~1.6 s). A single model
-   * stays. ALL: both go.
+   * stays. ALL: both go. Speech-to-text (over 1 GB with Listen on) goes at either level: it is
+   * needed only while someone speaks, and the next speech loads it again with nothing lost.
    */
-  fun plan(free: Free, llmLoaded: Boolean, embedderLoaded: Boolean): Plan =
+  fun plan(free: Free, llmLoaded: Boolean, embedderLoaded: Boolean, speechLoaded: Boolean = false): Plan =
     when (free) {
       Free.NONE -> Plan(embedder = false, llm = false)
-      Free.ONE_MODEL -> Plan(embedder = embedderLoaded && llmLoaded, llm = false)
-      Free.ALL -> Plan(embedder = embedderLoaded, llm = llmLoaded)
+      Free.ONE_MODEL -> Plan(embedder = embedderLoaded && llmLoaded, llm = false, speech = speechLoaded)
+      Free.ALL -> Plan(embedder = embedderLoaded, llm = llmLoaded, speech = speechLoaded)
     }
 }
