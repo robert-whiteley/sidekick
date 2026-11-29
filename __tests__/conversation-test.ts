@@ -46,7 +46,7 @@ test('a stopped answer: the next question starts a fresh chat that holds the par
   c.record('ten tips for Pebble', '1. Habitat: a large', 400, 2000);
   expect(c.keepHistory()).toBe(false);
   expect(chatSystem('BASE', c.state)).toMatch(
-    /User: ten tips for Pebble\nYou: 1\. Habitat: a large/,
+    /The user asked: ten tips for Pebble\nYou answered: 1\. Habitat: a large/,
   );
 });
 
@@ -111,11 +111,13 @@ test('a fresh chat starts from the summary and the last turns word for word', ()
   const sys = chatSystem('BASE', state, undefined, 0);
   expect(sys.startsWith('BASE')).toBe(true);
   expect(sys).toContain('Talked about the bus to town.');
-  expect(sys).toContain('User: And after that?\nYou: At 10:45.');
+  expect(sys).toContain('The user asked: And after that?\nYou answered: At 10:45.');
   expect(sys).toContain('When is the next bus?');
   expect(sys).not.toContain('old answer');
   // With room, older turns stay word for word too.
-  expect(chatSystem('BASE', state, undefined, 100)).toContain('User: old\nYou: old answer');
+  expect(chatSystem('BASE', state, undefined, 100)).toContain(
+    'The user asked: old\nYou answered: old answer',
+  );
   expect(chatSystem('BASE', { summary: '', turns: [] })).toBe('BASE');
 });
 
@@ -163,7 +165,7 @@ test("the owner's own answer style comes after the conversation, last", () => {
   const turns = [{ q: 'When is the next bus?', a: 'At 10:15.', at: 1 }];
   const sys = chatSystem('BASE', { summary: 'Talked about buses.', turns }, style);
   expect(sys.endsWith(`\nHow the user wants you to answer: ${style}`)).toBe(true);
-  expect(sys.indexOf(style)).toBeGreaterThan(sys.indexOf('You: At 10:15.'));
+  expect(sys.indexOf(style)).toBeGreaterThan(sys.indexOf('You answered: At 10:15.'));
   expect(chatSystem('BASE', { summary: '', turns: [] }, style)).toBe(
     `BASE\nHow the user wants you to answer: ${style}`,
   );

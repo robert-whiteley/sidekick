@@ -151,7 +151,8 @@ export function chatSystem(
   if (state.summary) s += `\nEarlier in it (summary): ${state.summary}`;
   if (recent.length) {
     s += `\n${RECENT_HEADER}`;
-    for (const t of recent) s += `\nUser: ${t.q}\nYou: ${t.a}`;
+    for (const t of recent) s += `\nThe user asked: ${t.q}\nYou answered: ${t.a}`;
+    s += '\n(That is the conversation so far. Write each new answer from scratch.)';
   }
   // The owner's "How Sidekick answers" goes last: before the exchanges, the model copied its own
   // earlier answers instead (a name was used in 1 of 6 answers, 4 of 6 when last; Gemma 4 E2B).
