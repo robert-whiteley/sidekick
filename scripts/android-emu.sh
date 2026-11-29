@@ -350,7 +350,9 @@ flow_send_queue() {
   local stop before started
   started=$(grep -ac '\[decide\] answer' "$LOGS/app.log")
   before=$(answers)
-  send 'Write a 300 word story about a lighthouse keeper named Tamsin' || return 1
+  # Long enough to still be streaming when Stop is tapped (a fast runner wrote 300 words in 54 s,
+  # less than the looks at the screen below take).
+  send 'Write a 900 word story about a lighthouse keeper named Tamsin' || return 1
   wait_for '^Stop$' 120 || return 1
   # Where Stop is (keyboard down, as when it is tapped), read now: once the words stream the
   # screen may not be readable.
@@ -371,7 +373,7 @@ flow_send_queue() {
     [ $SECONDS -ge $end ] && { note 'the story never started'; return 1; }
     sleep 3
   done
-  sleep 20
+  sleep 8
   # shellcheck disable=SC2086
   A shell input tap $stop
   wait_answers $((before + 2)) || return 1
