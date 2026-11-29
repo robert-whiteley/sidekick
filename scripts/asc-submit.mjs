@@ -7,6 +7,14 @@
 //   ... --notes-only [--video <link>]   only set the notes
 //   ... --attach-only [--video <link>]  set the notes and attach the newest build; no submit
 //   ... --build <number>                that build instead of the newest (e.g. the one recorded on)
+//   ... --wait                          wait (up to an hour) until that build has processed
+//   ... --if-ready                      only when no version is in review and a processed build is
+//                                       newer than the live version's (scheduled: app-store-submit.yml)
+//
+// Without --video the recording link already in the App Review notes is kept. With no version
+// being prepared, the next one (app.json's version) is created, released automatically once
+// approved, with What's New from src/content/changelog.ts. While another version is in review it
+// stops without changing anything (Apple reviews one version at a time).
 //
 // Key: ASC_ENV_FILE (a fastlane .env), or ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 / ASC_KEY_PATH in CI.
 // Never printed. Version texts: store.config.json (eas metadata:push).
@@ -26,11 +34,41 @@ const video = opt('--video');
 const notesOnly = args.includes('--notes-only');
 const attachOnly = args.includes('--attach-only');
 const buildNumber = opt('--build');
+const wait = args.includes('--wait');
+const ifReady = args.includes('--if-ready');
 if (video !== undefined && !/^https:\/\/\S+$/.test(video)) {
   console.error('--video needs an https link');
   process.exit(2);
 }
-if (!notesOnly && !attachOnly && !video) {
+const appVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8')).expo.version;
+// Apple's version string drops a trailing .0 ("1.0" for 1.0.0); 1.0.1 stays.
+const short = (v) => v.replace(/^(\d+\.\d+)\.0$/, '$1');
+
+// Apple reviews one version at a time: while one waits or is in review, nothing changes.
+const REVIEWING = ['WAITING_FOR_REVIEW', 'IN_REVIEW', 'PENDING_APPLE_RELEASE'];
+const all = (await api('GET', `/v1/apps/${APP}/appStoreVersions?filter[platform]=IOS&limit=20`))
+  .data;
+const inReview = all.find((x) => REVIEWING.includes(x.attributes.appStoreState));
+if (inReview) {
+  console.log(
+    `version ${inReview.attributes.versionString} is ${inReview.attributes.appStoreState}: ` +
+      `${appVersion} waits until it is approved`,
+  );
+  process.exit(0);
+}
+
+// The recording link: given, or the one already in the newest version's review notes.
+let link = video;
+if (!link) {
+  for (const x of all) {
+    const d = (
+      await api('GET', `/v1/appStoreVersions/${x.id}/appStoreReviewDetail`).catch(() => null)
+    )?.data;
+    link = /https:\/\/\S+/.exec(d?.attributes?.notes ?? '')?.[0];
+    if (link) break;
+  }
+}
+if (!notesOnly && !attachOnly && !link) {
   console.error(
     'Submitting needs the screen-recording link: --video <https link> (Apple asked for it)',
   );
@@ -42,7 +80,7 @@ const PLACEHOLDER = '{{RECORDING_LINK}}';
 const notes = fs
   .readFileSync(path.join(ROOT, 'docs/store/app-review-notes.txt'), 'utf8')
   .trim()
-  .replace(PLACEHOLDER, video ?? '[link to be added before resubmitting]');
+  .replace(PLACEHOLDER, link ?? '[link to be added before resubmitting]');
 if (notes.length > 4000) throw new Error(`review notes are ${notes.length} characters (max 4000)`);
 
 // The version: being prepared, or rejected and waiting for a resubmission.
@@ -53,12 +91,79 @@ const EDITABLE = [
   'DEVELOPER_REJECTED',
   'INVALID_BINARY',
 ];
-const v = (
-  await api(
-    'GET',
-    `/v1/apps/${APP}/appStoreVersions?filter[platform]=IOS&filter[appStoreState]=${EDITABLE.join(',')}&include=appStoreReviewDetail,build`,
+const editable = async () =>
+  (
+    await api(
+      'GET',
+      `/v1/apps/${APP}/appStoreVersions?filter[platform]=IOS&filter[appStoreState]=${EDITABLE.join(',')}&include=appStoreReviewDetail,build`,
+    )
+  ).data[0];
+
+// The build: the one given (waited for with --wait), or the newest processed one.
+const findBuild = async () =>
+  (
+    await api(
+      'GET',
+      `/v1/builds?filter[app]=${APP}&filter[processingState]=VALID&filter[expired]=false&filter[preReleaseVersion.platform]=IOS${buildNumber ? `&filter[version]=${encodeURIComponent(buildNumber)}` : ''}&sort=-uploadedDate&limit=1&include=preReleaseVersion`,
+    )
+  ).data[0];
+let b = await findBuild();
+for (let i = 0; wait && !b && i < 60; i++) {
+  await new Promise((r) => setTimeout(r, 60000));
+  b = await findBuild();
+}
+if (!b) throw new Error(`no processed build ${buildNumber ?? ''} in TestFlight`);
+
+let v = await editable();
+const live = all.find((x) => x.attributes.appStoreState === 'READY_FOR_SALE');
+if (ifReady) {
+  // Scheduled: only a build newer than what is live, not yet sent.
+  const newest = Number(b.attributes.version);
+  const liveBuild = live
+    ? Number(
+        (await api('GET', `/v1/appStoreVersions/${live.id}/build`).catch(() => null))?.data
+          ?.attributes?.version ?? 0,
+      )
+    : 0;
+  if (
+    !(newest > liveBuild) ||
+    (!v && all.some((x) => x.attributes.versionString === short(appVersion)))
   )
-).data[0];
+    process.exit(0);
+}
+if (!v) {
+  // The next version, released automatically once approved, with What's New from the changelog.
+  const { CHANGELOG } = await import(path.join(ROOT, 'src/content/changelog.ts'));
+  const entry = CHANGELOG.find((e) => short(e.version) === short(appVersion));
+  const created = (
+    await api('POST', '/v1/appStoreVersions', {
+      data: {
+        type: 'appStoreVersions',
+        attributes: {
+          platform: 'IOS',
+          versionString: short(appVersion),
+          releaseType: 'AFTER_APPROVAL',
+        },
+        relationships: { app: { data: { type: 'apps', id: APP } } },
+      },
+    })
+  ).data;
+  console.log('created version', created.attributes.versionString);
+  if (entry) {
+    const locs = (
+      await api('GET', `/v1/appStoreVersions/${created.id}/appStoreVersionLocalizations`)
+    ).data;
+    for (const l of locs)
+      await api('PATCH', `/v1/appStoreVersionLocalizations/${l.id}`, {
+        data: {
+          type: 'appStoreVersionLocalizations',
+          id: l.id,
+          attributes: { whatsNew: entry.items.join('\n') },
+        },
+      });
+  }
+  v = await editable();
+}
 if (!v) throw new Error('no iOS version is being prepared or waiting after a rejection');
 console.log('version', v.attributes.versionString, v.attributes.appStoreState);
 
@@ -76,7 +181,7 @@ else
     },
   });
 console.log(
-  `review notes set (${notes.length} characters${video ? ', with the recording link' : ', link still to add'})`,
+  `review notes set (${notes.length} characters${link ? ', with the recording link' : ', link still to add'})`,
 );
 if (notesOnly) process.exit(0);
 
@@ -88,14 +193,7 @@ await api('PATCH', `/v1/apps/${APP}`, {
   },
 });
 
-// Attach the newest processed build, or the one given with --build.
-const b = (
-  await api(
-    'GET',
-    `/v1/builds?filter[app]=${APP}&filter[processingState]=VALID&filter[expired]=false&filter[preReleaseVersion.platform]=IOS${buildNumber ? `&filter[version]=${encodeURIComponent(buildNumber)}` : ''}&sort=-uploadedDate&limit=1`,
-  )
-).data[0];
-if (!b) throw new Error(`no processed build ${buildNumber ?? ''} in TestFlight`);
+// Attach the build found above.
 if (b.attributes.usesNonExemptEncryption === null)
   console.log('note: build', b.attributes.version, 'has no export-compliance answer yet');
 if (v.relationships.build?.data?.id !== b.id)

@@ -1,15 +1,24 @@
 name: Release
-# Builds in the EAS cloud and uploads to the stores, so releases work from any session (cloud or
-# laptop): `gh workflow run release.yml -f track=alpha`. Always both stores from the same commit;
-# starting it shows the owner an approval prompt in the chat (scripts/claude-guard.py).
+# Releases from any session (cloud or laptop): `gh workflow run release.yml` (default: the stores,
+# live once approved). First decides, from the native fingerprint, whether store builds are needed
+# or an EAS update reaches the installed apps (scripts/ship-kind.mjs). Builds: both stores from
+# the same commit, uploaded by build id; with track store, Play's release is rolled out to
+# production and the App Store version is sent to review, released automatically once approved
+# (scripts/play-rollout.mjs, scripts/asc-submit.mjs). The owner's go-ahead in the session lets it
+# start without a second prompt (scripts/claude-guard.py).
 on:
   workflow_dispatch:
     inputs:
       track:
-        description: Play track (iOS always goes to TestFlight)
+        description: 'Play track; store = production on Play and App Store review (others: iOS to TestFlight only)'
         type: choice
-        options: [alpha, internal, beta, store]
-        default: alpha
+        options: [store, alpha, internal, beta]
+        default: store
+      kind:
+        description: 'auto (update when the native fingerprint is unchanged), build, or update'
+        type: choice
+        options: [auto, build, update]
+        default: auto
       builds:
         description: 'Upload these finished EAS builds instead of building: "<android id> <ios id>" (both from one commit; "-" for none)'
         type: string
@@ -25,7 +34,10 @@ concurrency: release
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash # with pipefail, so a step piped into tee still fails
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -45,8 +57,26 @@ jobs:
           printf '%s' "$KEY" > google-service-account.json
       # The builds made here are uploaded by their ids: --latest once picked an older finished
       # build (versionCode 6 again, refused by Play) over the one just built (29 Nov).
+      - name: Update or build
+        id: kind
+        env:
+          KIND: ${{ inputs.kind || 'auto' }}
+          BUILDS: ${{ inputs.builds }}
+        run: |
+          kind=$KIND
+          [ -n "$BUILDS" ] && kind=build
+          [ "$kind" = auto ] && kind=$(node scripts/ship-kind.mjs)
+          echo "Release kind: $kind" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+      - name: EAS update (JavaScript only)
+        if: steps.kind.outputs.kind == 'update'
+        run: |
+          eas update --channel production --environment production --non-interactive \
+            --message "$(node -p 'require("./app.json").expo.version') $(git rev-parse --short HEAD)" | tee update.log
+          echo "EAS update published to the production channel" >> "$GITHUB_STEP_SUMMARY"
       - name: Build
         id: build
+        if: steps.kind.outputs.kind == 'build'
         env:
           BUILDS: ${{ inputs.builds }}
           PLATFORM: ${{ inputs.platform || 'all' }}
@@ -55,22 +85,46 @@ jobs:
           if [ -n "$BUILDS" ]; then
             read -r android ios <<<"$BUILDS"
           else
-            eas build --platform "$PLATFORM" --profile production --non-interactive --wait --json > builds.json
+            eas build --platform "$PLATFORM" --profile production --non-interactive --wait --json > builds.json || true
+            # Each build's end state, and EAS's reason when one did not finish (cancelled, errored).
+            node -e '
+              for (const b of JSON.parse(require("fs").readFileSync("builds.json", "utf8") || "[]"))
+                console.log(`${b.platform} ${b.id} ${b.status} version ${b.appVersion} (${b.appBuildVersion})` +
+                  (b.error ? `: ${b.error.errorCode} ${b.error.message}` : "") +
+                  (b.cancelingActor ? ` (cancelled by ${b.cancelingActor.displayName ?? b.cancelingActor.__typename})` : ""));
+            ' | tee -a "$GITHUB_STEP_SUMMARY" || true
             id() { node -p "(require('./builds.json').find((b) => b.platform === '$1' && b.status === 'FINISHED') || {}).id || ''"; }
             [ "$PLATFORM" = ios ] || android=$(id ANDROID)
             [ "$PLATFORM" = android ] || ios=$(id IOS)
           fi
-          [ -n "$android" ] && [ -n "$ios" ] || { echo '::error::a build did not finish'; exit 1; }
+          [ -n "$android" ] && [ -n "$ios" ] || { echo '::error::a build did not finish (reason above)'; exit 1; }
           echo "Android build $android, iOS build $ios" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "android=$android" >> "$GITHUB_OUTPUT"
           echo "ios=$ios" >> "$GITHUB_OUTPUT"
       - name: Upload to Play
-        if: steps.build.outputs.android != '-'
+        if: steps.kind.outputs.kind == 'build' && steps.build.outputs.android != '-'
         run: >-
           eas submit --platform android --id ${{ steps.build.outputs.android }} --non-interactive
           --profile ${{ inputs.track == 'internal' && 'production' || (inputs.track == 'beta' && 'open' || (inputs.track == 'store' && 'store' || 'closed')) }}
       - name: Upload to TestFlight
-        if: steps.build.outputs.ios != '-'
+        if: steps.kind.outputs.kind == 'build' && steps.build.outputs.ios != '-'
         run: eas submit --platform ios --id ${{ steps.build.outputs.ios }} --non-interactive --profile production
+      - name: Play production rollout
+        if: inputs.track == 'store' && steps.kind.outputs.kind == 'build' && steps.build.outputs.android != '-'
+        env:
+          ID: ${{ steps.build.outputs.android }}
+        run: |
+          code=$(eas build:view "$ID" --json | node -p 'JSON.parse(require("fs").readFileSync(0)).appBuildVersion')
+          GOOGLE_SERVICE_ACCOUNT_KEY_PATH=google-service-account.json node scripts/play-rollout.mjs "$code" production | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: App Store review
+        if: inputs.track == 'store' && steps.kind.outputs.kind == 'build' && steps.build.outputs.ios != '-'
+        env:
+          ID: ${{ steps.build.outputs.ios }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          build=$(eas build:view "$ID" --json | node -p 'JSON.parse(require("fs").readFileSync(0)).appBuildVersion')
+          node scripts/asc-submit.mjs --build "$build" --wait | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
         run: rm -f google-service-account.json

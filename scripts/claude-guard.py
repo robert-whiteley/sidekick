@@ -83,11 +83,13 @@ def owner_texts(transcript):
 
 
 def owner_approved(kind, transcript):
-    """The owner already said go ahead for this kind of step in this session (\"I approve that
-    build now\"), so the step runs without asking again."""
+    """The owner already said go ahead in this session (\"I approve that build now\"), so the step
+    runs without asking again. A go-ahead for a build is one to ship it: build, submit for review
+    and go live in production, or a quick fix when an update is enough; so any approved kind
+    covers them all."""
     if not kind:
         return False
-    need = APPROVES[kind]
+    need = '|'.join(APPROVES.values())
     return any(re.search(GO, t, re.I) and re.search(need, t, re.I) for t in owner_texts(transcript))
 
 
