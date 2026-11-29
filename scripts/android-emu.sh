@@ -491,7 +491,7 @@ case "${1:-}" in
       # can't download the artefact).
       if [ $r = FAIL ]; then
         grep -aE '\[(ask|decide)\]' "$LOGS/app.log" | tail -20 | cut -c1-240 | sed "s/^/  $f log: /"
-        tr '\n' ' ' <"$LOGS/$f-screen.txt" | cut -c1-800 | sed "s/^/  $f screen: /"
+        tr '\n' ' ' <"$LOGS/$f-screen.txt" | tail -c 1800 | sed "s/^/  $f screen: /"
         echo
       fi
       [ "$f" = first_run ] && [ $r = FAIL ] && break # nothing else can run without it
