@@ -128,14 +128,16 @@ export function isNaturalEnd(text: string): boolean {
 export type CompactReason = 'size' | 'idle' | 'end';
 
 /**
- * Said above the turns a fresh chat starts with. Written out as "User: … You: …" they read as
- * examples of how to answer: asked for a story about someone else, the model gave the last story
- * again with the name changed (bench/llm/context.ts, a fresh chat). So the header says what they
- * are for.
+ * Said above and below the turns a fresh chat starts with. A list of "User: … You: …" reads as a
+ * pattern for the next answer: asked for the same story about someone else, the model gave the
+ * last story again with the name and pronouns changed (4 of 18 such requests in a fresh chat,
+ * none in a kept one; bench/llm/context.ts). So the lines say what the turns are for, and each
+ * turn is told ("The user asked", "You answered") rather than set out as an example.
  */
 const RECENT_HEADER =
   'The last exchanges, word for word (for questions about them; a new request gets a new ' +
   'answer, never one of these again with words changed):';
+const RECENT_FOOTER = '(That is the conversation so far. Write each new answer from scratch.)';
 
 /** The model's system prompt for a fresh chat: the usual one plus what came before. */
 export function chatSystem(
@@ -151,7 +153,8 @@ export function chatSystem(
   if (state.summary) s += `\nEarlier in it (summary): ${state.summary}`;
   if (recent.length) {
     s += `\n${RECENT_HEADER}`;
-    for (const t of recent) s += `\nUser: ${t.q}\nYou: ${t.a}`;
+    for (const t of recent) s += `\nThe user asked: ${t.q}\nYou answered: ${t.a}`;
+    s += `\n${RECENT_FOOTER}`;
   }
   // The owner's "How Sidekick answers" goes last: before the exchanges, the model copied its own
   // earlier answers instead (a name was used in 1 of 6 answers, 4 of 6 when last; Gemma 4 E2B).
