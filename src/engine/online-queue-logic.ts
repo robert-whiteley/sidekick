@@ -73,6 +73,7 @@ export const TOOL_NET: Record<string, NetNeed> = {
   move_event: 'offline', // the calendar syncs by itself
   calendar: 'offline', // read from the phone's calendar
   delete_event: 'offline',
+  add_contact: 'offline',
   texts: 'offline',
   calls: 'offline',
   call_back: 'offline',

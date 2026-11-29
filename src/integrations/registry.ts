@@ -4,6 +4,10 @@
  * can't run yet ("Needs Notification access").
  */
 
+/** The permissions integrations run on (engine/access.ts). */
+export type AccessId =
+  'calendar' | 'contacts' | 'notifications' | 'usage' | 'dnd' | 'writeSettings' | 'assistant';
+
 export type IntegrationSwitch = {
   id: string;
   label: string;
@@ -23,10 +27,10 @@ export type Integration = {
   /** `needs` on iPhone, when it differs. */
   needsIphone?: string;
   /**
-   * The permission it runs on (engine/access.ts): its page shows whether it is allowed, with an
-   * Allow button, and a request that needs it asks in the chat and then carries on.
+   * The permissions it runs on (engine/access.ts): its page shows whether each is allowed, with
+   * an Allow button, and a request that needs one asks in the chat and then carries on.
    */
-  access?: 'calendar' | 'contacts' | 'notifications';
+  access?: AccessId[];
   /**
    * Uses the optional Google sign-in: hidden as "Not set up yet" until the OAuth client id is
    * configured (google.ts googleConfigured). Turning its switch on must go through
@@ -45,7 +49,7 @@ export const INTEGRATIONS: Integration[] = [
       { id: 'write', label: 'Add and change events', default: true },
     ],
     needs: 'Calendar permission (asked the first time)',
-    access: 'calendar',
+    access: ['calendar'],
   },
   {
     id: 'alarms',
@@ -70,6 +74,7 @@ export const INTEGRATIONS: Integration[] = [
     ],
     androidOnly: true,
     needs: 'Do Not Disturb access and "Modify system settings" (asked the first time)',
+    access: ['dnd', 'writeSettings'],
   },
   {
     id: 'phoneInfo',
@@ -86,6 +91,7 @@ export const INTEGRATIONS: Integration[] = [
     androidOnly: true,
     needs: 'Physical activity for steps and Usage access for screen time (asked the first time)',
     needsIphone: 'Motion & Fitness for steps (asked the first time)',
+    access: ['usage'],
   },
   {
     id: 'appLinks',
@@ -107,7 +113,7 @@ export const INTEGRATIONS: Integration[] = [
       { id: 'birthdays', label: 'Answer about birthdays', default: true },
     ],
     needs: 'Contacts permission (asked the first time)',
-    access: 'contacts',
+    access: ['contacts'],
   },
   {
     id: 'calls',
@@ -123,6 +129,7 @@ export const INTEGRATIONS: Integration[] = [
     ],
     androidOnly: true,
     needs: 'Phone permission for straight-away calls (asked the first time)',
+    access: ['assistant'],
   },
   {
     id: 'maps',
@@ -140,7 +147,7 @@ export const INTEGRATIONS: Integration[] = [
     ],
     androidOnly: true,
     needs: 'Notification access',
-    access: 'notifications',
+    access: ['notifications'],
   },
   {
     id: 'notifications',
@@ -150,7 +157,7 @@ export const INTEGRATIONS: Integration[] = [
     switches: [{ id: 'read', label: 'Read notifications when asked', default: true }],
     androidOnly: true,
     needs: 'Notification access',
-    access: 'notifications',
+    access: ['notifications'],
   },
   {
     id: 'messages',
@@ -169,7 +176,7 @@ export const INTEGRATIONS: Integration[] = [
     ],
     androidOnly: true,
     needs: 'Notification access for reading and replying',
-    access: 'notifications',
+    access: ['notifications', 'assistant'],
   },
   {
     id: 'email',

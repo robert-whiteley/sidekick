@@ -6,6 +6,7 @@
  */
 import { Linking } from 'react-native';
 import {
+  addContact,
   contactNumber,
   moveEventTo,
   planDeleteEvents,
@@ -209,7 +210,10 @@ export async function runTool(
       if (ctx.routine) return null;
       return { kind: 'plan', plan: await planDeleteEvents(str(a.event), str(a.when), now) };
     case 'move_event': {
-      const p = await moveEventTo(str(a.event), str(a.to), now);
+      const p = await moveEventTo(str(a.event), str(a.to), now, {
+        title: str(a.title),
+        place: str(a.place),
+      });
       return p ? { kind: 'plan', plan: p } : null;
     }
     case 'texts':
@@ -249,7 +253,17 @@ export async function runTool(
     }
     case 'alarm': {
       const m = /^(\d{1,2})[:.](\d{2})$/.exec(str(a.time));
-      if (!m || +m[1] > 23 || +m[2] > 59) return null;
+      const bad = !m || +m[1] > 23 || +m[2] > 59;
+      if (a.do === 'show') return intent({ type: 'showAlarms' });
+      if (a.do === 'snooze') return intent({ type: 'snoozeAlarm' });
+      // "Turn off my 7am alarm": the Clock app is asked to dismiss it (no time: the next one).
+      if (a.do === 'cancel')
+        return intent({
+          type: 'cancelAlarm',
+          hour: bad ? null : +m[1],
+          minute: bad ? null : +m[2],
+        });
+      if (bad) return null;
       return intent({ type: 'alarm', hour: +m[1], minute: +m[2], label: str(a.label) });
     }
     case 'timer':
@@ -402,6 +416,9 @@ export async function runTool(
       return command({ type: 'scan' });
     case 'list_watches':
       return command({ type: 'watchList' });
+    case 'add_contact':
+      if (ctx.routine) return null;
+      return { kind: 'plan', plan: await addContact(str(a.name), str(a.phone), str(a.email)) };
     case 'contact_number':
       return { kind: 'plan', plan: await contactNumber(str(a.name)) };
     default:

@@ -37,6 +37,8 @@ export type EventFields = {
   location: string;
   /** Editing an existing event instead of adding one. */
   eventId?: string;
+  /** Editing without a new time (renamed, or a new place): the title it had, for the card. */
+  was?: string;
 };
 
 export type CallFields = { name: string; to: string | null };

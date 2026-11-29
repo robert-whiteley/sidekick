@@ -88,7 +88,7 @@ import { NOT_IN_ROUTINES } from './tools-logic';
 import { forgetRanges } from '@/memory/time-range';
 import type { ItemLink, PlannedAction } from '@/integrations/types';
 import { screenLink } from '@/integrations/open-item';
-import { beginRequest, endRequest } from './pending-request';
+import { beginRequest, endRequest } from './continue-request';
 import { errorLabel, logWord } from './log';
 
 export { SYSTEM_PROMPT, memoryContext };
@@ -307,7 +307,7 @@ export async function chooseAnswerVersion(o: {
 }
 
 /**
- * The request being answered is marked while it runs (pending-request.ts), so a tool that needs
+ * The request being answered is marked while it runs (continue-request.ts), so a tool that needs
  * a permission first can ask on a card and have the same request asked again after Allow.
  */
 export async function answer(...args: Parameters<typeof answerRequest>): Promise<AnswerResult> {

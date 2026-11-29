@@ -177,7 +177,7 @@ it('says what was added and where, and what was deleted', () => {
   expect(savedLine(ev({ location: 'Smile Clinic' }), 'Personal', false)).toMatch(
     /^Added to your Personal calendar: Dentist, Mon,? .*3:00\sPM to 4:00\sPM, at Smile Clinic$/,
   );
-  expect(savedLine(ev({}), '', true)).toMatch(/^Moved in your calendar: Dentist/);
+  expect(savedLine(ev({}), '', true)).toMatch(/^Updated in your calendar: Dentist/);
   expect(deletedLine([ev({})], 0)).toMatch(/^Deleted from your calendar: Dentist, .*\.$/);
   expect(deletedLine([ev({}), ev({ id: 'x', title: 'Lunch' })], 1)).toMatch(
     /^Deleted 2 events from your calendar: .*Lunch.*\. 1 couldn’t be deleted/,

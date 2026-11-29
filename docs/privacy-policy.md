@@ -11,7 +11,7 @@ Everything Sidekick sees, hears and remembers stays on your phone:
 - What you ask, and the answers, including pictures you ask Sidekick to draw, objects you erase from photos and photos you enlarge (all made on the phone).
 - Photos, video and audio from the camera and microphone, and the transcripts and notes made from them.
 - People, places, to-dos, reminders and facts it remembers.
-- Contacts, calendar events and notifications it reads, if you allow it.
+- Contacts, calendar events and notifications it reads, if you allow it. When you ask what is in your calendar, Sidekick reads it on the phone at that moment; events are deleted or changed only after you confirm on a card.
 - Photos, folders and files you allow it to search (Settings → Phone search, off until you turn it on): on iPhone your whole photo library or only the photos you choose, on Android only the photo folders you pick (such as Camera and Screenshots), and only the folders and files you pick. Sidekick reads them on the phone and keeps only an encrypted index (the date, the place, the words in a photo and a description of it as numbers); your photos and files stay where they are and are never changed or sent anywhere. Turning it off, or removing a folder, deletes what was read from it.
 - Where you have been, if you turn on location: places are kept as points on the phone and named using a list of towns built into the app.
 - Phone activity you allow it to read, such as step counts, which apps you used and for how long (screen time), and text you copy, if you ask about it.

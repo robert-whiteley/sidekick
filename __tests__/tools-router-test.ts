@@ -233,6 +233,23 @@ describe('running a tool', () => {
       { type: 'cancelIt' },
     ]);
   });
+  it('alarms: set, turn off (a time or the next one), snooze, show the list', async () => {
+    jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
+    await runTool('alarm', { time: '07:00' }, 'wake me at 7', quiet, NOW);
+    await runTool('alarm', { time: '07:00', do: 'cancel' }, 'turn off my 7am alarm', quiet, NOW);
+    await runTool('alarm', { do: 'cancel' }, 'turn off my alarm', quiet, NOW);
+    await runTool('alarm', { do: 'snooze' }, 'snooze', quiet, NOW);
+    await runTool('alarm', { do: 'show' }, 'show my alarms', quiet, NOW);
+    expect(jest.mocked(planIntent).mock.calls.map((c) => c[0])).toEqual([
+      { type: 'alarm', hour: 7, minute: 0, label: '' },
+      { type: 'cancelAlarm', hour: 7, minute: 0 },
+      { type: 'cancelAlarm', hour: null, minute: null },
+      { type: 'snoozeAlarm' },
+      { type: 'showAlarms' },
+    ]);
+    // Setting one needs a time.
+    expect(await runTool('alarm', {}, 'alarm', quiet, NOW)).toBeNull();
+  });
   it('media "what" asks what is playing', async () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'Playing: x' } as never);
     await runTool('media', { command: 'what' }, 'what song is this', quiet, NOW);

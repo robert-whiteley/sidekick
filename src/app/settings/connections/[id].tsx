@@ -53,7 +53,7 @@ export default function ConnectionSettings() {
                 }}
               />
             ))}
-        {a.available && item.access ? <AccessRow id={item.access} /> : null}
+        {a.available ? item.access?.map((x) => <AccessRow key={x} id={x} />) : null}
         {a.available && needs ? (
           <AppText variant="bodySmall" tone="muted">
             Needs: {needs}

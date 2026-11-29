@@ -259,9 +259,14 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'move_event',
-    desc: 'move one of my calendar events to a new time',
+    desc: 'change one of my calendar events: move it to a new time, rename it, or change its place',
     kind: 'action',
-    args: { event: req('which event, as said'), to: req('the new time words') },
+    args: {
+      event: req('which event, as said'),
+      to: s('the new time words, if it moves'),
+      title: s('its new name, only if renamed'),
+      place: s('its new place, only if that changes'),
+    },
   },
   {
     name: 'texts',
@@ -309,9 +314,16 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'alarm',
-    desc: 'an alarm clock that rings at a time (e.g. to wake me up)',
+    desc: 'an alarm clock that rings at a time (e.g. to wake me up); also turn one off, snooze it, or show my alarms',
     kind: 'action',
-    args: { time: req('HH:MM, 24-hour'), label: s() },
+    args: {
+      time: s('HH:MM, 24-hour'),
+      label: s(),
+      do: {
+        ...oneOf(['set', 'cancel', 'snooze', 'show']),
+        desc: 'cancel turns an alarm off; show opens my alarms',
+      },
+    },
   },
   {
     name: 'timer',
@@ -611,6 +623,12 @@ export const TOOLS: ToolSpec[] = [
     args: {},
   },
   {
+    name: 'add_contact',
+    desc: 'save a new person in my contacts with the phone number or email I give',
+    kind: 'action',
+    args: { name: req(), phone: s('the number, as said'), email: s() },
+  },
+  {
     name: 'contact_number',
     desc: "a contact's phone number or email",
     kind: 'info',
@@ -653,6 +671,7 @@ export const NOT_IN_ROUTINES = new Set([
   'call_back',
   'move_event',
   'delete_event',
+  'add_contact',
   'clipboard',
 ]);
 const norm = (q: string) =>

@@ -7,7 +7,12 @@ import {
   runAction,
 } from '../src/engine/actions';
 import { notices } from '../src/engine/notices';
-import { beginRequest, endRequest, resetPending, setRerunner } from '../src/engine/pending-request';
+import {
+  beginRequest,
+  endRequest,
+  resetContinue,
+  setRerunner,
+} from '../src/engine/continue-request';
 import type { CalEvent } from '../src/integrations/calendar-logic';
 import { setPrefsStore } from '../src/integrations/prefs';
 
@@ -75,7 +80,7 @@ const card = () => notices.all.filter((n) => n.key.startsWith('continue:')).at(-
 
 let asked: string[];
 beforeEach(() => {
-  resetPending();
+  resetContinue();
   notices.all.forEach((n) => notices.dismiss(n.key));
   drafts.clear();
   asked = [];
@@ -92,7 +97,7 @@ it('without the permission: asks on a card, then the same request is asked again
   endRequest();
   expect(r).toEqual({
     kind: 'reply',
-    text: "I need calendar permission to read your calendar. Tap Allow below and I'll carry on.",
+    text: "Sidekick needs calendar permission to read your calendar. Tap Allow below and I'll carry on.",
   });
   expect(card()?.text).toBe(
     'To read your calendar, Sidekick needs calendar permission. Your events are read on this ' +

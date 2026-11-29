@@ -1,19 +1,19 @@
 /**
  * The permissions Sidekick's phone integrations run on, in one place: whether each is allowed,
  * how to ask for it, and the card that asks in the chat the first time a request needs it
- * (pending-request.ts: on Allow the system prompt is shown and the request carries on by itself).
+ * (continue-request.ts: on Allow the system prompt is shown and the request carries on by itself).
  * Nothing is asked at start-up. Names and descriptions come from the settings registry
  * (calendar_access, contacts_access, notification_access), so the assistant can explain them.
  */
 import { Linking, Platform } from 'react-native';
 
 import { integrationsNative } from '@/integrations/native';
+import type { AccessId } from '@/integrations/registry';
 import type { PlannedAction } from '@/integrations/types';
-import { continueAfter } from './pending-request';
-import { updateSettings } from './settings';
+import { continueAfter } from './continue-request';
 import { settingById } from './settings-registry';
 
-export type AccessId = 'calendar' | 'contacts' | 'notifications';
+export type { AccessId };
 
 /** allowed; ask: the system prompt can be shown; settings: only the phone's settings can allow it. */
 export type AccessState = 'allowed' | 'ask' | 'settings' | 'unavailable';
@@ -23,6 +23,9 @@ export type AccessState = 'allowed' | 'ask' | 'settings' | 'unavailable';
 const calendarApi = () => require('expo-calendar') as typeof import('expo-calendar');
 const contactsApi = () => require('expo-contacts') as typeof import('expo-contacts');
 const sources = () => require('@/memory/sources') as typeof import('@/memory/sources');
+const settings = () => require('./settings') as typeof import('./settings');
+const sidekickNative = () =>
+  require('../../modules/sidekick-native').default as { openAssistantSettings(): boolean };
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 type Permission = { status: string; canAskAgain?: boolean };
@@ -35,7 +38,33 @@ type Access = {
   state: () => Promise<AccessState>;
   /** Shows the system prompt (or opens the phone's settings: 'later'). */
   request: () => Promise<boolean | 'later'>;
+  /** Said on the card instead of the registry's line. */
+  why?: string;
 };
+
+/** An Android special access the user switches on in the phone's settings. */
+function special(
+  setting: string,
+  allowed: (n: NonNullable<ReturnType<typeof integrationsNative>>) => boolean | undefined,
+  open: (n: NonNullable<ReturnType<typeof integrationsNative>>) => unknown,
+  why?: string,
+): Access {
+  const native = () => (Platform.OS === 'android' ? integrationsNative() : null);
+  return {
+    setting,
+    why,
+    state: async () => {
+      const n = native();
+      const ok = n ? allowed(n) : undefined;
+      return ok === undefined ? 'unavailable' : ok ? 'allowed' : 'settings';
+    },
+    request: async () => {
+      const n = native();
+      if (n) open(n);
+      return 'later';
+    },
+  };
+}
 
 const openAppSettings = async (): Promise<'later'> => {
   await Linking.openSettings().catch(() => {});
@@ -61,18 +90,40 @@ const ACCESS: Record<AccessId, Access> = {
       return (await Contacts.requestPermissionsAsync()).status === 'granted';
     },
   },
-  notifications: {
-    setting: 'notification_access',
-    state: async () => {
-      const native = Platform.OS === 'android' ? integrationsNative() : null;
-      if (!native) return 'unavailable';
-      return native.notificationAccess() ? 'allowed' : 'settings';
+  notifications: special(
+    'notification_access',
+    (n) => n.notificationAccess(),
+    (n) => n.openNotificationAccess(),
+  ),
+  usage: special(
+    'usage_access',
+    (n) => n.usageAccess?.(),
+    (n) => n.openUsageAccess?.(),
+  ),
+  dnd: special(
+    'dnd_access',
+    (n) => n.dndAccess?.(),
+    (n) => n.openDndAccess?.(),
+  ),
+  writeSettings: special(
+    'modify_settings_access',
+    (n) => n.canWriteSettings?.(),
+    (n) => n.openWriteSettings?.(),
+  ),
+  // Texts and call history: Google Play allows them only to the phone's assistant app, so the
+  // role comes first (integrations/sms.ts asks for the permissions themselves afterwards).
+  assistant: special(
+    'phone_assistant',
+    (n) => {
+      const raw = n.telephonyStatus?.();
+      if (!raw) return undefined;
+      const s = JSON.parse(raw) as { assistant?: boolean; declared?: boolean };
+      return s.declared === false ? undefined : !!s.assistant;
     },
-    request: async () => {
-      integrationsNative()?.openNotificationAccess();
-      return 'later';
-    },
-  },
+    () => sidekickNative().openAssistantSettings(),
+    'Android lets only the phone’s assistant app read texts and call history. Choose Sidekick ' +
+      'as the digital assistant on the next screen. They are read on this phone and never leave it.',
+  ),
 };
 
 export const accessSetting = (id: AccessId) => settingById(ACCESS[id].setting)!;
@@ -101,14 +152,14 @@ export function needContacts(what: string): PlannedAction {
       const r = await ACCESS.contacts.request();
       if (r !== true) return r;
       const { syncNow } = sources();
-      updateSettings({ sourceContacts: true });
+      settings().updateSettings({ sourceContacts: true });
       await syncNow('contacts').catch(() => {});
       return true;
     },
     check: async () => {
       if ((await accessState('contacts')) !== 'allowed') return false;
       const { syncNow } = sources();
-      updateSettings({ sourceContacts: true });
+      settings().updateSettings({ sourceContacts: true });
       await syncNow('contacts').catch(() => {});
       return true;
     },
@@ -129,19 +180,25 @@ export const requestAccess = (id: AccessId) => ACCESS[id].request();
  */
 export function needAccess(id: AccessId, what: string): PlannedAction {
   const d = accessSetting(id);
-  const name = d.name.charAt(0).toLowerCase() + d.name.slice(1);
+  // "calendar permission"; the assistant role is something Sidekick becomes, not is given.
+  const name =
+    id === 'assistant'
+      ? 'to be your phone’s digital assistant'
+      : d.name.charAt(0).toLowerCase() + d.name.slice(1);
+  const refused =
+    id === 'assistant' ? 'Sidekick is not the phone’s assistant' : `${d.name} was not given`;
   const will = continueAfter({
     key: `access:${id}`,
-    text: `To ${what}, Sidekick needs ${name}. ${String(d.consequence ?? '')}`.trim(),
+    text: `To ${what}, Sidekick needs ${name}. ${ACCESS[id].why ?? String(d.consequence ?? '')}`.trim(),
     label: 'Allow',
     run: () => ACCESS[id].request(),
     check: async () => (await accessState(id)) === 'allowed',
-    refused: `${d.name} was not given, so I can't ${what}. You can allow it in Settings → Connections.`,
+    refused: `${refused}, so I can't ${what}. You can allow it in Settings → Connections.`,
   });
   return {
     kind: 'reply',
     text: will
-      ? `I need ${name} to ${what}. Tap Allow below and I'll carry on.`
-      : `I need ${name} to ${what}. Tap Allow below, then ask again.`,
+      ? `Sidekick needs ${name} to ${what}. Tap Allow below and I'll carry on.`
+      : `Sidekick needs ${name} to ${what}. Tap Allow below, then ask again.`,
   };
 }

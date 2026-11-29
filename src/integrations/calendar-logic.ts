@@ -225,7 +225,7 @@ export function savedLine(
 ): string {
   const cal = calendar ? `your ${calendar} calendar` : 'your calendar';
   const place = e.location ? `, at ${e.location}` : '';
-  return `${moved ? 'Moved in' : 'Added to'} ${cal}: ${e.title}, ${eventTime(e)}${place}`;
+  return `${moved ? 'Updated in' : 'Added to'} ${cal}: ${e.title}, ${eventTime(e)}${place}`;
 }
 
 /** After the card's Delete: what was removed, and anything that couldn't be. */

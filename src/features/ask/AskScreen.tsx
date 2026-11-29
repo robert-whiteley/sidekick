@@ -174,7 +174,7 @@ import { Composer } from './Composer';
 
 import { LiveConversation } from './LiveConversation';
 import { DraftCard } from './DraftCard';
-import { setRerunner } from '@/engine/pending-request';
+import { setRerunner } from '@/engine/continue-request';
 import { Icon } from './Icon';
 import { type MessageAction, MessageBubble } from './MessageBubble';
 import { NoticeItem, useNotices } from './NoticeLines';
@@ -1561,7 +1561,7 @@ export function AskScreen({
     actionRef.current = onMessageAction;
     askRef.current = (q: string, followUp?: boolean) => void ask(q, followUp);
     // After Allow on a permission card: the request it stopped is asked again, its answer taking
-    // the place of the "I need…" reply when that is still the last one (pending-request.ts).
+    // the place of the "I need…" reply when that is still the last one (continue-request.ts).
     setRerunner((q) => {
       const x = busyRef.current ? null : lastExchange(messagesRef.current);
       if (x && x.question.text === q)

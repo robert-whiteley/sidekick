@@ -132,7 +132,7 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
           ) : (
             <>
               <Btn
-                label={ACTION[d.kind]}
+                label={d.kind === 'event' && d.fields.eventId ? 'Save' : ACTION[d.kind]}
                 primary
                 onPress={() => void runAction(id)}
                 theme={theme}

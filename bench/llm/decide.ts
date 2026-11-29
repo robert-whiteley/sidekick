@@ -85,6 +85,11 @@ const APPS: [string, string, string[]][] = [
   ['app-date', 'What day of the week is the 14th of March?', ['do:date', 'answer']],
   ['app-kept', 'Delete everything you kept today', ['do:app_setting']],
   ['app-number', "What's Priya's phone number?", ['do:contact_number']],
+  ['app-rename', 'Rename my 3pm meeting to Budget review', ['do:move_event']],
+  ['app-alarm-off', 'Turn off my 7am alarm', ['do:alarm']],
+  ['app-add-contact', 'Save a new contact: Priya Shah, 07700 900123', ['do:add_contact']],
+  ['app-add-contact2', "Add Tom's email tom@example.com to my contacts", ['do:add_contact']],
+  ['app-alarm-show', 'Show me my alarms', ['do:alarm']],
   ['app-allow', 'Allow Sidekick to use my calendar', ['do:app_setting']],
 ];
 const LOOK = {
