@@ -87,7 +87,7 @@ export type Decision =
    * memory: the model said the answer is in the owner's saved memories ("memory"), so memory is
    * searched by meaning even when that means swapping the chat model out on a small phone.
    */
-  | { kind: 'answer'; memory?: boolean; followUp?: boolean }
+  | { kind: 'answer'; memory?: boolean }
   /** news: headlines (news feeds are searched too). */
   | { kind: 'lookup'; news?: boolean }
   /**
@@ -130,13 +130,30 @@ export function wantsThinking(text: string): boolean {
 }
 
 /**
- * The sorter's choice for a reply that needs the chat's last exchange ("yes" to "I can look that
- * up"). Every request is sorted on its own first, and only when the model says follow_up is it
- * sorted again with that exchange (decide.ts). Given before every request, an unrelated exchange
- * cost 12 of 202 bench requests and sent "What did Tom say about the plumber?" to the phone
- * search (laptop and cloud emulator, 28 Nov).
+ * Whether a request is a reply to the chat's last exchange ("yes" to "I can look that up"): its
+ * own short pass, asked only when there was a recent exchange, so the model judges that one thing.
+ * The sorter then reads the request with that exchange, or on its own. Given before every
+ * request, an unrelated exchange cost the sorter up to 12 of 202 bench requests and sent "What
+ * did Tom say about the plumber?" to the phone search; a follow_up choice in the sorter itself
+ * was picked for 4 or 5 of 12 follow-ups (cloud bench, 29 Nov; docs/BENCH.md).
  */
-export const FOLLOW_UP = 'follow_up';
+export const REPLY_SYSTEM =
+  'You read the request I just made to a phone assistant, after what we said just before. ' +
+  'Reply with one word only.\n' +
+  'reply: it answers or changes what was said just before and makes no full sense on its own ' +
+  '(sure, not that one, what about Friday?, change it to 9, send it to Ana too).\n' +
+  'alone: a new request that makes sense on its own, even on another subject.';
+
+export function replyPrompt(question: string, previous: { q: string; a: string }): string {
+  const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  return (
+    `Just before: I asked "${clip(previous.q, 200)}" and you replied "${clip(previous.a, 240)}"\n` +
+    `Request: ${question}`
+  );
+}
+
+/** The reply pass's word: true for "reply". Anything else stands alone. */
+export const parseReply = (text: string) => /^\W*reply\b/i.test(text.trim());
 
 // --- Variants measured on the phone and not used (kept for the bench, docs/BENCH.md) ---
 
@@ -161,8 +178,6 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'file that comes with the request.\n' +
     'memory: a question about my own life that my saved memories answer: what I saw, heard, said, ' +
     'did or noted, people I know, where I left things, and recaps.\n' +
-    `${FOLLOW_UP}: a reply to what was said just before, which makes no sense on its own (sure, ` +
-    'not that one, change it to 9).\n' +
     (lookup
       ? 'lookup: needs current facts from the internet (prices, scores, recent events).\n' +
         'news: the latest news or headlines, in general or on a topic.\n'
@@ -210,9 +225,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Delete everything from today', 'app_setting'],
   ['What did I eat on Sunday?', 'memory'],
   ['Wake me at quarter past six', 'alarm'],
-  ['Sure, go ahead', FOLLOW_UP],
-  ['No, the other one', FOLLOW_UP],
-  ['Change it to 9 instead', FOLLOW_UP],
 ];
 
 /** The examples whose reply is in this catalog (a tool left out drops its examples). */
@@ -220,7 +232,6 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
   const ok = (a: string) =>
     a === 'answer' ||
     a === 'memory' ||
-    a === FOLLOW_UP ||
     ((a === 'lookup' || a === 'news') && lookup) ||
     tools.some((t) => t.name === a);
   const lines = DECIDE_EXAMPLES.filter(([, a]) => ok(a)).map(([q, a]) => `Request: ${q}\n${a}`);
@@ -228,8 +239,8 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
 }
 
 /**
- * The sorter's prompt: the request, after the chat's last exchange when it is sorted again as a
- * follow-up (the earlier exchange is clipped so the pass stays short). A photo taken or shared
+ * The sorter's prompt: the request, after the chat's last exchange when the reply pass said it
+ * answers that exchange (the earlier exchange is clipped so the pass stays short). A photo taken or shared
  * with it is said, from the app's state: without it "What is this?" read as a question about
  * what is playing.
  */
@@ -256,7 +267,6 @@ ${line}`
 /** The sorter's one word → a decision. A tool name inside it ("stop_listening") counts. */
 export function parseClassify(text: string, tools: ToolSpec[] = DECIDE_TOOLS): Decision {
   const w = /[a-z_]+/i.exec(text.trim())?.[0]?.toLowerCase() ?? '';
-  if (w === FOLLOW_UP || w === 'followup') return { kind: 'answer', followUp: true };
   if (w === 'lookup') return { kind: 'lookup' };
   // "memory_search" (an app tool's name the model may reach for) counts too.
   if (w === 'memory' || w === 'memory_search') return { kind: 'answer', memory: true };
