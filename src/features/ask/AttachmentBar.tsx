@@ -1,4 +1,3 @@
-import * as Clipboard from 'expo-clipboard';
 import { ScrollView, Share, StyleSheet, View } from 'react-native';
 
 import { type Attachment, suggestions } from '@/engine/shared-doc-logic';
@@ -12,7 +11,10 @@ import {
   radius,
   space,
   TextButton,
+  useCopied,
 } from '@/ui';
+
+import { copyText } from './copy';
 
 function title(a: Attachment): string {
   switch (a.kind) {
@@ -106,12 +108,13 @@ export function TextResultActions(props: {
   canReplace: boolean;
   onReplace: () => void;
 }) {
+  const { copied, copy } = useCopied(copyText);
   return (
     <ButtonRow start>
       {props.canReplace ? (
         <Button title="Replace in the app" variant="tonal" onPress={props.onReplace} />
       ) : null}
-      <TextButton title="Copy" onPress={() => void Clipboard.setStringAsync(props.text)} />
+      <TextButton title={copied ? 'Copied' : 'Copy'} onPress={() => copy(props.text)} />
       <TextButton title="Share" onPress={() => void Share.share({ message: props.text })} />
     </ButtonRow>
   );

@@ -1,12 +1,28 @@
-import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
-import { memo } from 'react';
-import { Share, StyleSheet, View } from 'react-native';
+import { memo, useState } from 'react';
+import {
+  AccessibilityInfo,
+  type AccessibilityActionEvent,
+  Share,
+  StyleSheet,
+  View,
+} from 'react-native';
 
 import { openOriginal } from '@/memory/gallery';
-import { AppText, Markdown, radius, showDialog, space, Tappable } from '@/ui';
+import {
+  AppText,
+  IconButton,
+  Markdown,
+  radius,
+  showDialog,
+  space,
+  Tappable,
+  TextButton,
+  useCopied,
+} from '@/ui';
 
 import type { ChatMessage } from './chat-logic';
+import { copyText } from './copy';
 import { Icon } from './Icon';
 import { MediaMoment } from './MediaMoment';
 import { reportPicture } from './picture-report';
@@ -16,14 +32,18 @@ import { WebSearchLink, WebSources } from './WebLookupUi';
 /** What a long-press can ask the chat to do with a message. */
 export type MessageAction = 'edit' | 'retry' | 'read';
 
+const share = (text: string) => void Share.share({ message: text }).catch(() => {});
+
 /**
- * Long-press a message: copy or share it; an answer can be read aloud. On the last exchange,
- * your question can be edited and the answer tried again (chat-logic.ts lastExchange).
+ * Long-press a message: copy or share it; an answer can be read aloud or its text selected. On
+ * the last exchange, your question can be edited and the answer tried again (chat-logic.ts
+ * lastExchange).
  */
 export function messageActions(
   m: ChatMessage,
   redo: boolean,
   onAction?: (m: ChatMessage, action: MessageAction) => void,
+  onSelect?: () => void,
 ) {
   const user = m.role === 'user';
   const act = (a: MessageAction) => () => onAction?.(m, a);
@@ -32,10 +52,77 @@ export function messageActions(
       ? [{ text: user ? 'Edit' : 'Try again', onPress: act(user ? 'edit' : 'retry') }]
       : []),
     ...(!user && onAction ? [{ text: 'Read aloud', onPress: act('read') }] : []),
-    { text: 'Copy', onPress: () => void Clipboard.setStringAsync(m.text) },
-    { text: 'Share', onPress: () => void Share.share({ message: m.text }) },
+    { text: 'Copy', onPress: () => copyText(m.text) },
+    ...(!user && onSelect ? [{ text: 'Select text', onPress: onSelect }] : []),
+    { text: 'Share', onPress: () => share(m.text) },
     { text: 'Cancel', style: 'cancel' as const },
   ]);
+}
+
+/**
+ * The icon row under a finished answer, as in other chat apps: Copy (a tick shows it worked),
+ * Try again (last exchange only), Read aloud (Stop while it is being read) and Share.
+ */
+function AnswerActions({
+  m,
+  theme,
+  redo,
+  speaking,
+  onMute,
+  onAction,
+}: {
+  m: ChatMessage;
+  theme: ChatTheme;
+  redo: boolean;
+  speaking?: boolean;
+  onMute?: () => void;
+  onAction?: (m: ChatMessage, action: MessageAction) => void;
+}) {
+  const { copied, copy } = useCopied(copyText);
+  return (
+    <View style={styles.actions}>
+      <IconButton
+        name={copied ? 'check' : 'copy'}
+        size={18}
+        color={theme.faint}
+        onPress={() => copy(m.text)}
+        accessibilityLabel={copied ? 'Copied' : 'Copy'}
+      />
+      {redo && onAction ? (
+        <IconButton
+          name="retry"
+          size={18}
+          color={theme.faint}
+          onPress={() => onAction(m, 'retry')}
+          accessibilityLabel="Try again"
+        />
+      ) : null}
+      {speaking && onMute ? (
+        <IconButton
+          name="mute"
+          size={18}
+          color={theme.faint}
+          onPress={onMute}
+          accessibilityLabel="Stop reading aloud"
+        />
+      ) : onAction ? (
+        <IconButton
+          name="readAloud"
+          size={18}
+          color={theme.faint}
+          onPress={() => onAction(m, 'read')}
+          accessibilityLabel="Read aloud"
+        />
+      ) : null}
+      <IconButton
+        name="share"
+        size={18}
+        color={theme.faint}
+        onPress={() => share(m.text)}
+        accessibilityLabel="Share"
+      />
+    </View>
+  );
 }
 
 /**
@@ -62,6 +149,26 @@ export const MessageBubble = memo(function MessageBubble({
 }) {
   const user = m.role === 'user';
   const text = m.text || (m.pending ? '…' : '');
+  // "Select text" (long-press): the answer's text can be dragged over to copy part of it.
+  const [selecting, setSelecting] = useState(false);
+  // A finished answer gets the icon row (an answer about selected text has its own buttons).
+  const actions = !user && !m.pending && !!m.text && !m.textResult;
+  const a11yActions = actions
+    ? [
+        { name: 'copy', label: 'Copy' },
+        ...(redo && onAction ? [{ name: 'retry', label: 'Try again' }] : []),
+        ...(onAction ? [{ name: 'read', label: 'Read aloud' }] : []),
+        { name: 'share', label: 'Share' },
+      ]
+    : undefined;
+  const onA11yAction = (e: AccessibilityActionEvent) => {
+    const a = e.nativeEvent.actionName;
+    if (a === 'copy') {
+      copyText(m.text);
+      AccessibilityInfo.announceForAccessibility?.('Copied');
+    } else if (a === 'share') share(m.text);
+    else if (a === 'retry' || a === 'read') onAction?.(m, a);
+  };
   return (
     <View style={[styles.row, user && styles.rowUser]}>
       {m.media?.map((media) => (
@@ -71,7 +178,16 @@ export const MessageBubble = memo(function MessageBubble({
         <Tappable
           feedback="none"
           hitSlop={0}
-          onLongPress={() => m.text && !m.pending && messageActions(m, redo, onAction)}
+          onLongPress={
+            selecting
+              ? undefined
+              : () =>
+                  m.text &&
+                  !m.pending &&
+                  messageActions(m, redo, onAction, user ? undefined : () => setSelecting(true))
+          }
+          accessibilityActions={a11yActions}
+          onAccessibilityAction={a11yActions ? onA11yAction : undefined}
           accessibilityHint={
             redo
               ? user
@@ -87,9 +203,30 @@ export const MessageBubble = memo(function MessageBubble({
             </AppText>
           ) : (
             // Typed answers may have lists, steps, bold or a small table (prompts.ts).
-            <Markdown text={text} color={theme.text} />
+            <Markdown
+              text={text}
+              color={theme.text}
+              surface={theme.card}
+              border={theme.border}
+              faint={theme.faint}
+              selectable={selecting}
+              onCopy={copyText}
+            />
           )}
         </Tappable>
+      ) : null}
+      {selecting && !user ? (
+        <TextButton title="Done selecting" onPress={() => setSelecting(false)} />
+      ) : null}
+      {actions ? (
+        <AnswerActions
+          m={m}
+          theme={theme}
+          redo={redo}
+          speaking={speaking}
+          onMute={onMute}
+          onAction={onAction}
+        />
       ) : null}
       {!user && m.stopped && !m.pending ? (
         <AppText variant="bodySmall" style={{ color: theme.faint }}>
@@ -128,7 +265,7 @@ export const MessageBubble = memo(function MessageBubble({
       {!user && !m.pending && m.webAsk?.question ? (
         <WebSearchLink question={m.webAsk.question} query={m.webAsk.query} />
       ) : null}
-      {speaking ? (
+      {speaking && !actions ? (
         <Tappable
           onPress={onMute}
           style={[styles.mute, { borderColor: theme.border }]}
@@ -152,6 +289,8 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm,
   },
   assistant: { maxWidth: '100%' },
+  // The icons line up with the answer's text (each keeps its 48 pt target).
+  actions: { flexDirection: 'row', marginLeft: -space.md, marginTop: -space.sm },
   mute: { borderWidth: 1, borderRadius: radius.lg, padding: space.xs },
   linkButton: {
     borderWidth: 1,
