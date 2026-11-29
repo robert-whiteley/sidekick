@@ -193,4 +193,4 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet litert-lm-api==0.20.0
           BENCH_DIR="$RUNNER_TEMP/out" npx jest --ci --silent --testMatch "<rootDir>/bench/llm/decide.ts"
-          "$RUNNER_TEMP/venv/bin/python" -I bench/llm/prefill_probe.py "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out" 16
+          "$RUNNER_TEMP/venv/bin/python" -I bench/llm/prefill_probe.py "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out" 48
