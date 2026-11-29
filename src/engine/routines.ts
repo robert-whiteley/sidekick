@@ -36,6 +36,7 @@ import {
   syncPlan,
   updateRoutine,
 } from './routines-store';
+import { errorLabel } from './log';
 
 export type RoutinePayload =
   | { type: 'time'; at?: number }
@@ -139,7 +140,7 @@ let running: Promise<void> = Promise.resolve();
 export function handleRoutineEvent(p: RoutinePayload, now = Date.now()): Promise<void> {
   running = running
     .then(() => dispatch(p, now))
-    .catch((e) => console.log(`[routines] run failed: ${String(e)}`))
+    .catch((e) => console.log(`[routines] run failed: ${errorLabel(e)}`))
     .then(() => syncPlan());
   return running;
 }
@@ -314,7 +315,7 @@ export function startRoutines(): () => void {
   try {
     migrateBriefing();
   } catch (e) {
-    console.log(`[routines] migrate: ${String(e)}`);
+    console.log(`[routines] migrate: ${errorLabel(e)}`);
   }
   void handleRoutineEvent({ type: 'time' });
   armTick();

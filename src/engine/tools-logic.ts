@@ -137,6 +137,10 @@ export const SHEET_TOOL: ToolSpec = {
   },
 };
 
+/** The Memory screen's pages show_saved can open (src/app/memory/index.tsx TABS; tested). */
+export const MEMORY_PAGES = ['people', 'facts', 'todos', 'timeline', 'saved'] as const;
+export type MemoryPage = (typeof MEMORY_PAGES)[number];
+
 export const TOOLS: ToolSpec[] = [
   EDIT_TOOL,
   PICTURE_TOOL,
@@ -154,9 +158,13 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'find_on_phone',
+    // "the phone's own": asked for "the photo I just took" and "the people you have saved", the
+    // sorter came here and the reply was "Phone search is off" (phone, 1.0.1). Those are
+    // Sidekick's own data (last_photo, show_saved).
     desc:
-      "find a photo, screenshot, document or file saved on the phone (the user's gallery and " +
-      'chosen folders) and say what it shows or says, e.g. the latest invoice and its total',
+      "find a photo, screenshot, document or file in the phone's own gallery and folders (not " +
+      "Sidekick's memory, saved people or the photos taken in this chat) and say what it shows " +
+      'or says, e.g. the latest invoice and its total',
     kind: 'info',
     args: {
       what: req('what to look for, in a few words'),
@@ -165,6 +173,22 @@ export const TOOLS: ToolSpec[] = [
       from: when('start, if a time is meant'),
       to: when('end'),
     },
+  },
+  {
+    // Sidekick's own latest photo (assistant.ts looks at it again), never the phone's gallery.
+    name: 'last_photo',
+    desc: 'a question about the photo I just took or sent in this chat (the last photo taken here in Sidekick)',
+    kind: 'info',
+    args: {},
+  },
+  {
+    // The Memory screen's pages (src/app/memory): the page opens from a button under the reply.
+    name: 'show_saved',
+    desc:
+      'show what Sidekick itself has saved in its Memory pages: the people it knows from my ' +
+      'conversations, facts about me, to-dos, the timeline, saved items',
+    kind: 'info',
+    args: { page: oneOf([...MEMORY_PAGES], true) },
   },
   {
     name: 'recap',
@@ -237,10 +261,38 @@ export const TOOLS: ToolSpec[] = [
     args: {},
   },
   {
-    name: 'move_event',
-    desc: 'move one of my calendar events to a new time',
+    // Read from the phone's calendar when asked (actions.ts readCalendar), not from memory: asked
+    // "what's in my calendar today" right after adding an event, the answer was "I do not have
+    // access" (owner's phone, 29 Nov).
+    name: 'calendar',
+    // "On a day or in a week" took "What day of the week is Christmas Day?" from the date tool
+    // (cloud bench, 29 Nov).
+    desc: 'say what is in my own calendar: the events, appointments and meetings I have at some time, or when one of mine is',
+    kind: 'info',
+    args: {
+      when: s('the day or time span as said, e.g. today, tomorrow, Friday, this week'),
+      about: s('the event asked about, only if one is named, e.g. dentist'),
+    },
+  },
+  {
+    name: 'delete_event',
+    desc: 'delete or cancel events in my calendar (I confirm on a card first)',
     kind: 'action',
-    args: { event: req('which event, as said'), to: req('the new time words') },
+    args: {
+      event: s('which event, as said; left out for every event in that time'),
+      when: s('the day or time span as said, if any'),
+    },
+  },
+  {
+    name: 'move_event',
+    desc: 'change one of my calendar events: move it to a new time, rename it, or change its place',
+    kind: 'action',
+    args: {
+      event: req('which event, as said'),
+      to: s('the new time words, if it moves'),
+      title: s('its new name, only if renamed'),
+      place: s('its new place, only if that changes'),
+    },
   },
   {
     name: 'texts',
@@ -288,9 +340,16 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'alarm',
-    desc: 'an alarm clock that rings at a time (e.g. to wake me up)',
+    desc: 'an alarm clock that rings at a time (e.g. to wake me up); also turn one off, snooze it, or show my alarms',
     kind: 'action',
-    args: { time: req('HH:MM, 24-hour'), label: s() },
+    args: {
+      time: s('HH:MM, 24-hour'),
+      label: s(),
+      do: {
+        ...oneOf(['set', 'cancel', 'snooze', 'show']),
+        desc: 'cancel turns an alarm off; show opens my alarms',
+      },
+    },
   },
   {
     name: 'timer',
@@ -400,11 +459,22 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'location',
-    desc: 'where I am, was, parked, or how long I stayed somewhere',
+    desc: 'where I am, the nearest town or city, where I was, parked, or how long I stayed somewhere',
     kind: 'info',
     args: {
+      // nearest_town / nearest_city: "What's the nearest city to here?" had no value of its
+      // own, was filled as where_now and got "You're in <village>" again (phone, 1.0.1).
       question: oneOf(
-        ['where_now', 'where_was', 'parked', 'last_visit', 'time_at', 'visited'],
+        [
+          'where_now',
+          'nearest_town',
+          'nearest_city',
+          'where_was',
+          'parked',
+          'last_visit',
+          'time_at',
+          'visited',
+        ],
         true,
       ),
       place: s(),
@@ -418,8 +488,16 @@ export const TOOLS: ToolSpec[] = [
     args: { name: req() },
   },
   {
+    // The live camera's view now (assistant.ts answers from its last frames; camera off: it
+    // says so). "What am I looking at right now?" was taken as a watch, camera on or off.
+    name: 'look',
+    desc: 'say what the live camera sees right now (what I am looking at, what is in front of me)',
+    kind: 'info',
+    args: {},
+  },
+  {
     name: 'watch',
-    desc: 'keep an eye out with the camera and tell me when it sees something',
+    desc: 'keep an eye out with the camera and tell me when it sees something (from now on, not what it sees now)',
     kind: 'action',
     args: { thing: req(), every: bool(false) },
   },
@@ -467,9 +545,10 @@ export const TOOLS: ToolSpec[] = [
     name: 'app_setting',
     desc:
       "say or change one of Sidekick's own settings (privacy, listening, online lookup, " +
-      'consent, app lock, keep periods, voices, connections, models, routines), list a part of ' +
-      'Settings, or delete what Sidekick kept (the last hour, today, everything). Not the ' +
-      'phone’s own settings',
+      'consent, app lock, keep periods, voices, connections, models, routines, making ' +
+      'Sidekick the phone’s default assistant), list a part of ' +
+      'Settings, or delete what Sidekick has saved in memory (the last hour, today, everything ' +
+      'with all models). Not the phone’s own settings, and not clearing the chat',
     kind: 'action',
     args: {
       do: oneOf([...SETTING_OPS]),
@@ -489,10 +568,21 @@ export const TOOLS: ToolSpec[] = [
     args: {},
   },
   {
+    // Typed into the chat, feedback was answered as a task with promises ("I will strive to…").
+    // Now the reply says plainly that Sidekick can't change itself; nothing is kept. Sent to
+    // the makers (an email draft) only when asked.
     name: 'feedback',
-    desc: 'send feedback about Sidekick to its makers',
+    desc:
+      'I give feedback about Sidekick itself (a complaint, a bug or a wish about the app, its ' +
+      'buttons or its answers), or ask to send feedback to its makers',
     kind: 'action',
-    args: { text: req('the feedback, as said') },
+    args: {
+      text: req('the feedback, as said'),
+      send: {
+        type: 'boolean',
+        desc: 'true if I ask to send or tell it to the makers; false if I only say it',
+      },
+    },
   },
   {
     name: 'calculate',
@@ -572,8 +662,32 @@ export const TOOLS: ToolSpec[] = [
     args: {},
   },
   {
+    // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'say what Sidekick can do',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, or what one of its settings does or which to change',
+    kind: 'info',
+    args: {
+      // Required, so the reply's example shows it: left optional, the model wrote other shapes
+      // ({"help": {"controls": "…"}}) and the whole guide was read (cloud bench, 29 Nov).
+      about: {
+        type: 'string',
+        // Two parts, not three: asked to tell what it can do from how its buttons work, the
+        // model said "abilities" for a question about the mic button (cloud bench, 29 Nov).
+        values: ['features', 'settings'],
+        required: true,
+        desc: 'features: what it can do and how its buttons and screens work; settings: what a setting does or which to change',
+      },
+      setting: {
+        type: 'string',
+        values: [...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
+        desc: 'with about settings: the one setting asked about, if one',
+      },
+    },
+  },
+  {
+    // The chat screen's New chat (assistant.ts startNewChat): nothing saved is deleted.
+    name: 'new_chat',
+    desc: 'start a new chat: clear this chat or conversation from the screen (nothing saved in memory is deleted)',
     kind: 'action',
     args: {},
   },
@@ -588,6 +702,12 @@ export const TOOLS: ToolSpec[] = [
     desc: 'say what the camera is watching for',
     kind: 'info',
     args: {},
+  },
+  {
+    name: 'add_contact',
+    desc: 'save a new person in my contacts with the phone number or email I give',
+    kind: 'action',
+    args: { name: req(), phone: s('the number, as said'), email: s() },
   },
   {
     name: 'contact_number',
@@ -631,7 +751,15 @@ export const NOT_IN_ROUTINES = new Set([
   'reply_message',
   'call_back',
   'move_event',
+  'delete_event',
+  'add_contact',
   'clipboard',
+  // The chat screen's own: a routine has no chat to clear, no camera view and no feedback to give.
+  'new_chat',
+  'look',
+  'last_photo',
+  'show_saved',
+  'feedback',
 ]);
 const norm = (q: string) =>
   ` ${q
@@ -777,7 +905,11 @@ export function parseFillReply(reply: string, tool: string): ToolCall | null {
   const only = keys.length === 1 ? r[tool] : undefined;
   const named = only && typeof only === 'object' ? only : undefined;
   const inner = r.args ?? r.arguments ?? named;
-  const args = inner && typeof inner === 'object' ? (inner as Record<string, unknown>) : r;
+  const given = inner && typeof inner === 'object' ? (inner as Record<string, unknown>) : r;
+  // An optional argument's name copied with its mark from the tool's line ({"setting?": "…"}).
+  const args = Object.fromEntries(
+    Object.entries(given).map(([k, v]) => [k.endsWith('?') ? k.slice(0, -1) : k, v]),
+  );
   return { tool, args };
 }
 

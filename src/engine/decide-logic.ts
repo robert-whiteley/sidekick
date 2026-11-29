@@ -32,6 +32,8 @@ export const NOT_WITH_FILE = new Set([
   'camera',
   'camera_setting',
   'find_on_phone',
+  'look',
+  'last_photo',
   'clipboard',
   'phone_info',
   'read_messages',
@@ -146,8 +148,8 @@ const replyCase = (q: string, a: string, request: string) =>
 
 /**
  * A forced choice, asked after the exchange: with a "reply / alone" word the model answered the
- * request itself ("Portuguese", "yes") and called "Call me" a reply (cloud bench, 29 Nov). Read
- * fresh each time (not kept, decide.ts), so it stays short.
+ * request itself ("Portuguese", "yes") and called "Call me" a reply (cloud bench, 29 Nov). Kept
+ * read in as its own prompt (decide.ts).
  */
 export const REPLY_SYSTEM =
   'You do not answer requests. You only say whether a new request to a phone assistant is a ' +
@@ -256,6 +258,16 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Delete everything from today', 'app_setting'],
   ['What did I eat on Sunday?', 'memory'],
   ['Wake me at quarter past six', 'alarm'],
+  ['Have I got anything on this Thursday?', 'calendar'],
+  // The app's own chat, data and controls (phone feedback on 1.0.1; docs/BENCH.md).
+  ['Wipe this conversation off the screen', 'new_chat'],
+  ['The text in this app is too small for me', 'feedback'],
+  ['How do I attach a file in this app?', 'help'],
+  ['List the people you have saved', 'show_saved'],
+  ['What was in the picture I sent a minute ago?', 'last_photo'],
+  ['What can you see at the moment?', 'look'],
+  ['What else are you able to do?', 'help'],
+  ['Your replies sound scripted', 'feedback'],
 ];
 
 /** The examples whose reply is in this catalog (a tool left out drops its examples). */
@@ -294,6 +306,34 @@ export function decidePrompt(
 ${line}`
   );
 }
+
+/**
+ * Whether memory is searched for the question (assistant.ts): notes, saved facts, to-dos and
+ * what is kept about a named person. Only when the model said the request needs it: the answer
+ * is in the owner's memories (the sorter's "memory") and the request stands on its own, it needs
+ * facts from outside the chat (a lookup: a train time or a price may be one the owner noted), a
+ * tool sent its own request back to be answered from memory ([routed]), or it chose to play back
+ * something heard.
+ *
+ * Nothing from memory is in the chat by default: the nearest notes are mostly about something
+ * else, they are read again with every question, and with them in front of it the model answered
+ * from them alone ("I do not have any information about…", or the notes listed with "these do
+ * not say"; phone chat, 27–28 Nov, bench/llm/context.ts).
+ *
+ * [follow]: the model said the request is a reply to the chat's last exchange (REPLY_SYSTEM).
+ * Then the chat answers it, also when the sorter calls it memory: asked "How old is Mara?" after
+ * a story about her, the sorter said memory (a person the owner knows), notes about another Mara
+ * came with the question, and the story's own Mara was refused, with the notes before or after
+ * the question. Telling the sorter so instead cost its "yes" follow-ups (10 of 12 to 7 or 8).
+ */
+export const usesMemory = (o: {
+  routed: boolean;
+  memory: boolean | undefined;
+  follow?: boolean;
+  lookup?: boolean;
+  /** The model chose to play back something heard (play_recording): the line is in memory. */
+  recording?: boolean;
+}): boolean => o.routed || (o.memory === true && !o.follow) || !!o.lookup || !!o.recording;
 
 /** The sorter's one word → a decision. A tool name inside it ("stop_listening") counts. */
 export function parseClassify(text: string, tools: ToolSpec[] = DECIDE_TOOLS): Decision {

@@ -89,30 +89,36 @@ LiteRT-LM's Python package (`litert-lm-api` 0.20.0, the version the app ships) r
 E2B on the CPU. So a bench measures exactly what the checked-out app would do, with no copy of a
 prompt or a parser to drift.
 
-| File              | What it does                                                                                               |
-| ----------------- | ---------------------------------------------------------------------------------------------------------- |
-| `run.sh`          | Runs one bench: jest (the app's code) ⇄ `ask.py` (the model), round by round until nothing is pending.     |
-| `replay.ts`       | Answers the app's model calls from `replies.json`; a call with no reply yet goes to `pending.json`.        |
-| `ask.py`          | Asks the pending prompts, each system prompt read once and copied (the app's `cacheSystem`).               |
-| `decide.ts`       | Sorter: 202 routing cases, again after an unrelated exchange, own-life, bug-report and follow-up requests. |
-| `fill.ts`         | Argument step: every routing case with a tool plus made-up requests per tool, with the app's one retry.    |
-| `sheet.ts`        | Questions about a pasted table (`query_sheet`), with the app's one retry.                                  |
-| `webno.ts`        | The browser-link check (NO / ME / WEB) alone and after the sorter.                                         |
-| `files.ts`        | Writes the model list from the app's code (`src/engine/models.ts`) for `fetch.py`.                         |
-| `fetch.py`        | Downloads those files and checks each SHA-256.                                                             |
-| `sorter_flows.py` | Sorter variants on `decide.ts`'s `dump.json`; the variants are in `flows/` (`fu.py`: the follow-up pass).  |
-| `decide_eval.py`  | One sorter system prompt over `dump.json`, several runs, the cases whose pick changes.                     |
+| File              | What it does                                                                                                    |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- |
+| `run.sh`          | Runs one bench: jest (the app's code) ⇄ `ask.py` (the model), round by round until nothing is pending.          |
+| `replay.ts`       | Answers the app's model calls from `replies.json`; a call with no reply yet goes to `pending.json`.             |
+| `ask.py`          | Asks the pending prompts, each system prompt read once and copied; a chat's earlier turns are read first.       |
+| `decide.ts`       | Sorter: 202 routing cases, again after an unrelated exchange, own-life, bug-report, app and follow-up requests. |
+| `fill.ts`         | Argument step: every routing case with a tool plus made-up requests per tool, with the app's one retry.         |
+| `sheet.ts`        | Questions about a pasted table (`query_sheet`), with the app's one retry.                                       |
+| `webno.ts`        | The browser-link check (NO / ME / WEB) alone and after the sorter.                                              |
+| `context.ts`      | Chat context: made-up chats through the app's `answer` (follow-ups to a story, a new story, memory notes).      |
+| `files.ts`        | Writes the model list from the app's code (`src/engine/models.ts`) for `fetch.py`.                              |
+| `fetch.py`        | Downloads those files and checks each SHA-256.                                                                  |
+| `sorter_flows.py` | Sorter variants on `decide.ts`'s `dump.json`; the variants are in `flows/` (`fu.py`: the follow-up pass).       |
+| `decide_eval.py`  | One sorter system prompt over `dump.json`, several runs, the cases whose pick changes.                          |
 
 In the cloud (no model on the machine needed): the **Model benches** workflow runs each bench in
 its own job, with the model cached, and puts one score line per bench in the run's summary; each
 job's folder (replies, misses, score) is an artefact.
 
 ```bash
-gh workflow run model-benches.yml --ref <branch> -f bench=decide   # all, decide, webno, sheet, fill
+gh workflow run model-benches.yml --ref <branch> -f bench=decide   # all, decide, webno, sheet, fill, context
 node scripts/checks.mjs                                             # then read the summary
 ```
 
-Any branch can be benched with `--ref`; nothing needs pushing under another name. On a laptop:
+Any branch can be benched with `--ref`; nothing needs pushing under another name. `context.ts`
+drives the whole answer path (`assistant.ts answer`) with the phone swapped out: the model's chat
+is kept as `LlmEngine.kt` keeps it (a side pass leaves it alone), each pending prompt carries the
+chat's earlier turns, and memory is a list of made-up notes plus the chat's own saved exchanges.
+Each chat runs with the model's chat kept and again after a reload (the turns then come from the
+system prompt). On a laptop:
 
 ```bash
 python3 -m venv $W/venv && $W/venv/bin/pip install litert-lm-api==0.20.0

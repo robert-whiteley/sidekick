@@ -313,11 +313,18 @@ class SidekickNativeModule : Module() {
     Function("pttStart") { MicLoop.startPtt(context) }
 
     // Transcribes what was said while the button was held, plus a voiceprint of the speaker.
+    // A long one was settled into text part by part while it ran (PttCut): only the last stretch
+    // is transcribed here.
     AsyncFunction("pttStop") {
-      val audio = MicLoop.stopPtt()
-      if (audio.size < SAMPLE_RATE / 4) return@AsyncFunction mapOf("text" to "", "voice" to null)
+      val heard = MicLoop.stopPtt()
+      val audio = heard.audio
+      val rest = audio.size >= SAMPLE_RATE / 4
+      if (heard.text.isEmpty() && !rest) return@AsyncFunction mapOf("text" to "", "voice" to null)
       val engine = Speech.engine(context, MicLoop.wakeKeywords)
-      mapOf("text" to engine.transcribe(audio), "voice" to engine.voiceprint(audio)?.map { it.toDouble() })
+      mapOf(
+        "text" to PttCut.join(heard.text, if (rest) engine.transcribe(audio) else ""),
+        "voice" to (if (rest) engine.voiceprint(audio)?.map { it.toDouble() } else null),
+      )
     }
 
     // --- Interpreter (src/engine/interpreter.ts) ---
@@ -328,7 +335,7 @@ class SidekickNativeModule : Module() {
     // owner's English), "parakeet" (v3 folder), "nemo_ctc" (Parakeet ja folder), "dolphin"
     // (Dolphin folder) or "whisper" (folder + language).
     AsyncFunction("interpretHeard") { kind: String, dir: String, language: String ->
-      val audio = MicLoop.stopPtt()
+      val audio = MicLoop.stopPtt().audio
       if (audio.size < SAMPLE_RATE / 4) return@AsyncFunction ""
       if (kind == "main") Speech.engine(context, MicLoop.wakeKeywords).transcribe(audio)
       else InterpretAsr.transcribe(context, kind, dir, language, audio)
@@ -657,7 +664,8 @@ class SidekickNativeModule : Module() {
       dev.sidekick.engine.usb.UsbCameras.listener = null
       dev.sidekick.engine.usb.AudioRoutes.listener = null
       dev.sidekick.engine.usb.MediaButtons.listener = null
-      if (!ListenService.active) llm.unload()
+      // An answer that will not stop keeps the model (unload throws then); never crash on exit.
+      if (!ListenService.active) runCatching { llm.unload() }
     }
   }
 }

@@ -551,6 +551,97 @@ Edit / Try again, "How Sidekick answers", formatted answers, private facts kept 
     share one lock and cancel only a live conversation (`LlmEngine.kt`).
   - Read aloud is audible: not tested (waits for the owner).
 
+## Chat context (29 Nov 2026)
+
+A review of the owner's real chat (dev build, 27–28 Nov) found answers that ignored the chat:
+questions about a detail of a story Sidekick had just written were refused ("I do not have any
+information about…", with a request for context or a photo), unrelated memory notes were listed
+as not saying, a general question got "no specific information", and a story about someone new
+came back as the last story with the name changed.
+
+**What is measured.** `bench/llm/context.ts`: 47 made-up chats through the app's own answer path
+(`assistant.ts answer`: the reply pass, the sorter, memory search, the chat's system prompt and
+turns) on Gemma 4 E2B in the cloud (bench/README.md). The memory holds seven made-up notes that
+share words with the chats (another Mara, a shopping list with tomatoes, a locker code) and three
+saved facts, plus the chat's own saved exchanges. Each chat is a few given exchanges and one
+question the model answers, run with the model's chat kept and again after a reload (the turns
+then come from the system prompt): 94 questions. Checks are simple: the answer names the detail
+from the earlier answer or the note, is not a refusal or a request for context, a new story
+shares under 35 % of its five-word runs with the earlier one (names and pronouns left out), and
+a general question has nothing from memory in its prompt. One run each; the app samples, so a
+score moves by one or two between runs.
+
+| Group (questions)                                       | Before     | After   |
+| ------------------------------------------------------- | ---------- | ------- |
+| A detail of the story just written (30)                 | 27         | **30**  |
+| A detail the story never gave, no photo asked (6)       | 5          | 5       |
+| A new story after an old one (24)                       | 22         | 23      |
+| General knowledge, nothing from memory in it (8)        | 0          | **8**   |
+| A short follow-up in a thread (8)                       | 7          | 8       |
+| A question the memory notes or a saved fact answer (18) | 18         | 16      |
+| **All (94)**                                            | **79**     | **90**  |
+| Chat kept / after a reload (47 each)                    | 37 / 42    | 46 / 44 |
+| Prompt of a question that is not about memory           | 180 tokens | **23**  |
+| Prompt of a memory question                             | 169 tokens | 159     |
+
+Before is the app without this change (bench on `chat-like` of 29 Nov), after is the final
+commit; its two runs of the bench as it is now (102 questions, with four more requests for the
+same story under another name) gave 99, 98 and 98. The poem follow-up ("What is it about?")
+was answered in a kept chat each time, but after a reload got "I do not have any context" in 3
+of 4 runs.
+
+Prompt sizes are the question as the model gets it (notes included, not the system prompt), at
+four characters a token. Before, six of the eight general questions were answered, but all had
+notes and saved facts in the prompt, and "Which variety of tomato suits small pots?" was refused
+both times.
+
+**Causes and fixes** (each seen in the bench's replies):
+
+- **Notes before every question.** The nearest notes and five saved facts went with every
+  question, related or not. With them in front of it the model answers from them alone: after a
+  story about Mara, "How old is Mara?" got "I do not have information about how old Mara is"
+  (the notes had another Mara), and the tomato question "no specific information" (a shopping
+  list). In a kept chat it then no longer used its own last turn at all: with the notes kept
+  and the story's own saved copy taken out of them, 29 of 40 kept chats were right; with the
+  notes moved after the question, 43 of 45. Now memory is searched only when the model said the
+  request needs it (`usesMemory`): the sorter's memory for a request of its own, a lookup, a
+  tool's own request, a recording. Nothing from memory is in the chat by default.
+- **A follow-up sorted as memory.** "How old is Mara?" and "Where does the fox live?" after a
+  story were sorted as memory (people I know). A request the reply pass calls a reply to the
+  last exchange is now answered from the chat. Telling the sorter instead ("a question about
+  that reply is answer") moved the story questions but cost its own follow-ups: "yes" to "I can
+  look that up" became an answer (10 of 12 to 7 or 8), so the sorter's prompt is unchanged.
+- **Two turns kept.** A chat that starts again (model reloaded, compaction, Try again) kept the
+  last two turns word for word, so a story was gone after two questions about it; before, the
+  bench was saved by the story's copy among the memory notes, which a longer story's 180
+  characters would not hold. Turns now stay while they fit 40 % of the chat budget.
+- **The old story again.** Seen only in a chat that had started again, never in a kept one:
+  its system prompt lists the last exchanges, which read as a pattern, and "Write a short story
+  about a lighthouse keeper called Jonas" came back as Mara's story with the name and pronouns
+  changed. With the notes gone it showed more (the notes had been drawing the model away): 4 of
+  18 such requests. The list now says what it is for, tells each turn ("The user asked", "You
+  answered") and ends with "Write each new answer from scratch": the full request with another
+  name was then new in 10 of 10, but "Now one about a lighthouse keeper called Ada" was still
+  the old story in 2 of 3 runs. Not fixed by wording; in a kept chat, where the turns are real
+  turns, it never happened (0 of about 50), so the fix is to give a restarted chat its turns as
+  turns (LiteRT-LM's initial messages, a native change on both platforms; not done here). The
+  stories the model wrote itself in the bench were never copied (10 a run); a story request
+  with "my cat Luna" was refused twice before ("I do not have any stories about your cat
+  Luna"), another answer from the notes.
+
+**What it costs.** A question whose answer is in memory but which the sorter calls a plain answer
+gets no notes: "Who is bringing the lemon cake on Thursday?" (the note names Mara) is now "I do
+not have that information", 2 of the 18 memory questions; the other 16, the saved fact among
+them ("What is my middle name?"), are found. A follow-up that needs a new memory search ("what
+else did Tom say?") must be asked as a question of its own.
+
+**Other benches** (`model-benches/context-last`, the commit before the last wording change to
+the restarted chat's list): fill 158/159, sheet 10/11, webno as before; decide, whose prompts
+this change does not touch, 191/202 with follow-ups 10/12 and after an unrelated exchange
+191/202, the same as `chat-like` without the change in a run of the same hour (main had 193,
+10/12, 193 the day before). `ask.py` now closes its kept chats before exit: the engine's own
+clean-up crashed after the replies were written and failed two jobs of one run.
+
 ## Rules vs model, thinking (27 Nov 2026)
 
 Owner: "It should be dynamic and intelligent, hardcoding is brittle, unless it's always better
@@ -805,16 +896,16 @@ benches workflow (`bench/llm`, Gemma 4 E2B on the runner's CPU through litert-lm
 the app's own prompts and parsers); the sorter bench now also asks the 202 routing cases after an
 unrelated exchange, as the app does within a few minutes of the last answer.
 
-| Sorter, follow-ups                                       | 202 alone | after an unrelated exchange | follow-ups (12) |
-| -------------------------------------------------------- | --------- | --------------------------- | --------------- |
-| main: exchange before a request of up to 14 characters   | 191       | 191                         | 9               |
-| `follow_up` choice in the sorter                         | 192       | 192                         | 4               |
-| … with made-up `follow_up` examples                      | 191       | 191                         | 4               |
-| … and "just after another exchange" said in the request  | 192       | 186                         | 5               |
-| separate pass, words "reply" / "alone"                   | 191       | 188–191                     | 5               |
-| separate pass, forced A or B after the exchange          | 191       | 191                         | 10              |
-| the same, asked under the sorter's own system prompt     | 192       | 189                         | 10              |
-| **the same, its own prompt read fresh each time (kept)** | **193**   | **193**                     | **10**          |
+| Sorter, follow-ups                                      | 202 alone | after an unrelated exchange | follow-ups (12) |
+| ------------------------------------------------------- | --------- | --------------------------- | --------------- |
+| main: exchange before a request of up to 14 characters  | 191       | 191                         | 9               |
+| `follow_up` choice in the sorter                        | 192       | 192                         | 4               |
+| … with made-up `follow_up` examples                     | 191       | 191                         | 4               |
+| … and "just after another exchange" said in the request | 192       | 186                         | 5               |
+| separate pass, words "reply" / "alone"                  | 191       | 188–191                     | 5               |
+| separate pass, forced A or B after the exchange         | 191       | 191                         | 10              |
+| the same, asked under the sorter's own system prompt    | 192       | 189                         | 10              |
+| **the same, as its own kept prompt (kept)**             | **193**   | **193**                     | **10**          |
 
 The sorter rarely picked `follow_up`: alone, "yes" is just an answer and "make it 7:30" an alarm.
 Asked as its own question, with the words "reply" or "alone", the model answered the request
@@ -824,12 +915,14 @@ Chinese) said B, and "and on Sunday?" after the weather was read as memory. The 
 median 0.8 s on the runner and runs only after a recent exchange. A tool chosen for a reply gets
 the exchange in its argument prompt too, so "send that to Sarah as well" knows what "that" is.
 
-The pass's system prompt is read fresh each time, not kept: the phone keeps two read in (the
-chat's and the sorter's), and as a kept third one it pushed them out, so a queued question's
-sorting took 30 s instead of about 4 on the cloud emulator and its "send while answering" check
-failed. Asked under the sorter's own prompt instead (the A or B examples at its end), the
-sorter's picks moved: "What did Tom say about the plumber?" went to the phone search in both
-emulator tries.
+The pass has its own short system prompt, kept read in next to the chat's and the sorter's (the
+phone now keeps three). Two things were tried first. Kept as a third prompt while the phone kept
+two, it pushed the others out: a queued question's sorting took 30 s instead of about 4 on the
+cloud emulator. Read fresh each time instead, it passed the emulator but on the Pixel 5 (store
+build 1.0.1, 29 Nov) the sorter took 7.5–8.9 s a request, about 6 s of it re-reading that prompt
+at 66 tokens a second, so a one-line answer took 13 s. Asked under the sorter's own prompt (the
+A or B examples at its end), the sorter's picks moved: "What did Tom say about the plumber?"
+went to the phone search in both emulator tries.
 
 **Sheet questions.** `query_sheet` takes `show`: each, most, least or named (with `groups`); one
 result over all rows is asked by leaving `group_by` out. With a free-text `show` that also
@@ -837,6 +930,74 @@ offered "total", the model picked total for "a total for each team" and "the tot
 the total for Blue": 7 of 11. With the fixed choices: **10 of 11** (main, reading the words:
 11). The miss is "Average cost per item", grouped by team. Argument step 157/159 (main 158) and
 the browser-link check are unchanged.
+
+**Other apps' data (29 Nov, cloud, Gemma 4 E2B).** Three tools were added (`calendar`: what is
+in the phone's calendar; `delete_event`; `add_contact`), `move_event` also renames an event or
+changes its place, and `alarm` also turns one off, snoozes or shows the list. Made-up requests
+for them are scored with "own life and bugs" (bench/llm/decide.ts `APPS`), apart from the 202.
+
+| Build                                      | decide              | own life, bugs, apps | follow-ups | after an exchange | fill        |
+| ------------------------------------------ | ------------------- | -------------------- | ---------- | ----------------- | ----------- |
+| before (chat-like)                         | 193/202             | —                    | 10/12      | 193/202           | 157–158/159 |
+| `calendar` + `delete_event`                | 192/202             | 27/32                | 11/12      | 192/202           | 165/167     |
+| + `add_contact`, alarm off, rename (final) | 191, 192 (two runs) | 31/37                | 11/12      | 191, 192          | 170/172     |
+
+Every request to read the calendar (7) or delete from it (4) was sorted right in both runs, and
+all 13 new argument cases were filled right; the two argument misses are the old ones ("Email
+myself a note…", "Switch on do not disturb"). With the first line for `calendar` ("…on a day or
+in a week…") "What day of the week is Christmas Day this year?" left the date tool for it; the
+line now says "my own calendar… at some time", and it went back. The 202 moved by cases that sit
+at the edge between runs ("Text me a fun fact" → message, "What did Tom say about the bins?" →
+phone search; the earlier build scored 193 and 191 on two runs). Still wrong among the new ones:
+"Push my haircut back to 5pm" (reminder, then event; "Move my dentist appointment…" is right),
+"What's Priya's phone number?" (lookup) and "Allow Sidekick to use my calendar" (event). "What
+time is my train tomorrow?" and "When does my car registration run out?" now go to `calendar`
+(counted as misses: the bench wants memory); a named thing with no day that is not in the
+calendar is handed on to the normal answer, which looks in memory. Web check and sheet bench
+unchanged (15/15 through the sorter, 10/11).
+
+### The app's own chat, data and controls (29 Nov 2026, cloud model benches)
+
+Feedback from the phone (1.0.1): "delete the chat" opened the Delete-everything sheet; "what did
+I just take a photo of?" and "show me the people you have saved" got "Phone search is off"; with
+the live camera on, "what am I looking at right now?" was taken as a watch; "what's the nearest
+city to here?" repeated "You're in …"; feedback about the app was answered as a task; "what can
+you do" was one fixed paragraph. The catalog gained `new_chat`, `last_photo`, `show_saved` and
+`look`; `help` (now the model's answer from the app guide), `feedback`, `find_on_phone`, `watch`,
+`app_setting` and `location` got sharper lines; `location` has `nearest_town` / `nearest_city`.
+27 made-up requests (`APP` in `bench/llm/decide.ts`) are scored with the own-life and bug
+requests; 18 argument cases were added to `fill.ts`, some with the value an argument must have.
+
+| Sorter                                                                                  | 202 alone    | after an unrelated exchange | follow-ups (12) | app requests |
+| --------------------------------------------------------------------------------------- | ------------ | --------------------------- | --------------- | ------------ |
+| main                                                                                    | 193          | 193                         | 10              | not asked    |
+| new tools and lines, 6 made-up examples; `look` only with the camera on                 | 192          | 192                         | 11              | 17 of 21     |
+| `look` always offered, the earlier `watch` line kept, no new examples                   | 195          | 195                         | 10              | 19 of 25     |
+| the same with 8 made-up examples                                                        | 194          | 194                         | 11              | 21 of 25     |
+| **… `app_setting` names the default assistant, `help` names settings (kept), two runs** | **196, 193** | **196, 193**                | **11, 11**      | **25 of 27** |
+
+Without the examples "Tell me what you can do" and "What more can you do?" were plain answers
+(no guide read), so the examples stay. Offered only while the live camera was on, `look` left
+"What am I looking at right now?" a watch with the camera off; it is now always offered and says
+when the camera is off. A rewritten `watch` line ("tell me later, when something I name comes
+into view") sent "Tell me when the postman arrives" to a reminder; the earlier line with "(from
+now on, not what it sees now)" is kept. Still wrong in the kept run: "Which setting should I
+change to make the battery last longer?" (`phone_setting`) and "Make yourself the assistant app
+on this phone" (answer; "Set Sidekick as my default assistant" is right). The kept sorter prompt
+was run twice, unchanged: 196 and 193 of 202, so a difference of three is sampling, not the
+prompt (main: 193). The own-life requests move the same way ("Cancel the timer" went to
+`stop_watching` once).
+
+**Arguments** (`fill.ts`, 174 of 177 with the new cases, 171 to 174 over the runs; main 157–158 of 159 on the old cases). `location`
+fills `nearest_city` / `nearest_town` / `where_now` right, `show_saved` its page, `feedback`
+its `send`, `app_setting` `phone_assistant`. `help` with three optional arguments was written in
+other shapes (`{"help": {"controls": "…"}}`), and as abilities / controls / settings the model
+called a mic-button question "abilities"; it is now one required choice, features or settings,
+plus the setting's id. Still weak: a question about a setting often comes without the
+setting's id, or as features ("What does the online lookup setting do?"), and then only names
+and values or the features part is read. "Delete everything Sidekick has saved" was filled as `keep_memories`
+with a made-up `do` in two runs (it then only says the keep period; nothing is deleted).
+Sheet 10 of 11 in three runs and 9 in one (not touched here); the browser-link check is unchanged.
 
 ### Thinking
 

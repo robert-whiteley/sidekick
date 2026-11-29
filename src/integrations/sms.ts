@@ -23,6 +23,7 @@ import {
   type TelephonyStatus,
 } from './sms-logic';
 import type { PlannedAction } from './types';
+import { needAccess } from '@/engine/access';
 import { notices } from '@/engine/notices';
 
 type Need = 'readSms' | 'sendSms' | 'callLog';
@@ -81,6 +82,9 @@ export function offerAssistantRole(): void {
     // No native module (tests, web): nothing to offer.
   }
 }
+
+const NEED_ROLE =
+  "I can't read your texts yet: Sidekick needs to be your phone's assistant. Tap Allow below.";
 
 export type Access = 'ok' | 'notAssistant' | 'denied' | 'unavailable';
 
@@ -147,7 +151,11 @@ export async function answerTexts(
   if (!isOn('messages', 'sms'))
     return fallbackTexts(ask, 'Reading texts is off in Settings → Connections → Messages.');
   const access = await ensureTelephony('readSms');
-  if (access !== 'ok') return fallbackTexts(ask, null);
+  if (access !== 'ok') {
+    // Not the phone's assistant yet: the Allow card opens that setting and the request carries on.
+    if (access === 'notAssistant') needAccess('assistant', 'read your texts');
+    return fallbackTexts(ask, access === 'notAssistant' ? NEED_ROLE : null);
+  }
   const items = (await readTexts(ask, now)) ?? [];
   return { kind: 'reply', text: describeTexts(items, ask, now) };
 }
@@ -161,9 +169,7 @@ function fallbackTexts(
     native?.notificationAccess() && isOn('messages', 'read')
       ? describeThreads(readThreads(), ask.name)
       : null;
-  const note =
-    why ??
-    "I can't read your texts yet: make Sidekick your phone's assistant (Settings → Phone features → Digital assistant).";
+  const note = why ?? "I can't read your texts on this phone.";
   return {
     kind: 'reply',
     text: seen ? `From your notifications:\n${seen}\n(${note})` : note,

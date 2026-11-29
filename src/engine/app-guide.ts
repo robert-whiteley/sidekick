@@ -1,0 +1,406 @@
+/**
+ * What Sidekick is and how it is used, described once: the chat screen's controls, the screens,
+ * and what it can do (each line tied to the catalog tools behind it, tools-logic.ts). When the
+ * model sorts a request as a question about the app itself (the help tool), this guide and the
+ * app's state now (what is switched on, which optional models are installed, the platform) go
+ * into the answer prompt, and the model writes the answer from them: nothing here is said as it
+ * stands. Before this the reply to "what can you do?" was one fixed paragraph, twice in a row,
+ * and questions about the app's own buttons got made-up answers (phone, 1.0.1).
+ *
+ * Kept true by __tests__/app-guide-test.ts: every control names the screen file it is on and a
+ * text that must be in that file, every button label on the composer and the header belongs to
+ * a control, every catalog tool belongs to exactly one line of CAN_DO, and the Memory pages are
+ * the Memory screen's tabs.
+ *
+ * Pure. English only for now, like the prompts.
+ */
+import type { Os } from './platform-text';
+import { SECTION_NAMES } from './settings-registry';
+import { MEMORY_PAGES, type MemoryPage } from './tools-logic';
+
+export type GuideControl = {
+  id: string;
+  /** One line for the model: where it is and what it does. */
+  says: string;
+  /** More for the AI, kept with the line: how it works, what it costs, when to suggest it. */
+  detail?: string;
+  /** The screen's source file, and texts in it that show the control exists as described. */
+  file: string;
+  marks: string[];
+  /** Not on the iPhone app (ADR 0006). */
+  androidOnly?: boolean;
+  /** The iPhone's wording, when it differs. */
+  ios?: string;
+};
+
+const CHAT = 'src/features/ask/AskScreen.tsx';
+const COMPOSER = 'src/features/ask/Composer.tsx';
+const HEADER = 'src/features/ask/ChatHeader.tsx';
+
+export const CONTROLS: GuideControl[] = [
+  {
+    id: 'mic',
+    says:
+      'Microphone button (in the message box): tap it to dictate and tap again when done, or ' +
+      'hold it while talking and let go. The words appear in the message box to edit; nothing ' +
+      'is sent until Send is pressed.',
+    file: COMPOSER,
+    marks: [
+      "accessibilityLabel={micOn ? 'Listening, tap when done' : 'Talk'}",
+      'onPressIn={onMicIn}',
+    ],
+  },
+  {
+    id: 'send',
+    says:
+      'Send arrow (shown once there is text or an attachment): sends the message. Return makes ' +
+      'a new line. While an answer is being written a Stop button shows, which stops it; a ' +
+      'message sent then waits above the message box until the answer is finished, with Send ' +
+      'now, Edit and Remove.',
+    file: COMPOSER,
+    marks: [
+      'accessibilityLabel="Send"',
+      'accessibilityLabel="Stop"',
+      'It waits until this answer is finished',
+    ],
+  },
+  {
+    id: 'camera',
+    says:
+      'Camera button (left of the message box; hidden while text is typed): opens the camera ' +
+      'view. The round button takes a photo, which waits above the message box until Send; ' +
+      'the cross closes the camera.',
+    file: COMPOSER,
+    marks: ['accessibilityLabel="Camera"'],
+  },
+  {
+    id: 'camera-view',
+    says:
+      'In the camera view, the Live switch turns the live camera on: Sidekick then sees what ' +
+      'the camera sees, can answer about it and can watch for things. A red Live badge shows ' +
+      'at the top while it is on; tap it to stop.',
+    detail: 'Video and frames stay on the phone. Filming uses battery and storage while it is on.',
+    file: CHAT,
+    marks: [
+      'accessibilityLabel="Take photo"',
+      'accessibilityLabel="Close camera"',
+      'accessibilityLabel="Live camera memory"',
+    ],
+    androidOnly: true,
+  },
+  {
+    id: 'attach',
+    says:
+      'Paperclip (in the message box): attaches a file to ask about (a document, spreadsheet, ' +
+      'picture, recording, video or any file). It waits above the message box until Send.',
+    file: COMPOSER,
+    marks: ['accessibilityLabel="Attach a file"'],
+  },
+  {
+    id: 'menu',
+    says:
+      'Menu button (top left): New chat (clears the conversation on screen; memories stay), ' +
+      'Memory, and Off the record (a chat that is not saved).',
+    file: HEADER,
+    marks: ['accessibilityLabel="Menu"', "item('New chat'", "item('Memory'", "'Off the record'"],
+  },
+  {
+    id: 'listen',
+    says:
+      'Ear button (top right): Listen. Sidekick listens in the background, keeps notes of ' +
+      'conversations and answers to its wake phrase. Tap again to stop.',
+    detail:
+      'Everything heard is turned into text on the phone; nothing is sent anywhere. It uses ' +
+      'more battery while on.',
+    file: HEADER,
+    marks: ['accessibilityLabel="Listen in the background"'],
+    androidOnly: true,
+  },
+  {
+    id: 'settings',
+    says: 'Cog button (top right): Settings.',
+    file: HEADER,
+    marks: ['accessibilityLabel="Settings"'],
+  },
+  {
+    id: 'live-badge',
+    says: '',
+    file: HEADER,
+    marks: ['accessibilityLabel="Live camera on. Tap to stop."'],
+    androidOnly: true,
+  },
+  {
+    id: 'off-record-banner',
+    says: 'While Off the record is on, a line under the top bar says so; tap it to leave.',
+    file: HEADER,
+    marks: ['accessibilityLabel="Off the record. Tap to leave."'],
+  },
+];
+
+/** The Memory screen's pages, by the tab's label (src/app/memory/index.tsx TABS). */
+export const MEMORY_TABS: { tab: string; label: string; says: string; page?: MemoryPage }[] = [
+  { tab: 'you', label: 'You', says: 'facts about the user', page: 'facts' },
+  { tab: 'people', label: 'People', says: 'the people heard or named', page: 'people' },
+  { tab: 'todos', label: 'To-dos', says: 'reminders and things to do', page: 'todos' },
+  { tab: 'timeline', label: 'Timeline', says: 'everything remembered, by time', page: 'timeline' },
+  { tab: 'saved', label: 'Saved', says: 'saved items', page: 'saved' },
+  { tab: 'storage', label: 'Storage', says: 'the space used' },
+];
+
+/** The Memory tab that show_saved's page opens. */
+export function memoryTab(page: string): { tab: string; label: string } {
+  const t = MEMORY_TABS.find((x) => x.page === page) ?? MEMORY_TABS[0];
+  return { tab: t.tab, label: t.label };
+}
+
+/** What switches and installs change what Sidekick can do right now (about-app.ts reads them). */
+export type GuideState = {
+  os: Os;
+  online: boolean;
+  listening: boolean;
+  liveCamera: boolean;
+  /** The optional picture model is installed. */
+  pictureModel: boolean;
+  phoneSearch: boolean;
+  locationMemory: boolean;
+  speakAnswers: boolean;
+  calendar: boolean;
+  messages: boolean;
+  email: boolean;
+};
+
+export type GuideAbility = {
+  /** What it can do, a few words. */
+  says: string;
+  /** More for the AI, kept with the line: how it works, what it costs, when to suggest it. */
+  detail?: string;
+  /** The catalog tools behind it (every tool is in exactly one line; tested). */
+  tools: string[];
+  /** Not on the iPhone app, or the iPhone's wording. */
+  ios?: false | string;
+  /** What this needs that is off or missing now, or null. */
+  needs?: (s: GuideState) => string | null;
+};
+
+const android = (s: GuideState) => s.os === 'android';
+
+export const CAN_DO: GuideAbility[] = [
+  {
+    says: 'answer questions, explain, write and plan things, in the chat or by voice',
+    tools: ['repeat', 'speech_speed'],
+  },
+  {
+    says:
+      'remember what the user tells you, find what was said, seen or noted earlier, recap a ' +
+      'day or a topic, and show your Memory pages',
+    tools: ['memory_search', 'recap', 'remember', 'show_saved', 'play_recording'],
+  },
+  {
+    says:
+      'look at a photo taken or attached here and answer about it, read its text, scan QR ' +
+      'codes and barcodes, and edit it (rotate, crop, black and white, change or remove the ' +
+      'background, erase something, make it sharper)',
+    tools: ['last_photo', 'scan', 'edit_photo'],
+    ios: 'look at a photo taken or attached here and answer about it, read its text, and scan QR codes and barcodes',
+  },
+  {
+    says:
+      'read and answer about attached files (documents, spreadsheets with exact sums, ' +
+      'recordings, videos) and about text the user copied',
+    tools: ['clipboard'],
+  },
+  {
+    says:
+      'with the live camera on: say what it sees now, watch for something and say when it ' +
+      'appears, and change the camera: front or back, frame rate, detail',
+    tools: ['look', 'watch', 'stop_watching', 'list_watches', 'camera', 'camera_setting'],
+    ios: false,
+    needs: (s) => (s.liveCamera ? null : 'the live camera is off now'),
+  },
+  {
+    says: 'Listen: listen in the background and keep notes of conversations',
+    tools: ['listening'],
+    ios: false,
+    needs: (s) => (s.listening ? null : 'Listen is off now'),
+  },
+  {
+    says: 'draw a new picture on the phone',
+    tools: ['make_picture'],
+    ios: false,
+    needs: (s) =>
+      s.pictureModel ? null : 'the picture model is not downloaded: Settings → Make pictures',
+  },
+  {
+    says: "find a photo or file in the phone's gallery and chosen folders and say what it shows",
+    tools: ['find_on_phone'],
+    needs: (s) => (s.phoneSearch ? null : 'Phone search is off: Settings → Phone search'),
+  },
+  {
+    says:
+      'write messages and emails and send them after the user agrees, phone someone, read ' +
+      'out messages, texts and missed calls, give a contact’s number and add a contact',
+    tools: [
+      'message',
+      'email',
+      'call',
+      'draft',
+      'reply_message',
+      'read_messages',
+      'texts',
+      'calls',
+      'call_back',
+      'missed',
+      'contact_number',
+      'add_contact',
+    ],
+    ios: 'write messages and emails for the user to send, phone someone, give a contact’s number and add a contact',
+    needs: (s) =>
+      android(s) && !s.messages ? 'reading messages is off: Settings → Connections' : null,
+  },
+  {
+    says: 'read, add, move and delete calendar events, set reminders, to-dos, alarms and timers, and say birthdays',
+    tools: [
+      'calendar',
+      'event',
+      'move_event',
+      'delete_event',
+      'reminder',
+      'alarm',
+      'timer',
+      'birthdays',
+    ],
+    ios: 'read, add, move and delete calendar events, set reminders and to-dos, and say birthdays',
+    needs: (s) => (s.calendar ? null : 'the calendar is not connected: Settings → Connections'),
+  },
+  {
+    says: 'routines: do something later or regularly, such as every morning or when a message comes',
+    tools: ['routine'],
+    ios: false,
+  },
+  {
+    says: 'start directions, order a ride, search in other apps, play and control music, open apps',
+    tools: ['navigate', 'ride', 'app_search', 'play', 'media', 'open_app'],
+    ios: 'start directions, order a ride and search in other apps',
+  },
+  {
+    says:
+      'phone controls: torch, volume, do not disturb, brightness; battery, storage, steps, ' +
+      'screen time; make the phone ring to find it',
+    tools: ['phone_setting', 'phone_info', 'find_phone'],
+    ios: false,
+  },
+  {
+    says: 'exact sums, unit conversions, dates and the time in other places',
+    tools: ['calculate', 'convert', 'date', 'time_in'],
+  },
+  {
+    says: 'translate text, and interpret a spoken conversation both ways',
+    tools: ['translate', 'interpreter'],
+  },
+  {
+    says:
+      'say where the user is, the nearest town or city, where they were and where they ' +
+      'parked, name places, and the weather forecast',
+    tools: ['location', 'name_place', 'weather'],
+    needs: (s) =>
+      [
+        s.locationMemory ? null : 'location memory is off',
+        s.online ? null : 'the weather needs Online lookup, which is off',
+      ]
+        .filter(Boolean)
+        .join('; ') || null,
+  },
+  {
+    says: 'look things up online and research a topic into a short report with sources',
+    tools: ['research'],
+    needs: (s) => (s.online ? null : 'Online lookup is off; it can be switched on by asking'),
+  },
+  {
+    says:
+      'say what any of your settings does and its value now, change it when asked, start ' +
+      'a new chat, and explain yourself',
+    tools: ['app_setting', 'new_chat', 'help', 'feedback'],
+  },
+];
+
+/** The lines of CAN_DO for this platform, each with what it still needs. */
+export function abilityLines(s: GuideState): string[] {
+  const out: string[] = [];
+  for (const a of CAN_DO) {
+    if (s.os === 'ios' && a.ios === false) continue;
+    const says = s.os === 'ios' && typeof a.ios === 'string' ? a.ios : a.says;
+    const needs = a.needs?.(s);
+    const line = needs ? `${says} (${needs})` : says;
+    out.push(a.detail ? `${line}. ${a.detail}` : line);
+  }
+  return out;
+}
+
+/** What the iPhone app leaves out, said so the model doesn't offer it. */
+const IOS_LIMITS =
+  'This is the iPhone app: no live camera, no listening in the background, no routines, ' +
+  'alarms or timers, no photo editing and no picture drawing.';
+
+const onOff = (b: boolean) => (b ? 'on' : 'off');
+
+/** What a question about the app is about (the help tool's choice): each brings its part. */
+export const GUIDE_TOPICS = ['abilities', 'controls', 'settings', 'both'] as const;
+export type GuideTopic = (typeof GUIDE_TOPICS)[number];
+
+/**
+ * The part of the answer prompt for a question about the app itself; never in the prompt
+ * otherwise. The model answers from it in its own words; a follow-up ("what more can you do?")
+ * gets it again with the chat so far, so the answer carries on instead of starting over.
+ * [topic]: the model's choice of what the question is about, so only that part is read (each
+ * token delays the first word on a phone): what it can do, its buttons and screens, or its
+ * settings ([settings]: every setting with its value now, from the settings registry,
+ * app-settings.ts settingsGuide); both of the first two when it didn't say.
+ */
+export function aboutAppPart(s: GuideState, topic: GuideTopic = 'both', settings = ''): string {
+  const ios = s.os === 'ios';
+  const controls = CONTROLS.filter((c) => c.says && !(ios && c.androidOnly)).map(
+    (c) => `- ${ios && c.ios ? c.ios : c.says}${c.detail ? ` ${c.detail}` : ''}`,
+  );
+  const memory = MEMORY_TABS.map((t) => `${t.label} (${t.says})`).join(', ');
+  const state = [
+    `Online lookup ${onOff(s.online)}`,
+    ...(ios ? [] : [`Listen ${onOff(s.listening)}`, `live camera ${onOff(s.liveCamera)}`]),
+    `spoken answers ${onOff(s.speakAnswers)}`,
+  ].join(', ');
+  const screens = `Chat screen:
+${controls.join('\n')}
+Memory screen pages: ${memory}.
+Settings parts: ${Object.values(SECTION_NAMES).join(', ')}. About Sidekick (in Settings): what's new, privacy policy, licences, send feedback.
+`;
+  const abilities = `You can:
+${abilityLines(s)
+  .map((l) => `- ${l}`)
+  .join('\n')}
+`;
+  const settingsPart = `Your settings and their values now (the cog button, top right, opens Settings):
+${settings}
+You can change any of them when asked; a change that records, sends or deletes more asks the user to approve first.
+`;
+  const body =
+    topic === 'settings'
+      ? settingsPart
+      : `${topic === 'abilities' ? '' : screens}${topic === 'controls' ? '' : abilities}`;
+  return `About this app (you are Sidekick; this is how you really work, for questions about yourself):
+It runs on the phone; nothing is sent anywhere unless Online lookup or a connection is switched on.
+${body}Now: ${state}.${ios ? `\n${IOS_LIMITS}` : ''}
+Answer the question about the app from this only, briefly, in plain words for someone who is not technical, and say where to tap. Asked what you can do, give a few things that fit, not the whole list; if this chat already gave some, go on with others. Asked which setting to change, name it, say what it is now and offer to change it. If it is not covered here, say you don't know rather than guess.
+`;
+}
+
+/** What the model is told when the user gives feedback about the app: the truth, no promises. */
+export function feedbackPart(sendable: boolean): string {
+  return `The user is giving feedback about this app (you are Sidekick). The facts: nothing about it is saved or sent, you cannot change how you work, and you cannot pass it on.${
+    sendable
+      ? ' The user can send it to the makers themselves: Settings → About Sidekick → Send feedback.'
+      : ''
+  } Reply in one or two plain sentences: acknowledge what they said and say these facts. Promise nothing and do not say you will do, note, remember or look into anything.
+`;
+}
+
+/** The pages show_saved offers are Memory tabs (a check for the test and the tool). */
+export const SHOWN_PAGES: readonly string[] = MEMORY_PAGES;

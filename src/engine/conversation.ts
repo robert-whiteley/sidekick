@@ -6,13 +6,20 @@
  */
 
 import { withAnswerStyle } from './prompts';
+import { errorLabel } from './log';
 
 /** How long after Sidekick stops talking a new question still counts as a spoken follow-up (Turns.kt). */
 export const FOLLOW_UP_MS = 8000;
 /** No question for this long: the older turns are compacted. */
 export const IDLE_COMPACT_MS = 10 * 60_000;
-/** Turns kept word for word after a compaction. */
+/** Turns always kept word for word after a compaction or a restart of the model's chat. */
 export const KEEP_VERBATIM = 2;
+/**
+ * The share of the chat budget that turns kept word for word may fill. A fixed two turns lost a
+ * story after two questions about it: every later question about a detail was refused, since a
+ * 120-word summary of the whole chat can't hold a story's details (phone chat, 27–28 Nov).
+ */
+export const VERBATIM_SHARE = 0.4;
 /** Turns kept (as text) for after a restart; older ones are in the summary and in memory. */
 export const MAX_SAVED_TURNS = 12;
 /** Rough size: about four characters per token. */
@@ -28,7 +35,29 @@ export function historyBudgetTokens(totalRamMb: number): number {
   return 4000;
 }
 
+/** The chat budget when the phone's memory isn't known (a mid-size phone). */
+export const DEFAULT_BUDGET_TOKENS = 2500;
+
 export const tokensOf = (chars: number) => Math.ceil(chars / CHARS_PER_TOKEN);
+
+/** Tokens of turns a fresh chat may hold word for word, for a chat budget. */
+export const verbatimTokens = (budgetTokens: number) => Math.round(budgetTokens * VERBATIM_SHARE);
+
+/**
+ * How many of the newest [turns] a fresh chat holds word for word: the last [KEEP_VERBATIM]
+ * whatever their size, and older ones while they all fit in [keepTokens] (at most
+ * [MAX_SAVED_TURNS]).
+ */
+export function verbatimCount(turns: Turn[], keepTokens: number): number {
+  let n = 0;
+  let size = 0;
+  for (let i = turns.length - 1; i >= 0; i--) {
+    size += tokensOf(turns[i].q.length + turns[i].a.length);
+    if (n >= MAX_SAVED_TURNS || (n >= KEEP_VERBATIM && size > keepTokens)) break;
+    n++;
+  }
+  return n;
+}
 
 /**
  * The model's chat may never grow past this (LiteRT-LM's default window on Gemma 4 E2B is 4096
@@ -98,15 +127,34 @@ export function isNaturalEnd(text: string): boolean {
 
 export type CompactReason = 'size' | 'idle' | 'end';
 
+/**
+ * Said above and below the turns a fresh chat starts with. A list of "User: … You: …" reads as a
+ * pattern for the next answer: asked for the same story about someone else, the model gave the
+ * last story again with the name and pronouns changed (4 of 18 such requests in a fresh chat,
+ * none in a kept one; bench/llm/context.ts). So the lines say what the turns are for, and each
+ * turn is told ("The user asked", "You answered") rather than set out as an example.
+ */
+const RECENT_HEADER =
+  'The last exchanges, word for word (for questions about them; a new request gets a new ' +
+  'answer, never one of these again with words changed):';
+const RECENT_FOOTER = '(That is the conversation so far. Write each new answer from scratch.)';
+
 /** The model's system prompt for a fresh chat: the usual one plus what came before. */
-export function chatSystem(base: string, state: ChatState, style?: string): string {
-  const recent = state.turns.slice(-KEEP_VERBATIM);
+export function chatSystem(
+  base: string,
+  state: ChatState,
+  style?: string,
+  keepTokens = verbatimTokens(DEFAULT_BUDGET_TOKENS),
+): string {
+  const n = verbatimCount(state.turns, keepTokens);
+  const recent = n ? state.turns.slice(-n) : [];
   if (!state.summary && !recent.length) return withAnswerStyle(base, style);
   let s = `${base}\n\nThis is one continuing conversation with the user.`;
   if (state.summary) s += `\nEarlier in it (summary): ${state.summary}`;
   if (recent.length) {
-    s += '\nThe last exchanges, word for word:';
-    for (const t of recent) s += `\nUser: ${t.q}\nYou: ${t.a}`;
+    s += `\n${RECENT_HEADER}`;
+    for (const t of recent) s += `\nThe user asked: ${t.q}\nYou answered: ${t.a}`;
+    s += `\n${RECENT_FOOTER}`;
   }
   // The owner's "How Sidekick answers" goes last: before the exchanges, the model copied its own
   // earlier answers instead (a name was used in 1 of 6 answers, 4 of 6 when last; Gemma 4 E2B).
@@ -159,7 +207,7 @@ export class Conversation {
 
   constructor(
     state?: ChatState,
-    public budgetTokens = 2500,
+    public budgetTokens = DEFAULT_BUDGET_TOKENS,
   ) {
     this.state = state ?? { summary: '', turns: [] };
     const last = this.state.turns.at(-1);
@@ -202,6 +250,35 @@ export class Conversation {
     }
     this.restart();
     return match;
+  }
+
+  /**
+   * Answer versions (Try again keeps the earlier answers): the one now shown becomes the turn's
+   * answer. [from]: the answer stored now (undefined: none, a failed attempt); [to]: the one to
+   * store (undefined: none). The turn is found by its answer, newest first; a turn
+   * gained goes in order of [at]. The model's chat starts fresh from the summary and the turns,
+   * so it sees only the version on screen. True if a turn changed.
+   */
+  swapAnswer(q: string, from: string | undefined, to: string | undefined, at: number): boolean {
+    const turns = this.state.turns;
+    let changed = false;
+    if (from !== undefined) {
+      const i = turns.findLastIndex((t) => t.a.trim() === from.trim());
+      if (i >= 0) {
+        if (to === undefined) turns.splice(i, 1);
+        else turns[i] = { ...turns[i], a: to };
+        changed = true;
+      }
+    } else if (to !== undefined) {
+      const i = turns.findLastIndex((t) => t.at <= at);
+      turns.splice(i + 1, 0, { q, a: to, at });
+      changed = true;
+    }
+    if (changed) {
+      this.lastAt = turns.at(-1)?.at ?? -Infinity;
+      this.restart();
+    }
+    return changed;
   }
 
   /** Sidekick finished speaking (Voice idle): the spoken follow-up window starts again. */
@@ -250,9 +327,22 @@ export class Conversation {
     this.used = 0;
   }
 
-  /** Turns to summarise: all but the last few. */
+  /** Tokens of turns a fresh chat holds word for word (chatSystem). */
+  keepTokens(): number {
+    return verbatimTokens(this.budgetTokens);
+  }
+
+  /** The newest turns, which the model's chat holds word for word, kept or fresh. */
+  held(): Turn[] {
+    const turns = this.state.turns;
+    const n = verbatimCount(turns, this.keepTokens());
+    return n ? turns.slice(-n) : [];
+  }
+
+  /** Turns to summarise: all but the newest ones a fresh chat holds word for word. */
   older(): Turn[] {
-    return this.state.turns.slice(0, Math.max(0, this.state.turns.length - KEEP_VERBATIM));
+    const turns = this.state.turns;
+    return turns.slice(0, turns.length - verbatimCount(turns, this.keepTokens()));
   }
 
   /**
@@ -269,7 +359,7 @@ export class Conversation {
     this.used = 0;
   }
 
-  /** Forget everything (Delete all data). */
+  /** Forget everything: Delete all data, or New chat (memories stay; only this chat starts over). */
   reset() {
     this.state = { summary: '', turns: [] };
     this.fresh = true;
@@ -314,10 +404,10 @@ export async function compact(
     }
     conv.compacted(summary, older.length);
     deps.save(conv.state);
-    deps.prepare?.(chatSystem(base, conv.state, style));
+    deps.prepare?.(chatSystem(base, conv.state, style, conv.keepTokens()));
     return true;
   } catch (e) {
-    console.log(`[chat] compaction failed: ${String(e)}`);
+    console.log(`[chat] compaction failed: ${errorLabel(e)}`);
     return false;
   } finally {
     conv.compacting = false;

@@ -11,15 +11,13 @@ import { addWatch, currentWatches, removeWatches } from './focus-watch';
 import { listWatches, looksLikeName, matchWatches } from './focus-logic';
 import { isListening, startListening, stopListening } from './listen';
 import { liveCameraOn, pauseLiveCamera, startLiveCamera, stopLiveCamera } from './live-camera';
-import { locationMemoryOn } from './location-track';
 import { IPHONE, platformText } from './platform-text';
 import { getSettings, updateSettings } from './settings';
-import { helpText, nextRate, rateReply, type VoiceCommand } from './quick-commands-logic';
+import { nextRate, rateReply, type VoiceCommand } from './quick-commands-logic';
 import { latestFramePaths } from '@/memory/frames';
-import { isOn } from '@/integrations/prefs';
 
 /**
- * Runs the short commands of quick-commands-logic.ts (no model): speech speed, repeat, help,
+ * Runs the short commands of quick-commands-logic.ts (no model): speech speed, repeat,
  * listening and camera on/off, camera watches and "scan this". The reply is
  * shown and, when the question was spoken, said like any answer.
  */
@@ -69,20 +67,6 @@ async function execute(
     }
     case 'repeat':
       return lastAnswer || "I haven't said anything yet.";
-    case 'help': {
-      const android = Platform.OS === 'android';
-      return helpText({
-        camera: android,
-        listening: android && isListening(),
-        memory: true,
-        calendar: isOn('calendar', 'read'),
-        messages: android && isOn('messages', 'read'),
-        email: android && isOn('email', 'send'),
-        online: getSettings().webLookup,
-        location: safe(locationMemoryOn),
-        iphone: Platform.OS === 'ios',
-      });
-    }
     case 'listening': {
       if (Platform.OS !== 'android') return IPHONE.listen;
       if (!cmd.on) {

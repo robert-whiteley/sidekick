@@ -29,13 +29,14 @@ import {
   isContextFull,
   SUMMARY_MAX_TOKENS,
   SUMMARY_SYSTEM,
+  verbatimTokens,
 } from './conversation';
 import { getSettings, onSettingsChange } from './settings';
-import { clearChatState, loadChatState, saveChatState } from '@/memory/chat-state';
+import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
 import { IPHONE, onIphone, platformText } from './platform-text';
 import { questionPart, SYSTEM_PROMPT, withAnswerStyle } from './prompts';
 import { keptFile } from '@/memory/media-files';
-import { speechClipFor, usedSpeechClip } from './speech-clip';
+import { clipCheckWanted, speechClipFor, usedSpeechClip } from './speech-clip';
 import {
   WEB_OFFER_MAX_TOKENS,
   WEB_OFFER_SYSTEM,
@@ -50,10 +51,12 @@ import {
   rememberExchange,
   rememberPhotoQuestion,
   rememberPicture,
+  latestPhoto,
+  rewriteExchange,
   savedFacts,
   searchMemory,
 } from '@/memory/store';
-import { asksAboutSomethingSeen } from '@/memory/search-logic';
+import { asksAboutSomethingSeen, exchangeText, withoutHeld } from '@/memory/search-logic';
 import { ocrPromptLine } from '@/memory/photo-text';
 import { photoTextOrNull } from './photo-ocr';
 import { memoryStatus } from './progress';
@@ -77,15 +80,22 @@ import { research } from '@/web/research';
 import { runPhotoEdit } from './photo-edit';
 import { makePicture } from './picture';
 import { answerLocation } from './location';
+import { liveCameraOn } from './live-camera';
+import { aboutAppNow, feedbackNow } from './about-app';
+import { latestFramePaths } from '@/memory/frames';
+import { recallPrompt } from '@/memory/recall-logic';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { decideRequest } from './decide';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone } from './phone-search';
-import { decisionLabel, lockSafe, type Decision } from './decide-logic';
+import { decisionLabel, lockSafe, type Decision, usesMemory } from './decide-logic';
 import { NOT_IN_ROUTINES } from './tools-logic';
 import { forgetRanges } from '@/memory/time-range';
-import type { PlannedAction } from '@/integrations/types';
+import type { ItemLink, PlannedAction } from '@/integrations/types';
+import { screenLink } from '@/integrations/open-item';
+import { beginRequest, endRequest } from './continue-request';
+import { errorLabel, logWord } from './log';
 
 export { SYSTEM_PROMPT, memoryContext };
 
@@ -129,6 +139,11 @@ export type AnswerResult = {
   /** open: Android opens this original (a found photo or file) in the phone's own app. */
   link?: { label: string; href: string; open?: string };
   /**
+   * What the reply added or found in another app (a calendar event, a contact, the Clock's
+   * alarms): a button each, opening it there (integrations/open-item.ts).
+   */
+  links?: ItemLink[];
+  /**
    * Asked with [attached]: the model chose no phone tool, so nothing was done here and the caller
    * answers about the attached file itself (shared-doc.ts answerShared).
    */
@@ -164,7 +179,7 @@ function chatBudget(): number {
 export const answerSystem = () => withAnswerStyle(SYSTEM_PROMPT, getSettings().answerStyle);
 /** The chat's instructions with the conversation so far, the owner's own text last. */
 const chatPrompt = (state: ChatState) =>
-  chatSystem(SYSTEM_PROMPT, state, getSettings().answerStyle);
+  chatSystem(SYSTEM_PROMPT, state, getSettings().answerStyle, verbatimTokens(chatBudget()));
 
 /** The one continuous conversation (loaded from the phone on first use). */
 export function conversation(): Conversation {
@@ -236,6 +251,22 @@ export function forgetConversation() {
 }
 
 /**
+ * New chat (the chat screen's menu): the model starts a fresh context. The running summary and
+ * recent turns go, so neither the chat nor the request sorter's "previous exchange" carries the
+ * old conversation over; memories stay (questions still search all of them) and nothing saved is
+ * deleted. The chat screen shows only exchanges from [now] on.
+ */
+export function startNewChat(now = Date.now()) {
+  const c = conversation();
+  c.reset();
+  saveChatState(c.state);
+  saveChatStart(now);
+  prepareChat(chatPrompt(c.state));
+  lastQuestion = undefined;
+  offRecordStarted = false;
+}
+
+/**
  * Edit / Try again on the last exchange: it is taken back before the question is asked again,
  * so the one continuous chat stays consistent. Its turn leaves the conversation (the model's
  * chat starts fresh from the summary and the turns left), and its saved memory is deleted.
@@ -249,7 +280,54 @@ export async function forgetLastExchange(answerText: string, momentId?: number):
   if (momentId != null) await deleteMoment(momentId);
 }
 
-export async function answer(
+/**
+ * The chat shows another version of an answer (Try again keeps the earlier ones, chat-logic.ts
+ * AnswerVersion): that version becomes the answer the model's chat and memory hold, so later
+ * questions follow what is on screen. [from]: the version shown until now (undefined: a failed
+ * attempt, nothing stored); [to]: the one now shown (undefined: a failed attempt, so nothing is
+ * stored). Returns the saved moment that holds it now (undefined: none).
+ */
+export async function chooseAnswerVersion(o: {
+  question: string;
+  at: number;
+  from?: { text: string; momentId?: number };
+  to?: string;
+}): Promise<number | undefined> {
+  const c = conversation();
+  if (c.swapAnswer(o.question, o.from?.text, o.to, o.at)) {
+    saveChatState(c.state);
+    prepareChat(chatPrompt(c.state));
+    lastQuestion = c.state.turns.at(-1)?.q;
+  }
+  const id = o.from?.momentId;
+  if (id != null) {
+    if (o.to === undefined) {
+      await deleteMoment(id);
+      return undefined;
+    }
+    await rewriteExchange(id, o.question, o.to);
+    return id;
+  }
+  // Shown until now: a failed attempt (nothing saved), so the chosen answer is saved again.
+  return o.from || o.to === undefined ? undefined : rememberExchange(o.question, o.to, o.at);
+}
+
+/**
+ * The request being answered is marked while it runs (continue-request.ts), so a tool that needs
+ * a permission first can ask on a card and have the same request asked again after Allow.
+ */
+export async function answer(...args: Parameters<typeof answerRequest>): Promise<AnswerResult> {
+  const [question, photoNow, , opts] = args;
+  if (opts?.routed) return answerRequest(...args);
+  beginRequest(question, !photoNow && !opts?.routine && !opts?.attached && !opts?.callerSaves);
+  try {
+    return await answerRequest(...args);
+  } finally {
+    endRequest();
+  }
+}
+
+async function answerRequest(
   question: string,
   photoNow: string | null,
   onText: (full: string) => void,
@@ -269,6 +347,8 @@ export async function answer(
     routine?: boolean;
     /** Re-run of a request the tool router rewrote: rules only, no second routing pass. */
     routed?: boolean;
+    /** With routed: the request as the user asked it (kept when a setting it needs is off). */
+    asked?: string;
     /** A question kept until back online (online-queue.ts): look it up whatever the rules say. */
     forceLookup?: boolean;
     /**
@@ -295,9 +375,9 @@ export async function answer(
 ): Promise<AnswerResult> {
   onText = trackAnswer(onText); // "repeat that"
   const status = opts?.onStatus ?? (() => {});
-  const done = (text: string): AnswerResult => {
+  const done = (text: string, link?: AnswerResult['link']): AnswerResult => {
     onText(text);
-    return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true };
+    return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true, link };
   };
   if (!opts?.routed) forgetRanges();
   const offRecord = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
@@ -328,6 +408,7 @@ export async function answer(
       draftId,
       readBackId,
       browserQuery: plan.kind === 'reply' ? plan.browserQuery : undefined,
+      links: plan.kind === 'reply' ? plan.links : undefined,
     };
   };
   // Translation of [given] (or, from the camera, the text in view read exactly by OCR).
@@ -355,14 +436,28 @@ export async function answer(
   let useClipboard = false;
   // The model chose to play back a recording (play_recording): the heard line's clip is shown.
   let wantsRecording = false;
+  // The model sorted the request as about the app itself (help): the app guide and its state
+  // now go into the answer prompt (app-guide.ts).
+  let aboutApp = false;
+  let aboutTopic: string | undefined;
+  let aboutSetting: string | undefined;
+  // Feedback about the app: the model replies with the facts; nothing is kept.
+  let feedbackGiven = false;
+  // The model chose the live camera's view now (look), or the last photo taken here (last_photo).
+  let lookNow = false;
+  let lastPhotoWanted = false;
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
-        return done(o.text);
+        return done(o.text, o.link);
       case 'plan':
         return finishPlan(o.plan);
       case 'rules':
-        return answer(o.text, null, onText, { ...opts, routed: true });
+        return answer(o.text, null, onText, {
+          ...opts,
+          routed: true,
+          asked: opts?.asked ?? question,
+        });
       case 'translate':
         // "Translate this" with a file attached: the file is translated by the caller.
         if (opts?.attached && !o.text.trim()) return null;
@@ -382,6 +477,12 @@ export async function answer(
       case 'answer':
         useClipboard = !!o.clipboard;
         wantsRecording = !!o.recording;
+        aboutApp = !!o.about;
+        aboutTopic = o.about;
+        aboutSetting = o.setting;
+        feedbackGiven = !!o.feedback;
+        lookNow = !!o.look;
+        lastPhotoWanted = !!o.lastPhoto;
         return null;
       case 'research': {
         // Several searches, pages read on the phone, one report with numbered sources.
@@ -471,6 +572,17 @@ export async function answer(
     const loc = await answerLocation(question, { offRecord }).catch(() => null);
     noPlace = loc?.empty ? loc.text : null;
     if (loc && !noPlace) {
+      // Refused because a setting is off (the weather without Online lookup): its Approve card
+      // is offered here and the request runs again once it is on (pending-request.ts). A routine
+      // has no chat to show a card in.
+      if (loc.needs && !opts.routine) {
+        /* eslint-disable @typescript-eslint/no-require-imports */
+        const { offerBlockedSetting } =
+          require('./app-settings') as typeof import('./app-settings');
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        const how = offerBlockedSetting(loc.needs, opts.asked ?? question);
+        if (how) loc.text = `${loc.text} ${how}`;
+      }
       onText(loc.text);
       return {
         text: loc.text,
@@ -491,11 +603,14 @@ export async function answer(
         ? `${repeatLabel(reminder.repeat)} at ${new Date(reminder.dueAt!).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
         : formatDue(reminder, new Date()).replace(/ (\d{1,2}[:.]\d{2}\D*)$/, ' at $1');
       const what = reminder.title.charAt(0).toLowerCase() + reminder.title.slice(1);
-      return done(
-        due
-          ? `OK, I'll remind you to ${what} ${due}.`
-          : `I've added "${reminder.title}" to your to-dos. Say a time if you want a reminder.`,
-      );
+      return {
+        ...done(
+          due
+            ? `OK, I'll remind you to ${what} ${due}. It is in your Sidekick to-dos.`
+            : `I've added "${reminder.title}" to your to-dos. Say a time if you want a reminder.`,
+        ),
+        links: [screenLink('Open to-dos', '/memory?tab=todos')],
+      };
     }
     const routine = opts.routine || offRecord ? null : routineRequest(question);
     if (routine) {
@@ -538,6 +653,8 @@ export async function answer(
   let newsWanted = false;
   // Whether the model said the answer is in the owner's memories (undefined: no sorter ran).
   let memoryWanted: boolean | undefined;
+  // The model said the request is a reply to the chat's last exchange.
+  let continuesChat = false;
   if (!opts?.routed && !opts?.forceLookup) {
     // A spoken answer to the draft just read back ("yes", "change it to …"): only while one is
     // waiting, never from a routine run (its text isn't the user's reply).
@@ -546,14 +663,14 @@ export async function answer(
     const draftOpen = !!drafts.latestOpen();
     const chatNow = conversation();
     const last = chatNow.state.turns.at(-1);
-    const { decision, ms, reply } = await decideRequest(question, {
+    const { decision, ms, reply, follow } = await decideRequest(question, {
       previous: last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS ? last : undefined,
       draftOpen,
       photo: !!photoNow,
       file: !!opts?.attached,
-    }).catch(() => ({ decision: { kind: 'answer' } as Decision, ms: 0, reply: '' }));
+    }).catch(() => ({ decision: { kind: 'answer' } as Decision, ms: 0, reply: '', follow: false }));
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
-    console.log(`[decide] ${decisionLabel(decision)}${mem} (${reply}) in ${ms} ms`);
+    console.log(`[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)}) in ${ms} ms`);
     // Phone locked (screen off, hands-free): nothing personal until it is unlocked. Routine and
     // back-online runs are the user's own standing requests: they answer into a notification.
     const locked = !opts?.routine && phoneLocked();
@@ -586,38 +703,82 @@ export async function answer(
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
+    continuesChat = follow;
   }
 
+  // Feedback about the app ("the mic button is too small"): answered in a throwaway chat from
+  // the facts (it can't change itself, nothing is kept or sent), and neither the chat's context
+  // nor memory keeps the exchange. It used to be answered as a task, with promises.
+  if (feedbackGiven) {
+    const t0 = Date.now();
+    const { text } = await askLlm(
+      `${feedbackNow()}${questionPart(fitQuestion(question), new Date(), !!opts?.voiceAnswer)}`,
+      null,
+      onText,
+      { system: answerSystem(), maxTokens: 120, scratch: true },
+    );
+    return { text, usedPhoto: null, sources: [], ms: Date.now() - t0, ttftMs: 0 };
+  }
+
+  // "What did I just take a photo of?": the last photo taken or sent here, looked at again.
+  // None kept (Remember photos off): the answer comes from the chat and memory, which hold
+  // what was said about it.
+  const lastShot = !photoNow && lastPhotoWanted ? await latestPhoto().catch(() => null) : null;
+  const lastPhotoPath = lastShot ? keptFile(lastShot.photoPath) : null;
+  // Memory is searched only when the model said the request needs it (decide-logic.ts
+  // usesMemory): the chat holds its own turns and nothing else by default.
+  const useMemory = usesMemory({
+    routed: !!opts?.routed,
+    memory: memoryWanted,
+    follow: continuesChat,
+    lookup: lookupWanted,
+    // The last photo was asked for and none is kept: what was said about it is in memory.
+    recording: wantsRecording || (lastPhotoWanted && !lastPhotoPath),
+  });
   let sources: Moment[] = [];
   let facts: string[] = [];
-  status('Searching memory…');
+  if (useMemory) status('Searching memory…');
   try {
-    [sources, facts] = await Promise.all([
-      // A few extra candidates so a remembered photo can still be found below.
-      searchMemory(question, photoNow ? MEMORY_LIMIT.photo : MEMORY_LIMIT.text + 2, new Date(), {
-        // On a small phone, by meaning only when the model said the answer is in memory: the
-        // memory-search model would unload the chat model (residency-logic.ts).
-        words: !searchByMeaning({
-          evictsChat: embedderEvictsChat(),
-          photo: !!photoNow,
-          memory: memoryWanted,
+    if (useMemory)
+      [sources, facts] = await Promise.all([
+        // A few extra candidates so a remembered photo can still be found below.
+        searchMemory(question, photoNow ? MEMORY_LIMIT.photo : MEMORY_LIMIT.text + 2, new Date(), {
+          // On a small phone, by meaning only when the model said the answer is in memory: the
+          // memory-search model would unload the chat model (residency-logic.ts).
+          words: !searchByMeaning({
+            evictsChat: embedderEvictsChat(),
+            photo: !!photoNow,
+            memory: memoryWanted,
+          }),
         }),
-      }),
-      savedFacts().then((f) =>
-        pickFacts(
-          f.filter((x) => x.status === 'saved').map((x) => x.text),
-          question,
+        savedFacts().then((f) =>
+          pickFacts(
+            f.filter((x) => x.status === 'saved').map((x) => x.text),
+            question,
+          ),
         ),
-      ),
-    ]);
+      ]);
   } catch (e) {
-    console.log(`[assistant] memory unavailable: ${String(e)}`);
+    console.log(`[assistant] memory unavailable: ${errorLabel(e)}`);
   }
 
   if (noPlace && !sources.length) return done(noPlace);
 
   let image = photoNow;
-  if (!image && asksAboutSomethingSeen(question)) {
+  // The live camera's view now: its newest frame.
+  const liveFrame = !image && lookNow ? (latestFramePaths(1).at(-1) ?? null) : null;
+  // Asked what the camera sees with nothing to look at: said, never answered blind.
+  if (lookNow && !image && !liveFrame)
+    return done(
+      onIphone()
+        ? IPHONE.takePhotoFirst
+        : liveNow()
+          ? 'The live camera has no picture yet. Try again in a moment.'
+          : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
+    );
+  if (lastPhotoPath) image = lastPhotoPath;
+  else if (liveFrame) image = liveFrame;
+  else if (!image && asksAboutSomethingSeen(question)) {
     // A picture Sidekick drew is never something the user saw.
     image =
       sources
@@ -626,18 +787,28 @@ export async function answer(
         .find((p) => p !== null) ?? null;
   }
 
+  // The chat's own last exchanges are in memory too; the model's chat holds them in full.
+  if (!offRecord)
+    sources = withoutHeld(
+      sources,
+      conversation()
+        .held()
+        .map((t) => exchangeText(t.q, t.a)),
+    );
   // Only the best few notes reach the model: each prompt token delays the first word.
   sources = sources.slice(0, photoNow ? MEMORY_LIMIT.photo : MEMORY_LIMIT.text);
   // "What do I need to do?": the approved follow-ups go first.
   const agenda =
-    !photoNow && asksAboutFollowups(question)
+    useMemory && !photoNow && asksAboutFollowups(question)
       ? followupContext(await listFollowups().catch(() => []), new Date())
       : '';
   // "What did I ask Sam to do?": the named person's notes, kept facts and requests.
-  const person = await personPromptContext(question).catch(() => '');
+  const person = useMemory ? await personPromptContext(question).catch(() => '') : '';
   // What the camera saw (live frames, clips): empty unless the question is about it. Its
   // frame beats an older photo note: it is what the question is about.
-  const recall = photoNow ? null : await recallContext(question).catch(() => null);
+  const chosenImage = !!lastPhotoPath || !!liveFrame;
+  const recall =
+    photoNow || chosenImage || aboutApp ? null : await recallContext(question).catch(() => null);
   if (recall?.images.length) image = recall.images[0];
   if (recall?.media)
     opts?.onFound?.([
@@ -664,12 +835,20 @@ export async function answer(
   // A QR code or barcode in the photo: its content for the model, and a card with its buttons.
   if (codes.length) postCodeCards(codes);
   const seenText = ocrPromptLine(ocrText) + codePromptLine(codes);
-  const recallPart = recall?.promptPart ?? '';
+  const recallPart = lastPhotoPath
+    ? `The attached image is the last photo taken in this app, at ${new Date(lastShot!.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}. Answer from it.\n`
+    : liveFrame
+      ? recallPrompt('live', [], { frames: 1 })
+      : (recall?.promptPart ?? '');
+  // A question about the app: the guide and the app's state now, written into the answer by
+  // the model. The chat so far is in the model's context, so "what more?" carries on.
+  const aboutPart = aboutApp ? aboutAppNow(aboutTopic, undefined, aboutSetting) : '';
   // A camera frame answers the question: unrelated notes would only pull the model away from it
   // ("I have no information about what you saw"), so they stay out of the prompt.
-  const notes = recall?.images.length
-    ? ''
-    : memoryContext(sources, facts, sources.length, question);
+  const notes =
+    recall?.images.length || chosenImage || aboutApp
+      ? ''
+      : memoryContext(sources, facts, sources.length, question);
   const conv = conversation();
   if (conv.keepHistory() && chatLoad !== llmLoadCount()) conv.restart(); // the model was reloaded
   const idleBefore = conv.compactReason(Date.now()) === 'idle';
@@ -686,7 +865,7 @@ export async function answer(
     question,
     !!image,
     (webPart) =>
-      `${agenda}${person}${webPart}${notes}${seenText}${recallPart}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}`,
+      `${aboutPart}${agenda}${person}${webPart}${notes}${seenText}${recallPart}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}`,
     async (prompt, t, o) => {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.
@@ -703,7 +882,7 @@ export async function answer(
       } catch (e) {
         // Fuller than estimated: once more in a fresh chat, or every later question would fail.
         if (!keep || !isContextFull(e)) throw e;
-        console.log(`[chat] model chat full (${String(e)}); asking again in a fresh one`);
+        console.log(`[chat] model chat full (${errorLabel(e)}); asking again in a fresh one`);
         if (!offRecord) conv.restart();
         keep = false;
         r = await ask();
@@ -784,9 +963,11 @@ export async function answer(
   // line it used, if any (only lines that were in the prompt), after the answer is shown.
   if (!recall?.media && !wantsRecording && opts?.onFound) {
     const show = opts.onFound;
-    void usedSpeechClip(question, text, notes ? sources : [], askUsedClip).then(
-      (clip) => clip && show(clip),
-    );
+    // Not when the sorter read the request as no question about the owner's memories, or the
+    // answer came from the web: with Listen on, heard lines sit in the notes of every question.
+    const heardLines =
+      notes && clipCheckWanted({ memoryWanted, web: web.length > 0 }) ? sources : [];
+    void usedSpeechClip(question, text, heardLines, askUsedClip).then((clip) => clip && show(clip));
   }
 
   // Online lookup off, and nothing offered yet: if the answer couldn't give the facts asked for
@@ -794,6 +975,7 @@ export async function answer(
   // when the sorter said the answer is in the owner's memories: no web search knows their life.
   if (
     opts?.onWebOffer &&
+    !aboutApp &&
     webOfferCheckWanted({
       lookupOn: !!getSettings().webLookup,
       lookupWanted,
@@ -839,6 +1021,15 @@ export async function answer(
         ? speechClipFor(sources)
         : undefined,
   };
+}
+
+/** The live camera is on (false where it can't be read: tests, iPhone). */
+function liveNow(): boolean {
+  try {
+    return liveCameraOn();
+  } catch {
+    return false;
+  }
 }
 
 /** The short throwaway check behind usedSpeechClip (speech-clip.ts). */

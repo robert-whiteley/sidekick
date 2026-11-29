@@ -1,7 +1,11 @@
 /** Tool calls: how the model's arguments are checked, and what each tool does with them. */
 import { planIntent, planTelephony } from '@/engine/actions';
 import { fillTool, locationPhrase, resolveTimeWithModel, runTool } from '@/engine/tools';
+import { NEW_CHAT_CARD, onNewChatRequest } from '@/engine/new-chat';
+import { notices } from '@/engine/notices';
+import { listSpeakers } from '@/memory/store';
 import {
+  parseFillReply,
   parseRangeReply,
   parseToolReply,
   validateCall,
@@ -20,7 +24,6 @@ jest.mock('@/engine/actions', () => ({
   scheduleDraft: (plan: { kind: string; draft?: object } | null, at: number) =>
     plan?.kind === 'draft' ? { kind: 'draft', draft: { ...plan.draft, scheduledAt: at } } : plan,
 }));
-jest.mock('@/memory/sources', () => ({ contactDetails: jest.fn() }));
 jest.mock('@/engine/quick-commands', () => ({ runParsedCommand: jest.fn() }));
 jest.mock('@/engine/app-settings', () => ({
   appSettingTool: jest.fn(async () => 'Tap Approve to turn on online lookup.'),
@@ -28,7 +31,24 @@ jest.mock('@/engine/app-settings', () => ({
 jest.mock('@/integrations/extras', () => ({ runExtra: jest.fn() }));
 jest.mock('@/integrations/phone-controls', () => ({ runControl: jest.fn() }));
 jest.mock('@/integrations/prefs', () => ({ isOn: jest.fn(() => true) }));
-jest.mock('@/memory/store', () => ({ searchMemory: jest.fn(async () => []) }));
+jest.mock('@/memory/store', () => ({
+  searchMemory: jest.fn(async () => []),
+  listSpeakers: jest.fn(async () => []),
+  savedFacts: jest.fn(async () => [
+    { id: 1, text: 'likes tea', status: 'saved' },
+    { id: 2, text: 'maybe a cat', status: 'suggested' },
+  ]),
+}));
+const mockKv: Record<string, string | null> = {};
+jest.mock('../modules/sidekick-native', () => ({
+  __esModule: true,
+  default: {
+    kvGet: (k: string) => mockKv[k] ?? null,
+    kvSet: (k: string, v: string | null) => {
+      mockKv[k] = v;
+    },
+  },
+}));
 jest.mock('expo-constants', () => ({
   __esModule: true,
   default: { expoConfig: { extra: { support: { email: 'support@example.com' } } } },
@@ -179,9 +199,83 @@ describe('running a tool', () => {
     const out = await runTool('weather', { place: 'Leeds' }, 'umbrella needed in Leeds?', quiet);
     expect(out).toEqual({ kind: 'rules', text: "what's the weather in Leeds" });
   });
-  it('drafts feedback to support with the words and phone details', async () => {
+  it('feedback about the app is handed to the model with the facts; nothing is kept or sent', async () => {
+    const out = await runTool('feedback', { text: 'the mic button is too small' }, 'q', quiet, NOW);
+    expect(out).toEqual({ kind: 'answer', feedback: true });
+    expect(planIntent).not.toHaveBeenCalled();
+    expect(Object.keys(mockKv)).toEqual([]);
+  });
+  it('a question about the app, the camera now and the last photo go to the answer path', async () => {
+    expect(await runTool('help', { about: 'features' }, 'what can you do?', quiet, NOW)).toEqual({
+      kind: 'answer',
+      about: 'both',
+    });
+    expect(await runTool('help', { about: 'settings' }, 'q', quiet, NOW)).toEqual({
+      kind: 'answer',
+      about: 'settings',
+    });
+    // The optional argument's name copied with its "?" from the tool's line still counts.
+    expect(parseFillReply('{"about": "settings", "setting?": "speak_answers"}', 'help')).toEqual({
+      tool: 'help',
+      args: { about: 'settings', setting: 'speak_answers' },
+    });
+    expect(validateCall({ tool: 'help', args: {} })).toEqual({ ok: false, error: 'about missing' });
+    expect(await runTool('help', { setting: 'online_lookup' }, 'q', quiet, NOW)).toEqual({
+      kind: 'answer',
+      about: 'settings',
+      setting: 'online_lookup',
+    });
+    expect(await runTool('look', {}, 'q', quiet, NOW)).toEqual({ kind: 'answer', look: true });
+    expect(await runTool('last_photo', {}, 'q', quiet, NOW)).toEqual({
+      kind: 'answer',
+      lastPhoto: true,
+    });
+  });
+  it('clearing the chat posts a card with New chat; nothing is cleared until it is tapped', async () => {
+    const cleared = jest.fn();
+    const stop = onNewChatRequest(cleared);
+    const out = await runTool('new_chat', {}, 'delete the chat', quiet, NOW);
+    expect(out).toMatchObject({ kind: 'reply', text: expect.stringMatching(/Nothing saved/) });
+    const card = notices.all.find((n) => n.key.startsWith('new-chat:'))!;
+    expect(card.text).toBe(NEW_CHAT_CARD);
+    expect(card.actions).toEqual([{ label: 'New chat', id: 'new' }]);
+    expect(cleared).not.toHaveBeenCalled();
+    notices.act(card.key, 'new');
+    expect(cleared).toHaveBeenCalledTimes(1);
+    stop();
+  });
+  it("shows Sidekick's own saved people with a button to the Memory page", async () => {
+    jest.mocked(listSpeakers).mockResolvedValue([
+      { name: 'Ana', isOwner: false },
+      { name: null, description: null, labelNo: 3, isOwner: false },
+      { name: 'Me', isOwner: true },
+    ] as never);
+    expect(await runTool('show_saved', { page: 'people' }, 'q', quiet, NOW)).toEqual({
+      kind: 'reply',
+      text: 'People saved (2): Ana, Person 3.',
+      link: { label: 'Open People', href: '/memory?tab=people' },
+    });
+    jest.mocked(listSpeakers).mockResolvedValue([] as never);
+    expect(await runTool('show_saved', { page: 'people' }, 'q', quiet, NOW)).toMatchObject({
+      text: 'No people are saved yet.',
+    });
+    expect(await runTool('show_saved', { page: 'facts' }, 'q', quiet, NOW)).toMatchObject({
+      text: 'Facts saved about you (1): likes tea.',
+      link: { href: '/memory?tab=you' },
+    });
+    expect(await runTool('show_saved', { page: 'todos' }, 'q', quiet, NOW)).toMatchObject({
+      link: { label: 'Open To-dos', href: '/memory?tab=todos' },
+    });
+  });
+  it('drafts feedback to support with the words and phone details when asked to send it', async () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'draft', draft: { id: 'f' } } as never);
-    await runTool('feedback', { text: 'the camera is slow' }, 'tell the makers…', quiet, NOW);
+    await runTool(
+      'feedback',
+      { text: 'the camera is slow', send: true },
+      'tell the makers…',
+      quiet,
+      NOW,
+    );
     const intent = jest.mocked(planIntent).mock.calls[0][0] as {
       name: string;
       subject: string;
@@ -233,6 +327,23 @@ describe('running a tool', () => {
       { type: 'sendIt' },
       { type: 'cancelIt' },
     ]);
+  });
+  it('alarms: set, turn off (a time or the next one), snooze, show the list', async () => {
+    jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
+    await runTool('alarm', { time: '07:00' }, 'wake me at 7', quiet, NOW);
+    await runTool('alarm', { time: '07:00', do: 'cancel' }, 'turn off my 7am alarm', quiet, NOW);
+    await runTool('alarm', { do: 'cancel' }, 'turn off my alarm', quiet, NOW);
+    await runTool('alarm', { do: 'snooze' }, 'snooze', quiet, NOW);
+    await runTool('alarm', { do: 'show' }, 'show my alarms', quiet, NOW);
+    expect(jest.mocked(planIntent).mock.calls.map((c) => c[0])).toEqual([
+      { type: 'alarm', hour: 7, minute: 0, label: '' },
+      { type: 'cancelAlarm', hour: 7, minute: 0 },
+      { type: 'cancelAlarm', hour: null, minute: null },
+      { type: 'snoozeAlarm' },
+      { type: 'showAlarms' },
+    ]);
+    // Setting one needs a time.
+    expect(await runTool('alarm', {}, 'alarm', quiet, NOW)).toBeNull();
   });
   it('media "what" asks what is playing', async () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'Playing: x' } as never);
@@ -351,5 +462,8 @@ describe('location phrases', () => {
   it('turns the model choice into a phrase the rules know', () => {
     expect(locationPhrase('where_now', '', '')).toMatch(/where am i/i);
     expect(locationPhrase('parked', '', '')).toMatch(/park/i);
+    // The nearest town or city is a question of its own, not "where am I" again.
+    expect(locationPhrase('nearest_city', '', '')).toBe('what is the nearest city');
+    expect(locationPhrase('nearest_town', '', '')).toBe('what is the nearest town');
   });
 });

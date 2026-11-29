@@ -65,6 +65,70 @@ const BUGS: [string, string, string[]][] = [
   ['bug-cancel-timer', 'Cancel the timer', ['do:timer']],
   ['bug-keep', 'What is the keep period for recordings?', ['do:app_setting']],
 ];
+// Made up: reading the phone's calendar, deleting from it, and the near pairs (adding and moving
+// an event, a reminder, the date tool, deleting what Sidekick kept), scored apart from the 202.
+const APPS: [string, string, string[]][] = [
+  ['app-cal-today', "What's in my calendar today?", ['do:calendar']],
+  ['app-cal-tomorrow', "What's on my calendar tomorrow?", ['do:calendar']],
+  ['app-cal-week', 'What have I got on this week?', ['do:calendar']],
+  ['app-cal-when', 'When is my dentist appointment?', ['do:calendar', 'answer']],
+  ['app-cal-free', 'Am I free on Friday afternoon?', ['do:calendar']],
+  ['app-cal-meetings', 'Do I have any meetings on Monday?', ['do:calendar']],
+  ['app-cal-next', "What's my next appointment?", ['do:calendar']],
+  ['app-del-dentist', 'Delete my dentist appointment on Friday', ['do:delete_event']],
+  ['app-del-cancel', 'Cancel my 3pm meeting tomorrow', ['do:delete_event']],
+  ['app-del-remove', 'Remove the gym session from my calendar', ['do:delete_event']],
+  ['app-del-all', 'Clear my calendar for Saturday', ['do:delete_event']],
+  ['app-add', 'Put the vet in my calendar for Monday at 10', ['do:event']],
+  ['app-move', 'Push my haircut back to 5pm', ['do:move_event']],
+  ['app-remind', 'Remind me about the dentist an hour before', ['do:reminder']],
+  ['app-date', 'What day of the week is the 14th of March?', ['do:date', 'answer']],
+  ['app-kept', 'Delete everything you kept today', ['do:app_setting']],
+  ['app-number', "What's Priya's phone number?", ['do:contact_number']],
+  ['app-rename', 'Rename my 3pm meeting to Budget review', ['do:move_event']],
+  ['app-alarm-off', 'Turn off my 7am alarm', ['do:alarm']],
+  ['app-add-contact', 'Save a new contact: Priya Shah, 07700 900123', ['do:add_contact']],
+  ['app-add-contact2', "Add Tom's email tom@example.com to my contacts", ['do:add_contact']],
+  ['app-alarm-show', 'Show me my alarms', ['do:alarm']],
+  ['app-allow', 'Allow Sidekick to use my calendar', ['do:app_setting']],
+];
+const CAN = {
+  q: 'Tell me what you can do',
+  a: 'I can answer questions, set reminders and timers, and look at photos you take.',
+};
+// Made up, after feedback from the phone (1.0.1): the app's own chat, data, controls and camera
+// against the phone's, and feedback about the app.
+const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = [
+  ['app-clear-chat', 'Delete the chat', ['do:new_chat']],
+  ['app-clear-chat2', 'Clear this conversation', ['do:new_chat']],
+  ['app-wipe-all', 'Delete everything Sidekick has saved', ['do:app_setting']],
+  ['app-can', 'Tell me what you can do', ['do:help']],
+  ['app-more', 'What more can you do?', ['do:help'], { prev: CAN }],
+  ['app-mic', 'What happens if I hold down the mic button?', ['do:help']],
+  ['app-ear', 'What does the ear button at the top do?', ['do:help']],
+  ['app-setting-what', 'What does the consent mode setting do?', ['do:help', 'do:app_setting']],
+  [
+    'app-setting-which',
+    'Which setting should I change to make the battery last longer?',
+    ['do:help', 'do:app_setting'],
+  ],
+  ['app-assistant', 'Set Sidekick as my default assistant', ['do:app_setting']],
+  ['app-assistant2', 'Make yourself the assistant app on this phone', ['do:app_setting']],
+  ['app-photo', 'What did I just take a photo of?', ['do:last_photo']],
+  ['app-people', 'Show me all the people you have saved from my conversations', ['do:show_saved']],
+  ['app-people2', 'Who is in your people list?', ['do:show_saved']],
+  ['app-gallery', 'Find the photo of my passport in my gallery', ['do:find_on_phone']],
+  ['app-look', "I'm live streaming. What am I looking at right now?", ['do:look']],
+  ['app-look2', 'What can the camera see at the moment?', ['do:look']],
+  ['app-look3', 'What am I looking at right now?', ['do:look']],
+  ['app-watch', 'Tell me when the postman comes into view', ['do:watch']],
+  ['app-city', "What's the nearest city to here?", ['do:location']],
+  ['app-town', 'Which town is closest to me?', ['do:location']],
+  ['app-rain', 'When will it next rain?', ['do:weather']],
+  ['app-fb-mic', 'The mic button is too small', ['do:feedback']],
+  ['app-fb-slow', 'This app takes too long to answer', ['do:feedback']],
+  ['app-fb-canned', 'That was a hard-coded response', ['do:feedback'], { prev: CAN }],
+];
 const LOOK = {
   q: 'Who won the 1998 World Cup?',
   a: "I'm not sure. I can look that up online if you like.",
@@ -130,6 +194,8 @@ const ITEMS: Item[] = [
   ...BENCH.map((it) => ({ ...it, id: `${it.id}~after`, prev: UNRELATED, group: 'after' as const })),
   ...OWN.map(([id, q]) => ({ id, q, want: ['answer'], group: 'extra' as const })),
   ...BUGS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
+  ...APPS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
+  ...APP.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...FOLLOW.map(([id, q, prev, want]) => ({ id, q, want, prev, group: 'follow' as const })),
 ];
 

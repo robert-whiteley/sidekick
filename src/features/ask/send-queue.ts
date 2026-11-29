@@ -3,6 +3,7 @@
  * editable and removable until they start) and are answered in turn. "Send now" stops the
  * answer and puts the message first. Pure logic; tested in __tests__/send-queue-test.ts.
  */
+import type { ComposerPhoto, SentFile } from './composer-attachments';
 
 export type QueuedMessage = {
   id: string;
@@ -14,21 +15,25 @@ export type QueuedMessage = {
   followUp: boolean;
   /** Sent Off the record: dropped with the rest of it when the mode is left. */
   offRecord: boolean;
+  /** A photo sent with it from the composer: asked about when its turn comes. */
+  photo?: ComposerPhoto;
+  /** A file sent with it from the composer (it is the chat's attachment by then): its chip. */
+  file?: SentFile;
 };
 
-/** Adds a message at the end; empty text is not queued. */
+/** Adds a message at the end; empty text is not queued, unless a photo goes with it. */
 export function enqueue(queue: QueuedMessage[], m: QueuedMessage): QueuedMessage[] {
-  return m.text.trim() ? [...queue, { ...m, text: m.text.trim() }] : queue;
+  return m.text.trim() || m.photo ? [...queue, { ...m, text: m.text.trim() }] : queue;
 }
 
 /** Takes a queued message out (Remove, or it started). */
 export const withoutQueued = (queue: QueuedMessage[], id: string) =>
   queue.filter((m) => m.id !== id);
 
-/** New text for a queued message, kept in its place; emptied, it is removed. */
+/** New text for a queued message, kept in its place; emptied (and no photo), it is removed. */
 export function editQueued(queue: QueuedMessage[], id: string, text: string): QueuedMessage[] {
   const t = text.trim();
-  if (!t) return withoutQueued(queue, id);
+  if (!t && !queue.find((m) => m.id === id)?.photo) return withoutQueued(queue, id);
   return queue.map((m) => (m.id === id ? { ...m, text: t } : m));
 }
 

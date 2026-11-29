@@ -5,6 +5,7 @@ import { onIphone } from '@/engine/platform-text';
 import { currentRegion } from '@/engine/region';
 import { getSettings, type Settings, updateSettings } from '@/engine/settings';
 import { type ConsentChoice, lawRequiresConsent } from '@/memory/consent-region';
+import { settingText } from './registry-text';
 import { Button, Row, Section } from './ui';
 import { AppText, PickerRow, TextField } from '@/ui';
 
@@ -99,9 +100,14 @@ export function ListeningSection({
             </>
           )}
           <Row
-            label="Speak answers"
+            {...settingText('speakAnswers')}
             value={s.speakAnswers}
             onChange={(v) => set({ speakAnswers: v })}
+          />
+          <Row
+            {...settingText('micStopsOnPause')}
+            value={s.micStopsOnPause}
+            onChange={(v) => set({ micStopsOnPause: v })}
           />
         </>
       )}
@@ -128,6 +134,11 @@ export function ListeningSection({
             hint="Keep photos you ask about, so later questions can look at them again."
             value={s.rememberPhotos}
             onChange={(v) => set({ rememberPhotos: v })}
+          />
+          <Row
+            {...settingText('savePhotosToGallery')}
+            value={s.savePhotosToGallery}
+            onChange={(v) => set({ savePhotosToGallery: v })}
           />
         </>
       )}

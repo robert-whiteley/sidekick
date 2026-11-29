@@ -23,7 +23,7 @@ import { frac, Replay } from './replay';
 
 const RENAMED: Record<string, string> = { contact: 'contact_number' };
 // Made up: one or more requests for each catalog tool, the on/off and settings ones twice.
-const EXTRA: [string, string][] = [
+const EXTRA: [string, string, Record<string, unknown>?][] = [
   ['find_on_phone', 'Find the photo of the parking ticket I took last week'],
   ['recap', 'Give me a recap of yesterday'],
   ['research', 'Research the best heat pumps for a small flat'],
@@ -31,6 +31,19 @@ const EXTRA: [string, string][] = [
   ['read_messages', 'Read my WhatsApp messages from Leo'],
   ['clipboard', 'Translate what I copied into French'],
   ['move_event', 'Move my dentist appointment to Thursday at 4pm'],
+  ['calendar', "What's on my calendar tomorrow?"],
+  ['calendar', "What's in my calendar today?"],
+  ['calendar', 'When is my dentist appointment?'],
+  ['calendar', 'Do I have any meetings next week?'],
+  ['delete_event', 'Delete my dentist appointment on Friday'],
+  ['delete_event', 'Cancel my 3pm meeting tomorrow'],
+  ['delete_event', 'Clear my calendar for Saturday'],
+  ['app_setting', 'Allow Sidekick to use my calendar'],
+  ['move_event', 'Rename my 3pm meeting to Budget review'],
+  ['add_contact', 'Save a new contact: Priya Shah, 07700 900123'],
+  ['alarm', 'Cancel my 6:30 alarm'],
+  ['alarm', 'Show me my alarms'],
+  ['alarm', 'Snooze the alarm'],
   ['texts', 'Read my last text message'],
   ['calls', 'Who called me this morning?'],
   ['call_back', 'Call them back'],
@@ -82,15 +95,34 @@ const EXTRA: [string, string][] = [
   ['app_setting', 'Make answers shorter'],
   ['interpreter', 'Stop the interpreter'],
   ['interpreter', 'Switch the interpreter to German'],
+  // After feedback from the phone (1.0.1). The third part: values the arguments must have.
+  ['location', "What's the nearest city to here?", { question: 'nearest_city' }],
+  ['location', 'Which town is closest to me?', { question: 'nearest_town' }],
+  ['location', 'Where am I?', { question: 'where_now' }],
+  ['show_saved', 'Show me all the people you have saved from my conversations', { page: 'people' }],
+  ['show_saved', 'Open my to-do list in memory', { page: 'todos' }],
+  ['feedback', 'The mic button is too small'],
+  ['feedback', 'Send feedback to the makers: the camera is slow', { send: true }],
+  ['help', 'What does the online lookup setting do?', { setting: 'online_lookup' }],
+  ['help', 'Which setting should I change so answers are read out loud?', { about: 'settings' }],
+  ['app_setting', 'Delete everything Sidekick has saved', { setting: 'delete_everything' }],
+  ['weather', 'When will it next rain?'],
+  ['app_setting', 'Set Sidekick as my default assistant', { setting: 'phone_assistant' }],
+  ['help', 'Tell me what you can do', { about: 'features' }],
+  ['help', 'What happens if I hold down the mic button?', { about: 'features' }],
+  ['help', 'What does the ear button at the top do?', { about: 'features' }],
+  ['new_chat', 'Delete the chat'],
+  ['last_photo', 'What did I just take a photo of?'],
+  ['look', "I'm live streaming. What am I looking at right now?"],
 ];
 
-type Item = { id: string; q: string; spec: ToolSpec };
+type Item = { id: string; q: string; spec: ToolSpec; want?: Record<string, unknown> };
 
 function items(): Item[] {
   const out: Item[] = [];
-  const add = (id: string, q: string, tool: string) => {
+  const add = (id: string, q: string, tool: string, want?: Record<string, unknown>) => {
     const spec = toolByName(tool);
-    if (spec) out.push({ id, q, spec });
+    if (spec) out.push({ id, q, spec, want });
   };
   for (const c of CASES)
     for (const r of c.route.split('|'))
@@ -99,7 +131,7 @@ function items(): Item[] {
   for (const c of DECIDE_CASES)
     for (const w of c.want.split('|'))
       if (w.startsWith('do:')) add(`${c.id}:${w.slice(3)}`, c.q, w.slice(3));
-  EXTRA.forEach(([t, q], i) => add(`x${i}:${t}`, q, t));
+  EXTRA.forEach(([t, q, want], i) => add(`x${i}:${t}`, q, t, want));
   return out;
 }
 
@@ -128,6 +160,14 @@ test('fill', async () => {
     const first = r.error;
     if (r.error && r.error !== 'none' && r.error !== TO_USER)
       r = await tryOnce(fillRetryPrompt(it.q, now, it.spec, r.error));
+    // A valid call with another value than the request means (where_now for "the nearest
+    // city"): wrong, and never told to the retry.
+    const off = r.error
+      ? undefined
+      : Object.entries(it.want ?? {}).find(
+          ([k, x]) => (r.args as Record<string, unknown>)[k] !== x,
+        );
+    if (off) r = { ...r, error: `${off[0]} is not ${String(off[1])}` };
     rows.push({
       id: it.id,
       q: it.q,

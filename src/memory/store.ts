@@ -19,6 +19,7 @@ import {
   embedFitting,
   embedderChanged,
   embedQuery,
+  exchangeText,
   ftsQuery,
   fuseRankings,
   imageHits,
@@ -66,6 +67,7 @@ import { liveTranscript } from '@/engine/live-transcript';
 import { noteFix } from '@/engine/location-track';
 import { momentIdsAtNamedPlace } from './places-store';
 import { AckPolicy, takeJournal } from './journal-take';
+import { errorLabel } from '@/engine/log';
 
 export type Moment = {
   id: number;
@@ -411,7 +413,7 @@ export async function pruneEmptyPeople(): Promise<number> {
 async function ingestJournalNow(): Promise<number> {
   if (Date.now() - prunedAt >= PRUNE_EVERY_MS) {
     prunedAt = Date.now();
-    await pruneEmptyPeople().catch((e) => console.log(`[voice] prune failed: ${String(e)}`));
+    await pruneEmptyPeople().catch((e) => console.log(`[voice] prune failed: ${errorLabel(e)}`));
   }
   // Phone storage full: the lines stay in the journal (on the phone) until there is space.
   if (!mayGrowMemory()) return 0;
@@ -499,19 +501,19 @@ async function ingestJournalNow(): Promise<number> {
     } catch (err) {
       // Kept on the phone and tried again at the next drain (a full disk, a locked database).
       failed = true;
-      console.log(`[memory] journal line not saved: ${String(err)}`);
+      console.log(`[memory] journal line not saved: ${errorLabel(err)}`);
     }
   }
   if (journalAcks.done(failed)) batch.ack();
   try {
     await suggestNamesFrom(kept);
   } catch (err) {
-    console.log(`[memory] name suggestions failed: ${String(err)}`);
+    console.log(`[memory] name suggestions failed: ${errorLabel(err)}`);
   }
   try {
     await collectPersonInfo(kept);
   } catch (err) {
-    console.log(`[memory] person notes failed: ${String(err)}`);
+    console.log(`[memory] person notes failed: ${errorLabel(err)}`);
   }
   return added;
 }
@@ -771,7 +773,7 @@ export async function rememberPhotoQuestion(
   }
   const r = await db.execute(
     'INSERT INTO moments (kind, at, text, photo_path) VALUES (?, ?, ?, ?)',
-    ['photo', at, `Q: ${question}\nA: ${answer}`, photoPath],
+    ['photo', at, exchangeText(question, answer), photoPath],
   );
   await tagPlace(r.insertId!, here());
   return r.insertId!;
@@ -794,7 +796,7 @@ export async function rememberPicture(
   SidekickNative.copyFile(tmpPath, photoPath);
   const r = await db.execute(
     'INSERT INTO moments (kind, at, text, photo_path, image_embedded, photo_ocr) VALUES (?, ?, ?, ?, 1, ?)',
-    ['picture', at, `Q: ${question}\nA: ${answer}`, photoPath, OCR_NO_TEXT],
+    ['picture', at, exchangeText(question, answer), photoPath, OCR_NO_TEXT],
   );
   return r.insertId;
 }
@@ -907,15 +909,28 @@ export async function savePhotoDescription(momentId: number, description: string
 }
 
 /** Saves a question and its answer; returns the moment's id (Edit / Try again remove it). */
-export async function rememberExchange(question: string, answer: string): Promise<number> {
+export async function rememberExchange(
+  question: string,
+  answer: string,
+  at = Date.now(),
+): Promise<number> {
   const db = await getDb();
   const r = await db.execute('INSERT INTO moments (kind, at, text) VALUES (?, ?, ?)', [
     'answer',
-    Date.now(),
-    `Q: ${question}\nA: ${answer}`,
+    at,
+    exchangeText(question, answer),
   ]);
   await tagPlace(r.insertId!, here());
   return r.insertId!;
+}
+
+/** Another version of a saved answer is shown (Try again kept both): memory holds that one. */
+export async function rewriteExchange(id: number, question: string, answer: string) {
+  const db = await getDb();
+  await db.execute("UPDATE moments SET text = ?, embedded = 0 WHERE id = ? AND kind = 'answer'", [
+    exchangeText(question, answer),
+    id,
+  ]);
 }
 
 /**
@@ -988,7 +1003,7 @@ async function embedPendingPhotos(
       }
     } catch (e) {
       // A photo that can't be read is skipped rather than retried forever.
-      console.log(`[embed] photo ${id} failed: ${String(e)}`);
+      console.log(`[embed] photo ${id} failed: ${errorLabel(e)}`);
     }
     await db.execute('UPDATE moments SET image_embedded = 1 WHERE id = ?', [id]);
     done++;
@@ -1106,7 +1121,7 @@ export async function searchMemory(
       );
       lists.push(p.rows.map((x) => x.id as number));
     } catch (e) {
-      console.log(`[memory] vector search failed: ${String(e)}`);
+      console.log(`[memory] vector search failed: ${errorLabel(e)}`);
     }
   }
   const fq = ftsQuery(question);
@@ -1190,6 +1205,15 @@ async function narrowByPlaceOrPerson(question: string, ids: number[]): Promise<n
   if (!wanted || !wanted.size) return ids;
   const kept = ids.filter((id) => wanted.has(id));
   return kept.length ? kept : [...wanted];
+}
+
+/** The last photo taken or sent in the app that is still kept ("the photo I just took"). */
+export async function latestPhoto(): Promise<Moment | null> {
+  const db = await getDb();
+  const r = await db.execute(
+    `${MOMENT_SELECT} WHERE m.kind = 'photo' AND m.photo_path IS NOT NULL ORDER BY m.at DESC LIMIT 1`,
+  );
+  return r.rows.length ? toMoment(r.rows[0]) : null;
 }
 
 export async function recentMoments(limit = 100, offset = 0): Promise<Moment[]> {

@@ -59,6 +59,25 @@ object Partials {
   /** A new utterance (push-to-talk start, a question taken): later results of older ones are dropped. */
   fun next(): Int = token.incrementAndGet()
 
+  /**
+   * Runs [job] on the partial thread if it is free (false: busy, nothing runs). The job is given
+   * a check that its utterance is still the current one.
+   */
+  fun run(job: (current: () -> Boolean) -> Unit): Boolean {
+    if (!busy.compareAndSet(false, true)) return false
+    val t = token.get()
+    exec.execute {
+      try {
+        job { t == token.get() }
+      } catch (x: Throwable) {
+        Log.w(TAG, "partial failed: ${x.message}")
+      } finally {
+        busy.set(false)
+      }
+    }
+    return true
+  }
+
   fun offer(
     audio: FloatArray,
     source: String,

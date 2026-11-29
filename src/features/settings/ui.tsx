@@ -2,7 +2,16 @@ import type { Href } from 'expo-router';
 import { router } from 'expo-router';
 import { StyleSheet } from 'react-native';
 
-import { Button as UiButton, ListRow, showDialog, space, SwitchRow, TOUCH } from '@/ui';
+import {
+  Button as UiButton,
+  firstSentence,
+  type IconName,
+  ListRow,
+  showDialog,
+  space,
+  SwitchRow,
+  TOUCH,
+} from '@/ui';
 
 export { ChoiceRow, Section } from '@/ui';
 
@@ -17,7 +26,9 @@ export function Row(props: {
   return (
     <SwitchRow
       title={props.label}
-      supporting={props.hint}
+      // One short sentence on the page; the rest is in the press-and-hold sheet.
+      supporting={firstSentence(props.hint)}
+      help={props.hint}
       value={props.value}
       onChange={props.onChange}
       disabled={props.disabled}
@@ -45,11 +56,12 @@ export function Button(props: {
 }
 
 /** A row that opens another page (settings section, integration, Memory…). */
-export function NavRow(props: { label: string; hint?: string; href: Href }) {
+export function NavRow(props: { label: string; hint?: string; href: Href; icon?: IconName }) {
   return (
     <ListRow
       title={props.label}
       supporting={props.hint}
+      icon={props.icon}
       navigates
       onPress={() => router.push(props.href)}
     />

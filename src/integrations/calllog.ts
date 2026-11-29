@@ -17,9 +17,7 @@ import {
   type TelephonyAsk,
 } from './sms-logic';
 import type { PlannedAction } from './types';
-
-const NEED_ROLE =
-  "To tell you who called, Sidekick needs to be your phone's digital assistant (Settings → Phone features → Digital assistant).";
+import { needAccess } from '@/engine/access';
 
 /** Calls in the window of [ask], newest first; null when the call log can't be read. */
 export async function readCalls(ask: TelephonyAsk, now = Date.now()): Promise<CallItem[] | null> {
@@ -55,7 +53,7 @@ export async function answerCalls(
     return { kind: 'reply', text: "That isn't possible on this phone." };
   if (access === 'denied')
     return { kind: 'reply', text: 'I need permission to see your call history to answer that.' };
-  if (access !== 'ok') return { kind: 'reply', text: NEED_ROLE };
+  if (access !== 'ok') return needAccess('assistant', 'tell you who called');
   const items = (await readCalls(ask, now)) ?? [];
   return { kind: 'reply', text: describeCalls(items, ask, now) };
 }
@@ -67,11 +65,9 @@ export async function lastCaller(
   if (!isOn('calls', 'log'))
     return { kind: 'reply', text: 'Call history is off in Settings → Connections → Calls.' };
   const access = await ensureTelephony('callLog');
-  if (access !== 'ok')
-    return {
-      kind: 'reply',
-      text: access === 'denied' ? 'I need permission to see your call history first.' : NEED_ROLE,
-    };
+  if (access === 'denied')
+    return { kind: 'reply', text: 'I need permission to see your call history first.' };
+  if (access !== 'ok') return needAccess('assistant', 'call back whoever rang');
   const c = callToReturn((await readCalls({ type: 'callBack' }, now)) ?? []);
   if (!c) return { kind: 'reply', text: 'No recent calls to return.' };
   return { name: c.name || c.number, to: c.number };

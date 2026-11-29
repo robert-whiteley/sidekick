@@ -17,6 +17,19 @@ export type ChangelogEntry = {
 export const CHANGELOG: ChangelogEntry[] = [
   // NEXT ENTRY (scripts/changelog.mjs inserts here)
   {
+    version: '1.0.2',
+    date: '2026-11-29',
+    items: [
+      'Speak into the text box: your words appear as you talk, to edit or send.',
+      'Photos and files wait in the text box until you send.',
+      'Copy, Try again, Read aloud and Share under each answer.',
+      'Ask about your calendar; changes and deletes ask you first.',
+      'Bigger buttons, a clearer layout, and New chat in the menu.',
+      'Press and hold any setting to ask about it.',
+      'Faster answers and many fixes.',
+    ],
+  },
+  {
     version: '1.0.1',
     date: '2026-11-29',
     items: [

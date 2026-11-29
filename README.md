@@ -7,7 +7,7 @@ A camera and audio assistant that runs entirely on your phone. It sees what you 
 ## What it does
 
 - **Ask** — wake word ("Hey Sidekick") or a big button; voice or typed; spoken + streamed text answers about what the camera sees.
-- **Capture** — one tap saves a photo (plus optional voice note) with time, place and who was around.
+- **Capture** — the widget's Capture, or holding the chat's shutter, saves a photo (plus optional voice note) with time, place and who was around. A tap on the shutter puts the photo in the message box to ask about, like a picked picture or file; nothing is sent until Send.
 - **Conversations** — optional ambient transcription with automatic speaker separation (no voice enrolment) and consent mode.
 - **Memory** — search back years by meaning, person, place or date. Detail questions re-open the original photo and read it again.
 - **Follow-ups** — to-dos, events and reminders, never written anywhere without your confirmation.

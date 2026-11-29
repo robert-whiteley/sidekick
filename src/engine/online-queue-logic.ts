@@ -71,6 +71,9 @@ export const TOOL_NET: Record<string, NetNeed> = {
   read_messages: 'offline',
   clipboard: 'offline',
   move_event: 'offline', // the calendar syncs by itself
+  calendar: 'offline', // read from the phone's calendar
+  delete_event: 'offline',
+  add_contact: 'offline',
   texts: 'offline',
   calls: 'offline',
   call_back: 'offline',
@@ -100,7 +103,7 @@ export const TOOL_NET: Record<string, NetNeed> = {
   camera_setting: 'offline',
   app_setting: 'offline',
   missed: 'offline',
-  feedback: 'queue', // an email: the outbox
+  feedback: 'queue', // sent on request as an email: the outbox
   calculate: 'offline',
   convert: 'offline',
   date: 'offline',
@@ -110,6 +113,10 @@ export const TOOL_NET: Record<string, NetNeed> = {
   interpreter: 'offline',
   repeat: 'offline',
   help: 'offline',
+  new_chat: 'offline',
+  show_saved: 'offline',
+  last_photo: 'offline',
+  look: 'offline',
   scan: 'offline',
   list_watches: 'offline',
   contact_number: 'offline',

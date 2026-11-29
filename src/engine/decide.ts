@@ -19,8 +19,8 @@ import {
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
- * (send or cancel) only while a draft waits, "edit_photo" only with a photo, and the request says when
- * a photo comes with it. "make_picture" is always
+ * (send or cancel) only while a draft waits, "edit_photo" only with a photo, "look" (the live
+ * camera's view now) and "last_photo" not with one, and the request says when a photo comes with it. "make_picture" is always
  * offered: without the picture model (or on iPhone) its answer says so and offers the download, so
  * a drawing request is never sent to a web search instead. A lookup is offered even with online lookup off:
  * then the answer is offline and the chat offers a web search in the browser instead.
@@ -35,7 +35,13 @@ export async function decideRequest(
     /** The chat's last exchange, when recent: read only when the model says the request replies to it. */
     previous?: { q: string; a: string };
   } = {},
-): Promise<{ decision: Decision; ms: number; reply: string }> {
+): Promise<{
+  decision: Decision;
+  ms: number;
+  reply: string;
+  /** The model said the request is a reply to the chat's last exchange (REPLY_SYSTEM). */
+  follow: boolean;
+}> {
   const t0 = Date.now();
   // With a file attached, a question about a document is about that file: tools that read the
   // camera, the phone or a typed sum aren't offered (NOT_WITH_FILE).
@@ -43,6 +49,9 @@ export async function decideRequest(
     (t) =>
       (t.name !== 'draft' || opts.draftOpen) &&
       (t.name !== 'edit_photo' || opts.photo) &&
+      // With a photo sent, a question is about that photo, not the camera or an earlier photo.
+      (t.name !== 'look' || !opts.photo) &&
+      (t.name !== 'last_photo' || !opts.photo) &&
       !(opts.file && NOT_WITH_FILE.has(t.name)),
   );
   const sort = async (previous?: { q: string; a: string }) => {
@@ -67,10 +76,11 @@ export async function decideRequest(
       system: REPLY_SYSTEM,
       maxTokens: 3,
       scratch: true,
-      // Not kept read in: the phone keeps two system prompts (the chat's and the sorter's), and a
-      // third kept one pushed them out (a queued question's sort took 30 s on the emulator). Asked
-      // under the sorter's prompt instead, its examples moved the sorter's own picks.
-      cacheSystem: false,
+      // Kept read in like the sorter's prompt (the phone keeps three: LlmEngine MAX_BASES). Read
+      // fresh each time it cost about 6 s a request on a Pixel 5; kept as a third prompt while
+      // the phone kept two, it pushed the others out. Under the sorter's own prompt its examples
+      // moved the sorter's picks.
+      cacheSystem: true,
     });
     follow = parseReply(text);
     first = `${text.trim().slice(0, 10)} > `;
@@ -78,5 +88,5 @@ export async function decideRequest(
   const r = await sort(follow ? opts.previous : undefined);
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;
-  return { decision: r.decision, ms: Date.now() - t0, reply: r.reply };
+  return { decision: r.decision, ms: Date.now() - t0, reply: r.reply, follow };
 }

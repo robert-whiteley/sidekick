@@ -22,6 +22,7 @@ import { EMBEDDER_FILE } from './models';
 import { notices } from './notices';
 import { modelsDir } from './paths';
 import { getSettings } from './settings';
+import { errorLabel } from './log';
 
 /**
  * Which chat model is in use, the user's pick, and fetching a better one in the background
@@ -239,7 +240,7 @@ export function pruneUnusedModels() {
       }
     }
   } catch (e) {
-    console.log(`[models] prune skipped: ${String(e)}`);
+    console.log(`[models] prune skipped: ${errorLabel(e)}`);
   }
 }
 

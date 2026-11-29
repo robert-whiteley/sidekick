@@ -18,6 +18,7 @@ import {
 import { llmCandidates } from './llm-candidates';
 import { modelsDir } from './paths';
 import { SYSTEM_PROMPT } from './prompts';
+import { errorLabel } from './log';
 
 const SAVED_KEY = 'llm.backend.v1';
 
@@ -71,10 +72,10 @@ export function ensureLlm(onStatus?: (s: string) => void): Promise<LlmLoadResult
         try {
           if (chatSystemSource) chatSystemNow = chatSystemSource();
         } catch (e) {
-          console.log(`[llm] chat prompt unavailable: ${String(e)}`);
+          console.log(`[llm] chat prompt unavailable: ${errorLabel(e)}`);
         }
         await SidekickNative.llmPrepare(chatSystemNow).catch((e) =>
-          console.log(`[llm] prepare failed: ${String(e)}`),
+          console.log(`[llm] prepare failed: ${errorLabel(e)}`),
         );
         loaded = r;
         loading = null;
@@ -82,7 +83,7 @@ export function ensureLlm(onStatus?: (s: string) => void): Promise<LlmLoadResult
           try {
             l(r);
           } catch (e) {
-            console.log(`[llm] load listener failed: ${String(e)}`);
+            console.log(`[llm] load listener failed: ${errorLabel(e)}`);
           }
         }
         return r;
@@ -118,7 +119,7 @@ async function load(onStatus?: (s: string) => void): Promise<LlmLoadResult> {
         `[llm] ${c.backend}: read ${stats.prefillTokensPerSec.toFixed(0)}/s write ${stats.decodeTokensPerSec.toFixed(1)}/s`,
       );
     } catch (e) {
-      console.log(`[llm] ${c.backend} unusable: ${String(e)}`);
+      console.log(`[llm] ${c.backend} unusable: ${errorLabel(e)}`);
     }
     await SidekickNative.llmUnload();
   }
@@ -197,19 +198,27 @@ async function generate(
 ): Promise<{ text: string; stats: LlmStats }> {
   const id = `ask-${++seq}`;
   let text = '';
+  // Time to the first text of THIS pass, measured here: the runtime's own figure is kept per chat
+  // (set by the chat's first turn), so every later turn repeated it (phone check, 29 Nov).
+  const t0 = Date.now();
+  let ttftMs = 0;
   const sub = SidekickNative.addListener('onLlmText', (e) => {
     if (e.requestId !== id) return;
+    if (!text && e.text) ttftMs = Math.round(Date.now() - t0);
     text += e.text;
     onText(text);
   });
   try {
     const stats = await SidekickNative.llmGenerate(id, prompt, imagePath, opts);
-    return { text, stats };
+    // Android times the first text itself, from the same start as totalMs; elsewhere the time
+    // measured here, never more than the pass took (setting up a fresh chat is not in totalMs).
+    const own = stats.firstTextMs || Math.min(ttftMs, stats.totalMs || ttftMs);
+    return { text, stats: { ...stats, ttftMs: Math.round(own) } };
   } catch (e) {
     // Stop or Send now while it writes: LiteRT-LM ends a cancelled pass with an error ("Task
     // cancelled"), not as done. The answer keeps what it wrote, so it is shown, saved and
     // remembered by the chat like any other (phone check, 27 Nov: the next question had lost it).
-    if (stopping) return { text, stats: NO_STATS };
+    if (stopping) return { text, stats: { ...NO_STATS, ttftMs } };
     throw e;
   } finally {
     sub.remove();
@@ -241,7 +250,7 @@ export function prepareChat(system: string) {
   void foreground
     .idle()
     .then(() => queue.run(true, () => SidekickNative.llmPrepare(system)))
-    .catch((e) => console.log(`[llm] prepare failed: ${String(e)}`));
+    .catch((e) => console.log(`[llm] prepare failed: ${errorLabel(e)}`));
 }
 
 /** Background passes stopped by a question so far. */

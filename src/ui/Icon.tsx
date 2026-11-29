@@ -15,6 +15,7 @@ export const ICONS = {
   settings: { name: 'settings', code: 0xe8b8 },
   mic: { name: 'mic', code: 0xe029 },
   send: { name: 'arrow_upward', code: 0xe5d8 },
+  down: { name: 'arrow_downward', code: 0xe5db },
   camera: { name: 'photo_camera', code: 0xe412 },
   cameraOff: { name: 'no_photography', code: 0xf1a8 },
   stop: { name: 'stop', code: 0xe047 },
@@ -24,6 +25,7 @@ export const ICONS = {
   listen: { name: 'hearing', code: 0xe023 },
   shutter: { name: 'circle', code: 0xef4a },
   chevron: { name: 'chevron_right', code: 0xe5cc },
+  chevronLeft: { name: 'chevron_left', code: 0xe5cb },
   check: { name: 'check', code: 0xe5ca },
   play: { name: 'play_arrow', code: 0xe037 },
   pause: { name: 'pause', code: 0xe034 },
@@ -36,6 +38,18 @@ export const ICONS = {
   edit: { name: 'edit', code: 0xe3c9 },
   info: { name: 'info', code: 0xe88e },
   warning: { name: 'warning', code: 0xe002 },
+  copy: { name: 'content_copy', code: 0xe14d },
+  retry: { name: 'refresh', code: 0xe5d5 },
+  readAloud: { name: 'volume_up', code: 0xe050 },
+  // Settings sections.
+  chat: { name: 'chat', code: 0xe0b7 },
+  link: { name: 'link', code: 0xe157 },
+  search: { name: 'search', code: 0xe8b6 },
+  lock: { name: 'lock', code: 0xe897 },
+  phone: { name: 'smartphone', code: 0xe32c },
+  tune: { name: 'tune', code: 0xe429 },
+  history: { name: 'history', code: 0xe889 },
+  storage: { name: 'folder', code: 0xe2c7 },
 } as const;
 
 export type IconName = keyof typeof ICONS;

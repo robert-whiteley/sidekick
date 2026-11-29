@@ -6,6 +6,7 @@
 import { Platform } from 'react-native';
 
 import { type GeoPack, parseGeoPack } from './geo-pack';
+import { errorLabel } from './log';
 
 let pack: GeoPack | null | undefined;
 
@@ -21,7 +22,7 @@ export function geoPack(): GeoPack | null {
       const bytes = n.geoPack?.();
       if (bytes?.length) pack = parseGeoPack(bytes);
     } catch (e) {
-      console.log(`[geo] place pack unavailable: ${String(e)}`);
+      console.log(`[geo] place pack unavailable: ${errorLabel(e)}`);
     }
     return pack;
   }
@@ -35,7 +36,7 @@ export function geoPack(): GeoPack | null {
     const bytes = n?.geoPack();
     if (bytes?.length) pack = parseGeoPack(bytes);
   } catch (e) {
-    console.log(`[geo] place pack unavailable: ${String(e)}`);
+    console.log(`[geo] place pack unavailable: ${errorLabel(e)}`);
   }
   return pack;
 }

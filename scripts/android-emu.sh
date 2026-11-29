@@ -97,12 +97,13 @@ keyboard_down() {
 home() {
   local i
   for i in 1 2 3 4; do
-    has '^(Ask Sidekick|Ask about it)$' && return 0
+    # The chat's own header button: other pages have an "Ask Sidekick" bar too.
+    has '^Menu$' && return 0
     A shell input keyevent KEYCODE_BACK
     sleep 1.5
   done
   A shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
-  wait_for '^(Ask Sidekick|Ask about it)$' 60
+  wait_for '^Menu$' 60
 }
 
 # ---------- the app's log ----------
@@ -131,20 +132,27 @@ wait_log() {
 send() {
   # While an answer streams, the screen never settles and uiautomator often can't read it, so
   # this reads the screen only when it must: the field is tapped only when the keyboard is down,
-  # and the message goes with Send when it can be found, else with the keyboard's send key.
+  # and the message goes with the Send button (the keyboard's Return is a new line).
   if ! A shell dumpsys input_method | grep -q 'mInputShown=true'; then
     tap '^(Ask Sidekick|Ask about it)$' || { home && tap '^(Ask Sidekick|Ask about it)$'; } || return 1
     sleep 1
   fi
   type_text "$1"
   sleep 2
-  local c
-  if c=$(where '^Send$'); then
-    # shellcheck disable=SC2086
-    A shell input tap $c
-  else
-    A shell input keyevent KEYCODE_ENTER
-  fi
+  # Return is a new line in the field, so only the Send button sends: read a few times (a
+  # streaming answer can hide the screen from uiautomator), else tap where Send was last seen.
+  local c='' i
+  # One look when its place is already known (each failed look costs seconds of the answer).
+  for i in 1 ${SEND_AT:+stop} 2 3 4 5 6; do
+    [ "$i" = stop ] && break
+    c=$(where '^Send$') && break
+    c=''
+    sleep 1
+  done
+  [ -n "$c" ] && SEND_AT=$c
+  [ -n "${SEND_AT:-}" ] || { note 'no Send button found'; return 1; }
+  # shellcheck disable=SC2086
+  A shell input tap $SEND_AT
 }
 # idle: until no answer is running (no Stop button), so each flow starts on a quiet chat.
 idle() { wait_gone '^Stop$' "${1:-$SLOW}"; }
@@ -340,37 +348,48 @@ flow_folder_search() {
 }
 
 flow_send_queue() {
-  local stop before started
-  started=$(grep -ac '\[decide\] answer' "$LOGS/app.log")
-  before=$(answers)
-  send 'Write a 300 word story about a lighthouse keeper named Tamsin' || return 1
-  wait_for '^Stop$' 120 || return 1
-  # Where Stop is (keyboard down, as when it is tapped), read now: once the words stream the
-  # screen may not be readable.
-  keyboard_down
-  stop=$(where '^Stop$') || return 1
-  send 'What is the capital of France?' || return 1
-  sleep 3
-  shot send_queue_queued
-  if has '^(Next|Queued)$'; then
-    has '^Send now$' || { note 'no Send now on the queued message'; return 1; }
-  else
-    note 'the screen could not be read while answering; the queue is checked by its answer below'
-  fi
-  keyboard_down
-  # Wait for the story's first words, so Stop leaves a part-answer marked Stopped.
-  local end=$((SECONDS + 300))
-  until [ "$(grep -ac '\[decide\] answer' "$LOGS/app.log")" -gt "$started" ]; do
-    [ $SECONDS -ge $end ] && { note 'the story never started'; return 1; }
+  # A message sent while an answer is being written waits its turn, and Stop leaves a part-answer.
+  # The model sometimes answers the story request in a line, and the composer's layout can move
+  # Stop, so Stop is found on the screen when it is tapped (a few looks: a streaming answer can
+  # hide the screen), and a story that ended before Stop was tapped is asked for again.
+  local try before stopped
+  for try in 1 2 3; do
+    before=$(answers)
+    send 'Write a 450 word story about a lighthouse keeper named Tamsin' || return 1
+    wait_for '^Stop$' 120 || { note "try $try: the story was over before Stop showed"; continue; }
+    send 'What is the capital of France?' || return 1
+    # The keyboard stays as it is: closing it moves Stop while the screen is being read, and
+    # the tap then lands where Stop was.
+    stopped=''
+    local look
+    for look in 1 2 3 4 5 6 7 8; do
+      [ "$(answers)" -gt "$before" ] && break # the story ended by itself
+      # The composer's Stop is the last one on the screen: an answer being read aloud has a Stop
+      # of its own under it.
+      local at
+      if at=$(dump && python3 "$UI" findlast "$DUMP" '^Stop$'); then
+        # shellcheck disable=SC2086
+        set -- $at
+        [ "${3:-1}" -gt 1 ] && note "$3 Stop buttons on the screen; tapping the last"
+        A shell input tap "$1" "$2"
+        note "tapped Stop at $1,$2 (look $look)"
+        stopped=1
+        break
+      fi
+      sleep 1
+    done
+    wait_answers $((before + 2)) || return 1
     sleep 3
+    if [ -n "$stopped" ]; then
+      shot send_queue_stopped
+      has '^Stopped$' || { note 'no Stopped on the part-answer'; return 1; }
+      has 'Paris' || { note 'the queued question was not answered'; return 1; }
+      return 0
+    fi
+    note "try $try: the story ended before Stop could be tapped"
   done
-  sleep 20
-  # shellcheck disable=SC2086
-  A shell input tap $stop
-  wait_answers $((before + 2)) || return 1
-  sleep 3
-  has '^Stopped$' || { note 'no Stopped on the part-answer'; return 1; }
-  has 'Paris' || { note 'the queued question was not answered'; return 1; }
+  note 'Stop was never tapped while the story was being written'
+  return 1
 }
 
 flow_delete_confirm() {
@@ -480,8 +499,9 @@ case "${1:-}" in
       # A failed flow's last app lines and screen text in the job log too (for sessions that
       # can't download the artefact).
       if [ $r = FAIL ]; then
-        grep -aE '\[(ask|decide)\]' "$LOGS/app.log" | tail -20 | cut -c1-240 | sed "s/^/  $f log: /"
-        tr '\n' ' ' <"$LOGS/$f-screen.txt" | cut -c1-800 | sed "s/^/  $f screen: /"
+        grep -aE '\[(ask|decide|llm)\]|SidekickLlm' "$LOGS/app.log" | tail -30 | cut -c1-240 | sed "s/^/  $f log: /"
+        grep -a 'SidekickLlm' "$LOGS/logcat.log" | tail -12 | cut -c1-240 | sed "s/^/  $f native: /"
+        tr '\n' ' ' <"$LOGS/$f-screen.txt" | tail -c 1800 | sed "s/^/  $f screen: /"
         echo
       fi
       [ "$f" = first_run ] && [ $r = FAIL ] && break # nothing else can run without it

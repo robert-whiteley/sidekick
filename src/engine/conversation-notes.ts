@@ -34,6 +34,7 @@ import {
   syncNoteFollowups,
   updateNote,
 } from '@/memory/conversation-notes';
+import { errorLabel } from './log';
 
 let running: Promise<void> | null = null;
 let cancelled = false;
@@ -155,7 +156,7 @@ export function updateConversationNotes(now = Date.now()): Promise<void> {
     }
   })()
     .catch((e) => {
-      if (!cancelled) console.log(`[notes] conversation note failed: ${String(e)}`);
+      if (!cancelled) console.log(`[notes] conversation note failed: ${errorLabel(e)}`);
     })
     .finally(() => {
       running = null;

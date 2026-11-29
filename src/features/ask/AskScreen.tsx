@@ -1,11 +1,16 @@
 import { onListeningByVoice } from '@/engine/quick-commands';
+import { onNewChatRequest } from '@/engine/new-chat';
+import { pendingRequests } from '@/engine/pending-request';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   AppState,
   KeyboardAvoidingView,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Platform,
   ScrollView,
   type ScrollViewInstance,
@@ -17,7 +22,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AppText,
   DARK_COLORS,
-  ErrorDetailsButton,
   ForceScheme,
   IconButton,
   radius,
@@ -30,9 +34,11 @@ import {
 import SidekickNative from '../../../modules/sidekick-native';
 import {
   answer as answerQuestion,
+  chooseAnswerVersion,
   DEFAULT_PHOTO_QUESTION,
   forgetLastExchange,
   leaveOffTheRecord,
+  startNewChat,
 } from '@/engine/assistant';
 import {
   headphonesOn,
@@ -53,6 +59,8 @@ import { notices } from '@/engine/notices';
 import { errorDetailsFor } from '@/engine/error-details';
 import { AnswerWatch, STALL_MS, STALLED_PHOTO_TEXT, STALLED_TEXT } from './answer-watch';
 import { takeIntroMessage } from '@/features/onboarding/after-setup';
+import { offerAssistant } from '@/features/onboarding/assistant-offer';
+import { introMessage } from '@/features/onboarding/first-run';
 import {
   captionOneFrame,
   describeOnePhoto,
@@ -112,7 +120,7 @@ import { getSettings } from '@/engine/settings';
 import { StreamingSpeaker } from '@/engine/speaker';
 import { Conversation } from '@/engine/conversation';
 import { IPHONE, onIphone } from '@/engine/platform-text';
-import { asksAboutWhatIsInView, wantsCameraNow } from '@/memory/search-logic';
+import { wantsCameraNow } from '@/memory/search-logic';
 import { embedWhenIdle } from '@/memory/embed-idle';
 import { indexPhotosWhenIdle } from '@/memory/gallery';
 import { syncSourcesIfDue } from '@/memory/sources';
@@ -125,12 +133,26 @@ import {
 } from '@/memory/store';
 import { loadChatHistory } from './chat-history';
 import {
+  HISTORY_EXCHANGES,
   type ChatMedia,
   type ChatMessage,
+  type Dictation,
+  DICTATION_MAX_MS,
+  MIC_TAP_MAX_MS,
+  pausedLongEnough,
+  dictationText,
+  editedDuringDictation,
   type Exchange,
+  FAILED_TEXT,
+  finishedAnnouncement,
   isMicTap,
+  keptVersions,
+  startDictation,
   lastExchange,
   mediaForAnswer,
+  nearBottom,
+  nearTop,
+  oldestSavedAt,
   partialStatus,
   patchMessage,
   quietAfterBargeIn,
@@ -138,6 +160,7 @@ import {
   shouldSpeak,
   withoutExchange,
   withoutOffRecord,
+  withVersion,
 } from './chat-logic';
 import {
   editQueued,
@@ -151,11 +174,16 @@ import {
   withOwed,
 } from './send-queue';
 import { ChatHeader } from './ChatHeader';
+import { chatBridge, chatTail } from './chat-bridge';
 import { LiveFrame } from './LiveFrame';
 import { Composer } from './Composer';
 
 import { LiveConversation } from './LiveConversation';
+import { ListenIntro } from './ListenIntro';
+import { listenIntroText, takeListenIntro } from './listen-intro';
 import { DraftCard } from './DraftCard';
+import { setRerunner } from '@/engine/continue-request';
+import { Icon } from './Icon';
 import { type MessageAction, MessageBubble } from './MessageBubble';
 import { NoticeItem, useNotices } from './NoticeLines';
 import { QueuedMessages } from './QueuedMessages';
@@ -176,14 +204,39 @@ import {
 } from '@/engine/shared-doc';
 import type { Attachment } from '@/engine/shared-doc-logic';
 import { integrationsNative } from '@/integrations/native';
-import { AttachmentBar, TextResultActions } from './AttachmentBar';
+import { alsoSaveTakenPhoto } from '@/features/media/save-to-gallery';
+import { AttachmentBar, ComposerAttachments, TextResultActions } from './AttachmentBar';
+import {
+  type ComposerPhoto,
+  composerChips,
+  questionForEmpty,
+  type SentFile,
+  sentFile,
+} from './composer-attachments';
+import { errorLabel, logLabel } from '@/engine/log';
 
 type Phase = 'idle' | 'loading' | 'thinking' | 'answering';
+
+/** The first-run hello with three things to try (a notice card): gone once a message is sent. */
+const INTRO_NOTICE = 'intro';
+
+/** How the listening ends, shown beside "Listening 0:12" above the field. */
+const MIC_HINT = { tap: 'Tap the mic when done', hold: 'Let go when done' };
 
 /** How long a screenshot from the assist key is used for questions. */
 const SCREEN_TTL_MS = 2 * 60_000;
 
 const stripFile = (uri?: string) => uri?.replace(/^file:\/\//, '') ?? null;
+
+/** Tells a screen reader (TalkBack, VoiceOver) a line, e.g. that the answer has finished. */
+function announce(line: string) {
+  if (!line) return;
+  try {
+    AccessibilityInfo.announceForAccessibility(line);
+  } catch {
+    // No screen reader API (tests).
+  }
+}
 
 /** The main screen: one continuous chat; the camera opens only while it is in use. */
 export function AskScreen({
@@ -206,9 +259,25 @@ export function AskScreen({
   );
   const [live, setLive] = useState(liveCameraOn);
   const [useCamera, setUseCamera] = useState(false);
-  const [question, setQuestion] = useState('');
+  const [question, setQuestionState] = useState('');
+  // The words in the box right now. Send reads them here and empties the box in the same step, so
+  // a second press handled before the screen has drawn again (a fast double tap) finds nothing
+  // left to send. Read from the drawn `question`, it sent the same words again as a second turn.
+  const questionRef = useRef('');
+  const setQuestion = useCallback((next: string | ((cur: string) => string)) => {
+    questionRef.current = typeof next === 'function' ? next(questionRef.current) : next;
+    setQuestionState(questionRef.current);
+  }, []);
+  /** The iPhone camera was opened for a question in this drawing of the screen (see ask). */
+  const openingCameraRef = useRef(false);
+  useEffect(() => {
+    openingCameraRef.current = false;
+  });
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const messagesRef = useRef(messages);
+  // Flipping an answer's versions saves the one shown (chooseAnswerVersion), one flip at a time;
+  // Try again waits for it, so it takes back the version that is stored.
+  const versionWorkRef = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
@@ -220,8 +289,19 @@ export function AskScreen({
     setEditingState(x);
   };
   const [status, setStatus] = useState('');
-  /** After a failed or stopped answer: what "Copy error details" copies. */
-  const [errorDetails, setErrorDetails] = useState<(() => string) | null>(null);
+  /** The answer being written, before its first words: its step, shown inside its bubble. */
+  const [progress, setProgress] = useState('');
+  /** The saved chat has been read in (no greeting flashes up before it). */
+  const [historyReady, setHistoryReady] = useState(false);
+  /** Older history: whether more may be there, and a load is running. */
+  const olderRef = useRef({ more: true, loading: false });
+  /** The chat is at (or near) its end: new words keep it there. Scrolled up, it stays put. */
+  const followRef = useRef(true);
+  /** The user's finger (or its fling) is moving the chat, not a programmatic scroll. */
+  const draggingRef = useRef(false);
+  const [showJump, setShowJump] = useState(false);
+  /** New chat was chosen while answering: it starts when that answer has ended. */
+  const newChatAfterRef = useRef(false);
   const [phase, setPhase] = useState<Phase>('loading');
   const [listening, setListening] = useState(isListening());
   const [holding, setHoldingState] = useState(false);
@@ -298,6 +378,12 @@ export function AskScreen({
     [clearBargeWait],
   );
   const pumpRef = useRef<() => void>(() => {});
+  const askElsewhereRef = useRef<(text: string) => void>(() => {});
+  // The other pages' Ask Sidekick bar sends through this chat and shows its latest exchange.
+  useEffect(() => {
+    chatBridge.setSender((text) => askElsewhereRef.current(text));
+    return () => chatBridge.setSender(null);
+  }, []);
   const stopRef = useRef<(why: 'stop' | 'now') => void>(() => {});
   const [screen, setScreen] = useState<ScreenGrab | null>(null);
   // A shared file, recording, web page or selected text the next questions are about.
@@ -306,17 +392,71 @@ export function AskScreen({
   useEffect(() => {
     attachmentRef.current = attachment;
   }, [attachment]);
+  // Waiting in the composer until Send (composer-attachments.ts): a photo, or the attachment
+  // above while it hasn't been sent yet (sent, it stays as what the next questions are about).
+  const [photo, setPhotoState] = useState<ComposerPhoto | null>(null);
+  const photoRef = useRef<ComposerPhoto | null>(null);
+  const setPhoto = useCallback((p: ComposerPhoto | null) => {
+    photoRef.current = p;
+    setPhotoState(p);
+  }, []);
+  const [filePending, setFilePendingState] = useState(false);
+  const filePendingRef = useRef(false);
+  const setFilePending = useCallback((on: boolean) => {
+    filePendingRef.current = on;
+    setFilePendingState(on);
+  }, []);
   const [cameraReady, setCameraReady] = useState(false);
   // Opened hands-free (tile, widget, assistant) or the mic was tapped: a tap, or a timeout, ends it.
   const handsFree = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdEndRef = useRef<() => void>(() => {});
   const holdStartRef = useRef<(free?: boolean, maxMs?: number) => void>(() => {});
+  // The screen goes away: a mic left listening has no timer left behind.
+  useEffect(
+    () => () => {
+      if (handsFree.current) clearTimeout(handsFree.current);
+    },
+    [],
+  );
   /** A draft read aloud: when the voice ends, its countdown starts and the mic opens for the answer. */
   const readBackRef = useRef<string | null>(null);
   // Driving / walking: bigger buttons, answers spoken, drafts read back.
   const [handsFreeMode, setHandsFreeMode] = useState(() => handsFreeOn());
   /** The current mic press: when it started, or that it ends hands-free listening. */
   const micPress = useRef<{ start: number } | 'end' | null>(null);
+  /** The composer's mic is dictating: heard words go into the field, nothing is sent. */
+  const dictationRef = useRef<Dictation | null>(null);
+  /** Microphone access was given in this session: later presses start with no wait. */
+  const micAllowedRef = useRef(false);
+  /** Counts listenings: a start still waiting for the permission gives up once it has ended. */
+  const holdSeqRef = useRef(0);
+  /** The native microphone is recording for the current listening. */
+  const pttOnRef = useRef(false);
+  /** When the mic opened and how it ends, for the line above the field. */
+  const [mic, setMic] = useState<{ since: number; hint: string }>({
+    since: 0,
+    hint: MIC_HINT.tap,
+  });
+  /** The current listening's words: when it began, and when they last changed. */
+  const heardRef = useRef<{ startedAt: number; lastWordAt: number | null; text: string }>({
+    startedAt: 0,
+    lastWordAt: null,
+    text: '',
+  });
+  // "Stop listening by itself when I pause" (Settings › Assistant, off by default): a tapped mic
+  // ends once no new word has come for a few seconds. Holding the mic ends on release as ever.
+  useEffect(() => {
+    if (!holding) return;
+    const t = setInterval(() => {
+      if (!getSettings().micStopsOnPause || !handsFree.current || !pttOnRef.current) return;
+      if (pausedLongEnough({ ...heardRef.current, now: Date.now() })) holdEndRef.current();
+    }, 500);
+    return () => clearInterval(t);
+  }, [holding]);
+  /** Listen is being switched on (the native state follows in a moment). */
+  const listenStartingRef = useRef(false);
+  /** The first time Listen is switched on: what it does and where its notes go. */
+  const [listenIntro, setListenIntro] = useState(false);
   const noticeList = useNotices();
   const dark = useScheme() === 'dark' || offRecord;
   const theme = dark ? DARK : LIGHT;
@@ -353,11 +493,18 @@ export function AskScreen({
 
   // "Stop listening" / "start listening" said to Sidekick.
   useEffect(() => onListeningByVoice(setListening), []);
+  // Asked in the chat: "clear the chat" (its card's New chat button), and a request that waited
+  // for a setting to be switched on, asked again once it is (pending-request.ts).
+  const newChatRef = useRef<() => void>(() => {});
+  useEffect(() => onNewChatRequest(() => newChatRef.current()), []);
+  useEffect(() => pendingRequests.onRun((q) => askRef.current(q)), []);
   // Listening can stop outside this screen (Stop in the notification, Android ending the service):
   // re-read the real state when the app comes back and every few seconds while it is open, so the
   // button never shows "on" for a microphone that is off. A cheap synchronous native read.
   useEffect(() => {
     const sync = () => {
+      // Being switched on: the button already shows it; the native state follows.
+      if (listenStartingRef.current) return;
       const on = isListening();
       setListening((was) => {
         // Stopped elsewhere: drop the "Listening for …" line too.
@@ -453,15 +600,22 @@ export function AskScreen({
   // The chat continues from where it was left.
   useEffect(() => {
     loadChatHistory()
-      .then((h) => setMessages((now) => [...h, ...now]))
-      .catch((e) => console.log(`[chat] history failed: ${String(e)}`))
+      .then((h) => {
+        olderRef.current.more = h.length > 0;
+        setMessages((now) => [...h, ...now]);
+      })
+      .catch((e) => console.log(`[chat] history failed: ${errorLabel(e)}`))
       .finally(() => {
+        setHistoryReady(true);
+        // Android, once: "Make Sidekick your phone's assistant" (the only thing offered after
+        // install; other permissions are asked when first needed).
+        offerAssistant(Platform.OS, SidekickNative);
         // The first open after setup: a short hello with three things to try.
         const intro = takeIntroMessage();
         if (!intro) return;
         notices.post(
           {
-            key: 'intro',
+            key: INTRO_NOTICE,
             kind: 'decision',
             text: intro.text,
             actions: intro.tries.map((t, i) => ({ label: t, id: String(i) })),
@@ -483,6 +637,15 @@ export function AskScreen({
       SidekickNative.addListener('onWake', () => setStatus('Listening…')),
       // The words so far, live while the user talks; the final text replaces them.
       SidekickNative.addListener('onPartialTranscript', (e) => {
+        if (e.source === 'ptt' && e.text !== heardRef.current.text)
+          heardRef.current = { ...heardRef.current, lastWordAt: Date.now(), text: e.text };
+        // Dictating: the words so far go straight into the field (the final text replaces them).
+        const d = dictationRef.current;
+        if (d && e.source === 'ptt') {
+          dictationRef.current = { ...d, heard: e.text };
+          setQuestion(dictationText(d, e.text));
+          return;
+        }
         if (!busyRef.current || e.source === 'question') setStatus(partialStatus(e.text));
         // Still talking after a barge-in: keep waiting for the question.
         if (bargeWaitRef.current) armBargeWait(bargeWaitRef.current.replyId);
@@ -546,7 +709,7 @@ export function AskScreen({
         if (!busyRef.current) await indexPhotosWhenIdle(() => busyRef.current);
         void driveBackupIfDue();
       } catch (e) {
-        console.log(`[memory] ingest failed: ${String(e)}`);
+        console.log(`[memory] ingest failed: ${errorLabel(e)}`);
       }
     };
     const timer = setInterval(tick, 30_000);
@@ -560,7 +723,7 @@ export function AskScreen({
       appState.remove();
       clearInterval(timer);
     };
-  }, [armBargeWait, clearBargeWait]);
+  }, [armBargeWait, clearBargeWait, setQuestion]);
 
   // The widget's Capture opens the camera for that one photo.
   const captureEntry = entry?.kind === 'capture';
@@ -598,46 +761,96 @@ export function AskScreen({
     if (listening) {
       stopListening();
       setListening(false);
+      setListenIntro(false);
       setStatus('');
       return;
     }
-    const err = await startListening();
-    if (err) setStatus(err);
-    else {
-      setListening(true);
-      setStatus(`Listening for "${getSettings().wakePhrase}"`);
+    // The button turns on at once; the permission prompts and the microphone follow. A message
+    // sent meanwhile is asked like any other (nothing here waits on the chat).
+    listenStartingRef.current = true;
+    setListening(true);
+    const err = await startListening()
+      .catch((e) => `Couldn't start listening: ${e instanceof Error ? e.message : String(e)}`)
+      .finally(() => (listenStartingRef.current = false));
+    if (err) {
+      setListening(false);
+      setStatus(err);
+      return;
     }
+    setStatus(`Listening for "${getSettings().wakePhrase}"`);
+    // The first time: what Listen does, how to ask with it on, and where its notes go.
+    if (takeListenIntro()) setListenIntro(true);
   };
 
   // Also while answering: what is said then waits its turn like a typed message.
-  const holdStart = async (free = false, maxMs = HANDS_FREE_MAX_MS) => {
-    if (handsFree.current) return;
+  // `dictate`: the composer's mic; the words go into the field instead of being asked.
+  // The button shows listening the moment it is pressed (the line above the field, the red mic);
+  // the microphone starts right behind it. Only the first press of a session waits, for the
+  // permission prompts: asking again on every press took several round trips before the button
+  // changed.
+  const holdStart = async (free = false, maxMs = HANDS_FREE_MAX_MS, dictate = false) => {
+    if (handsFree.current || holdingRef.current) return;
     clearBargeWait();
-    if (!(await askMicPermission())) {
-      setStatus('Microphone permission is needed.');
-      return;
+    dictationRef.current = dictate ? startDictation(questionRef.current) : null;
+    const seq = ++holdSeqRef.current;
+    heardRef.current = { startedAt: Date.now(), lastWordAt: null, text: '' };
+    setHolding(true);
+    setMic({ since: Date.now(), hint: free ? MIC_HINT.tap : MIC_HINT.hold });
+    setStatus('');
+    if (free) handsFree.current = setTimeout(() => holdEndRef.current(), maxMs);
+    if (!micAllowedRef.current) {
+      const allowed = await askMicPermission().catch(() => false);
+      if (!allowed) {
+        if (holdSeqRef.current === seq) {
+          if (handsFree.current) clearTimeout(handsFree.current);
+          handsFree.current = null;
+          dictationRef.current = null;
+          setHolding(false);
+          setAsking(false);
+        }
+        setStatus('Microphone permission is needed.');
+        return;
+      }
+      micAllowedRef.current = true;
+      // Ended (or pressed again) while the permission was being asked: nothing to start.
+      if (holdSeqRef.current !== seq || !holdingRef.current) return;
     }
     speaker.current?.stop();
     setSpeakingId(null);
     SidekickNative.pttStart();
+    pttOnRef.current = true;
     haptic('listen');
-    setHolding(true);
-    if (free) {
-      handsFree.current = setTimeout(() => holdEndRef.current(), maxMs);
-      setStatus('Listening… tap the mic when done');
-    } else if (!handsFree.current) setStatus('Listening… let go when done');
   };
 
   const holdEnd = async () => {
     setAsking(false);
     if (handsFree.current) clearTimeout(handsFree.current);
     handsFree.current = null;
-    if (!holdingRef.current) return;
+    if (!holdingRef.current) {
+      dictationRef.current = null;
+      return;
+    }
+    holdSeqRef.current++;
     setHolding(false);
+    if (!pttOnRef.current) {
+      // Ended before the microphone had started (the permission prompt was still up).
+      dictationRef.current = null;
+      return;
+    }
+    pttOnRef.current = false;
     setStatus('Transcribing…');
     try {
       const { text, voice } = await SidekickNative.pttStop();
       if (voice && !offRecordRef.current) void learnOwnerVoice(voice).catch(() => {});
+      // Dictation: the final words replace the live ones in the field, to edit or send.
+      const d = dictationRef.current;
+      if (d) {
+        dictationRef.current = null;
+        const heard = text.trim() || d.heard;
+        if (heard) setQuestion(dictationText(d, heard));
+        setStatus(heard ? '' : "I didn't catch that.");
+        return;
+      }
       if (!text) {
         setStatus("I didn't catch that.");
         return;
@@ -645,28 +858,43 @@ export function AskScreen({
       setStatus('');
       await ask(text);
     } catch (e) {
+      // Dictation: what was heard so far stays in the field.
+      dictationRef.current = null;
       setStatus(`Couldn't hear you: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
 
-  // Mic: hold to talk (let go = ask), or tap to talk and tap again when done.
+  // Mic: tap to dictate and tap again when done, or hold to talk and let go; the words stream
+  // into the field and stay there to edit or send. Hands-free (driving / walking) asks at once.
   const micIn = () => {
     if (holdingRef.current || handsFree.current) {
       micPress.current = 'end';
       return;
     }
     micPress.current = { start: Date.now() };
-    void holdStart();
+    void holdStart(false, HANDS_FREE_MAX_MS, !handsFreeMode);
   };
   const micOut = () => {
     const p = micPress.current;
     micPress.current = null;
     if (!p) return;
     if (p === 'end') return void holdEnd();
+    // The microphone was refused meanwhile: nothing is listening, so nothing to keep open.
+    if (!holdingRef.current) return;
     if (isMicTap(p.start)) {
-      handsFree.current = setTimeout(() => holdEndRef.current(), HANDS_FREE_MAX_MS);
-      setStatus('Listening… tap the mic when done');
+      // Tapped: it listens until the mic is tapped again. Nothing ends it on a pause; only a
+      // long safety limit does (a mic left on by mistake).
+      const maxMs = dictationRef.current ? DICTATION_MAX_MS : MIC_TAP_MAX_MS;
+      handsFree.current = setTimeout(() => holdEndRef.current(), maxMs);
+      setMic((m) => ({ ...m, hint: MIC_HINT.tap }));
     } else void holdEnd();
+  };
+
+  // Typing while dictating: the edit is kept and later words go after it.
+  const editQuestion = (t: string) => {
+    const d = dictationRef.current;
+    if (d) dictationRef.current = editedDuringDictation(d, t);
+    setQuestion(t);
   };
 
   const notSaved = () => {
@@ -675,7 +903,28 @@ export function AskScreen({
     return true;
   };
 
-  // Capture: tap saves a photo; hold to add a voice note (released = saved).
+  // "Also save photos I take to the phone's gallery" (Settings › Camera & audio): a copy of a
+  // photo taken here goes to the gallery too; a line says so only when it could not.
+  const toGallery = (path: string) =>
+    void alsoSaveTakenPhoto(path, offRecordRef.current).then((line) => line && setStatus(line));
+
+  // Shutter tap: the photo waits in the composer (nothing is looked at until Send) and the
+  // camera closes. Hold: saved to memory instead, with a voice note while held (released = saved).
+  const takeShot = async () => {
+    if (!cameraOn || captureRef.current) return;
+    try {
+      const pic = await camera.current?.takePictureAsync({ quality: 0.6, shutterSound: false });
+      const path = stripFile(pic?.uri);
+      if (!path) throw new Error('no photo');
+      attachPhoto({ path, at: Date.now(), from: 'camera' });
+      toGallery(path);
+      setUseCamera(false);
+      setCameraReady(false);
+    } catch (e) {
+      setStatus(`Couldn't take the photo: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
   const captureStart = () => {
     if (!cameraOn || captureRef.current || notSaved()) return;
     const at = Date.now();
@@ -710,47 +959,82 @@ export function AskScreen({
       const path = await c.photo;
       if (!path) throw new Error('no photo');
       await capturePhoto(path, note, c.at);
+      toGallery(path);
       setStatus(note ? `Saved photo with note: "${note}"` : 'Saved photo');
     } catch (e) {
       setStatus(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
 
-  // Shared into Sidekick from another app, or attached with the paperclip: a picture to ask
-  // about, text in the composer, or a file, recording, video, link or selected text as the
-  // chat's attachment (shared-doc.ts).
-  const openShared = useCallback((item: SharedItem) => {
-    const kind = sharedKind(item);
-    if (kind === 'image' || kind === 'text') {
-      if (item.imagePath)
-        setScreen({ shot: item.imagePath, text: '', at: Date.now(), shared: true });
-      const text = sharedComposerText(item);
-      if (text) setQuestion((cur) => (cur.trim() ? `${cur.trim()}\n${text}` : text));
-      return;
-    }
-    if (!kind) return;
-    setStatus('Opening the file…');
-    void attachmentFor(item)
-      .then((a) => {
-        if (!a) return;
-        if (a.kind === 'image' && a.path) {
-          // A picture sent as a file: asked about like a shared picture (sight + text in it).
-          setAttachment(null);
-          setScreen({ shot: a.path, text: '', at: Date.now(), shared: true });
-          return;
-        }
-        setScreen(null);
-        setAttachment(a);
-      })
-      .catch((e) => console.log(`[share] ${String(e)}`))
-      .finally(() => setStatus(''));
-  }, []);
+  const closeAttachment = useCallback(() => {
+    const a = attachmentRef.current;
+    if (a?.recordingId && !a.text && !a.error && (a.progress ?? 0) < 1)
+      cancelRecording(a.recordingId);
+    a?.frames?.forEach((f) => SidekickNative.deleteFile(f.path));
+    // Selected text: the other app gets nothing back, and its waiting step closes.
+    if (a?.kind === 'selection' && a.replaceable) integrationsNative()?.finishProcessText?.(null);
+    attachmentRef.current = null;
+    setAttachment(null);
+    setFilePending(false);
+  }, [setFilePending]);
+
+  /** Removed with its ×, or replaced: a shutter photo nobody sent is deleted. */
+  const dropPhoto = useCallback(() => {
+    const p = photoRef.current;
+    if (p?.from === 'camera') SidekickNative.deleteFile(p.path);
+    setPhoto(null);
+  }, [setPhoto]);
+
+  // One photo or file waits at a time (the engine answers about one): a new one replaces it.
+  const attachPhoto = useCallback(
+    (p: ComposerPhoto) => {
+      if (photoRef.current?.path !== p.path) dropPhoto();
+      if (filePendingRef.current) closeAttachment();
+      setPhoto(p);
+    },
+    [closeAttachment, dropPhoto, setPhoto],
+  );
+
+  // Shared into Sidekick from another app, or attached with the paperclip: a picture or a file,
+  // recording, video, link or selected text waits in the composer until Send (a file then stays
+  // as the chat's attachment, shared-doc.ts); text goes into the field.
+  const openShared = useCallback(
+    (item: SharedItem) => {
+      const kind = sharedKind(item);
+      if (kind === 'image' || kind === 'text') {
+        if (item.imagePath) attachPhoto({ path: item.imagePath, at: Date.now(), from: 'picked' });
+        const text = sharedComposerText(item);
+        if (text) setQuestion((cur) => (cur.trim() ? `${cur.trim()}\n${text}` : text));
+        return;
+      }
+      if (!kind) return;
+      setStatus('Opening the file…');
+      void attachmentFor(item)
+        .then((a) => {
+          if (!a) return;
+          if (a.kind === 'image' && a.path) {
+            // A picture sent as a file: asked about like a photo (sight + text in it).
+            attachPhoto({ path: a.path, at: Date.now(), from: 'picked' });
+            return;
+          }
+          dropPhoto();
+          setScreen(null);
+          if (attachmentRef.current && attachmentRef.current.at !== a.at) closeAttachment();
+          attachmentRef.current = a;
+          setAttachment(a);
+          setFilePending(true);
+        })
+        .catch((e) => console.log(`[share] ${errorLabel(e)}`))
+        .finally(() => setStatus(''));
+    },
+    [attachPhoto, closeAttachment, dropPhoto, setFilePending, setQuestion],
+  );
   useEffect(() => watchShares(openShared), [openShared]);
   const attachFile = () => {
     void pickAttachment()
       .then((item) => item && openShared(item))
       .catch((e) => {
-        console.log(`[attach] ${String(e)}`);
+        console.log(`[attach] ${errorLabel(e)}`);
         setStatus("Couldn't open the file picker.");
       });
   };
@@ -808,16 +1092,6 @@ export function AskScreen({
     });
   }, [recordingDone]);
 
-  const closeAttachment = () => {
-    const a = attachmentRef.current;
-    if (a?.recordingId && !a.text && !a.error && (a.progress ?? 0) < 1)
-      cancelRecording(a.recordingId);
-    a?.frames?.forEach((f) => SidekickNative.deleteFile(f.path));
-    // Selected text: the other app gets nothing back, and its waiting step closes.
-    if (a?.kind === 'selection' && a.replaceable) integrationsNative()?.finishProcessText?.(null);
-    setAttachment(null);
-  };
-
   const replaceInApp = (text: string) => {
     const ok = integrationsNative()?.finishProcessText?.(text) ?? false;
     setStatus(ok ? '' : 'That app is no longer waiting for the text. Copy it instead.');
@@ -857,6 +1131,8 @@ export function AskScreen({
     const typed = spoken === undefined && !again && !from;
     // Something was asked after a barge-in: no "didn't catch that" for it.
     clearBargeWait();
+    // The first-run hello (three things to try) goes once anything is sent; it is posted once.
+    notices.dismiss(INTRO_NOTICE);
     const voiced = from ? from.spoken : spoken !== undefined;
     if (from) [followUp, offRecordNow] = [from.followUp, from.offRecord];
     // Editing a queued message: the new text takes its place in the queue.
@@ -864,55 +1140,92 @@ export function AskScreen({
     if (typed && eq) {
       setEditingQueued(null);
       if (queueRef.current.some((m) => m.id === eq)) {
-        setQueue((qq) => editQueued(qq, eq, question));
+        setQueue((qq) => editQueued(qq, eq, questionRef.current));
         setQuestion('');
         pumpRef.current();
         return;
       }
     }
+    // What waits in the composer goes with this message (not with a Try again, a queued one or a
+    // routine's question): the photo, or the file not sent yet.
+    const fromComposer = !again && !from && !routineRef.current;
+    const photoNow = from ? (from.photo ?? null) : fromComposer ? photoRef.current : null;
+    const fileNow: SentFile | null = from
+      ? (from.file ?? null)
+      : fromComposer && filePendingRef.current && attachmentRef.current
+        ? sentFile(attachmentRef.current)
+        : null;
+    const takeComposer = () => {
+      if (!fromComposer) return;
+      if (photoNow) setPhoto(null);
+      if (fileNow) setFilePending(false);
+    };
     // Sent while answering: queued, answered in turn.
     if (busyRef.current) {
-      const text = typed ? question : (spoken ?? '');
-      if (!text.trim() || again || from) return;
+      const text =
+        (typed ? questionRef.current : (spoken ?? '')).trim() || (fileNow ? 'Summarise this.' : '');
+      // A queued message whose turn came while something else had just started: it goes back to
+      // the front of the queue (never dropped).
+      if (from) return setQueue((qq) => toFront(enqueue(qq, from), from.id));
+      if ((!text && !photoNow) || again) return;
       if (typed) {
         setQuestion('');
         if (editingRef.current) setEditing(null);
       }
+      takeComposer();
       const barged = !typed && bargedRef.current;
       bargedRef.current = false;
       const at = Date.now();
       queueMessage(
-        { id: `q${at}`, text, at, spoken: !typed, followUp, offRecord: offRecordNow },
+        {
+          id: `q${at}`,
+          text,
+          at,
+          spoken: !typed,
+          followUp,
+          offRecord: offRecordNow,
+          ...(photoNow ? { photo: photoNow } : {}),
+          ...(fileNow ? { file: fileNow } : {}),
+        },
         barged,
       );
       return;
     }
     // A screenshot from the assist key is for questions asked soon after, not ones much later.
-    const att = attachmentRef.current;
-    const grab = !att && screen && Date.now() - screen.at < SCREEN_TTL_MS ? screen : null;
-    if (screen && !grab) setScreen(null);
+    // A photo sent with this message is what it is about (a file attached earlier waits).
+    const att = photoNow ? null : attachmentRef.current;
+    const grab =
+      !att && !photoNow && screen && Date.now() - screen.at < SCREEN_TTL_MS ? screen : null;
+    if (screen && !grab && !photoNow) setScreen(null);
+    // The words as sent: nothing typed with a photo or file shows just the photo or file.
+    const said = (from?.text ?? again?.text ?? spoken ?? questionRef.current).trim();
     const q =
-      (from?.text ?? again?.text ?? spoken ?? question).trim() ||
-      (att ? 'Summarise this.' : '') ||
-      (grab
-        ? grab.shared
-          ? SHARED_QUESTION
-          : SCREEN_QUESTION
-        : cameraOn
-          ? DEFAULT_PHOTO_QUESTION
-          : '');
+      said ||
+      questionForEmpty(photoNow, att, {
+        camera: DEFAULT_PHOTO_QUESTION,
+        picked: SHARED_QUESTION,
+        file: 'Summarise this.',
+      }) ||
+      (grab ? (grab.shared ? SHARED_QUESTION : SCREEN_QUESTION) : '');
     if (!q) return;
     // Edit (the typed question sent from the box) or Try again: replaces the last exchange, if
     // it still is the last one. Anything else asked meanwhile ends the edit.
     const target = again?.replace ?? (typed ? editingRef.current : null);
     const replace =
-      target && !offRecordNow && lastExchange(messagesRef.current)?.reply.id === target.reply.id
+      target &&
+      (!offRecordNow || target.reply.failed) &&
+      lastExchange(messagesRef.current)?.reply.id === target.reply.id
         ? target
         : null;
     if (editingRef.current) setEditing(null);
-    // iPhone: no live camera to look through (ADR 0006). "What am I looking at?" with the camera
-    // closed opens it instead of asking the model blind; the next send takes the photo.
-    if (onIphone() && !grab && !cameraOn && wantsCameraNow(q)) {
+    // iPhone: no live camera to look through (ADR 0006). "What am I looking at?" with no photo
+    // opens the camera instead of asking the model blind; the shutter puts the photo in the
+    // composer with the question, and Send asks.
+    if (onIphone() && !grab && !photoNow && !att && wantsCameraNow(q)) {
+      // The words stay in the box here (the photo goes with them), so a second press handled
+      // before the screen has drawn again is told apart by this flag, not by an empty box.
+      if (openingCameraRef.current) return;
+      openingCameraRef.current = true;
       const at = Date.now();
       const allowed = permission?.granted || (await requestPermission()).granted;
       if (allowed) setUseCamera(true);
@@ -931,6 +1244,10 @@ export function AskScreen({
       return;
     }
     if (typed) setQuestion('');
+    takeComposer();
+    // Asking brings the chat to its end, to follow the answer.
+    followRef.current = true;
+    setShowJump(false);
     busyRef.current = true;
     bargedRef.current = false;
     stopReasonRef.current = null;
@@ -943,16 +1260,26 @@ export function AskScreen({
     holdBackground();
     awaitingVoiceRef.current = false;
     const keepHistory = conversation.current.keepHistory(followUp, Date.now());
-    await yieldToQuestion();
+    // A failed background pass must not leave the chat busy for ever (every later message would
+    // wait in the queue with no answer).
+    await yieldToQuestion().catch(() => {});
     const at = Date.now();
     const userId = `u${at}`;
     const replyId = `a${at}`;
     lastReplyRef.current = replyId;
+    // Try again keeps the earlier answers as versions of the new one (‹ 1/2 ›); Edit doesn't.
+    let kept: ReturnType<typeof keptVersions> = [];
     if (replace) {
-      // Out of the model's chat, the saved chat and memory before it is asked again.
-      await forgetLastExchange(replace.reply.text, replace.reply.momentId).catch((e) =>
-        console.log(`[chat] forgetting the last exchange failed: ${String(e)}`),
-      );
+      await versionWorkRef.current.catch(() => {});
+      // The version shown now is the one stored (a flip may have just finished).
+      const reply = messagesRef.current.find((m) => m.id === replace.reply.id) ?? replace.reply;
+      if (again) kept = keptVersions(reply);
+      // Out of the model's chat, the saved chat and memory before it is asked again (a failed
+      // answer saved nothing, so its bubbles just go).
+      if (!reply.failed)
+        await forgetLastExchange(reply.text, reply.momentId).catch((e) =>
+          console.log(`[chat] forgetting the last exchange failed: ${errorLabel(e)}`),
+        );
       setMessages((m) => withoutExchange(m, replace));
     }
     const routine = routineRef.current;
@@ -962,12 +1289,22 @@ export function AskScreen({
       {
         id: userId,
         role: 'user',
-        text: routine?.label ?? q,
+        text: routine?.label ?? (photoNow || fileNow ? said : q),
         at,
         spoken: voiced,
         offRecord: offRecordNow,
+        ...(photoNow ? { media: [{ momentAt: at, kind: 'photo', path: photoNow.path }] } : {}),
+        ...(fileNow ? { file: fileNow } : {}),
       },
-      { id: replyId, role: 'assistant', text: '', at, pending: true, offRecord: offRecordNow },
+      {
+        id: replyId,
+        role: 'assistant',
+        text: '',
+        at,
+        pending: true,
+        offRecord: offRecordNow,
+        ...(kept.length ? { versions: [...kept, { text: '' }], version: kept.length } : {}),
+      },
     ]);
     setPhase('thinking');
     speaker.current?.stop();
@@ -981,7 +1318,7 @@ export function AskScreen({
     const sp = new StreamingSpeaker(speak);
     speaker.current = sp;
     setSpeakingId(speak ? replyId : null);
-    setErrorDetails(null);
+    setProgress('');
     let tick: ReturnType<typeof setInterval> | undefined;
     try {
       await Promise.all([
@@ -991,22 +1328,8 @@ export function AskScreen({
         stopConversationNotes(),
         stopTranslateHeard(),
       ]);
-      let imagePath: string | null = null;
-      const visible = AppState.currentState === 'active';
-      if (grab) imagePath = grab.shot;
-      else if (
-        !att &&
-        cameraOn &&
-        visible &&
-        (q === DEFAULT_PHOTO_QUESTION || asksAboutWhatIsInView(q))
-      ) {
-        const pic = await camera.current?.takePictureAsync({ quality: 0.6, shutterSound: false });
-        imagePath = stripFile(pic?.uri);
-      }
-      if (imagePath) {
-        const shown: ChatMedia[] = [{ momentAt: at, kind: 'photo', path: imagePath }];
-        setMessages((m) => patchMessage(m, userId, { media: shown }));
-      }
+      // Only a photo attached in the composer (or a screenshot) is looked at: none is taken here.
+      const imagePath: string | null = photoNow?.path ?? grab?.shot ?? null;
       let answered = false;
       let webOffered = false;
       let shownFinal = false;
@@ -1017,7 +1340,7 @@ export function AskScreen({
       const showStep = (line: string) => {
         if (answered || gaveUp) return;
         watch.step(line, Date.now());
-        setStatus(line);
+        setProgress(line);
       };
       showStep(imagePath ? 'Looking…' : 'Thinking…');
       let giveUp: (r: 'stalled') => void = () => {};
@@ -1025,7 +1348,7 @@ export function AskScreen({
       tick = setInterval(() => {
         const now = Date.now();
         if (watch.stalled(now)) giveUp('stalled');
-        else if (!answered && !gaveUp) setStatus(watch.line(now));
+        else if (!answered && !gaveUp) setProgress(watch.line(now));
       }, 1000);
       // offTheRecord: uses all memories, saves nothing (assistant.ts).
       const opts = {
@@ -1048,7 +1371,7 @@ export function AskScreen({
       const onAnswerText = (full: string) => {
         if (gaveUp) return;
         watch.alive(Date.now());
-        if (!answered) setStatus('');
+        if (!answered) setProgress('');
         answered = true;
         written = full;
         setPhase('answering');
@@ -1086,18 +1409,24 @@ export function AskScreen({
         stopPicture();
         cancelLlm();
         const waitedOn = watch.status;
-        console.log(`[ask] no progress for ${STALL_MS / 1000} s (${waitedOn}); stopped`);
-        setMessages((m) =>
-          patchMessage(m, replyId, {
-            text: imagePath ? STALLED_PHOTO_TEXT : STALLED_TEXT,
-            pending: false,
-          }),
-        );
-        setStatus('');
+        console.log(`[ask] no progress for ${STALL_MS / 1000} s (${logLabel(waitedOn)}); stopped`);
         const stall = Object.assign(new Error(`No progress for ${STALL_MS / 1000} s`), {
           code: 'answer-timeout',
         });
-        setErrorDetails(() => () => errorDetailsFor(imagePath ? 'photo answer' : 'answer', stall));
+        const message = imagePath ? STALLED_PHOTO_TEXT : STALLED_TEXT;
+        // What was written so far stays; the plain line and Retry follow it in the bubble.
+        setMessages((m) =>
+          patchMessage(m, replyId, {
+            text: written,
+            pending: false,
+            failed: {
+              message,
+              details: () => errorDetailsFor(imagePath ? 'photo answer' : 'answer', stall),
+            },
+          }),
+        );
+        setProgress('');
+        announce(message);
         return;
       }
       const r = first;
@@ -1133,24 +1462,37 @@ export function AskScreen({
           momentId: r.momentId,
           picture: r.picture,
           link: r.link,
+          links: r.links,
           stopped,
+          // A picture is saved with its drawing, so it is not a version of a written answer.
+          ...(r.picture ? { versions: undefined, version: undefined } : {}),
         }),
       );
       shownFinal = true;
       if (r.momentId != null) setMessages((m) => patchMessage(m, userId, { momentId: r.momentId }));
       if (!speak) conversation.current.answered(Date.now());
       setStatus('');
+      setProgress('');
+      announce(finishedAnnouncement(r.text, speak || readBack));
       const src = r.sources.length ? ` · ${r.sources.length} memories` : '';
       console.log(`[ask] ${imagePath ? 'photo' : 'text'} ${r.ms} ms ttft ${r.ttftMs} ms${src}`);
     } catch (e) {
       setSpeakingId(null);
+      setProgress('');
       const stopped = stopReasonRef.current ? true : undefined;
-      setMessages((m) => patchMessage(m, replyId, { pending: false, stopped }));
-      console.log(`[ask] ${stopped ? 'stopped' : 'failed'}: ${String(e)}`);
       // Stopped (Stop, Send now, talking over it): the cancelled pass is no failure to report.
-      if (stopped) return;
-      setStatus(`Something went wrong: ${e instanceof Error ? e.message : String(e)}`);
-      setErrorDetails(() => () => errorDetailsFor('answer', e));
+      // Failed: a plain line with Retry in the bubble; the raw error only in its details.
+      setMessages((m) =>
+        patchMessage(m, replyId, {
+          pending: false,
+          stopped,
+          failed: stopped
+            ? undefined
+            : { message: FAILED_TEXT, details: () => errorDetailsFor('answer', e) },
+        }),
+      );
+      console.log(`[ask] ${stopped ? 'stopped' : 'failed'}: ${errorLabel(e)}`);
+      if (!stopped) announce(FAILED_TEXT);
     } finally {
       if (tick) clearInterval(tick);
       holdLiveCamera(false);
@@ -1162,6 +1504,10 @@ export function AskScreen({
       stopReasonRef.current = null;
       answerOver();
       busyRef.current = false;
+      if (newChatAfterRef.current) {
+        newChatAfterRef.current = false;
+        startNewChat();
+      }
       // Spoken answers release on onVoiceIdle; nothing spoken (or an error) releases now.
       if (!awaitingVoiceRef.current) releaseBackground();
       setPhase('idle');
@@ -1197,7 +1543,7 @@ export function AskScreen({
   /** Send now on a queued message (with the box's text, if it was being edited). */
   const sendQueuedNow = (id: string) => {
     if (editingQueuedRef.current === id) {
-      setQueue((qq) => editQueued(qq, id, question));
+      setQueue((qq) => editQueued(qq, id, questionRef.current));
       setQuestion('');
       setEditingQueued(null);
     }
@@ -1223,22 +1569,73 @@ export function AskScreen({
     }
   };
 
-  /** Long-press send: while answering, Send now; otherwise Off the record. */
-  const sendLong = () => {
-    if (!busyRef.current || phase === 'loading') {
-      setOffRecord(true);
-      return void ask(undefined, false, true);
-    }
-    const text = question.trim();
-    if (!text) return;
-    setQuestion('');
-    if (editingRef.current) setEditing(null);
-    setEditingQueued(null);
+  /**
+   * Typed on another page (the docked Ask Sidekick bar, chat-bridge.ts): it is this chat's next
+   * message, queued like any other while an answer is being written.
+   */
+  const askFromElsewhere = (text: string) => {
     const at = Date.now();
-    queueMessage(
-      { id: `q${at}`, text, at, spoken: false, followUp: false, offRecord: offRecordRef.current },
-      true,
-    );
+    const m: QueuedMessage = {
+      id: `q${at}`,
+      text,
+      at,
+      spoken: false,
+      followUp: false,
+      offRecord: offRecordRef.current,
+    };
+    if (busyRef.current) queueMessage(m, false);
+    else void ask(undefined, false, m.offRecord, undefined, m);
+  };
+
+  /** A suggestion tapped on the empty chat: asked as if typed (not spoken back), queued if busy. */
+  const askSuggestion = (text: string) => {
+    haptic('tap');
+    const at = Date.now();
+    const m: QueuedMessage = {
+      id: `q${at}`,
+      text,
+      at,
+      spoken: false,
+      followUp: false,
+      offRecord: offRecordRef.current,
+    };
+    if (busyRef.current) queueMessage(m, false);
+    else void ask(undefined, false, m.offRecord, undefined, m);
+  };
+
+  /**
+   * ‹ › on an answer Try again kept versions of: shows the next or previous one, and that one
+   * becomes the answer the model's chat and memory hold (chooseAnswerVersion), so a follow-up
+   * question is about what is on screen. Off the record nothing is stored, so only the view
+   * changes.
+   */
+  const flipVersion = (id: string, step: 1 | -1) => {
+    const apply = (f: (msgs: ChatMessage[]) => ChatMessage[]) => {
+      messagesRef.current = f(messagesRef.current);
+      setMessages(f);
+    };
+    versionWorkRef.current = versionWorkRef.current.then(async () => {
+      const msgs = messagesRef.current;
+      const i = msgs.findIndex((x) => x.id === id);
+      const m = msgs[i];
+      const q = msgs[i - 1];
+      if (!m?.versions || m.pending || q?.role !== 'user') return;
+      const next = withVersion(m, (m.version ?? m.versions.length - 1) + step);
+      if (next === m) return;
+      apply((all) => all.map((x) => (x.id === id ? next : x)));
+      announce(`Version ${(next.version ?? 0) + 1} of ${next.versions?.length ?? 1}`);
+      if (m.offRecord) return;
+      const momentId = await chooseAnswerVersion({
+        question: q.text,
+        at: m.at,
+        from: m.failed ? undefined : { text: m.text, momentId: m.momentId },
+        to: next.failed ? undefined : next.text,
+      }).catch((e) => {
+        console.log(`[chat] keeping the shown version failed: ${errorLabel(e)}`);
+        return m.momentId;
+      });
+      apply((all) => patchMessage(patchMessage(all, id, { momentId }), q.id, { momentId }));
+    });
   };
   // Long-press on a message: Edit, Try again (last exchange only) or Read aloud.
   const onMessageAction = (m: ChatMessage, action: MessageAction) => {
@@ -1250,6 +1647,10 @@ export function AskScreen({
       // Android says when the voice is done (onVoiceIdle clears the mute button).
       setSpeakingId(Platform.OS === 'android' ? m.id : null);
       sp.finish(m.text);
+      return;
+    }
+    if (action === 'previous' || action === 'next') {
+      flipVersion(m.id, action === 'next' ? 1 : -1);
       return;
     }
     const x = lastExchange(messagesRef.current);
@@ -1272,10 +1673,19 @@ export function AskScreen({
   useEffect(() => {
     actionRef.current = onMessageAction;
     askRef.current = (q: string, followUp?: boolean) => void ask(q, followUp);
+    // After Allow on a permission card: the request it stopped is asked again, its answer taking
+    // the place of the "I need…" reply when that is still the last one (continue-request.ts).
+    setRerunner((q) => {
+      const x = busyRef.current ? null : lastExchange(messagesRef.current);
+      if (x && x.question.text === q)
+        void ask(undefined, false, offRecordRef.current, { text: q, replace: x });
+      else void ask(q);
+    });
     routineAskRef.current = (q: string) => ask(q);
     holdEndRef.current = () => void holdEnd();
     holdStartRef.current = (free, maxMs) => void holdStart(free, maxMs);
     pumpRef.current = pump;
+    askElsewhereRef.current = askFromElsewhere;
     stopRef.current = stop;
     bargeQuietRef.current = bargeQuiet;
   });
@@ -1293,6 +1703,7 @@ export function AskScreen({
       const path = stripFile(pic?.uri);
       if (!path) throw new Error('no photo');
       await capturePhoto(path, null, at);
+      toGallery(path);
       setStatus('Saved photo');
     } catch (e) {
       setStatus(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`);
@@ -1356,6 +1767,81 @@ export function AskScreen({
     }
   };
 
+  /**
+   * New chat (header menu): the screen clears and the model starts a fresh chat; memories stay
+   * and nothing saved is deleted (assistant.ts startNewChat). An answer being written stops.
+   */
+  const newChat = () => {
+    // An answer being written stops first; the fresh chat starts once it has ended, so the
+    // stopped answer isn't recorded into the new one.
+    if (busyRef.current) {
+      newChatAfterRef.current = true;
+      stop();
+    } else startNewChat();
+    clearBargeWait();
+    setQueue(() => []);
+    owedRef.current = [];
+    lastReplyRef.current = null;
+    if (editingRef.current) setEditing(null);
+    if (editingQueuedRef.current) {
+      setEditingQueued(null);
+      setQuestion('');
+    }
+    setMessages([]);
+    setStatus('');
+    setProgress('');
+    olderRef.current.more = false;
+    followRef.current = true;
+    setShowJump(false);
+  };
+  newChatRef.current = newChat;
+
+  /** Scrolled to the top: the exchanges before the oldest one on screen (since the last New chat). */
+  const loadOlder = () => {
+    const o = olderRef.current;
+    if (!o.more || o.loading) return;
+    const before = oldestSavedAt(messagesRef.current);
+    if (before === undefined) return void (o.more = false);
+    o.loading = true;
+    loadChatHistory(HISTORY_EXCHANGES, before)
+      .then((h) => {
+        o.more = h.length > 0;
+        const ids = new Set(messagesRef.current.map((m) => m.id));
+        const fresh = h.filter((m) => !ids.has(m.id));
+        if (fresh.length) setMessages((now) => [...fresh, ...now]);
+      })
+      .catch((e) => console.log(`[chat] older history failed: ${errorLabel(e)}`))
+      .finally(() => {
+        o.loading = false;
+      });
+  };
+
+  /** Follows the answer only while the chat is at its end; scrolled up, a ↓ button jumps back. */
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    const at = {
+      offsetY: contentOffset.y,
+      contentHeight: contentSize.height,
+      viewHeight: layoutMeasurement.height,
+    };
+    const bottom = nearBottom(at);
+    // A programmatic scroll to the end passes through positions short of it: only the user's
+    // own scrolling stops the following.
+    if (bottom) followRef.current = true;
+    else if (draggingRef.current) followRef.current = false;
+    setShowJump(!followRef.current);
+    if (draggingRef.current && nearTop(at) && at.contentHeight > at.viewHeight) loadOlder();
+  };
+  const jumpToEnd = () => {
+    followRef.current = true;
+    setShowJump(false);
+    scroll.current?.scrollToEnd({ animated: true });
+  };
+
+  useEffect(() => {
+    chatBridge.publish(chatTail(messages, progress, queue.length));
+  }, [messages, progress, queue.length]);
+
   // Messages and notices in time order: a notice sits where it happened.
   const items = useMemo(
     () =>
@@ -1366,14 +1852,25 @@ export function AskScreen({
     [messages, noticeList],
   );
 
-  const placeholder = attachment
-    ? 'Ask about it'
-    : screen
-      ? screen.shared
-        ? SHARED_QUESTION
-        : SCREEN_QUESTION
-      : cameraOn
-        ? DEFAULT_PHOTO_QUESTION
+  const chips = composerChips(photo, filePending ? attachment : null);
+  const removeChip = (key: string) => {
+    if (key.startsWith('p')) dropPhoto();
+    else closeAttachment();
+  };
+
+  // An empty chat: a few things to try (the same ones as the first-run hello).
+  const suggestions = useMemo(() => introMessage().tries, []);
+
+  const placeholder = photo
+    ? photo.from === 'camera'
+      ? DEFAULT_PHOTO_QUESTION
+      : SHARED_QUESTION
+    : attachment
+      ? 'Ask about it'
+      : screen
+        ? screen.shared
+          ? SHARED_QUESTION
+          : SCREEN_QUESTION
         : 'Ask Sidekick';
 
   return (
@@ -1390,83 +1887,16 @@ export function AskScreen({
             webUsed={webUsed}
             live={live}
             onStopLive={stopLiveCamera}
+            onNewChat={newChat}
           />
 
-          <ScrollView
-            ref={scroll}
-            style={styles.flex}
-            contentContainerStyle={styles.chat}
-            onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
-            keyboardShouldPersistTaps="handled"
-          >
-            {items.length === 0 && phase !== 'loading' ? (
-              <AppText style={[styles.empty, { color: theme.faint }]}>
-                {offRecord ? 'Nothing you say here is saved.' : 'Ask anything, or tap the camera.'}
-              </AppText>
-            ) : null}
-            {items.map((it) =>
-              'm' in it && it.m ? (
-                <View key={it.key}>
-                  <MessageBubble
-                    m={it.m}
-                    theme={theme}
-                    speaking={speakingId === it.m.id}
-                    onMute={speakingId === it.m.id ? mute : undefined}
-                    redo={redoable?.question.id === it.m.id || redoable?.reply.id === it.m.id}
-                    onAction={messageAction}
-                  />
-                  {it.m.draftId ? <DraftCard id={it.m.draftId} theme={theme} /> : null}
-                  {it.m.textResult && !it.m.pending && it.m.text ? (
-                    <TextResultActions
-                      text={it.m.text}
-                      canReplace={!!attachment?.replaceable}
-                      onReplace={() => replaceInApp(it.m.text)}
-                    />
-                  ) : null}
-                </View>
-              ) : 'n' in it && it.n ? (
-                <NoticeItem key={it.key} n={it.n} theme={theme} />
-              ) : null,
-            )}
-            <QueuedMessages
-              queue={queue}
-              theme={theme}
-              editingId={editingQueued}
-              onSendNow={sendQueuedNow}
-              onEdit={editQueuedMessage}
-              onRemove={removeQueued}
-            />
-            {status ? (
-              <AppText variant="bodySmall" style={[styles.status, { color: theme.faint }]}>
-                {status}
-              </AppText>
-            ) : null}
-            {errorDetails && phase === 'idle' ? (
-              <View style={styles.errorDetails}>
-                <ErrorDetailsButton details={errorDetails} />
-              </View>
-            ) : null}
-          </ScrollView>
-
-          {attachment ? (
-            <AttachmentBar
-              attachment={attachment}
-              busy={phase !== 'idle'}
-              onAsk={(q) => void ask(q)}
-              onClose={closeAttachment}
-              onSave={() =>
-                void shareSheet(attachment).catch((e) => {
-                  console.log(`[sheet] save failed: ${String(e)}`);
-                  setStatus("Couldn't save the sheet.");
-                })
-              }
-            />
-          ) : screen ? (
-            <ScreenGrabBar grab={screen} onSave={saveScreen} onClose={() => setScreen(null)} />
-          ) : null}
-
-          <LiveConversation listening={listening} />
-
+          {/* The screen from top to bottom, always in this order (each part only when in use):
+              header (with the Off the record banner) · camera (preview or live feed) · Listen
+              (its first-use notice, then the live conversation) · the chat, which is the only
+              part that scrolls (greeting or messages and notices, queued messages, status) ·
+              what the next message is about (attached file or screenshot bar) · editing banner ·
+              photo / file waiting to be sent · the composer. Everything fixed lines up on the
+              same side margin. */}
           {cameraOn ? (
             <View style={styles.cameraBox}>
               {live ? (
@@ -1509,13 +1939,146 @@ export function AskScreen({
                   feedback="dim"
                   hitSlop={0}
                   style={[styles.shutter, capturing && styles.shutterOn]}
-                  onPressIn={captureStart}
-                  onPressOut={captureEnd}
+                  onPress={() => void takeShot()}
+                  onLongPress={captureStart}
+                  onPressOut={() => void captureEnd()}
                   accessibilityRole="button"
-                  accessibilityLabel="Capture photo, hold to add a voice note"
+                  accessibilityLabel="Take photo"
+                  accessibilityHint="The photo waits in the message box until you send. Hold to save it to memory with a voice note instead."
                 />
               )}
             </View>
+          ) : null}
+
+          {listenIntro && listening ? (
+            <ListenIntro
+              text={listenIntroText(getSettings())}
+              onDismiss={() => setListenIntro(false)}
+            />
+          ) : null}
+          <LiveConversation listening={listening} compact={cameraOn} />
+
+          <View style={styles.flex}>
+            <ScrollView
+              ref={scroll}
+              testID="chat"
+              style={styles.flex}
+              contentContainerStyle={styles.chat}
+              onContentSizeChange={() =>
+                followRef.current && scroll.current?.scrollToEnd({ animated: true })
+              }
+              onScroll={onScroll}
+              scrollEventThrottle={100}
+              onScrollBeginDrag={() => (draggingRef.current = true)}
+              onScrollEndDrag={() => (draggingRef.current = false)}
+              onMomentumScrollBegin={() => (draggingRef.current = true)}
+              onMomentumScrollEnd={() => (draggingRef.current = false)}
+              // Older history added above keeps what is being read in place.
+              maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+              keyboardShouldPersistTaps="handled"
+            >
+              {items.length === 0 && historyReady ? (
+                offRecord ? (
+                  <AppText style={[styles.empty, { color: theme.faint }]}>
+                    Nothing you say here is saved.
+                  </AppText>
+                ) : (
+                  <View style={styles.greeting}>
+                    <AppText variant="title" style={{ color: theme.text }}>
+                      How can I help?
+                    </AppText>
+                    <AppText style={{ color: theme.faint }}>
+                      Ask anything, or tap the camera.
+                    </AppText>
+                    <View style={styles.chips}>
+                      {suggestions.map((t) => (
+                        <Tappable
+                          key={t}
+                          feedback="dim"
+                          style={[styles.chip, { borderColor: theme.border }]}
+                          onPress={() => askSuggestion(t)}
+                          accessibilityRole="button"
+                        >
+                          <AppText variant="bodySmall" style={{ color: theme.text }}>
+                            {t}
+                          </AppText>
+                        </Tappable>
+                      ))}
+                    </View>
+                  </View>
+                )
+              ) : null}
+              {items.map((it) =>
+                'm' in it && it.m ? (
+                  <View key={it.key}>
+                    <MessageBubble
+                      m={it.m}
+                      theme={theme}
+                      speaking={speakingId === it.m.id}
+                      onMute={speakingId === it.m.id ? mute : undefined}
+                      redo={redoable?.question.id === it.m.id || redoable?.reply.id === it.m.id}
+                      onAction={messageAction}
+                      progress={it.m.pending && !it.m.text ? progress : undefined}
+                    />
+                    {it.m.draftId ? <DraftCard id={it.m.draftId} theme={theme} /> : null}
+                    {it.m.textResult && !it.m.pending && it.m.text ? (
+                      <TextResultActions
+                        text={it.m.text}
+                        canReplace={!!attachment?.replaceable}
+                        onReplace={() => replaceInApp(it.m.text)}
+                      />
+                    ) : null}
+                  </View>
+                ) : 'n' in it && it.n ? (
+                  <NoticeItem key={it.key} n={it.n} theme={theme} />
+                ) : null,
+              )}
+              <QueuedMessages
+                queue={queue}
+                theme={theme}
+                editingId={editingQueued}
+                onSendNow={sendQueuedNow}
+                onEdit={editQueuedMessage}
+                onRemove={removeQueued}
+              />
+              {status ? (
+                <AppText
+                  variant="bodySmall"
+                  style={[styles.status, { color: theme.faint }]}
+                  accessibilityLiveRegion="polite"
+                >
+                  {status}
+                </AppText>
+              ) : null}
+            </ScrollView>
+            {showJump ? (
+              <Tappable
+                feedback="dim"
+                onPress={jumpToEnd}
+                style={[styles.jump, { backgroundColor: theme.card, borderColor: theme.border }]}
+                accessibilityRole="button"
+                accessibilityLabel="Scroll to the latest message"
+              >
+                <Icon name="down" size={22} color={theme.icon} />
+              </Tappable>
+            ) : null}
+          </View>
+
+          {attachment && !filePending ? (
+            <AttachmentBar
+              attachment={attachment}
+              busy={phase !== 'idle'}
+              onAsk={(q) => void ask(q)}
+              onClose={closeAttachment}
+              onSave={() =>
+                void shareSheet(attachment).catch((e) => {
+                  console.log(`[sheet] save failed: ${errorLabel(e)}`);
+                  setStatus("Couldn't save the sheet.");
+                })
+              }
+            />
+          ) : screen ? (
+            <ScreenGrabBar grab={screen} onSave={saveScreen} onClose={() => setScreen(null)} />
           ) : null}
 
           {editingQueued ? (
@@ -1547,21 +2110,31 @@ export function AskScreen({
             </View>
           ) : null}
 
+          <ComposerAttachments chips={chips} onRemove={removeChip} />
+
           <Composer
             theme={theme}
             value={question}
-            onChange={setQuestion}
+            onChange={editQuestion}
             placeholder={placeholder}
-            onSend={() => void ask()}
-            onSendLong={sendLong}
+            onSend={() => {
+              haptic('tap');
+              void ask();
+            }}
             answering={phase === 'thinking' || phase === 'answering'}
-            onStop={() => stop()}
+            onStop={() => {
+              haptic('tap');
+              stop();
+            }}
             micOn={holding}
+            micSince={mic.since}
+            micHint={mic.hint}
             onMicIn={micIn}
             onMicOut={micOut}
             cameraOn={cameraOn}
             onCamera={() => void toggleCamera()}
             onAttach={attachFile}
+            attached={chips.length > 0}
             large={handsFreeMode}
           />
         </KeyboardAvoidingView>
@@ -1588,13 +2161,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
   },
   status: { textAlign: 'center' },
-  errorDetails: { alignItems: 'center' },
+  greeting: { alignItems: 'center', gap: space.sm, marginTop: space.xxxl },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: space.sm,
+    marginTop: space.md,
+  },
+  chip: {
+    borderWidth: 1,
+    borderRadius: radius.full,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+  },
+  jump: {
+    position: 'absolute',
+    bottom: space.sm,
+    alignSelf: 'center',
+    borderWidth: 1,
+    borderRadius: radius.full,
+    padding: space.sm,
+    elevation: 3,
+  },
   // Shrinks (not overflows) when the keyboard takes space, so the composer stays above it.
   cameraBox: {
     height: '34%',
     flexShrink: 1,
     minHeight: 72,
-    marginHorizontal: space.md,
+    marginHorizontal: space.lg,
+    marginTop: space.sm,
     borderRadius: radius.lg,
     overflow: 'hidden',
   },

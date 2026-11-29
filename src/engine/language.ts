@@ -10,6 +10,7 @@ import { MODEL_FILES, type ModelFile, SPEECH_FILES, speechToTextFile } from './m
 import { notices } from './notices';
 import { modelsDir } from './paths';
 import { getSettings } from './settings';
+import { errorLabel } from './log';
 
 /**
  * The speech-to-text build: Parakeet v2 (English) normally; v3 (25 European languages) while
@@ -75,7 +76,7 @@ async function switchSpeechModel(model: SpeechModelId) {
   if (!isDownloaded(file)) {
     if (fetching) return;
     fetching = downloadFile(file, () => {}, wifiOnlyDownloads())
-      .catch((e) => console.log(`[language] speech model download failed: ${String(e)}`))
+      .catch((e) => console.log(`[language] speech model download failed: ${errorLabel(e)}`))
       .finally(() => {
         fetching = null;
       });
@@ -98,7 +99,7 @@ async function switchSpeechModel(model: SpeechModelId) {
     const d = new Directory(`file://${modelsDir()}/${dirOf(other)}`);
     if (d.exists && !(other === MODEL_FILES.speechToTextMulti && interpreterNeedsV3)) d.delete();
   } catch (e) {
-    console.log(`[language] couldn't delete the unused speech model: ${String(e)}`);
+    console.log(`[language] couldn't delete the unused speech model: ${errorLabel(e)}`);
   }
   const text = speechModelNotice(model, SidekickNative.kvGet(NOTICED_KEY) ?? null);
   SidekickNative.kvSet(NOTICED_KEY, model);

@@ -9,6 +9,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 
 import { showDialog } from '@/ui/Dialog';
 
+import { needAccess } from '@/engine/access';
 import { batteryState } from '@/engine/battery';
 import { getSettings } from '@/engine/settings';
 import {
@@ -39,6 +40,7 @@ import { integrationsNative } from './native';
 import { matchApp } from './phone-controls-logic';
 import { isOn } from './prefs';
 import type { PlannedAction } from './types';
+import { errorLabel } from '@/engine/log';
 
 /** What the Ask screen's Online/Offline button shows: lookup on and the internet reachable. */
 async function sidekickOnline(): Promise<boolean> {
@@ -69,6 +71,10 @@ export async function runExtra(e: Extra, now = new Date()): Promise<PlannedActio
       return reply(await stepsLine(n, e.day, now.getTime()));
     case 'screenTime':
       if (!isOn('phoneInfo', 'screenTime')) return off('Screen time');
+      // The Allow card opens the phone's Usage access screen; back in Sidekick the request
+      // carries on by itself (engine/access.ts).
+      if (n?.screenTime && n.usageAccess && !n.usageAccess())
+        return needAccess('usage', 'see how long each app was open');
       return reply(screenTimeLine(n, e.app, e.range, now.getTime()));
     case 'clipboardRead': {
       if (!isOn('phoneInfo', 'clipboard')) return off('Clipboard');
@@ -263,7 +269,7 @@ async function iosStepsLine(day: 'today' | 'yesterday', now: number): Promise<st
     const r = await Pedometer.getStepCountAsync(w.start, w.end);
     return stepsSentence(r.steps, day);
   } catch (e) {
-    console.log(`[steps] ${String(e)}`);
+    console.log(`[steps] ${errorLabel(e)}`);
     return 'The step counter didn’t answer. Try again in a moment.';
   }
 }
@@ -314,10 +320,7 @@ function screenTimeLine(
   now: number,
 ): string {
   if (!n?.screenTime || !n.usageAccess) return NOT_HERE;
-  if (!n.usageAccess()) {
-    n.openUsageAccess?.();
-    return 'Turn on Usage access for Sidekick on the screen I opened, then ask again. It lets Sidekick see how long each app was open; that stays on this phone.';
-  }
+  if (!n.usageAccess()) return NOT_HERE;
   const { from, to } = rangeStart(range, now);
   let list: Usage[] = [];
   try {

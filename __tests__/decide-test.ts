@@ -8,6 +8,7 @@ import {
   lockSafe,
   parseClassify,
   parseDecision,
+  usesMemory,
   wantsThinking,
 } from '../src/engine/decide-logic';
 import {
@@ -228,6 +229,22 @@ describe('decidePrompt', () => {
   });
 });
 
+test('memory is searched only when the model said the request needs it', () => {
+  expect(usesMemory({ routed: false, memory: true })).toBe(true);
+  // A reply to the chat's last exchange: the chat answers it, whatever the sorter called it.
+  expect(usesMemory({ routed: false, memory: true, follow: true })).toBe(false);
+  expect(usesMemory({ routed: false, memory: false, follow: true })).toBe(false);
+  expect(usesMemory({ routed: false, memory: false, follow: true, lookup: true })).toBe(true);
+  // A plain answer or no sorter reply: nothing from memory by default.
+  expect(usesMemory({ routed: false, memory: false })).toBe(false);
+  // Facts from outside the chat: the owner may have noted them.
+  expect(usesMemory({ routed: false, memory: false, lookup: true })).toBe(true);
+  expect(usesMemory({ routed: false, memory: undefined })).toBe(false);
+  // A tool's own request, sent back to be answered from memory.
+  expect(usesMemory({ routed: true, memory: undefined })).toBe(true);
+  expect(usesMemory({ routed: false, memory: undefined, recording: true })).toBe(true);
+});
+
 // The sorter's prompt after PR 64 (laptop, the app's Gemma, all 202 bench items, classify only:
 // 170 -> 176). Its near-miss items flipped on small wording changes; these are the lines that
 // moved them back: "explain how GPS works" or "a good recipe" picked research, "what is an alarm
@@ -308,7 +325,7 @@ test('the sorter has an example for the interpreter and for deleting what Sideki
   const sys = catalogSystem();
   expect(sys).toContain('Request: Close the interpreter\ninterpreter');
   expect(sys).toContain('Request: Delete everything from today\napp_setting');
-  expect(sys).toMatch(/^app_setting: .*delete what Sidekick kept/m);
+  expect(sys).toMatch(/^app_setting: .*delete what Sidekick has saved in memory/m);
 });
 
 describe('a follow-up', () => {

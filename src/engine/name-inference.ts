@@ -8,6 +8,7 @@ import {
   roleFromLines,
 } from '@/memory/names';
 import { currentConversationForNames, setSpeakerDescription, suggestName } from '@/memory/store';
+import { errorLabel } from './log';
 
 let running: Promise<void> | null = null;
 let cancelled = false;
@@ -58,7 +59,7 @@ export function inferNamesIfIdle(): Promise<void> {
     }
   })()
     .catch((e) => {
-      if (!cancelled) console.log(`[names] inference failed: ${String(e)}`);
+      if (!cancelled) console.log(`[names] inference failed: ${errorLabel(e)}`);
     })
     .finally(() => {
       running = null;

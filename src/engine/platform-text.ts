@@ -199,7 +199,8 @@ export const IPHONE = {
   routines:
     'Routines aren’t possible on iPhone: apps can’t run by themselves at a set time or when something happens. Reminders still work, e.g. "remind me at 6pm to call Sam".',
   takePhotoFirst: 'Tap the camera button to take a photo, then ask.',
-  cameraOpened: 'The camera is open. Point it at what you want to know about, then tap send.',
+  cameraOpened:
+    'The camera is open. Point it at what you want to know about and tap the round button; the photo waits with your question until you tap send.',
   saveToPhotos: 'Save to Photos',
   savedToPhotos: 'Saved to Photos',
   quietHoursSection:

@@ -25,6 +25,7 @@ import { configureListening, pushAssistantPrompt, wakeLine } from './listen';
 import { resetBackendChoice, unloadLlm } from './llm';
 import { availableModels, type ChatChoice } from './model-catalog';
 import { chatChoice, setChatChoice } from './model-updates';
+import { requestAccess } from './access';
 import { APPROVE_ARM_MS, APPROVE_EXPIRES_MS, notices } from './notices';
 import {
   addPausePlaceHere,
@@ -38,7 +39,8 @@ import {
   openExactRoutineSettings,
   updateRoutine,
 } from './routines-store';
-import { DEFAULTS, getSettings, updateSettings } from './settings';
+import { pendingRequests } from './pending-request';
+import { DEFAULTS, getSettings, onSettingsChange, updateSettings } from './settings';
 import {
   changeRisk,
   type Choice,
@@ -57,6 +59,9 @@ import {
   settingOp,
   SWITCH_OF,
   writePatch,
+  formatValue,
+  REGISTRY,
+  type SectionId,
 } from './settings-registry';
 import { diskSpace, keepPeriods, setStillsKeepDays, stillsKeepDays } from './storage-monitor';
 import { connectGoogle } from '@/integrations/google';
@@ -379,6 +384,15 @@ async function runAction(d: SettingDef, value: SettingValue): Promise<string | n
       resetBackendChoice();
       await unloadLlm();
       return null;
+    case 'calendar_access':
+    case 'contacts_access':
+    case 'notification_access': {
+      const access = ({ calendar_access: 'calendar', contacts_access: 'contacts' } as const)[
+        d.id as 'calendar_access'
+      ];
+      const r = await requestAccess(access ?? 'notifications');
+      return r === false ? `${d.name} was not given.` : null;
+    }
     case 'phone_assistant':
       return SidekickNative.openAssistantSettings() ? null : 'Couldn’t open the phone’s settings.';
     case 'quick_settings_tile':
@@ -488,7 +502,11 @@ function postApproval(
       expiresAt: now + APPROVE_EXPIRES_MS,
     },
     () => {
-      void apply(d, plan.next, plan.item).then((why) => report(key, why, `Done: ${plan.phrase}.`));
+      void apply(d, plan.next, plan.item).then((why) => {
+        report(key, why, `Done: ${plan.phrase}.`);
+        // A request that waited for this setting (pending-request.ts) carries on.
+        if (!why && plan.next === true) setTimeout(() => pendingRequests.settingOn(d.id), 0);
+      });
     },
   );
 }
@@ -558,6 +576,102 @@ async function openDeleteSheet(d: SettingDef, plan: Extract<SettingPlan, { kind:
   });
 }
 
+// --- A request refused because a setting is off ---
+
+let watchingPending = false;
+
+/** Once a request waits: every settings change is checked for the setting it needs coming on. */
+function watchPending() {
+  if (watchingPending) return;
+  watchingPending = true;
+  onSettingsChange(() => {
+    const p = pendingRequests.waiting();
+    const d = p ? settingById(p.setting) : undefined;
+    if (p && d && d.store === 'settings' && currentValue(d) === true)
+      // After the change's own "Done" line, so the request follows it in the chat.
+      setTimeout(() => pendingRequests.settingOn(p.setting), 0);
+  });
+}
+
+/**
+ * Generic "needs a setting or permission → approve → continue": any on/off entry of the settings
+ * registry works, also a connection switch or one whose effect asks for a phone permission
+ * (calendar, contacts, location). A tool's handler only has to say which setting it needs
+ * (e.g. `LocationAnswer.needs`) and the caller passes it here with the request as asked.
+ *
+ * [question] was refused because the on/off setting [id] is off. Its Approve card goes into the
+ * chat at once (the same card "turn on …" gives, with the consequence), and the request is kept
+ * (pending-request.ts): once the setting is on in time, by this card, another one or the
+ * Settings screen, the chat asks it again by itself. Returns the line to add to the refusal:
+ * what to tap, or where the setting is when it can't be offered here.
+ */
+export function offerBlockedSetting(id: string, question: string, now = Date.now()): string {
+  const d = settingById(id);
+  if (!d) return '';
+  const where = `Turn it on in Settings → ${SECTION_NAMES[d.section]} → ${d.name}.`;
+  if (d.type !== 'boolean' || (d.android && iphone())) return where;
+  const plan = planSetting(d, 'on', undefined, currentValue(d), ctx(), runtimeChoices(d));
+  if (plan.kind !== 'change') return where;
+  pendingRequests.remember(question, id, now);
+  watchPending();
+  postApproval(d, plan, now);
+  return 'Tap Approve below to turn it on, and I’ll carry on with what you asked.';
+}
+
+// --- What the settings are, for a question about the app (app-guide.ts) ---
+
+/**
+ * Every setting on this platform with its current value, from the registry, for the model to
+ * answer from ("what does X do", "what should I change so that …"). The least that answers
+ * is loaded: with [setting] (a registry id or group, the help tool's argument): that setting
+ * alone, with its short description, its longer detail for the AI and its choices; with
+ * [section]: that part of Settings, each with its short description; with neither: every part,
+ * names and values only.
+ */
+export function settingsGuide(section?: string, setting?: string): string {
+  const platform = iphone() ? 'ios' : 'android';
+  const on = (d: SettingDef) => !(d.android && platform === 'ios');
+  const value = (d: SettingDef) => formatValue(d, currentValue(d), runtimeChoices(d));
+  // One setting (or a group) named: only those, in full, with the longer detail for the AI.
+  const named = (setting && SETTING_GROUPS[setting]) || (setting ? [setting] : []);
+  const picked = named.map(settingById).filter((d): d is SettingDef => !!d && on(d));
+  if (picked.length)
+    return picked
+      .map((d) => {
+        const choices = (runtimeChoices(d) ?? []).map((c) => c.label).join(', ');
+        return (
+          `${d.name} (Settings → ${SECTION_NAMES[d.section]}): ${d.desc}.` +
+          (d.detail ? ` ${d.detail}` : '') +
+          (d.type === 'action' ? ' It is an action, done when asked.' : ` Now: ${value(d)}.`) +
+          (choices ? ` Choices: ${choices}.` : '')
+        );
+      })
+      .join('\n');
+  const parts = (Object.keys(SECTION_NAMES) as SectionId[]).filter(
+    (s) => !section || s === section,
+  );
+  const lines: string[] = [];
+  for (const s of parts) {
+    const defs = REGISTRY.filter((d) => d.section === s && on(d));
+    if (!defs.length) continue;
+    if (section) {
+      lines.push(`Settings → ${SECTION_NAMES[s]}:`);
+      for (const d of defs)
+        lines.push(
+          d.type === 'action'
+            ? `- ${d.name} (an action): ${d.desc}`
+            : `- ${d.name}: ${d.desc}. Now: ${value(d)}`,
+        );
+    } else
+      lines.push(
+        `${SECTION_NAMES[s]}: ${defs
+          .map((d) => (d.type === 'action' ? d.name : `${d.name} (${value(d)})`))
+          .join('; ')}`,
+      );
+  }
+  return lines.join('\n');
+}
+
 // --- The tool ---
 
 /**
@@ -583,7 +697,7 @@ export async function appSettingTool(a: Record<string, unknown>): Promise<string
   }
   const d = settingById(id);
   if (!d) return 'I don’t know that setting.';
-  if (d.android && iphone()) return `${d.name} isn’t on iPhone.`;
+  if (d.android && iphone()) return d.ios ?? `${d.name} isn’t on iPhone.`;
   const choices = runtimeChoices(d);
   const op = settingOp(d, a.do, a.value);
 
@@ -635,7 +749,7 @@ export async function appSettingTool(a: Record<string, unknown>): Promise<string
       const why = await apply(d, plan.next, plan.item);
       if (why) return why;
       postUndo(d, plan);
-      return plan.text;
+      return d.done ?? plan.text;
     }
     case 'critical':
       postApproval(d, plan);
