@@ -97,12 +97,13 @@ keyboard_down() {
 home() {
   local i
   for i in 1 2 3 4; do
-    has '^(Ask Sidekick|Ask about it)$' && return 0
+    # The chat's own header button: other pages have an "Ask Sidekick" bar too.
+    has '^Menu$' && return 0
     A shell input keyevent KEYCODE_BACK
     sleep 1.5
   done
   A shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
-  wait_for '^(Ask Sidekick|Ask about it)$' 60
+  wait_for '^Menu$' 60
 }
 
 # ---------- the app's log ----------
