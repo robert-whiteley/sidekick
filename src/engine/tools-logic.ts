@@ -672,12 +672,26 @@ export type ToolCall = { tool: string; args: Record<string, unknown> };
  * Arguments for the one tool the model already chose (decide-logic.ts): only the tool's own
  * line, so its argument values can't be mistaken for tool names. It may still decline.
  */
-export function fillPrompt(question: string, now: Date, tool: ToolSpec): string {
+export function fillPrompt(
+  question: string,
+  now: Date,
+  tool: ToolSpec,
+  previous?: { q: string; a: string },
+): string {
   return `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
-Request: ${JSON.stringify(question)}
+${previous ? `${earlierLine(previous)}\n` : ''}Request: ${JSON.stringify(question)}
 Tool: ${catalogText([tool])}
 
 Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request. If this tool does not fit the request, reply {"none":true}.`;
+}
+
+/**
+ * The chat's last exchange for a follow-up's arguments ("send that to Sarah as well" after
+ * "Text Tom I am late"), clipped so the prompt stays short.
+ */
+export function earlierLine(previous: { q: string; a: string }): string {
+  const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  return `Said just before: I asked ${JSON.stringify(clip(previous.q, 200))} and you replied ${JSON.stringify(clip(previous.a, 240))}.`;
 }
 
 /**
@@ -698,13 +712,14 @@ export function fillRetryPrompt(
   now: Date,
   tool: ToolSpec,
   error: string,
+  previous?: { q: string; a: string },
 ): string {
   const args = Object.entries(tool.args).map(
     ([n, a]) =>
       `- ${argLine(n, a).replace(/^(\w+)\?/, '$1')}, ${a.required ? 'required' : 'optional'}`,
   );
   return `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
-Request: ${JSON.stringify(question)}
+${previous ? `${earlierLine(previous)}\n` : ''}Request: ${JSON.stringify(question)}
 Tool ${tool.name}, to ${tool.desc}.
 Arguments:
 ${args.join('\n') || '(none)'}

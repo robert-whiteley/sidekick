@@ -5,6 +5,7 @@ import {
   DECIDE_TOOLS,
   decideHint,
   decisionLabel,
+  FOLLOW_UP,
   lockSafe,
   parseClassify,
   parseDecision,
@@ -253,7 +254,7 @@ describe('the sorter examples', () => {
       expect(sys).toContain(`Request: ${q}\n${a}`);
       const d = parseClassify(a);
       expect(decisionLabel(d)).toBe(
-        a === 'memory'
+        a === 'memory' || a === FOLLOW_UP
           ? 'answer'
           : a === 'news'
             ? 'lookup'
@@ -309,4 +310,19 @@ test('the sorter has an example for the interpreter and for deleting what Sideki
   expect(sys).toContain('Request: Close the interpreter\ninterpreter');
   expect(sys).toContain('Request: Delete everything from today\napp_setting');
   expect(sys).toMatch(/^app_setting: .*delete what Sidekick kept/m);
+});
+
+describe('a follow-up', () => {
+  const prev = { q: 'Text Tom I am late', a: 'Sent to Tom: I am late.' };
+  it("fills the tool's arguments with the exchange it follows", () => {
+    const tool = toolByName('message')!;
+    const p = fillPrompt('send that to Sarah as well', new Date(2026, 10, 28), tool, prev);
+    expect(p).toContain(
+      'Said just before: I asked "Text Tom I am late" and you replied "Sent to Tom: I am late.".\nRequest: "send that to Sarah as well"',
+    );
+    expect(fillRetryPrompt('send that to Sarah as well', new Date(), tool, 'x', prev)).toContain(
+      'Said just before:',
+    );
+    expect(fillPrompt('Text Tom I am late', new Date(), tool)).not.toContain('Said just before');
+  });
 });

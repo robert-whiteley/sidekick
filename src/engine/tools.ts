@@ -462,13 +462,13 @@ export type ToolPick = {
 export async function fillTool(
   question: string,
   tool: string,
-  ctx: Pick<RouteContext, 'now' | 'ask'> = {},
+  ctx: Pick<RouteContext, 'now' | 'ask'> & { previous?: { q: string; a: string } } = {},
 ): Promise<ToolPick | null> {
   const spec = toolByName(tool);
   if (!spec) return null;
   const t0 = Date.now();
   const ask = ctx.ask ?? defaultAsk;
-  const prompt = fillPrompt(question, ctx.now ?? new Date(), spec);
+  const prompt = fillPrompt(question, ctx.now ?? new Date(), spec, ctx.previous);
   type Try = { reply: string; none?: boolean; args?: Record<string, unknown>; error?: string };
   const tryOnce = async (p: string): Promise<Try> => {
     const reply = await ask(p, ROUTER_SYSTEM, 140).catch(() => '');
@@ -482,7 +482,9 @@ export async function fillTool(
   // A call the schema refuses (a made-up argument name, a value outside the list) is asked once
   // more with the reason, so the model corrects it. A message to the user is refused on purpose.
   if (r.error && r.error !== TO_USER)
-    r = await tryOnce(fillRetryPrompt(question, ctx.now ?? new Date(), spec, r.error));
+    r = await tryOnce(
+      fillRetryPrompt(question, ctx.now ?? new Date(), spec, r.error, ctx.previous),
+    );
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);
   if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms };

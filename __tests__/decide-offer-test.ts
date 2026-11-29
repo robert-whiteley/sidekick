@@ -72,3 +72,31 @@ test('with a file attached, tools reading the camera, the phone or a typed sum a
   expect(plain).toMatch(/^scan: /m);
   expect(plain).toMatch(/^calculate: /m);
 });
+
+test('follow_up: sorted again with the last exchange, and the tool gets that exchange', async () => {
+  const previous = { q: 'Text Tom I am late', a: 'Sent to Tom: I am late.' };
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'follow_up' }).mockResolvedValueOnce({ text: 'message' });
+  const r = await decideRequest('send that to Sarah as well', { previous });
+  expect(mockAsk.mock.calls[0][0]).toBe('Request: send that to Sarah as well');
+  expect(mockAsk.mock.calls[1][0]).toContain('I asked "Text Tom I am late"');
+  expect(r.decision).toEqual({ kind: 'do', tool: 'message', previous });
+});
+
+test('a request the model sorts on its own is sorted once, without the last exchange', async () => {
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'memory' });
+  const r = await decideRequest('What did Tom say about the plumber?', {
+    previous: { q: 'Turn on online lookup', a: 'Done.' },
+  });
+  expect(mockAsk).toHaveBeenCalledTimes(1);
+  expect(r.decision).toEqual({ kind: 'answer', memory: true });
+});
+
+test('follow_up with no last exchange is an answer', async () => {
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'follow_up' });
+  const r = await decideRequest('yes');
+  expect(mockAsk).toHaveBeenCalledTimes(1);
+  expect(r.decision).toEqual({ kind: 'answer' });
+});
