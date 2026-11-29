@@ -136,7 +136,8 @@ export async function runFileAction(
       'Which photo or file? Ask me to find it first, then I can share, rename, move or delete it.',
     );
   const what = item.kind === 'photo' ? 'photo' : 'file';
-  const open = [foundLink(item)];
+  // Android opens the original in the phone's own app; the iPhone has no such hand-over.
+  const open = Platform.OS === 'android' ? [foundLink(item)] : [];
   try {
     switch (act) {
       case 'open':
@@ -163,7 +164,10 @@ export async function runFileAction(
         const renamed: FoundItem = { ...item, ref: f.uri, name: next, at: now };
         rememberFound(renamed);
         refreshIndex(item);
-        return say(`Renamed “${item.name}” to “${next}”.`, [foundLink(renamed)]);
+        return say(
+          `Renamed “${item.name}” to “${next}”.`,
+          Platform.OS === 'android' ? [foundLink(renamed)] : [],
+        );
       }
       case 'move': {
         if (Platform.OS === 'ios' && item.library)
@@ -207,7 +211,7 @@ export async function runFileAction(
         });
         return say(`Tap Move on the card to move “${item.name}” to “${to.label}”.`, [
           ...open,
-          folderLink(to.uri),
+          ...(Platform.OS === 'android' ? [folderLink(to.uri)] : []),
         ]);
       }
       case 'delete': {
