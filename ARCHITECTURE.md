@@ -179,8 +179,8 @@ Which checks a change needs comes from its paths (`scripts/what-to-check.mjs`, a
 packages; CI alone for words, tests and the other scripts. A path no rule knows runs everything.
 
 **Runners and caches.** Free runners for a public repository run about 20 jobs at once for the
-whole account. An emulator run takes 8 (one per group) and a bench run up to FILL_BENCH_JOBS, so
-one branch's checks fit and a second branch's jobs wait their turn (FILL_QUEUE). Each
+whole account. An emulator run takes 8 (one per group) and a bench run up to 10, so
+one branch's checks fit and a second branch's jobs wait their turn (measured on 29 Nov with seven other bench runs going: two to six minutes for a runner). Each
 workflow's `concurrency` group is per branch (the emulator's also per chosen flows, the benches'
 also per bench), with `cancel-in-progress`: a new run for the same branch replaces the old one and
 never another branch's. The emulator matrix has no `max-parallel`: a cap would add a whole second
@@ -197,9 +197,9 @@ never rebuilds it; the iPhone Simulator run keeps its app the same way. When onl
 changed, Gradle is not run at all: the build job makes this commit's bundle with the commands
 Gradle uses (`scripts/android-repack.sh bundle`: `expo export:embed`, then Hermes bytecode),
 takes the cached APK with the same native fingerprint (the app's runtime version) and the same
-bundled pictures and fonts, swaps the bundle, aligns and signs it (FILL_REPACK). An APK
+bundled pictures and fonts, swaps the bundle, aligns and signs it (measured: a build job of 63 seconds against 25 minutes of Gradle). An APK
 is kept as such a base only when the bundle made that way is, byte for byte, the one Gradle put
-in it. Each group still does its own first_run (FILL_FIRST_RUN): starting the groups from one
+in it. Each group still does its own first_run (measured: 164 seconds of a job of 10 to 17 minutes): starting the groups from one
 saved first run was measured and left out. The app's data folder can't be carried to another
 emulator, since the memory database's key is in the Android Keystore, outside it; a saved emulator
 with the app and its 3 GB of models is over 5 GB for every APK in a 10 GB cache; and after an app

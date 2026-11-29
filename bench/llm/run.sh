@@ -13,6 +13,9 @@ set -euo pipefail
 BENCH=$1 MODEL=$2 OUT=$3
 shift 3
 PY=${PYTHON:-python3}
+# The chat-context bench asks through the Conversation alone (ask.py --no-prefill): its long
+# free answers were not word for word the same with the system prompt read once.
+[ "$BENCH" = context ] && set -- "$@" --no-prefill
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE/../.."
 mkdir -p "$OUT"

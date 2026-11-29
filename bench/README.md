@@ -94,7 +94,7 @@ prompt or a parser to drift.
 | `run.sh`          | Runs one bench: jest (the app's code) ⇄ `ask.py` (the model), round by round until nothing is pending.          |
 | `replay.ts`       | Answers the app's model calls from `replies.json`; a call with no reply yet goes to `pending.json`.             |
 | `merge.py`        | Puts the `replies.json` of a bench's parts (`PART=k/n`) together, to be scored as one run.                      |
-| `ask.py`          | Asks the pending prompts, each system prompt read once and copied; a chat's earlier turns are read first.       |
+| `ask.py`          | Asks the pending prompts, each system prompt read once and kept (how, and what was measured: its header).       |
 | `decide.ts`       | Sorter: 202 routing cases, again after an unrelated exchange, own-life, bug-report, app and follow-up requests. |
 | `fill.ts`         | Argument step: every routing case with a tool plus made-up requests per tool, with the app's one retry.         |
 | `sheet.ts`        | Questions about a pasted table (`query_sheet`), with the app's one retry.                                       |
@@ -115,8 +115,8 @@ node scripts/checks.mjs                                             # then read 
 node scripts/ship.mjs <branch> --no-merge                           # or: only the benches the change can affect, waited for, scores printed
 ```
 
-**Parts.** The long benches run in parts on runners side by side (decide in 4, context in 3,
-webno in 2; `-f parts=1` for one job each). `PART=k/n` makes a run ask only its share of the
+**Parts.** The long benches run in parts on runners side by side (decide in 2, context in 4, fill
+in 2; `-f parts=1` for one job each). `PART=k/n` makes a run ask only its share of the
 cases, picked by a stable hash of the case's id (`replay.ts inPart`, as `heldOut` picks the
 held-out cases), so every case is in exactly one part. A part writes no score. The workflow's
 `score (<bench>)` job puts the parts' replies together (`merge.py` stops if two parts hold the

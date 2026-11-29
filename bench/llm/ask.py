@@ -17,9 +17,15 @@ conversation reads the whole system prompt again with every prompt (about 1,900 
 sorter: 5 seconds of every other prompt on a runner). So the text is taken from the Conversation
 (the chat template's own rendering of the system prompt, the turns and the message) and given to
 a Session that has read the system prompt's part once: the model reads the same tokens in the
-same order, and only the new ones each time. Measured on 48 sorter prompts with --greedy: the
-same reply every time as the Conversation alone, 0.39 s a prompt instead of 2.8. --no-prefill asks
-through the Conversation alone, as before, to compare.
+same order, and only the new ones each time (1,920 + 17 tokens instead of 1,937 at once).
+Measured with --greedy against the Conversation alone (--no-prefill), one part of each bench:
+the same reply to the character for the sorter (73 of 73, 0.46 s a prompt instead of 1.5 to
+3.5), the browser-link check (50 of 50, 0.45 s instead of 3.5), the argument step (67 of 67)
+and the sheet questions (11 of 11); the last two are no faster, their time goes into writing
+the reply. The chat-context bench's long free answers were the same in 72 of 94 and worded
+differently in the rest (the same tokens read in two steps is not the same arithmetic to the
+last bit, and one changed word changes the rest of a story), so run.sh asks that bench with
+--no-prefill.
 """
 import collections, ctypes, json, os, statistics, sys, time
 
