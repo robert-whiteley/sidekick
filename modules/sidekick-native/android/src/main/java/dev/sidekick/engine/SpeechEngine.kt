@@ -68,8 +68,11 @@ object AsrChoice {
 }
 
 /**
- * The speech models, loaded once per process. Everything runs on the CPU and is small (~80 MB),
- * so it can stay resident next to the LLM.
+ * The speech models, loaded once per process and kept; everything runs on the CPU. Speech-to-text
+ * is the big one: Parakeet 0.6B int8 is a 632 MB file that ONNX Runtime reads into its own
+ * memory, not mapped from the file (the same-size Japanese build peaked at 0.9 GB on the laptop,
+ * docs/BENCH.md); the other models are tens of MB each. On a Pixel 5 the app is about 1.4 GB
+ * bigger with Listen on (phone check, 29 Nov).
  */
 class SpeechEngine(private var paths: SpeechPaths, keywordsFile: File) {
   /** Speech-to-text; swapped by [setAsrThreads], so only touch it under the engine's lock. */

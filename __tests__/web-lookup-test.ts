@@ -7,11 +7,14 @@ import {
   buildQuery,
   clipText,
   duckDuckGoUrl,
+  LOOKUP_OFFLINE_NOTE,
+  lookupFailedNote,
   mergeSources,
   normaliseSearxUrl,
   parseDuckDuckGo,
   parseSearx,
   parseWikipedia,
+  parseWikipediaPages,
   SOURCE_CHARS,
   stripNames,
   webContext,
@@ -88,6 +91,32 @@ describe('parsing recorded responses', () => {
     expect(parseWikipedia(null)).toBeNull();
   });
 
+  test('Wikipedia: more than one page is read, best match first', () => {
+    const u = new URL(wikipediaUrl('2026 Formula One season'));
+    expect(Number(u.searchParams.get('gsrlimit'))).toBeGreaterThan(1);
+    expect(u.searchParams.get('exlimit')).toBe(u.searchParams.get('gsrlimit'));
+    const page = (index: number, title: string, extract = `${title} text.`) => ({
+      index,
+      title,
+      extract,
+      fullurl: `https://en.wikipedia.org/wiki/${title.replace(/ /g, '_')}`,
+    });
+    const json = {
+      query: {
+        pages: [
+          page(2, '2026 Formula One World Championship'),
+          page(1, 'List of Formula One drivers'),
+          page(3, 'No text', ''),
+        ],
+      },
+    };
+    expect(parseWikipediaPages(json).map((x) => x.title)).toEqual([
+      'List of Formula One drivers',
+      '2026 Formula One World Championship',
+    ]);
+    expect(parseWikipediaPages(null)).toEqual([]);
+  });
+
   test('DuckDuckGo abstract keeps its source; empty answer is null', () => {
     const r = parseDuckDuckGo(ddgAbstract);
     expect(r).toMatchObject({
@@ -128,6 +157,19 @@ describe('parsing recorded responses', () => {
     expect(p).toContain('Today is 2026-11-23');
     expect(p).toContain('[Wikipedia: President of France]');
     expect(webContext([], new Date())).toBe('');
+  });
+
+  test('prompt part: the search ran, so sources without the answer are said as such', () => {
+    const p = webContext([parseWikipedia(wiki)!], new Date('2026-11-23T10:00:00Z'));
+    expect(p).toMatch(/search .* just ran/);
+    expect(p).toMatch(/did not find/);
+    expect(p).toMatch(/what it found instead/);
+    const none = lookupFailedNote('formula one latest race 2026');
+    expect(none).toContain('searched for: formula one latest race 2026');
+    expect(none).toMatch(/found nothing/);
+    // No search ran at all: a different note, the only one that may be read as "not online".
+    expect(LOOKUP_OFFLINE_NOTE).toMatch(/could not run/);
+    expect(LOOKUP_OFFLINE_NOTE).not.toMatch(/just ran/);
   });
 });
 
@@ -245,8 +287,50 @@ describe('fetch and orchestration', () => {
     expect((ask.mock.calls[0] as unknown[])[0]).toContain('could not check');
   });
 
+  test('found nothing, or no search at all: the model is told which', async () => {
+    const ask = jest.fn(async () => ({ text: 'a', stats: stats(10) }));
+    const run = (d: LookupDeps) =>
+      askWithLookup('Who won?', false, build, ask, () => {}, d, undefined, undefined, {
+        force: true,
+      });
+    await run(
+      deps({ search: jest.fn(async () => []), writeQuery: async () => ({ query: 'cup' }) }),
+    );
+    await run(deps({ online: async () => false }));
+    await run(deps({ search: jest.fn(async () => []), unreachable: () => true }));
+    const prompts = ask.mock.calls.map((c) => String((c as unknown[])[0]));
+    expect(prompts[0]).toContain(lookupFailedNote('cup'));
+    expect(prompts[1]).toContain(LOOKUP_OFFLINE_NOTE);
+    expect(prompts[2]).toContain(LOOKUP_OFFLINE_NOTE);
+  });
+
+  test('a lookup the model reads as news when writing the words: news sources too', async () => {
+    const ask = jest.fn(async () => ({ text: 'a', stats: stats(10) }));
+    for (const [news, want] of [
+      [true, true],
+      [false, false],
+      [undefined, false],
+    ] as const) {
+      const d = deps({ writeQuery: async () => ({ query: 'formula one 2026 last race', news }) });
+      await askWithLookup('q', false, build, ask, () => {}, d, undefined, undefined, {
+        force: true,
+      });
+      expect(d.search).toHaveBeenCalledWith(
+        'formula one 2026 last race',
+        expect.objectContaining({ news: want }),
+      );
+    }
+    // The sorter said news: it stays news whatever the query pass says.
+    const d = deps({ writeQuery: async () => ({ query: 'x y', news: false }) });
+    await askWithLookup('q', false, build, ask, () => {}, d, undefined, undefined, {
+      force: true,
+      news: true,
+    });
+    expect(d.search).toHaveBeenCalledWith('x y', expect.objectContaining({ news: true }));
+  });
+
   test('news and follow-ups: the model reading is passed on', async () => {
-    const writeQuery = jest.fn(async () => 'mars rover landing date');
+    const writeQuery = jest.fn(async () => ({ query: 'mars rover landing date' }));
     const d = deps({ writeQuery });
     const ask = jest.fn(async () => ({ text: 'a', stats: stats(10) }));
     await askWithLookup(

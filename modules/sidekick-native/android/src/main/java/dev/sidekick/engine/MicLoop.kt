@@ -337,6 +337,9 @@ object MicLoop {
     OwnerVoice.load(ctx)
     var wasTalking = false
     var bargedIn = false
+    // The mic samples (absolute, as in [heard]) taken while Sidekick last talked: see OwnVoice.
+    var voiceFrom = -1L
+    var voiceLast = -1L
     var ducked = false
     var wake = engine?.newWakeStream(wakeKeywords)
     var keywordsInUse = wakeKeywords
@@ -380,7 +383,10 @@ object MicLoop {
           probWindow.reset()
           turnEnd.reset()
           bargedIn = false
+          // A gap between two sentences of one answer is still the same stretch of its voice.
+          if (voiceLast < 0 || heard.total - voiceLast > OwnVoice.TAIL_MS * SAMPLE_RATE / 1000L) voiceFrom = heard.total
         }
+        if (talking) voiceLast = heard.total + samples.size
         if (talking != wasTalking) Log.i(TAG, if (talking) "voice started" else "voice stopped")
         wasTalking = talking
         // The user is talking over Sidekick: stop the voice and the answer; what they say becomes
@@ -509,6 +515,12 @@ object MicLoop {
           val atMs = vadEpochMs + ((seg.start - before.size) * 1000 / SAMPLE_RATE)
           // Ended while Sidekick was still talking and never confirmed as barge-in: its own echo.
           if (talking && !bargedIn) continue
+          // The end of what Sidekick said, closed by the VAD just after it stopped: never a reply,
+          // a memory or a recording.
+          if (!bargedIn && OwnVoice.isOwn(segStart, lastLineEnd, voiceFrom, voiceLast, OwnVoice.TAIL_MS * SAMPLE_RATE / 1000L)) {
+            Log.i(TAG, "own voice dropped (${seg.samples.size * 1000L / SAMPLE_RATE} ms)")
+            continue
+          }
           worker.execute { handleSegment(ctx, engine, audio, atMs) }
         }
         if (endNow) {

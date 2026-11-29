@@ -1,7 +1,7 @@
 import gdelt from './fixtures/web/gdelt-artlist.json';
 import eventsMissing from './fixtures/web/wikipedia-current-events-missing.json';
 import events from './fixtures/web/wikipedia-current-events.json';
-import { cleanModelQuery, modelQueryPrompt, webContext } from '@/web/lookup-logic';
+import { cleanModelQuery, modelQueryPrompt, parseModelQuery, webContext } from '@/web/lookup-logic';
 import {
   currentEventsTitle,
   currentEventsUrl,
@@ -319,10 +319,44 @@ describe('Gemma writes the search words', () => {
     expect(cleanModelQuery(reply, ['Sam'])).toBe(want);
   });
 
+  test('prompt asks where to look and gives the date', () => {
+    const p = modelQueryPrompt('q', undefined, new Date('2026-11-29T08:00:00Z'));
+    expect(p).toContain('NEWS');
+    expect(p).toContain('FACTS');
+    expect(p).toContain('2026-11-29');
+    expect(modelQueryPrompt('q', 'earlier one')).toContain('earlier one');
+  });
+
+  test.each([
+    [
+      'NEWS formula one 2026 last race result',
+      { query: 'formula one 2026 last race result', news: true },
+    ],
+    ['news: "Formula One latest race"', { query: 'Formula One latest race', news: true }],
+    ['**FACTS** - height of Mount Everest', { query: 'height of Mount Everest', news: false }],
+    ['FACTS\nextra line', null],
+    ['cat purring reasons', { query: 'cat purring reasons' }],
+    ['Newspaper history', { query: 'Newspaper history' }],
+    ["Sorry, I can't help with that.", null],
+  ])('plan %j -> %j', (reply, want) => {
+    expect(parseModelQuery(reply, ['Sam'])).toEqual(want);
+  });
+
+  test('the model says NEWS: the plan carries it', async () => {
+    const q = await queryFromModel(
+      'q',
+      [],
+      async () => 'NEWS cup final score',
+      () => {},
+      100,
+    );
+    expect(q).toEqual({ query: 'cup final score', news: true });
+  });
+
   test('within budget: the model query is used', async () => {
     const cancel = jest.fn();
     const q = await queryFromModel('q', [], async () => 'cats purring', cancel, 100);
-    expect(q).toBe('cats purring');
+    expect(q).toEqual({ query: 'cats purring' });
     expect(cancel).not.toHaveBeenCalled();
   });
 
@@ -362,7 +396,7 @@ describe('Gemma writes the search words', () => {
     knownNames: async () => ['Sam'],
     online: async () => true,
     search: jest.fn(async () => []),
-    writeQuery: jest.fn(async () => 'COP31 climate talks outcome'),
+    writeQuery: jest.fn(async () => ({ query: 'COP31 climate talks outcome' })),
     now: () => NOW,
     ...over,
   });
