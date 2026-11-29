@@ -31,7 +31,7 @@ import {
   SUMMARY_SYSTEM,
 } from './conversation';
 import { getSettings, onSettingsChange } from './settings';
-import { clearChatState, loadChatState, saveChatState } from '@/memory/chat-state';
+import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
 import { IPHONE, onIphone, platformText } from './platform-text';
 import { questionPart, SYSTEM_PROMPT, withAnswerStyle } from './prompts';
 import { keptFile } from '@/memory/media-files';
@@ -233,6 +233,22 @@ export function forgetConversation() {
   clearChatState();
   prepareChat(answerSystem());
   lastQuestion = undefined;
+}
+
+/**
+ * New chat (the chat screen's menu): the model starts a fresh context. The running summary and
+ * recent turns go, so neither the chat nor the request sorter's "previous exchange" carries the
+ * old conversation over; memories stay (questions still search all of them) and nothing saved is
+ * deleted. The chat screen shows only exchanges from [now] on.
+ */
+export function startNewChat(now = Date.now()) {
+  const c = conversation();
+  c.reset();
+  saveChatState(c.state);
+  saveChatStart(now);
+  prepareChat(chatPrompt(c.state));
+  lastQuestion = undefined;
+  offRecordStarted = false;
 }
 
 /**

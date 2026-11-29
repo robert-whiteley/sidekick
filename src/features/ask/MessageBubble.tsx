@@ -26,6 +26,7 @@ import { copyText } from './copy';
 import { Icon } from './Icon';
 import { MediaMoment } from './MediaMoment';
 import { reportPicture } from './picture-report';
+import { ReplyError, ReplyProgress } from './ReplyState';
 import type { ChatTheme } from './theme';
 import { WebSearchLink, WebSources } from './WebLookupUi';
 
@@ -136,6 +137,7 @@ export const MessageBubble = memo(function MessageBubble({
   onMute,
   redo = false,
   onAction,
+  progress,
 }: {
   m: ChatMessage;
   theme: ChatTheme;
@@ -146,13 +148,15 @@ export const MessageBubble = memo(function MessageBubble({
   redo?: boolean;
   /** Stable (memo): Edit, Try again or Read aloud chosen on this message. */
   onAction?: (m: ChatMessage, action: MessageAction) => void;
+  /** The answer being written has no words yet: what Sidekick is doing ("Thinking…"). */
+  progress?: string;
 }) {
   const user = m.role === 'user';
-  const text = m.text || (m.pending ? '…' : '');
+  const text = m.text;
   // "Select text" (long-press): the answer's text can be dragged over to copy part of it.
   const [selecting, setSelecting] = useState(false);
   // A finished answer gets the icon row (an answer about selected text has its own buttons).
-  const actions = !user && !m.pending && !!m.text && !m.textResult;
+  const actions = !user && !m.pending && !!m.text && !m.textResult && !m.failed;
   const a11yActions = actions
     ? [
         { name: 'copy', label: 'Copy' },
@@ -230,6 +234,17 @@ export const MessageBubble = memo(function MessageBubble({
             />
           )}
         </Tappable>
+      ) : null}
+      {!user && m.pending && !m.text ? (
+        <ReplyProgress line={progress || 'Thinking…'} theme={theme} />
+      ) : null}
+      {!user && m.failed && !m.pending ? (
+        <ReplyError
+          message={m.failed.message}
+          theme={theme}
+          details={m.failed.details}
+          onRetry={redo && onAction ? () => onAction(m, 'retry') : undefined}
+        />
       ) : null}
       {selecting && !user ? (
         <TextButton title="Done selecting" onPress={() => setSelecting(false)} />

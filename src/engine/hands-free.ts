@@ -69,7 +69,7 @@ export function readBackOn(spoken: boolean): boolean {
   });
 }
 
-/** A light tick: 'send' (done), 'cancel', 'listen' (listening started), 'tap' (e.g. copied). */
+/** A light tick: 'send' (done), 'cancel', 'listen' (listening started), 'tap' (a chat button). */
 export function haptic(kind: 'send' | 'cancel' | 'listen' | 'tap') {
   if (!(getSettings().haptics ?? true)) return;
   void import('expo-haptics')

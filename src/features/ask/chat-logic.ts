@@ -38,7 +38,15 @@ export type ChatMessage = {
   picture?: { prompt: string };
   /** A button under the answer that opens a screen in the app (open: a found original). */
   link?: { label: string; href: string; open?: string };
+  /**
+   * The answer failed or stalled: a plain line in the bubble with Retry, and the raw details
+   * (no personal content, error-details-logic.ts) only behind "Copy error details".
+   */
+  failed?: { message: string; details?: () => string };
 };
+
+/** What a failed answer says in its bubble (the raw error is only in Copy error details). */
+export const FAILED_TEXT = "Sorry, something went wrong and I couldn't answer that.";
 
 /** The chat's last question and its answer, when Edit / Try again may replace them. */
 export type Exchange = { question: ChatMessage; reply: ChatMessage };
@@ -46,13 +54,15 @@ export type Exchange = { question: ChatMessage; reply: ChatMessage };
 /**
  * Edit and Try again work on the last exchange only, so the one continuous chat stays
  * consistent: a model answer that was saved (not a rule's reply, a draft or Off the record),
- * finished, to a question without a photo (the photo can't be taken again).
+ * or one that failed or stalled (nothing was saved, so there is nothing to take back), finished,
+ * to a question without a photo (the photo can't be taken again).
  */
 export function lastExchange(msgs: ChatMessage[]): Exchange | null {
   const reply = msgs.at(-1);
   const question = msgs.at(-2);
   if (!reply || !question || reply.role !== 'assistant' || question.role !== 'user') return null;
-  if (reply.pending || reply.momentId == null || reply.offRecord || reply.draftId) return null;
+  if (reply.pending || reply.draftId) return null;
+  if (!reply.failed && (reply.momentId == null || reply.offRecord)) return null;
   if (question.media?.length || !question.text.trim()) return null;
   return { question, reply };
 }
@@ -61,8 +71,44 @@ export function lastExchange(msgs: ChatMessage[]): Exchange | null {
 export const withoutExchange = (msgs: ChatMessage[], x: Exchange) =>
   msgs.filter((m) => m.id !== x.question.id && m.id !== x.reply.id);
 
-/** How many past exchanges the chat shows when it opens. */
+/** How many past exchanges the chat shows when it opens (and loads each time it is scrolled to the top). */
 export const HISTORY_EXCHANGES = 30;
+
+/**
+ * Where older history continues from: the oldest saved exchange on screen (undefined: none, so
+ * there is nothing older to load).
+ */
+export function oldestSavedAt(msgs: ChatMessage[]): number | undefined {
+  let oldest: number | undefined;
+  for (const m of msgs)
+    if (m.momentId != null && (oldest === undefined || m.at < oldest)) oldest = m.at;
+  return oldest;
+}
+
+/** Scroll position of the chat, as a ScrollView reports it. */
+export type ScrollMetrics = { offsetY: number; contentHeight: number; viewHeight: number };
+
+/** Within this many points of the end, the chat counts as at the bottom (and follows the answer). */
+export const NEAR_BOTTOM_PT = 80;
+/** Within this many points of the top, older history is loaded. */
+export const NEAR_TOP_PT = 120;
+
+export const nearBottom = (s: ScrollMetrics, slack = NEAR_BOTTOM_PT) =>
+  s.contentHeight - s.viewHeight - s.offsetY <= slack;
+
+export const nearTop = (s: ScrollMetrics, slack = NEAR_TOP_PT) => s.offsetY <= slack;
+
+/**
+ * The screen-reader line when an answer finishes: the answer itself if short, else that it is
+ * ready. Nothing when Sidekick reads it out anyway (two voices at once).
+ */
+export const ANNOUNCE_MAX_CHARS = 300;
+export function finishedAnnouncement(text: string, spokenAloud: boolean): string {
+  const t = text.trim();
+  if (!t || spokenAloud) return '';
+  if (t.length > ANNOUNCE_MAX_CHARS) return 'Answer ready';
+  return `Answer: ${t}`;
+}
 
 /** A press on the mic shorter than this is a tap: listen until tapped again. */
 export const MIC_TAP_MS = 350;

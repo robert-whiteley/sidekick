@@ -269,7 +269,7 @@ export class Conversation {
     this.used = 0;
   }
 
-  /** Forget everything (Delete all data). */
+  /** Forget everything: Delete all data, or New chat (memories stay; only this chat starts over). */
   reset() {
     this.state = { summary: '', turns: [] };
     this.fresh = true;
