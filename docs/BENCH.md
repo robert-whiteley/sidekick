@@ -852,13 +852,13 @@ you do" was one fixed paragraph. The catalog gained `new_chat`, `last_photo`, `s
 27 made-up requests (`APP` in `bench/llm/decide.ts`) are scored with the own-life and bug
 requests; 18 argument cases were added to `fill.ts`, some with the value an argument must have.
 
-| Sorter                                                                        | 202 alone | after an unrelated exchange | follow-ups (12) | app requests |
-| ----------------------------------------------------------------------------- | --------- | --------------------------- | --------------- | ------------ |
-| main                                                                          | 193       | 193                         | 10              | not asked    |
-| new tools and lines, 6 made-up examples; `look` only with the camera on       | 192       | 192                         | 11              | 17 of 21     |
-| `look` always offered, the earlier `watch` line kept, no new examples         | 195       | 195                         | 10              | 19 of 25     |
-| the same with 8 made-up examples                                              | 194       | 194                         | 11              | 21 of 25     |
-| **… `app_setting` names the default assistant, `help` names settings (kept)** | **196**   | **196**                     | **11**          | **25 of 27** |
+| Sorter                                                                                  | 202 alone    | after an unrelated exchange | follow-ups (12) | app requests |
+| --------------------------------------------------------------------------------------- | ------------ | --------------------------- | --------------- | ------------ |
+| main                                                                                    | 193          | 193                         | 10              | not asked    |
+| new tools and lines, 6 made-up examples; `look` only with the camera on                 | 192          | 192                         | 11              | 17 of 21     |
+| `look` always offered, the earlier `watch` line kept, no new examples                   | 195          | 195                         | 10              | 19 of 25     |
+| the same with 8 made-up examples                                                        | 194          | 194                         | 11              | 21 of 25     |
+| **… `app_setting` names the default assistant, `help` names settings (kept), two runs** | **196, 193** | **196, 193**                | **11, 11**      | **25 of 27** |
 
 Without the examples "Tell me what you can do" and "What more can you do?" were plain answers
 (no guide read), so the examples stay. Offered only while the live camera was on, `look` left
@@ -867,16 +867,19 @@ when the camera is off. A rewritten `watch` line ("tell me later, when something
 into view") sent "Tell me when the postman arrives" to a reminder; the earlier line with "(from
 now on, not what it sees now)" is kept. Still wrong in the kept run: "Which setting should I
 change to make the battery last longer?" (`phone_setting`) and "Make yourself the assistant app
-on this phone" (answer; "Set Sidekick as my default assistant" is right). The 202 moves by a few
-between runs of near-identical prompts (192 to 196 here), as do the own-life requests ("Cancel
-the timer" went to `stop_watching` once).
+on this phone" (answer; "Set Sidekick as my default assistant" is right). The kept sorter prompt
+was run twice, unchanged: 196 and 193 of 202, so a difference of three is sampling, not the
+prompt (main: 193). The own-life requests move the same way ("Cancel the timer" went to
+`stop_watching` once).
 
-**Arguments** (`fill.ts`, FILL_LINE; main 157–158 of 159 on the old cases). `location`
+**Arguments** (`fill.ts`, 174 of 177 with the new cases, 171 to 174 over the runs; main 157–158 of 159 on the old cases). `location`
 fills `nearest_city` / `nearest_town` / `where_now` right, `show_saved` its page, `feedback`
 its `send`, `app_setting` `phone_assistant`. `help` with three optional arguments was written in
 other shapes (`{"help": {"controls": "…"}}`), and as abilities / controls / settings the model
 called a mic-button question "abilities"; it is now one required choice, features or settings,
-plus the setting's id. "Delete everything Sidekick has saved" was filled as `keep_memories`
+plus the setting's id. Still weak: a question about a setting often comes without the
+setting's id, or as features ("What does the online lookup setting do?"), and then only names
+and values or the features part is read. "Delete everything Sidekick has saved" was filled as `keep_memories`
 with a made-up `do` in two runs (it then only says the keep period; nothing is deleted).
 Sheet 10 of 11 in three runs and 9 in one (not touched here); the browser-link check is unchanged.
 
