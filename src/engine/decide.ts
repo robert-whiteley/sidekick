@@ -12,6 +12,7 @@ import {
   NOT_WITH_FILE,
   parseClassify,
   parseReply,
+  REPLY_SYSTEM,
   replyPrompt,
   type Decision,
 } from './decide-logic';
@@ -58,15 +59,18 @@ export async function decideRequest(
     );
     return { decision: parseClassify(text, tools), reply: text.trim().slice(0, 30) };
   };
-  // With a recent exchange, the model first says whether the request replies to it (same system prompt, REPLY_EXAMPLES).
+  // With a recent exchange, the model first says whether the request replies to it (REPLY_SYSTEM).
   let follow = false;
   let first = '';
   if (opts.previous) {
     const { text } = await askLlm(replyPrompt(question, opts.previous), null, () => {}, {
-      system: catalogSystem(tools),
+      system: REPLY_SYSTEM,
       maxTokens: 3,
       scratch: true,
-      cacheSystem: true,
+      // Not kept read in: the phone keeps two system prompts (the chat's and the sorter's), and a
+      // third kept one pushed them out (a queued question's sort took 30 s on the emulator). Asked
+      // under the sorter's prompt instead, its examples moved the sorter's own picks.
+      cacheSystem: false,
     });
     follow = parseReply(text);
     first = `${text.trim().slice(0, 10)} > `;
