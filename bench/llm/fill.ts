@@ -160,6 +160,8 @@ test('fill', async () => {
     id: string;
     q: string;
     first: string;
+    /** The refused first reply (the retry is never shown it; a miss line is). */
+    firstReply?: string;
     error: string;
     args?: unknown;
     reply: string;
@@ -176,6 +178,7 @@ test('fill', async () => {
     };
     let r = await tryOnce(fillPrompt(it.q, now, it.spec));
     const first = r.error;
+    const firstReply = first ? r.reply.trim().slice(0, 200) : undefined;
     if (r.error && r.error !== 'none' && r.error !== TO_USER)
       r = await tryOnce(fillRetryPrompt(it.q, now, it.spec, r.error));
     // A valid call with another value than the request means (where_now for "the nearest
@@ -190,6 +193,7 @@ test('fill', async () => {
       id: it.id,
       q: it.q,
       first,
+      firstReply,
       error: r.error,
       args: r.args,
       reply: r.reply.trim().slice(0, 200),
