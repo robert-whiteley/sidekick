@@ -95,19 +95,16 @@ const AGGREGATES: Record<string, [string, string]> = {
 export type GroupShow = { each: true } | { top: 'most' | 'least' } | { values: string[] } | null;
 
 /**
- * The model's "show" read as a [GroupShow]: each (also when left out), most, least, total, or
- * the group values it names, comma-separated. The model decides; the question's words are not read.
+ * The model's "show" and "groups" read as a [GroupShow]: each (also when left out), most, least,
+ * or named with the groups it lists (comma-separated or a list). The model decides; the
+ * question's words are not read. One result over all rows is asked by leaving group_by out: a
+ * "total" choice next to the others was picked for "a total for each team" (cloud bench, 29 Nov).
  */
-export function readShow(show: unknown): GroupShow {
-  const raw = typeof show === 'string' ? show.trim() : Array.isArray(show) ? show.join(',') : '';
-  const word = raw.toLowerCase();
-  if (!word || word === 'each' || word === 'each group') return { each: true };
-  if (word === 'most' || word === 'least') return { top: word };
-  if (word === 'total') return null;
-  const values = raw
-    .split(',')
-    .map((v) => v.trim())
-    .filter(Boolean);
+export function readShow(show: unknown, groups?: unknown): GroupShow {
+  if (show === 'most' || show === 'least') return { top: show };
+  if (show !== 'named') return { each: true };
+  const raw = typeof groups === 'string' ? groups.split(',') : Array.isArray(groups) ? groups : [];
+  const values = raw.map((v) => String(v).trim()).filter(Boolean);
   return values.length ? { values } : { each: true };
 }
 
@@ -185,7 +182,7 @@ export async function answerSheetQuestion(
         // aggregate and of alone, with no formula, are one result over all rows ("add up the net
         // prices" filled {"aggregate": "sum", "of": "B"}: cloud emulator, 28 Nov).
         if ((group || (aggregate && !formula.trim())) && !column) {
-          const asked = group ? readShow(v.args.show) : null;
+          const asked = group ? readShow(v.args.show, v.args.groups) : null;
           // The model's formula is kept unless it asked for each value or the top one, or gave none.
           if ((asked && ('each' in asked || 'top' in asked)) || !formula.trim())
             formula = groupedFormula(
