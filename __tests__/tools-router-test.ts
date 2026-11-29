@@ -464,9 +464,9 @@ describe('location phrases', () => {
     expect(locationPhrase('where_now', '', '')).toMatch(/where am i/i);
     expect(locationPhrase('parked', '', '')).toMatch(/park/i);
   });
-  it('nearest is not a phrase: the tool hands the model rows of the places around', () => {
+  it('nearest_places is not a phrase: the tool hands the model rows of the places around', () => {
     const location = TOOLS.find((t) => t.name === 'location')!;
-    expect(location.args.question.values).toContain('nearest');
+    expect(location.args.question.values).toContain('nearest_places');
     expect(location.args.question.values?.join(' ')).not.toMatch(/town|city/);
   });
 });

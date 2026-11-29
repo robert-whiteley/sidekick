@@ -96,11 +96,11 @@ const EXTRA: [string, string, Record<string, unknown>?][] = [
   ['interpreter', 'Stop the interpreter'],
   ['interpreter', 'Switch the interpreter to German'],
   // After feedback from the phone (1.0.1). The third part: values the arguments must have.
-  ['location', "What's the nearest city to here?", { question: 'nearest' }],
-  ['location', 'Which town is closest to me?', { question: 'nearest' }],
+  ['location', "What's the nearest city to here?", { question: 'nearest_places' }],
+  ['location', 'Which town is closest to me?', { question: 'nearest_places' }],
   // Wave 2 (made up): one or more for each new tool and value.
-  ['location', 'What places are near here?', { question: 'nearest' }],
-  ['activity', 'What did you add to my calendar this week?', { kind: 'calendar' }],
+  ['location', 'What places are near here?', { question: 'nearest_places' }],
+  ['activity', 'What did you add to my calendar this week?'],
   ['activity', 'Did you send that text to Maya?'],
   ['activity', 'What have you changed on my phone today?'],
   ['change_contact', "Change Priya's number to 07700 900456"],
