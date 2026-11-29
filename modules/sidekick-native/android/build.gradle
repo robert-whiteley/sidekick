@@ -15,6 +15,10 @@ android {
     externalNativeBuild {
       cmake {
         cppFlags "-std=c++17"
+        // At most two compilers at a time per ABI: Gradle builds the ABIs side by side, and with one
+        // compiler per core the EAS worker ran out of memory compiling stable-diffusion.cpp and
+        // its ggml ("Gradle build daemon disappeared", build of 29 Nov).
+        arguments "-DCMAKE_JOB_POOLS=compile=2", "-DCMAKE_JOB_POOL_COMPILE=compile"
       }
     }
   }
