@@ -96,7 +96,7 @@ third-party content). An empty extra draft submission sits in App Store Connect;
    and the iPhone build goes to App Store review as the next version, released automatically once
    approved (`scripts/asc-submit.mjs`, the recording link kept from the earlier review notes, What's
    New from the changelog). While another version is in review, Apple takes no second one: the
-   **App Store submit** workflow (every 3 hours, `--if-ready`) sends it once nothing is in review.
+   **App Store submit** workflow (every 15 minutes, `--if-ready`) sends it once nothing is in review.
    Other tracks: Play's draft on that track (`play-rollout.yml` rolls it out) and TestFlight only.
 
 The owner's go-ahead in the session ("build it", "I approve that build") covers all of this: the
