@@ -11,9 +11,14 @@ on:
         options: [alpha, internal, beta, store]
         default: alpha
       builds:
-        description: 'Upload these finished EAS builds instead of building: "<android id> <ios id>" (both from one commit)'
+        description: 'Upload these finished EAS builds instead of building: "<android id> <ios id>" (both from one commit; "-" for none)'
         type: string
         default: ''
+      platform:
+        description: "all, or one store when the other one's build is already up (or given in builds)"
+        type: choice
+        options: [all, android, ios]
+        default: all
 permissions:
   contents: read
 concurrency: release
@@ -44,23 +49,28 @@ jobs:
         id: build
         env:
           BUILDS: ${{ inputs.builds }}
+          PLATFORM: ${{ inputs.platform || 'all' }}
         run: |
+          android=- ios=-
           if [ -n "$BUILDS" ]; then
             read -r android ios <<<"$BUILDS"
           else
-            eas build --platform all --profile production --non-interactive --wait --json > builds.json
-            android=$(node -p 'require("./builds.json").find((b) => b.platform === "ANDROID").id')
-            ios=$(node -p 'require("./builds.json").find((b) => b.platform === "IOS").id')
+            eas build --platform "$PLATFORM" --profile production --non-interactive --wait --json > builds.json
+            id() { node -p "(require('./builds.json').find((b) => b.platform === '$1' && b.status === 'FINISHED') || {}).id || ''"; }
+            [ "$PLATFORM" = ios ] || android=$(id ANDROID)
+            [ "$PLATFORM" = android ] || ios=$(id IOS)
           fi
-          [ -n "$android" ] && [ -n "$ios" ] || { echo '::error::no build ids'; exit 1; }
+          [ -n "$android" ] && [ -n "$ios" ] || { echo '::error::a build did not finish'; exit 1; }
           echo "Android build $android, iOS build $ios" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "android=$android" >> "$GITHUB_OUTPUT"
           echo "ios=$ios" >> "$GITHUB_OUTPUT"
       - name: Upload to Play
+        if: steps.build.outputs.android != '-'
         run: >-
           eas submit --platform android --id ${{ steps.build.outputs.android }} --non-interactive
           --profile ${{ inputs.track == 'internal' && 'production' || (inputs.track == 'beta' && 'open' || (inputs.track == 'store' && 'store' || 'closed')) }}
       - name: Upload to TestFlight
+        if: steps.build.outputs.ios != '-'
         run: eas submit --platform ios --id ${{ steps.build.outputs.ios }} --non-interactive --profile production
       - if: always()
         run: rm -f google-service-account.json
