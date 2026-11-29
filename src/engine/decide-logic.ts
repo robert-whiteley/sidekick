@@ -269,6 +269,9 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['What can you see at the moment?', 'look'],
   ['What else are you able to do?', 'help'],
   ['Your replies sound scripted', 'feedback'],
+  // Wave 2: the assistant's own past actions, and the Camera app (docs/BENCH.md).
+  ['Did you put the meeting in my diary like I asked?', 'activity'],
+  ['Open my camera app for a quick snap', 'camera_app'],
 ];
 
 /** The examples whose reply is in this catalog (a tool left out drops its examples). */

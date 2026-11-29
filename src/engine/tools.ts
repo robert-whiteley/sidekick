@@ -429,7 +429,7 @@ async function toolOutcome(
       return rules(`what's the weather${place ? ` in ${place}` : ''} ${str(a.day)}`);
     }
     case 'location': {
-      if (a.question === 'nearby') {
+      if (a.question === 'nearest') {
         // The places around here as rows; the model answers from them (location.ts).
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const { nearbyPlaces } = require('./location') as typeof import('./location');

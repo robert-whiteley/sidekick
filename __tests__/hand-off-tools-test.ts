@@ -221,12 +221,12 @@ describe('what Sidekick did, and the places near here', () => {
     mockNear.mockResolvedValueOnce({
       data: 'Places around…\n- Banbury | 5.2 km | north-east | 47,000\n',
     });
-    expect(await runTool('location', { question: 'nearby' }, 'q', ctx, NOW)).toEqual({
+    expect(await runTool('location', { question: 'nearest' }, 'q', ctx, NOW)).toEqual({
       kind: 'answer',
       data: 'Places around…\n- Banbury | 5.2 km | north-east | 47,000\n',
     });
     mockNear.mockResolvedValueOnce({ text: "I can't get your location right now." });
-    expect(await runTool('location', { question: 'nearby' }, 'q', ctx, NOW)).toEqual({
+    expect(await runTool('location', { question: 'nearest' }, 'q', ctx, NOW)).toEqual({
       kind: 'reply',
       text: "I can't get your location right now.",
     });

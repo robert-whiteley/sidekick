@@ -36,7 +36,7 @@ function body(file: string, name: string): string {
 
 it('the tool has one value for every "nearest" question, with no size in it', () => {
   const q = toolByName('location')!.args.question;
-  expect(q.values).toContain('nearby');
+  expect(q.values).toContain('nearest');
   expect(q.values?.filter((v) => /town|city|village/.test(v))).toEqual([]);
 });
 

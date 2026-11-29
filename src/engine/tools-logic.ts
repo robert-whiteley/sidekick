@@ -484,16 +484,18 @@ export const TOOLS: ToolSpec[] = [
     desc: 'where I am, the nearest town or city and what places are near here, where I was, parked, or how long I stayed somewhere',
     kind: 'info',
     args: {
-      // nearby: "What's the nearest city to here?" had no value of its own, was filled as
+      // nearest: "What's the nearest city to here?" had no value of its own, was filled as
       // where_now and got "You're in <village>" again (phone, 1.0.1). One value for every
       // "nearest …" and "what's near here": the model answers from the rows of places around
       // (location.ts nearbyPlaces), so code never decides what a town or a city is.
       question: {
         ...oneOf(
-          ['where_now', 'nearby', 'where_was', 'parked', 'last_visit', 'time_at', 'visited'],
+          ['where_now', 'nearest', 'where_was', 'parked', 'last_visit', 'time_at', 'visited'],
           true,
         ),
-        desc: 'nearby: the nearest town, city or village, or which places are around here',
+        // Named after the word people use: as `nearby`, "What's the nearest city to here?" was
+        // filled as where_now (cloud bench, 29 Nov).
+        desc: 'nearest: the nearest town, city or other place, or what is near here; where_now: only where I am',
       },
       place: s(),
       when: s('time words, for where_was / time_at / visited'),
@@ -763,7 +765,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // The Camera app, not Sidekick's live camera (the camera tool).
     name: 'camera_app',
-    desc: 'open the phone’s Camera app so I can take a photo, a selfie or a video with it',
+    desc: 'open the phone’s own Camera app (not your live camera) for me to take a photo, a selfie or a video',
     kind: 'action',
     args: { mode: oneOf(['photo', 'selfie', 'video'], true) },
   },
@@ -771,17 +773,24 @@ export const TOOLS: ToolSpec[] = [
     // Sidekick's own record of what it did (activity.ts), read only when asked: the rows go
     // to the model, which answers from them.
     name: 'activity',
+    // "What you did for me earlier: events you added…, alarms, …" took "Add bread to my to-do
+    // list", "Recap my day" and "What did I do yesterday?" (cloud bench, 29 Nov): the line
+    // now says it is a question about the assistant's own past actions.
     desc:
-      'what you (Sidekick) did for me earlier, from your own record: events you added, changed ' +
-      'or deleted, messages and emails you sent, alarms, contacts, settings you changed, ' +
-      'permissions, routines that ran, files you saved',
+      'a question about your own past actions, asked to you the assistant: whether or what you ' +
+      'already added, sent, set, changed or deleted for me (not what I did, not my day, and ' +
+      'not doing something new)',
     kind: 'info',
     args: {
       from: when('start, if a time is meant'),
       to: when('end'),
-      kind: { ...oneOf([...ACTIVITY_KINDS]), desc: 'only if one kind of action is asked about' },
+      kind: {
+        ...oneOf([...ACTIVITY_KINDS]),
+        desc: 'the kind of action asked about, if one: calendar for events, message for texts',
+      },
       app: s('the app, only if one is named'),
-      about: s('a name or title, only if one is named'),
+      // "what you did for me earlier" was written here (cloud bench, 29 Nov).
+      about: s('a person’s name or an event’s title, only if the request says one'),
     },
   },
 ];

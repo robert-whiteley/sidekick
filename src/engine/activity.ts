@@ -254,16 +254,19 @@ export async function activityData(a: Record<string, unknown>, now: Date): Promi
     from !== undefined
       ? `from ${day(from)} to ${day(Math.min(to ?? now.getTime(), now.getTime()))}`
       : '';
+  const q = {
+    from,
+    to,
+    kind: kindOf(a.kind),
+    app: typeof a.app === 'string' ? a.app : undefined,
+    about: typeof a.about === 'string' ? a.about : undefined,
+    limit: ROWS_FOR_MODEL,
+  };
   try {
-    const { rows, total } = await searchActivity({
-      from,
-      to,
-      kind: kindOf(a.kind),
-      app: typeof a.app === 'string' ? a.app : undefined,
-      about: typeof a.about === 'string' ? a.about : undefined,
-      limit: ROWS_FOR_MODEL,
-    });
-    return activityPart(rows, total, span);
+    let found = await searchActivity(q);
+    // No row has those words: the model gets the rows of that time and kind to read itself.
+    if (!found.total && q.about) found = await searchActivity({ ...q, about: undefined });
+    return activityPart(found.rows, found.total, span);
   } catch {
     return activityPart([], 0, span);
   }

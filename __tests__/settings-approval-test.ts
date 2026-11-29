@@ -12,6 +12,7 @@ import {
   requestDelete,
   typedConfirms,
 } from '@/engine/delete-confirm';
+import { setActivitySink } from '@/engine/activity';
 import { actionable, APPROVE_ARM_MS, APPROVE_EXPIRES_MS, Notices, notices } from '@/engine/notices';
 
 const mockStore: Record<string, string> = {};
@@ -137,6 +138,8 @@ const { REGISTRY, SECTION_NAMES } =
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 beforeAll(() => {
+  // The record of what Sidekick did is not under test here: no database is opened for it.
+  setActivitySink(async () => {});
   Platform.OS = 'android';
 });
 afterAll(() => {
