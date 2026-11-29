@@ -143,6 +143,8 @@ test('decide', async () => {
     return { text } as Awaited<ReturnType<typeof askLlm>>;
   });
   const picks: Record<string, string[]> = {};
+  // The model's own words (decideRequest's reply), shown with each miss.
+  const said: Record<string, string[]> = {};
   for (let run = 0; run < rp.runs; run++) {
     rp.run = run;
     for (const it of ITEMS) {
@@ -150,6 +152,7 @@ test('decide', async () => {
       rp.reset(it.id);
       const r = await decideRequest(it.q, it.prev ? { previous: it.prev } : {});
       (picks[it.id] ??= []).push(decisionLabel(r.decision));
+      (said[it.id] ??= []).push(r.reply);
     }
   }
 
@@ -192,6 +195,7 @@ test('decide', async () => {
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
       id: it.id,
       q: it.q,
+      said: said[it.id],
       got: picks[it.id],
       want: it.want,
       held: it.group === 'bench' && heldOut(it.id),

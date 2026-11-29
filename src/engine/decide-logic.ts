@@ -142,7 +142,16 @@ export const REPLY_SYSTEM =
   'Reply with one word only.\n' +
   'reply: it answers or changes what was said just before and makes no full sense on its own ' +
   '(sure, not that one, what about Friday?, change it to 9, send it to Ana too).\n' +
-  'alone: a new request that makes sense on its own, even on another subject.';
+  'alone: a new request that makes sense on its own, even on another subject.\n' +
+  'Examples:\n' +
+  'Just before: I asked "Who wrote Dracula?" and you replied "Bram Stoker. I can find more about him if you like."\n' +
+  'Request: ok do it\nreply\n' +
+  'Just before: I asked "Set a timer for 5 minutes" and you replied "Timer set for 5 minutes."\n' +
+  "Request: What's the capital of Peru?\nalone\n" +
+  'Just before: I asked "What\'s on at the cinema?" and you replied "Dune and Wicked."\n' +
+  'Request: book two seats for the first one\nreply\n' +
+  'Just before: I asked "Turn on the torch" and you replied "Done."\n' +
+  'Request: Remind me to call the dentist tomorrow\nalone';
 
 export function replyPrompt(question: string, previous: { q: string; a: string }): string {
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
