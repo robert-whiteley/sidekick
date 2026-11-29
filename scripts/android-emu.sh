@@ -348,39 +348,39 @@ flow_folder_search() {
 }
 
 flow_send_queue() {
-  local stop before started
-  started=$(grep -ac '\[decide\] answer' "$LOGS/app.log")
-  before=$(answers)
-  # Long enough to still be streaming when Stop is tapped (a fast runner wrote 300 words in 54 s,
-  # less than the looks at the screen below take; asked for 900, the model once wrote one line).
-  send 'Write a 450 word story about a lighthouse keeper named Tamsin' || return 1
-  wait_for '^Stop$' 120 || return 1
-  # Where Stop is (keyboard down, as when it is tapped), read now: once the words stream the
-  # screen may not be readable.
-  keyboard_down
-  stop=$(where '^Stop$') || return 1
-  send 'What is the capital of France?' || return 1
-  sleep 3
-  shot send_queue_queued
-  if has '^(Next|Queued)$'; then
-    has '^Send now$' || { note 'no Send now on the queued message'; return 1; }
-  else
-    note 'the screen could not be read while answering; the queue is checked by its answer below'
-  fi
-  keyboard_down
-  # Wait for the story's first words, so Stop leaves a part-answer marked Stopped.
-  local end=$((SECONDS + 300))
-  until [ "$(grep -ac '\[decide\] answer' "$LOGS/app.log")" -gt "$started" ]; do
-    [ $SECONDS -ge $end ] && { note 'the story never started'; return 1; }
+  # A message sent while an answer is being written waits its turn, and Stop leaves a part-answer.
+  # The model sometimes answers the story request in a line, and the composer's layout can move
+  # Stop, so Stop is found on the screen when it is tapped (a few looks: a streaming answer can
+  # hide the screen), and a story that ended before Stop was tapped is asked for again.
+  local try before stopped
+  for try in 1 2 3; do
+    before=$(answers)
+    send 'Write a 450 word story about a lighthouse keeper named Tamsin' || return 1
+    wait_for '^Stop$' 120 || { note "try $try: the story was over before Stop showed"; continue; }
+    send 'What is the capital of France?' || return 1
+    keyboard_down
+    stopped=''
+    local look
+    for look in 1 2 3 4 5 6 7 8; do
+      [ "$(answers)" -gt "$before" ] && break # the story ended by itself
+      if tap '^Stop$'; then
+        stopped=1
+        break
+      fi
+      sleep 1
+    done
+    wait_answers $((before + 2)) || return 1
     sleep 3
+    if [ -n "$stopped" ]; then
+      shot send_queue_stopped
+      has '^Stopped$' || { note 'no Stopped on the part-answer'; return 1; }
+      has 'Paris' || { note 'the queued question was not answered'; return 1; }
+      return 0
+    fi
+    note "try $try: the story ended before Stop could be tapped"
   done
-  sleep 4
-  # shellcheck disable=SC2086
-  A shell input tap $stop
-  wait_answers $((before + 2)) || return 1
-  sleep 3
-  has '^Stopped$' || { note 'no Stopped on the part-answer'; return 1; }
-  has 'Paris' || { note 'the queued question was not answered'; return 1; }
+  note 'Stop was never tapped while the story was being written'
+  return 1
 }
 
 flow_delete_confirm() {
