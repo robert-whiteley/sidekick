@@ -236,8 +236,8 @@ function wait(tracked, retry) {
         t.jobs ??= new Map();
         for (const j of jobsOf(t.id)) {
           const js = j.conclusion || j.status;
-          if (t.jobs.get(j.id) === js) continue;
-          t.jobs.set(j.id, js);
+          if (t.jobs.get(j.name) === js) continue;
+          t.jobs.set(j.name, js);
           if (j.status !== 'completed' || js === 'skipped') continue;
           say(`  ${t.name} › ${j.name}: ${js} (${minutes(j.started_at, j.completed_at)} min)`);
           if (js === 'failure') for (const l of failingLines(j.id)) console.log(`      ${l}`);

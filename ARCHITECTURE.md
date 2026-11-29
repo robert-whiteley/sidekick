@@ -199,7 +199,9 @@ Gradle uses (`scripts/android-repack.sh bundle`: `expo export:embed`, then Herme
 takes the cached APK with the same native fingerprint (the app's runtime version) and the same
 bundled pictures and fonts, swaps the bundle, aligns and signs it (measured: a build job of 63 seconds against 25 minutes of Gradle). An APK
 is kept as such a base only when the bundle made that way is, byte for byte, the one Gradle put
-in it. Each group still does its own first_run (measured: 164 seconds of a job of 10 to 17 minutes): starting the groups from one
+in it. The cache is per branch: a base made on main serves every branch, one made on a branch
+only that branch, so after a native change lands one emulator run on main
+(`gh workflow run android-emu.yml`) makes the base for all of them. Each group still does its own first_run (measured: 164 seconds of a job of 10 to 17 minutes): starting the groups from one
 saved first run was measured and left out. The app's data folder can't be carried to another
 emulator, since the memory database's key is in the Android Keystore, outside it; a saved emulator
 with the app and its 3 GB of models is over 5 GB for every APK in a 10 GB cache; and after an app
