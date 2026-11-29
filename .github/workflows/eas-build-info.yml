@@ -45,7 +45,13 @@ jobs:
           for u in $(sed -n 's/^LOG //p' info.txt); do
             curl -fsSL "$u" -o raw.log || continue
             # The logs come gzip-compressed.
-            if gzip -t raw.log 2>/dev/null; then gunzip -c raw.log; else cat raw.log; fi | tail -c 2000000 > log.txt
+            echo "log format: $(file -b raw.log | cut -c1-80)"
+            : > log.txt
+            for d in 'gunzip -c' 'zstd -dc' 'brotli -dc' 'xz -dc' 'bunzip2 -c' 'unzip -p'; do
+              $d raw.log > out.log 2>/dev/null && [ -s out.log ] && file -b out.log | grep -qi text && { tail -c 2000000 out.log > log.txt; break; }
+            done
+            [ -s log.txt ] || { file -b raw.log | grep -qi text && tail -c 2000000 raw.log > log.txt; }
+            [ -s log.txt ] || { echo 'log: could not read it'; continue; }
             node -e '
               const lines = require("fs").readFileSync("log.txt", "utf8").split("\n").filter(Boolean);
               const out = [];
