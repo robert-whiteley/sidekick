@@ -45,11 +45,12 @@ import {
 import { geoPack } from './geo';
 import { maybeOfferPlaceName } from './place-naming';
 import { queueOnline } from './online-queue';
-import { CITY_MIN_PEOPLE, nearestBySize, packFind, TOWN_MIN_PEOPLE } from './geo-pack';
+import { type NearPlace, packFind, placesNear } from './geo-pack';
 import { haversineM, type LatLon } from './place-logic';
 import { askLocationPermission, currentRegion, placeName } from './places';
 import { platformText } from './platform-text';
 import { getSettings } from './settings';
+import { record } from './activity';
 import { parseTimeRange } from '@/memory/time-range';
 import { deletePlace, fixesBetween, namePlace, pruneTrack } from '@/memory/places-store';
 import {
@@ -165,21 +166,36 @@ export type LocationAnswer = {
   needs?: string;
 };
 
-/** Inside this distance of a town's or city's centre point, "the nearest" is the one you are in. */
-const IN_PLACE_KM = 3;
+/**
+ * The places around [f] as the part of the answer prompt the model answers from: raw rows
+ * (name, distance, direction, people), nearest first. "The nearest city", "the nearest big
+ * town", "what's near here" are all read from them by the model; nothing here decides what a
+ * town or a city is.
+ */
+export function nearbyPart(f: LatLon, rows: NearPlace[]): string {
+  const head =
+    'Places around where the user is now, from the offline place list on the phone, nearest ' +
+    'first. Each row: name | distance | direction from here | people living there (rounded).';
+  if (!rows.length)
+    return `${head}\n(no rows: the list has no place near here)\nSay that you know no place near here.\n`;
+  const lines = rows.map(
+    (x) =>
+      `- ${x.name} | ${distanceText(x.km * 1e3)} | ${bearingWord(f, x)} | ${x.people.toLocaleString('en-GB')}`,
+  );
+  return `${head}\n${lines.join('\n')}\nThe first rows are the closest places of any size; each later row has more people than every place nearer than it. Answer the question from these rows only, and give the distance and direction of the place you name.\n`;
+}
 
-/** "The nearest city is Oxford, about 28 km north-east of here." From the offline place list. */
-export function nearestAnswer(f: LatLon, size: 'town' | 'city'): string {
+/**
+ * "What's the nearest city?", "what's near here?": the rows for the model (nearbyPart), or
+ * what to say when the place isn't known (no permission, no fix).
+ */
+export async function nearbyPlaces(): Promise<{ data: string } | { text: string }> {
+  const perm = await needPermission();
+  if (perm) return { text: perm };
+  const f = await fixNow();
+  if (!f) return { text: "I can't get your location right now. Is location turned on?" };
   const g = geoPack();
-  const near = g ? nearestBySize(g, f, size === 'city' ? CITY_MIN_PEOPLE : TOWN_MIN_PEOPLE) : [];
-  if (!near.length) return `I don't know a ${size} near here.`;
-  const far = (x: (typeof near)[number]) =>
-    `${x.name}, about ${distanceText(x.km * 1000)} ${bearingWord(f, x)} of here`;
-  const [first, next] = near;
-  if (first.km > IN_PLACE_KM) return `The nearest ${size} is ${far(first)}.`;
-  return next
-    ? `You're in ${first.name}. The next nearest ${size} is ${far(next)}.`
-    : `You're in ${first.name}.`;
+  return { data: nearbyPart(f, g ? placesNear(g, f) : []) };
 }
 
 const OFF = 'Location memory is off. Turn it on in Settings → Privacy → Location.';
@@ -229,11 +245,6 @@ export async function answerLocation(
         : '';
       return { text: `You're ${w}${also}.${hint}` };
     }
-    case 'nearest': {
-      const f = await fixNow();
-      if (!f) return { text: "I can't get your location right now. Is location turned on?" };
-      return { text: nearestAnswer(f, q.size) };
-    }
     case 'name': {
       if (opts.offRecord)
         return {
@@ -244,6 +255,16 @@ export async function answerLocation(
         return { text: "I can't get your location right now, so I couldn't save this place." };
       const p = await namePlace(q.name, f);
       refreshPlaces(p.id);
+      record({
+        tool: 'name_place',
+        kind: 'note',
+        app: 'Sidekick',
+        item: p.name,
+        open: null,
+        status: 'done',
+        note: 'Saved this spot under that name.',
+        by: 'sidekick',
+      });
       return { text: `Saved this spot as ${p.name}. Try "when was I last at ${p.name}?"` };
     }
     case 'forget': {

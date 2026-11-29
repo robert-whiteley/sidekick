@@ -1018,6 +1018,26 @@ const STATIC: SettingDef[] = [
     consequence: 'Your contacts are read on this phone and never leave it.',
   },
   {
+    id: 'contacts_write_access',
+    name: 'Permission to change contacts',
+    desc:
+      'lets Sidekick change a contact’s number, email, name or company and delete a contact, ' +
+      'each only after you confirm on a card; asked the first time you need it',
+    detail:
+      'The change is made in the phone’s own contacts, so it shows in the Contacts app and ' +
+      'syncs with the account the contact is kept in (for example Google). The card states ' +
+      'the value before and after, or the contact that is deleted; nothing is changed by ' +
+      'voice alone or by a routine. Sidekick sends nothing anywhere. It can be taken back in ' +
+      'the phone’s settings.',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'ask for the permission to change contacts',
+    consequence:
+      'Sidekick can change or delete a contact on this phone, only after you confirm each one.',
+  },
+  {
     id: 'notification_access',
     name: 'Notification access',
     desc:

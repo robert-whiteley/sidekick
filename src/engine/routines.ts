@@ -37,6 +37,7 @@ import {
   updateRoutine,
 } from './routines-store';
 import { errorLabel } from './log';
+import { record } from './activity';
 
 export type RoutinePayload =
   | { type: 'time'; at?: number }
@@ -266,8 +267,20 @@ async function runOne(
   };
   const label = `Routine: ${routineLabel(r)}`;
   const screen = d().ui();
+  const ran = (note: string) =>
+    record({
+      tool: 'routine',
+      kind: 'routine',
+      app: 'Sidekick',
+      item: routineLabel(r),
+      open: 'href:/settings/routines',
+      status: 'done',
+      note,
+      by: 'routine',
+    });
   if (screen && d().active()) {
     await screen(run);
+    ran('Ran in the chat.');
     return true;
   }
   let text: string;
@@ -280,6 +293,7 @@ async function runOne(
     text = await d().answer(run.question);
   }
   const shown = late ? `${text} ${late}` : text;
+  ran(`Ran in the background: ${shown}`);
   await d()
     .notify(label, shown)
     .catch(() => {});

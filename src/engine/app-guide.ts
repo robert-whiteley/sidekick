@@ -143,6 +143,11 @@ export const MEMORY_TABS: { tab: string; label: string; says: string; page?: Mem
   { tab: 'people', label: 'People', says: 'the people heard or named', page: 'people' },
   { tab: 'todos', label: 'To-dos', says: 'reminders and things to do', page: 'todos' },
   { tab: 'timeline', label: 'Timeline', says: 'everything remembered, by time', page: 'timeline' },
+  {
+    tab: 'did',
+    label: 'Activity',
+    says: 'what Sidekick did for the user, each row opening its item',
+  },
   { tab: 'saved', label: 'Saved', says: 'saved items', page: 'saved' },
   { tab: 'storage', label: 'Storage', says: 'the space used' },
 ];
@@ -192,8 +197,8 @@ export const CAN_DO: GuideAbility[] = [
   {
     says:
       'remember what the user tells you, find what was said, seen or noted earlier, recap a ' +
-      'day or a topic, and show your Memory pages',
-    tools: ['memory_search', 'recap', 'remember', 'show_saved', 'play_recording'],
+      'day or a topic, show your Memory pages, and hand a note to the phone’s notes app',
+    tools: ['memory_search', 'recap', 'remember', 'show_saved', 'play_recording', 'note'],
   },
   {
     says:
@@ -238,7 +243,8 @@ export const CAN_DO: GuideAbility[] = [
   {
     says:
       'write messages and emails and send them after the user agrees, phone someone, read ' +
-      'out messages, texts and missed calls, give a contact’s number and add a contact',
+      'out messages, texts and missed calls, give a contact’s number, and add, change or ' +
+      'delete a contact',
     tools: [
       'message',
       'email',
@@ -252,8 +258,10 @@ export const CAN_DO: GuideAbility[] = [
       'missed',
       'contact_number',
       'add_contact',
+      'change_contact',
+      'delete_contact',
     ],
-    ios: 'write messages and emails for the user to send, phone someone, give a contact’s number and add a contact',
+    ios: 'write messages and emails for the user to send, phone someone, give a contact’s number, and add, change or delete a contact',
     needs: (s) =>
       android(s) && !s.messages ? 'reading messages is off: Settings → Connections' : null,
   },
@@ -278,13 +286,16 @@ export const CAN_DO: GuideAbility[] = [
     ios: false,
   },
   {
-    says: 'start directions, order a ride, search in other apps, play and control music, open apps',
-    tools: ['navigate', 'ride', 'app_search', 'play', 'media', 'open_app'],
+    says:
+      'start directions, order a ride, search in other apps, play and control music, open ' +
+      'apps and the Camera app',
+    tools: ['navigate', 'ride', 'app_search', 'play', 'media', 'open_app', 'camera_app'],
     ios: 'start directions, order a ride and search in other apps',
   },
   {
     says:
-      'phone controls: torch, volume, do not disturb, brightness; battery, storage, steps, ' +
+      'phone controls: torch, volume, do not disturb, brightness, opening a page of the ' +
+      'phone’s settings (Wi-Fi, hotspot, battery saver and others); battery, storage, steps, ' +
       'screen time; make the phone ring to find it',
     tools: ['phone_setting', 'phone_info', 'find_phone'],
     ios: false,
@@ -318,8 +329,9 @@ export const CAN_DO: GuideAbility[] = [
   {
     says:
       'say what any of your settings does and its value now, change it when asked, start ' +
-      'a new chat, and explain yourself',
-    tools: ['app_setting', 'new_chat', 'help', 'feedback'],
+      'a new chat, explain yourself, and say what you did for the user earlier from your ' +
+      'own record (Memory → Activity)',
+    tools: ['app_setting', 'new_chat', 'help', 'feedback', 'activity'],
   },
 ];
 

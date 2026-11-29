@@ -5,7 +5,7 @@
  * Nothing is asked at start-up. Names and descriptions come from the settings registry
  * (calendar_access, contacts_access, notification_access), so the assistant can explain them.
  */
-import { Linking, Platform } from 'react-native';
+import { Linking, PermissionsAndroid, Platform } from 'react-native';
 
 import { integrationsNative } from '@/integrations/native';
 import type { AccessId } from '@/integrations/registry';
@@ -71,6 +71,13 @@ const openAppSettings = async (): Promise<'later'> => {
   return 'later';
 };
 
+const CONTACT_PERMISSIONS = [
+  'android.permission.READ_CONTACTS',
+  'android.permission.WRITE_CONTACTS',
+] as const;
+/** Android said "don't ask again": only the phone's settings can allow it now. */
+let contactsRefused = false;
+
 const ACCESS: Record<AccessId, Access> = {
   calendar: {
     setting: 'calendar_access',
@@ -88,6 +95,23 @@ const ACCESS: Record<AccessId, Access> = {
       const Contacts = contactsApi();
       if (stateOf(await Contacts.getPermissionsAsync()) === 'settings') return openAppSettings();
       return (await Contacts.requestPermissionsAsync()).status === 'granted';
+    },
+  },
+  // Changing and deleting contacts (contact-edit.ts). Android: its own permission, in the same
+  // group as reading, so the phone shows one prompt. iPhone: contacts access covers both.
+  contactsWrite: {
+    setting: 'contacts_write_access',
+    state: async () => {
+      if (Platform.OS !== 'android') return stateOf(await contactsApi().getPermissionsAsync());
+      const ok = await Promise.all(CONTACT_PERMISSIONS.map((p) => PermissionsAndroid.check(p)));
+      return ok.every(Boolean) ? 'allowed' : contactsRefused ? 'settings' : 'ask';
+    },
+    request: async () => {
+      if (Platform.OS !== 'android') return ACCESS.contacts.request();
+      if (contactsRefused) return openAppSettings();
+      const r = await PermissionsAndroid.requestMultiple([...CONTACT_PERMISSIONS]);
+      contactsRefused = CONTACT_PERMISSIONS.some((p) => r[p] === 'never_ask_again');
+      return CONTACT_PERMISSIONS.every((p) => r[p] === 'granted');
     },
   },
   notifications: special(
@@ -148,6 +172,7 @@ export function needContacts(what: string): PlannedAction {
       `To ${what}, Sidekick needs contacts permission and keeps a read-only copy of your ` +
       'contacts on this phone. They never leave it.',
     label: 'Allow',
+    permission: settingById(ACCESS.contacts.setting)?.name,
     run: async () => {
       const r = await ACCESS.contacts.request();
       if (r !== true) return r;
@@ -191,6 +216,7 @@ export function needAccess(id: AccessId, what: string): PlannedAction {
     key: `access:${id}`,
     text: `To ${what}, Sidekick needs ${name}. ${ACCESS[id].why ?? String(d.consequence ?? '')}`.trim(),
     label: 'Allow',
+    permission: d.name,
     run: () => ACCESS[id].request(),
     check: async () => (await accessState(id)) === 'allowed',
     refused: `${refused}, so I can't ${what}. You can allow it in Settings → Connections.`,

@@ -5,6 +5,7 @@
  * selected in another app (proofread, rewrite… and the new text handed back). Long texts are read
  * in parts that fit the model. Logic: shared-doc-logic.ts.
  */
+import { record } from './activity';
 import SidekickNative from '../../modules/sidekick-native';
 import { integrationsNative, type RecordingStatus } from '@/integrations/native';
 import { rememberExchange, ownerVoice } from '@/memory/store';
@@ -645,5 +646,15 @@ export async function shareSheet(a: Attachment): Promise<boolean> {
   file.write(as.ext === 'xlsx' ? toXlsx(sheets) : toCsv(sheets[0]));
   if (!(await Sharing.isAvailableAsync())) return false;
   await Sharing.shareAsync(file.uri, { mimeType: as.mime, dialogTitle: `Save ${base}` });
+  record({
+    tool: 'query_sheet',
+    kind: 'file',
+    app: 'Files',
+    item: `${base} (changed).${as.ext}`,
+    open: null,
+    status: 'done',
+    note: 'Made a changed copy of the spreadsheet and opened the share sheet to save it.',
+    by: 'sidekick',
+  });
   return true;
 }

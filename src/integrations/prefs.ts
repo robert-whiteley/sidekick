@@ -46,11 +46,23 @@ export function isOn(integrationId: string, switchId: string): boolean {
   return sw?.default ?? false;
 }
 
+/** Told of every switch that is saved with a new value (activity.ts records it). */
+let switchHook: ((integrationId: string, switchId: string, on: boolean) => void) | null = null;
+export function setSwitchHook(h: typeof switchHook) {
+  switchHook = h;
+}
+
 export function setSwitch(integrationId: string, switchId: string, on: boolean) {
+  const was = isOn(integrationId, switchId);
   const v = values();
   cache = { ...v, [integrationId]: { ...v[integrationId], [switchId]: on } };
   store!.set(KEY, JSON.stringify(cache));
   listeners.forEach((l) => l());
+  try {
+    if (was !== on) switchHook?.(integrationId, switchId, on);
+  } catch {
+    // The record of changes never stops a switch from being saved.
+  }
 }
 
 export function onPrefsChange(l: () => void): () => void {

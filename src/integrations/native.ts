@@ -81,7 +81,12 @@ type IntegrationsNative = {
   brightness?(): number;
   /** 0-100, or -1 for automatic. */
   setBrightness?(percent: number): boolean;
-  openPanel?(kind: 'wifi' | 'internet' | 'bluetooth' | 'airplane' | 'nfc' | 'volume'): boolean;
+  /** A page of the phone's settings (phone-controls-logic.ts PanelKind, or 'volume'). */
+  openPanel?(kind: string): boolean;
+  /** The Camera app in 'photo', 'selfie' or 'video' mode. */
+  openCamera?(mode: string): boolean;
+  /** A note for the notes app: 2 the note app took it, 1 the share sheet is open, 0 neither. */
+  createNote?(title: string, text: string): number;
   playFromSearch?(query: string, pkg: string): boolean;
   // Phone extras (PhoneExtras.kt); optional so older builds degrade to "not on this phone".
   /** Milliseconds until full while charging, else -1. */

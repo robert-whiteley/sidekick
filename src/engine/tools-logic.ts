@@ -11,6 +11,7 @@
  * read-back, and the same prompt works on every backend and on the iPhone.
  */
 
+import { ACTIVITY_KINDS } from './activity-logic';
 import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS } from './settings-registry';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
@@ -136,6 +137,37 @@ export const SHEET_TOOL: ToolSpec = {
     new_column: s('name of a new column the formula fills, one value per row, if asked to add one'),
   },
 };
+
+/**
+ * The pages of the phone's own settings phone_setting can open (PhoneControls.kt openPanel).
+ * Android lets no app flip these switches, so the page opens and the user does it there.
+ */
+export const PHONE_PAGES = [
+  'wifi',
+  'bluetooth',
+  'airplane',
+  'internet',
+  'nfc',
+  'hotspot',
+  'battery_saver',
+  'location',
+  'display',
+  'dark_mode',
+  'sound',
+  'notifications',
+  'date_time',
+  'storage',
+  'accessibility',
+  'security',
+  'apps',
+  'language',
+  'keyboard',
+  'data_usage',
+  'vpn',
+  'about_phone',
+  'sidekick_app',
+] as const;
+export type PhonePage = (typeof PHONE_PAGES)[number];
 
 /** The Memory screen's pages show_saved can open (src/app/memory/index.tsx TABS; tested). */
 export const MEMORY_PAGES = ['people', 'facts', 'todos', 'timeline', 'saved'] as const;
@@ -413,23 +445,13 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'phone_setting',
-    desc: 'torch, volume, do not disturb, brightness, or open the wifi/bluetooth/airplane switch (not the camera or listening)',
+    desc:
+      'torch, volume, do not disturb, brightness, or open a page of the phone’s own settings ' +
+      '(wifi, bluetooth, airplane mode, hotspot, battery saver, location, display, sound and ' +
+      'others; not the camera or listening)',
     kind: 'action',
     args: {
-      setting: oneOf(
-        [
-          'torch',
-          'volume',
-          'dnd',
-          'brightness',
-          'wifi',
-          'bluetooth',
-          'airplane',
-          'internet',
-          'nfc',
-        ],
-        true,
-      ),
+      setting: oneOf(['torch', 'volume', 'dnd', 'brightness', ...PHONE_PAGES], true),
       on: bool(false),
       level: num(0, 100, false, 'percent'),
       change: oneOf(['up', 'down', 'mute', 'unmute', 'max', 'auto']),
@@ -459,24 +481,20 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'location',
-    desc: 'where I am, the nearest town or city, where I was, parked, or how long I stayed somewhere',
+    desc: 'where I am, the nearest town or city and what places are near here, where I was, parked, or how long I stayed somewhere',
     kind: 'info',
     args: {
-      // nearest_town / nearest_city: "What's the nearest city to here?" had no value of its
-      // own, was filled as where_now and got "You're in <village>" again (phone, 1.0.1).
-      question: oneOf(
-        [
-          'where_now',
-          'nearest_town',
-          'nearest_city',
-          'where_was',
-          'parked',
-          'last_visit',
-          'time_at',
-          'visited',
-        ],
-        true,
-      ),
+      // nearby: "What's the nearest city to here?" had no value of its own, was filled as
+      // where_now and got "You're in <village>" again (phone, 1.0.1). One value for every
+      // "nearest …" and "what's near here": the model answers from the rows of places around
+      // (location.ts nearbyPlaces), so code never decides what a town or a city is.
+      question: {
+        ...oneOf(
+          ['where_now', 'nearby', 'where_was', 'parked', 'last_visit', 'time_at', 'visited'],
+          true,
+        ),
+        desc: 'nearby: the nearest town, city or village, or which places are around here',
+      },
       place: s(),
       when: s('time words, for where_was / time_at / visited'),
     },
@@ -715,6 +733,57 @@ export const TOOLS: ToolSpec[] = [
     kind: 'info',
     args: { name: req() },
   },
+  {
+    // The phone's own contacts are changed, after a card that states each field before and
+    // after (contact-edit.ts).
+    name: 'change_contact',
+    desc: 'change a person already in my contacts: their phone number, email, name or company (I confirm on a card first)',
+    kind: 'action',
+    args: {
+      name: req('the contact, as they are called now'),
+      phone: s('the new number, as said'),
+      email: s('the new email'),
+      new_name: s('the new name, only if renamed'),
+      company: s('the new company, only if said'),
+    },
+  },
+  {
+    name: 'delete_contact',
+    desc: 'delete a person from my contacts (I confirm on a card first)',
+    kind: 'action',
+    args: { name: req('the contact, as said') },
+  },
+  {
+    // Handed to the phone's notes app (hand-off.ts); Sidekick keeps no notes list of its own.
+    name: 'note',
+    desc: 'put a note in my notes app (Keep, Samsung Notes, Apple Notes): written down there, not a reminder and not something for you to remember',
+    kind: 'action',
+    args: { text: req('the note, as said'), title: s('a title, only if said') },
+  },
+  {
+    // The Camera app, not Sidekick's live camera (the camera tool).
+    name: 'camera_app',
+    desc: 'open the phone’s Camera app so I can take a photo, a selfie or a video with it',
+    kind: 'action',
+    args: { mode: oneOf(['photo', 'selfie', 'video'], true) },
+  },
+  {
+    // Sidekick's own record of what it did (activity.ts), read only when asked: the rows go
+    // to the model, which answers from them.
+    name: 'activity',
+    desc:
+      'what you (Sidekick) did for me earlier, from your own record: events you added, changed ' +
+      'or deleted, messages and emails you sent, alarms, contacts, settings you changed, ' +
+      'permissions, routines that ran, files you saved',
+    kind: 'info',
+    args: {
+      from: when('start, if a time is meant'),
+      to: when('end'),
+      kind: { ...oneOf([...ACTIVITY_KINDS]), desc: 'only if one kind of action is asked about' },
+      app: s('the app, only if one is named'),
+      about: s('a name or title, only if one is named'),
+    },
+  },
 ];
 
 export const toolByName = (name: string) => TOOLS.find((t) => t.name === name);
@@ -753,6 +822,10 @@ export const NOT_IN_ROUTINES = new Set([
   'move_event',
   'delete_event',
   'add_contact',
+  'change_contact',
+  'delete_contact',
+  'note',
+  'camera_app',
   'clipboard',
   // The chat screen's own: a routine has no chat to clear, no camera view and no feedback to give.
   'new_chat',
