@@ -145,8 +145,8 @@ export function needContacts(what: string): PlannedAction {
   const will = continueAfter({
     key: 'access:contacts-source',
     text:
-      `To ${what}, Sidekick needs contacts permission and keeps a read-only copy of your ` +
-      'contacts on this phone. They never leave it.',
+      `To ${what}, Sidekick needs your contacts and keeps a read-only copy that never ` +
+      'leaves this phone.',
     label: 'Allow',
     run: async () => {
       const r = await ACCESS.contacts.request();

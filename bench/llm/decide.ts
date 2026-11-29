@@ -114,6 +114,23 @@ const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = 
   ],
   ['app-assistant', 'Set Sidekick as my default assistant', ['do:app_setting']],
   ['app-assistant2', 'Make yourself the assistant app on this phone', ['do:app_setting']],
+  // "Ask about this" on a setting (chat-bridge.ts aboutMessage): the message names the setting's id.
+  [
+    'app-about-lookup',
+    'About the “Online lookup” setting (online_lookup): What does this do?',
+    ['do:help'],
+  ],
+  [
+    'app-about-consent',
+    'About the “Consent mode” setting (consent_mode): should I change it?',
+    ['do:help', 'do:app_setting'],
+  ],
+  [
+    'app-about-frames',
+    'About the “Describe camera frames” setting (describe_camera_frames): does it use a lot of battery?',
+    ['do:help'],
+  ],
+  ['app-about-plain', 'About “Online lookup”: what does this do?', ['do:help']],
   ['app-photo', 'What did I just take a photo of?', ['do:last_photo']],
   ['app-people', 'Show me all the people you have saved from my conversations', ['do:show_saved']],
   ['app-people2', 'Who is in your people list?', ['do:show_saved']],

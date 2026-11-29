@@ -45,8 +45,7 @@ export function ModelSetup({ onReady }: { onReady: () => void }) {
     <View style={styles.card}>
       <AppText variant="title">One-time setup</AppText>
       <AppText>
-        Sidekick needs its AI models ({size}). It downloads once over the internet; after that
-        everything runs on this phone and nothing you say or see leaves it. Wi-Fi recommended.
+        Sidekick downloads its AI once ({size}, best on Wi-Fi), then runs on this phone.
       </AppText>
       {busy ? (
         <>

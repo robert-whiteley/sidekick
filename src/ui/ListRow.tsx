@@ -19,6 +19,8 @@ export function ListRow(props: {
   icon?: IconName;
   /** Everything the row can say about itself, for the press-and-hold help (RowHelpContext). */
   help?: string | null;
+  /** The row is this setting of the settings registry (the help sheet reads its words there). */
+  settingId?: string;
   onPress?: () => void;
   /** Opens another page: shows a chevron and announces as a link. */
   navigates?: boolean;
@@ -51,7 +53,12 @@ export function ListRow(props: {
   // Pages that open another page explain themselves there.
   const help =
     askHelp && !props.navigates
-      ? () => askHelp({ title: props.title, text: props.help ?? props.supporting })
+      ? () =>
+          askHelp({
+            title: props.title,
+            text: props.help ?? props.supporting,
+            id: props.settingId,
+          })
       : undefined;
   if (!props.onPress && !help) return <View style={styles.row}>{body}</View>;
   return (

@@ -1,3 +1,4 @@
+import { st } from './registry-text';
 import { ChoiceRow, Section } from './ui';
 import { useSettings } from './useSettings';
 
@@ -7,8 +8,7 @@ export function NotesRecapSection() {
   return (
     <Section title="Notes and recaps">
       <ChoiceRow<'auto' | 'off'>
-        label="Conversation notes"
-        hint="While you talk with someone with Listen on, live notes of who is there, topics, decisions and action items, updated as it goes (action items are offered as follow-ups). Not while off the record. Recaps of any time are asked for: “recap the last 2 hours”, “what did we talk about on Tuesday”, “recap what we've been working on”."
+        {...st('conversation_notes')}
         options={[
           { value: 'auto', label: 'Automatic' },
           { value: 'off', label: 'Off' },

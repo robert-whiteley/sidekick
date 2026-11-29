@@ -27,13 +27,8 @@ export function EntryPointsSection() {
   if (!android) return null;
   return (
     <Section title="Quick ways to ask">
-      <AppText>
-        {isAssistant
-          ? 'Sidekick is your phone’s assistant.'
-          : 'Sidekick isn’t your phone’s assistant yet.'}
-      </AppText>
       <AppText variant="bodySmall" tone="muted">
-        {`${ASSISTANT_DESC} The screenshot stays on this phone. Save it from the Ask screen if you want to keep it.`}
+        {isAssistant ? 'Sidekick is your phone’s assistant.' : ASSISTANT_DESC}
       </AppText>
       <Button
         title={isAssistant ? 'Phone assistant settings' : 'Make Sidekick the phone’s assistant'}

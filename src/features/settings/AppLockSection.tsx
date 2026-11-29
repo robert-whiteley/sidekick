@@ -8,6 +8,7 @@ import {
   lockAvailable,
 } from '@/engine/app-lock-logic';
 import { platformText } from '@/engine/platform-text';
+import { st } from './registry-text';
 import { ChoiceRow, Row, Section } from './ui';
 import { useSettings } from './useSettings';
 import { AppText } from '@/ui';
@@ -40,20 +41,15 @@ export function AppLockSection() {
 
   return (
     <Section title="App lock">
-      <Row
-        label="Lock Sidekick"
-        hint={platformText(can ? 'appLockHint' : 'appLockUnavailable')}
-        value={s.appLock}
-        onChange={(v) => void toggle(v)}
-      />
-      {note ? (
+      <Row {...st('app_lock')} value={s.appLock} onChange={(v) => void toggle(v)} />
+      {note || !can ? (
         <AppText variant="bodySmall" tone="muted">
-          {note}
+          {note || platformText('appLockUnavailable')}
         </AppText>
       ) : null}
       {s.appLock ? (
         <ChoiceRow
-          label="Ask again"
+          {...st('app_lock_ask_again')}
           options={APP_LOCK_CHOICES.map((m) => ({ value: m, label: lockAfterLabel(m) }))}
           value={s.appLockAfterMin}
           recommended={APP_LOCK_AFTER_MIN}

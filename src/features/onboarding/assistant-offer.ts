@@ -13,7 +13,7 @@ export const ASSISTANT_OFFER = 'assistant-offer';
 const KEY = 'onboarding.assistantOffer.v1';
 
 export const ASSISTANT_OFFER_TEXT =
-  'Make Sidekick your phone’s assistant. The phone’s assistant gesture (a long press on the power or home button, or a swipe up from a bottom corner) then opens Sidekick, and it can read your texts and call history on the phone when you ask. Unlike your phone’s built-in assistant, Sidekick runs on your phone: it works offline, needs no account, and what you ask stays with you unless you turn on Online lookup. You choose it on the phone’s own settings screen.';
+  'Make Sidekick your phone’s assistant: unlike the built-in one it runs on your phone, works offline, needs no account, and what you ask stays with you.';
 export const ASSISTANT_OFFER_BUTTON = 'Choose in phone settings';
 
 type Native = {

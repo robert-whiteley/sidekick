@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { backupNow, driveBackupOn } from '@/engine/drive-backup-schedule';
 import { googleConfigured } from '@/integrations/google';
 import { onPrefsChange } from '@/integrations/prefs';
+import { pageText } from './registry-text';
 import { Button, formatTime, NavRow, Section } from './ui';
 import { useSettings } from './useSettings';
 import { AppText } from '@/ui';
@@ -19,12 +20,10 @@ export function DriveBackupSection() {
     <Section title="Google Drive backup">
       <AppText variant="bodySmall" tone="muted">
         {on
-          ? `Backs up weekly on Wi-Fi while charging, keeping the last two backups. ${
-              s.lastDriveBackupAt
-                ? `Last: ${formatTime(s.lastDriveBackupAt)}.`
-                : 'Not backed up yet.'
-            } To restore, download a backup from Drive and open it on your computer; it is the same zip as Export everything.`
-          : 'Off. Turn on "Back up to Google Drive" in Connections.'}
+          ? s.lastDriveBackupAt
+            ? `Last backup: ${formatTime(s.lastDriveBackupAt)}.`
+            : 'Not backed up yet.'
+          : 'Off: turn on “Back up to Google Drive” in Connections.'}
       </AppText>
       {on ? (
         <Button
@@ -41,7 +40,7 @@ export function DriveBackupSection() {
           }}
         />
       ) : (
-        <NavRow label="Connections" href="/settings/connections" />
+        <NavRow {...pageText('connections')} href="/settings/connections" />
       )}
       {msg ? (
         <AppText variant="bodySmall" tone="muted">

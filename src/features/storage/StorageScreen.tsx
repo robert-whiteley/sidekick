@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AUDIO_KEEP_OPTIONS, RESERVE_OPTIONS, VIDEO_KEEP_OPTIONS } from '@/engine/device-profile';
-import { onIphone, platformText } from '@/engine/platform-text';
+import { onIphone } from '@/engine/platform-text';
 import { updateSettings } from '@/engine/settings';
 import { formatBytes, KIND_LABELS, recommendedKeep, type StorageKind } from '@/engine/storage';
 import {
@@ -13,8 +13,10 @@ import {
   type StorageReport,
 } from '@/engine/storage-monitor';
 import { daysLabel, hoursLabel } from '@/features/settings/choice-logic';
+import { Page } from '@/features/settings/Page';
+import { st as row } from '@/features/settings/registry-text';
 import { useSettings } from '@/features/settings/useSettings';
-import { AppText, chart, ChoiceRow, makeStyles, Page, radius, Section, space } from '@/ui';
+import { AppText, chart, ChoiceRow, makeStyles, radius, Section, space } from '@/ui';
 
 const KINDS: StorageKind[] = ['video', 'stills', 'photos', 'audio', 'text', 'models'];
 const COLORS = Object.fromEntries(KINDS.map((k, i) => [k, chart[i]])) as Record<
@@ -23,7 +25,7 @@ const COLORS = Object.fromEntries(KINDS.map((k, i) => [k, chart[i]])) as Record<
 >;
 /** iPhone: no live camera or background listening, so no video, stills or conversation audio. */
 const IPHONE_KINDS: StorageKind[] = ['photos', 'text', 'models'];
-const IPHONE_ROWS = new Set(['Always leave free for the phone']);
+const IPHONE_ROWS = new Set(['storage_reserve']);
 
 function days(d: number) {
   return d >= 36500 ? 'Forever' : daysLabel(d);
@@ -51,7 +53,8 @@ export function StorageScreen() {
   const st = useStyles();
 
   const allRows: {
-    title: string;
+    /** The setting's id in the settings registry: its name and one line come from there. */
+    id: string;
     current: number | null;
     recommended: number;
     fmt: (n: number) => string;
@@ -59,7 +62,7 @@ export function StorageScreen() {
     set: (v: number | null) => void;
   }[] = [
     {
-      title: 'Keep video for',
+      id: 'keep_video',
       current: s.videoKeepHours ?? null,
       recommended: rec.videoKeepHours,
       fmt: hoursLabel,
@@ -67,7 +70,7 @@ export function StorageScreen() {
       set: (v) => updateSettings({ videoKeepHours: v }),
     },
     {
-      title: 'Keep camera stills for',
+      id: 'keep_stills',
       current: stillsKeepDays(),
       recommended: stillsRec,
       fmt: days,
@@ -75,7 +78,7 @@ export function StorageScreen() {
       set: setStillsKeepDays,
     },
     {
-      title: 'Keep conversation audio for',
+      id: 'keep_audio',
       current: s.audioKeepDays ?? null,
       recommended: rec.audioKeepDays,
       fmt: days,
@@ -83,7 +86,7 @@ export function StorageScreen() {
       set: (v) => updateSettings({ audioKeepDays: v }),
     },
     {
-      title: 'Always leave free for the phone',
+      id: 'storage_reserve',
       current: s.storageReserveGB ?? null,
       recommended: rec.storageReserveGB,
       fmt: (g) => `${g} GB`,
@@ -91,7 +94,7 @@ export function StorageScreen() {
       set: (v) => updateSettings({ storageReserveGB: v }),
     },
   ];
-  const rows = iphone ? allRows.filter((r) => IPHONE_ROWS.has(r.title)) : allRows;
+  const rows = iphone ? allRows.filter((r) => IPHONE_ROWS.has(r.id)) : allRows;
 
   return (
     <Page title="Storage">
@@ -116,9 +119,6 @@ export function StorageScreen() {
           <AppText tone="muted">{formatBytes(report.usage[k])}</AppText>
         </View>
       ))}
-      <AppText variant="bodySmall" tone="muted">
-        Text and the memory index are kept for good.
-      </AppText>
 
       <Section title="Forecast">
         <AppText>{report.forecast.text}</AppText>
@@ -132,8 +132,8 @@ export function StorageScreen() {
       <Section title="Keep periods">
         {rows.map((r) => (
           <ChoiceRow<number>
-            key={r.title}
-            label={r.title}
+            key={r.id}
+            {...row(r.id)}
             options={r.options.map((o) => ({ value: o, label: r.fmt(o) }))}
             value={r.current}
             recommended={r.recommended}
@@ -145,9 +145,6 @@ export function StorageScreen() {
           />
         ))}
       </Section>
-      <AppText variant="bodySmall" tone="muted">
-        {platformText('storageCleanupNote')}
-      </AppText>
     </Page>
   );
 }

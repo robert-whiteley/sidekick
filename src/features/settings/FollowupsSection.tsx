@@ -22,6 +22,7 @@ import {
   onFollowupsChange,
   updateFollowup,
 } from '@/memory/followups';
+import { pageText, st } from './registry-text';
 import { NavRow, Row, Section, styles } from './ui';
 import { AppText, ListRow, Segmented, TextButton, TextField } from '@/ui';
 import { errorLabel } from '@/engine/log';
@@ -89,8 +90,7 @@ export function FollowupsSection({ part = 'both' }: { part?: 'settings' | 'list'
     <Section title={part === 'list' ? 'To-dos and reminders' : 'Follow-ups'}>
       {showSettings && (
         <Row
-          label="Suggest follow-ups"
-          hint="Proposes to-dos, events and reminders from what is said. Nothing is used until you approve it."
+          {...st('suggest_follow_ups')}
           value={suggest}
           onChange={(v) => {
             setSuggest(v);
@@ -99,11 +99,7 @@ export function FollowupsSection({ part = 'both' }: { part?: 'settings' | 'list'
         />
       )}
       {showSettings && Platform.OS !== 'ios' && (
-        <NavRow
-          label="Routines"
-          hint='Things Sidekick does by itself at a time or when something happens, e.g. "every weekday at 8 brief me".'
-          href="/settings/routines"
-        />
+        <NavRow {...pageText('routines')} href="/settings/routines" />
       )}
       {showSettings && !exact && (
         <ListRow

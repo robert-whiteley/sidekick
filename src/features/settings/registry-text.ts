@@ -1,17 +1,13 @@
-import type { Settings } from '@/engine/settings';
-import { REGISTRY, settingById } from '@/engine/settings-registry';
+import { currentOs, type Os } from '@/engine/platform-text';
+import { type PageId, PAGES, settingById } from '@/engine/settings-registry';
 
 /**
- * A setting's name and one-line description for its row, taken from the settings registry
- * (settings-registry.ts): the screen and the assistant ("turn on …" by voice or chat) then use the
- * same words. The registry's descriptions are written lower-case without a full stop; here they
- * become a sentence.
+ * The words of every settings row, from the settings registry (settings-registry.ts): a row's
+ * name and its one-line description are never written on a screen, so the screen, the
+ * press-and-hold sheet and the assistant ("turn on …" by voice or chat) use the same words.
+ * The registry's descriptions are written lower-case without a full stop; here they become a
+ * sentence. __tests__/settings-registry-test.ts fails for a row that is not backed by it.
  */
-export function settingText(key: keyof Settings): { label: string; hint: string } {
-  const def = REGISTRY.find((d) => d.key === key);
-  if (!def) return { label: String(key), hint: '' };
-  return { label: def.name, hint: sentence(def.desc) };
-}
 
 const sentence = (desc: string) => {
   const d = desc.trim();
@@ -19,5 +15,25 @@ const sentence = (desc: string) => {
   return !s || /[.!?]$/.test(s) ? s : `${s}.`;
 };
 
+export type RowText = { label: string; hint: string; settingId: string };
+
+/** A setting's row: its name, its one line and its id, by registry id. Unknown ids throw. */
+export function st(id: string, os: Os = currentOs()): RowText {
+  const def = settingById(id);
+  if (!def) throw new Error(`no setting "${id}" in the settings registry`);
+  const ios = os === 'ios';
+  return {
+    label: (ios && def.nameIos) || def.name,
+    hint: sentence((ios && def.descIos) || def.desc),
+    settingId: def.id,
+  };
+}
+
 /** The registry's one-line description of a setting or action, by its id, as a sentence. */
-export const settingDesc = (id: string) => sentence(settingById(id)?.desc ?? '');
+export const settingDesc = (id: string, os: Os = currentOs()) => st(id, os).hint;
+
+/** A row that opens a page: the page's name and one line. */
+export function pageText(id: PageId, os: Os = currentOs()): { label: string; hint: string } {
+  const p = PAGES[id];
+  return { label: p.name, hint: (os === 'ios' && p.descIos) || p.desc };
+}

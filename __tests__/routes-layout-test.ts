@@ -24,3 +24,41 @@ describe('src/app holds only routes', () => {
     expect(bad).toEqual([]);
   });
 });
+
+/**
+ * The Ask Sidekick bar (features/ask/AskBar.tsx, the main chat) is docked on every page that is
+ * not the chat itself: a page is built on features/settings/Page, which carries it, or renders
+ * the bar itself. The chat, the speed test (a development screen) and the erase brush (the whole
+ * screen is the photo and its two buttons) have none.
+ */
+describe('the Ask Sidekick bar is on every page', () => {
+  const NO_BAR = [
+    'src/app/_layout.tsx',
+    'src/app/index.tsx',
+    'src/app/bench.tsx',
+    'src/app/erase.tsx',
+  ];
+  const read = (p: string) => fs.readFileSync(`${root}/${p}`, 'utf8');
+  /** The route's own source and that of the screen component it renders from src/features. */
+  const sources = (p: string) => {
+    const src = read(p);
+    const screens = [...src.matchAll(/from '@\/(features\/[\w/-]+Screen)'/g)].map((m) =>
+      read(`src/${m[1]}.tsx`),
+    );
+    return [src, ...screens].join('\n');
+  };
+
+  it('each route is built on the page with the bar, or renders the bar', () => {
+    const without = files('src/app')
+      .filter((p) => !NO_BAR.includes(p))
+      .filter((p) => !/features\/settings\/Page'|<AskBar\b/.test(sources(p)));
+    expect(without).toEqual([]);
+  });
+
+  it('no screen uses the plain page, which has no bar', () => {
+    const plain = [...files('src/app'), ...files('src/features')]
+      .filter((p) => p.endsWith('.tsx') && p !== 'src/features/settings/Page.tsx')
+      .filter((p) => /import \{[^}]*\bPage\b[^}]*\} from '@\/ui(\/Layout)?'/.test(read(p)));
+    expect(plain).toEqual([]);
+  });
+});

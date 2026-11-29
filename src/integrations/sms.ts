@@ -67,8 +67,8 @@ export function offerAssistantRole(): void {
         key: 'telephony-assistant',
         kind: 'decision',
         text:
-          'To read your texts, send them directly and tell you who called, make Sidekick your ' +
-          "phone's digital assistant. Android only allows this for the assistant app; it all stays on your phone.",
+          'To read and send your texts and say who called, make Sidekick your phone’s ' +
+          'assistant; it all stays on your phone.',
         actions: [
           { label: 'Open settings', id: 'open' },
           { label: 'Not now', id: 'later' },
