@@ -113,7 +113,15 @@ export type RegistryCtx = {
 export type SettingDef = {
   id: string;
   name: string;
+  /** The short plain description (what the user is told; required for every setting, tested). */
   desc: string;
+  /**
+   * More for the AI, next to the short description so the two can't drift: how it works, what
+   * it costs (battery, storage, what goes online and to whom), when to suggest it. Given to
+   * the model only for a question about this setting (app-settings.ts settingsGuide), never in
+   * the standing prompt; the answer to "tell me more about X" comes from here.
+   */
+  detail?: string;
   section: SectionId;
   type: SettingType;
   choices?: Choice[];
@@ -462,6 +470,10 @@ const STATIC: SettingDef[] = [
     id: 'remember_photos',
     name: 'Remember photos',
     desc: 'keep photos you ask about, so later questions can look again',
+    detail:
+      'On: a photo sent with a question is kept on the phone with the answer, so "what was ' +
+      'in the photo I just took" can look at it again. Off: only the question and answer ' +
+      'are kept, and the photo itself cannot be looked at again. Photos use storage.',
     section: 'camera',
     type: 'boolean',
     risk: 'critical',
@@ -529,6 +541,11 @@ const STATIC: SettingDef[] = [
     id: 'location_memory',
     name: 'Remember where I was',
     desc: 'location track, named places and parking, kept on the phone',
+    detail:
+      'Records where the phone is while Sidekick is open or listening, to answer where the ' +
+      'user was, where they parked and how long they stayed. Positions stay in the encrypted ' +
+      'database on the phone; town names come from a list built into the app, with no ' +
+      'internet. Needs the location permission.',
     section: 'privacy',
     type: 'boolean',
     risk: 'critical',
@@ -587,6 +604,13 @@ const STATIC: SettingDef[] = [
     id: 'online_lookup',
     name: 'Online lookup',
     desc: 'look things up on Wikipedia and DuckDuckGo (sends only the question)',
+    detail:
+      'Off by default. When on, a question that needs the web sends only a few search words, ' +
+      'written on the phone, to Wikipedia and DuckDuckGo (and to your own search server or ' +
+      'news feeds if set); memories, photos and voice are never sent. The weather also needs ' +
+      'it: the location, rounded to about 1 km, goes to MET Norway. Suggest it for current ' +
+      'facts, news, research and the weather. Without the internet such a question waits and ' +
+      'is answered once back online.',
     section: 'privacy',
     type: 'boolean',
     risk: 'critical',
@@ -647,6 +671,10 @@ const STATIC: SettingDef[] = [
     id: 'off_the_record',
     name: 'Off the record',
     desc: 'use memories but save nothing until you leave it (or restart)',
+    detail:
+      'While on, questions still use what is remembered, but nothing new is saved: no chat, ' +
+      'no memories, no places. Also in the menu at the top left of the chat. Suggest it for ' +
+      'something the user does not want kept.',
     section: 'privacy',
     type: 'boolean',
     risk: 'critical',

@@ -22,6 +22,8 @@ export type GuideControl = {
   id: string;
   /** One line for the model: where it is and what it does. */
   says: string;
+  /** More for the AI, kept with the line: how it works, what it costs, when to suggest it. */
+  detail?: string;
   /** The screen's source file, and texts in it that show the control exists as described. */
   file: string;
   marks: string[];
@@ -71,6 +73,7 @@ export const CONTROLS: GuideControl[] = [
       'In the camera view, the Live switch turns the live camera on: Sidekick then sees what ' +
       'the camera sees, can answer about it and can watch for things. A red Live badge shows ' +
       'at the top while it is on; tap it to stop.',
+    detail: 'Video and frames stay on the phone. Filming uses battery and storage while it is on.',
     file: CHAT,
     marks: [
       'accessibilityLabel="Take photo"',
@@ -100,6 +103,9 @@ export const CONTROLS: GuideControl[] = [
     says:
       'Ear button (top right): Listen. Sidekick listens in the background, keeps notes of ' +
       'conversations and answers to its wake phrase. Tap again to stop.',
+    detail:
+      'Everything heard is turned into text on the phone; nothing is sent anywhere. It uses ' +
+      'more battery while on.',
     file: HEADER,
     marks: ['accessibilityLabel="Listen in the background"'],
     androidOnly: true,
@@ -160,6 +166,8 @@ export type GuideState = {
 export type GuideAbility = {
   /** What it can do, a few words. */
   says: string;
+  /** More for the AI, kept with the line: how it works, what it costs, when to suggest it. */
+  detail?: string;
   /** The catalog tools behind it (every tool is in exactly one line; tested). */
   tools: string[];
   /** Not on the iPhone app, or the iPhone's wording. */
@@ -306,7 +314,8 @@ export function abilityLines(s: GuideState): string[] {
     if (s.os === 'ios' && a.ios === false) continue;
     const says = s.os === 'ios' && typeof a.ios === 'string' ? a.ios : a.says;
     const needs = a.needs?.(s);
-    out.push(needs ? `${says} (${needs})` : says);
+    const line = needs ? `${says} (${needs})` : says;
+    out.push(a.detail ? `${line}. ${a.detail}` : line);
   }
   return out;
 }
@@ -334,7 +343,7 @@ export type GuideTopic = (typeof GUIDE_TOPICS)[number];
 export function aboutAppPart(s: GuideState, topic: GuideTopic = 'both', settings = ''): string {
   const ios = s.os === 'ios';
   const controls = CONTROLS.filter((c) => c.says && !(ios && c.androidOnly)).map(
-    (c) => `- ${ios && c.ios ? c.ios : c.says}`,
+    (c) => `- ${ios && c.ios ? c.ios : c.says}${c.detail ? ` ${c.detail}` : ''}`,
   );
   const memory = MEMORY_TABS.map((t) => `${t.label} (${t.says})`).join(', ');
   const state = [

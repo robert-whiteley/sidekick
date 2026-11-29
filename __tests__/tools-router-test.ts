@@ -217,6 +217,11 @@ describe('running a tool', () => {
     expect(
       await runTool('help', { about: 'settings', section: 'privacy' }, 'q', quiet, NOW),
     ).toEqual({ kind: 'answer', about: 'settings', section: 'privacy' });
+    expect(await runTool('help', { setting: 'online_lookup' }, 'q', quiet, NOW)).toEqual({
+      kind: 'answer',
+      about: 'settings',
+      setting: 'online_lookup',
+    });
     expect(await runTool('look', {}, 'q', quiet, NOW)).toEqual({ kind: 'answer', look: true });
     expect(await runTool('last_photo', {}, 'q', quiet, NOW)).toEqual({
       kind: 'answer',

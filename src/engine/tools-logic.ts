@@ -636,10 +636,15 @@ export const TOOLS: ToolSpec[] = [
         values: ['abilities', 'controls', 'settings', 'both'],
         desc: 'abilities: what it can do; controls: its buttons and screens and how to use them; settings: what its settings do or which to change',
       },
+      setting: {
+        type: 'string',
+        values: [...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
+        desc: 'for settings: the one setting asked about, if one',
+      },
       section: {
         type: 'string',
         values: Object.keys(SECTION_NAMES),
-        desc: 'for settings: the part of Settings meant, if one',
+        desc: 'for settings: else the part of Settings meant, if one',
       },
     },
   },

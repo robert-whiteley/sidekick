@@ -72,8 +72,9 @@ export type RouteOutcome =
       clipboard?: boolean;
       recording?: boolean;
       about?: string;
-      /** With about "settings": the part of Settings meant, if one. */
+      /** With about "settings": the one setting or the part of Settings meant, if any. */
       section?: string;
+      setting?: string;
       /** Feedback about the app: a truthful reply, nothing kept. */
       feedback?: boolean;
       look?: boolean;
@@ -450,8 +451,10 @@ export async function runTool(
     case 'help':
       return {
         kind: 'answer',
-        about: str(a.about) || 'both',
+        // A setting named: a settings question, whatever else was filled.
+        about: str(a.setting) ? 'settings' : str(a.about) || 'both',
         section: str(a.section) || undefined,
+        setting: str(a.setting) || undefined,
       };
     case 'scan':
       return command({ type: 'scan' });

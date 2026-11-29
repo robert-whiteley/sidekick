@@ -39,8 +39,8 @@ jest.mock('../modules/sidekick-native', () => ({
   },
 }));
 jest.mock('@/engine/about-app', () => ({
-  aboutAppNow: (topic?: string, section?: string) =>
-    `ABOUT-THIS-APP ${topic}${section ? ` ${section}` : ''}\n`,
+  aboutAppNow: (topic?: string, section?: string, setting?: string) =>
+    `ABOUT-THIS-APP ${[topic, section, setting].filter(Boolean).join(' ')}\n`,
   feedbackNow: () => 'FEEDBACK-FACTS\n',
 }));
 jest.mock('@/engine/app-settings', () => ({
@@ -204,9 +204,13 @@ describe('feedback about the app', () => {
 
   it('a question about settings brings the settings part, for the part of Settings meant', async () => {
     sortedAs('help');
-    mockRunTool.mockResolvedValue({ kind: 'answer', about: 'settings', section: 'privacy' });
+    mockRunTool.mockResolvedValue({
+      kind: 'answer',
+      about: 'settings',
+      setting: 'online_lookup',
+    });
     await answer('What does online lookup do?', null, () => {});
-    expect(lastPrompt()).toMatch(/^ABOUT-THIS-APP settings privacy\n/);
+    expect(lastPrompt()).toMatch(/^ABOUT-THIS-APP settings online_lookup\n/);
   });
 });
 

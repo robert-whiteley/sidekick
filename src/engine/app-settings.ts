@@ -612,14 +612,31 @@ export function offerBlockedSetting(id: string, question: string, now = Date.now
 
 /**
  * Every setting on this platform with its current value, from the registry, for the model to
- * answer from ("what does X do", "what should I change so that …"). With [section]: that part
- * of Settings in full, each with its plain description. Without: every part, names and values
- * only (short enough to read on a phone).
+ * answer from ("what does X do", "what should I change so that …"). The least that answers
+ * is loaded: with [setting] (a registry id or group, the help tool's argument): that setting
+ * alone, with its short description, its longer detail for the AI and its choices; with
+ * [section]: that part of Settings, each with its short description; with neither: every part,
+ * names and values only.
  */
-export function settingsGuide(section?: string): string {
+export function settingsGuide(section?: string, setting?: string): string {
   const platform = iphone() ? 'ios' : 'android';
   const on = (d: SettingDef) => !(d.android && platform === 'ios');
   const value = (d: SettingDef) => formatValue(d, currentValue(d), runtimeChoices(d));
+  // One setting (or a group) named: only those, in full, with the longer detail for the AI.
+  const named = (setting && SETTING_GROUPS[setting]) || (setting ? [setting] : []);
+  const picked = named.map(settingById).filter((d): d is SettingDef => !!d && on(d));
+  if (picked.length)
+    return picked
+      .map((d) => {
+        const choices = (runtimeChoices(d) ?? []).map((c) => c.label).join(', ');
+        return (
+          `${d.name} (Settings → ${SECTION_NAMES[d.section]}): ${d.desc}.` +
+          (d.detail ? ` ${d.detail}` : '') +
+          (d.type === 'action' ? ' It is an action, done when asked.' : ` Now: ${value(d)}.`) +
+          (choices ? ` Choices: ${choices}.` : '')
+        );
+      })
+      .join('\n');
   const parts = (Object.keys(SECTION_NAMES) as SectionId[]).filter(
     (s) => !section || s === section,
   );

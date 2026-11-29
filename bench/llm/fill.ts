@@ -90,7 +90,7 @@ const EXTRA: [string, string, Record<string, unknown>?][] = [
   ['show_saved', 'Open my to-do list in memory', { page: 'todos' }],
   ['feedback', 'The mic button is too small'],
   ['feedback', 'Send feedback to the makers: the camera is slow', { send: true }],
-  ['help', 'What does the online lookup setting do?', { about: 'settings' }],
+  ['help', 'What does the online lookup setting do?', { setting: 'online_lookup' }],
   ['help', 'Which setting should I change so answers are read out loud?', { about: 'settings' }],
   ['app_setting', 'Delete everything Sidekick has saved', { setting: 'delete_everything' }],
   ['weather', 'When will it next rain?'],

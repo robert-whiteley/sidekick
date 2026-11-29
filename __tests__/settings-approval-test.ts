@@ -414,6 +414,25 @@ describe('the AI knows every setting (for questions about the app)', () => {
     expect(settingsGuide('privacy')).toMatch(/- Online lookup: .*\. Now: on/);
   });
 
+  it('one setting named: only that one, with the short description and the longer detail kept beside it', () => {
+    for (const d of REGISTRY) {
+      const part = settingsGuide(undefined, d.id);
+      expect(part.split('\n')).toHaveLength(1);
+      expect(part).toContain(`${d.name} (Settings → ${SECTION_NAMES[d.section]}): ${d.desc}.`);
+      if (d.detail !== undefined) {
+        expect(d.detail.trim().length).toBeGreaterThan(40);
+        expect(part).toContain(d.detail);
+      }
+      expect(part.length).toBeLessThan(1400);
+    }
+    const lookup = settingsGuide(undefined, 'online_lookup');
+    expect(lookup).toMatch(/MET Norway/);
+    expect(lookup).toMatch(/Now: off\./);
+    // A group ("keep periods") brings its settings; an unknown id falls back to the lists.
+    expect(settingsGuide(undefined, 'keep_periods').split('\n').length).toBeGreaterThan(2);
+    expect(settingsGuide(undefined, 'no_such')).toBe(settingsGuide());
+  });
+
   it('without a part named: every part with names and values, short enough for the phone', () => {
     const all = settingsGuide();
     for (const d of REGISTRY) expect(all).toContain(d.name);

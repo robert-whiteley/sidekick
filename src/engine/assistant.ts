@@ -417,6 +417,7 @@ export async function answer(
   let aboutApp = false;
   let aboutTopic: string | undefined;
   let aboutSection: string | undefined;
+  let aboutSetting: string | undefined;
   // Feedback about the app: the model replies with the facts; nothing is kept.
   let feedbackGiven = false;
   // The model chose the live camera's view now (look), or the last photo taken here (last_photo).
@@ -456,6 +457,7 @@ export async function answer(
         aboutApp = !!o.about;
         aboutTopic = o.about;
         aboutSection = o.section;
+        aboutSetting = o.setting;
         feedbackGiven = !!o.feedback;
         lookNow = !!o.look;
         lastPhotoWanted = !!o.lastPhoto;
@@ -787,7 +789,7 @@ export async function answer(
       : (recall?.promptPart ?? '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
-  const aboutPart = aboutApp ? aboutAppNow(aboutTopic, aboutSection) : '';
+  const aboutPart = aboutApp ? aboutAppNow(aboutTopic, aboutSection, aboutSetting) : '';
   // A camera frame answers the question: unrelated notes would only pull the model away from it
   // ("I have no information about what you saw"), so they stay out of the prompt.
   const notes =
