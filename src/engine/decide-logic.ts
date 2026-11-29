@@ -137,32 +137,53 @@ export function wantsThinking(text: string): boolean {
  * did Tom say about the plumber?" to the phone search; a follow_up choice in the sorter itself
  * was picked for 4 or 5 of 12 follow-ups (cloud bench, 29 Nov; docs/BENCH.md).
  */
+const REPLY_QUESTION =
+  'Is the new request a reply to the earlier exchange, which needs it to make sense (A), or a ' +
+  'request of its own (B)? Answer A or B.';
+
+const replyCase = (q: string, a: string, request: string) =>
+  `Earlier exchange: I asked "${q}" and you replied "${a}"\nNew request: "${request}"\n${REPLY_QUESTION}`;
+
+/**
+ * A forced choice, asked after the exchange: with a "reply / alone" word the model answered the
+ * request itself ("Portuguese", "yes") and called "Call me" a reply (cloud bench, 29 Nov).
+ */
 export const REPLY_SYSTEM =
-  'You read the request I just made to a phone assistant, after what we said just before. ' +
-  'Reply with one word only.\n' +
-  'reply: it answers or changes what was said just before and makes no full sense on its own ' +
-  '(sure, not that one, what about Friday?, change it to 9, send it to Ana too).\n' +
-  'alone: a new request that makes sense on its own, even on another subject.\n' +
-  'Examples:\n' +
-  'Just before: I asked "Who wrote Dracula?" and you replied "Bram Stoker. I can find more about him if you like."\n' +
-  'Request: ok do it\nreply\n' +
-  'Just before: I asked "Set a timer for 5 minutes" and you replied "Timer set for 5 minutes."\n' +
-  "Request: What's the capital of Peru?\nalone\n" +
-  'Just before: I asked "What\'s on at the cinema?" and you replied "Dune and Wicked."\n' +
-  'Request: book two seats for the first one\nreply\n' +
-  'Just before: I asked "Turn on the torch" and you replied "Done."\n' +
-  'Request: Remind me to call the dentist tomorrow\nalone';
+  'You do not answer requests. You only say whether a new request to a phone assistant is a ' +
+  'reply to the exchange just before it, with one letter.\n\n' +
+  [
+    [
+      replyCase(
+        'Who wrote Dracula?',
+        'Bram Stoker. I can find more about him if you like.',
+        'ok do it',
+      ),
+      'A',
+    ],
+    [
+      replyCase(
+        'Set a timer for 5 minutes',
+        'Timer set for 5 minutes.',
+        "What's the capital of Peru?",
+      ),
+      'B',
+    ],
+    [
+      replyCase("What's on at the cinema?", 'Dune and Wicked.', 'book two seats for the first one'),
+      'A',
+    ],
+    [replyCase('Turn on the torch', 'Done.', 'Call me'), 'B'],
+  ]
+    .map(([c, x]) => `${c}\n${x}`)
+    .join('\n\n');
 
 export function replyPrompt(question: string, previous: { q: string; a: string }): string {
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
-  return (
-    `Just before: I asked "${clip(previous.q, 200)}" and you replied "${clip(previous.a, 240)}"\n` +
-    `Request: ${question}`
-  );
+  return replyCase(clip(previous.q, 200), clip(previous.a, 240), question);
 }
 
-/** The reply pass's word: true for "reply". Anything else stands alone. */
-export const parseReply = (text: string) => /^\W*reply\b/i.test(text.trim());
+/** The reply pass's letter: A is a reply. Anything else stands alone. */
+export const parseReply = (text: string) => /^\W*A\b/.test(text.trim());
 
 // --- Variants measured on the phone and not used (kept for the bench, docs/BENCH.md) ---
 
