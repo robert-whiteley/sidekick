@@ -6,7 +6,14 @@
 
 /** The permissions integrations run on (engine/access.ts). */
 export type AccessId =
-  'calendar' | 'contacts' | 'notifications' | 'usage' | 'dnd' | 'writeSettings' | 'assistant';
+  | 'calendar'
+  | 'contacts'
+  | 'notifications'
+  | 'usage'
+  | 'dnd'
+  | 'writeSettings'
+  | 'assistant'
+  | 'reminders';
 
 export type IntegrationSwitch = {
   id: string;
@@ -21,6 +28,8 @@ export type Integration = {
   name: string;
   /** One plain sentence for the Settings row. */
   description: string;
+  /** The sentence on iPhone, when the feature works differently there. */
+  descriptionIphone?: string;
   switches: IntegrationSwitch[];
   androidOnly?: boolean;
   needs?: string;
@@ -103,6 +112,24 @@ export const INTEGRATIONS: Integration[] = [
       { id: 'search', label: 'Search and Waze', default: true },
     ],
     androidOnly: true,
+  },
+  {
+    id: 'automations',
+    name: 'Your automations',
+    description: 'Run your own Tasker tasks by name.',
+    descriptionIphone: 'Run your own shortcuts from the Shortcuts app by name.',
+    switches: [{ id: 'run', label: 'Run my automations by name', default: true }],
+    needs: 'Tasker, with Preferences → Misc → Allow External Access turned on',
+    needsIphone: 'A shortcut with that name in the Shortcuts app',
+  },
+  {
+    id: 'health',
+    name: 'Health',
+    description:
+      'Answer about your steps, distance, sleep, heart rate and workouts from the phone’s health data. Read when you ask; nothing is stored or sent.',
+    switches: [{ id: 'read', label: 'Read health data when asked', default: true }],
+    needs: 'Health Connect, and its permission for each kind of data (asked the first time)',
+    needsIphone: 'Apple Health permission for each kind of data (asked the first time)',
   },
   {
     id: 'contacts',

@@ -32,6 +32,8 @@ export async function decideRequest(
     photo?: boolean;
     /** A file is attached in the chat (a question about it is an answer). */
     file?: boolean;
+    /** Smart home is switched on (the smart_home tool is offered only then). */
+    smartHome?: boolean;
     /** The chat's last exchange, when recent: read only when the model says the request replies to it. */
     previous?: { q: string; a: string };
   } = {},
@@ -52,6 +54,7 @@ export async function decideRequest(
       // With a photo sent, a question is about that photo, not the camera or an earlier photo.
       (t.name !== 'look' || !opts.photo) &&
       (t.name !== 'last_photo' || !opts.photo) &&
+      (t.name !== 'smart_home' || opts.smartHome) &&
       !(opts.file && NOT_WITH_FILE.has(t.name)),
   );
   const sort = async (previous?: { q: string; a: string }) => {

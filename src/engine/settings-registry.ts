@@ -1018,6 +1018,67 @@ const STATIC: SettingDef[] = [
     consequence: 'Your contacts are read on this phone and never leave it.',
   },
   {
+    id: 'reminders_access',
+    name: 'Reminders permission',
+    desc:
+      'lets Sidekick add, read, tick off, change and delete reminders in the iPhone’s ' +
+      'Reminders app; asked the first time you need it',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'ask for the reminders permission',
+    consequence: 'Your reminders are read and changed on this phone and never leave it.',
+  },
+  s('remindersIn', {
+    id: 'reminders_list',
+    name: 'Where reminders go',
+    desc: 'where new reminders and to-dos are kept: Sidekick’s own list, or the iPhone’s Reminders app',
+    detail:
+      'Apple Reminders is on iPhone only: reminders then show on the lock screen, the watch ' +
+      'and in Siri, and Sidekick reads, ticks off, changes and deletes them there (deleting ' +
+      'after you confirm). On Android reminders stay in Sidekick’s own list, which can sync ' +
+      'with Google Tasks. Reminders already made stay where they are.',
+    section: 'connections',
+    type: 'choice',
+    choices: [
+      { value: 'sidekick', label: 'Sidekick’s list' },
+      { value: 'apple', label: 'Apple Reminders' },
+    ],
+    format: (v) => (v === 'apple' ? 'Apple Reminders' : 'Sidekick’s list'),
+    risk: 'normal',
+  }),
+  s('smartHome', {
+    id: 'smart_home',
+    name: 'Smart home',
+    desc: 'switch lights, heating and other devices through your own Home Assistant box on your Wi-Fi',
+    detail:
+      'Off until you turn it on. It needs a Home Assistant box on your home network and its ' +
+      'address and a long-lived access token, entered in Settings → Connections → Smart home ' +
+      'and kept in the phone’s secure keystore. A request sends the command, or asks for the ' +
+      'device list, to that box only; nothing goes to any cloud or to anyone else. Unlocking ' +
+      'a door, disarming an alarm or opening a garage asks you to confirm first. Works only ' +
+      'while the phone can reach the box (normally on your home Wi-Fi). No Google Home, ' +
+      'Alexa or Apple Home: those need accounts.',
+    section: 'connections',
+    type: 'boolean',
+    risk: 'critical',
+    riskOf: whenOn('critical'),
+    consequence:
+      'Requests about your home are sent to your own Home Assistant box on your network, and nowhere else.',
+  }),
+  {
+    id: 'smart_home_connection',
+    name: 'Smart home connection',
+    desc: 'the address and access token of your Home Assistant box; entered on the Smart home page',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'normal',
+    verb: 'open the Smart home page',
+    done: 'The Smart home page is open. Enter the address of your Home Assistant box and a long-lived access token, then tap Save.',
+  },
+  {
     id: 'notification_access',
     name: 'Notification access',
     desc:
@@ -1326,7 +1387,9 @@ const SWITCHES: SettingDef[] = INTEGRATIONS.flatMap((i) =>
   i.switches.map((sw): SettingDef => ({
     id: switchSettingId(i.id, sw.id),
     name: `${i.name}: ${sw.label}`,
-    desc: i.description,
+    desc: i.descriptionIphone
+      ? `${i.description} On iPhone: ${i.descriptionIphone}`
+      : i.description,
     section: 'connections',
     type: 'boolean',
     store: 'prefs',

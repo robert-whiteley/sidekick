@@ -90,6 +90,20 @@ const ACCESS: Record<AccessId, Access> = {
       return (await Contacts.requestPermissionsAsync()).status === 'granted';
     },
   },
+  // iPhone only: the Reminders app (apple-reminders.ts), when the user chose it for reminders.
+  reminders: {
+    setting: 'reminders_access',
+    state: async () =>
+      Platform.OS === 'ios'
+        ? stateOf(await calendarApi().getRemindersPermissions())
+        : 'unavailable',
+    request: async () => {
+      const Calendar = calendarApi();
+      if (stateOf(await Calendar.getRemindersPermissions()) === 'settings')
+        return openAppSettings();
+      return (await Calendar.requestRemindersPermissions()).status === 'granted';
+    },
+  },
   notifications: special(
     'notification_access',
     (n) => n.notificationAccess(),

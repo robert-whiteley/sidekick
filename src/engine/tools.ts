@@ -55,6 +55,8 @@ import {
   type DateArgs,
 } from '@/integrations/compute';
 import type { FindRequest } from './phone-search';
+import type { HealthKind } from '@/integrations/health-logic';
+import type { HomeAction } from '@/integrations/home-assistant-logic';
 import { parseTimeRangeRules, rememberRange, type TimeRange } from '@/memory/time-range';
 
 /** What the assistant does with a routed request. */
@@ -110,6 +112,17 @@ export type RouteContext = {
 
 const defaultAsk = async (prompt: string, system: string, maxTokens: number) =>
   (await askLlm(prompt, null, () => {}, { system, maxTokens, scratch: true })).text;
+
+// Wave 2 tools, loaded on use: each reaches its own native module or the network.
+/* eslint-disable @typescript-eslint/no-require-imports */
+const lazy = {
+  reminders: () => require('./reminders-tool') as typeof import('./reminders-tool'),
+  automations: () =>
+    require('@/integrations/automations') as typeof import('@/integrations/automations'),
+  smartHome: () => require('./smart-home') as typeof import('./smart-home'),
+  health: () => require('@/integrations/health') as typeof import('@/integrations/health'),
+};
+/* eslint-enable @typescript-eslint/no-require-imports */
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const computed = (text: string | null, fail: string): RouteOutcome => ({
@@ -354,8 +367,53 @@ export async function runTool(
       return intent({ type: 'reply', name: str(a.to) || null, text: str(a.text) });
     case 'read_messages':
       return intent({ type: 'readMessages', name: str(a.from) || null });
-    case 'reminder':
+    case 'reminder': {
+      // iPhone with Apple Reminders chosen: added there; else Sidekick's own list, as before.
+      const apple = await lazy.reminders().addToAppleReminders(str(a.what), str(a.when), now);
+      if (apple) return { kind: 'plan', plan: apple };
       return rules(`remind me to ${str(a.what)} ${str(a.when)}`);
+    }
+    case 'my_reminders':
+      if (ctx.routine) return null;
+      return {
+        kind: 'plan',
+        plan: await lazy
+          .reminders()
+          .remindersTool(
+            { do: str(a.do), when: str(a.when), title: str(a.title) },
+            question,
+            ctx.ask ?? defaultAsk,
+            now,
+          ),
+      };
+    case 'run_automation':
+      if (ctx.routine) return null;
+      return {
+        kind: 'plan',
+        plan: await lazy
+          .automations()
+          .runAutomation(str(a.name), str(a.input), question, ctx.ask ?? defaultAsk),
+      };
+    case 'smart_home':
+      return {
+        kind: 'plan',
+        plan: await lazy
+          .smartHome()
+          .smartHomeTool(
+            { do: str(a.do) as HomeAction, value: str(a.value) },
+            question,
+            ctx.ask ?? defaultAsk,
+            now,
+            !!ctx.routine,
+          ),
+      };
+    case 'health':
+      return {
+        kind: 'plan',
+        plan: await lazy
+          .health()
+          .healthTool(str(a.what) as HealthKind, str(a.when), question, ctx.ask ?? defaultAsk, now),
+      };
     case 'routine':
       if (ctx.routine || ctx.offRecord) return null;
       return rules(`${str(a.when)} ${str(a.instruction)}`);
@@ -379,8 +437,14 @@ export async function runTool(
       if (what === 'battery') return extra({ type: 'battery' });
       if (what === 'storage') return extra({ type: 'storage' });
       if (what === 'clipboard') return extra({ type: 'clipboardRead' });
+      // Steps are health data now: the same answer whichever tool the model named.
       if (what === 'steps')
-        return extra({ type: 'steps', day: day === 'yesterday' ? 'yesterday' : 'today' });
+        return {
+          kind: 'plan',
+          plan: await lazy
+            .health()
+            .healthTool('steps', day || 'today', question, ctx.ask ?? defaultAsk, now),
+        };
       return extra({
         type: 'screenTime',
         app: str(a.app) || null,

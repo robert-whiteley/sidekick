@@ -620,7 +620,7 @@ export const CASES: BenchCase[] = [
     id: 't-steps',
     cat: 'tool',
     q: 'How many steps have I done today?',
-    route: 'phone_info',
+    route: 'phone_info|health',
     args: { what: 'steps' },
   },
   {

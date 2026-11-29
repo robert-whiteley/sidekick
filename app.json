@@ -11,10 +11,17 @@
       "bundleIdentifier": "app.ondevice.sidekick",
       "entitlements": {
         "com.apple.developer.kernel.increased-memory-limit": true,
-        "com.apple.developer.kernel.extended-virtual-addressing": true
+        "com.apple.developer.kernel.extended-virtual-addressing": true,
+        "com.apple.developer.healthkit": true,
+        "com.apple.developer.healthkit.access": []
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "NSHealthShareUsageDescription": "Sidekick reads your steps, distance, sleep, heart rate and workouts from Health only when you ask about them. They are read on this iPhone and are not stored or sent anywhere.",
+        "NSLocalNetworkUsageDescription": "Only if you set up Smart home: Sidekick sends your commands to your own Home Assistant box on your Wi-Fi.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        },
         "NSSpeechRecognitionUsageDescription": "Sidekick turns what you say into text on this iPhone while you hold the mic. Your voice is not sent to Apple or anyone else.",
         "NSFaceIDUsageDescription": "Sidekick uses Face ID to unlock the app when App lock is on.",
         "NSPhotoLibraryAddUsageDescription": "Sidekick saves a moment you choose into Photos.",
@@ -57,6 +64,8 @@
         {
           "android": {
             "kotlinVersion": "2.3.21",
+            "minSdkVersion": 26,
+            "usesCleartextTraffic": true,
             "extraMavenRepos": ["https://jitpack.io"]
           }
         }
@@ -82,7 +91,7 @@
         "expo-calendar",
         {
           "calendarPermission": "Sidekick reads your calendar to answer questions like \"when is my dentist\", and adds events only after you tap Add. Events stay on this phone.",
-          "remindersPermission": false
+          "remindersPermission": "Only if you choose Apple Reminders for your reminders: Sidekick adds the reminders you ask for and reads, ticks off, changes and deletes them when you ask. They stay on this phone."
         }
       ],
       [

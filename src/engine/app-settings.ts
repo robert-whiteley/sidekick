@@ -393,6 +393,15 @@ async function runAction(d: SettingDef, value: SettingValue): Promise<string | n
       const r = await requestAccess(access ?? 'notifications');
       return r === false ? `${d.name} was not given.` : null;
     }
+    case 'reminders_access': {
+      const r = await requestAccess('reminders');
+      return r === false ? `${d.name} was not given.` : null;
+    }
+    case 'smart_home_connection': {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require('expo-router').router.push('/settings/connections/smart-home');
+      return null;
+    }
     case 'phone_assistant':
       return SidekickNative.openAssistantSettings() ? null : 'Couldn’t open the phone’s settings.';
     case 'quick_settings_tile':

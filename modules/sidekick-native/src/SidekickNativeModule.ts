@@ -326,6 +326,12 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   audioDevices(): AudioDevices;
   /** Android: headphones (wired / Bluetooth / USB headset) are connected. */
   headphonesOn(): boolean;
+  // iPhone only: HealthKit, read-only (ios/Health.swift; src/integrations/health.ts). Android
+  // reads Health Connect through the integrations module.
+  healthStatus?(): string;
+  healthAllowed?(kind: string): Promise<boolean>;
+  healthRequest?(kind: string): Promise<boolean>;
+  healthRead?(kind: string, from: number, to: number): Promise<string>;
   /** Android: pin an input/output by key (null = recommended). */
   audioSetOverride(input: string | null, output: string | null): void;
   /** Android: a button-press ask started/ended (allows the Bluetooth headset mic meanwhile). */
