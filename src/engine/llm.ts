@@ -197,19 +197,27 @@ async function generate(
 ): Promise<{ text: string; stats: LlmStats }> {
   const id = `ask-${++seq}`;
   let text = '';
+  // Time to the first text of THIS pass, measured here: the runtime's own figure is kept per chat
+  // (set by the chat's first turn), so every later turn repeated it (phone check, 29 Nov).
+  const t0 = Date.now();
+  let ttftMs = 0;
   const sub = SidekickNative.addListener('onLlmText', (e) => {
     if (e.requestId !== id) return;
+    if (!text && e.text) ttftMs = Math.round(Date.now() - t0);
     text += e.text;
     onText(text);
   });
   try {
     const stats = await SidekickNative.llmGenerate(id, prompt, imagePath, opts);
-    return { text, stats };
+    // Android times the first text itself, from the same start as totalMs; elsewhere the time
+    // measured here, never more than the pass took (setting up a fresh chat is not in totalMs).
+    const own = stats.firstTextMs || Math.min(ttftMs, stats.totalMs || ttftMs);
+    return { text, stats: { ...stats, ttftMs: Math.round(own) } };
   } catch (e) {
     // Stop or Send now while it writes: LiteRT-LM ends a cancelled pass with an error ("Task
     // cancelled"), not as done. The answer keeps what it wrote, so it is shown, saved and
     // remembered by the chat like any other (phone check, 27 Nov: the next question had lost it).
-    if (stopping) return { text, stats: NO_STATS };
+    if (stopping) return { text, stats: { ...NO_STATS, ttftMs } };
     throw e;
   } finally {
     sub.remove();

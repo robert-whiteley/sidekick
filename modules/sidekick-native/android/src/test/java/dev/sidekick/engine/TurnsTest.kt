@@ -103,3 +103,33 @@ class TurnsStopLaterTest {
     assertFalse(t.active(60_001))
   }
 }
+
+class OwnVoiceTest {
+  private val tail = OwnVoice.TAIL_MS * 16L // samples at 16 kHz
+  private val from = 16_000L
+  private val last = 80_000L // Sidekick talked for 4 s
+
+  @Test
+  fun theEndOfASpokenAnswerIsItsOwnVoice() {
+    // Its last sentence: began while it talked, closed by the VAD just after it stopped.
+    assertTrue(OwnVoice.isOwn(60_000, 82_000, from, last, tail))
+    assertTrue(OwnVoice.isOwn(from, 40_000, from, last, tail))
+  }
+
+  @Test
+  fun aReplyThatStartsAsItFinishesAndGoesOnIsHeard() {
+    assertFalse(OwnVoice.isOwn(79_000, last + tail + 1, from, last, tail))
+  }
+
+  @Test
+  fun speechAfterItStoppedOrBeforeItStartedIsNotItsVoice() {
+    assertFalse(OwnVoice.isOwn(last, last + 8_000, from, last, tail))
+    assertFalse(OwnVoice.isOwn(100_000, 120_000, from, last, tail))
+    assertFalse(OwnVoice.isOwn(8_000, 30_000, from, last, tail))
+  }
+
+  @Test
+  fun nothingIsItsVoiceBeforeItHasTalked() {
+    assertFalse(OwnVoice.isOwn(0, 16_000, -1, -1, tail))
+  }
+}
