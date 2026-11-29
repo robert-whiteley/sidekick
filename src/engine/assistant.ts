@@ -89,6 +89,9 @@ import { decideRequest } from './decide';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone } from './phone-search';
+import { foundItem, rememberFound } from './found-item';
+import { hasAnswerToSave } from './save-as';
+import { NO_SCREEN, NO_WORDS, screenNow, screenWords, withScreenText } from './screen-read';
 import { decisionLabel, lockSafe, type Decision, usesMemory } from './decide-logic';
 import { NOT_IN_ROUTINES } from './tools-logic';
 import { forgetRanges } from '@/memory/time-range';
@@ -138,6 +141,8 @@ export type AnswerResult = {
   /** A button under the answer that opens a screen in the app (e.g. the erase brush). */
   /** open: Android opens this original (a found photo or file) in the phone's own app. */
   link?: { label: string; href: string; open?: string };
+  /** Read the text out even when answers aren't spoken ("read this screen to me"). */
+  speakAloud?: boolean;
   /**
    * What the reply added or found in another app (a calendar event, a contact, the Clock's
    * alarms): a button each, opening it there (integrations/open-item.ts).
@@ -264,6 +269,7 @@ export function startNewChat(now = Date.now()) {
   prepareChat(chatPrompt(c.state));
   lastQuestion = undefined;
   offRecordStarted = false;
+  rememberFound(null);
 }
 
 /**
@@ -525,6 +531,22 @@ async function answerRequest(
           link: edit.link,
         };
       }
+      case 'screen': {
+        // The exact words on the screen asked about (screen-read.ts), only because the model
+        // chose them: read out as they are, or added to the question as plain text.
+        const grab = screenNow();
+        if (!grab) return done(NO_SCREEN);
+        status('Reading the screen…');
+        const words = await screenWords(grab);
+        if (o.do === 'read_aloud') return { ...done(words || NO_WORDS), speakAloud: true };
+        // No screenshot: the words are already with the question (entry-points screenQuestion).
+        if (!words || !grab.shot) return null;
+        return answer(withScreenText(question, words), photoNow, onText, {
+          ...opts,
+          routed: true,
+          asked: opts?.asked ?? question,
+        });
+      }
       case 'find': {
         // A photo or file the user allowed for phone search, found and read on the phone.
         const r = await findOnPhone(question, o.req, onText, status);
@@ -668,6 +690,11 @@ async function answerRequest(
       draftOpen,
       photo: !!photoNow,
       file: !!opts?.attached,
+      device: {
+        found: !opts?.routine && !!foundItem(),
+        answer: !opts?.routine && hasAnswerToSave(),
+        screen: !opts?.routine && !!screenNow(),
+      },
     }).catch(() => ({ decision: { kind: 'answer' } as Decision, ms: 0, reply: '', follow: false }));
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
     console.log(`[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)}) in ${ms} ms`);

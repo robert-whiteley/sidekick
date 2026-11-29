@@ -104,7 +104,17 @@ type IntegrationsNative = {
   openLink?(url: string, pkg: string): boolean;
   /** JSON SharedItem (share-in.ts) shared into Sidekick, once. */
   takeShared?(): string | null;
-  addListener?(event: 'onShared' | 'onRecording', listener: () => void): { remove(): void };
+  addListener?(
+    event: 'onShared' | 'onRecording' | 'onCall',
+    listener: (e: { state: string; name?: string | null; number?: string | null }) => void,
+  ): { remove(): void };
+  // A ringing call (Calls.kt): answered or declined by voice in hands-free mode.
+  /** JSON {declared, allowed, ringing}. */
+  callsStatus?(): string;
+  /** Starts or stops the onCall events ({state: 'ringing' | 'answered' | 'ended', name, number}). */
+  callsWatch?(on: boolean): void;
+  callAnswer?(): boolean;
+  callDecline?(): boolean;
   /** Text selection menu: the app that sent the text can still take new text back. */
   processTextWaiting?(): boolean;
   /** Gives [text] back to that app (null: unchanged) and returns to it. */

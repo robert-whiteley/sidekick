@@ -22,6 +22,11 @@ Current phase details: `docs/PLAN-v2.md`. Left out or rejected on purpose: ADR 0
 
 ## Future
 
+- **Files and photos, left for later:** renaming a photo in the photo library (Android would need the media permissions Play blocks for this app; the iPhone has no rename), acting on several found files at once ("delete all of last week's screenshots"), and acting on a file attached in the chat (the picker hands over a copy, not the original; its own Save / share already exists).
+- **PDF from answers in every script:** the PDF writer uses the PDF's built-in Helvetica (Western European letters). Other scripts need an embedded font (a subset of a Noto font, OFL) or the platforms' own PDF renderers; until then such characters are counted and the reply offers a Word file.
+- **Read the screen aloud with pause and skip:** the screen's words are spoken in one go; stop is the usual mute. A list or article is not yet read part by part.
+- **Calls by voice, left for later:** saying the caller's name without the default-assistant role (the call notification's title could give it, through notification access), and doing it with the app fully closed (needs the listening service to host it). Screening, recording and live captions stay impossible without the dialer role.
+
 - **Full localisation** in the 25 Parakeet v3 languages: every string, command rule, voice and test per language; each new feature then costs 25 translations (ADR 0006).
 - **Auto-detect the spoken language:** needs Parakeet v3 (worse English) or a language-ID model in front of v2; now English-only plus optional translation of heard speech.
 - **iPhone, after the first TestFlight build:** run it on the iPhone 13 mini (memory with the model loaded, speed, download), then the App Store listing (`docs/store/app-store.md`). Built: Siri / Shortcuts / Action Button actions (ADR 0006). Possible later: Natural voice on iPhone, a home-screen widget, a Control Center button of its own.

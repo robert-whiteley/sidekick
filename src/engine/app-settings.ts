@@ -232,6 +232,14 @@ async function applySettings(d: SettingDef, next: SettingValue): Promise<string 
       if (next && !(await askLocationPermission().catch(() => false)))
         return 'Location permission was not given.';
       break;
+    case 'phoneCalls': {
+      if (!next) break;
+      const { phoneCanAnswerByVoice, requestCallVoice } = await import('./call-voice');
+      if (!phoneCanAnswerByVoice())
+        return 'This phone can’t answer calls for an app (it needs Android 9 or later).';
+      if (!(await requestCallVoice())) return 'The phone permission was not given.';
+      break;
+    }
     case 'wakeWord': {
       const p = String(next).trim();
       if (!p || wakeLine(p).phrase.toLowerCase() !== p.toLowerCase())

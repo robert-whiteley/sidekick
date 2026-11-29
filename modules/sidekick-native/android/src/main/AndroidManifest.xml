@@ -21,6 +21,11 @@
   <uses-permission android:name="android.permission.READ_SMS" />
   <uses-permission android:name="android.permission.SEND_SMS" />
   <uses-permission android:name="android.permission.READ_CALL_LOG" />
+  <!-- Answer or decline a ringing call by voice in hands-free mode (Calls.kt): off until the
+       user turns it on, asked then. Knowing that the phone rings, and picking up or rejecting
+       the call; no call audio, no screening (docs/store/permissions-declaration.md). -->
+  <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+  <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
   <!-- Alarms and timers handed to the Clock app: Clock refuses SET_ALARM/SET_TIMER without this
        (install-time, no prompt). -->
   <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />

@@ -30,7 +30,10 @@ const cases: [string, string][] = [
 // As decideRequest offers them with no draft, no photo and no picture model.
 const system = catalogSystem(
   DECIDE_TOOLS.filter(
-    (t: { name: string }) => !['draft', 'edit_photo', 'make_picture'].includes(t.name),
+    (t: { name: string }) =>
+      !['draft', 'edit_photo', 'make_picture', 'file_action', 'save_as', 'screen_text'].includes(
+        t.name,
+      ),
   ),
 );
 const now = new Date('2026-11-26T15:00:00');

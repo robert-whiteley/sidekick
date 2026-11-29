@@ -16,6 +16,7 @@ import {
   replyPrompt,
   type Decision,
 } from './decide-logic';
+import { type DeviceState, offeredNow } from './device-tools-logic';
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
@@ -34,6 +35,11 @@ export async function decideRequest(
     file?: boolean;
     /** The chat's last exchange, when recent: read only when the model says the request replies to it. */
     previous?: { q: string; a: string };
+    /**
+     * A file was just found on the phone, the chat has an answer, a screenshot of the screen is
+     * attached: file_action, save_as and screen_text are offered only then.
+     */
+    device?: DeviceState;
   } = {},
 ): Promise<{
   decision: Decision;
@@ -52,6 +58,7 @@ export async function decideRequest(
       // With a photo sent, a question is about that photo, not the camera or an earlier photo.
       (t.name !== 'look' || !opts.photo) &&
       (t.name !== 'last_photo' || !opts.photo) &&
+      offeredNow(t.name, opts.device ?? {}) &&
       !(opts.file && NOT_WITH_FILE.has(t.name)),
   );
   const sort = async (previous?: { q: string; a: string }) => {

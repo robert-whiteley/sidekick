@@ -20,7 +20,8 @@ export function EntryPointsSection() {
   // Re-checked when coming back from the system settings page.
   useFocusEffect(
     useCallback(() => {
-      if (android) setIsAssistant(SidekickNative.assistantIsDefault());
+      if (!android) return;
+      setIsAssistant(SidekickNative.assistantIsDefault());
     }, [android]),
   );
 

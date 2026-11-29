@@ -91,6 +91,7 @@ export type EffectId =
   | 'folders'
   | 'photos'
   | 'location'
+  | 'phoneCalls'
   | 'wakeWord';
 
 /** The Recommended values for this phone that a setting can follow (device-profile.ts). */
@@ -330,6 +331,31 @@ const STATIC: SettingDef[] = [
     ],
     recommended: () => 'auto',
     risk: 'normal',
+  }),
+  s('answerCallsByVoice', {
+    id: 'answer_calls_by_voice',
+    name: 'Answer calls by voice',
+    desc: 'in driving and walking mode, say who is calling and answer or decline when you say so',
+    detail:
+      'Android only, and only while driving and walking mode is active. When the phone rings ' +
+      'Sidekick says who is calling (the name from your contacts when Android gives the ' +
+      'number, which it does only while Sidekick is the phone’s assistant; otherwise “Someone ' +
+      'is calling”), listens for a few seconds, and answers or declines the call if that is ' +
+      'what you said, in any words. Anything else leaves the call ringing. It needs Android’s ' +
+      'phone permission (“make and manage phone calls”), asked when this is switched on, and ' +
+      'works while Sidekick is open or listening. Sidekick never hears the call itself and ' +
+      'keeps nothing about it. Emergency calls cannot be ended.',
+    section: 'assistant',
+    type: 'boolean',
+    recommended: () => false,
+    // Grants an OS permission and lets a spoken word pick up or reject a call.
+    risk: 'critical',
+    riskOf: whenOn('critical'),
+    consequence:
+      'Sidekick may answer or decline a ringing call when you say so, and Android asks for its phone permission.',
+    effect: 'phoneCalls',
+    android: true,
+    ios: 'An iPhone lets no app answer or decline a phone call: only the Phone app and Siri can.',
   }),
   s('quietSpeech', {
     id: 'quiet_at_night',
