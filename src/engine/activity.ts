@@ -174,6 +174,19 @@ export async function bySidekick<T>(
   }
 }
 
+/**
+ * A setting Sidekick saves when asked, outside the app_setting tool (the voice's speed, the
+ * camera's lens, the contacts source after Allow): recorded as Sidekick's, not the user's.
+ */
+export function asSidekick<T>(run: () => T): T {
+  sidekickChanging++;
+  try {
+    return run();
+  } finally {
+    sidekickChanging--;
+  }
+}
+
 function settingRow(name: string, note: string, by: ActivityBy) {
   changesSeen++;
   record({

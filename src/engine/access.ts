@@ -24,6 +24,7 @@ const calendarApi = () => require('expo-calendar') as typeof import('expo-calend
 const contactsApi = () => require('expo-contacts') as typeof import('expo-contacts');
 const sources = () => require('@/memory/sources') as typeof import('@/memory/sources');
 const settings = () => require('./settings') as typeof import('./settings');
+const activity = () => require('./activity') as typeof import('./activity');
 const sidekickNative = () =>
   require('../../modules/sidekick-native').default as { openAssistantSettings(): boolean };
 /* eslint-enable @typescript-eslint/no-require-imports */
@@ -177,14 +178,14 @@ export function needContacts(what: string): PlannedAction {
       const r = await ACCESS.contacts.request();
       if (r !== true) return r;
       const { syncNow } = sources();
-      settings().updateSettings({ sourceContacts: true });
+      activity().asSidekick(() => settings().updateSettings({ sourceContacts: true }));
       await syncNow('contacts').catch(() => {});
       return true;
     },
     check: async () => {
       if ((await accessState('contacts')) !== 'allowed') return false;
       const { syncNow } = sources();
-      settings().updateSettings({ sourceContacts: true });
+      activity().asSidekick(() => settings().updateSettings({ sourceContacts: true }));
       await syncNow('contacts').catch(() => {});
       return true;
     },

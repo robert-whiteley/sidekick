@@ -114,7 +114,7 @@ export const NOT_RECORDED: Record<string, string> = {
   translate: 'an answer',
   interpreter: 'the interpreter screen’s own control',
   feedback: 'a reply; sent feedback is an email draft, which records itself',
-  speech_speed: 'the voice’s speed, heard at once',
+  speech_speed: 'the voice’s speed: recorded as a setting change when it is saved',
   listening: 'the Listen button, shown on the chat screen',
   camera: 'the live camera button, shown on the chat screen',
   camera_setting: 'the live camera’s own controls',
