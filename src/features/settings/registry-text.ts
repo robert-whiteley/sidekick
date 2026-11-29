@@ -1,5 +1,5 @@
 import type { Settings } from '@/engine/settings';
-import { REGISTRY } from '@/engine/settings-registry';
+import { REGISTRY, settingById } from '@/engine/settings-registry';
 
 /**
  * A setting's name and one-line description for its row, taken from the settings registry
@@ -10,7 +10,14 @@ import { REGISTRY } from '@/engine/settings-registry';
 export function settingText(key: keyof Settings): { label: string; hint: string } {
   const def = REGISTRY.find((d) => d.key === key);
   if (!def) return { label: String(key), hint: '' };
-  const desc = def.desc.trim();
-  const sentence = desc.charAt(0).toUpperCase() + desc.slice(1);
-  return { label: def.name, hint: /[.!?]$/.test(sentence) ? sentence : `${sentence}.` };
+  return { label: def.name, hint: sentence(def.desc) };
 }
+
+const sentence = (desc: string) => {
+  const d = desc.trim();
+  const s = d.charAt(0).toUpperCase() + d.slice(1);
+  return !s || /[.!?]$/.test(s) ? s : `${s}.`;
+};
+
+/** The registry's one-line description of a setting or action, by its id, as a sentence. */
+export const settingDesc = (id: string) => sentence(settingById(id)?.desc ?? '');

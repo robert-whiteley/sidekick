@@ -914,7 +914,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'phone_assistant',
     name: 'Phone assistant',
-    desc: 'make Sidekick the phone’s assistant, to ask about the screen (system settings)',
+    desc: 'make Sidekick the phone’s assistant: the assistant gesture then opens it to ask about the screen, and it can read texts and call history when asked (chosen in the phone’s settings)',
     section: 'assistant',
     type: 'action',
     store: 'runtime',

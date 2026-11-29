@@ -57,6 +57,7 @@ import { notices } from '@/engine/notices';
 import { errorDetailsFor } from '@/engine/error-details';
 import { AnswerWatch, STALL_MS, STALLED_PHOTO_TEXT, STALLED_TEXT } from './answer-watch';
 import { takeIntroMessage } from '@/features/onboarding/after-setup';
+import { offerAssistant } from '@/features/onboarding/assistant-offer';
 import { introMessage } from '@/features/onboarding/first-run';
 import {
   captionOneFrame,
@@ -591,6 +592,9 @@ export function AskScreen({
       .catch((e) => console.log(`[chat] history failed: ${errorLabel(e)}`))
       .finally(() => {
         setHistoryReady(true);
+        // Android, once: "Make Sidekick your phone's assistant" (the only thing offered after
+        // install; other permissions are asked when first needed).
+        offerAssistant(Platform.OS, SidekickNative);
         // The first open after setup: a short hello with three things to try.
         const intro = takeIntroMessage();
         if (!intro) return;
