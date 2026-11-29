@@ -140,6 +140,8 @@ describe('every setting is in the registry', () => {
     refreshPlaces: 'read',
     askNotificationPermission: 'read',
     askToDelete: 'read',
+    splitBroadcast: 'read',
+    broadcastSummary: 'read',
     // One item of the user's own data, not a setting (people, facts, follow-ups, notes, places).
     acceptSuggestedName: 'item',
     dismissSuggestedName: 'item',
@@ -147,6 +149,7 @@ describe('every setting is in the registry', () => {
     deleteSpeaker: 'item',
     deleteFact: 'item',
     saveFact: 'item',
+    approveFact: 'item',
     deleteMoment: 'item',
     addNote: 'item',
     addToCalendar: 'item',

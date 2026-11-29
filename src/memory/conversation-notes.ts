@@ -55,6 +55,8 @@ const toLine = (x: Record<string, unknown>): HeardLine => {
     at: x.at as number,
     text: x.text as string,
     isOwner,
+    speakerId: id,
+    broadcast: x.heard_as === 'broadcast',
     who: isOwner
       ? 'Me'
       : id == null
@@ -65,11 +67,12 @@ const toLine = (x: Record<string, unknown>): HeardLine => {
             isOwner: false,
             labelNo: (x.label_no as number | null) ?? null,
             description: (x.description as string | null) ?? null,
+            broadcast: x.heard_as === 'broadcast',
           }),
   };
 };
 
-const LINE_SELECT = `SELECT m.id, m.at, m.text, m.speaker_id, s.name, s.is_owner, s.label_no, s.description
+const LINE_SELECT = `SELECT m.id, m.at, m.text, m.speaker_id, s.name, s.is_owner, s.label_no, s.description, s.heard_as
   FROM moments m LEFT JOIN speakers s ON s.id = m.speaker_id
   WHERE m.kind = 'speech' AND length(m.text) > 0`;
 
@@ -106,6 +109,54 @@ export async function updateNote(
     [text, to, from, id, NOTE_KIND],
   );
   return (r.rowsAffected ?? 0) > 0;
+}
+
+/** A note that turned out to be of a broadcast: removed, with its suggestions not yet approved. */
+export async function removeNote(id: number) {
+  const db = await getDb();
+  const r = await db.execute(
+    "DELETE FROM followups WHERE source_moment_id = ? AND status = 'suggested'",
+    [id],
+  );
+  await db.execute('DELETE FROM moments_vec WHERE id = ?', [id]);
+  await db.execute('DELETE FROM moments WHERE id = ? AND kind = ?', [id, NOTE_KIND]);
+  if (r.rowsAffected) notifyFollowupsChanged();
+}
+
+const idList = (ids: number[]) => ids.map(() => '?').join(',');
+
+/**
+ * Records what voices turned out to be (conversation-note-logic.ts voicesHeardAs). A broadcast
+ * voice stops being a person: it leaves the People list, loses a name or name guess the app
+ * gave it and the facts suggested from what it said, and its lines show as "TV or radio". Never
+ * a voice the owner met, named, wrote notes about, or that agreed to notes. Returns the voices
+ * now marked as broadcast.
+ */
+export async function markHeardAs(broadcast: number[], met: number[]): Promise<number[]> {
+  const db = await getDb();
+  if (met.length)
+    await db.execute(
+      `UPDATE speakers SET heard_as = 'met' WHERE is_owner = 0 AND id IN (${idList(met)})`,
+      met,
+    );
+  if (!broadcast.length) return [];
+  await db.execute(
+    `UPDATE speakers SET heard_as = 'broadcast', name = NULL, name_auto = 0, suggested_name = NULL, suggested_count = 0
+     WHERE id IN (${idList(broadcast)}) AND is_owner = 0 AND heard_as IS NULL AND consented_at IS NULL
+       AND notes = '' AND (name IS NULL OR name_auto = 1)`,
+    broadcast,
+  );
+  const r = await db.execute(
+    `SELECT id FROM speakers WHERE heard_as = 'broadcast' AND id IN (${idList(broadcast)})`,
+    broadcast,
+  );
+  const marked = r.rows.map((x) => x.id as number);
+  if (marked.length)
+    await db.execute(
+      `DELETE FROM facts WHERE status = 'suggested' AND speaker_id IN (${idList(marked)})`,
+      marked,
+    );
+  return marked;
 }
 
 /**

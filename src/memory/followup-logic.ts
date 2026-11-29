@@ -105,15 +105,21 @@ export function parseFollowups(
     const kindWord = parts[1].toLowerCase();
     const kind = KIND_WORDS.find(([re]) => re.test(kindWord))?.[1];
     if (!kind) continue;
-    const title = cleanTitle(parts[2]);
+    let title = cleanTitle(parts[2]);
     if (title.length < 3 || title.length > 100) continue;
     if (ASSISTANT_REQUEST.test(title)) continue;
     if (src.text != null) {
       const said = new Set(words(src.text));
       if (!words(title).some((w) => said.has(w))) continue;
     }
-    const whenText = /^(-|none|n\/a|no time)?$/i.test(parts[3]) ? '' : parts[3].slice(0, 60);
-    const when = whenText ? parseWhen(whenText, new Date(src.at)) : null;
+    let whenText = /^(-|none|n\/a|no time)?$/i.test(parts[3]) ? '' : parts[3].slice(0, 60);
+    let when = whenText ? parseWhen(whenText, new Date(src.at)) : null;
+    // "Call mum tomorrow": the day is kept as the due date, not as a word that goes stale.
+    const plain = titleWithoutDay(title, new Date(src.at));
+    if (plain) {
+      title = plain.title;
+      if (!when) [when, whenText] = [plain.when, plain.whenText.slice(0, 60)];
+    }
     const p: ProposedFollowup = {
       kind,
       title,
@@ -279,6 +285,119 @@ function timeOfDay(s: string): { h: number; m: number } | null {
   else if (meridiem === 'am' && h === 12) h = 0;
   else if (meridiem !== 'am' && meridiem !== 'pm' && h < 12 && h >= 1 && (h <= 6 || pm)) h += 12;
   return { h, m };
+}
+
+// --- Relative days as real dates ---
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+  'October', 'November', 'December',
+]; // prettier-ignore
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** "Monday 30 November 2026 at 09:00": a date that reads the same on any later day. */
+export function dateWords(at: number, allDay: boolean): string {
+  const d = new Date(at);
+  const day = `${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
+  return allDay ? day : `${day} at ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/**
+ * The date of a phrase whose day depends on when it was said ("tomorrow at 9", "on Friday", "in
+ * two weeks"), or null: a calendar date ("3rd of May", anything with a year), a habit ("on
+ * Mondays") or only a time ("at 9", "in an hour") is left as said. Found by reading the phrase
+ * from other days and times and seeing whether the answer moves, not from a list of words.
+ */
+export function relativeDay(phrase: string, ref: Date): { at: number; allDay: boolean } | null {
+  if (/\b\d{4}\b/.test(phrase)) return null;
+  if (/\b(mon|tues|wednes|thurs|fri|satur|sun)days\b/i.test(phrase)) return null;
+  const when = parseWhen(phrase, ref);
+  if (!when) return null;
+  const at = (d: Date) => parseWhen(phrase, d)?.at;
+  const [y, m, d] = [ref.getFullYear(), ref.getMonth(), ref.getDate()];
+  if (at(new Date(y, m, d, 0, 0, 1)) !== at(new Date(y, m, d, 23, 58))) return null;
+  const week = at(new Date(ref.getTime() + 7 * DAY));
+  if (week === when.at || week === at(new Date(ref.getTime() + 14 * DAY))) return null;
+  return when;
+}
+
+/** The time words in [text], taken out: "send the deck by Friday" → "send the deck", "Friday". */
+export function splitWhen(text: string): { rest: string; whenText: string } {
+  let rest = ` ${text} `;
+  let whenText = '';
+  for (const re of TIME_WORDS) {
+    rest = rest.replace(new RegExp(re.source, 'gi'), (w) => {
+      whenText += `${whenText ? ' ' : ''}${w.trim()}`;
+      return ' ';
+    });
+  }
+  rest = rest
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\s+(by|before|on|at|until|from)$/i, '')
+    .replace(/[,.!]+$/, '');
+  return { rest, whenText };
+}
+
+/** A title without its relative day ("Call mum tomorrow" → "Call mum"), with that day's date. */
+export function titleWithoutDay(
+  title: string,
+  ref: Date,
+): { title: string; whenText: string; when: { at: number; allDay: boolean } } | null {
+  const { rest, whenText } = splitWhen(title);
+  const when = whenText ? relativeDay(whenText, ref) : null;
+  if (!when || rest.length < 3) return null;
+  return { title: rest.charAt(0).toUpperCase() + rest.slice(1), whenText, when };
+}
+
+/**
+ * [text] with each relative day written as its real date, counted from [ref] (when it was said):
+ * "My appointment is tomorrow at 9" → "My appointment is on Monday 30 November 2026 at 09:00".
+ * Text with no relative day, or already dated, comes back unchanged.
+ */
+export function withRealDates(text: string, ref: Date): string {
+  if (parseRepeat(text)) return text; // "every Monday": a habit
+  const mask = new Array<boolean>(text.length).fill(false);
+  for (const re of TIME_WORDS)
+    for (const m of text.matchAll(new RegExp(re.source, 'gi')))
+      mask.fill(true, m.index, m.index + m[0].length);
+  // Runs of time words, joined across the spaces and commas between them.
+  const runs: [number, number][] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (!mask[i]) continue;
+    let j = i;
+    while (j < text.length && mask[j]) j++;
+    const last = runs[runs.length - 1];
+    if (last && /^[\s,]*$/.test(text.slice(last[1], i))) last[1] = j;
+    else runs.push([i, j]);
+    i = j;
+  }
+  let out = text;
+  for (const [a, b] of runs.reverse()) {
+    const phrase = text.slice(a, b);
+    const when = relativeDay(phrase, ref);
+    if (!when) continue;
+    const date = /\bweekend\b/i.test(phrase)
+      ? `the weekend of ${dateWords(when.at, true)}`
+      : /\b(next|this) week\b/i.test(phrase)
+        ? `the week of ${dateWords(when.at, true)}`
+        : dateWords(when.at, when.allDay);
+    const before = text.slice(0, a);
+    const lead = /\b(by|on|before|until|from|since|for|of|in)\s+$/i.test(before)
+      ? ''
+      : /^by\b/i.test(phrase)
+        ? 'by '
+        : /\b(next|this) week\b/i.test(phrase)
+          ? 'in '
+          : 'on ';
+    const words = lead + date;
+    out =
+      out.slice(0, a) +
+      (before.trim() ? words : words.charAt(0).toUpperCase() + words.slice(1)) +
+      out.slice(b);
+  }
+  return out;
 }
 
 // --- Duplicates ---
