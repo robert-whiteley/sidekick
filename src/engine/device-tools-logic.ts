@@ -52,7 +52,16 @@ export const SCREEN_TOOL: ToolSpec = {
     'the screenshot of my screen that comes with the request: read_aloud reads everything on ' +
     'it out loud to me; answer finds exact text on it (a number, a code, a name, an address)',
   kind: 'info',
-  args: { do: { type: 'string', values: [...SCREEN_DOS], required: true } },
+  args: {
+    do: {
+      type: 'string',
+      values: [...SCREEN_DOS],
+      required: true,
+      // In the arguments only (the sorter reads the line above): asked for the order number on
+      // the page, the first reply had no "do" and the retry said read_aloud (cloud bench, 29 Nov).
+      desc: 'read_aloud only when asked to read it out or aloud; answer for a question about it',
+    },
+  },
 };
 
 export const DEVICE_TOOLS: ToolSpec[] = [FILE_TOOL, SAVE_TOOL, SCREEN_TOOL];
