@@ -1,5 +1,6 @@
 import { Album, Asset, requestPermissionsAsync } from 'expo-media-library';
 
+import { errorLabel } from '@/engine/log';
 import { onIphone } from '@/engine/platform-text';
 import { getSettings } from '@/engine/settings';
 
@@ -44,7 +45,7 @@ export async function alsoSaveTakenPhoto(file: string, offRecord: boolean): Prom
       ? 'The photo was not saved to the gallery: Sidekick is not allowed to add photos.'
       : null;
   } catch (e) {
-    console.log(`[photo] gallery save failed: ${e instanceof Error ? e.name : 'error'}`);
+    console.log(`[photo] gallery save failed: ${errorLabel(e)}`);
     return "Couldn't save the photo to the gallery.";
   }
 }

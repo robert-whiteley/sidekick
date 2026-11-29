@@ -11,6 +11,7 @@ import {
 import { finishPersonFactCheck, uncheckedPersonFacts } from '@/memory/people';
 import { markFactsScanned, ownerLinesToScan, suggestFacts } from '@/memory/store';
 import { getSettings } from './settings';
+import { errorLabel } from './log';
 
 let running: Promise<void> | null = null;
 let cancelled = false;
@@ -44,7 +45,7 @@ export function inferFactsIfIdle(): Promise<void> {
     await markFactsScanned(lines.map((l) => l.id));
   })()
     .catch((e) => {
-      if (!cancelled) console.log(`[facts] inference failed: ${String(e)}`);
+      if (!cancelled) console.log(`[facts] inference failed: ${errorLabel(e)}`);
     })
     .finally(() => {
       running = null;

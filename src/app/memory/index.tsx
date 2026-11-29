@@ -10,6 +10,7 @@ import { PeopleSection, type Person } from '@/features/settings/PeopleSection';
 import { NavRow, Section } from '@/features/settings/ui';
 import { listSpeakers, type Moment, recentMoments, savedFacts } from '@/memory/store';
 import { Tabs } from '@/ui';
+import { errorLabel } from '@/engine/log';
 
 const TABS = [
   { id: 'you', label: 'You' },
@@ -43,7 +44,7 @@ export default function MemoryScreen() {
       setHasMore(m.length > limit);
       setMoments(m.slice(0, limit));
     } catch (e) {
-      console.log(`[memory] unavailable: ${String(e)}`);
+      console.log(`[memory] unavailable: ${errorLabel(e)}`);
     }
   }, [limit]);
 

@@ -11,6 +11,7 @@ import { isUnsavedId } from '@/memory/unsaved-voices';
 import { inferNamesIfIdle } from '@/engine/name-inference';
 import { ingestJournal, listSpeakers, nameSpeaker, unsavedPeople } from '@/memory/store';
 import { AppText, makeStyles, radius, space, Tappable, TextButton, TextField, Toggle } from '@/ui';
+import { errorLabel } from '@/engine/log';
 
 type People = Map<number, PersonRef & { nameAuto: boolean }>;
 
@@ -57,7 +58,7 @@ export function LiveConversation({ listening }: { listening: boolean }) {
       void ingestJournal()
         // Who is who, worked out live from what has just been said.
         .then(() => inferNamesIfIdle())
-        .catch((err) => console.log(`[live] ingest failed: ${String(err)}`))
+        .catch((err) => console.log(`[live] ingest failed: ${errorLabel(err)}`))
         .finally(() => {
           // Not journaled (e.g. "Remember conversations" off): show it, with no voice, not saved.
           setTimeout(() => {

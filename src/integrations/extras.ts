@@ -39,6 +39,7 @@ import { integrationsNative } from './native';
 import { matchApp } from './phone-controls-logic';
 import { isOn } from './prefs';
 import type { PlannedAction } from './types';
+import { errorLabel } from '@/engine/log';
 
 /** What the Ask screen's Online/Offline button shows: lookup on and the internet reachable. */
 async function sidekickOnline(): Promise<boolean> {
@@ -263,7 +264,7 @@ async function iosStepsLine(day: 'today' | 'yesterday', now: number): Promise<st
     const r = await Pedometer.getStepCountAsync(w.start, w.end);
     return stepsSentence(r.steps, day);
   } catch (e) {
-    console.log(`[steps] ${String(e)}`);
+    console.log(`[steps] ${errorLabel(e)}`);
     return 'The step counter didn’t answer. Try again in a moment.';
   }
 }
