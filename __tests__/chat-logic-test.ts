@@ -1,7 +1,10 @@
 import {
   exchangeToMessages,
   historyToMessages,
+  dictationText,
+  editedDuringDictation,
   isMicTap,
+  startDictation,
   mediaForAnswer,
   partialStatus,
   NOT_HEARD_AFTER_BARGE,
@@ -51,6 +54,24 @@ test('voice in, voice out; headphones always speak; off means never', () => {
 test('a short mic press is a tap, a long one is hold-to-talk', () => {
   expect(isMicTap(1000, 1200)).toBe(true);
   expect(isMicTap(1000, 2000)).toBe(false);
+});
+
+test('dictation: heard words go after what was in the box, with one space', () => {
+  expect(dictationText(startDictation(''), '  what time is it ')).toBe('what time is it');
+  expect(dictationText(startDictation('Remind me'), 'at six')).toBe('Remind me at six');
+  expect(dictationText(startDictation('Line one\n'), 'line two')).toBe('Line one\nline two');
+  // Nothing heard yet: the box is unchanged.
+  expect(dictationText(startDictation('Hi '), '')).toBe('Hi ');
+});
+
+test('dictation: an edit mid-dictation is kept and only later words are added', () => {
+  let d = { ...startDictation(''), heard: 'call mom' };
+  d = editedDuringDictation(d, 'Call Mum');
+  expect(dictationText(d, 'call mom')).toBe('Call Mum');
+  expect(dictationText(d, 'call mom tonight at six')).toBe('Call Mum tonight at six');
+  // A second edit counts the words heard by then.
+  d = editedDuringDictation({ ...d, heard: 'call mom tonight' }, 'Call Mum tonight,');
+  expect(dictationText(d, 'call mom tonight at six')).toBe('Call Mum tonight, at six');
 });
 
 test('an answer shows the saved photo it re-read, plus engine media, without duplicates', () => {

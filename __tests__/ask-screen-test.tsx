@@ -107,8 +107,14 @@ jest.mock('../modules/sidekick-native', () => ({
     },
     kvGet: () => null,
     kvSet: () => {},
+    pttStart: () => mockPtt.start(),
+    pttStop: () => mockPtt.stop(),
   },
 }));
+const mockPtt = {
+  start: jest.fn(),
+  stop: jest.fn(async () => ({ text: '', voice: null as number[] | null })),
+};
 
 beforeEach(() => {
   mockAnswer.mockReset();
@@ -141,17 +147,91 @@ test('sending adds the question and the answer to the chat', async () => {
   expect(mockAnswer.mock.calls[0][3]).toMatchObject({ offTheRecord: false });
 });
 
-test('long-press send goes Off the record; leaving it removes that chat', async () => {
+test('long-press send no longer goes Off the record (that is in the menu); Return is a new line', async () => {
   await render(<AskScreen />);
   await screen.findByText('Level 2, by the lift.');
-  await fireEvent.changeText(screen.getByPlaceholderText('Ask Sidekick'), 'secret?');
+  const box = screen.getByPlaceholderText('Ask Sidekick');
+  expect(box.props.onSubmitEditing).toBeUndefined();
+  expect(box.props.submitBehavior).toBeUndefined();
+  await fireEvent.changeText(box, 'secret?');
   await fireEvent(screen.getByLabelText('Send'), 'longPress');
+  expect(mockAnswer).not.toHaveBeenCalled();
+  expect(screen.queryByText(/this chat won.t be saved/)).toBeNull();
+  expect(screen.getByDisplayValue('secret?')).toBeTruthy();
+});
+
+const heard = (text: string) =>
+  act(async () => mockListeners.onPartialTranscript({ text, source: 'ptt' }));
+/** A quick press on the mic (its label changes while listening). */
+const tapMic = async () => {
+  const mic = screen.getByLabelText(/^(Talk|Listening, tap when done)$/);
+  await fireEvent(mic, 'pressIn');
+  await fireEvent(mic, 'pressOut');
+};
+
+test('tap the mic: the words stream into the box and stay there to edit or send; nothing is sent', async () => {
+  mockPtt.start.mockClear();
+  mockPtt.stop.mockResolvedValueOnce({ text: 'what is the weather today', voice: null });
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await tapMic();
+  expect(mockPtt.start).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText('Listening, tap when done')).toBeTruthy();
+  // No Send while listening: tap the mic to finish first.
+  expect(screen.queryByLabelText('Send')).toBeNull();
+  await heard('what is');
+  expect(screen.getByDisplayValue('what is')).toBeTruthy();
+  await heard('what is the weather');
+  expect(screen.getByDisplayValue('what is the weather')).toBeTruthy();
+  // Not shown twice: the words are in the box, not the status line.
+  expect(screen.queryByText(/“what is the weather…”/)).toBeNull();
+  await tapMic();
+  expect(await screen.findByDisplayValue('what is the weather today')).toBeTruthy();
+  expect(mockAnswer).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Talk')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('Send'));
   expect(await screen.findByText('A red car.')).toBeTruthy();
-  expect(mockAnswer.mock.calls[0][3]).toMatchObject({ offTheRecord: true });
-  expect(screen.getByText(/this chat won.t be saved/)).toBeTruthy();
-  await fireEvent.press(screen.getByLabelText('Off the record. Tap to leave.'));
-  expect(screen.queryByText('secret?')).toBeNull();
-  expect(screen.getByText('Level 2, by the lift.')).toBeTruthy();
+  expect(mockAnswer.mock.calls[0][0]).toBe('what is the weather today');
+});
+
+test('hold the mic: let go and the words stay in the box after what was typed', async () => {
+  let now = 1_000_000;
+  const clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
+  try {
+    mockPtt.stop.mockResolvedValueOnce({ text: 'and tomorrow', voice: null });
+    await render(<AskScreen />);
+    await screen.findByText('Level 2, by the lift.');
+    await fireEvent.changeText(screen.getByPlaceholderText('Ask Sidekick'), 'weather today?');
+    await fireEvent(screen.getByLabelText('Talk'), 'pressIn');
+    await heard('and');
+    expect(screen.getByDisplayValue('weather today? and')).toBeTruthy();
+    now += 2000;
+    await fireEvent(screen.getByLabelText('Listening, tap when done'), 'pressOut');
+    expect(await screen.findByDisplayValue('weather today? and tomorrow')).toBeTruthy();
+    expect(mockAnswer).not.toHaveBeenCalled();
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test('typing while dictating is kept; later words go after it; nothing heard keeps the box', async () => {
+  mockPtt.stop.mockResolvedValueOnce({ text: 'call mum tonight please', voice: null });
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await tapMic();
+  await heard('call mom');
+  await fireEvent.changeText(screen.getByDisplayValue('call mom'), 'call mum');
+  await heard('call mom tonight');
+  expect(screen.getByDisplayValue('call mum tonight')).toBeTruthy();
+  await tapMic();
+  expect(await screen.findByDisplayValue('call mum tonight please')).toBeTruthy();
+  // A second dictation that hears nothing leaves the text alone.
+  mockPtt.stop.mockResolvedValueOnce({ text: '', voice: null });
+  await tapMic();
+  await tapMic();
+  expect(await screen.findByText("I didn't catch that.")).toBeTruthy();
+  expect(screen.getByDisplayValue('call mum tonight please')).toBeTruthy();
+  expect(mockAnswer).not.toHaveBeenCalled();
 });
 
 test('notices: info is a faint line, a decision is a card with buttons', async () => {
@@ -276,7 +356,7 @@ test('Send now stops the answer (kept, marked stopped); an unanswered one is ask
   expect(screen.getByText('and tomorrow?')).toBeTruthy();
 });
 
-test('long-press send while answering sends now; idle it still goes Off the record', async () => {
+test('long-press send while answering sends now', async () => {
   mockStop.mockReset();
   const pending: ((text: string) => void)[] = [];
   mockAnswer.mockImplementation(

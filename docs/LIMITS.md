@@ -111,7 +111,7 @@ Bugs:
 
 ## Off the record
 
-- Long-press Send. A banner shows "this chat won't be saved · Leave". After Leave, the off-record
+- Header menu → Off the record. A banner shows "this chat won't be saved · Leave". After Leave, the off-record
   question and answer are gone from the chat.
 
 ## Timeline
