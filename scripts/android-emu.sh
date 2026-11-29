@@ -131,20 +131,25 @@ wait_log() {
 send() {
   # While an answer streams, the screen never settles and uiautomator often can't read it, so
   # this reads the screen only when it must: the field is tapped only when the keyboard is down,
-  # and the message goes with Send when it can be found, else with the keyboard's send key.
+  # and the message goes with the Send button (the keyboard's Return is a new line).
   if ! A shell dumpsys input_method | grep -q 'mInputShown=true'; then
     tap '^(Ask Sidekick|Ask about it)$' || { home && tap '^(Ask Sidekick|Ask about it)$'; } || return 1
     sleep 1
   fi
   type_text "$1"
   sleep 2
-  local c
-  if c=$(where '^Send$'); then
-    # shellcheck disable=SC2086
-    A shell input tap $c
-  else
-    A shell input keyevent KEYCODE_ENTER
-  fi
+  # Return is a new line in the field, so only the Send button sends: read a few times (a
+  # streaming answer can hide the screen from uiautomator), else tap where Send was last seen.
+  local c='' i
+  for i in 1 2 3 4 5 6; do
+    c=$(where '^Send$') && break
+    c=''
+    sleep 1
+  done
+  [ -n "$c" ] && SEND_AT=$c
+  [ -n "${SEND_AT:-}" ] || { note 'no Send button found'; return 1; }
+  # shellcheck disable=SC2086
+  A shell input tap $SEND_AT
 }
 # idle: until no answer is running (no Stop button), so each flow starts on a quiet chat.
 idle() { wait_gone '^Stop$' "${1:-$SLOW}"; }
