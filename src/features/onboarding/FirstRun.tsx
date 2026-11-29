@@ -17,7 +17,16 @@ import { getSettings } from '@/engine/settings';
 import { formatBytes, spaceNeeded } from '@/engine/storage';
 import { diskSpace, reserveBytes } from '@/engine/storage-monitor';
 import { errorDetailsFor } from '@/engine/error-details';
-import { AppText, Button, Card, ErrorDetailsButton, makeStyles, ProgressBar, space } from '@/ui';
+import {
+  AppText,
+  Button,
+  Card,
+  ErrorDetailsButton,
+  firstSentence,
+  makeStyles,
+  ProgressBar,
+  space,
+} from '@/ui';
 import { markFirstRunDone, runSpeedCheck } from './after-setup';
 import { EXPLAINER, firstRunStep, type FirstRunStep } from './first-run';
 
@@ -191,21 +200,25 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
         </Card>
       ) : null}
 
-      <Explainer />
+      <Explainer brief />
     </ScrollView>
   );
 }
 
 /** What Sidekick is, in plain words (also shown from Settings → About). */
-export function Explainer() {
+export function Explainer({ brief = false }: { brief?: boolean }) {
+  // The download page says two things in a sentence each; the rest is behind More.
+  const [more, setMore] = useState(!brief);
+  const shown = more ? EXPLAINER : EXPLAINER.slice(0, 2);
   return (
     <View style={styles.explainer}>
-      {EXPLAINER.map((s) => (
+      {shown.map((s) => (
         <View key={s.title} style={styles.section}>
           <AppText variant="bodyStrong">{s.title}</AppText>
-          <AppText tone="muted">{s.body}</AppText>
+          <AppText tone="muted">{more ? s.body : firstSentence(s.body)}</AppText>
         </View>
       ))}
+      {more ? null : <Button title="More" variant="text" onPress={() => setMore(true)} />}
     </View>
   );
 }

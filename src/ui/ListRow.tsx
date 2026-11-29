@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useContext } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Icon, type IconName } from './Icon';
+import { RowHelpContext } from './RowHelp';
 import { Tappable } from './Tappable';
 import { AppText } from './Text';
 import { useColors } from './theme';
@@ -16,6 +17,8 @@ export function ListRow(props: {
   supporting?: string | null;
   /** A leading icon (a settings section): what the row is about, at a glance. */
   icon?: IconName;
+  /** Everything the row can say about itself, for the press-and-hold help (RowHelpContext). */
+  help?: string | null;
   onPress?: () => void;
   /** Opens another page: shows a chevron and announces as a link. */
   navigates?: boolean;
@@ -44,16 +47,30 @@ export function ListRow(props: {
       {props.navigates ? <Icon name="chevron" size={20} color={c.muted} /> : null}
     </>
   );
-  if (!props.onPress) return <View style={styles.row}>{body}</View>;
+  const askHelp = useContext(RowHelpContext);
+  // Pages that open another page explain themselves there.
+  const help =
+    askHelp && !props.navigates
+      ? () => askHelp({ title: props.title, text: props.help ?? props.supporting })
+      : undefined;
+  if (!props.onPress && !help) return <View style={styles.row}>{body}</View>;
   return (
     <Tappable
       onPress={props.onPress}
+      onLongPress={help}
       disabled={props.disabled}
       hitSlop={0}
       style={[styles.row, props.disabled && styles.disabled]}
-      accessibilityRole={props.accessibilityRole ?? (props.navigates ? 'link' : 'button')}
+      accessibilityRole={
+        props.accessibilityRole ?? (props.navigates ? 'link' : props.onPress ? 'button' : undefined)
+      }
       accessibilityState={props.accessibilityState}
       accessibilityHint={props.accessibilityHint}
+      // The same help without a long press: a screen reader's actions menu.
+      accessibilityActions={help ? [{ name: 'help', label: 'What does this do?' }] : undefined}
+      onAccessibilityAction={
+        help ? (e) => e.nativeEvent.actionName === 'help' && help() : undefined
+      }
     >
       {body}
     </Tappable>

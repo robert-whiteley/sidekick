@@ -1,10 +1,12 @@
 import { platformText } from '@/engine/platform-text';
 import { Page } from '@/features/settings/Page';
+import { SettingHelpHint } from '@/features/settings/SettingHelp';
 import { NavRow } from '@/features/settings/ui';
 
 export default function SettingsScreen() {
   return (
     <Page title="Settings">
+      <SettingHelpHint />
       <NavRow
         icon="chat"
         label="Assistant"

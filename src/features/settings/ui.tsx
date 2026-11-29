@@ -4,6 +4,7 @@ import { StyleSheet } from 'react-native';
 
 import {
   Button as UiButton,
+  firstSentence,
   type IconName,
   ListRow,
   showDialog,
@@ -25,7 +26,9 @@ export function Row(props: {
   return (
     <SwitchRow
       title={props.label}
-      supporting={props.hint}
+      // One short sentence on the page; the rest is in the press-and-hold sheet.
+      supporting={firstSentence(props.hint)}
+      help={props.hint}
       value={props.value}
       onChange={props.onChange}
       disabled={props.disabled}
