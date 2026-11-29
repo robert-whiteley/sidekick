@@ -477,6 +477,13 @@ case "${1:-}" in
       shot "$f"
       texts >"$LOGS/$f-screen.txt" 2>/dev/null || true
       echo "$r $f ($((SECONDS - t0)) s)" | tee -a "$LOGS/results.txt"
+      # A failed flow's last app lines and screen text in the job log too (for sessions that
+      # can't download the artefact).
+      if [ $r = FAIL ]; then
+        grep -aE '\[(ask|decide)\]' "$LOGS/app.log" | tail -20 | cut -c1-240 | sed "s/^/  $f log: /"
+        tr '\n' ' ' <"$LOGS/$f-screen.txt" | cut -c1-800 | sed "s/^/  $f screen: /"
+        echo
+      fi
       [ "$f" = first_run ] && [ $r = FAIL ] && break # nothing else can run without it
       home >/dev/null 2>&1 || true
     done
