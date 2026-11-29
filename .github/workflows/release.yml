@@ -10,6 +10,10 @@ on:
         type: choice
         options: [alpha, internal, beta, store]
         default: alpha
+      builds:
+        description: 'Upload these finished EAS builds instead of building: "<android id> <ios id>" (both from one commit)'
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency: release
@@ -34,13 +38,29 @@ jobs:
         run: |
           [ -n "$KEY" ] || { echo "GOOGLE_SERVICE_ACCOUNT_JSON secret missing (docs/RELEASE.md)"; exit 1; }
           printf '%s' "$KEY" > google-service-account.json
+      # The builds made here are uploaded by their ids: --latest once picked an older finished
+      # build (versionCode 6 again, refused by Play) over the one just built (29 Nov).
       - name: Build
-        run: eas build --platform all --profile production --non-interactive --wait
+        id: build
+        env:
+          BUILDS: ${{ inputs.builds }}
+        run: |
+          if [ -n "$BUILDS" ]; then
+            read -r android ios <<<"$BUILDS"
+          else
+            eas build --platform all --profile production --non-interactive --wait --json > builds.json
+            android=$(node -p 'require("./builds.json").find((b) => b.platform === "ANDROID").id')
+            ios=$(node -p 'require("./builds.json").find((b) => b.platform === "IOS").id')
+          fi
+          [ -n "$android" ] && [ -n "$ios" ] || { echo '::error::no build ids'; exit 1; }
+          echo "Android build $android, iOS build $ios" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "android=$android" >> "$GITHUB_OUTPUT"
+          echo "ios=$ios" >> "$GITHUB_OUTPUT"
       - name: Upload to Play
         run: >-
-          eas submit --platform android --latest --non-interactive
+          eas submit --platform android --id ${{ steps.build.outputs.android }} --non-interactive
           --profile ${{ inputs.track == 'internal' && 'production' || (inputs.track == 'beta' && 'open' || (inputs.track == 'store' && 'store' || 'closed')) }}
       - name: Upload to TestFlight
-        run: eas submit --platform ios --latest --non-interactive --profile production
+        run: eas submit --platform ios --id ${{ steps.build.outputs.ios }} --non-interactive --profile production
       - if: always()
         run: rm -f google-service-account.json
