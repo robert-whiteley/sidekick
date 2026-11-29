@@ -10,7 +10,8 @@
 //   node scripts/checks.mjs log <run id>            each job's result, and the log of what failed
 //
 // Store builds (release.yml) are not started from here: `gh workflow run release.yml` asks the
-// owner first (scripts/claude-guard.py).
+// owner first (scripts/claude-guard.py). The whole path for a branch (start what the change
+// needs, wait, merge): scripts/ship.mjs.
 import { execFileSync } from 'node:child_process';
 
 const sh = (cmd, args) =>

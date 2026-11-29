@@ -1,6 +1,6 @@
 // scripts/what-to-check.mjs (changed paths → the checks they need) and scripts/ship.mjs (start
 // them, wait, merge, release only when asked), run for real against a made-up GitHub
-// (fixtures/fake-gh.cjs in place of `gh`).
+// (scripts/test-support/fake-gh.cjs in place of `gh`).
 declare const __dirname: string;
 const cp = jest.requireActual<{
   spawnSync: (
@@ -144,7 +144,7 @@ function ship(scenario: Scenario, ...args: string[]) {
   fs.mkdirSync(`${dir}/bin`);
   fs.writeFileSync(
     `${dir}/bin/gh`,
-    `#!/bin/sh\nexec "${process.execPath}" "${root}/__tests__/fixtures/fake-gh.cjs" "$@"\n`,
+    `#!/bin/sh\nexec "${process.execPath}" "${root}/scripts/test-support/fake-gh.cjs" "$@"\n`,
     { mode: 0o755 },
   );
   fs.writeFileSync(`${dir}/scenario.json`, JSON.stringify(scenario));
