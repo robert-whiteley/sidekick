@@ -10,6 +10,7 @@ import type { ChatMessage } from './chat-logic';
 import { Icon } from './Icon';
 import { MediaMoment } from './MediaMoment';
 import { reportPicture } from './picture-report';
+import { ReplyError, ReplyProgress } from './ReplyState';
 import type { ChatTheme } from './theme';
 import { WebSearchLink, WebSources } from './WebLookupUi';
 
@@ -49,6 +50,7 @@ export const MessageBubble = memo(function MessageBubble({
   onMute,
   redo = false,
   onAction,
+  progress,
 }: {
   m: ChatMessage;
   theme: ChatTheme;
@@ -59,9 +61,11 @@ export const MessageBubble = memo(function MessageBubble({
   redo?: boolean;
   /** Stable (memo): Edit, Try again or Read aloud chosen on this message. */
   onAction?: (m: ChatMessage, action: MessageAction) => void;
+  /** The answer being written has no words yet: what Sidekick is doing ("Thinking…"). */
+  progress?: string;
 }) {
   const user = m.role === 'user';
-  const text = m.text || (m.pending ? '…' : '');
+  const text = m.text;
   return (
     <View style={[styles.row, user && styles.rowUser]}>
       {m.media?.map((media) => (
@@ -90,6 +94,17 @@ export const MessageBubble = memo(function MessageBubble({
             <Markdown text={text} color={theme.text} />
           )}
         </Tappable>
+      ) : null}
+      {!user && m.pending && !m.text ? (
+        <ReplyProgress line={progress || 'Thinking…'} theme={theme} />
+      ) : null}
+      {!user && m.failed && !m.pending ? (
+        <ReplyError
+          message={m.failed.message}
+          theme={theme}
+          details={m.failed.details}
+          onRetry={redo && onAction ? () => onAction(m, 'retry') : undefined}
+        />
       ) : null}
       {!user && m.stopped && !m.pending ? (
         <AppText variant="bodySmall" style={{ color: theme.faint }}>

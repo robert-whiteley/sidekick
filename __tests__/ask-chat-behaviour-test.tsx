@@ -1,0 +1,242 @@
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
+
+import { AskScreen } from '@/features/ask/AskScreen';
+
+const mockAnswer = jest.fn();
+const mockStop = jest.fn();
+const mockShared = jest.fn();
+const mockListeners: Record<string, (e: Record<string, unknown>) => void> = {};
+
+jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
+jest.mock('expo-camera', () => ({
+  CameraView: () => null,
+  useCameraPermissions: () => [{ granted: false }, jest.fn(async () => ({ granted: false }))],
+}));
+jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
+jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: jest.fn() }));
+const mockHistory = jest.fn();
+jest.mock('@/features/ask/chat-history', () => ({
+  loadChatHistory: (...a: unknown[]) => mockHistory(...a),
+}));
+const mockNewChat = jest.fn();
+const mockForget = jest.fn(async () => {});
+jest.mock('@/engine/assistant', () => ({
+  DEFAULT_PHOTO_QUESTION: 'What am I looking at?',
+  answer: (...a: unknown[]) => mockAnswer(...a),
+  leaveOffTheRecord: jest.fn(),
+  startNewChat: () => mockNewChat(),
+  forgetLastExchange: (...a: unknown[]) => mockForget(...(a as [])),
+}));
+const mockHaptic = jest.fn();
+jest.mock('@/engine/hands-free', () => ({
+  ...jest.requireActual('@/engine/hands-free'),
+  haptic: (...a: unknown[]) => mockHaptic(...a),
+}));
+jest.mock('@/engine/llm', () => ({
+  ensureLlm: async () => ({ backend: 'cpu' }),
+  cancelLlm: jest.fn(),
+  stopAnswer: () => mockStop(),
+  answerOver: jest.fn(),
+  holdBackground: jest.fn(),
+  releaseBackground: jest.fn(),
+}));
+jest.mock('@/engine/describe-photos', () => ({
+  describeOnePhoto: jest.fn(async () => false),
+  captionOneFrame: jest.fn(async () => false),
+  noteUserActive: jest.fn(),
+  yieldToQuestion: async () => {},
+}));
+jest.mock('@/engine/fact-inference', () => ({
+  inferFactsIfIdle: async () => {},
+  stopFactInference: async () => {},
+}));
+jest.mock('@/engine/followup-inference', () => ({
+  inferFollowupsIfIdle: async () => {},
+  stopFollowupInference: async () => {},
+}));
+jest.mock('@/engine/name-inference', () => ({
+  inferNamesIfIdle: async () => {},
+  stopNameInference: async () => {},
+}));
+jest.mock('@/engine/followup-notify', () => ({ startFollowupNotifications: jest.fn() }));
+const mockListening = { on: false };
+jest.mock('@/engine/listen', () => ({
+  configureListening: jest.fn(),
+  isListening: () => mockListening.on,
+  askMicPermission: async () => true,
+  startListening: async () => null,
+  stopListening: jest.fn(),
+  resumeListening: jest.fn(async () => false),
+}));
+jest.mock('@/engine/speaker', () => ({
+  StreamingSpeaker: class {
+    update() {}
+    finish() {}
+    stop() {}
+  },
+}));
+jest.mock('@/memory/embed-idle', () => ({ embedWhenIdle: async () => {} }));
+jest.mock('@/memory/sources', () => ({ syncSourcesIfDue: async () => {} }));
+jest.mock('@/memory/gallery', () => ({
+  indexPhotosWhenIdle: async () => 0,
+  openOriginal: () => false,
+}));
+jest.mock('@/memory/store', () => ({
+  capturePhoto: jest.fn(),
+  ingestJournal: async () => 0,
+  learnOwnerVoice: async () => {},
+  syncOwnerVoice: async () => {},
+  forgetUnagreedVoices: async () => 0,
+}));
+jest.mock('@/features/ask/LiveConversation', () => ({ LiveConversation: () => null }));
+jest.mock('@/features/ask/WebLookupUi', () => ({
+  OnlineBadge: () => null,
+  WebSources: () => null,
+  WebSearchLink: () => {
+    const { Text } = jest.requireActual('react-native');
+    return <Text>Search in your browser</Text>;
+  },
+}));
+jest.mock('@/engine/shared-doc', () => ({
+  ...jest.requireActual('@/engine/shared-doc'),
+  pickAttachment: async () => ({ filePath: '/cache/notes.pdf', fileName: 'notes.pdf' }),
+  attachmentFor: async () => ({ kind: 'pdf', name: 'notes.pdf', at: 1, text: 'The notes.' }),
+  answerShared: (...a: unknown[]) => mockShared(...a),
+}));
+jest.mock('../modules/sidekick-native', () => ({
+  __esModule: true,
+  default: {
+    addListener: (name: string, f: (e: Record<string, unknown>) => void) => {
+      mockListeners[name] = f;
+      return { remove: () => {} };
+    },
+    kvGet: () => null,
+    kvSet: () => {},
+  },
+}));
+
+const saved = (id: number, at: number, question: string, reply: string) => [
+  { id: `h${id}q`, role: 'user', text: question, at, momentId: id },
+  { id: `h${id}a`, role: 'assistant', text: reply, at, momentId: id },
+];
+
+beforeEach(() => {
+  mockHistory.mockReset();
+  mockHistory.mockImplementation(async (_n?: number, before?: number) =>
+    before === undefined
+      ? saved(2, 200, 'where did I park?', 'Level 2, by the lift.')
+      : before > 100
+        ? saved(1, 100, 'what is my wifi password?', 'It is on the router.')
+        : [],
+  );
+  mockNewChat.mockReset();
+  mockForget.mockClear();
+  mockAnswer.mockReset();
+  mockAnswer.mockImplementation(async (_q: string, _p: unknown, onText: (t: string) => void) => {
+    onText('A red car.');
+    return { text: 'A red car.', usedPhoto: null, sources: [], ms: 1, ttftMs: 1 };
+  });
+});
+
+const send = async (text: string) => {
+  await fireEvent.changeText(screen.getByPlaceholderText('Ask Sidekick'), text);
+  await fireEvent.press(screen.getByLabelText('Send'));
+};
+
+test('a failed answer says so in its bubble, with Retry; the raw error only in the details', async () => {
+  mockAnswer.mockRejectedValueOnce(new Error('LiteRT task failed with state: 13'));
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await send('capital of Peru?');
+  expect(await screen.findByText(/something went wrong and I couldn't answer/)).toBeTruthy();
+  expect(screen.queryByText(/state: 13/)).toBeNull();
+  expect(screen.getByText('Copy error details')).toBeTruthy();
+  mockAnswer.mockImplementationOnce(
+    async (_q: string, _p: unknown, onText: (t: string) => void) => {
+      onText('Lima.');
+      return { text: 'Lima.', usedPhoto: null, sources: [], ms: 1, ttftMs: 1 };
+    },
+  );
+  await fireEvent.press(screen.getByText('Retry'));
+  expect(await screen.findByText('Lima.')).toBeTruthy();
+  expect(mockAnswer.mock.calls[1][0]).toBe('capital of Peru?');
+  // The failed exchange is replaced, not kept beside the new one; nothing saved to forget.
+  expect(screen.getAllByText('capital of Peru?')).toHaveLength(1);
+  expect(screen.queryByText('Retry')).toBeNull();
+  expect(mockForget).not.toHaveBeenCalled();
+});
+
+test('the answer being written shows its progress inside its bubble, once', async () => {
+  let finish: () => void = () => {};
+  mockAnswer.mockImplementation(
+    (_q: string, _p: unknown, _t: unknown, o: { onStatus: (l: string) => void }) =>
+      new Promise((resolve) => {
+        o.onStatus('Searching memory…');
+        finish = () => resolve({ text: 'Done.', usedPhoto: null, sources: [], ms: 1, ttftMs: 1 });
+      }),
+  );
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await send('what did I do yesterday?');
+  expect(await screen.findAllByText('Searching memory…')).toHaveLength(1);
+  expect(screen.queryByText('…')).toBeNull();
+  // Stop gives a light tick too.
+  mockHaptic.mockClear();
+  await fireEvent.press(screen.getByLabelText('Stop'));
+  expect(mockHaptic).toHaveBeenCalledWith('tap');
+  await act(async () => finish());
+  expect(await screen.findByText('Done.')).toBeTruthy();
+  expect(screen.queryByText('Searching memory…')).toBeNull();
+});
+
+test('a finished answer is announced to screen readers; sending gives a light tick', async () => {
+  const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+  mockHaptic.mockClear();
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await send('what car?');
+  expect(await screen.findByText('A red car.')).toBeTruthy();
+  expect(say).toHaveBeenCalledWith('Answer: A red car.');
+  expect(mockHaptic).toHaveBeenCalledWith('tap');
+  say.mockRestore();
+});
+
+test('scrolled up while answering, the chat stays put and a button jumps to the end', async () => {
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  const list = screen.getByTestId('chat');
+  const scrollTo = (y: number) =>
+    fireEvent.scroll(list, {
+      nativeEvent: {
+        contentOffset: { y },
+        contentSize: { height: 2000 },
+        layoutMeasurement: { height: 600 },
+      },
+    });
+  await fireEvent(list, 'scrollBeginDrag');
+  await scrollTo(800);
+  const jump = screen.getByLabelText('Scroll to the latest message');
+  await fireEvent.press(jump);
+  expect(screen.queryByLabelText('Scroll to the latest message')).toBeNull();
+  // At the top: the exchanges before the oldest one on screen.
+  await fireEvent(list, 'scrollBeginDrag');
+  await act(async () => scrollTo(0));
+  expect(mockHistory).toHaveBeenLastCalledWith(30, 200);
+  expect(await screen.findByText('It is on the router.')).toBeTruthy();
+});
+
+test('New chat clears the screen, starts a fresh model chat and offers things to try', async () => {
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await fireEvent.press(screen.getByLabelText('Menu'));
+  await fireEvent.press(screen.getByText('New chat'));
+  expect(mockNewChat).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText('Level 2, by the lift.')).toBeNull();
+  expect(screen.getByText('How can I help?')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Remind me to call Mum at 6'));
+  expect(mockAnswer.mock.calls[0][0]).toBe('Remind me to call Mum at 6');
+  // Tapped, not said: the answer is not read out.
+  expect(mockAnswer.mock.calls[0][3]).toMatchObject({ spoken: false });
+  expect(await screen.findByText('A red car.')).toBeTruthy();
+});

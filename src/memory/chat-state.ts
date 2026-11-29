@@ -46,3 +46,23 @@ export function clearChatState() {
     // nothing saved
   }
 }
+
+/** When the chat on screen began (New chat): older exchanges stay in memory, not on screen. */
+export const CHAT_START_KEY = 'chat.start.v1';
+
+export function loadChatStart(): number {
+  try {
+    const n = Number(SidekickNative.kvGet(CHAT_START_KEY) ?? 0);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveChatStart(at: number) {
+  try {
+    SidekickNative.kvSet(CHAT_START_KEY, String(at));
+  } catch (e) {
+    console.log(`[chat] start not saved: ${String(e)}`);
+  }
+}
