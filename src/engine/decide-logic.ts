@@ -291,9 +291,36 @@ export function decidePrompt(
   return (
     `Earlier, for context only: I asked "${clip(previous.q, 200)}" and you replied ` +
     `"${clip(previous.a, 240)}"
+${ABOUT_THE_REPLY}
 ${line}`
   );
 }
+
+/**
+ * Said with the earlier exchange. Without it a question about a story just written ("How old is
+ * Mara?") was sorted as memory, a person the owner knows, and memory notes about another Mara
+ * came with the question (bench/llm/context.ts).
+ */
+const ABOUT_THE_REPLY =
+  'If the request asks about that reply (a detail of what you wrote, or who or what is in it), ' +
+  'it is answer, not memory.';
+
+/**
+ * Whether anything from memory goes with the question (assistant.ts): notes, saved facts, to-dos
+ * and what is kept about a named person. Only when the model said the answer is in the owner's
+ * memories (the sorter's "memory"), a tool sent its own request back to be answered from memory
+ * ([routed]), or it chose to play back something heard. Nothing from memory is in the chat by
+ * default: the nearest notes are mostly about something else, they are read again with every
+ * question, and with them in front of it the model answered from them alone ("I do not have any
+ * information about…", or the notes listed with "these do not say"; phone chat, 27–28 Nov,
+ * bench/llm/context.ts).
+ */
+export const usesMemory = (o: {
+  routed: boolean;
+  memory: boolean | undefined;
+  /** The model chose to play back something heard (play_recording): the line is in memory. */
+  recording?: boolean;
+}): boolean => o.routed || o.memory === true || !!o.recording;
 
 /** The sorter's one word → a decision. A tool name inside it ("stop_listening") counts. */
 export function parseClassify(text: string, tools: ToolSpec[] = DECIDE_TOOLS): Decision {
