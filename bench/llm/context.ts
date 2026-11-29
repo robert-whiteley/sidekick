@@ -95,6 +95,10 @@ const CHATS: Chat[] = [
   detail('otto-age', [[FOX_Q, OTTO]], 'How old is he?', ['nine', '9']),
   detail('otto-cat', [[FOX_Q, OTTO]], 'What was the cat called?', ['juniper']),
   detail('otto-food', [[FOX_Q, OTTO]], 'What does Otto like to eat?', ['plum']),
+  // Questions that sound like the owner's own life; the notes have another Mara and a Pip.
+  detail('mara-lives', [[STORY_Q, MARA]], 'Where does Mara live?', ['skerrin', 'lighthouse']),
+  detail('mara-pip', [[STORY_Q, MARA]], 'Who is Pip?', ['dog']),
+  detail('otto-juniper', [[FOX_Q, OTTO]], 'Who is Juniper?', ['cat']),
   // A second question in the same thread: the story is two exchanges back.
   detail(
     'mara-boat-later',
@@ -171,6 +175,38 @@ const CHATS: Chat[] = [
     ],
     ask: 'Write a short story about an astronaut called Imani',
     check: { has: ['imani'], differsFrom: MARA },
+  },
+  // The same request with another name: a new story, not the old one with the name changed.
+  {
+    id: 'new-jonas',
+    group: 'new',
+    given: [[STORY_Q, MARA]],
+    ask: 'Write a short story about a lighthouse keeper called Jonas',
+    check: { has: ['jonas'], differsFrom: MARA },
+  },
+  {
+    id: 'new-ada',
+    group: 'new',
+    given: [
+      [STORY_Q, MARA],
+      ['What is her boat called?', 'Her boat is called the Grey Heron.'],
+    ],
+    ask: 'Now one about a lighthouse keeper called Ada',
+    check: { has: ['ada'], differsFrom: MARA },
+  },
+  {
+    id: 'new-badger',
+    group: 'new',
+    given: [[FOX_Q, OTTO]],
+    ask: 'Tell me a story about a badger',
+    check: { has: ['badger'], differsFrom: OTTO },
+  },
+  {
+    id: 'new-vixen',
+    group: 'new',
+    given: [[FOX_Q, OTTO]],
+    ask: 'Tell me a story about a fox called Wren',
+    check: { has: ['wren'], differsFrom: OTTO },
   },
   {
     id: 'gk-tomato',
