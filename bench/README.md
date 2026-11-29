@@ -78,6 +78,46 @@ bash bench/limits/mode-power.sh listen 25
 The models the pipeline runs (Silero VAD, Parakeet TDT, CAM++, sherpa-onnx 2.0.2) are the app's
 own, listed in `THIRD_PARTY_NOTICES.md`.
 
+## The app's prompts on the chat model (`llm/`)
+
+The app's own code builds every prompt and reads every reply; only the model call is swapped for
+LiteRT-LM's Python package (`litert-lm-api` 0.20.0, the version the app ships) running Gemma 4
+E2B on the CPU. So a bench measures exactly what the checked-out app would do, with no copy of a
+prompt or a parser to drift.
+
+| File              | What it does                                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| `run.sh`          | Runs one bench: jest (the app's code) ⇄ `ask.py` (the model), round by round until nothing is pending.     |
+| `replay.ts`       | Answers the app's model calls from `replies.json`; a call with no reply yet goes to `pending.json`.        |
+| `ask.py`          | Asks the pending prompts, each system prompt read once and copied (the app's `cacheSystem`).               |
+| `decide.ts`       | Sorter: 202 routing cases, again after an unrelated exchange, own-life, bug-report and follow-up requests. |
+| `fill.ts`         | Argument step: every routing case with a tool plus made-up requests per tool, with the app's one retry.    |
+| `sheet.ts`        | Questions about a pasted table (`query_sheet`), with the app's one retry.                                  |
+| `webno.ts`        | The browser-link check (NO / ME / WEB) alone and after the sorter.                                         |
+| `files.ts`        | Writes the model list from the app's code (`src/engine/models.ts`) for `fetch.py`.                         |
+| `fetch.py`        | Downloads those files and checks each SHA-256.                                                             |
+| `sorter_flows.py` | Sorter variants on `decide.ts`'s `dump.json`; the variants are in `flows/` (`fu.py`: the follow-up pass).  |
+| `decide_eval.py`  | One sorter system prompt over `dump.json`, several runs, the cases whose pick changes.                     |
+
+In the cloud (no model on the machine needed): the **Model benches** workflow runs each bench in
+its own job, with the model cached, and puts one score line per bench in the run's summary; each
+job's folder (replies, misses, score) is an artefact.
+
+```bash
+gh workflow run model-benches.yml --ref <branch> -f bench=decide   # all, decide, webno, sheet, fill
+node scripts/checks.mjs                                             # then read the summary
+```
+
+A push to a branch named `model-benches/<anything>` runs all four. On a laptop:
+
+```bash
+python3 -m venv $W/venv && $W/venv/bin/pip install litert-lm-api==0.20.0
+FILES=llm MANIFEST=$W/manifest.json npx jest --ci --testMatch '<rootDir>/bench/llm/files.ts'
+python3 -I bench/llm/fetch.py $W/manifest.json $W/models
+PYTHON=$W/venv/bin/python bash bench/llm/run.sh decide $W/models/gemma-4-E2B-it.litertlm $W/out/decide
+$W/venv/bin/python -I bench/llm/sorter_flows.py $W/models/gemma-4-E2B-it.litertlm $W/out/decide/dump.json bench/llm/flows/fu.py
+```
+
 ## Chat models (`models/`)
 
 Runs any `.litertlm` chat model through LiteRT-LM's Android library on a phone, from adb, the way
