@@ -143,7 +143,7 @@ Read this before proposing any of these again. Each line says why.
 - Live words are a re-decode of the growing clip (Parakeet is offline-only; no new model, no new
   licence). Every 0.7 s, one at a time, clips up to 30 s; longer push-to-talk shows no more live
   words until the end. A partial can delay the final text by up to one decode. Shown on the status
-  line (last 14 words), not in the composer: editing AskScreen's composer was kept out.
+  line (last 14 words) for spoken questions; the composer's mic (dictation) puts them in the field.
 - Wi-Fi, Bluetooth, mobile data and airplane mode can't be switched by a Play app since Android 10:
   Sidekick opens the system switch (Settings panel) instead.
 - Do Not Disturb sets "priority only", not "alarms only" or "total silence".

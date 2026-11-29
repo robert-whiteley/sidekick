@@ -127,8 +127,13 @@ import { loadChatHistory } from './chat-history';
 import {
   type ChatMedia,
   type ChatMessage,
+  type Dictation,
+  DICTATION_MAX_MS,
+  dictationText,
+  editedDuringDictation,
   type Exchange,
   isMicTap,
+  startDictation,
   lastExchange,
   mediaForAnswer,
   partialStatus,
@@ -317,6 +322,8 @@ export function AskScreen({
   const [handsFreeMode, setHandsFreeMode] = useState(() => handsFreeOn());
   /** The current mic press: when it started, or that it ends hands-free listening. */
   const micPress = useRef<{ start: number } | 'end' | null>(null);
+  /** The composer's mic is dictating: heard words go into the field, nothing is sent. */
+  const dictationRef = useRef<Dictation | null>(null);
   const noticeList = useNotices();
   const dark = useScheme() === 'dark' || offRecord;
   const theme = dark ? DARK : LIGHT;
@@ -483,6 +490,13 @@ export function AskScreen({
       SidekickNative.addListener('onWake', () => setStatus('Listening…')),
       // The words so far, live while the user talks; the final text replaces them.
       SidekickNative.addListener('onPartialTranscript', (e) => {
+        // Dictating: the words so far go straight into the field (the final text replaces them).
+        const d = dictationRef.current;
+        if (d && e.source === 'ptt') {
+          dictationRef.current = { ...d, heard: e.text };
+          setQuestion(dictationText(d, e.text));
+          return;
+        }
         if (!busyRef.current || e.source === 'question') setStatus(partialStatus(e.text));
         // Still talking after a barge-in: keep waiting for the question.
         if (bargeWaitRef.current) armBargeWait(bargeWaitRef.current.replyId);
@@ -610,10 +624,14 @@ export function AskScreen({
   };
 
   // Also while answering: what is said then waits its turn like a typed message.
-  const holdStart = async (free = false, maxMs = HANDS_FREE_MAX_MS) => {
+  // `dictate`: the composer's mic; the words go into the field instead of being asked.
+  const holdStart = async (free = false, maxMs = HANDS_FREE_MAX_MS, dictate = false) => {
     if (handsFree.current) return;
     clearBargeWait();
+    // Set before the permission check so a quick tap's release already sees it.
+    dictationRef.current = dictate ? startDictation(question) : null;
     if (!(await askMicPermission())) {
+      dictationRef.current = null;
       setStatus('Microphone permission is needed.');
       return;
     }
@@ -632,12 +650,24 @@ export function AskScreen({
     setAsking(false);
     if (handsFree.current) clearTimeout(handsFree.current);
     handsFree.current = null;
-    if (!holdingRef.current) return;
+    if (!holdingRef.current) {
+      dictationRef.current = null;
+      return;
+    }
     setHolding(false);
     setStatus('Transcribing…');
     try {
       const { text, voice } = await SidekickNative.pttStop();
       if (voice && !offRecordRef.current) void learnOwnerVoice(voice).catch(() => {});
+      // Dictation: the final words replace the live ones in the field, to edit or send.
+      const d = dictationRef.current;
+      if (d) {
+        dictationRef.current = null;
+        const heard = text.trim() || d.heard;
+        if (heard) setQuestion(dictationText(d, heard));
+        setStatus(heard ? '' : "I didn't catch that.");
+        return;
+      }
       if (!text) {
         setStatus("I didn't catch that.");
         return;
@@ -645,18 +675,21 @@ export function AskScreen({
       setStatus('');
       await ask(text);
     } catch (e) {
+      // Dictation: what was heard so far stays in the field.
+      dictationRef.current = null;
       setStatus(`Couldn't hear you: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
 
-  // Mic: hold to talk (let go = ask), or tap to talk and tap again when done.
+  // Mic: tap to dictate and tap again when done, or hold to talk and let go; the words stream
+  // into the field and stay there to edit or send. Hands-free (driving / walking) asks at once.
   const micIn = () => {
     if (holdingRef.current || handsFree.current) {
       micPress.current = 'end';
       return;
     }
     micPress.current = { start: Date.now() };
-    void holdStart();
+    void holdStart(false, HANDS_FREE_MAX_MS, !handsFreeMode);
   };
   const micOut = () => {
     const p = micPress.current;
@@ -664,9 +697,17 @@ export function AskScreen({
     if (!p) return;
     if (p === 'end') return void holdEnd();
     if (isMicTap(p.start)) {
-      handsFree.current = setTimeout(() => holdEndRef.current(), HANDS_FREE_MAX_MS);
+      const maxMs = dictationRef.current ? DICTATION_MAX_MS : HANDS_FREE_MAX_MS;
+      handsFree.current = setTimeout(() => holdEndRef.current(), maxMs);
       setStatus('Listening… tap the mic when done');
     } else void holdEnd();
+  };
+
+  // Typing while dictating: the edit is kept and later words go after it.
+  const editQuestion = (t: string) => {
+    const d = dictationRef.current;
+    if (d) dictationRef.current = editedDuringDictation(d, t);
+    setQuestion(t);
   };
 
   const notSaved = () => {
@@ -1223,12 +1264,9 @@ export function AskScreen({
     }
   };
 
-  /** Long-press send: while answering, Send now; otherwise Off the record. */
+  /** Long-press send while answering: Send now. Off the record is in the header menu. */
   const sendLong = () => {
-    if (!busyRef.current || phase === 'loading') {
-      setOffRecord(true);
-      return void ask(undefined, false, true);
-    }
+    if (!busyRef.current || phase === 'loading') return;
     const text = question.trim();
     if (!text) return;
     setQuestion('');
@@ -1550,7 +1588,7 @@ export function AskScreen({
           <Composer
             theme={theme}
             value={question}
-            onChange={setQuestion}
+            onChange={editQuestion}
             placeholder={placeholder}
             onSend={() => void ask()}
             onSendLong={sendLong}

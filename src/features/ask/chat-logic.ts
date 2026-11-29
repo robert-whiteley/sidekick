@@ -66,6 +66,40 @@ export const MIC_TAP_MS = 350;
 /** A mic press that started at `startedAt` and ends now was a tap. */
 export const isMicTap = (startedAt: number, now = Date.now()) => now - startedAt < MIC_TAP_MS;
 
+/**
+ * Dictation into the composer (the chat's mic, like ChatGPT's): the words heard so far stream into
+ * the field after what was already there, and stay there to edit or send; nothing is sent.
+ * `base`: the field when dictation started (or when it was last edited by hand); `skip`: how many
+ * heard words are already part of `base` (typed edits mid-dictation keep them); `heard`: the
+ * recogniser's latest text for the whole clip (each partial is the whole clip so far).
+ */
+export type Dictation = { base: string; skip: number; heard: string };
+
+/** Tap-to-talk dictation stops on its own after this long; what was heard stays in the field. */
+export const DICTATION_MAX_MS = 120_000;
+
+const wordsOf = (t: string) => t.trim().split(/\s+/).filter(Boolean);
+
+export const startDictation = (field: string): Dictation => ({ base: field, skip: 0, heard: '' });
+
+/** The field's text with `heard` (the whole clip so far) after what was there before. */
+export function dictationText(d: Dictation, heard: string): string {
+  const said = d.skip ? wordsOf(heard).slice(d.skip).join(' ') : heard.trim();
+  if (!said) return d.base;
+  if (!d.base.trim()) return said;
+  return /\s$/.test(d.base) ? `${d.base}${said}` : `${d.base} ${said}`;
+}
+
+/**
+ * The user edited the field while dictating: their text is the new base, and the words heard so
+ * far are not added again; later words go after it.
+ */
+export const editedDuringDictation = (d: Dictation, typed: string): Dictation => ({
+  base: typed,
+  skip: Math.max(d.skip, wordsOf(d.heard).length),
+  heard: d.heard,
+});
+
 const QA = /^Q: ([\s\S]*?)\nA: ([\s\S]*)$/;
 
 /** One saved exchange ("Q: …\nA: …", kind 'answer' or 'photo') → the user and assistant bubbles. */

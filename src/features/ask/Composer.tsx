@@ -7,11 +7,13 @@ import { Icon } from './Icon';
 import type { ChatTheme } from './theme';
 
 /**
- * "Ask Sidekick": the camera button on the left; a mic when the field is empty (hold to talk, or
- * tap to talk until tapped again), a send arrow when there is text. While answering, Stop sits
- * beside them: what is sent meanwhile waits its turn (send-queue.ts). Long-press send: Off the
- * record, or while answering, Send now. The paperclip attaches a file to ask about (any kind;
- * not in hands-free). `large`: hands-free (driving / walking) sizes.
+ * "Ask Sidekick": the camera button on the left; the mic (tap to dictate and tap again when done,
+ * or hold and let go: the words appear in the field as they are heard and stay there to edit or
+ * send; red while listening) and a send arrow once there is text (hidden while listening). Return
+ * is a new line; only the arrow sends. While answering, Stop sits beside them: what is sent
+ * meanwhile waits its turn (send-queue.ts), and long-press send is Send now. The paperclip
+ * attaches a file to ask about (any kind; not in hands-free). `large`: hands-free (driving /
+ * walking) sizes.
  */
 export function Composer({
   theme,
@@ -73,10 +75,7 @@ export function Composer({
           onChangeText={onChange}
           placeholder={placeholder}
           placeholderTextColor={theme.faint}
-          returnKeyType="send"
-          onSubmitEditing={onSend}
           multiline
-          submitBehavior="submit"
         />
         {onAttach && !large ? (
           <Tappable
@@ -101,35 +100,37 @@ export function Composer({
             <Icon name="stop" size={icon - 4} color={theme.accent} />
           </Tappable>
         ) : null}
-        {hasText ? (
+        <Tappable
+          feedback="dim"
+          onPressIn={onMicIn}
+          onPressOut={onMicOut}
+          style={[action, { backgroundColor: micOn ? theme.danger : 'transparent' }]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: micOn }}
+          accessibilityLabel={micOn ? 'Listening, tap when done' : 'Talk'}
+          accessibilityHint={
+            micOn
+              ? 'Your words stay in the box to edit or send'
+              : 'Tap to talk and tap again when done, or hold to talk. Your words appear in the box.'
+          }
+        >
+          <Icon name="mic" size={icon} color={micOn ? theme.bg : theme.icon} />
+        </Tappable>
+        {hasText && !micOn ? (
           <Tappable
             feedback="dim"
             onPress={onSend}
-            onLongPress={onSendLong}
+            onLongPress={answering ? onSendLong : undefined}
             style={[action, { backgroundColor: theme.accent }]}
             accessibilityRole="button"
             accessibilityLabel="Send"
             accessibilityHint={
-              answering
-                ? 'Long-press to send now, stopping the answer'
-                : 'Long-press to send Off the record'
+              answering ? 'Long-press to send now, stopping the answer' : undefined
             }
           >
             <Icon name="send" size={icon - 2} color={theme.bg} />
           </Tappable>
-        ) : (
-          <Tappable
-            feedback="dim"
-            onPressIn={onMicIn}
-            onPressOut={onMicOut}
-            style={[action, { backgroundColor: micOn ? theme.danger : 'transparent' }]}
-            accessibilityRole="button"
-            accessibilityLabel={micOn ? 'Listening, tap when done' : 'Talk'}
-            accessibilityHint="Hold to talk, or tap to talk and tap again when done"
-          >
-            <Icon name="mic" size={icon} color={micOn ? theme.bg : theme.icon} />
-          </Tappable>
-        )}
+        ) : null}
       </View>
     </View>
   );

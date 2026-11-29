@@ -7,7 +7,7 @@ SETUP AND MAIN FEATURES
 No login or account. On first launch the app checks free space and downloads its AI models, about 3 GB in total (the Gemma 4 E2B chat model and a small memory-search model), from Hugging Face. Please use Wi-Fi: it takes about 5 to 10 minutes on typical home Wi-Fi (50 to 100 Mbit/s). It asks before using mobile data. A short explainer shows while it downloads, then the chat opens with example questions to tap. After that it works offline, even in airplane mode.
 The recording shows, from the chat screen:
 - A typed question: type in "Ask Sidekick" and send.
-- A spoken question: hold the mic button, speak, let go (Apple's on-device speech recognition). The answer is shown and read aloud.
+- A spoken question: tap the mic button and speak (Apple's on-device speech recognition); the words appear in the message box as you talk. Tap the mic again, then Send. The answer is shown and read aloud.
 - Offline: with airplane mode on, a question is still answered on the phone.
 - Settings (gear icon) > Privacy: online lookup (off by default), Export everything, Delete everything (shown, not used).
 No sample files are needed.

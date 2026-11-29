@@ -41,7 +41,7 @@ PRIVATE BY DESIGN
 • Export everything, or delete anything, any time. Deleting the app removes it all.
 
 ASK ANYTHING
-• Hold the mic and speak, or type. Answers are spoken and shown in the chat.
+• Tap the mic and speak (your words appear as you talk), or type. Answers are shown in the chat and can be read aloud.
 • "What am I looking at?" — take a photo and ask. Sidekick reads the text in photos too.
 • Ask from Siri, the Shortcuts app, the Action Button or Control Center: "Ask Sidekick" opens the app with your question.
 • Scan QR codes and barcodes from a photo.
