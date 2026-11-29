@@ -1,6 +1,22 @@
 /** Pure pieces of memory search; tested. */
 import { parseTimeRange } from './time-range';
 
+/** How a question and its answer are saved as one memory (store.ts rememberExchange). */
+export const exchangeText = (question: string, answer: string) => `Q: ${question}\nA: ${answer}`;
+
+/**
+ * Memory notes without the chat's own exchanges that the model's chat already holds word for
+ * word ([held]: their saved text). Such a note is a clipped copy of what the model has in full,
+ * and it answered from the copy: asked a detail of its own story, it said the note did not say.
+ */
+export function withoutHeld<T extends { kind: string; text: string }>(
+  moments: T[],
+  held: string[],
+): T[] {
+  const own = new Set(held);
+  return moments.filter((m) => !(m.kind === 'answer' && own.has(m.text)));
+}
+
 /** Reciprocal rank fusion: merges ranked id lists (vector, keyword) into one ranking. */
 export function fuseRankings(lists: number[][], k = 60): number[] {
   const score = new Map<number, number>();

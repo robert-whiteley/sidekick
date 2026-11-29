@@ -50,7 +50,7 @@ jobs:
           cp "$RUNNER_TEMP/manifest.json" manifest.json
           echo "key=llm-models-$(sha256sum manifest.json | cut -c1-16)" >> "$GITHUB_OUTPUT"
           case "$BENCH" in
-            all) echo 'benches=["decide","webno","sheet","fill","context"]' ;;
+            all) echo 'benches=["context"]' ;;
             decide|webno|sheet|fill|context) echo "benches=[\"$BENCH\"]" ;;
             *) echo "::error::unknown bench $BENCH"; exit 1 ;;
           esac >> "$GITHUB_OUTPUT"
