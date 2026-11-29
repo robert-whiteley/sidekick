@@ -22,6 +22,7 @@ import { htmlToText, rtfToText, tidy } from './text-formats';
 import { readOds, readXlsx } from './workbooks';
 import { readXls, XlsError } from './xls';
 import { NotAZip, readZipEntry, type ZipEntry, zipEntries, ZipEntryError } from './zip';
+import { errorLabel } from '../engine/log';
 
 export const READ_LIMITS = {
   /** Text files: bytes read (the rest is left out and said so). */
@@ -126,7 +127,7 @@ export async function readFile(
   try {
     return await readTyped(src, name, type, head, mime, opts);
   } catch (e) {
-    console.log(`[files] ${type} read failed: ${String(e)}`);
+    console.log(`[files] ${type} read failed: ${errorLabel(e)}`);
     return none(type, name, why(e, name, src.size));
   }
 }
@@ -287,7 +288,7 @@ async function readZip(
       chars += cut.length;
       if (r.kind !== 'none' && 'truncated' in r && r.truncated) truncated = true;
     } catch (err) {
-      console.log(`[files] zip entry ${extOf(e.name)} failed: ${String(err)}`);
+      console.log(`[files] zip entry ${extOf(e.name)} failed: ${errorLabel(err)}`);
     }
   }
   const text = tidy([lines.join('\n'), ...parts].join('\n\n'));

@@ -3,6 +3,7 @@ import { askLlmInBackground, cancelLlm } from './llm';
 import { getSettings } from './settings';
 import { followupPrompt, MAX_FOLLOWUP_LINES, parseFollowups } from '@/memory/followup-logic';
 import { linesForFollowups, markFollowupsScanned, suggestFollowups } from '@/memory/followups';
+import { errorLabel } from './log';
 
 let running: Promise<void> | null = null;
 let cancelled = false;
@@ -26,7 +27,7 @@ export function inferFollowupsIfIdle(): Promise<void> {
     await markFollowupsScanned(lines.map((l) => l.id));
   })()
     .catch((e) => {
-      if (!cancelled) console.log(`[followups] inference failed: ${String(e)}`);
+      if (!cancelled) console.log(`[followups] inference failed: ${errorLabel(e)}`);
     })
     .finally(() => {
       running = null;

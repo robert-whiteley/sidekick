@@ -4,6 +4,7 @@ import { connection } from './downloads';
 import { notices } from './notices';
 import { quickFixCheckDue } from './quick-fixes-logic';
 import { getSettings } from './settings';
+import { errorLabel } from './log';
 
 let lastCheckAt: number | null = null;
 let busy = false;
@@ -38,7 +39,7 @@ export async function checkQuickFix(now = Date.now()): Promise<void> {
         href: '/settings/advanced',
       });
   } catch (e) {
-    console.log(`[quick-fix] ${String(e)}`);
+    console.log(`[quick-fix] ${errorLabel(e)}`);
   } finally {
     busy = false;
   }

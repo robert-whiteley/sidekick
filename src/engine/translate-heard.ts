@@ -9,6 +9,7 @@ import { liveTranscript } from './live-transcript';
 import { askLlmInBackground, cancelLlm } from './llm';
 import { getSettings } from './settings';
 import { linesToCheck, markEnglish, saveTranslation } from '@/memory/translations';
+import { errorLabel } from './log';
 
 /** Lines per model pass: short enough for a Pixel 5 (~240 tokens out). */
 export const TRANSLATE_BATCH = 4;
@@ -59,7 +60,7 @@ export function translateHeardIfIdle(): Promise<void> {
     if (saved && foreign.length > batch.length) again = true;
   })()
     .catch((e) => {
-      if (!cancelled) console.log(`[translate] failed: ${String(e)}`);
+      if (!cancelled) console.log(`[translate] failed: ${errorLabel(e)}`);
     })
     .finally(() => {
       running = null;

@@ -2,6 +2,7 @@ import SidekickNative from '../../modules/sidekick-native';
 import { ocrReady, readPhotoText } from '@/engine/photo-ocr';
 import { getDb } from './db';
 import { appendRead } from './photo-text';
+import { errorLabel } from '@/engine/log';
 
 /** moments.photo_ocr: not read yet / read, no text (or unreadable) / read, text found. */
 export const OCR_PENDING = 0;
@@ -36,7 +37,7 @@ export function readTextOf(momentId: number): Promise<void> {
       if (SidekickNative.fileExists(path)) read = await readPhotoText(path);
     } catch (e) {
       // Unreadable photo: marked done rather than retried forever.
-      console.log(`[ocr] moment ${momentId} failed: ${String(e)}`);
+      console.log(`[ocr] moment ${momentId} failed: ${errorLabel(e)}`);
     }
     if (read) {
       await db.execute('UPDATE moments SET text = ?, embedded = 0, photo_ocr = ? WHERE id = ?', [

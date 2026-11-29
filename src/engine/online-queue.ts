@@ -38,6 +38,7 @@ import {
   waitingCard,
 } from './online-queue-logic';
 import { notices } from './notices';
+import { errorLabel } from './log';
 
 type Native = {
   configure(json: string): void;
@@ -198,7 +199,7 @@ export function syncOnlineNative() {
     const waiting = d().load().filter(jobWaiting).length;
     nat()?.configure(JSON.stringify(nativeConfig(waiting, d().wantedEdges())));
   } catch (e) {
-    console.log(`[online] configure: ${String(e)}`);
+    console.log(`[online] configure: ${errorLabel(e)}`);
   }
 }
 
@@ -373,7 +374,7 @@ export function drainOnlineQueue(now = Date.now()): Promise<void> {
         try {
           text = await d().answer(j.question, j);
         } catch (e) {
-          console.log(`[online] answer failed: ${String(e)}`);
+          console.log(`[online] answer failed: ${errorLabel(e)}`);
           return; // try again on the next wake-up
         }
         drop(j.id);

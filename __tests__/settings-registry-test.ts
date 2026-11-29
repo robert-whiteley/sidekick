@@ -130,6 +130,7 @@ describe('every setting is in the registry', () => {
     galleryStats: 'read',
     photoAccess: 'read',
     fileLabel: 'read',
+    errorLabel: 'read', // src/engine/log.ts: an error as a log line may print it
     // Work a change does (run by app-settings.ts too), or reading and showing values.
     applyRetention: 'read',
     applySpeechModel: 'read',

@@ -19,6 +19,7 @@ import {
 import { IPHONE } from './platform-text';
 import { getSettings, updateSettings } from './settings';
 import type { KvStore } from '@/integrations/prefs';
+import { errorLabel } from './log';
 
 const KEY = 'routines.v1'; // gitleaks:allow (storage key name, not a secret)
 /** Calendar events looked at for "N minutes before each meeting". */
@@ -164,7 +165,7 @@ let planChain: Promise<void> = Promise.resolve();
 export function syncPlan(now = Date.now()): Promise<void> {
   planChain = planChain
     .then(() => plan(now))
-    .catch((e) => console.log(`[routines] plan: ${String(e)}`));
+    .catch((e) => console.log(`[routines] plan: ${errorLabel(e)}`));
   return planChain;
 }
 
