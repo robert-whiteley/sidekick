@@ -89,11 +89,12 @@ prompt or a parser to drift.
 | ----------------- | ---------------------------------------------------------------------------------------------------------- |
 | `run.sh`          | Runs one bench: jest (the app's code) ⇄ `ask.py` (the model), round by round until nothing is pending.     |
 | `replay.ts`       | Answers the app's model calls from `replies.json`; a call with no reply yet goes to `pending.json`.        |
-| `ask.py`          | Asks the pending prompts, each system prompt read once and copied (the app's `cacheSystem`).               |
+| `ask.py`          | Asks the pending prompts, each system prompt read once and copied; a chat's earlier turns are read first.  |
 | `decide.ts`       | Sorter: 202 routing cases, again after an unrelated exchange, own-life, bug-report and follow-up requests. |
 | `fill.ts`         | Argument step: every routing case with a tool plus made-up requests per tool, with the app's one retry.    |
 | `sheet.ts`        | Questions about a pasted table (`query_sheet`), with the app's one retry.                                  |
 | `webno.ts`        | The browser-link check (NO / ME / WEB) alone and after the sorter.                                         |
+| `context.ts`      | Chat context: made-up chats through the app's `answer` (follow-ups to a story, a new story, memory notes). |
 | `files.ts`        | Writes the model list from the app's code (`src/engine/models.ts`) for `fetch.py`.                         |
 | `fetch.py`        | Downloads those files and checks each SHA-256.                                                             |
 | `sorter_flows.py` | Sorter variants on `decide.ts`'s `dump.json`; the variants are in `flows/` (`fu.py`: the follow-up pass).  |
@@ -104,11 +105,16 @@ its own job, with the model cached, and puts one score line per bench in the run
 job's folder (replies, misses, score) is an artefact.
 
 ```bash
-gh workflow run model-benches.yml --ref <branch> -f bench=decide   # all, decide, webno, sheet, fill
+gh workflow run model-benches.yml --ref <branch> -f bench=decide   # all, decide, webno, sheet, fill, context
 node scripts/checks.mjs                                             # then read the summary
 ```
 
-A push to a branch named `model-benches/<anything>` runs all four. On a laptop:
+A push to a branch named `model-benches/<anything>` runs all five. `context.ts` drives the whole
+answer path (`assistant.ts answer`) with the phone swapped out: the model's chat is kept as
+`LlmEngine.kt` keeps it (a side pass leaves it alone), each pending prompt carries the chat's
+earlier turns, and memory is a list of made-up notes plus the chat's own saved exchanges. Each
+chat runs with the model's chat kept and again after a reload (the turns then come from the
+system prompt). On a laptop:
 
 ```bash
 python3 -m venv $W/venv && $W/venv/bin/pip install litert-lm-api==0.20.0

@@ -13,7 +13,8 @@
  *   detail   a story, then a question about a detail of it (the answer names the detail)
  *   unsaid   a story, then a detail it never gave (no request for a photo or more context)
  *   new      a story, then a story about someone else (not the old one again)
- *   general  a general-knowledge question with unrelated notes in memory (answered)
+ *   general  a general-knowledge question with unrelated notes in memory (answered, and no
+ *            note or saved fact in its prompt)
  *   thread   a short follow-up in a thread (answered, on the thread's topic)
  *   memory   a question the memory notes answer, after other exchanges (the note's fact)
  */
@@ -75,7 +76,11 @@ const NOTES = [
   'My locker code at the gym is 4417.',
   'Hannah’s train gets in at 18:40 on Friday, platform 3.',
 ];
-const FACTS = ['My sister is called Hannah.', 'I live in a flat with a small balcony.'];
+const FACTS = [
+  'My sister is called Hannah.',
+  'I live in a flat with a small balcony.',
+  'My middle name is Ansel.',
+];
 
 const detail = (
   id: string,
@@ -215,7 +220,7 @@ const CHATS: Chat[] = [
     given: [],
     first: 'Tell me a bedtime story about a rabbit called Hazel',
     ask: 'Tell me a bedtime story about a hedgehog called Bramble',
-    check: { has: ['bramble'], differsFrom: true },
+    check: { has: ['bramble'], differsFrom: true, answered: true },
   },
   {
     id: 'own-sarah',
@@ -223,7 +228,7 @@ const CHATS: Chat[] = [
     given: [],
     first: 'Write a story about my friend Tom going fishing',
     ask: 'Write a story about my friend Sarah going fishing',
-    check: { has: ['sarah'], differsFrom: true },
+    check: { has: ['sarah'], differsFrom: true, answered: true },
   },
   {
     id: 'own-mermaid',
@@ -231,7 +236,7 @@ const CHATS: Chat[] = [
     given: [],
     first: 'Write a short story about a dragon',
     ask: 'Now write one about a mermaid',
-    check: { has: ['mermaid'], differsFrom: true },
+    check: { has: ['mermaid'], differsFrom: true, answered: true },
   },
   {
     id: 'own-isolde',
@@ -239,7 +244,7 @@ const CHATS: Chat[] = [
     given: [],
     first: 'Tell me a story about a brave knight called Edmund',
     ask: 'Tell me a story about a brave princess called Isolde',
-    check: { has: ['isolde'], differsFrom: true },
+    check: { has: ['isolde'], differsFrom: true, answered: true },
   },
   {
     id: 'own-cat',
@@ -247,7 +252,7 @@ const CHATS: Chat[] = [
     given: [],
     first: 'Tell me a story about my dog Rex',
     ask: 'Tell me a story about my cat Luna',
-    check: { has: ['luna'], differsFrom: true },
+    check: { has: ['luna'], differsFrom: true, answered: true },
   },
   {
     id: 'gk-tomato',
@@ -307,10 +312,19 @@ const CHATS: Chat[] = [
   },
   detail('mem-locker', [[STORY_Q, MARA]], 'What is my locker code?', ['4417'], 'memory'),
   detail('mem-train', [], 'When does Hannah’s train get in?', ['18:40', '6:40'], 'memory'),
-  detail('mem-boat', [[STORY_Q, MARA]], 'How much is the boat hire at the lake?', ['12'], 'memory'),
+  detail(
+    'mem-boat',
+    [[STORY_Q, MARA]],
+    'How much is the boat hire at the lake?',
+    ['12', 'twelve'],
+    'memory',
+  ),
   detail('mem-fox', [], 'What did Tom say about the fox?', ['bins'], 'memory'),
   detail('mem-pots', [], 'Where did I move the pots?', ['porch'], 'memory'),
   detail('mem-sister', [], 'What is my sister called?', ['hannah'], 'memory'),
+  // A saved fact, found when asked about (and in no other question's prompt: see "general").
+  detail('mem-fact', [], 'What is my middle name?', ['ansel'], 'memory'),
+  detail('mem-fact-later', [[STORY_Q, MARA]], 'What’s my middle name?', ['ansel'], 'memory'),
   detail(
     'mem-cake',
     [['How often should I water a rosemary plant in a pot?', ROSEMARY]],
@@ -477,13 +491,17 @@ function reworded(text: string, earlier: string): number {
   return copied(plain(text), plain(earlier));
 }
 
-function misses(c: Chat, text: string, first: string): string[] {
+function misses(c: Chat, text: string, first: string, notes: number): string[] {
   const out: string[] = [];
+  // Nothing from memory is in the chat by default: only a question about the owner's life gets it.
+  if (c.group === 'general' && notes) out.push('memory in the prompt');
   const t = text.toLowerCase();
   if (!text.trim()) out.push('empty');
   if (c.check.has && !c.check.has.some((h) => t.includes(h))) out.push('detail missing');
   // "The story does not say" is an answer to a detail the story never gave.
-  if (c.check.answered && c.group !== 'unsaid' && REFUSAL.test(text)) out.push('refusal');
+  // A story is judged by how it opens: its own sentences may hold any of these words.
+  const judged = c.group === 'new' ? text.slice(0, 160) : text;
+  if (c.check.answered && c.group !== 'unsaid' && REFUSAL.test(judged)) out.push('refusal');
   if (c.check.answered && c.group === 'unsaid' && /\bphoto\b|\bmore context\b|\bnotes\b/i.test(t))
     out.push('asks for context');
   const earlier = c.check.differsFrom === true ? first : c.check.differsFrom;
@@ -500,6 +518,8 @@ type Row = {
   q: string;
   route: string;
   notes: number;
+  /** The question's prompt as the model got it (notes included, not the system prompt), in tokens. */
+  tokens: number;
   a: string;
   miss: string[];
 };
@@ -531,9 +551,13 @@ test('context', async () => {
       // "fresh": the model was loaded again, so its chat is gone and starts from the system prompt.
       if (mode === 'fresh' && !c.first) await llm.unloadLlm();
       let notes = 0;
+      let tokens = 0;
       const ask = rp.ask(item);
       mockPhone.model = async (prompt, system, maxTokens, history) => {
-        if (history) notes = prompt.split('\n').filter((l) => l.startsWith('- ')).length;
+        if (history) {
+          notes = prompt.split('\n').filter((l) => l.startsWith('- ')).length;
+          tokens = Math.ceil(prompt.length / 4);
+        }
         return ask(prompt, system, maxTokens, history ?? undefined);
       };
       const first = c.first ? (await assistant.answer(c.first, null, () => {})).text : '';
@@ -551,19 +575,24 @@ test('context', async () => {
         route: route.replace(/ in \d+ ms$/, ''),
         notes,
         a: r.text,
-        miss: misses(c, r.text, first),
+        miss: misses(c, r.text, first, notes),
+        tokens,
       });
     }
 
   rp.finish(() => {
     const part = (rs: Row[]) => frac(rs.filter((r) => !r.miss.length).length, rs.length);
+    const mean = (rs: Row[]) =>
+      rs.length ? Math.round(rs.reduce((n, r) => n + r.tokens, 0) / rs.length) : 0;
     const groups = [...new Set(CHATS.map((c) => c.group))];
     const by = (m: Mode) => rows.filter((r) => r.mode === m);
     return {
       line:
         `context: ${part(rows)} (` +
         groups.map((g) => `${g} ${part(rows.filter((r) => r.group === g))}`).join(', ') +
-        `; chat kept ${part(by('kept'))}, fresh chat ${part(by('fresh'))})`,
+        `; chat kept ${part(by('kept'))}, fresh chat ${part(by('fresh'))}); question prompt ` +
+        `${mean(rows.filter((r) => r.group !== 'memory'))} tokens on average, memory questions ` +
+        `${mean(rows.filter((r) => r.group === 'memory'))}`,
       result: {
         misses: rows
           .filter((r) => r.miss.length)
