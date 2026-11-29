@@ -112,7 +112,7 @@ gh workflow run model-benches.yml --ref <branch> -f bench=decide   # all, decide
 node scripts/checks.mjs                                             # then read the summary
 ```
 
-A push to a branch named `model-benches/<anything>` runs all four. On a laptop:
+Any branch can be benched with `--ref`; nothing needs pushing under another name. On a laptop:
 
 ```bash
 python3 -m venv $W/venv && $W/venv/bin/pip install litert-lm-api==0.20.0
