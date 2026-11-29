@@ -350,7 +350,7 @@ Left out on iPhone, with why (users see the reason in Phone features, Connection
   there is no USB camera API for apps. Reply: "iPhone apps can't film in the background, so there is
   no live camera. Tap the camera button to take a photo, then ask about it." "What am I looking at?"
   (or "what is this?", "watch live") with the camera closed opens the camera instead of asking the
-  model; the next send takes the photo. The iPhone system prompt says the same, so the model doesn't
+  model; the shutter puts the photo in the composer with the question, and Send asks (29 Nov: photos and files wait in the composer until Send, ARCHITECTURE.md "Composer attachments"). The iPhone system prompt says the same, so the model doesn't
   guess (it once talked about "Android phones").
 - **Routines:** an iPhone app can't wake itself at a time or on an event to run the model. Reply:
   "Routines aren't possible on iPhone…"; the Routines settings row is hidden. Reminders still arrive (local

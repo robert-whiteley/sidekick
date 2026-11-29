@@ -90,3 +90,15 @@ describe('a question stopped by Send now', () => {
     expect(withOwed([], 'just this')).toBe('just this');
   });
 });
+
+describe('a photo sent while answering', () => {
+  const photo = { path: '/cache/shot.jpg', at: 1, from: 'camera' as const };
+  it('is queued with no words, and editing its words away keeps it', () => {
+    let q = enqueue([], msg('p', '  ', { photo }));
+    expect(q.map((m) => [m.id, m.text, m.photo?.path])).toEqual([['p', '', '/cache/shot.jpg']]);
+    q = editQueued(q, 'p', '');
+    expect(q).toHaveLength(1);
+    q = editQueued(enqueue(q, msg('t', 'words')), 't', '');
+    expect(q.map((m) => m.id)).toEqual(['p']);
+  });
+});

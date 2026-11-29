@@ -9,11 +9,12 @@ import type { ChatTheme } from './theme';
 /**
  * "Ask Sidekick": the camera button on the left; the mic (tap to dictate and tap again when done,
  * or hold and let go: the words appear in the field as they are heard and stay there to edit or
- * send; red while listening) and a send arrow once there is text (hidden while listening). Return
- * is a new line; only the arrow sends. While answering, Stop sits beside them: what is sent
- * meanwhile waits its turn (send-queue.ts), and long-press send is Send now. The paperclip
- * attaches a file to ask about (any kind; not in hands-free). `large`: hands-free (driving /
- * walking) sizes.
+ * send; red while listening) and a send arrow once there is text or an attachment (hidden while
+ * listening). Return is a new line; only the arrow sends. While answering, Stop sits beside them:
+ * what is sent meanwhile waits its turn (send-queue.ts), and long-press send is Send now. The
+ * paperclip attaches a file to ask about (any kind; not in hands-free); what it picks, and a
+ * photo from the camera's shutter, waits above the field until Send. `large`: hands-free
+ * (driving / walking) sizes.
  */
 export function Composer({
   theme,
@@ -30,6 +31,7 @@ export function Composer({
   cameraOn,
   onCamera,
   onAttach,
+  attached = false,
   large = false,
 }: {
   theme: ChatTheme;
@@ -46,9 +48,11 @@ export function Composer({
   cameraOn: boolean;
   onCamera: () => void;
   onAttach?: () => void;
+  /** A photo or file waits above the field (ComposerAttachments): Send shows, even with no words. */
+  attached?: boolean;
   large?: boolean;
 }) {
-  const hasText = value.trim().length > 0;
+  const hasText = value.trim().length > 0 || attached;
   const round = [styles.round, large && styles.roundLarge];
   const action = [styles.action, large && styles.actionLarge];
   const icon = large ? 32 : 22;

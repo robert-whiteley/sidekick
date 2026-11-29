@@ -7,13 +7,28 @@ import { AskScreen } from '@/features/ask/AskScreen';
 const mockAnswer = jest.fn();
 const mockStop = jest.fn();
 const mockShared = jest.fn();
+const PDF = { kind: 'pdf', name: 'notes.pdf', at: 1, text: 'The notes.' };
+const mockFile: { next: Record<string, unknown> } = { next: PDF };
 const mockListeners: Record<string, (e: Record<string, unknown>) => void> = {};
 
 jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
-jest.mock('expo-camera', () => ({
-  CameraView: () => null,
-  useCameraPermissions: () => [{ granted: false }, jest.fn(async () => ({ granted: false }))],
-}));
+const mockCamera = { granted: false };
+jest.mock('expo-camera', () => {
+  const { Component } = jest.requireActual('react');
+  class CameraView extends Component {
+    takePictureAsync = async () => ({ uri: 'file:///cache/shot.jpg' });
+    render() {
+      return null;
+    }
+  }
+  return {
+    CameraView,
+    useCameraPermissions: () => [
+      { granted: mockCamera.granted },
+      jest.fn(async () => ({ granted: mockCamera.granted })),
+    ],
+  };
+});
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: jest.fn() }));
 jest.mock('@/features/ask/chat-history', () => ({
@@ -95,7 +110,7 @@ jest.mock('@/features/ask/WebLookupUi', () => ({
 jest.mock('@/engine/shared-doc', () => ({
   ...jest.requireActual('@/engine/shared-doc'),
   pickAttachment: async () => ({ filePath: '/cache/notes.pdf', fileName: 'notes.pdf' }),
-  attachmentFor: async () => ({ kind: 'pdf', name: 'notes.pdf', at: 1, text: 'The notes.' }),
+  attachmentFor: async () => mockFile.next,
   answerShared: (...a: unknown[]) => mockShared(...a),
 }));
 jest.mock('../modules/sidekick-native', () => ({
@@ -117,6 +132,8 @@ const mockPtt = {
 };
 
 beforeEach(() => {
+  mockFile.next = PDF;
+  mockCamera.granted = false;
   mockAnswer.mockReset();
   mockAnswer.mockImplementation(async (_q: string, _p: unknown, onText: (t: string) => void) => {
     onText('A red car.');
@@ -504,4 +521,79 @@ test('talked over, then the question comes: answered with the stopped one, no "d
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('a picked picture waits in the composer (nothing asked) until Send, then goes as one message', async () => {
+  mockFile.next = { kind: 'image', name: 'cat.jpg', at: 2, path: '/cache/cat.jpg' };
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await fireEvent.press(screen.getByLabelText('Attach a file'));
+  expect(await screen.findByLabelText('Picture attached')).toBeTruthy();
+  expect(mockAnswer).not.toHaveBeenCalled();
+  // Send shows with no words: the picture can go on its own.
+  expect(screen.getByLabelText('Send')).toBeTruthy();
+  await fireEvent.changeText(screen.getByPlaceholderText(/./), 'what breed?');
+  await fireEvent.press(screen.getByLabelText('Send'));
+  expect(await screen.findByText('A red car.')).toBeTruthy();
+  expect(mockAnswer).toHaveBeenCalledTimes(1);
+  expect(mockAnswer.mock.calls[0].slice(0, 2)).toEqual(['what breed?', '/cache/cat.jpg']);
+  expect(screen.getByText('what breed?')).toBeTruthy();
+  expect(screen.queryByLabelText('Picture attached')).toBeNull();
+});
+
+test('the × removes a waiting picture; nothing is sent', async () => {
+  mockFile.next = { kind: 'image', name: 'cat.jpg', at: 2, path: '/cache/cat.jpg' };
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await fireEvent.press(screen.getByLabelText('Attach a file'));
+  await fireEvent.press(await screen.findByLabelText('Remove picture'));
+  expect(screen.queryByLabelText('Picture attached')).toBeNull();
+  expect(screen.queryByLabelText('Send')).toBeNull();
+  expect(screen.getByLabelText('Talk')).toBeTruthy();
+  expect(mockAnswer).not.toHaveBeenCalled();
+});
+
+test('the shutter puts the photo in the composer and closes the camera; Send asks about it', async () => {
+  mockCamera.granted = true;
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await fireEvent.press(screen.getByLabelText('Camera'));
+  await fireEvent.press(screen.getByLabelText('Take photo'));
+  expect(await screen.findByLabelText('Photo attached')).toBeTruthy();
+  expect(screen.queryByLabelText('Close camera')).toBeNull();
+  expect(mockAnswer).not.toHaveBeenCalled();
+  // Nothing typed: the plain photo question; the bubble shows just the photo.
+  await fireEvent.press(screen.getByLabelText('Send'));
+  expect(await screen.findByText('A red car.')).toBeTruthy();
+  expect(mockAnswer.mock.calls[0].slice(0, 2)).toEqual([
+    'What am I looking at?',
+    '/cache/shot.jpg',
+  ]);
+  expect(screen.queryByText('What am I looking at?')).toBeNull();
+});
+
+test('a file from the paperclip waits as a chip; sent, the bubble shows it and it stays the topic', async () => {
+  mockShared.mockReset();
+  mockShared.mockResolvedValue({ text: 'It is about cats.', ms: 1 });
+  mockAnswer.mockImplementation(async () => ({
+    text: '',
+    usedPhoto: null,
+    sources: [],
+    ms: 0,
+    ttftMs: 0,
+    notTool: true,
+  }));
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await fireEvent.press(screen.getByLabelText('Attach a file'));
+  expect(await screen.findByText('PDF · notes.pdf')).toBeTruthy();
+  expect(screen.queryByLabelText('Stop asking about this')).toBeNull();
+  expect(mockAnswer).not.toHaveBeenCalled();
+  await fireEvent.changeText(screen.getByPlaceholderText(/./), 'what is it about?');
+  await fireEvent.press(screen.getByLabelText('Send'));
+  expect(await screen.findByText('It is about cats.')).toBeTruthy();
+  expect(screen.getByLabelText('Attached: PDF · notes.pdf')).toBeTruthy();
+  expect(screen.getByText('what is it about?')).toBeTruthy();
+  expect(screen.queryByLabelText('Remove PDF · notes.pdf')).toBeNull();
+  expect(screen.getByLabelText('Stop asking about this')).toBeTruthy();
 });

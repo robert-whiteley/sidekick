@@ -1,39 +1,27 @@
 import * as Clipboard from 'expo-clipboard';
-import { ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Image, ScrollView, Share, StyleSheet, View } from 'react-native';
 
 import { type Attachment, suggestions } from '@/engine/shared-doc-logic';
 import {
   AppText,
   Button,
   ButtonRow,
+  Icon,
   IconButton,
   makeStyles,
   ProgressBar,
   radius,
   space,
   TextButton,
+  useColors,
 } from '@/ui';
 
-function title(a: Attachment): string {
-  switch (a.kind) {
-    case 'pdf':
-      return `PDF · ${a.name}`;
-    case 'audio':
-      return `Recording · ${a.name}`;
-    case 'page':
-      return `Web page · ${a.name}`;
-    case 'selection':
-      return `Selected text · ${(a.text ?? '').replace(/\s+/g, ' ').trim()}`;
-    case 'video':
-      return `Video · ${a.name}`;
-    default:
-      return `${a.typeLabel ?? 'Document'} · ${a.name}`;
-  }
-}
+import { attachmentTitle, type ComposerChip, stillReading } from './composer-attachments';
 
 /**
- * What the next questions are about (a shared or attached file, recording, video, web page or
- * selected text), with suggested questions to tap; typing anything else works too. A spreadsheet
+ * What the next questions are about, once a file attached in the composer has been sent with a
+ * question (a shared or attached file, recording, video, web page or selected text), with
+ * suggested questions to tap; typing anything else works too. A spreadsheet
  * with a new column can be saved. Closing it goes back to the chat.
  */
 export function AttachmentBar(props: {
@@ -45,12 +33,12 @@ export function AttachmentBar(props: {
 }) {
   const s = useStyles();
   const a = props.attachment;
-  const reading = !!a.recordingId && !a.text && !a.error && (a.progress ?? 0) < 1;
+  const reading = stillReading(a);
   return (
     <View style={s.bar}>
       <View style={styles.row}>
         <AppText variant="bodySmall" style={styles.text} numberOfLines={2}>
-          {title(a)}
+          {attachmentTitle(a)}
         </AppText>
         <IconButton
           name="close"
@@ -100,6 +88,66 @@ export function AttachmentBar(props: {
   );
 }
 
+/**
+ * What waits in the composer until Send (composer-attachments.ts): a photo's thumbnail or a
+ * file's name, each with a remove ×. Nothing is looked at before Send.
+ */
+export function ComposerAttachments(props: {
+  chips: readonly ComposerChip[];
+  onRemove: (key: string) => void;
+}) {
+  const s = useStyles();
+  const colors = useColors();
+  if (!props.chips.length) return null;
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.chips}
+      keyboardShouldPersistTaps="handled"
+    >
+      {props.chips.map((c) =>
+        c.kind === 'photo' && c.path ? (
+          <View key={c.key} style={styles.thumbBox}>
+            <Image
+              source={{ uri: `file://${c.path}` }}
+              style={s.thumb}
+              accessibilityLabel={`${c.label} attached`}
+            />
+            <IconButton
+              name="close"
+              size={16}
+              style={s.remove}
+              onPress={() => props.onRemove(c.key)}
+              accessibilityLabel={`Remove ${c.label.toLowerCase()}`}
+            />
+          </View>
+        ) : (
+          <View key={c.key} style={s.fileChip}>
+            <Icon name="attach" size={18} color={colors.icon} />
+            <View style={styles.fileText}>
+              <AppText variant="bodySmall" numberOfLines={1}>
+                {c.label}
+              </AppText>
+              {c.detail ? (
+                <AppText variant="bodySmall" tone="muted" numberOfLines={1}>
+                  {c.detail}
+                </AppText>
+              ) : null}
+            </View>
+            <IconButton
+              name="close"
+              size={16}
+              onPress={() => props.onRemove(c.key)}
+              accessibilityLabel={`Remove ${c.label}`}
+            />
+          </View>
+        ),
+      )}
+    </ScrollView>
+  );
+}
+
 /** Under an answer about selected text: put it back into the app, or copy / share it. */
 export function TextResultActions(props: {
   text: string;
@@ -126,10 +174,31 @@ const useStyles = makeStyles((c) => ({
     borderRadius: radius.md,
     backgroundColor: c.surface,
   },
+  thumb: { width: 64, height: 64, borderRadius: radius.md, backgroundColor: c.surfaceHigh },
+  remove: {
+    position: 'absolute',
+    top: -space.xs,
+    right: -space.xs,
+    backgroundColor: c.surface,
+    borderRadius: radius.full,
+  },
+  fileChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    maxWidth: 280,
+    paddingLeft: space.sm,
+    paddingVertical: space.xs,
+    borderRadius: radius.md,
+    backgroundColor: c.surface,
+  },
 }));
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   text: { flex: 1 },
   progress: { gap: space.xs },
+  chips: { gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm },
+  thumbBox: { paddingTop: space.xs, paddingRight: space.xs },
+  fileText: { flexShrink: 1 },
 });

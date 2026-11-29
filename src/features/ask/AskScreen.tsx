@@ -112,7 +112,7 @@ import { getSettings } from '@/engine/settings';
 import { StreamingSpeaker } from '@/engine/speaker';
 import { Conversation } from '@/engine/conversation';
 import { IPHONE, onIphone } from '@/engine/platform-text';
-import { asksAboutWhatIsInView, wantsCameraNow } from '@/memory/search-logic';
+import { wantsCameraNow } from '@/memory/search-logic';
 import { embedWhenIdle } from '@/memory/embed-idle';
 import { indexPhotosWhenIdle } from '@/memory/gallery';
 import { syncSourcesIfDue } from '@/memory/sources';
@@ -181,7 +181,14 @@ import {
 } from '@/engine/shared-doc';
 import type { Attachment } from '@/engine/shared-doc-logic';
 import { integrationsNative } from '@/integrations/native';
-import { AttachmentBar, TextResultActions } from './AttachmentBar';
+import { AttachmentBar, ComposerAttachments, TextResultActions } from './AttachmentBar';
+import {
+  type ComposerPhoto,
+  composerChips,
+  questionForEmpty,
+  type SentFile,
+  sentFile,
+} from './composer-attachments';
 
 type Phase = 'idle' | 'loading' | 'thinking' | 'answering';
 
@@ -311,6 +318,20 @@ export function AskScreen({
   useEffect(() => {
     attachmentRef.current = attachment;
   }, [attachment]);
+  // Waiting in the composer until Send (composer-attachments.ts): a photo, or the attachment
+  // above while it hasn't been sent yet (sent, it stays as what the next questions are about).
+  const [photo, setPhotoState] = useState<ComposerPhoto | null>(null);
+  const photoRef = useRef<ComposerPhoto | null>(null);
+  const setPhoto = useCallback((p: ComposerPhoto | null) => {
+    photoRef.current = p;
+    setPhotoState(p);
+  }, []);
+  const [filePending, setFilePendingState] = useState(false);
+  const filePendingRef = useRef(false);
+  const setFilePending = useCallback((on: boolean) => {
+    filePendingRef.current = on;
+    setFilePendingState(on);
+  }, []);
   const [cameraReady, setCameraReady] = useState(false);
   // Opened hands-free (tile, widget, assistant) or the mic was tapped: a tap, or a timeout, ends it.
   const handsFree = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -716,7 +737,22 @@ export function AskScreen({
     return true;
   };
 
-  // Capture: tap saves a photo; hold to add a voice note (released = saved).
+  // Shutter tap: the photo waits in the composer (nothing is looked at until Send) and the
+  // camera closes. Hold: saved to memory instead, with a voice note while held (released = saved).
+  const takeShot = async () => {
+    if (!cameraOn || captureRef.current) return;
+    try {
+      const pic = await camera.current?.takePictureAsync({ quality: 0.6, shutterSound: false });
+      const path = stripFile(pic?.uri);
+      if (!path) throw new Error('no photo');
+      attachPhoto({ path, at: Date.now(), from: 'camera' });
+      setUseCamera(false);
+      setCameraReady(false);
+    } catch (e) {
+      setStatus(`Couldn't take the photo: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
   const captureStart = () => {
     if (!cameraOn || captureRef.current || notSaved()) return;
     const at = Date.now();
@@ -757,35 +793,69 @@ export function AskScreen({
     }
   };
 
-  // Shared into Sidekick from another app, or attached with the paperclip: a picture to ask
-  // about, text in the composer, or a file, recording, video, link or selected text as the
-  // chat's attachment (shared-doc.ts).
-  const openShared = useCallback((item: SharedItem) => {
-    const kind = sharedKind(item);
-    if (kind === 'image' || kind === 'text') {
-      if (item.imagePath)
-        setScreen({ shot: item.imagePath, text: '', at: Date.now(), shared: true });
-      const text = sharedComposerText(item);
-      if (text) setQuestion((cur) => (cur.trim() ? `${cur.trim()}\n${text}` : text));
-      return;
-    }
-    if (!kind) return;
-    setStatus('Opening the file…');
-    void attachmentFor(item)
-      .then((a) => {
-        if (!a) return;
-        if (a.kind === 'image' && a.path) {
-          // A picture sent as a file: asked about like a shared picture (sight + text in it).
-          setAttachment(null);
-          setScreen({ shot: a.path, text: '', at: Date.now(), shared: true });
-          return;
-        }
-        setScreen(null);
-        setAttachment(a);
-      })
-      .catch((e) => console.log(`[share] ${String(e)}`))
-      .finally(() => setStatus(''));
-  }, []);
+  const closeAttachment = useCallback(() => {
+    const a = attachmentRef.current;
+    if (a?.recordingId && !a.text && !a.error && (a.progress ?? 0) < 1)
+      cancelRecording(a.recordingId);
+    a?.frames?.forEach((f) => SidekickNative.deleteFile(f.path));
+    // Selected text: the other app gets nothing back, and its waiting step closes.
+    if (a?.kind === 'selection' && a.replaceable) integrationsNative()?.finishProcessText?.(null);
+    attachmentRef.current = null;
+    setAttachment(null);
+    setFilePending(false);
+  }, [setFilePending]);
+
+  /** Removed with its ×, or replaced: a shutter photo nobody sent is deleted. */
+  const dropPhoto = useCallback(() => {
+    const p = photoRef.current;
+    if (p?.from === 'camera') SidekickNative.deleteFile(p.path);
+    setPhoto(null);
+  }, [setPhoto]);
+
+  // One photo or file waits at a time (the engine answers about one): a new one replaces it.
+  const attachPhoto = useCallback(
+    (p: ComposerPhoto) => {
+      if (photoRef.current?.path !== p.path) dropPhoto();
+      if (filePendingRef.current) closeAttachment();
+      setPhoto(p);
+    },
+    [closeAttachment, dropPhoto, setPhoto],
+  );
+
+  // Shared into Sidekick from another app, or attached with the paperclip: a picture or a file,
+  // recording, video, link or selected text waits in the composer until Send (a file then stays
+  // as the chat's attachment, shared-doc.ts); text goes into the field.
+  const openShared = useCallback(
+    (item: SharedItem) => {
+      const kind = sharedKind(item);
+      if (kind === 'image' || kind === 'text') {
+        if (item.imagePath) attachPhoto({ path: item.imagePath, at: Date.now(), from: 'picked' });
+        const text = sharedComposerText(item);
+        if (text) setQuestion((cur) => (cur.trim() ? `${cur.trim()}\n${text}` : text));
+        return;
+      }
+      if (!kind) return;
+      setStatus('Opening the file…');
+      void attachmentFor(item)
+        .then((a) => {
+          if (!a) return;
+          if (a.kind === 'image' && a.path) {
+            // A picture sent as a file: asked about like a photo (sight + text in it).
+            attachPhoto({ path: a.path, at: Date.now(), from: 'picked' });
+            return;
+          }
+          dropPhoto();
+          setScreen(null);
+          if (attachmentRef.current && attachmentRef.current.at !== a.at) closeAttachment();
+          attachmentRef.current = a;
+          setAttachment(a);
+          setFilePending(true);
+        })
+        .catch((e) => console.log(`[share] ${String(e)}`))
+        .finally(() => setStatus(''));
+    },
+    [attachPhoto, closeAttachment, dropPhoto, setFilePending],
+  );
   useEffect(() => watchShares(openShared), [openShared]);
   const attachFile = () => {
     void pickAttachment()
@@ -849,16 +919,6 @@ export function AskScreen({
     });
   }, [recordingDone]);
 
-  const closeAttachment = () => {
-    const a = attachmentRef.current;
-    if (a?.recordingId && !a.text && !a.error && (a.progress ?? 0) < 1)
-      cancelRecording(a.recordingId);
-    a?.frames?.forEach((f) => SidekickNative.deleteFile(f.path));
-    // Selected text: the other app gets nothing back, and its waiting step closes.
-    if (a?.kind === 'selection' && a.replaceable) integrationsNative()?.finishProcessText?.(null);
-    setAttachment(null);
-  };
-
   const replaceInApp = (text: string) => {
     const ok = integrationsNative()?.finishProcessText?.(text) ?? false;
     setStatus(ok ? '' : 'That app is no longer waiting for the text. Copy it instead.');
@@ -911,37 +971,63 @@ export function AskScreen({
         return;
       }
     }
+    // What waits in the composer goes with this message (not with a Try again, a queued one or a
+    // routine's question): the photo, or the file not sent yet.
+    const fromComposer = !again && !from && !routineRef.current;
+    const photoNow = from ? (from.photo ?? null) : fromComposer ? photoRef.current : null;
+    const fileNow: SentFile | null = from
+      ? (from.file ?? null)
+      : fromComposer && filePendingRef.current && attachmentRef.current
+        ? sentFile(attachmentRef.current)
+        : null;
+    const takeComposer = () => {
+      if (!fromComposer) return;
+      if (photoNow) setPhoto(null);
+      if (fileNow) setFilePending(false);
+    };
     // Sent while answering: queued, answered in turn.
     if (busyRef.current) {
-      const text = typed ? question : (spoken ?? '');
-      if (!text.trim() || again || from) return;
+      const text = (typed ? question : (spoken ?? '')).trim() || (fileNow ? 'Summarise this.' : '');
+      if ((!text && !photoNow) || again || from) return;
       if (typed) {
         setQuestion('');
         if (editingRef.current) setEditing(null);
       }
+      takeComposer();
       const barged = !typed && bargedRef.current;
       bargedRef.current = false;
       const at = Date.now();
       queueMessage(
-        { id: `q${at}`, text, at, spoken: !typed, followUp, offRecord: offRecordNow },
+        {
+          id: `q${at}`,
+          text,
+          at,
+          spoken: !typed,
+          followUp,
+          offRecord: offRecordNow,
+          ...(photoNow ? { photo: photoNow } : {}),
+          ...(fileNow ? { file: fileNow } : {}),
+        },
         barged,
       );
       return;
     }
     // A screenshot from the assist key is for questions asked soon after, not ones much later.
-    const att = attachmentRef.current;
-    const grab = !att && screen && Date.now() - screen.at < SCREEN_TTL_MS ? screen : null;
-    if (screen && !grab) setScreen(null);
+    // A photo sent with this message is what it is about (a file attached earlier waits).
+    const att = photoNow ? null : attachmentRef.current;
+    const grab =
+      !att && !photoNow && screen && Date.now() - screen.at < SCREEN_TTL_MS ? screen : null;
+    if (screen && !grab && !photoNow) setScreen(null);
+    // The words as sent: nothing typed with a photo or file shows just the photo or file.
+    const said = (from?.text ?? again?.text ?? spoken ?? question).trim();
     const q =
-      (from?.text ?? again?.text ?? spoken ?? question).trim() ||
-      (att ? 'Summarise this.' : '') ||
-      (grab
-        ? grab.shared
-          ? SHARED_QUESTION
-          : SCREEN_QUESTION
-        : cameraOn
-          ? DEFAULT_PHOTO_QUESTION
-          : '');
+      said ||
+      questionForEmpty(photoNow, att, {
+        camera: DEFAULT_PHOTO_QUESTION,
+        picked: SHARED_QUESTION,
+        file: 'Summarise this.',
+      }) ||
+      (grab ? (grab.shared ? SHARED_QUESTION : SCREEN_QUESTION) : '');
     if (!q) return;
     // Edit (the typed question sent from the box) or Try again: replaces the last exchange, if
     // it still is the last one. Anything else asked meanwhile ends the edit.
@@ -951,9 +1037,10 @@ export function AskScreen({
         ? target
         : null;
     if (editingRef.current) setEditing(null);
-    // iPhone: no live camera to look through (ADR 0006). "What am I looking at?" with the camera
-    // closed opens it instead of asking the model blind; the next send takes the photo.
-    if (onIphone() && !grab && !cameraOn && wantsCameraNow(q)) {
+    // iPhone: no live camera to look through (ADR 0006). "What am I looking at?" with no photo
+    // opens the camera instead of asking the model blind; the shutter puts the photo in the
+    // composer with the question, and Send asks.
+    if (onIphone() && !grab && !photoNow && !att && wantsCameraNow(q)) {
       const at = Date.now();
       const allowed = permission?.granted || (await requestPermission()).granted;
       if (allowed) setUseCamera(true);
@@ -972,6 +1059,7 @@ export function AskScreen({
       return;
     }
     if (typed) setQuestion('');
+    takeComposer();
     busyRef.current = true;
     bargedRef.current = false;
     stopReasonRef.current = null;
@@ -1003,10 +1091,12 @@ export function AskScreen({
       {
         id: userId,
         role: 'user',
-        text: routine?.label ?? q,
+        text: routine?.label ?? (photoNow || fileNow ? said : q),
         at,
         spoken: voiced,
         offRecord: offRecordNow,
+        ...(photoNow ? { media: [{ momentAt: at, kind: 'photo', path: photoNow.path }] } : {}),
+        ...(fileNow ? { file: fileNow } : {}),
       },
       { id: replyId, role: 'assistant', text: '', at, pending: true, offRecord: offRecordNow },
     ]);
@@ -1032,22 +1122,8 @@ export function AskScreen({
         stopConversationNotes(),
         stopTranslateHeard(),
       ]);
-      let imagePath: string | null = null;
-      const visible = AppState.currentState === 'active';
-      if (grab) imagePath = grab.shot;
-      else if (
-        !att &&
-        cameraOn &&
-        visible &&
-        (q === DEFAULT_PHOTO_QUESTION || asksAboutWhatIsInView(q))
-      ) {
-        const pic = await camera.current?.takePictureAsync({ quality: 0.6, shutterSound: false });
-        imagePath = stripFile(pic?.uri);
-      }
-      if (imagePath) {
-        const shown: ChatMedia[] = [{ momentAt: at, kind: 'photo', path: imagePath }];
-        setMessages((m) => patchMessage(m, userId, { media: shown }));
-      }
+      // Only a photo attached in the composer (or a screenshot) is looked at: none is taken here.
+      const imagePath: string | null = photoNow?.path ?? grab?.shot ?? null;
       let answered = false;
       let webOffered = false;
       let shownFinal = false;
@@ -1267,14 +1343,28 @@ export function AskScreen({
   /** Long-press send while answering: Send now. Off the record is in the header menu. */
   const sendLong = () => {
     if (!busyRef.current || phase === 'loading') return;
-    const text = question.trim();
-    if (!text) return;
+    const photoNow = photoRef.current;
+    const fileNow =
+      filePendingRef.current && attachmentRef.current ? sentFile(attachmentRef.current) : null;
+    const text = question.trim() || (fileNow ? 'Summarise this.' : '');
+    if (!text && !photoNow) return;
     setQuestion('');
     if (editingRef.current) setEditing(null);
     setEditingQueued(null);
+    if (photoNow) setPhoto(null);
+    if (fileNow) setFilePending(false);
     const at = Date.now();
     queueMessage(
-      { id: `q${at}`, text, at, spoken: false, followUp: false, offRecord: offRecordRef.current },
+      {
+        id: `q${at}`,
+        text,
+        at,
+        spoken: false,
+        followUp: false,
+        offRecord: offRecordRef.current,
+        ...(photoNow ? { photo: photoNow } : {}),
+        ...(fileNow ? { file: fileNow } : {}),
+      },
       true,
     );
   };
@@ -1404,14 +1494,22 @@ export function AskScreen({
     [messages, noticeList],
   );
 
-  const placeholder = attachment
-    ? 'Ask about it'
-    : screen
-      ? screen.shared
-        ? SHARED_QUESTION
-        : SCREEN_QUESTION
-      : cameraOn
-        ? DEFAULT_PHOTO_QUESTION
+  const chips = composerChips(photo, filePending ? attachment : null);
+  const removeChip = (key: string) => {
+    if (key.startsWith('p')) dropPhoto();
+    else closeAttachment();
+  };
+
+  const placeholder = photo
+    ? photo.from === 'camera'
+      ? DEFAULT_PHOTO_QUESTION
+      : SHARED_QUESTION
+    : attachment
+      ? 'Ask about it'
+      : screen
+        ? screen.shared
+          ? SHARED_QUESTION
+          : SCREEN_QUESTION
         : 'Ask Sidekick';
 
   return (
@@ -1486,7 +1584,7 @@ export function AskScreen({
             ) : null}
           </ScrollView>
 
-          {attachment ? (
+          {attachment && !filePending ? (
             <AttachmentBar
               attachment={attachment}
               busy={phase !== 'idle'}
@@ -1547,10 +1645,12 @@ export function AskScreen({
                   feedback="dim"
                   hitSlop={0}
                   style={[styles.shutter, capturing && styles.shutterOn]}
-                  onPressIn={captureStart}
-                  onPressOut={captureEnd}
+                  onPress={() => void takeShot()}
+                  onLongPress={captureStart}
+                  onPressOut={() => void captureEnd()}
                   accessibilityRole="button"
-                  accessibilityLabel="Capture photo, hold to add a voice note"
+                  accessibilityLabel="Take photo"
+                  accessibilityHint="The photo waits in the message box until you send. Hold to save it to memory with a voice note instead."
                 />
               )}
             </View>
@@ -1585,6 +1685,8 @@ export function AskScreen({
             </View>
           ) : null}
 
+          <ComposerAttachments chips={chips} onRemove={removeChip} />
+
           <Composer
             theme={theme}
             value={question}
@@ -1600,6 +1702,7 @@ export function AskScreen({
             cameraOn={cameraOn}
             onCamera={() => void toggleCamera()}
             onAttach={attachFile}
+            attached={chips.length > 0}
             large={handsFreeMode}
           />
         </KeyboardAvoidingView>
