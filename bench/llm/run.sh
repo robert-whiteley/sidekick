@@ -22,3 +22,11 @@ for round in 1 2 3 4; do
 done
 [ -f "$OUT/score.txt" ] || { echo "still pending after 4 rounds" >&2; exit 1; }
 cat "$OUT/score.txt"
+# The misses in the log too (one line each), for sessions that can't download artefacts.
+"$PY" -c '
+import json, sys
+r = json.load(open(sys.argv[1]))
+for k in ("misses", "wrong"):
+    for m in r.get(k, []) if isinstance(r, dict) else []:
+        print("miss:", json.dumps(m, ensure_ascii=False)[:400])
+' "$OUT/result.json"

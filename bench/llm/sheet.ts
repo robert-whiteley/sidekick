@@ -37,7 +37,14 @@ const sheets = [csvSheet(TABLE, 'Pasted table', false, '\t')];
 
 test('sheet', async () => {
   const rp = new Replay();
-  const rows: { q: string; ok: boolean; kind: string; text: string; tries: number }[] = [];
+  const rows: {
+    q: string;
+    ok: boolean;
+    kind: string;
+    text: string;
+    tries: number;
+    reply: unknown;
+  }[] = [];
   for (const [i, [q, want]] of QS.entries()) {
     const id = `s${i}`;
     const ask = rp.ask(id);
@@ -49,6 +56,7 @@ test('sheet', async () => {
       kind: a.kind,
       text,
       tries,
+      reply: rp.replies[`${id}#0`],
       ok: a.kind === 'answer' && want.every((w) => w.test(text)),
     });
   }
