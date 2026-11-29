@@ -111,6 +111,25 @@ const EXTRA: [string, string, Record<string, unknown>?][] = [
   ['help', 'Tell me what you can do', { about: 'features' }],
   ['help', 'What happens if I hold down the mic button?', { about: 'features' }],
   ['help', 'What does the ear button at the top do?', { about: 'features' }],
+  // "Ask about this" on a setting: the id in the message is the setting argument.
+  [
+    'help',
+    'About the “Online lookup” setting (online_lookup): What does this do?',
+    { setting: 'online_lookup' },
+  ],
+  [
+    'help',
+    'About the “Keep filming when the phone is locked” setting (film_when_locked): is it safe?',
+    { setting: 'film_when_locked' },
+  ],
+  [
+    'help',
+    'About the “Read back before sending” setting (read_back): What does this do?',
+    { setting: 'read_back' },
+  ],
+  ['help', 'About “Online lookup”: what does this do?', { setting: 'online_lookup' }],
+  ['help', 'Which setting should I change to make the battery last longer?', { about: 'settings' }],
+  ['app_setting', 'Make yourself the assistant app on this phone', { setting: 'phone_assistant' }],
   ['new_chat', 'Delete the chat'],
   ['last_photo', 'What did I just take a photo of?'],
   ['look', "I'm live streaming. What am I looking at right now?"],

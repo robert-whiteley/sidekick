@@ -546,7 +546,7 @@ export const TOOLS: ToolSpec[] = [
     desc:
       "say or change one of Sidekick's own settings (privacy, listening, online lookup, " +
       'consent, app lock, keep periods, voices, connections, models, routines, making ' +
-      'Sidekick the phone’s default assistant), list a part of ' +
+      'Sidekick (yourself) the phone’s assistant app), list a part of ' +
       'Settings, or delete what Sidekick has saved in memory (the last hour, today, everything ' +
       'with all models). Not the phone’s own settings, and not clearing the chat',
     kind: 'action',
@@ -664,7 +664,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, or what one of its settings does or which to change',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, or what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy)',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
