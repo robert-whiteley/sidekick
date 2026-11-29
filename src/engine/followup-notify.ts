@@ -9,6 +9,7 @@ import { eventsBetween } from '@/integrations/calendar';
 import { digestText, type Followup } from '@/memory/followup-logic';
 import { listFollowups, onFollowupsChange, rollRepeats } from '@/memory/followups';
 import { repeatTriggers } from '@/memory/repeat-logic';
+import { errorLabel } from './log';
 
 /**
  * Local notifications for approved reminders (the daily briefing is now a routine: routines.ts). Everything is
@@ -54,7 +55,7 @@ let chain: Promise<void> = Promise.resolve();
 export function syncFollowupNotifications(): Promise<void> {
   chain = chain
     .then(sync)
-    .catch((e) => console.log(`[followups] notify sync failed: ${String(e)}`));
+    .catch((e) => console.log(`[followups] notify sync failed: ${errorLabel(e)}`));
   return chain;
 }
 

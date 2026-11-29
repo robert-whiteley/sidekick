@@ -8,6 +8,7 @@ import { forgetConversation } from './assistant';
 import { updateSettings } from './settings';
 import { dataDir, modelsDir } from './paths';
 import { mediaDirs } from './storage-monitor';
+import { errorLabel } from './log';
 
 /**
  * Export everything to a folder the user picks, and Delete all data (docs/PLAN-v2.md "Quality
@@ -73,7 +74,7 @@ async function restartApp() {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     await (require('expo-updates') as typeof import('expo-updates')).reloadAsync();
   } catch (e) {
-    console.log(`[wipe] restart failed: ${String(e)}`);
+    console.log(`[wipe] restart failed: ${errorLabel(e)}`);
   }
 }
 

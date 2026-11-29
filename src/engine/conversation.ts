@@ -6,6 +6,7 @@
  */
 
 import { withAnswerStyle } from './prompts';
+import { errorLabel } from './log';
 
 /** How long after Sidekick stops talking a new question still counts as a spoken follow-up (Turns.kt). */
 export const FOLLOW_UP_MS = 8000;
@@ -346,7 +347,7 @@ export async function compact(
     deps.prepare?.(chatSystem(base, conv.state, style));
     return true;
   } catch (e) {
-    console.log(`[chat] compaction failed: ${String(e)}`);
+    console.log(`[chat] compaction failed: ${errorLabel(e)}`);
     return false;
   } finally {
     conv.compacting = false;

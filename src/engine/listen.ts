@@ -12,6 +12,7 @@ import { ALL_SPOKEN, SYSTEM_PROMPT, withAnswerStyle } from './prompts';
 import { getSettings } from './settings';
 import { listenPlan } from './listen-mode';
 import { DEFAULT_WAKE_PHRASE, parseSentencepiece, wakeKeywordLines } from './wake-word';
+import { errorLabel } from './log';
 
 const KWS_DIR = MODEL_FILES.wakeWord.unpackedCheck!.split('/')[0];
 
@@ -123,7 +124,7 @@ export function fetchVoiceInBackground() {
   voiceFetch = (async () => {
     for (const f of missing) await downloadFile(f, () => {}, wifiOnlyDownloads());
   })().catch((e) => {
-    console.log(`[voice] download failed: ${String(e)}`);
+    console.log(`[voice] download failed: ${errorLabel(e)}`);
     voiceFetch = null;
   });
 }

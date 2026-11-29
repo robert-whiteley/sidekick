@@ -203,6 +203,7 @@ import {
   type SentFile,
   sentFile,
 } from './composer-attachments';
+import { errorLabel, logLabel } from '@/engine/log';
 
 type Phase = 'idle' | 'loading' | 'thinking' | 'answering';
 
@@ -242,7 +243,20 @@ export function AskScreen({
   );
   const [live, setLive] = useState(liveCameraOn);
   const [useCamera, setUseCamera] = useState(false);
-  const [question, setQuestion] = useState('');
+  const [question, setQuestionState] = useState('');
+  // The words in the box right now. Send reads them here and empties the box in the same step, so
+  // a second press handled before the screen has drawn again (a fast double tap) finds nothing
+  // left to send. Read from the drawn `question`, it sent the same words again as a second turn.
+  const questionRef = useRef('');
+  const setQuestion = useCallback((next: string | ((cur: string) => string)) => {
+    questionRef.current = typeof next === 'function' ? next(questionRef.current) : next;
+    setQuestionState(questionRef.current);
+  }, []);
+  /** The iPhone camera was opened for a question in this drawing of the screen (see ask). */
+  const openingCameraRef = useRef(false);
+  useEffect(() => {
+    openingCameraRef.current = false;
+  });
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const messagesRef = useRef(messages);
   // Flipping an answer's versions saves the one shown (chooseAnswerVersion), one flip at a time;
@@ -523,7 +537,7 @@ export function AskScreen({
         olderRef.current.more = h.length > 0;
         setMessages((now) => [...h, ...now]);
       })
-      .catch((e) => console.log(`[chat] history failed: ${String(e)}`))
+      .catch((e) => console.log(`[chat] history failed: ${errorLabel(e)}`))
       .finally(() => {
         setHistoryReady(true);
         // The first open after setup: a short hello with three things to try.
@@ -623,7 +637,7 @@ export function AskScreen({
         if (!busyRef.current) await indexPhotosWhenIdle(() => busyRef.current);
         void driveBackupIfDue();
       } catch (e) {
-        console.log(`[memory] ingest failed: ${String(e)}`);
+        console.log(`[memory] ingest failed: ${errorLabel(e)}`);
       }
     };
     const timer = setInterval(tick, 30_000);
@@ -637,7 +651,7 @@ export function AskScreen({
       appState.remove();
       clearInterval(timer);
     };
-  }, [armBargeWait, clearBargeWait]);
+  }, [armBargeWait, clearBargeWait, setQuestion]);
 
   // The widget's Capture opens the camera for that one photo.
   const captureEntry = entry?.kind === 'capture';
@@ -893,17 +907,17 @@ export function AskScreen({
           setAttachment(a);
           setFilePending(true);
         })
-        .catch((e) => console.log(`[share] ${String(e)}`))
+        .catch((e) => console.log(`[share] ${errorLabel(e)}`))
         .finally(() => setStatus(''));
     },
-    [attachPhoto, closeAttachment, dropPhoto, setFilePending],
+    [attachPhoto, closeAttachment, dropPhoto, setFilePending, setQuestion],
   );
   useEffect(() => watchShares(openShared), [openShared]);
   const attachFile = () => {
     void pickAttachment()
       .then((item) => item && openShared(item))
       .catch((e) => {
-        console.log(`[attach] ${String(e)}`);
+        console.log(`[attach] ${errorLabel(e)}`);
         setStatus("Couldn't open the file picker.");
       });
   };
@@ -1007,7 +1021,7 @@ export function AskScreen({
     if (typed && eq) {
       setEditingQueued(null);
       if (queueRef.current.some((m) => m.id === eq)) {
-        setQueue((qq) => editQueued(qq, eq, question));
+        setQueue((qq) => editQueued(qq, eq, questionRef.current));
         setQuestion('');
         pumpRef.current();
         return;
@@ -1029,7 +1043,8 @@ export function AskScreen({
     };
     // Sent while answering: queued, answered in turn.
     if (busyRef.current) {
-      const text = (typed ? question : (spoken ?? '')).trim() || (fileNow ? 'Summarise this.' : '');
+      const text =
+        (typed ? questionRef.current : (spoken ?? '')).trim() || (fileNow ? 'Summarise this.' : '');
       if ((!text && !photoNow) || again || from) return;
       if (typed) {
         setQuestion('');
@@ -1061,7 +1076,7 @@ export function AskScreen({
       !att && !photoNow && screen && Date.now() - screen.at < SCREEN_TTL_MS ? screen : null;
     if (screen && !grab && !photoNow) setScreen(null);
     // The words as sent: nothing typed with a photo or file shows just the photo or file.
-    const said = (from?.text ?? again?.text ?? spoken ?? question).trim();
+    const said = (from?.text ?? again?.text ?? spoken ?? questionRef.current).trim();
     const q =
       said ||
       questionForEmpty(photoNow, att, {
@@ -1085,6 +1100,10 @@ export function AskScreen({
     // opens the camera instead of asking the model blind; the shutter puts the photo in the
     // composer with the question, and Send asks.
     if (onIphone() && !grab && !photoNow && !att && wantsCameraNow(q)) {
+      // The words stay in the box here (the photo goes with them), so a second press handled
+      // before the screen has drawn again is told apart by this flag, not by an empty box.
+      if (openingCameraRef.current) return;
+      openingCameraRef.current = true;
       const at = Date.now();
       const allowed = permission?.granted || (await requestPermission()).granted;
       if (allowed) setUseCamera(true);
@@ -1135,7 +1154,7 @@ export function AskScreen({
       // answer saved nothing, so its bubbles just go).
       if (!reply.failed)
         await forgetLastExchange(reply.text, reply.momentId).catch((e) =>
-          console.log(`[chat] forgetting the last exchange failed: ${String(e)}`),
+          console.log(`[chat] forgetting the last exchange failed: ${errorLabel(e)}`),
         );
       setMessages((m) => withoutExchange(m, replace));
     }
@@ -1266,7 +1285,7 @@ export function AskScreen({
         stopPicture();
         cancelLlm();
         const waitedOn = watch.status;
-        console.log(`[ask] no progress for ${STALL_MS / 1000} s (${waitedOn}); stopped`);
+        console.log(`[ask] no progress for ${STALL_MS / 1000} s (${logLabel(waitedOn)}); stopped`);
         const stall = Object.assign(new Error(`No progress for ${STALL_MS / 1000} s`), {
           code: 'answer-timeout',
         });
@@ -1347,7 +1366,7 @@ export function AskScreen({
             : { message: FAILED_TEXT, details: () => errorDetailsFor('answer', e) },
         }),
       );
-      console.log(`[ask] ${stopped ? 'stopped' : 'failed'}: ${String(e)}`);
+      console.log(`[ask] ${stopped ? 'stopped' : 'failed'}: ${errorLabel(e)}`);
       if (!stopped) announce(FAILED_TEXT);
     } finally {
       if (tick) clearInterval(tick);
@@ -1399,7 +1418,7 @@ export function AskScreen({
   /** Send now on a queued message (with the box's text, if it was being edited). */
   const sendQueuedNow = (id: string) => {
     if (editingQueuedRef.current === id) {
-      setQueue((qq) => editQueued(qq, id, question));
+      setQueue((qq) => editQueued(qq, id, questionRef.current));
       setQuestion('');
       setEditingQueued(null);
     }
@@ -1447,7 +1466,7 @@ export function AskScreen({
     const photoNow = photoRef.current;
     const fileNow =
       filePendingRef.current && attachmentRef.current ? sentFile(attachmentRef.current) : null;
-    const text = question.trim() || (fileNow ? 'Summarise this.' : '');
+    const text = questionRef.current.trim() || (fileNow ? 'Summarise this.' : '');
     if (!text && !photoNow) return;
     setQuestion('');
     if (editingRef.current) setEditing(null);
@@ -1497,7 +1516,7 @@ export function AskScreen({
         from: m.failed ? undefined : { text: m.text, momentId: m.momentId },
         to: next.failed ? undefined : next.text,
       }).catch((e) => {
-        console.log(`[chat] keeping the shown version failed: ${String(e)}`);
+        console.log(`[chat] keeping the shown version failed: ${errorLabel(e)}`);
         return m.momentId;
       });
       apply((all) => patchMessage(patchMessage(all, id, { momentId }), q.id, { momentId }));
@@ -1665,7 +1684,7 @@ export function AskScreen({
         const fresh = h.filter((m) => !ids.has(m.id));
         if (fresh.length) setMessages((now) => [...fresh, ...now]);
       })
-      .catch((e) => console.log(`[chat] older history failed: ${String(e)}`))
+      .catch((e) => console.log(`[chat] older history failed: ${errorLabel(e)}`))
       .finally(() => {
         o.loading = false;
       });
@@ -1855,7 +1874,7 @@ export function AskScreen({
               onClose={closeAttachment}
               onSave={() =>
                 void shareSheet(attachment).catch((e) => {
-                  console.log(`[sheet] save failed: ${String(e)}`);
+                  console.log(`[sheet] save failed: ${errorLabel(e)}`);
                   setStatus("Couldn't save the sheet.");
                 })
               }
