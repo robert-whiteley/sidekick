@@ -4,6 +4,27 @@ Work that needs the owner's phone: a local session on the laptop with adb. Test 
 build installed from Play or TestFlight, not a dev build, so the phone runs what every user runs.
 Tick items off here as they are done.
 
+## How a cloud session reaches the phone
+
+One main session in the cloud; the laptop is needed only while phone work runs (set up 29 Nov
+2026, Windows laptop with the repo in WSL).
+
+1. On the laptop, in the WSL repo (`~/sidekick`), start a Claude Code session with Remote Control
+   on (`claude` there, or `claude remote-control`). Wireless debugging on the phone; `scripts/phone.sh`
+   connects adb.
+2. In the cloud session, ask it to find the laptop session (it lists your sessions; the laptop one
+   shows as started from the CLI). The first message to it shows the owner a one-time card to allow
+   the cloud session to reach their computer; answer it on a trusted device.
+3. The cloud session then sends phone tasks to the laptop session as messages and reads its
+   replies and transcript. The laptop session runs adb and the phone scripts; nothing from the
+   owner's chats is committed.
+4. Close the laptop when the phone work is done: the cloud session carries on, and phone tasks
+   wait until a laptop session is running again.
+
+What did not work: sharing a folder from the desktop app (Settings → Claude Code → Remote
+Control) to the cloud session. A WSL folder is refused as a network location, and a folder on
+the Windows drive never appeared to the cloud session (app 6.28899.6, Stable).
+
 ## The owner's real use
 
 - [ ] Read the chat history on the owner's phone and list where Sidekick got it wrong (wrong
