@@ -24,6 +24,7 @@ import {
 } from '@/memory/followups';
 import { NavRow, Row, Section, styles } from './ui';
 import { AppText, ListRow, Segmented, TextButton, TextField } from '@/ui';
+import { errorLabel } from '@/engine/log';
 
 const KINDS: FollowupKind[] = ['todo', 'event', 'reminder'];
 
@@ -40,7 +41,7 @@ export function FollowupsSection({ part = 'both' }: { part?: 'settings' | 'list'
   const reload = useCallback(() => {
     listFollowups()
       .then(setItems)
-      .catch((e) => console.log(`[followups] unavailable: ${String(e)}`));
+      .catch((e) => console.log(`[followups] unavailable: ${errorLabel(e)}`));
   }, []);
   useEffect(() => {
     reload();

@@ -9,6 +9,7 @@ import {
   missedPrompt,
   NOTHING_MISSED,
 } from './missed-logic';
+import { errorLabel } from './log';
 
 export async function summariseMissed(threads: MessageThread[]): Promise<string> {
   const groups = groupMissed(threads);
@@ -21,7 +22,7 @@ export async function summariseMissed(threads: MessageThread[]): Promise<string>
     });
     return text.trim() || missedFallback(groups);
   } catch (e) {
-    console.log(`[missed] model failed: ${String(e)}`);
+    console.log(`[missed] model failed: ${errorLabel(e)}`);
     return missedFallback(groups);
   }
 }

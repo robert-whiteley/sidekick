@@ -177,12 +177,9 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
     val e = engine ?: return onFail(IllegalStateException("Model not loaded"))
     // A conversation must never be closed while it is still generating: LiteRT-LM's callback
     // thread then uses freed memory and the app dies (SIGSEGV seen on the Pixel 5 when a background
-    // task and a question overlapped). Stop the running answer and wait for it to end first.
-    stopRunning()
-    val done = java.util.concurrent.CountDownLatch(1)
-    running = done
-    chatRunning = !opts.scratch
-    val finish = { done.countDown() }
+    // task and a question overlapped). Stop the running answer and wait for it to end first; if
+    // it will not end, this question fails rather than run beside it.
+    if (!stopRunning()) return onFail(IllegalStateException("The previous answer is still stopping. Try again."))
     closeScratch()
     // Gemma's thinking switch is part of the system turn, so a conversation whose system prompt
     // was already read (a clone of a prefilled base) ignores a per-message ThinkingConfig: a turn
@@ -194,7 +191,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
           freshConversation(e, opts.system, keepBase = opts.cacheSystem, thinking = thinking).also { scratch = it }
         } else if (opts.offRecord) {
           (
-            offRecord?.takeIf { opts.keepHistory }
+            offRecord?.takeIf { opts.keepHistory && it.isAlive }
               ?: run {
                 closeOffRecord()
                 freshConversation(e, opts.system, thinking = thinking).also { offRecord = it }
@@ -204,7 +201,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
           // Back in the main chat: the off-the-record one is over.
           closeOffRecord()
           (
-            conversation?.takeIf { opts.keepHistory }
+            conversation?.takeIf { opts.keepHistory && it.isAlive }
               ?: run {
                 dispose(conversation, "chat")
                 conversation = null
@@ -213,17 +210,21 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
           ).also { chat -> keepUndoCopy(chat, opts.undoable, offRecordChat = false) }
         }
       } catch (t: Throwable) {
-        finish()
         return onFail(t)
       }
-    val parts = buildList {
-      if (imagePath != null) add(Content.ImageFile(ModelImage.prepare(imagePath, tuning.maxImageEdge)))
-      add(Content.Text(prompt))
-    }
+    // From here until the last callback [conv] is the running conversation: the only one a cancel
+    // may reach, and one nothing may close (see ConversationGuard).
+    chatRunning = !opts.scratch
+    val turn = guard.begin(conv)
+    val finish = { turn.finish() }
     val start = System.nanoTime()
     var firstTextMs = 0L
     var thoughtChars = 0
     try {
+      val parts = buildList {
+        if (imagePath != null) add(Content.ImageFile(ModelImage.prepare(imagePath, tuning.maxImageEdge)))
+        add(Content.Text(prompt))
+      }
       conv.sendMessageAsync(
         Message.of(parts),
         object : MessageCallback {
@@ -270,30 +271,56 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
         maxOutputToken = opts.maxTokens,
         thinkingConfig = opts.thinkingBudget?.let { ThinkingConfig(enableThinking = it != 0, thinkingTokenBudget = if (it == 0) 0 else it) },
       )
+      // The library has the message: a cancel can reach it now (one asked for meanwhile is sent).
+      turn.started()
     } catch (t: Throwable) {
       finish()
       onFail(t)
     }
   }
 
-  /** Signalled when the current generation has fully ended (done, failed or cancelled). */
-  @Volatile private var running: java.util.concurrent.CountDownLatch? = null
+  /**
+   * Which conversation is answering, and the one lock that cancel and every close share, so a
+   * cancel never reaches a conversation that is closed, being closed, or not answering.
+   */
+  private val guard =
+    ConversationGuard<Conversation>(
+      isAlive = { it.isAlive },
+      cancelNative = { it.cancelProcess() },
+      closeNative = { it.close() },
+      warn = { what, t -> Log.w(TAG, what, t) },
+    )
   /** Whether the current generation runs in the chat (not a scratch conversation). */
   @Volatile private var chatRunning = false
 
-  /** Cancels any generation still running and waits until LiteRT-LM has let go of it. */
-  private fun stopRunning() {
-    val r = running ?: return
-    if (r.count == 0L) return
-    cancel()
-    if (!r.await(15, java.util.concurrent.TimeUnit.SECONDS)) Log.w(TAG, "previous answer did not stop in 15 s")
+  /**
+   * Cancels any generation still running and waits until LiteRT-LM has let go of it. False if it
+   * has not ended after [STOP_WAIT_MS] (a long read of a photo does not stop midway): the caller
+   * must then leave every conversation and the engine as they are.
+   */
+  private fun stopRunning(): Boolean {
+    val deadline = System.nanoTime() + STOP_WAIT_MS * 1_000_000
+    while (guard.busy) {
+      guard.cancel()
+      // Asked again every few seconds: a cancel that arrives between two steps of the library
+      // can be missed.
+      if (guard.awaitIdle(STOP_RETRY_MS)) break
+      if (System.nanoTime() >= deadline) {
+        Log.w(TAG, "previous answer did not stop in ${STOP_WAIT_MS / 1000} s")
+        return false
+      }
+    }
+    return true
   }
 
   /**
    * Reads [system] into a base conversation now (e.g. at app start) so the first question skips it.
    * Returns false if the model isn't loaded.
    */
+  @Synchronized
   fun prepare(system: String?): Boolean {
+    // Under the engine's lock from the first line: an unload must not close the engine between
+    // reading it here and making the conversation on it.
     val e = engine ?: return false
     baseFor(e, system)
     return true
@@ -342,10 +369,10 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
   @Synchronized
   private fun baseFor(e: Engine, system: String?): Conversation {
     val key = system.orEmpty()
-    bases[key]?.let { if (it.isAlive) return it else bases.remove(key)?.close() }
+    bases[key]?.let { if (it.isAlive) return it else dispose(bases.remove(key), "base") }
     while (bases.size >= MAX_BASES) {
       val oldest = bases.keys.first()
-      runCatching { bases.remove(oldest)?.close() }
+      dispose(bases.remove(oldest), "base")
     }
     ExperimentalFlags.visualTokenBudget = tuning.visualTokenBudget
     return e.createConversation(conversationConfig(system, prefill = true)).also { bases[key] = it }
@@ -361,7 +388,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
   /** Drops the prefilled base so the next question rebuilds it with the current [tuning]. */
   @Synchronized
   fun resetBase() {
-    bases.values.forEach { runCatching { it.close() } }
+    bases.values.toList().forEach { dispose(it, "base") }
     bases.clear()
   }
 
@@ -382,7 +409,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
   private fun closeBefore() {
     val b = before ?: return
     before = null
-    runCatching { b.close() }.onFailure { Log.w(TAG, "undo copy close failed", it) }
+    dispose(b, "undo copy")
   }
 
   /**
@@ -392,7 +419,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
   @Synchronized
   fun undoLast(): Boolean {
     // Never close the chat mid-answer (see generate); a background pass in its scratch chat is fine.
-    if (chatRunning && (running?.count ?: 0L) != 0L) return false
+    if (chatRunning && guard.busy) return false
     val b = before ?: return false
     before = null
     if (beforeOffRecord) {
@@ -406,24 +433,19 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
   }
 
   /**
-   * Not under the engine's lock (it must reach a running answer), only under [convLock], which
-   * every close of these conversations also takes: cancelling one that another thread had just
-   * closed crashed the app natively (SIGSEGV in cancelProcess, Pixel 5, 27 Nov).
+   * Stops the answer being written, if there is one. Not under the engine's lock (it is called
+   * from the JS thread and must reach a running answer), only under the guard's, which every
+   * close of a conversation also takes. It reaches the one conversation that is answering and
+   * nothing else: cancelling one that was idle, closed or being closed on another thread crashed
+   * the app natively (SIGSEGV in cancelProcess, Pixel 5, 27 Nov). Never throws.
    */
   fun cancel() {
-    synchronized(convLock) {
-      for (c in listOf(conversation, offRecord, scratch)) {
-        if (c?.isAlive == true) runCatching { c.cancelProcess() }
-      }
-    }
+    runCatching { guard.cancel() }.onFailure { Log.w(TAG, "cancel failed", it) }
   }
 
-  /** Guards closing the chat, off-the-record and scratch conversations against [cancel]. */
-  private val convLock = Any()
-
+  /** Closes [c] unless it is answering or already closed; never throws (see [guard]). */
   private fun dispose(c: Conversation?, what: String) {
-    c ?: return
-    synchronized(convLock) { runCatching { c.close() }.onFailure { Log.w(TAG, "$what close failed", it) } }
+    guard.close(c, what)
   }
 
   val isLoaded: Boolean
@@ -435,14 +457,18 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
    */
   @Synchronized
   fun unloadIfIdle(): Boolean {
-    if ((running?.count ?: 0L) > 0L) return false
+    if (guard.busy) return false
     if (engine != null) unload()
     return true
   }
 
+  /**
+   * Frees the model. If an answer will not stop, nothing is freed (closing the engine under it
+   * crashes natively) and this throws; the caller tries again later.
+   */
   @Synchronized
   fun unload() {
-    stopRunning()
+    check(stopRunning()) { "The model is still answering; not unloaded." }
     closeScratch()
     closeBefore()
     closeOffRecord()
@@ -473,6 +499,9 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
      * on every request: about 6 s of the 8 s the sorter took on a Pixel 5 (store build, 29 Nov).
      */
     private const val MAX_BASES = 3
+    /** How long a new question or an unload waits for the running answer to stop. */
+    private const val STOP_WAIT_MS = 60_000L
+    private const val STOP_RETRY_MS = 5_000L
   }
 }
 
