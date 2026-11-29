@@ -8,6 +8,7 @@ import {
   lockSafe,
   parseClassify,
   parseDecision,
+  usesMemory,
   wantsThinking,
 } from '../src/engine/decide-logic';
 import {
@@ -224,8 +225,27 @@ describe('decidePrompt', () => {
   });
   it('clips a long earlier exchange', () => {
     const p = decidePrompt('ok', { q: 'q'.repeat(500), a: 'a'.repeat(900) });
-    expect(p.length).toBeLessThan(560);
+    expect(p.length).toBeLessThan(700);
   });
+  it('says a question about the earlier reply is an answer, only with an earlier exchange', () => {
+    const p = decidePrompt('How old is Mara?', { q: 'Write a story', a: 'Mara kept the light.' });
+    expect(p).toMatch(
+      /\nIf the request asks about that reply .* it is answer, not memory\.\nRequest: /,
+    );
+    expect(decidePrompt('How old is Mara?')).not.toContain('replied');
+  });
+});
+
+test('memory is searched only when the model said the request needs it', () => {
+  expect(usesMemory({ routed: false, memory: true })).toBe(true);
+  // A plain answer or no sorter reply: nothing from memory by default.
+  expect(usesMemory({ routed: false, memory: false })).toBe(false);
+  // Facts from outside the chat: the owner may have noted them.
+  expect(usesMemory({ routed: false, memory: false, lookup: true })).toBe(true);
+  expect(usesMemory({ routed: false, memory: undefined })).toBe(false);
+  // A tool's own request, sent back to be answered from memory.
+  expect(usesMemory({ routed: true, memory: undefined })).toBe(true);
+  expect(usesMemory({ routed: false, memory: undefined, recording: true })).toBe(true);
 });
 
 // The sorter's prompt after PR 64 (laptop, the app's Gemma, all 202 bench items, classify only:

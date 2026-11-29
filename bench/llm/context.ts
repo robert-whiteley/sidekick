@@ -491,6 +491,13 @@ function reworded(text: string, earlier: string): number {
   return copied(plain(text), plain(earlier));
 }
 
+/**
+ * Above this share of the same five-word runs, the answer is the earlier one again. Two stories
+ * the model writes for like requests share up to a quarter (their openings and endings); a copy
+ * with the name changed shares nearly all.
+ */
+const COPIED = 0.35;
+
 function misses(c: Chat, text: string, first: string, notes: number): string[] {
   const out: string[] = [];
   // Nothing from memory is in the chat by default: only a question about the owner's life gets it.
@@ -505,7 +512,7 @@ function misses(c: Chat, text: string, first: string, notes: number): string[] {
   if (c.check.answered && c.group === 'unsaid' && /\bphoto\b|\bmore context\b|\bnotes\b/i.test(t))
     out.push('asks for context');
   const earlier = c.check.differsFrom === true ? first : c.check.differsFrom;
-  if (earlier && reworded(text, earlier) > 0.2)
+  if (earlier && reworded(text, earlier) > COPIED)
     out.push(`old story again (${Math.round(reworded(text, earlier) * 100)}% the same)`);
   return out;
 }

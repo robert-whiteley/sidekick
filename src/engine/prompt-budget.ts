@@ -94,8 +94,19 @@ function who(m: Moment): string {
 }
 
 /**
- * Memory notes as compact lines for the prompt: at most [FACT_LIMIT] facts and [maxMoments]
- * moments (already ranked best first), each clipped.
+ * Said above the notes. They were searched for because the model said memory answers the
+ * question, but the nearest notes can still be about something else, and under a bare "Notes
+ * from the user's memory:" the model answered from them alone (bench/llm/context.ts).
+ */
+export const NOTES_HEADER =
+  "Notes found in the user's memory for this question (use what answers it; the rest may be " +
+  'about something else):';
+
+/**
+ * Memory notes as compact lines, to go after the question: at most [FACT_LIMIT] facts and
+ * [maxMoments] moments (already ranked best first), each clipped. After, not before: with the
+ * notes first the model took the question to be about them and no longer used its own earlier
+ * turns (35 of 45 kept chats right, 43 of 45 with the notes after; bench/llm/context.ts).
  */
 export function memoryContext(
   moments: Moment[],
@@ -112,5 +123,5 @@ export function memoryContext(
           `- [${when(m.at)}${m.place ? `, in ${m.place}` : ''}] (${who(m)}) ${clipAround(m.text, question, MOMENT_CHARS)}`,
       ),
   ];
-  return lines.length ? `Notes from the user's memory:\n${lines.join('\n')}\n\n` : '';
+  return lines.length ? `\n\n${NOTES_HEADER}\n${lines.join('\n')}` : '';
 }
