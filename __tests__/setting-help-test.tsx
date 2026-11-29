@@ -108,6 +108,15 @@ describe('the one main chat, from another page', () => {
       ok: true,
       args: { about: 'features' },
     });
+    expect(
+      validateCall(parseFillReply('{"online_lookup": "What does this do?"}', 'help')!),
+    ).toEqual(asked);
+    expect(validateCall({ tool: 'help', args: { about: 'Online lookup' } })).toEqual(asked);
+    // Its own word for a feature: not settings and not a setting.
+    expect(validateCall({ tool: 'help', args: { about: 'camera' } })).toEqual({
+      ok: true,
+      args: { about: 'features' },
+    });
     expect(validateCall({ tool: 'help', args: {} }).ok).toBe(false);
     // A registry setting: its id is in the message, word for word the help tool's argument.
     expect(aboutMessage({ name: 'Online lookup', id: 'online_lookup' }, '')).toBe(

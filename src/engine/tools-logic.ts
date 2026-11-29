@@ -797,6 +797,34 @@ export function localIso(d: Date): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
+/**
+ * The help tool's one argument from the shapes the model writes for it (cloud bench, 29 Nov):
+ * the setting under "setting" (the earlier shape) or as the key ({"read_back": "What does this
+ * do?"}), its name for its id ("online lookup"), and its own word for a feature ({"about":
+ * "camera"}: not settings and not a setting, so features).
+ */
+function helpArgs(args: Record<string, unknown>, spec: ToolSpec): Record<string, unknown> {
+  const values = spec.args.about?.values ?? [];
+  const listed = (x: unknown) => {
+    const t =
+      typeof x === 'string'
+        ? x
+            .trim()
+            .toLowerCase()
+            .replace(/[\s-]+/g, '_')
+        : '';
+    return values.includes(t) ? t : '';
+  };
+  const part = listed(args.about);
+  const keys = Object.keys(args)
+    .map(listed)
+    .filter((k) => k && !HELP_PARTS.includes(k));
+  const id = listed(args.setting) || (keys.length === 1 ? keys[0] : '');
+  if (id && (!part || part === 'settings')) return { about: id };
+  if (part) return { about: part };
+  return typeof args.about === 'string' && args.about.trim() ? { about: 'features' } : {};
+}
+
 /** validateCall's refusal of a message, email or call to the user themselves. */
 export const TO_USER = 'to is the user';
 
@@ -971,13 +999,7 @@ export type Validated = { ok: true; args: Record<string, unknown> } | { ok: fals
 export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validated {
   const spec = tools.find((t) => t.name === call.tool);
   if (!spec) return { ok: false, error: `unknown tool ${call.tool}` };
-  // help: the one setting asked about may also come under "setting" (the earlier shape).
-  if (call.tool === 'help') {
-    const { about, setting } = call.args;
-    const id = typeof setting === 'string' ? setting.trim().toLowerCase() : '';
-    if (id && spec.args.about?.values?.includes(id) && (!about || about === 'settings'))
-      call = { tool: 'help', args: { about: id } };
-  }
+  if (call.tool === 'help') call = { tool: 'help', args: helpArgs(call.args, spec) };
   const out: Record<string, unknown> = {};
   for (const [name, a] of Object.entries(spec.args)) {
     let v = call.args[name];
