@@ -6,6 +6,7 @@ import {
   MOMENT_CHARS,
   clip,
   memoryContext,
+  NOTES_HEADER,
   pickFacts,
 } from '@/engine/prompt-budget';
 
@@ -64,6 +65,12 @@ describe('memoryContext', () => {
       expect(l).toContain('(Anna)');
       expect(l.slice(l.indexOf('(Anna) ') + 7).length).toBeLessThanOrEqual(MOMENT_CHARS);
     }
+  });
+  it('says the notes are for this question and may be about something else', () => {
+    const ctx = memoryContext([moment(1, 'The locker code is 4417.')], ['I live in Leeds.']);
+    expect(ctx.startsWith(`${NOTES_HEADER}\n- Saved fact: I live in Leeds.\n- [`)).toBe(true);
+    expect(ctx.endsWith('The locker code is 4417.\n\n')).toBe(true);
+    expect(NOTES_HEADER).toMatch(/for this question .* may be about something else/);
   });
   it('stays short for a typical question: far below the old 6 x 300 char budget', () => {
     const ms = Array.from({ length: 6 }, (_, i) => moment(i, 'blah '.repeat(80)));

@@ -35,7 +35,13 @@ export async function decideRequest(
     /** The chat's last exchange, when recent: read only when the model says the request replies to it. */
     previous?: { q: string; a: string };
   } = {},
-): Promise<{ decision: Decision; ms: number; reply: string }> {
+): Promise<{
+  decision: Decision;
+  ms: number;
+  reply: string;
+  /** The model said the request is a reply to the chat's last exchange (REPLY_SYSTEM). */
+  follow: boolean;
+}> {
   const t0 = Date.now();
   // With a file attached, a question about a document is about that file: tools that read the
   // camera, the phone or a typed sum aren't offered (NOT_WITH_FILE).
@@ -82,5 +88,5 @@ export async function decideRequest(
   const r = await sort(follow ? opts.previous : undefined);
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;
-  return { decision: r.decision, ms: Date.now() - t0, reply: r.reply };
+  return { decision: r.decision, ms: Date.now() - t0, reply: r.reply, follow };
 }

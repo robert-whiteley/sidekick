@@ -7,11 +7,13 @@ const BASE =
   'message: then write it yourself. A written answer may use simple markdown (a short list, ' +
   'numbered steps, bold or a small table) when it helps; a question marked (spoken) gets plain ' +
   'spoken sentences only. If you are given a photo, ' +
-  "use what you can see in it. You may be given notes from the user's memory; use them only " +
-  'when they answer the question, and say so if you are not sure. Never mention the notes, ' +
-  'your memory or earlier questions unless the user asks about them. Say you did, are doing or ' +
-  'will do something only if this chat shows it was done; you cannot act later by yourself or ' +
-  'change how you work, so say that instead of promising.';
+  'use what you can see in it. A question may be about your own earlier answers in this ' +
+  "conversation: answer it from them. You may be given notes from the user's memory: use a " +
+  'note only when it answers the question, and say so if you are not sure; when none does, ' +
+  'answer from the conversation and what you know, and never list the notes or say what they ' +
+  'lack. Never mention the notes or your memory unless the user asks about them. Say you did, ' +
+  'are doing or will do something only if this chat shows it was done; you cannot act later by ' +
+  'yourself or change how you work, so say that instead of promising.';
 
 /**
  * What the iPhone app can and can't do (ADR 0006), so the model doesn't guess: asked to watch
