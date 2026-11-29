@@ -54,6 +54,9 @@ describe('parseLocationQuestion', () => {
   it('where now / parked', () => {
     expect(p('Where am I?')).toEqual({ kind: 'whereNow' });
     expect(p('what town is this')).toEqual({ kind: 'whereNow' });
+    // Written by the location tool for its nearest_town / nearest_city choice (tools.ts).
+    expect(p('what is the nearest city')).toEqual({ kind: 'nearest', size: 'city' });
+    expect(p('what is the nearest town')).toEqual({ kind: 'nearest', size: 'town' });
     expect(p('where did I park')).toEqual({ kind: 'parked' });
     expect(p("where's my car?")).toEqual({ kind: 'parked' });
   });

@@ -18,7 +18,7 @@ import PrivacySettings from '@/app/settings/privacy';
 import { phoneFeatures, readDeviceProfile } from '@/engine/device-profile';
 import { allIphoneTexts, ANDROID_ONLY_WORDS, IPHONE, platformText } from '@/engine/platform-text';
 import { systemPrompt } from '@/engine/prompts';
-import { helpText } from '@/engine/quick-commands-logic';
+import { aboutAppPart } from '@/engine/app-guide';
 import { integrationAvailability } from '@/features/settings/connections-logic';
 import { EXPLAINER, introMessage } from '@/features/onboarding/first-run';
 import { StorageScreen } from '@/features/storage/StorageScreen';
@@ -131,18 +131,22 @@ describe('iPhone texts', () => {
   });
 
   test('"what can you do?", first run and phone features', () => {
-    const help = helpText({
-      camera: false,
+    // What the model is given for a question about the app (app-guide.ts).
+    const help = aboutAppPart({
+      os: 'ios',
+      online: false,
       listening: false,
-      memory: true,
+      liveCamera: false,
+      pictureModel: false,
+      phoneSearch: false,
+      locationMemory: true,
+      speakAnswers: false,
       calendar: true,
       messages: false,
       email: false,
-      online: false,
-      location: true,
-      iphone: true,
     });
-    expect(help).toMatch(/camera button/);
+    expect(help).toMatch(/Camera button/);
+    expect(help).not.toMatch(/Listen|live camera on|alarms and timers,/);
     const first = [introMessage().text, ...introMessage().tries, ...EXPLAINER.map((e) => e.body)];
     const features = phoneFeatures(readDeviceProfile()).flatMap((f) => [f.name, f.why ?? '']);
     expect(androidOnly([help, ...first, ...features])).toEqual([]);

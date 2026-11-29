@@ -113,7 +113,15 @@ export type RegistryCtx = {
 export type SettingDef = {
   id: string;
   name: string;
+  /** The short plain description (what the user is told; required for every setting, tested). */
   desc: string;
+  /**
+   * More for the AI, next to the short description so the two can't drift: how it works, what
+   * it costs (battery, storage, what goes online and to whom), when to suggest it. Given to
+   * the model only for a question about this setting (app-settings.ts settingsGuide), never in
+   * the standing prompt; the answer to "tell me more about X" comes from here.
+   */
+  detail?: string;
   section: SectionId;
   type: SettingType;
   choices?: Choice[];
@@ -142,8 +150,12 @@ export type SettingDef = {
   consequence?: string | ((next: SettingValue, cur: SettingValue) => string);
   /** For actions: what it does, as "Tap Approve to …" ends ("delete everything from today"). */
   verb?: string;
+  /** For an action that opens a screen: what to say once it is open (what to tap there). */
+  done?: string;
   /** Android only (why not on iPhone: docs/decisions/0006). */
   android?: boolean;
+  /** With android: said on an iPhone instead of "X isn't on iPhone" (the truth, and what there is). */
+  ios?: string;
   effect?: EffectId;
 };
 
@@ -470,6 +482,10 @@ const STATIC: SettingDef[] = [
     id: 'remember_photos',
     name: 'Remember photos',
     desc: 'keep photos you ask about, so later questions can look again',
+    detail:
+      'On: a photo sent with a question is kept on the phone with the answer, so "what was ' +
+      'in the photo I just took" can look at it again. Off: only the question and answer ' +
+      'are kept, and the photo itself cannot be looked at again. Photos use storage.',
     section: 'camera',
     type: 'boolean',
     risk: 'critical',
@@ -548,6 +564,11 @@ const STATIC: SettingDef[] = [
     id: 'location_memory',
     name: 'Remember where I was',
     desc: 'location track, named places and parking, kept on the phone',
+    detail:
+      'Records where the phone is while Sidekick is open or listening, to answer where the ' +
+      'user was, where they parked and how long they stayed. Positions stay in the encrypted ' +
+      'database on the phone; town names come from a list built into the app, with no ' +
+      'internet. Needs the location permission.',
     section: 'privacy',
     type: 'boolean',
     risk: 'critical',
@@ -606,6 +627,13 @@ const STATIC: SettingDef[] = [
     id: 'online_lookup',
     name: 'Online lookup',
     desc: 'look things up on Wikipedia and DuckDuckGo (sends only the question)',
+    detail:
+      'Off by default. When on, a question that needs the web sends only a few search words, ' +
+      'written on the phone, to Wikipedia and DuckDuckGo (and to your own search server or ' +
+      'news feeds if set); memories, photos and voice are never sent. The weather also needs ' +
+      'it: the location, rounded to about 1 km, goes to MET Norway. Suggest it for current ' +
+      'facts, news, research and the weather. Without the internet such a question waits and ' +
+      'is answered once back online.',
     section: 'privacy',
     type: 'boolean',
     risk: 'critical',
@@ -666,6 +694,10 @@ const STATIC: SettingDef[] = [
     id: 'off_the_record',
     name: 'Off the record',
     desc: 'use memories but save nothing until you leave it (or restart)',
+    detail:
+      'While on, questions still use what is remembered, but nothing new is saved: no chat, ' +
+      'no memories, no places. Also in the menu at the top left of the chat. Suggest it for ' +
+      'something the user does not want kept.',
     section: 'privacy',
     type: 'boolean',
     risk: 'critical',
@@ -915,12 +947,24 @@ const STATIC: SettingDef[] = [
     id: 'phone_assistant',
     name: 'Phone assistant',
     desc: 'make Sidekick the phone’s assistant: the assistant gesture then opens it to ask about the screen, and it can read texts and call history when asked (chosen in the phone’s settings)',
+    detail:
+      'Android lets one app be the phone’s digital assistant. As that app, Sidekick opens ' +
+      'with the assist gesture (a long press on the power or home button, or a swipe from a ' +
+      'bottom corner, depending on the phone), can be asked about what is on the screen, and ' +
+      'can read out texts (SMS) and the call history: Android allows those only for the ' +
+      'assistant app, they are read on the phone when asked, and only while Sidekick holds ' +
+      'the role. Sidekick cannot switch it on itself: it opens the phone’s screen and the ' +
+      'user chooses Sidekick there. Also at Settings → Phone features → Digital assistant.',
     section: 'assistant',
     type: 'action',
     store: 'runtime',
-    risk: 'critical',
+    // Only opens the phone's own screen; the choice is made there by the user.
+    risk: 'normal',
     verb: 'open the phone’s assistant settings',
-    consequence: 'As the phone’s assistant, Sidekick can see the screen when you ask it to.',
+    done: 'The phone’s assistant screen is open. Tap “Digital assistant app” (or “Default digital assistant app”) and choose Sidekick.',
+    ios:
+      'An iPhone has no such setting: only Siri can be its assistant. You can still reach ' +
+      'Sidekick quickly through Siri, the Shortcuts app, the Action Button or Control Centre.',
     android: true,
   },
   {

@@ -1,4 +1,6 @@
 import { onListeningByVoice } from '@/engine/quick-commands';
+import { onNewChatRequest } from '@/engine/new-chat';
+import { pendingRequests } from '@/engine/pending-request';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -490,6 +492,11 @@ export function AskScreen({
 
   // "Stop listening" / "start listening" said to Sidekick.
   useEffect(() => onListeningByVoice(setListening), []);
+  // Asked in the chat: "clear the chat" (its card's New chat button), and a request that waited
+  // for a setting to be switched on, asked again once it is (pending-request.ts).
+  const newChatRef = useRef<() => void>(() => {});
+  useEffect(() => onNewChatRequest(() => newChatRef.current()), []);
+  useEffect(() => pendingRequests.onRun((q) => askRef.current(q)), []);
   // Listening can stop outside this screen (Stop in the notification, Android ending the service):
   // re-read the real state when the app comes back and every few seconds while it is open, so the
   // button never shows "on" for a microphone that is off. A cheap synchronous native read.
@@ -1777,6 +1784,7 @@ export function AskScreen({
     followRef.current = true;
     setShowJump(false);
   };
+  newChatRef.current = newChat;
 
   /** Scrolled to the top: the exchanges before the oldest one on screen (since the last New chat). */
   const loadOlder = () => {

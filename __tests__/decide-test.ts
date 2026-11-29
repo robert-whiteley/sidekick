@@ -308,7 +308,7 @@ test('the sorter has an example for the interpreter and for deleting what Sideki
   const sys = catalogSystem();
   expect(sys).toContain('Request: Close the interpreter\ninterpreter');
   expect(sys).toContain('Request: Delete everything from today\napp_setting');
-  expect(sys).toMatch(/^app_setting: .*delete what Sidekick kept/m);
+  expect(sys).toMatch(/^app_setting: .*delete what Sidekick has saved in memory/m);
 });
 
 describe('a follow-up', () => {
