@@ -599,7 +599,11 @@ const CALENDAR_AHEAD_MS = 366 * 86_400_000;
  * and said exactly (calendar-logic.ts), with a button for each event that opens it in the
  * calendar app. [when]: the day or span as said; [about]: an event's name, if one was named.
  */
-export async function readCalendar(when: string, about: string, now: Date): Promise<PlannedAction> {
+export async function readCalendar(
+  when: string,
+  about: string,
+  now: Date,
+): Promise<PlannedAction | null> {
   if (!isOn('calendar', 'read')) return off('Reading your calendar');
   if (!(await calendarAllowed(false))) return needAccess('calendar', 'read your calendar');
   const t = now.getTime();
@@ -612,6 +616,9 @@ export async function readCalendar(when: string, about: string, now: Date): Prom
       : { from: t, to: t + 7 * 86_400_000, label: 'in the next 7 days' });
   const all = await listEvents(span.from, span.to);
   const events = matchEvents(all, about);
+  // A named thing with no day that isn't in the calendar ("when does my car registration run
+  // out?") may be in memory instead: null lets the normal answer look there.
+  if (!events.length && about.trim() && !said) return null;
   return {
     kind: 'reply',
     text: describeEvents(events, span, about.trim()),

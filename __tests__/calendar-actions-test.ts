@@ -1,7 +1,9 @@
 import {
+  addContact,
   contactNumber,
   drafts,
   planDeleteEvents,
+  moveEventTo,
   planIntent,
   readCalendar,
   runAction,
@@ -20,6 +22,7 @@ const mockCal = {
   status: 'undetermined',
   events: [] as CalEvent[],
   deleted: [] as string[],
+  found: null as null | Record<string, unknown>,
 };
 const mockSettings = { actionSend: 'ask', sourceContacts: false };
 
@@ -58,7 +61,7 @@ jest.mock('../src/integrations/calendar', () => ({
     return { deleted: ids, failed: 0 };
   },
   saveEvent: async () => ({ id: 'new1', calendar: 'Personal' }),
-  findEvent: async () => null,
+  findEvent: async () => mockCal.found,
 }));
 
 // Sunday 29 November 2026, 10:00.
@@ -113,13 +116,15 @@ it('without the permission: asks on a card, then the same request is asked again
 it('with it: says what is on, with a button that opens each event', async () => {
   mockCal.status = 'granted';
   const r = await readCalendar('tomorrow', '', now);
-  if (r.kind !== 'reply') throw new Error();
+  if (r?.kind !== 'reply') throw new Error();
   expect(r.text).toMatch(/^1 event in your calendar tomorrow:\n• 3:00\sPM to 4:00\sPM: Dentist/);
   expect(r.links).toEqual([{ label: 'Open Dentist', open: 'event:e1' }]);
   expect(card()).toBeUndefined();
   // A named event with no day: looked for over the coming year.
   const named = await readCalendar('', 'dentist appointment', now);
   expect(named).toMatchObject({ text: expect.stringMatching(/in the coming year for "dentist/) });
+  // A named thing that is not in the calendar: left to the normal answer (memory).
+  expect(await readCalendar('', 'car registration', now)).toBeNull();
   expect(await readCalendar('today', '', now)).toMatchObject({
     text: 'Nothing in your calendar today.',
     links: [],
@@ -196,5 +201,28 @@ it('a number asked before contacts are connected: Allow connects them and carrie
     kind: 'reply',
     text: 'Mia: 0123.',
     links: [{ label: 'Open Mia in Contacts', open: 'contact:7' }],
+  });
+});
+
+it('an event is renamed or moved on a card, saved only on Save', async () => {
+  mockCal.status = 'granted';
+  mockCal.found = { ...dentist };
+  const p = await moveEventTo('dentist', '', now, { title: 'Hygienist' });
+  if (p?.kind !== 'draft' || p.draft.kind !== 'event') throw new Error();
+  expect(p.draft.title).toMatch(/^Change "Dentist", /);
+  expect(p.draft.fields).toMatchObject({ title: 'Hygienist', start: dentist.start, eventId: 'e1' });
+  const done = await runAction(p.draft.id);
+  expect(done.note).toMatch(/^Updated in your Personal calendar: Hygienist/);
+  // No new time and nothing else to change: asks.
+  expect(await moveEventTo('dentist', '', now)).toMatchObject({
+    text: expect.stringMatching(/^When should/),
+  });
+  mockCal.found = null;
+});
+
+it('a new contact needs a number or an email before the Contacts screen opens', async () => {
+  expect(await addContact('Priya Shah', '', '')).toEqual({
+    kind: 'reply',
+    text: "What is Priya Shah's number or email?",
   });
 });

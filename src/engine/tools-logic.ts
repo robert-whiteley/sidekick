@@ -241,7 +241,9 @@ export const TOOLS: ToolSpec[] = [
     // "what's in my calendar today" right after adding an event, the answer was "I do not have
     // access" (owner's phone, 29 Nov).
     name: 'calendar',
-    desc: 'say what is in my calendar: my events and appointments on a day or in a week, or when one of them is',
+    // "On a day or in a week" took "What day of the week is Christmas Day?" from the date tool
+    // (cloud bench, 29 Nov).
+    desc: 'say what is in my own calendar: the events, appointments and meetings I have at some time, or when one of mine is',
     kind: 'info',
     args: {
       when: s('the day or time span as said, e.g. today, tomorrow, Friday, this week'),

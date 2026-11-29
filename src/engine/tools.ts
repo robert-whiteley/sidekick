@@ -203,8 +203,10 @@ export async function runTool(
       return { kind: 'answer', clipboard: true };
     case 'play_recording':
       return { kind: 'answer', recording: true };
-    case 'calendar':
-      return { kind: 'plan', plan: await readCalendar(str(a.when), str(a.about), now) };
+    case 'calendar': {
+      const p = await readCalendar(str(a.when), str(a.about), now);
+      return p ? { kind: 'plan', plan: p } : null;
+    }
     case 'delete_event':
       // Never from a routine or off the record run by outside text: the card needs the user.
       if (ctx.routine) return null;
