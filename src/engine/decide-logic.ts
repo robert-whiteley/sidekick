@@ -292,12 +292,16 @@ export function decidePrompt(
   previous?: { q: string; a: string },
   photo = false,
   file = false,
+  /** The photo is a screenshot of the screen the user called Sidekick over (the assist gesture). */
+  screen = false,
 ): string {
-  const line = photo
-    ? `Request (with a photo): ${question}`
-    : file
-      ? `Request (with a file attached): ${question}`
-      : `Request: ${question}`;
+  const line = screen
+    ? `Request (with a screenshot of my screen): ${question}`
+    : photo
+      ? `Request (with a photo): ${question}`
+      : file
+        ? `Request (with a file attached): ${question}`
+        : `Request: ${question}`;
   if (!previous) return line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (

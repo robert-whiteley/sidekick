@@ -275,6 +275,20 @@ function allPhoneFeatures(p: DeviceProfile): PhoneFeature[] {
       why: android ? 'Needs Android 10 or newer' : notIphone('one microphone at a time'),
     },
     {
+      id: 'answerCalls',
+      name: 'Answer or decline a call by voice (driving and walking mode)',
+      available: android && p.osVersion >= 28,
+      why: android
+        ? 'Needs Android 9 or newer'
+        : notIphone('only the Phone app and Siri can answer a call'),
+    },
+    {
+      id: 'voiceKeyboard',
+      name: 'Voice typing keyboard for any app',
+      available: android,
+      why: notIphone('a keyboard made by an app may not use the microphone'),
+    },
+    {
       id: 'openApps',
       name: 'Open apps by name',
       available: android,

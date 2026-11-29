@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
+import { setLastAnswer } from './last-answer';
 import { planCameraChange } from './camera-settings-logic';
 import { postCodeCards, scanCodes } from './codes';
 import { describeCode } from './codes-logic';
@@ -29,6 +30,7 @@ const listeningListeners = new Set<(on: boolean) => void>();
 export function trackAnswer(onText: (full: string) => void): (full: string) => void {
   return (full) => {
     if (full.trim()) lastAnswer = full;
+    setLastAnswer(full);
     onText(full);
   };
 }

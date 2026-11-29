@@ -113,6 +113,17 @@ const EXTRA: [string, string, Record<string, unknown>?][] = [
   ['help', 'What does the ear button at the top do?', { about: 'features' }],
   ['new_chat', 'Delete the chat'],
   ['last_photo', 'What did I just take a photo of?'],
+  // Wave 2: acting on a found file, a file from an answer, the screen's words.
+  ['file_action', 'Share that file', { do: 'share' }],
+  ['file_action', 'Delete it from my phone', { do: 'delete' }],
+  ['file_action', 'Rename it to Acme November', { do: 'rename' }],
+  ['file_action', 'Move it to my Bills folder', { do: 'move' }],
+  ['save_as', 'Save that as a PDF', { format: 'pdf' }],
+  ['save_as', 'Make a Word document of that called Rome trip', { format: 'word' }],
+  ['save_as', 'Put that in a spreadsheet for me', { format: 'spreadsheet' }],
+  ['save_as', 'Export this answer as a text file', { format: 'text' }],
+  ['screen_text', 'Read this screen to me', { do: 'read_aloud' }],
+  ['screen_text', 'What is the order number on this page?', { do: 'answer' }],
   ['look', "I'm live streaming. What am I looking at right now?"],
 ];
 

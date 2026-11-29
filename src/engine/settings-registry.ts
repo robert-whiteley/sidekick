@@ -91,6 +91,7 @@ export type EffectId =
   | 'folders'
   | 'photos'
   | 'location'
+  | 'phoneCalls'
   | 'wakeWord';
 
 /** The Recommended values for this phone that a setting can follow (device-profile.ts). */
@@ -330,6 +331,31 @@ const STATIC: SettingDef[] = [
     ],
     recommended: () => 'auto',
     risk: 'normal',
+  }),
+  s('answerCallsByVoice', {
+    id: 'answer_calls_by_voice',
+    name: 'Answer calls by voice',
+    desc: 'in driving and walking mode, say who is calling and answer or decline when you say so',
+    detail:
+      'Android only, and only while driving and walking mode is active. When the phone rings ' +
+      'Sidekick says who is calling (the name from your contacts when Android gives the ' +
+      'number, which it does only while Sidekick is the phone’s assistant; otherwise “Someone ' +
+      'is calling”), listens for a few seconds, and answers or declines the call if that is ' +
+      'what you said, in any words. Anything else leaves the call ringing. It needs Android’s ' +
+      'phone permission (“make and manage phone calls”), asked when this is switched on, and ' +
+      'works while Sidekick is open or listening. Sidekick never hears the call itself and ' +
+      'keeps nothing about it. Emergency calls cannot be ended.',
+    section: 'assistant',
+    type: 'boolean',
+    recommended: () => false,
+    // Grants an OS permission and lets a spoken word pick up or reject a call.
+    risk: 'critical',
+    riskOf: whenOn('critical'),
+    consequence:
+      'Sidekick may answer or decline a ringing call when you say so, and Android asks for its phone permission.',
+    effect: 'phoneCalls',
+    android: true,
+    ios: 'An iPhone lets no app answer or decline a phone call: only the Phone app and Siri can.',
   }),
   s('quietSpeech', {
     id: 'quiet_at_night',
@@ -965,6 +991,30 @@ const STATIC: SettingDef[] = [
     ios:
       'An iPhone has no such setting: only Siri can be its assistant. You can still reach ' +
       'Sidekick quickly through Siri, the Shortcuts app, the Action Button or Control Centre.',
+    android: true,
+  },
+  {
+    id: 'voice_typing_keyboard',
+    name: 'Voice typing keyboard',
+    desc: 'a Sidekick keyboard with a microphone: tap it and speak to type in any app (switched on in the phone’s keyboard settings)',
+    detail:
+      'Android only. Sidekick comes with a small on-screen keyboard: a microphone, space, ' +
+      'delete, enter and a key that switches back to the usual keyboard. Tap the microphone ' +
+      'and speak; the words are typed into whatever app is in front, and listening stops when ' +
+      'it is tapped again or after a while without speech. Speech is turned into text on the ' +
+      'phone by the same speech model the app uses; nothing goes online and nothing typed is ' +
+      'kept or logged. It must be switched on once in the phone’s settings (System → Keyboard ' +
+      '→ On-screen keyboard), where Android warns, as for every keyboard, that a keyboard can ' +
+      'see what is typed. After that, pick it with the keyboard-switch key of any keyboard. ' +
+      'It needs the microphone permission and the speech model, both set up in the app.',
+    section: 'assistant',
+    type: 'action',
+    store: 'runtime',
+    // Only opens the phone's own screen; the keyboard is switched on there by the user.
+    risk: 'normal',
+    verb: 'open the phone’s keyboard settings',
+    done: 'The phone’s keyboard list is open. Switch on “Sidekick voice typing” there. Then, in any app, tap the keyboard-switch key and choose it.',
+    ios: 'On iPhone a keyboard made by an app may not use the microphone, so there is no Sidekick keyboard; the dictation key on the iPhone’s own keyboard types by voice.',
     android: true,
   },
   {

@@ -11,6 +11,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import java.io.File
 import java.text.SimpleDateFormat
@@ -126,9 +127,21 @@ object Gallery {
 
   /** Opens a found photo or file in the phone's own app for it; false if none can. */
   fun open(ctx: Context, ref: String, mime: String?): Boolean {
-    val u = uriOf(ref)
+    var u = uriOf(ref)
     if (u.scheme == "file") return false // Android refuses file:// links to other apps.
-    val type = mime ?: try { ctx.contentResolver.getType(u) } catch (_: Exception) { null }
+    var folder = false
+    // A folder the user picked (a tree address): the Files app opens it as a folder.
+    if (ref.contains("/tree/") && !ref.contains("/document/")) {
+      try {
+        u = DocumentsContract.buildDocumentUriUsingTree(u, DocumentsContract.getTreeDocumentId(u))
+        folder = true
+      } catch (_: Exception) {
+        return false
+      }
+    }
+    val type =
+      if (folder) DocumentsContract.Document.MIME_TYPE_DIR
+      else mime ?: try { ctx.contentResolver.getType(u) } catch (_: Exception) { null }
     val intent =
       Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(u, type ?: "*/*")

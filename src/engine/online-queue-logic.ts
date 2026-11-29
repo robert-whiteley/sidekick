@@ -121,6 +121,9 @@ export const TOOL_NET: Record<string, NetNeed> = {
   list_watches: 'offline',
   contact_number: 'offline',
   play_recording: 'offline',
+  file_action: 'offline',
+  save_as: 'offline',
+  screen_text: 'offline',
 };
 
 /** At most this many wait (oldest dropped first). */

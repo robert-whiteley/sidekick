@@ -28,6 +28,8 @@ import {
 } from '@/memory/gallery-logic';
 import { ftsQuery, fuseRankings } from '@/memory/search-logic';
 import { errorLabel } from './log';
+import { rememberFound } from './found-item';
+import { fromLibrary } from './file-actions';
 
 export type FindRequest = {
   what: string;
@@ -207,6 +209,14 @@ export async function findOnPhone(
     system: SYSTEM_PROMPT,
     maxTokens: 200,
     scratch: true,
+  });
+  // Kept for a follow-on request about it ("share it", "delete that one": file-actions.ts).
+  rememberFound({
+    kind: f.kind,
+    ref: f.ref,
+    name: f.title.split('/').pop() || f.title,
+    library: f.kind === 'photo' && (await fromLibrary(f.ref)),
+    at: Date.now(),
   });
   // Android opens the original in the phone's own app; the iPhone shows the photo in the chat.
   const open =
