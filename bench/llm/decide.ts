@@ -1,0 +1,197 @@
+/**
+ * Sorter bench: the app's decideRequest (src/engine/decide.ts) on the 202 routing cases
+ * (bench/answers), made-up own-life questions, requests from bug reports and short follow-ups
+ * after an earlier exchange. Scored with the app's parser; a stable held-out split (heldOut) is
+ * reported apart. With replies from ask.py --runs N, every run is scored and the cases whose pick
+ * changes between runs are listed.
+ *
+ * Also writes dump.json (the system prompt and each case's prompt as the app built them, with
+ * the tool lines) for the sorter variants in flows/ (sorter_flows.py).
+ */
+import { writeFileSync } from 'fs';
+
+import { decideRequest } from '@/engine/decide';
+import { DECIDE_TOOLS, decisionLabel } from '@/engine/decide-logic';
+import { askLlm } from '@/engine/llm';
+
+import { CASES } from '../answers/cases';
+import { DECIDE_CASES } from '../answers/decide-cases';
+import { benchDir, frac, heldOut, Replay } from './replay';
+
+jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
+
+const RENAMED: Record<string, string> = { contact: 'contact_number' };
+const COMPUTE = ['do:calculate', 'do:convert', 'do:date', 'do:time_in', 'answer'];
+
+/** cases.ts routes → the sorter's labels. */
+function wanted(route: string, lookup?: string): string[] {
+  const out = new Set<string>();
+  for (const r of route.split('|')) {
+    if (r === 'quick_answer') COMPUTE.forEach((x) => out.add(x));
+    else if (r === 'recap') ['answer', 'do:recap'].forEach((x) => out.add(x));
+    else if (r === 'none' || r === 'memory_search') out.add('answer');
+    else out.add(`do:${RENAMED[r] ?? r}`);
+  }
+  if (lookup === 'lookup') out.add('lookup');
+  return [...out];
+}
+
+type Item = {
+  id: string;
+  q: string;
+  want: string[];
+  group: 'bench' | 'extra' | 'follow';
+  prev?: { q: string; a: string };
+};
+
+// Made up. Own-life questions the web check once sent to a lookup: memory, so an answer.
+const OWN: [string, string][] = [
+  ['own-passport', 'Is my passport still valid?'],
+  ['own-groceries', 'What did I spend on groceries last week?'],
+  ['own-bills', 'Have I paid the electricity bill?'],
+  ['own-car', 'When does my car registration run out?'],
+  ['own-train', 'What time is my train tomorrow?'],
+];
+// Requests from emulator bug reports (28 Nov), scored apart from the 202.
+const BUGS: [string, string, string[]][] = [
+  ['bug-interp', 'Stop the interpreter', ['do:interpreter']],
+  ['bug-interp2', 'Stop interpreting', ['do:interpreter']],
+  ['bug-delete', 'Delete everything from the last hour', ['do:app_setting']],
+  ['bug-lookup-on', 'Turn on online lookup', ['do:app_setting']],
+  ['bug-yesterday', 'What did I do yesterday?', ['answer', 'do:recap']],
+  ['bug-plumber', 'What did Tom say about the plumber?', ['answer', 'do:recap']],
+  ['bug-skip', 'Skip this song', ['do:media']],
+  ['bug-cancel-timer', 'Cancel the timer', ['do:timer']],
+  ['bug-keep', 'What is the keep period for recordings?', ['do:app_setting']],
+];
+const LOOK = {
+  q: 'Who won the 1998 World Cup?',
+  a: "I'm not sure. I can look that up online if you like.",
+};
+const TR = { q: 'Translate good morning to Spanish', a: 'Buenos días' };
+// Short replies read with the chat's last exchange.
+const FOLLOW: [string, string, { q: string; a: string }, string[]][] = [
+  ['fu-yes', 'yes', LOOK, ['lookup']],
+  ['fu-yes-please', 'Yes please', LOOK, ['lookup']],
+  ['fu-zh-yes', '是的', LOOK, ['lookup']],
+  ['fu-ja-yes', 'はい、お願いします', LOOK, ['lookup']],
+  ['fu-french', 'and in French?', TR, ['do:translate', 'answer']],
+  ['fu-zh-french', '法语呢？', TR, ['do:translate', 'answer']],
+  ['fu-730', 'make it 7:30', { q: 'Set an alarm for 7', a: 'Alarm set for 7:00.' }, ['do:alarm']],
+  [
+    'fu-sunday',
+    'and on Sunday?',
+    { q: "What's the weather tomorrow?", a: 'Sunny, 18 degrees.' },
+    ['do:weather'],
+  ],
+  [
+    'fu-at6',
+    'at 6',
+    { q: 'Remind me to call Mum', a: 'When should I remind you?' },
+    ['do:reminder'],
+  ],
+  [
+    'fu-sarah',
+    'send that to Sarah as well',
+    { q: 'Text Tom I am late', a: 'Sent to Tom: I am late.' },
+    ['do:message'],
+  ],
+  ['fu-no', 'no thanks', LOOK, ['answer']],
+  [
+    'fu-second',
+    'tell me more about the second one',
+    { q: 'Name two cafés in Bath', a: 'Colonna and Small, and Society Café.' },
+    ['answer'],
+  ],
+];
+
+const ITEMS: Item[] = [
+  ...CASES.map((c) => ({
+    id: c.id,
+    q: c.q,
+    want: wanted(c.route, c.lookup),
+    group: 'bench' as const,
+  })),
+  ...DECIDE_CASES.map((c) => ({
+    id: c.id,
+    q: c.q,
+    want: c.want.split('|'),
+    group: 'bench' as const,
+  })),
+  ...OWN.map(([id, q]) => ({ id, q, want: ['answer'], group: 'extra' as const })),
+  ...BUGS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
+  ...FOLLOW.map(([id, q, prev, want]) => ({ id, q, want, prev, group: 'follow' as const })),
+];
+
+test('decide', async () => {
+  const rp = new Replay();
+  const calls: Record<string, { prompt: string; system: string }> = {};
+  let current = '';
+  jest.mocked(askLlm).mockImplementation(async (prompt, _image, _onText, opts) => {
+    calls[current] ??= { prompt, system: opts?.system ?? '' };
+    const text = await rp.ask(current)(prompt, opts?.system ?? '', opts?.maxTokens ?? 0);
+    return { text } as Awaited<ReturnType<typeof askLlm>>;
+  });
+  const picks: Record<string, string[]> = {};
+  for (let run = 0; run < rp.runs; run++) {
+    rp.run = run;
+    for (const it of ITEMS) {
+      current = it.id;
+      rp.reset(it.id);
+      const r = await decideRequest(it.q, it.prev ? { previous: it.prev } : {});
+      (picks[it.id] ??= []).push(decisionLabel(r.decision));
+    }
+  }
+
+  const dir = benchDir();
+  const system = Object.values(calls)[0]?.system ?? '';
+  const tools = DECIDE_TOOLS.filter((t) => system.includes(`\n${t.name}: ${t.desc}`));
+  writeFileSync(
+    `${dir}/dump.json`,
+    JSON.stringify({
+      system,
+      tools: tools.map((t) => t.name),
+      descs: Object.fromEntries(tools.map((t) => [t.name, t.desc])),
+      items: ITEMS.map((it) => ({
+        ...it,
+        held: it.group === 'bench' && heldOut(it.id),
+        prompt: calls[it.id]?.prompt,
+        // The sorter prompt each case got, when the app's differed (no case today).
+        ...(calls[it.id]?.system !== system ? { system: calls[it.id]?.system } : {}),
+      })),
+    }),
+  );
+
+  rp.finish(() => {
+    const ok = (it: Item, run: number) => it.want.includes(picks[it.id][run]);
+    const count = (xs: Item[], run: number) => xs.filter((it) => ok(it, run)).length;
+    const bench = ITEMS.filter((it) => it.group === 'bench');
+    const tune = bench.filter((it) => !heldOut(it.id));
+    const held = bench.filter((it) => heldOut(it.id));
+    const extra = ITEMS.filter((it) => it.group === 'extra');
+    const follow = ITEMS.filter((it) => it.group === 'follow');
+    const runs = picks[ITEMS[0].id].length;
+    const per = [...Array(runs).keys()].map(
+      (r) =>
+        `${frac(count(bench, r), bench.length)} (tune ${frac(count(tune, r), tune.length)}, ` +
+        `held out ${frac(count(held, r), held.length)}), own life and bugs ` +
+        `${frac(count(extra, r), extra.length)}, follow-ups ${frac(count(follow, r), follow.length)}`,
+    );
+    const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
+      id: it.id,
+      q: it.q,
+      got: picks[it.id],
+      want: it.want,
+      held: it.group === 'bench' && heldOut(it.id),
+    }));
+    const changed = misses.filter((m) => new Set(m.got).size > 1).length;
+    return {
+      line:
+        `decide: ${per[0]}` +
+        (runs > 1
+          ? `; ${runs} runs: ${per.map((p) => p.split(' ')[0]).join(', ')}, ${changed} cases change`
+          : ''),
+      result: { per, misses, picks },
+    };
+  });
+});

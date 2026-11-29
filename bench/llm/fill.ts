@@ -1,0 +1,146 @@
+/**
+ * Argument bench: the step after the sorter, which fills the chosen tool's arguments. Every
+ * routing case with a tool (bench/answers) plus made-up requests for each tool, asked with the
+ * app's prompts and checked with its schema (src/engine/tools-logic.ts). A refused reply is asked
+ * once more with fillRetryPrompt, as fillTool does (src/engine/tools.ts, which can't load
+ * under jest without the phone's native modules, so its few lines are followed here: the same
+ * system prompt, 140 tokens, and no retry for a message to the user).
+ */
+import {
+  fillPrompt,
+  fillRetryPrompt,
+  parseFillReply,
+  ROUTER_SYSTEM,
+  TO_USER,
+  toolByName,
+  type ToolSpec,
+  validateCall,
+} from '@/engine/tools-logic';
+
+import { CASES } from '../answers/cases';
+import { DECIDE_CASES } from '../answers/decide-cases';
+import { frac, Replay } from './replay';
+
+const RENAMED: Record<string, string> = { contact: 'contact_number' };
+// Made up: one or more requests for each catalog tool, the on/off and settings ones twice.
+const EXTRA: [string, string][] = [
+  ['find_on_phone', 'Find the photo of the parking ticket I took last week'],
+  ['recap', 'Give me a recap of yesterday'],
+  ['research', 'Research the best heat pumps for a small flat'],
+  ['reply_message', 'Reply to Ana that I will be there at six'],
+  ['read_messages', 'Read my WhatsApp messages from Leo'],
+  ['clipboard', 'Translate what I copied into French'],
+  ['move_event', 'Move my dentist appointment to Thursday at 4pm'],
+  ['texts', 'Read my last text message'],
+  ['calls', 'Who called me this morning?'],
+  ['call_back', 'Call them back'],
+  ['birthdays', 'Whose birthday is coming up?'],
+  ['name_place', 'What is this place called?'],
+  ['stop_watching', 'Stop watching for the cat'],
+  ['find_phone', 'Make my phone ring loudly'],
+  ['find_phone', 'Stop the ringing'],
+  ['app_setting', 'Turn off online lookup in Sidekick'],
+  ['app_setting', 'What is the keep period for recordings?'],
+  ['missed', 'What did I miss?'],
+  ['feedback', 'Tell the makers the voice is too quiet'],
+  ['convert', 'How many kilometres is 26 miles?'],
+  ['date', 'How many days until 3 March?'],
+  ['time_in', 'What time is it in Tokyo?'],
+  ['translate', 'How do you say good night in Italian?'],
+  ['interpreter', 'Stop interpreting'],
+  ['scan', 'Scan this QR code'],
+  ['list_watches', 'What are you watching for?'],
+  ['contact_number', "What's Mia's number?"],
+  ['listening', 'Start listening again'],
+  ['listening', 'Stop listening for an hour'],
+  ['camera', 'Turn the camera off'],
+  ['camera', 'Camera on please'],
+  ['phone_setting', 'Torch off'],
+  ['phone_setting', 'Turn the brightness up'],
+  ['phone_setting', 'Mute the phone'],
+  ['phone_setting', 'Set the volume to 30 percent'],
+  ['phone_setting', 'Switch on do not disturb'],
+  ['phone_setting', 'Open the wifi settings'],
+  ['media', 'Pause the music'],
+  ['media', 'Skip this song'],
+  ['speech_speed', 'Talk slower'],
+  ['camera_setting', 'Use the front camera'],
+  ['watch', 'Tell me when the kettle boils'],
+  ['timer', 'Cancel the timer'],
+  ['alarm', 'Turn off my 7am alarm'],
+  ['play_recording', 'Play what Ana said about the keys'],
+  ['repeat', 'Say that again slowly'],
+  ['help', 'What can you do with the camera?'],
+  ['open_app', 'Open Spotify'],
+  ['remember', 'Remember that the spare key is under the blue pot'],
+  ['app_setting', 'Turn on online lookup'],
+  ['app_setting', 'Switch online lookup on please'],
+  ['app_setting', 'Delete everything from the last hour'],
+  ['app_setting', 'Delete all of today'],
+  ['app_setting', 'Turn off the wake word'],
+  ['app_setting', 'Is online lookup on?'],
+  ['app_setting', 'Make answers shorter'],
+  ['interpreter', 'Stop the interpreter'],
+  ['interpreter', 'Switch the interpreter to German'],
+];
+
+type Item = { id: string; q: string; spec: ToolSpec };
+
+function items(): Item[] {
+  const out: Item[] = [];
+  const add = (id: string, q: string, tool: string) => {
+    const spec = toolByName(tool);
+    if (spec) out.push({ id, q, spec });
+  };
+  for (const c of CASES)
+    for (const r of c.route.split('|'))
+      if (!['quick_answer', 'recap', 'none', 'memory_search'].includes(r))
+        add(`${c.id}:${r}`, c.q, RENAMED[r] ?? r);
+  for (const c of DECIDE_CASES)
+    for (const w of c.want.split('|'))
+      if (w.startsWith('do:')) add(`${c.id}:${w.slice(3)}`, c.q, w.slice(3));
+  EXTRA.forEach(([t, q], i) => add(`x${i}:${t}`, q, t));
+  return out;
+}
+
+test('fill', async () => {
+  const rp = new Replay();
+  const now = new Date(2026, 10, 28, 10, 0);
+  const rows: {
+    id: string;
+    q: string;
+    first: string;
+    error: string;
+    args?: unknown;
+    reply: string;
+  }[] = [];
+  for (const it of items()) {
+    const ask = rp.ask(it.id);
+    const tryOnce = async (p: string) => {
+      const reply = await ask(p, ROUTER_SYSTEM, 140);
+      const call = parseFillReply(reply, it.spec.name);
+      if (!call) return { reply, error: 'unparsed' };
+      if (call.tool === 'none') return { reply, error: 'none' };
+      const v = validateCall(call, [it.spec]);
+      return v.ok ? { reply, error: '', args: v.args } : { reply, error: v.error };
+    };
+    let r = await tryOnce(fillPrompt(it.q, now, it.spec));
+    const first = r.error;
+    if (r.error && r.error !== 'none' && r.error !== TO_USER)
+      r = await tryOnce(fillRetryPrompt(it.q, now, it.spec, r.error));
+    rows.push({
+      id: it.id,
+      q: it.q,
+      first,
+      error: r.error,
+      args: r.args,
+      reply: r.reply.trim().slice(0, 200),
+    });
+  }
+  rp.finish(() => ({
+    line:
+      `fill: ${frac(rows.filter((r) => !r.error).length, rows.length)} right after the retry, ` +
+      `${rows.filter((r) => !r.first).length} on the first try`,
+    result: { wrong: rows.filter((r) => r.error), rows },
+  }));
+});
