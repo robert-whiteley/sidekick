@@ -15,6 +15,7 @@ export const ICONS = {
   settings: { name: 'settings', code: 0xe8b8 },
   mic: { name: 'mic', code: 0xe029 },
   send: { name: 'arrow_upward', code: 0xe5d8 },
+  down: { name: 'arrow_downward', code: 0xe5db },
   camera: { name: 'photo_camera', code: 0xe412 },
   cameraOff: { name: 'no_photography', code: 0xf1a8 },
   stop: { name: 'stop', code: 0xe047 },
