@@ -1,29 +1,55 @@
 /**
  * The small markdown subset typed answers may use (prompts.ts): paragraphs, headings, bullet and
- * numbered lists, bold / italic, inline code and small tables. Anything else stays plain text.
+ * numbered lists, bold / italic, inline code, fenced code blocks, links and small tables.
+ * Anything else stays plain text.
  * Our own few lines instead of a library: nothing to licence, and it copes with half-written
  * text while an answer streams in. Pure; tested in __tests__/markdown-test.ts.
  */
 
-export type Span = { text: string; bold?: boolean; italic?: boolean };
+export type Span = {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  /** `inline code`: shown monospace. */
+  code?: boolean;
+  /** A web or mail link ([text](url) or a bare https:// address): opened only when tapped. */
+  href?: string;
+};
 
 export type Block =
   | { kind: 'para'; spans: Span[] }
   | { kind: 'heading'; spans: Span[] }
   | { kind: 'item'; marker: string; spans: Span[]; indent: number }
-  | { kind: 'table'; header: Span[][]; rows: Span[][][] };
+  | { kind: 'table'; header: Span[][]; rows: Span[][][] }
+  /** A fenced ``` block: monospace, kept exactly (no inline marks). lang '' when not given. */
+  | { kind: 'code'; lang: string; text: string };
 
 const HEADING = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/;
 const BULLET = /^(\s*)[-*+•]\s+(.*)$/;
 const NUMBERED = /^(\s*)(\d{1,3})[.)]\s+(.*)$/;
 const TABLE_ROW = /^\s*\|.*\|?\s*$/;
 const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const FENCE = /^\s{0,3}(`{3,}|~{3,})\s*([\w+#.-]*)/;
 
-/** Bold (**x** / __x__), italic (*x* / _x_) and `code` (shown plain). Unclosed marks drop. */
+/** Only these open from a tap (in the phone's browser or mail app); anything else stays text. */
+const SAFE_LINK = /^(https?:\/\/|mailto:)/i;
+
+/** A bare address: trailing punctuation (end of a sentence, a closing bracket) is not part of it. */
+const trimUrl = (u: string) => {
+  let url = u.replace(/[.,;:!?'"’”]+$/, '');
+  // "(see https://x.org/a)": the bracket closes the sentence unless the address opened one.
+  while (url.endsWith(')') && (url.match(/\(/g) ?? []).length < (url.match(/\)/g) ?? []).length)
+    url = url.slice(0, -1).replace(/[.,;:!?'"’”]+$/, '');
+  return url;
+};
+/**
+ * Bold (**x** / __x__), italic (*x* / _x_), `code`, [links](https://…) and bare https:// addresses.
+ * Unclosed marks drop.
+ */
 export function parseInline(text: string): Span[] {
   const out: Span[] = [];
   const re =
-    /\*\*(.+?)\*\*|__(.+?)__|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)|(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)|`([^`]+)`/g;
+    /`([^`]+)`|\[([^\]\n]+)\]\(<?((?:https?:\/\/|mailto:)[^\s<>]+?)>?\)|\b(https?:\/\/[^\s<>`]+)|\*\*(.+?)\*\*|__(.+?)__|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)|(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)/gi;
   let last = 0;
   let m: RegExpExecArray | null;
   const plain = (s: string) => {
@@ -33,10 +59,18 @@ export function parseInline(text: string): Span[] {
   };
   while ((m = re.exec(text))) {
     plain(text.slice(last, m.index));
-    if (m[1] ?? m[2]) out.push({ text: (m[1] ?? m[2])!, bold: true });
-    else if (m[3] ?? m[4]) out.push({ text: (m[3] ?? m[4])!, italic: true });
-    else out.push({ text: m[5]! });
-    last = m.index + m[0].length;
+    let end = m.index + m[0].length;
+    if (m[1]) out.push({ text: m[1], code: true });
+    else if (m[2] && m[3]) out.push({ text: m[2].replace(/\*\*|__|`/g, ''), href: m[3] });
+    else if (m[4]) {
+      const url = trimUrl(m[4]);
+      end = m.index + url.length;
+      re.lastIndex = end;
+      if (SAFE_LINK.test(url)) out.push({ text: url, href: url });
+      else plain(url);
+    } else if (m[5] ?? m[6]) out.push({ text: (m[5] ?? m[6])!, bold: true });
+    else out.push({ text: (m[7] ?? m[8])!, italic: true });
+    last = end;
   }
   plain(text.slice(last));
   return out;
@@ -61,6 +95,17 @@ export function parseMarkdown(text: string): Block[] {
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    // A fenced code block runs to its closing fence (or to the end while the answer streams).
+    const f = FENCE.exec(line);
+    if (f) {
+      flush();
+      const close = new RegExp(`^\\s{0,3}${f[1][0] === '`' ? '`' : '~'}{${f[1].length},}\\s*$`);
+      const code: string[] = [];
+      i++;
+      while (i < lines.length && !close.test(lines[i])) code.push(lines[i++]);
+      blocks.push({ kind: 'code', lang: f[2] ?? '', text: code.join('\n') });
+      continue;
+    }
     if (!line.trim()) {
       flush();
       continue;

@@ -36,6 +36,9 @@ export const ICONS = {
   edit: { name: 'edit', code: 0xe3c9 },
   info: { name: 'info', code: 0xe88e },
   warning: { name: 'warning', code: 0xe002 },
+  copy: { name: 'content_copy', code: 0xe14d },
+  retry: { name: 'refresh', code: 0xe5d5 },
+  readAloud: { name: 'volume_up', code: 0xe050 },
 } as const;
 
 export type IconName = keyof typeof ICONS;
