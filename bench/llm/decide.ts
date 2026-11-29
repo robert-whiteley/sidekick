@@ -1,7 +1,8 @@
 /**
  * Sorter bench: the app's decideRequest (src/engine/decide.ts) on the 202 routing cases
  * (bench/answers), made-up own-life questions, requests from bug reports and short follow-ups
- * after an earlier exchange. Scored with the app's parser; a stable held-out split (heldOut) is
+ * after an earlier exchange; the routing cases again after an unrelated exchange, as the app passes
+ * the last one within a few minutes. Scored with the app's parser; a stable held-out split (heldOut) is
  * reported apart. With replies from ask.py --runs N, every run is scored and the cases whose pick
  * changes between runs are listed.
  *
@@ -40,7 +41,7 @@ type Item = {
   id: string;
   q: string;
   want: string[];
-  group: 'bench' | 'extra' | 'follow';
+  group: 'bench' | 'extra' | 'follow' | 'after';
   prev?: { q: string; a: string };
 };
 
@@ -105,7 +106,11 @@ const FOLLOW: [string, string, { q: string; a: string }, string[]][] = [
   ],
 ];
 
-const ITEMS: Item[] = [
+// In the app a request within a few minutes of the last one gets that exchange too (assistant.ts),
+// mostly about something else: the routing cases are asked again after this one.
+const UNRELATED = { q: 'Turn on online lookup', a: 'Done: turn on online lookup.' };
+
+const BENCH: Item[] = [
   ...CASES.map((c) => ({
     id: c.id,
     q: c.q,
@@ -118,6 +123,11 @@ const ITEMS: Item[] = [
     want: c.want.split('|'),
     group: 'bench' as const,
   })),
+];
+
+const ITEMS: Item[] = [
+  ...BENCH,
+  ...BENCH.map((it) => ({ ...it, id: `${it.id}~after`, prev: UNRELATED, group: 'after' as const })),
   ...OWN.map(([id, q]) => ({ id, q, want: ['answer'], group: 'extra' as const })),
   ...BUGS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...FOLLOW.map(([id, q, prev, want]) => ({ id, q, want, prev, group: 'follow' as const })),
@@ -152,7 +162,7 @@ test('decide', async () => {
       system,
       tools: tools.map((t) => t.name),
       descs: Object.fromEntries(tools.map((t) => [t.name, t.desc])),
-      items: ITEMS.map((it) => ({
+      items: ITEMS.filter((it) => it.group !== 'after').map((it) => ({
         ...it,
         held: it.group === 'bench' && heldOut(it.id),
         prompt: calls[it.id]?.prompt,
@@ -170,12 +180,14 @@ test('decide', async () => {
     const held = bench.filter((it) => heldOut(it.id));
     const extra = ITEMS.filter((it) => it.group === 'extra');
     const follow = ITEMS.filter((it) => it.group === 'follow');
+    const after = ITEMS.filter((it) => it.group === 'after');
     const runs = picks[ITEMS[0].id].length;
     const per = [...Array(runs).keys()].map(
       (r) =>
         `${frac(count(bench, r), bench.length)} (tune ${frac(count(tune, r), tune.length)}, ` +
         `held out ${frac(count(held, r), held.length)}), own life and bugs ` +
-        `${frac(count(extra, r), extra.length)}, follow-ups ${frac(count(follow, r), follow.length)}`,
+        `${frac(count(extra, r), extra.length)}, follow-ups ${frac(count(follow, r), follow.length)}, ` +
+        `after an unrelated exchange ${frac(count(after, r), after.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
       id: it.id,
