@@ -586,7 +586,9 @@ score moves by one or two between runs.
 
 Before is the app without this change (bench on `chat-like` of 29 Nov), after is the final
 commit; its two runs of the bench as it is now (102 questions, with four more requests for the
-same story under another name) gave 99 and 98.
+same story under another name) gave 99, 98 and 98. The poem follow-up ("What is it about?")
+was answered in a kept chat each time, but after a reload got "I do not have any context" in 3
+of 4 runs.
 
 Prompt sizes are the question as the model gets it (notes included, not the system prompt), at
 four characters a token. Before, six of the eight general questions were answered, but all had
@@ -620,7 +622,7 @@ both times.
   18 such requests. The list now says what it is for, tells each turn ("The user asked", "You
   answered") and ends with "Write each new answer from scratch": the full request with another
   name was then new in 10 of 10, but "Now one about a lighthouse keeper called Ada" was still
-  the old story in 1 of 2 runs. Not fixed by wording; in a kept chat, where the turns are real
+  the old story in 2 of 3 runs. Not fixed by wording; in a kept chat, where the turns are real
   turns, it never happened (0 of about 50), so the fix is to give a restarted chat its turns as
   turns (LiteRT-LM's initial messages, a native change on both platforms; not done here). The
   stories the model wrote itself in the bench were never copied (10 a run); a story request
