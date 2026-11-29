@@ -999,6 +999,41 @@ and values or the features part is read. "Delete everything Sidekick has saved" 
 with a made-up `do` in two runs (it then only says the keep period; nothing is deleted).
 Sheet 10 of 11 in three runs and 9 in one (not touched here); the browser-link check is unchanged.
 
+### Tools that follow the app's state (29 Nov 2026, cloud model benches)
+
+Wave 2 added three tools the sorter is offered only in the app state they need
+(`device-tools-logic.ts offeredNow`): `file_action` after `find_on_phone` found a file, `save_as`
+once the chat has an answer, `screen_text` with an assist screenshot. The 202 routing cases
+therefore get the same sorter prompt as before. The cases asked after an exchange (the 202 again
+and the 12 follow-ups) now run with `save_as` offered, as in the app. 20 made-up requests in
+those states (`DEVICE` in `bench/llm/decide.ts`: 12 for the tools, 8 near requests that must not
+go to them) are scored apart as "state tools"; 10 argument cases were added to `fill.ts`.
+
+| Build                                            | decide  | follow-ups | after an exchange | state tools | fill    |
+| ------------------------------------------------ | ------- | ---------- | ----------------- | ----------- | ------- |
+| merge-final before                               | 192/202 | 11/12      | 192/202           | –           | 188/190 |
+| first wording                                    | 192/202 | 11/12      | 193/202           | 18/20       | 198/200 |
+| lines reworded, "with a screenshot of my screen" | 192/202 | 11/12      | 193/202           | 20/20       | 197/200 |
+
+- First wording, two misses: "Delete it from my phone" after a found invoice went to
+  `delete_event` (the reply pass called it a request of its own, so the sorter saw no invoice),
+  and "What is the order number on this page?" with a screenshot went to `find_on_phone`.
+  `file_action`'s line now names the thing first ("the photo or file just found on my phone: …
+  delete it from the phone"), and with an assist screenshot the request line says "with a
+  screenshot of my screen" instead of "with a photo" (state, from the app).
+- No routing case went to one of the three tools in either run; none of the 202 moved.
+- Arguments: all 10 new cases right with the first wording. The reworded `screen_text` line
+  lost one ("order number" → `read_aloud`); its `do` argument now carries the distinction in its
+  own description, which the sorter does not read: all 10 right again. The two old misses stay
+  ("Email myself a note…", "What does the online lookup setting do?"). "Switch on do not
+  disturb" (`{"dnd": "on"}`, a prompt this branch does not change) was right in the first run
+  and refused in the next two, so the old cases read 188/190 and 187/190 on this branch.
+- Sheet read 9/11 on this branch in three runs and 10/11 on merge-final. The extra miss ("What
+  is the most expensive item?") is a prompt this branch does not change (read as the bench
+  writes it: nothing in it comes from this branch), and other wave-2 branches got 9/11 and
+  10/11 in the same hour, so it looks like the runner, not the code; not proven. context 97/102
+  as before; webno alone 18/20 (held out 13/14 and 14/16), through the sorter 16/16 (10/12, 15/15).
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is
