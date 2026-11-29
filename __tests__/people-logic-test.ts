@@ -78,7 +78,7 @@ test('not requests', () => {
 test('a request becomes a dated to-do', () => {
   const now = new Date(2026, 10, 23, 12, 0); // Monday 23 Nov 2026
   const f = requestFollowup({ name: 'Sam', task: 'send the report by Friday' }, now);
-  expect(f.title).toBe('Send the report by Friday');
+  expect(f.title).toBe('Send the report'); // the day is its due date, not a word in the title
   expect(f.kind).toBe('todo');
   expect(new Date(f.dueAt!).getDay()).toBe(5);
   expect(f.allDay).toBe(true);

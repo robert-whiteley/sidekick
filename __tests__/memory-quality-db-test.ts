@@ -1,0 +1,245 @@
+/**
+ * Memory quality, the stored side, on a real SQLite database (Node's own, in memory): people with
+ * no memories are pruned, broadcast voices stop being people, facts are dated and de-duplicated.
+ */
+import { markHeardAs, removeNote } from '@/memory/conversation-notes';
+import {
+  approveFact,
+  listSpeakers,
+  nameSpeaker,
+  pruneEmptyPeople,
+  recentMoments,
+  savedFacts,
+  saveFact,
+  suggestFacts,
+  suggestName,
+} from '@/memory/store';
+import { collectPersonInfo } from '@/memory/people';
+import { MIGRATIONS } from '@/memory/db';
+
+type Sqlite = {
+  DatabaseSync: new (path: string) => {
+    exec(sql: string): void;
+    prepare(sql: string): {
+      all(...p: unknown[]): Record<string, unknown>[];
+      run(...p: unknown[]): { changes: number | bigint; lastInsertRowid: number | bigint };
+    };
+  };
+};
+const { DatabaseSync } = (
+  process as unknown as { getBuiltinModule(id: string): Sqlite }
+).getBuiltinModule('node:sqlite');
+const mockSqlite = new DatabaseSync(':memory:');
+
+jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
+jest.mock('@/engine/downloads', () => ({ isDownloaded: () => false, modelPath: () => '' }));
+jest.mock('@/engine/settings', () => ({ getSettings: () => ({}) }));
+jest.mock('@/engine/places', () => ({ here: () => null, placeName: () => null }));
+jest.mock('@/engine/location-track', () => ({ noteFix: async () => false }));
+jest.mock('@/memory/places-store', () => ({ momentIdsAtNamedPlace: async () => null }));
+jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
+jest.mock('@/memory/db', () => ({
+  ...jest.requireActual('@/memory/db'),
+  getDb: async () => ({
+    execute: async (sql: string, params: unknown[] = []) => {
+      const st = mockSqlite.prepare(sql);
+      if (/^\s*(SELECT|PRAGMA)/i.test(sql)) return { rows: st.all(...params) };
+      const r = st.run(...params);
+      return { rows: [], rowsAffected: Number(r.changes), insertId: Number(r.lastInsertRowid) };
+    },
+  }),
+}));
+
+// Sunday 29 November 2026, 16:30 local time.
+const SAID = new Date(2026, 10, 29, 16, 30).getTime();
+
+beforeAll(() => {
+  // The app's tables these paths touch, as db.ts makes them (first release + every migration).
+  mockSqlite.exec(`
+    CREATE TABLE speakers (id INTEGER PRIMARY KEY, name TEXT, is_owner INTEGER NOT NULL DEFAULT 0,
+      centroid TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1, consented_at INTEGER);
+    CREATE TABLE moments (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, at INTEGER NOT NULL,
+      text TEXT NOT NULL DEFAULT '', speaker_id INTEGER REFERENCES speakers(id) ON DELETE SET NULL,
+      photo_path TEXT, embedded INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE moments_vec (id INTEGER PRIMARY KEY);
+    CREATE TABLE facts (id INTEGER PRIMARY KEY, text TEXT NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL);
+    CREATE TABLE followups (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL,
+      due_at INTEGER, all_day INTEGER NOT NULL DEFAULT 0, when_text TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL, created_at INTEGER NOT NULL,
+      source_moment_id INTEGER REFERENCES moments(id) ON DELETE SET NULL);
+  `);
+  const have = (t: string) =>
+    mockSqlite
+      .prepare(`PRAGMA table_info(${t})`)
+      .all()
+      .map((r) => r.name);
+  for (const m of MIGRATIONS)
+    if (have(m.table).length && !have(m.table).includes(m.column)) mockSqlite.exec(m.ddl);
+});
+
+beforeEach(() => {
+  for (const t of ['followups', 'facts', 'moments', 'speakers'])
+    mockSqlite.exec(`DELETE FROM ${t}`);
+});
+
+const voice = (id: number, cols: Record<string, unknown> = {}) => {
+  const all = { id, centroid: '[1,0]', label_no: id, ...cols };
+  const keys = Object.keys(all);
+  mockSqlite
+    .prepare(`INSERT INTO speakers (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`)
+    .run(...Object.values(all));
+};
+const said = (speakerId: number, text: string, at = SAID) =>
+  Number(
+    mockSqlite
+      .prepare("INSERT INTO moments (kind, at, text, speaker_id) VALUES ('speech', ?, ?, ?)")
+      .run(at, text, speakerId).lastInsertRowid,
+  );
+const ids = async () => (await listSpeakers()).map((s) => s.id).sort((a, b) => a - b);
+const row = (id: number) => mockSqlite.prepare('SELECT * FROM speakers WHERE id = ?').all(id)[0];
+
+describe('people with no memories', () => {
+  it('are removed, except the owner and people the user wrote on', async () => {
+    voice(1, { is_owner: 1 });
+    voice(2); // has a line
+    said(2, 'hello there');
+    voice(3); // nothing left of them
+    voice(4, { name: 'Gary', name_auto: 1 }); // named by the app only
+    voice(5, { name: 'Sam' }); // named by the user
+    voice(6, { notes: 'plumber' });
+    voice(7);
+    mockSqlite
+      .prepare(
+        "INSERT INTO facts (text, status, at, speaker_id) VALUES ('I live in Leeds', 'saved', 1, 7)",
+      )
+      .run();
+    voice(8);
+    mockSqlite
+      .prepare(
+        "INSERT INTO facts (text, status, at, speaker_id) VALUES ('I like jazz', 'suggested', 1, 8)",
+      )
+      .run();
+    expect(await pruneEmptyPeople()).toBe(3);
+    expect(await ids()).toEqual([1, 2, 5, 6, 7]);
+    expect(await pruneEmptyPeople()).toBe(0);
+  });
+});
+
+describe('broadcast voices', () => {
+  it('stop being people: no name, no guesses, no facts, shown as TV or radio', async () => {
+    voice(1, { is_owner: 1 });
+    voice(2, { description: 'sports commentator', suggested_name: 'Chase', suggested_count: 2 });
+    voice(3, { name: 'Gary', name_auto: 1 });
+    voice(4, { name: 'Dad' }); // named by the user: never a broadcast voice
+    voice(5, { heard_as: 'met' }); // took turns with the owner before
+    voice(6, { notes: 'neighbour' });
+    voice(7, { consented_at: 5 });
+    for (const id of [2, 3, 4, 5, 6, 7]) said(id, 'and it is a goal');
+    mockSqlite
+      .prepare(
+        "INSERT INTO facts (text, status, at, speaker_id) VALUES ('I am a striker', 'suggested', 1, 2)",
+      )
+      .run();
+    expect((await markHeardAs([2, 3, 4, 5, 6, 7], [])).sort()).toEqual([2, 3]);
+    expect(row(2)).toMatchObject({ heard_as: 'broadcast', suggested_name: null });
+    expect(row(3)).toMatchObject({ heard_as: 'broadcast', name: null, name_auto: 0 });
+    expect(row(4)).toMatchObject({ heard_as: null, name: 'Dad' });
+    expect(row(5)).toMatchObject({ heard_as: 'met' });
+    expect(mockSqlite.prepare('SELECT 1 FROM facts WHERE speaker_id = 2').all()).toEqual([]);
+
+    const people = await listSpeakers();
+    expect(
+      people
+        .filter((p) => p.broadcast)
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual([2, 3]);
+    // Their lines stay, as a TV or radio's, not a person's.
+    const names = new Map((await recentMoments()).map((m) => [m.speakerId, m.speakerName]));
+    expect(names.get(2)).toBe('TV or radio');
+    expect(names.get(4)).toBe('Dad');
+
+    // Nothing more is learned about them as people.
+    await suggestName(2, 'Chase', 3);
+    expect(row(2)).toMatchObject({ name: null, suggested_name: null });
+    await collectPersonInfo([
+      { id: 99, at: SAID, speakerId: 2, isOwner: false, text: 'I live in Leeds.' },
+    ]);
+    await collectPersonInfo([
+      { id: 98, at: SAID, speakerId: 5, isOwner: false, text: 'I live in York.' },
+    ]);
+    expect(mockSqlite.prepare('SELECT speaker_id FROM facts').all()).toEqual([{ speaker_id: 5 }]);
+  });
+
+  it('become people again when met or named by the user', async () => {
+    voice(2, { heard_as: 'broadcast' });
+    voice(3, { heard_as: 'broadcast' });
+    await markHeardAs([], [2]);
+    expect(row(2).heard_as).toBe('met');
+    await nameSpeaker(3, 'Priya');
+    expect(row(3)).toMatchObject({ heard_as: 'met', name: 'Priya' });
+    // Met people are not made broadcast voices by a later TV evening.
+    expect(await markHeardAs([2, 3], [])).toEqual([]);
+  });
+
+  it('removes a note begun before the talk turned out to be a broadcast', async () => {
+    const note = Number(
+      mockSqlite
+        .prepare(
+          "INSERT INTO moments (kind, at, text) VALUES ('conversation_note', 1, 'Conversation with Person 2')",
+        )
+        .run().lastInsertRowid,
+    );
+    const add = (status: string) =>
+      mockSqlite
+        .prepare(
+          "INSERT INTO followups (kind, title, status, created_at, source_moment_id) VALUES ('todo', 'Win the league', ?, 1, ?)",
+        )
+        .run(status, note);
+    add('suggested');
+    add('approved');
+    await removeNote(note);
+    expect(mockSqlite.prepare('SELECT 1 FROM moments WHERE id = ?').all(note)).toEqual([]);
+    expect(mockSqlite.prepare('SELECT status FROM followups').all()).toEqual([
+      { status: 'approved' },
+    ]);
+  });
+});
+
+describe('facts as stored', () => {
+  const texts = async () => (await savedFacts()).map((f) => `${f.status}: ${f.text}`).sort();
+
+  it('dates a fact from when it was said', async () => {
+    await saveFact('My appointment is tomorrow at 9', 'saved', SAID);
+    await suggestFacts([{ text: 'My dentist check-up is on Friday at 2pm.', at: SAID }]);
+    expect(await texts()).toEqual([
+      'saved: My appointment is on Monday 30 November 2026 at 09:00',
+      'suggested: My dentist check-up is on Friday 4 December 2026 at 14:00.',
+    ]);
+  });
+
+  it('dates an older suggestion from when it was suggested, on approval', async () => {
+    mockSqlite
+      .prepare(
+        "INSERT INTO facts (text, status, at) VALUES ('My appointment is tomorrow at 9.', 'suggested', ?)",
+      )
+      .run(SAID);
+    const [f] = await savedFacts();
+    await approveFact(f.id);
+    expect(await texts()).toEqual([
+      'saved: My appointment is on Monday 30 November 2026 at 09:00.',
+    ]);
+  });
+
+  it('does not suggest empty, known or contradicting facts', async () => {
+    await saveFact('My code is 4512');
+    await suggestFacts([
+      'My code is unknown.',
+      'My code is 9921.',
+      'My code is 4512.',
+      'My sister is Tilda.',
+      'My sister is Tilda.',
+    ]);
+    expect(await texts()).toEqual(['saved: My code is 4512', 'suggested: My sister is Tilda.']);
+  });
+});

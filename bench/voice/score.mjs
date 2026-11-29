@@ -14,6 +14,7 @@ import {
   chooseSpeaker,
   claimPending,
   GROUP_SIM,
+  tookTurnsWithOwner,
   VOICE_RULES,
   voiceFromPending,
 } from '../../src/memory/voices.ts';
@@ -359,6 +360,18 @@ function score(rows) {
     if (sameName(s?.name, truth.people[p].name)) named++;
     else if (sameName(s?.suggested, truth.people[p].name)) suggested++;
   }
+  // Turn-taking (what keeps a person from being taken for a TV or radio voice, and confirms
+  // them as met): people whose main voice took turns with the owner in a conversation, by the
+  // app's own count. The model's half (is this talk a broadcast?) runs only on the phone.
+  const turnIds = new Set();
+  for (const c of convs)
+    for (const id of tookTurnsWithOwner(
+      lines.filter((l) => l.row.conv === c).sort((a, b) => a.at - b.at),
+    ))
+      turnIds.add(`s${id}`);
+  const tookTurns = people.filter((p) =>
+    [...gmap.entries()].some(([k, v]) => v === p && turnIds.has(k)),
+  ).length;
   const impure = talk.filter((l) => l.row.purity < 0.8).reduce((x, l) => x + dur(l), 0);
   const allDur = talk.reduce((x, l) => x + dur(l), 0);
   return {
@@ -380,6 +393,7 @@ function score(rows) {
     mixedLines: impure / allDur,
     shownRight: shownN ? shownOk / shownN : 0,
     rolesShown: unnamedN ? unnamedOk / unnamedN : 0,
+    tookTurns: tookTurns / people.length,
     ownerKnown: !!owner,
   };
 }
@@ -396,7 +410,7 @@ if (asJson) console.log(JSON.stringify(out));
 else {
   const pct = (x) => `${Math.round(x * 100)}%`;
   console.log(
-    'cond      lines conv%  glob%  someone ownerR ownerF voices/ppl merges(x) splits reid  named sugg wrong mixed shown roles',
+    'cond      lines conv%  glob%  someone ownerR ownerF voices/ppl merges(x) splits reid  named sugg wrong mixed shown roles turns',
   );
   for (const [c, r] of Object.entries(out))
     console.log(
@@ -418,6 +432,7 @@ else {
         pct(r.mixedLines).padStart(5),
         pct(r.shownRight).padStart(5),
         pct(r.rolesShown).padStart(5),
+        pct(r.tookTurns).padStart(5),
       ].join(' '),
     );
 }

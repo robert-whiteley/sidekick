@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 
-import { deleteFact, saveFact, savedFacts } from '@/memory/store';
+import { approveFact, deleteFact, savedFacts } from '@/memory/store';
 import { Section, styles } from './ui';
 import { AppText, TextButton } from '@/ui';
 
@@ -8,8 +8,7 @@ export type Fact = Awaited<ReturnType<typeof savedFacts>>[number];
 
 export function FactsSection({ facts, onChanged }: { facts: Fact[]; onChanged: () => void }) {
   const approve = async (f: Fact) => {
-    await saveFact(f.text, 'saved');
-    await deleteFact(f.id);
+    await approveFact(f.id);
     onChanged();
   };
   const remove = async (f: Fact) => {
