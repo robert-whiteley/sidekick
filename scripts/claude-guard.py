@@ -219,6 +219,13 @@ def check_gh(w):
         ask(store, 'store')
 
 
+def check_ship(w):
+    """scripts/ship.mjs starts release.yml itself when given --release (its own gh call is not
+    seen here), so the same question is asked when the command is run."""
+    if '--release' in w and any(re.search(r'(^|/)ship\.mjs$', a) for a in w[:3]):
+        ask("Store build for Google Play and the App Store: needs the owner's OK.", 'store')
+
+
 def check_package_add(p, w):
     if len(w) < 2:
         return
@@ -370,6 +377,8 @@ def check_command(cmd, cwd, roots):
             check_release_sh(w)
         elif p == 'gh':
             check_gh(w)
+        elif p in ('node', 'ship.mjs'):
+            check_ship(w)
         elif p in ('npm', 'yarn', 'pnpm', 'bun'):
             check_package_add(p, w)
         elif p == 'git':

@@ -5,10 +5,17 @@
 #   bash bench/llm/run.sh decide|webno|sheet|fill|context MODEL.litertlm OUT_DIR [ask.py options]
 # Needs node_modules (npm ci) and a Python with litert-lm-api (PYTHON, default python3).
 # OUT_DIR gets replies.json, result.json and score.txt (one line).
+#   PART=k/n     ask only this share of the cases (replay.ts inPart): OUT_DIR gets replies.json
+#                alone, to be put together with the other parts' by merge.py.
+#   MODEL "-"    no model: score the replies OUT_DIR already holds (the parts, merged); stops if
+#                a reply is missing.
 set -euo pipefail
 BENCH=$1 MODEL=$2 OUT=$3
 shift 3
 PY=${PYTHON:-python3}
+# The chat-context bench asks through the Conversation alone (ask.py --no-prefill): its long
+# free answers were not word for word the same with the system prompt read once.
+[ "$BENCH" = context ] && set -- "$@" --no-prefill
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE/../.."
 mkdir -p "$OUT"
@@ -18,10 +25,16 @@ for round in 1 2 3 4 5 6 7 8; do
     { cat "$OUT/jest-$round.log"; exit 1; }
   n=$("$PY" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["items"]))' "$OUT/pending.json")
   [ "$n" = 0 ] && break
+  [ "$MODEL" = - ] && { echo "$n prompts have no reply: a part is missing" >&2; exit 1; }
   echo "round $round: $n prompts"
-  "$PY" -I "$HERE/ask.py" "$MODEL" "$OUT" "$@"
+  "$PY" -I "${ASK:-$HERE/ask.py}" "$MODEL" "$OUT" "$@"
 done
-[ -f "$OUT/score.txt" ] || { echo "still pending after 8 rounds" >&2; exit 1; }
+[ "$n" = 0 ] || { echo "still pending after 8 rounds" >&2; exit 1; }
+if [ -n "${PART:-}" ]; then
+  [ -f "$OUT/replies.json" ] || echo '{}' >"$OUT/replies.json" # a part with none of the cases
+  echo "$BENCH part $PART: $("$PY" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$OUT/replies.json") replies"
+  exit 0
+fi
 cat "$OUT/score.txt"
 # The misses in the log too (one line each), for sessions that can't download artefacts.
 "$PY" -c '

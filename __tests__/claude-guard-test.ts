@@ -58,6 +58,13 @@ const table: [string, Result][] = [
   ['gh pr create --body "run gh workflow run release.yml later"', 'ok'],
   ['gh api -X POST repos/o/r/actions/workflows/release.yml/dispatches -f ref=main', 'ask'],
   ['gh api repos/o/r/actions/workflows/release.yml/runs', 'ok'],
+  // ship.mjs starts release.yml itself with --release, and only then.
+  ['node scripts/ship.mjs my-branch --retry-failed --release', 'ask'],
+  ['node scripts/ship.mjs 12 --release --track alpha', 'ask'],
+  ['scripts/ship.mjs my-branch --release', 'ask'],
+  ['node scripts/ship.mjs my-branch --retry-failed', 'ok'],
+  ['node scripts/checks.mjs --release', 'ok'],
+  ['git commit -m "node scripts/ship.mjs x --release"', 'ok'],
   ['gh workflow run android-emu.yml', 'ok'],
   ['scripts/release.sh ship --real', 'deny'],
   ['scripts/release.sh ship', 'ok'],

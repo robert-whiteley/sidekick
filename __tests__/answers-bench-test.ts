@@ -3,14 +3,17 @@
  * helpers. Routing is the model's (decide.ts, tools.ts), so it is scored only on the phone.
  */
 import { CASES } from '../bench/answers/cases';
+import { DECIDE_CASES } from '../bench/answers/decide-cases';
 import { argsMatch, canonFromCall, scoreAnswer, scoreRoute } from '@/engine/answers-bench-logic';
 
 // Thursday 26 November 2026, 14:30 local.
 const NOW = new Date(2026, 10, 26, 14, 30);
 
 test('case ids are unique and every case has a route', () => {
-  const ids = CASES.map((c) => c.id);
-  expect(new Set(ids).size).toBe(ids.length);
+  // Across both lists: the sorter bench (bench/llm/decide.ts) runs them together and keys each
+  // case's model replies by its id, so a shared id gave one case the other's reply.
+  const ids = [...CASES, ...DECIDE_CASES].map((c) => c.id);
+  expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
   for (const c of CASES) expect(c.route).toBeTruthy();
   expect(CASES.length).toBeGreaterThanOrEqual(120);
 });

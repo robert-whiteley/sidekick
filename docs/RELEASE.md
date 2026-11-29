@@ -83,6 +83,13 @@ third-party content). An empty extra draft submission sits in App Store Connect;
 
 ## Releasing from a session
 
+From a pushed branch in one command: `node scripts/ship.mjs <branch or PR number> --release`
+(`--track alpha` for a closed test) starts the checks the change needs, waits, squash-merges when
+they are green, waits for CI on main, starts `release.yml` there, waits for it and prints the
+stores' state. Without `--release` the same command stops after the merge and never starts a
+release; with it the session hook asks the owner before the command runs. ("Checks" in
+ARCHITECTURE.md has the rest: `--no-merge`, `--retry-failed`, which checks run for which paths.)
+
 `gh workflow run release.yml` (track `store` by default) is one go-ahead for the whole release:
 
 1. **Update or build**, worked out, not guessed: `scripts/ship-kind.mjs` compares this commit's
@@ -119,7 +126,7 @@ guard (`scripts/claude-guard.py`) lets it start without asking again.
 Future sessions run in the cloud, which has no local key files and no phone. Everything that ships
 goes through GitHub Actions instead, so it works the same from the cloud or the laptop:
 
-- **Store builds and uploads:** `gh workflow run release.yml -f track=alpha`: both stores from one commit; starting it shows the owner an approval prompt in the chat. Direct EAS store builds and `scripts/release.sh ship --real` are blocked, and production promotions and quick fixes ask the owner (`scripts/claude-guard.py`).
+- **Store builds and uploads:** `gh workflow run release.yml -f track=alpha` (or `node scripts/ship.mjs <branch> --release --track alpha`, which checks and merges the branch first): both stores from one commit; starting it either way shows the owner an approval prompt in the chat. Direct EAS store builds and `scripts/release.sh ship --real` are blocked, and production promotions and quick fixes ask the owner (`scripts/claude-guard.py`).
   (`.github/workflows/release.yml`): EAS builds Android and iOS, uploads the AAB to Play (track
   `alpha` = closed test; `internal`, `beta`, `store` = production only after the owner's go) and the
   iOS build to TestFlight. Watch with `gh run watch`, and after starting it run
