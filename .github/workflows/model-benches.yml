@@ -3,12 +3,10 @@ name: Model benches
 # every prompt and reads every reply, and LiteRT-LM's Python package (litert-lm-api, the version
 # the app ships) runs Gemma 4 E2B on the runner's CPU. Manual only:
 #   gh workflow run model-benches.yml --ref <branch> [-f bench=decide] [-f ref=<commit>] [-f runs=3]
+# Any branch can be benched this way, so no extra branches are pushed just to run it.
 # One job per bench, in parallel; each job's summary has one score line, and its folder
 # (replies, misses, score) is kept as an artefact for 30 days.
 on:
-  # A branch named model-benches/<anything> runs every bench on a push (to try a change first).
-  push:
-    branches: ['model-benches/**']
   workflow_dispatch:
     inputs:
       bench:
