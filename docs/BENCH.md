@@ -796,6 +796,39 @@ right (the net-price total each time); "What do the items cost in total?" listed
 **In the cloud** (Android emulator checks on this branch): decide **193/202** and 191/202 on two
 runs (main with PR 73: 190); the file questions go to the file, and every flow passes.
 
+### The model decides: follow-ups and sheet questions (29 Nov 2026, cloud model benches)
+
+Two places still read the request's words or length in code: the sorter saw the last exchange
+only before a request of up to 14 characters, and a sheet question's words picked "each group",
+"the groups it names" or "all rows". Both are now the model's choice. Measured with the Model
+benches workflow (`bench/llm`, Gemma 4 E2B on the runner's CPU through litert-lm-api 0.20.0,
+the app's own prompts and parsers); the sorter bench now also asks the 202 routing cases after an
+unrelated exchange, as the app does within a few minutes of the last answer.
+
+| Sorter, follow-ups                                         | 202 alone | after an unrelated exchange | follow-ups (12) |
+| ---------------------------------------------------------- | --------- | --------------------------- | --------------- |
+| main: exchange before a request of up to 14 characters     | 191       | 191                         | 9               |
+| `follow_up` choice in the sorter                           | 192       | 192                         | 4               |
+| … with made-up `follow_up` examples                        | 191       | 191                         | 4               |
+| … and "just after another exchange" said in the request    | 192       | 186                         | 5               |
+| separate pass, words "reply" / "alone"                     | 191       | 188–191                     | 5               |
+| **separate pass, forced A or B after the exchange (kept)** | **191**   | **191**                     | **10**          |
+
+The sorter rarely picked `follow_up`: alone, "yes" is just an answer and "make it 7:30" an alarm.
+Asked as its own question, with the words "reply" or "alone", the model answered the request
+instead ("Portuguese", "yes") and called "Call me" a reply. As a forced A or B after the exchange
+it said B for every bench request and A for 10 of the 12 follow-ups. Still wrong: "是的" (yes, in
+Chinese) said B, and "and on Sunday?" after the weather was read as memory. The pass costs a
+median 0.8 s on the runner and runs only after a recent exchange. A tool chosen for a reply gets
+the exchange in its argument prompt too, so "send that to Sarah as well" knows what "that" is.
+
+**Sheet questions.** `query_sheet` takes `show`: each, most, least or named (with `groups`); one
+result over all rows is asked by leaving `group_by` out. With a free-text `show` that also
+offered "total", the model picked total for "a total for each team" and "the total for Red and
+the total for Blue": 7 of 11. With the fixed choices: **10 of 11** (main, reading the words:
+11). The miss is "Average cost per item", grouped by team. Argument step 157/159 (main 158) and
+the browser-link check are unchanged.
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is

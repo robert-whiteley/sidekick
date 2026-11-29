@@ -11,6 +11,9 @@ import {
   DECIDE_TOOLS,
   NOT_WITH_FILE,
   parseClassify,
+  parseReply,
+  REPLY_SYSTEM,
+  replyPrompt,
   type Decision,
 } from './decide-logic';
 
@@ -29,7 +32,7 @@ export async function decideRequest(
     photo?: boolean;
     /** A file is attached in the chat (a question about it is an answer). */
     file?: boolean;
-    /** The chat's last exchange, when recent: read only when the model says the request is a follow-up. */
+    /** The chat's last exchange, when recent: read only when the model says the request replies to it. */
     previous?: { q: string; a: string };
   } = {},
 ): Promise<{ decision: Decision; ms: number; reply: string }> {
@@ -56,12 +59,21 @@ export async function decideRequest(
     );
     return { decision: parseClassify(text, tools), reply: text.trim().slice(0, 30) };
   };
-  // Sorted on its own first; the last exchange is read only for a reply that needs it (FOLLOW_UP).
-  let r = await sort();
-  if (r.decision.kind === 'answer' && r.decision.followUp && opts.previous) {
-    const again = await sort(opts.previous);
-    r = { decision: again.decision, reply: `${r.reply} > ${again.reply}` };
+  // With a recent exchange, the model first says whether the request replies to it (REPLY_SYSTEM).
+  let follow = false;
+  let first = '';
+  if (opts.previous) {
+    const { text } = await askLlm(replyPrompt(question, opts.previous), null, () => {}, {
+      system: REPLY_SYSTEM,
+      maxTokens: 3,
+      scratch: true,
+      cacheSystem: true,
+    });
+    follow = parseReply(text);
+    first = `${text.trim().slice(0, 10)} > `;
   }
-  if (r.decision.kind === 'answer' && r.decision.followUp) r.decision = { kind: 'answer' };
+  const r = await sort(follow ? opts.previous : undefined);
+  if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
+  r.reply = first + r.reply;
   return { decision: r.decision, ms: Date.now() - t0, reply: r.reply };
 }

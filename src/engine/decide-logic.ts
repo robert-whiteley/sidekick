@@ -87,10 +87,14 @@ export type Decision =
    * memory: the model said the answer is in the owner's saved memories ("memory"), so memory is
    * searched by meaning even when that means swapping the chat model out on a small phone.
    */
-  | { kind: 'answer'; memory?: boolean; followUp?: boolean }
+  | { kind: 'answer'; memory?: boolean }
   /** news: headlines (news feeds are searched too). */
   | { kind: 'lookup'; news?: boolean }
-  | { kind: 'do'; tool: string };
+  /**
+   * previous: the chat's last exchange, when the model said the request is a follow-up to it
+   * ("send that to Sarah as well"): the tool's arguments are filled with it.
+   */
+  | { kind: 'do'; tool: string; previous?: { q: string; a: string } };
 
 const DO = /^\W*DO\W+([a-z_]+)\b/i;
 
@@ -125,6 +129,62 @@ export function wantsThinking(text: string): boolean {
   return /^\W*THINK\b/.test(t) || (t.length <= 20 && /^\W*THINK\W*$/i.test(t));
 }
 
+/**
+ * Whether a request is a reply to the chat's last exchange ("yes" to "I can look that up"): its
+ * own short pass, asked only when there was a recent exchange, so the model judges that one thing.
+ * The sorter then reads the request with that exchange, or on its own. Given before every
+ * request, an unrelated exchange cost the sorter up to 12 of 202 bench requests and sent "What
+ * did Tom say about the plumber?" to the phone search; a follow_up choice in the sorter itself
+ * was picked for 4 or 5 of 12 follow-ups (cloud bench, 29 Nov; docs/BENCH.md).
+ */
+const REPLY_QUESTION =
+  'Is the new request a reply to the earlier exchange, which needs it to make sense (A), or a ' +
+  'request of its own (B)? Answer A or B.';
+
+const replyCase = (q: string, a: string, request: string) =>
+  `Earlier exchange: I asked "${q}" and you replied "${a}"\nNew request: "${request}"\n${REPLY_QUESTION}`;
+
+/**
+ * A forced choice, asked after the exchange: with a "reply / alone" word the model answered the
+ * request itself ("Portuguese", "yes") and called "Call me" a reply (cloud bench, 29 Nov).
+ */
+export const REPLY_SYSTEM =
+  'You do not answer requests. You only say whether a new request to a phone assistant is a ' +
+  'reply to the exchange just before it, with one letter.\n\n' +
+  [
+    [
+      replyCase(
+        'Who wrote Dracula?',
+        'Bram Stoker. I can find more about him if you like.',
+        'ok do it',
+      ),
+      'A',
+    ],
+    [
+      replyCase(
+        'Set a timer for 5 minutes',
+        'Timer set for 5 minutes.',
+        "What's the capital of Peru?",
+      ),
+      'B',
+    ],
+    [
+      replyCase("What's on at the cinema?", 'Dune and Wicked.', 'book two seats for the first one'),
+      'A',
+    ],
+    [replyCase('Turn on the torch', 'Done.', 'Call me'), 'B'],
+  ]
+    .map(([c, x]) => `${c}\n${x}`)
+    .join('\n\n');
+
+export function replyPrompt(question: string, previous: { q: string; a: string }): string {
+  const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  return replyCase(clip(previous.q, 200), clip(previous.a, 240), question);
+}
+
+/** The reply pass's letter: A is a reply. Anything else stands alone. */
+export const parseReply = (text: string) => /^\W*A\b/.test(text.trim());
+
 // --- Variants measured on the phone and not used (kept for the bench, docs/BENCH.md) ---
 
 /** A separate one-word classification pass (variant "classify"). */
@@ -148,8 +208,6 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'file that comes with the request.\n' +
     'memory: a question about my own life that my saved memories answer: what I saw, heard, said, ' +
     'did or noted, people I know, where I left things, and recaps.\n' +
-    `${FOLLOW_UP}: a reply that only makes sense with what was said just before (yes, no, and in ` +
-    'French?, make it 7:30).\n' +
     (lookup
       ? 'lookup: needs current facts from the internet (prices, scores, recent events).\n' +
         'news: the latest news or headlines, in general or on a topic.\n'
@@ -211,17 +269,8 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
 }
 
 /**
- * The sorter's choice for a reply that needs the chat's last exchange ("yes" to "I can look that
- * up"). Every request is sorted on its own first, and only when the model says follow_up is it
- * sorted again with that exchange (decide.ts). Given before every request, an unrelated exchange
- * cost 12 of 202 bench requests and sent "What did Tom say about the plumber?" to the phone
- * search (laptop and cloud emulator, 28 Nov).
- */
-export const FOLLOW_UP = 'follow_up';
-
-/**
- * The sorter's prompt: the request, after the chat's last exchange when it is sorted again as a
- * follow-up (the earlier exchange is clipped so the pass stays short). A photo taken or shared
+ * The sorter's prompt: the request, after the chat's last exchange when the reply pass said it
+ * answers that exchange (the earlier exchange is clipped so the pass stays short). A photo taken or shared
  * with it is said, from the app's state: without it "What is this?" read as a question about
  * what is playing.
  */
@@ -248,7 +297,6 @@ ${line}`
 /** The sorter's one word → a decision. A tool name inside it ("stop_listening") counts. */
 export function parseClassify(text: string, tools: ToolSpec[] = DECIDE_TOOLS): Decision {
   const w = /[a-z_]+/i.exec(text.trim())?.[0]?.toLowerCase() ?? '';
-  if (w === FOLLOW_UP || w === 'followup') return { kind: 'answer', followUp: true };
   if (w === 'lookup') return { kind: 'lookup' };
   // "memory_search" (an app tool's name the model may reach for) counts too.
   if (w === 'memory' || w === 'memory_search') return { kind: 'answer', memory: true };
