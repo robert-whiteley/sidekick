@@ -207,13 +207,9 @@ describe('running a tool', () => {
     expect(Object.keys(mockKv)).toEqual([]);
   });
   it('a question about the app, the camera now and the last photo go to the answer path', async () => {
-    expect(await runTool('help', { about: 'abilities' }, 'what can you do?', quiet, NOW)).toEqual({
+    expect(await runTool('help', { about: 'features' }, 'what can you do?', quiet, NOW)).toEqual({
       kind: 'answer',
-      about: 'abilities',
-    });
-    expect(await runTool('help', { about: 'controls' }, 'the mic?', quiet, NOW)).toEqual({
-      kind: 'answer',
-      about: 'controls',
+      about: 'both',
     });
     expect(await runTool('help', { about: 'settings' }, 'q', quiet, NOW)).toEqual({
       kind: 'answer',

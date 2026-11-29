@@ -451,7 +451,7 @@ export async function runTool(
       return {
         kind: 'answer',
         // A setting named: a settings question, whatever else was filled.
-        about: str(a.setting) ? 'settings' : str(a.about) || 'both',
+        about: str(a.setting) || str(a.about) === 'settings' ? 'settings' : 'both',
         setting: str(a.setting) || undefined,
       };
     case 'scan':

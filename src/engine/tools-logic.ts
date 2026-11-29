@@ -636,9 +636,11 @@ export const TOOLS: ToolSpec[] = [
       // ({"help": {"controls": "…"}}) and the whole guide was read (cloud bench, 29 Nov).
       about: {
         type: 'string',
-        values: ['abilities', 'controls', 'settings'],
+        // Two parts, not three: asked to tell what it can do from how its buttons work, the
+        // model said "abilities" for a question about the mic button (cloud bench, 29 Nov).
+        values: ['features', 'settings'],
         required: true,
-        desc: 'abilities: what it can do; controls: its buttons and screens and how to use them; settings: what its settings do or which to change',
+        desc: 'features: what it can do and how its buttons and screens work; settings: what a setting does or which to change',
       },
       setting: {
         type: 'string',

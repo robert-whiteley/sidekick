@@ -85,19 +85,19 @@ LiteRT-LM's Python package (`litert-lm-api` 0.20.0, the version the app ships) r
 E2B on the CPU. So a bench measures exactly what the checked-out app would do, with no copy of a
 prompt or a parser to drift.
 
-| File              | What it does                                                                                               |
-| ----------------- | ---------------------------------------------------------------------------------------------------------- |
-| `run.sh`          | Runs one bench: jest (the app's code) ⇄ `ask.py` (the model), round by round until nothing is pending.     |
-| `replay.ts`       | Answers the app's model calls from `replies.json`; a call with no reply yet goes to `pending.json`.        |
-| `ask.py`          | Asks the pending prompts, each system prompt read once and copied (the app's `cacheSystem`).               |
-| `decide.ts`       | Sorter: 202 routing cases, again after an unrelated exchange, own-life, bug-report and follow-up requests. |
-| `fill.ts`         | Argument step: every routing case with a tool plus made-up requests per tool, with the app's one retry.    |
-| `sheet.ts`        | Questions about a pasted table (`query_sheet`), with the app's one retry.                                  |
-| `webno.ts`        | The browser-link check (NO / ME / WEB) alone and after the sorter.                                         |
-| `files.ts`        | Writes the model list from the app's code (`src/engine/models.ts`) for `fetch.py`.                         |
-| `fetch.py`        | Downloads those files and checks each SHA-256.                                                             |
-| `sorter_flows.py` | Sorter variants on `decide.ts`'s `dump.json`; the variants are in `flows/` (`fu.py`: the follow-up pass).  |
-| `decide_eval.py`  | One sorter system prompt over `dump.json`, several runs, the cases whose pick changes.                     |
+| File              | What it does                                                                                                    |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- |
+| `run.sh`          | Runs one bench: jest (the app's code) ⇄ `ask.py` (the model), round by round until nothing is pending.          |
+| `replay.ts`       | Answers the app's model calls from `replies.json`; a call with no reply yet goes to `pending.json`.             |
+| `ask.py`          | Asks the pending prompts, each system prompt read once and copied (the app's `cacheSystem`).                    |
+| `decide.ts`       | Sorter: 202 routing cases, again after an unrelated exchange, own-life, bug-report, app and follow-up requests. |
+| `fill.ts`         | Argument step: every routing case with a tool plus made-up requests per tool, with the app's one retry.         |
+| `sheet.ts`        | Questions about a pasted table (`query_sheet`), with the app's one retry.                                       |
+| `webno.ts`        | The browser-link check (NO / ME / WEB) alone and after the sorter.                                              |
+| `files.ts`        | Writes the model list from the app's code (`src/engine/models.ts`) for `fetch.py`.                              |
+| `fetch.py`        | Downloads those files and checks each SHA-256.                                                                  |
+| `sorter_flows.py` | Sorter variants on `decide.ts`'s `dump.json`; the variants are in `flows/` (`fu.py`: the follow-up pass).       |
+| `decide_eval.py`  | One sorter system prompt over `dump.json`, several runs, the cases whose pick changes.                          |
 
 In the cloud (no model on the machine needed): the **Model benches** workflow runs each bench in
 its own job, with the model cached, and puts one score line per bench in the run's summary; each
