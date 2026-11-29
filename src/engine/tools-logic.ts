@@ -120,11 +120,16 @@ export const SHEET_TOOL: ToolSpec = {
         "letters like C:C; other sheets 'Name'!A:C",
     ),
     group_by: s(
-      'the column whose values each get a result (per team, by month, which team most), ' +
-        'worked out with aggregate and of',
+      'the column whose values each get a result (per team, by month, which team or item has ' +
+        'the most), worked out with aggregate and of',
     ),
     aggregate: oneOf(['sum', 'count', 'average', 'max', 'min']),
-    of: s('with group_by: the column to add up, average or compare'),
+    of: s('the column to add up, average or compare'),
+    show: s(
+      'with group_by: each (a result for each group), most or least (only the group with the ' +
+        'largest or smallest result), total (one result over all rows), or the groups asked ' +
+        'about by name, comma-separated',
+    ),
     label: s('what the result is, a few words'),
     new_column: s('name of a new column the formula fills, one value per row, if asked to add one'),
   },
