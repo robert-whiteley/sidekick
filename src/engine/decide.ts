@@ -29,7 +29,7 @@ export async function decideRequest(
     photo?: boolean;
     /** A file is attached in the chat (a question about it is an answer). */
     file?: boolean;
-    /** The chat's last exchange, when recent: a short reply ("yes", "and in French?") is read with it. */
+    /** The chat's last exchange, when recent: read only when the model says the request is a follow-up. */
     previous?: { q: string; a: string };
   } = {},
 ): Promise<{ decision: Decision; ms: number; reply: string }> {
@@ -42,20 +42,26 @@ export async function decideRequest(
       (t.name !== 'edit_photo' || opts.photo) &&
       !(opts.file && NOT_WITH_FILE.has(t.name)),
   );
-  const { text } = await askLlm(
-    decidePrompt(question, opts.previous, opts.photo, opts.file),
-    null,
-    () => {},
-    {
-      system: catalogSystem(tools),
-      maxTokens: 5,
-      scratch: true,
-      cacheSystem: true,
-    },
-  );
-  return {
-    decision: parseClassify(text, tools),
-    ms: Date.now() - t0,
-    reply: text.trim().slice(0, 30),
+  const sort = async (previous?: { q: string; a: string }) => {
+    const { text } = await askLlm(
+      decidePrompt(question, previous, opts.photo, opts.file),
+      null,
+      () => {},
+      {
+        system: catalogSystem(tools),
+        maxTokens: 5,
+        scratch: true,
+        cacheSystem: true,
+      },
+    );
+    return { decision: parseClassify(text, tools), reply: text.trim().slice(0, 30) };
   };
+  // Sorted on its own first; the last exchange is read only for a reply that needs it (FOLLOW_UP).
+  let r = await sort();
+  if (r.decision.kind === 'answer' && r.decision.followUp && opts.previous) {
+    const again = await sort(opts.previous);
+    r = { decision: again.decision, reply: `${r.reply} > ${again.reply}` };
+  }
+  if (r.decision.kind === 'answer' && r.decision.followUp) r.decision = { kind: 'answer' };
+  return { decision: r.decision, ms: Date.now() - t0, reply: r.reply };
 }
