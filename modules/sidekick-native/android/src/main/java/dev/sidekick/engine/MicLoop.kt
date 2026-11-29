@@ -170,6 +170,8 @@ object MicLoop {
       ptt = mutableListOf()
     }
     pttPartials.reset()
+    // Speech-to-text may have been let go while it was quiet: load it while the user talks.
+    SpeechEngine.warmAsr()
     ensureRunning(ctx)
   }
 
@@ -469,6 +471,9 @@ object MicLoop {
         }
         vad.acceptWaveform(samples)
         heard.write(samples)
+        // Someone began to speak after a quiet while: speech-to-text loads again now, so it is
+        // ready (or nearly) when the line ends. The line itself waits in the speech queue.
+        if (!engine.asrLoaded && vad.isSpeechDetected()) engine.warmAsr()
         // The spoken question so far, shown as it is said (the final text comes from the segment).
         if (partialsEnabled && questionMode && (!talking || bargedIn) && vad.isSpeechDetected()) {
           val ms = minOf(maxOf(turnEnd.turnMs(), 0) + TURN_PREROLL_MS, WhisperMel.SECONDS * 1000)

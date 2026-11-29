@@ -1,5 +1,6 @@
 package dev.sidekick.engine
 
+import android.util.Log
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.KeywordSpotter
 import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
@@ -72,12 +73,35 @@ object AsrChoice {
  * is the big one: Parakeet 0.6B int8 is a 632 MB file that ONNX Runtime reads into its own
  * memory, not mapped from the file (the same-size Japanese build peaked at 0.9 GB on the laptop,
  * docs/BENCH.md); the other models are tens of MB each. On a Pixel 5 the app is about 1.4 GB
- * bigger with Listen on (phone check, 29 Nov).
+ * bigger with Listen on (phone check, 29 Nov). So speech-to-text alone is let go after
+ * [ASR_IDLE_MS] with nothing to transcribe (MemoryWatch asks, and frees it at once when memory is
+ * short) and loaded again by the next speech; the voice detector, the wake word and voiceprints
+ * stay, so listening itself never stops.
  */
 class SpeechEngine(private var paths: SpeechPaths, keywordsFile: File) {
-  /** Speech-to-text; swapped by [setAsrThreads], so only touch it under the engine's lock. */
-  private var asr = newAsr(asrThreads)
   private var asrThreadsInUse = asrThreads
+
+  /**
+   * Speech-to-text (see [Reloadable]): loaded with the engine, let go when idle, loaded again by
+   * the next use. Every use is on a worker thread with its audio in hand, never the mic thread,
+   * so what is said while it loads waits in the speech queue and is transcribed after.
+   */
+  private val asr =
+    Reloadable(
+      load = { newAsr(asrThreadsInUse) },
+      free = { it.release() },
+      onLoaded = { ms, again -> if (again) Log.i(TAG, "speech-to-text loaded again in $ms ms") },
+    ).also { it.replace() }
+
+  /** Whether speech-to-text is in memory now. */
+  val asrLoaded: Boolean
+    get() = asr.loaded
+
+  /**
+   * Speech has begun (or push-to-talk has): load speech-to-text now if it was let go, on a thread
+   * of its own, so it is ready or loading when the line ends.
+   */
+  fun warmAsr() = asr.warm { job -> Thread({ job() }, "sidekick-asr-load").start() }
 
   private fun newAsr(threads: Int) =
     OfflineRecognizer(
@@ -107,9 +131,7 @@ class SpeechEngine(private var paths: SpeechPaths, keywordsFile: File) {
     val old = paths
     paths = next
     try {
-      val asrNext = newAsr(asrThreadsInUse)
-      asr.release()
-      asr = asrNext
+      asr.replace()
     } catch (e: Throwable) {
       paths = old
       throw e
@@ -120,10 +142,14 @@ class SpeechEngine(private var paths: SpeechPaths, keywordsFile: File) {
   @Synchronized
   fun setAsrThreads(threads: Int) {
     if (threads == asrThreadsInUse) return
-    val next = newAsr(threads)
-    asr.release()
-    asr = next
+    val before = asrThreadsInUse
     asrThreadsInUse = threads
+    try {
+      asr.replace(onlyIfLoaded = true)
+    } catch (e: Throwable) {
+      asrThreadsInUse = before
+      throw e
+    }
   }
 
   val speaker =
@@ -186,16 +212,17 @@ class SpeechEngine(private var paths: SpeechPaths, keywordsFile: File) {
   }
 
   @Synchronized
-  fun transcribe(samples: FloatArray): String {
-    val s = asr.createStream()
-    try {
-      s.acceptWaveform(samples, SAMPLE_RATE)
-      asr.decode(s)
-      return asr.getResult(s).text.trim()
-    } finally {
-      s.release()
+  fun transcribe(samples: FloatArray): String =
+    asr.use { rec ->
+      val s = rec.createStream()
+      try {
+        s.acceptWaveform(samples, SAMPLE_RATE)
+        rec.decode(s)
+        rec.getResult(s).text.trim()
+      } finally {
+        s.release()
+      }
     }
-  }
 
   /** A detector with a shorter pause, for cutting a finished line where the voice changes. */
   private val pieceVad by lazy { newVad(LineSplit.PAUSE_SEC) }
@@ -227,17 +254,18 @@ class SpeechEngine(private var paths: SpeechPaths, keywordsFile: File) {
 
   /** Words with their start times (seconds), for sharing one transcription out to a line's parts. */
   @Synchronized
-  fun transcribeWords(samples: FloatArray): List<Pair<String, Float>> {
-    val s = asr.createStream()
-    try {
-      s.acceptWaveform(samples, SAMPLE_RATE)
-      asr.decode(s)
-      val r = asr.getResult(s)
-      return LineSplit.words(r.tokens, r.timestamps)
-    } finally {
-      s.release()
+  fun transcribeWords(samples: FloatArray): List<Pair<String, Float>> =
+    asr.use { rec ->
+      val s = rec.createStream()
+      try {
+        s.acceptWaveform(samples, SAMPLE_RATE)
+        rec.decode(s)
+        val r = rec.getResult(s)
+        LineSplit.words(r.tokens, r.timestamps)
+      } finally {
+        s.release()
+      }
     }
-  }
 
   private val speakerLock = Any()
 
@@ -256,6 +284,34 @@ class SpeechEngine(private var paths: SpeechPaths, keywordsFile: File) {
 
   companion object {
     const val VAD_WINDOW = 512
+    private const val TAG = "SidekickSpeech"
+
+    /**
+     * Speech-to-text is let go after this long with nothing to transcribe. Three minutes: a
+     * conversation's pauses are far shorter, so it stays loaded through one, and a quiet room
+     * gives the memory back soon. Not a setting: a shorter or longer time only changes when the
+     * first line after a quiet while gets its text (it waits for the load), never what is heard.
+     */
+    const val ASR_IDLE_MS = 3 * 60_000L
+
+    /** Whether speech-to-text is in memory (false too when the speech models never loaded). */
+    val asrInMemory: Boolean
+      get() = instance?.asrLoaded == true
+
+    /** Lets speech-to-text go if nothing was transcribed for [idleMs]; true if it was freed now. */
+    fun releaseAsrIfIdle(idleMs: Long = ASR_IDLE_MS): Boolean {
+      val freed = instance?.asr?.releaseIfIdle(idleMs) == true
+      if (freed) Log.i(TAG, "speech-to-text released (idle ${idleMs / 1000} s)")
+      return freed
+    }
+
+    /** Memory is short: lets speech-to-text go unless it is transcribing; true if freed now. */
+    fun releaseAsr(): Boolean = instance?.asr?.release() == true
+
+    /** Loads speech-to-text again now if the speech models are loaded and it was let go. */
+    fun warmAsr() {
+      instance?.warmAsr()
+    }
 
     /** Parakeet CPU threads; set from JS (speed bench) before or after loading. */
     @Volatile var asrThreads = 4

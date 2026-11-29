@@ -34,6 +34,22 @@ class MemoryPressureTest {
       MemoryPressure.plan(MemoryPressure.Free.NONE, llmLoaded = true, embedderLoaded = true),
     )
   }
+
+  @Test
+  fun speechToTextGoesWheneverMemoryIsShortAndItIsLoaded() {
+    val plan = { free: MemoryPressure.Free, speech: Boolean ->
+      MemoryPressure.plan(free, llmLoaded = true, embedderLoaded = false, speechLoaded = speech).speech
+    }
+    assertEquals(true, plan(MemoryPressure.Free.ONE_MODEL, true))
+    assertEquals(true, plan(MemoryPressure.Free.ALL, true))
+    assertEquals(false, plan(MemoryPressure.Free.NONE, true))
+    assertEquals(false, plan(MemoryPressure.Free.ALL, false))
+    // Freeing it does not change what else goes.
+    assertEquals(
+      MemoryPressure.Plan(embedder = true, llm = false, speech = true),
+      MemoryPressure.plan(MemoryPressure.Free.ONE_MODEL, llmLoaded = true, embedderLoaded = true, speechLoaded = true),
+    )
+  }
 }
 
 class StorageGuardTest {

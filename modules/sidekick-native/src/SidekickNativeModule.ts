@@ -9,6 +9,7 @@ import type {
   FrameRef,
   VideoSlice,
   AudioDevices,
+  ChatTurn,
   SplitAudioProbe,
   DeviceInfo,
   DeviceLocation,
@@ -34,8 +35,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   ): Promise<LlmStats>;
   /** Speed knobs (bench). Threads/speculative/maxTokens apply on the next load. */
   llmSetTuning(tuning: LlmTuning): void;
-  /** Reads the system prompt in ahead of the first question; false if no model is loaded. */
-  llmPrepare(system: string | null): Promise<boolean>;
+  /**
+   * Reads the system prompt (and a restarted chat's earlier turns) in ahead of the next question;
+   * false if no model is loaded.
+   */
+  llmPrepare(system: string | null, turns: ChatTurn[] | null): Promise<boolean>;
   /** Small persistent settings (not for secrets). */
   kvGet(key: string): string | null;
   listenWanted(): boolean;

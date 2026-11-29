@@ -624,7 +624,8 @@ both times.
   name was then new in 10 of 10, but "Now one about a lighthouse keeper called Ada" was still
   the old story in 2 of 3 runs. Not fixed by wording; in a kept chat, where the turns are real
   turns, it never happened (0 of about 50), so the fix is to give a restarted chat its turns as
-  turns (LiteRT-LM's initial messages, a native change on both platforms; not done here). The
+  turns (LiteRT-LM's initial messages, a native change on both platforms; done since, see "A
+  restarted chat gets its turns back as turns" below). The
   stories the model wrote itself in the bench were never copied (10 a run); a story request
   with "my cat Luna" was refused twice before ("I do not have any stories about your cat
   Luna"), another answer from the notes.
@@ -641,6 +642,94 @@ this change does not touch, 191/202 with follow-ups 10/12 and after an unrelated
 191/202, the same as `chat-like` without the change in a run of the same hour (main had 193,
 10/12, 193 the day before). `ask.py` now closes its kept chats before exit: the engine's own
 clean-up crashed after the replies were written and failed two jobs of one run.
+
+### A restarted chat gets its turns back as turns (29 Nov, wave 2)
+
+The fix named above, done: when the model's chat starts again (reload, compaction, Try again, a
+stopped answer) the app hands the last turns to LiteRT-LM as the conversation's initial messages
+(`GenerateOptions.turns`; `ChatSeed.kt` / `LlmEngine.kt`, `Llm.swift`), and the system prompt
+keeps only the running summary. The bench measures the same thing: its stand-in for the native
+chat starts a fresh chat with the turns it is given, and `ask.py` reads them in with
+`create_conversation(messages=…)`, as it always did for a kept chat.
+
+| Context bench (102 questions)                            | All         | Chat kept | Fresh chat | New story (32) |
+| -------------------------------------------------------- | ----------- | --------- | ---------- | -------------- |
+| Before (merge-final): turns as text in the system prompt | 97          | 49        | 48         | 30             |
+| Turns as real turns, the user's side bare                | 97          | 50        | 47         | **32**         |
+| Turns as real turns, written as the question was put     | **100, 98** | 50, 49    | **50, 49** | **32, 32**     |
+
+Kept and fresh are out of 51 each; the last row is two runs of the final commit (the app
+samples, so a run moves by one or two).
+
+- **The copied story is gone.** "Now one about a lighthouse keeper called Ada" was the old story
+  with the name changed in 3 of 3 runs before; with real turns every new-story request in a fresh
+  chat got a new story (16 of 16 in each run).
+- **The user's side must look like the next question.** With the earlier user turns handed back
+  bare ("Write me a four-line poem") and the next one arriving as every question does ("Now:
+  Sunday 29 November 2026, 21:12. Question: What is it about?"), the model took the date line
+  for the thing asked about: "I do not have any information about what is happening on Sunday,
+  November 29, 2026, at 21:12." Three fresh-chat misses of that kind (the poem, the fox's age,
+  "which flour?"); a kept chat had none, because there every user turn has that shape. The
+  turns are now handed back as they first reached the model (`questionPart`, with the time each
+  was asked): a fresh chat now scores what a kept one does, 50 and 50 in one run, 49 and 49 in
+  the other (there the poem's answer, "a quiet, cozy moment … a warm drink", had none of the
+  words the check looks for, kept and fresh alike).
+- **What is left** is not about restarts: "Who is bringing the lemon cake on Thursday?" is
+  sorted as a plain answer and gets no notes, kept or fresh (see "What it costs" above).
+
+Cost: none in tokens. The turns were in the system prompt before and are after it now; the
+header and footer lines around them (about 45 tokens) are gone, and each user turn carries its
+date line (about 12 tokens). On Android the start of a chat (system prompt + turns) is read in
+ahead of the next question as before (`llmPrepare`), and the kept prompts of the sorter and the
+reply pass are untouched.
+
+Other benches on the same commit: decide 192/202, follow-ups 11/12, after an unrelated exchange 192/202 (as on merge-final); fill 187/190 in two runs (188 on merge-final) and sheet 9/11 then 10/11 (10 on merge-final), neither of whose prompts this change touches (only `assistant.ts`, `conversation.ts` and `llm.ts` changed in `src`), so those are the model's sampling; webno as before.
+
+### Wave 2 engine: to check on a phone
+
+Nothing below could be run in the cloud (native code); the JVM tests cover the rules only
+(`ChatSeedTest`, `ReloadableTest`, `MemoryPressureTest`).
+
+**Restarted chat (Android and iPhone).**
+
+1. Ask for a short story about a lighthouse keeper called Mara, then "What is her boat called?".
+   Tap Try again on the last answer (the chat starts again), then ask "Now one about a
+   lighthouse keeper called Ada": a new story, not Mara's. Ask for a four-line poem, close and
+   reopen the app (the model loads again), ask "What is it about?": an answer about the poem.
+2. Log: no "earlier turns could not be restored" (Android tag `SidekickLlm`; iPhone `[llm]`).
+   If it appears the chat started without its turns: that is the fallback, and a bug to report.
+3. Timing, from the `[ask] text … ms ttft … ms` lines: the first question after Try again, and
+   the first after reopening the app, against the build before (same chat). Expected: the same
+   or a little faster (the same turns are read, about 45 tokens fewer). On Android a question
+   asked a few seconds after a compaction (`[chat] compacting` in the log) should not re-read
+   the turns: ttft like any other question's.
+4. A long chat until `[chat] compacting (size)` shows, then a question about something said
+   three exchanges ago: answered.
+
+**iPhone sorter.** Unchanged (its system prompt is still read on every request; see ROADMAP
+"iPhone: system prompts kept read in"). Note the `[decide] … in … ms` times on the iPhone 13
+mini as the number a later fix has to beat.
+
+**Speech-to-text released when quiet (Android).**
+
+1. Memory: Listen on, `adb shell dumpsys meminfo app.ondevice.sidekick` (TOTAL PSS) right after
+   it starts, then after 4 quiet minutes. Log (tag `SidekickSpeech`): "speech-to-text released
+   (idle 180 s)". Expected: about 1 GB less; note the figure.
+2. Speak a sentence after the release: the log says "speech-to-text loaded again in N ms", and
+   the whole sentence is in Live notes, first word included. Note N: if it is long enough to
+   notice, the idle time should become a setting (ROADMAP).
+3. Wake word after a quiet while: "Hey Sidekick, what time is it?" in one breath. The wake word
+   is heard at once (it never unloads); the question's text arrives after the load. Note the time
+   from the end of the question to the first spoken word, against the same with it loaded.
+4. Two people talking for ten minutes with pauses under three minutes: no release in between
+   (no "released" line), lines and speakers as before.
+5. Push-to-talk after a quiet while (Listen on or off): hold the mic and speak at once; the text
+   is complete. Note the time from letting go to the text, against the same with it loaded.
+6. Memory pressure: with Listen on and the chat model loaded, open a few heavy apps; the log
+   (tag `SidekickMemory`) lists "speech-to-text" among what was freed, and the next sentence is
+   still transcribed.
+7. Changing the speech language (Settings → Language) and the Parakeet thread count (speed
+   bench) while it is released and while it is loaded: the next line uses the new one.
 
 ## Rules vs model, thinking (27 Nov 2026)
 
