@@ -64,7 +64,7 @@ they are used.
 | Exact alarms (`USE_EXACT_ALARM`)                                                | **No**                                                      | Only for alarm-clock and calendar apps; Sidekick keeps `SCHEDULE_EXACT_ALARM`, which the user allows once ("Alarms & reminders") from Sidekick's settings link.                                                                                                                                                                                                                                    |
 | Full-screen intent                                                              | **No**                                                      | Default only for calling and alarm apps. Reminders use normal notifications.                                                                                                                                                                                                                                                                                                                       |
 | Background location                                                             | **Not now**                                                 | One feature per declaration, a ≤30 s video and a prominent in-app notice. "Remind me when I get home" is a convenience that reviewers weigh against "can it work without background location". It can: place routines run while Listen is on. Revisit if users ask for place routines with the app fully closed.                                                                                   |
-| Health apps (steps via `ACTIVITY_RECOGNITION`)                                  | **Maybe required**                                          | Listed under Play's health apps policy: fill in the Health apps declaration (App content) saying steps are counted on the phone and never shared.                                                                                                                                                                                                                                                  |
+| Health apps (steps via `ACTIVITY_RECOGNITION`; Health Connect read permissions) | **Required**                                                | Listed under Play's health apps policy: the Health apps declaration (App content), with the texts at the end of this file.                                                                                                                                                                                                                                                                         |
 
 Sources: [SMS or Call Log permission groups](https://support.google.com/googleplay/android-developer/answer/10208820),
 [Permissions Declaration Form](https://support.google.com/googleplay/android-developer/answer/9214102),
@@ -78,3 +78,54 @@ Sources: [SMS or Call Log permission groups](https://support.google.com/googlepl
 Feature: **Activity and fitness**. Description:
 
 > Sidekick is an on-device AI assistant. When the user asks "how many steps have I taken today?", it answers from the phone's built-in step counter, which needs the activity recognition permission. Sidekick asks for the permission only the first time the user asks about steps, after an in-app notice explaining why, and the user can turn steps off in Settings. While the app is open it reads the step counter every 15 minutes to work out today's total. Only the step count is used; no other activity, health or location data is read. Step counts are stored only on the phone and are never uploaded, shared or used for ads.
+
+## Health apps declaration: Health Connect (to submit with the first build that has it)
+
+Play Console → Policy → App content → **Health apps** → Manage. The build declares five Health
+Connect read permissions (no write permissions): `android.permission.health.READ_STEPS`,
+`READ_DISTANCE`, `READ_SLEEP`, `READ_HEART_RATE`, `READ_EXERCISE`. Play shows one row per
+permission; nothing can be uploaded to production until each has an answer.
+
+1. **Health features** (tick): **Activity and fitness**, **Sleep management**. Leave the medical
+   and research boxes unticked: Sidekick is not a medical app and gives no medical advice.
+2. **Health Connect data types**: for each of the five, access **Read**, and paste:
+
+| Data type  | Why Sidekick reads it (paste)                                                                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Steps      | When the user asks, for example "how many steps this week?", Sidekick reads their step counts for those days from Health Connect and tells them the numbers.                   |
+| Distance   | When the user asks, for example "how far did I walk yesterday?", Sidekick reads the distance for those days and tells them.                                                    |
+| Sleep      | When the user asks, for example "how did I sleep last night?", Sidekick reads the sleep sessions for those nights (times and sleep stages) and tells them how long they slept. |
+| Heart rate | When the user asks, for example "what was my heart rate today?", Sidekick reads the day's average, lowest and highest heart rate and tells them.                               |
+| Exercise   | When the user asks, for example "did I work out this week?", Sidekick reads the exercise sessions for those days (type, start and length) and tells them.                      |
+
+3. **Description of the app's use of health data** (paste):
+
+> Sidekick is an AI assistant that runs entirely on the phone. It reads Health Connect data only at the moment the user asks a question about their own steps, distance, sleep, heart rate or workouts, and only the kind of data and the days the question is about. Each permission is requested the first time the user asks about that kind of data, after an in-app card that says what will be read and why. The numbers are given to the AI model that runs on the device to write the answer and are then discarded: Sidekick does not store health records, does not write to Health Connect, has no server and no account, and never transmits, shares or sells health data or uses it for advertising. The user can turn the feature off in Settings → Connections → Health or revoke the permissions in Health Connect at any time. Sidekick gives no medical advice and is not a medical device.
+
+4. **Privacy policy**: already says this ("Health data, only when you ask about it"); the same text
+   opens from Health Connect's own "privacy policy" link in the app (`HealthRationaleActivity`).
+5. **Data safety form**: no change. Health data is processed on the device only and never leaves
+   it, which is not "collected" or "shared" in Play's terms (`docs/store/data-safety.md`).
+
+Risk: Google reviews Health Connect access by use case. If it refuses "an assistant that answers
+questions about the user's own data" as a fit for Activity and fitness / Sleep management, the
+fallback is to drop the five permissions from `AndroidManifest.xml` (steps for today and
+yesterday keep working from the phone's own step counter, already declared above).
+
+Only steps recorded by the phone were tried on the owner's phone; sleep, heart rate and workouts
+need a watch or another app that writes to Health Connect and are untested on real hardware.
+
+## Tasker permission (no form)
+
+`net.dinglisch.android.tasker.PERMISSION_RUN_TASKS` is Tasker's own permission, asked the first
+time the user says "run my … task". Play has no declaration for it. `<queries>` names the two
+Tasker packages and Health Connect only (no `QUERY_ALL_PACKAGES`).
+
+## Unencrypted traffic and minimum Android version
+
+- `usesCleartextTraffic` is now on (`app.json`, expo-build-properties): a Home Assistant box on a
+  home network is reached over plain http at the address the user typed (Smart home, off by
+  default). Every address named in Sidekick's code is https (`__tests__/no-network-test.ts`). Play
+  has no form for this; the pre-launch report may list it as a warning.
+- `minSdkVersion` is now 26 (Android 8.0), which the Health Connect library needs. Phones that can
+  run the chat model all have Android 8 or later.

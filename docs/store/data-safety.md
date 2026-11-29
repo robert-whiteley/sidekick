@@ -19,6 +19,8 @@ Why "No" is correct:
 - **Optional Google sign-in** (Gmail send, Google Tasks, Drive backup) goes directly from the phone to Google's APIs, started by the user for that feature. It does not reach the developer. The email, to-dos and backup file are sent at the user's explicit request (the user approves each email; turns on Tasks sync; turns on backup), which is the same user-initiated exception.
 - **Weather** (only with online lookup on, when the user asks about the weather): the phone's location rounded to 2 decimals (~1 km) is sent to MET Norway (api.met.no), the same user-initiated exception. Location itself (opt-in) stays on the phone; place names come from a list built into the app.
 - **Calendar and contacts** are read and changed on the phone through the system calendar and contacts (`READ_CALENDAR`, `WRITE_CALENDAR`, `READ_CONTACTS`): "what's on my calendar tomorrow?" is answered on the device, events are added, changed or deleted only after the user confirms on a card, and nothing is sent off the device. On-device processing is not collection, so the answer stays **No** (checked 29 Nov 2026, when calendar reading on request and confirmed deletes were added; no new permission came with them).
+- **Health data** (Health Connect: steps, distance, sleep, heart rate, workouts; read-only, each after its own permission) is read on the device when the user asks about it, given to the on-device model for the answer and discarded. It is never sent off the device, so it is not collected or shared. Play's separate Health apps declaration still applies (`permissions-declaration.md`).
+- **Smart home** (off by default) sends the user's command, or a request for their device list, to a Home Assistant box the user runs on their own network, at the address they typed. Nothing reaches the developer or any third party: the box is the user's own device.
 - **Messages and calls** are handed to the phone's own apps (Messages, WhatsApp, Phone) through intents. Sidekick does not send them itself.
 
 If the reviewer disagrees about Google features or weather, the fallback is to declare these data types under **Shared**, _user-initiated_, _optional_, purpose **App functionality**, with no "Collected":
@@ -31,7 +33,7 @@ If the reviewer disagrees about Google features or weather, the fallback is to d
 
 ## Security practices section
 
-- Data encrypted in transit: Yes (HTTPS only; RSS feeds must be https).
+- Data encrypted in transit: Yes (HTTPS only; RSS feeds must be https). The one exception sends nothing to anyone but the user: Smart home talks to the user's own Home Assistant box on their home network, usually over plain http (as a browser does at home).
 - Users can request deletion: Yes, in the app (Settings → Privacy: delete an item, a person, a time range or everything), and uninstalling deletes all of it.
 - Independent security review: No.
 - Committed to the Play Families Policy: No (not a children's app).
@@ -50,4 +52,5 @@ If the reviewer disagrees about Google features or weather, the fallback is to d
 | Street names (`src/engine/location.ts`)            | Android Geocoder (Google)                                                            | Online lookup on and a "where am I" question                                                                                          |
 | `src/engine/quick-fixes.ts` (expo-updates)         | u.expo.dev                                                                           | "Get quick fixes" on (default), Wi-Fi, at most every 6 h                                                                              |
 | Google sign-in (native)                            | accounts.google.com via Google Play services                                         | When a Google switch is first turned on                                                                                               | Standard OAuth                                         |
+| `src/integrations/home-assistant.ts`               | The address the user typed (their own Home Assistant box; no host in the code)       | Smart home set up and on (default off), a request about the home                                                                      | The command or the device-list request, with the token |
 | "Search the web in your browser" link              | duckduckgo.com in the browser                                                        | Only when tapped                                                                                                                      | Search words (in the browser)                          |

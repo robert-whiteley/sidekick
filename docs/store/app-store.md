@@ -157,5 +157,38 @@ no declaration needed for the same reason.
 ## Permission texts the user sees (`app.json`, iOS only)
 
 Camera, microphone, speech recognition, photo library (pick and save; read only after the user turns on Phone search, all or limited library), calendars, contacts, Face ID,
-location while using the app (place names) and Motion & Fitness (steps). No "always" location,
-reminders, Bluetooth or tracking prompts.
+location while using the app (place names), Motion & Fitness (steps), Health (read only: steps,
+distance, sleep, heart rate, workouts, each asked the first time the user asks about it),
+reminders (only if the user chooses Apple Reminders for their reminders) and the local network
+(only if the user sets up Smart home). No "always" location, Bluetooth or tracking prompts, and
+nothing is written to Health.
+
+## HealthKit (new with the build that has Health)
+
+- Capability: `com.apple.developer.healthkit` is in `app.json` (`ios.entitlements`); EAS turns the
+  HealthKit capability on for the App ID at the next build. Nothing to click, but check
+  developer.apple.com → Identifiers → `app.ondevice.sidekick` shows **HealthKit** ticked after it.
+- App Privacy (nutrition label): **no change**. Health data is read on the iPhone and never
+  leaves it, so "Data Not Collected" stays true. Do not add "Health & Fitness".
+- App Review notes: the paragraph is already in the notes file that is sent with a submission:
+
+> (the **HEALTHKIT, REMINDERS, LOCAL NETWORK** block of `app-review-notes.txt`; `scripts/asc-submit.mjs` sends that file, which must stay under 4,000 characters)
+
+- Apple's HealthKit rules this meets (App Review Guidelines 5.1.3 and 2.5.1): the usage text says
+  what is read and why (`NSHealthShareUsageDescription`); health data is not used for ads or
+  sold; it is not stored in iCloud; the app writes nothing to Health (no
+  `NSHealthUpdateUsageDescription`); the privacy policy covers it; the feature is visible in the
+  app (Settings → Connections → Health), so the entitlement is not unused.
+- Untested: the build has not run on an iPhone with HealthKit data. Only steps can be checked
+  without a watch.
+
+## Reminders and the local network (same build)
+
+- Reminders: `NSRemindersFullAccessUsageDescription` is set through expo-calendar's
+  `remindersPermission`. Asked only when the user chooses Apple Reminders in Settings →
+  Connections and then asks for or about a reminder.
+- Local network: `NSLocalNetworkUsageDescription` and `NSAllowsLocalNetworking` (App Transport
+  Security) are set for Smart home, off by default: the user's own Home Assistant box on their
+  Wi-Fi. Review may ask about it: the note is in `app-review-notes.txt`.
+- Shortcuts: "Run my … shortcut" opens `shortcuts://run-shortcut?name=…` (Apple's documented
+  link). No entitlement or usage text.
