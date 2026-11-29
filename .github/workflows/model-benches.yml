@@ -1,0 +1,110 @@
+name: Model benches
+# The app's chat model on the app's real prompts (bench/llm): the app's code under jest builds
+# every prompt and reads every reply, and LiteRT-LM's Python package (litert-lm-api, the version
+# the app ships) runs Gemma 4 E2B on the runner's CPU. Manual only:
+#   gh workflow run model-benches.yml --ref <branch> [-f bench=decide] [-f ref=<commit>] [-f runs=3]
+# One job per bench, in parallel; each job's summary has one score line, and its folder
+# (replies, misses, score) is kept as an artefact for 30 days.
+on:
+  # A branch named model-benches/<anything> runs every bench on a push (to try a change first).
+  push:
+    branches: ['model-benches/**']
+  workflow_dispatch:
+    inputs:
+      bench:
+        description: 'Bench: all, decide, webno, sheet or fill'
+        default: all
+      ref:
+        description: 'Branch, tag or commit to bench (default: the one the run is on)'
+        default: ''
+      runs:
+        description: 'Times each prompt is asked (the app samples, so runs can differ)'
+        default: '1'
+permissions:
+  contents: read
+concurrency:
+  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}
+  cancel-in-progress: true
+jobs:
+  models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      benches: ${{ steps.key.outputs.benches }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Model list from the app's code
+        id: key
+        env:
+          BENCH: ${{ inputs.bench || 'all' }}
+        run: |
+          FILES=llm MANIFEST="$RUNNER_TEMP/manifest.json" npx jest --ci --silent --testMatch '<rootDir>/bench/llm/files.ts'
+          cp "$RUNNER_TEMP/manifest.json" manifest.json
+          echo "key=llm-models-$(sha256sum manifest.json | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          case "$BENCH" in
+            all) echo 'benches=["decide","webno","sheet","fill"]' ;;
+            decide|webno|sheet|fill) echo "benches=[\"$BENCH\"]" ;;
+            *) echo "::error::unknown bench $BENCH"; exit 1 ;;
+          esac >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/models
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: python3 -I bench/llm/fetch.py manifest.json "$RUNNER_TEMP/models"
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/models
+          key: ${{ steps.key.outputs.key }}
+  bench:
+    needs: models
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        bench: ${{ fromJSON(needs.models.outputs.benches) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/models
+          key: ${{ needs.models.outputs.key }}
+          fail-on-cache-miss: true
+      - name: LiteRT-LM for Python
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet litert-lm-api==0.20.0
+      - name: Bench
+        env:
+          BENCH: ${{ matrix.bench }}
+          RUNS: ${{ inputs.runs || '1' }}
+        run: |
+          PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/run.sh "$BENCH" \
+            "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out/$BENCH" --runs "${RUNS:-1}"
+          echo "$(git rev-parse --short HEAD): $(cat "$RUNNER_TEMP/out/$BENCH/score.txt")" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-${{ matrix.bench }}
+          path: ${{ runner.temp }}/out/${{ matrix.bench }}
+          retention-days: 30
+          if-no-files-found: ignore
