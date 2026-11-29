@@ -73,11 +73,22 @@ if (!process.env.ASC_ENV_FILE && !process.env.ASC_KEY_ID) {
 
 async function apple() {
   const { api, APP } = await import('./asc-api.mjs');
-  const v = (await api('GET', `/v1/apps/${APP}/appStoreVersions?filter[platform]=IOS&limit=1`))
-    .data[0];
+  // Every version with its state and attached build (the newest is first): one in review, the
+  // one on sale and any being prepared are all shown, not only the newest.
+  const vs = await api(
+    'GET',
+    `/v1/apps/${APP}/appStoreVersions?filter[platform]=IOS&limit=20&include=build&fields[builds]=version`,
+  );
+  const builds = new Map((vs.included ?? []).map((x) => [x.id, x.attributes?.version]));
+  const all = vs.data.map((x) => {
+    const b = builds.get(x.relationships?.build?.data?.id);
+    return `${x.attributes.versionString} ${x.attributes.appStoreState}${b ? ` (build ${b})` : ''}`;
+  });
+  const v = vs.data[0];
   const b = (await api('GET', `/v1/builds?filter[app]=${APP}&sort=-uploadedDate&limit=1`)).data[0];
   return {
     version: v ? `${v.attributes.versionString} ${v.attributes.appStoreState}` : 'none',
+    versions: all,
     approved: !!v && APPROVED.has(v.attributes.appStoreState),
     rejected: !!v && REJECTED.has(v.attributes.appStoreState),
     build: b ? `${b.attributes.version} ${b.attributes.processingState}` : 'none',
