@@ -32,6 +32,7 @@ jobs:
           VERSION_CODE: ${{ inputs.version_code }}
           TRACK: ${{ inputs.track }}
         run: |
+          set -o pipefail
           [ -n "$PLAY_KEY" ] || { echo '::error::GOOGLE_SERVICE_ACCOUNT_JSON is not set'; exit 1; }
           key="$RUNNER_TEMP/play.json"
           printf '%s' "$PLAY_KEY" > "$key"
