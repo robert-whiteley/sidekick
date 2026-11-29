@@ -49,3 +49,6 @@ Current phase details: `docs/PLAN-v2.md`. Left out or rejected on purpose: ADR 0
 - **Voice edits of recipient, subject and time** on a draft: text only by voice now; tap Edit for the rest.
 - **Health Connect** (sleep, heart rate): steps work; Health Connect needs its own Play declaration.
 - **Smart-home control:** needs an account per ecosystem; a local Home Assistant link is possible.
+- **Access the stores restrict, kept for a possible later update** (owner, 29 Nov 2026; detail and policy in `docs/store/permissions.md` once the app-actions work is on main): the Accessibility service (acting inside other apps; Play prohibits AI-driven use and removed the app for it once), all-files access, whole-gallery access, background location, more SMS / call-log access, reading Gmail (paid yearly assessment). Not requested now. Editing contacts directly (`WRITE_CONTACTS`) is the one to add.
+- **Health, the parts that need a watch** (heart rate, workouts, sleep stages): to be read generically from Health Connect / HealthKit but untested, no watch to test with. Later: a watch app or tile, writing health data.
+- **Official city status for "nearest city":** town and city are told apart by population in the bundled place list, with no special cases; a place's official status would need more data.
