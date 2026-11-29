@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { Tappable } from './Tappable';
 import { AppText } from './Text';
 import { useColors } from './theme';
@@ -14,6 +14,8 @@ import { space, TOUCH } from './tokens';
 export function ListRow(props: {
   title: string;
   supporting?: string | null;
+  /** A leading icon (a settings section): what the row is about, at a glance. */
+  icon?: IconName;
   onPress?: () => void;
   /** Opens another page: shows a chevron and announces as a link. */
   navigates?: boolean;
@@ -27,6 +29,7 @@ export function ListRow(props: {
   const c = useColors();
   const body = (
     <>
+      {props.icon ? <Icon name={props.icon} size={24} color={c.icon} /> : null}
       <View style={styles.text}>
         <AppText variant="body" tone={props.danger ? 'danger' : 'default'}>
           {props.title}

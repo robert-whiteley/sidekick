@@ -5,6 +5,7 @@ import { onIphone } from '@/engine/platform-text';
 import { currentRegion } from '@/engine/region';
 import { getSettings, type Settings, updateSettings } from '@/engine/settings';
 import { type ConsentChoice, lawRequiresConsent } from '@/memory/consent-region';
+import { settingText } from './registry-text';
 import { Button, Row, Section } from './ui';
 import { AppText, PickerRow, TextField } from '@/ui';
 
@@ -99,9 +100,14 @@ export function ListeningSection({
             </>
           )}
           <Row
-            label="Speak answers"
+            {...settingText('speakAnswers')}
             value={s.speakAnswers}
             onChange={(v) => set({ speakAnswers: v })}
+          />
+          <Row
+            {...settingText('micStopsOnPause')}
+            value={s.micStopsOnPause}
+            onChange={(v) => set({ micStopsOnPause: v })}
           />
         </>
       )}
@@ -130,12 +136,7 @@ export function ListeningSection({
             onChange={(v) => set({ rememberPhotos: v })}
           />
           <Row
-            label="Also save photos I take to the phone’s gallery"
-            hint={
-              iphone
-                ? 'Photos you take with Sidekick’s camera also go to the iPhone’s Photos. Off: they stay inside Sidekick only.'
-                : 'Photos you take with Sidekick’s camera also go to the gallery (Pictures/Sidekick), where other apps and a photo backup can see them. Off: they stay inside Sidekick only.'
-            }
+            {...settingText('savePhotosToGallery')}
             value={s.savePhotosToGallery}
             onChange={(v) => set({ savePhotosToGallery: v })}
           />

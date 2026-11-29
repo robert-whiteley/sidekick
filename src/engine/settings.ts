@@ -30,6 +30,11 @@ export type Settings = {
   consent: ConsentChoice;
   speakAnswers: boolean;
   /**
+   * A tapped mic ends by itself after a pause in speech. Off (the default): it listens until the
+   * mic is tapped again.
+   */
+  micStopsOnPause: boolean;
+  /**
    * "How Sidekick answers": the user's own short instructions (at most 300 characters, e.g.
    * "keep answers short, call me Rob, metric units"), added to the chat's system prompt.
    */
@@ -176,6 +181,7 @@ export const DEFAULTS: Settings = {
   recordConversations: true,
   consent: 'auto',
   speakAnswers: true,
+  micStopsOnPause: false,
   answerStyle: '',
   suggestSensitiveFacts: false,
   rememberPhotos: true,

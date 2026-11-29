@@ -7,7 +7,14 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet, type ViewStyle } from 'react-native';
 
 import { Composer, composerSizes, listeningClock } from '@/features/ask/Composer';
-import { DICTATION_MAX_MS, MIC_TAP_MAX_MS } from '@/features/ask/chat-logic';
+import {
+  DICTATION_MAX_MS,
+  MIC_TAP_MAX_MS,
+  PAUSE_STOP_MS,
+  pausedLongEnough,
+  SILENT_STOP_MS,
+} from '@/features/ask/chat-logic';
+import { settingText } from '@/features/settings/registry-text';
 import { listenIntroText, takeListenIntro } from '@/features/ask/listen-intro';
 import { MessageBubble } from '@/features/ask/MessageBubble';
 import { LIGHT } from '@/features/ask/theme';
@@ -119,6 +126,28 @@ describe('tap-to-talk does not end by itself', () => {
     expect(DICTATION_MAX_MS).toBeGreaterThanOrEqual(10 * 60_000);
     expect(MIC_TAP_MAX_MS).toBeGreaterThanOrEqual(2 * 60_000);
     expect(HANDS_FREE_MAX_MS).toBeLessThan(MIC_TAP_MAX_MS);
+  });
+});
+
+describe('"Stop listening by itself when I pause"', () => {
+  it('is a setting, off by default, with the same words on the screen as in the registry', () => {
+    expect(DEFAULTS.micStopsOnPause).toBe(false);
+    const d = settingById('mic_stops_on_pause');
+    expect(d?.name).toBe('Stop listening by itself when I pause');
+    expect(settingText('micStopsOnPause')).toEqual({
+      label: d?.name,
+      hint: expect.stringMatching(/^After you tap the mic, .*\.$/),
+    });
+  });
+
+  it('ends after a clear pause once words were heard, later when nothing was', () => {
+    const startedAt = 1_000_000;
+    const at = (ms: number, lastWordAt: number | null) =>
+      pausedLongEnough({ startedAt, lastWordAt, now: startedAt + ms });
+    expect(at(SILENT_STOP_MS - 1, null)).toBe(false);
+    expect(at(SILENT_STOP_MS, null)).toBe(true);
+    expect(at(20_000, startedAt + 20_000 - PAUSE_STOP_MS + 1)).toBe(false);
+    expect(at(20_000, startedAt + 20_000 - PAUSE_STOP_MS)).toBe(true);
   });
 });
 

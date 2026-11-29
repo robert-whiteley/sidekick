@@ -28,7 +28,14 @@ async function loadPeople(): Promise<People> {
  * It sits fixed at the top of the chat screen, under the header (AskScreen); the two switches
  * above it each say what they do.
  */
-export function LiveConversation({ listening }: { listening: boolean }) {
+export function LiveConversation({
+  listening,
+  compact = false,
+}: {
+  listening: boolean;
+  /** The camera is open above it: fewer lines show, so the chat keeps its room. */
+  compact?: boolean;
+}) {
   const st = useStyles();
   const [lines, setLines] = useState<LiveLine[]>(liveTranscript.all);
   const [people, setPeople] = useState<People>(new Map());
@@ -139,7 +146,7 @@ export function LiveConversation({ listening }: { listening: boolean }) {
         )}
         <ScrollView
           ref={scroll}
-          style={local.scroll}
+          style={[local.scroll, compact && local.scrollCompact]}
           onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
         >
           {lines.length === 0 && !commandsOnly && (
@@ -222,6 +229,7 @@ const useStyles = makeStyles((c) => ({
 const local = StyleSheet.create({
   flex: { flex: 1 },
   scroll: { maxHeight: 150, flexShrink: 1, marginTop: space.xs },
+  scrollCompact: { maxHeight: 64 },
   shrink: { flexShrink: 1, minHeight: 0 },
   line: { flexDirection: 'row', gap: space.sm, paddingVertical: space.xxs },
   text: { flexShrink: 1 },

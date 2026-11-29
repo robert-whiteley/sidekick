@@ -185,6 +185,28 @@ export const DICTATION_MAX_MS = 10 * 60_000;
  */
 export const MIC_TAP_MAX_MS = 2 * 60_000;
 
+/**
+ * "Stop listening by itself when I pause" (a setting, off by default): a tapped mic ends once no
+ * new word has been heard for this long. The live words come in steps (each is a fresh decode of
+ * the clip so far, which takes a moment on a slow phone), so the pause has to be clearly longer
+ * than one step.
+ */
+export const PAUSE_STOP_MS = 4000;
+/** With that setting on and nothing heard at all, the mic ends after this long. */
+export const SILENT_STOP_MS = 10_000;
+
+/** Whether a tapped mic has been quiet long enough to end by itself (only with the setting on). */
+export function pausedLongEnough(o: {
+  startedAt: number;
+  /** When the heard words last changed; null while nothing was heard. */
+  lastWordAt: number | null;
+  now: number;
+}): boolean {
+  return o.lastWordAt === null
+    ? o.now - o.startedAt >= SILENT_STOP_MS
+    : o.now - o.lastWordAt >= PAUSE_STOP_MS;
+}
+
 const wordsOf = (t: string) => t.trim().split(/\s+/).filter(Boolean);
 
 export const startDictation = (field: string): Dictation => ({ base: field, skip: 0, heard: '' });

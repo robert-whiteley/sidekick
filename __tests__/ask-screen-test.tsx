@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
 import { notices } from '@/engine/notices';
+import { updateSettings } from '@/engine/settings';
 import { AskScreen } from '@/features/ask/AskScreen';
 
 const mockAnswer = jest.fn();
@@ -306,6 +307,38 @@ test('a tapped mic keeps listening through a long pause: no timer ends it for mi
     await tapMic();
     expect(mockPtt.stop).toHaveBeenCalledTimes(1);
   } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('with "Stop listening by itself when I pause" on, a tapped mic ends after a pause; off, it does not', async () => {
+  jest.useFakeTimers();
+  try {
+    mockPtt.stop.mockClear();
+    mockPtt.stop.mockResolvedValue({ text: 'buy milk', voice: null });
+    updateSettings({ micStopsOnPause: true });
+    await render(<AskScreen />);
+    await screen.findByText('Level 2, by the lift.');
+    await tapMic();
+    await heard('buy');
+    await act(async () => {
+      jest.advanceTimersByTime(2000);
+    });
+    await heard('buy milk');
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    // Still talking 3 s ago: not a pause yet.
+    expect(mockPtt.stop).not.toHaveBeenCalled();
+    await act(async () => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(mockPtt.stop).toHaveBeenCalledTimes(1);
+    expect(await screen.findByDisplayValue('buy milk')).toBeTruthy();
+    expect(screen.getByLabelText('Talk')).toBeTruthy();
+  } finally {
+    updateSettings({ micStopsOnPause: false });
+    mockPtt.stop.mockResolvedValue({ text: '', voice: null });
     jest.useRealTimers();
   }
 });

@@ -136,6 +136,7 @@ import {
   type Dictation,
   DICTATION_MAX_MS,
   MIC_TAP_MAX_MS,
+  pausedLongEnough,
   dictationText,
   editedDuringDictation,
   type Exchange,
@@ -425,6 +426,22 @@ export function AskScreen({
     since: 0,
     hint: MIC_HINT.tap,
   });
+  /** The current listening's words: when it began, and when they last changed. */
+  const heardRef = useRef<{ startedAt: number; lastWordAt: number | null; text: string }>({
+    startedAt: 0,
+    lastWordAt: null,
+    text: '',
+  });
+  // "Stop listening by itself when I pause" (Settings › Assistant, off by default): a tapped mic
+  // ends once no new word has come for a few seconds. Holding the mic ends on release as ever.
+  useEffect(() => {
+    if (!holding) return;
+    const t = setInterval(() => {
+      if (!getSettings().micStopsOnPause || !handsFree.current || !pttOnRef.current) return;
+      if (pausedLongEnough({ ...heardRef.current, now: Date.now() })) holdEndRef.current();
+    }, 500);
+    return () => clearInterval(t);
+  }, [holding]);
   /** Listen is being switched on (the native state follows in a moment). */
   const listenStartingRef = useRef(false);
   /** The first time Listen is switched on: what it does and where its notes go. */
@@ -601,6 +618,8 @@ export function AskScreen({
       SidekickNative.addListener('onWake', () => setStatus('Listening…')),
       // The words so far, live while the user talks; the final text replaces them.
       SidekickNative.addListener('onPartialTranscript', (e) => {
+        if (e.source === 'ptt' && e.text !== heardRef.current.text)
+          heardRef.current = { ...heardRef.current, lastWordAt: Date.now(), text: e.text };
         // Dictating: the words so far go straight into the field (the final text replaces them).
         const d = dictationRef.current;
         if (d && e.source === 'ptt') {
@@ -755,6 +774,7 @@ export function AskScreen({
     clearBargeWait();
     dictationRef.current = dictate ? startDictation(questionRef.current) : null;
     const seq = ++holdSeqRef.current;
+    heardRef.current = { startedAt: Date.now(), lastWordAt: null, text: '' };
     setHolding(true);
     setMic({ since: Date.now(), hint: free ? MIC_HINT.tap : MIC_HINT.hold });
     setStatus('');
@@ -1818,8 +1838,13 @@ export function AskScreen({
             onNewChat={newChat}
           />
 
-          {/* Fixed at the top, above the chat (they don't scroll with the messages): the camera
-              (preview or live feed), then Listen's notice and its live conversation. */}
+          {/* The screen from top to bottom, always in this order (each part only when in use):
+              header (with the Off the record banner) · camera (preview or live feed) · Listen
+              (its first-use notice, then the live conversation) · the chat, which is the only
+              part that scrolls (greeting or messages and notices, queued messages, status) ·
+              what the next message is about (attached file or screenshot bar) · editing banner ·
+              photo / file waiting to be sent · the composer. Everything fixed lines up on the
+              same side margin. */}
           {cameraOn ? (
             <View style={styles.cameraBox}>
               {live ? (
@@ -1879,7 +1904,7 @@ export function AskScreen({
               onDismiss={() => setListenIntro(false)}
             />
           ) : null}
-          <LiveConversation listening={listening} />
+          <LiveConversation listening={listening} compact={cameraOn} />
 
           <View style={styles.flex}>
             <ScrollView
@@ -2112,7 +2137,8 @@ const styles = StyleSheet.create({
     height: '34%',
     flexShrink: 1,
     minHeight: 72,
-    marginHorizontal: space.md,
+    marginHorizontal: space.lg,
+    marginTop: space.sm,
     borderRadius: radius.lg,
     overflow: 'hidden',
   },

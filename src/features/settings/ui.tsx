@@ -2,7 +2,15 @@ import type { Href } from 'expo-router';
 import { router } from 'expo-router';
 import { StyleSheet } from 'react-native';
 
-import { Button as UiButton, ListRow, showDialog, space, SwitchRow, TOUCH } from '@/ui';
+import {
+  Button as UiButton,
+  type IconName,
+  ListRow,
+  showDialog,
+  space,
+  SwitchRow,
+  TOUCH,
+} from '@/ui';
 
 export { ChoiceRow, Section } from '@/ui';
 
@@ -45,11 +53,12 @@ export function Button(props: {
 }
 
 /** A row that opens another page (settings section, integration, Memory…). */
-export function NavRow(props: { label: string; hint?: string; href: Href }) {
+export function NavRow(props: { label: string; hint?: string; href: Href; icon?: IconName }) {
   return (
     <ListRow
       title={props.label}
       supporting={props.hint}
+      icon={props.icon}
       navigates
       onPress={() => router.push(props.href)}
     />

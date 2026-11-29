@@ -244,6 +244,14 @@ const STATIC: SettingDef[] = [
     risk: 'normal',
     effect: 'listening',
   }),
+  s('micStopsOnPause', {
+    id: 'mic_stops_on_pause',
+    name: 'Stop listening by itself when I pause',
+    desc: 'after you tap the mic, stop listening when you pause for a few seconds; off, it listens until you tap the mic again',
+    section: 'assistant',
+    type: 'boolean',
+    risk: 'normal',
+  }),
   s('understandOtherLanguages', {
     id: 'understand_other_languages',
     name: 'Understand other languages around me',
@@ -472,7 +480,7 @@ const STATIC: SettingDef[] = [
   s('savePhotosToGallery', {
     id: 'save_photos_to_gallery',
     name: 'Also save photos I take to the phone’s gallery',
-    desc: 'photos taken with Sidekick’s camera also go to the phone’s gallery (Pictures/Sidekick); off keeps them inside the app only',
+    desc: 'photos taken with Sidekick’s camera also go to the phone’s own photos, where other apps and a photo backup can see them; off keeps them inside Sidekick only',
     section: 'camera',
     type: 'boolean',
     risk: 'critical',
