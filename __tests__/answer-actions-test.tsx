@@ -1,0 +1,149 @@
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Linking } from 'react-native';
+
+import type { ChatMessage } from '@/features/ask/chat-logic';
+import { MessageBubble } from '@/features/ask/MessageBubble';
+import { LIGHT } from '@/features/ask/theme';
+import { Markdown } from '@/ui';
+import { parseInline, parseMarkdown } from '@/ui/markdown-logic';
+
+jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
+jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('@/memory/gallery', () => ({ openOriginal: jest.fn() }));
+jest.mock('@/features/ask/MediaMoment', () => ({ MediaMoment: () => null }));
+jest.mock('@/features/ask/picture-report', () => ({ reportPicture: jest.fn() }));
+jest.mock('@/features/ask/WebLookupUi', () => ({
+  WebSearchLink: () => null,
+  WebSources: () => null,
+}));
+const mockHaptic = jest.fn();
+jest.mock('@/engine/hands-free', () => ({ haptic: (k: string) => mockHaptic(k) }));
+
+const answer: ChatMessage = {
+  id: 'a1',
+  role: 'assistant',
+  text: 'Use `npm ci`, see [the docs](https://docs.example.org).',
+  at: 1,
+  momentId: 3,
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.useRealTimers();
+});
+
+describe('markdown: code and links', () => {
+  test('fenced code keeps its text and language; an unclosed fence runs to the end', () => {
+    expect(parseMarkdown('Run:\n```sh\nnpm  ci\n  **x**\n```\nDone.')).toEqual([
+      { kind: 'para', spans: [{ text: 'Run:' }] },
+      { kind: 'code', lang: 'sh', text: 'npm  ci\n  **x**' },
+      { kind: 'para', spans: [{ text: 'Done.' }] },
+    ]);
+    expect(parseMarkdown('```\nlet a = 1')).toEqual([
+      { kind: 'code', lang: '', text: 'let a = 1' },
+    ]);
+  });
+
+  test('[text](url) and bare addresses are links; trailing punctuation is not', () => {
+    expect(parseInline('See [GeoNames](https://www.geonames.org/) now')).toEqual([
+      { text: 'See ' },
+      { text: 'GeoNames', href: 'https://www.geonames.org/' },
+      { text: ' now' },
+    ]);
+    expect(parseInline('Go to https://example.com/a_b. (or https://x.org/y)')).toEqual([
+      { text: 'Go to ' },
+      { text: 'https://example.com/a_b', href: 'https://example.com/a_b' },
+      { text: '. (or ' },
+      { text: 'https://x.org/y', href: 'https://x.org/y' },
+      { text: ')' },
+    ]);
+    expect(parseInline('mail [me](mailto:a@b.org)')[1]).toEqual({
+      text: 'me',
+      href: 'mailto:a@b.org',
+    });
+  });
+
+  test('only web and mail links: other schemes stay text', () => {
+    expect(parseInline('[x](javascript:alert(1))').some((s) => s.href)).toBe(false);
+    expect(parseInline('[x](file:///etc/passwd)').some((s) => s.href)).toBe(false);
+  });
+
+  test('a link opens only when tapped; a code block copies', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    const onCopy = jest.fn();
+    await render(
+      <Markdown text={'[the docs](https://docs.example.org)\n\n```js\nf()\n```'} onCopy={onCopy} />,
+    );
+    expect(open).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText('the docs'));
+    expect(open).toHaveBeenCalledWith('https://docs.example.org');
+    expect(screen.getByText('js')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Copy code'));
+    expect(onCopy).toHaveBeenCalledWith('f()');
+    expect(screen.getByText('Copied')).toBeTruthy();
+  });
+});
+
+describe('answer actions', () => {
+  test('Copy, Try again, Read aloud and Share under a finished answer', async () => {
+    const onAction = jest.fn();
+    await render(<MessageBubble m={answer} theme={LIGHT} redo onAction={onAction} />);
+    await fireEvent.press(screen.getByLabelText('Try again'));
+    expect(onAction).toHaveBeenLastCalledWith(answer, 'retry');
+    await fireEvent.press(screen.getByLabelText('Read aloud'));
+    expect(onAction).toHaveBeenLastCalledWith(answer, 'read');
+    expect(screen.getByLabelText('Share')).toBeTruthy();
+  });
+
+  test('Copy copies, ticks and shows Copied for a moment', async () => {
+    jest.useFakeTimers();
+    await render(<MessageBubble m={answer} theme={LIGHT} onAction={jest.fn()} />);
+    await fireEvent.press(screen.getByLabelText('Copy'));
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(answer.text);
+    expect(mockHaptic).toHaveBeenCalledWith('tap');
+    expect(screen.getByLabelText('Copied')).toBeTruthy();
+    await act(async () => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(screen.getByLabelText('Copy')).toBeTruthy();
+  });
+
+  test('Try again only on the last exchange; no row while the answer is written', async () => {
+    const r = await render(<MessageBubble m={answer} theme={LIGHT} onAction={jest.fn()} />);
+    expect(screen.queryByLabelText('Try again')).toBeNull();
+    await r.rerender(
+      <MessageBubble m={{ ...answer, pending: true }} theme={LIGHT} redo onAction={jest.fn()} />,
+    );
+    expect(screen.queryByLabelText('Copy')).toBeNull();
+  });
+
+  test('screen readers get the same actions on the bubble', async () => {
+    const onAction = jest.fn();
+    await render(<MessageBubble m={answer} theme={LIGHT} redo onAction={onAction} />);
+    const bubble = screen.getByHintText(/Long-press/);
+    expect(bubble.props.accessibilityActions.map((a: { label: string }) => a.label)).toEqual([
+      'Copy',
+      'Try again',
+      'Read aloud',
+      'Share',
+    ]);
+    await fireEvent(bubble, 'accessibilityAction', { nativeEvent: { actionName: 'retry' } });
+    expect(onAction).toHaveBeenLastCalledWith(answer, 'retry');
+    await fireEvent(bubble, 'accessibilityAction', { nativeEvent: { actionName: 'copy' } });
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(answer.text);
+  });
+
+  test('your own question has no answer row', async () => {
+    await render(
+      <MessageBubble
+        m={{ ...answer, role: 'user', text: 'Hi' }}
+        theme={LIGHT}
+        redo
+        onAction={jest.fn()}
+      />,
+    );
+    expect(screen.queryByLabelText('Copy')).toBeNull();
+  });
+});

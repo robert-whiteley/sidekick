@@ -134,7 +134,7 @@ test('inline marks; unfinished marks while streaming are hidden, not shown as st
     { text: 'a ' },
     { text: 'b', italic: true },
     { text: ' and ' },
-    { text: 'c' },
+    { text: 'c', code: true },
   ]);
   expect(parseInline('Step **one')).toEqual([{ text: 'Step one' }]);
   expect(parseInline('3 * 4 = 12')).toEqual([{ text: '3 * 4 = 12' }]);

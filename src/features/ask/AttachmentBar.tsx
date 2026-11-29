@@ -1,4 +1,3 @@
-import * as Clipboard from 'expo-clipboard';
 import { Image, ScrollView, Share, StyleSheet, View } from 'react-native';
 
 import { type Attachment, suggestions } from '@/engine/shared-doc-logic';
@@ -14,9 +13,11 @@ import {
   space,
   TextButton,
   useColors,
+  useCopied,
 } from '@/ui';
 
 import { attachmentTitle, type ComposerChip, stillReading } from './composer-attachments';
+import { copyText } from './copy';
 
 /**
  * What the next questions are about, once a file attached in the composer has been sent with a
@@ -154,12 +155,13 @@ export function TextResultActions(props: {
   canReplace: boolean;
   onReplace: () => void;
 }) {
+  const { copied, copy } = useCopied(copyText);
   return (
     <ButtonRow start>
       {props.canReplace ? (
         <Button title="Replace in the app" variant="tonal" onPress={props.onReplace} />
       ) : null}
-      <TextButton title="Copy" onPress={() => void Clipboard.setStringAsync(props.text)} />
+      <TextButton title={copied ? 'Copied' : 'Copy'} onPress={() => copy(props.text)} />
       <TextButton title="Share" onPress={() => void Share.share({ message: props.text })} />
     </ButtonRow>
   );
