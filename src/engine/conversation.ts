@@ -2,9 +2,11 @@
  * One continuous conversation (docs/PLAN-v2.md, Chat). The model keeps every turn in its chat; when
  * the chat grows past a budget, after a long idle gap, or at a natural end ("I'm going out"), the
  * older turns are compacted into a running summary and a fresh chat starts whose system prompt
- * holds that summary plus the last turns word for word. Pure logic; tested.
+ * holds that summary, with the last turns after it as the turns they were (real user and model
+ * messages, word for word). Pure logic; tested.
  */
 
+import type { ChatTurn } from '../../modules/sidekick-native';
 import { withAnswerStyle } from './prompts';
 import { errorLabel } from './log';
 
@@ -128,38 +130,55 @@ export function isNaturalEnd(text: string): boolean {
 export type CompactReason = 'size' | 'idle' | 'end';
 
 /**
- * Said above and below the turns a fresh chat starts with. A list of "User: … You: …" reads as a
- * pattern for the next answer: asked for the same story about someone else, the model gave the
- * last story again with the name and pronouns changed (4 of 18 such requests in a fresh chat,
- * none in a kept one; bench/llm/context.ts). So the lines say what the turns are for, and each
- * turn is told ("The user asked", "You answered") rather than set out as an example.
+ * What a fresh model chat starts with: its system prompt and the last turns as real messages.
+ * The turns used to be written into the system prompt ("The user asked: … You answered: …"),
+ * and the model took them as a pattern: asked for the same story about someone else it gave the
+ * last story again with the name changed, and asked "What is it about?" after a poem it said it
+ * had no context (bench/llm/context.ts, docs/BENCH.md "Chat context"). As turns of the chat
+ * itself they read as what they are, exactly as in a chat that was never restarted.
  */
-const RECENT_HEADER =
-  'The last exchanges, word for word (for questions about them; a new request gets a new ' +
-  'answer, never one of these again with words changed):';
-const RECENT_FOOTER = '(That is the conversation so far. Write each new answer from scratch.)';
+export type ChatStart = { system: string; turns: ChatTurn[] };
 
-/** The model's system prompt for a fresh chat: the usual one plus what came before. */
-export function chatSystem(
+/** The model's system prompt for a fresh chat: the usual one plus the summary of what came before. */
+export function chatSystem(base: string, state: ChatState, style?: string): string {
+  if (!state.summary) return withAnswerStyle(base, style);
+  // The owner's "How Sidekick answers" goes last, after everything else the prompt says.
+  return withAnswerStyle(
+    `${base}\n\nThis is one continuing conversation with the user.\nEarlier in it (summary): ${state.summary}`,
+    style,
+  );
+}
+
+/**
+ * The newest turns a fresh chat holds word for word ([verbatimCount]), as the user and model
+ * messages they were, oldest first. A turn with no question or no answer text is left out (the
+ * chat's sides must alternate).
+ */
+export function chatTurns(
+  state: ChatState,
+  keepTokens = verbatimTokens(DEFAULT_BUDGET_TOKENS),
+): ChatTurn[] {
+  const n = verbatimCount(state.turns, keepTokens);
+  const out: ChatTurn[] = [];
+  for (const t of n ? state.turns.slice(-n) : []) {
+    if (!t.q.trim() || !t.a.trim()) continue;
+    out.push({ role: 'user', text: t.q }, { role: 'model', text: t.a });
+  }
+  return out;
+}
+
+export function chatStart(
   base: string,
   state: ChatState,
   style?: string,
   keepTokens = verbatimTokens(DEFAULT_BUDGET_TOKENS),
-): string {
-  const n = verbatimCount(state.turns, keepTokens);
-  const recent = n ? state.turns.slice(-n) : [];
-  if (!state.summary && !recent.length) return withAnswerStyle(base, style);
-  let s = `${base}\n\nThis is one continuing conversation with the user.`;
-  if (state.summary) s += `\nEarlier in it (summary): ${state.summary}`;
-  if (recent.length) {
-    s += `\n${RECENT_HEADER}`;
-    for (const t of recent) s += `\nThe user asked: ${t.q}\nYou answered: ${t.a}`;
-    s += `\n${RECENT_FOOTER}`;
-  }
-  // The owner's "How Sidekick answers" goes last: before the exchanges, the model copied its own
-  // earlier answers instead (a name was used in 1 of 6 answers, 4 of 6 when last; Gemma 4 E2B).
-  return withAnswerStyle(s, style);
+): ChatStart {
+  return { system: chatSystem(base, state, style), turns: chatTurns(state, keepTokens) };
 }
+
+/** Characters a fresh chat starts with (its system prompt and its turns), for [Conversation.started]. */
+export const startChars = (s: ChatStart) =>
+  s.system.length + s.turns.reduce((n, t) => n + t.text.length, 0);
 
 export const SUMMARY_SYSTEM =
   'You keep a running summary of a conversation between a user and their assistant. Write plain ' +
@@ -215,17 +234,17 @@ export class Conversation {
   }
 
   /**
-   * Whether the next question continues the model's chat (false: start one with [chatSystem]).
+   * Whether the next question continues the model's chat (false: start one with [chatStart]).
    * The arguments are ignored: the chat is always continuous now (kept for older callers).
    */
   keepHistory(_heard?: boolean, _now?: number): boolean {
     return !this.fresh;
   }
 
-  /** A fresh model chat started with this system prompt. */
-  started(systemChars: number) {
+  /** A fresh model chat started with this many characters ([startChars]: system prompt and turns). */
+  started(chars: number) {
     this.fresh = false;
-    this.used = tokensOf(systemChars);
+    this.used = tokensOf(chars);
   }
 
   /** A question was answered: [promptChars] is everything sent for it (notes included). */
@@ -327,7 +346,7 @@ export class Conversation {
     this.used = 0;
   }
 
-  /** Tokens of turns a fresh chat holds word for word (chatSystem). */
+  /** Tokens of turns a fresh chat holds word for word (chatTurns). */
   keepTokens(): number {
     return verbatimTokens(this.budgetTokens);
   }
@@ -375,8 +394,8 @@ export type CompactDeps = {
   /** Counts background passes stopped by a question: a stopped summary is cut short. */
   preemptions: () => number;
   save: (s: ChatState) => void;
-  /** Reads the new chat's system prompt in ahead of the next question. */
-  prepare?: (system: string) => void;
+  /** Reads the new chat's start (system prompt and turns) in ahead of the next question. */
+  prepare?: (start: ChatStart) => void;
 };
 
 /**
@@ -404,7 +423,7 @@ export async function compact(
     }
     conv.compacted(summary, older.length);
     deps.save(conv.state);
-    deps.prepare?.(chatSystem(base, conv.state, style, conv.keepTokens()));
+    deps.prepare?.(chatStart(base, conv.state, style, conv.keepTokens()));
     return true;
   } catch (e) {
     console.log(`[chat] compaction failed: ${errorLabel(e)}`);

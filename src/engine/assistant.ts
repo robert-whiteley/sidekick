@@ -15,11 +15,11 @@ import {
   ensureLlm,
   llmLoadCount,
   prepareChat,
-  setChatSystemSource,
+  setChatStartSource,
 } from './llm';
 import {
   type ChatState,
-  chatSystem,
+  chatStart,
   compact,
   type CompactReason,
   fitQuestion,
@@ -27,6 +27,7 @@ import {
   historyBudgetTokens,
   IDLE_COMPACT_MS,
   isContextFull,
+  startChars,
   SUMMARY_MAX_TOKENS,
   SUMMARY_SYSTEM,
   verbatimTokens,
@@ -177,9 +178,12 @@ function chatBudget(): number {
 
 /** The chat's instructions: the usual ones plus the user's "How Sidekick answers" text. */
 export const answerSystem = () => withAnswerStyle(SYSTEM_PROMPT, getSettings().answerStyle);
-/** The chat's instructions with the conversation so far, the owner's own text last. */
+/**
+ * What a fresh model chat starts with: the chat's instructions (the summary of what came before
+ * in them, the owner's own text last) and the last turns, as the turns they were.
+ */
 const chatPrompt = (state: ChatState) =>
-  chatSystem(SYSTEM_PROMPT, state, getSettings().answerStyle, verbatimTokens(chatBudget()));
+  chatStart(SYSTEM_PROMPT, state, getSettings().answerStyle, verbatimTokens(chatBudget()));
 
 /** The one continuous conversation (loaded from the phone on first use). */
 export function conversation(): Conversation {
@@ -190,7 +194,7 @@ export function conversation(): Conversation {
   return chat;
 }
 
-setChatSystemSource(() => chatPrompt(conversation().state));
+setChatStartSource(() => chatPrompt(conversation().state));
 
 // New "How Sidekick answers" text: the model's chat starts again with it (from the summary and
 // the last turns, so nothing said is lost).
@@ -246,7 +250,7 @@ export function leaveOffTheRecord() {
 export function forgetConversation() {
   conversation().reset();
   clearChatState();
-  prepareChat(answerSystem());
+  prepareChat({ system: answerSystem(), turns: [] });
   lastQuestion = undefined;
 }
 
@@ -853,8 +857,8 @@ async function answerRequest(
   if (conv.keepHistory() && chatLoad !== llmLoadCount()) conv.restart(); // the model was reloaded
   const idleBefore = conv.compactReason(Date.now()) === 'idle';
   // The model's chat continues; a fresh one (first question, after a restart or a compaction)
-  // starts from the running summary and the last turns.
-  const system = chatPrompt(conv.state);
+  // starts from the running summary (in its system prompt) and the last turns (as real turns).
+  const start = chatPrompt(conv.state);
   let keep = offRecord ? offRecordStarted : conv.keepHistory();
   let promptChars = 0;
   /** The question reached the model's chat (Stop before that leaves the chat untouched). */
@@ -875,7 +879,14 @@ async function answerRequest(
       }
       if (!answerStopped()) reachedModel = true;
       const ask = () =>
-        askLlm(prompt, image, t, { system, keepHistory: keep, undoable: o?.undoable, offRecord });
+        askLlm(prompt, image, t, {
+          system: start.system,
+          // Only a chat that starts again takes them; a kept one already holds its turns.
+          turns: keep ? undefined : start.turns,
+          keepHistory: keep,
+          undoable: o?.undoable,
+          offRecord,
+        });
       let r: Awaited<ReturnType<typeof ask>>;
       try {
         r = await ask();
@@ -891,7 +902,7 @@ async function answerRequest(
       if (!keep) {
         if (offRecord) offRecordStarted = true;
         else {
-          conv.started(system.length);
+          conv.started(startChars(start));
           chatLoad = llmLoadCount();
         }
         keep = true;
