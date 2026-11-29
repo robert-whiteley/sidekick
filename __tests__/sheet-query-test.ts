@@ -152,15 +152,15 @@ test('the column to add up defaults to the only one of numbers; count needs none
   expect(() => groupedFormula('Team', 'average', '', each, null)).toThrow(/say in "of"/);
 });
 
-test('the model decides with show: each group, the top one, the groups it names, or all rows', () => {
+test('the model decides with show: each group, the top one, or the groups it names', () => {
   expect(readShow(undefined)).toEqual({ each: true });
   expect(readShow('each')).toEqual({ each: true });
   expect(readShow('most')).toEqual({ top: 'most' });
   expect(readShow('least')).toEqual({ top: 'least' });
-  expect(readShow('Red')).toEqual({ values: ['Red'] });
-  expect(readShow('Red, Blue')).toEqual({ values: ['Red', 'Blue'] });
-  expect(readShow(['Red', 'Blue'])).toEqual({ values: ['Red', 'Blue'] });
-  expect(readShow('total')).toBeNull();
+  expect(readShow('named', 'Red')).toEqual({ values: ['Red'] });
+  expect(readShow('named', 'Red, Blue')).toEqual({ values: ['Red', 'Blue'] });
+  expect(readShow('named', ['Red', 'Blue'])).toEqual({ values: ['Red', 'Blue'] });
+  expect(readShow('named')).toEqual({ each: true });
   expect(groupedFormula('Team', 'sum', 'Cost', { values: ['Red', 'Blue'] })).toBe(
     '=SUMIFS([Cost],[Team],"Red"); =SUMIFS([Cost],[Team],"Blue")',
   );
@@ -168,8 +168,8 @@ test('the model decides with show: each group, the top one, the groups it names,
   expect(groupedFormula('Team', 'max', 'Cost', null)).toBe('=MAX([Cost])');
 });
 
-test('show total: one result over all rows, not one per group', async () => {
-  const { ask } = stub('{"group_by": "Team", "aggregate": "sum", "of": "Cost", "show": "total"}');
+test('no group_by: one result over all rows, not one per group', async () => {
+  const { ask } = stub('{"aggregate": "sum", "of": "Cost"}');
   const r = await answerSheetQuestion('What is the total cost?', teams, 0, ask);
   expect(r).toMatchObject({ kind: 'answer', formula: '=SUM([Cost])' });
   expect(r.kind === 'answer' && r.text).toMatch(/^64\.84\n/);
@@ -194,4 +194,15 @@ test('aggregate and of with no group_by and no formula: one result over all rows
   expect(() => groupedFormula('', 'count', '', null, null)).toThrow(
     /say in "of" which column to count$/,
   );
+});
+
+test('show named: one result for each group the model lists in groups', async () => {
+  const { ask } = stub(
+    '{"group_by": "Team", "aggregate": "sum", "of": "Cost", "show": "named", "groups": "Red, Blue"}',
+  );
+  const r = await answerSheetQuestion('What is the total for Red and for Blue?', teams, 0, ask);
+  expect(r).toMatchObject({
+    kind: 'answer',
+    formula: '=SUMIFS([Cost],[Team],"Red"); =SUMIFS([Cost],[Team],"Blue")',
+  });
 });
