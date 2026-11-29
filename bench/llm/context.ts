@@ -189,6 +189,13 @@ const CHATS: Chat[] = [
     ask: 'Write a short story about a lighthouse keeper called Jonas',
     check: { has: ['jonas'], differsFrom: MARA },
   },
+  ...['Bryn', 'Noor', 'Ivo', 'Esme'].map((name): Chat => ({
+    id: `new-${name.toLowerCase()}`,
+    group: 'new',
+    given: [[STORY_Q, MARA]],
+    ask: `Write a short story about a lighthouse keeper called ${name}`,
+    check: { has: [name.toLowerCase()], differsFrom: MARA },
+  })),
   {
     id: 'new-ada',
     group: 'new',
