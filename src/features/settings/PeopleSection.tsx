@@ -9,22 +9,59 @@ import {
   listSpeakers,
   nameSpeaker,
 } from '@/memory/store';
-import { speakerLabel } from '@/memory/people-logic';
+import { broadcastSummary, speakerLabel, splitBroadcast } from '@/memory/people-logic';
 import { confirm, Section, styles } from './ui';
 import { AppText, Tappable, TextButton, TextField } from '@/ui';
 
 export type Person = Awaited<ReturnType<typeof listSpeakers>>[number];
 
 export function PeopleSection({ people, onChanged }: { people: Person[]; onChanged: () => void }) {
+  // Voices from a TV, radio or video are not people: folded away, still there to check or delete.
+  const [showBroadcast, setShowBroadcast] = useState(false);
+  const { listed, broadcast } = splitBroadcast(people);
   return (
     <Section title="People">
-      {people.length === 0 ? (
+      {listed.length === 0 ? (
         <AppText variant="bodySmall" tone="muted">
           No voices yet. They appear as Sidekick hears people.
         </AppText>
       ) : (
-        people.map((p) => <PersonRow key={p.id} person={p} onChanged={onChanged} />)
+        listed.map((p) => <PersonRow key={p.id} person={p} onChanged={onChanged} />)
       )}
+      {broadcast.length > 0 && (
+        <View style={styles.item}>
+          <View style={styles.itemRow}>
+            <AppText style={styles.flex} variant="bodySmall" tone="muted">
+              {broadcastSummary(broadcast.length)}
+            </AppText>
+            <TextButton
+              title={showBroadcast ? 'Hide' : 'Show'}
+              onPress={() => setShowBroadcast((v) => !v)}
+            />
+            <TextButton
+              title="Delete all"
+              onPress={() =>
+                confirm(
+                  'Delete these voices?',
+                  'This deletes the TV, radio and video voices and everything they said.',
+                  async () => {
+                    for (const p of broadcast) await deleteSpeaker(p.id);
+                    onChanged();
+                  },
+                )
+              }
+              danger
+            />
+          </View>
+          {showBroadcast && (
+            <AppText variant="bodySmall" tone="muted">
+              If one of these is a person, rename them and they go back in the list.
+            </AppText>
+          )}
+        </View>
+      )}
+      {showBroadcast &&
+        broadcast.map((p) => <PersonRow key={p.id} person={p} onChanged={onChanged} />)}
     </Section>
   );
 }

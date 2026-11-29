@@ -1,6 +1,7 @@
 import { reclaimSpace, scheduleReclaim } from './reclaim';
 import { oneRunAtATime } from './one-run';
-import { isStaleSuggestion, isTemplate } from './fact-extraction';
+import { isStaleSuggestion, newFacts } from './fact-extraction';
+import { withRealDates } from './followup-logic';
 import SidekickNative, { type JournalEntry } from '../../modules/sidekick-native';
 import { isDownloaded, modelPath } from '@/engine/downloads';
 import { EMBEDDER_FILE } from '@/engine/models';
@@ -46,8 +47,20 @@ import {
   voiceFromPending,
   type Speaker,
 } from './voices';
-import { applyAutoName, assignLabel, collectPersonInfo, type KeptLine } from './people';
-import { CONVERSATION_GAP_MS, nextLabelNo, type PersonRef, speakerLabel } from './people-logic';
+import {
+  applyAutoName,
+  assignLabel,
+  collectPersonInfo,
+  type KeptLine,
+  NOT_BROADCAST,
+} from './people';
+import {
+  BROADCAST_LABEL,
+  CONVERSATION_GAP_MS,
+  nextLabelNo,
+  type PersonRef,
+  speakerLabel,
+} from './people-logic';
 import { isUnsavedId, UnsavedVoices } from './unsaved-voices';
 import { liveTranscript } from '@/engine/live-transcript';
 import { noteFix } from '@/engine/location-track';
@@ -374,7 +387,33 @@ export async function ingestJournal(): Promise<number> {
 
 const journalAcks = new AckPolicy();
 
+/** Which people rows are kept with no memory left: the owner's, and ones the user wrote on. */
+const KEPT_PERSON =
+  "is_owner = 1 OR (name IS NOT NULL AND name_auto = 0) OR notes <> '' OR EXISTS (SELECT 1 FROM facts f WHERE f.speaker_id = speakers.id AND f.status = 'saved') OR EXISTS (SELECT 1 FROM followups u WHERE u.person_id = speakers.id AND u.status IN ('approved', 'done'))";
+let prunedAt = 0;
+const PRUNE_EVERY_MS = 60_000;
+
+/**
+ * People with no memory left are removed (their lines were deleted, by hand or by retention, or
+ * were given to another voice): the People list showed several with "0 memories". A person the
+ * user named, wrote notes about, or has a saved fact or approved to-do for is kept. Runs inside
+ * the journal drain, so never between a new voice being stored and its first line.
+ */
+export async function pruneEmptyPeople(): Promise<number> {
+  const db = await getDb();
+  const r = await db.execute(
+    `DELETE FROM speakers WHERE NOT EXISTS (SELECT 1 FROM moments m WHERE m.speaker_id = speakers.id) AND NOT (${KEPT_PERSON})`,
+  );
+  const n = r.rowsAffected ?? 0;
+  if (n) console.log(`[voice] removed ${n} voice(s) with no memories left`);
+  return n;
+}
+
 async function ingestJournalNow(): Promise<number> {
+  if (Date.now() - prunedAt >= PRUNE_EVERY_MS) {
+    prunedAt = Date.now();
+    await pruneEmptyPeople().catch((e) => console.log(`[voice] prune failed: ${errorLabel(e)}`));
+  }
   // Phone storage full: the lines stay in the journal (on the phone) until there is space.
   if (!mayGrowMemory()) return 0;
   const batch = takeJournal(SidekickNative);
@@ -487,7 +526,7 @@ let waitingCues: { line: KeptLine; cue: NameCue }[] = [];
 async function utterancesNear(at: number): Promise<Utterance[]> {
   const db = await getDb();
   const r = await db.execute(
-    'SELECT m.at, m.speaker_id, s.is_owner FROM moments m JOIN speakers s ON s.id = m.speaker_id WHERE m.at BETWEEN ? AND ?',
+    `SELECT m.at, m.speaker_id, s.is_owner FROM moments m JOIN speakers s ON s.id = m.speaker_id WHERE ${NOT_BROADCAST} AND m.at BETWEEN ? AND ?`,
     [at - ADDRESS_WINDOW_MS, at + ADDRESS_WINDOW_MS],
   );
   return r.rows.map((x) => ({
@@ -545,16 +584,22 @@ async function expandName(name: string): Promise<string> {
 /**
  * Adds evidence that voice [speakerId] is called [name] ([weight] cues). Shown as "Is this Sam?";
  * once the evidence adds up (several cues, or context plus a cue), applied as an auto name the
- * user can undo. Never for the owner, a named voice, or a name the user said no to.
+ * user can undo. Never for the owner, a named voice, a broadcast voice, or a name the user said
+ * no to. [fromContext]: the model's reading of a conversation, which alone never applies a name.
  */
-export async function suggestName(speakerId: number, name: string, weight = 1) {
+export async function suggestName(
+  speakerId: number,
+  name: string,
+  weight = 1,
+  fromContext = false,
+) {
   const db = await getDb();
   const r = await db.execute(
-    'SELECT name, is_owner, suggested_name, suggested_count, dismissed_names FROM speakers WHERE id = ?',
+    'SELECT name, is_owner, suggested_name, suggested_count, dismissed_names, heard_as FROM speakers WHERE id = ?',
     [speakerId],
   );
   const row = r.rows[0];
-  if (!row || row.name || row.is_owner === 1) return;
+  if (!row || row.name || row.is_owner === 1 || row.heard_as === 'broadcast') return;
   if (
     String(row.dismissed_names ?? '')
       .split('|')
@@ -565,6 +610,7 @@ export async function suggestName(speakerId: number, name: string, weight = 1) {
     { name: (row.suggested_name as string | null) ?? null, count: row.suggested_count as number },
     name,
     weight,
+    fromContext,
   );
   if (!next) return;
   if (next.apply && (await applyAutoName(speakerId, name))) return;
@@ -615,7 +661,7 @@ export async function currentConversationForNames(
 ): Promise<NameConversation | null> {
   const db = await getDb();
   const r = await db.execute(
-    `SELECT m.id, m.at, m.text, m.speaker_id, s.name, s.is_owner, s.label_no FROM moments m
+    `SELECT m.id, m.at, m.text, m.speaker_id, s.name, s.is_owner, s.label_no, s.heard_as FROM moments m
      LEFT JOIN speakers s ON s.id = m.speaker_id
      WHERE m.kind = 'speech' AND length(m.text) > 0 ORDER BY m.at DESC LIMIT ?`,
     [limit],
@@ -638,6 +684,8 @@ export async function currentConversationForNames(
     if (id == null) who = 'Someone';
     else if (x.is_owner === 1) who = 'Me';
     else if (x.name) who = x.name as string;
+    // A TV or radio voice is not someone to work out a name for.
+    else if (x.heard_as === 'broadcast') who = BROADCAST_LABEL;
     else {
       who = `Person ${(x.label_no as number | null) ?? id}`;
       labels.set(who, id);
@@ -659,14 +707,24 @@ export async function setSpeakerDescription(speakerId: number, description: stri
 
 // --- Inferred facts ---
 
-/** The owner's own lines not yet read for facts (oldest first). */
-export async function ownerLinesToScan(limit: number): Promise<{ id: number; text: string }[]> {
+/**
+ * The owner's own lines not yet read for facts (oldest first). [toAssistant]: said to Sidekick
+ * after the wake word (a request or question to it, which the fact prompt is told about).
+ */
+export async function ownerLinesToScan(
+  limit: number,
+): Promise<{ id: number; text: string; at: number; toAssistant: boolean }[]> {
   const db = await getDb();
   const r = await db.execute(
-    "SELECT m.id, m.text FROM moments m JOIN speakers s ON s.id = m.speaker_id WHERE s.is_owner = 1 AND m.facts_scanned = 0 AND m.kind IN ('speech', 'question') AND length(m.text) > 0 ORDER BY m.at LIMIT ?",
+    "SELECT m.id, m.text, m.at, m.kind FROM moments m JOIN speakers s ON s.id = m.speaker_id WHERE s.is_owner = 1 AND m.facts_scanned = 0 AND m.kind IN ('speech', 'question') AND length(m.text) > 0 ORDER BY m.at LIMIT ?",
     [limit],
   );
-  return r.rows.map((x) => ({ id: x.id as number, text: x.text as string }));
+  return r.rows.map((x) => ({
+    id: x.id as number,
+    text: x.text as string,
+    at: x.at as number,
+    toAssistant: x.kind === 'question',
+  }));
 }
 
 export async function markFactsScanned(ids: number[]) {
@@ -678,13 +736,23 @@ export async function markFactsScanned(ids: number[]) {
   );
 }
 
-/** Saves model-proposed facts for approval, skipping ones already known. */
-export async function suggestFacts(texts: string[]) {
-  const known = new Set((await savedFacts()).map((f) => f.text.toLowerCase().replace(/\.$/, '')));
-  for (const t of texts) {
-    if (isTemplate(t)) continue;
-    if (!known.has(t.toLowerCase().replace(/\.$/, ''))) await saveFact(t, 'suggested');
-  }
+/**
+ * Saves model-proposed facts for approval. Each is first dated from when it was said ([at]:
+ * "tomorrow" becomes that day's date), then dropped if it has no value, says nothing new, or
+ * goes against a fact the owner saved (fact-extraction.ts newFacts).
+ */
+export async function suggestFacts(facts: (string | { text: string; at?: number })[]) {
+  const now = Date.now();
+  const dated = facts.map((f) => {
+    const { text, at = now } = typeof f === 'string' ? { text: f } : f;
+    return { text: withRealDates(text, new Date(at)), at };
+  });
+  const fresh = newFacts(
+    dated.map((d) => d.text),
+    await savedFacts(),
+  );
+  for (const text of fresh)
+    await saveFact(text, 'suggested', dated.find((d) => d.text === text)!.at);
 }
 
 /** Saves a photo question: the original image is kept so detail questions can re-read it. */
@@ -864,12 +932,33 @@ export async function rewriteExchange(id: number, question: string, answer: stri
   ]);
 }
 
-export async function saveFact(text: string, status: 'saved' | 'suggested' = 'saved') {
+/**
+ * Saves a fact about the owner. A relative day in it ("my appointment is tomorrow at 9") is
+ * written as its real date, counted from [saidAt] (when it was said; now for "remember that…"),
+ * so the fact still reads right on a later day.
+ */
+export async function saveFact(
+  text: string,
+  status: 'saved' | 'suggested' = 'saved',
+  saidAt = Date.now(),
+) {
   const db = await getDb();
   await db.execute('INSERT INTO facts (text, status, at) VALUES (?, ?, ?)', [
-    text,
+    withRealDates(text, new Date(saidAt)),
     status,
-    Date.now(),
+    saidAt,
+  ]);
+}
+
+/** A suggested fact the owner approved; dated from when it was suggested, if it wasn't yet. */
+export async function approveFact(id: number) {
+  const db = await getDb();
+  const r = await db.execute('SELECT text, at FROM facts WHERE id = ?', [id]);
+  const row = r.rows[0];
+  if (!row) return;
+  await db.execute("UPDATE facts SET text = ?, status = 'saved' WHERE id = ?", [
+    withRealDates(row.text as string, new Date(row.at as number)),
+    id,
   ]);
 }
 
@@ -993,7 +1082,8 @@ export async function countPendingEmbeds(): Promise<number> {
 
 const MOMENT_SELECT =
   // Unnamed voices show as their automatic label ("Person 3") in lists and prompts.
-  "SELECT m.*, COALESCE(s.name, s.description, 'Person ' || s.label_no) AS name, s.is_owner FROM moments m LEFT JOIN speakers s ON s.id = m.speaker_id";
+  // A voice from a broadcast is never shown as a person.
+  `SELECT m.*, CASE WHEN s.heard_as = 'broadcast' AND s.name IS NULL THEN '${BROADCAST_LABEL}' ELSE COALESCE(s.name, s.description, 'Person ' || s.label_no) END AS name, s.is_owner FROM moments m LEFT JOIN speakers s ON s.id = m.speaker_id`;
 
 /** Hybrid search: meaning (vectors) + exact words (FTS5), narrowed by time words in the question. */
 export async function searchMemory(
@@ -1160,7 +1250,7 @@ export async function savedFacts(): Promise<{ id: number; text: string; status: 
 export async function listSpeakers() {
   const db = await getDb();
   const r = await db.execute(
-    'SELECT s.id, s.name, s.is_owner, s.consented_at, s.suggested_name, s.label_no, s.description, s.name_auto, s.notes, COUNT(m.id) AS n FROM speakers s LEFT JOIN moments m ON m.speaker_id = s.id GROUP BY s.id ORDER BY n DESC',
+    'SELECT s.id, s.name, s.is_owner, s.consented_at, s.suggested_name, s.label_no, s.description, s.name_auto, s.notes, s.heard_as, COUNT(m.id) AS n FROM speakers s LEFT JOIN moments m ON m.speaker_id = s.id GROUP BY s.id ORDER BY n DESC',
   );
   return r.rows.map((x) => ({
     id: x.id as number,
@@ -1173,6 +1263,8 @@ export async function listSpeakers() {
     /** Named automatically from "my name is …" (not yet confirmed by the user). */
     nameAuto: x.name_auto === 1,
     notes: (x.notes as string | null) ?? '',
+    /** A voice from a TV, radio or video: kept apart from people (People shows them folded). */
+    broadcast: x.heard_as === 'broadcast',
     moments: x.n as number,
   }));
 }
@@ -1195,8 +1287,8 @@ export async function nameSpeaker(id: number, name: string) {
   const db = await getDb();
   // The user's own name for the voice: no longer auto, and any pending guess is dropped.
   await db.execute(
-    'UPDATE speakers SET name = ?, name_auto = 0, suggested_name = NULL, suggested_count = 0 WHERE id = ?',
-    [name.trim() || null, id],
+    "UPDATE speakers SET name = ?, name_auto = 0, suggested_name = NULL, suggested_count = 0, heard_as = CASE WHEN ? IS NOT NULL AND heard_as = 'broadcast' THEN 'met' ELSE heard_as END WHERE id = ?",
+    [name.trim() || null, name.trim() || null, id],
   );
 }
 

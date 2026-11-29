@@ -216,7 +216,11 @@ export const MAX_NAME_LINES = 30;
 
 /** Several cues for the same name and voice add up; at this much it is applied (auto, undoable). */
 export const AUTO_NAME_AT = 3;
-/** The model's reading of a whole conversation counts as two cues: one more confirms it. */
+/**
+ * The model's reading of a whole conversation counts as two cues: one spoken cue more confirms
+ * it. Readings never add up with each other (see addEvidence): on the phone a voice was named
+ * after a common word the model picked in two conversations, with nobody ever called that.
+ */
 export const CONTEXT_WEIGHT = 2;
 
 /**
@@ -322,14 +326,23 @@ export function parseWhoGuesses(text: string, labels: string[], heard: string): 
   return out;
 }
 
-/** A suggestion's new evidence count, and whether it is now enough to apply the name. */
+/**
+ * A suggestion's new evidence count, and whether it is now enough to apply the name.
+ * [fromContext]: the evidence is the model's reading of a conversation, not something said
+ * ("I'm Sam", "thanks, Sam"). A reading only counts while there is less than a reading's worth
+ * of evidence, so a name is never applied without at least one spoken cue for it.
+ */
 export function addEvidence(
   current: { name: string | null; count: number },
   name: string,
   weight: number,
+  fromContext = false,
 ): { name: string; count: number; apply: boolean } | null {
   let count: number;
-  if (current.name === name) count = current.count + weight;
+  if (current.name === name) {
+    if (fromContext && current.count >= weight) return null;
+    count = current.count + weight;
+  }
   // A different name replaces a guess only with at least as much evidence.
   else if (!current.name || current.count <= weight) count = weight;
   else return null;
