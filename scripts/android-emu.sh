@@ -141,7 +141,9 @@ send() {
   # Return is a new line in the field, so only the Send button sends: read a few times (a
   # streaming answer can hide the screen from uiautomator), else tap where Send was last seen.
   local c='' i
-  for i in 1 2 3 4 5 6; do
+  # One look when its place is already known (each failed look costs seconds of the answer).
+  for i in 1 ${SEND_AT:+stop} 2 3 4 5 6; do
+    [ "$i" = stop ] && break
     c=$(where '^Send$') && break
     c=''
     sleep 1
