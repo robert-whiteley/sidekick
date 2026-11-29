@@ -51,7 +51,7 @@ jobs:
           echo "key=llm-models-$(sha256sum manifest.json | cut -c1-16)" >> "$GITHUB_OUTPUT"
           case "$BENCH" in
             all) echo 'benches=["decide","webno","sheet","fill","context","multi"]' ;;
-            decide|webno|sheet|fill|context|multi) echo "benches=[\"$BENCH\"]" ;;
+            decide|webno|sheet|fill|context|multi|gate) echo "benches=[\"$BENCH\"]" ;;
             *) echo "::error::unknown bench $BENCH"; exit 1 ;;
           esac >> "$GITHUB_OUTPUT"
       - id: cache
