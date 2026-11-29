@@ -90,7 +90,11 @@ export type Decision =
   | { kind: 'answer'; memory?: boolean; followUp?: boolean }
   /** news: headlines (news feeds are searched too). */
   | { kind: 'lookup'; news?: boolean }
-  | { kind: 'do'; tool: string };
+  /**
+   * previous: the chat's last exchange, when the model said the request is a follow-up to it
+   * ("send that to Sarah as well"): the tool's arguments are filled with it.
+   */
+  | { kind: 'do'; tool: string; previous?: { q: string; a: string } };
 
 const DO = /^\W*DO\W+([a-z_]+)\b/i;
 
@@ -125,6 +129,15 @@ export function wantsThinking(text: string): boolean {
   return /^\W*THINK\b/.test(t) || (t.length <= 20 && /^\W*THINK\W*$/i.test(t));
 }
 
+/**
+ * The sorter's choice for a reply that needs the chat's last exchange ("yes" to "I can look that
+ * up"). Every request is sorted on its own first, and only when the model says follow_up is it
+ * sorted again with that exchange (decide.ts). Given before every request, an unrelated exchange
+ * cost 12 of 202 bench requests and sent "What did Tom say about the plumber?" to the phone
+ * search (laptop and cloud emulator, 28 Nov).
+ */
+export const FOLLOW_UP = 'follow_up';
+
 // --- Variants measured on the phone and not used (kept for the bench, docs/BENCH.md) ---
 
 /** A separate one-word classification pass (variant "classify"). */
@@ -148,8 +161,8 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'file that comes with the request.\n' +
     'memory: a question about my own life that my saved memories answer: what I saw, heard, said, ' +
     'did or noted, people I know, where I left things, and recaps.\n' +
-    `${FOLLOW_UP}: a reply that only makes sense with what was said just before (yes, no, and in ` +
-    'French?, make it 7:30).\n' +
+    `${FOLLOW_UP}: a reply to what was said just before, which makes no sense on its own (sure, ` +
+    'not that one, change it to 9).\n' +
     (lookup
       ? 'lookup: needs current facts from the internet (prices, scores, recent events).\n' +
         'news: the latest news or headlines, in general or on a topic.\n'
@@ -197,6 +210,9 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Delete everything from today', 'app_setting'],
   ['What did I eat on Sunday?', 'memory'],
   ['Wake me at quarter past six', 'alarm'],
+  ['Sure, go ahead', FOLLOW_UP],
+  ['No, the other one', FOLLOW_UP],
+  ['Change it to 9 instead', FOLLOW_UP],
 ];
 
 /** The examples whose reply is in this catalog (a tool left out drops its examples). */
@@ -204,20 +220,12 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
   const ok = (a: string) =>
     a === 'answer' ||
     a === 'memory' ||
+    a === FOLLOW_UP ||
     ((a === 'lookup' || a === 'news') && lookup) ||
     tools.some((t) => t.name === a);
   const lines = DECIDE_EXAMPLES.filter(([, a]) => ok(a)).map(([q, a]) => `Request: ${q}\n${a}`);
   return lines.length ? `\nExamples:\n${lines.join('\n')}` : '';
 }
-
-/**
- * The sorter's choice for a reply that needs the chat's last exchange ("yes" to "I can look that
- * up"). Every request is sorted on its own first, and only when the model says follow_up is it
- * sorted again with that exchange (decide.ts). Given before every request, an unrelated exchange
- * cost 12 of 202 bench requests and sent "What did Tom say about the plumber?" to the phone
- * search (laptop and cloud emulator, 28 Nov).
- */
-export const FOLLOW_UP = 'follow_up';
 
 /**
  * The sorter's prompt: the request, after the chat's last exchange when it is sorted again as a

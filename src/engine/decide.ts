@@ -60,7 +60,11 @@ export async function decideRequest(
   let r = await sort();
   if (r.decision.kind === 'answer' && r.decision.followUp && opts.previous) {
     const again = await sort(opts.previous);
-    r = { decision: again.decision, reply: `${r.reply} > ${again.reply}` };
+    const decision =
+      again.decision.kind === 'do'
+        ? { ...again.decision, previous: opts.previous }
+        : again.decision;
+    r = { decision, reply: `${r.reply} > ${again.reply}` };
   }
   if (r.decision.kind === 'answer' && r.decision.followUp) r.decision = { kind: 'answer' };
   return { decision: r.decision, ms: Date.now() - t0, reply: r.reply };
