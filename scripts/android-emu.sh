@@ -371,6 +371,7 @@ flow_send_queue() {
         set -- $at
         [ "${3:-1}" -gt 1 ] && note "$3 Stop buttons on the screen; tapping the last"
         A shell input tap "$1" "$2"
+        note "tapped Stop at $1,$2 (look $look)"
         stopped=1
         break
       fi
@@ -497,7 +498,8 @@ case "${1:-}" in
       # A failed flow's last app lines and screen text in the job log too (for sessions that
       # can't download the artefact).
       if [ $r = FAIL ]; then
-        grep -aE '\[(ask|decide)\]' "$LOGS/app.log" | tail -20 | cut -c1-240 | sed "s/^/  $f log: /"
+        grep -aE '\[(ask|decide|llm)\]|SidekickLlm' "$LOGS/app.log" | tail -30 | cut -c1-240 | sed "s/^/  $f log: /"
+        grep -a 'SidekickLlm' "$LOGS/logcat.log" | tail -12 | cut -c1-240 | sed "s/^/  $f native: /"
         tr '\n' ' ' <"$LOGS/$f-screen.txt" | tail -c 1800 | sed "s/^/  $f screen: /"
         echo
       fi
