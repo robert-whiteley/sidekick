@@ -364,6 +364,8 @@ jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
 // Memory: the made-up notes plus the chat's own saved exchanges, best word match first and then
 // the rest (search by meaning always returns its nearest notes, related or not).
 jest.mock('@/memory/store', () => {
+  const { exchangeText } =
+    jest.requireActual<typeof import('@/memory/search-logic')>('@/memory/search-logic');
   const words = (s: string) =>
     new Set(
       s
@@ -391,7 +393,7 @@ jest.mock('@/memory/store', () => {
     savedFacts: async () => mockPhone.facts.map((text, id) => ({ id, text, status: 'saved' })),
     rememberExchange: async (q: string, a: string, at = Date.now()) => {
       const id = mockPhone.moments.length + 1;
-      mockPhone.moments.push({ id, at, kind: 'answer', text: `Q: ${q}\nA: ${a}` });
+      mockPhone.moments.push({ id, at, kind: 'answer', text: exchangeText(q, a) });
       return id;
     },
     rememberPhotoQuestion: async () => 0,
