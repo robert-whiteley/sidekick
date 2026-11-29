@@ -838,6 +838,31 @@ the total for Blue": 7 of 11. With the fixed choices: **10 of 11** (main, readin
 11). The miss is "Average cost per item", grouped by team. Argument step 157/159 (main 158) and
 the browser-link check are unchanged.
 
+**Other apps' data (29 Nov, cloud, Gemma 4 E2B).** Three tools were added (`calendar`: what is
+in the phone's calendar; `delete_event`; `add_contact`), `move_event` also renames an event or
+changes its place, and `alarm` also turns one off, snoozes or shows the list. Made-up requests
+for them are scored with "own life and bugs" (bench/llm/decide.ts `APPS`), apart from the 202.
+
+| Build                                      | decide              | own life, bugs, apps | follow-ups | after an exchange | fill        |
+| ------------------------------------------ | ------------------- | -------------------- | ---------- | ----------------- | ----------- |
+| before (chat-like)                         | 193/202             | —                    | 10/12      | 193/202           | 157–158/159 |
+| `calendar` + `delete_event`                | 192/202             | 27/32                | 11/12      | 192/202           | 165/167     |
+| + `add_contact`, alarm off, rename (final) | 191, 192 (two runs) | 31/37                | 11/12      | 191, 192          | 170/172     |
+
+Every request to read the calendar (7) or delete from it (4) was sorted right in both runs, and
+all 13 new argument cases were filled right; the two argument misses are the old ones ("Email
+myself a note…", "Switch on do not disturb"). With the first line for `calendar` ("…on a day or
+in a week…") "What day of the week is Christmas Day this year?" left the date tool for it; the
+line now says "my own calendar… at some time", and it went back. The 202 moved by cases that sit
+at the edge between runs ("Text me a fun fact" → message, "What did Tom say about the bins?" →
+phone search; the earlier build scored 193 and 191 on two runs). Still wrong among the new ones:
+"Push my haircut back to 5pm" (reminder, then event; "Move my dentist appointment…" is right),
+"What's Priya's phone number?" (lookup) and "Allow Sidekick to use my calendar" (event). "What
+time is my train tomorrow?" and "When does my car registration run out?" now go to `calendar`
+(counted as misses: the bench wants memory); a named thing with no day that is not in the
+calendar is handed on to the normal answer, which looks in memory. Web check and sheet bench
+unchanged (15/15 through the sorter, 10/11).
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is
