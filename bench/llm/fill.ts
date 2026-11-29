@@ -94,6 +94,7 @@ const EXTRA: [string, string, Record<string, unknown>?][] = [
   ['help', 'Which setting should I change so answers are read out loud?', { about: 'settings' }],
   ['app_setting', 'Delete everything Sidekick has saved', { setting: 'delete_everything' }],
   ['weather', 'When will it next rain?'],
+  ['app_setting', 'Set Sidekick as my default assistant', { setting: 'phone_assistant' }],
   ['help', 'Tell me what you can do', { about: 'abilities' }],
   ['help', 'What happens if I hold down the mic button?', { about: 'controls' }],
   ['help', 'What does the ear button at the top do?', { about: 'controls' }],

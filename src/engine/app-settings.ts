@@ -687,7 +687,7 @@ export async function appSettingTool(a: Record<string, unknown>): Promise<string
   }
   const d = settingById(id);
   if (!d) return 'I don’t know that setting.';
-  if (d.android && iphone()) return `${d.name} isn’t on iPhone.`;
+  if (d.android && iphone()) return d.ios ?? `${d.name} isn’t on iPhone.`;
   const choices = runtimeChoices(d);
   const op = settingOp(d, a.do, a.value);
 
@@ -739,7 +739,7 @@ export async function appSettingTool(a: Record<string, unknown>): Promise<string
       const why = await apply(d, plan.next, plan.item);
       if (why) return why;
       postUndo(d, plan);
-      return plan.text;
+      return d.done ?? plan.text;
     }
     case 'critical':
       postApproval(d, plan);

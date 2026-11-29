@@ -442,3 +442,34 @@ describe('the AI knows every setting (for questions about the app)', () => {
     expect(all.length).toBeLessThan(6500);
   });
 });
+
+describe('"set Sidekick as my default assistant"', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const native = require('../modules/sidekick-native').default as {
+    openAssistantSettings?: jest.Mock;
+  };
+  it("opens the phone's Digital assistant screen at once and says what to tap there", async () => {
+    native.openAssistantSettings = jest.fn(() => true);
+    const said = await appSettingTool({ setting: 'phone_assistant' });
+    expect(native.openAssistantSettings).toHaveBeenCalledTimes(1);
+    expect(said).toMatch(/assistant screen is open\. Tap “Digital assistant app”.*choose Sidekick/);
+    native.openAssistantSettings = jest.fn(() => false);
+    expect(await appSettingTool({ setting: 'phone_assistant' })).toMatch(/Couldn’t open/);
+  });
+
+  it('on an iPhone it says truthfully that there is no such role, and what there is', async () => {
+    Platform.OS = 'ios';
+    native.openAssistantSettings = jest.fn(() => true);
+    const said = await appSettingTool({ setting: 'phone_assistant' });
+    expect(said).toMatch(/only Siri can be its assistant.*Shortcuts app.*Action Button/);
+    expect(native.openAssistantSettings).not.toHaveBeenCalled();
+    Platform.OS = 'android';
+  });
+
+  it('the AI is told what the role unlocks', () => {
+    const part = settingsGuide(undefined, 'phone_assistant');
+    expect(part).toMatch(/assist gesture/);
+    expect(part).toMatch(/texts \(SMS\) and the call history/);
+    expect(part).toMatch(/only while Sidekick holds the role/);
+  });
+});

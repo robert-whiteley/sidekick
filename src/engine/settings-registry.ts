@@ -150,8 +150,12 @@ export type SettingDef = {
   consequence?: string | ((next: SettingValue, cur: SettingValue) => string);
   /** For actions: what it does, as "Tap Approve to …" ends ("delete everything from today"). */
   verb?: string;
+  /** For an action that opens a screen: what to say once it is open (what to tap there). */
+  done?: string;
   /** Android only (why not on iPhone: docs/decisions/0006). */
   android?: boolean;
+  /** With android: said on an iPhone instead of "X isn't on iPhone" (the truth, and what there is). */
+  ios?: string;
   effect?: EffectId;
 };
 
@@ -923,13 +927,25 @@ const STATIC: SettingDef[] = [
   {
     id: 'phone_assistant',
     name: 'Phone assistant',
-    desc: 'make Sidekick the phone’s assistant, to ask about the screen (system settings)',
+    desc: 'make Sidekick the phone’s default assistant (opens the phone’s Digital assistant screen)',
+    detail:
+      'Android lets one app be the phone’s digital assistant. As that app, Sidekick opens ' +
+      'with the assist gesture (a long press on the power or home button, or a swipe from a ' +
+      'bottom corner, depending on the phone), can be asked about what is on the screen, and ' +
+      'can read out texts (SMS) and the call history: Android allows those only for the ' +
+      'assistant app, they are read on the phone when asked, and only while Sidekick holds ' +
+      'the role. Sidekick cannot switch it on itself: it opens the phone’s screen and the ' +
+      'user chooses Sidekick there. Also at Settings → Phone features → Digital assistant.',
     section: 'assistant',
     type: 'action',
     store: 'runtime',
-    risk: 'critical',
+    // Only opens the phone's own screen; the choice is made there by the user.
+    risk: 'normal',
     verb: 'open the phone’s assistant settings',
-    consequence: 'As the phone’s assistant, Sidekick can see the screen when you ask it to.',
+    done: 'The phone’s assistant screen is open. Tap “Digital assistant app” (or “Default digital assistant app”) and choose Sidekick.',
+    ios:
+      'An iPhone has no such setting: only Siri can be its assistant. You can still reach ' +
+      'Sidekick quickly through Siri, the Shortcuts app, the Action Button or Control Centre.',
     android: true,
   },
   {

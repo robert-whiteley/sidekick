@@ -87,6 +87,8 @@ const APP: [string, string, string[], { prev?: { q: string; a: string }; live?: 
     'Which setting should I change to make the battery last longer?',
     ['do:help', 'do:app_setting'],
   ],
+  ['app-assistant', 'Set Sidekick as my default assistant', ['do:app_setting']],
+  ['app-assistant2', 'Make yourself the assistant app on this phone', ['do:app_setting']],
   ['app-photo', 'What did I just take a photo of?', ['do:last_photo']],
   ['app-people', 'Show me all the people you have saved from my conversations', ['do:show_saved']],
   ['app-people2', 'Who is in your people list?', ['do:show_saved']],
