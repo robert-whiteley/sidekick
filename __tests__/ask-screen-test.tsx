@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 import { notices } from '@/engine/notices';
 import { updateSettings } from '@/engine/settings';
 import { AskScreen } from '@/features/ask/AskScreen';
+import { chatBridge } from '@/features/ask/chat-bridge';
 
 const mockAnswer = jest.fn();
 const mockStop = jest.fn();
@@ -341,6 +342,21 @@ test('with "Stop listening by itself when I pause" on, a tapped mic ends after a
     mockPtt.stop.mockResolvedValue({ text: '', voice: null });
     jest.useRealTimers();
   }
+});
+
+test('asked from another page (the docked bar): it is this chat’s next message, and the bar sees the answer', async () => {
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  expect(chatBridge.available).toBe(true);
+  chatBridge.askAbout('Online lookup');
+  await act(async () => void chatBridge.send(''));
+  expect(await screen.findByText('A red car.')).toBeTruthy();
+  expect(screen.getByText('About “Online lookup”: What does this do?')).toBeTruthy();
+  expect(mockAnswer.mock.calls[0][0]).toBe('About “Online lookup”: What does this do?');
+  expect(chatBridge.tail).toMatchObject({
+    question: { text: 'About “Online lookup”: What does this do?' },
+    reply: { text: 'A red car.' },
+  });
 });
 
 test('the first-run tips go once a message is sent, and do not come back', async () => {

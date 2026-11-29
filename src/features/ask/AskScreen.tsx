@@ -172,6 +172,7 @@ import {
   withOwed,
 } from './send-queue';
 import { ChatHeader } from './ChatHeader';
+import { chatBridge, chatTail } from './chat-bridge';
 import { LiveFrame } from './LiveFrame';
 import { Composer } from './Composer';
 
@@ -374,6 +375,12 @@ export function AskScreen({
     [clearBargeWait],
   );
   const pumpRef = useRef<() => void>(() => {});
+  const askElsewhereRef = useRef<(text: string) => void>(() => {});
+  // The other pages' Ask Sidekick bar sends through this chat and shows its latest exchange.
+  useEffect(() => {
+    chatBridge.setSender((text) => askElsewhereRef.current(text));
+    return () => chatBridge.setSender(null);
+  }, []);
   const stopRef = useRef<(why: 'stop' | 'now') => void>(() => {});
   const [screen, setScreen] = useState<ScreenGrab | null>(null);
   // A shared file, recording, web page or selected text the next questions are about.
@@ -1553,6 +1560,24 @@ export function AskScreen({
     }
   };
 
+  /**
+   * Typed on another page (the docked Ask Sidekick bar, chat-bridge.ts): it is this chat's next
+   * message, queued like any other while an answer is being written.
+   */
+  const askFromElsewhere = (text: string) => {
+    const at = Date.now();
+    const m: QueuedMessage = {
+      id: `q${at}`,
+      text,
+      at,
+      spoken: false,
+      followUp: false,
+      offRecord: offRecordRef.current,
+    };
+    if (busyRef.current) queueMessage(m, false);
+    else void ask(undefined, false, m.offRecord, undefined, m);
+  };
+
   /** A suggestion tapped on the empty chat: asked as if typed (not spoken back), queued if busy. */
   const askSuggestion = (text: string) => {
     haptic('tap');
@@ -1643,6 +1668,7 @@ export function AskScreen({
     holdEndRef.current = () => void holdEnd();
     holdStartRef.current = (free, maxMs) => void holdStart(free, maxMs);
     pumpRef.current = pump;
+    askElsewhereRef.current = askFromElsewhere;
     stopRef.current = stop;
     bargeQuietRef.current = bargeQuiet;
   });
@@ -1793,6 +1819,10 @@ export function AskScreen({
     setShowJump(false);
     scroll.current?.scrollToEnd({ animated: true });
   };
+
+  useEffect(() => {
+    chatBridge.publish(chatTail(messages, progress, queue.length));
+  }, [messages, progress, queue.length]);
 
   // Messages and notices in time order: a notice sits where it happened.
   const items = useMemo(

@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { chatBridge } from '@/features/ask/chat-bridge';
 import {
   AppText,
   Button,
@@ -12,46 +13,25 @@ import {
   type RowHelpRequest,
   Sheet,
   space,
-  TextField,
+  TextButton,
 } from '@/ui';
 
-import {
-  askAboutSetting,
-  helpEntry,
-  helpHintDone,
-  helpHintDue,
-  type SettingHelpEntry,
-} from './setting-help';
+import { helpEntry, helpHintDone, helpHintDue, type SettingHelpEntry } from './setting-help';
 
 /**
  * Around a settings page: press and hold any row (or use its "What does this do?" accessibility
- * action) and a sheet explains it, with an "Ask Sidekick" field for a follow-up about that
- * setting; the answer shows in the sheet.
+ * action) and a sheet shows its one-line description, More for the longer text, and "Ask about
+ * this": the question goes into the main chat with the setting as its subject, and the docked
+ * Ask Sidekick bar shows the answer on this page.
  */
 export function SettingHelpHost({ children }: { children: ReactNode }) {
   const [entry, setEntry] = useState<SettingHelpEntry | null>(null);
-  const [question, setQuestion] = useState('');
-  const [answer, setAnswer] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState(false);
   const open = useCallback((row: RowHelpRequest) => {
     helpHintDone();
-    setQuestion('');
-    setAnswer('');
+    setMore(false);
     setEntry(helpEntry(row));
   }, []);
-  const ask = async () => {
-    const q = question.trim();
-    if (!entry || !q || busy) return;
-    setBusy(true);
-    setAnswer('');
-    try {
-      setAnswer((await askAboutSetting(entry, q)) || 'I’m not sure.');
-    } catch {
-      setAnswer('I couldn’t answer just now. Try again in a moment.');
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <RowHelpContext.Provider value={open}>
       {children}
@@ -62,31 +42,29 @@ export function SettingHelpHost({ children }: { children: ReactNode }) {
         footer={
           <ButtonRow>
             <Button variant="text" title="Close" onPress={() => setEntry(null)} />
-            <Button
-              variant="filled"
-              title={busy ? 'Thinking…' : 'Ask'}
-              disabled={busy || !question.trim()}
-              onPress={() => void ask()}
-            />
+            {chatBridge.available ? (
+              <Button
+                variant="filled"
+                title="Ask about this"
+                onPress={() => {
+                  if (entry) chatBridge.askAbout(entry.title);
+                  setEntry(null);
+                }}
+              />
+            ) : null}
           </ButtonRow>
         }
       >
         <View style={styles.body}>
           {entry?.desc ? <AppText>{entry.desc}</AppText> : null}
-          {entry?.detail ? (
+          {entry?.detail && more ? (
             <AppText variant="bodySmall" tone="muted">
               {entry.detail}
             </AppText>
           ) : null}
-          <TextField
-            label="Ask Sidekick about this setting"
-            value={question}
-            onChangeText={setQuestion}
-            onSubmitEditing={() => void ask()}
-            placeholder="For example: what happens if I turn it off?"
-            returnKeyType="send"
-          />
-          {answer ? <AppText accessibilityLiveRegion="polite">{answer}</AppText> : null}
+          {entry?.detail && !more ? (
+            <TextButton title="More" onPress={() => setMore(true)} />
+          ) : null}
         </View>
       </Sheet>
     </RowHelpContext.Provider>
@@ -128,5 +106,5 @@ const useStyles = makeStyles((c) => ({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  body: { gap: space.md, paddingBottom: space.sm },
+  body: { gap: space.sm, paddingBottom: space.sm, alignItems: 'flex-start' },
 });

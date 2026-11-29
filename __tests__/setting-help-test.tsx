@@ -1,19 +1,26 @@
 /**
  * Asking about a setting while looking at it: press and hold a row (or its accessibility action)
- * for a sheet with the registry's words and an "Ask Sidekick" field; and the copy rule (one short
- * sentence on the page, the rest behind the sheet or More).
+ * for a sheet with the registry's words; "Ask about this" puts the question into the main chat
+ * (no side chat), shown by the docked Ask Sidekick bar. And the copy rule: one short sentence on
+ * the page, the rest behind the sheet or More.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
+import { AskBar } from '@/features/ask/AskBar';
+import { aboutMessage, chatBridge, ChatBridge, chatTail } from '@/features/ask/chat-bridge';
+import type { ChatMessage } from '@/features/ask/chat-logic';
 import { Row } from '@/features/settings/ui';
 import { SettingHelpHint, SettingHelpHost } from '@/features/settings/SettingHelp';
-import { helpEntry, helpPrompt, registrySetting } from '@/features/settings/setting-help';
+import { helpEntry, registrySetting } from '@/features/settings/setting-help';
 import { firstSentence, hasMore } from '@/ui/text-logic';
 
-const mockAsk = jest.fn(async (_prompt: string) => ({ text: 'It reads answers aloud.' }));
 const mockKv = new Map<string, string | null>();
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), dismissTo: jest.fn() },
+  Stack: { Screen: () => null },
+}));
+jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
 jest.mock('../modules/sidekick-native', () => ({
   __esModule: true,
   default: {
@@ -21,14 +28,24 @@ jest.mock('../modules/sidekick-native', () => ({
     kvSet: (k: string, v: string | null) => void mockKv.set(k, v),
   },
 }));
-jest.mock('@/engine/llm', () => ({
-  ensureLlm: async () => ({}),
-  askLlmInBackground: (prompt: string) => mockAsk(prompt),
-}));
 
+const sent: string[] = [];
 beforeEach(() => {
   mockKv.clear();
-  mockAsk.mockClear();
+  sent.length = 0;
+  chatBridge.askAbout(null);
+  chatBridge.publish(chatTail([]));
+  chatBridge.setSender((t) => void sent.push(t));
+});
+afterAll(() => chatBridge.setSender(null));
+
+const user = (text: string): ChatMessage => ({ id: `u${text}`, role: 'user', text, at: 1 });
+const reply = (text: string, pending = false): ChatMessage => ({
+  id: `a${text}`,
+  role: 'assistant',
+  text,
+  at: 1,
+  pending,
 });
 
 describe('one short sentence on the page', () => {
@@ -60,13 +77,39 @@ describe('what the sheet says', () => {
     const e = helpEntry({ title: 'Something else', text: 'What it says about itself.' });
     expect(e).toMatchObject({ desc: 'What it says about itself.', detail: '' });
   });
+});
 
-  it('asks the model only from that setting’s entry', () => {
-    const p = helpPrompt(helpEntry({ title: 'Speak answers' }), ' does it work in the car? ');
-    expect(p).toContain('Setting: Speak answers');
-    expect(p).toContain('What it does: Say answers out loud.');
-    expect(p).toContain('Question: does it work in the car?');
-    expect(p).toContain('only from what is written above');
+describe('the one main chat, from another page', () => {
+  it('a message about a setting names it; with nothing typed it asks what it does', () => {
+    expect(aboutMessage('Online lookup', ' is it safe? ')).toBe(
+      'About “Online lookup”: is it safe?',
+    );
+    expect(aboutMessage('Online lookup', '')).toBe('About “Online lookup”: What does this do?');
+    expect(aboutMessage(null, ' hello ')).toBe('hello');
+  });
+
+  it('the end of the chat: the last question with its answer so far', () => {
+    const msgs = [user('one'), reply('first'), user('two'), reply('', true)];
+    expect(chatTail(msgs, 'Thinking…', 1)).toMatchObject({
+      question: { text: 'two' },
+      reply: { pending: true },
+      progress: 'Thinking…',
+      queued: 1,
+    });
+    expect(chatTail([user('one')])).toMatchObject({ question: { text: 'one' }, reply: null });
+    expect(chatTail([])).toMatchObject({ question: null, reply: null });
+  });
+
+  it('sends through the chat screen’s own path, and not at all when the chat is not there', () => {
+    const b = new ChatBridge();
+    expect(b.send('hello')).toBe(false);
+    const got: string[] = [];
+    b.setSender((t) => void got.push(t));
+    b.askAbout('Speak answers');
+    expect(b.send('')).toBe(true);
+    expect(b.send('and now?')).toBe(true);
+    expect(got).toEqual(['About “Speak answers”: What does this do?', 'and now?']);
+    expect(b.send('  ')).toBe(false);
   });
 });
 
@@ -80,27 +123,47 @@ describe('in Settings', () => {
         value
         onChange={() => {}}
       />
+      <AskBar />
     </SettingHelpHost>
   );
 
-  it('the row shows one sentence; press and hold opens the sheet; a follow-up is answered there', async () => {
+  it('the row shows one sentence; press and hold shows its description, with More', async () => {
     await render(page);
-    expect(screen.getByText('Say answers out loud.')).toBeTruthy();
+    expect(screen.getAllByText('Say answers out loud.')).toHaveLength(1);
     expect(screen.queryByText(/only the sheet shows/)).toBeNull();
     expect(screen.getByText('Press and hold any setting to ask about it.')).toBeTruthy();
     await fireEvent(screen.getAllByRole('switch')[0], 'longPress');
+    expect(screen.getAllByText('Say answers out loud.')).toHaveLength(2);
+    expect(screen.queryByText(/only the sheet shows/)).toBeNull();
+    await fireEvent.press(screen.getByText('More'));
     expect(screen.getByText(/only the sheet shows/)).toBeTruthy();
-    await fireEvent.changeText(
-      screen.getByLabelText('Ask Sidekick about this setting'),
-      'what happens if I turn it off?',
-    );
-    await fireEvent.press(screen.getByText('Ask'));
-    expect(await screen.findByText('It reads answers aloud.')).toBeTruthy();
-    expect(mockAsk.mock.calls[0][0]).toContain('Setting: Speak answers');
     // Used once: the tip is not shown the next time Settings opens.
     await screen.unmount();
     await render(page);
     expect(screen.queryByText('Press and hold any setting to ask about it.')).toBeNull();
+  });
+
+  it('"Ask about this" goes into the main chat, and its answer shows in the bar on this page', async () => {
+    await render(page);
+    await fireEvent(screen.getAllByRole('switch')[0], 'longPress');
+    await fireEvent.press(screen.getByText('Ask about this'));
+    expect(screen.getByText('About “Speak answers”')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Ask Sidekick'), 'does it work in the car?');
+    await fireEvent.press(screen.getByLabelText('Send'));
+    expect(sent).toEqual(['About “Speak answers”: does it work in the car?']);
+    // The chat screen answers; the bar shows the same exchange.
+    await act(async () =>
+      chatBridge.publish(
+        chatTail([user(sent[0]), reply('Yes, it reads answers aloud there too.')]),
+      ),
+    );
+    expect(screen.getByText('About “Speak answers”: does it work in the car?')).toBeTruthy();
+    expect(screen.getByText('Yes, it reads answers aloud there too.')).toBeTruthy();
+    expect(screen.getByText('Open chat')).toBeTruthy();
+    // The next message is an ordinary one in the same chat.
+    await fireEvent.changeText(screen.getByLabelText('Ask Sidekick'), 'thanks');
+    await fireEvent.press(screen.getByLabelText('Send'));
+    expect(sent[1]).toBe('thanks');
   });
 
   it('screen readers get the same help as an action on the row', async () => {
@@ -108,7 +171,7 @@ describe('in Settings', () => {
     const row = screen.getAllByRole('switch')[0];
     expect(row.props.accessibilityActions).toEqual([{ name: 'help', label: 'What does this do?' }]);
     await act(async () => row.props.onAccessibilityAction({ nativeEvent: { actionName: 'help' } }));
-    expect(screen.getByText(/only the sheet shows/)).toBeTruthy();
+    expect(screen.getByText('Ask about this')).toBeTruthy();
   });
 
   it('the tip can be closed and stays closed', async () => {
@@ -118,5 +181,11 @@ describe('in Settings', () => {
     await screen.unmount();
     await render(page);
     expect(screen.queryByText('Press and hold any setting to ask about it.')).toBeNull();
+  });
+
+  it('with no chat to send to, there is no bar', async () => {
+    chatBridge.setSender(null);
+    await render(page);
+    expect(screen.queryByLabelText('Ask Sidekick')).toBeNull();
   });
 });
