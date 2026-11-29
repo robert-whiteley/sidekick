@@ -839,15 +839,28 @@ export async function savePhotoDescription(momentId: number, description: string
 }
 
 /** Saves a question and its answer; returns the moment's id (Edit / Try again remove it). */
-export async function rememberExchange(question: string, answer: string): Promise<number> {
+export async function rememberExchange(
+  question: string,
+  answer: string,
+  at = Date.now(),
+): Promise<number> {
   const db = await getDb();
   const r = await db.execute('INSERT INTO moments (kind, at, text) VALUES (?, ?, ?)', [
     'answer',
-    Date.now(),
+    at,
     `Q: ${question}\nA: ${answer}`,
   ]);
   await tagPlace(r.insertId!, here());
   return r.insertId!;
+}
+
+/** Another version of a saved answer is shown (Try again kept both): memory holds that one. */
+export async function rewriteExchange(id: number, question: string, answer: string) {
+  const db = await getDb();
+  await db.execute("UPDATE moments SET text = ?, embedded = 0 WHERE id = ? AND kind = 'answer'", [
+    `Q: ${question}\nA: ${answer}`,
+    id,
+  ]);
 }
 
 export async function saveFact(text: string, status: 'saved' | 'suggested' = 'saved') {
