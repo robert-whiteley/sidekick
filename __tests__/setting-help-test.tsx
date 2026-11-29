@@ -9,7 +9,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AskBar } from '@/features/ask/AskBar';
 import { aboutMessage, chatBridge, ChatBridge, chatTail } from '@/features/ask/chat-bridge';
 import type { ChatMessage } from '@/features/ask/chat-logic';
-import { validateCall } from '@/engine/tools-logic';
+import { parseFillReply, validateCall } from '@/engine/tools-logic';
 import { Row } from '@/features/settings/ui';
 import { SettingHelpHint, SettingHelpHost } from '@/features/settings/SettingHelp';
 import { helpEntry, registrySetting } from '@/features/settings/setting-help';
@@ -91,10 +91,22 @@ describe('the one main chat, from another page', () => {
     );
     expect(aboutMessage('Online lookup', '')).toBe('About “Online lookup”: What does this do?');
     expect(aboutMessage(null, ' hello ')).toBe('hello');
-    // The help tool takes the setting alone: a setting named is a question about settings.
-    expect(validateCall({ tool: 'help', args: { setting: 'online_lookup' } })).toEqual({
+    // The help tool's one argument takes the id: a question about that setting. The shapes the
+    // model wrote for these messages (cloud bench) all mean the same.
+    const asked = { ok: true, args: { about: 'settings', setting: 'online_lookup' } };
+    expect(validateCall({ tool: 'help', args: { about: 'online_lookup' } })).toEqual(asked);
+    expect(validateCall({ tool: 'help', args: { setting: 'online_lookup' } })).toEqual(asked);
+    expect(
+      validateCall({ tool: 'help', args: { about: 'settings', setting: 'online_lookup' } }),
+    ).toEqual(asked);
+    expect(validateCall(parseFillReply('{"help": "online_lookup"}', 'help')!)).toEqual(asked);
+    expect(validateCall(parseFillReply('{"help": "settings"}', 'help')!)).toEqual({
       ok: true,
-      args: { about: 'settings', setting: 'online_lookup' },
+      args: { about: 'settings' },
+    });
+    expect(validateCall({ tool: 'help', args: { about: 'features', setting: 'voice' } })).toEqual({
+      ok: true,
+      args: { about: 'features' },
     });
     expect(validateCall({ tool: 'help', args: {} }).ok).toBe(false);
     // A registry setting: its id is in the message, word for word the help tool's argument.

@@ -24,13 +24,6 @@ export type ArgSpec = {
   values?: string[];
   min?: number;
   max?: number;
-  /**
-   * When this argument is left out and [arg] is given, it is [value]: what the other argument
-   * already says (help: a setting named is a question about settings). Without it a reply with
-   * only the setting was refused for the missing argument, and the retry then dropped the
-   * setting (cloud bench, 29 Nov: 0 of 3 "Ask about this" messages kept their setting).
-   */
-  impliedBy?: { arg: string; value: string };
 };
 
 /**
@@ -147,6 +140,9 @@ export const SHEET_TOOL: ToolSpec = {
 /** The Memory screen's pages show_saved can open (src/app/memory/index.tsx TABS; tested). */
 export const MEMORY_PAGES = ['people', 'facts', 'todos', 'timeline', 'saved'] as const;
 export type MemoryPage = (typeof MEMORY_PAGES)[number];
+
+/** What a question about the app is about, when not one setting (the help tool). */
+const HELP_PARTS = ['features', 'settings'];
 
 export const TOOLS: ToolSpec[] = [
   EDIT_TOOL,
@@ -680,15 +676,15 @@ export const TOOLS: ToolSpec[] = [
         type: 'string',
         // Two parts, not three: asked to tell what it can do from how its buttons work, the
         // model said "abilities" for a question about the mic button (cloud bench, 29 Nov).
-        values: ['features', 'settings'],
+        // One argument, not two: with the setting as a second, optional argument the model
+        // wrote {"help": "settings"}, then {"about": "settings"} or {"about":
+        // "film_when_locked"} on the retry, and a question about one setting ("About the “Online
+        // lookup” setting (online_lookup): …") lost its setting in 4 of 4 cases (cloud bench, 29
+        // Nov). A setting's id is now a value of this argument; validateCall gives it back as
+        // {about: 'settings', setting: id}.
+        values: [...HELP_PARTS, ...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
         required: true,
-        desc: 'features: what it can do and how its buttons and screens work; settings: what a setting does or which to change',
-        impliedBy: { arg: 'setting', value: 'settings' },
-      },
-      setting: {
-        type: 'string',
-        values: [...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
-        desc: 'with about settings: the one setting asked about, if one',
+        desc: 'features: what it can do and how its buttons and screens work; settings: which of its settings to change; or the one setting asked about, by its id',
       },
     },
   },
@@ -908,9 +904,15 @@ export function parseFillReply(reply: string, tool: string): ToolCall | null {
   const r = o as Record<string, unknown>;
   if (r.none === true || r.tool === 'none') return { tool: 'none', args: {} };
   // Also accepted: the router's own shape {"tool":…, "args":{…}}.
-  // And the arguments under the tool's own name, {"listening":{"on":false}} (seen on the phone).
+  // And the arguments under the tool's own name, {"listening":{"on":false}} (seen on the phone),
+  // or the value of the tool's one required argument there, {"help": "settings"} (cloud bench).
   const keys = Object.keys(r);
   const only = keys.length === 1 ? r[tool] : undefined;
+  const required = Object.entries(TOOLS.find((t) => t.name === tool)?.args ?? {}).filter(
+    ([, a]) => a.required,
+  );
+  if (typeof only === 'string' && required.length === 1 && !(tool in Object.fromEntries(required)))
+    return { tool, args: { [required[0][0]]: only } };
   const named = only && typeof only === 'object' ? only : undefined;
   const inner = r.args ?? r.arguments ?? named;
   const given = inner && typeof inner === 'object' ? (inner as Record<string, unknown>) : r;
@@ -969,6 +971,13 @@ export type Validated = { ok: true; args: Record<string, unknown> } | { ok: fals
 export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validated {
   const spec = tools.find((t) => t.name === call.tool);
   if (!spec) return { ok: false, error: `unknown tool ${call.tool}` };
+  // help: the one setting asked about may also come under "setting" (the earlier shape).
+  if (call.tool === 'help') {
+    const { about, setting } = call.args;
+    const id = typeof setting === 'string' ? setting.trim().toLowerCase() : '';
+    if (id && spec.args.about?.values?.includes(id) && (!about || about === 'settings'))
+      call = { tool: 'help', args: { about: id } };
+  }
   const out: Record<string, unknown> = {};
   for (const [name, a] of Object.entries(spec.args)) {
     let v = call.args[name];
@@ -989,10 +998,6 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
         (k) => a.values!.includes(k.toLowerCase()) && flag(call.args[k]),
       );
       if (keys.length === 1) v = keys[0].toLowerCase();
-    }
-    if ((v === '' || v === null || v === undefined) && a.impliedBy) {
-      const other = call.args[a.impliedBy.arg];
-      if (typeof other === 'string' && other.trim()) v = a.impliedBy.value;
     }
     if (v === '' || v === null || v === undefined) {
       if (a.required) return { ok: false, error: `${name} missing` };
@@ -1054,6 +1059,9 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
     }
     out[name] = v;
   }
+  // help: a setting's id as what the question is about is a settings question about that setting.
+  if (call.tool === 'help' && typeof out.about === 'string' && !HELP_PARTS.includes(out.about))
+    return { ok: true, args: { about: 'settings', setting: out.about } };
   // A timer needs its length, unless it is being cancelled.
   if (call.tool === 'timer' && out.do !== 'cancel' && out.minutes === undefined)
     return { ok: false, error: 'minutes missing' };
