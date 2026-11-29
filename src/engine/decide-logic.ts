@@ -138,6 +138,9 @@ export function wantsThinking(text: string): boolean {
  */
 export const FOLLOW_UP = 'follow_up';
 
+/** A request's line when the chat had another exchange just before (said, not shown). */
+const AFTER = 'Request (just after another exchange)';
+
 // --- Variants measured on the phone and not used (kept for the bench, docs/BENCH.md) ---
 
 /** A separate one-word classification pass (variant "classify"). */
@@ -210,9 +213,18 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Delete everything from today', 'app_setting'],
   ['What did I eat on Sunday?', 'memory'],
   ['Wake me at quarter past six', 'alarm'],
+];
+
+/**
+ * Examples of a request just after another exchange (the sorter is told there was one, not what
+ * it was): a reply to it is follow_up, a request that stands alone is sorted as usual.
+ */
+export const AFTER_EXAMPLES: [string, string][] = [
   ['Sure, go ahead', FOLLOW_UP],
   ['No, the other one', FOLLOW_UP],
   ['Change it to 9 instead', FOLLOW_UP],
+  ['Set a timer for twenty minutes', 'timer'],
+  ['Who painted the Mona Lisa?', 'answer'],
 ];
 
 /** The examples whose reply is in this catalog (a tool left out drops its examples). */
@@ -223,12 +235,16 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
     a === FOLLOW_UP ||
     ((a === 'lookup' || a === 'news') && lookup) ||
     tools.some((t) => t.name === a);
-  const lines = DECIDE_EXAMPLES.filter(([, a]) => ok(a)).map(([q, a]) => `Request: ${q}\n${a}`);
+  const lines = [
+    ...DECIDE_EXAMPLES.filter(([, a]) => ok(a)).map(([q, a]) => `Request: ${q}\n${a}`),
+    ...AFTER_EXAMPLES.filter(([, a]) => ok(a)).map(([q, a]) => `${AFTER}: ${q}\n${a}`),
+  ];
   return lines.length ? `\nExamples:\n${lines.join('\n')}` : '';
 }
 
 /**
- * The sorter's prompt: the request, after the chat's last exchange when it is sorted again as a
+ * The sorter's prompt: the request (marked [after] when the chat had another exchange just
+ * before, so the model can say follow_up), after the chat's last exchange when it is sorted again as a
  * follow-up (the earlier exchange is clipped so the pass stays short). A photo taken or shared
  * with it is said, from the app's state: without it "What is this?" read as a question about
  * what is playing.
@@ -238,12 +254,15 @@ export function decidePrompt(
   previous?: { q: string; a: string },
   photo = false,
   file = false,
+  after = false,
 ): string {
   const line = photo
     ? `Request (with a photo): ${question}`
     : file
       ? `Request (with a file attached): ${question}`
-      : `Request: ${question}`;
+      : after && !previous
+        ? `${AFTER}: ${question}`
+        : `Request: ${question}`;
   if (!previous) return line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (

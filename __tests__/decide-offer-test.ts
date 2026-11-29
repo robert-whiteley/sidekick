@@ -78,7 +78,9 @@ test('follow_up: sorted again with the last exchange, and the tool gets that exc
   mockAsk.mockClear();
   mockAsk.mockResolvedValueOnce({ text: 'follow_up' }).mockResolvedValueOnce({ text: 'message' });
   const r = await decideRequest('send that to Sarah as well', { previous });
-  expect(mockAsk.mock.calls[0][0]).toBe('Request: send that to Sarah as well');
+  expect(mockAsk.mock.calls[0][0]).toBe(
+    'Request (just after another exchange): send that to Sarah as well',
+  );
   expect(mockAsk.mock.calls[1][0]).toContain('I asked "Text Tom I am late"');
   expect(r.decision).toEqual({ kind: 'do', tool: 'message', previous });
 });
@@ -99,4 +101,17 @@ test('follow_up with no last exchange is an answer', async () => {
   const r = await decideRequest('yes');
   expect(mockAsk).toHaveBeenCalledTimes(1);
   expect(r.decision).toEqual({ kind: 'answer' });
+});
+
+test('after another exchange the sorter is told so, not what it was; examples show both kinds', async () => {
+  mockAsk.mockClear();
+  await decideRequest('What is the capital of Peru?', { previous: { q: 'Hi', a: 'Hello!' } });
+  expect(mockAsk.mock.calls[0][0]).toBe(
+    'Request (just after another exchange): What is the capital of Peru?',
+  );
+  const system = (mockAsk.mock.calls[0][3] as { system: string }).system;
+  expect(system).toContain('Request (just after another exchange): Sure, go ahead\nfollow_up');
+  expect(system).toContain(
+    'Request (just after another exchange): Who painted the Mona Lisa?\nanswer',
+  );
 });
