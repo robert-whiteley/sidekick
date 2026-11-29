@@ -44,7 +44,7 @@ Nothing here costs money. EAS free plan: up to 15 Android cloud builds (expo.dev
 
    Use `--track alpha` to submit straight to closed testing.
 
-5. Owner (or Claude, when asked) rolls out the draft in Play Console. Or promote:
+5. Roll out the draft: `gh workflow run play-rollout.yml -f version_code=<versionCode> -f track=<track>` (or in Play Console). Or promote:
    - `scripts/release.sh promote --from internal --to alpha --real` (closed test)
    - `scripts/release.sh promote --from alpha --to production --rollout 0.2 --real` (20% staged), then `--rollout 1`.
 6. Listing text changes: edit `fastlane/metadata/android/en-GB/*.txt`, run `node scripts/check-store-text.mjs`, then `scripts/release.sh metadata --real`. Add `--images` once the images exist.
@@ -116,8 +116,10 @@ goes through GitHub Actions instead, so it works the same from the cloud or the 
   iOS signing and the App Store Connect upload key live on EAS (set up with `eas credentials -p ios`,
   26 Nov), so nothing for iOS is needed in GitHub.
 - **Play release status:** Play only accepts draft releases until the app's first review passes;
-  `eas.json` uses `releaseStatus: draft`, so after each upload roll the draft out in Play Console
-  (Closed testing → Edit release → Start rollout). Once the app is approved, switch `closed` to
-  `completed` so uploads reach testers without a click.
+  `eas.json` uses `releaseStatus: draft`, so after each upload roll the draft out with the Play
+  rollout workflow: `gh workflow run play-rollout.yml -f version_code=<versionCode> -f track=alpha`
+  (`scripts/play-rollout.mjs`: edits.insert, PUT the track with that versionCode as completed,
+  edits.commit; the versionCode is in the Store status run). Once the app is approved, switch
+  `closed` to `completed` so uploads reach testers without it.
 - **Phone testing** needs the laptop (adb over Wi-Fi to the Pixel 5; `scripts/phone.sh`). The cloud
   can build and ship but can't test on a phone.

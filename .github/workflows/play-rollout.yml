@@ -1,0 +1,40 @@
+name: Play rollout
+# Rolls a Play upload out to its testers. release.yml's eas submit leaves the new build on its
+# track as a draft (eas.json releaseStatus draft); this makes that release completed:
+#   gh workflow run play-rollout.yml -f version_code=<versionCode> [-f track=alpha]
+# Uses GOOGLE_SERVICE_ACCOUNT_JSON, the key release.yml uploads with. Changes only that track.
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: versionCode of the uploaded build (Store status shows it)
+        required: true
+      track:
+        description: Play track
+        type: choice
+        default: alpha
+        options: [internal, alpha, beta, production]
+permissions:
+  contents: read
+concurrency: play-rollout
+jobs:
+  rollout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Roll out
+        env:
+          PLAY_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          TRACK: ${{ inputs.track }}
+        run: |
+          set -o pipefail
+          [ -n "$PLAY_KEY" ] || { echo '::error::GOOGLE_SERVICE_ACCOUNT_JSON is not set'; exit 1; }
+          key="$RUNNER_TEMP/play.json"
+          printf '%s' "$PLAY_KEY" > "$key"
+          trap 'rm -f "$key"' EXIT
+          GOOGLE_SERVICE_ACCOUNT_KEY_PATH="$key" node scripts/play-rollout.mjs "$VERSION_CODE" "$TRACK" | tee -a "$GITHUB_STEP_SUMMARY"
