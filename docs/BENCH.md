@@ -805,15 +805,16 @@ benches workflow (`bench/llm`, Gemma 4 E2B on the runner's CPU through litert-lm
 the app's own prompts and parsers); the sorter bench now also asks the 202 routing cases after an
 unrelated exchange, as the app does within a few minutes of the last answer.
 
-| Sorter, follow-ups                                      | 202 alone | after an unrelated exchange | follow-ups (12) |
-| ------------------------------------------------------- | --------- | --------------------------- | --------------- |
-| main: exchange before a request of up to 14 characters  | 191       | 191                         | 9               |
-| `follow_up` choice in the sorter                        | 192       | 192                         | 4               |
-| … with made-up `follow_up` examples                     | 191       | 191                         | 4               |
-| … and "just after another exchange" said in the request | 192       | 186                         | 5               |
-| separate pass, words "reply" / "alone"                  | 191       | 188–191                     | 5               |
-| separate pass, forced A or B after the exchange         | 191       | 191                         | 10              |
-| the same, asked under the sorter's own system prompt    | 192       | 189                         | 10              |
+| Sorter, follow-ups                                       | 202 alone | after an unrelated exchange | follow-ups (12) |
+| -------------------------------------------------------- | --------- | --------------------------- | --------------- |
+| main: exchange before a request of up to 14 characters   | 191       | 191                         | 9               |
+| `follow_up` choice in the sorter                         | 192       | 192                         | 4               |
+| … with made-up `follow_up` examples                      | 191       | 191                         | 4               |
+| … and "just after another exchange" said in the request  | 192       | 186                         | 5               |
+| separate pass, words "reply" / "alone"                   | 191       | 188–191                     | 5               |
+| separate pass, forced A or B after the exchange          | 191       | 191                         | 10              |
+| the same, asked under the sorter's own system prompt     | 192       | 189                         | 10              |
+| **the same, its own prompt read fresh each time (kept)** | **193**   | **193**                     | **10**          |
 
 The sorter rarely picked `follow_up`: alone, "yes" is just an answer and "make it 7:30" an alarm.
 Asked as its own question, with the words "reply" or "alone", the model answered the request
