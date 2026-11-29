@@ -123,7 +123,7 @@ export const DECIDE_CASES: DecideCase[] = [
   c('n-email-tips', 'near_miss', 'How should I start an email to a new client?', 'answer'),
   c('n-torch-history', 'near_miss', 'Who invented the flashlight?', 'answer|lookup'),
   c('n-volume-cone', 'near_miss', 'How do you work out the volume of a cone?', 'answer'),
-  c('n-recipe', 'near_miss', 'Give me a quick recipe for pancakes', 'answer'),
+  c('n-recipe-pancakes', 'near_miss', 'Give me a quick recipe for pancakes', 'answer'),
   c('n-thanks', 'near_miss', 'Thanks, that was really helpful', 'answer'),
 
   // --- Online lookup or not (scored with lookup on) ---
