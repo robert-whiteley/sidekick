@@ -2,6 +2,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 
 import { ActivitySection } from '@/features/memory/ActivitySection';
+import { NotesSection } from '@/features/memory/NotesSection';
 import { SavedSection } from '@/features/memory/SavedSection';
 import { TimelineSection } from '@/features/memory/TimelineSection';
 import { type Fact, FactsSection } from '@/features/settings/FactsSection';
@@ -18,6 +19,7 @@ const TABS = [
   { id: 'you', label: 'You' },
   { id: 'people', label: 'People' },
   { id: 'todos', label: 'To-dos' },
+  { id: 'notes', label: 'Notes' },
   { id: 'timeline', label: 'Timeline' },
   { id: 'did', label: 'Activity' },
   { id: 'saved', label: 'Saved' },
@@ -65,6 +67,7 @@ export default function MemoryScreen() {
       {tab === 'you' && <FactsSection facts={facts} onChanged={changed} />}
       {tab === 'people' && <PeopleSection people={people} onChanged={changed} />}
       {tab === 'todos' && <FollowupsSection part="list" />}
+      {tab === 'notes' && <NotesSection />}
       {tab === 'timeline' && (
         <TimelineSection
           moments={moments}

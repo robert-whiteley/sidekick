@@ -69,7 +69,13 @@ describe('every setting is in the registry', () => {
 
   it('ids are unique, and each has a name, a description and a type that fits', () => {
     expect(new Set(SETTING_IDS).size).toBe(SETTING_IDS.length);
-    const dynamic = new Set(['ai_model', 'camera_device', 'microphone', 'sound_output']);
+    const dynamic = new Set([
+      'ai_model',
+      'camera_device',
+      'microphone',
+      'sound_output',
+      'notes_app',
+    ]);
     for (const d of REGISTRY) {
       expect(d.name).toBeTruthy();
       expect(d.desc).toBeTruthy();
@@ -165,6 +171,8 @@ describe('every setting is in the registry', () => {
     forgetHomeAssistant: 'smart_home_connection',
     homeAssistantConfig: 'read',
     healthOffered: 'read',
+    installedNoteApps: 'read',
+    noteAppLabel: 'read',
     problemText: 'read',
     deleteFollowup: 'item',
     dismissFollowup: 'item',

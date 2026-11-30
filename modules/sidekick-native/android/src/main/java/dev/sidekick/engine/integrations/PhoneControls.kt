@@ -216,6 +216,34 @@ object PhoneControls {
     return if (start(ctx, activity, Intent.createChooser(send, "Save note in"))) 1 else 0
   }
 
+  /**
+   * Apps that take shared text (ACTION_SEND text/plain): [{label, pkg}], one per app, by the
+   * app's own name (needs the SEND <queries> entry). JS picks the notes apps among them
+   * (src/integrations/note-apps-logic.ts).
+   */
+  fun shareTargets(ctx: Context): String {
+    val pm = ctx.packageManager
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+    val out = JSONArray()
+    val seen = HashSet<String>()
+    for (ri in pm.queryIntentActivities(send, 0)) {
+      val info = ri.activityInfo ?: continue
+      val pkg = info.packageName
+      if (pkg == ctx.packageName || !seen.add(pkg)) continue
+      val label = info.applicationInfo?.loadLabel(pm)?.toString() ?: ri.loadLabel(pm).toString()
+      out.put(JSONObject().put("label", label).put("pkg", pkg))
+    }
+    return out.toString()
+  }
+
+  /** Hands a note to one notes app [pkg] as shared text; false when that app can't take it. */
+  fun sendNote(ctx: Context, activity: Activity?, pkg: String, title: String, text: String): Boolean {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pkg)
+      .putExtra(Intent.EXTRA_TEXT, text)
+    if (title.isNotEmpty()) send.putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TITLE, title)
+    return start(ctx, activity, send)
+  }
+
   /** "Play X on Spotify": the standard play-from-search hand-off; pkg empty = the default player. */
   fun playFromSearch(ctx: Context, activity: Activity?, query: String, pkg: String): Boolean {
     val i = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)

@@ -198,7 +198,7 @@ export const PHONE_PAGES = [
 export type PhonePage = (typeof PHONE_PAGES)[number];
 
 /** The Memory screen's pages show_saved can open (src/app/memory/index.tsx TABS; tested). */
-export const MEMORY_PAGES = ['people', 'facts', 'todos', 'timeline', 'saved'] as const;
+export const MEMORY_PAGES = ['people', 'facts', 'todos', 'notes', 'timeline', 'saved'] as const;
 export type MemoryPage = (typeof MEMORY_PAGES)[number];
 
 /** What a question about the app is about, when not one setting (the help tool). */
@@ -249,7 +249,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'show_saved',
     desc:
       'show what Sidekick itself has saved in its Memory pages: the people it knows from my ' +
-      'conversations, facts about me, to-dos, the timeline, saved items',
+      'conversations, facts about me, to-dos, notes, the timeline, saved items',
     kind: 'info',
     args: { page: oneOf([...MEMORY_PAGES], true) },
   },
@@ -838,11 +838,18 @@ export const TOOLS: ToolSpec[] = [
     args: { name: req('the contact, as said') },
   },
   {
-    // Handed to the phone's notes app (hand-off.ts); Sidekick keeps no notes list of its own.
+    // Kept in Sidekick, or handed to the notes app chosen in "Where notes go" (notes-tool.ts).
+    // "Make a note titled Test note…" went to Keep's share screen and stranded the user there
+    // (phone, 30 Nov): notes now stay here unless that setting names an app.
     name: 'note',
-    desc: 'put a note in my notes app (Keep, Samsung Notes, Apple Notes): written down there, not a reminder and not something for you to remember',
+    desc: 'my notes: write one, read or search them, add to, change or delete them (I confirm deletes on a card); not a reminder or a fact to remember',
     kind: 'action',
-    args: { text: req('the note, as said'), title: s('a title, only if said') },
+    args: {
+      do: oneOf(['add', 'show', 'append', 'change', 'delete']),
+      text: s('the words, as said'),
+      title: s('a title, only if said'),
+      about: s('which note, in a few words'),
+    },
   },
   {
     // The Camera app, not Sidekick's live camera (the camera tool).

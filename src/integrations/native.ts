@@ -87,6 +87,10 @@ type IntegrationsNative = {
   openCamera?(mode: string): boolean;
   /** A note for the notes app: 2 the note app took it, 1 the share sheet is open, 0 neither. */
   createNote?(title: string, text: string): number;
+  /** JSON [{label, pkg}] of apps that take shared text (the notes apps are picked in JS). */
+  shareTargets?(): string;
+  /** Hands a note to the notes app [pkg]; false when it can't take it. */
+  sendNote?(pkg: string, title: string, text: string): boolean;
   playFromSearch?(query: string, pkg: string): boolean;
   // Phone extras (PhoneExtras.kt); optional so older builds degrade to "not on this phone".
   /** Milliseconds until full while charging, else -1. */

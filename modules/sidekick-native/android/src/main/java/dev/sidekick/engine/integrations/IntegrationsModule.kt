@@ -57,6 +57,10 @@ class IntegrationsModule : Module() {
     Function("openPanel") { kind: String -> PhoneControls.openPanel(context, activity, kind) }
     Function("openCamera") { mode: String -> PhoneControls.openCamera(context, activity, mode) }
     Function("createNote") { title: String, text: String -> PhoneControls.createNote(context, activity, title, text) }
+    Function("shareTargets") { PhoneControls.shareTargets(context) }
+    Function("sendNote") { pkg: String, title: String, text: String ->
+      PhoneControls.sendNote(context, activity, pkg, title, text)
+    }
     Function("playFromSearch") { query: String, pkg: String -> PhoneControls.playFromSearch(context, activity, query, pkg) }
     Function("isLocked") { PhoneControls.isLocked(context) }
     AsyncFunction("requestUnlock") { promise: Promise ->

@@ -76,7 +76,7 @@ export const TOOL_NET: Record<string, NetNeed> = {
   add_contact: 'offline',
   change_contact: 'offline',
   delete_contact: 'offline',
-  note: 'offline', // handed to the notes app
+  note: 'offline', // kept in Sidekick, or handed to the notes app
   camera_app: 'offline',
   activity: 'offline', // Sidekick's own record
   texts: 'offline',

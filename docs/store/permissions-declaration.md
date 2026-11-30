@@ -160,7 +160,9 @@ need a watch or another app that writes to Health Connect and are untested on re
 
 `net.dinglisch.android.tasker.PERMISSION_RUN_TASKS` is Tasker's own permission, asked the first
 time the user says "run my … task". Play has no declaration for it. `<queries>` names the two
-Tasker packages and Health Connect only (no `QUERY_ALL_PACKAGES`).
+Tasker packages and Health Connect only (no `QUERY_ALL_PACKAGES`); its intent entries (apps with
+a home-screen icon, players, and apps that take shared text, for listing the notes apps in
+"Where notes go") name actions, not packages.
 
 ## Unencrypted traffic and minimum Android version
 
