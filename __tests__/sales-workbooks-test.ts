@@ -235,6 +235,19 @@ describe('questions', () => {
     expect(resultText(max)).toContain('South');
   });
 
+  test('named groups that are not in the column: a result for each instead', async () => {
+    const { ask } = stub(
+      '{"group_by": "Team", "aggregate": "max", "of": "Amount", "show": "named", "groups": "Team"}',
+    );
+    const r = await answerSheetQuestion('What is the biggest sale?', sheets, 0, ask);
+    expect(r.kind === 'answer' && r.text).toContain('All rows: 100 (=MAX([Amount]))');
+    const named = stub(
+      '{"group_by": "Team", "aggregate": "sum", "of": "Amount", "show": "named", "groups": "south, Nowhere"}',
+    );
+    const s = await answerSheetQuestion('What did South sell?', sheets, 0, named.ask);
+    expect(s.kind === 'answer' && s.formula).toBe('=SUMIFS([Amount],[Team],"south")');
+  });
+
   test('a new column is worked out for every row', async () => {
     const { ask } = stub('{"formula": "=[Amount]*1.2", "new_column": "With VAT"}');
     const r = await answerSheetQuestion('Add a column with VAT', sheets, 0, ask);

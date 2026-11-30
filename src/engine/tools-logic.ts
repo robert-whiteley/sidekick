@@ -134,8 +134,9 @@ export const SHEET_TOOL: ToolSpec = {
       // "Which team sold the most" filled max: the team with the one biggest sale, the team
       // that sold least in all (phone check, 30 Nov).
       desc:
-        'count for how many rows or items; sum to add up a column, also for which group ' +
-        'sold or spent the most; max or min only for the one largest or smallest value',
+        'sum adds up a column, also for which group sold or spent the most; count: how many ' +
+        'rows; max or min: only the one largest or smallest value. A condition (over 10, in ' +
+        'March) goes in formula instead',
     },
     of: s('the column the request names to add up, average or compare'),
     show: {

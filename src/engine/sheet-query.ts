@@ -8,6 +8,7 @@
  */
 import {
   addColumn,
+  findColumn,
   FormulaError,
   type FormulaContext,
   resultError,
@@ -16,7 +17,14 @@ import {
   splitFormulas,
   splitTop,
 } from '@/files/formula';
-import { formatValue, onlyNumberColumn, type Sheet, sheetSummary } from '@/files/sheet';
+import {
+  columnValues,
+  formatValue,
+  onlyNumberColumn,
+  type Sheet,
+  sheetSummary,
+  tableOf,
+} from '@/files/sheet';
 import {
   fillPrompt,
   parseFillReply,
@@ -105,6 +113,21 @@ export function readShow(show: unknown, groups?: unknown): GroupShow {
   if (show !== 'named') return { each: true };
   const raw = typeof groups === 'string' ? groups.split(',') : Array.isArray(groups) ? groups : [];
   const values = raw.map((v) => String(v).trim()).filter(Boolean);
+  return values.length ? { values } : { each: true };
+}
+
+/**
+ * Named groups that are values of column [group]; none of them (the model named the column
+ * itself: {"group_by": "Team", "show": "named", "groups": "Team"} for "the most expensive item",
+ * cloud bench 30 Nov): a result for each value instead. Compared in code, on the sheet's cells.
+ */
+export function inColumn(asked: GroupShow, sheet: Sheet, group: string): GroupShow {
+  if (!asked || !('values' in asked)) return asked;
+  const t = tableOf(sheet);
+  const c = findColumn(t, group.replace(/^\[|\]$/g, '').trim());
+  if (c < 0) return asked;
+  const have = new Set(columnValues(t, c).map((v) => formatValue(v).trim().toLowerCase()));
+  const values = asked.values.filter((v) => have.has(v.trim().toLowerCase()));
   return values.length ? { values } : { each: true };
 }
 
@@ -199,7 +222,9 @@ export async function answerSheetQuestion(
         // aggregate and of alone, with no formula, are one result over all rows ("add up the net
         // prices" filled {"aggregate": "sum", "of": "B"}: cloud emulator, 28 Nov).
         if ((group || (aggregate && !formula.trim())) && !column) {
-          const asked = group ? readShow(v.args.show, v.args.groups) : null;
+          const asked = group
+            ? inColumn(readShow(v.args.show, v.args.groups), sheets[sheet], group)
+            : null;
           // The model's formula is kept unless it asked for each value or the top one, or gave none.
           if ((asked && ('each' in asked || 'top' in asked)) || !formula.trim())
             formula = groupedFormula(
