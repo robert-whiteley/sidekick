@@ -74,6 +74,15 @@ jobs:
           eas update --channel production --environment production --non-interactive \
             --message "$(node -p 'require("./app.json").expo.version') $(git rev-parse --short HEAD)" | tee update.log
           echo "EAS update published to the production channel" >> "$GITHUB_STEP_SUMMARY"
+      # Capabilities app.json's entitlements need, turned on for the bundle id (EAS doesn't do it).
+      # Not fatal: a capability still missing shows in the build's own error.
+      - name: Apple capabilities
+        if: steps.kind.outputs.kind == 'build' && inputs.builds == '' && inputs.platform != 'android'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: node scripts/asc-capabilities.mjs | tee -a "$GITHUB_STEP_SUMMARY" || true
       # The App Store Connect key lets EAS sign in to Apple without a person: it then turns on the
       # capabilities app.json's entitlements need and makes a new provisioning profile when the old
       # one lacks them (HealthKit failed the 1.0.3 iOS build of 30 Nov without it).
