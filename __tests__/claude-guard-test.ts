@@ -113,6 +113,8 @@ const table: [string, Result][] = [
   ['$ADB shell am start -n app.ondevice.sidekick/.MainActivity', 'ok'],
   ['$ADB shell am start -n com.google.android.gm/.ConversationListActivity', 'deny'],
   ['$ADB shell am start -a android.intent.action.SENDTO -d sms:123', 'deny'],
+  ['git push --no-verify origin x', 'deny'],
+  ['git push -u origin x', 'ok'],
   ['$ADB shell am start -a android.intent.action.SENDTO -d sms:', 'ok'],
   ['$ADB shell am start -a android.intent.action.SENDTO -d sms: --es address 123', 'deny'],
   ['$ADB shell am start -a android.intent.action.SENDTO -d sms: -e sms_body hi', 'deny'],

@@ -269,6 +269,8 @@ def check_git(w):
             if a == '--':
                 break
             i += 2 if a in takes_value else 1
+    if sub == 'push' and '--no-verify' in rest:
+        deny('The push hook must run (no --no-verify); fix what it reports.')
 
 
 def check_rm(w, cwd, roots):
