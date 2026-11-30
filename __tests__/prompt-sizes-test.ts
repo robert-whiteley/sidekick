@@ -94,10 +94,11 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog with every tool offered and online lookup on',
     text: catalogSystem(ALL_OFFERED, true),
-    chars: 10770,
+    chars: 10820,
     date: '2026-11-30',
     why:
-      '10,756 characters (10,685 before date and timer said what they do: add days, cancel): ' +
+      '10,805 characters (10,685 before date and timer said what they do, add days and cancel, ' +
+      'and look took in what a sign in view says): ' +
       'one line per tool and the worked examples, with all of wave 2 ' +
       'merged for 1.0.3 (w2-multi asks for a word for each thing asked) (8,960 on the record branch alone). Never read as one prompt now: the kept prompt below ' +
       'and the lines of a rare state with the request. Read once and kept in the ' +
@@ -106,18 +107,18 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter kept prompt (read in at load, the same in every state of the chat)',
     text: sorterSystem(false),
-    chars: 9900,
+    chars: 9950,
     date: '2026-11-30',
     why:
-      '9,871 characters: the catalog without the five tools of a rare state (TURN_TOOLS) and ' +
+      '9,920 characters: the catalog without the five tools of a rare state (TURN_TOOLS) and ' +
       'without smart_home. What the phone reads in after each load, ahead of the first question.',
   },
   {
     name: 'sorter kept prompt with Smart home on',
     text: sorterSystem(true),
-    chars: 10130,
+    chars: 10180,
     date: '2026-11-30',
-    why: '10,106 characters: the same and the smart_home line and example.',
+    why: '10,155 characters: the same and the smart_home line and example.',
   },
   {
     name: 'sorter lines read with a request, every rare state at once',
@@ -138,9 +139,9 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog without online lookup',
     text: catalogSystem(ALL_OFFERED, false),
-    chars: 10530,
+    chars: 10580,
     date: '2026-11-30',
-    why: '10,513 characters: the same without the lookup and news lines and their examples.',
+    why: '10,562 characters: the same without the lookup and news lines and their examples.',
   },
   {
     name: 'reply pass (is this a reply to the last exchange?)',

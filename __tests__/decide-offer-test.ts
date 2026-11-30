@@ -175,6 +175,18 @@ test("the app's own data and chat have tools of their own, apart from the phone'
   expect(await pickFor('last_photo', { photo: true })).toEqual({ kind: 'answer' });
 });
 
+test('with the live camera on, the request says so; the kept prompt is the same', async () => {
+  expect(await systemFor({ device: { cameraOn: true } })).toBe(await systemFor({}));
+  mockAsk.mockClear();
+  await decideRequest('What does the sign say?', { device: { cameraOn: true } });
+  expect(mockAsk.mock.calls[0][0]).toBe('Request (with the camera on): What does the sign say?');
+  expect(await systemFor({})).toMatch(/^look: .*what a sign or label in view says/m);
+  // A photo sent is what the request is about, camera or not.
+  mockAsk.mockClear();
+  await decideRequest('What is this?', { photo: true, device: { cameraOn: true } });
+  expect(mockAsk.mock.calls[0][0]).toMatch(/Request \(with a photo\): What is this\?$/);
+});
+
 test('tools of a rare state are lines with the request only in that state', async () => {
   const cases: [string, Opts][] = [
     ['stop_watching', { device: { watching: true } }],

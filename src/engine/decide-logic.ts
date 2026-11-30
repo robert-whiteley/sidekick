@@ -378,6 +378,11 @@ export function decidePrompt(
   screen = false,
   /** Tools offered only in this state (TURN_TOOLS): their lines, read with this request only. */
   extra: ToolSpec[] = [],
+  /**
+   * The live camera is on (its preview open): "What does the sign say?" is then about what it
+   * sees (look). State from the app, in the request so the kept prompt stays the same.
+   */
+  camera = false,
 ): string {
   const also = extra.length
     ? `Also for this request:\n${extra.map((t) => `${t.name}: ${t.desc}`).join('\n')}\n`
@@ -390,7 +395,9 @@ export function decidePrompt(
         ? `Request (with a photo): ${question}`
         : file
           ? `Request (with a file attached): ${question}`
-          : `Request: ${question}`);
+          : camera
+            ? `Request (with the camera on): ${question}`
+            : `Request: ${question}`);
   if (!previous) return line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (

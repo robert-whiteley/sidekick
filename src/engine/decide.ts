@@ -88,6 +88,7 @@ export async function decideRequest(
         opts.file,
         !!opts.device?.screen && !!opts.photo,
         extra,
+        !!opts.device?.cameraOn,
       ),
       null,
       () => {},

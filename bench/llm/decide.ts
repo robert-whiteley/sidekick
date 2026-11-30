@@ -83,6 +83,13 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['ph-marks', '????', ['answer']],
   ['ph-shorter', 'How do I make answers shorter in settings', ['do:help', 'do:app_setting']],
   ['ph-battery', 'How much battery', ['do:phone_info']],
+  // With the live camera on (its preview open; phone-fixes-1, 1.0.3): about what it sees, and
+  // a request that isn't.
+  ['cam-sign', 'What does the sign say?', ['do:look'], { cameraOn: true }],
+  ['cam-front', "What's in front of the camera?", ['do:look'], { cameraOn: true }],
+  ['cam-this-say', 'What does this say?', ['do:look'], { cameraOn: true }],
+  ['cam-timer', 'Set a timer for 5 minutes', ['do:timer'], { cameraOn: true }],
+  ['cam-word', 'What does the word serendipity mean?', ['answer'], { cameraOn: true }],
 ];
 // Made up: reading the phone's calendar, deleting from it, and the near pairs (adding and moving
 // an event, a reminder, the date tool, deleting what Sidekick kept), scored apart from the 202.

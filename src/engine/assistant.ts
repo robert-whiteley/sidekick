@@ -838,6 +838,7 @@ async function answerRequest(
         answer: !opts?.routine && hasAnswerToSave(),
         screen: !opts?.routine && !!screenNow(),
         ...ownedState(),
+        cameraOn: !opts?.routine && liveCameraOn(),
       },
       smartHome: !!getSettings().smartHome,
     }).catch(() => ({

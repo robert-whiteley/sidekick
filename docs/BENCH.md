@@ -1377,9 +1377,9 @@ with `PROMPT_SIZES=1 npx jest prompt-sizes`. The bench run that goes with them i
 | App guide, buttons and screens                            | 2,865      | 717          | 2,950  |
 
 The sorter's kept prompt (one in every state, 30 Nov, "Fewer tool lines" below) has rows of its
-own: 9,871 characters (budget 9,900), 10,106 with Smart home (10,130), and at most 639 characters
+own: 9,920 characters (budget 9,950), 10,155 with Smart home (10,180), and at most 639 characters
 of rare-state lines with a request (660). The date and timer lines added 71 characters to every
-sorter row.
+sorter row, and the look line 49.
 
 Wave 2 added about 700 characters to the sorter catalog (five tool lines and two longer ones)
 and about 370 to the app guide (its two limits in `app-guide-test.ts` went from 5,000 to 5,400
@@ -1490,11 +1490,17 @@ change), through the sorter 14/14 and 15/15 (11/12, 15/15 and 14/15).
   Camera app on a phone: `camera_app` is now with the other camera tools that don't act while a
   file is attached (`NOT_WITH_FILE`, a state check), and two such requests are decide cases
   (`ph-file-*`, scored with "own life and bugs").
+- With the live camera's preview open, "What does the sign say?" was answered without `look`
+  (phone-fixes-1). The request line now says "(with the camera on)" in that state (the kept
+  prompt stays the same), `look`'s line includes "what is in front of me or the camera, what a
+  sign or label in view says", and five decide cases (`cam-*`: three for `look`, a timer and a
+  word meaning with the camera on) are scored with "own life and bugs". Benched on the ship run
+  below.
 - Still moving between runs: the bat-and-ball word problem to `calculate`, "Turn off the camera"
   to `camera_setting`, "Send me a message with a joke" / "Call me", "Let me hear what Priya said
   … again" to `repeat`.
 
-**Sizes.** Kept prompt 9,871 characters (about 2,470 tokens; 10,106 with Smart home), against
+**Sizes.** Kept prompt 9,920 characters (about 2,480 tokens; 10,155 with Smart home), against
 9,568 for a plain request's prompt before and 10,685 for the largest variant. A rare state adds
 40–380 characters to its request (about 10–95 tokens, under about 1.2 s on a Pixel 5, only in that
 state, where before the whole prompt was read again).

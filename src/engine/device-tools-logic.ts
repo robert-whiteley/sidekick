@@ -80,6 +80,8 @@ export type DeviceState = {
   watching?: boolean;
   /** The interpreter is open (interpreter.ts). */
   interpreting?: boolean;
+  /** The live camera is on, its preview open (live-camera.ts): said with the request. */
+  cameraOn?: boolean;
 };
 
 /**

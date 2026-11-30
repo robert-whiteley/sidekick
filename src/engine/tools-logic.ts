@@ -592,7 +592,7 @@ export const TOOLS: ToolSpec[] = [
     // The live camera's view now (assistant.ts answers from its last frames; camera off: it
     // says so). "What am I looking at right now?" was taken as a watch, camera on or off.
     name: 'look',
-    desc: 'say what the live camera sees right now (what I am looking at, what is in front of me)',
+    desc: 'say what the live camera sees right now (what I am looking at, what is in front of me or the camera, what a sign or label in view says)',
     kind: 'info',
     args: {},
   },
