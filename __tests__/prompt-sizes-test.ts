@@ -94,7 +94,7 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog with every tool offered and online lookup on',
     text: catalogSystem(ALL_OFFERED, true),
-    chars: 10820,
+    chars: 10840,
     date: '2026-11-30',
     why:
       '10,805 characters (10,685 before date and timer said what they do, add days and cancel, ' +
@@ -117,7 +117,7 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter kept prompt with Smart home on',
     text: sorterSystem(true),
-    chars: 10400,
+    chars: 10405,
     date: '2026-11-30',
     why: '10,383 characters: the same and the smart_home line and example.',
   },
@@ -140,7 +140,7 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog without online lookup',
     text: catalogSystem(ALL_OFFERED, false),
-    chars: 10580,
+    chars: 10595,
     date: '2026-11-30',
     why: '10,562 characters: the same without the lookup and news lines and their examples.',
   },

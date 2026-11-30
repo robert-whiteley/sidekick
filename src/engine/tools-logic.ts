@@ -422,7 +422,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'routine',
     // Listing and deleting are this tool's too: "What routines do I have?" read out the to-do
     // list (phone, vc13). Setting one up waits for a card with the schedule (routines-tool.ts).
-    desc: "you carry out an instruction later or repeatedly (e.g. tell me the weather each morning, read out Sam's texts); list or delete routines",
+    desc: 'you carry out an instruction for me later or again and again (e.g. tell me the weather every morning, read out messages from someone); list or delete them',
     kind: 'action',
     args: {
       do: oneOf(['add', 'show', 'delete'], true),
