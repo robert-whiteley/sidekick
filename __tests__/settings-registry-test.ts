@@ -160,6 +160,7 @@ describe('every setting is in the registry', () => {
     switchSettingId: 'read',
     accessState: 'read',
     requestAccess: 'calendar_access',
+    requestCallVoice: 'answer_calls_by_voice',
     deleteFollowup: 'item',
     dismissFollowup: 'item',
     updateFollowup: 'item',

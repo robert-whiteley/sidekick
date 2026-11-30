@@ -36,8 +36,10 @@ class SpeechPaths(modelsDir: String) {
   val asrTokens = "$asrDir/tokens.txt"
   val speaker = "$modelsDir/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
 
-  fun missing(): List<String> =
-    listOf(vad, kwsEncoder, kwsDecoder, kwsJoiner, kwsTokens, asrEncoder, asrDecoder, asrJoiner, asrTokens, speaker)
+  /** [asrOnly]: just what turning speech into text needs (the keyboard), not the wake word or voices. */
+  fun missing(asrOnly: Boolean = false): List<String> =
+    (if (asrOnly) listOf(vad, asrEncoder, asrDecoder, asrJoiner, asrTokens)
+    else listOf(vad, kwsEncoder, kwsDecoder, kwsJoiner, kwsTokens, asrEncoder, asrDecoder, asrJoiner, asrTokens, speaker))
       .filterNot { File(it).canRead() }
 }
 
@@ -317,6 +319,9 @@ class SpeechEngine(private var paths: SpeechPaths, keywordsFile: File) {
     @Volatile var asrThreads = 4
 
     @Volatile private var instance: SpeechEngine? = null
+
+    /** The engine when it is already loaded (the keyboard reuses it), else null: never loads. */
+    fun loaded(): SpeechEngine? = instance
 
     /** Sets the Parakeet thread count (1-8); reloads it now if the models are already loaded. */
     fun configureAsrThreads(threads: Int) {

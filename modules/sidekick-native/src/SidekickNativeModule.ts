@@ -192,6 +192,10 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   requestAddTile(): boolean;
   /** Android: asks the launcher to pin the Ask/Capture widget; false if unsupported. */
   requestAddWidget(): boolean;
+  /** Android: the Sidekick voice-typing keyboard is switched on in the phone's keyboard settings. */
+  keyboardEnabled?(): boolean;
+  /** Android: opens the phone's on-screen keyboard list; false if no such screen opened. */
+  openKeyboardSettings?(): boolean;
   /** Two-letter country (SIM, network, then language setting), or null. */
   countryCode(): string | null;
   /** Developer check: transcribe a 16 kHz WAV and test it for the wake word. */

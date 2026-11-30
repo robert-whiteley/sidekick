@@ -139,6 +139,8 @@ export type Settings = {
   handsFree: HandsFreeMode | null;
   /** Read new messages aloud (null = 'off'). */
   readIncoming: ReadIncomingMode | null;
+  /** Hands-free only: say who is calling and answer or decline by voice (null = off). */
+  answerCallsByVoice: boolean | null;
   /** No speaking out loud between quietStart and quietEnd or in Do Not Disturb, except into
    *  headphones (null = on). */
   quietSpeech: boolean | null;
@@ -227,6 +229,7 @@ export const DEFAULTS: Settings = {
   readBack: null,
   handsFree: null,
   readIncoming: null,
+  answerCallsByVoice: null,
   quietSpeech: null,
   haptics: null,
   lastBriefingAt: null,

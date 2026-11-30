@@ -61,7 +61,12 @@ class IntegrationsModule : Module() {
     }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
 
     // Phone extras (PhoneExtras.kt): status, steps, screen time, clipboard, find my phone, links, share-in.
-    Events("onShared", "onRecording")
+    Events("onShared", "onRecording", "onCall")
+    // A ringing call, answered or declined by voice in hands-free mode (Calls.kt).
+    Function("callsStatus") { Calls.status(context) }
+    Function("callsWatch") { on: Boolean -> Calls.watch(context, on) { sendEvent("onCall", it) } }
+    Function("callAnswer") { Calls.answer(context) }
+    Function("callDecline") { Calls.decline(context) }
     Function("chargeTimeRemaining") { PhoneExtras.chargeTimeRemaining(context) }
     Function("bootAt") { PhoneExtras.bootAt().toDouble() }
     Function("hasStepCounter") { PhoneExtras.hasStepCounter(context) }

@@ -232,6 +232,14 @@ async function applySettings(d: SettingDef, next: SettingValue): Promise<string 
       if (next && !(await askLocationPermission().catch(() => false)))
         return 'Location permission was not given.';
       break;
+    case 'phoneCalls': {
+      if (!next) break;
+      const { phoneCanAnswerByVoice, requestCallVoice } = await import('./call-voice');
+      if (!phoneCanAnswerByVoice())
+        return 'This phone can’t answer calls for an app (it needs Android 9 or later).';
+      if (!(await requestCallVoice())) return 'The phone permission was not given.';
+      break;
+    }
     case 'wakeWord': {
       const p = String(next).trim();
       if (!p || wakeLine(p).phrase.toLowerCase() !== p.toLowerCase())
@@ -395,6 +403,10 @@ async function runAction(d: SettingDef, value: SettingValue): Promise<string | n
     }
     case 'phone_assistant':
       return SidekickNative.openAssistantSettings() ? null : 'Couldn’t open the phone’s settings.';
+    case 'voice_typing_keyboard':
+      return SidekickNative.openKeyboardSettings?.()
+        ? null
+        : 'Couldn’t open the phone’s keyboard settings.';
     case 'quick_settings_tile':
       return SidekickNative.requestAddTile()
         ? null

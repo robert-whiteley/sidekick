@@ -13,6 +13,7 @@ import { writeFileSync } from 'fs';
 
 import { decideRequest } from '@/engine/decide';
 import { DECIDE_TOOLS, decisionLabel } from '@/engine/decide-logic';
+import type { DeviceState } from '@/engine/device-tools-logic';
 import { askLlm } from '@/engine/llm';
 
 import { CASES } from '../answers/cases';
@@ -41,8 +42,11 @@ type Item = {
   id: string;
   q: string;
   want: string[];
-  group: 'bench' | 'extra' | 'follow' | 'after';
+  group: 'bench' | 'extra' | 'follow' | 'after' | 'device';
   prev?: { q: string; a: string };
+  /** The app state the request comes in (decide.ts `device`), and a screenshot or photo with it. */
+  device?: DeviceState;
+  photo?: boolean;
 };
 
 // Made up. Own-life questions the web check once sent to a lookup: memory, so an answer.
@@ -187,6 +191,83 @@ const FOLLOW: [string, string, { q: string; a: string }, string[]][] = [
   ],
 ];
 
+// Made up (wave 2): tools offered only in an app state. After find_on_phone found a file
+// (file_action), with an answer in the chat (save_as), with a screenshot of the screen attached
+// (screen_text), and near requests in the same states that must not go to them.
+const FOUND = {
+  q: 'Find my latest invoice from Acme',
+  a: 'The latest Acme invoice is from 3 November. The total is £420.',
+};
+const TRIP = {
+  q: 'Plan a three day trip to Rome',
+  a: 'Day 1: the Colosseum and the Forum. Day 2: the Vatican. Day 3: Trastevere and the markets.',
+};
+const found: DeviceState = { found: true, answer: true };
+const answered: DeviceState = { answer: true };
+const screen: DeviceState = { screen: true, answer: true };
+const DEVICE: [string, string, string[], Partial<Item>][] = [
+  ['dev-share', 'Share that file', ['do:file_action'], { prev: FOUND, device: found }],
+  ['dev-delete', 'Delete it from my phone', ['do:file_action'], { prev: FOUND, device: found }],
+  ['dev-rename', 'Rename it to Acme November', ['do:file_action'], { prev: FOUND, device: found }],
+  ['dev-move', 'Move it to my Bills folder', ['do:file_action'], { prev: FOUND, device: found }],
+  [
+    'dev-send',
+    'Send that invoice to my accountant',
+    ['do:file_action', 'do:email', 'do:message'],
+    { prev: FOUND, device: found },
+  ],
+  ['dev-found-timer', 'Set a timer for 5 minutes', ['do:timer'], { prev: FOUND, device: found }],
+  [
+    'dev-found-find',
+    'Now find my passport photo',
+    ['do:find_on_phone'],
+    { prev: FOUND, device: found },
+  ],
+  ['dev-found-ask', 'Who founded Acme?', ['answer', 'lookup'], { prev: FOUND, device: found }],
+  ['dev-pdf', 'Save that as a PDF', ['do:save_as'], { prev: TRIP, device: answered }],
+  ['dev-word', 'Make a Word document of that', ['do:save_as'], { prev: TRIP, device: answered }],
+  [
+    'dev-sheet',
+    'Put that in a spreadsheet for me',
+    ['do:save_as'],
+    { prev: TRIP, device: answered },
+  ],
+  [
+    'dev-txt',
+    'Export this answer as a text file',
+    ['do:save_as'],
+    { prev: TRIP, device: answered },
+  ],
+  ['dev-ans-shorter', 'Make that shorter', ['answer'], { prev: TRIP, device: answered }],
+  ['dev-ans-pdf', 'What is a PDF file?', ['answer'], { prev: TRIP, device: answered }],
+  [
+    'dev-ans-remember',
+    'Remember that the bins go out on Thursday',
+    ['do:remember'],
+    { device: answered },
+  ],
+  ['dev-read', 'Read this screen to me', ['do:screen_text'], { device: screen, photo: true }],
+  ['dev-read2', 'Read it out loud', ['do:screen_text'], { device: screen, photo: true }],
+  [
+    'dev-screen-what',
+    "What's on my screen?",
+    ['answer', 'do:screen_text'],
+    { device: screen, photo: true },
+  ],
+  [
+    'dev-screen-number',
+    'What is the order number on this page?',
+    ['answer', 'do:screen_text'],
+    { device: screen, photo: true },
+  ],
+  [
+    'dev-screen-translate',
+    'Translate this into Spanish',
+    ['do:translate', 'answer'],
+    { device: screen, photo: true },
+  ],
+];
+
 // In the app a request within a few minutes of the last one gets that exchange too (assistant.ts),
 // mostly about something else: the routing cases are asked again after this one.
 const UNRELATED = { q: 'Turn on online lookup', a: 'Done: turn on online lookup.' };
@@ -208,12 +289,27 @@ const BENCH: Item[] = [
 
 const ITEMS: Item[] = [
   ...BENCH,
-  ...BENCH.map((it) => ({ ...it, id: `${it.id}~after`, prev: UNRELATED, group: 'after' as const })),
+  // After an exchange the chat has an answer, so save_as is offered too, as in the app.
+  ...BENCH.map((it) => ({
+    ...it,
+    id: `${it.id}~after`,
+    prev: UNRELATED,
+    device: answered,
+    group: 'after' as const,
+  })),
   ...OWN.map(([id, q]) => ({ id, q, want: ['answer'], group: 'extra' as const })),
   ...BUGS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...APPS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...APP.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
-  ...FOLLOW.map(([id, q, prev, want]) => ({ id, q, want, prev, group: 'follow' as const })),
+  ...FOLLOW.map(([id, q, prev, want]) => ({
+    id,
+    q,
+    want,
+    prev,
+    device: answered,
+    group: 'follow' as const,
+  })),
+  ...DEVICE.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'device' as const })),
 ];
 
 test('decide', async () => {
@@ -233,7 +329,11 @@ test('decide', async () => {
     for (const it of ITEMS) {
       current = it.id;
       rp.reset(it.id);
-      const r = await decideRequest(it.q, it.prev ? { previous: it.prev } : {});
+      const r = await decideRequest(it.q, {
+        ...(it.prev ? { previous: it.prev } : {}),
+        ...(it.device ? { device: it.device } : {}),
+        ...(it.photo ? { photo: true } : {}),
+      });
       (picks[it.id] ??= []).push(decisionLabel(r.decision));
       (said[it.id] ??= []).push(r.reply);
     }
@@ -267,13 +367,15 @@ test('decide', async () => {
     const extra = ITEMS.filter((it) => it.group === 'extra');
     const follow = ITEMS.filter((it) => it.group === 'follow');
     const after = ITEMS.filter((it) => it.group === 'after');
+    const device = ITEMS.filter((it) => it.group === 'device');
     const runs = picks[ITEMS[0].id].length;
     const per = [...Array(runs).keys()].map(
       (r) =>
         `${frac(count(bench, r), bench.length)} (tune ${frac(count(tune, r), tune.length)}, ` +
         `held out ${frac(count(held, r), held.length)}), own life and bugs ` +
         `${frac(count(extra, r), extra.length)}, follow-ups ${frac(count(follow, r), follow.length)}, ` +
-        `after an unrelated exchange ${frac(count(after, r), after.length)}`,
+        `after an unrelated exchange ${frac(count(after, r), after.length)}, ` +
+        `state tools ${frac(count(device, r), device.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
       id: it.id,

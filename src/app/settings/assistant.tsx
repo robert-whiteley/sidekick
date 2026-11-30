@@ -3,6 +3,7 @@ import { EntryPointsSection } from '@/features/settings/EntryPointsSection';
 import { FollowupsSection } from '@/features/settings/FollowupsSection';
 import { NotesRecapSection } from '@/features/settings/NotesRecapSection';
 import { ListeningSection } from '@/features/settings/ListeningSection';
+import { phoneCanAnswerByVoice, requestCallVoice } from '@/engine/call-voice';
 import { applySpeechModel } from '@/engine/language';
 import { Page } from '@/features/settings/Page';
 import { pageText, st } from '@/features/settings/registry-text';
@@ -82,6 +83,22 @@ export default function AssistantSettings() {
           recommended="auto"
           onChange={(v) => set({ handsFree: v })}
         />
+        {phoneCanAnswerByVoice() ? (
+          <ChoiceRow<'on' | 'off'>
+            {...st('answer_calls_by_voice')}
+            options={[
+              { value: 'on', label: 'On' },
+              { value: 'off', label: 'Off' },
+            ]}
+            value={s.answerCallsByVoice ? 'on' : 'off'}
+            recommended="off"
+            onChange={(v) => {
+              if (v !== 'on') return set({ answerCallsByVoice: false });
+              // Android's phone permission is asked here, then the switch goes on.
+              void requestCallVoice().then((ok) => set({ answerCallsByVoice: ok }));
+            }}
+          />
+        ) : null}
         <ChoiceRow<'on' | 'off'>
           {...st('quiet_at_night')}
           options={[

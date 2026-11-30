@@ -11,6 +11,7 @@
  * read-back, and the same prompt works on every backend and on the iPhone.
  */
 
+import { DEVICE_TOOLS } from './device-tools-logic';
 import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS } from './settings-registry';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
@@ -719,6 +720,8 @@ export const TOOLS: ToolSpec[] = [
     kind: 'info',
     args: { name: req() },
   },
+  // Offered only in the app state each needs (device-tools-logic.ts offeredNow; decide.ts).
+  ...DEVICE_TOOLS,
 ];
 
 export const toolByName = (name: string) => TOOLS.find((t) => t.name === name);
@@ -764,6 +767,10 @@ export const NOT_IN_ROUTINES = new Set([
   'last_photo',
   'show_saved',
   'feedback',
+  // A found file, the chat's last answer and the screen belong to the chat, not to a routine.
+  'file_action',
+  'save_as',
+  'screen_text',
 ]);
 const norm = (q: string) =>
   ` ${q

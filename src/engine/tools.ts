@@ -55,6 +55,7 @@ import {
   type DateArgs,
 } from '@/integrations/compute';
 import type { FindRequest } from './phone-search';
+import type { FileDo, SaveFormat, ScreenDo } from './device-tools-logic';
 import { parseTimeRangeRules, rememberRange, type TimeRange } from '@/memory/time-range';
 
 /** What the assistant does with a routed request. */
@@ -97,7 +98,9 @@ export type RouteOutcome =
   | { kind: 'translate'; text: string; to: string }
   | { kind: 'recap'; req: RecapRequest }
   /** A photo or file the user allowed, found and read (phone-search.ts). */
-  | { kind: 'find'; req: FindRequest };
+  | { kind: 'find'; req: FindRequest }
+  /** The words on the screen asked about: read out, or added to the question (screen-read.ts). */
+  | { kind: 'screen'; do: ScreenDo };
 
 export type RouteContext = {
   routine?: boolean;
@@ -214,6 +217,23 @@ export async function runTool(
         },
       };
     }
+    case 'file_action': {
+      // The found file is the chat's: never from a routine's text.
+      if (ctx.routine) return null;
+      const { runFileAction } = await import('./file-actions');
+      const plan = await runFileAction(str(a.do) as FileDo, {
+        name: str(a.name),
+        folder: str(a.folder),
+      });
+      return { kind: 'plan', plan };
+    }
+    case 'save_as': {
+      if (ctx.routine) return null;
+      const { runSaveAs } = await import('./save-as');
+      return { kind: 'plan', plan: await runSaveAs(str(a.format) as SaveFormat, str(a.name)) };
+    }
+    case 'screen_text':
+      return { kind: 'screen', do: str(a.do) as ScreenDo };
     case 'research':
       return { kind: 'research', topic: str(a.topic) || question, news: a.news === true };
     case 'edit_photo': {

@@ -55,7 +55,42 @@ them to `blockedPermissions` in `app.json`; the features then fall back to notif
 under Play's definition. No change to the Data safety form is needed; the privacy policy says how
 they are used.
 
-## 2. Other declarations
+## 2. Answering calls by voice (`ANSWER_PHONE_CALLS`, `READ_PHONE_STATE`)
+
+Checked 29 Nov 2026. **Partly verified:** Play's help pages could not be opened from the build
+machine, only search results of them. What those say: the restricted **Call Log** group is
+`READ_CALL_LOG`, `WRITE_CALL_LOG` and `PROCESS_OUTGOING_CALLS`; `ANSWER_PHONE_CALLS` and
+`READ_PHONE_STATE` are not in it, so the Permissions Declaration Form of section 1 does not
+cover them. They are ordinary "dangerous" permissions under the general permissions policy:
+asked at run time, used only for the feature the user sees, described in the listing and the
+privacy policy. **Owner: open the "Use of SMS or Call Log permission groups" page once before
+the upload and confirm the list has not changed.** If Play Console does ask about them (it asks
+about new sensitive permissions under App content → Sensitive permissions), paste:
+
+> Sidekick is an on-device voice assistant. With "Answer calls by voice" turned on by the user
+> (off by default) and the phone in driving or walking mode, Sidekick says who is calling and
+> picks up or rejects the ringing call when the user says so. READ_PHONE_STATE tells it that
+> the phone is ringing; ANSWER_PHONE_CALLS lets it accept or end that call. Sidekick is not a
+> phone app: it does not place itself in the call, hear, record or screen calls, and stores
+> nothing about them. The permission is requested only when the user turns the setting on.
+
+What is **not** built, because only the phone (dialer) app or the call-screening role may do
+it: screening or blocking calls, call audio (recording, live captions), caller-ID overlays.
+The caller's number is read only while Sidekick is the default assistant with the call-history
+permission of section 1 (Android gives the number of an incoming call only to apps that hold
+`READ_CALL_LOG`); without it Sidekick says "Someone is calling".
+
+If the owner prefers to leave these two permissions out of a release, add them to
+`blockedPermissions` in `app.json`: the setting then hides itself (`Calls.status().declared`).
+
+**Data safety:** nothing about calls leaves the phone or is stored; no change to the form.
+
+Sources: [Use of SMS or Call Log permission groups](https://support.google.com/googleplay/android-developer/answer/10208820)
+(group list seen through search results only), [TelecomManager.acceptRingingCall / endCall](https://developer.android.com/reference/android/telecom/TelecomManager)
+(need `ANSWER_PHONE_CALLS`; deprecated for wearable companions and call screening, which
+should use the dialer APIs, but still the call for an app that is neither).
+
+## 3. Other declarations
 
 | What                                                                            | Worth applying?                                             | Why                                                                                                                                                                                                                                                                                                                                                                                                |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

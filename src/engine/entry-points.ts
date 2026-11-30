@@ -24,6 +24,8 @@ export type ScreenGrab = {
   at: number;
   /** A picture shared into Sidekick from another app (share sheet), not a screenshot. */
   shared?: boolean;
+  /** The user picked a part of the screenshot: [shot] is that part, and [text] is left empty. */
+  cropped?: boolean;
 };
 
 /** Native key (SharedPreferences "sidekick") with the latest screen grab as JSON. */

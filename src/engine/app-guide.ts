@@ -130,6 +130,15 @@ export const CONTROLS: GuideControl[] = [
     androidOnly: true,
   },
   {
+    id: 'screen-bar',
+    says:
+      'After the assistant gesture a bar shows the screenshot of the screen that was open: ' +
+      'Read aloud speaks its words, Pick a part asks about a box dragged over it, Save keeps it.',
+    file: 'src/features/ask/ScreenGrabBar.tsx',
+    marks: ['title="Read aloud"', 'title="Pick a part"', 'title="Save"'],
+    androidOnly: true,
+  },
+  {
     id: 'off-record-banner',
     says: 'While Off the record is on, a line under the top bar says so; tap it to leave.',
     file: HEADER,
@@ -231,9 +240,23 @@ export const CAN_DO: GuideAbility[] = [
       s.pictureModel ? null : 'the picture model is not downloaded: Settings → Make pictures',
   },
   {
-    says: "find a photo or file in the phone's gallery and chosen folders and say what it shows",
-    tools: ['find_on_phone'],
+    says:
+      "find a photo or file in the phone's gallery and chosen folders, say what it shows, " +
+      'then share, rename, move, delete or open it',
+    tools: ['find_on_phone', 'file_action'],
     needs: (s) => (s.phoneSearch ? null : 'Phone search is off: Settings → Phone search'),
+  },
+  {
+    says: 'save the last answer as a PDF, Word file, spreadsheet or text file',
+    tools: ['save_as'],
+  },
+  {
+    says:
+      'as the phone’s assistant: answer about the screen that was open or a part picked on ' +
+      'it, and read it out loud; answer or decline a call by voice when driving or walking; ' +
+      'a Sidekick keyboard that types by voice in any app',
+    tools: ['screen_text'],
+    ios: false,
   },
   {
     says:

@@ -188,6 +188,10 @@ import { type MessageAction, MessageBubble } from './MessageBubble';
 import { NoticeItem, useNotices } from './NoticeLines';
 import { QueuedMessages } from './QueuedMessages';
 import { ScreenGrabBar } from './ScreenGrabBar';
+import { ScreenCrop } from './ScreenCrop';
+import { watchCalls } from '@/engine/call-voice';
+import type { Box } from './screen-crop-logic';
+import { NO_WORDS, screenWords, setScreenNow } from '@/engine/screen-read';
 import { DARK, LIGHT } from './theme';
 import { useEntry } from './useEntry';
 import { type SharedItem, sharedComposerText, sharedKind, watchShares } from '@/engine/share-in';
@@ -386,6 +390,7 @@ export function AskScreen({
   }, []);
   const stopRef = useRef<(why: 'stop' | 'now') => void>(() => {});
   const [screen, setScreen] = useState<ScreenGrab | null>(null);
+  const [cropping, setCropping] = useState(false);
   // A shared file, recording, web page or selected text the next questions are about.
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const attachmentRef = useRef<Attachment | null>(null);
@@ -547,6 +552,9 @@ export function AskScreen({
       setMessages((m) => [...m, { id: `in${at}`, role: 'assistant', text, at }]);
       new StreamingSpeaker(true).finish(text);
     });
+    // A ringing call in hands-free mode: who is calling is said, then answer or decline by
+    // voice (Settings → Assistant → Answer calls by voice; call-voice.ts).
+    const stopCalls = watchCalls(() => busyRef.current || holdingRef.current);
     // The car connects / disconnects, or walk mode times out.
     const poll = setInterval(() => setHandsFreeMode(handsFreeOn()), 30_000);
     return () => {
@@ -554,6 +562,7 @@ export function AskScreen({
       stopButton();
       stopTicks();
       stopIncoming();
+      stopCalls();
       clearInterval(poll);
     };
   }, []);
@@ -1368,6 +1377,8 @@ export function AskScreen({
         },
       } as Parameters<typeof answerQuestion>[3];
       holdLiveCamera(true);
+      // The screen asked about, for the screen_text tool (its exact words, on demand).
+      setScreenNow(grab && !grab.shared ? grab : null);
       const onAnswerText = (full: string) => {
         if (gaveUp) return;
         watch.alive(Date.now());
@@ -1434,10 +1445,11 @@ export function AskScreen({
       const stopped = stopReasonRef.current ? true : undefined;
       // Android's voice says when it has finished (onVoiceIdle); background passes wait for that.
       // A read-back is always said (it asks "Send it?"), even when answers aren't spoken.
-      const readBack = !!r.readBackId;
+      // So is a text the user asked to hear ("read this screen to me").
+      const readBack = !!r.readBackId || !!r.speakAloud;
       awaitingVoiceRef.current =
         (speak || readBack) && Platform.OS === 'android' && r.text.trim().length > 0;
-      readBackRef.current = readBack && Platform.OS === 'android' ? r.readBackId! : null;
+      readBackRef.current = r.readBackId && Platform.OS === 'android' ? r.readBackId : null;
       if (!awaitingVoiceRef.current) setSpeakingId(null);
       if (readBack && !speak) {
         const rb = new StreamingSpeaker(true);
@@ -1496,6 +1508,7 @@ export function AskScreen({
     } finally {
       if (tick) clearInterval(tick);
       holdLiveCamera(false);
+      setScreenNow(null);
       owedRef.current = unansweredAfter(owed, {
         question: q,
         text: written,
@@ -1724,6 +1737,36 @@ export function AskScreen({
       setStatus('Saved screenshot');
     } catch (e) {
       setStatus(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  // "Read aloud" on the screenshot bar: the screen's words (its views' text, else read from the
+  // screenshot on the phone), shown in the chat and spoken.
+  const readScreen = async () => {
+    if (!screen || busyRef.current) return;
+    const at = Date.now();
+    setStatus('Reading the screen…');
+    const words = (await screenWords(screen).catch(() => '')) || NO_WORDS;
+    setStatus('');
+    const id = `a${at}`;
+    setMessages((m) => [...m, { id, role: 'assistant', text: words, at }]);
+    speaker.current?.stop();
+    const sp = new StreamingSpeaker(true);
+    speaker.current = sp;
+    setSpeakingId(Platform.OS === 'android' ? id : null);
+    sp.finish(words);
+  };
+
+  // "Pick a part": the box is cut out of the screenshot (a new file) and asked about instead.
+  const cropScreen = async (box: Box) => {
+    setCropping(false);
+    if (!screen?.shot || !SidekickNative.photoEdit) return;
+    try {
+      const r = await SidekickNative.photoEdit(screen.shot, 'rect', { ...box }, null);
+      setScreen({ ...screen, shot: r.path, text: '', cropped: true, at: Date.now() });
+    } catch (e) {
+      console.log(`[screen] crop failed: ${errorLabel(e)}`);
+      setStatus("Couldn't cut that part out.");
     }
   };
 
@@ -2078,7 +2121,24 @@ export function AskScreen({
               }
             />
           ) : screen ? (
-            <ScreenGrabBar grab={screen} onSave={saveScreen} onClose={() => setScreen(null)} />
+            <>
+              <ScreenGrabBar
+                grab={screen}
+                onSave={saveScreen}
+                onClose={() => setScreen(null)}
+                onRead={screen.shared ? undefined : () => void readScreen()}
+                onCrop={
+                  screen.shot && SidekickNative.photoEdit ? () => setCropping(true) : undefined
+                }
+              />
+              {cropping && screen.shot ? (
+                <ScreenCrop
+                  shot={screen.shot}
+                  onDone={(box) => void cropScreen(box)}
+                  onClose={() => setCropping(false)}
+                />
+              ) : null}
+            </>
           ) : null}
 
           {editingQueued ? (
