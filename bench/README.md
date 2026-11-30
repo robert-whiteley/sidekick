@@ -113,11 +113,11 @@ gh workflow run model-benches.yml --ref <branch> -f bench=decide   # all, decide
 node scripts/checks.mjs                                             # then read the summary
 ```
 
-A push to a branch named `model-benches/<anything>` runs all five. `context.ts` drives the whole
-answer path (`assistant.ts answer`) with the phone swapped out: the model's chat is kept as
-`LlmEngine.kt` keeps it (a side pass leaves it alone), each pending prompt carries the chat's
-earlier turns, and memory is a list of made-up notes plus the chat's own saved exchanges. Each
-chat runs with the model's chat kept and again after a reload (the turns then come from the
+Any branch can be benched with `--ref`; nothing needs pushing under another name. `context.ts`
+drives the whole answer path (`assistant.ts answer`) with the phone swapped out: the model's chat
+is kept as `LlmEngine.kt` keeps it (a side pass leaves it alone), each pending prompt carries the
+chat's earlier turns, and memory is a list of made-up notes plus the chat's own saved exchanges.
+Each chat runs with the model's chat kept and again after a reload (the turns then come from the
 system prompt). On a laptop:
 
 ```bash
