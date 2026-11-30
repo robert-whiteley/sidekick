@@ -260,6 +260,13 @@ describe('questions', () => {
     expect(n.kind === 'answer' && n.text).toMatch(/^60\n/);
   });
 
+  test('a closing quote left out before the last bracket is put back', () => {
+    // The model wrote COUNTIF(C:C, ">10) (cloud bench, 30 Nov).
+    const want = sales.filter((r) => r[4] > 50).length;
+    expect(runFormula('=COUNTIF([Amount], ">50)', ctx(sheets))).toBe(want);
+    expect(() => runFormula('=COUNTIF([Amount], ">50', ctx(sheets))).toThrow(/not closed/);
+  });
+
   test('a new column is worked out for every row', async () => {
     const { ask } = stub('{"formula": "=[Amount]*1.2", "new_column": "With VAT"}');
     const r = await answerSheetQuestion('Add a column with VAT', sheets, 0, ask);

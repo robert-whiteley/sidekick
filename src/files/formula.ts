@@ -135,7 +135,16 @@ function tokenize(src: string, sheets: string[] = []): Tok[] {
         }
         v += s[i++];
       }
-      if (i >= s.length) throw new FormulaError('a text in quotes is not closed');
+      if (i >= s.length) {
+        // COUNTIF(C:C, ">10) (the closing quote left out, cloud bench 30 Nov): the text ends
+        // before the brackets that close the formula.
+        const close = /\)+$/.exec(v);
+        if (!close || !v.slice(0, close.index).trim())
+          throw new FormulaError('a text in quotes is not closed');
+        out.push({ t: 'str', v: v.slice(0, close.index) });
+        i = s.length - close[0].length;
+        continue;
+      }
       i++;
       out.push({ t: 'str', v });
       continue;
