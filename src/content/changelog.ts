@@ -17,6 +17,19 @@ export type ChangelogEntry = {
 export const CHANGELOG: ChangelogEntry[] = [
   // NEXT ENTRY (scripts/changelog.mjs inserts here)
   {
+    version: '1.0.3',
+    date: '2026-11-30',
+    items: [
+      'Ask for several things in one sentence; each runs on its own.',
+      'Tap the mic to talk, then tap Send; or hold, speak and let go.',
+      'Edit your contacts by asking.',
+      'Control your smart home, if you turn it on.',
+      'Memory → Activity shows what Sidekick did for you.',
+      'Chats pick up where they left off after a restart.',
+      'Simpler settings, one short sentence each, and many fixes.',
+    ],
+  },
+  {
     version: '1.0.2',
     date: '2026-11-29',
     items: [
