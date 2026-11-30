@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import SidekickNative from '../../modules/sidekick-native';
 import { ForegroundGate } from './foreground-gate';
 import { LlmQueue } from './llm-queue';
@@ -35,6 +37,48 @@ let chatStartSource: (() => ChatStart) | null = null;
 /** Where a load finds the current chat's start (set by the assistant), to read it in early. */
 export function setChatStartSource(source: () => ChatStart) {
   chatStartSource = source;
+}
+
+let keptSource: (() => string[]) | null = null;
+
+/**
+ * The side passes' system prompts to keep read in (the request sorter's and its reply pass's,
+ * set by the assistant): read in the background after each load, after the chat's, so the first
+ * question doesn't wait for them. The phone keeps three (LlmEngine MAX_BASES): the chat's and
+ * these two. Read when first asked instead, the sorter's took 30–35 s on a Pixel 5 (1.0.3).
+ * Android only: the iPhone keeps one prepared chat (Llm.swift prepare would swap the chat's
+ * prompt out for these) and reads a side pass's prompt each time. Only with llmPrepareAside (a
+ * build after 1.0.3): llmPrepare runs on the thread all native async calls share, and holding it
+ * ~30 s after each load held up everything else (a shared file's reading, emulator file_types).
+ */
+export function setKeptPromptsSource(source: () => string[]) {
+  keptSource = source;
+  prepareKept();
+}
+
+/** Reads the kept side prompts in, in the background (a prompt already kept costs nothing). */
+export function prepareKept() {
+  const aside = SidekickNative.llmPrepareAside;
+  if (
+    Platform.OS !== 'android' ||
+    !aside ||
+    !keptSource ||
+    !loaded ||
+    !SidekickNative.llmIsLoaded()
+  )
+    return;
+  let prompts: string[];
+  try {
+    prompts = keptSource();
+  } catch (e) {
+    console.log(`[llm] kept prompts unavailable: ${errorLabel(e)}`);
+    return;
+  }
+  for (const system of prompts)
+    void foreground
+      .idle()
+      .then(() => queue.run(true, () => aside.call(SidekickNative, system)))
+      .catch((e) => console.log(`[llm] prepare failed: ${errorLabel(e)}`));
 }
 
 /** How many times the model has loaded (a chat started under another count no longer exists). */
@@ -80,6 +124,7 @@ export function ensureLlm(onStatus?: (s: string) => void): Promise<LlmLoadResult
         );
         loaded = r;
         loading = null;
+        prepareKept();
         for (const l of loadListeners) {
           try {
             l(r);

@@ -1,26 +1,57 @@
 /**
  * What the sorter is offered follows app state (decide.ts): edit_photo (with erase and upscale)
  * only with a photo, draft only while one waits; research and make_picture always (make_picture's
- * answer says when the picture model is missing or the phone can't draw).
+ * answer says when the picture model is missing or the phone can't draw). The kept system prompt
+ * reads the same in every state (it is read in once, at load): a rare state's tools come as lines
+ * with the request, and a pick of a tool that can't act now is answered.
  */
 import { decideRequest } from '@/engine/decide';
 
 const mockAsk = jest.fn(async (..._a: unknown[]) => ({ text: 'answer' }));
 jest.mock('@/engine/llm', () => ({ askLlm: (...a: unknown[]) => mockAsk(...a) }));
 
-const systemFor = async (opts: { draftOpen?: boolean; photo?: boolean; file?: boolean }) => {
+type Opts = Parameters<typeof decideRequest>[1];
+const systemFor = async (opts: Opts) => {
   mockAsk.mockClear();
   await decideRequest('make the background white', opts);
   return (mockAsk.mock.calls[0][3] as { system: string }).system;
 };
+/** The system prompt and the request's own lines together: everything the sorter reads. */
+const offerFor = async (opts: Opts) => {
+  mockAsk.mockClear();
+  await decideRequest('make the background white', opts);
+  return `${(mockAsk.mock.calls[0][3] as { system: string }).system}\n${mockAsk.mock.calls[0][0] as string}`;
+};
+/** The decision when the model's word is [word]. */
+const pickFor = async (word: string, opts: Opts) => {
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: word });
+  return (await decideRequest('What is this?', opts)).decision;
+};
+
+test('the kept system prompt is the same in every state of the app', async () => {
+  const plain = await systemFor({});
+  for (const opts of [
+    { photo: true },
+    { draftOpen: true },
+    { file: true },
+    { device: { found: true, answer: true, screen: true, cameraOn: true } },
+    { photo: true, device: { screen: true } },
+  ])
+    expect(await systemFor(opts)).toBe(plain);
+  expect(await systemFor({ smartHome: true })).toMatch(/^smart_home: /m);
+  expect(plain).not.toMatch(/^smart_home: /m);
+});
 
 test('edit_photo only with a photo, draft only with a draft, research always', async () => {
-  const plain = await systemFor({});
+  const plain = await offerFor({});
   expect(plain).not.toMatch(/^edit_photo: /m);
   expect(plain).not.toMatch(/^draft: /m);
   expect(plain).toMatch(/^research: /m);
-  expect(await systemFor({ photo: true })).toMatch(/^edit_photo: /m);
-  expect(await systemFor({ draftOpen: true })).toMatch(/^draft: /m);
+  expect(await offerFor({ photo: true })).toMatch(/^edit_photo: /m);
+  expect(await offerFor({ draftOpen: true })).toMatch(/^draft: /m);
+  expect(await pickFor('edit_photo', {})).toEqual({ kind: 'answer' });
+  expect(await pickFor('edit_photo', { photo: true })).toMatchObject({ tool: 'edit_photo' });
 });
 
 test('make_picture is always offered, so a drawing request never becomes a web search', async () => {
@@ -29,15 +60,16 @@ test('make_picture is always offered, so a drawing request never becomes a web s
 });
 
 test('erase and upscale come only with a photo (as edit_photo ops)', async () => {
-  expect(await systemFor({})).not.toMatch(/erase|upscale/);
-  const withPhoto = await systemFor({ photo: true });
+  expect(await offerFor({})).not.toMatch(/erase|upscale/);
+  const withPhoto = await offerFor({ photo: true });
   expect(withPhoto).toMatch(/^edit_photo: .*erase .*upscale/m);
 });
 
 test('the sorter is told when a photo comes with the request (from app state, not the words)', async () => {
   mockAsk.mockClear();
   await decideRequest('What is this?', { photo: true });
-  expect(mockAsk.mock.calls[0][0]).toBe('Request (with a photo): What is this?');
+  expect(mockAsk.mock.calls[0][0]).toMatch(/\nRequest \(with a photo\): What is this\?$/);
+  expect(mockAsk.mock.calls[0][0]).toMatch(/^Also for this request:\nedit_photo: /);
   expect((mockAsk.mock.calls[0][3] as { system: string }).system).toMatch(
     /questions about a photo or file that comes with the request/,
   );
@@ -54,23 +86,31 @@ test('the sorter is told when a file is attached, so a setting request is still 
 });
 
 test('with a file attached, the phone search is not offered: the question is about that file', async () => {
-  expect(await systemFor({})).toMatch(/^find_on_phone: /m);
-  const withFile = await systemFor({ file: true });
-  expect(withFile).not.toMatch(/^find_on_phone: /m);
-  expect(withFile).toMatch(/^app_setting: /m);
+  expect(await pickFor('find_on_phone', {})).toMatchObject({ tool: 'find_on_phone' });
+  expect(await pickFor('find_on_phone', { file: true })).toEqual({ kind: 'answer' });
+  expect(await pickFor('app_setting', { file: true })).toMatchObject({ tool: 'app_setting' });
 });
 
 // The emulator flows: "What is in this file?" and CSV, slides and ZIP questions went to scan, an
 // Excel total to calculate.
 test('with a file attached, tools reading the camera, the phone or a typed sum are not offered', async () => {
-  const withFile = await systemFor({ file: true });
-  for (const t of ['scan', 'camera', 'watch', 'calculate', 'convert', 'clipboard', 'recap'])
-    expect(withFile).not.toMatch(new RegExp(`^${t}: `, 'm'));
+  for (const t of [
+    'scan',
+    'camera',
+    'camera_app',
+    'save_as',
+    'watch',
+    'calculate',
+    'convert',
+    'clipboard',
+    'recap',
+  ])
+    // With an answer in the chat too: save_as saves that answer, not the attached file.
+    expect(await pickFor(t, { file: true, device: { answer: true } })).toEqual({ kind: 'answer' });
   for (const t of ['app_setting', 'message', 'alarm', 'timer', 'translate'])
-    expect(withFile).toMatch(new RegExp(`^${t}: `, 'm'));
-  const plain = await systemFor({});
-  expect(plain).toMatch(/^scan: /m);
-  expect(plain).toMatch(/^calculate: /m);
+    expect(await pickFor(t, { file: true })).toMatchObject({ tool: t });
+  expect(await pickFor('scan', {})).toMatchObject({ tool: 'scan' });
+  expect(await pickFor('calculate', {})).toMatchObject({ tool: 'calculate' });
 });
 
 test('a reply to the last exchange: sorted with it, and the tool gets that exchange', async () => {
@@ -118,9 +158,9 @@ test('look (what the live camera sees now) is offered unless a photo or file com
   expect(plain).toMatch(/^look: .*right now/m);
   expect(plain).toMatch(/\nlook$/m); // its example
   expect(plain).toMatch(/^watch: .*not what it sees now/m);
-  expect(await systemFor({ photo: true })).not.toMatch(/^look: /m);
-  expect(await systemFor({ photo: true })).not.toMatch(/\nlook$/m);
-  expect(await systemFor({ file: true })).not.toMatch(/^look: /m);
+  expect(await pickFor('look', {})).toMatchObject({ tool: 'look' });
+  expect(await pickFor('look', { photo: true })).toEqual({ kind: 'answer' });
+  expect(await pickFor('look', { file: true })).toEqual({ kind: 'answer' });
 });
 
 test("the app's own data and chat have tools of their own, apart from the phone's files", async () => {
@@ -134,5 +174,37 @@ test("the app's own data and chat have tools of their own, apart from the phone'
   expect(plain).toMatch(/^help: .*buttons, screens and features/m);
   expect(plain).toMatch(/^app_setting: .*assistant app/m);
   // With a photo sent, a question is about that photo.
-  expect(await systemFor({ photo: true })).not.toMatch(/^last_photo: /m);
+  expect(await pickFor('last_photo', { photo: true })).toEqual({ kind: 'answer' });
+});
+
+test('with the live camera on, the request says so; the kept prompt is the same', async () => {
+  expect(await systemFor({ device: { cameraOn: true } })).toBe(await systemFor({}));
+  mockAsk.mockClear();
+  await decideRequest('What does the sign say?', { device: { cameraOn: true } });
+  expect(mockAsk.mock.calls[0][0]).toBe('Request (with the camera on): What does the sign say?');
+  expect(await systemFor({})).toMatch(/^look: .*what a sign or label in view says/m);
+  // A photo sent is what the request is about, camera or not.
+  mockAsk.mockClear();
+  await decideRequest('What is this?', { photo: true, device: { cameraOn: true } });
+  expect(mockAsk.mock.calls[0][0]).toMatch(/Request \(with a photo\): What is this\?$/);
+});
+
+test('repeat, the watch tools and the interpreter always act: their handler says what is wrong', async () => {
+  for (const t of ['repeat', 'stop_watching', 'list_watches', 'interpreter']) {
+    expect(await systemFor({})).toMatch(new RegExp(`^${t}: `, 'm'));
+    expect(await pickFor(t, {})).toMatchObject({ tool: t });
+  }
+});
+
+test('tools of a common state stay in the kept prompt, and act only in their state', async () => {
+  const cases: [string, Opts][] = [
+    ['save_as', { device: { answer: true } }],
+    ['file_action', { device: { found: true } }],
+    ['screen_text', { photo: true, device: { screen: true } }],
+  ];
+  for (const [t, opts] of cases) {
+    expect(await systemFor({})).toMatch(new RegExp(`^${t}: `, 'm'));
+    expect(await pickFor(t, {})).toEqual({ kind: 'answer' });
+    expect(await pickFor(t, opts)).toMatchObject({ tool: t });
+  }
 });

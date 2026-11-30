@@ -11,12 +11,14 @@ import {
   catalogSystem,
   decidePrompt,
   DECIDE_TOOLS,
+  keptTools,
   NOT_WITH_FILE,
   parseClassify,
   parseReply,
   REPLY_SYSTEM,
   replyPrompt,
   saysSeveral,
+  TURN_TOOLS,
   type Decision,
 } from './decide-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
@@ -59,9 +61,10 @@ export async function decideRequest(
   several: boolean;
 }> {
   const t0 = Date.now();
-  // With a file attached, a question about a document is about that file: tools that read the
-  // camera, the phone or a typed sum aren't offered (NOT_WITH_FILE).
-  const tools = DECIDE_TOOLS.filter(
+  // What can act now follows the app's state, never the words. With a file attached, a question
+  // about a document is about that file: tools that read the camera, the phone or a typed sum
+  // can't act (NOT_WITH_FILE).
+  const now = DECIDE_TOOLS.filter(
     (t) =>
       (t.name !== 'draft' || opts.draftOpen) &&
       (t.name !== 'edit_photo' || opts.photo) &&
@@ -72,6 +75,10 @@ export async function decideRequest(
       (t.name !== 'smart_home' || opts.smartHome) &&
       !(opts.file && NOT_WITH_FILE.has(t.name)),
   );
+  // The kept prompt is the same in every state (keptTools); the few tools of a rare state come
+  // as lines with the request (TURN_TOOLS), and a pick that can't act now is answered.
+  const kept = keptTools(!!opts.smartHome);
+  const extra = now.filter((t) => TURN_TOOLS.has(t.name));
   const sort = async (previous?: { q: string; a: string }) => {
     const { text } = await askLlm(
       decidePrompt(
@@ -80,19 +87,27 @@ export async function decideRequest(
         opts.photo,
         opts.file,
         !!opts.device?.screen && !!opts.photo,
+        extra,
+        !!opts.device?.cameraOn,
       ),
       null,
       () => {},
       {
-        system: catalogSystem(tools),
+        system: catalogSystem(kept),
         // One word, or the first word and the comma after it when several things are asked.
         maxTokens: 6,
         scratch: true,
         cacheSystem: true,
       },
     );
+    // Read against every tool's name, so a tool that can't act now ("file_action" with no file
+    // found) is answered rather than taken for another one whose name is in it.
+    const picked = parseClassify(text, DECIDE_TOOLS);
     return {
-      decision: parseClassify(text, tools),
+      decision:
+        picked.kind === 'do' && !now.some((t) => t.name === picked.tool)
+          ? ({ kind: 'answer' } as Decision)
+          : picked,
       reply: text.trim().slice(0, 30),
       several: saysSeveral(text),
     };

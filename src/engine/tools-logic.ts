@@ -442,7 +442,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'timer',
-    desc: 'a countdown that rings after some minutes',
+    desc: 'start or cancel a countdown that rings after some minutes',
     kind: 'action',
     args: {
       minutes: num(0.1, 1440, false, 'may be a fraction, e.g. 1.5 for 90 seconds'),
@@ -603,7 +603,7 @@ export const TOOLS: ToolSpec[] = [
     // The live camera's view now (assistant.ts answers from its last frames; camera off: it
     // says so). "What am I looking at right now?" was taken as a watch, camera on or off.
     name: 'look',
-    desc: 'say what the live camera sees right now (what I am looking at, what is in front of me)',
+    desc: 'say what the live camera sees right now (what I am looking at, what is in front of me or the camera, what a sign or label in view says)',
     kind: 'info',
     args: {},
   },
@@ -710,7 +710,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'date',
-    desc: "today's date, a weekday, days until or since a date, leap years, days in a month",
+    desc: "today's date, the weekday of a date, the date some days before or after a date, days until or since a date, leap years, days in a month",
     kind: 'info',
     args: {
       ask: oneOf(

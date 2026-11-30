@@ -18,14 +18,47 @@ export const DECIDE_TOOLS: ToolSpec[] = TOOLS.filter(
 );
 
 /**
+ * Tools whose state is rare and short-lived (a draft waiting, a photo sent): not in the sorter's
+ * kept prompt, but
+ * read as lines with the request while their state is there (decidePrompt `extra`). The kept
+ * prompt then reads the same in every state of a chat, so it is read once (at load, ahead of the
+ * first question) and never again: each state used to make another prompt of about 2,400 tokens
+ * that the phone read afresh (30–35 s on a Pixel 5, 1.0.3) and that pushed the others out of the
+ * three it keeps (LlmEngine MAX_BASES). docs/BENCH.md, "Fewer tool lines".
+ */
+export const TURN_TOOLS = new Set(['draft', 'edit_photo']);
+
+/**
+ * The tools in the sorter's kept prompt: everything but TURN_TOOLS, and smart_home only with
+ * Smart home switched on (a setting, not a state of the chat: switching it reads the prompt once
+ * more). Tools of a common state (save_as needs an answer in the chat; look,
+ * last_photo and the camera and phone tools are not for a photo or file sent with the request)
+ * stay in it; a pick of one that can't act now is answered instead (decide.ts).
+ */
+export function keptTools(smartHome = false): ToolSpec[] {
+  return DECIDE_TOOLS.filter(
+    (t) => !TURN_TOOLS.has(t.name) && (t.name !== 'smart_home' || smartHome),
+  );
+}
+
+/** The sorter's kept system prompt: the same in every state of the chat. */
+export const sorterSystem = (smartHome = false) => catalogSystem(keptTools(smartHome));
+
+/**
  * Tools that answer from somewhere else than an attached file: the camera, what the phone or
  * memory holds, or a sum typed in the request. Not offered while a file is attached, so a
  * question about it goes to the file: with them offered, "What is in this file?" and questions
- * about a CSV, slides or a ZIP went to scan, and an Excel total to calculate (emulator flows).
+ * about a CSV, slides or a ZIP went to scan, and an Excel total to calculate (emulator flows),
+ * and "What is in this file" with a broken spreadsheet opened the Camera app (phone, 1.0.3).
  * Phone actions (settings, messages, alarms) stay.
  */
 export const NOT_WITH_FILE = new Set([
+  // Saves the chat's last answer, not the attached file: "Add a column …" to an attached
+  // spreadsheet opened the folder picker (file-fixes); the file's own answer changes it
+  // (query_sheet) and offers the changed copy to save.
+  'save_as',
   'scan',
+  'camera_app',
   'watch',
   'stop_watching',
   'list_watches',
@@ -341,14 +374,28 @@ export function decidePrompt(
   file = false,
   /** The photo is a screenshot of the screen the user called Sidekick over (the assist gesture). */
   screen = false,
+  /** Tools offered only in this state (TURN_TOOLS): their lines, read with this request only. */
+  extra: ToolSpec[] = [],
+  /**
+   * The live camera is on (its preview open): "What does the sign say?" is then about what it
+   * sees (look). State from the app, in the request so the kept prompt stays the same.
+   */
+  camera = false,
 ): string {
-  const line = screen
-    ? `Request (with a screenshot of my screen): ${question}`
-    : photo
-      ? `Request (with a photo): ${question}`
-      : file
-        ? `Request (with a file attached): ${question}`
-        : `Request: ${question}`;
+  const also = extra.length
+    ? `Also for this request:\n${extra.map((t) => `${t.name}: ${t.desc}`).join('\n')}\n`
+    : '';
+  const line =
+    also +
+    (screen
+      ? `Request (with a screenshot of my screen): ${question}`
+      : photo
+        ? `Request (with a photo): ${question}`
+        : file
+          ? `Request (with a file attached): ${question}`
+          : camera
+            ? `Request (with the camera on): ${question}`
+            : `Request: ${question}`);
   if (!previous) return line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (

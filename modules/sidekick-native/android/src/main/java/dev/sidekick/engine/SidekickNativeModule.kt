@@ -646,6 +646,19 @@ class SidekickNativeModule : Module() {
     // (no-op result false if not loaded).
     AsyncFunction("llmPrepare") { system: String?, turns: List<ChatTurnRecord>? -> llm.prepare(system, turns.toTurns()) }
 
+    // The same for a side pass's kept prompt (the request sorter's: ~2,500 tokens, ~30 s on a
+    // Pixel 5), on a thread of its own: on the shared AsyncFunction thread it held up every other
+    // module's async call (a shared file's reading, emulator flow file_types) until it was read.
+    AsyncFunction("llmPrepareAside") { system: String, promise: Promise ->
+      Thread({
+        try {
+          promise.resolve(llm.prepare(system))
+        } catch (t: Throwable) {
+          promise.reject(CodedException("ERR_LLM", t.message ?: "Prepare failed", t))
+        }
+      }, "llm-prepare").apply { isDaemon = true }.start()
+    }
+
     Function("llmCancel") { llm.cancel() }
     Function("llmUndoLast") { llm.undoLast() }
 

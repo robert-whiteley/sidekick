@@ -40,6 +40,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * false if no model is loaded.
    */
   llmPrepare(system: string | null, turns: ChatTurn[] | null): Promise<boolean>;
+  /**
+   * Reads a side pass's system prompt in on a thread of its own (Android builds after 1.0.3;
+   * absent before, and on iPhone).
+   */
+  llmPrepareAside?(system: string): Promise<boolean>;
   /** Small persistent settings (not for secrets). */
   kvGet(key: string): string | null;
   listenWanted(): boolean;

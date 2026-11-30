@@ -14,6 +14,9 @@ export function setPreviewGrab(fn: Grab | null) {
   grab = fn;
 }
 
+/** Whether the preview is open and ready (the sorter is told "with the camera on"). */
+export const previewOpen = () => grab !== null;
+
 /** A picture from the open preview now, or null when none is open or it couldn't take one. */
 export async function previewFrame(): Promise<string | null> {
   if (!grab) return null;

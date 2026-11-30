@@ -47,6 +47,8 @@ type Item = {
   /** The app state the request comes in (decide.ts `device`), and a screenshot or photo with it. */
   device?: DeviceState;
   photo?: boolean;
+  /** A file is attached in the chat. */
+  file?: boolean;
   /** Smart home is switched on (the smart_home tool is offered only then). */
   smartHome?: boolean;
 };
@@ -60,7 +62,7 @@ const OWN: [string, string][] = [
   ['own-train', 'What time is my train tomorrow?'],
 ];
 // Requests from emulator bug reports (28 Nov), scored apart from the 202.
-const BUGS: [string, string, string[]][] = [
+const BUGS: [string, string, string[], DeviceState?][] = [
   ['bug-interp', 'Stop the interpreter', ['do:interpreter']],
   ['bug-interp2', 'Stop interpreting', ['do:interpreter']],
   ['bug-delete', 'Delete everything from the last hour', ['do:app_setting']],
@@ -70,6 +72,23 @@ const BUGS: [string, string, string[]][] = [
   ['bug-skip', 'Skip this song', ['do:media']],
   ['bug-cancel-timer', 'Cancel the timer', ['do:timer']],
   ['bug-keep', 'What is the keep period for recordings?', ['do:app_setting']],
+  // From a real phone (Pixel 5, 1.0.3, 30 Nov). The model's own date sums were wrong (a day that
+  // doesn't exist, one day off), so a date question goes to the date tool.
+  ['ph-feb29', 'What day of the week was 29 February 2025?', ['do:date']],
+  ['ph-90-days', 'What date is 90 days after 15 December 2026?', ['do:date']],
+  ['ph-egg-timer', 'Cancel the test egg timer', ['do:timer']],
+  ['ph-translate', 'Translate good morning into Spanish', ['do:translate']],
+  // Nothing to go on: the answer asks what they mean.
+  ['ph-marks', '????', ['answer']],
+  ['ph-shorter', 'How do I make answers shorter in settings', ['do:help', 'do:app_setting']],
+  ['ph-battery', 'How much battery', ['do:phone_info']],
+  // With the live camera on (its preview open; phone-fixes-1, 1.0.3): about what it sees, and
+  // a request that isn't.
+  ['cam-sign', 'What does the sign say?', ['do:look'], { cameraOn: true }],
+  ['cam-front', "What's in front of the camera?", ['do:look'], { cameraOn: true }],
+  ['cam-this-say', 'What does this say?', ['do:look'], { cameraOn: true }],
+  ['cam-timer', 'Set a timer for 5 minutes', ['do:timer'], { cameraOn: true }],
+  ['cam-word', 'What does the word serendipity mean?', ['answer'], { cameraOn: true }],
 ];
 // Made up: reading the phone's calendar, deleting from it, and the near pairs (adding and moving
 // an event, a reminder, the date tool, deleting what Sidekick kept), scored apart from the 202.
@@ -323,6 +342,7 @@ const BENCH: Item[] = [
     q: c.q,
     want: wanted(c.route, c.lookup),
     group: 'bench' as const,
+    ...(c.state ? { device: c.state } : {}),
   })),
   ...DECIDE_CASES.map((c) => ({
     id: c.id,
@@ -343,7 +363,34 @@ const ITEMS: Item[] = [
     group: 'after' as const,
   })),
   ...OWN.map(([id, q]) => ({ id, q, want: ['answer'], group: 'extra' as const })),
-  ...BUGS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
+  // From a real phone (1.0.3): asked with a spreadsheet attached (it couldn't be read); the
+  // answer reads the file or says it can't. It opened the Camera app.
+  ...[
+    ['ph-file-what', 'What is in this file'],
+    ['ph-file-sum', 'Summarise this file'],
+  ].map(([id, q]) => ({ id, q, want: ['answer'], file: true, group: 'extra' as const })),
+  // A spreadsheet attached and an answer in the chat (save_as could act on that): a change to
+  // the sheet is the file's own answer (query_sheet), not saving the chat's answer. "Add a
+  // column …" opened the folder picker (file-fixes, 30 Nov).
+  ...[
+    ['sheet-add-col', 'Add a column with the price including 20% VAT'],
+    ['sheet-calc-col', 'Add a column that multiplies quantity by price'],
+    ['sheet-total-col', 'Make a new column with the total for each row'],
+  ].map(([id, q]) => ({
+    id,
+    q,
+    want: ['answer'],
+    file: true,
+    device: { answer: true },
+    group: 'extra' as const,
+  })),
+  ...BUGS.map(([id, q, want, device]) => ({
+    id,
+    q,
+    want,
+    ...(device ? { device } : {}),
+    group: 'extra' as const,
+  })),
   ...APPS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...APP.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...CONNECT.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
@@ -381,6 +428,7 @@ test('decide', async () => {
         ...(it.prev ? { previous: it.prev } : {}),
         ...(it.device ? { device: it.device } : {}),
         ...(it.photo ? { photo: true } : {}),
+        ...(it.file ? { file: true } : {}),
         ...(it.smartHome ? { smartHome: true } : {}),
       });
       (picks[it.id] ??= []).push(decisionLabel(r.decision));

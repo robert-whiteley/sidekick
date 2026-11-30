@@ -1376,6 +1376,11 @@ with `PROMPT_SIZES=1 npx jest prompt-sizes`. The bench run that goes with them i
 | App guide, what it can do                                 | 3,238      | 810          | 3,350  |
 | App guide, buttons and screens                            | 2,865      | 717          | 2,950  |
 
+The sorter's kept prompt (one in every state, 30 Nov, "Fewer tool lines" below) has rows of its
+own: 10,148 characters (budget 10,170), 10,383 with Smart home (10,400), and at most 465
+characters of rare-state lines with a request (480). The date and timer lines added 71 characters to every
+sorter row, and the look line 49.
+
 Wave 2 added about 700 characters to the sorter catalog (five tool lines and two longer ones)
 and about 370 to the app guide (its two limits in `app-guide-test.ts` went from 5,000 to 5,400
 and from 2,900 to 3,200). A budget is raised only with a new row here and a bench run above it.
@@ -1420,6 +1425,120 @@ time. What would likely help more than wording: offering fewer lines at once, as
 tools and `smart_home` already are (for example `todo_list` only with Apple Reminders chosen,
 `run_automation` only with Tasker or on iPhone, `health` only where a health store is
 declared); that is a design change for after 1.0.3.
+
+### Fewer tool lines, and one sorter prompt in every state (30 Nov 2026, cloud model benches)
+
+**Phone finding (Pixel 5, 1.0.3).** The first one or two questions after an app start or in a
+new chat spent 30.8–34.7 s in `[decide]` (34–44 s in a later check) (about 3.0 s later on), and some mid-session ones too
+("How do I make answers shorter in settings" 37.2 s, "How much battery" 53.9 s). Cause: the
+sorter's system prompt followed the app's state (`save_as` once the chat had an answer,
+`file_action`, `screen_text`, a draft, a photo, Smart home), so each state was another prompt of
+about 2,400 tokens that the phone read afresh, and the variants pushed the chat's and the reply
+pass's prompts out of the three it keeps (`LlmEngine` `MAX_BASES`). Only the chat's prompt was
+read in at load.
+
+**Designs tried first (sampled as the app, 202 cases):**
+
+| Design                                                             | decide        |
+| ------------------------------------------------------------------ | ------------- |
+| main as it was (278efd3)                                           | 187, 193, 193 |
+| two steps: a kind of tool (9 kinds), then its tools                | 166, 166      |
+| one pass, then a second look among the first pick's kind           | 185, 185      |
+| the catalog's tools under their kinds' headings                    | 193, 187      |
+| four state-only lines left out (repeat, both watch lines, interp.) | 192, 191      |
+| same, asked greedily (top_k 1; main greedily: 188)                 | 192           |
+
+Kinds of tools in two steps lost the most (the first step had to name a kind from a line of
+description, and a wrong kind can't be put right). Headings and a second look moved misses
+around. Leaving out lines that can't act in the state helped, but the sampled runs barely moved.
+
+**Kept (this branch).** One kept sorter prompt (`sorterSystem`, `decide-logic.ts`), the same in
+every state of the chat: the catalog without the two tools of a rare, short-lived state
+(`TURN_TOOLS`: `draft` while a draft waits, `edit_photo` with a photo), whose lines come with the
+request in that state only ("Also for this request: …"). Other state goes in the request line
+too ("with a photo", "with a file attached", "with a screenshot of my screen", new: "with the
+camera on"). `save_as`, `file_action`, `screen_text`, `look` and `last_photo` stay in the kept
+prompt, and a pick of one that can't act now (no answer in the chat, no file found, no
+screenshot, a photo or file sent; `NOT_WITH_FILE`) is answered in code. `repeat`, the watch
+tools and `interpreter` always act, as on main: their handlers say what is wrong ("nothing to
+repeat", "the interpreter isn't open"; leaving them out made the emulator flow
+interpreter_closed fail, and the decide bench did no worse with them in). Picks are read against
+every tool's name, so a tool that can't act is never taken for another whose name is in it.
+`smart_home` is a setting: its prompt is read again when it is switched. After each load the
+sorter's and the reply pass's prompts are read in behind the chat's (Android).
+
+**Not JS-only for the pre-read.** On Android every native async call of every module runs on one
+thread (`expo.modules.AsyncFunctionQueue`), so reading the sorter's prompt with `llmPrepare`
+after load held up everything else for ~30 s (the emulator flow file_types timed out sharing its
+first file). A new native call, `llmPrepareAside`, reads it on a thread of its own; the JS uses it
+only where the build has it. An EAS update to 1.0.3 therefore brings the one fixed prompt (no
+more re-reads when the state changes, mid-session included) but not the pre-read: the first
+question after a load still reads it there (~30 s) until the next store build.
+
+| Build (4e5e745 … 9eb4da1)                                                           | decide                        | after an exchange  | follow-ups | state tools    |
+| ----------------------------------------------------------------------------------- | ----------------------------- | ------------------ | ---------- | -------------- |
+| seven rare-state tools with the request (incl. file_action, screen)                 | 192, 193, 193, 191            | 192, 193, 193, 191 | 11/12 ×4   | 18, 18, 18, 17 |
+| `file_action`, `screen_text` back in the kept prompt (ed989df)                      | 192, 192                      | 192, 192           | 11/12      | 19, 19         |
+| … date and timer lines say what they do (f0900b9)                                   | 192, 194, 191, 191 (ship run) | 192, 194, 191, 191 | 11/12      | 19 ×4          |
+| … `camera_app` not with a file, the camera's state with the request (c667129)       | 192, 192, 192                 | 192, 192, 192      | 11/12      | 20, 19, 19     |
+| … `repeat`, watch tools, `interpreter` always offered again (25fc1a8)               | 194, 194, 194 (a01f9a8)       | 193, 193           | 11/12      | 19, 19         |
+| **… merged with main (206 cases), `save_as` not with a file (9eb4da1, the branch)** | **197/206**                   | **197/206**        | **11/12**  | **19**         |
+
+Main sat at 187–193 (191 on average over three runs); the branch's last builds at 191–194; the
+final one 194, 194 (and the ship run below). Steadier than main, around the 193 aimed for. Other benches on the branch: context 100/102 (three times), fill 232/236 (226 first try; the misses
+are the argument step's known ones, a step this branch does not change), sheet 10/11, multi
+43/52 and 42/52, webno alone 18/20 (13/14, 14/16; 12/14, 13/16 in the ship run, a prompt this branch does not
+change), through the sorter 14/14 and 15/15 (11/12, 15/15 and 14/15).
+
+- As lines with the request, "Share that file" came back as "share_as" in four runs of four and
+  "What is the order number on this page?" went to `find_on_phone`; both are right with those
+  lines in the kept prompt.
+- Phone cases (seven, scored with "own life and bugs", which went from 103 to 110 cases):
+  "Cancel the test egg timer" went to `delete_event` (its line said "cancel"; the timer's
+  didn't) and "What date is 90 days after 15 December 2026?" was answered by the model; both
+  right in 3 runs of 3 once the `timer` and `date` lines said what those tools already do
+  (cancel, add days). Still missed: "What day of the week was 29 February 2025?" (the model
+  writes "Thursday" in place of a word, 0 of 3) and "Translate good morning into Spanish" ("hola",
+  1 of 3). "????" goes to answer as it should; the answer that followed on the phone ("acct") is
+  the chat's, not the sorter's.
+- With a spreadsheet attached (one that couldn't be read), "What is in this file" opened the
+  Camera app on a phone: `camera_app` is now with the other camera tools that don't act while a
+  file is attached (`NOT_WITH_FILE`, a state check), and two such requests are decide cases
+  (`ph-file-*`, scored with "own life and bugs").
+- With the live camera's preview open, "What does the sign say?" was answered without `look`
+  (phone-fixes-1). The request line now says "(with the camera on)" in that state (the kept
+  prompt stays the same), `look`'s line includes "what is in front of me or the camera, what a
+  sign or label in view says", and five decide cases (`cam-*`: three for `look`, a timer and a
+  word meaning with the camera on) are scored with "own life and bugs". All five right in three runs
+  of three; the two file cases too. "What date is 90 days after …" went back to answer in all three
+  (the model writes a date in place of a word), so the date cases stay unsettled.
+- With a spreadsheet attached, "Add a column …" opened the folder picker (file-fixes): `save_as`
+  saves the chat's last answer, so it is in `NOT_WITH_FILE` too, and the request goes to the
+  file's own answer (`query_sheet`, which offers the changed copy to save). Three decide cases
+  (`sheet-*`, a file attached and an answer in the chat). "With the camera on" now also covers
+  the Ask screen's preview (camera-preview.ts, from main).
+- Merged head: "Cancel the test egg timer" went to `stop_watching` once the watch lines were
+  back (the date and timer lines fixed it before), and the two date cases are answered by the
+  model; "Translate good morning into Spanish" was right. Sheet 15/17 with main's new workbook
+  cases, fill 237/240, context 100/102, multi 42/52, webno 18/20 and 16/16 through the sorter.
+- Still moving between runs: the bat-and-ball word problem to `calculate`, "Turn off the camera"
+  to `camera_setting`, "Send me a message with a joke" / "Call me", "Let me hear what Priya said
+  … again" to `repeat`.
+
+**Sizes.** Kept prompt 10,148 characters (about 2,540 tokens; 10,383 with Smart home), against
+9,568 for a plain request's prompt before and 10,685 for the largest variant: the same prompt
+for every request instead of a smaller one that changed. A draft adds about 70 characters to
+its request and a photo about 370 (about 20 and 95 tokens, under about 1.2 s on a Pixel 5, only
+in that state, where before the whole prompt was read again); "with the camera on" adds 16.
+
+**First question, estimated (not yet measured on a phone).** Before: 30.8–34.7 s in `[decide]`
+for the first one or two questions after a load or in a new chat, and again whenever the state
+changed the prompt. After (a build with `llmPrepareAside`): the kept prompt is read once, in
+the background right after load
+(about 30 s on a Pixel 5, then about 5 s for the reply pass's), so a question asked after that
+spends about 3 s in `[decide]` like any other (1.6–3 s seen on phones once read); one asked sooner waits only for what is left of that
+reading. State changes no longer read anything again. To check on a phone: `[decide] … in N ms`
+for the first question 1 minute after start and in a new chat.
 
 ### Thinking
 

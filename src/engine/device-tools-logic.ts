@@ -66,15 +66,36 @@ export const SCREEN_TOOL: ToolSpec = {
 
 export const DEVICE_TOOLS: ToolSpec[] = [FILE_TOOL, SAVE_TOOL, SCREEN_TOOL];
 
-/** The app state each of these tools needs (decide.ts). */
-export type DeviceState = { found?: boolean; answer?: boolean; screen?: boolean };
+/** The app state a request comes in, as far as the tools on offer go (decide.ts). */
+export type DeviceState = {
+  /** find_on_phone just found a photo or file. */
+  found?: boolean;
+  /** The chat has an answer (to save, or to say again). */
+  answer?: boolean;
+  /** A screenshot of the screen comes with the request. */
+  screen?: boolean;
+  /**
+   * The live camera is on (live-camera.ts) or the Ask screen's camera preview is open
+   * (camera-preview.ts): said with the request.
+   */
+  cameraOn?: boolean;
+};
+
+/**
+ * The tools that can only act in a state of the app, and the state. Tools whose handler says
+ * what is wrong (repeat: "nothing to repeat"; the interpreter: "isn't open"; the watch tools)
+ * are always offered instead: the emulator flow interpreter_closed checks that reply.
+ */
+export const OFFERED_IN: Record<string, keyof DeviceState> = {
+  file_action: 'found',
+  save_as: 'answer',
+  screen_text: 'screen',
+};
 
 /** Whether [tool] is offered in this state (other tools: always). */
 export function offeredNow(tool: string, s: DeviceState): boolean {
-  if (tool === FILE_TOOL.name) return !!s.found;
-  if (tool === SAVE_TOOL.name) return !!s.answer;
-  if (tool === SCREEN_TOOL.name) return !!s.screen;
-  return true;
+  const need = OFFERED_IN[tool];
+  return !need || !!s[need];
 }
 
 // --- Files made from answers ---
