@@ -51,6 +51,8 @@ for i in 1 2 3 4; do
   [ "${PHONE_INPUT_MESSAGES:-0}" = 1 ] && case "$focus" in *com.google.android.apps.messaging/*) break ;; esac
   # PHONE_INPUT_CLOCK=1: Google Clock in front, to stop a test timer Sidekick couldn't stop.
   [ "${PHONE_INPUT_CLOCK:-0}" = 1 ] && case "$focus" in *com.google.android.deskclock/*) break ;; esac
+  # PHONE_INPUT_PICKER=1: the system file picker Sidekick opened (Attach a file), to pick test files.
+  [ "${PHONE_INPUT_PICKER:-0}" = 1 ] && case "$focus" in *com.google.android.documentsui/*) break ;; esac
   [ "$i" = 4 ] && stop "Sidekick is not in front (${focus:-no window}); stopped. Report it; at most one HOME key."
   sleep "${FOCUS_WAIT:-2}"
 done
