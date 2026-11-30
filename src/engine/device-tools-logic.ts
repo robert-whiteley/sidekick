@@ -74,7 +74,10 @@ export type DeviceState = {
   answer?: boolean;
   /** A screenshot of the screen comes with the request. */
   screen?: boolean;
-  /** The live camera is on, its preview open (live-camera.ts): said with the request. */
+  /**
+   * The live camera is on (live-camera.ts) or the Ask screen's camera preview is open
+   * (camera-preview.ts): said with the request.
+   */
   cameraOn?: boolean;
 };
 

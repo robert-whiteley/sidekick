@@ -86,7 +86,7 @@ import { answerLocation } from './location';
 import { liveCameraOn } from './live-camera';
 import { aboutAppNow, feedbackNow } from './about-app';
 import { latestFramePaths } from '@/memory/frames';
-import { previewFrame } from './camera-preview';
+import { previewFrame, previewOpen } from './camera-preview';
 import { recallPrompt } from '@/memory/recall-logic';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
@@ -841,7 +841,7 @@ async function answerRequest(
         found: !opts?.routine && !!foundItem(),
         answer: !opts?.routine && hasAnswerToSave(),
         screen: !opts?.routine && !!screenNow(),
-        cameraOn: !opts?.routine && liveCameraOn(),
+        cameraOn: !opts?.routine && (liveCameraOn() || previewOpen()),
       },
       smartHome: !!getSettings().smartHome,
     }).catch(() => ({

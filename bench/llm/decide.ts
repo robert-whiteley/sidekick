@@ -369,6 +369,21 @@ const ITEMS: Item[] = [
     ['ph-file-what', 'What is in this file'],
     ['ph-file-sum', 'Summarise this file'],
   ].map(([id, q]) => ({ id, q, want: ['answer'], file: true, group: 'extra' as const })),
+  // A spreadsheet attached and an answer in the chat (save_as could act on that): a change to
+  // the sheet is the file's own answer (query_sheet), not saving the chat's answer. "Add a
+  // column …" opened the folder picker (file-fixes, 30 Nov).
+  ...[
+    ['sheet-add-col', 'Add a column with the price including 20% VAT'],
+    ['sheet-calc-col', 'Add a column that multiplies quantity by price'],
+    ['sheet-total-col', 'Make a new column with the total for each row'],
+  ].map(([id, q]) => ({
+    id,
+    q,
+    want: ['answer'],
+    file: true,
+    device: { answer: true },
+    group: 'extra' as const,
+  })),
   ...BUGS.map(([id, q, want, device]) => ({
     id,
     q,

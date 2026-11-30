@@ -53,6 +53,10 @@ export const sorterSystem = (smartHome = false) => catalogSystem(keptTools(smart
  * Phone actions (settings, messages, alarms) stay.
  */
 export const NOT_WITH_FILE = new Set([
+  // Saves the chat's last answer, not the attached file: "Add a column …" to an attached
+  // spreadsheet opened the folder picker (file-fixes); the file's own answer changes it
+  // (query_sheet) and offers the changed copy to save.
+  'save_as',
   'scan',
   'camera_app',
   'watch',

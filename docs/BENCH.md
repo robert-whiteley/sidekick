@@ -1377,7 +1377,7 @@ with `PROMPT_SIZES=1 npx jest prompt-sizes`. The bench run that goes with them i
 | App guide, buttons and screens                            | 2,865      | 717          | 2,950  |
 
 The sorter's kept prompt (one in every state, 30 Nov, "Fewer tool lines" below) has rows of its
-own: 10,137 characters (budget 10,170), 10,372 with Smart home (10,400), and at most 465
+own: 10,148 characters (budget 10,170), 10,383 with Smart home (10,400), and at most 465
 characters of rare-state lines with a request (480). The date and timer lines added 71 characters to every
 sorter row, and the look line 49.
 
@@ -1511,11 +1511,16 @@ change), through the sorter 14/14 and 15/15 (11/12, 15/15 and 14/15).
   word meaning with the camera on) are scored with "own life and bugs". All five right in three runs
   of three; the two file cases too. "What date is 90 days after …" went back to answer in all three
   (the model writes a date in place of a word), so the date cases stay unsettled.
+- With a spreadsheet attached, "Add a column …" opened the folder picker (file-fixes): `save_as`
+  saves the chat's last answer, so it is in `NOT_WITH_FILE` too, and the request goes to the
+  file's own answer (`query_sheet`, which offers the changed copy to save). Three decide cases
+  (`sheet-*`, a file attached and an answer in the chat). "With the camera on" now also covers
+  the Ask screen's preview (camera-preview.ts, from main).
 - Still moving between runs: the bat-and-ball word problem to `calculate`, "Turn off the camera"
   to `camera_setting`, "Send me a message with a joke" / "Call me", "Let me hear what Priya said
   … again" to `repeat`.
 
-**Sizes.** Kept prompt 10,137 characters (about 2,530 tokens; 10,372 with Smart home), against
+**Sizes.** Kept prompt 10,148 characters (about 2,540 tokens; 10,383 with Smart home), against
 9,568 for a plain request's prompt before and 10,685 for the largest variant: the same prompt
 for every request instead of a smaller one that changed. A draft adds about 70 characters to
 its request and a photo about 370 (about 20 and 95 tokens, under about 1.2 s on a Pixel 5, only

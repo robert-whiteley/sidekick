@@ -98,13 +98,15 @@ test('with a file attached, tools reading the camera, the phone or a typed sum a
     'scan',
     'camera',
     'camera_app',
+    'save_as',
     'watch',
     'calculate',
     'convert',
     'clipboard',
     'recap',
   ])
-    expect(await pickFor(t, { file: true })).toEqual({ kind: 'answer' });
+    // With an answer in the chat too: save_as saves that answer, not the attached file.
+    expect(await pickFor(t, { file: true, device: { answer: true } })).toEqual({ kind: 'answer' });
   for (const t of ['app_setting', 'message', 'alarm', 'timer', 'translate'])
     expect(await pickFor(t, { file: true })).toMatchObject({ tool: t });
   expect(await pickFor('scan', {})).toMatchObject({ tool: 'scan' });

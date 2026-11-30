@@ -110,7 +110,7 @@ const BUDGETS: Budget[] = [
     chars: 10170,
     date: '2026-11-30',
     why:
-      '10,137 characters: the catalog without the two tools of a rare state (TURN_TOOLS: ' +
+      '10,148 characters (with main of 30 Nov): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
       'draft, edit_photo) and ' +
       'without smart_home. What the phone reads in after each load, ahead of the first question.',
   },
@@ -119,7 +119,7 @@ const BUDGETS: Budget[] = [
     text: sorterSystem(true),
     chars: 10400,
     date: '2026-11-30',
-    why: '10,372 characters: the same and the smart_home line and example.',
+    why: '10,383 characters: the same and the smart_home line and example.',
   },
   {
     name: 'sorter lines read with a request, every rare state at once',
