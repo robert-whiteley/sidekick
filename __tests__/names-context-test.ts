@@ -80,14 +80,14 @@ describe('who is who, from context', () => {
     const heard = 'Would you like to order? Yes please. Thanks Maria. Next stop is Leeds.';
     expect(
       parse(
-        'Person 2 | Maria | waiter\nPerson 3 | - | bus driver\nPerson 4 | Bob | man\nPerson 5 | - | -',
+        'Person 2 | Maria | took our order\nPerson 3 | - | drove the bus\nPerson 4 | Bob | man\nPerson 5 | - | -',
         ['Person 2', 'Person 3', 'Person 4', 'Person 5'],
         heard,
       ),
     ).toEqual([
-      { label: 'Person 2', name: 'Maria', description: 'waiter' },
-      { label: 'Person 3', name: null, description: 'bus driver' },
-      { label: 'Person 4', name: null, description: 'man' },
+      { label: 'Person 2', name: 'Maria', description: 'took our order' },
+      { label: 'Person 3', name: null, description: 'drove the bus' },
+      // "man" is who they seem to be, not what they said or did: dropped.
     ]);
   });
 
@@ -96,12 +96,27 @@ describe('who is who, from context', () => {
     expect(parse('Person 1 | - | unknown', ['Person 1'], '')).toEqual([]);
   });
 
-  it('labels: name, then role, then generic with number', () => {
+  it('labels: the name once known, else what they said or did, else a number', () => {
     const p = { id: 7, isOwner: false, labelNo: 3 };
-    expect(speakerLabel({ ...p, name: null, description: 'bus driver' })).toBe('Bus driver');
-    expect(speakerLabel({ ...p, name: null, description: 'man' })).toBe('Man 3');
-    expect(speakerLabel({ ...p, name: 'Sam', description: 'waiter' })).toBe('Sam');
     expect(speakerLabel({ ...p, name: null })).toBe('Person 3');
+    expect(speakerLabel({ ...p, name: null, description: 'asked for bread' })).toBe(
+      'Person (asked for bread)',
+    );
+    // Refined as more is heard, then the name takes over.
+    expect(speakerLabel({ ...p, name: null, description: 'drove the bus' })).toBe(
+      'Person (drove the bus)',
+    );
+    expect(speakerLabel({ ...p, name: 'Sam', description: 'drove the bus' })).toBe('Sam');
+    // Who they seem to be (stored by older builds) is never shown.
+    expect(speakerLabel({ ...p, name: null, description: 'man' })).toBe('Person 3');
+    expect(speakerLabel(null)).toBe('Someone');
+  });
+
+  it('asks for what each person said or did, never who they seem to be', () => {
+    const p = namePrompt([{ who: 'Person 1', text: 'Can I have a loaf, please?' }]);
+    expect(p).toContain('what that person said or did in this conversation');
+    expect(p).toContain('Never guess who they are');
+    expect(p).not.toMatch(/customer|man, woman or child/);
   });
 
   it('finds "the waiter" in a question', () => {

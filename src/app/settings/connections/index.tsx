@@ -4,6 +4,8 @@ import { readDeviceProfile } from '@/engine/device-profile';
 import { onIphone } from '@/engine/platform-text';
 import type { ReadIncomingMode } from '@/engine/hands-free-logic';
 import { healthOffered } from '@/integrations/health';
+import { installedNoteApps } from '@/integrations/note-apps';
+import { noteAppLabel } from '@/integrations/note-apps-logic';
 import { INTEGRATIONS } from '@/integrations/registry';
 import { Page } from '@/features/settings/Page';
 import { st } from '@/features/settings/registry-text';
@@ -16,6 +18,15 @@ import { AccessRow } from '@/features/settings/AccessRow';
 export default function ConnectionsSettings() {
   const [profile] = useState(() => readDeviceProfile());
   const { s: settings, set } = useSettings();
+  // The notes apps installed now; a chosen one that was since removed stays listed by name.
+  const [apps] = useState(() => installedNoteApps());
+  const noteOptions = [
+    { value: 'sidekick', label: 'Sidekick' },
+    ...apps.map((a) => ({ value: a.pkg, label: a.label })),
+    ...(settings.notesIn !== 'sidekick' && !apps.some((a) => a.pkg === settings.notesIn)
+      ? [{ value: settings.notesIn, label: noteAppLabel(settings.notesIn, apps) }]
+      : []),
+  ];
   return (
     <Page title="Connections">
       <Section title="Sending">
@@ -86,6 +97,18 @@ export default function ConnectionsSettings() {
           {settings.remindersIn === 'apple' ? <AccessRow id="reminders" /> : null}
         </Section>
       ) : null}
+      {/* Notes stay in Sidekick unless a notes app on the phone is chosen (notes-tool.ts). */}
+      {onIphone() ? null : (
+        <Section title="Notes">
+          <ChoiceRow<string>
+            {...st('notes_app')}
+            options={noteOptions}
+            value={settings.notesIn}
+            recommended="sidekick"
+            onChange={(v) => set({ notesIn: v ?? 'sidekick' })}
+          />
+        </Section>
+      )}
       <Section title="Smart home">
         <NavRow {...st('smart_home')} href="/settings/connections/smart-home" />
       </Section>

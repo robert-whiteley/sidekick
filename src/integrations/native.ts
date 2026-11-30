@@ -44,6 +44,12 @@ type IntegrationsNative = {
   setTimer(seconds: number, label: string): boolean;
   /** Stops ringing timers and opens the Clock's timers (no app can cancel a running one). */
   cancelTimer?(): boolean;
+  /** Asks the Clock app to dismiss ringing timers only (Android 9+); false if it can't. */
+  dismissTimer?(): boolean;
+  /** Another app's alarm or timer is ringing: 1 yes, 0 no, -1 unknown (no notification access). */
+  clockRinging?(): number;
+  /** Presses Stop on ringing alarm or timer notifications: how many; -1 without access. */
+  stopClockRinging?(): number;
   /** Asks the Clock app to dismiss the alarm at that time (hour -1: the next one). */
   dismissAlarm?(hour: number, minute: number): boolean;
   /** Asks the Clock app to snooze the alarm that is ringing. */
@@ -87,6 +93,10 @@ type IntegrationsNative = {
   openCamera?(mode: string): boolean;
   /** A note for the notes app: 2 the note app took it, 1 the share sheet is open, 0 neither. */
   createNote?(title: string, text: string): number;
+  /** JSON [{label, pkg}] of apps that take shared text (the notes apps are picked in JS). */
+  shareTargets?(): string;
+  /** Hands a note to the notes app [pkg]; false when it can't take it. */
+  sendNote?(pkg: string, title: string, text: string): boolean;
   playFromSearch?(query: string, pkg: string): boolean;
   // Phone extras (PhoneExtras.kt); optional so older builds degrade to "not on this phone".
   /** Milliseconds until full while charging, else -1. */

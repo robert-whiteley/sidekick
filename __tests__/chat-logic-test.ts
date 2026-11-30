@@ -143,3 +143,11 @@ describe('nothing heard after talking over an answer', () => {
     expect(quietAfterBargeIn([], null, 5).at(-1)?.text).toBe(NOT_HEARD_AFTER_BARGE);
   });
 });
+
+test('the memory tick backs off while idle and comes back after work', () => {
+  const { nextMemoryTickMs } = jest.requireActual('@/features/ask/chat-logic');
+  expect(nextMemoryTickMs(30_000, false)).toBe(60_000);
+  expect(nextMemoryTickMs(60_000, false)).toBe(120_000);
+  expect(nextMemoryTickMs(120_000, false)).toBe(120_000);
+  expect(nextMemoryTickMs(120_000, true)).toBe(30_000);
+});

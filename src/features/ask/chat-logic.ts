@@ -394,3 +394,17 @@ export function quietAfterBargeIn(
     return patchMessage(msgs, reply.id, { text: NOT_HEARD_AFTER_BARGE, pending: false });
   return [...msgs, { id: `a${at}b`, role: 'assistant', text: NOT_HEARD_AFTER_BARGE, at }];
 }
+
+/** The memory tick's wait while the app is open: 30 s after work, up to 2 min while idle. */
+export const MEMORY_TICK_MS = 30_000;
+export const MEMORY_TICK_IDLE_MAX_MS = 120_000;
+
+/**
+ * The wait before the next memory tick: back to 30 s when the last one moved anything (heard
+ * lines, imports, vectors), else twice the last wait up to 2 min. Heard lines also arrive by
+ * their own event, so an idle phone needn't check every 30 s (idle use, phone check 30 Nov).
+ */
+export function nextMemoryTickMs(lastMs: number, didWork: boolean): number {
+  if (didWork) return MEMORY_TICK_MS;
+  return Math.min(Math.max(lastMs, MEMORY_TICK_MS) * 2, MEMORY_TICK_IDLE_MAX_MS);
+}

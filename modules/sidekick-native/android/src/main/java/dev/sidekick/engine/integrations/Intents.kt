@@ -70,6 +70,13 @@ object Intents {
   }
 
   /**
+   * Asks the Clock app to dismiss its ringing timers (API 28+; false below or with no Clock app).
+   * Nothing else is opened: a Clock screen started straight after could come before it is done.
+   */
+  fun dismissTimer(ctx: Context, activity: Activity?): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && start(ctx, activity, Intent(AlarmClock.ACTION_DISMISS_TIMER))
+
+  /**
    * Asks the Clock app to dismiss an alarm: the one at [hour]:[minute] (24-hour), or the next one
    * for hour -1. The Clock app shows a list when several match; no app can delete an alarm itself.
    */

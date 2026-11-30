@@ -80,7 +80,7 @@ export const RECORDED_TOOLS: Record<string, Recorded> = {
   find_phone: r('phone', 'Phone', 'stop'),
   remember: r('note', 'Sidekick', 'fact'),
   add_contact: r('contact', 'Contacts', 'name', 'phone', 'email'),
-  note: r('note', 'Notes app', 'title', 'text'),
+  note: r('note', 'Notes', 'do', 'title', 'text'),
   camera_app: r('phone', 'Camera', 'mode'),
   // Wave 2's other branches (1.0.3): recorded when they act at once; a card they wait behind
   // records its own row when it is tapped (smart-home.ts, file-actions.ts, reminders-tool.ts).

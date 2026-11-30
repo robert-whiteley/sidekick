@@ -5,7 +5,7 @@
  */
 import type { ByteSource } from './bytes';
 import { zipText } from './office';
-import { parseDate, type Scalar, type Sheet, SHEET_LIMITS, XDate, XErr, colIndex } from './sheet';
+import { parseDate, type Scalar, type Sheet, SHEET_LIMITS, XDate, XErr } from './sheet';
 import { attr, local, scanXml } from './xml';
 import { findEntry, resolvePath, type ZipEntry, ZipEntryError } from './zip';
 
@@ -44,9 +44,28 @@ export class Budget {
 
 /** Cell "C12" → [row 11, column 2]. */
 function cellPos(ref: string): [number, number] | null {
-  const m = /^\$?([A-Z]{1,3})\$?(\d+)$/i.exec(ref);
-  if (!m) return null;
-  return [Number(m[2]) - 1, colIndex(m[1])];
+  // By hand: this runs for every cell of a sheet of hundreds of thousands.
+  let i = ref[0] === '$' ? 1 : 0;
+  let col = 0;
+  let letters = 0;
+  for (; i < ref.length; i++) {
+    const ch = ref.charCodeAt(i) | 0x20;
+    if (ch < 97 || ch > 122) break;
+    col = col * 26 + (ch - 96);
+    letters++;
+  }
+  if (!letters || letters > 3) return null;
+  if (ref[i] === '$') i++;
+  let row = 0;
+  let digits = 0;
+  for (; i < ref.length; i++) {
+    const d = ref.charCodeAt(i) - 48;
+    if (d < 0 || d > 9) return null;
+    row = row * 10 + d;
+    digits++;
+  }
+  if (!digits) return null;
+  return [row - 1, col - 1];
 }
 
 function put(rows: Scalar[][], r: number, c: number, v: Scalar) {

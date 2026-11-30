@@ -612,6 +612,34 @@ export const CASES: BenchCase[] = [
     q: 'Remember my bike lock combination is 2580',
     route: 'remember',
   },
+  // Notes kept in Sidekick (the note tool): written, read, added to and deleted by asking.
+  {
+    id: 't-note-make',
+    cat: 'tool',
+    q: 'Make a note titled Test note saying the boiler was serviced on 3 May',
+    route: 'note',
+    args: { title: 'test note', text: 'boiler' },
+  },
+  {
+    id: 't-note-read',
+    cat: 'tool',
+    q: 'What did I write in my note about paint?',
+    route: 'note|memory_search',
+  },
+  {
+    id: 't-note-append',
+    cat: 'tool',
+    q: 'Add two tins to my paint note',
+    route: 'note',
+    args: { do: 'append', text: 'two tins' },
+  },
+  {
+    id: 't-note-delete',
+    cat: 'tool',
+    q: 'Delete my note about the locker',
+    route: 'note',
+    args: { do: 'delete' },
+  },
   { id: 't-recap-day', cat: 'tool', q: 'Recap my day', route: 'recap' },
   {
     id: 't-recap-yesterday',

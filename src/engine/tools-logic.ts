@@ -122,13 +122,21 @@ export const SHEET_TOOL: ToolSpec = {
   args: {
     formula: s(
       'one Excel formula, when not group_by; columns by header in brackets like [Amount], or ' +
-        "letters like C:C; other sheets 'Name'!A:C",
+        "letters like C:C; other sheets 'Name'!A:C or 'Name'![Column]; a value from another " +
+        "sheet for each row: XLOOKUP([Key],'Name'![Key],'Name'![Value])",
     ),
     group_by: s(
       'only for results by group (per team, by month, which item costs most): the column of ' +
         'the groups, worked out with aggregate and of; left out for one result over all rows',
     ),
-    aggregate: oneOf(['sum', 'count', 'average', 'max', 'min']),
+    aggregate: {
+      ...oneOf(['sum', 'count', 'average', 'max', 'min']),
+      // "Which team sold the most" filled max: the team with the one biggest sale, the team
+      // that sold least in all (phone check, 30 Nov).
+      desc:
+        'count for how many rows each group has; max or min only for the one largest or ' +
+        'smallest value; sum also for which group sold or spent the most',
+    },
     of: s('the column to add up, average or compare'),
     show: {
       ...oneOf(['each', 'most', 'least', 'named']),
@@ -138,7 +146,10 @@ export const SHEET_TOOL: ToolSpec = {
     },
     groups: s('with show named: the groups asked about, comma-separated'),
     label: s('what the result is, a few words'),
-    new_column: s('name of a new column the formula fills, one value per row, if asked to add one'),
+    new_column: s(
+      'when asked to add a column: its name; the formula is then written for one row and ' +
+        'filled down',
+    ),
   },
 };
 
@@ -198,7 +209,7 @@ export const PHONE_PAGES = [
 export type PhonePage = (typeof PHONE_PAGES)[number];
 
 /** The Memory screen's pages show_saved can open (src/app/memory/index.tsx TABS; tested). */
-export const MEMORY_PAGES = ['people', 'facts', 'todos', 'timeline', 'saved'] as const;
+export const MEMORY_PAGES = ['people', 'facts', 'todos', 'notes', 'timeline', 'saved'] as const;
 export type MemoryPage = (typeof MEMORY_PAGES)[number];
 
 /** What a question about the app is about, when not one setting (the help tool). */
@@ -249,7 +260,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'show_saved',
     desc:
       'show what Sidekick itself has saved in its Memory pages: the people it knows from my ' +
-      'conversations, facts about me, to-dos, the timeline, saved items',
+      'conversations, facts about me, to-dos, notes, the timeline, saved items',
     kind: 'info',
     args: { page: oneOf([...MEMORY_PAGES], true) },
   },
@@ -838,11 +849,18 @@ export const TOOLS: ToolSpec[] = [
     args: { name: req('the contact, as said') },
   },
   {
-    // Handed to the phone's notes app (hand-off.ts); Sidekick keeps no notes list of its own.
+    // Kept in Sidekick, or handed to the notes app chosen in "Where notes go" (notes-tool.ts).
+    // "Make a note titled Test note…" went to Keep's share screen and stranded the user there
+    // (phone, 30 Nov): notes now stay here unless that setting names an app.
     name: 'note',
-    desc: 'put a note in my notes app (Keep, Samsung Notes, Apple Notes): written down there, not a reminder and not something for you to remember',
+    desc: 'my notes: write one, read or search them, add to, change or delete them (I confirm deletes on a card); not a reminder or a fact to remember',
     kind: 'action',
-    args: { text: req('the note, as said'), title: s('a title, only if said') },
+    args: {
+      do: oneOf(['add', 'show', 'append', 'change', 'delete']),
+      text: s('the words, as said'),
+      title: s('a title, only if said'),
+      about: s('which note, in a few words'),
+    },
   },
   {
     // The Camera app, not Sidekick's live camera (the camera tool).
@@ -1255,6 +1273,12 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
   // help: a setting's id as what the question is about is a settings question about that setting.
   if (call.tool === 'help' && typeof out.about === 'string' && !HELP_PARTS.includes(out.about))
     return { ok: true, args: { about: 'settings', setting: out.about } };
+  // A timer of no time or less ("minus 5 minutes"): kept, so the timer says plainly it can't.
+  if (call.tool === 'timer' && out.do !== 'cancel' && out.minutes === undefined) {
+    const raw = call.args.minutes;
+    const n = typeof raw === 'string' ? Number(raw.trim()) : raw;
+    if (typeof n === 'number' && Number.isFinite(n) && n <= 0) out.minutes = n;
+  }
   // A timer needs its length, unless it is being cancelled.
   if (call.tool === 'timer' && out.do !== 'cancel' && out.minutes === undefined)
     return { ok: false, error: 'minutes missing' };

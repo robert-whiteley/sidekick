@@ -26,6 +26,8 @@ jest.mock('@/memory/store', () => ({
   savedFacts: async () => [{ id: 1, text: 'my locker is 42', status: 'saved' }],
   recentMoments: async () => [],
   applyRetention: async () => {},
+  ownerVoice: async () => [1, 0],
+  forgetOwnerVoice: async () => {},
 }));
 jest.mock('@/engine/followup-notify', () => ({
   addToCalendar: jest.fn(),

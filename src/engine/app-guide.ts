@@ -77,9 +77,9 @@ export const CONTROLS: GuideControl[] = [
   {
     id: 'camera-view',
     says:
-      'In the camera view, the Live switch turns the live camera on: Sidekick then sees what ' +
-      'the camera sees, can answer about it and can watch for things. A red Live badge shows ' +
-      'at the top while it is on; tap it to stop.',
+      'In the camera view, the Live memory switch turns the live camera on: Sidekick then sees ' +
+      'what the camera sees, can answer about it and can watch for things. A red dot shows ' +
+      'by it while on; switch it off to stop.',
     detail: 'Video and frames stay on the phone. Filming uses battery and storage while it is on.',
     file: CHAT,
     marks: [
@@ -151,12 +151,13 @@ export const CONTROLS: GuideControl[] = [
 export const MEMORY_TABS: { tab: string; label: string; says: string; page?: MemoryPage }[] = [
   { tab: 'you', label: 'You', says: 'facts about the user', page: 'facts' },
   { tab: 'people', label: 'People', says: 'the people heard or named', page: 'people' },
-  { tab: 'todos', label: 'To-dos', says: 'reminders and things to do', page: 'todos' },
+  { tab: 'todos', label: 'To-dos', says: 'reminders and to-dos', page: 'todos' },
+  { tab: 'notes', label: 'Notes', says: 'notes', page: 'notes' },
   { tab: 'timeline', label: 'Timeline', says: 'everything remembered, by time', page: 'timeline' },
   {
     tab: 'did',
     label: 'Activity',
-    says: 'what Sidekick did for the user, each row opening its item',
+    says: 'what Sidekick did, each row opening its item',
   },
   { tab: 'saved', label: 'Saved', says: 'saved items', page: 'saved' },
   { tab: 'storage', label: 'Storage', says: 'the space used' },
@@ -214,7 +215,7 @@ export const CAN_DO: GuideAbility[] = [
   {
     says:
       'remember what the user tells you, find what was said, seen or noted earlier, recap a ' +
-      'day or a topic, show your Memory pages, and hand a note to the phone’s notes app',
+      'day or a topic, show your Memory pages, and keep, find, edit or delete notes',
     tools: ['memory_search', 'recap', 'remember', 'show_saved', 'play_recording', 'note'],
   },
   {

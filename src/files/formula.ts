@@ -113,6 +113,7 @@ function tokenize(src: string, sheets: string[] = []): Tok[] {
   const named = sheets
     .filter((n) => n && !/^[A-Za-z_][A-Za-z0-9_.]*$/.test(n))
     .sort((x, y) => y.length - x.length);
+  const isSheet = (name: string) => sheets.some((n) => n.toLowerCase() === name.toLowerCase());
   const s = src.trim().replace(/^=/, '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
   while (i < s.length) {
     const c = s[i];
@@ -134,7 +135,16 @@ function tokenize(src: string, sheets: string[] = []): Tok[] {
         }
         v += s[i++];
       }
-      if (i >= s.length) throw new FormulaError('a text in quotes is not closed');
+      if (i >= s.length) {
+        // COUNTIF(C:C, ">10) (the closing quote left out, cloud bench 30 Nov): the text ends
+        // before the brackets that close the formula.
+        const close = /\)+$/.exec(v);
+        if (!close || !v.slice(0, close.index).trim())
+          throw new FormulaError('a text in quotes is not closed');
+        out.push({ t: 'str', v: v.slice(0, close.index) });
+        i = s.length - close[0].length;
+        continue;
+      }
       i++;
       out.push({ t: 'str', v });
       continue;
@@ -149,6 +159,13 @@ function tokenize(src: string, sheets: string[] = []): Tok[] {
     if (c === "'") {
       const end = s.indexOf("'", i + 1);
       if (end < 0) throw new FormulaError("a 'sheet name' must be followed by !");
+      const quoted = s.slice(i + 1, end);
+      // 'Price list'[Unit price]: a sheet's column written like an Excel table's.
+      if (s[end + 1] === '[' && isSheet(quoted)) {
+        out.push({ t: 'sheet', v: quoted });
+        i = end + 1;
+        continue;
+      }
       if (s[end + 1] !== '!') {
         // Text in single quotes, as the model writes it: SUMIFS(C:C, A:A, 'Red'). Excel refuses
         // it; the question was plain, so it is read as "Red".
@@ -161,11 +178,13 @@ function tokenize(src: string, sheets: string[] = []): Tok[] {
       continue;
     }
     const sheet = named.find(
-      (n) => s[i + n.length] === '!' && s.slice(i, i + n.length).toLowerCase() === n.toLowerCase(),
+      (n) =>
+        (s[i + n.length] === '!' || s[i + n.length] === '[') &&
+        s.slice(i, i + n.length).toLowerCase() === n.toLowerCase(),
     );
     if (sheet) {
       out.push({ t: 'sheet', v: sheet });
-      i += sheet.length + 1;
+      i += sheet.length + (s[i + sheet.length] === '!' ? 1 : 0);
       continue;
     }
     const num = /^(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?/.exec(s.slice(i));
@@ -180,6 +199,9 @@ function tokenize(src: string, sheets: string[] = []): Tok[] {
       if (s[i] === '!') {
         out.push({ t: 'sheet', v: id[0] });
         i++;
+      } else if (s[i] === '[' && isSheet(id[0])) {
+        // Prices[Unit price]: the model writes another sheet's column like an Excel table's.
+        out.push({ t: 'sheet', v: id[0] });
       } else out.push({ t: 'id', v: id[0] });
       continue;
     }
@@ -484,6 +506,11 @@ function columnArr(t: Table, c1: number, c2: number): Arr {
 function rangeArr(t: Table, c1: number, r1: number, c2: number, r2: number): Arr {
   [c1, c2] = [Math.min(c1, c2), Math.max(c1, c2)];
   [r1, r2] = [Math.min(r1, r2), Math.max(r1, r2)];
+  // A range running past the sheet's last row stops there: the model wrote Sales!C2:C62 for
+  // data in rows 2–61, and XLOOKUP of the empty 62nd gave #N/A for the whole SUMPRODUCT (cloud
+  // bench, 30 Nov). Empty cells add nothing to anything else.
+  const last = t.sheet.rows.length - 1;
+  if (r1 <= last && r2 > last) r2 = last;
   const rows = r2 - r1 + 1;
   const cols = c2 - c1 + 1;
   if (rows * cols > FORMULA_LIMITS.cells) throw new FormulaError('that range is too big');

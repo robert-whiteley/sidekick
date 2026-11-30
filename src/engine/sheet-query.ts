@@ -8,6 +8,7 @@
  */
 import {
   addColumn,
+  findColumn,
   FormulaError,
   type FormulaContext,
   resultError,
@@ -16,7 +17,16 @@ import {
   splitFormulas,
   splitTop,
 } from '@/files/formula';
-import { formatValue, onlyNumberColumn, type Sheet, sheetSummary } from '@/files/sheet';
+import {
+  columnHolding,
+  columnValues,
+  formatValue,
+  fullestColumn,
+  onlyNumberColumn,
+  type Sheet,
+  sheetSummary,
+  tableOf,
+} from '@/files/sheet';
 import {
   fillPrompt,
   parseFillReply,
@@ -109,6 +119,21 @@ export function readShow(show: unknown, groups?: unknown): GroupShow {
 }
 
 /**
+ * Named groups that are values of column [group]; none of them (the model named the column
+ * itself: {"group_by": "Team", "show": "named", "groups": "Team"} for "the most expensive item",
+ * cloud bench 30 Nov): a result for each value instead. Compared in code, on the sheet's cells.
+ */
+export function inColumn(asked: GroupShow, sheet: Sheet, group: string): GroupShow {
+  if (!asked || !('values' in asked)) return asked;
+  const t = tableOf(sheet);
+  const c = findColumn(t, group.replace(/^\[|\]$/g, '').trim());
+  if (c < 0) return asked;
+  const have = new Set(columnValues(t, c).map((v) => formatValue(v).trim().toLowerCase()));
+  const values = asked.values.filter((v) => have.has(v.trim().toLowerCase()));
+  return values.length ? { values } : { each: true };
+}
+
+/**
  * The formula for [aggregate] of column [of] by column [group], as [asked]: one result for each
  * value, largest first (smallest first for min); the one value with the largest or smallest
  * result ("which team spent the most", "the most expensive item" names it); one for each named
@@ -145,6 +170,19 @@ export function groupedFormula(
   return `=${all}(${values})`;
 }
 
+/** "All rows: 378 (=SUM([Quantity]))" under a result for each group; null if it can't be had. */
+function overallLine(formula: string, aggregate: string, ctx: FormulaContext): string | null {
+  try {
+    const v = runFormula(formula, ctx);
+    if (resultError(v)) return null;
+    const name = aggregate.trim().toLowerCase();
+    const what = name === 'count' ? 'All rows' : name === 'sum' || !name ? 'Total' : 'All rows';
+    return `${what}: ${resultText(v)} (${asFormula(formula)})`;
+  } catch {
+    return null;
+  }
+}
+
 /** The answer text: what it is, the result, and the formula used. */
 export function sheetAnswerText(result: string, formula: string, label?: string): string {
   const multi = result.includes('\n');
@@ -152,16 +190,20 @@ export function sheetAnswerText(result: string, formula: string, label?: string)
   return `${head}${result}\n\nFormula: ${asFormula(formula)}`;
 }
 
-/** Works out [question] on [sheets] (bare columns refer to [sheet]). */
+/**
+ * Works out [question] on [sheets] (bare columns refer to [sheet]). [previous]: the last question
+ * about this sheet and its answer, so a follow-up ("and the least?") is read with it.
+ */
 export async function answerSheetQuestion(
   question: string,
   sheets: Sheet[],
   sheet: number,
   ask: Ask,
   now = new Date(),
+  previous?: { q: string; a: string },
 ): Promise<SheetAnswer> {
   const tool = sheetTool(sheets);
-  const prompt = fillPrompt(question, now, tool);
+  const prompt = fillPrompt(question, now, tool, previous);
   const ctx: FormulaContext = { sheets, sheet, now: now.getTime() };
   let p = prompt;
   let last: { formula?: string; error: string } = { error: '' };
@@ -169,20 +211,37 @@ export async function answerSheetQuestion(
     const reply = await ask(p, ROUTER_SYSTEM, FILL_TOKENS).catch(() => '');
     const call = parseFillReply(reply, tool.name);
     if (call?.tool === 'none') return attempt === 0 ? { kind: 'read' } : failed(last);
+    // groups as a list (["Red", "Blue"]) is text to the schema, which would drop it.
+    if (call && Array.isArray(call.args?.groups)) call.args.groups = call.args.groups.join(', ');
     const v = call ? validateCall(call, [tool]) : null;
     if (!v || !v.ok) {
       last = { error: v && !v.ok ? v.error : 'no formula in the reply' };
     } else {
       const label = typeof v.args.label === 'string' ? v.args.label : undefined;
       const column = typeof v.args.new_column === 'string' ? v.args.new_column : undefined;
-      const group = typeof v.args.group_by === 'string' ? v.args.group_by.trim() : '';
+      let group = typeof v.args.group_by === 'string' ? v.args.group_by.trim() : '';
+      // Groups named with no group_by ("the total for Red and the total for Blue" filled
+      // {"of": "Cost", "aggregate": "sum", "groups": ["Red", "Blue"]}, cloud bench 30 Nov): the
+      // column that holds them, found on the sheet.
+      const named = readShow('named', v.args.groups);
+      const given = typeof v.args.formula === 'string' && v.args.formula.trim();
+      if (!group && !column && !given && named && 'values' in named) {
+        group = columnHolding(sheets[sheet], named.values) ?? '';
+        if (group && v.args.show == null) v.args.show = 'named';
+      }
       let formula = typeof v.args.formula === 'string' ? v.args.formula : '';
       try {
         const aggregate = String(v.args.aggregate ?? '').trim();
+        // A count with no column ({"aggregate": "count"} for "how many rows are there?", cloud
+        // bench 30 Nov) counts the rows by the fullest column.
+        if (aggregate.toLowerCase() === 'count' && !group && !formula.trim() && !v.args.of)
+          v.args.of = fullestColumn(sheets[sheet]) ?? '';
         // aggregate and of alone, with no formula, are one result over all rows ("add up the net
         // prices" filled {"aggregate": "sum", "of": "B"}: cloud emulator, 28 Nov).
         if ((group || (aggregate && !formula.trim())) && !column) {
-          const asked = group ? readShow(v.args.show, v.args.groups) : null;
+          const asked = group
+            ? inColumn(readShow(v.args.show, v.args.groups), sheets[sheet], group)
+            : null;
           // The model's formula is kept unless it asked for each value or the top one, or gave none.
           if ((asked && ('each' in asked || 'top' in asked)) || !formula.trim())
             formula = groupedFormula(
@@ -193,6 +252,23 @@ export async function answerSheetQuestion(
               onlyNumberColumn(sheets[sheet]),
             );
         }
+        // A result for each group also gets the one over all rows, as Excel's GROUPBY adds a
+        // total: asked "what is the total quantity?", the model still named a group_by
+        // ({"aggregate": "sum", "of": "D", "group_by": "B"}, cloud bench 30 Nov; "how many
+        // rows" gave a count per team on the phone), and the answer asked for is then there too.
+        const of = String(v.args.of ?? '').trim();
+        const agg = aggregate || (of ? 'sum' : 'count');
+        let overall: string | null = null;
+        if (group && !column && formula.startsWith('=SORT(GROUPBY('))
+          try {
+            overall = groupedFormula(
+              '',
+              agg,
+              of || (agg.toLowerCase() === 'count' ? group : ''),
+              null,
+              onlyNumberColumn(sheets[sheet]),
+            );
+          } catch {}
         if (!formula.trim()) throw new FormulaError('formula missing');
         if (column) {
           const r = addColumn(ctx, column, formula);
@@ -227,12 +303,18 @@ export async function answerSheetQuestion(
           const value = runFormula(formula, ctx);
           const err = resultError(value);
           if (err) last = { formula, error: `the formula gives ${err}` };
-          else
+          else {
+            const all = overall ? overallLine(overall, agg, ctx) : null;
             return {
               kind: 'answer',
-              text: sheetAnswerText(resultText(value), formula, label),
+              text: sheetAnswerText(
+                all ? `${resultText(value)}\n${all}` : resultText(value),
+                formula,
+                label,
+              ),
               formula: asFormula(formula),
             };
+          }
         }
       } catch (e) {
         if (!(e instanceof FormulaError)) throw e;

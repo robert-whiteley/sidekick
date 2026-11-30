@@ -58,6 +58,7 @@ import {
 } from './people';
 import {
   BROADCAST_LABEL,
+  speakerLabelSql,
   CONVERSATION_GAP_MS,
   nextLabelNo,
   type PersonRef,
@@ -192,11 +193,25 @@ async function storeVoice(
   labelNo?: number,
 ): Promise<Known> {
   const db = await getDb();
-  const r = await db.execute(
-    'INSERT INTO speakers (is_owner, centroid, count, consented_at) VALUES (?, ?, ?, ?)',
-    [isOwner ? 1 : 0, JSON.stringify(centroid), count, consentedAt],
-  );
-  const id = r.insertId!;
+  // The owner's voice learned again after Forget my voice: the same row, so their lines stay theirs.
+  const forgotten = isOwner
+    ? ((await db.execute("SELECT id FROM speakers WHERE is_owner = 1 AND centroid = '[]' LIMIT 1"))
+        .rows[0]?.id as number | undefined)
+    : undefined;
+  if (forgotten != null)
+    await db.execute('UPDATE speakers SET centroid = ?, count = ? WHERE id = ?', [
+      JSON.stringify(centroid),
+      count,
+      forgotten,
+    ]);
+  const id =
+    forgotten ??
+    (
+      await db.execute(
+        'INSERT INTO speakers (is_owner, centroid, count, consented_at) VALUES (?, ?, ?, ?)',
+        [isOwner ? 1 : 0, JSON.stringify(centroid), count, consentedAt],
+      )
+    ).insertId!;
   if (isOwner) pushOwnerVoice(centroid);
   else {
     if (labelNo != null)
@@ -364,6 +379,17 @@ export async function forgetUnagreedVoices(): Promise<number> {
   const n = (del.rowsAffected ?? 0) + (wiped.rowsAffected ?? 0);
   if (n) console.log(`[voice] removed ${n} stored voice(s) that never agreed to notes`);
   return n;
+}
+
+/**
+ * Settings → Forget my voice: the owner's learned voice is deleted, here and in the native
+ * listener. Their questions and memories stay theirs; the voice is learned again from their next
+ * spoken questions, and until then any voice may interrupt an answer (as before it was learned).
+ */
+export async function forgetOwnerVoice() {
+  const db = await getDb();
+  await db.execute("UPDATE speakers SET centroid = '[]', count = 0 WHERE is_owner = 1");
+  pushOwnerVoice(null);
 }
 
 /** A push-to-talk clip is always the owner: use it to learn their voice. */
@@ -698,7 +724,11 @@ export async function currentConversationForNames(
   return { lastId: rows[0].id as number, startId: convo[0].id as number, lines, labels };
 }
 
-/** What an unnamed voice seems to be ("Waiter"); the latest reading, with more context, wins. */
+/**
+ * What an unnamed voice said or did ("asked for bread"), its label until a name is known; the
+ * latest reading, with more context, wins. Stored voices only: a voice that hasn't agreed (consent
+ * mode) has no row, so nothing about it is kept.
+ */
 export async function setSpeakerDescription(speakerId: number, description: string) {
   const db = await getDb();
   await db.execute(
@@ -1085,7 +1115,7 @@ export async function countPendingEmbeds(): Promise<number> {
 const MOMENT_SELECT =
   // Unnamed voices show as their automatic label ("Person 3") in lists and prompts.
   // A voice from a broadcast is never shown as a person.
-  `SELECT m.*, CASE WHEN s.heard_as = 'broadcast' AND s.name IS NULL THEN '${BROADCAST_LABEL}' ELSE COALESCE(s.name, s.description, 'Person ' || s.label_no) END AS name, s.is_owner FROM moments m LEFT JOIN speakers s ON s.id = m.speaker_id`;
+  `SELECT m.*, CASE WHEN s.heard_as = 'broadcast' AND s.name IS NULL THEN '${BROADCAST_LABEL}' ELSE ${speakerLabelSql('s')} END AS name, s.is_owner FROM moments m LEFT JOIN speakers s ON s.id = m.speaker_id`;
 
 /** Hybrid search: meaning (vectors) + exact words (FTS5), narrowed by time words in the question. */
 export async function searchMemory(

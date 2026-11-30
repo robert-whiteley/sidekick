@@ -2,7 +2,8 @@
 # Every tap, swipe, key or text on the test phone goes through here (Claude sessions can't call
 # `adb shell input` directly: scripts/claude-guard.py). Silent when it sends; refuses (exit 3) when
 # Sidekick isn't the app in front, the phone isn't taken, the target is the status bar, or the
-# battery is too low or hot.
+# battery is too low or hot. PHONE_INPUT_MESSAGES=1: Google Messages in front is allowed too
+# (the voice keyboard test, in a blank new message only).
 #   scripts/phone-input.sh tap X Y | swipe X1 Y1 X2 Y2 [MS] | text "words" | key KEYCODE_BACK
 set -u
 LOCK="${SIDEKICK_PHONE_LOCK:-/tmp/claude-$(id -u)/sidekick-phone.lock}"
@@ -45,6 +46,13 @@ fi
 for i in 1 2 3 4; do
   focus=$("$ADB" shell dumpsys window 2>/dev/null | tr -d '\r' | grep -m1 mCurrentFocus)
   case "$focus" in *"$PKG/"*) break ;; esac
+  # The voice keyboard test types into a blank new message (no recipient, so nothing can be sent):
+  # PHONE_INPUT_MESSAGES=1 also allows Google Messages in front (owner's go-ahead, 30 Nov 2026).
+  [ "${PHONE_INPUT_MESSAGES:-0}" = 1 ] && case "$focus" in *com.google.android.apps.messaging/*) break ;; esac
+  # PHONE_INPUT_CLOCK=1: Google Clock in front, to stop a test timer Sidekick couldn't stop.
+  [ "${PHONE_INPUT_CLOCK:-0}" = 1 ] && case "$focus" in *com.google.android.deskclock/*) break ;; esac
+  # PHONE_INPUT_PICKER=1: the system file picker Sidekick opened (Attach a file), to pick test files.
+  [ "${PHONE_INPUT_PICKER:-0}" = 1 ] && case "$focus" in *com.google.android.documentsui/*) break ;; esac
   [ "$i" = 4 ] && stop "Sidekick is not in front (${focus:-no window}); stopped. Report it; at most one HOME key."
   sleep "${FOCUS_WAIT:-2}"
 done

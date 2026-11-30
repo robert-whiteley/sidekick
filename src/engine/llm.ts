@@ -287,6 +287,19 @@ export async function askLlmAside(prompt: string, maxTokens: number): Promise<st
 }
 
 /**
+ * A short side step of the answer being written (the lookup's search words): its own throwaway
+ * chat with [system], ahead of background passes (they yield to it), unlike [askLlmAside].
+ */
+export async function askLlmSide(
+  prompt: string,
+  system: string,
+  maxTokens: number,
+): Promise<string> {
+  const { text } = await askLlm(prompt, null, () => {}, { system, maxTokens, scratch: true });
+  return text;
+}
+
+/**
  * The next fresh chat starts with [start]: read it in now, in the background (after any answer),
  * so that question doesn't wait for it.
  */

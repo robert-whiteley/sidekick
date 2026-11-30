@@ -4,7 +4,7 @@
  * share is, how a long text is cut to fit the model, the (small) prompts, and who said what in a
  * recording. Pure; tested in __tests__/shared-doc-test.ts.
  */
-import type { FileType } from '@/files/kinds';
+import { extForMime, extOf, type FileType } from '@/files/kinds';
 import type { Sheet } from '@/files/sheet';
 import { chunkText } from '@/memory/sources-logic';
 import {
@@ -47,6 +47,8 @@ export type Attachment = {
   summary?: string;
   /** A column was added: the sheet can be saved. */
   changed?: boolean;
+  /** The last question about this sheet and its answer, for a follow-up ("and the least?"). */
+  lastAsk?: { q: string; a: string };
   /** A picture to ask about (the Ask screen shows it as a shared picture). */
   path?: string;
   /** A video's still pictures, and what is in them once looked at. */
@@ -55,6 +57,26 @@ export type Attachment = {
   /** A video's speech can't be read on this phone (only its pictures are). */
   noSpeech?: boolean;
 };
+
+/**
+ * The name to show for a picked or shared file. Android's file picker can give the document's
+ * id ("msf:1000101511", "document:42") where the file name should be, which lost the extension,
+ * so the kind was guessed wrong: the name the phone has for it ([displayName], read natively)
+ * wins, and an id gets a plain name with the extension of its type.
+ */
+export function attachedName(raw: string | undefined, mime?: string, displayName?: string | null) {
+  const shown = displayName?.trim();
+  if (shown) return shown;
+  const name = (raw ?? '').trim();
+  const ext = extForMime(mime);
+  const isId = !name || /^[a-z_-]*:?\d+$/i.test(name) || /^[a-z]+:[^.]*$/i.test(name);
+  if (!isId) return extOf(name) || !ext ? name : `${name}.${ext}`;
+  return ext ? `Attached file.${ext}` : 'Attached file';
+}
+
+/** A file that couldn't be read at all, named. */
+export const unreadableText = (name: string) =>
+  `I couldn't read "${name}": it may be damaged, empty or a kind of file I can't open. Try saving it again, or as a CSV.`;
 
 /** The model's window is 4,096 tokens; one pass reads about 2,300 tokens of text at most. */
 export const DOC_LIMITS = {

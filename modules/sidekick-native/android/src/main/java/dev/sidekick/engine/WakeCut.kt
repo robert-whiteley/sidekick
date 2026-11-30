@@ -1,0 +1,112 @@
+package dev.sidekick.engine
+
+/**
+ * The wake word said in one breath with the question ("Hey Sidekick what time is it"). The wake
+ * word spotter fires while the question is still being said, so the line the voice detector closes
+ * holds both. Whether a line is a question is decided on the mic thread from where the wake word
+ * fell in the audio (never from a clock read after speech-to-text, which can take seconds while it
+ * loads again: the question used to arrive after its window had shut and was kept as a "Someone"
+ * line). The question is then the words after the wake word. Pure; tested in WakeCutTest.
+ */
+object WakeCut {
+  /**
+   * The spotter fires a little after the wake word ends (it decodes in chunks). A line that ended
+   * up to this long before it fired still held the wake word.
+   */
+  const val LAG_SAMPLES = SAMPLE_RATE
+
+  /**
+   * How a line relates to the last wake word. [id]: that wake word (its sample index), so the
+   * speech thread answers it once. [offset]: where it fired inside the line's audio, or -1 when
+   * the line began after it (a question after a pause). [onlyWake]: the line ended before the
+   * spotter fired, so it is the wake word alone and needs no speech-to-text.
+   */
+  data class Tag(val id: Long, val offset: Int, val onlyWake: Boolean)
+
+  /**
+   * The wake word's [Tag] for the line of audio [audioStart, segEnd) whose speech began at
+   * [segStart] (absolute samples; the audio starts a little earlier, see PreRoll), or null when
+   * the line has nothing to do with it. [wakeAt]: where the spotter fired (-1: not yet); [window]:
+   * how long after it a question may start.
+   */
+  fun tag(audioStart: Long, segStart: Long, segEnd: Long, wakeAt: Long, window: Long, lag: Int = LAG_SAMPLES): Tag? {
+    if (wakeAt < 0) return null
+    if (segStart < wakeAt) {
+      if (segEnd + lag < wakeAt) return null
+      val offset = (wakeAt - audioStart).coerceIn(0L, segEnd - audioStart).toInt()
+      return Tag(wakeAt, offset, segEnd <= wakeAt)
+    }
+    return if (segStart - wakeAt <= window) Tag(wakeAt, -1, false) else null
+  }
+
+  fun normalize(s: String) = s.lowercase().replace(Regex("[^a-z0-9 ]"), " ").trim().replace(Regex("\\s+"), " ")
+
+  /**
+   * How many words, from [word] on, are the wake phrase's last word: 1, 2 when the model split it
+   * ([next]: "side kick"), 0 when it is not. A letter or two of mishearing is allowed ("sidekik").
+   */
+  fun isWake(word: String, next: String?, wakePhrase: String): Int {
+    val last = normalize(wakePhrase).split(" ").last()
+    if (last.isEmpty()) return 0
+    val w = normalize(word).replace(" ", "")
+    if (close(w, last)) return 1
+    if (next != null && close(w + normalize(next).replace(" ", ""), last)) return 2
+    return 0
+  }
+
+  private fun close(a: String, b: String): Boolean {
+    if (a.isEmpty()) return false
+    if (a == b) return true
+    val allowed = if (b.length >= 6) 2 else 0
+    return allowed > 0 && distance(a, b) <= allowed
+  }
+
+  private fun distance(a: String, b: String): Int {
+    var prev = IntArray(b.length + 1) { it }
+    for (i in 1..a.length) {
+      val cur = IntArray(b.length + 1)
+      cur[0] = i
+      for (j in 1..b.length) {
+        cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+      }
+      prev = cur
+    }
+    return prev[b.length]
+  }
+
+  /**
+   * The question in a line that holds the wake word: the words after the last wake word heard
+   * before the spotter fired at [wakeSec] (words: text with start time in seconds). When the
+   * transcript has no wake word there (speech-to-text dropped or misheard it), the whole line
+   * minus a leading wake phrase.
+   */
+  fun request(words: List<Pair<String, Float>>, wakeSec: Float, wakePhrase: String): String {
+    var after = -1
+    for (i in words.indices) {
+      if (words[i].second > wakeSec) break
+      val n = isWake(words[i].first, words.getOrNull(i + 1)?.first, wakePhrase)
+      if (n > 0) after = i + n
+    }
+    if (after >= 0) return tidy(words.drop(after).joinToString(" ") { it.first })
+    return strip(words.joinToString(" ") { it.first }, wakePhrase)
+  }
+
+  /** Whether [raw] begins with the wake phrase or just its last word ("Sidekick, …"). */
+  fun startsWithWake(raw: String, wakePhrase: String): Boolean {
+    val n = normalize(raw)
+    val phrase = normalize(wakePhrase)
+    return n.startsWith(phrase) || n.startsWith(phrase.split(" ").last())
+  }
+
+  /** "Hey Sidekick, what's this?" -> "what's this?" (also drops a mis-heard first word or two). */
+  fun strip(raw: String, wakePhrase: String): String {
+    val words = raw.trim().split(Regex("\\s+"))
+    val wakeWords = normalize(wakePhrase).split(" ")
+    val last = wakeWords.last()
+    val idx = words.take(wakeWords.size + 2).indexOfFirst { normalize(it) == last }
+    val rest = if (idx >= 0) words.drop(idx + 1) else words
+    return tidy(rest.joinToString(" "))
+  }
+
+  private fun tidy(s: String) = s.trim().trimStart(',', '.', ' ', '!', '?')
+}

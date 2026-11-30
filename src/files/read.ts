@@ -17,7 +17,7 @@ import {
 } from './bytes';
 import { describeOther, extOf, fileType, type FileType, sniffType, TYPE_LABEL } from './kinds';
 import { readDocx, readEpub, readOdf, readPptx, OFFICE_LIMITS } from './office';
-import { csvSheet, type Sheet, sheetSummary, sheetText } from './sheet';
+import { csvSheet, numbersFromText, type Sheet, sheetSummary, sheetText } from './sheet';
 import { htmlToText, rtfToText, tidy } from './text-formats';
 import { readOds, readXlsx } from './workbooks';
 import { readXls, XlsError } from './xls';
@@ -226,7 +226,8 @@ function otherText(head: Uint8Array, name: string, size: number, mime?: string):
 }
 
 function sheetRead(type: FileType, sheets: Sheet[], name: string): FileRead {
-  const filled = sheets.filter((s) => s.rows.length);
+  // Numbers saved as text count as numbers (a CSV's are read as numbers already).
+  const filled = sheets.filter((s) => s.rows.length).map(numbersFromText);
   if (!filled.length) return none(type, name, `"${name}" has no cells with anything in them.`);
   return {
     kind: 'sheet',

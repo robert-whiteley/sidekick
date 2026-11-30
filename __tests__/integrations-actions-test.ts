@@ -163,3 +163,70 @@ it('queues an email offline and sends it when back online', async () => {
   expect(drafts.get(p.draft.id)?.status).toBe('sent');
   expect(fetchMock.mock.calls[1][0]).toMatch(/gmail\.googleapis\.com/);
 });
+
+describe('stop the timer (phone check, 30 Nov: the Firing notification stayed)', () => {
+  const withClock = (ringing: number[], pressed = 0) => {
+    const seq = [...ringing];
+    const n = {
+      ...native,
+      cancelTimer: jest.fn(() => true),
+      dismissTimer: jest.fn(() => true),
+      showClock: jest.fn(() => true),
+      dismissAlarm: jest.fn(() => true),
+      stopClockRinging: jest.fn(() => pressed),
+      clockRinging: jest.fn(() => (seq.length > 1 ? seq.shift()! : seq[0])),
+    };
+    setIntegrationsNative(n);
+    return n;
+  };
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('presses Stop on the ringing notification and says so once it has stopped', async () => {
+    const n = withClock([1, 1, 0], 1);
+    const p = planIntent({ type: 'cancelTimer' }, now);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(await p).toMatchObject({ kind: 'reply', done: true });
+    expect(n.stopClockRinging).toHaveBeenCalled();
+    expect(n.dismissTimer).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the dismiss intent for Clock apps that honour it', async () => {
+    const n = withClock([1, 1, 0]);
+    const p = planIntent({ type: 'cancelTimer' }, now);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(await p).toMatchObject({ kind: 'reply', done: true });
+    expect(n.dismissTimer).toHaveBeenCalled();
+    expect(n.showClock).not.toHaveBeenCalled();
+  });
+
+  it('says plainly when the Clock app kept ringing', async () => {
+    const n = withClock([1]);
+    const p = planIntent({ type: 'cancelTimer' }, now);
+    await jest.advanceTimersByTimeAsync(6000);
+    const r = await p;
+    expect(r).toMatchObject({ kind: 'reply', done: false });
+    expect(r && 'text' in r && r.text).toMatch(/didn’t let me stop/);
+    expect(n.showClock).toHaveBeenCalledWith('timers');
+  });
+
+  it('without notification access opens the timers only after the dismiss', async () => {
+    const n = withClock([-1]);
+    const p = planIntent({ type: 'cancelTimer' }, now);
+    expect(n.dismissTimer).toHaveBeenCalled();
+    expect(n.showClock).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1000);
+    // Whether it stopped can't be seen: never claimed.
+    expect(await p).toMatchObject({ kind: 'reply', done: false });
+    expect(n.showClock).toHaveBeenCalledWith('timers');
+  });
+
+  it('turns off a ringing alarm through its notification', async () => {
+    const n = withClock([1, 1, 0], 1);
+    const p = planIntent({ type: 'cancelAlarm', hour: null, minute: null }, now);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(await p).toMatchObject({ kind: 'reply', done: true });
+    expect(n.dismissAlarm).not.toHaveBeenCalled();
+  });
+});

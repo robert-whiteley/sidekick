@@ -226,21 +226,21 @@ export const CONTEXT_WEIGHT = 2;
 /**
  * Asks the model who is who in the conversation going on ("Me" is the phone's owner; others by
  * label): first names from context (who answers to a name, who is introduced or spoken to), and
- * otherwise what each person seems to be from what is said ("would you like to order?" → waiter).
+ * otherwise what each person said or did here ("took our order", "asked for bread"), the label
+ * they get until a name is known. Never a guess about who they are: a bare role guess
+ * ("Inquirer", "Customer") read as wrong or rude on the phone (1.0.3).
  */
 export function namePrompt(lines: { who: string; text: string }[]): string {
   return (
     'Here is a conversation my phone is hearing. "Me" is me; the others are labelled Person 1, ' +
-    'Person 2 and so on. Work out who each labelled person is from what THEY say and what is ' +
-    'said to them. For example, a person who asks "would you like to order?" or brings the food ' +
-    'is a waiter, and the person ordering is the customer; a person who says "tickets please" ' +
-    'or "next stop" is a bus driver or conductor.\n' +
+    'Person 2 and so on.\n' +
     'For each labelled person write one line exactly as: label | first name | description\n' +
     'First name: only if it is clear (someone calls them by it, introduces them, or they ' +
     'answer to it), else -.\n' +
-    'Description: the most precise thing the conversation shows they are, in 1 to 3 words ' +
-    '(waiter, bus driver, doctor, my colleague, shop assistant), or man, woman or child if that ' +
-    'is all that is clear, else -. Do not guess.\n\n' +
+    'Description: what that person said or did in this conversation, in 1 to 4 plain words, ' +
+    'neutral and polite (for example: took our order, asked for bread, drove the bus, talked ' +
+    'about the match), or a job only if it was said (my colleague, the doctor), else -. Never ' +
+    'guess who they are: nothing about looks, age, sex or background.\n\n' +
     lines.map((l) => `${l.who}: ${l.text}`).join('\n')
   );
 }
@@ -282,6 +282,22 @@ export function roleFromLines(lines: string[]): string | null {
 
 export type WhoGuess = { label: string; name: string | null; description: string | null };
 
+/**
+ * Descriptions of who someone seems to be (looks, age, sex), not of what they said or did:
+ * never shown or matched. Older builds stored these ("Man 3").
+ */
+export const GENERIC = new Set([
+  'man',
+  'woman',
+  'boy',
+  'girl',
+  'child',
+  'kid',
+  'person',
+  'adult',
+  'teenager',
+]);
+
 const NOT_DESCRIPTIONS = new Set([
   '-',
   'none',
@@ -293,12 +309,14 @@ const NOT_DESCRIPTIONS = new Set([
   'someone',
   'me',
   'i',
+  // Who they seem to be, not what they said or did (see namePrompt).
+  ...GENERIC,
 ]);
 
 /**
  * The model's "Person 3 | Sam | waiter" lines, kept only for labels in [labels]. A name only if
  * it is a real name that was said in [heard] (nothing invented) and no one else got it; a
- * description only if short and plain.
+ * description only if short and plain (1 to 4 words), and not who they seem to be ("man").
  */
 export function parseWhoGuesses(text: string, labels: string[], heard: string): WhoGuess[] {
   const said = new Set(heard.toLowerCase().match(/[a-z][a-z'-]+/g) ?? []);
@@ -318,7 +336,7 @@ export function parseWhoGuesses(text: string, labels: string[], heard: string): 
       .replace(/[.!]+$/, '')
       .trim();
     const description =
-      /^[a-z][a-z' -]{1,29}$/.test(d) && d.split(/\s+/).length <= 3 && !NOT_DESCRIPTIONS.has(d)
+      /^[a-z][a-z' -]{1,39}$/.test(d) && d.split(/\s+/).length <= 4 && !NOT_DESCRIPTIONS.has(d)
         ? d
         : null;
     if (name || description) out.push({ label, name, description });

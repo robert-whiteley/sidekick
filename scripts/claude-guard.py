@@ -13,6 +13,9 @@ import re
 import shlex
 import sys
 
+# A blank new message (SENDTO with a bare "sms:" and no extras, so no recipient and nothing can be
+# sent): the voice keyboard test types there (owner's go-ahead, 30 Nov 2026).
+BLANK_SMS = re.compile(r'action\.SENDTO\b.*(^|\s)-d\s+[\'"]?sms:[\'"]?(\s|$)')
 APP = 'app.ondevice.sidekick'
 RULE_FILES = {'CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', 'AGENT.md', 'GEMINI.md',
               '.cursorrules', '.windsurfrules', 'copilot-instructions.md'}
@@ -341,7 +344,8 @@ def check_phone_shell(w):
         deny('Never read personal data on the phone (messages, contacts, photos, calendars).')
     if p == 'am' and args and args[0] in ('start', 'start-activity', 'startservice', 'start-foreground-service', 'broadcast'):
         if re.search(r'android\.intent\.action\.(SEND|SENDTO|SEND_MULTIPLE|CALL|DIAL|VIEW)\b', text) \
-                and APP not in text and not re.search(r'(^|\s)-d\s+[\'"]?sidekick:', text):
+                and APP not in text and not re.search(r'(^|\s)-d\s+[\'"]?sidekick:', text) \
+                and not (BLANK_SMS.search(text) and not re.search(r'\s--?e[sila]*\s|address', text)):
             deny('Never send, draft, call or open things outside Sidekick from adb.')
         comps = re.findall(r'(?:^|\s)-n\s+(\S+)', text) + re.findall(r'(?:^|\s)-p\s+(\S+)', text)
         for c in comps:

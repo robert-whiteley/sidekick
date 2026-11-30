@@ -34,10 +34,12 @@ import {
   type OnlineJob,
   type OnlineJobKind,
   queuedLine,
+  retryDelayMs,
   type TravelMode,
   waitingCard,
 } from './online-queue-logic';
 import { notices } from './notices';
+import { noteWaiting } from '@/web/reachability';
 import { errorLabel } from './log';
 
 type Native = {
@@ -299,6 +301,10 @@ export function queueOnline(
     for (const old of jobs) if (!next.includes(old)) notices.dismiss(cardKey(old.id));
     postWaiting(job);
   }
+  // The next request anywhere in Sidekick that reaches a server wakes it (reachability.ts).
+  noteWaiting();
+  retryAttempt = 0;
+  planRetry();
   syncOnlineNative();
   return queuedLine(kind);
 }
@@ -427,6 +433,32 @@ export function restoreOnlineCards(now = Date.now()) {
   }
 }
 
+/** Tries again while work waits (only after startOnlineQueue: the running app). */
+let retrying = false;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retryAttempt = 0;
+
+function planRetry() {
+  if (!retrying || retryTimer) return;
+  if (!d().load().some(jobWaiting)) {
+    retryAttempt = 0;
+    return;
+  }
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    retryAttempt++;
+    // In the background the native wake-ups (Offline.kt) do it; JS may not run anyway.
+    if (d().active()) catchUp();
+    planRetry();
+  }, retryDelayMs(retryAttempt));
+}
+
+function stopRetry() {
+  retrying = false;
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+}
+
 const catchUp = () =>
   void (async () => {
     if (d().load().some(jobWaiting) && (await d().online())) await drainOnlineQueue();
@@ -456,7 +488,11 @@ export function startOnlineQueue(): () => void {
   });
   // Sidekick's own network back while Android said online all along: no network change comes.
   const offReached = onServerReachedAgain(catchUp);
-  const stops = [offSettings, offRoutines, () => appState.remove(), offReached];
+  // Nor when a per-app block is lifted: tried again now and then while work waits.
+  retrying = true;
+  retryAttempt = 0;
+  planRetry();
+  const stops = [offSettings, offRoutines, () => appState.remove(), offReached, stopRetry];
   // The iPhone has no native network wake-up: its connection changes while Sidekick is open.
   if (Platform.OS === 'ios') stops.push(watchNetworkIos());
   stops.push(watchDirectionTaps());

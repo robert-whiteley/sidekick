@@ -4,6 +4,7 @@
  */
 import { USER_AGENT } from './lookup-logic';
 import { extractPage, PAGE_LIMITS, readableUrl } from './page-logic';
+import { trackedFetch } from './reachability';
 
 export type Page = { url: string; title: string; text: string };
 
@@ -16,7 +17,7 @@ export async function fetchPage(url: string, doFetch: typeof fetch = fetch): Pro
   const timer = setTimeout(() => ctl.abort(), PAGE_LIMITS.timeoutMs);
   let res: Response;
   try {
-    res = await doFetch(url, {
+    res = await trackedFetch(doFetch, url, {
       signal: ctl.signal,
       headers: { Accept: 'text/html,application/xhtml+xml', 'User-Agent': USER_AGENT },
       credentials: 'omit',

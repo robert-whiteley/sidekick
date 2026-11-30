@@ -39,7 +39,7 @@ import { cameraChangeFor } from './camera-settings-logic';
 import { runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { runControl } from '@/integrations/phone-controls';
-import { type CameraMode, handNote, openCameraApp } from '@/integrations/hand-off';
+import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import type { Control, PanelKind } from '@/integrations/phone-controls-logic';
 import { integrationsNative, type MediaCommand } from '@/integrations/native';
@@ -54,8 +54,12 @@ import {
   convertTool,
   dateTool,
   timeInTool,
+  timerRefusal,
   type DateArgs,
 } from '@/integrations/compute';
+import { NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
+import { translateRefusal } from '@/integrations/translate';
+import { namedList, withListMark } from '@/integrations/reminders-logic';
 import type { FindRequest } from './phone-search';
 import type { FileDo, SaveFormat, ScreenDo } from './device-tools-logic';
 import type { HealthKind } from '@/integrations/health-logic';
@@ -131,6 +135,7 @@ const defaultAsk = async (prompt: string, system: string, maxTokens: number) =>
 /* eslint-disable @typescript-eslint/no-require-imports */
 const lazy = {
   reminders: () => require('./reminders-tool') as typeof import('./reminders-tool'),
+  notes: () => require('./notes-tool') as typeof import('./notes-tool'),
   automations: () =>
     require('@/integrations/automations') as typeof import('@/integrations/automations'),
   smartHome: () => require('./smart-home') as typeof import('./smart-home'),
@@ -381,13 +386,16 @@ async function toolOutcome(
       if (bad) return null;
       return intent({ type: 'alarm', hour: +m[1], minute: +m[2], label: str(a.label) });
     }
-    case 'timer':
+    case 'timer': {
       if (a.do === 'cancel') return intent({ type: 'cancelTimer' });
+      const no = timerRefusal(a.minutes as number, question);
+      if (no) return { kind: 'reply', text: no };
       return intent({
         type: 'timer',
         seconds: Math.round((a.minutes as number) * 60),
         label: str(a.label),
       });
+    }
     case 'navigate': {
       const destination = str(a.destination);
       const mode = (str(a.mode) || 'driving') as 'driving';
@@ -427,7 +435,11 @@ async function toolOutcome(
         if (!str(a.title)) return { kind: 'reply', text: 'What should I add to your list?' };
         // The model often gives the whole request as the title ("Put eggs on my to-do list",
         // cloud bench, 29 Nov): the reminder reader takes the thing out of it.
-        const what = parseReminderRequest(str(a.title), now)?.title ?? str(a.title);
+        const thing = parseReminderRequest(str(a.title), now)?.title ?? str(a.title);
+        // "Add eggs to my shopping list": kept in the to-do list with the list's mark, so asking
+        // what is on the shopping list finds it.
+        const list = namedList(question) ?? namedList(str(a.title));
+        const what = list ? withListMark(thing, list) : thing;
         return runTool('reminder', { what, when: str(a.when) }, question, ctx, now);
       }
       return {
@@ -585,8 +597,10 @@ async function toolOutcome(
       return computed(calculateTool(str(a.expression)), "I couldn't work that sum out.");
     case 'convert':
       return computed(
-        convertTool(a.amount as number, str(a.from), str(a.to)),
-        "I can't convert between those units.",
+        convertTool(a.amount as number, str(a.from), str(a.to), question),
+        needsIngredient(str(a.from), str(a.to))
+          ? NEEDS_INGREDIENT
+          : "I can't convert between those units.",
       );
     case 'date':
       return computed(dateTool(a as DateArgs, now), "I couldn't work that date out.");
@@ -603,10 +617,14 @@ async function toolOutcome(
         };
       await saveFact(str(a.fact).replace(/[.!]+$/, ''));
       return { kind: 'reply', text: "Got it, I'll remember that.", done: true };
-    case 'translate':
+    case 'translate': {
       if (a.talk === true && !ctx.routine)
         return { kind: 'reply', text: openInterpreter(str(a.to)) };
+      // A made-up or unknown language: said plainly, not an invented translation.
+      const no = translateRefusal(str(a.to));
+      if (no) return { kind: 'reply', text: no };
       return { kind: 'translate', text: str(a.text), to: str(a.to) };
+    }
     case 'interpreter':
       return { kind: 'reply', text: controlInterpreter(a.stop === true, str(a.to)) };
     case 'repeat':
@@ -649,7 +667,18 @@ async function toolOutcome(
     }
     case 'note':
       if (ctx.routine) return null;
-      return { kind: 'plan', plan: await handNote(str(a.text), str(a.title)) };
+      return {
+        kind: 'plan',
+        plan: await lazy
+          .notes()
+          .notesTool(
+            { do: str(a.do), text: str(a.text), title: str(a.title), about: str(a.about) },
+            question,
+            ctx.ask ?? defaultAsk,
+            now,
+            { offRecord: ctx.offRecord },
+          ),
+      };
     case 'camera_app':
       if (ctx.routine) return null;
       return { kind: 'plan', plan: openCameraApp(str(a.mode) as CameraMode) };

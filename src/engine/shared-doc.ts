@@ -13,7 +13,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import { readDeviceFile } from '@/files/device';
-import { extOf, fileType } from '@/files/kinds';
+import { extOf, fileType, TYPE_LABEL } from '@/files/kinds';
 import { csvSheet, type Sheet, sheetSummary, sheetText, toCsv } from '@/files/sheet';
 import { toXlsx } from '@/files/xlsx-write';
 import { DESCRIBE_PROMPT, parseDescription } from '@/memory/photo-text';
@@ -28,6 +28,7 @@ import { getSettings } from './settings';
 import type { SharedItem } from './share-in';
 import {
   type Attachment,
+  attachedName,
   clockOf,
   combinePrompt,
   DOC_NOTHING_FOUND,
@@ -46,10 +47,11 @@ import {
   sheetSaveAs,
   TRANSCRIPT_QUESTION,
   transcriptText,
+  unreadableText,
   videoText,
 } from './shared-doc-logic';
 import { answerSheetQuestion } from './sheet-query';
-import { errorLabel } from './log';
+import { errorLabel, logLabel } from './log';
 
 export type SharedAnswer = {
   text: string;
@@ -149,8 +151,8 @@ export async function fileAttachment(
         return { kind: 'file', name, at, typeLabel, error: r.text };
     }
   } catch (e) {
-    console.log(`[share] read failed: ${errorLabel(e)}`);
-    return { kind: 'file', name, at, error: "I couldn't read that file." };
+    console.log(`[share] read failed (${logLabel(guess)}): ${errorLabel(e)}`);
+    return { kind: 'file', name, at, typeLabel: TYPE_LABEL[guess], error: unreadableText(name) };
   } finally {
     // The text is in the chat now; the copy in the cache isn't needed.
     if (!keepFile) SidekickNative.deleteFile(path);
@@ -169,7 +171,14 @@ export async function pickAttachment(): Promise<SharedItem | null> {
   if (r.canceled || !r.result) return null;
   const picked = r.result;
   const at = Date.now();
-  const name = picked.name || 'Attached file';
+  const mime = picked.type || undefined;
+  let shown: string | null = null;
+  try {
+    shown = SidekickNative.displayName?.(picked.uri) ?? null;
+  } catch (e) {
+    console.log(`[attach] name: ${errorLabel(e)}`);
+  }
+  const name = attachedName(picked.name, mime, shown);
   if ((picked.size ?? 0) > ATTACH_MAX_BYTES) return { fileError: name, at };
   try {
     const dir = new Directory(Paths.cache, 'attached');
@@ -186,7 +195,7 @@ export async function pickAttachment(): Promise<SharedItem | null> {
     return {
       filePath: copy.uri.replace(/^file:\/\//, ''),
       fileName: name,
-      mime: picked.type || undefined,
+      mime,
       at,
     };
   } catch (e) {
@@ -576,24 +585,24 @@ async function answerSheet(
     return { text, ms: 0 };
   }
   onStatus('Working it out…');
-  const r = await answerSheetQuestion(q, sheets, 0, sheetAsk);
+  const r = await answerSheetQuestion(q, sheets, 0, sheetAsk, new Date(), a.lastAsk);
   if (r.kind === 'read') {
     const text = `${a.summary ?? sheetSummary(sheets)}\n\n${a.text ?? sheetText(sheets)}`;
     const x = await answerFromText(docLabel(a), text, q, onText, onStatus);
     await remember(a, q, x.text, offRecord);
-    return x;
+    return { ...x, update: { lastAsk: { q, a: x.text } } };
   }
   onText(r.text);
   await remember(a, q, r.text, offRecord);
-  const update: Partial<Attachment> | undefined =
-    r.kind === 'answer' && r.sheets
-      ? {
-          sheets: r.sheets,
-          changed: true,
-          summary: sheetSummary(r.sheets),
-          text: sheetText(r.sheets),
-        }
-      : undefined;
+  // The question and its answer are kept for a follow-up about the sheet ("and the least?").
+  const update: Partial<Attachment> = { lastAsk: { q, a: r.text } };
+  if (r.kind === 'answer' && r.sheets)
+    Object.assign(update, {
+      sheets: r.sheets,
+      changed: true,
+      summary: sheetSummary(r.sheets),
+      text: sheetText(r.sheets),
+    });
   return { text: r.text, ms: Date.now() - t0, update };
 }
 

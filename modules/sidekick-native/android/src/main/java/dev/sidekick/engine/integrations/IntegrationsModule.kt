@@ -22,6 +22,9 @@ class IntegrationsModule : Module() {
     Function("setAlarm") { hour: Int, minute: Int, label: String -> Intents.setAlarm(context, activity, hour, minute, label) }
     Function("setTimer") { seconds: Int, label: String -> Intents.setTimer(context, activity, seconds, label) }
     Function("cancelTimer") { Intents.cancelTimer(context, activity) }
+    Function("dismissTimer") { Intents.dismissTimer(context, activity) }
+    Function("clockRinging") { NotificationHub.clockRinging(context) }
+    Function("stopClockRinging") { NotificationHub.stopClockRinging(context) }
     Function("dismissAlarm") { hour: Int, minute: Int -> Intents.dismissAlarm(context, activity, hour, minute) }
     Function("snoozeAlarm") { Intents.snoozeAlarm(context, activity) }
     Function("showClock") { what: String -> Intents.showClock(context, activity, what) }
@@ -57,6 +60,10 @@ class IntegrationsModule : Module() {
     Function("openPanel") { kind: String -> PhoneControls.openPanel(context, activity, kind) }
     Function("openCamera") { mode: String -> PhoneControls.openCamera(context, activity, mode) }
     Function("createNote") { title: String, text: String -> PhoneControls.createNote(context, activity, title, text) }
+    Function("shareTargets") { PhoneControls.shareTargets(context) }
+    Function("sendNote") { pkg: String, title: String, text: String ->
+      PhoneControls.sendNote(context, activity, pkg, title, text)
+    }
     Function("playFromSearch") { query: String, pkg: String -> PhoneControls.playFromSearch(context, activity, query, pkg) }
     Function("isLocked") { PhoneControls.isLocked(context) }
     AsyncFunction("requestUnlock") { promise: Promise ->

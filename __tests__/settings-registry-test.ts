@@ -69,7 +69,13 @@ describe('every setting is in the registry', () => {
 
   it('ids are unique, and each has a name, a description and a type that fits', () => {
     expect(new Set(SETTING_IDS).size).toBe(SETTING_IDS.length);
-    const dynamic = new Set(['ai_model', 'camera_device', 'microphone', 'sound_output']);
+    const dynamic = new Set([
+      'ai_model',
+      'camera_device',
+      'microphone',
+      'sound_output',
+      'notes_app',
+    ]);
     for (const d of REGISTRY) {
       expect(d.name).toBeTruthy();
       expect(d.desc).toBeTruthy();
@@ -115,6 +121,8 @@ describe('every setting is in the registry', () => {
     allowExactReminders: 'exact_times',
     openExactRoutineSettings: 'exact_times',
     clearTrack: 'delete_location_history',
+    forgetOwnerVoice: 'forget_my_voice',
+    ownerVoice: 'read',
     requestContacts: 'contacts_source',
     clearContacts: 'contacts_source',
     requestCalendar: 'calendar_source',
@@ -165,6 +173,8 @@ describe('every setting is in the registry', () => {
     forgetHomeAssistant: 'smart_home_connection',
     homeAssistantConfig: 'read',
     healthOffered: 'read',
+    installedNoteApps: 'read',
+    noteAppLabel: 'read',
     problemText: 'read',
     deleteFollowup: 'item',
     dismissFollowup: 'item',
@@ -363,6 +373,7 @@ describe('how risky a change is', () => {
       'delete_source',
       'delete_picture_model',
       'delete_location_history',
+      'forget_my_voice',
     ])
       expect(def(id).risk).toBe('destructive');
     expect(risk('keep_video', 2, 24)).toBe('destructive');

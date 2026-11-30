@@ -83,6 +83,14 @@ test("the user's own instructions join the chat prompt, trimmed and capped", () 
   expect(long.length).toBeLessThan(ANSWER_STYLE_MAX + 50);
 });
 
+// --- Answer length ---
+
+test('a length the user asks for beats the usual short answer (phone check: 100 words gave 40–58)', () => {
+  // The model reads the length from the request: no word list or number rule in code.
+  expect(SYSTEM_PROMPT).toMatch(/one to three short sentences, unless asked for[^.]*a set length/);
+  expect(SYSTEM_PROMPT).toContain('at that length');
+});
+
 // --- Formatted answers ---
 
 test('typed answers may use markdown; spoken ones are marked plain', () => {

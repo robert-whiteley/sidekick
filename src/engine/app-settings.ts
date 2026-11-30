@@ -76,7 +76,7 @@ import {
 } from '@/memory/gallery';
 import { clearTrack } from '@/memory/places-store';
 import { isOn, setSwitch } from '@/integrations/prefs';
-import { applyRetention, deleteRange } from '@/memory/store';
+import { applyRetention, deleteRange, forgetOwnerVoice } from '@/memory/store';
 import {
   clearContacts,
   deleteSource,
@@ -97,6 +97,7 @@ import {
 } from '@/memory/sources';
 import { deletePictureModel } from './picture';
 import { normaliseFeedUrl, MAX_FEEDS } from '@/web/news-logic';
+import { installedNoteApps } from '@/integrations/note-apps';
 import { normaliseSearxUrl } from '@/web/lookup-logic';
 
 const ctx = (): RegistryCtx => ({ s: getSettings(), rec: recommended(), defaults: DEFAULTS });
@@ -130,6 +131,12 @@ function runtimeChoices(d: SettingDef): Choice[] | undefined {
       return usable(safe(() => listInputs().mics, []));
     case 'sound_output':
       return usable(safe(listOutputs, []));
+    case 'notes_app':
+      // Sidekick, and the notes apps installed now (note-apps.ts).
+      return [
+        ...(d.choices ?? []),
+        ...safe(installedNoteApps, []).map((a) => ({ value: a.pkg, label: a.label })),
+      ];
     default:
       return d.choices;
   }
@@ -471,6 +478,9 @@ async function runAction(d: SettingDef, value: SettingValue): Promise<string | n
     case 'delete_location_history':
       await clearTrack();
       return null;
+    case 'forget_my_voice':
+      await forgetOwnerVoice();
+      return null;
     case 'choose_allowed_photos':
       if (!iphone()) return 'On Android, add photo folders instead.';
       await chooseMorePhotos();
@@ -570,6 +580,8 @@ function deleteWhat(d: SettingDef, plan: Extract<SettingPlan, { kind: 'change' }
       return { kind: 'pictureModel' };
     case 'delete_location_history':
       return { kind: 'locationHistory' };
+    case 'forget_my_voice':
+      return { kind: 'ownerVoice' };
     case 'folders':
       return { kind: 'folder', label: plan.item ?? '' };
     case 'routines':
