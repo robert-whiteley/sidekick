@@ -31,9 +31,13 @@ function readEnv() {
   return { ...file, ASC_KEY_PATH: path.resolve(dir, file.ASC_KEY_PATH) };
 }
 
+// Apple's tokens last at most 20 minutes; a release waits longer for a build to process, so a
+// token is made again once it is 15 minutes old (the 30 Nov release failed with 401 after a wait).
 let jwt;
+let jwtAt = 0;
 function token() {
-  if (jwt) return jwt;
+  if (jwt && Date.now() - jwtAt < 15 * 60 * 1000) return jwt;
+  jwtAt = Date.now();
   const env = readEnv();
   const privateKeyPem = env.ASC_KEY_P8 || fs.readFileSync(env.ASC_KEY_PATH, 'utf8'); // gitleaks:allow (variable name, not a key)
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
