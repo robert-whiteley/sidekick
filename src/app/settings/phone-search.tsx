@@ -35,6 +35,7 @@ import {
 } from '@/memory/sources';
 import { AppText, TextButton } from '@/ui';
 import { errorLabel } from '@/engine/log';
+import { st } from '@/features/settings/registry-text';
 
 const isAndroid = Platform.OS === 'android';
 
@@ -46,9 +47,6 @@ const ACCESS: Record<PhotoAccess, string> = {
 
 const MIN_BATTERY = DEFAULTS.indexMinBattery;
 const n = (x: number) => x.toLocaleString();
-const pace = (onBattery: boolean, floor: number) =>
-  `New photos can be found by date and name at once. Their words and contents are read newest first: quickly while charging, ${onBattery ? `a little at a time on battery (not under ${floor}% or when warm)` : 'not on battery'}, and at once when you ask about recent ones.`;
-
 const mb = (n: number) => `${Math.max(1, Math.round((n * BYTES_PER_PHOTO) / 1e6))} MB`;
 
 /**
@@ -121,35 +119,24 @@ export default function PhoneSearchScreen() {
       if (await pickFolder(start)) await syncNow('folders');
     });
 
-  const photoHint =
+  const photoStatus =
     stats.photos > 0
       ? `${n(stats.done)} of ${n(stats.photos)} photos ready, ${n(stats.read)} searchable by their words (${mb(stats.photos)}).${stats.failed ? ` ${n(stats.failed)} couldn't be read.` : ''}`
-      : 'Finds photos and screenshots by what they show and the words in them.';
+      : '';
 
   return (
     <Page title="Phone search">
-      <AppText>
-        Ask for things on your phone: “find my latest invoice from Acme and tell me the cost”, “the
-        photo of the parking sign last week”. Sidekick only searches what you allow here, reads it
-        on this phone, and keeps only an encrypted index. Nothing is sent anywhere.
-      </AppText>
-
       <Section title="Photos">
-        <Row
-          label="Search my photos"
-          hint={photoHint}
-          value={s.sourceGallery}
-          onChange={togglePhotos}
-        />
+        <Row {...st('search_photos')} value={s.sourceGallery} onChange={togglePhotos} />
+        {s.sourceGallery && photoStatus ? (
+          <AppText variant="bodySmall" tone="muted">
+            {photoStatus}
+          </AppText>
+        ) : null}
         {s.sourceGallery ? (
           <>
             {isAndroid ? (
               <>
-                <AppText variant="bodySmall" tone="muted">
-                  Sidekick reads only the photo folders you add. Tap a button, then “Use this
-                  folder” at the bottom of the screen that opens.{' '}
-                  {pace(s.indexOnBattery, s.indexMinBattery)}
-                </AppText>
                 {s.photoFolderUris.map((uri) => (
                   <View key={uri} style={styles.itemRow}>
                     <AppText style={styles.flex} numberOfLines={1}>
@@ -186,7 +173,7 @@ export default function PhoneSearchScreen() {
               </>
             ) : (
               <AppText variant="bodySmall" tone="muted">
-                {ACCESS[access]} {pace(s.indexOnBattery, s.indexMinBattery)}
+                {ACCESS[access]}
               </AppText>
             )}
             {!isAndroid && access !== 'none' ? (
@@ -197,7 +184,7 @@ export default function PhoneSearchScreen() {
             ) : null}
             <Button
               danger
-              title="Remove the photo index"
+              title={st('remove_photo_index').label}
               onPress={() =>
                 void askToDelete({ kind: 'photos', again: true }, () =>
                   run('Removing', removePhotoIndex),
@@ -209,12 +196,12 @@ export default function PhoneSearchScreen() {
       </Section>
 
       <Section title="Folders and files">
-        <Row
-          label="Search folders I choose"
-          hint={`${isAndroid ? 'Text, PDFs and photos' : 'Text files and photos'} in folders and files you pick. ${passages} passages read.`}
-          value={s.sourceFolders}
-          onChange={toggleFolders}
-        />
+        <Row {...st('folders_source')} value={s.sourceFolders} onChange={toggleFolders} />
+        {s.sourceFolders ? (
+          <AppText variant="bodySmall" tone="muted">
+            {`${passages} passages read.`}
+          </AppText>
+        ) : null}
         {s.sourceFolders ? (
           <>
             {s.folderUris.map((uri) => (
@@ -271,21 +258,18 @@ export default function PhoneSearchScreen() {
 
       <Section title="Reading">
         <Row
-          label="Pause reading"
-          hint="Stops reading new photos and files. What's already read can still be found."
+          {...st('pause_phone_search')}
           value={s.searchPaused}
           onChange={(v) => set({ searchPaused: v })}
         />
         <Row
-          label="Read photos on battery"
-          hint="Off: new photos are read only while charging."
+          {...st('read_photos_on_battery')}
           value={s.indexOnBattery}
           onChange={(v) => set({ indexOnBattery: v })}
         />
         {s.indexOnBattery ? (
           <ChoiceRow
-            label="Lowest battery for reading"
-            hint="No reading on battery below this level."
+            {...st('lowest_battery_for_reading')}
             options={BATTERY_FLOORS.map((v) => ({ value: v, label: `${v}%` }))}
             value={s.indexMinBattery === MIN_BATTERY ? null : s.indexMinBattery}
             recommended={MIN_BATTERY}

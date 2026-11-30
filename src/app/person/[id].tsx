@@ -30,7 +30,8 @@ import {
   setPersonNotes,
   undoAutoName,
 } from '@/memory/people';
-import { AppText, Page, TextButton, TextField } from '@/ui';
+import { Page } from '@/features/settings/Page';
+import { AppText, TextButton, TextField } from '@/ui';
 import { errorLabel } from '@/engine/log';
 
 type Person = NonNullable<Awaited<ReturnType<typeof getSpeaker>>>;

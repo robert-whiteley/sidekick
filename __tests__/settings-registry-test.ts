@@ -12,6 +12,7 @@ import {
   INTERNAL_KEYS,
   parseValue,
   planSetting,
+  PAGES,
   REGISTRY,
   type RegistryCtx,
   settingById,
@@ -22,6 +23,7 @@ import {
 } from '@/engine/settings-registry';
 import { ANSWER_STYLE_MAX } from '@/engine/prompts';
 import { TOOLS, validateCall } from '@/engine/tools-logic';
+import { firstSentence } from '@/ui/text-logic';
 
 jest.mock('../modules/sidekick-native', () => ({
   __esModule: true,
@@ -155,6 +157,7 @@ describe('every setting is in the registry', () => {
     addNote: 'item',
     addToCalendar: 'item',
     accessSetting: 'read',
+    switchSettingId: 'read',
     accessState: 'read',
     requestAccess: 'calendar_access',
     deleteFollowup: 'item',
@@ -195,6 +198,115 @@ describe('every setting is in the registry', () => {
         }
     }
     expect(unknown).toEqual([]);
+  });
+
+  it('every setting has one short line, and a longer detail behind More', () => {
+    const sentence = (t: string) => `${t[0].toUpperCase()}${t.slice(1)}.`;
+    const noDetail = REGISTRY.filter((d) => !d.detail?.trim()).map((d) => d.id);
+    expect(noDetail).toEqual([]);
+    for (const d of REGISTRY) {
+      // The row's line is one sentence; how it works, what it costs and what goes online is the
+      // detail, which says more than the line does.
+      for (const line of [d.desc, d.descIos].filter((x): x is string => !!x))
+        expect([d.id, firstSentence(sentence(line))]).toEqual([d.id, sentence(line)]);
+      expect(d.detail!.length).toBeGreaterThan(d.desc.length);
+      expect(d.detail).toMatch(/[.!?]$/);
+    }
+    for (const [id, p] of Object.entries(PAGES)) {
+      expect([id, firstSentence(p.desc)]).toEqual([id, p.desc]);
+      if (p.descIos) expect([id, firstSentence(p.descIos)]).toEqual([id, p.descIos]);
+      expect(p.name && p.detail).toBeTruthy();
+    }
+  });
+
+  /**
+   * Every row on a settings screen takes its name and its one line from the registry
+   * (features/settings/registry-text.ts: st for a setting, pageText for a page it opens); a row
+   * with words written on the screen fails here. Rows of the user's own data are listed.
+   */
+  const ROWS = /<(Row|ChoiceRow|SliderRow|PickerRow|NavRow|SwitchRow|DeviceRow)\b/g;
+  const DATA_ROWS: [file: string, has: string, why: string][] = [
+    ['app/settings/connections/index.tsx', 'label={i.name}', 'an app from the integrations list'],
+    ['app/settings/routines.tsx', 'title={r.action}', 'one of the user’s routines'],
+    ['features/settings/ui.tsx', 'title={props.label}', 'the row component itself'],
+  ];
+  /** The opening tag that starts at [from], up to its closing `>`. */
+  const openingTag = (src: string, from: number) => {
+    let depth = 0;
+    let start = from + 1;
+    while (/\w/.test(src[start])) start++;
+    // A type argument (<ChoiceRow<'on' | 'off'>) is not the end of the tag.
+    if (src[start] === '<') {
+      let angle = 0;
+      do {
+        if (src[start] === '<') angle++;
+        else if (src[start] === '>') angle--;
+        start++;
+      } while (angle > 0);
+    }
+    for (let i = start; i < src.length; i++) {
+      const ch = src[i];
+      if (ch === '{') depth++;
+      else if (ch === '}') depth--;
+      else if (ch === '>' && depth === 0 && src[i - 1] !== '=') return src.slice(from, i + 1);
+    }
+    return src.slice(from);
+  };
+  const rowProblems = (file: string, src: string): string[] => {
+    const out: string[] = [];
+    for (const m of src.matchAll(ROWS)) {
+      const tag = openingTag(src, m.index);
+      if (DATA_ROWS.some(([f, has]) => file.endsWith(f) && tag.includes(has))) continue;
+      const backed =
+        /\{\.\.\.(st|row|pageText)\(/.test(tag) || /\{\.\.\.props\.text\}|text=\{st\(/.test(tag);
+      const written = /\b(label|hint|title|supporting)=("|\{'|\{`)/.test(tag);
+      if (!backed || written) out.push(`${file}: ${tag.split('\n').slice(0, 3).join(' ').trim()}`);
+    }
+    return out;
+  };
+
+  it('every row on a settings screen is backed by the registry', () => {
+    const root = join(__dirname, '..', 'src');
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const f of readdirSync(dir)) {
+        const p = join(dir, f);
+        if (statSync(p).isDirectory()) walk(p);
+        else if (p.endsWith('.tsx')) files.push(p);
+      }
+    };
+    walk(join(root, 'app', 'settings'));
+    walk(join(root, 'app', 'memory'));
+    walk(join(root, 'features', 'settings'));
+    walk(join(root, 'features', 'storage'));
+    const problems: string[] = [];
+    let rows = 0;
+    for (const f of files) {
+      const src = readFileSync(f, 'utf8');
+      rows += [...src.matchAll(ROWS)].length;
+      problems.push(...rowProblems(f, src));
+      // The ids the screens name are in the registry.
+      for (const m of src.matchAll(/\b(?:st|row|settingDesc)\('([a-z_]+)'/g))
+        if (!settingById(m[1])) problems.push(`${f}: no setting "${m[1]}"`);
+      for (const m of src.matchAll(/\bpageText\('(\w+)'/g))
+        if (!(m[1] in PAGES)) problems.push(`${f}: no page "${m[1]}"`);
+    }
+    expect(problems).toEqual([]);
+    expect(rows).toBeGreaterThan(60);
+  });
+
+  it('a row with its own words, or with no registry text, is caught', () => {
+    expect(
+      rowProblems('x.tsx', `<Row label="Speak answers" value={on} onChange={set} />`),
+    ).toHaveLength(1);
+    expect(
+      rowProblems('x.tsx', `<Row {...st('speak_answers')} hint="More words" value={on} />`),
+    ).toHaveLength(1);
+    expect(rowProblems('x.tsx', `<NavRow label={name} href="/x" />`)).toHaveLength(1);
+    expect(
+      rowProblems('x.tsx', `<Row {...st('speak_answers')} value={a > b} onChange={set} />`),
+    ).toEqual([]);
+    expect(rowProblems('x.tsx', `<NavRow {...pageText('storage')} href="/storage" />`)).toEqual([]);
   });
 
   it('the app_setting tool offers every setting by id', () => {

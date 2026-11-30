@@ -42,16 +42,14 @@ export function SettingHelpHost({ children }: { children: ReactNode }) {
         footer={
           <ButtonRow>
             <Button variant="text" title="Close" onPress={() => setEntry(null)} />
-            {chatBridge.available ? (
-              <Button
-                variant="filled"
-                title="Ask about this"
-                onPress={() => {
-                  if (entry) chatBridge.askAbout(entry.title);
-                  setEntry(null);
-                }}
-              />
-            ) : null}
+            <Button
+              variant="filled"
+              title="Ask about this"
+              onPress={() => {
+                if (entry) chatBridge.askAbout(entry.title, entry.id);
+                setEntry(null);
+              }}
+            />
           </ButtonRow>
         }
       >

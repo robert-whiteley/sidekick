@@ -1088,6 +1088,60 @@ and values or the features part is read. "Delete everything Sidekick has saved" 
 with a made-up `do` in two runs (it then only says the keep period; nothing is deleted).
 Sheet 10 of 11 in three runs and 9 in one (not touched here); the browser-link check is unchanged.
 
+### Sidekick's own settings: two sorter misses and "Ask about this" (29 Nov 2026, cloud model benches)
+
+The two requests left wrong above were fixed through the catalog: `help` now says "which of its
+settings to change for a goal (longer battery, speed, privacy)", `app_setting` says "making
+Sidekick (yourself) the phone's assistant app", with one made-up example each ("Which of your
+settings should I change so you answer faster?", "Be this phone's assistant app from now on").
+"Which setting should I change to make the battery last longer?" now goes to `help` and "Make
+yourself the assistant app on this phone" to `app_setting`; "Delete everything you kept today"
+(a calendar delete before) is right as well.
+
+| Sorter                                        | 202 alone | after an unrelated exchange | follow-ups (12) | own life, bugs and app requests |
+| --------------------------------------------- | --------- | --------------------------- | --------------- | ------------------------------- |
+| merge-final                                   | 192       | 192                         | 11              | 54 of 62                        |
+| **the two lines and two examples (kept)**     | **192**   | **192**                     | **11**          | **57 of the same 62, 59 of 66** |
+| … and an example of the "Ask about this" form | 190       | 190                         | 11              | 57 of 66                        |
+
+Press and hold a setting → Ask about this now sends the setting's registry id: "About the
+“Online lookup” setting (online_lookup): What does this do?". Four such requests were added to
+the sorter cases and three to the argument cases. Sorter: two of the four went to `help`; "…:
+should I change it?" and the form without an id ("About “Online lookup”: what does this do?")
+were plain answers. One made-up example of the form ('About the “Speak answers” setting
+(speak_answers): is it worth turning on?') set "should I change it?" right, but the tallest
+mountain became a lookup, "Let me hear what Priya said about the boiler again" a repeat, and
+"Delete everything you kept today", "What more can you do?" and the car registration went
+wrong again (190 of 202, 57 of 66), so it is not kept. Still wrong in the kept run: those two
+"about" requests, "Push my haircut back to 5pm" (reminder), "What's Priya's phone number?"
+(memory), "Allow Sidekick to use my calendar" (event) and two own-life requests.
+
+**Arguments.** With the id in the message and the setting as `help`'s second, optional
+argument, 0 of 3 kept their setting: the first reply was `{"help": "settings"}` (the tool's
+name as the key), refused for the missing `about`, and the retry wrote `{"about": "settings"}`
+or `{"about": "film_when_locked"}`. `help` now has one argument, `about`: features, settings or
+a setting's id (given back as `{about: 'settings', setting: id}`), and the shapes seen are read
+instead of refused: the value under the tool's name, the setting as the key (`{"read_back":
+"What does this do?"}`), and the model's own word for a feature (`{"about": "camera"}`).
+
+| Arguments (`fill.ts`)                          | right after the retry | on the first try |
+| ---------------------------------------------- | --------------------- | ---------------- |
+| merge-final                                    | 188 of 190            | not kept         |
+| id in the message, `setting` a second argument | 190 of 196            | 184              |
+| one argument with the ids as values            | 189 of 195            | 177              |
+| **… and the model's shapes read**              | **193 of 195**        | **188**          |
+
+All three "About the … setting (id)" cases, "What does the online lookup setting do?" (wrong
+on merge-final), the battery question (`about: settings`) and "Make yourself the assistant app
+on this phone" (`phone_assistant`) are filled right. The two misses: "Email myself a note to
+buy stamps" (as before) and "Which setting should I change so answers are read out loud?",
+filled as features in this run (`{"help": "about: features"}`). A miss line now shows the
+refused first reply. Context 101 of 102. Sheet 9 of 11 in both runs on this branch against 10 on
+merge-final the same evening: "What is the most expensive item?" was filled as a maximum per
+team. Its prompt was written out and holds nothing this branch changed (the sheet tool's own
+line and the table), and 9 was seen before, so it is taken as sampling; worth a second look if
+it stays at 9 after the merge. The browser-link check is unchanged.
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is

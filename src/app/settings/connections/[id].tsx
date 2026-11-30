@@ -8,6 +8,8 @@ import { integration } from '@/integrations/registry';
 import { integrationAvailability } from '@/features/settings/connections-logic';
 import { AccessRow } from '@/features/settings/AccessRow';
 import { Page } from '@/features/settings/Page';
+import { st } from '@/features/settings/registry-text';
+import { switchSettingId } from '@/engine/settings-registry';
 import { Row, Section } from '@/features/settings/ui';
 import { AppText } from '@/ui';
 
@@ -44,7 +46,9 @@ export default function ConnectionSettings() {
             .map((sw) => (
               <Row
                 key={sw.id}
+                {...st(switchSettingId(item.id, sw.id))}
                 label={sw.label}
+                hint={undefined}
                 value={isOn(item.id, sw.id)}
                 onChange={(v) => {
                   // Google features ask Google's own consent for just that access first.

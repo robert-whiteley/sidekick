@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { resetBackendChoice, savedBackend, unloadLlm } from '@/engine/llm';
+import { st } from './registry-text';
 import { Button, Section } from './ui';
 import { AppText } from '@/ui';
 
@@ -9,12 +10,10 @@ export function ChipSection() {
   return (
     <Section title="Speed">
       <AppText variant="bodySmall" tone="muted">
-        {backend
-          ? 'Sidekick tried each of this phone’s processors once and uses the fastest one. If answers have become slow, for example after a phone update, let it check again.'
-          : 'Sidekick will try each of this phone’s processors on your next question and keep the fastest one.'}
+        {backend ? st('measure_ai_chip').hint : 'Each chip is timed on your next question.'}
       </AppText>
       <Button
-        title="Check again on my next question"
+        title={st('measure_ai_chip').label}
         disabled={!backend}
         onPress={async () => {
           resetBackendChoice();

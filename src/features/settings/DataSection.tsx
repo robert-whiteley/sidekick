@@ -2,9 +2,9 @@ import { useState } from 'react';
 
 import { deleteAllData, exportAllData } from '@/engine/data-export';
 import { askToDelete } from '@/engine/delete-plans';
-import { platformText } from '@/engine/platform-text';
 import { deleteRange } from '@/memory/store';
 import { DeleteBySource } from './SourcesSection';
+import { st } from './registry-text';
 import { Button, Section } from './ui';
 import { AppText } from '@/ui';
 
@@ -29,13 +29,10 @@ export function DataSection({ onChanged }: { onChanged: () => void }) {
 
   return (
     <Section title="Your data">
-      <AppText variant="bodySmall" tone="muted">
-        {platformText('exportHint')}
-      </AppText>
-      <Button title="Export everything" onPress={() => void exportAll()} />
+      <Button title={st('export_data').label} onPress={() => void exportAll()} />
       <Button
         danger
-        title="Delete the last hour"
+        title={st('delete_last_hour').label}
         onPress={() => {
           const from = Date.now() - 3600_000;
           const to = Date.now() + 60_000;
@@ -47,7 +44,7 @@ export function DataSection({ onChanged }: { onChanged: () => void }) {
       />
       <Button
         danger
-        title="Delete today"
+        title={st('delete_today').label}
         onPress={() => {
           const from = startOfToday();
           const to = Date.now() + 60_000;
@@ -60,7 +57,7 @@ export function DataSection({ onChanged }: { onChanged: () => void }) {
       <DeleteBySource onChanged={onChanged} />
       <Button
         danger
-        title="Delete everything"
+        title={st('delete_everything').label}
         onPress={() => void askToDelete({ kind: 'everything' }, deleteAllData)}
       />
       {msg ? (

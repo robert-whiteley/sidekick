@@ -31,28 +31,19 @@ export default function AboutScreen() {
         {build ? ` (build ${build})` : ''}
       </AppText>
       <AppText variant="bodySmall" tone="muted">
-        Runs on your phone. No accounts, no tracking, nothing sent anywhere unless you turn on
-        online lookup or a Google feature.
+        Runs on your phone, with no account and no tracking.
       </AppText>
       <Section title="Sidekick">
-        <NavRow label="What's new" hint="Changes in each version" href="/whats-new" />
-        <NavRow
-          label="How Sidekick works"
-          hint="What it does and how your data stays private"
-          href="/onboarding"
-        />
+        <NavRow label="What's new" href="/whats-new" />
+        <NavRow label="How Sidekick works" href="/onboarding" />
         <NavRow label="Privacy policy" href="/about/privacy" />
-        <NavRow
-          label="Licences"
-          hint="Models, data and libraries Sidekick uses"
-          href="/about/licences"
-        />
+        <NavRow label="Licences" href="/about/licences" />
       </Section>
       {email ? (
         <Section title="Feedback">
           <ActionRow
             label="Send feedback"
-            hint="Opens your email app with a draft you can read and change first. Adds only the app version and phone model; nothing else is attached."
+            hint="Opens a draft in your email app, with only the app version and phone model added."
             onPress={() =>
               void Linking.openURL(feedbackMailto(email, { version, build, ...deviceInfo() }))
             }

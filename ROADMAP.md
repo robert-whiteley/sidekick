@@ -22,6 +22,9 @@ Current phase details: `docs/PLAN-v2.md`. Left out or rejected on purpose: ADR 0
 
 ## Future
 
+- **Settings text, left from wave 2:** buttons for action settings (Export everything, Add Quick Settings tile …) mostly take their title from the registry but a few keep their own verb; the speed slider has no press-and-hold help (its line is always shown); the choices of a setting are still listed on the screen as well as in the registry. SearXNG server, news feeds and the camera frame options are technical and could move under Advanced.
+- **Ask Sidekick bar on a page opened by a link:** the message waits and the chat opens to answer it; answering in place would need the chat's send path mounted at the app root.
+
 - **Full localisation** in the 25 Parakeet v3 languages: every string, command rule, voice and test per language; each new feature then costs 25 translations (ADR 0006).
 - **Auto-detect the spoken language:** needs Parakeet v3 (worse English) or a language-ID model in front of v2; now English-only plus optional translation of heard speech.
 - **iPhone, after the first TestFlight build:** run it on the iPhone 13 mini (memory with the model loaded, speed, download), then the App Store listing (`docs/store/app-store.md`). Built: Siri / Shortcuts / Action Button actions (ADR 0006). Possible later: Natural voice on iPhone, a home-screen widget, a Control Center button of its own.

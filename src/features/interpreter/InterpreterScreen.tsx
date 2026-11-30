@@ -1,6 +1,6 @@
 import { router, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { AppState, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -18,6 +18,7 @@ import {
   stopInterpreter,
 } from '@/engine/interpreter';
 import type { InterpretSide, InterpretTurn } from '@/engine/interpreter-logic';
+import { AskBar } from '@/features/ask/AskBar';
 import {
   AppText,
   Button,
@@ -66,7 +67,10 @@ export function InterpreterScreen() {
   );
 
   return (
-    <View style={[s.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <KeyboardAvoidingView
+      behavior="padding"
+      style={[s.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
+    >
       <Stack.Screen options={{ headerShown: false }} />
       <View style={[styles.half, styles.flipped]}>
         <Side st={st} side="them" />
@@ -81,7 +85,9 @@ export function InterpreterScreen() {
       <View style={styles.half}>
         <Side st={st} side="me" />
       </View>
-    </View>
+      {/* The main chat, from here too (chat-bridge.ts): under the owner's half. */}
+      <AskBar />
+    </KeyboardAvoidingView>
   );
 }
 

@@ -359,6 +359,17 @@ test('asked from another page (the docked bar): it is this chat’s next message
   });
 });
 
+test('asked on a page opened by a link, before the chat screen was mounted: delivered when it mounts', async () => {
+  expect(chatBridge.available).toBe(false);
+  expect(chatBridge.send('How much space is free?')).toBe(true);
+  expect(chatBridge.undelivered).toBe(1);
+  await render(<AskScreen />);
+  expect(await screen.findByText('How much space is free?')).toBeTruthy();
+  expect(await screen.findByText('A red car.')).toBeTruthy();
+  expect(mockAnswer.mock.calls[0][0]).toBe('How much space is free?');
+  expect(chatBridge.undelivered).toBe(0);
+});
+
 test('the first-run tips go once a message is sent, and do not come back', async () => {
   await render(<AskScreen />);
   await screen.findByText('Level 2, by the lift.');

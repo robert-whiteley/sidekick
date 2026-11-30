@@ -141,6 +141,9 @@ export const SHEET_TOOL: ToolSpec = {
 export const MEMORY_PAGES = ['people', 'facts', 'todos', 'timeline', 'saved'] as const;
 export type MemoryPage = (typeof MEMORY_PAGES)[number];
 
+/** What a question about the app is about, when not one setting (the help tool). */
+const HELP_PARTS = ['features', 'settings'];
+
 export const TOOLS: ToolSpec[] = [
   EDIT_TOOL,
   PICTURE_TOOL,
@@ -546,7 +549,7 @@ export const TOOLS: ToolSpec[] = [
     desc:
       "say or change one of Sidekick's own settings (privacy, listening, online lookup, " +
       'consent, app lock, keep periods, voices, connections, models, routines, making ' +
-      'Sidekick the phone’s default assistant), list a part of ' +
+      'Sidekick (yourself) the phone’s assistant app), list a part of ' +
       'Settings, or delete what Sidekick has saved in memory (the last hour, today, everything ' +
       'with all models). Not the phone’s own settings, and not clearing the chat',
     kind: 'action',
@@ -664,7 +667,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, or what one of its settings does or which to change',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, or what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy)',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
@@ -673,14 +676,15 @@ export const TOOLS: ToolSpec[] = [
         type: 'string',
         // Two parts, not three: asked to tell what it can do from how its buttons work, the
         // model said "abilities" for a question about the mic button (cloud bench, 29 Nov).
-        values: ['features', 'settings'],
+        // One argument, not two: with the setting as a second, optional argument the model
+        // wrote {"help": "settings"}, then {"about": "settings"} or {"about":
+        // "film_when_locked"} on the retry, and a question about one setting ("About the “Online
+        // lookup” setting (online_lookup): …") lost its setting in 4 of 4 cases (cloud bench, 29
+        // Nov). A setting's id is now a value of this argument; validateCall gives it back as
+        // {about: 'settings', setting: id}.
+        values: [...HELP_PARTS, ...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
         required: true,
-        desc: 'features: what it can do and how its buttons and screens work; settings: what a setting does or which to change',
-      },
-      setting: {
-        type: 'string',
-        values: [...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
-        desc: 'with about settings: the one setting asked about, if one',
+        desc: 'features: what it can do and how its buttons and screens work; settings: which of its settings to change; or the one setting asked about, by its id',
       },
     },
   },
@@ -793,6 +797,34 @@ export function localIso(d: Date): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
+/**
+ * The help tool's one argument from the shapes the model writes for it (cloud bench, 29 Nov):
+ * the setting under "setting" (the earlier shape) or as the key ({"read_back": "What does this
+ * do?"}), its name for its id ("online lookup"), and its own word for a feature ({"about":
+ * "camera"}: not settings and not a setting, so features).
+ */
+function helpArgs(args: Record<string, unknown>, spec: ToolSpec): Record<string, unknown> {
+  const values = spec.args.about?.values ?? [];
+  const listed = (x: unknown) => {
+    const t =
+      typeof x === 'string'
+        ? x
+            .trim()
+            .toLowerCase()
+            .replace(/[\s-]+/g, '_')
+        : '';
+    return values.includes(t) ? t : '';
+  };
+  const part = listed(args.about);
+  const keys = Object.keys(args)
+    .map(listed)
+    .filter((k) => k && !HELP_PARTS.includes(k));
+  const id = listed(args.setting) || (keys.length === 1 ? keys[0] : '');
+  if (id && (!part || part === 'settings')) return { about: id };
+  if (part) return { about: part };
+  return typeof args.about === 'string' && args.about.trim() ? { about: 'features' } : {};
+}
+
 /** validateCall's refusal of a message, email or call to the user themselves. */
 export const TO_USER = 'to is the user';
 
@@ -900,9 +932,15 @@ export function parseFillReply(reply: string, tool: string): ToolCall | null {
   const r = o as Record<string, unknown>;
   if (r.none === true || r.tool === 'none') return { tool: 'none', args: {} };
   // Also accepted: the router's own shape {"tool":…, "args":{…}}.
-  // And the arguments under the tool's own name, {"listening":{"on":false}} (seen on the phone).
+  // And the arguments under the tool's own name, {"listening":{"on":false}} (seen on the phone),
+  // or the value of the tool's one required argument there, {"help": "settings"} (cloud bench).
   const keys = Object.keys(r);
   const only = keys.length === 1 ? r[tool] : undefined;
+  const required = Object.entries(TOOLS.find((t) => t.name === tool)?.args ?? {}).filter(
+    ([, a]) => a.required,
+  );
+  if (typeof only === 'string' && required.length === 1 && !(tool in Object.fromEntries(required)))
+    return { tool, args: { [required[0][0]]: only } };
   const named = only && typeof only === 'object' ? only : undefined;
   const inner = r.args ?? r.arguments ?? named;
   const given = inner && typeof inner === 'object' ? (inner as Record<string, unknown>) : r;
@@ -961,6 +999,7 @@ export type Validated = { ok: true; args: Record<string, unknown> } | { ok: fals
 export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validated {
   const spec = tools.find((t) => t.name === call.tool);
   if (!spec) return { ok: false, error: `unknown tool ${call.tool}` };
+  if (call.tool === 'help') call = { tool: 'help', args: helpArgs(call.args, spec) };
   const out: Record<string, unknown> = {};
   for (const [name, a] of Object.entries(spec.args)) {
     let v = call.args[name];
@@ -1042,6 +1081,9 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
     }
     out[name] = v;
   }
+  // help: a setting's id as what the question is about is a settings question about that setting.
+  if (call.tool === 'help' && typeof out.about === 'string' && !HELP_PARTS.includes(out.about))
+    return { ok: true, args: { about: 'settings', setting: out.about } };
   // A timer needs its length, unless it is being cancelled.
   if (call.tool === 'timer' && out.do !== 'cancel' && out.minutes === undefined)
     return { ok: false, error: 'minutes missing' };

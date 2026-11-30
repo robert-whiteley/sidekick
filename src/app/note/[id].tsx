@@ -5,7 +5,8 @@ import { Button, confirm, Section } from '@/features/settings/ui';
 import type { HeardLine } from '@/memory/conversation-note-logic';
 import { getNote, noteLines, type StoredNote } from '@/memory/conversation-notes';
 import { deleteMoment } from '@/memory/store';
-import { AppText, Page } from '@/ui';
+import { Page } from '@/features/settings/Page';
+import { AppText } from '@/ui';
 
 /** A note this recent may still be updating (its conversation is going on). */
 const LIVE_MS = 10 * 60_000;

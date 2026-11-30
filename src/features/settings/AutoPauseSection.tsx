@@ -5,6 +5,7 @@ import { formatMinutes, parseTime } from '@/engine/place-logic';
 import { addPausePlaceHere, pushPauseRules, removePausePlace } from '@/engine/places';
 import { IPHONE, onIphone } from '@/engine/platform-text';
 import { getSettings, type Settings, updateSettings } from '@/engine/settings';
+import { st } from './registry-text';
 import { Button, Row, Section, styles } from './ui';
 import { AppText, TextButton, TextField } from '@/ui';
 
@@ -53,7 +54,7 @@ export function AutoPauseSection() {
         onChangeText={setStart}
         onEndEditing={saveTimes}
         placeholder="22:00"
-        accessibilityLabel="Quiet hours start"
+        accessibilityLabel={st('quiet_hours_start').label}
       />
       <AppText> to </AppText>
       <TextField
@@ -62,7 +63,7 @@ export function AutoPauseSection() {
         onChangeText={setEnd}
         onEndEditing={saveTimes}
         placeholder="07:00"
-        accessibilityLabel="Quiet hours end"
+        accessibilityLabel={st('quiet_hours_end').label}
       />
     </View>
   );
@@ -87,18 +88,9 @@ export function AutoPauseSection() {
 
   return (
     <Section title="Auto-pause">
-      <AppText variant="bodySmall" tone="muted">
-        While paused, Sidekick does not listen for the wake word or keep anything. Holding the mic
-        button still works. Silence is never processed anyway.
-      </AppText>
-      <Row
-        label="Quiet hours"
-        hint={`Pause every day from ${formatMinutes(s.quietStart)} to ${formatMinutes(s.quietEnd)}.`}
-        value={s.quietHours}
-        onChange={(v) => set({ quietHours: v })}
-      />
+      <Row {...st('quiet_hours')} value={s.quietHours} onChange={(v) => set({ quietHours: v })} />
       {s.quietHours && times}
-      <AppText>Pause listening here</AppText>
+      <AppText>{st('pause_places').label}</AppText>
       <TextField
         value={name}
         onChangeText={setName}

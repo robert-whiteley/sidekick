@@ -19,6 +19,7 @@ export { ChoiceRow, Section } from '@/ui';
 export function Row(props: {
   label: string;
   hint?: string;
+  settingId?: string;
   value: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
@@ -29,6 +30,7 @@ export function Row(props: {
       // One short sentence on the page; the rest is in the press-and-hold sheet.
       supporting={firstSentence(props.hint)}
       help={props.hint}
+      settingId={props.settingId}
       value={props.value}
       onChange={props.onChange}
       disabled={props.disabled}
@@ -56,7 +58,14 @@ export function Button(props: {
 }
 
 /** A row that opens another page (settings section, integration, Memory…). */
-export function NavRow(props: { label: string; hint?: string; href: Href; icon?: IconName }) {
+export function NavRow(props: {
+  label: string;
+  hint?: string;
+  /** Given by the registry's text for a setting that has its own page; not used by the row. */
+  settingId?: string;
+  href: Href;
+  icon?: IconName;
+}) {
   return (
     <ListRow
       title={props.label}

@@ -17,8 +17,10 @@
 import { INTEGRATIONS } from '@/integrations/registry';
 import { captionMode } from '@/memory/photo-text';
 import { daysLabel, hoursLabel } from '@/ui/choice-logic';
+import { firstSentence } from '@/ui/text-logic';
 import { APP_LOCK_AFTER_MIN, APP_LOCK_CHOICES, lockAfterLabel } from './app-lock-logic';
 import { formatMinutes, parseTime } from './place-logic';
+import { PAGES, SETTING_DETAIL, SETTING_IOS } from './settings-detail';
 import { MAX_RATE, MIN_RATE } from './quick-commands-logic';
 import type { Settings } from './settings';
 import {
@@ -119,9 +121,13 @@ export type SettingDef = {
    * More for the AI, next to the short description so the two can't drift: how it works, what
    * it costs (battery, storage, what goes online and to whom), when to suggest it. Given to
    * the model only for a question about this setting (app-settings.ts settingsGuide), never in
-   * the standing prompt; the answer to "tell me more about X" comes from here.
+   * the standing prompt; the answer to "tell me more about X" comes from here. Required for
+   * every setting (tested); written here or, by id, in settings-detail.ts.
    */
   detail?: string;
+  /** The name and one line on an iPhone, where the Android words mean nothing. */
+  nameIos?: string;
+  descIos?: string;
   section: SectionId;
   type: SettingType;
   choices?: Choice[];
@@ -259,7 +265,7 @@ const STATIC: SettingDef[] = [
   s('micStopsOnPause', {
     id: 'mic_stops_on_pause',
     name: 'Stop listening by itself when I pause',
-    desc: 'after you tap the mic, stop listening when you pause for a few seconds; off, it listens until you tap the mic again',
+    desc: 'after you tap the mic, stop listening when you pause for a few seconds',
     section: 'assistant',
     type: 'boolean',
     risk: 'normal',
@@ -496,7 +502,7 @@ const STATIC: SettingDef[] = [
   s('savePhotosToGallery', {
     id: 'save_photos_to_gallery',
     name: 'Also save photos I take to the phone’s gallery',
-    desc: 'photos taken with Sidekick’s camera also go to the phone’s own photos, where other apps and a photo backup can see them; off keeps them inside Sidekick only',
+    desc: 'photos you take in Sidekick also go to the phone’s own photos',
     section: 'camera',
     type: 'boolean',
     risk: 'critical',
@@ -946,7 +952,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'phone_assistant',
     name: 'Phone assistant',
-    desc: 'make Sidekick the phone’s assistant: the assistant gesture then opens it to ask about the screen, and it can read texts and call history when asked (chosen in the phone’s settings)',
+    desc: 'make Sidekick the assistant this phone opens, in place of the built-in one',
     detail:
       'Android lets one app be the phone’s digital assistant. As that app, Sidekick opens ' +
       'with the assist gesture (a long press on the power or home button, or a swipe from a ' +
@@ -994,9 +1000,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'calendar_access',
     name: 'Calendar permission',
-    desc:
-      'lets Sidekick read your calendar on this phone to say what is on, and add, move or ' +
-      'delete events after you confirm; asked the first time you need it',
+    desc: 'lets Sidekick read your calendar and change events after you confirm',
     section: 'connections',
     type: 'action',
     store: 'runtime',
@@ -1007,9 +1011,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'contacts_access',
     name: 'Contacts permission',
-    desc:
-      'lets Sidekick find the number or email of a person you name; asked the first time you ' +
-      'need it',
+    desc: 'lets Sidekick find the number or email of a person you name',
     section: 'connections',
     type: 'action',
     store: 'runtime',
@@ -1020,9 +1022,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'notification_access',
     name: 'Notification access',
-    desc:
-      'lets Sidekick read and answer your messages and control music through their ' +
-      'notifications; allowed in the phone’s settings',
+    desc: 'lets Sidekick read and answer your messages and control music',
     section: 'connections',
     type: 'action',
     store: 'runtime',
@@ -1034,7 +1034,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'usage_access',
     name: 'Usage access',
-    desc: 'lets Sidekick see how long each app was open, to answer about screen time; allowed in the phone’s settings',
+    desc: 'lets Sidekick see how long each app was open, for screen time',
     section: 'connections',
     type: 'action',
     store: 'runtime',
@@ -1046,7 +1046,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'dnd_access',
     name: 'Do Not Disturb access',
-    desc: 'lets Sidekick switch Do Not Disturb on and off when you ask; allowed in the phone’s settings',
+    desc: 'lets Sidekick switch Do Not Disturb on and off when you ask',
     section: 'connections',
     type: 'action',
     store: 'runtime',
@@ -1058,7 +1058,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'modify_settings_access',
     name: 'Modify system settings',
-    desc: 'lets Sidekick change the screen brightness when you ask; allowed in the phone’s settings',
+    desc: 'lets Sidekick change the screen brightness when you ask',
     section: 'connections',
     type: 'action',
     store: 'runtime',
@@ -1177,7 +1177,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'delete_location_history',
     name: 'Delete location history',
-    desc: 'every remembered position and the town names on memories (named places stay)',
+    desc: 'every remembered position and the town names on memories',
     section: 'data',
     type: 'action',
     store: 'runtime',
@@ -1198,7 +1198,7 @@ const STATIC: SettingDef[] = [
   s('sourceGallery', {
     id: 'search_photos',
     name: 'Search my photos',
-    desc: 'find photos and screenshots by what they show and the words in them (iPhone: the Photos permission; Android: photo folders you pick)',
+    desc: 'find photos and screenshots by what they show and the words in them',
     section: 'phoneSearch',
     type: 'boolean',
     risk: 'destructive',
@@ -1229,7 +1229,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'choose_allowed_photos',
     name: 'Choose which photos',
-    desc: 'iPhone: pick which photos Sidekick may see (the phone’s own picker opens)',
+    desc: 'pick which photos Sidekick may see (the phone’s own picker opens)',
     section: 'phoneSearch',
     type: 'action',
     store: 'runtime',
@@ -1277,7 +1277,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'picked_files',
     name: 'Picked files',
-    desc: 'add files (the file picker opens, in Downloads on Android) or remove one by name',
+    desc: 'add files (the file picker opens) or remove one by name',
     section: 'phoneSearch',
     type: 'list',
     store: 'runtime',
@@ -1292,7 +1292,7 @@ const STATIC: SettingDef[] = [
   s('searchPaused', {
     id: 'pause_phone_search',
     name: 'Pause reading',
-    desc: 'stop reading new photos and files for now; what is already read can still be found',
+    desc: 'stop reading new photos and files for now',
     section: 'phoneSearch',
     type: 'boolean',
     risk: 'normal',
@@ -1326,7 +1326,15 @@ const SWITCHES: SettingDef[] = INTEGRATIONS.flatMap((i) =>
   i.switches.map((sw): SettingDef => ({
     id: switchSettingId(i.id, sw.id),
     name: `${i.name}: ${sw.label}`,
-    desc: i.description,
+    // The app's first sentence is the row's line; all of it is in the detail.
+    desc: firstSentence(i.description).replace(/[.!?]$/, ''),
+    detail:
+      `One of the switches on Settings → Connections → ${i.name}: ${sw.label}. ${i.description} ` +
+      (i.needs ? `Needs: ${i.needs}. ` : '') +
+      (i.google
+        ? 'It uses the optional Google sign-in and talks to Google under your own account. '
+        : 'It works through the phone’s own app and permissions, on the phone. ') +
+      'Off: Sidekick says it is switched off when asked to do this.',
     section: 'connections',
     type: 'boolean',
     store: 'prefs',
@@ -1351,7 +1359,16 @@ export const SWITCH_OF: Record<string, { integration: string; sw: string; google
     ),
   );
 
-export const REGISTRY: SettingDef[] = [...STATIC, ...SWITCHES];
+/** Every setting, with its longer text and iPhone wording read in from settings-detail.ts. */
+export const REGISTRY: SettingDef[] = [...STATIC, ...SWITCHES].map((d) => ({
+  ...d,
+  detail: d.detail ?? SETTING_DETAIL[d.id],
+  nameIos: d.nameIos ?? SETTING_IOS[d.id]?.name,
+  descIos: d.descIos ?? SETTING_IOS[d.id]?.desc,
+}));
+
+export { PAGES };
+export type { PageId } from './settings-detail';
 
 export const settingById = (id: string) => REGISTRY.find((d) => d.id === id);
 
