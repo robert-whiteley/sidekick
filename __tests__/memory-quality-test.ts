@@ -338,7 +338,7 @@ describe('C. a TV or radio playing is not people', () => {
 
   it('shows a broadcast voice as "TV or radio" and keeps it out of the People list', () => {
     const voice = { id: 7, name: null, isOwner: false, labelNo: 12, description: 'commentator' };
-    expect(speakerLabel(voice)).toBe('Person 12');
+    expect(speakerLabel(voice)).toBe('Person (commentator)');
     expect(speakerLabel({ ...voice, broadcast: true })).toBe(BROADCAST_LABEL);
     // A name the user gave wins.
     expect(speakerLabel({ ...voice, name: 'Dad', broadcast: true })).toBe('Dad');

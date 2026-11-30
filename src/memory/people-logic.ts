@@ -4,7 +4,7 @@
  * their recent conversations. Pure functions; tested.
  */
 import { parseWhen, titleWithoutDay } from './followup-logic';
-import { asName } from './names';
+import { asName, GENERIC } from './names';
 
 export type PersonRef = {
   id: number;
@@ -13,8 +13,8 @@ export type PersonRef = {
   /** Stable per voice cluster: "Person 3" until a name is known. */
   labelNo: number | null;
   /**
-   * What they seem to be from context ("waiter", "bus driver"), a guess. Never their label (see
-   * speakerLabel); only to find "the waiter" in a question (mentionedPerson).
+   * What they said or did in the conversation ("drove the bus", "asked for bread"), refined as
+   * more is heard; shown as "Person (asked for bread)" until a name is known (speakerLabel).
    */
   description?: string | null;
   /** Not a person: a voice from a TV, radio or video playing nearby (conversation-note-logic). */
@@ -24,32 +24,34 @@ export type PersonRef = {
 /** What a broadcast voice is called wherever a line of it shows. */
 export const BROADCAST_LABEL = 'TV or radio';
 
-/** Descriptions that say nothing about the person's role: never matched in a question. */
-const GENERIC = new Set([
-  'man',
-  'woman',
-  'boy',
-  'girl',
-  'child',
-  'kid',
-  'person',
-  'adult',
-  'teenager',
-]);
+/** A stored description that can be shown: what they said or did, not who they seem to be. */
+const shownDescription = (d: string | null | undefined): string | null =>
+  d && d.trim() && !GENERIC.has(d.trim().toLowerCase()) ? d.trim() : null;
 
 /**
- * What a voice is called everywhere: "You", their name, or a neutral "Person 3". Never a role
- * guessed from what was said: on the phone (1.0.3) people were labelled "Inquirer" and
- * "Customer", which can be wrong or embarrassing. A name the user gave (or one said aloud and
- * confirmed, marked "auto") is the only thing that replaces the number.
+ * What a voice is called everywhere: "You", their name once it is known (given by the user, or
+ * said aloud and confirmed, marked "auto"), else "Person (asked for bread)": what they said or
+ * did in the conversation, never a guess about who they are (on the phone, 1.0.3, a bare role
+ * guess, "Inquirer" or "Customer", read as wrong or rude). "Person 3" until something is heard.
  */
 export function speakerLabel(p: PersonRef | null | undefined): string {
   if (!p) return 'Someone';
   if (p.isOwner) return 'You';
   if (p.name) return p.name;
   if (p.broadcast) return BROADCAST_LABEL;
-  return `Person ${p.labelNo ?? p.id}`;
+  const d = shownDescription(p.description);
+  return d ? `Person (${d})` : `Person ${p.labelNo ?? p.id}`;
 }
+
+/** speakerLabel in SQL, for the speaker row [s] (name, else description, else number). */
+export const speakerLabelSql = (s: string) =>
+  `COALESCE(${s}.name, CASE WHEN ${s}.description IS NOT NULL AND trim(${s}.description) <> '' AND lower(trim(${s}.description)) NOT IN (${[
+    ...GENERIC,
+  ]
+    .map((g) => `'${g}'`)
+    .join(
+      ', ',
+    )}) THEN 'Person (' || trim(${s}.description) || ')' END, 'Person ' || ${s}.label_no)`;
 
 /** The People list: people, and apart from them the voices that are a broadcast. */
 export function splitBroadcast<T extends { broadcast?: boolean }>(

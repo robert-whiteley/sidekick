@@ -9,6 +9,7 @@ import {
   nameSpeaker,
   pruneEmptyPeople,
   recentMoments,
+  setSpeakerDescription,
   savedFacts,
   saveFact,
   suggestFacts,
@@ -122,6 +123,28 @@ describe('people with no memories', () => {
     expect(await pruneEmptyPeople()).toBe(3);
     expect(await ids()).toEqual([1, 2, 5, 6, 7]);
     expect(await pruneEmptyPeople()).toBe(0);
+  });
+});
+
+describe('labels on stored lines', () => {
+  it('say what the person said or did, refined as more is heard, until their name is known', async () => {
+    voice(2, { label_no: 4 });
+    voice(3, { label_no: 5, description: 'woman' }); // who they seem to be (older builds)
+    said(2, 'Could I have a loaf, please?');
+    said(3, 'Hello.');
+    const label = async (id: number) =>
+      new Map((await recentMoments()).map((m) => [m.speakerId, m.speakerName])).get(id);
+    expect(await label(2)).toBe('Person 4');
+    expect(await label(3)).toBe('Person 5');
+    await setSpeakerDescription(2, 'asked for bread');
+    expect(await label(2)).toBe('Person (asked for bread)');
+    await setSpeakerDescription(2, 'asked for bread and milk');
+    expect(await label(2)).toBe('Person (asked for bread and milk)');
+    await nameSpeaker(2, 'Sam');
+    expect(await label(2)).toBe('Sam');
+    // A named person's label is not replaced by a later reading.
+    await setSpeakerDescription(2, 'paid');
+    expect(await label(2)).toBe('Sam');
   });
 });
 
