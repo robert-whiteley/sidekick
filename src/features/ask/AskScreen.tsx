@@ -137,6 +137,8 @@ import {
   type ChatMedia,
   type ChatMessage,
   type Dictation,
+  type DictationEnd,
+  DICTATION_FINAL_WAIT_MS,
   DICTATION_MAX_MS,
   MIC_TAP_MAX_MS,
   pausedLongEnough,
@@ -147,6 +149,9 @@ import {
   finishedAnnouncement,
   isMicTap,
   keptVersions,
+  type Point,
+  slidOff,
+  withinMs,
   startDictation,
   lastExchange,
   mediaForAnswer,
@@ -225,7 +230,13 @@ type Phase = 'idle' | 'loading' | 'thinking' | 'answering';
 const INTRO_NOTICE = 'intro';
 
 /** How the listening ends, shown beside "Listening 0:12" above the field. */
-const MIC_HINT = { tap: 'Tap the mic when done', hold: 'Let go when done' };
+const MIC_HINT = {
+  tap: 'Tap the mic when done',
+  hold: 'Let go when done',
+  /** Dictating into the field: the mic is the Send arrow, with Stop dictating beside it. */
+  send: 'Tap Send when done',
+  release: 'Let go to send, slide away to keep',
+};
 
 /** How long a screenshot from the assist key is used for questions. */
 const SCREEN_TTL_MS = 2 * 60_000;
@@ -427,8 +438,13 @@ export function AskScreen({
   const readBackRef = useRef<string | null>(null);
   // Driving / walking: bigger buttons, answers spoken, drafts read back.
   const [handsFreeMode, setHandsFreeMode] = useState(() => handsFreeOn());
-  /** The current mic press: when it started, or that it ends hands-free listening. */
-  const micPress = useRef<{ start: number } | 'end' | null>(null);
+  /**
+   * The current mic press: when and where it started, and whether it ends the listening (the
+   * mic, or the Send arrow it turned into, pressed while listening).
+   */
+  const micPress = useRef<{ start: number; at: Point; end?: boolean } | null>(null);
+  /** A dictation is being sent: waiting for its final words (Send is not pressed twice). */
+  const dictationSendingRef = useRef(false);
   /** The composer's mic is dictating: heard words go into the field, nothing is sent. */
   const dictationRef = useRef<Dictation | null>(null);
   /** Microphone access was given in this session: later presses start with no wait. */
@@ -437,10 +453,11 @@ export function AskScreen({
   const holdSeqRef = useRef(0);
   /** The native microphone is recording for the current listening. */
   const pttOnRef = useRef(false);
-  /** When the mic opened and how it ends, for the line above the field. */
-  const [mic, setMic] = useState<{ since: number; hint: string }>({
+  /** When the mic opened, how it ends (the line above the field) and whether it dictates. */
+  const [mic, setMic] = useState<{ since: number; hint: string; dictate: boolean }>({
     since: 0,
     hint: MIC_HINT.tap,
+    dictate: false,
   });
   /** The current listening's words: when it began, and when they last changed. */
   const heardRef = useRef<{ startedAt: number; lastWordAt: number | null; text: string }>({
@@ -804,7 +821,14 @@ export function AskScreen({
     const seq = ++holdSeqRef.current;
     heardRef.current = { startedAt: Date.now(), lastWordAt: null, text: '' };
     setHolding(true);
-    setMic({ since: Date.now(), hint: free ? MIC_HINT.tap : MIC_HINT.hold });
+    const hint = dictate
+      ? free
+        ? MIC_HINT.send
+        : MIC_HINT.release
+      : free
+        ? MIC_HINT.tap
+        : MIC_HINT.hold;
+    setMic({ since: Date.now(), hint, dictate });
     setStatus('');
     if (free) handsFree.current = setTimeout(() => holdEndRef.current(), maxMs);
     if (!micAllowedRef.current) {
@@ -831,7 +855,8 @@ export function AskScreen({
     haptic('listen');
   };
 
-  const holdEnd = async () => {
+  // `end`: how a dictation ends (chat-logic.ts DictationEnd); hands-free asks what was heard.
+  const holdEnd = async (end: DictationEnd = 'keep') => {
     setAsking(false);
     if (handsFree.current) clearTimeout(handsFree.current);
     handsFree.current = null;
@@ -848,16 +873,31 @@ export function AskScreen({
     }
     pttOnRef.current = false;
     setStatus('Transcribing…');
+    // Sending a dictation waits for the final words, but not for ever: past the cap, what was
+    // heard so far (the live words keep coming meanwhile) is sent.
+    const sending = !!dictationRef.current && end !== 'keep';
+    if (sending) dictationSendingRef.current = true;
     try {
-      const { text, voice } = await SidekickNative.pttStop();
+      const stopped = SidekickNative.pttStop();
+      const { text, voice } = (sending
+        ? await withinMs(stopped, DICTATION_FINAL_WAIT_MS)
+        : await stopped) ?? { text: '', voice: null };
       if (voice && !offRecordRef.current) void learnOwnerVoice(voice).catch(() => {});
-      // Dictation: the final words replace the live ones in the field, to edit or send.
+      // Dictation: the final words replace the live ones in the field.
       const d = dictationRef.current;
       if (d) {
         dictationRef.current = null;
-        const heard = text.trim() || d.heard;
+        const heard = text.trim() || d.heard.trim();
         if (heard) setQuestion(dictationText(d, heard));
-        setStatus(heard ? '' : "I didn't catch that.");
+        // The Send arrow sends the field (typed words too); letting go of a held mic sends only
+        // when something was heard (a press with nothing said sends nothing).
+        const hasSomething =
+          !!questionRef.current.trim() || !!photoRef.current || filePendingRef.current;
+        const send = end === 'send' ? hasSomething : end === 'release' && !!heard;
+        setStatus(heard || send ? '' : "I didn't catch that.");
+        if (!send) return;
+        dictationSendingRef.current = false;
+        await ask();
         return;
       }
       if (!text) {
@@ -870,33 +910,50 @@ export function AskScreen({
       // Dictation: what was heard so far stays in the field.
       dictationRef.current = null;
       setStatus(`Couldn't hear you: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      dictationSendingRef.current = false;
     }
   };
 
-  // Mic: tap to dictate and tap again when done, or hold to talk and let go; the words stream
-  // into the field and stay there to edit or send. Hands-free (driving / walking) asks at once.
-  const micIn = () => {
+  // Mic: tap to dictate, then tap the Send arrow it turned into (stops and sends) or Stop
+  // dictating (the words stay to edit); or hold to talk and let go to send, sliding away first to
+  // keep the words instead. The words stream into the field. Hands-free (driving / walking) asks
+  // what was heard.
+  const micIn = (at: Point) => {
+    if (dictationSendingRef.current) return;
     if (holdingRef.current || handsFree.current) {
-      micPress.current = 'end';
+      micPress.current = { start: Date.now(), at, end: true };
       return;
     }
-    micPress.current = { start: Date.now() };
+    micPress.current = { start: Date.now(), at };
     void holdStart(false, HANDS_FREE_MAX_MS, !handsFreeMode);
   };
-  const micOut = () => {
+  const micOut = (at: Point) => {
     const p = micPress.current;
     micPress.current = null;
     if (!p) return;
-    if (p === 'end') return void holdEnd();
+    const dictating = !!dictationRef.current;
+    if (p.end) {
+      // The Send arrow: let go away from it, and nothing happens (it keeps listening).
+      if (dictating && slidOff(p.at, at)) return;
+      return void holdEnd(dictating ? 'send' : 'keep');
+    }
     // The microphone was refused meanwhile: nothing is listening, so nothing to keep open.
     if (!holdingRef.current) return;
     if (isMicTap(p.start)) {
-      // Tapped: it listens until the mic is tapped again. Nothing ends it on a pause; only a
-      // long safety limit does (a mic left on by mistake).
-      const maxMs = dictationRef.current ? DICTATION_MAX_MS : MIC_TAP_MAX_MS;
+      // Tapped: it listens until Send, Stop dictating or the mic is tapped again. Nothing ends it
+      // on a pause; only a long safety limit does (a mic left on by mistake).
+      const maxMs = dictating ? DICTATION_MAX_MS : MIC_TAP_MAX_MS;
       handsFree.current = setTimeout(() => holdEndRef.current(), maxMs);
-      setMic((m) => ({ ...m, hint: MIC_HINT.tap }));
-    } else void holdEnd();
+      setMic((m) => ({ ...m, hint: dictating ? MIC_HINT.send : MIC_HINT.tap }));
+    } else void holdEnd(dictating ? (slidOff(p.at, at) ? 'keep' : 'release') : 'keep');
+  };
+  // A screen reader's double tap on the mic: it starts as a tap would, and ends as Send would.
+  const micActivate = () => {
+    if (dictationSendingRef.current) return;
+    if (holdingRef.current || handsFree.current)
+      return void holdEnd(dictationRef.current ? 'send' : 'keep');
+    void holdStart(true, handsFreeMode ? MIC_TAP_MAX_MS : DICTATION_MAX_MS, !handsFreeMode);
   };
 
   // Typing while dictating: the edit is kept and later words go after it.
@@ -2178,6 +2235,8 @@ export function AskScreen({
             onChange={editQuestion}
             placeholder={placeholder}
             onSend={() => {
+              // A dictation being sent already takes the field with it.
+              if (dictationSendingRef.current) return;
               haptic('tap');
               void ask();
             }}
@@ -2187,10 +2246,16 @@ export function AskScreen({
               stop();
             }}
             micOn={holding}
+            dictating={holding && mic.dictate}
             micSince={mic.since}
             micHint={mic.hint}
             onMicIn={micIn}
             onMicOut={micOut}
+            onMicActivate={micActivate}
+            onStopDictating={() => {
+              haptic('tap');
+              void holdEnd('keep');
+            }}
             cameraOn={cameraOn}
             onCamera={() => void toggleCamera()}
             onAttach={attachFile}

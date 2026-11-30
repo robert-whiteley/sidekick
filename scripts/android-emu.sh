@@ -368,7 +368,11 @@ flow_send_queue() {
     for look in 1 2 3 4 5 6 7 8 9 10; do
       [ "$(answers)" -gt "$before" ] && break
       local at
-      if at=$(dump && python3 "$UI" findlast "$DUMP" '^Stop$'); then
+      # For the first looks, only once the sent message has left the field (no Send button):
+      # until then the row still has Send in it, and as it goes Stop moves right and the
+      # paperclip takes its place (a tap there once opened the file picker instead of stopping).
+      if dump && { [ "$look" -gt 3 ] || ! python3 "$UI" has "$DUMP" '^Send$'; } &&
+        at=$(python3 "$UI" findlast "$DUMP" '^Stop$'); then
         # shellcheck disable=SC2086
         set -- $at
         A shell input tap "$1" "$2"

@@ -4,6 +4,8 @@ import {
   dictationText,
   editedDuringDictation,
   isMicTap,
+  slidOff,
+  withinMs,
   startDictation,
   mediaForAnswer,
   partialStatus,
@@ -54,6 +56,18 @@ test('voice in, voice out; headphones always speak; off means never', () => {
 test('a short mic press is a tap, a long one is hold-to-talk', () => {
   expect(isMicTap(1000, 1200)).toBe(true);
   expect(isMicTap(1000, 2000)).toBe(false);
+});
+
+test('a held mic let go far from where it began is the slide to cancel; a wobble is not', () => {
+  expect(slidOff({ x: 100, y: 500 }, { x: 110, y: 490 })).toBe(false);
+  expect(slidOff({ x: 100, y: 500 }, { x: 20, y: 500 })).toBe(true);
+  expect(slidOff({ x: 100, y: 500 }, { x: 100, y: 400 })).toBe(true);
+});
+
+test('sending waits for the final words, but only so long', async () => {
+  await expect(withinMs(Promise.resolve('all of it'), 50)).resolves.toBe('all of it');
+  await expect(withinMs(new Promise(() => {}), 10)).resolves.toBeNull();
+  await expect(withinMs(Promise.reject(new Error('mic')), 50)).rejects.toThrow('mic');
 });
 
 test('dictation: heard words go after what was in the box, with one space', () => {
