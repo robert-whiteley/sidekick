@@ -107,6 +107,10 @@ describe('who is who, from context', () => {
       'Person (drove the bus)',
     );
     expect(speakerLabel({ ...p, name: 'Sam', description: 'drove the bus' })).toBe('Sam');
+    // Another person in the conversation described alike: a short number, only then.
+    expect(
+      speakerLabel({ ...p, name: null, description: 'asked for bread', descriptionNo: 2 }),
+    ).toBe('Person (asked for bread) 2');
     // Who they seem to be (stored by older builds) is never shown.
     expect(speakerLabel({ ...p, name: null, description: 'man' })).toBe('Person 3');
     expect(speakerLabel(null)).toBe('Someone');
@@ -129,33 +133,15 @@ describe('who is who, from context', () => {
   });
 });
 
-describe('roleFromLines', () => {
-  const { roleFromLines } = jest.requireActual('../src/memory/names');
-  it('reads a bus driver from their own lines', () => {
-    expect(
-      roleFromLines([
-        "Hi, I'm Clara. Where would you like to go today? The number twelve leaves in five minutes.",
-        "That's two pounds fifty. Please tap your card on the reader and take a seat.",
-      ]),
-    ).toBe('bus driver');
-  });
-  it('reads a waiter', () => {
-    expect(
-      roleFromLines([
-        "Good evening, I'm Maya, I'll be looking after your table tonight. Can I get you any drinks?",
-        'And are you ready to order your starters?',
-      ]),
-    ).toBe('waiter');
-  });
-  it('says nothing without a cue', () => {
-    expect(roleFromLines(['A single ticket to the station please, Clara.'])).toBeNull();
-  });
-  it('a shop assistant even when speech-to-text drops words', () => {
-    expect(roleFromLines(['Lovely. You need a bag for those?'])).toBe('shop assistant');
-    expect(roleFromLines(['Hello again. Is that everything for today?'])).toBe('shop assistant');
-    expect(roleFromLines(['Cash or card?'])).toBe('shop assistant');
-  });
-  it('a waiter giving people a few minutes', () => {
-    expect(roleFromLines(['Do you need a few more minutes?'])).toBe('waiter');
+describe('two people described alike in one conversation', () => {
+  const { clashNumbers } = jest.requireActual('../src/memory/names');
+  it('numbers only the clash, the later person', () => {
+    const n = clashNumbers([
+      { label: 'Person 7', description: 'Asked for bread' },
+      { label: 'Person 3', description: 'asked for bread' },
+      { label: 'Person 4', description: 'took our order' },
+      { label: 'Person 5', description: null },
+    ]);
+    expect(Object.fromEntries(n)).toEqual({ 'Person 3': null, 'Person 7': 2, 'Person 4': null });
   });
 });

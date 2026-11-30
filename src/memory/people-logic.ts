@@ -17,6 +17,8 @@ export type PersonRef = {
    * more is heard; shown as "Person (asked for bread)" until a name is known (speakerLabel).
    */
   description?: string | null;
+  /** Set only when someone else in the same conversation is described alike: "Person (…) 2". */
+  descriptionNo?: number | null;
   /** Not a person: a voice from a TV, radio or video playing nearby (conversation-note-logic). */
   broadcast?: boolean;
 };
@@ -40,7 +42,8 @@ export function speakerLabel(p: PersonRef | null | undefined): string {
   if (p.name) return p.name;
   if (p.broadcast) return BROADCAST_LABEL;
   const d = shownDescription(p.description);
-  return d ? `Person (${d})` : `Person ${p.labelNo ?? p.id}`;
+  if (!d) return `Person ${p.labelNo ?? p.id}`;
+  return p.descriptionNo ? `Person (${d}) ${p.descriptionNo}` : `Person (${d})`;
 }
 
 /** speakerLabel in SQL, for the speaker row [s] (name, else description, else number). */
@@ -51,7 +54,7 @@ export const speakerLabelSql = (s: string) =>
     .map((g) => `'${g}'`)
     .join(
       ', ',
-    )}) THEN 'Person (' || trim(${s}.description) || ')' END, 'Person ' || ${s}.label_no)`;
+    )}) THEN 'Person (' || trim(${s}.description) || ')' || CASE WHEN ${s}.description_no IS NOT NULL THEN ' ' || ${s}.description_no ELSE '' END END, 'Person ' || ${s}.label_no)`;
 
 /** The People list: people, and apart from them the voices that are a broadcast. */
 export function splitBroadcast<T extends { broadcast?: boolean }>(

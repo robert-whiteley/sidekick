@@ -67,12 +67,13 @@ const toLine = (x: Record<string, unknown>): HeardLine => {
             isOwner: false,
             labelNo: (x.label_no as number | null) ?? null,
             description: (x.description as string | null) ?? null,
+            descriptionNo: (x.description_no as number | null) ?? null,
             broadcast: x.heard_as === 'broadcast',
           }),
   };
 };
 
-const LINE_SELECT = `SELECT m.id, m.at, m.text, m.speaker_id, s.name, s.is_owner, s.label_no, s.description, s.heard_as
+const LINE_SELECT = `SELECT m.id, m.at, m.text, m.speaker_id, s.name, s.is_owner, s.label_no, s.description, s.description_no, s.heard_as
   FROM moments m LEFT JOIN speakers s ON s.id = m.speaker_id
   WHERE m.kind = 'speech' AND length(m.text) > 0`;
 

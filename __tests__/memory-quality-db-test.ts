@@ -142,6 +142,10 @@ describe('labels on stored lines', () => {
     expect(await label(2)).toBe('Person (asked for bread and milk)');
     await nameSpeaker(2, 'Sam');
     expect(await label(2)).toBe('Sam');
+    voice(6, { label_no: 9 });
+    said(6, 'And a loaf for me too.');
+    await setSpeakerDescription(6, 'asked for bread and milk', 2);
+    expect(await label(6)).toBe('Person (asked for bread and milk) 2');
     // A named person's label is not replaced by a later reading.
     await setSpeakerDescription(2, 'paid');
     expect(await label(2)).toBe('Sam');

@@ -729,11 +729,16 @@ export async function currentConversationForNames(
  * latest reading, with more context, wins. Stored voices only: a voice that hasn't agreed (consent
  * mode) has no row, so nothing about it is kept.
  */
-export async function setSpeakerDescription(speakerId: number, description: string) {
+export async function setSpeakerDescription(
+  speakerId: number,
+  description: string,
+  /** Another person in the conversation is described alike: "Person (…) 2" (clashNumbers). */
+  no: number | null = null,
+) {
   const db = await getDb();
   await db.execute(
-    'UPDATE speakers SET description = ? WHERE id = ? AND name IS NULL AND is_owner = 0',
-    [description, speakerId],
+    'UPDATE speakers SET description = ?, description_no = ? WHERE id = ? AND name IS NULL AND is_owner = 0',
+    [description, no, speakerId],
   );
 }
 
@@ -881,7 +886,7 @@ export async function capturePhoto(
 export async function peopleAround(momentId: number): Promise<string[]> {
   const db = await getDb();
   const r = await db.execute(
-    `SELECT s.id, s.name, s.is_owner, s.label_no, s.description FROM moment_people p JOIN speakers s ON s.id = p.speaker_id
+    `SELECT s.id, s.name, s.is_owner, s.label_no, s.description, s.description_no FROM moment_people p JOIN speakers s ON s.id = p.speaker_id
      WHERE p.moment_id = ? ORDER BY s.is_owner DESC, s.id`,
     [momentId],
   );
@@ -892,6 +897,7 @@ export async function peopleAround(momentId: number): Promise<string[]> {
       isOwner: x.is_owner === 1,
       labelNo: (x.label_no as number | null) ?? null,
       description: (x.description as string | null) ?? null,
+      descriptionNo: (x.description_no as number | null) ?? null,
     }),
   );
 }
@@ -1291,7 +1297,7 @@ export async function savedFacts(): Promise<{ id: number; text: string; status: 
 export async function listSpeakers() {
   const db = await getDb();
   const r = await db.execute(
-    'SELECT s.id, s.name, s.is_owner, s.consented_at, s.suggested_name, s.label_no, s.description, s.name_auto, s.notes, s.heard_as, COUNT(m.id) AS n FROM speakers s LEFT JOIN moments m ON m.speaker_id = s.id GROUP BY s.id ORDER BY n DESC',
+    'SELECT s.id, s.name, s.is_owner, s.consented_at, s.suggested_name, s.label_no, s.description, s.description_no, s.name_auto, s.notes, s.heard_as, COUNT(m.id) AS n FROM speakers s LEFT JOIN moments m ON m.speaker_id = s.id GROUP BY s.id ORDER BY n DESC',
   );
   return r.rows.map((x) => ({
     id: x.id as number,
@@ -1301,6 +1307,7 @@ export async function listSpeakers() {
     suggestedName: (x.suggested_name as string | null) ?? null,
     labelNo: (x.label_no as number | null) ?? null,
     description: (x.description as string | null) ?? null,
+    descriptionNo: (x.description_no as number | null) ?? null,
     /** Named automatically from "my name is …" (not yet confirmed by the user). */
     nameAuto: x.name_auto === 1,
     notes: (x.notes as string | null) ?? '',

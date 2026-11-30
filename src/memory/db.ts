@@ -241,7 +241,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string; after?: s
     column: 'person_id',
     ddl: 'ALTER TABLE followups ADD COLUMN person_id INTEGER REFERENCES speakers(id) ON DELETE SET NULL',
   },
-  // What an unnamed voice seems to be from context ("Waiter", "Bus driver"), set by the model.
+  // What an unnamed voice said or did ("asked for bread"), set by the model: its label until named.
   {
     table: 'speakers',
     column: 'description',
@@ -265,6 +265,12 @@ export const MIGRATIONS: { table: string; column: string; ddl: string; after?: s
   // What a voice turned out to be: 'broadcast' (a TV, radio or video playing; not listed as a
   // person), 'met' (took turns with the owner in a real conversation), or null (not known yet).
   { table: 'speakers', column: 'heard_as', ddl: 'ALTER TABLE speakers ADD COLUMN heard_as TEXT' },
+  // Two people in one conversation described alike: the later one's number, "Person (…) 2".
+  {
+    table: 'speakers',
+    column: 'description_no',
+    ddl: 'ALTER TABLE speakers ADD COLUMN description_no INTEGER',
+  },
 ];
 
 function migrate(d: DB) {
