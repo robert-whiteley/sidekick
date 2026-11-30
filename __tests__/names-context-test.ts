@@ -96,12 +96,14 @@ describe('who is who, from context', () => {
     expect(parse('Person 1 | - | unknown', ['Person 1'], '')).toEqual([]);
   });
 
-  it('labels: name, then role, then generic with number', () => {
+  it('labels: the name, else a neutral number, never a guessed role', () => {
     const p = { id: 7, isOwner: false, labelNo: 3 };
-    expect(speakerLabel({ ...p, name: null, description: 'bus driver' })).toBe('Bus driver');
-    expect(speakerLabel({ ...p, name: null, description: 'man' })).toBe('Man 3');
+    // Guessed roles were shown as labels on the phone ("Inquirer", "Customer"): never again.
+    for (const description of ['bus driver', 'man', 'inquirer', 'customer'])
+      expect(speakerLabel({ ...p, name: null, description })).toBe('Person 3');
     expect(speakerLabel({ ...p, name: 'Sam', description: 'waiter' })).toBe('Sam');
     expect(speakerLabel({ ...p, name: null })).toBe('Person 3');
+    expect(speakerLabel(null)).toBe('Someone');
   });
 
   it('finds "the waiter" in a question', () => {

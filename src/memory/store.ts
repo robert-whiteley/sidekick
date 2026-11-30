@@ -1110,7 +1110,7 @@ export async function countPendingEmbeds(): Promise<number> {
 const MOMENT_SELECT =
   // Unnamed voices show as their automatic label ("Person 3") in lists and prompts.
   // A voice from a broadcast is never shown as a person.
-  `SELECT m.*, CASE WHEN s.heard_as = 'broadcast' AND s.name IS NULL THEN '${BROADCAST_LABEL}' ELSE COALESCE(s.name, s.description, 'Person ' || s.label_no) END AS name, s.is_owner FROM moments m LEFT JOIN speakers s ON s.id = m.speaker_id`;
+  `SELECT m.*, CASE WHEN s.heard_as = 'broadcast' AND s.name IS NULL THEN '${BROADCAST_LABEL}' ELSE COALESCE(s.name, 'Person ' || s.label_no) END AS name, s.is_owner FROM moments m LEFT JOIN speakers s ON s.id = m.speaker_id`;
 
 /** Hybrid search: meaning (vectors) + exact words (FTS5), narrowed by time words in the question. */
 export async function searchMemory(

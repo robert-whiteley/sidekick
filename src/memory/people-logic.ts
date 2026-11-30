@@ -12,7 +12,10 @@ export type PersonRef = {
   isOwner: boolean;
   /** Stable per voice cluster: "Person 3" until a name is known. */
   labelNo: number | null;
-  /** What they seem to be from context ("Waiter", "Bus driver", "Man"), until a name is known. */
+  /**
+   * What they seem to be from context ("waiter", "bus driver"), a guess. Never their label (see
+   * speakerLabel); only to find "the waiter" in a question (mentionedPerson).
+   */
   description?: string | null;
   /** Not a person: a voice from a TV, radio or video playing nearby (conversation-note-logic). */
   broadcast?: boolean;
@@ -21,7 +24,7 @@ export type PersonRef = {
 /** What a broadcast voice is called wherever a line of it shows. */
 export const BROADCAST_LABEL = 'TV or radio';
 
-/** Descriptions that say nothing about the person's role: kept apart by number ("Man 3"). */
+/** Descriptions that say nothing about the person's role: never matched in a question. */
 const GENERIC = new Set([
   'man',
   'woman',
@@ -34,18 +37,18 @@ const GENERIC = new Set([
   'teenager',
 ]);
 
-/** What a voice is called everywhere: "You", their name, or their automatic label. */
+/**
+ * What a voice is called everywhere: "You", their name, or a neutral "Person 3". Never a role
+ * guessed from what was said: on the phone (1.0.3) people were labelled "Inquirer" and
+ * "Customer", which can be wrong or embarrassing. A name the user gave (or one said aloud and
+ * confirmed, marked "auto") is the only thing that replaces the number.
+ */
 export function speakerLabel(p: PersonRef | null | undefined): string {
   if (!p) return 'Someone';
   if (p.isOwner) return 'You';
   if (p.name) return p.name;
   if (p.broadcast) return BROADCAST_LABEL;
-  const n = p.labelNo ?? p.id;
-  if (p.description) {
-    const d = p.description.charAt(0).toUpperCase() + p.description.slice(1);
-    return GENERIC.has(p.description.toLowerCase()) ? `${d} ${n}` : d;
-  }
-  return `Person ${n}`;
+  return `Person ${p.labelNo ?? p.id}`;
 }
 
 /** The People list: people, and apart from them the voices that are a broadcast. */

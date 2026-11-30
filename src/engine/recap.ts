@@ -49,7 +49,7 @@ async function rowsBetween(from: number, to: number): Promise<Row[]> {
   const r = await db.execute(
     `SELECT * FROM (
        SELECT m.id, m.at, m.kind, m.text, s.is_owner,
-              COALESCE(s.name, s.description, 'Person ' || s.label_no) AS name,
+              COALESCE(s.name, 'Person ' || s.label_no) AS name,
               ROW_NUMBER() OVER (ORDER BY m.at) AS rn
        FROM moments m LEFT JOIN speakers s ON s.id = m.speaker_id
        WHERE m.at >= ? AND m.at < ? AND m.kind IN (${RECAP_KINDS}) AND length(m.text) > 0

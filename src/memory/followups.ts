@@ -87,7 +87,7 @@ export async function markFollowupsScanned(ids: number[]) {
 export async function listFollowups(): Promise<Followup[]> {
   const db = await getDb();
   const r = await db.execute(
-    `SELECT f.*, COALESCE(s.name, s.description, 'Person ' || s.label_no) AS person_name FROM followups f
+    `SELECT f.*, COALESCE(s.name, 'Person ' || s.label_no) AS person_name FROM followups f
      LEFT JOIN speakers s ON s.id = f.person_id
      WHERE f.status != 'dismissed' ORDER BY f.status = 'done', f.due_at IS NULL, f.due_at, f.created_at DESC`,
   );
