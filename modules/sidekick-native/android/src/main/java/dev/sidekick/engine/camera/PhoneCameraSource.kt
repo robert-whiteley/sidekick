@@ -3,11 +3,21 @@ package dev.sidekick.engine.camera
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.graphics.Rect
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraMetadata
+import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.params.MeteringRectangle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.util.Range
 import android.util.Size
+import androidx.camera.camera2.interop.Camera2CameraControl
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.CaptureRequestOptions
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
@@ -115,16 +125,50 @@ class PhoneCameraSource(private val ctx: Context, private val cfg: CaptureConfig
 
     p.unbindAll()
     owner.resume()
+    var camera: Camera
     capture =
       try {
-        p.bindToLifecycle(owner, selector, *(useCases + still).toTypedArray())
+        camera = p.bindToLifecycle(owner, selector, *(useCases + still).toTypedArray())
         still
       } catch (e: IllegalArgumentException) {
         // Some phones can't run three streams at once: go without separate stills.
         Log.i(TAG, "no still stream: ${e.message}")
-        p.bindToLifecycle(owner, selector, *useCases.toTypedArray())
+        camera = p.bindToLifecycle(owner, selector, *useCases.toTypedArray())
         null
       }
+    focusCentre(camera)
+  }
+
+  /**
+   * Continuous autofocus on the middle of the picture, where the user holds what they ask about.
+   * With only the analysis stream bound the focus stayed far away, so a label at 30–50 cm was
+   * never sharp and its text read as garbage (phone check, 30 Nov). Phones without focus control
+   * keep their own.
+   */
+  @androidx.annotation.OptIn(ExperimentalCamera2Interop::class)
+  private fun focusCentre(camera: Camera) {
+    try {
+      val info = Camera2CameraInfo.from(camera.cameraInfo)
+      val modes = info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES) ?: return
+      if (CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE !in modes) return
+      val opts = CaptureRequestOptions.Builder()
+        .setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+      val area = info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+      if (area != null) {
+        val w = area.width() / 3
+        val h = area.height() / 3
+        val box = Rect(area.left + w, area.top + h, area.left + 2 * w, area.top + 2 * h)
+        val centre = arrayOf(MeteringRectangle(box, MeteringRectangle.METERING_WEIGHT_MAX))
+        if ((info.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0)
+          opts.setCaptureRequestOption(CaptureRequest.CONTROL_AF_REGIONS, centre)
+        // Exposure from the middle too: a bright window behind a label left its text dark.
+        if ((info.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0) > 0)
+          opts.setCaptureRequestOption(CaptureRequest.CONTROL_AE_REGIONS, centre)
+      }
+      Camera2CameraControl.from(camera.cameraControl).setCaptureRequestOptions(opts.build())
+    } catch (e: Exception) {
+      Log.w(TAG, "centre focus not set", e)
+    }
   }
 
   override fun stop() {

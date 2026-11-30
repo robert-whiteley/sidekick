@@ -19,6 +19,7 @@ jest.mock('@/engine/settings', () => ({
 }));
 jest.mock('@/engine/llm', () => ({
   askLlmAside: jest.fn(),
+  askLlmSide: jest.fn(),
   cancelLlm: jest.fn(),
   ensureLlm: jest.fn(),
 }));

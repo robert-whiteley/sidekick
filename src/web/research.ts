@@ -13,6 +13,7 @@ import { fetchJson, fetchText, isOnline, netCounts, searchWeb, type SearchOption
 import { mergeSources, USER_AGENT, type WebSource } from './lookup-logic';
 import { topicWords } from './news-logic';
 import { isWikimedia, politeFetch, WIKIMEDIA_PER_MIN, wikimedia } from './rate-limit';
+import { noteFailed, noteReached } from './reachability';
 import {
   chooseReads,
   cleanArticle,
@@ -68,7 +69,11 @@ export async function fetchPage(
         credentials: 'omit',
       },
       { deadline: Date.now() + timeoutMs - 1000 },
-    );
+    ).catch((e: unknown) => {
+      noteFailed();
+      throw e;
+    });
+    if (res) noteReached();
     if (!res || !res.ok || (res.url && !res.url.startsWith('https://'))) return null;
     const type = res.headers?.get?.('content-type') ?? '';
     if (type && !/html|xml/i.test(type)) return null;

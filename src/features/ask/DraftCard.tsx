@@ -57,13 +57,17 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(() => (d ? mainText(d) : ''));
   useEffect(() => drafts.subscribe(() => setD(drafts.get(id))), [id]);
-  // The countdown ("Sending in 4 s") ticks while a draft is about to send by itself.
+  // The countdown ("Sending in 4 s") ticks while a draft is about to send by itself; a
+  // scheduled one's "sends at" line only needs the minute. Nothing ticks once the countdown is
+  // over (it used to redraw twice a second for as long as the card stayed in the chat).
   const [now, setNow] = useState(() => Date.now());
+  const counting = !!d?.sendAt && d.status === 'draft' && d.sendAt > now;
+  const scheduledOpen = !!d?.scheduledAt && d.status === 'draft';
   useEffect(() => {
-    if (!d?.sendAt || d.status !== 'draft') return;
-    const t = setInterval(() => setNow(Date.now()), 500);
+    if (!counting && !scheduledOpen) return;
+    const t = setInterval(() => setNow(Date.now()), counting ? 500 : 30_000);
     return () => clearInterval(t);
-  }, [d?.sendAt, d?.status]);
+  }, [counting, scheduledOpen]);
   if (!d) return null;
   const left = d.sendAt && d.status === 'draft' ? Math.ceil((d.sendAt - now) / 1000) : 0;
 

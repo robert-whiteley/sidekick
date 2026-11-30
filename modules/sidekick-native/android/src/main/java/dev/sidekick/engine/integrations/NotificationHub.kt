@@ -9,6 +9,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Build
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -122,6 +123,64 @@ object NotificationHub {
   private fun current(ctx: Context): MediaController? {
     val all = controllers(ctx)
     return all.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: all.firstOrNull()
+  }
+
+  /**
+   * Whether another app's alarm or timer is ringing now: 1 yes, 0 no, -1 unknown (no notification
+   * access). A ringing Clock alarm or timer posts an alarm notification that can take the whole
+   * screen; a counting-down timer or an upcoming alarm has none, so "stop the timer" can say
+   * truthfully whether the ringing stopped.
+   */
+  fun clockRinging(ctx: Context): Int {
+    if (!accessGranted(ctx) || listener == null) return -1
+    return if (ringingClock(ctx).isNotEmpty()) 1 else 0
+  }
+
+  /** A ringing alarm or timer notification from another app (see [clockRinging]). */
+  private fun ringingClock(ctx: Context): List<StatusBarNotification> =
+    active().filter { sbn ->
+      val n = sbn.notification
+      sbn.packageName != ctx.packageName && n.category == Notification.CATEGORY_ALARM && n.fullScreenIntent != null
+    }
+
+  /** The button that ends the ringing: one marked as delete or mute, else the one titled Stop or Dismiss. */
+  private fun stopAction(n: Notification): Notification.Action? {
+    val actions = n.actions ?: return null
+    val marked =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+        actions.firstOrNull {
+          it.semanticAction == Notification.Action.SEMANTIC_ACTION_DELETE ||
+            it.semanticAction == Notification.Action.SEMANTIC_ACTION_MUTE
+        }
+      else null
+    return marked ?: actions.firstOrNull { a ->
+      // Sidekick is English-only; a Clock app in another language keeps ringing and says so.
+      val title = a.title?.toString()?.trim()?.lowercase() ?: return@firstOrNull false
+      STOP_TITLES.contains(title)
+    }
+  }
+
+  private val STOP_TITLES = setOf("stop", "dismiss", "turn off")
+
+  /**
+   * Presses Stop (or Dismiss) on each ringing alarm or timer notification, as a tap in the shade
+   * would. Google Clock ignores AlarmClock.ACTION_DISMISS_TIMER (phone check, 30 Nov: the timer
+   * kept firing), but its notification's own button works. Returns how many were pressed; -1
+   * without notification access.
+   */
+  fun stopClockRinging(ctx: Context): Int {
+    if (!accessGranted(ctx) || listener == null) return -1
+    var pressed = 0
+    for (sbn in ringingClock(ctx)) {
+      val action = stopAction(sbn.notification) ?: continue
+      try {
+        action.actionIntent?.send()
+        pressed++
+      } catch (e: Exception) {
+        // Cancelled by its app meanwhile: nothing to press.
+      }
+    }
+    return pressed
   }
 
   fun nowPlaying(ctx: Context): String? {

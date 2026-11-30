@@ -28,6 +28,7 @@ import {
   space,
   Tappable,
   TextButton,
+  Toggle,
   useScheme,
 } from '@/ui';
 
@@ -56,6 +57,7 @@ import {
   stopLiveCamera,
   watchLiveCamera,
 } from '@/engine/live-camera';
+import { setPreviewGrab } from '@/engine/camera-preview';
 import { notices } from '@/engine/notices';
 import { errorDetailsFor } from '@/engine/error-details';
 import { AnswerWatch, STALL_MS, STALLED_PHOTO_TEXT, STALLED_TEXT } from './answer-watch';
@@ -167,6 +169,8 @@ import {
   withoutExchange,
   withoutOffRecord,
   withVersion,
+  MEMORY_TICK_MS,
+  nextMemoryTickMs,
 } from './chat-logic';
 import {
   editQueued,
@@ -713,14 +717,16 @@ export function AskScreen({
       ),
       { remove: clearBargeWait },
     ];
-    const tick = async () => {
-      if (busyRef.current) return;
+    /** Whether the tick moved anything (heard lines, imports, vectors). */
+    const tick = async (): Promise<boolean> => {
+      if (busyRef.current) return true;
+      let moved = 0;
       try {
-        await ingestJournal();
+        moved += await ingestJournal();
         // Enabled data sources (notifications, folders, calendar, contacts) when due.
-        await syncSourcesIfDue();
+        moved += await syncSourcesIfDue();
         // New memories get vectors in batches, sooner while charging.
-        await embedWhenIdle(() => busyRef.current);
+        moved += await embedWhenIdle(() => busyRef.current);
         // Idle: read one saved photo's text into memory (only if the model is already loaded).
         // Else, charging and idle: caption one stored camera frame (a question or opening the app
         // stops it).
@@ -739,17 +745,28 @@ export function AskScreen({
       } catch (e) {
         console.log(`[memory] ingest failed: ${errorLabel(e)}`);
       }
+      return moved > 0;
     };
-    const timer = setInterval(tick, 30_000);
+    // Every 30 s while there is work, backing off to 2 min while idle (chat-logic.ts).
+    let wait = MEMORY_TICK_MS;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let ended = false;
+    const loop = async () => {
+      const did = await tick().catch(() => false);
+      if (ended) return;
+      wait = nextMemoryTickMs(wait, did);
+      timer = setTimeout(() => void loop(), wait);
+    };
     // Opening the app pauses frame captions for a while, so the phone is quick when picked up.
     const appState = AppState.addEventListener('change', (st) => {
       if (st === 'active') noteUserActive();
     });
-    void tick();
+    void loop();
     return () => {
+      ended = true;
       subs.forEach((s) => s.remove());
       appState.remove();
-      clearInterval(timer);
+      if (timer) clearTimeout(timer);
     };
   }, [armBargeWait, clearBargeWait, setQuestion]);
 
@@ -770,6 +787,17 @@ export function AskScreen({
     }
     setUseCamera(true);
   };
+
+  // The open preview lends a picture to "what does it see?" while Live is off (camera-preview.ts).
+  const previewOpen = cameraOn && cameraReady && !live;
+  useEffect(() => {
+    if (!previewOpen) return;
+    setPreviewGrab(async () => {
+      const pic = await camera.current?.takePictureAsync({ quality: 0.8, shutterSound: false });
+      return stripFile(pic?.uri);
+    });
+    return () => setPreviewGrab(null);
+  }, [previewOpen]);
 
   const toggleLive = async () => {
     if (live) {
@@ -2076,20 +2104,26 @@ export function AskScreen({
               )}
               {/* Live camera memory films in the background: Android only (ADR 0006). */}
               {Platform.OS !== 'ios' && (
-                <Tappable
-                  feedback="dim"
-                  style={[styles.liveToggle, live && styles.liveToggleOn]}
-                  onPress={() => void toggleLive()}
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: live }}
-                  accessibilityLabel="Live camera memory"
-                  hitSlop={12}
-                >
-                  {live ? <View style={styles.liveDot} /> : null}
-                  <AppText variant="badge" tone="onMedia">
-                    Live
-                  </AppText>
-                </Tappable>
+                // A labelled switch, not a badge: it was taken for a status (phone check, 30 Nov).
+                <View style={styles.liveToggle}>
+                  <View style={styles.liveText}>
+                    <View style={styles.liveTitle}>
+                      {live ? <View style={styles.liveDot} /> : null}
+                      <AppText variant="label" tone="onMedia">
+                        Live memory
+                      </AppText>
+                    </View>
+                    <AppText variant="caption" tone="onMedia">
+                      Remembers what the camera sees.
+                    </AppText>
+                  </View>
+                  <Toggle
+                    value={live}
+                    onChange={() => void toggleLive()}
+                    accessibilityLabel="Live camera memory"
+                    accessibilityHint="Remembers what the camera sees."
+                  />
+                </View>
               )}
               <IconButton
                 name="close"
@@ -2407,14 +2441,16 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: space.sm,
     left: space.sm,
+    maxWidth: '75%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.xs,
+    gap: space.md,
     backgroundColor: MEDIA.mediaScrim,
     borderRadius: radius.md,
     paddingHorizontal: space.md,
     paddingVertical: space.xs,
   },
-  liveToggleOn: { backgroundColor: MEDIA.recording },
-  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: MEDIA.onMedia },
+  liveText: { flexShrink: 1 },
+  liveTitle: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: MEDIA.recording },
 });

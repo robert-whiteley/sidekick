@@ -77,9 +77,9 @@ export const CONTROLS: GuideControl[] = [
   {
     id: 'camera-view',
     says:
-      'In the camera view, the Live switch turns the live camera on: Sidekick then sees what ' +
-      'the camera sees, can answer about it and can watch for things. A red Live badge shows ' +
-      'at the top while it is on; tap it to stop.',
+      'In the camera view, the Live memory switch turns the live camera on: Sidekick then sees ' +
+      'what the camera sees, can answer about it and can watch for things. A red dot shows ' +
+      'by it while on; switch it off to stop.',
     detail: 'Video and frames stay on the phone. Filming uses battery and storage while it is on.',
     file: CHAT,
     marks: [

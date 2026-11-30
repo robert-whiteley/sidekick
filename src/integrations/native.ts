@@ -44,6 +44,12 @@ type IntegrationsNative = {
   setTimer(seconds: number, label: string): boolean;
   /** Stops ringing timers and opens the Clock's timers (no app can cancel a running one). */
   cancelTimer?(): boolean;
+  /** Asks the Clock app to dismiss ringing timers only (Android 9+); false if it can't. */
+  dismissTimer?(): boolean;
+  /** Another app's alarm or timer is ringing: 1 yes, 0 no, -1 unknown (no notification access). */
+  clockRinging?(): number;
+  /** Presses Stop on ringing alarm or timer notifications: how many; -1 without access. */
+  stopClockRinging?(): number;
   /** Asks the Clock app to dismiss the alarm at that time (hour -1: the next one). */
   dismissAlarm?(hour: number, minute: number): boolean;
   /** Asks the Clock app to snooze the alarm that is ringing. */

@@ -20,3 +20,11 @@ it('runs the action handler and removes the card', () => {
   expect(seen).toEqual(['yes']);
   expect(n.all).toEqual([]);
 });
+
+test('dismissing a notice that is not there tells no one (idle redraws)', () => {
+  const n = new Notices();
+  const seen = jest.fn();
+  n.subscribe(seen);
+  n.dismiss('nothing');
+  expect(seen).not.toHaveBeenCalled();
+});

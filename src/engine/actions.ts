@@ -214,6 +214,34 @@ function notOnPhone(): PlannedAction {
   return { kind: 'reply', text: "That isn't possible on this phone yet.", done: false };
 }
 
+/** How long the Clock app gets to stop a ringing alarm or timer before it is said it didn't. */
+export const RINGING_CHECK_MS = 2500;
+/** How long a dismiss gets before another Clock screen is opened. */
+const DISMISS_SETTLE_MS = 1000;
+
+/** Whether the ringing stops within [RINGING_CHECK_MS] (checked every quarter second). */
+async function stopsRinging(ringing: () => number): Promise<boolean> {
+  for (let t = 0; t < RINGING_CHECK_MS; t += 250) {
+    await new Promise((r) => setTimeout(r, 250));
+    if (ringing() === 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Stops whatever alarm or timer is ringing in the Clock app and says whether it stopped: first
+ * its notification's own Stop button (Google Clock ignores the dismiss intents, phone check
+ * 30 Nov), then [intent] (other Clock apps honour it). Needs notification access to see it.
+ */
+async function stopRinging(
+  native: NonNullable<ReturnType<typeof integrationsNative>>,
+  intent: () => boolean,
+): Promise<boolean> {
+  const ringing = () => native.clockRinging?.() ?? -1;
+  if ((native.stopClockRinging?.() ?? 0) > 0 && (await stopsRinging(ringing))) return true;
+  return intent() && (await stopsRinging(ringing));
+}
+
 /** What iPhone doesn't let an app do, said plainly, with where to do it instead. */
 function notOnIphone(what: string, instead: string): PlannedAction {
   if (Platform.OS !== 'ios') return notOnPhone();
@@ -272,6 +300,20 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
         return notOnIphone('change Clock alarms', 'Turn it off in the Clock app.');
       if (!isOn('alarms', 'set')) return off('Alarms and timers');
       const at = intent.hour === null ? '' : ` ${pad(intent.hour)}:${pad(intent.minute ?? 0)}`;
+      const ringing = native.clockRinging?.() ?? -1;
+      // One was ringing: said only once it has stopped (or that it hasn't).
+      if (ringing === 1 && intent.hour === null) {
+        const stopped = await stopRinging(native, () => native.dismissAlarm!(-1, 0));
+        const alarms = clockLink('alarms');
+        return {
+          kind: 'reply',
+          done: stopped,
+          text: stopped
+            ? 'The ringing alarm is turned off.'
+            : 'Your Clock app didn’t let me turn off the ringing alarm. Tap Dismiss on it.',
+          links: alarms ? [alarms] : undefined,
+        };
+      }
       const ok = native.dismissAlarm(intent.hour ?? -1, intent.minute ?? 0);
       const link = ok ? clockLink('alarms') : undefined;
       return {
@@ -323,14 +365,51 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       if (!native?.cancelTimer)
         return notOnIphone('stop Clock timers', 'Stop it in the Clock app.');
       if (!isOn('alarms', 'set')) return off('Alarms and timers');
-      const ok = native.cancelTimer();
+      const timers = clockLink('timers');
+      const ringing = native.clockRinging?.() ?? -1;
+      // Ringing (seen through notification access): dismissed, and checked that it stopped
+      // (phone check, 30 Nov: "stopped" was said while the Clock's Firing notification stayed).
+      if (ringing === 1) {
+        if (await stopRinging(native, () => native.dismissTimer?.() ?? false))
+          return { kind: 'reply', done: true, text: 'The ringing timer is stopped.' };
+        native.showClock?.('timers');
+        return {
+          kind: 'reply',
+          done: false,
+          text:
+            'Your Clock app didn’t let me stop the ringing timer. Tap Stop on its ' +
+            'notification, or in the timers I opened.',
+          links: timers ? [timers] : undefined,
+        };
+      }
+      if (ringing === 0) {
+        const opened = native.showClock?.('timers') ?? native.cancelTimer();
+        return {
+          kind: 'reply',
+          done: false,
+          text: opened
+            ? 'No timer is ringing. Android doesn’t let apps cancel a timer that is counting ' +
+              'down, so your timers are open: cancel it there.'
+            : 'Your phone has no timer app I can use.',
+        };
+      }
+      // No notification access: whether it stopped can't be seen, so it isn't claimed. The
+      // timers open a moment after the dismiss: started straight after, the Clock screen could
+      // cut the dismiss short (the Firing notification stayed, phone check 30 Nov).
+      let ok: boolean;
+      if (native.dismissTimer && native.showClock) {
+        native.dismissTimer();
+        await new Promise((r) => setTimeout(r, DISMISS_SETTLE_MS));
+        ok = native.showClock('timers');
+      } else ok = native.cancelTimer();
       return {
         kind: 'reply',
-        done: ok,
+        done: false,
         text: ok
-          ? 'Any ringing timer is stopped. Android doesn’t let apps cancel a timer that is still ' +
-            'counting down, so your timers are open: cancel it there.'
+          ? 'I can’t tell whether your timer stopped without notification access, and some ' +
+            'Clock apps ignore me, so your timers are open: tap Stop there if it still rings.'
           : 'Your phone has no timer app I can use.',
+        links: ok && timers ? [timers] : undefined,
       };
     }
     case 'navigate': {
