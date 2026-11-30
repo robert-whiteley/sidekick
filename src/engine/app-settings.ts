@@ -536,7 +536,7 @@ function postApproval(
   d: SettingDef,
   plan: Extract<SettingPlan, { kind: 'change' }>,
   now = Date.now(),
-) {
+): string {
   const key = cardKey(d.id);
   const verb = plan.phrase[0].toUpperCase() + plan.phrase.slice(1);
   notices.post(
@@ -558,6 +558,7 @@ function postApproval(
       });
     },
   );
+  return key;
 }
 
 /** What a destructive change deletes, for the confirmation sheet. */
@@ -630,12 +631,29 @@ async function openDeleteSheet(d: SettingDef, plan: Extract<SettingPlan, { kind:
 // --- A request refused because a setting is off ---
 
 let watchingPending = false;
+/**
+ * The Approve cards offered for a refused request, by setting id. Once the setting is on, by any
+ * way (the card, Settings, a spoken "turn on …"), its card goes: after Online lookup was turned
+ * back on, the waiting request ran but its old Approve card stayed (phone, vc13).
+ */
+const offeredCards = new Map<string, string[]>();
+
+/** Removes the Approve cards of settings that are now on. */
+function settleOfferedCards() {
+  for (const [id, keys] of offeredCards) {
+    const d = settingById(id);
+    if (d && currentValue(d) !== true) continue;
+    for (const k of keys) notices.dismiss(k);
+    offeredCards.delete(id);
+  }
+}
 
 /** Once a request waits: every settings change is checked for the setting it needs coming on. */
 function watchPending() {
   if (watchingPending) return;
   watchingPending = true;
   onSettingsChange(() => {
+    settleOfferedCards();
     const p = pendingRequests.waiting();
     const d = p ? settingById(p.setting) : undefined;
     if (p && d && d.store === 'settings' && currentValue(d) === true)
@@ -665,7 +683,7 @@ export function offerBlockedSetting(id: string, question: string, now = Date.now
   if (plan.kind !== 'change') return where;
   pendingRequests.remember(question, id, now);
   watchPending();
-  postApproval(d, plan, now);
+  offeredCards.set(id, [...(offeredCards.get(id) ?? []), postApproval(d, plan, now)]);
   return 'Tap Approve below to turn it on, and I’ll carry on with what you asked.';
 }
 

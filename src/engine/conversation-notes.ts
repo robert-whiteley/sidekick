@@ -20,6 +20,7 @@ import {
   parseNote,
   splitConversations,
   voicesHeardAs,
+  withPeopleNow,
   withSomeone,
 } from '@/memory/conversation-note-logic';
 import {
@@ -101,6 +102,30 @@ async function notePass(heard: Conversation, live: LiveNote, ended: boolean, now
 }
 
 /**
+ * Who was there as the transcript now calls them, written into the note without a model pass:
+ * a voice described or named since the note was written ("Person 3" → "Person (asked for
+ * bread)"), or a short line given to a known voice, no longer leaves it saying "Someone".
+ */
+async function peopleNow(c: Conversation, state: LiveNote, now: number): Promise<LiveNote> {
+  if (state.noteId == null || !state.note || state.deleted) return state;
+  const note = withPeopleNow(state.note, c);
+  if (!note) return state;
+  if (!(await updateNote(state.noteId, c.from, c.to, noteText(note))))
+    return { ...state, deleted: true };
+  const next = { ...state, note };
+  await saveLive(next);
+  if (noticeWanted(c, now))
+    notices.post({
+      key: `conversation-note-${state.noteId}`,
+      kind: 'info',
+      text: `Live notes: your chat with ${joinNames(note.people)}`,
+      href: `/note/${state.noteId}`,
+      at: state.postedAt ?? now,
+    });
+  return next;
+}
+
+/**
  * Live notes of conversations heard with Listen on: a note as soon as someone else is in the
  * conversation and something useful was said, updated every few lines or at a pause while it
  * goes on. Like the other background passes it runs only when the model is already loaded,
@@ -126,6 +151,7 @@ export function updateConversationNotes(now = Date.now()): Promise<void> {
       const c = convs[i];
       const ended = conversationEnded(c, i === convs.length - 1, now, listening);
       let state = live?.from === c.from ? live : freshLive(c.from);
+      state = await peopleNow(c, state, now);
       const due = notesOn
         ? notePassDue(c, state, now, ended)
         : ended && withSomeone(c) && state.handled < c.lines.length;

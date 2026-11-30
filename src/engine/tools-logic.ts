@@ -414,8 +414,11 @@ export const TOOLS: ToolSpec[] = [
     args: {
       do: oneOf(['show', 'add', 'done', 'change', 'delete'], true),
       when: s('its new time words, only when it moves'),
-      // "Only the thing": the whole request came as the title (cloud bench, 29 Nov).
-      title: s('only the thing to add (e.g. stamps), or its new wording when reworded'),
+      // "Only the thing": the whole request came as the title (cloud bench, 29 Nov). Several
+      // things: "Add apples, bread and cheese to my shopping list" kept only "cheese" (vc13).
+      title: s(
+        'only the thing to add, tick off or delete (e.g. stamps; several things separated by commas), or its new wording when reworded',
+      ),
     },
   },
   {
@@ -709,9 +712,15 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'convert',
-    desc: 'convert units (length, weight, volume, speed, area, data, time, temperature)',
+    // Cooking (cups of flour to grams) is a conversion too: without "cooking" the model answered
+    // "How many grams is 3 cups of flour?" itself, that there is no conversion (phone, vc13).
+    desc: 'convert units (length, weight, volume, cooking, speed, area, data, time, temperature)',
     kind: 'info',
-    args: { amount: num(-1e12, 1e12, true), from: req('unit'), to: req('unit') },
+    args: {
+      amount: num(-1e12, 1e12, true),
+      from: req('unit, with the ingredient if one is named (e.g. cups of flour)'),
+      to: req('unit'),
+    },
   },
   {
     name: 'date',
@@ -736,9 +745,14 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'remember',
-    desc: 'save a fact the user tells me to remember',
+    // "Forget my test locker code" went to a plain answer that said it had forgotten (vc13):
+    // forgetting is this tool's too, with a confirmation card (forget-tool.ts).
+    desc: 'remember or forget a fact I tell you',
     kind: 'action',
-    args: { fact: req('the fact, as said') },
+    args: {
+      fact: req('the fact, as said; to forget: what to forget'),
+      forget: { type: 'boolean', desc: 'true if I ask you to forget or delete it' },
+    },
   },
   {
     name: 'translate',

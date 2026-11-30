@@ -377,11 +377,22 @@ class OwnerBarge(
   companion object {
     /** Same as MicLoop: CAM++ voiceprints of shorter clips are unreliable. */
     const val MIN_VOICEPRINT_SEC = 1.5f
-    /** Same-voice threshold, as src/memory/voices.ts (SAME_VOICE). */
+    /** Same-voice threshold, as src/memory/voices.ts (SAME_VOICE): clean clips, memory. */
     const val SAME_VOICE = 0.55f
+    /**
+     * The owner's voice talking over Sidekick, as src/memory/voices.ts (BARGE_IN_VOICE). The clip
+     * then holds what is left of Sidekick's own voice after the echo canceller, which pulls every
+     * voiceprint away from its speaker. On the phone (Pixel 5, vc13) the owner scored 0.82–0.85
+     * on clean clips but 0.40–0.51 over Sidekick, under SAME_VOICE, so it never interrupted;
+     * another voice over Sidekick scored 0.10. 0.30 sits 0.10 under the owner's lowest and 0.20
+     * over the other voice: the owner gets in, another voice still doesn't. Only for this check;
+     * memory keeps SAME_VOICE.
+     */
+    const val BARGE_IN_VOICE = 0.30f
 
+    /** Whether [voice], heard while Sidekick speaks, is the owner's. */
     fun isOwner(voice: FloatArray?, owner: FloatArray): Boolean =
-      voice != null && Turns.cosine(voice, owner) >= SAME_VOICE
+      voice != null && Turns.cosine(voice, owner) >= BARGE_IN_VOICE
   }
 }
 

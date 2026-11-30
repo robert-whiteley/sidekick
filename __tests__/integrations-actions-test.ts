@@ -218,7 +218,12 @@ describe('stop the timer (phone check, 30 Nov: the Firing notification stayed)',
     expect(n.showClock).not.toHaveBeenCalled();
     await jest.advanceTimersByTimeAsync(1000);
     // Whether it stopped can't be seen: never claimed.
-    expect(await p).toMatchObject({ kind: 'reply', done: false });
+    expect(await p).toMatchObject({
+      kind: 'reply',
+      done: false,
+      // One short, calm sentence (phone, vc13: the long one read as a failure).
+      text: 'I’ve asked the Clock to stop it; if it’s still ringing, tap Stop.',
+    });
     expect(n.showClock).toHaveBeenCalledWith('timers');
   });
 

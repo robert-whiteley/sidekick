@@ -1655,7 +1655,13 @@ export function AskScreen({
       setProgress('');
       announce(finishedAnnouncement(r.text, speak || readBack));
       const src = r.sources.length ? ` · ${r.sources.length} memories` : '';
-      console.log(`[ask] ${imagePath ? 'photo' : 'text'} ${r.ms} ms ttft ${r.ttftMs} ms${src}`);
+      // Spoken: how long from the question reaching the app to the voice starting (the native
+      // log says how long after the speech ended the question arrived).
+      const voiceMs = sp.firstSaidAt != null ? sp.firstSaidAt - at : null;
+      console.log(
+        `[ask] ${imagePath ? 'photo' : 'text'} ${r.ms} ms ttft ${r.ttftMs} ms${src}` +
+          (voiceMs != null ? ` · voice after ${voiceMs} ms` : ''),
+      );
     } catch (e) {
       setSpeakingId(null);
       setProgress('');

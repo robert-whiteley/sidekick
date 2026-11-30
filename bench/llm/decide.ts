@@ -84,6 +84,16 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['ph-battery', 'How much battery', ['do:phone_info']],
   // With the live camera on (its preview open; phone-fixes-1, 1.0.3): about what it sees, and
   // a request that isn't.
+  // vc13 (30 Nov): forgetting went to a plain answer that said it was done; cups to grams was
+  // answered as "no conversion"; several things for one list kept only the last.
+  ['ph-forget', 'Forget my test locker code', ['do:remember']],
+  ['ph-cups', 'How many grams is 3 cups of flour?', ['do:convert']],
+  [
+    'ph-shop-several',
+    'Add test apples, test bread and test cheese to my shopping list',
+    ['do:todo_list', 'do:reminder'],
+  ],
+  ['ph-shop-remove', 'Remove test bread from my shopping list', ['do:todo_list']],
   ['cam-sign', 'What does the sign say?', ['do:look'], { cameraOn: true }],
   ['cam-front', "What's in front of the camera?", ['do:look'], { cameraOn: true }],
   ['cam-this-say', 'What does this say?', ['do:look'], { cameraOn: true }],

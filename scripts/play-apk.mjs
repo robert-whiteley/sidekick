@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Downloads the universal APK Google Play made from an uploaded bundle, signed with Play's app
-// signing key: the same signature as the app installed from Play, so `adb install -r` updates the
-// test phone in place and keeps its data (owner's go-ahead, 30 Nov 2026). Android Publisher API
+// signing key: the same signature as the app installed from Play, so
+// `adb install -r -i com.android.vending <apk>` updates the test phone in place and keeps its data
+// (owner's go-ahead, 30 Nov 2026); without -i Play locks the app (docs/PHONE-TASKS.md). Android Publisher API
 // generatedapks.list / download. Run by .github/workflows/play-apk.yml.
 //
 //   GOOGLE_SERVICE_ACCOUNT_KEY_PATH=key.json node scripts/play-apk.mjs <versionCode> <out.apk>

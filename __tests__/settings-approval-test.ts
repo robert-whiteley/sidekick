@@ -372,6 +372,17 @@ describe('a request refused because a setting is off', () => {
     expect(asked).toEqual(['will it rain tomorrow']);
   });
 
+  it('its Approve card goes once the setting is on another way, as the request runs (vc13)', async () => {
+    offerBlockedSetting('online_lookup', 'will it rain this evening');
+    const card = notices.all.find((n) => n.armAt !== undefined)!;
+    updateSettings({ imageDetail: 'high' }); // another setting: the card stays
+    expect(notices.all.some((n) => n.key === card.key)).toBe(true);
+    updateSettings({ webLookup: true }); // Online back on (Settings, the header switch)
+    await tick();
+    expect(asked).toEqual(['will it rain this evening']);
+    expect(notices.all.some((n) => n.key === card.key)).toBe(false);
+  });
+
   it('does nothing when the setting comes on after the window, or another setting changes', async () => {
     offerBlockedSetting('online_lookup', 'will it rain', Date.now() - PENDING_WINDOW_MS - 1000);
     updateSettings({ imageDetail: 'high' });
