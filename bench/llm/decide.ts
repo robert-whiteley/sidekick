@@ -24,25 +24,7 @@ jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
 
 // EXPERIMENT: the sorter design under test (docs/BENCH.md, "Fewer tool lines").
 setSorterDesign('flat');
-setSorterDrop([
-  'stop_watching',
-  'list_watches',
-  'interpreter',
-  'repeat',
-  'name_place',
-  'birthdays',
-  'speech_speed',
-  'call_back',
-  'scan',
-  'find_phone',
-  'missed',
-  'clipboard',
-  'camera_app',
-  'delete_contact',
-  'change_contact',
-  'note',
-  'run_automation',
-]);
+setSorterDrop(['repeat', 'stop_watching', 'list_watches', 'interpreter']);
 
 const RENAMED: Record<string, string> = { contact: 'contact_number' };
 const COMPUTE = ['do:calculate', 'do:convert', 'do:date', 'do:time_in', 'answer'];
