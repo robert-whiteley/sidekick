@@ -111,27 +111,70 @@ export type Table = {
   first: number;
 };
 
-/** The sheet's columns and where its data starts: the first all-text row filling most columns. */
+/** A number, date or true/false, or text that reads as a number ("1,250.00" saved as text). */
+const numberLike = (v: Scalar) =>
+  !isEmpty(v) &&
+  !(v instanceof XErr) &&
+  (typeof v !== 'string' || (!/^0\d/.test(v.trim()) && parseNumber(v) != null));
+
+const filledCells = (r: Scalar[] | undefined) => (r ?? []).filter((v) => !isEmpty(v));
+const countNumberLike = (r: Scalar[] | undefined) => filledCells(r).filter(numberLike).length;
+
+/** The next row after [i] with something in it, or -1. */
+function nextFilled(sheet: Sheet, i: number, upTo = i + 30): number {
+  for (let j = i + 1; j < Math.min(sheet.rows.length, upTo); j++)
+    if (filledCells(sheet.rows[j]).length) return j;
+  return -1;
+}
+
+/**
+ * The sheet's columns and where its data starts. The header is the first all-text row filling
+ * at least half the columns; rows above it may only be sparse (a title, a note, a date). A
+ * second all-text row right under it that fills more columns, with the data under that, is the
+ * real header and the first a row of group names over it ("Figures" merged over Quantity and
+ * Amount): its names fill the real header's empty cells (a name merged down over both rows).
+ */
 export function tableOf(sheet: Sheet): Table {
   const width = sheet.rows.reduce((w, r) => {
     let last = r.length - 1;
     while (last >= 0 && isEmpty(r[last])) last--;
     return Math.max(w, last + 1);
   }, 0);
+  const half = Math.max(1, Math.ceil(width / 2));
+  const textRow = (r: Scalar[] | undefined) => {
+    const filled = filledCells(r);
+    return filled.length > 0 && filled.every((v) => typeof v === 'string');
+  };
   let headerRow = -1;
   for (let i = 0; i < Math.min(sheet.rows.length - 1, 10); i++) {
-    const r = sheet.rows[i] ?? [];
-    const filled = r.filter((v) => !isEmpty(v));
+    const filled = filledCells(sheet.rows[i]);
     if (!filled.length) continue;
-    const allText = filled.every((v) => typeof v === 'string');
-    if (allText && filled.length >= Math.max(1, Math.ceil(width / 2))) headerRow = i;
-    // The first row with something in it decides, unless it is a lone title above the table.
-    if (headerRow >= 0 || filled.length > 1 || width === 1) break;
+    if (textRow(sheet.rows[i]) && filled.length >= half) {
+      headerRow = i;
+      break;
+    }
+    // A row filling half the columns or more that isn't a header: the data starts there.
+    if (filled.length >= half || width === 1) break;
   }
   if (headerRow >= 0 && !looksLikeData(sheet, headerRow, width)) headerRow = -1;
+  let groupRow = -1;
+  if (headerRow >= 0) {
+    const below = nextFilled(sheet, headerRow, headerRow + 3);
+    if (
+      below >= 0 &&
+      textRow(sheet.rows[below]) &&
+      filledCells(sheet.rows[below]).length > filledCells(sheet.rows[headerRow]).length &&
+      countNumberLike(sheet.rows[below]) === 0 &&
+      looksLikeData(sheet, below, width)
+    ) {
+      groupRow = headerRow;
+      headerRow = below;
+    }
+  }
   const h = headerRow >= 0 ? sheet.rows[headerRow] : [];
+  const g = groupRow >= 0 ? sheet.rows[groupRow] : [];
   const headers = Array.from({ length: width }, (_, c) => {
-    const v = h[c];
+    const v = isEmpty(h[c]) && groupRow >= 0 ? g[c] : h[c];
     return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
   });
   let first = headerRow + 1;
@@ -139,10 +182,15 @@ export function tableOf(sheet: Sheet): Table {
   return { sheet, headerRow, headers, width, first };
 }
 
-/** A header row is followed by rows that aren't all text like it (or there are text columns). */
+/**
+ * A header row is followed by rows with more numbers in them than it has (numbers saved as text
+ * count), or, with text in every row, by rows unlike it.
+ */
 function looksLikeData(sheet: Sheet, headerRow: number, width: number): boolean {
   const next = sheet.rows.slice(headerRow + 1, headerRow + 30);
   if (!next.length) return false;
+  const own = countNumberLike(sheet.rows[headerRow]);
+  if (next.some((r) => countNumberLike(r) > own)) return true;
   if (next.some((r) => r.some((v) => !isEmpty(v) && typeof v !== 'string'))) return true;
   // All text: a header if its values are unique and differ from the rows under it.
   const h = sheet.rows[headerRow].slice(0, width).map((v) => String(v ?? '').toLowerCase());
@@ -163,6 +211,46 @@ export const dataRows = (t: Table) => t.sheet.rows.slice(t.first);
 
 /** One column's data (header row left out), the empty cells as null. */
 export const columnValues = (t: Table, c: number): Scalar[] => dataRows(t).map((r) => r[c] ?? null);
+
+/** Data rows with something in them (blank rows between them left out). */
+export function filledRowCount(t: Table): number {
+  let n = 0;
+  for (let i = t.first; i < t.sheet.rows.length; i++) if (!t.sheet.rows[i].every(isEmpty)) n++;
+  return n;
+}
+
+/**
+ * Numbers saved as text in a workbook ("1,250.00" typed with an apostrophe, or pasted in) read
+ * as numbers, in the data rows of columns where nearly every value is a number either way, so
+ * sums and averages count them. Codes with leading zeros ("007") stay text. A new sheet when
+ * anything changed.
+ */
+export function numbersFromText(sheet: Sheet): Sheet {
+  const t = tableOf(sheet);
+  const convert: boolean[] = [];
+  for (let c = 0; c < t.width; c++) {
+    let filled = 0;
+    let numbers = 0;
+    let asText = 0;
+    for (let i = t.first; i < sheet.rows.length; i++) {
+      const v = sheet.rows[i][c];
+      if (isEmpty(v) || v instanceof XErr) continue;
+      filled++;
+      if (typeof v === 'number') numbers++;
+      else if (typeof v === 'string' && numberLike(v)) asText++;
+    }
+    convert[c] = asText > 0 && numbers + asText >= filled * 0.8;
+  }
+  if (!convert.some(Boolean)) return sheet;
+  const rows = sheet.rows.map((r, i) =>
+    i < t.first
+      ? r
+      : r.map((v, c) =>
+          convert[c] && typeof v === 'string' && numberLike(v) ? (parseNumber(v) ?? v) : v,
+        ),
+  );
+  return { ...sheet, rows };
+}
 
 type ColKind = 'numbers' | 'dates' | 'text' | 'true/false' | 'empty' | 'mixed';
 
@@ -243,11 +331,13 @@ export function sheetSummary(sheets: Sheet[], maxColumns = 40): string {
   const out: string[] = [];
   for (const s of sheets) {
     const t = tableOf(s);
-    const n = s.rows.length - t.first;
+    const n = filledRowCount(t);
+    const blank = s.rows.length - t.first - n;
     const where =
-      t.headerRow >= 0
+      (t.headerRow >= 0
         ? `header in row ${t.headerRow + 1}, data in rows ${t.first + 1}–${s.rows.length}`
-        : `no header row, data in rows ${t.first + 1}–${s.rows.length}`;
+        : `no header row, data in rows ${t.first + 1}–${s.rows.length}`) +
+      (blank > 0 ? `, ${blank} blank row${blank === 1 ? '' : 's'} among them` : '');
     out.push(
       `Sheet "${s.name}"${s.hidden ? ' (hidden)' : ''}: ${n} row${n === 1 ? '' : 's'}, ${t.width} column${t.width === 1 ? '' : 's'} (${where}).`,
     );

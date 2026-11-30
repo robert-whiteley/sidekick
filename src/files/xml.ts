@@ -31,6 +31,8 @@ export function decodeXmlEntities(s: string, named: Record<string, string> = NAM
   });
 }
 
+const isSpace = (ch: string | undefined) => ch === ' ' || ch === '\n' || ch === '\t' || ch === '\r';
+
 /** One attribute's value from a tag's attribute text, decoded, or null. */
 export function attr(attrs: string, name: string): string | null {
   let i = 0;
@@ -40,9 +42,9 @@ export function attr(attrs: string, name: string): string | null {
     const before = i === 0 ? ' ' : attrs[i - 1];
     let j = i + name.length;
     while (attrs[j] === ' ' || attrs[j] === '\n' || attrs[j] === '\t' || attrs[j] === '\r') j++;
-    if (/\s/.test(before) && attrs[j] === '=') {
+    if (isSpace(before) && attrs[j] === '=') {
       j++;
-      while (/\s/.test(attrs[j] ?? '')) j++;
+      while (isSpace(attrs[j])) j++;
       const q = attrs[j];
       if (q === '"' || q === "'") {
         const end = attrs.indexOf(q, j + 1);
@@ -107,7 +109,7 @@ export function scanXml(xml: string, h: XmlHandlers, stop?: () => boolean): void
     const selfClosing = body.endsWith('/');
     const inner = selfClosing ? body.slice(0, -1) : body;
     let k = 0;
-    while (k < inner.length && !/\s/.test(inner[k])) k++;
+    while (k < inner.length && !isSpace(inner[k])) k++;
     const name = inner.slice(0, k);
     h.open?.(name, inner.slice(k), selfClosing);
     if (selfClosing) h.close?.(name);

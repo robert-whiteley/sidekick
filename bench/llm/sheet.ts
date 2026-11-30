@@ -4,7 +4,7 @@
  * formula is the model's; code works it out, so a right formula gives exact numbers.
  */
 import { answerSheetQuestion } from '@/engine/sheet-query';
-import { csvSheet } from '@/files/sheet';
+import { csvSheet, type Sheet } from '@/files/sheet';
 
 import { frac, Replay } from './replay';
 
@@ -35,6 +35,75 @@ const QS: [string, RegExp[]][] = [
 const now = new Date(2026, 10, 28, 10, 0);
 const sheets = [csvSheet(TABLE, 'Pasted table', false, '\t')];
 
+// A made-up workbook like the phone check's sales-normal.xlsx (30 Nov): 60 sales (month, team,
+// item, quantity, amount) and a second sheet of unit prices. The expected numbers are worked
+// out here in plain code, not with the formula engine under test.
+const TEAMS = ['North', 'South', 'East', 'West'];
+const ITEMS = ['Apples', 'Pears', 'Plums', 'Figs', 'Kiwis'];
+const PRICE: Record<string, number> = { Apples: 2, Pears: 3, Plums: 4, Figs: 5, Kiwis: 6 };
+const BASE: Record<string, number> = { North: 6, South: 1, East: 9, West: 4 };
+const SALES = Array.from({ length: 60 }, (_, i) => {
+  const team = TEAMS[i % 4];
+  const item = ITEMS[Math.floor(i / 4) % 5];
+  // One big sale for South, the team that sells least in all: the largest single amount is
+  // South's, so ranking teams by their largest sale instead of their total names the wrong one.
+  const quantity = i === 13 ? 20 : BASE[team] + (i % 3);
+  return {
+    month: ['Jan', 'Feb', 'Mar'][Math.floor(i / 20)],
+    team,
+    item,
+    quantity,
+    amount: quantity * PRICE[item] - (i % 2),
+  };
+});
+const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100) / 100;
+const byTeam = TEAMS.map((t) => ({
+  t,
+  amount: sum(SALES.filter((r) => r.team === t).map((r) => r.amount)),
+}));
+const ranked = [...byTeam].sort((a, b) => b.amount - a.amount);
+const [most, least] = [ranked[0], ranked[ranked.length - 1]];
+const totalQty = sum(SALES.map((r) => r.quantity));
+const atListPrice = sum(SALES.map((r) => r.quantity * PRICE[r.item]));
+const tsv = (rows: (string | number)[][]) => rows.map((r) => r.join('\t')).join('\n');
+const workbook: Sheet[] = [
+  csvSheet(
+    tsv([
+      ['Month', 'Team', 'Item', 'Quantity', 'Amount'],
+      ...SALES.map((r) => [r.month, r.team, r.item, r.quantity, r.amount]),
+    ]),
+    'Sales',
+    false,
+    '\t',
+  ),
+  csvSheet(
+    tsv([['Item', 'Unit price'], ...ITEMS.map((i) => [i, PRICE[i]])]),
+    'Prices',
+    false,
+    '\t',
+  ),
+];
+const only = (yes: string, no: string) =>
+  new RegExp(`^(?![\\s\\S]*\\b${no}\\b)[\\s\\S]*\\b${yes}\\b`);
+const n = (x: number) => new RegExp(`(^|[^\\d.])${String(x).replace('.', '\\.')}(?![\\d])`);
+const mostLine = `${most.t}: ${most.amount}`;
+// Questions about the workbook; the follow-up has the question before it and its answer.
+const WB_QS: [string, RegExp[], { q: string; a: string }?][] = [
+  ['Which team sold the most?', [only(most.t, least.t)]],
+  [
+    'And the least?',
+    [only(least.t, most.t)],
+    {
+      q: 'Which team sold the most?',
+      a: `Team → SUM of Amount\n${mostLine}\n\nFormula: =TAKE(SORT(GROUPBY([Team],[Amount],SUM),2,-1),1)`,
+    },
+  ],
+  ['How many rows are there?', [n(60)]],
+  ['What is the total quantity?', [n(totalQty)]],
+  ['What is the total of quantity times the unit price from the Prices sheet?', [n(atListPrice)]],
+  ['Add a column with the amount plus 20% VAT', [/Added the column/]],
+];
+
 test('sheet', async () => {
   const rp = new Replay();
   const rows: {
@@ -60,11 +129,38 @@ test('sheet', async () => {
       ok: a.kind === 'answer' && want.every((w) => w.test(text)),
     });
   }
+  for (const [i, [q, want, previous]] of WB_QS.entries()) {
+    const id = `w${i}`;
+    const ask = rp.ask(id);
+    let tries = 0;
+    const a = await answerSheetQuestion(
+      q,
+      workbook,
+      0,
+      (p, s, n) => (tries++, ask(p, s, n)),
+      now,
+      previous,
+    );
+    const text = 'text' in a ? a.text : '';
+    rows.push({
+      q,
+      kind: a.kind,
+      text,
+      tries,
+      reply: rp.replies[`${id}#0`],
+      ok: a.kind === 'answer' && want.every((w) => w.test(text)),
+    });
+  }
   rp.finish(() => {
     const ok = rows.filter((r) => r.ok).length;
     const first = rows.filter((r) => r.ok && r.tries === 1).length;
+    // The pasted table's questions (the bench's first 11), then the workbook's, scored apart.
+    const okTable = rows.slice(0, QS.length).filter((r) => r.ok).length;
+    const okBook = rows.slice(QS.length).filter((r) => r.ok).length;
     return {
-      line: `sheet: ${frac(ok, rows.length)} right (${first} on the first try)`,
+      line:
+        `sheet: ${frac(ok, rows.length)} right (${first} on the first try; ` +
+        `table ${frac(okTable, QS.length)}, workbook ${frac(okBook, WB_QS.length)})`,
       result: { wrong: rows.filter((r) => !r.ok), rows },
     };
   });

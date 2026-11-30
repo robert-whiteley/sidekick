@@ -152,16 +152,20 @@ export function sheetAnswerText(result: string, formula: string, label?: string)
   return `${head}${result}\n\nFormula: ${asFormula(formula)}`;
 }
 
-/** Works out [question] on [sheets] (bare columns refer to [sheet]). */
+/**
+ * Works out [question] on [sheets] (bare columns refer to [sheet]). [previous]: the last question
+ * about this sheet and its answer, so a follow-up ("and the least?") is read with it.
+ */
 export async function answerSheetQuestion(
   question: string,
   sheets: Sheet[],
   sheet: number,
   ask: Ask,
   now = new Date(),
+  previous?: { q: string; a: string },
 ): Promise<SheetAnswer> {
   const tool = sheetTool(sheets);
-  const prompt = fillPrompt(question, now, tool);
+  const prompt = fillPrompt(question, now, tool, previous);
   const ctx: FormulaContext = { sheets, sheet, now: now.getTime() };
   let p = prompt;
   let last: { formula?: string; error: string } = { error: '' };
