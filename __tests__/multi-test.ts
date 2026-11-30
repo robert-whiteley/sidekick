@@ -25,6 +25,14 @@ describe('the split pass', () => {
     ]);
   });
 
+  it('drops a heading line the model may put first', () => {
+    expect(parseSplit('Several things:\nCall Mum\nOpen Spotify', q)).toEqual([
+      'Call Mum',
+      'Open Spotify',
+    ]);
+    expect(parseSplit('Several things:\nCall Mum', q)).toEqual([q]);
+  });
+
   it('keeps a part that starts with a number', () => {
     expect(parseSplit('7時にアラームをセットして\n10分のタイマーをかけて', q)).toEqual([
       '7時にアラームをセットして',

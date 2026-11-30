@@ -28,6 +28,11 @@ export const SPLIT_EXAMPLES: [string, string[]][] = [
   ['Allume la lampe et appelle Marie', ['Allume la lampe', 'Appelle Marie']],
   ['Why is the sky blue and the sunset red?', []],
   [
+    'Tell Ben the car is ready and tell Kim the same',
+    ['Tell Ben the car is ready', 'Tell Kim the car is ready'],
+  ],
+  ['Erinnere mich um 5 an Brot und Milch', []],
+  [
     'Play some jazz, open the wifi settings and wake me at 6',
     ['Play some jazz', 'Open the wifi settings', 'Wake me at 6'],
   ],
@@ -41,12 +46,13 @@ const splitCase = (q: string) => `Request: ${q}`;
  */
 export const SPLIT_SYSTEM =
   'You do not answer or carry out requests. You only say whether a request to a phone assistant ' +
-  'asks for one thing or for several separate things.\n' +
-  'One thing: a single action, question or piece of writing, also when it names several people, ' +
-  'items or details. Reply with only 1.\n' +
-  'Several things: things the phone would do or answer separately. Write each as its own ' +
-  'complete request on its own line, in my words and language, in the order asked, naming what ' +
-  '"it" or "that" refers to. Nothing else.\n\n' +
+  'asks for one thing or for more.\n' +
+  'It asks for one thing when it is a single action, question or piece of writing, also when ' +
+  'that names several people, items or details: reply with only 1.\n' +
+  'When it asks for two or more things that the phone would do or answer separately, reply ' +
+  'with those things and nothing else: each as its own complete request on its own line, in ' +
+  'the order asked, in the words and the language of the request (never translated), with the ' +
+  'thing named where the request says "it", "that" or "the same".\n\n' +
   SPLIT_EXAMPLES.map(([q, parts]) => `${splitCase(q)}\n${parts.join('\n') || '1'}`).join('\n\n');
 
 export const splitPrompt = (question: string) => splitCase(question);
@@ -56,7 +62,8 @@ export const SPLIT_MAX_TOKENS = 80;
 
 /**
  * The split pass's reply as the request's parts: the request itself unless the model wrote two
- * or more lines. List marks the model may add ("1. ", "- ") are dropped.
+ * or more lines. List marks the model may add ("1. ", "- ") are dropped, and so is a heading
+ * line ("Several things:"; cloud bench, 30 Nov: it became a part of its own, sorted as an answer).
  */
 export function parseSplit(text: string, question: string): string[] {
   const lines = text
@@ -67,6 +74,6 @@ export function parseSplit(text: string, question: string): string[] {
         .replace(/^Request:\s*/i, '')
         .trim(),
     )
-    .filter((l) => l && !/^\W*1\W*$/.test(l));
+    .filter((l) => l && !/^\W*1\W*$/.test(l) && !/[:：]$/.test(l));
   return lines.length >= 2 ? lines : [question];
 }

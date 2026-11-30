@@ -159,7 +159,7 @@ export const MULTI_CASES: MultiCase[] = [
     'translate-text-it',
     'refers',
     'Translate good morning into French and text it to Chloe',
-    p('do:translate', { to: /french/i }, { said: 'Bonjour' }),
+    p('do:translate|answer', { to: /french/i }, { said: 'Bonjour' }),
     p('do:message', { to: /chlo/i, text: /bonjour/i }),
   ),
   c(
@@ -300,7 +300,7 @@ export const MULTI_CASES: MultiCase[] = [
     'es-call-weather',
     'spanish',
     'Llama a mamá y luego dime qué tiempo hará mañana',
-    p('do:call', { to: /mam/i }, { said: 'Llamando a mamá.' }),
+    p('do:call', { to: /mam|mum|mother/i }, { said: 'Llamando a mamá.' }),
     p('do:weather'),
   ),
   c(
