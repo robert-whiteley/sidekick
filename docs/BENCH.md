@@ -956,6 +956,106 @@ time is my train tomorrow?" and "When does my car registration run out?" now go 
 calendar is handed on to the normal answer, which looks in memory. Web check and sheet bench
 unchanged (15/15 through the sorter, 10/11).
 
+### Several requests in one sentence (30 Nov 2026, cloud model benches)
+
+"Set an alarm for 7 and text Sam I'm running late" did one thing or neither: the sorter picks one
+tool for a request. The model now decides whether a request holds several things, with no word
+or punctuation rule. `bench/llm/multi.ts` (workflow bench `multi`, in `all`) asks 52 made-up
+requests (`multi-cases.ts`): 28 compound ones (two tools; a tool and a question; a second part
+that refers to the first, "…and another one for 6:30"; three parts; three each in Spanish and
+Japanese) and 24 single ones that only look compound ("Text Sam that Ana and I are late", "bread
+and butter pudding recipe", "Start a 15 minute timer and call it pasta", three each in Spanish
+and Japanese). A case is right when the request is read as the right number of parts in order,
+every part is sorted to an allowed choice and its arguments hold the values asked; a single
+request must stay single and be sorted and filled right. The steps are the app's own
+(`decideRequest`, the split pass, the reply pass, `fillPrompt` with its retry).
+
+| Design                                                                       | right (52) | compound right (28) | parts counted right (28) | single left single (24) | cost for a single request                      |
+| ---------------------------------------------------------------------------- | ---------- | ------------------- | ------------------------ | ----------------------- | ---------------------------------------------- |
+| (a) split pass before every request, own kept prompt                         | 44, 45     | 22, 22              | 27, 26                   | 23, 23                  | one more pass (about 0.8 s), a 4th kept prompt |
+| (a) folded into the reply pass: A, B or the parts (`gate.ts`)                | —          | —                   | 24                       | 22                      | none after an exchange; follow-ups 5/12        |
+| (a) two questions under one kept prompt (`multi-shared.ts`)                  | —          | —                   | 4                        | 24                      | one more pass, three kept prompts              |
+| (b) the sorter has a word "several" (`multi-sorter.ts`)                      | —          | —                   | 6                        | 24                      | none                                           |
+| (b) the sorter gives a word for each thing, arguments from the whole request | 42         | 19                  | 27                       | 23                      | none                                           |
+| (c) the argument step may return a list (`multi-designs.ts`)                 | 24, 25     | 2                   | 2                        | 24                      | none                                           |
+| **kept: the sorter gives a word for each thing; only then the split pass**   | **44, 43** | **21, 20**          | **25, 25**               | **23, 23**              | **none**                                       |
+
+**(a) A pass of its own** says how many things a request holds and writes each as its own
+request; each part then goes through the sorter and the argument step like any request. Three
+forms of its reply were tried. "1, or each thing on its own line": 34 of 52 at first, because
+the model put a heading line ("Several things:") before the parts, which became a part of its
+own; without the heading it said "1" for a third of the compound requests (39 and 40 of 52),
+since its first word had to be either "1" or the start of a request. With the count first ("2",
+then the lines) 27 of 28 compound requests were split and 44 of 52 cases were right. Later parts
+read the part before them in three ways on the same splits: when the reply pass says so 45,
+always 44, only for their arguments 44, so the app's usual way stays. This design is as good as
+the kept one, but it costs every request one more pass and needs a fourth kept system prompt;
+the phone keeps three (LlmEngine `MAX_BASES`), and a fourth pushes one out, which on the Pixel 5
+meant re-reading a prompt at 50 to 66 tokens a second.
+
+Two ways to keep it at three prompts failed. One pass for both questions (a reply to the last
+exchange, a request of its own, or the parts): it split 24 of 28, but called only 5 of the 12
+follow-ups a reply (the reply pass 11) and 18 of 198 unrelated requests a reply (the reply pass
+7). Two separate questions under one kept system prompt: the reply question held (10 of 12, 195
+of 198), but the split question then said "1" for 24 of the 28 compound requests.
+
+**(b) The sorter says so.** A catalog word "several" was picked for 6 of 28 compound requests:
+the sorter names the first thing's tool. Asked instead for a word for each thing ("alarm,
+message"), it gave the right number of words for 26 or 27 of 28 compound and 23 of 24 single
+requests, and the 202 routing cases held (191 with that prompt in the probe, 192 in the full
+bench, where 3 of the 202 were given several words; four of them are compound requests). Filling
+each tool from the whole request scores 42 by the bench's checks, but the arguments take in the
+other parts ("play" with the whole sentence as the query, an alarm labelled "jazz", a message
+whose text is the whole request), two things for one tool are filled the same twice, a question
+is answered with the whole request, and a part can't be asked again by itself after a
+permission.
+
+**(c) A list from the argument step** needs the sorter's one tool to be the only one: 2 of 28.
+
+**Kept: (b) as the signal, (a) only then.** The sorter's kept prompt asks for a word for each
+thing; its reply is cut after six tokens and only the comma after the first word is read. For
+several words the split pass writes the parts (its prompt is not kept: it is read each time),
+or says "1", and then the request runs as the sorter first read it. 44 and 43 of 52 in two runs
+(the app samples): compound 21 and 20 of 28 (25 split right), single 23 of 24; by kind, in the
+first run, two tools 8/8, tool and question 4/5, referring 2/5, three parts 2/4, single 17/18,
+Spanish 6/6, Japanese 5/6. The sorter gave several words for 27 of 28 compound and 1 of 24
+single requests. The other scores hold: decide 192/202, own life and bugs 54/62, follow-ups
+11/12, after an unrelated exchange 192/202 (merge-final: the same four numbers), context 99/102
+(97), sheet 10/11, argument step 187/190 (188; its prompts are unchanged, the third miss is a
+sampled reply to "What does the online lookup setting do?").
+
+What is still wrong: "Text Ana happy birthday and explain how a rainbow forms" is read as one
+message (the explanation goes into the text); "Text Tom that dinner is at 8 and send the same to
+Sarah" got one word from the sorter; "Translate good morning into French and text it to Chloe"
+texts the words "good morning" or "Text it to Chloe" (the "it" is the first part's result, and
+"Translate … into French" alone is sorted as an answer); "Remind me about it at 6 the evening
+before" keeps "it" when the split pass does not name the dentist; "Start a 15 minute timer and
+call it pasta" is split in two; "Open the calculator" alone is sorted as an answer, "Turn off the
+torch" is filled as on, and one Japanese request was written out as one part only. The model
+sometimes writes the parts in English or, with a German example in its prompt, in German; a
+Chinese example took the German one's place.
+
+**Cost on the phone** (the Pixel 5 reads 50 to 66 tokens a second and writes 4 to 8; estimates
+from the bench's token counts at 4 characters a token, not measured on a phone):
+
+| Request                                        | Extra work                                                                                                             | Extra time            |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| single (the sorter gives one word)             | none: no pass, no token (the sorter's reply ends after its word); its kept prompt is about 60 tokens longer, read once | 0 s                   |
+| single given several words (1 of 24, 3 of 202) | the split pass: about 400 tokens read, 1 or 2 written                                                                  | about 6 to 8 s        |
+| compound                                       | 3 to 5 more sorter tokens; the split pass: about 400 tokens read (379 of system prompt, the request), about 15 written | about 8 to 13 s       |
+| each part                                      | as a request of its own: the sorter (1.7 s), the reply pass after the first (0.8 s), its arguments or its answer       | as two requests today |
+
+So two tools asked at once take about 25 to 35 s on the Pixel 5 against 15 to 20 s asked one
+after the other, most of it the argument steps, and a plain request is no slower. The split
+pass's 6 to 8 s of reading is the price of not keeping a fourth prompt; kept (design a) it would
+cost every request about 0.8 s instead.
+
+The first bench asked every design at once (about 1,300 prompts, seven system prompts) and did
+not finish in 80 minutes on the runner. The designs now have a bench each (`multi-sorter`,
+`multi-shared`, `multi-designs`, `gate`: run by name, not in `all`), `multi` alone takes about 6
+minutes, and `ask.py` asks the prompts of one system prompt together, keeps one read in at a
+time instead of all of them, and prints its progress.
+
 ### The app's own chat, data and controls (29 Nov 2026, cloud model benches)
 
 Feedback from the phone (1.0.1): "delete the chat" opened the Delete-everything sheet; "what did

@@ -79,6 +79,9 @@ export function endRequest() {
   running = null;
 }
 
+/** How many cards have been asked for so far: a rise while a request runs means it waits on one. */
+export const cardsAsked = () => seq;
+
 /** Whether a stop now would be picked up again by itself after the tap. */
 export function canContinue(): boolean {
   return !!running?.rerun && !!rerunner;

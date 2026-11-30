@@ -16,6 +16,7 @@ const mockAskLlm = jest.fn(
   },
 );
 const mockDecide = jest.fn();
+const mockSplit = jest.fn(async (q: string) => ({ parts: [q], ms: 0, reply: '1' }));
 const mockRemember = jest.fn(async (..._a: unknown[]) => 7);
 const mockSaveChat = jest.fn();
 const mockRunTool = jest.fn();
@@ -92,6 +93,9 @@ jest.mock('@/engine/tools', () => ({
   resolveTimeWithModel: async () => null,
   runTool: (...a: unknown[]) => mockRunTool(...a),
 }));
+jest.mock('@/engine/multi', () => ({
+  splitRequest: (q: string) => mockSplit(q),
+}));
 jest.mock('@/engine/actions', () => ({
   answerReadBack: async () => null,
   autoSend: jest.fn(),
@@ -164,6 +168,7 @@ beforeEach(() => {
   mockRemember.mockResolvedValue(7);
   startNewChat(0);
   mockSaveChat.mockClear();
+  mockSplit.mockImplementation(async (q: string) => ({ parts: [q], ms: 0, reply: '1' }));
 });
 
 describe('a question about the app (help)', () => {
@@ -305,5 +310,88 @@ describe('replies from tools', () => {
     const r = await answer('tell me the weather', null, () => {}, { routine: true });
     expect(mockOffer).not.toHaveBeenCalled();
     expect(r.text).toBe('Needs Online lookup.');
+  });
+});
+
+describe('several things in one request', () => {
+  const two = ['Set an alarm for 7', 'Text Sam I am late'];
+  const asTwo = () => mockSplit.mockResolvedValueOnce({ parts: two, ms: 0, reply: two.join('\n') });
+  // The sorter gave two words for the whole request, then one for each part.
+  const sortedSeveral = () => {
+    sortedAs('alarm');
+    mockDecide.mockResolvedValueOnce({
+      decision: { kind: 'do', tool: 'alarm' },
+      ms: 0,
+      reply: 'alarm, message',
+      several: true,
+    });
+  };
+
+  it('runs each part as its own request, the later one after the earlier and its result', async () => {
+    asTwo();
+    sortedSeveral();
+    mockRunTool
+      .mockResolvedValueOnce({ kind: 'reply', text: 'Alarm set for 07:00.' })
+      .mockResolvedValueOnce({ kind: 'reply', text: 'Text to Sam: I am late.' });
+    const begun: string[] = [];
+    const ended: string[] = [];
+    const r = await answer(`${two[0]} and ${two[1]}`, null, () => {}, {
+      onPart: (i, of, q) => begun.push(`${i + 1}/${of} ${q}`),
+      onPartDone: (_i, o) => ended.push(`${o.state}: ${o.result?.text}`),
+    });
+    expect(begun).toEqual(['1/2 Set an alarm for 7', '2/2 Text Sam I am late']);
+    expect(ended).toEqual(['done: Alarm set for 07:00.', 'done: Text to Sam: I am late.']);
+    expect(r.text).toBe('Alarm set for 07:00.\nText to Sam: I am late.');
+    expect(r.parts?.map((x) => x.question)).toEqual(two);
+    // Each part is sorted on its own words; the second is read after the first and its result.
+    expect(mockDecide.mock.calls.map((c) => c[0])).toEqual([`${two[0]} and ${two[1]}`, ...two]);
+    expect(mockDecide.mock.calls[1][1].previous).toBeUndefined();
+    expect(mockDecide.mock.calls[2][1].previous).toEqual({ q: two[0], a: 'Alarm set for 07:00.' });
+    // A part is never split again.
+    expect(mockSplit).toHaveBeenCalledTimes(1);
+  });
+
+  it('a part that fails is said, and the other still runs', async () => {
+    asTwo();
+    sortedSeveral();
+    mockLocation.mockRejectedValueOnce(new Error('boom'));
+    mockRunTool
+      .mockResolvedValueOnce({ kind: 'rules', text: 'x' })
+      .mockResolvedValueOnce({ kind: 'reply', text: 'Text to Sam: I am late.' });
+    mockRemember.mockRejectedValueOnce(new Error('disk full'));
+    mockAskLlm.mockRejectedValueOnce(new Error('LiteRT task failed'));
+    const r = await answer(`${two[0]} and ${two[1]}`, null, () => {});
+    expect(r.parts?.map((x) => x.state)).toEqual(['failed', 'done']);
+    expect(r.text).toBe("I couldn't do this part: “Set an alarm for 7”.\nText to Sam: I am late.");
+  });
+
+  it('one word from the sorter: never split; nor an attached file or a part itself', async () => {
+    sortedAs('show_saved');
+    mockRunTool.mockResolvedValue({ kind: 'reply', text: 'ok' });
+    await answer('Show me the people and the facts you saved', null, () => {});
+    expect(mockSplit).not.toHaveBeenCalled();
+    mockDecide.mockResolvedValue({
+      decision: { kind: 'do', tool: 'show_saved' },
+      ms: 0,
+      reply: 'show_saved, call',
+      several: true,
+    });
+    await answer('What is this and where is it from?', null, () => {}, { attached: true });
+    await answer('one part', null, () => {}, { part: {} });
+    expect(mockSplit).not.toHaveBeenCalled();
+  });
+
+  it('said to be one thing after all, it runs as the sorter first read it', async () => {
+    mockDecide.mockResolvedValue({
+      decision: { kind: 'do', tool: 'timer' },
+      ms: 0,
+      reply: 'timer, call',
+      several: true,
+    });
+    mockRunTool.mockResolvedValue({ kind: 'reply', text: 'Timer set: pasta.' });
+    const r = await answer('Start a 15 minute timer and call it pasta', null, () => {});
+    expect(mockSplit).toHaveBeenCalledTimes(1);
+    expect(r.text).toBe('Timer set: pasta.');
+    expect(r.parts).toBeUndefined();
   });
 });

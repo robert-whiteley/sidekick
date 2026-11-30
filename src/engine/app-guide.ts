@@ -186,7 +186,10 @@ const android = (s: GuideState) => s.os === 'android';
 
 export const CAN_DO: GuideAbility[] = [
   {
-    says: 'answer questions, explain, write and plan things, in the chat or by voice',
+    // Several things in one message: multi-logic.ts.
+    says:
+      'answer questions, explain, write and plan things, in the chat or by voice; several ' +
+      'things asked in one message are done one after another',
     tools: ['repeat', 'speech_speed'],
   },
   {
