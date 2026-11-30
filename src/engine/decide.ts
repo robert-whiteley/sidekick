@@ -14,6 +14,7 @@ import {
   parseReply,
   REPLY_SYSTEM,
   replyPrompt,
+  saysSeveral,
   type Decision,
 } from './decide-logic';
 
@@ -41,6 +42,11 @@ export async function decideRequest(
   reply: string;
   /** The model said the request is a reply to the chat's last exchange (REPLY_SYSTEM). */
   follow: boolean;
+  /**
+   * The sorter gave a word for more than one thing: the request may hold several things to do
+   * (the caller splits it, multi.ts). [decision] is then the first of them.
+   */
+  several: boolean;
 }> {
   const t0 = Date.now();
   // With a file attached, a question about a document is about that file: tools that read the
@@ -61,12 +67,17 @@ export async function decideRequest(
       () => {},
       {
         system: catalogSystem(tools),
-        maxTokens: 5,
+        // One word, or the first word and the comma after it when several things are asked.
+        maxTokens: 6,
         scratch: true,
         cacheSystem: true,
       },
     );
-    return { decision: parseClassify(text, tools), reply: text.trim().slice(0, 30) };
+    return {
+      decision: parseClassify(text, tools),
+      reply: text.trim().slice(0, 30),
+      several: saysSeveral(text),
+    };
   };
   // With a recent exchange, the model first says whether the request replies to it (REPLY_SYSTEM).
   let follow = false;
@@ -88,5 +99,5 @@ export async function decideRequest(
   const r = await sort(follow ? opts.previous : undefined);
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;
-  return { decision: r.decision, ms: Date.now() - t0, reply: r.reply, follow };
+  return { decision: r.decision, ms: Date.now() - t0, reply: r.reply, follow, several: r.several };
 }

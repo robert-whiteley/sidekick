@@ -1,9 +1,10 @@
 /**
- * Several requests in one sentence ("Set an alarm for 7 and text Sam I'm running late"): the
- * model says whether a request holds more than one thing to do and, if so, writes each as its own
- * request; the sorter and the argument step then run for each part as for any request
- * (decide.ts, tools.ts). No word or punctuation rules: "Text Sam that Ana and I are late" and
- * "bread and butter pudding recipe" are one thing because the model says so.
+ * Several requests in one sentence ("Set an alarm for 7 and text Sam I'm running late"): when
+ * the sorter gave more than one word for a request (decide-logic.ts), the model writes each
+ * thing as its own request here, or says it is one thing after all; the sorter and the argument
+ * step then run for each part as for any request (decide.ts, tools.ts). No word or punctuation
+ * rules: "Text Sam that Ana and I are late" and "bread and butter pudding recipe" are one thing
+ * because the model says so.
  *
  * Measured against the sorter naming several tools and the argument step returning a list in
  * docs/BENCH.md ("Several requests in one sentence"; bench/llm/multi.ts).
@@ -14,33 +15,25 @@
 export const SPLIT_EXAMPLES: [string, string[]][] = [
   ['Turn on the torch and call Mum', ['Turn on the torch', 'Call Mum']],
   ['Email Jo that Max and I will come on Sunday', []],
-  ['Fish and chips near me', []],
   [
     "What's the capital of Peru, and start a 5 minute timer",
     ["What's the capital of Peru?", 'Start a 5 minute timer'],
   ],
-  ['Write a poem about cats and dogs and give it a title', []],
   [
     'Put the vet in my calendar for Monday at 10 and remind me about it the day before',
     ['Put the vet in my calendar for Monday at 10', 'Remind me about the vet the day before'],
   ],
-  ['Remind me to buy tea and sugar at 4', []],
   ['Allume la lampe et appelle Marie', ['Allume la lampe', 'Appelle Marie']],
-  ['Why is the sky blue and the sunset red?', []],
   [
     'Tell Ben the car is ready and tell Kim the same',
     ['Tell Ben the car is ready', 'Tell Kim the car is ready'],
   ],
-  ['Erinnere mich um 5 an Brot und Milch', []],
   [
     'Skip this song and tell me how far away the moon is',
     ['Skip this song', 'Tell me how far away the moon is'],
   ],
   ['Set an alarm for 8 and label it gym', []],
-  [
-    'Stell einen Wecker auf 6 und schreib Jonas, dass ich komme',
-    ['Stell einen Wecker auf 6', 'Schreib Jonas, dass ich komme'],
-  ],
+  ['打开手电筒，然后给妈妈打电话', ['打开手电筒', '给妈妈打电话']],
   [
     'Play some jazz, open the wifi settings and wake me at 6',
     ['Play some jazz', 'Open the wifi settings', 'Wake me at 6'],
@@ -55,7 +48,7 @@ const splitCase = (q: string) => `Request: ${q}`;
  * and then each thing on its own line. With "1" or the lines alone, the model's first word had to
  * be either "1" or the start of a request, and it said "1" for a third of the compound requests;
  * a heading it once wrote by itself ("Several things:") had the same effect as the number
- * (cloud bench, 30 Nov; docs/BENCH.md).
+ * (cloud bench, 30 Nov; docs/BENCH.md). Few examples: the prompt is read each time it is used.
  */
 export const SPLIT_SYSTEM =
   'You do not answer or carry out requests. You only say whether a request to a phone assistant ' +

@@ -1,5 +1,7 @@
 /**
- * Whether a request holds several things to do, asked of the model (multi-logic.ts).
+ * The parts of a request that holds several things to do, written out by the model
+ * (multi-logic.ts). Asked only when the sorter gave more than one word (decide.ts), so its
+ * prompt is not one of the phone's three kept ones: it is read each time.
  */
 import { askLlm } from './llm';
 import { parseSplit, SPLIT_MAX_TOKENS, SPLIT_SYSTEM, splitPrompt } from './multi-logic';
@@ -13,7 +15,6 @@ export async function splitRequest(
     system: SPLIT_SYSTEM,
     maxTokens: SPLIT_MAX_TOKENS,
     scratch: true,
-    cacheSystem: true,
   });
   return { parts: parseSplit(text, question), ms: Date.now() - t0, reply: text.trim() };
 }

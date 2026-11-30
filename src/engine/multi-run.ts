@@ -34,6 +34,8 @@ export type PartsRun<R> = {
   cards?: () => number;
   /** What a part that threw shows. */
   failed: (question: string, error: unknown) => R;
+  /** The exchange before the whole request, for its first part. */
+  before?: { q: string; a: string };
 };
 
 export async function runParts<R extends { text: string }>(
@@ -41,7 +43,7 @@ export async function runParts<R extends { text: string }>(
   o: PartsRun<R>,
 ): Promise<PartOutcome<R>[]> {
   const out: PartOutcome<R>[] = [];
-  let previous: { q: string; a: string } | undefined;
+  let previous = o.before;
   for (let i = 0; i < parts.length; i++) {
     const question = parts[i];
     if (o.stopped()) {

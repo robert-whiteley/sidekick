@@ -36,20 +36,22 @@ export type Ask = ReturnType<Replay['ask']>;
 
 // --- Designs not kept, as prompts over the app's own ---
 
-/** The sorter replies with a word for each thing asked. */
-export const WORDS_SYSTEM =
-  SORTER.replace(
-    'Reply with one word only.',
-    'Reply with one word only. If I ask for several separate things at once, reply with one ' +
-      'word for each, in order, separated by commas.',
-  ) +
-  '\nRequest: Turn on the torch and call Mum\nphone_setting, call' +
-  "\nRequest: What's the capital of Peru, and start a 5 minute timer\nanswer, timer" +
-  '\nRequest: Email Jo that Max and I will come on Sunday\nemail';
+/**
+ * The sorter replies with a word for each thing asked: the app's sorter now (the kept design
+ * reads only whether a second word follows, then splits the request; decide-logic.ts).
+ */
+export const WORDS_SYSTEM = SORTER;
+
+/** The sorter as it was before, with one word only. */
+const PLAIN = SORTER.replace(
+  ' If I ask for several separate things at once, reply with one word for each, in order, ' +
+    'separated by commas.',
+  '',
+).replace(/\nRequest: Turn on the torch and call Mum\n[\s\S]*$/, '');
 
 /** The sorter has a word for a request that holds several things. */
 export const SEVERAL_SYSTEM =
-  SORTER.replace(
+  PLAIN.replace(
     'Or the phone tool that does',
     'several: I ask for more than one separate thing at once (two actions, or an action and a ' +
       'question).\nOr the phone tool that does',

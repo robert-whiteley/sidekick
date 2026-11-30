@@ -97,7 +97,6 @@ jest.mock('@/engine/multi', () => ({
   splitRequest: (q: string) => mockSplit(q),
 }));
 jest.mock('@/engine/actions', () => ({
-  awaitingReadBack: () => null,
   answerReadBack: async () => null,
   autoSend: jest.fn(),
   beginReadBack: jest.fn(),
@@ -317,10 +316,20 @@ describe('replies from tools', () => {
 describe('several things in one request', () => {
   const two = ['Set an alarm for 7', 'Text Sam I am late'];
   const asTwo = () => mockSplit.mockResolvedValueOnce({ parts: two, ms: 0, reply: two.join('\n') });
+  // The sorter gave two words for the whole request, then one for each part.
+  const sortedSeveral = () => {
+    sortedAs('alarm');
+    mockDecide.mockResolvedValueOnce({
+      decision: { kind: 'do', tool: 'alarm' },
+      ms: 0,
+      reply: 'alarm, message',
+      several: true,
+    });
+  };
 
   it('runs each part as its own request, the later one after the earlier and its result', async () => {
     asTwo();
-    sortedAs('alarm');
+    sortedSeveral();
     mockRunTool
       .mockResolvedValueOnce({ kind: 'reply', text: 'Alarm set for 07:00.' })
       .mockResolvedValueOnce({ kind: 'reply', text: 'Text to Sam: I am late.' });
@@ -335,16 +344,16 @@ describe('several things in one request', () => {
     expect(r.text).toBe('Alarm set for 07:00.\nText to Sam: I am late.');
     expect(r.parts?.map((x) => x.question)).toEqual(two);
     // Each part is sorted on its own words; the second is read after the first and its result.
-    expect(mockDecide.mock.calls.map((c) => c[0])).toEqual(two);
-    expect(mockDecide.mock.calls[0][1].previous).toBeUndefined();
-    expect(mockDecide.mock.calls[1][1].previous).toEqual({ q: two[0], a: 'Alarm set for 07:00.' });
+    expect(mockDecide.mock.calls.map((c) => c[0])).toEqual([`${two[0]} and ${two[1]}`, ...two]);
+    expect(mockDecide.mock.calls[1][1].previous).toBeUndefined();
+    expect(mockDecide.mock.calls[2][1].previous).toEqual({ q: two[0], a: 'Alarm set for 07:00.' });
     // A part is never split again.
     expect(mockSplit).toHaveBeenCalledTimes(1);
   });
 
   it('a part that fails is said, and the other still runs', async () => {
     asTwo();
-    sortedAs('alarm');
+    sortedSeveral();
     mockLocation.mockRejectedValueOnce(new Error('boom'));
     mockRunTool
       .mockResolvedValueOnce({ kind: 'rules', text: 'x' })
@@ -356,11 +365,33 @@ describe('several things in one request', () => {
     expect(r.text).toBe("I couldn't do this part: “Set an alarm for 7”.\nText to Sam: I am late.");
   });
 
-  it('a photo, an attached file or a part itself is never split', async () => {
+  it('one word from the sorter: never split; nor an attached file or a part itself', async () => {
     sortedAs('show_saved');
     mockRunTool.mockResolvedValue({ kind: 'reply', text: 'ok' });
+    await answer('Show me the people and the facts you saved', null, () => {});
+    expect(mockSplit).not.toHaveBeenCalled();
+    mockDecide.mockResolvedValue({
+      decision: { kind: 'do', tool: 'show_saved' },
+      ms: 0,
+      reply: 'show_saved, call',
+      several: true,
+    });
     await answer('What is this and where is it from?', null, () => {}, { attached: true });
     await answer('one part', null, () => {}, { part: {} });
     expect(mockSplit).not.toHaveBeenCalled();
+  });
+
+  it('said to be one thing after all, it runs as the sorter first read it', async () => {
+    mockDecide.mockResolvedValue({
+      decision: { kind: 'do', tool: 'timer' },
+      ms: 0,
+      reply: 'timer, call',
+      several: true,
+    });
+    mockRunTool.mockResolvedValue({ kind: 'reply', text: 'Timer set: pasta.' });
+    const r = await answer('Start a 15 minute timer and call it pasta', null, () => {});
+    expect(mockSplit).toHaveBeenCalledTimes(1);
+    expect(r.text).toBe('Timer set: pasta.');
+    expect(r.parts).toBeUndefined();
   });
 });

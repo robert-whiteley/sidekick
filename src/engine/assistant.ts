@@ -1,11 +1,4 @@
-import {
-  answerReadBack,
-  autoSend,
-  awaitingReadBack,
-  beginReadBack,
-  draftSummary,
-  drafts,
-} from '@/engine/actions';
+import { answerReadBack, autoSend, beginReadBack, draftSummary, drafts } from '@/engine/actions';
 import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
@@ -331,26 +324,8 @@ export async function chooseAnswerVersion(o: {
  * a permission first can ask on a card and have the same request asked again after Allow.
  */
 export async function answer(...args: Parameters<typeof answerRequest>): Promise<AnswerResult> {
-  const [question, photoNow, onText, opts] = args;
+  const [question, photoNow, , opts] = args;
   if (opts?.routed) return answerRequest(...args);
-  // Several things in one request ("set an alarm for 7 and text Sam I'm late"): the model says
-  // so and writes each as its own request (multi.ts); each then runs as a request of its own.
-  // Not with a photo or file (the request is about it), pasted cells or a link (read as one), a
-  // reply to a draft just read back, or a question kept until back online.
-  const whole =
-    !!opts?.part ||
-    !!photoNow ||
-    !!opts?.attached ||
-    !!opts?.forceLookup ||
-    !!opts?.dryActions ||
-    !!pastedTable(question) ||
-    !!firstUrl(question) ||
-    (!opts?.routine && !!awaitingReadBack());
-  if (!whole) {
-    const split = await splitRequest(question).catch(() => null);
-    if (split) console.log(`[multi] ${split.parts.length} part(s) in ${split.ms} ms`);
-    if (split && split.parts.length > 1) return answerParts(split.parts, onText, opts);
-  }
   beginRequest(question, !photoNow && !opts?.routine && !opts?.attached && !opts?.callerSaves);
   try {
     return await answerRequest(...args);
@@ -368,9 +343,12 @@ async function answerParts(
   parts: string[],
   onText: (full: string) => void,
   opts: Parameters<typeof answerRequest>[3],
+  /** The chat's last exchange, when the model said the whole request replies to it. */
+  before?: { q: string; a: string },
 ): Promise<AnswerResult> {
   const t0 = Date.now();
   const outcomes = await runParts<AnswerResult>(parts, {
+    before,
     run: (q, i, previous) =>
       answer(q, null, onText, {
         ...opts,
@@ -755,7 +733,7 @@ async function answerRequest(
     const draftOpen = !!drafts.latestOpen();
     const chatNow = conversation();
     const last = chatNow.state.turns.at(-1);
-    const { decision, ms, reply, follow } = await decideRequest(question, {
+    const { decision, ms, reply, follow, several } = await decideRequest(question, {
       previous: opts?.part
         ? opts.part.previous
         : last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS
@@ -764,9 +742,26 @@ async function answerRequest(
       draftOpen,
       photo: !!photoNow,
       file: !!opts?.attached,
-    }).catch(() => ({ decision: { kind: 'answer' } as Decision, ms: 0, reply: '', follow: false }));
+    }).catch(() => ({
+      decision: { kind: 'answer' } as Decision,
+      ms: 0,
+      reply: '',
+      follow: false,
+      several: false,
+    }));
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
     console.log(`[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)}) in ${ms} ms`);
+    // Several things in one request ("set an alarm for 7 and text Sam I'm late"): the sorter
+    // gave a word for more than one, so the model writes each as its own request (multi.ts) and
+    // each runs as a request of its own. Not with a photo or file (the request is about it), in
+    // the dev bench's dry runs, or for a part itself. Said to be one thing after all, the
+    // request goes on as usual with the sorter's first word.
+    if (several && !opts?.part && !photoNow && !opts?.attached && !opts?.dryActions) {
+      const split = await splitRequest(question).catch(() => null);
+      if (split) console.log(`[multi] ${split.parts.length} part(s) in ${split.ms} ms`);
+      if (split && split.parts.length > 1)
+        return answerParts(split.parts, onText, opts, follow ? last : undefined);
+    }
     // Phone locked (screen off, hands-free): nothing personal until it is unlocked. Routine and
     // back-online runs are the user's own standing requests: they answer into a notification.
     const locked = !opts?.routine && phoneLocked();
