@@ -26,6 +26,8 @@ export type DeleteWhat =
   | { kind: 'keep'; media: StorageKind | 'memories'; line: string; before?: number }
   | { kind: 'routine'; label: string }
   | { kind: 'locationHistory' }
+  /** The owner's learned voice (Forget my voice). */
+  | { kind: 'ownerVoice' }
   /** The photo index: all of it (photo search off), or to be read again ([again]). */
   | { kind: 'photos'; again: boolean }
   | { kind: 'photoFolder'; label: string }
@@ -177,6 +179,15 @@ export async function deleteLines(
         exportFirst: false,
       };
     }
+    case 'ownerVoice':
+      return {
+        title: 'Forget your voice?',
+        lines: [
+          'What Sidekick learned of how you sound is deleted.',
+          'Your questions and memories stay. It learns your voice again from your next spoken questions; until then any voice can interrupt an answer.',
+        ],
+        exportFirst: false,
+      };
     case 'photos': {
       const g = await safe(galleryStats, null);
       const n = g?.photos ?? -1;

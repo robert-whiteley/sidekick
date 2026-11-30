@@ -115,6 +115,8 @@ describe('every setting is in the registry', () => {
     allowExactReminders: 'exact_times',
     openExactRoutineSettings: 'exact_times',
     clearTrack: 'delete_location_history',
+    forgetOwnerVoice: 'forget_my_voice',
+    ownerVoice: 'read',
     requestContacts: 'contacts_source',
     clearContacts: 'contacts_source',
     requestCalendar: 'calendar_source',
@@ -363,6 +365,7 @@ describe('how risky a change is', () => {
       'delete_source',
       'delete_picture_model',
       'delete_location_history',
+      'forget_my_voice',
     ])
       expect(def(id).risk).toBe('destructive');
     expect(risk('keep_video', 2, 24)).toBe('destructive');

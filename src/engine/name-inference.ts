@@ -20,8 +20,9 @@ const counted = new Set<string>();
 /**
  * Live, as each line is heard: reads the conversation going on and works out who is who from
  * context, not only "my name is …": names (who answers to one, who is introduced) and otherwise
- * a description ("Waiter", "Bus driver"). A name is evidence for that voice (applied only once a
- * spoken cue agrees: readings alone never name anyone); a description shows at once until a name is known. Only when the model is already
+ * a description ("waiter", "bus driver"). A name is evidence for that voice (applied only once a
+ * spoken cue agrees: readings alone never name anyone); the description, what they said or did
+ * ("asked for bread"), is their label until then and is refined by each later reading. Only when the model is already
  * loaded; waits behind questions and is stopped by them.
  */
 export function inferNamesIfIdle(): Promise<void> {

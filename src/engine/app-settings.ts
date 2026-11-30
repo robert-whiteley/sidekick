@@ -76,7 +76,7 @@ import {
 } from '@/memory/gallery';
 import { clearTrack } from '@/memory/places-store';
 import { isOn, setSwitch } from '@/integrations/prefs';
-import { applyRetention, deleteRange } from '@/memory/store';
+import { applyRetention, deleteRange, forgetOwnerVoice } from '@/memory/store';
 import {
   clearContacts,
   deleteSource,
@@ -471,6 +471,9 @@ async function runAction(d: SettingDef, value: SettingValue): Promise<string | n
     case 'delete_location_history':
       await clearTrack();
       return null;
+    case 'forget_my_voice':
+      await forgetOwnerVoice();
+      return null;
     case 'choose_allowed_photos':
       if (!iphone()) return 'On Android, add photo folders instead.';
       await chooseMorePhotos();
@@ -570,6 +573,8 @@ function deleteWhat(d: SettingDef, plan: Extract<SettingPlan, { kind: 'change' }
       return { kind: 'pictureModel' };
     case 'delete_location_history':
       return { kind: 'locationHistory' };
+    case 'forget_my_voice':
+      return { kind: 'ownerVoice' };
     case 'folders':
       return { kind: 'folder', label: plan.item ?? '' };
     case 'routines':

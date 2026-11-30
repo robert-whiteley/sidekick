@@ -271,6 +271,25 @@ const STATIC: SettingDef[] = [
     type: 'boolean',
     risk: 'normal',
   }),
+  {
+    id: 'forget_my_voice',
+    name: 'Forget my voice',
+    desc: 'delete what Sidekick learned of how you sound; it learns it again from your next questions',
+    detail:
+      'Sidekick learns how your voice sounds (a voiceprint, a list of numbers, not a recording) ' +
+      'from the questions you speak and from holding the mic. It is used to mark your lines as ' +
+      'yours and, while Sidekick is speaking, to let only your voice interrupt an answer. This ' +
+      'deletes it, on this phone only; nothing goes online. Your questions and memories stay ' +
+      'and are still yours. It is learned again from your next spoken questions; until then ' +
+      'any voice can interrupt an answer. Suggest it when the wrong person can interrupt, or ' +
+      'Sidekick no longer knows your voice (after a cold, a new phone case or mic). It cannot ' +
+      'be undone; a sheet says what goes and you type DELETE.',
+    section: 'assistant',
+    type: 'action',
+    store: 'runtime',
+    risk: 'destructive',
+    verb: 'forget your voice',
+  },
   s('understandOtherLanguages', {
     id: 'understand_other_languages',
     name: 'Understand other languages around me',

@@ -167,6 +167,11 @@ export default function PersonScreen() {
               />
             </View>
           )}
+          {moments.length > 0 && (
+            <AppText variant="bodySmall" tone="muted">
+              Last heard {formatTime(moments[0].at)}.
+            </AppText>
+          )}
           <AppText variant="bodySmall" tone="muted">
             {person.consented
               ? 'Agreed to notes: what they say is remembered.'

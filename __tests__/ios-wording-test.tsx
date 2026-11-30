@@ -43,6 +43,8 @@ jest.mock('@/memory/store', () => ({
   savedFacts: async () => [],
   recentMoments: async () => [],
   applyRetention: async () => {},
+  ownerVoice: async () => [1, 0],
+  forgetOwnerVoice: async () => {},
 }));
 jest.mock('expo-file-system', () => ({
   Paths: { totalDiskSpace: 128 * 1024 ** 3, availableDiskSpace: 60 * 1024 ** 3 },
