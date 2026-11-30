@@ -367,10 +367,10 @@ flow_send_queue() {
       # The composer's Stop is the last one on the screen: an answer being read aloud has a Stop
       # of its own under it.
       local at
-      # Only once the sent message has left the field (no Send button): until then the row
-      # still has Send in it, and as it goes Stop moves right and the paperclip takes its place
-      # (a tap there opened the file picker instead of stopping).
-      if dump && ! python3 "$UI" has "$DUMP" '^Send$' &&
+      # For the first looks, only once the sent message has left the field (no Send button):
+      # until then the row still has Send in it, and as it goes Stop moves right and the
+      # paperclip takes its place (a tap there once opened the file picker instead of stopping).
+      if dump && { [ "$look" -gt 3 ] || ! python3 "$UI" has "$DUMP" '^Send$'; } &&
         at=$(python3 "$UI" findlast "$DUMP" '^Stop$'); then
         # shellcheck disable=SC2086
         set -- $at
