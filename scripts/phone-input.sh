@@ -49,6 +49,8 @@ for i in 1 2 3 4; do
   # The voice keyboard test types into a blank new message (no recipient, so nothing can be sent):
   # PHONE_INPUT_MESSAGES=1 also allows Google Messages in front (owner's go-ahead, 30 Nov 2026).
   [ "${PHONE_INPUT_MESSAGES:-0}" = 1 ] && case "$focus" in *com.google.android.apps.messaging/*) break ;; esac
+  # PHONE_INPUT_CLOCK=1: Google Clock in front, to stop a test timer Sidekick couldn't stop.
+  [ "${PHONE_INPUT_CLOCK:-0}" = 1 ] && case "$focus" in *com.google.android.deskclock/*) break ;; esac
   [ "$i" = 4 ] && stop "Sidekick is not in front (${focus:-no window}); stopped. Report it; at most one HOME key."
   sleep "${FOCUS_WAIT:-2}"
 done
