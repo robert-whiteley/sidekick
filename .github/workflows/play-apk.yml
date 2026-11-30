@@ -1,5 +1,5 @@
 # The Play-signed universal APK of an uploaded versionCode, as a run artifact (kept 3 days), for
-# updating the test phone in place with `adb install -r` (scripts/play-apk.mjs).
+# updating the test phone in place with `adb install -r -i com.android.vending` (scripts/play-apk.mjs).
 name: Play APK
 on:
   workflow_dispatch:

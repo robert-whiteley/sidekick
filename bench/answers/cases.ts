@@ -606,6 +606,13 @@ export const CASES: BenchCase[] = [
     q: 'Remember that my locker code is 4417',
     route: 'remember',
   },
+  // vc13: a plain answer said it had forgotten; forgetting is the remember tool, with a card.
+  {
+    id: 't-note-forget',
+    cat: 'tool',
+    q: 'Forget my test locker code',
+    route: 'remember',
+  },
   {
     id: 't-note-bike',
     cat: 'tool',

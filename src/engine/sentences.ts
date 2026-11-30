@@ -38,3 +38,27 @@ export function forSpeech(text: string): string {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+/**
+ * The first words to speak when an answer's first sentence is long: the model writes a few
+ * words a second on an older phone, so waiting for the full stop of a 25-word sentence held the
+ * voice back for seconds after the answer had begun (wake word to voice 7–12 s, Pixel 5, vc13).
+ * Once [FIRST_PART_MIN_CHARS] are written with no sentence end, the text up to its last clause
+ * mark (, ; : or a dash, then a space) goes first, if that part is at least
+ * [FIRST_PART_MIN_PART] long; the rest follows sentence by sentence. Null: keep waiting.
+ */
+export const FIRST_PART_MIN_CHARS = 70;
+export const FIRST_PART_MIN_PART = 25;
+
+export function takeFirstPart(buffer: string): { part: string; rest: string } | null {
+  if (buffer.length < FIRST_PART_MIN_CHARS || takeSentences(buffer).done.length) return null;
+  const mark = /(?:[,;:]|\s[–—-])(?=\s)/g;
+  let cut = -1;
+  let m: RegExpExecArray | null;
+  while ((m = mark.exec(buffer))) cut = m.index + m[0].length;
+  if (cut < FIRST_PART_MIN_PART) return null;
+  const part = buffer.slice(0, cut).trim();
+  // A list or a table is left whole: its lines end the parts.
+  if (/\n|\|/.test(part)) return null;
+  return { part, rest: buffer.slice(cut) };
+}

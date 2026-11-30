@@ -100,3 +100,14 @@ test('the voice setting reaches the native voice once, before an answer', () => 
     Platform.OS = os;
   }
 });
+
+test('a long first sentence: its first clause is spoken first, then the rest, each word once', () => {
+  const sp = new StreamingSpeaker(true);
+  const full =
+    'The capital of Australia is Canberra, which was chosen as a compromise between Sydney and Melbourne. It opened in 1927.';
+  for (let n = 10; n < full.length; n += 10) sp.update(full.slice(0, n));
+  sp.finish(full);
+  expect(mockSpoken[0]).toBe('The capital of Australia is Canberra,');
+  expect(mockSpoken.join(' ')).toBe(full);
+  expect(sp.firstSaidAt).not.toBeNull();
+});

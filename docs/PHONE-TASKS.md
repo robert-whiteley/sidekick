@@ -25,6 +25,17 @@ What did not work: sharing a folder from the desktop app (Settings → Claude Co
 Control) to the cloud session. A WSL folder is refused as a network location, and a folder on
 the Windows drive never appeared to the cloud session (app 6.28899.6, Stable).
 
+## Installing a build on the test phone
+
+Install a Play APK (scripts/play-apk.mjs) with Play named as its installer:
+
+```sh
+adb install -r -i com.android.vending <apk>
+```
+
+A plain `adb install -r <apk>` leaves the app with no installer, and Play then locks it with
+"Get this app from Play" until it is reinstalled from the store.
+
 ## The owner's real use
 
 - [ ] Read the chat history on the owner's phone and list where Sidekick got it wrong (wrong

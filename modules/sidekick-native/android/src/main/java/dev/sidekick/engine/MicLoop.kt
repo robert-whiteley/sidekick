@@ -10,6 +10,7 @@ import android.util.Log
 import android.os.Process
 import java.io.File
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.RejectedExecutionHandler
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
@@ -60,13 +61,15 @@ object MicLoop {
     get() = running && thread?.isAlive == true
   /** Segments waiting for speech-to-text. If it ever falls this far behind, the oldest is dropped. */
   private const val MAX_QUEUED_SEGMENTS = 8
+  /** The speech worker's queue: a question goes to its front (see [transcribeFirst]). */
+  private val segments = LinkedBlockingDeque<Runnable>(MAX_QUEUED_SEGMENTS)
   private val worker =
     ThreadPoolExecutor(
       1,
       1,
       0L,
       TimeUnit.MILLISECONDS,
-      ArrayBlockingQueue(MAX_QUEUED_SEGMENTS),
+      segments,
       ThreadFactory { r -> Thread(r, "sidekick-speech") },
       RejectedExecutionHandler { r, pool ->
         if (!pool.isShutdown) {
@@ -76,6 +79,29 @@ object MicLoop {
         }
       },
     )
+
+  /**
+   * A spoken question (after the wake word, or a reply in a conversation) is transcribed before
+   * lines of ambient talk still waiting: behind a backlog of those (each with its voiceprints) the
+   * answer started seconds late. When the queue is full the oldest waiting line is dropped.
+   */
+  private fun transcribeFirst(job: Runnable) {
+    worker.prestartCoreThread()
+    if (!segments.offerFirst(job)) {
+      Log.w(TAG, "speech worker behind; dropping the oldest segment for a question")
+      segments.pollFirst()
+      segments.offerFirst(job)
+    }
+  }
+
+  /**
+   * A question was taken and its answer has not started speaking yet: the mic stays on the
+   * call-style input with the echo canceller (see [openRecorder]), so the canceller is already
+   * running when Sidekick starts to talk instead of starting afresh with its first words, which
+   * is when the owner most often talks over it. Cleared once Sidekick talks.
+   */
+  @Volatile private var answerPendingUntil = 0L
+  private const val ANSWER_PENDING_MS = 60_000L
 
   /**
    * Short jobs off the mic thread: Smart Turn and the barge-in voice check. Only the newest
@@ -300,6 +326,11 @@ object MicLoop {
       if (conversation && AcousticEchoCanceler.isAvailable()) {
         runCatching { AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true } }.getOrNull()
       } else null
+    if (conversation)
+      Log.i(
+        TAG,
+        "mic input: call (platform echo canceller ${if (!AcousticEchoCanceler.isAvailable()) "not offered" else if (aec?.enabled == true) "on" else "failed"})",
+      )
     dev.sidekick.engine.usb.AudioRoutes.applyInput(rec) // best connected mic (USB > headset > phone)
     rec.startRecording()
     return rec to aec
@@ -368,13 +399,15 @@ object MicLoop {
         val nowMs = System.currentTimeMillis()
         ptt?.let { feedPtt(ctx, it, samples, nowMs) }
         val inConversation = turns.active(nowMs)
+        // The call-style input from the question until the answer has been spoken.
+        val callInput = inConversation || nowMs < answerPendingUntil
         if (!needed(nowMs)) break
         if (!wantedEngine && ptt == null && (ambient || inConversation)) {
           restart = true
           break
         }
-        if (inConversation != conversation && ptt == null) {
-          conversation = inConversation
+        if (callInput != conversation && ptt == null) {
+          conversation = callInput
           runCatching { rec.stop() }
           aec?.release()
           rec.release()
@@ -382,6 +415,7 @@ object MicLoop {
           continue
         }
         val talking = Voice.speaking()
+        if (talking) answerPendingUntil = 0L
         if (talking && !wasTalking) {
           barge.reset()
           ownerGate.reset()
@@ -539,7 +573,8 @@ object MicLoop {
             Log.i(TAG, "own voice dropped (${seg.samples.size * 1000L / SAMPLE_RATE} ms)")
             continue
           }
-          worker.execute { handleSegment(ctx, engine, audio, atMs, wakeTag) }
+          val job = Runnable { handleSegment(ctx, engine, audio, atMs, wakeTag) }
+          if (wakeTag != null || questionMode) transcribeFirst(job) else worker.execute(job)
         }
         if (endNow) {
           // Flushing leaves Silero mid-speech; start it afresh so the pause isn't a second segment.
@@ -601,14 +636,11 @@ object MicLoop {
   private fun handleLine(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, heard: String? = null, wake: WakeCut.Tag? = null) {
     try {
       if (heard == null && audio.size < MIN_TRANSCRIBE_SEC * SAMPLE_RATE) return
+      val t0 = System.currentTimeMillis()
       // The wake word is inside the line: the words with their times, to keep those after it.
       val words = if (heard == null && wake != null && wake.offset >= 0) engine.transcribeWords(audio) else null
       val raw = heard ?: words?.joinToString(" ") { it.first } ?: engine.transcribe(audio)
       if (raw.isBlank()) return
-      val voice =
-        if (audio.size >= MIN_LINE_VOICEPRINT_SEC * SAMPLE_RATE || AGREEMENT.containsMatchIn(raw.trim())) {
-          engine.voiceprint(audio)
-        } else null
       val now = System.currentTimeMillis()
       val followUp = Voice.turns.isFollowUp(atMs, now)
       // Sidekick's own voice that got past the echo canceller.
@@ -630,7 +662,21 @@ object MicLoop {
         if (wake != null) wakeTaken = wake.id
         Partials.next()
         Voice.turns.questionTaken()
+        answerPendingUntil = now + ANSWER_PENDING_MS
+        val endMs = atMs + audio.size * 1000L / SAMPLE_RATE
+        Log.i(TAG, "question ready ${now - endMs} ms after the speech ended (speech-to-text ${now - t0} ms)")
       }
+      // The app answers: the question goes to it first; its voiceprint, audio file and journal
+      // entry (which the answer doesn't need) are written after, while the model starts.
+      val appAnswers = isQuestion && jsAnswers && listener != null
+      if (appAnswers) {
+        emit("onTranscript", mapOf("kind" to "question", "text" to text, "at" to atMs.toDouble()))
+        emit("onQuestion", mapOf("text" to text, "followUp" to followUp))
+      }
+      val voice =
+        if (audio.size >= MIN_LINE_VOICEPRINT_SEC * SAMPLE_RATE || AGREEMENT.containsMatchIn(raw.trim())) {
+          engine.voiceprint(audio)
+        } else null
       val entry =
         JSONObject()
           .put("kind", if (isQuestion) "question" else "speech")
@@ -645,11 +691,9 @@ object MicLoop {
         SpeechAudio.save(ctx, audio, atMs)?.let { entry.put("audioPath", it) }
         Journal.append(ctx, entry)
       }
-      emit("onTranscript", mapOf("kind" to entry.getString("kind"), "text" to text, "at" to atMs.toDouble()))
-      if (isQuestion) {
-        if (jsAnswers && listener != null) emit("onQuestion", mapOf("text" to text, "followUp" to followUp))
-        else nativeAnswerer?.invoke(text, followUp)
-      }
+      if (!appAnswers) emit("onTranscript", mapOf("kind" to entry.getString("kind"), "text" to text, "at" to atMs.toDouble()))
+      // The answer in the background (app closed) runs on this thread: after the entry, as before.
+      if (isQuestion && !appAnswers) nativeAnswerer?.invoke(text, followUp)
     } catch (t: Throwable) {
       Log.e(TAG, "segment failed", t)
     }
@@ -677,7 +721,7 @@ object MicLoop {
       else
         try {
           val v = engine.voiceprint(clip)
-          Log.i(TAG, "barge-in voice check: similarity ${v?.let { "%.2f".format(Turns.cosine(it, owner)) }}")
+          Log.i(TAG, "barge-in voice check: similarity ${v?.let { "%.2f".format(Turns.cosine(it, owner)) }} (owner from ${OwnerBarge.BARGE_IN_VOICE})")
           OwnerBarge.isOwner(v, owner)
         } catch (t: Throwable) {
           Log.w(TAG, "barge-in voice check failed", t)

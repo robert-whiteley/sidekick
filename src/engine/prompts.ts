@@ -59,3 +59,43 @@ export function questionPart(asked: string, now: Date = new Date(), spoken = fal
   // The model doesn't know today's date: give it when the question is about dates or time.
   return `${nowLine(now)}Question${spoken ? ' (spoken)' : ''}: ${asked}`;
 }
+
+const SMALL: Record<string, number> = {
+  a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80,
+  ninety: 90,
+}; // prettier-ignore
+
+/**
+ * A length in words asked for ("in about 100 words", "a 250-word summary", "two hundred
+ * words"), read in code; null when none is asked (or it is not a plausible answer length).
+ */
+export function askedWords(question: string): number | null {
+  const q = question.toLowerCase();
+  const digits = /\b(\d{2,4})(?:\s*-\s*|\s+)words?\b/.exec(q);
+  let n = digits ? Number(digits[1]) : null;
+  if (n == null) {
+    const said =
+      /\b(?:(a|one|two|three|four|five|six|seven|eight|nine|ten)\s+hundred(?:\s+(?:and\s+)?(fifty|twenty|thirty|forty|sixty|seventy|eighty|ninety))?|(fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety))(?:\s*-\s*|\s+)words?\b/.exec(
+        q,
+      );
+    if (said) n = said[1] ? SMALL[said[1]] * 100 + (said[2] ? SMALL[said[2]] : 0) : SMALL[said[3]];
+  }
+  return n != null && n >= 15 && n <= 2000 ? n : null;
+}
+
+/** Words in a spoken or plain sentence, about. */
+const WORDS_PER_SENTENCE = 15;
+
+/**
+ * Added to the answer prompt when a length was asked: the count as sentences too, which a small
+ * model keeps to far better than a word count. "About 100 words" got 40–58 words, then ~65 with
+ * the system prompt's "a set length" (phone, vc13: no token cap or stop cuts it; it stopped
+ * there by itself).
+ */
+export function lengthPart(question: string): string {
+  const n = askedWords(question);
+  if (!n) return '';
+  const s = Math.max(1, Math.round(n / WORDS_PER_SENTENCE));
+  return `Length asked: about ${n} words, so write about ${s} sentence${s === 1 ? '' : 's'} of about ${WORDS_PER_SENTENCE} words each, all of it.\n`;
+}

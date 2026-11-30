@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 import SidekickNative, { type VoiceInfo } from '../../modules/sidekick-native';
 import { getSettings, type VoiceChoice } from './settings';
 
-import { forSpeech, takeSentences } from './sentences';
+import { forSpeech, takeFirstPart, takeSentences } from './sentences';
 
 /**
  * Speaks a streamed answer sentence by sentence, so the voice starts after the first sentence.
@@ -48,6 +48,8 @@ export class StreamingSpeaker {
   private spoken = '';
   private readonly native = Platform.OS === 'android';
   private readonly answerId: number;
+  /** When the first words went to the voice (ms), for the timing log; null before. */
+  firstSaidAt: number | null = null;
   constructor(private enabled: boolean) {
     if (enabled && this.native) applyVoiceChoice();
     this.answerId = enabled && this.native ? SidekickNative.voiceBegin() : 0;
@@ -58,6 +60,14 @@ export class StreamingSpeaker {
     if (!this.enabled) return;
     this.restartIfReplaced(full);
     this.buffer = full.slice(this.spokenUpTo);
+    // A long first sentence: its first clause goes now, so the voice starts sooner.
+    const first = this.spokenUpTo ? null : takeFirstPart(this.buffer);
+    if (first) {
+      this.say(first.part);
+      this.spokenUpTo = full.length - first.rest.length;
+      this.spoken = full.slice(0, this.spokenUpTo);
+      this.buffer = first.rest;
+    }
     const { done, rest } = takeSentences(this.buffer);
     for (const s of done) this.say(s);
     this.spokenUpTo = full.length - rest.length;
@@ -99,6 +109,7 @@ export class StreamingSpeaker {
   private say(text: string) {
     const t = forSpeech(text);
     if (!t) return;
+    this.firstSaidAt ??= Date.now();
     if (this.native) {
       SidekickNative.voiceSay(t, this.answerId);
       return;

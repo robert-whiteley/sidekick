@@ -24,17 +24,20 @@ import {
   dueText,
   LIST_NAME,
   listMark,
+  listOut,
   namedList,
+  namesItem,
   onList,
   reminderLine,
   type ReminderItem,
   type RemindersIn,
   repeatWords,
   usesApple,
+  withListMark,
 } from '@/integrations/reminders-logic';
 import type { ItemLink, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
-import { deleteFollowup, listFollowups, updateFollowup } from '@/memory/followups';
+import { addFollowup, deleteFollowup, listFollowups, updateFollowup } from '@/memory/followups';
 
 import { needAccess } from './access';
 import { record } from './activity';
@@ -142,6 +145,59 @@ export async function addToAppleReminders(
   }
 }
 
+/**
+ * Several things added in one request ("apples, bread and cheese to my shopping list"): each is
+ * its own item, with the list's mark, in the list the user chose; the reply names them exactly as
+ * kept.
+ */
+export async function addItems(
+  things: string[],
+  list: string | null,
+  when: string,
+  now: Date,
+  offRecord = false,
+): Promise<PlannedAction> {
+  const marked = things.map((t) => (list ? withListMark(t, list) : t));
+  const where = list ? `your ${list} list` : 'your to-dos';
+  if (remindersInApple()) {
+    const said: string[] = [];
+    for (const m of marked) {
+      const r = await addToAppleReminders(m, when, now);
+      if (r?.kind === 'reply') said.push(r.text);
+    }
+    return { ...reply(said.join(' '), [APPLE_LINK]), done: true };
+  }
+  const added: string[] = [];
+  for (const m of marked) {
+    const f = parseReminderRequest(`remind me to ${m} ${when}`.trim(), now) ?? {
+      kind: 'todo' as const,
+      title: m,
+      dueAt: null,
+      allDay: false,
+      whenText: '',
+    };
+    await addFollowup(f);
+    added.push(list ? f.title.replace(listMark(list), '').trim() : f.title);
+    record(
+      {
+        tool: 'todo_list',
+        kind: 'reminder',
+        app: 'Sidekick',
+        item: f.title,
+        open: 'href:/memory?tab=todos',
+        status: 'done',
+        note: f.dueAt ? `Reminder for ${dueText(f.dueAt, f.allDay)}.` : 'Added to your to-dos.',
+        by: 'sidekick',
+      },
+      offRecord,
+    );
+  }
+  return {
+    ...reply(`Added to ${where}: ${listOut(added)}.`, [SIDEKICK_LINK]),
+    done: true,
+  };
+}
+
 export type RemindersCall = { do: string; when: string; title: string };
 
 /** The todo_list tool: show, done, change or delete, in the list the user chose. */
@@ -172,19 +228,22 @@ export async function remindersTool(
         : '';
       return reply(`Nothing is on your ${list} list in ${name} yet.${others}`, [store.link]);
     }
-    const shown = on.map((r) =>
-      reminderLine({ ...r, title: r.title.replace(listMark(list), '').trim() }),
-    );
-    const said = await answerFromData(
-      ask,
-      question,
-      `The user's ${list} list (kept in ${name}), not done yet`,
-      shown.join('\n'),
-      now,
-    );
-    return reply(said ?? shown.join('\n'), [store.link]);
+    // Read back exactly as kept, in code: the model's wording once said "testing cheese" for
+    // "Test cheese" (phone, vc13).
+    const shown = on.map((r) => {
+      const t = r.title.replace(listMark(list), '').trim();
+      return r.dueAt == null ? t : `${t} (due ${dueText(r.dueAt, r.allDay)})`;
+    });
+    return reply(`On your ${list} list: ${listOut(shown)}.`, [store.link]);
   }
   if (!items.length) return reply(`There is nothing to do in ${name}.`, [store.link]);
+  // "Remove bread from my shopping list": only that list's items can be meant.
+  const named = namedList(question) ?? namedList(a.title);
+  if (a.do !== 'show' && named) {
+    const on = items.filter((r) => onList(r.title, named));
+    if (!on.length) return reply(`Nothing is on your ${named} list in ${name}.`, [store.link]);
+    items = on;
+  }
   const lines = items.map(reminderLine);
   if (a.do === 'show') {
     const said = await answerFromData(
@@ -197,7 +256,20 @@ export async function remindersTool(
     return reply(said ?? lines.join('\n'), [store.link]);
   }
   const picked = await pickFromList(ask, question, "The user's reminders and to-dos", lines);
-  const chosen = (picked ?? []).map((i) => items[i]);
+  let chosen = (picked ?? []).map((i) => items[i]);
+  // The thing named ("test bread"; for a change, the title is the new wording) must be the item,
+  // or nearly: the model once offered to delete "Test cheese" for "Remove test bread" (vc13).
+  const thing = a.do === 'change' ? '' : a.title.trim();
+  if (thing && namesItem(thing, '', named) !== null) {
+    const fits = (r: ReminderItem) => namesItem(thing, r.title, named) === true;
+    const picks = chosen.filter(fits);
+    chosen = picks.length ? picks : items.filter(fits);
+    if (!chosen.length) {
+      const where = named ? `your ${named} list` : name;
+      const nothing = a.do === 'done' ? 'nothing was ticked off' : 'nothing was deleted';
+      return reply(`“${thing}” isn’t on ${where}, so ${nothing}.`, [store.link]);
+    }
+  }
   if (!chosen.length)
     return reply(
       `I couldn’t tell which one you mean. In ${name}: ${lines.slice(0, 8).join('; ')}.`,

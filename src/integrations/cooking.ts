@@ -57,7 +57,11 @@ export function ingredientIn(text: string): { name: string; density: number } | 
 
 /** "cups of flour" → the unit (cup) and the rest ("flour"); a plain unit has no rest. */
 function splitUnit(words: string): { unit: Unit; rest: string } | null {
-  const w = words.trim().split(/\s+/);
+  // "US cups", "metric cups": the cup the table means (a US cup; a metric one is 250 ml, near).
+  const w = words
+    .trim()
+    .replace(/^(?:us|u\.s\.|american|uk|british|imperial|metric|standard)\s+/i, '')
+    .split(/\s+/);
   for (let k = Math.min(3, w.length); k >= 1; k--) {
     const unit = unitInfo(w.slice(0, k).join(' '));
     if (unit) return { unit, rest: w.slice(k).join(' ').replace(/^of /, '') };
