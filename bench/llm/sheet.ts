@@ -122,11 +122,12 @@ test('sheet', async () => {
     const text = 'text' in a ? a.text : '';
     rows.push({
       q,
-      kind: a.kind,
-      text,
-      tries,
-      reply: rp.replies[`${id}#0`],
       ok: a.kind === 'answer' && want.every((w) => w.test(text)),
+      kind: a.kind,
+      reply: rp.replies[`${id}#0`],
+      tries,
+      // Clipped: the log cuts a long line, and the reply went with it (a list of 60 rows).
+      text: text.slice(0, 400),
     });
   }
   for (const [i, [q, want, previous]] of WB_QS.entries()) {
@@ -144,11 +145,12 @@ test('sheet', async () => {
     const text = 'text' in a ? a.text : '';
     rows.push({
       q,
-      kind: a.kind,
-      text,
-      tries,
-      reply: rp.replies[`${id}#0`],
       ok: a.kind === 'answer' && want.every((w) => w.test(text)),
+      kind: a.kind,
+      reply: rp.replies[`${id}#0`],
+      tries,
+      // Clipped: the log cuts a long line, and the reply went with it (a list of 60 rows).
+      text: text.slice(0, 400),
     });
   }
   rp.finish(() => {

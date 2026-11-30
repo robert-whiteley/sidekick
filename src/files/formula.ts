@@ -113,6 +113,7 @@ function tokenize(src: string, sheets: string[] = []): Tok[] {
   const named = sheets
     .filter((n) => n && !/^[A-Za-z_][A-Za-z0-9_.]*$/.test(n))
     .sort((x, y) => y.length - x.length);
+  const isSheet = (name: string) => sheets.some((n) => n.toLowerCase() === name.toLowerCase());
   const s = src.trim().replace(/^=/, '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
   while (i < s.length) {
     const c = s[i];
@@ -149,6 +150,13 @@ function tokenize(src: string, sheets: string[] = []): Tok[] {
     if (c === "'") {
       const end = s.indexOf("'", i + 1);
       if (end < 0) throw new FormulaError("a 'sheet name' must be followed by !");
+      const quoted = s.slice(i + 1, end);
+      // 'Price list'[Unit price]: a sheet's column written like an Excel table's.
+      if (s[end + 1] === '[' && isSheet(quoted)) {
+        out.push({ t: 'sheet', v: quoted });
+        i = end + 1;
+        continue;
+      }
       if (s[end + 1] !== '!') {
         // Text in single quotes, as the model writes it: SUMIFS(C:C, A:A, 'Red'). Excel refuses
         // it; the question was plain, so it is read as "Red".
@@ -161,11 +169,13 @@ function tokenize(src: string, sheets: string[] = []): Tok[] {
       continue;
     }
     const sheet = named.find(
-      (n) => s[i + n.length] === '!' && s.slice(i, i + n.length).toLowerCase() === n.toLowerCase(),
+      (n) =>
+        (s[i + n.length] === '!' || s[i + n.length] === '[') &&
+        s.slice(i, i + n.length).toLowerCase() === n.toLowerCase(),
     );
     if (sheet) {
       out.push({ t: 'sheet', v: sheet });
-      i += sheet.length + 1;
+      i += sheet.length + (s[i + sheet.length] === '!' ? 1 : 0);
       continue;
     }
     const num = /^(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?/.exec(s.slice(i));
@@ -180,6 +190,9 @@ function tokenize(src: string, sheets: string[] = []): Tok[] {
       if (s[i] === '!') {
         out.push({ t: 'sheet', v: id[0] });
         i++;
+      } else if (s[i] === '[' && isSheet(id[0])) {
+        // Prices[Unit price]: the model writes another sheet's column like an Excel table's.
+        out.push({ t: 'sheet', v: id[0] });
       } else out.push({ t: 'id', v: id[0] });
       continue;
     }

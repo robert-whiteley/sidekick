@@ -145,6 +145,19 @@ export function groupedFormula(
   return `=${all}(${values})`;
 }
 
+/** "All rows: 378 (=SUM([Quantity]))" under a result for each group; null if it can't be had. */
+function overallLine(formula: string, aggregate: string, ctx: FormulaContext): string | null {
+  try {
+    const v = runFormula(formula, ctx);
+    if (resultError(v)) return null;
+    const name = aggregate.trim().toLowerCase();
+    const what = name === 'count' ? 'All rows' : name === 'sum' || !name ? 'Total' : 'All rows';
+    return `${what}: ${resultText(v)} (${asFormula(formula)})`;
+  } catch {
+    return null;
+  }
+}
+
 /** The answer text: what it is, the result, and the formula used. */
 export function sheetAnswerText(result: string, formula: string, label?: string): string {
   const multi = result.includes('\n');
@@ -197,6 +210,23 @@ export async function answerSheetQuestion(
               onlyNumberColumn(sheets[sheet]),
             );
         }
+        // A result for each group also gets the one over all rows, as Excel's GROUPBY adds a
+        // total: asked "what is the total quantity?", the model still named a group_by
+        // ({"aggregate": "sum", "of": "D", "group_by": "B"}, cloud bench 30 Nov; "how many
+        // rows" gave a count per team on the phone), and the answer asked for is then there too.
+        const of = String(v.args.of ?? '').trim();
+        const agg = aggregate || (of ? 'sum' : 'count');
+        let overall: string | null = null;
+        if (group && !column && formula.startsWith('=SORT(GROUPBY('))
+          try {
+            overall = groupedFormula(
+              '',
+              agg,
+              of || (agg.toLowerCase() === 'count' ? group : ''),
+              null,
+              onlyNumberColumn(sheets[sheet]),
+            );
+          } catch {}
         if (!formula.trim()) throw new FormulaError('formula missing');
         if (column) {
           const r = addColumn(ctx, column, formula);
@@ -231,12 +261,18 @@ export async function answerSheetQuestion(
           const value = runFormula(formula, ctx);
           const err = resultError(value);
           if (err) last = { formula, error: `the formula gives ${err}` };
-          else
+          else {
+            const all = overall ? overallLine(overall, agg, ctx) : null;
             return {
               kind: 'answer',
-              text: sheetAnswerText(resultText(value), formula, label),
+              text: sheetAnswerText(
+                all ? `${resultText(value)}\n${all}` : resultText(value),
+                formula,
+                label,
+              ),
               formula: asFormula(formula),
             };
+          }
         }
       } catch (e) {
         if (!(e instanceof FormulaError)) throw e;

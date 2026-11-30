@@ -122,13 +122,21 @@ export const SHEET_TOOL: ToolSpec = {
   args: {
     formula: s(
       'one Excel formula, when not group_by; columns by header in brackets like [Amount], or ' +
-        "letters like C:C; other sheets 'Name'!A:C",
+        "letters like C:C; other sheets 'Name'!A:C or 'Name'![Price]; a value from another " +
+        "sheet for each row: XLOOKUP([Item],'Name'![Item],'Name'![Price])",
     ),
     group_by: s(
       'only for results by group (per team, by month, which item costs most): the column of ' +
         'the groups, worked out with aggregate and of; left out for one result over all rows',
     ),
-    aggregate: oneOf(['sum', 'count', 'average', 'max', 'min']),
+    aggregate: {
+      ...oneOf(['sum', 'count', 'average', 'max', 'min']),
+      // "Which team sold the most" filled max: the team with the one biggest sale, the team
+      // that sold least in all (phone check, 30 Nov).
+      desc:
+        'sum for totals, also for which group sold or spent the most; count for how many ' +
+        'rows; max or min only for the one largest or smallest value',
+    },
     of: s('the column to add up, average or compare'),
     show: {
       ...oneOf(['each', 'most', 'least', 'named']),
@@ -138,7 +146,10 @@ export const SHEET_TOOL: ToolSpec = {
     },
     groups: s('with show named: the groups asked about, comma-separated'),
     label: s('what the result is, a few words'),
-    new_column: s('name of a new column the formula fills, one value per row, if asked to add one'),
+    new_column: s(
+      'when asked to add a column: its name; the formula is then written for one row, ' +
+        'like [Amount]*1.2, and filled down',
+    ),
   },
 };
 

@@ -130,7 +130,7 @@ function nextFilled(sheet: Sheet, i: number, upTo = i + 30): number {
 /**
  * The sheet's columns and where its data starts. The header is the first all-text row filling
  * at least half the columns; rows above it may only be sparse (a title, a note, a date). A
- * second all-text row right under it that fills more columns, with the data under that, is the
+ * second all-text row right under it that fills columns it left empty, with the data under that, is the
  * real header and the first a row of group names over it ("Figures" merged over Quantity and
  * Amount): its names fill the real header's empty cells (a name merged down over both rows).
  */
@@ -163,7 +163,7 @@ export function tableOf(sheet: Sheet): Table {
     if (
       below >= 0 &&
       textRow(sheet.rows[below]) &&
-      filledCells(sheet.rows[below]).length > filledCells(sheet.rows[headerRow]).length &&
+      (sheet.rows[below] ?? []).some((v, c) => !isEmpty(v) && isEmpty(sheet.rows[headerRow][c])) &&
       countNumberLike(sheet.rows[below]) === 0 &&
       looksLikeData(sheet, below, width)
     ) {

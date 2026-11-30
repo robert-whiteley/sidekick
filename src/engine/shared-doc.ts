@@ -585,24 +585,24 @@ async function answerSheet(
     return { text, ms: 0 };
   }
   onStatus('Working it out…');
-  const r = await answerSheetQuestion(q, sheets, 0, sheetAsk);
+  const r = await answerSheetQuestion(q, sheets, 0, sheetAsk, new Date(), a.lastAsk);
   if (r.kind === 'read') {
     const text = `${a.summary ?? sheetSummary(sheets)}\n\n${a.text ?? sheetText(sheets)}`;
     const x = await answerFromText(docLabel(a), text, q, onText, onStatus);
     await remember(a, q, x.text, offRecord);
-    return x;
+    return { ...x, update: { lastAsk: { q, a: x.text } } };
   }
   onText(r.text);
   await remember(a, q, r.text, offRecord);
-  const update: Partial<Attachment> | undefined =
-    r.kind === 'answer' && r.sheets
-      ? {
-          sheets: r.sheets,
-          changed: true,
-          summary: sheetSummary(r.sheets),
-          text: sheetText(r.sheets),
-        }
-      : undefined;
+  // The question and its answer are kept for a follow-up about the sheet ("and the least?").
+  const update: Partial<Attachment> = { lastAsk: { q, a: r.text } };
+  if (r.kind === 'answer' && r.sheets)
+    Object.assign(update, {
+      sheets: r.sheets,
+      changed: true,
+      summary: sheetSummary(r.sheets),
+      text: sheetText(r.sheets),
+    });
   return { text: r.text, ms: Date.now() - t0, update };
 }
 
