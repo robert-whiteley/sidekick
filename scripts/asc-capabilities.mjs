@@ -28,7 +28,7 @@ const ids = await api(
 const bundle = ids.data.find((b) => b.attributes.identifier === ios.bundleIdentifier);
 if (!bundle) throw new Error(`bundle id ${ios.bundleIdentifier} not found`);
 const have = new Set(
-  (await api('GET', `/v1/bundleIds/${bundle.id}/bundleIdCapabilities?limit=200`)).data.map(
+  (await api('GET', `/v1/bundleIds/${bundle.id}/bundleIdCapabilities`)).data.map(
     (c) => c.attributes.capabilityType,
   ),
 );
