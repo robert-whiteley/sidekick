@@ -164,6 +164,7 @@ describe('every setting is in the registry', () => {
     saveHomeAssistant: 'smart_home_connection',
     forgetHomeAssistant: 'smart_home_connection',
     homeAssistantConfig: 'read',
+    healthOffered: 'read',
     problemText: 'read',
     deleteFollowup: 'item',
     dismissFollowup: 'item',

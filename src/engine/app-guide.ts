@@ -182,6 +182,8 @@ export type GuideState = {
   calendar: boolean;
   /** Smart home (the user's Home Assistant box) is switched on. */
   smartHome?: boolean;
+  /** Health data can be read in this build (false: Android without Health Connect, 1.0.3). */
+  health?: boolean;
   messages: boolean;
   email: boolean;
 };
@@ -347,6 +349,10 @@ export const CAN_DO: GuideAbility[] = [
       'answer about steps, distance, sleep, heart rate and workouts from Apple Health ' +
       '(read when asked, not stored)',
     tools: ['health'],
+    needs: (s) =>
+      s.health === false
+        ? 'not in this version on Android; only today’s and yesterday’s steps, from the step counter'
+        : null,
   },
   {
     says:

@@ -2,6 +2,7 @@ package dev.sidekick.engine.integrations
 
 import android.app.Activity
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.health.connect.client.HealthConnectClient
@@ -38,9 +39,27 @@ object Health {
 
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-  /** "ok", "needs_update" (Health Connect must be installed or updated) or "unavailable". */
-  fun status(ctx: Context): String =
+  /**
+   * This build declares the Health Connect read permissions. 1.0.3 removes them (app.json
+   * blockedPermissions) until Play's Health apps declaration is submitted; the feature then
+   * hides itself (JS: health.ts healthOffered).
+   */
+  private fun declared(ctx: Context): Boolean =
     try {
+      val info = ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.GET_PERMISSIONS)
+      val req = info.requestedPermissions?.toSet() ?: emptySet()
+      "android.permission.health.READ_STEPS" in req
+    } catch (_: Exception) {
+      false
+    }
+
+  /**
+   * "ok", "needs_update" (Health Connect must be installed or updated), "unavailable", or
+   * "not_declared" (this build has no Health Connect permissions).
+   */
+  fun status(ctx: Context): String =
+    if (!declared(ctx)) "not_declared"
+    else try {
       when (HealthConnectClient.getSdkStatus(ctx, PROVIDER)) {
         HealthConnectClient.SDK_AVAILABLE -> "ok"
         HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> "needs_update"

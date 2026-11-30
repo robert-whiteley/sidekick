@@ -32,7 +32,10 @@ import { isOn } from './prefs';
 import type { PlannedAction } from './types';
 
 export type HealthNative = {
-  /** 'ok', 'needs_update' (Health Connect must be installed or updated) or 'unavailable'. */
+  /**
+   * 'ok', 'needs_update' (Health Connect must be installed or updated), 'unavailable', or
+   * 'not_declared' (Android: this build has no Health Connect permissions; see healthOffered).
+   */
   healthStatus?(): string;
   /** Android: the read permission is granted. iPhone: Apple's sheet was already shown. */
   healthAllowed?(kind: string): Promise<boolean>;
@@ -53,6 +56,21 @@ function native(): HealthNative | null {
 /** Tests only. */
 export function setHealthNative(m: HealthNative | null | undefined) {
   mod = m;
+}
+
+/**
+ * Health data can be read in this build. iPhone: Apple Health. Android: only when the build
+ * declares the Health Connect permissions; 1.0.3 leaves them out (app.json blockedPermissions)
+ * until the owner submits Play's Health apps declaration, and Settings and the app guide then
+ * hide Health (steps for today and yesterday still come from the phone's step counter).
+ */
+export function healthOffered(): boolean {
+  if (Platform.OS !== 'android') return true;
+  try {
+    return native()?.healthStatus?.() !== 'not_declared';
+  } catch {
+    return false;
+  }
 }
 
 const storeName = () => (Platform.OS === 'ios' ? 'Apple Health' : 'Health Connect');
@@ -81,7 +99,9 @@ export async function healthTool(
       reply(
         status === 'needs_update'
           ? 'Health Connect needs to be installed or updated from the Play Store before I can read that.'
-          : `${store} isn’t available on this phone, so I can’t read your ${KIND_WORDS[kind]}.`,
+          : status === 'not_declared'
+            ? `Reading Health Connect isn’t in this version of Sidekick yet, so I can’t read your ${KIND_WORDS[kind]}. Steps for today and yesterday come from the phone’s step counter.`
+            : `${store} isn’t available on this phone, so I can’t read your ${KIND_WORDS[kind]}.`,
       )
     );
   }

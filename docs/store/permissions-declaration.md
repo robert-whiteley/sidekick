@@ -82,6 +82,8 @@ permission of section 1 (Android gives the number of an incoming call only to ap
 
 If the owner prefers to leave these two permissions out of a release, add them to
 `blockedPermissions` in `app.json`: the setting then hides itself (`Calls.status().declared`).
+**1.0.3 does this**: both are blocked until the owner confirms the rule above
+(`docs/RELEASE-OWNER-STEPS.md` 10b).
 
 **Data safety:** nothing about calls leaves the phone or is stored; no change to the form.
 
@@ -115,6 +117,10 @@ Feature: **Activity and fitness**. Description:
 > Sidekick is an on-device AI assistant. When the user asks "how many steps have I taken today?", it answers from the phone's built-in step counter, which needs the activity recognition permission. Sidekick asks for the permission only the first time the user asks about steps, after an in-app notice explaining why, and the user can turn steps off in Settings. While the app is open it reads the step counter every 15 minutes to work out today's total. Only the step count is used; no other activity, health or location data is read. Step counts are stored only on the phone and are never uploaded, shared or used for ads.
 
 ## Health apps declaration: Health Connect (to submit with the first build that has it)
+
+**1.0.3 leaves the five permissions out** (`app.json` `blockedPermissions`; Health hides itself on
+Android, `Health.kt` `declared`). Submit this form, then remove them from `blockedPermissions`
+(`docs/RELEASE-OWNER-STEPS.md` 10b).
 
 Play Console → Policy → App content → **Health apps** → Manage. The build declares five Health
 Connect read permissions (no write permissions): `android.permission.health.READ_STEPS`,

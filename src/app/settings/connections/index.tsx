@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { readDeviceProfile } from '@/engine/device-profile';
 import { onIphone } from '@/engine/platform-text';
 import type { ReadIncomingMode } from '@/engine/hands-free-logic';
+import { healthOffered } from '@/integrations/health';
 import { INTEGRATIONS } from '@/integrations/registry';
 import { Page } from '@/features/settings/Page';
 import { st } from '@/features/settings/registry-text';
@@ -45,7 +46,8 @@ export default function ConnectionsSettings() {
         )}
       </Section>
       <Section title="Apps Sidekick can use">
-        {INTEGRATIONS.map((i) => {
+        {/* Health hides itself on Android while the build has no Health Connect permissions. */}
+        {INTEGRATIONS.filter((i) => i.id !== 'health' || healthOffered()).map((i) => {
           const a = integrationAvailability(i, profile);
           return (
             <NavRow

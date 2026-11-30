@@ -22,6 +22,13 @@ Current phase details: `docs/PLAN-v2.md`. Left out or rejected on purpose: ADR 0
 
 ## Future
 
+- **Health Connect and Answer calls by voice on Android (built in wave 2, left out of 1.0.3):**
+  turn on after the owner submits the Health apps declaration / confirms the call permissions
+  rule. Their permissions are in `app.json` `blockedPermissions` so 1.0.3 needs no Play form, and
+  both features hide themselves while undeclared (iPhone keeps Apple Health). The form texts are in
+  `docs/store/permissions-declaration.md` ("Health apps declaration: Health Connect" and section 2,
+  "Answering calls by voice"); the steps are in `docs/RELEASE-OWNER-STEPS.md` 10b.
+
 - **Settings text, left from wave 2:** buttons for action settings (Export everything, Add Quick Settings tile …) mostly take their title from the registry but a few keep their own verb; the speed slider has no press-and-hold help (its line is always shown); the choices of a setting are still listed on the screen as well as in the registry. SearXNG server, news feeds and the camera frame options are technical and could move under Advanced.
 - **Ask Sidekick bar on a page opened by a link:** the message waits and the chat opens to answer it; answering in place would need the chat's send path mounted at the app root.
 - **Voice typing keyboard (Android): built, untested on a phone.** To check on a device: it appears in the phone's keyboard list and can be switched on; the microphone works with Sidekick closed (Android allows the current keyboard to record) and while the listening service runs; first-tap load time and memory next to the chat model; that the models are freed after a minute; Enter in a chat app and in a search box; long dictation; the dark theme. Left for later: live partial words while speaking, punctuation by voice, and an optional "tidy it" pass by the chat model (it would load Gemma next to another app, so memory must be measured first).

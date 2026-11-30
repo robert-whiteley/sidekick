@@ -48,7 +48,14 @@
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_SMS",
         "android.permission.SEND_SMS",
-        "android.permission.READ_CALL_LOG"
+        "android.permission.READ_CALL_LOG",
+        "android.permission.READ_PHONE_STATE",
+        "android.permission.ANSWER_PHONE_CALLS",
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_DISTANCE",
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_EXERCISE"
       ],
       "permissions": ["android.permission.SCHEDULE_EXACT_ALARM", "android.permission.CALL_PHONE"]
     },

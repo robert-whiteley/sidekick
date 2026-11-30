@@ -158,12 +158,26 @@ Your steps (all done, 26 Nov):
 
 ## 10b. Health, reminders and smart home (the first build that has them)
 
-Play Console, before that build can go to production:
+**1.0.3: no Play form to fill.** The Android build leaves out the Health Connect permissions
+(`android.permission.health.READ_STEPS`, `READ_DISTANCE`, `READ_SLEEP`, `READ_HEART_RATE`,
+`READ_EXERCISE`) and the answer-calls permissions (`ANSWER_PHONE_CALLS`, `READ_PHONE_STATE`):
+they are in `app.json` `blockedPermissions`, and both features hide themselves (Settings →
+Connections → Health and Settings → Assistant → Answer calls by voice are not shown; "how many
+steps today/yesterday" still works from the phone's step counter). iPhone keeps Apple Health.
+Reminders, smart home and Tasker need no form.
 
-- [ ] Policy → App content → **Health apps** → Manage: tick **Activity and fitness** and **Sleep
-      management**; for Steps, Distance, Sleep, Heart rate and Exercise choose **Read** and paste the
-      line for each, then paste the description. All texts: `docs/store/permissions-declaration.md`
-      ("Health apps declaration: Health Connect").
+Turn on after the owner submits the Health apps declaration / confirms the call permissions rule:
+
+- [ ] **Health Connect**: Play Console → Policy → App content → **Health apps** → Manage: tick
+      **Activity and fitness** and **Sleep management**; for Steps, Distance, Sleep, Heart rate and
+      Exercise choose **Read** and paste the line for each, then paste the description. All texts:
+      `docs/store/permissions-declaration.md` ("Health apps declaration: Health Connect"). Then tell
+      Claude: it removes the five `android.permission.health.*` lines from `blockedPermissions`.
+- [ ] **Answer calls by voice**: open Play's "Use of SMS or Call Log permission groups" page and
+      confirm `ANSWER_PHONE_CALLS` and `READ_PHONE_STATE` are still not in the Call Log group
+      (`docs/store/permissions-declaration.md`, section 2, has the check and the text to paste if
+      App content → Sensitive permissions asks). Then tell Claude: it removes the two lines from
+      `blockedPermissions`.
 - [ ] Nothing else changes: Data safety stays "No data collected".
 
 App Store Connect, before that build is submitted:
@@ -178,8 +192,9 @@ App Store Connect, before that build is submitted:
 
 On your phones, before release (none of this could be tried without them):
 
-- [ ] Android: "How many steps today?" (works without Health Connect), then "How many steps this
-      week?" → Allow card → Health Connect's screen → the answer.
+- [ ] Android: "How many steps today?" (works without Health Connect). Once Health Connect is
+      turned on (above): "How many steps this week?" → Allow card → Health Connect's screen → the
+      answer.
 - [ ] Android with Tasker: "Run my <task name> task".
 - [ ] iPhone: "Run my <name> shortcut"; Settings → Connections → Where reminders go → Apple
       Reminders, then "remind me to test at 5pm", "what's on my reminders?", "delete the test
