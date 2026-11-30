@@ -18,8 +18,10 @@ import {
   splitTop,
 } from '@/files/formula';
 import {
+  columnHolding,
   columnValues,
   formatValue,
+  fullestColumn,
   onlyNumberColumn,
   type Sheet,
   sheetSummary,
@@ -209,16 +211,31 @@ export async function answerSheetQuestion(
     const reply = await ask(p, ROUTER_SYSTEM, FILL_TOKENS).catch(() => '');
     const call = parseFillReply(reply, tool.name);
     if (call?.tool === 'none') return attempt === 0 ? { kind: 'read' } : failed(last);
+    // groups as a list (["Red", "Blue"]) is text to the schema, which would drop it.
+    if (call && Array.isArray(call.args?.groups)) call.args.groups = call.args.groups.join(', ');
     const v = call ? validateCall(call, [tool]) : null;
     if (!v || !v.ok) {
       last = { error: v && !v.ok ? v.error : 'no formula in the reply' };
     } else {
       const label = typeof v.args.label === 'string' ? v.args.label : undefined;
       const column = typeof v.args.new_column === 'string' ? v.args.new_column : undefined;
-      const group = typeof v.args.group_by === 'string' ? v.args.group_by.trim() : '';
+      let group = typeof v.args.group_by === 'string' ? v.args.group_by.trim() : '';
+      // Groups named with no group_by ("the total for Red and the total for Blue" filled
+      // {"of": "Cost", "aggregate": "sum", "groups": ["Red", "Blue"]}, cloud bench 30 Nov): the
+      // column that holds them, found on the sheet.
+      const named = readShow('named', v.args.groups);
+      const given = typeof v.args.formula === 'string' && v.args.formula.trim();
+      if (!group && !column && !given && named && 'values' in named) {
+        group = columnHolding(sheets[sheet], named.values) ?? '';
+        if (group && v.args.show == null) v.args.show = 'named';
+      }
       let formula = typeof v.args.formula === 'string' ? v.args.formula : '';
       try {
         const aggregate = String(v.args.aggregate ?? '').trim();
+        // A count with no column ({"aggregate": "count"} for "how many rows are there?", cloud
+        // bench 30 Nov) counts the rows by the fullest column.
+        if (aggregate.toLowerCase() === 'count' && !group && !formula.trim() && !v.args.of)
+          v.args.of = fullestColumn(sheets[sheet]) ?? '';
         // aggregate and of alone, with no formula, are one result over all rows ("add up the net
         // prices" filled {"aggregate": "sum", "of": "B"}: cloud emulator, 28 Nov).
         if ((group || (aggregate && !formula.trim())) && !column) {

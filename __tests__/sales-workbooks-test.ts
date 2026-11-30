@@ -248,6 +248,18 @@ describe('questions', () => {
     expect(s.kind === 'answer' && s.formula).toBe('=SUMIFS([Amount],[Team],"south")');
   });
 
+  test('groups named with no column, and a count with no column', async () => {
+    const { ask } = stub('{"of": "Amount", "aggregate": "sum", "groups": ["East", "West"]}');
+    const r = await answerSheetQuestion('Totals for East and West?', sheets, 0, ask);
+    expect(r.kind === 'answer' && r.formula).toBe(
+      '=SUMIFS([Amount],[Team],"East"); =SUMIFS([Amount],[Team],"West")',
+    );
+    const rows = stub('{"aggregate": "count"}');
+    const n = await answerSheetQuestion('How many rows are there?', sheets, 0, rows.ask);
+    expect(n).toMatchObject({ kind: 'answer', formula: '=COUNTA([Month])' });
+    expect(n.kind === 'answer' && n.text).toMatch(/^60\n/);
+  });
+
   test('a new column is worked out for every row', async () => {
     const { ask } = stub('{"formula": "=[Amount]*1.2", "new_column": "With VAT"}');
     const r = await answerSheetQuestion('Add a column with VAT', sheets, 0, ask);

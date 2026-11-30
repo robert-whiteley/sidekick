@@ -277,6 +277,36 @@ function columnKind(values: Scalar[]): ColKind {
         : 'text';
 }
 
+/** The header (or letter) of the column with the most filled cells (to count rows by), or null. */
+export function fullestColumn(sheet: Sheet): string | null {
+  const t = tableOf(sheet);
+  let best = -1;
+  let most = 0;
+  for (let c = 0; c < t.width; c++) {
+    const n = columnValues(t, c).filter((v) => !isEmpty(v)).length;
+    if (n > most) {
+      most = n;
+      best = c;
+    }
+  }
+  return best < 0 ? null : t.headers[best] || colName(best);
+}
+
+/**
+ * The header (or letter) of the column holding every one of [values] (case aside), or null: the
+ * column of the groups the model named without saying which column they are in.
+ */
+export function columnHolding(sheet: Sheet, values: string[]): string | null {
+  const want = values.map((v) => v.trim().toLowerCase()).filter(Boolean);
+  if (!want.length) return null;
+  const t = tableOf(sheet);
+  for (let c = 0; c < t.width; c++) {
+    const have = new Set(columnValues(t, c).map((v) => formatValue(v).trim().toLowerCase()));
+    if (want.every((w) => have.has(w))) return t.headers[c] || colName(c);
+  }
+  return null;
+}
+
 /** The header (or letter) of [sheet]'s one column of numbers, or null when it has none or several. */
 export function onlyNumberColumn(sheet: Sheet): string | null {
   const t = tableOf(sheet);
