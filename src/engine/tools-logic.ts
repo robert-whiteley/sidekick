@@ -687,7 +687,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'calculate',
-    desc: 'work out a sum I give exactly (+ - * / ^ % sqrt and brackets); a word problem is answer',
+    desc: 'work out a sum exactly (+ - * / ^ % sqrt and brackets)',
     kind: 'info',
     args: { expression: req('the sum in symbols, e.g. (17*23)+4 or 15%*240') },
   },

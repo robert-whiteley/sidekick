@@ -221,7 +221,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'Or the phone tool that does what I ask (only when I want the phone to do that now):\n' +
     tools.map((t) => `${t.name}: ${t.desc}`).join('\n') +
     '\nPick a tool only when I want the phone to do that now; talking about a thing is answer. ' +
-    'Asking you to send me myself a message, a text, an email or a call is answer (you reply here).' +
+    'Asking you to text, call or email me myself is answer (you reply here).' +
     examplesFor(tools, lookup)
   );
 }
