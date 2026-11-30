@@ -7,7 +7,10 @@ BENCH_DIR/pending.json holds {"items": [{id, prompt, system, max_tokens}]}, writ
 side (replay.ts) with exactly what the app passed. Like the app's cacheSystem, each system prompt
 is read once and kept; every prompt is asked on a copy of it. An item with "history" (the chat's
 earlier turns, [[user, model], ...]) continues that chat: the turns are read in after the system
-prompt, as the app's kept chat holds them, and the prompt is asked after them. --runs N asks each prompt N times
+prompt as the chat's own messages (create_conversation(messages=...), the initial messages the
+app's LlmEngine.kt and Llm.swift start a chat with), and the prompt is asked after them. That is
+both a kept chat (the turns the model's chat holds) and one that starts again after the model
+was reloaded, a compaction or Try again (the turns the app hands back: GenerateOptions.turns). --runs N asks each prompt N times
 (replies become lists); --greedy uses top_k=1 instead of the model's own sampler (the app's).
 Prints how many were asked and the median seconds per prompt.
 

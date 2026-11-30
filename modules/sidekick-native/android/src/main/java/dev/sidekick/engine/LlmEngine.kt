@@ -48,6 +48,12 @@ data class GenerateOptions(
    * [LlmEngine.bases]), for short side passes asked every question, like the request sorter.
    */
   val cacheSystem: Boolean = false,
+  /**
+   * The chat's earlier turns, for a chat that starts again (not [keepHistory], not [scratch]):
+   * the new conversation holds them as real user and model messages after [system] (see
+   * [ChatSeed]). Whole exchanges, oldest first.
+   */
+  val turns: List<ChatTurn> = emptyList(),
 )
 
 /**
@@ -194,7 +200,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
             offRecord?.takeIf { opts.keepHistory && it.isAlive }
               ?: run {
                 closeOffRecord()
-                freshConversation(e, opts.system, thinking = thinking).also { offRecord = it }
+                freshConversation(e, opts.system, thinking = thinking, turns = ChatSeed.exchanges(opts.turns)).also { offRecord = it }
               }
           ).also { chat -> keepUndoCopy(chat, opts.undoable, offRecordChat = true) }
         } else {
@@ -205,7 +211,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
               ?: run {
                 dispose(conversation, "chat")
                 conversation = null
-                freshConversation(e, opts.system, thinking = thinking).also { conversation = it }
+                freshConversation(e, opts.system, thinking = thinking, turns = ChatSeed.exchanges(opts.turns)).also { conversation = it }
               }
           ).also { chat -> keepUndoCopy(chat, opts.undoable, offRecordChat = false) }
         }
@@ -314,15 +320,16 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
   }
 
   /**
-   * Reads [system] into a base conversation now (e.g. at app start) so the first question skips it.
-   * Returns false if the model isn't loaded.
+   * Reads [system] (and the chat's earlier [turns], if it starts again with some) into a base
+   * conversation now (e.g. at app start) so the first question skips it. Returns false if the
+   * model isn't loaded.
    */
   @Synchronized
-  fun prepare(system: String?): Boolean {
+  fun prepare(system: String?, turns: List<ChatTurn> = emptyList()): Boolean {
     // Under the engine's lock from the first line: an unload must not close the engine between
     // reading it here and making the conversation on it.
     val e = engine ?: return false
-    baseFor(e, system)
+    baseFor(e, system, ChatSeed.exchanges(turns))
     return true
   }
 
@@ -345,42 +352,64 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
    * re-reading the system prompt every question; if cloning fails, falls back to a plain new one.
    * With [keepBase] false (side tasks with their own prompts) the chat's prefilled base is reused
    * only if it matches, and never replaced, so the next chat question still starts instantly.
+   * [turns]: the earlier exchanges a chat starts again with, as real messages (see [ChatSeed]).
    */
   private fun freshConversation(
     e: Engine,
     system: String?,
     keepBase: Boolean = true,
     thinking: ThinkingConfig? = null,
+    turns: List<ChatTurn> = emptyList(),
   ): Conversation {
+    try {
+      return freshWith(e, system, keepBase, thinking, turns)
+    } catch (t: Throwable) {
+      if (turns.isEmpty()) throw t
+      // Never seen, but a question must not fail for it: the chat starts without its earlier
+      // turns (the summary in the system prompt is still there), and the log says so.
+      Log.w(TAG, "the chat's ${turns.size} earlier turns could not be restored; starting without them", t)
+      return freshWith(e, system, keepBase, thinking, emptyList())
+    }
+  }
+
+  private fun freshWith(e: Engine, system: String?, keepBase: Boolean, thinking: ThinkingConfig?, turns: List<ChatTurn>): Conversation {
     if (thinking != null) {
       ExperimentalFlags.visualTokenBudget = tuning.visualTokenBudget
-      return e.createConversation(conversationConfig(system, prefill = false, thinking = thinking))
+      return e.createConversation(conversationConfig(system, prefill = false, thinking = thinking, turns = turns))
     }
     try {
-      if (keepBase || bases[system.orEmpty()]?.isAlive == true) return baseFor(e, system).clone()
+      if (keepBase || bases[ChatSeed.key(system, turns)]?.isAlive == true) return baseFor(e, system, turns).clone()
       ExperimentalFlags.visualTokenBudget = tuning.visualTokenBudget
-      return e.createConversation(conversationConfig(system, prefill = false))
+      return e.createConversation(conversationConfig(system, prefill = false, turns = turns))
     } catch (t: Throwable) {
       Log.w(TAG, "conversation clone failed; starting fresh", t)
     }
-    return e.createConversation(conversationConfig(system, prefill = false))
+    return e.createConversation(conversationConfig(system, prefill = false, turns = turns))
   }
 
   @Synchronized
-  private fun baseFor(e: Engine, system: String?): Conversation {
-    val key = system.orEmpty()
+  private fun baseFor(e: Engine, system: String?, turns: List<ChatTurn> = emptyList()): Conversation {
+    val key = ChatSeed.key(system, turns)
     bases[key]?.let { if (it.isAlive) return it else dispose(bases.remove(key), "base") }
     while (bases.size >= MAX_BASES) {
       val oldest = bases.keys.first()
       dispose(bases.remove(oldest), "base")
     }
     ExperimentalFlags.visualTokenBudget = tuning.visualTokenBudget
-    return e.createConversation(conversationConfig(system, prefill = true)).also { bases[key] = it }
+    return e.createConversation(conversationConfig(system, prefill = true, turns = turns)).also { bases[key] = it }
   }
 
-  private fun conversationConfig(system: String?, prefill: Boolean, thinking: ThinkingConfig? = null) =
+  private fun conversationConfig(
+    system: String?,
+    prefill: Boolean,
+    thinking: ThinkingConfig? = null,
+    turns: List<ChatTurn> = emptyList(),
+  ) =
     ConversationConfig(
       systemInstruction = system?.let { Contents.of(listOf(Content.Text(it))) },
+      // The chat's earlier exchanges, as the turns they were (LiteRT-LM reads them in after the
+      // system prompt, with it when [prefill]).
+      initialMessages = turns.map { if (it.role == ChatSeed.MODEL) Message.model(it.text) else Message.user(it.text) },
       prefillPrefaceOnInit = prefill,
       thinkingConfig = thinking,
     )

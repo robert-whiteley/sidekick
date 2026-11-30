@@ -19,7 +19,11 @@ export type Pending = {
   prompt: string;
   system: string;
   max_tokens: number;
-  /** The model's chat before this prompt (user, model), for a prompt that continues one. */
+  /**
+   * The model's chat before this prompt (user, model): the turns a kept chat holds, or the ones
+   * a chat that starts again is given (the app's `turns`, LiteRT-LM's initial messages). ask.py
+   * reads them in as the chat's own messages after the system prompt.
+   */
   history?: [string, string][];
 };
 

@@ -147,8 +147,8 @@ public class SidekickNativeModule: Module {
       Task { await Llm.shared.setTuning(next) }
     }
 
-    AsyncFunction("llmPrepare") { (system: String?, promise: Promise) in
-      Task { promise.resolve(await Llm.shared.prepare(system)) }
+    AsyncFunction("llmPrepare") { (system: String?, turns: [[String: Any]]?, promise: Promise) in
+      Task { promise.resolve(await Llm.shared.prepare(system, turns: turns)) }
     }
 
     Function("llmCancel") { LlmState.shared.cancel() }
