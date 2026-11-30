@@ -113,6 +113,8 @@ export function ComposerAttachments(props: {
             <Image
               source={{ uri: `file://${c.path}` }}
               style={s.thumb}
+              // Decoded at thumbnail size: a full photo kept as a bitmap is re-uploaded on redraws.
+              resizeMethod="resize"
               accessibilityLabel={`${c.label} attached`}
             />
             <IconButton

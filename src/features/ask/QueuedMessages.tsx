@@ -30,6 +30,8 @@ export function QueuedMessages({
         <Image
           source={{ uri: `file://${m.photo.path}` }}
           style={styles.thumb}
+          // Decoded at thumbnail size: a full photo kept as a bitmap is re-uploaded on redraws.
+          resizeMethod="resize"
           accessibilityLabel="Photo"
         />
       ) : null}

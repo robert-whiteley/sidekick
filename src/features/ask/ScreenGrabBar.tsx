@@ -20,7 +20,12 @@ export function ScreenGrabBar(props: {
   return (
     <View style={s.bar}>
       {props.grab.shot ? (
-        <Image source={{ uri: `file://${props.grab.shot}` }} style={s.thumb} />
+        // Decoded at thumbnail size: a full-screen PNG kept as a bitmap is re-uploaded on redraws.
+        <Image
+          source={{ uri: `file://${props.grab.shot}` }}
+          style={s.thumb}
+          resizeMethod="resize"
+        />
       ) : null}
       <View style={styles.text}>
         <AppText variant="bodySmall" numberOfLines={2}>

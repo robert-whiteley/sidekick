@@ -41,7 +41,10 @@ import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
 import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
+import java.util.concurrent.Callable
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
@@ -56,8 +59,13 @@ import java.util.concurrent.TimeUnit
  * said or typed.
  *
  * Memory: when the app's own speech engine is loaded (the listening service is running) it is
- * reused; otherwise only the two models typing needs are loaded on the first tap, and released
- * after [KeyboardSpeech.IDLE_MS] without use.
+ * reused; otherwise only the two models typing needs are loaded, starting as soon as the keyboard
+ * is shown (so a tap finds them ready), and released [KeyboardSpeech.KEEP_WARM_MS] after the
+ * keyboard was last used or hidden.
+ *
+ * Nothing said is lost while the models load (about 12 s cold on a Pixel 5): the tap starts the
+ * microphone at once, what is heard waits in memory ([VoiceKeyboardLogic.Backlog]) and is typed
+ * once speech-to-text is ready.
  *
  * UNTESTED ON A PHONE (wave 2): built and unit-tested where it is pure (VoiceKeyboardLogic);
  * the keyboard itself needs a real device.
@@ -192,17 +200,18 @@ class VoiceKeyboardService : InputMethodService() {
 
   // --- The microphone ---
 
-  private enum class State { IDLE, LOADING, LISTENING, TYPING }
+  private enum class State { IDLE, LOADING, WARMING, LISTENING, TYPING }
 
   private fun showState(state: State, note: String?) {
     main.post {
-      mic?.text = if (state == State.LISTENING || state == State.TYPING) MIC_ON else MIC_IDLE
+      mic?.text = if (state == State.LISTENING || state == State.WARMING || state == State.TYPING) MIC_ON else MIC_IDLE
       micShape?.setColor(if (state == State.IDLE) palette.accent else palette.live)
       status?.text =
         note
           ?: when (state) {
             State.IDLE -> "Tap the microphone and speak"
             State.LOADING -> "Getting ready…"
+            State.WARMING -> "Listening… your words appear in a moment"
             State.LISTENING -> "Listening… tap to stop"
             State.TYPING -> "Typing…"
           }
@@ -230,8 +239,20 @@ class VoiceKeyboardService : InputMethodService() {
       showState(State.IDLE, "Sidekick is listening in the app. Stop it there first.")
       return
     }
-    KeyboardSpeech.cancelRelease()
     session = Session().also { it.start() }
+  }
+
+  /** The keyboard is on screen: start loading speech-to-text now, so a tap finds it ready. */
+  override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+    super.onStartInputView(info, restarting)
+    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+    if (MicLoop.busy) return
+    try {
+      if (SpeechPaths(Speech.modelsDir(this)).missing(asrOnly = true).isNotEmpty()) return
+      KeyboardSpeech.prepare(applicationContext)
+    } catch (t: Throwable) {
+      Log.w(TAG, "could not preload speech", t)
+    }
   }
 
   private fun openApp() {
@@ -244,7 +265,9 @@ class VoiceKeyboardService : InputMethodService() {
 
   override fun onFinishInputView(finishingInput: Boolean) {
     super.onFinishInputView(finishingInput)
-    session?.stop()
+    val s = session
+    // Stopped, not cancelled: what was already said is still typed.
+    if (s != null) s.stop() else KeyboardSpeech.releaseSoon(KeyboardSpeech.KEEP_WARM_MS)
   }
 
   override fun onDestroy() {
@@ -283,21 +306,25 @@ class VoiceKeyboardService : InputMethodService() {
     private fun run() {
       val note =
         try {
-          showState(State.LOADING, null)
-          val ears = KeyboardSpeech.ears(applicationContext)
-          if (!cancelled && !stopRequested) record(ears) else null
+          // Loading (if not already loaded or loading) runs on the speech thread meanwhile.
+          val ready = KeyboardSpeech.prepare(applicationContext)
+          if (!cancelled && !stopRequested) record(ready) else null
         } catch (t: Throwable) {
           Log.e(TAG, "voice typing failed", t)
           "Voice typing didn't start. Try again."
         }
       session = null
       showState(State.IDLE, note)
-      KeyboardSpeech.releaseSoon(KeyboardSpeech.IDLE_MS)
+      KeyboardSpeech.releaseSoon(KeyboardSpeech.KEEP_WARM_MS)
     }
 
-    /** Returns what to tell the user when it could not listen, else null. */
+    /**
+     * Records from the tap on. Until speech-to-text is [ready], what is heard waits in a backlog;
+     * then it is caught up (voice detection is far faster than real time) and typed in order.
+     * Returns what to tell the user when it could not listen, else null.
+     */
     @SuppressLint("MissingPermission") // Checked in toggleMic.
-    private fun record(ears: KeyboardSpeech.Ears): String? {
+    private fun record(ready: Future<KeyboardSpeech.Ears>): String? {
       val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT)
       val rec =
         AudioRecord(
@@ -311,34 +338,65 @@ class VoiceKeyboardService : InputMethodService() {
         rec.release()
         return MIC_TAKEN
       }
-      val vad = ears.newVad()
+      var ears: KeyboardSpeech.Ears? = null
+      var vad: Vad? = null
       val cut = VoiceKeyboardLogic.Cutter(SAMPLE_RATE)
+      val backlog = VoiceKeyboardLogic.Backlog(SAMPLE_RATE * BACKLOG_SEC)
+      var gaveUp = false
+
+      fun hear(samples: FloatArray) {
+        val v = vad ?: return
+        v.acceptWaveform(samples)
+        while (!v.empty()) v.pop() // Only the speech / silence state is used.
+        when (val step = cut.feed(samples, v.isSpeechDetected())) {
+          is VoiceKeyboardLogic.Step.Segment -> transcribeLater(ears!!, step.samples)
+          VoiceKeyboardLogic.Step.GiveUp -> gaveUp = true
+          VoiceKeyboardLogic.Step.More -> Unit
+        }
+      }
+
+      /** Speech-to-text is ready: everything heard so far is caught up, in order. */
+      fun takeEars(e: KeyboardSpeech.Ears) {
+        ears = e
+        vad = e.newVad()
+        for (c in backlog.drain()) {
+          if (gaveUp) break
+          hear(c)
+        }
+      }
+
       try {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         rec.startRecording()
         if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) return MIC_TAKEN
-        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-        showState(State.LISTENING, null)
+        showState(if (ready.isDone) State.LISTENING else State.WARMING, null)
         val chunk = FloatArray(SpeechEngine.VAD_WINDOW)
-        while (!cancelled && !stopRequested) {
+        while (!cancelled && !stopRequested && !gaveUp) {
           val n = rec.read(chunk, 0, chunk.size, AudioRecord.READ_BLOCKING)
           if (n < 0) break
           if (n == 0) continue
           val samples = chunk.copyOf(n)
-          vad.acceptWaveform(samples)
-          while (!vad.empty()) vad.pop() // Only the speech / silence state is used.
-          when (val step = cut.feed(samples, vad.isSpeechDetected())) {
-            is VoiceKeyboardLogic.Step.Segment -> transcribeLater(ears, step.samples)
-            VoiceKeyboardLogic.Step.GiveUp -> stopRequested = true
-            VoiceKeyboardLogic.Step.More -> Unit
+          if (ears == null && ready.isDone) {
+            takeEars(ready.get())
+            showState(State.LISTENING, null)
           }
+          if (ears == null) backlog.add(samples) else hear(samples)
+        }
+        runCatching { rec.stop() }
+        // Tapped off (or the keyboard closed) before speech-to-text was ready: what was heard
+        // is still typed once it is.
+        if (!cancelled && ears == null && !backlog.isEmpty()) {
+          showState(State.LOADING, null)
+          takeEars(ready.get())
         }
       } finally {
         runCatching { rec.stop() }
         rec.release()
-        vad.release()
+        vad?.release()
       }
       // What was being said when the microphone was tapped off is still typed.
-      if (!cancelled) cut.rest()?.let { transcribeLater(ears, it) }
+      val e = ears
+      if (!cancelled && e != null) cut.rest()?.let { transcribeLater(e, it) }
       return null
     }
 
@@ -361,6 +419,8 @@ class VoiceKeyboardService : InputMethodService() {
     private const val MIC_ON = "Stop"
     private const val REPEAT_MS = 60L
     private const val MIC_TAKEN = "The microphone is in use by another app"
+    /** At most this much is kept while speech-to-text loads (about 4 MB). */
+    private const val BACKLOG_SEC = 60
 
     /** Whether the user has switched the Sidekick keyboard on in the phone's keyboard settings. */
     fun enabled(ctx: Context): Boolean =
@@ -407,6 +467,33 @@ object VoiceKeyboardLogic {
     val last = before?.lastOrNull()
     val needsSpace = last != null && !last.isWhitespace() && last !in "([{\"'“‘/-"
     return if (needsSpace) " $t" else t
+  }
+
+  /**
+   * What the microphone heard before speech-to-text was ready, in order, at most [maxSamples]
+   * (the oldest goes first when it is full).
+   */
+  class Backlog(private val maxSamples: Int) {
+    private val chunks = ArrayDeque<FloatArray>()
+    private var samples = 0
+
+    fun add(chunk: FloatArray) {
+      chunks.addLast(chunk)
+      samples += chunk.size
+      while (samples > maxSamples && chunks.size > 1) samples -= chunks.removeFirst().size
+    }
+
+    fun isEmpty() = chunks.isEmpty()
+
+    fun size() = samples
+
+    /** Everything kept, oldest first; the backlog is then empty. */
+    fun drain(): List<FloatArray> {
+      val out = chunks.toList()
+      chunks.clear()
+      samples = 0
+      return out
+    }
   }
 
   sealed class Step {
@@ -478,7 +565,8 @@ object VoiceKeyboardLogic {
  * keyboard loads only the voice detector and Parakeet itself and frees them when idle.
  */
 internal object KeyboardSpeech {
-  const val IDLE_MS = 60_000L
+  /** How long the keyboard's own models stay loaded after the keyboard was last used or hidden. */
+  const val KEEP_WARM_MS = 3 * 60_000L
 
   interface Ears {
     fun newVad(): Vad
@@ -488,17 +576,42 @@ internal object KeyboardSpeech {
   /** One thread: transcriptions stay in order, and the models are never freed under one. */
   val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "sidekick-keyboard-speech") }
   private var own: Own? = null
+  private var loading: Future<Ears>? = null
   private var release: ScheduledFuture<*>? = null
 
+  /**
+   * Speech-to-text, now or once loaded. Loading runs on [worker] (never under this lock, so the
+   * keyboard's main thread never waits on it), and anything queued for transcription waits
+   * behind it. Calling again while it loads returns the same load; any release due is called off.
+   */
   @Synchronized
-  fun ears(ctx: Context): Ears {
+  fun prepare(ctx: Context): Future<Ears> {
+    cancelRelease()
     SpeechEngine.loaded()?.let { shared ->
-      return object : Ears {
-        override fun newVad() = shared.newVad()
-        override fun transcribe(samples: FloatArray) = shared.transcribe(samples)
-      }
+      return CompletableFuture.completedFuture(
+        object : Ears {
+          override fun newVad() = shared.newVad()
+          override fun transcribe(samples: FloatArray) = shared.transcribe(samples)
+        },
+      )
     }
-    return own ?: Own(SpeechPaths(Speech.modelsDir(ctx))).also { own = it }
+    own?.let { return CompletableFuture.completedFuture(it) }
+    loading?.let { return it }
+    val paths = SpeechPaths(Speech.modelsDir(ctx))
+    val f =
+      worker.submit(
+        Callable<Ears> {
+          try {
+            val o = Own(paths)
+            synchronized(KeyboardSpeech) { own = o }
+            o
+          } finally {
+            synchronized(KeyboardSpeech) { loading = null }
+          }
+        },
+      )
+    loading = f
+    return f
   }
 
   @Synchronized
@@ -559,8 +672,11 @@ internal object KeyboardSpeech {
         ),
       )
 
+    private var released = false
+
     @Synchronized
     override fun transcribe(samples: FloatArray): String {
+      if (released) return ""
       val s = asr.createStream()
       try {
         s.acceptWaveform(samples, SAMPLE_RATE)
@@ -573,6 +689,8 @@ internal object KeyboardSpeech {
 
     @Synchronized
     fun release() {
+      if (released) return
+      released = true
       asr.release()
     }
   }

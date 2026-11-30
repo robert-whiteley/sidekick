@@ -51,4 +51,41 @@ class VoiceKeyboardLogicTest {
     repeat(5) { mid.feed(chunk(), true) }
     assertEquals(5 * 512, mid.rest()?.size)
   }
+
+  @Test
+  fun whatIsHeardWhileSpeechLoadsWaitsInOrderAndNothingIsLost() {
+    val log = VoiceKeyboardLogic.Backlog(sr * 60)
+    assertTrue(log.isEmpty())
+    // Twelve seconds (a cold start) of numbered chunks.
+    val n = 12 * sr / 512
+    repeat(n) { i -> log.add(FloatArray(512) { i.toFloat() }) }
+    assertEquals(n * 512, log.size())
+    val out = log.drain()
+    assertEquals(n, out.size)
+    out.forEachIndexed { i, c -> assertEquals(i.toFloat(), c[0]) }
+    assertTrue(log.isEmpty())
+    assertEquals(0, log.size())
+  }
+
+  @Test
+  fun aFullBacklogDropsTheOldestFirst() {
+    val log = VoiceKeyboardLogic.Backlog(4 * 512)
+    repeat(6) { i -> log.add(FloatArray(512) { i.toFloat() }) }
+    val out = log.drain()
+    assertEquals(4, out.size)
+    assertEquals(2f, out[0][0])
+    assertEquals(5f, out[3][0])
+  }
+
+  @Test
+  fun speechCaughtUpFromTheBacklogIsCutAsIfLive() {
+    // Silence, then speech, then a pause: fed late from the backlog it still makes one stretch.
+    val log = VoiceKeyboardLogic.Backlog(sr * 60)
+    val pattern = List(20) { false } + List(10) { true } + listOf(false)
+    pattern.forEach { log.add(chunk()) }
+    val cut = VoiceKeyboardLogic.Cutter(sr)
+    val steps = log.drain().zip(pattern).map { (c, speech) -> cut.feed(c, speech) }
+    assertEquals(1, steps.count { it is VoiceKeyboardLogic.Step.Segment })
+    assertTrue(steps.last() is VoiceKeyboardLogic.Step.Segment)
+  }
 }
