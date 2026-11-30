@@ -90,7 +90,7 @@ const BUDGETS: Budget[] = [
     chars: 9200,
     date: '2026-11-29',
     why:
-      '8,964 characters: one line per tool and the worked examples, after wave 2 added ' +
+      '8,960 characters: one line per tool and the worked examples, after wave 2 added ' +
       'activity, change_contact, delete_contact, note and camera_app (about 700 characters). ' +
       'Read once and kept in the prefix cache, so a request costs its own words only.',
   },
@@ -99,7 +99,7 @@ const BUDGETS: Budget[] = [
     text: catalogSystem(ALL_OFFERED, false),
     chars: 8950,
     date: '2026-11-29',
-    why: '8,721 characters: the same without the lookup and news lines and their examples.',
+    why: '8,717 characters: the same without the lookup and news lines and their examples.',
   },
   {
     name: 'reply pass (is this a reply to the last exchange?)',
