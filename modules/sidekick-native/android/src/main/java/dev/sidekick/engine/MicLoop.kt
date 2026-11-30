@@ -134,6 +134,8 @@ object MicLoop {
   @Volatile var jsAnswers = false
 
   @Volatile private var awaitingQuestionUntil = 0L
+  /** The wake word ([WakeCut.Tag.id]) last answered (speech thread only). */
+  private var wakeTaken = -1L
 
   /** Why ambient listening is auto-paused (quiet hours, a paused place), or null. */
   @Volatile var pauseReason: String? = null
@@ -354,6 +356,9 @@ object MicLoop {
     var vadBase = 0L
     var lastLineEnd = 0L
     var pauseCheckedAt = 0L
+    // Where (absolute, as in [heard]) the wake word was last heard, or -1: see WakeCut.
+    var wakeAt = -1L
+    val wakeWindow = QUESTION_WINDOW_MS * SAMPLE_RATE / 1000
     try {
       while (running) {
         val n = rec.read(chunk, 0, chunk.size, AudioRecord.READ_BLOCKING)
@@ -461,11 +466,14 @@ object MicLoop {
           Log.i(TAG, "wake word heard (talking=$talking)")
           if (!talking) {
             awaitingQuestionUntil = System.currentTimeMillis() + QUESTION_WINDOW_MS
+            wakeAt = heard.total + samples.size
+            engine.warmAsr()
             emit("onWake", emptyMap())
-          } else if (!bargedIn && !turns.hasSaid(normalize(wakePhrase).split(" ").last())) {
+          } else if (!bargedIn && !turns.hasSaid(WakeCut.normalize(wakePhrase).split(" ").last())) {
             // The wake word always interrupts (short clips can't be told apart by voice), unless
             // Sidekick itself just said it.
             awaitingQuestionUntil = System.currentTimeMillis() + QUESTION_WINDOW_MS
+            wakeAt = heard.total + samples.size
             bargeIn("wake word")
           }
         }
@@ -480,7 +488,7 @@ object MicLoop {
           val qn = ms * (SAMPLE_RATE / 1000)
           if (questionPartials.due(nowMs, qn, Partials.isBusy)) {
             questionPartials.started(nowMs, qn)
-            Partials.offer(heard.last(qn), "question", { engine }, { raw -> if (startsWithWake(raw)) stripWake(raw) else raw.trim() }) {
+            Partials.offer(heard.last(qn), "question", { engine }, { raw -> if (startsWithWake(raw)) WakeCut.strip(raw, wakePhrase) else raw.trim() }) {
               emit("onPartialTranscript", it)
             }
           }
@@ -520,13 +528,18 @@ object MicLoop {
           val atMs = vadEpochMs + ((seg.start - before.size) * 1000 / SAMPLE_RATE)
           // Ended while Sidekick was still talking and never confirmed as barge-in: its own echo.
           if (talking && !bargedIn) continue
+          val wakeTag = WakeCut.tag(segStart - before.size, segStart, lastLineEnd, wakeAt, wakeWindow)
+          if (wakeTag?.onlyWake == true) {
+            Log.i(TAG, "wake word alone; the question comes next")
+            continue
+          }
           // The end of what Sidekick said, closed by the VAD just after it stopped: never a reply,
           // a memory or a recording.
           if (!bargedIn && OwnVoice.isOwn(segStart, lastLineEnd, voiceFrom, voiceLast, OwnVoice.TAIL_MS * SAMPLE_RATE / 1000L)) {
             Log.i(TAG, "own voice dropped (${seg.samples.size * 1000L / SAMPLE_RATE} ms)")
             continue
           }
-          worker.execute { handleSegment(ctx, engine, audio, atMs) }
+          worker.execute { handleSegment(ctx, engine, audio, atMs, wakeTag) }
         }
         if (endNow) {
           // Flushing leaves Silero mid-speech; start it afresh so the pause isn't a second segment.
@@ -552,11 +565,13 @@ object MicLoop {
     }
   }
 
-  private fun handleSegment(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long) {
+  /** [wake]: how the line relates to the last wake word (decided on the mic thread), or null. */
+  private fun handleSegment(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, wake: WakeCut.Tag?) {
     try {
       if (!worthTranscribing(audio)) return
       val t = System.currentTimeMillis()
-      val questionLikely = t <= awaitingQuestionUntil || Voice.turns.isFollowUp(atMs, t)
+      val asked = wake != null && wake.id != wakeTaken
+      val questionLikely = asked || t <= awaitingQuestionUntil || Voice.turns.isFollowUp(atMs, t)
       if (commandsOnly && !questionLikely) return
       // Conversation (not a question to Sidekick): one line per person, cut where the voice changes.
       if (!questionLikely && audio.size >= 2 * LineSplit.JUDGE_SEC * SAMPLE_RATE) {
@@ -573,17 +588,22 @@ object MicLoop {
           return
         }
       }
-      handleLine(ctx, engine, audio, atMs)
+      handleLine(ctx, engine, audio, atMs, wake = wake?.takeIf { asked })
     } catch (t: Throwable) {
       Log.e(TAG, "segment failed", t)
     }
   }
 
-  /** One line: transcribed here unless [heard] already holds its words (a part of a cut line). */
-  private fun handleLine(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, heard: String? = null) {
+  /**
+   * One line: transcribed here unless [heard] already holds its words (a part of a cut line).
+   * [wake]: the line answers a wake word not yet answered (it holds it, or follows it).
+   */
+  private fun handleLine(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, heard: String? = null, wake: WakeCut.Tag? = null) {
     try {
       if (heard == null && audio.size < MIN_TRANSCRIBE_SEC * SAMPLE_RATE) return
-      val raw = heard ?: engine.transcribe(audio)
+      // The wake word is inside the line: the words with their times, to keep those after it.
+      val words = if (heard == null && wake != null && wake.offset >= 0) engine.transcribeWords(audio) else null
+      val raw = heard ?: words?.joinToString(" ") { it.first } ?: engine.transcribe(audio)
       if (raw.isBlank()) return
       val voice =
         if (audio.size >= MIN_LINE_VOICEPRINT_SEC * SAMPLE_RATE || AGREEMENT.containsMatchIn(raw.trim())) {
@@ -595,7 +615,8 @@ object MicLoop {
       if (followUp && Voice.turns.isEcho(raw)) return
       val (isQuestion, text) =
         when {
-          now <= awaitingQuestionUntil || startsWithWake(raw) -> true to stripWake(raw)
+          words != null && wake != null -> true to WakeCut.request(words, wake.offset.toFloat() / SAMPLE_RATE, wakePhrase)
+          wake != null || now <= awaitingQuestionUntil || startsWithWake(raw) -> true to WakeCut.strip(raw, wakePhrase)
           followUp -> true to raw
           else -> false to raw
         }
@@ -606,6 +627,7 @@ object MicLoop {
       }
       if (isQuestion) {
         awaitingQuestionUntil = 0
+        if (wake != null) wakeTaken = wake.id
         Partials.next()
         Voice.turns.questionTaken()
       }
@@ -671,21 +693,8 @@ object MicLoop {
     return 20 * log10(sqrt(sum / audio.size) + 1e-12) >= MIN_TRANSCRIBE_DBFS
   }
 
-  private fun normalize(s: String) = s.lowercase().replace(Regex("[^a-z0-9 ]"), " ").trim().replace(Regex("\\s+"), " ")
-
   // The greeting is optional: "Sidekick, …" counts as well as "Hey Sidekick, …".
-  private fun startsWithWake(raw: String): Boolean =
-    normalize(raw).let { it.startsWith(normalize(wakePhrase)) || it.startsWith(normalize(wakePhrase).split(" ").last()) }
-
-  /** "Hey Sidekick, what's this?" -> "what's this?" (also drops a mis-heard first word or two). */
-  private fun stripWake(raw: String): String {
-    val words = raw.trim().split(Regex("\\s+"))
-    val wakeWords = normalize(wakePhrase).split(" ")
-    val last = wakeWords.last()
-    val idx = words.take(wakeWords.size + 2).indexOfFirst { normalize(it) == last }
-    val rest = if (idx >= 0) words.drop(idx + 1) else words
-    return rest.joinToString(" ").trimStart(',', '.', ' ', '!', '?')
-  }
+  private fun startsWithWake(raw: String): Boolean = WakeCut.startsWithWake(raw, wakePhrase)
 
   private fun emit(name: String, body: Map<String, Any?>) {
     runCatching { listener?.invoke(name, body) }

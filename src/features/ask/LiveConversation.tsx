@@ -86,7 +86,8 @@ export function LiveConversation({
     };
   }, []);
 
-  if (!listening && !lines.length) return null;
+  // Listen off: the panel goes (its lines stayed on screen after Listen was turned off, 1.0.3).
+  if (!listening) return null;
   const setShowing = (v: boolean) => updateSettings({ showConversation: v });
   const setInstructionsOnly = (v: boolean) => {
     updateSettings({ instructionsOnly: v });

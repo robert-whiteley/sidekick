@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
+import { askToDelete } from '@/engine/delete-plans';
 import { configureListening, wakeLine } from '@/engine/listen';
 import { onIphone } from '@/engine/platform-text';
 import { currentRegion } from '@/engine/region';
 import { getSettings, type Settings, updateSettings } from '@/engine/settings';
 import { type ConsentChoice, lawRequiresConsent } from '@/memory/consent-region';
+import { forgetOwnerVoice, ownerVoice } from '@/memory/store';
 import { st } from './registry-text';
 import { Button, Row, Section } from './ui';
 import { AppText, PickerRow, TextField } from '@/ui';
@@ -39,6 +41,15 @@ export function ListeningSection({
   const [s, setS] = useState<Settings>(getSettings());
   const [phrase, setPhrase] = useState(s.wakePhrase);
   const [msg, setMsg] = useState('');
+  // Whether Sidekick has learned the owner's voice (null while it is being read).
+  const [voiceKnown, setVoiceKnown] = useState<boolean | null>(null);
+  const talking = show('assistant');
+  useEffect(() => {
+    if (!talking) return;
+    ownerVoice()
+      .then((v) => setVoiceKnown(v != null))
+      .catch(() => setVoiceKnown(null));
+  }, [talking]);
 
   const set = (patch: Partial<Settings>) => {
     setS(updateSettings(patch));
@@ -106,6 +117,22 @@ export function ListeningSection({
             value={s.micStopsOnPause}
             onChange={(v) => set({ micStopsOnPause: v })}
           />
+          <Button
+            title={st('forget_my_voice').label}
+            danger
+            disabled={!voiceKnown}
+            onPress={() =>
+              void askToDelete({ kind: 'ownerVoice' }, async () => {
+                await forgetOwnerVoice();
+                setVoiceKnown(false);
+              })
+            }
+          />
+          <AppText variant="bodySmall" tone="muted">
+            {voiceKnown === false
+              ? 'Sidekick doesn’t know your voice yet; it learns it from your next spoken questions.'
+              : st('forget_my_voice').hint}
+          </AppText>
         </>
       )}
       {show('listening') && !iphone && (

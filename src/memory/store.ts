@@ -192,11 +192,25 @@ async function storeVoice(
   labelNo?: number,
 ): Promise<Known> {
   const db = await getDb();
-  const r = await db.execute(
-    'INSERT INTO speakers (is_owner, centroid, count, consented_at) VALUES (?, ?, ?, ?)',
-    [isOwner ? 1 : 0, JSON.stringify(centroid), count, consentedAt],
-  );
-  const id = r.insertId!;
+  // The owner's voice learned again after Forget my voice: the same row, so their lines stay theirs.
+  const forgotten = isOwner
+    ? ((await db.execute("SELECT id FROM speakers WHERE is_owner = 1 AND centroid = '[]' LIMIT 1"))
+        .rows[0]?.id as number | undefined)
+    : undefined;
+  if (forgotten != null)
+    await db.execute('UPDATE speakers SET centroid = ?, count = ? WHERE id = ?', [
+      JSON.stringify(centroid),
+      count,
+      forgotten,
+    ]);
+  const id =
+    forgotten ??
+    (
+      await db.execute(
+        'INSERT INTO speakers (is_owner, centroid, count, consented_at) VALUES (?, ?, ?, ?)',
+        [isOwner ? 1 : 0, JSON.stringify(centroid), count, consentedAt],
+      )
+    ).insertId!;
   if (isOwner) pushOwnerVoice(centroid);
   else {
     if (labelNo != null)
@@ -364,6 +378,17 @@ export async function forgetUnagreedVoices(): Promise<number> {
   const n = (del.rowsAffected ?? 0) + (wiped.rowsAffected ?? 0);
   if (n) console.log(`[voice] removed ${n} stored voice(s) that never agreed to notes`);
   return n;
+}
+
+/**
+ * Settings → Forget my voice: the owner's learned voice is deleted, here and in the native
+ * listener. Their questions and memories stay theirs; the voice is learned again from their next
+ * spoken questions, and until then any voice may interrupt an answer (as before it was learned).
+ */
+export async function forgetOwnerVoice() {
+  const db = await getDb();
+  await db.execute("UPDATE speakers SET centroid = '[]', count = 0 WHERE is_owner = 1");
+  pushOwnerVoice(null);
 }
 
 /** A push-to-talk clip is always the owner: use it to learn their voice. */
