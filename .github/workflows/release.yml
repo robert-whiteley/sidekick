@@ -2,10 +2,20 @@ name: Release
 # Releases from any session (cloud or laptop): `gh workflow run release.yml` (default: the stores,
 # live once approved). First decides, from the native fingerprint, whether store builds are needed
 # or an EAS update reaches the installed apps (scripts/ship-kind.mjs). Builds: both stores from
-# the same commit, uploaded by build id; with track store, Play's release is rolled out to
-# production and the App Store version is sent to review, released automatically once approved
-# (scripts/play-rollout.mjs, scripts/asc-submit.mjs). The owner's go-ahead in the session lets it
-# start without a second prompt (scripts/claude-guard.py).
+# the same commit, built here on GitHub's free runners (public repo) with `eas build --local`, so
+# no EAS build quota is used (the free plan's builds ran out; EAS keeps the signing credentials and
+# the version numbers), in two jobs at once: Android on ubuntu-latest, iOS on macos-26. Each is
+# uploaded with `eas submit --path` (submissions are not metered); with track store, Play's
+# release is rolled out to production and the App Store version is sent to review, released
+# automatically once approved (scripts/play-rollout.mjs, scripts/asc-submit.mjs). The owner's
+# go-ahead in the session lets it start without a second prompt (scripts/claude-guard.py).
+#
+# release-dry-run.yml calls this with dry_run: both builds exactly as a release makes them, kept as
+# run artifacts, and nothing is uploaded to a store.
+#
+# The test phone: Play re-signs what it installs with Play's app signing key, so an APK signed here
+# (with the upload key) cannot install over the Play-installed app. The phone gets the Play-signed
+# APK of the versionCode this uploaded: gh workflow run play-apk.yml -f version_code=<versionCode>.
 on:
   workflow_dispatch:
     inputs:
@@ -28,16 +38,40 @@ on:
         type: choice
         options: [all, android, ios]
         default: all
+  workflow_call:
+    inputs:
+      track:
+        type: string
+        default: alpha
+      kind:
+        type: string
+        default: build
+      builds:
+        type: string
+        default: ''
+      platform:
+        type: string
+        default: all
+      dry_run:
+        description: 'Build both and keep them as artifacts; no store uploads, no EAS update'
+        type: boolean
+        default: false
 permissions:
   contents: read
-concurrency: release
+  actions: read # scripts/ship-kind.mjs reads the store runtimes earlier releases recorded
+# A dry run never waits for, or displaces, a waiting release.
+concurrency: ${{ inputs.dry_run == true && 'release-dry-run' || 'release' }}
+defaults:
+  run:
+    shell: bash # with pipefail, so a step piped into tee still fails
 jobs:
-  release:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
-    defaults:
-      run:
-        shell: bash # with pipefail, so a step piped into tee still fails
+    timeout-minutes: 30
+    outputs:
+      kind: ${{ steps.kind.outputs.kind }}
+      android: ${{ steps.kind.outputs.android }}
+      ios: ${{ steps.kind.outputs.ios }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -50,34 +84,186 @@ jobs:
           token: ${{ secrets.EXPO_TOKEN }}
       - run: npm ci
       - name: Play upload key
+        if: inputs.dry_run != true
         env:
           KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-        run: |
-          [ -n "$KEY" ] || { echo "GOOGLE_SERVICE_ACCOUNT_JSON secret missing (docs/RELEASE.md)"; exit 1; }
-          printf '%s' "$KEY" > google-service-account.json
-      # The builds made here are uploaded by their ids: --latest once picked an older finished
-      # build (versionCode 6 again, refused by Play) over the one just built (29 Nov).
+        run: '[ -n "$KEY" ] || { echo "GOOGLE_SERVICE_ACCOUNT_JSON secret missing (docs/RELEASE.md)"; exit 1; }'
+      # Per platform: "local" (built here), an EAS build id given in builds (uploaded by its id:
+      # --latest once picked an older build, versionCode 6 again, refused by Play, 29 Nov), or "-".
       - name: Update or build
         id: kind
         env:
           KIND: ${{ inputs.kind || 'auto' }}
           BUILDS: ${{ inputs.builds }}
+          PLATFORM: ${{ inputs.platform || 'all' }}
+          DRY_RUN: ${{ inputs.dry_run == true }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           kind=$KIND
           [ -n "$BUILDS" ] && kind=build
+          [ "$DRY_RUN" = true ] && kind=build
           [ "$kind" = auto ] && kind=$(node scripts/ship-kind.mjs)
-          echo "Release kind: $kind" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Release kind: $kind$([ "$DRY_RUN" = true ] && echo ' (dry run: nothing is uploaded)')" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          [ "$kind" = build ] || exit 0
+          android=local ios=local
+          if [ -n "$BUILDS" ]; then
+            read -r android ios <<<"$BUILDS"
+            [ -n "$android" ] && [ -n "$ios" ] || { echo '::error::builds needs "<android id> <ios id>" ("-" for none)'; exit 1; }
+          else
+            [ "$PLATFORM" = ios ] && android=-
+            [ "$PLATFORM" = android ] && ios=-
+          fi
+          echo "Android: $android, iOS: $ios" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "android=$android" >> "$GITHUB_OUTPUT"
+          echo "ios=$ios" >> "$GITHUB_OUTPUT"
       - name: EAS update (JavaScript only)
         if: steps.kind.outputs.kind == 'update'
         run: |
           eas update --channel production --environment production --non-interactive \
             --message "$(node -p 'require("./app.json").expo.version') $(git rev-parse --short HEAD)" | tee update.log
           echo "EAS update published to the production channel" >> "$GITHUB_STEP_SUMMARY"
+
+  android:
+    needs: plan
+    if: needs.plan.outputs.kind == 'build' && needs.plan.outputs.android != '-'
+    runs-on: ubuntu-latest
+    # All four ABIs of the C++ (llama.cpp, stable-diffusion.cpp, ggml); GitHub's limit is 6 h.
+    timeout-minutes: 330
+    env:
+      BUILD: ${{ needs.plan.outputs.android }}
+    steps:
+      - run: echo "AAB=$RUNNER_TEMP/sidekick.aab" >> "$GITHUB_ENV"
+      # The runner keeps ~20 GB free on /; the four-ABI native build needs more. Tools this job
+      # never uses go (the Android SDK stays).
+      - name: Room for the build
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost /usr/share/swift /usr/local/share/powershell /usr/local/lib/node_modules/@angular
+          df -h / | tail -1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # Gradle's dependency cache (~/.gradle); the build itself runs in a fresh copy of the project.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # 9.0.2
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - run: npm ci
+      # EAS gives the versionCode (remote, autoIncrement) and the upload key; nothing is built on
+      # EAS. The number is read back from the bundle itself (scripts/aab-version.mjs).
+      - name: Build (on this runner)
+        id: local
+        if: env.BUILD == 'local'
+        env:
+          EAS_LOCAL_BUILD_WORKINGDIR: ${{ runner.temp }}/eas
+        run: |
+          start=$(date +%s)
+          eas build --platform android --profile production --local --non-interactive --output "$AAB"
+          code=$(node scripts/aab-version.mjs "$AAB")
+          runtime=$(npx expo-updates runtimeversion:resolve --platform android | node -p 'JSON.parse(require("fs").readFileSync(0)).runtimeVersion')
+          echo "Android: built here in $(( ($(date +%s) - start) / 60 )) min, versionCode $code, $(du -h "$AAB" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
+      - name: Given EAS build
+        id: given
+        if: env.BUILD != 'local'
+        run: |
+          eas build:view "$BUILD" --json > build.json
+          node -p 'const b = require("./build.json"); `code=${b.appBuildVersion}\nruntime=${b.runtimeVersion}`' >> "$GITHUB_OUTPUT"
+          echo "Android: EAS build $BUILD" | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: inputs.dry_run == true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sidekick-android-aab
+          path: ${{ env.AAB }}
+          retention-days: 3
+      - name: Upload to Play
+        id: play
+        if: inputs.dry_run != true
+        env:
+          KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          PROFILE: ${{ inputs.track == 'internal' && 'production' || (inputs.track == 'beta' && 'open' || (inputs.track == 'store' && 'store' || 'closed')) }}
+          TRACK: ${{ inputs.track }}
+        run: |
+          printf '%s' "$KEY" > google-service-account.json
+          src=(--path "$AAB")
+          [ "$BUILD" = local ] || src=(--id "$BUILD")
+          track=$([ "$PROFILE" = store ] && echo production || echo "$TRACK")
+          if ! eas submit --platform android "${src[@]}" --non-interactive --profile "$PROFILE" 2>&1 | tee submit.log; then
+            # Play keeps production closed to a new app until its closed test is done ("Precondition
+            # check failed"): the build then goes to closed testing (alpha) instead.
+            grep -q 'Precondition check failed' submit.log && [ "$PROFILE" = store ] || exit 1
+            echo 'Play production is not open to this app yet: uploaded to closed testing (alpha) instead.' | tee -a "$GITHUB_STEP_SUMMARY"
+            eas submit --platform android "${src[@]}" --non-interactive --profile closed
+            track=alpha
+          fi
+          echo "track=$track" >> "$GITHUB_OUTPUT"
+      - name: Play rollout
+        if: inputs.dry_run != true
+        env:
+          CODE: ${{ steps.local.outputs.code || steps.given.outputs.code }}
+          TRACK: ${{ steps.play.outputs.track }}
+        run: GOOGLE_SERVICE_ACCOUNT_KEY_PATH=google-service-account.json node scripts/play-rollout.mjs "$CODE" "$TRACK" | tee -a "$GITHUB_STEP_SUMMARY"
+      # What Play now has, for scripts/ship-kind.mjs (only the artifact's name is read).
+      - name: Record the store runtime
+        if: inputs.dry_run != true
+        run: echo "$RUNTIME" > store-runtime.txt
+        env:
+          RUNTIME: ${{ steps.local.outputs.runtime || steps.given.outputs.runtime }}
+      - if: inputs.dry_run != true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-runtime-android-${{ steps.local.outputs.runtime || steps.given.outputs.runtime }}
+          path: store-runtime.txt
+          retention-days: 90
+      - if: always()
+        run: rm -f google-service-account.json
+
+  ios:
+    needs: plan
+    if: needs.plan.outputs.kind == 'build' && needs.plan.outputs.ios != '-'
+    # Free for public repositories (standard runner); its Xcode is the one ci.yml builds with.
+    runs-on: macos-26
+    timeout-minutes: 300
+    env:
+      BUILD: ${{ needs.plan.outputs.ios }}
+    steps:
+      - run: echo "IPA=$RUNNER_TEMP/sidekick.ipa" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # 9.0.2
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - run: npm ci
+      # Downloaded pod sources (the build's own Pods folder is made fresh in its copy of the project).
+      - if: env.BUILD == 'local'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: release-cocoapods-${{ hashFiles('package-lock.json', 'modules/sidekick-native/ios/*.podspec') }}
+          restore-keys: release-cocoapods-
+      - name: Tools
+        if: env.BUILD == 'local'
+        run: |
+          command -v fastlane >/dev/null || brew install fastlane
+          xcodebuild -version; pod --version; fastlane --version | tail -1
       # Capabilities app.json's entitlements need, turned on for the bundle id (EAS doesn't do it).
       # Not fatal: a capability still missing shows in the build's own error.
       - name: Apple capabilities
-        if: steps.kind.outputs.kind == 'build' && inputs.builds == '' && inputs.platform != 'android'
+        if: env.BUILD == 'local'
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -85,80 +271,68 @@ jobs:
         run: node scripts/asc-capabilities.mjs | tee -a "$GITHUB_STEP_SUMMARY" || true
       # The App Store Connect key lets EAS sign in to Apple without a person: it then turns on the
       # capabilities app.json's entitlements need and makes a new provisioning profile when the old
-      # one lacks them (HealthKit failed the 1.0.3 iOS build of 30 Nov without it).
-      - name: Build
-        id: build
-        if: steps.kind.outputs.kind == 'build'
+      # one lacks them (HealthKit failed the 1.0.3 iOS build of 30 Nov without it). EAS gives the
+      # build number (remote, autoIncrement) and the signing files; nothing is built on EAS.
+      - name: Build (on this runner)
+        id: local
+        if: env.BUILD == 'local'
         env:
-          BUILDS: ${{ inputs.builds }}
-          PLATFORM: ${{ inputs.platform || 'all' }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           EXPO_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           EXPO_APPLE_TEAM_ID: 8PBS672H8Y
           EXPO_APPLE_TEAM_TYPE: INDIVIDUAL
+          EAS_LOCAL_BUILD_WORKINGDIR: ${{ runner.temp }}/eas
         run: |
           if [ -n "$ASC_KEY_P8" ]; then
             printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc.p8"
             export EXPO_ASC_API_KEY_PATH="$RUNNER_TEMP/asc.p8"
           fi
-          android=- ios=-
-          if [ -n "$BUILDS" ]; then
-            read -r android ios <<<"$BUILDS"
-          else
-            eas build --platform "$PLATFORM" --profile production --non-interactive --wait --json > builds.json || true
-            # Each build's end state, and EAS's reason when one did not finish (cancelled, errored).
-            node -e '
-              for (const b of JSON.parse(require("fs").readFileSync("builds.json", "utf8") || "[]"))
-                console.log(`${b.platform} ${b.id} ${b.status} version ${b.appVersion} (${b.appBuildVersion})` +
-                  (b.error ? `: ${b.error.errorCode} ${b.error.message}` : "") +
-                  (b.cancelingActor ? ` (cancelled by ${b.cancelingActor.displayName ?? b.cancelingActor.__typename})` : ""));
-            ' | tee -a "$GITHUB_STEP_SUMMARY" || true
-            id() { node -p "(require('./builds.json').find((b) => b.platform === '$1' && b.status === 'FINISHED') || {}).id || ''"; }
-            [ "$PLATFORM" = ios ] || android=$(id ANDROID)
-            [ "$PLATFORM" = android ] || ios=$(id IOS)
-          fi
-          [ -n "$android" ] && [ -n "$ios" ] || { echo '::error::a build did not finish (reason above)'; exit 1; }
-          echo "Android build $android, iOS build $ios" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "android=$android" >> "$GITHUB_OUTPUT"
-          echo "ios=$ios" >> "$GITHUB_OUTPUT"
-      - name: Upload to Play
-        id: play
-        if: steps.kind.outputs.kind == 'build' && steps.build.outputs.android != '-'
-        env:
-          ID: ${{ steps.build.outputs.android }}
-          PROFILE: ${{ inputs.track == 'internal' && 'production' || (inputs.track == 'beta' && 'open' || (inputs.track == 'store' && 'store' || 'closed')) }}
+          start=$(date +%s)
+          eas build --platform ios --profile production --local --non-interactive --output "$IPA"
+          rm -f "$RUNNER_TEMP/asc.p8"
+          unzip -o -q "$IPA" 'Payload/*.app/Info.plist' -d "$RUNNER_TEMP/ipa"
+          build=$(plutil -extract CFBundleVersion raw "$RUNNER_TEMP"/ipa/Payload/*.app/Info.plist)
+          runtime=$(npx expo-updates runtimeversion:resolve --platform ios | node -p 'JSON.parse(require("fs").readFileSync(0)).runtimeVersion')
+          echo "iOS: built here in $(( ($(date +%s) - start) / 60 )) min, build $build, $(du -h "$IPA" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
+      - name: Given EAS build
+        id: given
+        if: env.BUILD != 'local'
         run: |
-          track=$([ "$PROFILE" = store ] && echo production || echo "${{ inputs.track }}")
-          if ! eas submit --platform android --id "$ID" --non-interactive --profile "$PROFILE" 2>&1 | tee submit.log; then
-            # Play keeps production closed to a new app until its closed test is done ("Precondition
-            # check failed"): the build then goes to closed testing (alpha) instead.
-            grep -q 'Precondition check failed' submit.log && [ "$PROFILE" = store ] || exit 1
-            echo 'Play production is not open to this app yet: uploaded to closed testing (alpha) instead.' | tee -a "$GITHUB_STEP_SUMMARY"
-            eas submit --platform android --id "$ID" --non-interactive --profile closed
-            track=alpha
-          fi
-          echo "track=$track" >> "$GITHUB_OUTPUT"
+          eas build:view "$BUILD" --json > build.json
+          node -p 'const b = require("./build.json"); `build=${b.appBuildVersion}\nruntime=${b.runtimeVersion}`' >> "$GITHUB_OUTPUT"
+          echo "iOS: EAS build $BUILD" | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: inputs.dry_run == true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sidekick-ios-ipa
+          path: ${{ env.IPA }}
+          retention-days: 3
       - name: Upload to TestFlight
-        if: steps.kind.outputs.kind == 'build' && steps.build.outputs.ios != '-'
-        run: eas submit --platform ios --id ${{ steps.build.outputs.ios }} --non-interactive --profile production
-      - name: Play rollout
-        if: steps.kind.outputs.kind == 'build' && steps.build.outputs.android != '-'
-        env:
-          ID: ${{ steps.build.outputs.android }}
-          TRACK: ${{ steps.play.outputs.track }}
+        if: inputs.dry_run != true
         run: |
-          code=$(eas build:view "$ID" --json | node -p 'JSON.parse(require("fs").readFileSync(0)).appBuildVersion')
-          GOOGLE_SERVICE_ACCOUNT_KEY_PATH=google-service-account.json node scripts/play-rollout.mjs "$code" "$TRACK" | tee -a "$GITHUB_STEP_SUMMARY"
+          src=(--path "$IPA")
+          [ "$BUILD" = local ] || src=(--id "$BUILD")
+          eas submit --platform ios "${src[@]}" --non-interactive --profile production
       - name: App Store review
-        if: inputs.track == 'store' && steps.kind.outputs.kind == 'build' && steps.build.outputs.ios != '-'
+        if: inputs.dry_run != true && inputs.track == 'store'
         env:
-          ID: ${{ steps.build.outputs.ios }}
+          BUILD_NUMBER: ${{ steps.local.outputs.build || steps.given.outputs.build }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: |
-          build=$(eas build:view "$ID" --json | node -p 'JSON.parse(require("fs").readFileSync(0)).appBuildVersion')
-          node scripts/asc-submit.mjs --build "$build" --wait | tee -a "$GITHUB_STEP_SUMMARY"
-      - if: always()
-        run: rm -f google-service-account.json
+        run: node scripts/asc-submit.mjs --build "$BUILD_NUMBER" --wait | tee -a "$GITHUB_STEP_SUMMARY"
+      # What TestFlight now has, for scripts/ship-kind.mjs (only the artifact's name is read).
+      - name: Record the store runtime
+        if: inputs.dry_run != true
+        run: echo "$RUNTIME" > store-runtime.txt
+        env:
+          RUNTIME: ${{ steps.local.outputs.runtime || steps.given.outputs.runtime }}
+      - if: inputs.dry_run != true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-runtime-ios-${{ steps.local.outputs.runtime || steps.given.outputs.runtime }}
+          path: store-runtime.txt
+          retention-days: 90
