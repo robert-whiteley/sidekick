@@ -44,6 +44,30 @@ const appVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8
 // Apple's version string drops a trailing .0 ("1.0" for 1.0.0); 1.0.1 stays.
 const short = (v) => v.replace(/^(\d+\.\d+)\.0$/, '$1');
 
+// With --wait and --build, Apple's processing result comes first, whatever is in review: a build
+// Apple turns down (e.g. a missing Info.plist purpose string, ITMS-90683, 30 Nov) fails the
+// release here instead of only reaching the owner by email.
+if (wait && buildNumber) {
+  let state;
+  for (let i = 0; i < 60; i++) {
+    const r = await api(
+      'GET',
+      `/v1/builds?filter[app]=${APP}&filter[preReleaseVersion.platform]=IOS&filter[version]=${encodeURIComponent(buildNumber)}&sort=-uploadedDate&limit=1`,
+    );
+    state = r.data[0]?.attributes.processingState;
+    if (state && state !== 'PROCESSING') break;
+    await new Promise((res) => setTimeout(res, 60000));
+  }
+  if (state !== 'VALID') {
+    console.error(
+      `build ${buildNumber} is ${state ?? 'not found'} at Apple: Apple turned it down ` +
+        '(its email names the reason, often a missing Info.plist purpose string)',
+    );
+    process.exit(1);
+  }
+  console.log(`build ${buildNumber}: processed by Apple (VALID)`);
+}
+
 // Apple reviews one version at a time: while one waits or is in review, nothing changes.
 const REVIEWING = ['WAITING_FOR_REVIEW', 'IN_REVIEW', 'PENDING_APPLE_RELEASE'];
 const all = (await api('GET', `/v1/apps/${APP}/appStoreVersions?filter[platform]=IOS&limit=20`))
