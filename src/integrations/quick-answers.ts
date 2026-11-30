@@ -187,7 +187,7 @@ export function calculate(question: string): string | null {
 
 // --- Units ---
 
-type Unit = { dim: string; factor: number; name: string; plural?: string };
+export type Unit = { dim: string; factor: number; name: string; plural?: string };
 
 const U = (dim: string, factor: number, name: string, plural?: string): Unit => ({
   dim,
@@ -259,6 +259,10 @@ add(['hour', 'hours', 'hr', 'hrs'], U('time', 3600, 'hour'));
 add(['day', 'days'], U('time', 86400, 'day'));
 add(['week', 'weeks'], U('time', 604800, 'week'));
 add(['year', 'years'], U('time', 31557600, 'year'));
+
+/** A unit by any of its names ("cups", "g"), or null. */
+export const unitInfo = (name: string): Readonly<Unit> | null => UNITS[name.trim()] ?? null;
+export const unitWord = (u: Unit, n: number) => unitName(u, n);
 
 const TEMPS: Record<string, 'c' | 'f' | 'k'> = {
   c: 'c',

@@ -1255,6 +1255,12 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
   // help: a setting's id as what the question is about is a settings question about that setting.
   if (call.tool === 'help' && typeof out.about === 'string' && !HELP_PARTS.includes(out.about))
     return { ok: true, args: { about: 'settings', setting: out.about } };
+  // A timer of no time or less ("minus 5 minutes"): kept, so the timer says plainly it can't.
+  if (call.tool === 'timer' && out.do !== 'cancel' && out.minutes === undefined) {
+    const raw = call.args.minutes;
+    const n = typeof raw === 'string' ? Number(raw.trim()) : raw;
+    if (typeof n === 'number' && Number.isFinite(n) && n <= 0) out.minutes = n;
+  }
   // A timer needs its length, unless it is being cancelled.
   if (call.tool === 'timer' && out.do !== 'cancel' && out.minutes === undefined)
     return { ok: false, error: 'minutes missing' };
