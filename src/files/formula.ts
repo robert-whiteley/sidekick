@@ -497,6 +497,11 @@ function columnArr(t: Table, c1: number, c2: number): Arr {
 function rangeArr(t: Table, c1: number, r1: number, c2: number, r2: number): Arr {
   [c1, c2] = [Math.min(c1, c2), Math.max(c1, c2)];
   [r1, r2] = [Math.min(r1, r2), Math.max(r1, r2)];
+  // A range running past the sheet's last row stops there: the model wrote Sales!C2:C62 for
+  // data in rows 2–61, and XLOOKUP of the empty 62nd gave #N/A for the whole SUMPRODUCT (cloud
+  // bench, 30 Nov). Empty cells add nothing to anything else.
+  const last = t.sheet.rows.length - 1;
+  if (r1 <= last && r2 > last) r2 = last;
   const rows = r2 - r1 + 1;
   const cols = c2 - c1 + 1;
   if (rows * cols > FORMULA_LIMITS.cells) throw new FormulaError('that range is too big');

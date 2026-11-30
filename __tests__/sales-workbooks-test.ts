@@ -193,6 +193,8 @@ describe('questions', () => {
       "=SUMPRODUCT([Quantity],XLOOKUP([Item],'Prices'[Item],'Prices'[Unit price]))",
       '=SUMPRODUCT([Quantity],XLOOKUP([Item],Prices![Item],Prices![Unit price]))',
       "=SUMPRODUCT(D:D,VLOOKUP(C:C,'Prices'!A:B,2,FALSE))",
+      // One row past the data (rows 2–61): the cloud bench's formula, 30 Nov.
+      '=SUMPRODUCT(Sales!D2:D62 * XLOOKUP(Sales!C2:C62, Prices!A2:A6, Prices!B2:B6))',
     ])
       expect([f, resultText(runFormula(f, ctx(sheets)))]).toEqual([f, String(want)]);
   });
@@ -208,5 +210,37 @@ describe('questions', () => {
     expect(prompts[0]).toContain('Which team sold the most?');
     expect(r.kind).toBe('answer');
     if (r.kind === 'answer') expect(r.text).toContain(`${ranked[3][0]}: ${ranked[3][1]}`);
+  });
+
+  test('a result for each team also says the total over all rows', async () => {
+    // "What is the total quantity?" filled a group_by (cloud bench, 30 Nov).
+    const { ask } = stub('{"aggregate": "sum", "of": "D", "group_by": "B"}');
+    const r = await answerSheetQuestion('What is the total quantity?', sheets, 0, ask);
+    expect(r.kind).toBe('answer');
+    if (r.kind !== 'answer') return;
+    expect(r.text).toContain(`Total: ${total((x) => x[3])} (=SUM([D]))`);
+    const rows = stub('{"aggregate": "count", "group_by": "Team"}');
+    const n = await answerSheetQuestion('How many rows are there?', sheets, 0, rows.ask);
+    expect(n.kind === 'answer' && n.text).toContain('All rows: 60 (=COUNTA([Team]))');
+  });
+
+  test('which team sold the most: the largest total, not the largest single sale', async () => {
+    const { ask } = stub(
+      '{"group_by": "Team", "aggregate": "sum", "of": "Amount", "show": "most"}',
+    );
+    const r = await answerSheetQuestion('Which team sold the most?', sheets, 0, ask);
+    expect(r.kind === 'answer' && r.text).toContain(`${ranked[0][0]}: ${ranked[0][1]}`);
+    // The largest single sale is South's: max ranks it first, which the description warns of.
+    const max = runFormula('=TAKE(SORT(GROUPBY([Team],[Amount],MAX),2,-1),1)', ctx(sheets));
+    expect(resultText(max)).toContain('South');
+  });
+
+  test('a new column is worked out for every row', async () => {
+    const { ask } = stub('{"formula": "=[Amount]*1.2", "new_column": "With VAT"}');
+    const r = await answerSheetQuestion('Add a column with VAT', sheets, 0, ask);
+    expect(r.kind).toBe('answer');
+    if (r.kind !== 'answer') return;
+    expect(r.text).toContain('Added the column "With VAT" (60 rows');
+    expect(r.sheets?.[0].rows[1][5]).toBeCloseTo(sales[0][4] * 1.2);
   });
 });
