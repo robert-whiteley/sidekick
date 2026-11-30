@@ -42,7 +42,12 @@ the Windows drive never appeared to the cloud session (app 6.28899.6, Stable).
 - [ ] The network unblock (PR 63).
 - [ ] The WEB/NO timing.
 - [ ] Memory of the new speech models.
-- [ ] The follow-up reply pass: its time on the phone (its short prompt is read fresh each time).
+- [ ] The follow-up reply pass: its time on the phone (its prompt is now kept, MAX_BASES = 3).
+- [ ] Several requests in one sentence: the extra time (estimated 8 to 13 s, not measured).
+- [ ] A chat restarted after the app closed: how long its earlier turns take to load back.
+- [ ] The mic with a real voice: tap, talk, tap Send; hold, talk, let go; Stop dictating.
+- [ ] The voice keyboard typing into another app (Android).
+- [ ] iPhone: steps and sleep from Health (1.0.3 adds HealthKit).
 - [ ] The new chat behaviour: voice into the text field, photo as an attachment, the action row
       under answers, scrolling, New chat.
 
