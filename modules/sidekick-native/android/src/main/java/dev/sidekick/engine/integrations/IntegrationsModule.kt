@@ -6,6 +6,7 @@ import dev.sidekick.engine.NotificationCapture
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.launch
 
 /** JS: src/integrations/native.ts. */
 class IntegrationsModule : Module() {
@@ -114,6 +115,34 @@ class IntegrationsModule : Module() {
     AsyncFunction("googleClearToken") { token: String, promise: Promise ->
       val a = activity ?: return@AsyncFunction promise.resolve(null)
       GoogleAuth.clearToken(a, token, promise)
+    }
+
+    // The user's own Tasker tasks, run by name (Tasker.kt).
+    Function("taskerTasks") { Tasker.tasks(context) }
+    Function("taskerRun") { name: String, input: String -> Tasker.run(context, name, input) }
+
+    // Health Connect, read-only (Health.kt): one permission per kind of data, asked on first use.
+    Function("healthStatus") { Health.status(context) }
+    AsyncFunction("healthAllowed") { type: String, promise: Promise ->
+      Health.scope.launch {
+        try {
+          promise.resolve(Health.allowed(context, type))
+        } catch (e: Exception) {
+          promise.resolve(false)
+        }
+      }
+    }
+    AsyncFunction("healthRequest") { type: String, promise: Promise ->
+      Health.request(activity, type) { promise.resolve(it) }
+    }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
+    AsyncFunction("healthRead") { type: String, from: Double, to: Double, promise: Promise ->
+      Health.scope.launch {
+        try {
+          promise.resolve(Health.read(context, type, from.toLong(), to.toLong()))
+        } catch (e: Exception) {
+          promise.reject("E_HEALTH", e.javaClass.simpleName, null)
+        }
+      }
     }
 
     OnActivityResult { act, payload -> GoogleAuth.onActivityResult(act, payload.requestCode, payload.data) }

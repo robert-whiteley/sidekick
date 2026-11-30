@@ -32,7 +32,13 @@ export default function ConnectionSettings() {
     <Page title={item.name}>
       <Section title={item.name}>
         {/* Unavailable on iPhone: the Android description would only list what isn't there. */}
-        {a.available || profile.platform !== 'ios' ? <AppText>{item.description}</AppText> : null}
+        {a.available || profile.platform !== 'ios' ? (
+          <AppText>
+            {profile.platform === 'ios'
+              ? (item.descriptionIphone ?? item.description)
+              : item.description}
+          </AppText>
+        ) : null}
         {!a.available && (
           <AppText variant="bodySmall" tone="muted">
             {a.why}

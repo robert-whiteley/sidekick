@@ -999,6 +999,45 @@ and values or the features part is read. "Delete everything Sidekick has saved" 
 with a made-up `do` in two runs (it then only says the keep period; nothing is deleted).
 Sheet 10 of 11 in three runs and 9 in one (not touched here); the browser-link check is unchanged.
 
+### Automations, reminders list, health and smart home (29 Nov 2026, cloud model benches)
+
+Four tools came with the wave 2 connections: `run_automation`, `todo_list`, `health` and
+`smart_home` (offered only while Smart home is on). 22 made-up requests (`CONNECT` in
+`bench/llm/decide.ts`, 8 of them with Smart home on, three of those near pairs: the torch, the
+volume, an alarm) are scored with the own-life and app requests; 18 argument cases were added to
+`fill.ts`. Steps moved from `phone_info` to `health` (either is right for "how many steps today":
+both give the same answer).
+
+| Sorter                                                                                                 | 202 alone | after an unrelated exchange | follow-ups (12) | own life, bugs, app | new requests |
+| ------------------------------------------------------------------------------------------------------ | --------- | --------------------------- | --------------- | ------------------- | ------------ |
+| merge-final                                                                                            | 192       | 192                         | 11              | not asked           | not asked    |
+| `my_reminders`, `health` ("my health and fitness numbers: …"), `smart_home`                            | 191       | 191                         | 11              | 73 of 83            | 18 of 21     |
+| the same with three made-up examples (sleep, a moved reminder, a scene)                                | 189       | 189                         | 11              | 73 of 83            | 19 of 21     |
+| `todo_list` by that name, sleep first in the health line, only the scene example                       | 191       | 191                         | 11              | 73 of 83            | 19 of 21     |
+| **… `todo_list` can add, the health line ends "(read from the phone's health data, not from memory)"** | **192**   | **192**                     | **11**          | **74 of 84**        | **21 of 22** |
+
+What went wrong on the way, and why the kept lines read as they do: named `my_reminders` the tool
+took "Show me my alarms"; the examples for sleep and for moving a reminder fixed neither and cost
+three of the 202, so only the scene example stays (it is shown only with Smart home on, where "Run
+the movie night scene" had been a plain answer); "How did I sleep last night?" was sorted as a
+question about my own life in memory until the line said the numbers are not from memory; "Add
+bread to my to-do list" was sorted to the list tool, which now adds (through the reminder tool's
+own path). Still wrong in the kept run: "Change my reminder to call Sam to tomorrow at 9" goes to
+`reminder`, which makes a new reminder instead of moving the old one. As before, a difference of
+two or three of the 202 between runs is sampling.
+
+**Arguments** (`fill.ts`): 204 of 208 (203 and 202 of 206 in the earlier runs). 17 of the 18 new
+cases are right in the last two runs; "Put eggs on my to-do list" comes with the whole request as
+the title, and the app's reminder reader takes the thing out of it (`tools.ts`). With "switch them
+on or off" in the `smart_home` line the model once wrote `{"do": "switch", "value": "on"}`; the
+verbs are now the choices themselves. Of the 190 older cases 187 are right in each run (merge-final
+188): "Email myself a note…" and "What does the online lookup setting do?" as before, and a third
+that differs by run ("Switch on do not disturb" as `{"dnd": "on"}`, or "Delete everything Sidekick
+has saved" filled as `conversation_notes`; the settings list grew by six ids).
+
+Chat context 100 of 102 (merge-final 97), sheet 10 of 11, the web check through the sorter 16/16,
+11/12 and 15/15: none touched here.
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is

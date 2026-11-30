@@ -43,6 +43,8 @@ type Item = {
   want: string[];
   group: 'bench' | 'extra' | 'follow' | 'after';
   prev?: { q: string; a: string };
+  /** Smart home is switched on (the smart_home tool is offered only then). */
+  smartHome?: boolean;
 };
 
 // Made up. Own-life questions the web check once sent to a lookup: memory, so an answer.
@@ -129,6 +131,32 @@ const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = 
   ['app-fb-slow', 'This app takes too long to answer', ['do:feedback']],
   ['app-fb-canned', 'That was a hard-coded response', ['do:feedback'], { prev: CAN }],
 ];
+// Made up (wave 2): the user's own automations, the reminders list, health numbers and, with
+// Smart home switched on, the devices at home against the phone's own torch and volume.
+const CONNECT: [string, string, string[], { smartHome?: boolean }?][] = [
+  ['con-shortcut', 'Run my Bedtime shortcut', ['do:run_automation']],
+  ['con-shortcut2', 'Start the shortcut called Leaving Work', ['do:run_automation']],
+  ['con-tasker', 'Run the Tasker task Car Mode', ['do:run_automation']],
+  ['con-todo-show', "What's on my to-do list?", ['do:todo_list']],
+  ['con-todo-show2', 'Read me my reminders', ['do:todo_list']],
+  ['con-todo-add', 'Put eggs on my to-do list', ['do:todo_list', 'do:reminder']],
+  ['con-todo-done', 'Tick buy milk off my to-do list', ['do:todo_list']],
+  ['con-todo-del', 'Delete the reminder about the dentist', ['do:todo_list']],
+  ['con-todo-move', 'Change my reminder to call Sam to tomorrow at 9', ['do:todo_list']],
+  ['con-remind', 'Remind me to water the plants tonight', ['do:reminder']],
+  ['con-sleep', 'How did I sleep last night?', ['do:health']],
+  ['con-steps-week', 'How many steps did I do this week?', ['do:health']],
+  ['con-heart', 'What was my heart rate today?', ['do:health']],
+  ['con-walked', 'How far did I walk yesterday?', ['do:health']],
+  ['con-light-on', 'Turn on the kitchen light', ['do:smart_home'], { smartHome: true }],
+  ['con-heating', 'Set the heating to 21 degrees', ['do:smart_home'], { smartHome: true }],
+  ['con-lights-q', 'Are the lights on in the living room?', ['do:smart_home'], { smartHome: true }],
+  ['con-unlock', 'Unlock the front door', ['do:smart_home'], { smartHome: true }],
+  ['con-scene', 'Run the movie night scene', ['do:smart_home'], { smartHome: true }],
+  ['con-torch', 'Turn on the torch', ['do:phone_setting'], { smartHome: true }],
+  ['con-volume', 'Turn the volume down', ['do:phone_setting'], { smartHome: true }],
+  ['con-alarm', 'Set an alarm for 7am', ['do:alarm'], { smartHome: true }],
+];
 const LOOK = {
   q: 'Who won the 1998 World Cup?',
   a: "I'm not sure. I can look that up online if you like.",
@@ -196,6 +224,7 @@ const ITEMS: Item[] = [
   ...BUGS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...APPS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...APP.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
+  ...CONNECT.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...FOLLOW.map(([id, q, prev, want]) => ({ id, q, want, prev, group: 'follow' as const })),
 ];
 
@@ -216,7 +245,10 @@ test('decide', async () => {
     for (const it of ITEMS) {
       current = it.id;
       rp.reset(it.id);
-      const r = await decideRequest(it.q, it.prev ? { previous: it.prev } : {});
+      const r = await decideRequest(it.q, {
+        ...(it.prev ? { previous: it.prev } : {}),
+        ...(it.smartHome ? { smartHome: true } : {}),
+      });
       (picks[it.id] ??= []).push(decisionLabel(r.decision));
       (said[it.id] ??= []).push(r.reply);
     }

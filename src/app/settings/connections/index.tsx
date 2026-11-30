@@ -9,6 +9,7 @@ import { SourcesSection } from '@/features/settings/SourcesSection';
 import { useSettings } from '@/features/settings/useSettings';
 import { ChoiceRow, NavRow, Section } from '@/features/settings/ui';
 import { integrationAvailability } from '@/features/settings/connections-logic';
+import { AccessRow } from '@/features/settings/AccessRow';
 
 export default function ConnectionsSettings() {
   const [profile] = useState(() => readDeviceProfile());
@@ -61,12 +62,42 @@ export default function ConnectionsSettings() {
                         .filter((s) => a.only!.includes(s.id))
                         .map((s) => s.label.replace(/ \(.*\)$/, '').toLowerCase())
                         .join(', ')}`
-                    : i.description
+                    : profile.platform === 'ios'
+                      ? (i.descriptionIphone ?? i.description)
+                      : i.description
               }
               href={{ pathname: '/settings/connections/[id]', params: { id: i.id } }}
             />
           );
         })}
+      </Section>
+      {/* The iPhone's own Reminders app can hold the reminders made here (apple-reminders.ts). */}
+      {onIphone() ? (
+        <Section title="Reminders">
+          <ChoiceRow<'sidekick' | 'apple'>
+            label="Where reminders go"
+            hint="New reminders and to-dos are kept in Sidekick’s own list or in the iPhone’s Reminders app, where they also show on the lock screen and the watch."
+            options={[
+              { value: 'sidekick', label: 'Sidekick’s list' },
+              { value: 'apple', label: 'Apple Reminders' },
+            ]}
+            value={settings.remindersIn}
+            recommended="sidekick"
+            onChange={(v) => set({ remindersIn: v ?? 'sidekick' })}
+          />
+          {settings.remindersIn === 'apple' ? <AccessRow id="reminders" /> : null}
+        </Section>
+      ) : null}
+      <Section title="Smart home">
+        <NavRow
+          label="Smart home"
+          hint={
+            settings.smartHome
+              ? 'On: your own Home Assistant box on your Wi-Fi.'
+              : 'Off. Switch lights and heating through your own Home Assistant box on your Wi-Fi.'
+          }
+          href="/settings/connections/smart-home"
+        />
       </Section>
       <SourcesSection onChanged={() => {}} />
     </Page>

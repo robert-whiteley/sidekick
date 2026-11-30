@@ -92,6 +92,17 @@ export type Settings = {
   followupDigest: boolean;
   /** Hour (0-23) the digest arrives. */
   digestHour: number;
+  /**
+   * Where new reminders and to-dos go: Sidekick's own list, or (iPhone only) the phone's
+   * Reminders app (engine/reminders-tool.ts).
+   */
+  remindersIn: 'sidekick' | 'apple';
+  /**
+   * Smart home: use the user's own Home Assistant box on their home network. Off by default;
+   * its address and access token are kept in the secure keystore, not here
+   * (integrations/home-assistant.ts).
+   */
+  smartHome: boolean;
   /** Online lookup (Wikipedia, DuckDuckGo): off by default; sends only the question text. */
   webLookup: boolean;
   /** Optional user-chosen SearXNG instance (https, JSON format enabled); empty = not used. */
@@ -207,6 +218,8 @@ export const DEFAULTS: Settings = {
   suggestFollowups: true,
   followupDigest: false,
   digestHour: 8,
+  remindersIn: 'sidekick',
+  smartHome: false,
   webLookup: false,
   searxngUrl: '',
   newsFeeds: [],

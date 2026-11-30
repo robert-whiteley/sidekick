@@ -11,6 +11,9 @@
  * read-back, and the same prompt works on every backend and on the iPhone.
  */
 
+import { HEALTH_KINDS } from '@/integrations/health-logic';
+import { HOME_ACTIONS } from '@/integrations/home-assistant-logic';
+
 import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS } from './settings-registry';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
@@ -134,6 +137,30 @@ export const SHEET_TOOL: ToolSpec = {
     groups: s('with show named: the groups asked about, comma-separated'),
     label: s('what the result is, a few words'),
     new_column: s('name of a new column the formula fills, one value per row, if asked to add one'),
+  },
+};
+
+/**
+ * The user's own Home Assistant box (smart-home.ts). Offered only while Smart home is switched
+ * on (decide.ts): it is opt-in, and its line would otherwise sit next to the phone's own torch
+ * and volume for everyone.
+ */
+export const SMART_HOME_TOOL: ToolSpec = {
+  name: 'smart_home',
+  desc:
+    // The verbs are the values of do: with "switch them on or off" the model wrote
+    // {"do": "switch", "value": "on"} for "Turn on the kitchen light" (cloud bench, 29 Nov).
+    'the devices in my home (lights, heating, plugs, blinds, locks, alarm, scenes): say their ' +
+    'state, turn them on or off, open, close, lock or unlock them, set a value, or run a scene',
+  kind: 'action',
+  args: {
+    do: {
+      type: 'string',
+      values: [...HOME_ACTIONS],
+      required: true,
+      desc: 'state only reads; on and off turn a device on or off; set needs value; run starts a scene or script',
+    },
+    value: s('the value to set, as said, e.g. 21 degrees, 50%, blue'),
   },
 };
 
@@ -330,6 +357,21 @@ export const TOOLS: ToolSpec[] = [
     args: { what: req('what to do'), when: s('time words, or empty for a to-do') },
   },
   {
+    // The list the user chose (reminders-tool.ts): Sidekick's own, or Apple Reminders on iPhone.
+    name: 'todo_list',
+    // Named for the list, not "my reminders": "Show me my alarms" came here (cloud bench, 29 Nov).
+    // add: "Add bread to my to-do list" was sorted here, not as a reminder (cloud bench, 29 Nov);
+    // it is added as the reminder tool adds it.
+    desc: 'my to-do and reminders list: read out what is on it, add to it, tick one off as done, change a reminder on it, or delete some (I confirm on a card first)',
+    kind: 'action',
+    args: {
+      do: oneOf(['show', 'add', 'done', 'change', 'delete'], true),
+      when: s('its new time words, only when it moves'),
+      // "Only the thing": the whole request came as the title (cloud bench, 29 Nov).
+      title: s('only the thing to add (e.g. stamps), or its new wording when reworded'),
+    },
+  },
+  {
     name: 'routine',
     desc: 'you carry out an instruction for me later or again and again (e.g. tell me the weather every morning, read out messages from someone)',
     kind: 'action',
@@ -412,6 +454,17 @@ export const TOOLS: ToolSpec[] = [
     args: { name: req('app name') },
   },
   {
+    // The user's own automations (automations.ts): an Apple Shortcut on iPhone, a Tasker task
+    // on Android. Apps can't read the list of shortcuts, so the name goes as said.
+    name: 'run_automation',
+    desc: 'run one of my own automations by its name: a shortcut from the Shortcuts app, or a Tasker task',
+    kind: 'action',
+    args: {
+      name: req('its name as said, without the words shortcut or task'),
+      input: s('text to hand to it, only if given'),
+    },
+  },
+  {
     name: 'phone_setting',
     desc: 'torch, volume, do not disturb, brightness, or open the wifi/bluetooth/airplane switch (not the camera or listening)',
     kind: 'action',
@@ -437,7 +490,8 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'phone_info',
-    desc: 'battery, storage, steps, screen time, or what I copied',
+    // Steps moved to the health tool's line; asked here they are still answered (tools.ts).
+    desc: 'battery, storage, screen time, or what I copied',
     kind: 'info',
     args: {
       what: oneOf(['battery', 'storage', 'steps', 'screen_time', 'clipboard'], true),
@@ -445,6 +499,18 @@ export const TOOLS: ToolSpec[] = [
       app: s('app, for screen time'),
     },
   },
+  {
+    // Read when asked from Health Connect or Apple Health (health.ts); nothing is stored.
+    name: 'health',
+    // Sleep first: "How did I sleep last night?" was sorted as a memory question (cloud bench, 29 Nov).
+    desc: "how long or how well I slept, how many steps I took, how far I walked, my heart rate, my workouts (read from the phone's health data, not from memory)",
+    kind: 'info',
+    args: {
+      what: oneOf([...HEALTH_KINDS], true),
+      when: s('the day or time span as said, e.g. today, last night, this week'),
+    },
+  },
+  SMART_HOME_TOOL,
   {
     name: 'birthdays',
     desc: 'birthdays from contacts',
@@ -754,6 +820,10 @@ export const NOT_IN_ROUTINES = new Set([
   'delete_event',
   'add_contact',
   'clipboard',
+  // Automations and reminders act at once or need the user's card; smart_home may only read
+  // from a routine (smart-home.ts refuses the rest).
+  'run_automation',
+  'todo_list',
   // The chat screen's own: a routine has no chat to clear, no camera view and no feedback to give.
   'new_chat',
   'look',

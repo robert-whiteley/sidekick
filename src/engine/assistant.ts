@@ -668,6 +668,7 @@ async function answerRequest(
       draftOpen,
       photo: !!photoNow,
       file: !!opts?.attached,
+      smartHome: !!getSettings().smartHome,
     }).catch(() => ({ decision: { kind: 'answer' } as Decision, ms: 0, reply: '', follow: false }));
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
     console.log(`[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)}) in ${ms} ms`);

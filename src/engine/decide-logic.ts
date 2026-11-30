@@ -44,6 +44,8 @@ export const NOT_WITH_FILE = new Set([
   'play_recording',
   'calculate',
   'convert',
+  'health',
+  'todo_list',
 ]);
 
 /**
@@ -268,6 +270,8 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['What can you see at the moment?', 'look'],
   ['What else are you able to do?', 'help'],
   ['Your replies sound scripted', 'feedback'],
+  // Only with Smart home on: "Run the movie night scene" was an answer (cloud bench, 29 Nov).
+  ['Start the bedtime scene', 'smart_home'],
 ];
 
 /** The examples whose reply is in this catalog (a tool left out drops its examples). */
