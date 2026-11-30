@@ -302,6 +302,18 @@ public class SidekickNativeModule: Module {
       ]
     }
 
+    // HealthKit, read-only (Health.swift): one permission per kind of data, asked on first use.
+    Function("healthStatus") { () -> String in Health.status() }
+    AsyncFunction("healthAllowed") { (type: String, promise: Promise) in
+      Health.allowed(type) { promise.resolve($0) }
+    }
+    AsyncFunction("healthRequest") { (type: String, promise: Promise) in
+      Health.request(type) { promise.resolve($0) }
+    }
+    AsyncFunction("healthRead") { (type: String, from: Double, to: Double, promise: Promise) in
+      Health.read(type, from, to) { promise.resolve($0) }
+    }
+
     Function("headphonesOn") { () -> Bool in
       let worn: [AVAudioSession.Port] = [
         .headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .usbAudio, .carAudio,

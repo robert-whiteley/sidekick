@@ -137,6 +137,16 @@ type IntegrationsNative = {
   /** JSON [{number, name, type, at, seconds}], newest first. */
   callLog?(fromMs: number, toMs: number, max: number): string;
   requestUnlock?(): Promise<boolean>;
+  // The user's own Tasker tasks (Tasker.kt).
+  /** JSON array of Tasker's task names, or null when Tasker doesn't give its list. */
+  taskerTasks?(): string | null;
+  /** 'ok' | 'not_installed' | 'disabled' | 'no_external' | 'no_permission' | 'failed'. */
+  taskerRun?(name: string, input: string): string;
+  // Health Connect, read-only (Health.kt; health.ts HealthNative).
+  healthStatus?(): string;
+  healthAllowed?(kind: string): Promise<boolean>;
+  healthRequest?(kind: string): Promise<boolean>;
+  healthRead?(kind: string, from: number, to: number): Promise<string>;
 };
 
 let mod: IntegrationsNative | null | undefined;

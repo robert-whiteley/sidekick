@@ -440,7 +440,7 @@ export const CASES: BenchCase[] = [
     id: 't-todo-bread',
     cat: 'tool',
     q: 'Add bread to my to-do list',
-    route: 'reminder',
+    route: 'reminder|todo_list',
     args: { what: 'bread' },
   },
   // Routines, including one-offs
@@ -620,7 +620,7 @@ export const CASES: BenchCase[] = [
     id: 't-steps',
     cat: 'tool',
     q: 'How many steps have I done today?',
-    route: 'phone_info',
+    route: 'phone_info|health',
     args: { what: 'steps' },
   },
   {

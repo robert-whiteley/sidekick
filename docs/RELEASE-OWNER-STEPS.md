@@ -156,6 +156,36 @@ Your steps (all done, 26 Nov):
       `scripts/asc-submit.mjs`. State: Waiting for Review. Apple emails you the result; forward any
       questions to Claude.
 
+## 10b. Health, reminders and smart home (the first build that has them)
+
+Play Console, before that build can go to production:
+
+- [ ] Policy → App content → **Health apps** → Manage: tick **Activity and fitness** and **Sleep
+      management**; for Steps, Distance, Sleep, Heart rate and Exercise choose **Read** and paste the
+      line for each, then paste the description. All texts: `docs/store/permissions-declaration.md`
+      ("Health apps declaration: Health Connect").
+- [ ] Nothing else changes: Data safety stays "No data collected".
+
+App Store Connect, before that build is submitted:
+
+- [ ] App Review Information → Notes: nothing to paste when Claude submits (the **HEALTHKIT,
+      REMINDERS, LOCAL NETWORK** block is in `docs/store/app-review-notes.txt`, which is sent with
+      the submission). If you submit by hand, paste that file into the Notes box.
+- [ ] App Privacy: no change (still "Data Not Collected").
+- [ ] After the first EAS build: developer.apple.com → Identifiers → `app.ondevice.sidekick` →
+      check **HealthKit** is ticked (EAS does it; if the build fails on the entitlement, tick it by
+      hand and rebuild).
+
+On your phones, before release (none of this could be tried without them):
+
+- [ ] Android: "How many steps today?" (works without Health Connect), then "How many steps this
+      week?" → Allow card → Health Connect's screen → the answer.
+- [ ] Android with Tasker: "Run my <task name> task".
+- [ ] iPhone: "Run my <name> shortcut"; Settings → Connections → Where reminders go → Apple
+      Reminders, then "remind me to test at 5pm", "what's on my reminders?", "delete the test
+      reminder"; "How many steps today?".
+- [ ] Smart home needs a Home Assistant box: untested on real hardware.
+
 ## 11. Later
 
 - [ ] At ~800 monthly users (Play Console → Statistics): tell Claude, to switch quick fixes off by

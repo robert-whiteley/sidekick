@@ -138,8 +138,9 @@ describe('the prompt part', () => {
   });
 
   it('stays short: it is read on the phone before the first word of the answer', () => {
-    // Wave 2 added file actions, files from answers, the screen bar, calls and the keyboard.
-    expect(aboutAppPart(android).length).toBeLessThan(5600);
+    // Wave 2 added file actions, files from answers, the screen bar, calls and the keyboard
+    // (5600), and automations, the reminders list, smart home and health (5906 combined, 1.0.3).
+    expect(aboutAppPart(android).length).toBeLessThan(6000);
   });
 
   it('brings only the half the model said the question is about', () => {
@@ -151,7 +152,8 @@ describe('the prompt part', () => {
     expect(how).toMatch(/Microphone button/);
     expect(how).toMatch(/Memory screen pages: You /);
     expect(how).not.toMatch(/You can:/);
-    expect(can.length).toBeLessThan(3300);
+    // 3602 with all of wave 2 (1.0.3).
+    expect(can.length).toBeLessThan(3650);
     expect(how.length).toBeLessThan(3000);
     expect(aboutAppPart(android, 'both')).toBe(aboutAppPart(android));
   });

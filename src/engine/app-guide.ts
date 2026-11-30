@@ -174,6 +174,8 @@ export type GuideState = {
   locationMemory: boolean;
   speakAnswers: boolean;
   calendar: boolean;
+  /** Smart home (the user's Home Assistant box) is switched on. */
+  smartHome?: boolean;
   messages: boolean;
   email: boolean;
 };
@@ -281,18 +283,24 @@ export const CAN_DO: GuideAbility[] = [
       android(s) && !s.messages ? 'reading messages is off: Settings → Connections' : null,
   },
   {
-    says: 'read, add, move and delete calendar events, set reminders, to-dos, alarms and timers, and say birthdays',
+    says:
+      'read, add, move and delete calendar events, set reminders and to-dos, read, tick ' +
+      'off, change and delete them, set alarms and timers, and say birthdays',
     tools: [
       'calendar',
       'event',
       'move_event',
       'delete_event',
       'reminder',
+      'todo_list',
       'alarm',
       'timer',
       'birthdays',
     ],
-    ios: 'read, add, move and delete calendar events, set reminders and to-dos, and say birthdays',
+    ios:
+      'read, add, move and delete calendar events, set reminders and to-dos (in the ' +
+      'iPhone’s Reminders app when chosen in Settings → Connections), read, tick off, ' +
+      'change and delete them, and say birthdays',
     needs: (s) => (s.calendar ? null : 'the calendar is not connected: Settings → Connections'),
   },
   {
@@ -307,10 +315,33 @@ export const CAN_DO: GuideAbility[] = [
   },
   {
     says:
-      'phone controls: torch, volume, do not disturb, brightness; battery, storage, steps, ' +
+      'phone controls: torch, volume, do not disturb, brightness; battery, storage, ' +
       'screen time; make the phone ring to find it',
     tools: ['phone_setting', 'phone_info', 'find_phone'],
     ios: false,
+  },
+  {
+    says: 'run one of the user’s own Tasker tasks by its name',
+    ios:
+      'run one of the user’s own shortcuts from the Shortcuts app by its exact name (a ' +
+      'shortcut made there once can do what iOS bars apps from: alarms, timers, Focus, Apple Home)',
+    tools: ['run_automation'],
+  },
+  {
+    says:
+      'answer about steps, distance, sleep, heart rate and workouts from Health Connect ' +
+      '(read when asked, not stored)',
+    ios:
+      'answer about steps, distance, sleep, heart rate and workouts from Apple Health ' +
+      '(read when asked, not stored)',
+    tools: ['health'],
+  },
+  {
+    says:
+      'smart home through the user’s own Home Assistant box (no cloud): say device states, ' +
+      'switch lights and heating, set values, run scenes',
+    tools: ['smart_home'],
+    needs: (s) => (s.smartHome ? null : 'off until set up in Settings → Connections → Smart home'),
   },
   {
     says: 'exact sums, unit conversions, dates and the time in other places',

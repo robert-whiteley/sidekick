@@ -20,12 +20,23 @@ const ALLOWED = [
   'src/web/rate-limit.ts', // Online lookup: the request wrapper (Wikimedia budget, one retry)
   'src/web/research.ts', // Online lookup (off by default): research reads result pages
   'src/web/weather.ts', // Online lookup (off by default)
+  'src/integrations/home-assistant.ts', // Smart home (off by default): the user's own box, see USER_HOST
   'src/integrations/google.ts', // Google connections the user signs in to
   'src/integrations/gmail.ts',
   'src/integrations/google-tasks.ts',
   'src/integrations/drive-backup.ts',
   'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Downloads.kt', // model downloads
 ].sort();
+
+/**
+ * Files that reach a host the user typed in, not one named in the code: the Home Assistant box
+ * on the user's own network (Settings → Connections → Smart home). Such a file may hold no
+ * address of its own, and its one network call must be built from the saved address.
+ */
+const USER_HOST: Record<string, RegExp> = {
+  'src/integrations/home-assistant.ts':
+    /\(send \?\? \(fetch as unknown as Fetch\)\)\(apiUrl\(cfg\.url, path\),/,
+};
 
 const NETWORK =
   /\bfetch\s*\(|[=:,(]\s*fetch\b|typeof fetch\b|XMLHttpRequest|new WebSocket|EventSource|createDownloadResumable|createDownloadTask|downloadFileAsync|uploadAsync|checkForUpdateAsync|fetchUpdateAsync|java\.net\.URL\b|HttpURLConnection|URLSession|OkHttp|\bSocket\(/;
@@ -49,6 +60,25 @@ describe('no network by default', () => {
       .filter((p) => NETWORK.test(code(p)))
       .sort();
     expect(using).toEqual(ALLOWED);
+  });
+
+  it('a user-entered host is the only place its file can reach', () => {
+    for (const [file, call] of Object.entries(USER_HOST)) {
+      const src = code(file);
+      // No address written in the code: not a host, not a wildcard.
+      expect(src).not.toMatch(/['"`][a-z][a-z0-9+.-]*:\/\//i);
+      // One network call, to the saved address.
+      expect(src.match(/\bfetch\b/g)).toHaveLength(1);
+      expect(src).toMatch(call);
+      expect(ALLOWED).toContain(file);
+    }
+  });
+
+  it('no address in the code is unencrypted http', () => {
+    // Android allows plain http only so a Home Assistant box on the home network can be
+    // reached (app.json usesCleartextTraffic); every address Sidekick itself names is https.
+    const plain = ALLOWED.filter((p) => /['"`]http:\/\//.test(code(p)));
+    expect(plain).toEqual([]);
   });
 
   it('has no analytics, tracking or crash-reporting SDKs', () => {

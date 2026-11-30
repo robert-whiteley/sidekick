@@ -39,6 +39,7 @@ export function guideState(): GuideState {
     locationMemory: safe(locationMemoryOn),
     speakAnswers: safe(() => getSettings().speakAnswers),
     calendar: safe(() => isOn('calendar', 'read')),
+    smartHome: safe(() => getSettings().smartHome),
     messages: safe(() => isOn('messages', 'read')),
     email: safe(() => isOn('email', 'send')),
   };

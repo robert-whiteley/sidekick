@@ -93,6 +93,12 @@ export async function deleteAllData(): Promise<void> {
   forgetConversation();
   // "How Sidekick answers" goes too (settings are wiped below; this covers every path).
   updateSettings({ answerStyle: '' });
+  // The smart-home address and token live in the keystore, which an iPhone keeps across a wipe.
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { forgetHomeAssistant } =
+    require('@/integrations/home-assistant') as typeof import('@/integrations/home-assistant');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  await forgetHomeAssistant().catch(() => {});
   await SidekickNative.llmUnload().catch(() => {});
   await SidekickNative.embedUnload().catch(() => {});
   if (Platform.OS === 'ios') {

@@ -279,6 +279,17 @@ export const SETTING_DETAIL: Record<string, string> = {
     'The phone’s contacts permission. With it Sidekick finds the number or email of a person ' +
     'you name. It is asked in the chat the first time it is needed. Contacts never leave the ' +
     'phone. Taken back in the phone’s settings.',
+  reminders_access:
+    'The iPhone’s Reminders permission, needed only when Where reminders go is Apple ' +
+    'Reminders. With it Sidekick adds, reads, ticks off, changes and deletes reminders in the ' +
+    'Reminders app (deleting after you confirm). It is asked in the chat the first time it is ' +
+    'needed. Reminders never leave the phone. Taken back in the iPhone’s settings. iPhone only.',
+  smart_home_connection:
+    'Where your Home Assistant box is: its address on your home network (such as ' +
+    'homeassistant.local:8123) and a long-lived access token made in Home Assistant ' +
+    'under your profile → Security. Both are entered on Settings → Connections → Smart home ' +
+    'and kept in the phone’s secure keystore, never in exports, backups or logs. Sidekick ' +
+    'talks only to that box. "Remove from this phone" deletes them; Delete everything does too.',
   notification_access:
     'Android’s Notification access. With it Sidekick reads and answers your messages and ' +
     'controls music through their notifications. It is allowed in the phone’s settings, which ' +

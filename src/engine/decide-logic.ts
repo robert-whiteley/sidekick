@@ -44,6 +44,8 @@ export const NOT_WITH_FILE = new Set([
   'play_recording',
   'calculate',
   'convert',
+  'health',
+  'todo_list',
 ]);
 
 /**
@@ -274,6 +276,8 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   // Not kept: an example of the "Ask about this" form ('About the “Speak answers” setting
   // (speak_answers): is it worth turning on?') set "…: should I change it?" right and cost four
   // others (190 of 202; cloud bench, 29 Nov; docs/BENCH.md).
+  // Only with Smart home on: "Run the movie night scene" was an answer (cloud bench, 29 Nov).
+  ['Start the bedtime scene', 'smart_home'],
 ];
 
 /** The examples whose reply is in this catalog (a tool left out drops its examples). */

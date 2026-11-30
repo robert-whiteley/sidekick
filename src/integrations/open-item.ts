@@ -71,6 +71,10 @@ export async function openItem(target: string): Promise<boolean> {
       }
       case 'clock':
         return native?.showClock?.(id === 'timers' ? 'timers' : 'alarms') ?? false;
+      case 'reminders':
+        // The iPhone's Reminders app (Apple gives no link to one reminder).
+        await Linking.openURL('x-apple-reminderkit://');
+        return true;
       case 'sms':
         await Linking.openURL(`sms:${id}`);
         return true;
