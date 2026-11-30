@@ -1380,6 +1380,47 @@ Wave 2 added about 700 characters to the sorter catalog (five tool lines and two
 and about 370 to the app guide (its two limits in `app-guide-test.ts` went from 5,000 to 5,400
 and from 2,900 to 3,200). A budget is raised only with a new row here and a bench run above it.
 
+### All of wave 2 together for 1.0.3 (30 Nov 2026, cloud model benches)
+
+The `wave2` branch (PR 125) merges w2-engine, w2-copy, w2-device, w2-connect, w2-record, mic-send
+and w2-multi. Each branch added tool lines and examples to the same sorter prompt, so the
+combined catalog is the largest the sorter has been given.
+
+| Prompt (characters)                                  | record branch alone | all of wave 2                                   | Budget now |
+| ---------------------------------------------------- | ------------------- | ----------------------------------------------- | ---------- |
+| Sorter catalog, every tool offered, online lookup on | 8,960               | 10,685 (10,693 before `camera_app` lost a word) | 10,700     |
+| Sorter catalog, online lookup off                    | 8,717               | 10,442                                          | 10,460     |
+| App guide, both parts                                | 5,436               | 6,411                                           | 6,420      |
+| App guide, what it can do                            | 3,238               | 4,035                                           | 4,040      |
+| App guide, buttons and screens                       | 2,865               | 3,043                                           | 3,050      |
+
+A plain request sees less than the first row: `file_action`, `save_as`, `screen_text` and
+`smart_home` are offered only in their state (about 9,600 characters with online lookup on).
+
+| Build (sorter, 202 cases)                           | decide                             | after an exchange | follow-ups | other benches                                                                                      |
+| --------------------------------------------------- | ---------------------------------- | ----------------- | ---------- | -------------------------------------------------------------------------------------------------- |
+| w2-record alone                                     | 192                                | 192               | 11/12      |                                                                                                    |
+| five wave-2 branches and mic-send merged            | 188 (3 runs: 188 ×3)               | 190, 188          | 11/12      | context 100/102, fill 232/236, sheet 9/11, webno through the sorter 14/14                          |
+| … `open_app` "open or bring up an app on the phone" | 191                                | 194               | 11/12      |                                                                                                    |
+| … and w2-multi (a word for each thing asked)        | 191                                | 190               | 11/12      | context 100, fill 230/236, sheet 10/11, multi 43/52, webno 15/15, 12/12, 15/15                     |
+| … a made-up flight word-problem example             | 191                                | 190               | 11/12      | context 100, multi 43/52                                                                           |
+| **… `camera_app` without "selfie" (the branch)**    | **192, 187, 187 (3 runs: 187 ×3)** | **191, 187, 187** | **11/12**  | context 100/102, fill 234/236 (226 first try), sheet 10/11, multi 42/52, webno 15/15, 11/12, 15/15 |
+
+Tried and not kept: `calculate` "a sum I give …; a word problem is answer" and the rule "Asking
+you to send me myself a message, a text, an email or a call is answer" (188, after an exchange
+185; neither set its own cases right).
+
+**Not settled.** The same commit gave 192 / 191 in one run and 187 / 187 in two others (the runs
+within one job agree; separate jobs do not), so the combined sorter sits around 187 to 192 of 202
+against 192 for each branch alone. The misses move between runs rather than grow in one place:
+word problems sent to `calculate` (bat and ball), "Turn off the camera" to `camera_setting`,
+"Send me a message with a joke" and "Call me" to `message` / `call`, "Take me to …" to `ride`,
+"The alarm went off too early" to `alarm`. Wording one line fixed its case and moved others each
+time. What would likely help more than wording: offering fewer lines at once, as the state
+tools and `smart_home` already are (for example `todo_list` only with Apple Reminders chosen,
+`run_automation` only with Tasker or on iPhone, `health` only where a health store is
+declared); that is a design change for after 1.0.3.
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is
