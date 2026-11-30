@@ -54,11 +54,13 @@ export const sorterSystem = (smartHome = false) => catalogSystem(keptTools(smart
  * Tools that answer from somewhere else than an attached file: the camera, what the phone or
  * memory holds, or a sum typed in the request. Not offered while a file is attached, so a
  * question about it goes to the file: with them offered, "What is in this file?" and questions
- * about a CSV, slides or a ZIP went to scan, and an Excel total to calculate (emulator flows).
+ * about a CSV, slides or a ZIP went to scan, and an Excel total to calculate (emulator flows),
+ * and "What is in this file" with a broken spreadsheet opened the Camera app (phone, 1.0.3).
  * Phone actions (settings, messages, alarms) stay.
  */
 export const NOT_WITH_FILE = new Set([
   'scan',
+  'camera_app',
   'watch',
   'stop_watching',
   'list_watches',

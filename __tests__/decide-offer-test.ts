@@ -94,7 +94,16 @@ test('with a file attached, the phone search is not offered: the question is abo
 // The emulator flows: "What is in this file?" and CSV, slides and ZIP questions went to scan, an
 // Excel total to calculate.
 test('with a file attached, tools reading the camera, the phone or a typed sum are not offered', async () => {
-  for (const t of ['scan', 'camera', 'watch', 'calculate', 'convert', 'clipboard', 'recap'])
+  for (const t of [
+    'scan',
+    'camera',
+    'camera_app',
+    'watch',
+    'calculate',
+    'convert',
+    'clipboard',
+    'recap',
+  ])
     expect(await pickFor(t, { file: true })).toEqual({ kind: 'answer' });
   for (const t of ['app_setting', 'message', 'alarm', 'timer', 'translate'])
     expect(await pickFor(t, { file: true })).toMatchObject({ tool: t });

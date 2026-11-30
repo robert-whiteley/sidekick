@@ -1429,7 +1429,7 @@ declared); that is a design change for after 1.0.3.
 ### Fewer tool lines, and one sorter prompt in every state (30 Nov 2026, cloud model benches)
 
 **Phone finding (Pixel 5, 1.0.3).** The first one or two questions after an app start or in a
-new chat spent 30.8–34.7 s in `[decide]` (about 3.0 s later on), and some mid-session ones too
+new chat spent 30.8–34.7 s in `[decide]` (34–44 s in a later check) (about 3.0 s later on), and some mid-session ones too
 ("How do I make answers shorter in settings" 37.2 s, "How much battery" 53.9 s). Cause: the
 sorter's system prompt followed the app's state (`save_as` once the chat had an answer,
 `file_action`, `screen_text`, a draft, a photo, Smart home), so each state was another prompt of
@@ -1463,15 +1463,17 @@ is no longer taken for `watch`. `smart_home` is a setting: its prompt is read ag
 switched. The sorter's and the reply pass's prompts are read in after each load, behind the chat's
 (Android; the iPhone keeps one prepared chat and reads a side prompt each time anyway).
 
-| Build (4e5e745 … f0900b9)                                           | decide             | after an exchange  | follow-ups | state tools    |
-| ------------------------------------------------------------------- | ------------------ | ------------------ | ---------- | -------------- |
-| seven rare-state tools with the request (incl. file_action, screen) | 192, 193, 193, 191 | 192, 193, 193, 191 | 11/12 ×4   | 18, 18, 18, 17 |
-| `file_action`, `screen_text` back in the kept prompt (ed989df)      | 192, 192           | 192, 192           | 11/12      | 19, 19         |
-| **… date and timer lines say what they do (f0900b9, the branch)**   | **192, 194, 191**  | **192, 194, 191**  | **11/12**  | **19, 19, 19** |
+| Build (4e5e745 … f0900b9)                                           | decide                            | after an exchange      | follow-ups | state tools    |
+| ------------------------------------------------------------------- | --------------------------------- | ---------------------- | ---------- | -------------- |
+| seven rare-state tools with the request (incl. file_action, screen) | 192, 193, 193, 191                | 192, 193, 193, 191     | 11/12 ×4   | 18, 18, 18, 17 |
+| `file_action`, `screen_text` back in the kept prompt (ed989df)      | 192, 192                          | 192, 192               | 11/12      | 19, 19         |
+| **… date and timer lines say what they do (f0900b9, the branch)**   | **192, 194, 191, 191 (ship run)** | **192, 194, 191, 191** | **11/12**  | **19 ×4**      |
 
-Other benches on the branch: context 100/102 (twice), fill 232/236 (226 first try; the misses
+Main sat at 187–193 (191 on average over three runs); the branch at 191–194 (192.0 over four),
+below the 193 aimed for. Other benches on the branch: context 100/102 (three times), fill 232/236 (226 first try; the misses
 are the argument step's known ones, a step this branch does not change), sheet 10/11, multi
-43/52 and 42/52, webno alone 18/20 (13/14, 14/16), through the sorter 14/14 (11/12, 15/15).
+43/52 and 42/52, webno alone 18/20 (13/14, 14/16; 12/14, 13/16 in the ship run, a prompt this branch does not
+change), through the sorter 14/14 and 15/15 (11/12, 15/15 and 14/15).
 
 - As lines with the request, "Share that file" came back as "share_as" in four runs of four and
   "What is the order number on this page?" went to `find_on_phone`; both are right with those
@@ -1484,6 +1486,10 @@ are the argument step's known ones, a step this branch does not change), sheet 1
   writes "Thursday" in place of a word, 0 of 3) and "Translate good morning into Spanish" ("hola",
   1 of 3). "????" goes to answer as it should; the answer that followed on the phone ("acct") is
   the chat's, not the sorter's.
+- With a spreadsheet attached (one that couldn't be read), "What is in this file" opened the
+  Camera app on a phone: `camera_app` is now with the other camera tools that don't act while a
+  file is attached (`NOT_WITH_FILE`, a state check), and two such requests are decide cases
+  (`ph-file-*`, scored with "own life and bugs").
 - Still moving between runs: the bat-and-ball word problem to `calculate`, "Turn off the camera"
   to `camera_setting`, "Send me a message with a joke" / "Call me", "Let me hear what Priya said
   … again" to `repeat`.
@@ -1497,7 +1503,7 @@ state, where before the whole prompt was read again).
 for the first one or two questions after a load or in a new chat, and again whenever the state
 changed the prompt. After: the kept prompt is read once, in the background right after load
 (about 30 s on a Pixel 5, then about 5 s for the reply pass's), so a question asked after that
-spends about 3 s in `[decide]` like any other; one asked sooner waits only for what is left of that
+spends about 3 s in `[decide]` like any other (1.6–3 s seen on phones once read); one asked sooner waits only for what is left of that
 reading. State changes no longer read anything again. To check on a phone: `[decide] … in N ms`
 for the first question 1 minute after start and in a new chat.
 

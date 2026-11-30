@@ -47,6 +47,8 @@ type Item = {
   /** The app state the request comes in (decide.ts `device`), and a screenshot or photo with it. */
   device?: DeviceState;
   photo?: boolean;
+  /** A file is attached in the chat. */
+  file?: boolean;
   /** Smart home is switched on (the smart_home tool is offered only then). */
   smartHome?: boolean;
 };
@@ -355,6 +357,12 @@ const ITEMS: Item[] = [
     group: 'after' as const,
   })),
   ...OWN.map(([id, q]) => ({ id, q, want: ['answer'], group: 'extra' as const })),
+  // From a real phone (1.0.3): asked with a spreadsheet attached (it couldn't be read); the
+  // answer reads the file or says it can't. It opened the Camera app.
+  ...[
+    ['ph-file-what', 'What is in this file'],
+    ['ph-file-sum', 'Summarise this file'],
+  ].map(([id, q]) => ({ id, q, want: ['answer'], file: true, group: 'extra' as const })),
   ...BUGS.map(([id, q, want, device]) => ({
     id,
     q,
@@ -399,6 +407,7 @@ test('decide', async () => {
         ...(it.prev ? { previous: it.prev } : {}),
         ...(it.device ? { device: it.device } : {}),
         ...(it.photo ? { photo: true } : {}),
+        ...(it.file ? { file: true } : {}),
         ...(it.smartHome ? { smartHome: true } : {}),
       });
       (picks[it.id] ??= []).push(decisionLabel(r.decision));
