@@ -1,9 +1,10 @@
 /** Storage for live conversation notes (moments of kind 'conversation_note'). */
 import { getDb } from './db';
-import type { HeardLine, LiveNote } from './conversation-note-logic';
+import { type HeardLine, type LiveNote, relabelText } from './conversation-note-logic';
 import { isDuplicate, type ProposedFollowup } from './followup-logic';
 import { notifyFollowupsChanged, suggestFollowups } from './followups';
 import { speakerLabel } from './people-logic';
+import { errorLabel } from '@/engine/log';
 
 export const NOTE_KIND = 'conversation_note';
 const UNTIL_KEY = 'conversationNotes.until';
@@ -248,4 +249,61 @@ export async function noteLines(n: StoredNote): Promise<HeardLine[]> {
     n.to,
   ]);
   return r.rows.map(toLine);
+}
+
+/**
+ * A voice's label changed (described or named after its conversation's note was written): the
+ * recent notes call it as the transcript now does. Returns how many notes changed.
+ */
+export async function relabelNotes(from: string, to: string, now = Date.now()): Promise<number> {
+  if (!from || from === to || from === 'Someone') return 0;
+  const db = await getDb();
+  const r = await db.execute('SELECT id, text FROM moments WHERE kind = ? AND at > ?', [
+    NOTE_KIND,
+    now - LOOKBACK_MS,
+  ]);
+  let n = 0;
+  for (const x of r.rows) {
+    const text = x.text as string;
+    const next = relabelText(text, from, to);
+    if (next === text) continue;
+    await db.execute('UPDATE moments SET text = ?, embedded = 0 WHERE id = ? AND kind = ?', [
+      next,
+      x.id as number,
+      NOTE_KIND,
+    ]);
+    n++;
+  }
+  return n;
+}
+
+/** What a stored voice is called now (speakerLabel), or null when there is no such voice. */
+export async function labelOfSpeaker(id: number): Promise<string | null> {
+  const db = await getDb();
+  const r = await db.execute(
+    'SELECT id, name, is_owner, label_no, description, description_no, heard_as FROM speakers WHERE id = ?',
+    [id],
+  );
+  const x = r.rows[0];
+  if (!x) return null;
+  return speakerLabel({
+    id,
+    name: (x.name as string | null) ?? null,
+    isOwner: x.is_owner === 1,
+    labelNo: (x.label_no as number | null) ?? null,
+    description: (x.description as string | null) ?? null,
+    descriptionNo: (x.description_no as number | null) ?? null,
+    broadcast: x.heard_as === 'broadcast',
+  });
+}
+
+/** Conversation notes written under a voice's old label call it by its new one (vc13). */
+export async function notesFollowLabel(id: number, before: string | null) {
+  if (!before) return;
+  try {
+    const after = await labelOfSpeaker(id);
+    if (after && after !== before) await relabelNotes(before, after);
+  } catch (e) {
+    console.log(`[notes] relabel failed: ${errorLabel(e)}`);
+  }
 }

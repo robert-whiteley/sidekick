@@ -1,4 +1,4 @@
-import { forSpeech, takeSentences } from '../src/engine/sentences';
+import { forSpeech, takeFirstPart, takeSentences } from '../src/engine/sentences';
 
 test('complete sentences are released, the unfinished tail is kept', () => {
   expect(takeSentences('It is blue. Light scatt')).toEqual({
@@ -37,4 +37,25 @@ test('no sentence end yet keeps everything', () => {
 
 test('blank lines do not produce empty sentences', () => {
   expect(takeSentences('One.\n\nTwo')).toEqual({ done: ['One.'], rest: 'Two' });
+});
+
+test('a long first sentence: its first clause is spoken before the full stop', () => {
+  const long =
+    'The capital of Australia is Canberra, which was chosen as a compromise between Sydney and';
+  expect(takeFirstPart(long)).toEqual({
+    part: 'The capital of Australia is Canberra,',
+    rest: ' which was chosen as a compromise between Sydney and',
+  });
+  // Short so far, a sentence already ended, no clause mark, numbers, or a list: wait.
+  expect(takeFirstPart('Canberra, the capital.')).toBeNull();
+  expect(takeFirstPart(`${long}. Melbourne`)).toBeNull();
+  expect(
+    takeFirstPart('It costs 1,000,000 dollars and more and more and more and more and more and'),
+  ).toBeNull();
+  expect(
+    takeFirstPart('Yes, it is a very long sentence that goes on and on and on and on and on'),
+  ).toBeNull();
+  expect(
+    takeFirstPart('Here are the steps you need:\n- one thing, then another, then a third one'),
+  ).toBeNull();
 });

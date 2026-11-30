@@ -6,7 +6,7 @@
 import { setActivitySink } from '@/engine/activity';
 import { planIntent } from '@/engine/actions';
 import { runTool } from '@/engine/tools';
-import { validateCall } from '@/engine/tools-logic';
+import { TOOLS, validateCall } from '@/engine/tools-logic';
 import { parseReminderRequest } from '@/memory/followup-logic';
 
 jest.mock('react-native', () => ({
@@ -26,9 +26,15 @@ jest.mock('@/integrations/extras', () => ({ runExtra: jest.fn() }));
 jest.mock('@/memory/store', () => ({}));
 jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
 jest.mock('@/memory/activity', () => ({ searchActivity: jest.fn(), addActivity: jest.fn() }));
+const mockAddItems = jest.fn(async () => ({ kind: 'reply', text: 'added' }));
 jest.mock('@/engine/reminders-tool', () => ({
   addToAppleReminders: async () => null,
+  addItems: (...a: unknown[]) => mockAddItems(...(a as [])),
   remindersTool: jest.fn(),
+}));
+const mockForget = jest.fn(async () => ({ kind: 'reply', text: 'card' }));
+jest.mock('@/engine/forget-tool', () => ({
+  forgetTool: (...a: unknown[]) => mockForget(...(a as [])),
 }));
 jest.mock('../modules/sidekick-native', () => ({
   __esModule: true,
@@ -117,6 +123,24 @@ describe('convert and date', () => {
       await runTool('convert', { amount: 1, from: 'parsecs', to: 'teaspoons' }, 'q', ctx, NOW),
     ).toEqual({ kind: 'reply', text: "I can't convert between those units." });
   });
+  it('"How many grams is 3 cups of flour?" (phone, vc13): the filled call reaches the table', async () => {
+    const q = 'How many grams is 3 cups of flour?';
+    for (const args of [
+      { amount: 3, from: 'cups', to: 'grams' },
+      { amount: '3', from: 'cups of flour', to: 'grams' },
+      { amount: 3, from: 'US cups', to: 'g' },
+      { amount: 3, from: 'cup', to: 'gram' },
+    ]) {
+      const v = validateCall({ tool: 'convert', args });
+      expect(v.ok).toBe(true);
+      const out = await runTool('convert', v.ok ? v.args : {}, q, ctx, NOW);
+      expect(out).toMatchObject({ text: expect.stringMatching(/about 380 grams.*approximate/) });
+    }
+  });
+  it('the catalog offers cooking amounts under convert, so the model picks it for them', () => {
+    const spec = TOOLS.find((t) => t.name === 'convert')!;
+    expect(spec.desc).toMatch(/cooking/);
+  });
   it('works out the days until Christmas', async () => {
     expect(await runTool('date', { ask: 'days_until', date: 'Christmas' }, 'q', ctx, NOW)).toEqual({
       kind: 'reply',
@@ -139,6 +163,24 @@ describe('a named list', () => {
       'Eggs (shopping list)',
     );
   });
+  it('several things in one request are each added (phone, vc13: only the last was kept)', async () => {
+    const q = 'Add test apples, test bread and test cheese to my shopping list';
+    for (const title of ['test apples, test bread and test cheese', 'test cheese']) {
+      mockAddItems.mockClear();
+      expect(await runTool('todo_list', { do: 'add', title }, q, ctx, NOW)).toEqual({
+        kind: 'plan',
+        plan: { kind: 'reply', text: 'added' },
+      });
+      expect(mockAddItems.mock.calls[0]).toEqual([
+        expect.arrayContaining([expect.stringMatching(/^test bread$/i)]),
+        'shopping',
+        '',
+        NOW,
+        undefined,
+      ]);
+      expect((mockAddItems.mock.calls[0] as unknown[])[0]).toHaveLength(3);
+    }
+  });
   it('adds to the to-do list itself unmarked', async () => {
     expect(
       await runTool(
@@ -149,5 +191,23 @@ describe('a named list', () => {
         NOW,
       ),
     ).toEqual({ kind: 'rules', text: 'remind me to stamps' });
+  });
+});
+
+describe('forgetting (phone, vc13: a plain answer said it had forgotten)', () => {
+  it('goes to the card, never to "Got it"', async () => {
+    const out = await runTool(
+      'remember',
+      { fact: 'my test locker code', forget: true },
+      'Forget my test locker code',
+      ctx,
+      NOW,
+    );
+    expect(out).toEqual({ kind: 'plan', plan: { kind: 'reply', text: 'card' } });
+    expect(mockForget.mock.calls[0]).toEqual([
+      'my test locker code',
+      'Forget my test locker code',
+      expect.any(Function),
+    ]);
   });
 });
