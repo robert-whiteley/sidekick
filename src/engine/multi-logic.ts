@@ -33,6 +33,15 @@ export const SPLIT_EXAMPLES: [string, string[]][] = [
   ],
   ['Erinnere mich um 5 an Brot und Milch', []],
   [
+    'Skip this song and tell me how far away the moon is',
+    ['Skip this song', 'Tell me how far away the moon is'],
+  ],
+  ['Set an alarm for 8 and label it gym', []],
+  [
+    'Stell einen Wecker auf 6 und schreib Jonas, dass ich komme',
+    ['Stell einen Wecker auf 6', 'Schreib Jonas, dass ich komme'],
+  ],
+  [
     'Play some jazz, open the wifi settings and wake me at 6',
     ['Play some jazz', 'Open the wifi settings', 'Wake me at 6'],
   ],
@@ -51,8 +60,8 @@ export const SPLIT_SYSTEM =
   'that names several people, items or details: reply with only 1.\n' +
   'When it asks for two or more things that the phone would do or answer separately, reply ' +
   'with those things and nothing else: each as its own complete request on its own line, in ' +
-  'the order asked, in the words and the language of the request (never translated), with the ' +
-  'thing named where the request says "it", "that" or "the same".\n\n' +
+  "the order asked, in the request's own words and language, with the thing named where the " +
+  'request says "it", "that" or "the same".\n\n' +
   SPLIT_EXAMPLES.map(([q, parts]) => `${splitCase(q)}\n${parts.join('\n') || '1'}`).join('\n\n');
 
 export const splitPrompt = (question: string) => splitCase(question);
