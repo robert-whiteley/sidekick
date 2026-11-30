@@ -16,8 +16,6 @@ PY=${PYTHON:-python3}
 # The chat-context bench asks through the Conversation alone (ask.py --no-prefill): its long
 # free answers were not word for word the same with the system prompt read once.
 [ "$BENCH" = context ] && set -- "$@" --no-prefill
-# EXPERIMENT (not to merge): the sorter asked greedily (top_k=1), to see how much of the spread is sampling.
-[ "$BENCH" = decide ] && set -- "$@" --greedy
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE/../.."
 mkdir -p "$OUT"

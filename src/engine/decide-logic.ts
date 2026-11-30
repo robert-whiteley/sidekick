@@ -416,3 +416,236 @@ export function parseClassify(text: string, tools: ToolSpec[] = DECIDE_TOOLS): D
 export function decisionLabel(d: Decision): string {
   return d.kind === 'do' ? `do:${d.tool}` : d.kind;
 }
+
+// --- Fewer lines at a time (designs measured in docs/BENCH.md, "Fewer tool lines") ---
+
+/**
+ * The phone tools in kinds, each with one line: catalog metadata for sorters that show fewer
+ * tool lines at once. Every tool the sorter can name is in exactly one (tested).
+ */
+export const TOOL_GROUPS: { name: string; desc: string; tools: string[] }[] = [
+  {
+    name: 'pictures',
+    desc:
+      'the live camera and photos: what the camera sees now, watching for something, scanning ' +
+      'a code, switching the live camera on or off or changing how it works, the Camera app, ' +
+      'the photo I just took or sent, changing a photo or drawing a new picture',
+    tools: [
+      'look',
+      'watch',
+      'stop_watching',
+      'list_watches',
+      'scan',
+      'camera',
+      'camera_setting',
+      'camera_app',
+      'last_photo',
+      'edit_photo',
+      'make_picture',
+    ],
+  },
+  {
+    name: 'messages',
+    desc:
+      'messages, emails and phone calls: send, reply to, read out or draft them, who called ' +
+      'me, my unread notifications',
+    tools: [
+      'message',
+      'email',
+      'call',
+      'draft',
+      'reply_message',
+      'read_messages',
+      'texts',
+      'calls',
+      'call_back',
+      'missed',
+    ],
+  },
+  {
+    name: 'contacts',
+    desc: 'my contacts: a number or email, add, change or delete a person, birthdays',
+    tools: ['contact_number', 'add_contact', 'change_contact', 'delete_contact', 'birthdays'],
+  },
+  {
+    name: 'plans',
+    desc:
+      'my calendar, alarms, timers, reminders and to-do list, and things for you to do later ' +
+      'or again and again (routines)',
+    tools: [
+      'calendar',
+      'event',
+      'delete_event',
+      'move_event',
+      'reminder',
+      'todo_list',
+      'routine',
+      'alarm',
+      'timer',
+    ],
+  },
+  {
+    name: 'phone',
+    desc:
+      'the phone itself: torch, volume, do not disturb, brightness and its settings pages, ' +
+      'battery and storage, opening an app, my own automations, searching inside an app, ' +
+      'music and videos, ringing this phone, the text I copied, my notes app, health data, ' +
+      'smart home devices',
+    tools: [
+      'phone_setting',
+      'phone_info',
+      'open_app',
+      'run_automation',
+      'app_search',
+      'play',
+      'media',
+      'find_phone',
+      'clipboard',
+      'note',
+      'health',
+      'smart_home',
+    ],
+  },
+  {
+    name: 'places',
+    desc:
+      'where I am and getting about: directions, a taxi, the weather forecast, places near ' +
+      'here, naming a place, the time now in another city',
+    tools: ['navigate', 'ride', 'weather', 'location', 'name_place', 'time_in'],
+  },
+  {
+    name: 'work_out',
+    desc: 'an exact sum, a unit conversion, a date or days between dates, translating',
+    tools: ['calculate', 'convert', 'date', 'translate', 'interpreter'],
+  },
+  {
+    name: 'files',
+    desc:
+      'finding and keeping things: a photo or file on the phone, a summary of a time or topic ' +
+      'from memory, researching a topic online, saving an answer as a file, the file just ' +
+      'found, the screenshot of my screen',
+    tools: ['find_on_phone', 'recap', 'research', 'save_as', 'file_action', 'screen_text'],
+  },
+  {
+    name: 'sidekick',
+    desc:
+      'Sidekick itself: its settings, how it works, feedback about it, a new chat, what it has ' +
+      'saved or did, how fast it speaks, listening, saying the last answer again, playing back ' +
+      'a recording, remembering a fact',
+    tools: [
+      'app_setting',
+      'help',
+      'feedback',
+      'new_chat',
+      'show_saved',
+      'activity',
+      'speech_speed',
+      'listening',
+      'repeat',
+      'play_recording',
+      'remember',
+    ],
+  },
+];
+
+/** The kind a tool is in. */
+export const groupOf = (tool: string) => TOOL_GROUPS.find((g) => g.tools.includes(tool));
+
+const RULE_LINE =
+  '\nPick a tool only when I want the phone to do that now; talking about a thing is answer. ' +
+  'Asking you to text, call or email me myself is answer (you reply here).';
+
+/** The catalog with the tools under their kinds' names (one pass, same tools). */
+export function headedSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): string {
+  const parts = TOOL_GROUPS.map((g) => {
+    const ts = g.tools.map((n) => tools.find((t) => t.name === n)).filter((t) => !!t);
+    return ts.length
+      ? `[${g.name.replace('_', ' ')}]\n${ts.map((t) => `${t.name}: ${t.desc}`).join('\n')}`
+      : '';
+  }).filter(Boolean);
+  return (
+    'You sort requests to a phone assistant. Reply with one word only.' +
+    SEVERAL_LINE +
+    '\n' +
+    BASE_LINES(lookup) +
+    'Or the phone tool that does what I ask (only when I want the phone to do that now):\n' +
+    parts.join('\n') +
+    RULE_LINE +
+    examplesFor(tools, lookup) +
+    severalExamples(tools)
+  );
+}
+
+const BASE_LINES = (lookup: boolean) =>
+  'answer: a question, a chat, advice, or a request to write, explain or plan something, also ' +
+  'about what a tool below does (what it is or how it works); also questions about a photo or ' +
+  'file that comes with the request.\n' +
+  'memory: a question about my own life that my saved memories answer: what I saw, heard, said, ' +
+  'did or noted, people I know, where I left things, and recaps.\n' +
+  (lookup
+    ? 'lookup: needs current facts from the internet (prices, scores, recent events).\n' +
+      'news: the latest news or headlines, in general or on a topic.\n'
+    : '');
+
+/** The kinds that have a tool on offer now. */
+export const offeredGroups = (tools: ToolSpec[]) =>
+  TOOL_GROUPS.filter((g) => g.tools.some((n) => tools.some((t) => t.name === n)));
+
+/** Two steps, first: answer, memory, lookup, news or a kind of phone tool. */
+export function groupSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): string {
+  const groups = offeredGroups(tools);
+  const map = (a: string) => (a === 'answer' || a === 'memory' ? a : (groupOf(a)?.name ?? a));
+  const ok = (a: string) =>
+    a === 'answer' ||
+    a === 'memory' ||
+    ((a === 'lookup' || a === 'news') && lookup) ||
+    tools.some((t) => t.name === a);
+  const ex = DECIDE_EXAMPLES.filter(([, a]) => ok(a)).map(([q, a]) => `Request: ${q}\n${map(a)}`);
+  const sev = SEVERAL_EXAMPLES.filter(([, a]) => a.split(', ').every(ok)).map(
+    ([q, a]) => `\nRequest: ${q}\n${a.split(', ').map(map).join(', ')}`,
+  );
+  return (
+    'You sort requests to a phone assistant. Reply with one word only.' +
+    SEVERAL_LINE +
+    '\n' +
+    BASE_LINES(lookup) +
+    'Or the kind of thing I want the phone to do now:\n' +
+    groups.map((g) => `${g.name}: ${g.desc}`).join('\n') +
+    RULE_LINE +
+    `\nExamples:\n${ex.join('\n')}` +
+    sev.join('')
+  );
+}
+
+/** Two steps, second: one tool of the kind chosen, or answer. */
+export function groupToolSystem(group: string, tools: ToolSpec[]): string {
+  const g = TOOL_GROUPS.find((x) => x.name === group);
+  const ts = (g?.tools ?? [])
+    .map((n) => tools.find((t) => t.name === n))
+    .filter((t): t is ToolSpec => !!t);
+  const ex = DECIDE_EXAMPLES.filter(([, a]) => ts.some((t) => t.name === a)).map(
+    ([q, a]) => `Request: ${q}\n${a}`,
+  );
+  return (
+    'You pick the phone tool for a request to a phone assistant. Reply with one word only.\n' +
+    'answer: none of these: a question, a chat, or a request to write or explain something.\n' +
+    ts.map((t) => `${t.name}: ${t.desc}`).join('\n') +
+    RULE_LINE +
+    (ex.length ? `\nExamples:\n${ex.join('\n')}` : '')
+  );
+}
+
+/** The second step's reply: a tool of the kind, or answer. */
+export function parseGroupTool(text: string, group: string, tools: ToolSpec[]): Decision {
+  const g = TOOL_GROUPS.find((x) => x.name === group);
+  const inGroup = tools.filter((t) => g?.tools.includes(t.name));
+  const d = parseClassify(text, inGroup);
+  return d.kind === 'do' ? d : { kind: 'answer' };
+}
+
+/** Second look, on the same kept prompt: the tools of the first pick's kind, and answer. */
+export function recheckPrompt(prompt: string, tool: string, tools: ToolSpec[]): string {
+  const g = groupOf(tool);
+  const names = (g?.tools ?? [tool]).filter((n) => tools.some((t) => t.name === n));
+  return `${prompt}\nOne of: ${[...names, 'answer'].join(', ')}`;
+}

@@ -11,7 +11,13 @@ import {
   catalogSystem,
   decidePrompt,
   DECIDE_TOOLS,
+  groupSystem,
+  groupToolSystem,
+  headedSystem,
   NOT_WITH_FILE,
+  parseGroupTool,
+  recheckPrompt,
+  TOOL_GROUPS,
   parseClassify,
   parseReply,
   REPLY_SYSTEM,
@@ -20,6 +26,13 @@ import {
   type Decision,
 } from './decide-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+
+/** EXPERIMENT: which sorter design runs (docs/BENCH.md, "Fewer tool lines"); benches set it. */
+export type SorterDesign = 'flat' | 'two_stage' | 'recheck' | 'headed';
+let DESIGN: SorterDesign = 'flat';
+export const setSorterDesign = (d: SorterDesign) => {
+  DESIGN = d;
+};
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
@@ -73,29 +86,51 @@ export async function decideRequest(
       !(opts.file && NOT_WITH_FILE.has(t.name)),
   );
   const sort = async (previous?: { q: string; a: string }) => {
-    const { text } = await askLlm(
-      decidePrompt(
-        question,
-        previous,
-        opts.photo,
-        opts.file,
-        !!opts.device?.screen && !!opts.photo,
-      ),
-      null,
-      () => {},
-      {
-        system: catalogSystem(tools),
-        // One word, or the first word and the comma after it when several things are asked.
+    const prompt = decidePrompt(
+      question,
+      previous,
+      opts.photo,
+      opts.file,
+      !!opts.device?.screen && !!opts.photo,
+    );
+    const system =
+      DESIGN === 'two_stage'
+        ? groupSystem(tools)
+        : DESIGN === 'headed'
+          ? headedSystem(tools)
+          : catalogSystem(tools);
+    const { text } = await askLlm(prompt, null, () => {}, {
+      system,
+      // One word, or the first word and the comma after it when several things are asked.
+      maxTokens: 6,
+      scratch: true,
+      cacheSystem: true,
+    });
+    let decision = parseClassify(text, tools);
+    let reply = text.trim().slice(0, 30);
+    const word = /[a-z_]+/i.exec(text.trim())?.[0]?.toLowerCase() ?? '';
+    if (DESIGN === 'two_stage' && TOOL_GROUPS.some((g) => g.name === word)) {
+      const second = await askLlm(prompt, null, () => {}, {
+        system: groupToolSystem(word, tools),
         maxTokens: 6,
         scratch: true,
         cacheSystem: true,
-      },
-    );
-    return {
-      decision: parseClassify(text, tools),
-      reply: text.trim().slice(0, 30),
-      several: saysSeveral(text),
-    };
+      });
+      decision = parseGroupTool(second.text, word, tools);
+      reply = `${reply} > ${second.text.trim().slice(0, 20)}`;
+    } else if (DESIGN === 'recheck' && decision.kind === 'do') {
+      const second = await askLlm(recheckPrompt(prompt, decision.tool, tools), null, () => {}, {
+        system,
+        maxTokens: 6,
+        scratch: true,
+        cacheSystem: true,
+      });
+      const d2 = parseClassify(second.text, tools);
+      const w2 = /[a-z_]+/i.exec(second.text.trim())?.[0]?.toLowerCase() ?? '';
+      if (d2.kind === 'do' || w2 === 'answer') decision = d2;
+      reply = `${reply} > ${second.text.trim().slice(0, 20)}`;
+    }
+    return { decision, reply, several: saysSeveral(text) };
   };
   // With a recent exchange, the model first says whether the request replies to it (REPLY_SYSTEM).
   let follow = false;
