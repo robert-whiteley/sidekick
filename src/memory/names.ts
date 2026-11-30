@@ -245,42 +245,26 @@ export function namePrompt(lines: { who: string; text: string }[]): string {
   );
 }
 
-/**
- * Roles that show from what a person says themselves (not what is said to them). They outrank
- * the model's description: the small model sometimes swaps roles (a ticket seller as "customer").
- */
-const ROLE_CUES: [RegExp, string][] = [
-  [
-    /\b(tickets? please|next stop|tap your card|fares?|the number \w+ (leaves|goes|is leaving)|mind the doors|single or return)\b/i,
-    'bus driver',
-  ],
-  [
-    /\b(ready to order|would you like to order|take your order|can i get you|any drinks|something to drink|looking after your table|your table|for starters|your starters|dessert menu|enjoy your meal|need a (few|couple of) (more )?minutes)\b/i,
-    'waiter',
-  ],
-  [
-    // Loose on purpose: speech-to-text drops words ("You need a bag?", "Card were cash").
-    /\b(need a bag|like a bag|next customer|card or cash|cash or card|(your|a) receipt|is that everything)\b/i,
-    'shop assistant',
-  ],
-  [/\b(what seems to be the problem|any allergies to medication|take a deep breath)\b/i, 'doctor'],
-];
-
-/** The role a person's own lines show, or null. The role with the most cues wins. */
-export function roleFromLines(lines: string[]): string | null {
-  let best: string | null = null;
-  let bestN = 0;
-  for (const [re, role] of ROLE_CUES) {
-    const n = lines.filter((l) => re.test(l)).length;
-    if (n > bestN) {
-      best = role;
-      bestN = n;
-    }
-  }
-  return best;
-}
-
 export type WhoGuess = { label: string; name: string | null; description: string | null };
+
+/**
+ * Two people in the same conversation described alike ("asked for bread"): the first (lowest
+ * "Person N") keeps the plain label, the others get a short number, "Person (asked for bread) 2".
+ * Only on a clash; null for everyone else.
+ */
+export function clashNumbers(guesses: { label: string; description: string | null }[]) {
+  const no = (l: string) => Number(/(\d+)\s*$/.exec(l)?.[1] ?? Infinity);
+  const seen = new Map<string, number>();
+  const out = new Map<string, number | null>();
+  for (const g of [...guesses].sort((a, b) => no(a.label) - no(b.label))) {
+    if (!g.description) continue;
+    const k = g.description.trim().toLowerCase();
+    const n = (seen.get(k) ?? 0) + 1;
+    seen.set(k, n);
+    out.set(g.label, n > 1 ? n : null);
+  }
+  return out;
+}
 
 /**
  * Descriptions of who someone seems to be (looks, age, sex), not of what they said or did:
