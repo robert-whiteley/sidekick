@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { getSettings, updateSettings } from '@/engine/settings';
 import { applyRetention } from '@/memory/store';
 import { PickerRow } from '@/ui';
+import { st } from './registry-text';
 import { Row, Section } from './ui';
 
 const OPTIONS = [
@@ -24,19 +25,13 @@ export function RetentionSection({ onChanged }: { onChanged: () => void }) {
   return (
     <Section title="Memory">
       <PickerRow
-        label="Keep memories for"
-        hint="Older memories are deleted automatically."
+        {...st('keep_memories')}
         options={OPTIONS.map((o) => ({ value: o.days, label: o.label }))}
         value={days}
         onChange={(d) => void pick(d)}
       />
       <Row
-        label="Suggest private facts"
-        hint={
-          'Off: Sidekick never suggests saving facts about health, religion or beliefs, ' +
-          "sexuality, politics or money, yours or other people's. What you ask it to remember " +
-          'is always saved.'
-        }
+        {...st('suggest_private_facts')}
         value={sensitive}
         onChange={(v) => {
           setSensitive(v);

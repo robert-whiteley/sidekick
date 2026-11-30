@@ -161,6 +161,46 @@ struct InUse {
   mutating func waitingForIdle(_ c: CheckedContinuation<Void, Never>) { idle.append(c) }
 }
 
+/// The earlier turns a chat is started again with (after the model was loaded again, a compaction
+/// or Try again): real user and model messages in the new conversation, not text in the system
+/// prompt, where the model took them as a pattern to copy (docs/BENCH.md, "Chat context").
+/// Mirrors ChatSeed.kt.
+enum ChatSeed {
+  struct Turn: Equatable {
+    let model: Bool
+    let text: String
+  }
+
+  /// From what JS sends ([{role: "user" | "model", text}]): whole exchanges only, a user turn
+  /// followed by the model's answer, both with text. Anything else is left out, since the chat
+  /// template wants the sides to alternate and the next message is the user's.
+  static func exchanges(_ raw: [[String: Any]]?) -> [Turn] {
+    let turns: [(role: String, text: String)] = (raw ?? []).compactMap { m in
+      guard let role = m["role"] as? String, let text = m["text"] as? String else { return nil }
+      return (role, text)
+    }
+    let blank = { (t: String) in t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var out: [Turn] = []
+    var i = 0
+    while i + 1 < turns.count {
+      let q = turns[i]
+      let a = turns[i + 1]
+      if q.role == "user", a.role == "model", !blank(q.text), !blank(a.text) {
+        out.append(Turn(model: false, text: q.text))
+        out.append(Turn(model: true, text: a.text))
+        i += 2
+      } else {
+        i += 1
+      }
+    }
+    return out
+  }
+
+  static func messages(_ turns: [Turn]) -> [Message] {
+    turns.map { Message($0.text, role: $0.model ? .model : .user) }
+  }
+}
+
 struct LlmTuning {
   var threads: Int?
   var speculative: String?
@@ -183,6 +223,9 @@ actor Llm {
   private var before: Conversation?
   private var beforeOffRecord = false
   private var system: String?
+  /// The earlier turns [chat] was started with (prepare), so a fresh question can tell it is the
+  /// chat it asks for.
+  private var seed: [ChatSeed.Turn] = []
   private var offRecordSystem: String?
   /// Answers and prepares running now; an unload stops the answer and waits for them.
   private var inUse = InUse()
@@ -265,9 +308,23 @@ actor Llm {
       ])
   }
 
-  private func fresh(_ e: Engine, _ system: String?) async throws -> Conversation {
+  /// A new conversation with [system] and, for a chat that starts again, its earlier [turns] as
+  /// real messages after it.
+  private func fresh(_ e: Engine, _ system: String?, turns: [ChatSeed.Turn] = []) async throws
+    -> Conversation
+  {
     ExperimentalFlags.visualTokenBudget = Int32(tuning.visualTokenBudget)
     let sys = system.flatMap { $0.isEmpty ? nil : Message($0, role: .system) }
+    if !turns.isEmpty {
+      do {
+        return try await e.createConversation(
+          with: ConversationConfig(systemMessage: sys, initialMessages: ChatSeed.messages(turns)))
+      } catch {
+        // Never seen, but a question must not fail for it: the chat starts without its earlier
+        // turns (the summary in the system prompt is still there), and the log says so.
+        NSLog("[llm] the chat's %d earlier turns could not be restored; starting without them", turns.count)
+      }
+    }
     return try await e.createConversation(with: ConversationConfig(systemMessage: sys))
   }
 
@@ -278,15 +335,17 @@ actor Llm {
     beforeOffRecord = offRecordChat
   }
 
-  func prepare(_ system: String?) async -> Bool {
+  func prepare(_ system: String?, turns raw: [[String: Any]]? = nil) async -> Bool {
     guard !closing, let e = engine else { return false }
     inUse.begin()
     defer { inUse.end() }
-    // Never replaces a chat that already has turns (its history is the conversation).
-    if chat == nil || (chatUnused && self.system != system) {
-      chat = try? await fresh(e, system)
+    let turns = ChatSeed.exchanges(raw)
+    // Never replaces a chat that already has turns of its own (its history is the conversation).
+    if chat == nil || (chatUnused && (self.system != system || seed != turns)) {
+      chat = try? await fresh(e, system, turns: turns)
       chatUnused = chat != nil
       self.system = system
+      seed = turns
     }
     return true
   }
@@ -305,6 +364,7 @@ actor Llm {
     let undoable = opts["undoable"] as? Bool ?? false
     let offRec = opts["offRecord"] as? Bool ?? false
     let sys = opts["system"] as? String
+    let turns = ChatSeed.exchanges(opts["turns"] as? [[String: Any]])
     let maxTokens = (opts["maxTokens"] as? NSNumber)?.intValue
 
     let conv: Conversation
@@ -314,7 +374,7 @@ actor Llm {
       if let o = offRecord, keepHistory {
         conv = o
       } else {
-        conv = try await fresh(e, sys)
+        conv = try await fresh(e, sys, turns: turns)
         offRecord = conv
         offRecordSystem = sys
       }
@@ -323,12 +383,13 @@ actor Llm {
       // Back in the main chat: the off-the-record one is over.
       if beforeOffRecord { before = nil }
       offRecord = nil
-      if let c = chat, keepHistory || (chatUnused && system == sys) {
+      if let c = chat, keepHistory || (chatUnused && system == sys && seed == turns) {
         conv = c
       } else {
-        conv = try await fresh(e, sys)
+        conv = try await fresh(e, sys, turns: turns)
         chat = conv
         system = sys
+        seed = turns
       }
       chatUnused = false
       keepUndoCopy(conv, undoable: undoable, offRecordChat: false)
@@ -393,6 +454,7 @@ actor Llm {
     chat = nil
     chatUnused = false
     system = nil
+    seed = []
     engine = nil
     loadedInfo = nil
     LlmState.shared.loaded = false

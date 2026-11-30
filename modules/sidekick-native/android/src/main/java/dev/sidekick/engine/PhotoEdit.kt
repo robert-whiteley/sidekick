@@ -60,6 +60,7 @@ object PhotoEdit {
         "rotate" -> rotate(src, (args["degrees"] as? Number)?.toInt() ?: 90)
         "flip" -> flip(src, args["direction"] as? String ?: "horizontal")
         "crop" -> crop(src, args["shape"] as? String ?: "square")
+        "rect" -> rect(src, args)
         "grayscale" -> grayscale(src)
         "enhance" -> enhance(src)
         "background" -> {
@@ -254,6 +255,19 @@ object PhotoEdit {
   private fun flip(b: Bitmap, direction: String): Bitmap {
     val m = Matrix().apply { if (direction == "vertical") postScale(1f, -1f) else postScale(-1f, 1f) }
     return Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
+  }
+
+  /**
+   * The part of the picture inside a box given as 0..1 of its width and height (x, y, w, h):
+   * the part of a screenshot picked before asking about it.
+   */
+  private fun rect(b: Bitmap, args: Map<String, Any?>): Bitmap {
+    fun f(key: String, fallback: Double) = ((args[key] as? Number)?.toDouble() ?: fallback).coerceIn(0.0, 1.0)
+    val x = (f("x", 0.0) * b.width).roundToInt().coerceIn(0, b.width - 1)
+    val y = (f("y", 0.0) * b.height).roundToInt().coerceIn(0, b.height - 1)
+    val w = (f("w", 1.0) * b.width).roundToInt().coerceIn(1, b.width - x)
+    val h = (f("h", 1.0) * b.height).roundToInt().coerceIn(1, b.height - y)
+    return Bitmap.createBitmap(b, x, y, w, h)
   }
 
   /** Centre crop to a shape ("square", "4:3", "16:9", "3:4", "9:16", "tighter" = 80% zoom). */

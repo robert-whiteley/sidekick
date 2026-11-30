@@ -41,13 +41,14 @@ export const CONTROLS: GuideControl[] = [
   {
     id: 'mic',
     says:
-      'Microphone button (in the message box): tap it to dictate and tap again when done, or ' +
-      'hold it while talking and let go. The words appear in the message box to edit; nothing ' +
-      'is sent until Send is pressed.',
+      'Microphone button (in the message box): tap it to dictate; it becomes Send, and Stop ' +
+      'dictating beside it keeps the words to edit. Or hold it while talking and let go to ' +
+      'send (slide away to keep the words).',
     file: COMPOSER,
     marks: [
-      "accessibilityLabel={micOn ? 'Listening, tap when done' : 'Talk'}",
-      'onPressIn={onMicIn}',
+      "accessibilityLabel={dictating ? 'Send' : micOn ? 'Listening, tap when done' : 'Talk'}",
+      'accessibilityLabel="Stop dictating"',
+      'onPressIn={(e) => onMicIn(touchAt(e))}',
     ],
   },
   {
@@ -130,6 +131,15 @@ export const CONTROLS: GuideControl[] = [
     androidOnly: true,
   },
   {
+    id: 'screen-bar',
+    says:
+      'After the assistant gesture a bar shows the screenshot of the screen that was open: ' +
+      'Read aloud speaks its words, Pick a part asks about a box dragged over it, Save keeps it.',
+    file: 'src/features/ask/ScreenGrabBar.tsx',
+    marks: ['title="Read aloud"', 'title="Pick a part"', 'title="Save"'],
+    androidOnly: true,
+  },
+  {
     id: 'off-record-banner',
     says: 'While Off the record is on, a line under the top bar says so; tap it to leave.',
     file: HEADER,
@@ -143,6 +153,11 @@ export const MEMORY_TABS: { tab: string; label: string; says: string; page?: Mem
   { tab: 'people', label: 'People', says: 'the people heard or named', page: 'people' },
   { tab: 'todos', label: 'To-dos', says: 'reminders and things to do', page: 'todos' },
   { tab: 'timeline', label: 'Timeline', says: 'everything remembered, by time', page: 'timeline' },
+  {
+    tab: 'did',
+    label: 'Activity',
+    says: 'what Sidekick did for the user, each row opening its item',
+  },
   { tab: 'saved', label: 'Saved', says: 'saved items', page: 'saved' },
   { tab: 'storage', label: 'Storage', says: 'the space used' },
 ];
@@ -165,6 +180,10 @@ export type GuideState = {
   locationMemory: boolean;
   speakAnswers: boolean;
   calendar: boolean;
+  /** Smart home (the user's Home Assistant box) is switched on. */
+  smartHome?: boolean;
+  /** Health data can be read in this build (false: Android without Health Connect, 1.0.3). */
+  health?: boolean;
   messages: boolean;
   email: boolean;
 };
@@ -186,14 +205,17 @@ const android = (s: GuideState) => s.os === 'android';
 
 export const CAN_DO: GuideAbility[] = [
   {
-    says: 'answer questions, explain, write and plan things, in the chat or by voice',
+    // Several things in one message: multi-logic.ts.
+    says:
+      'answer questions, explain, write and plan things, in the chat or by voice; several ' +
+      'things asked in one message are done one after another',
     tools: ['repeat', 'speech_speed'],
   },
   {
     says:
       'remember what the user tells you, find what was said, seen or noted earlier, recap a ' +
-      'day or a topic, and show your Memory pages',
-    tools: ['memory_search', 'recap', 'remember', 'show_saved', 'play_recording'],
+      'day or a topic, show your Memory pages, and hand a note to the phone’s notes app',
+    tools: ['memory_search', 'recap', 'remember', 'show_saved', 'play_recording', 'note'],
   },
   {
     says:
@@ -231,14 +253,29 @@ export const CAN_DO: GuideAbility[] = [
       s.pictureModel ? null : 'the picture model is not downloaded: Settings → Make pictures',
   },
   {
-    says: "find a photo or file in the phone's gallery and chosen folders and say what it shows",
-    tools: ['find_on_phone'],
+    says:
+      "find a photo or file in the phone's gallery and chosen folders, say what it shows, " +
+      'then share, rename, move, delete or open it',
+    tools: ['find_on_phone', 'file_action'],
     needs: (s) => (s.phoneSearch ? null : 'Phone search is off: Settings → Phone search'),
+  },
+  {
+    says: 'save the last answer as a PDF, Word file, spreadsheet or text file',
+    tools: ['save_as'],
+  },
+  {
+    says:
+      'as the phone’s assistant: answer about the screen that was open or a part picked on ' +
+      'it, and read it out loud; answer or decline a call by voice when driving or walking; ' +
+      'a Sidekick keyboard that types by voice in any app',
+    tools: ['screen_text'],
+    ios: false,
   },
   {
     says:
       'write messages and emails and send them after the user agrees, phone someone, read ' +
-      'out messages, texts and missed calls, give a contact’s number and add a contact',
+      'out messages, texts and missed calls, give a contact’s number, and add, change or ' +
+      'delete a contact',
     tools: [
       'message',
       'email',
@@ -252,24 +289,32 @@ export const CAN_DO: GuideAbility[] = [
       'missed',
       'contact_number',
       'add_contact',
+      'change_contact',
+      'delete_contact',
     ],
-    ios: 'write messages and emails for the user to send, phone someone, give a contact’s number and add a contact',
+    ios: 'write messages and emails for the user to send, phone someone, give a contact’s number, and add, change or delete a contact',
     needs: (s) =>
       android(s) && !s.messages ? 'reading messages is off: Settings → Connections' : null,
   },
   {
-    says: 'read, add, move and delete calendar events, set reminders, to-dos, alarms and timers, and say birthdays',
+    says:
+      'read, add, move and delete calendar events, set reminders and to-dos, read, tick ' +
+      'off, change and delete them, set alarms and timers, and say birthdays',
     tools: [
       'calendar',
       'event',
       'move_event',
       'delete_event',
       'reminder',
+      'todo_list',
       'alarm',
       'timer',
       'birthdays',
     ],
-    ios: 'read, add, move and delete calendar events, set reminders and to-dos, and say birthdays',
+    ios:
+      'read, add, move and delete calendar events, set reminders and to-dos (in the ' +
+      'iPhone’s Reminders app when chosen in Settings → Connections), read, tick off, ' +
+      'change and delete them, and say birthdays',
     needs: (s) => (s.calendar ? null : 'the calendar is not connected: Settings → Connections'),
   },
   {
@@ -278,16 +323,46 @@ export const CAN_DO: GuideAbility[] = [
     ios: false,
   },
   {
-    says: 'start directions, order a ride, search in other apps, play and control music, open apps',
-    tools: ['navigate', 'ride', 'app_search', 'play', 'media', 'open_app'],
+    says:
+      'start directions, order a ride, search in other apps, play and control music, open ' +
+      'apps and the Camera app',
+    tools: ['navigate', 'ride', 'app_search', 'play', 'media', 'open_app', 'camera_app'],
     ios: 'start directions, order a ride and search in other apps',
   },
   {
     says:
-      'phone controls: torch, volume, do not disturb, brightness; battery, storage, steps, ' +
+      'phone controls: torch, volume, do not disturb, brightness, opening a page of the ' +
+      'phone’s settings (Wi-Fi, hotspot, battery saver and others); battery, storage, ' +
       'screen time; make the phone ring to find it',
     tools: ['phone_setting', 'phone_info', 'find_phone'],
     ios: false,
+  },
+  {
+    says: 'run one of the user’s own Tasker tasks by its name',
+    ios:
+      'run one of the user’s own shortcuts from the Shortcuts app by its exact name (a ' +
+      'shortcut made there once can do what iOS bars apps from: alarms, timers, Focus, Apple Home)',
+    tools: ['run_automation'],
+  },
+  {
+    says:
+      'answer about steps, distance, sleep, heart rate and workouts from Health Connect ' +
+      '(read when asked, not stored)',
+    ios:
+      'answer about steps, distance, sleep, heart rate and workouts from Apple Health ' +
+      '(read when asked, not stored)',
+    tools: ['health'],
+    needs: (s) =>
+      s.health === false
+        ? 'not in this version on Android; only today’s and yesterday’s steps, from the step counter'
+        : null,
+  },
+  {
+    says:
+      'smart home through the user’s own Home Assistant box (no cloud): say device states, ' +
+      'switch lights and heating, set values, run scenes',
+    tools: ['smart_home'],
+    needs: (s) => (s.smartHome ? null : 'off until set up in Settings → Connections → Smart home'),
   },
   {
     says: 'exact sums, unit conversions, dates and the time in other places',
@@ -318,8 +393,9 @@ export const CAN_DO: GuideAbility[] = [
   {
     says:
       'say what any of your settings does and its value now, change it when asked, start ' +
-      'a new chat, and explain yourself',
-    tools: ['app_setting', 'new_chat', 'help', 'feedback'],
+      'a new chat, explain yourself, and say what you did for the user earlier from your ' +
+      'own record (Memory → Activity)',
+    tools: ['app_setting', 'new_chat', 'help', 'feedback', 'activity'],
   },
 ];
 

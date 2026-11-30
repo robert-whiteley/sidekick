@@ -18,6 +18,7 @@ import { phoneSearchOn } from './phone-search';
 import { pictureFilesReady } from './picture';
 import { currentOs } from './platform-text';
 import { getSettings } from './settings';
+import { healthOffered } from '@/integrations/health';
 import { isOn } from '@/integrations/prefs';
 
 function safe(f: () => boolean): boolean {
@@ -39,6 +40,8 @@ export function guideState(): GuideState {
     locationMemory: safe(locationMemoryOn),
     speakAnswers: safe(() => getSettings().speakAnswers),
     calendar: safe(() => isOn('calendar', 'read')),
+    smartHome: safe(() => getSettings().smartHome),
+    health: safe(healthOffered),
     messages: safe(() => isOn('messages', 'read')),
     email: safe(() => isOn('email', 'send')),
   };

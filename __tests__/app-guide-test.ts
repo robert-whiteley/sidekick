@@ -138,7 +138,11 @@ describe('the prompt part', () => {
   });
 
   it('stays short: it is read on the phone before the first word of the answer', () => {
-    expect(aboutAppPart(android).length).toBeLessThan(5000);
+    // Wave 2 added file actions, files from answers, the screen bar, calls and the keyboard
+    // (5600), automations, the reminders list, smart home and health, and the record of what
+    // Sidekick did, several requests in one: 6281 with all of wave 2 (1.0.3); see
+    // prompt-sizes-test.ts.
+    expect(aboutAppPart(android).length).toBeLessThan(6290);
   });
 
   it('brings only the half the model said the question is about', () => {
@@ -150,8 +154,10 @@ describe('the prompt part', () => {
     expect(how).toMatch(/Microphone button/);
     expect(how).toMatch(/Memory screen pages: You /);
     expect(how).not.toMatch(/You can:/);
-    expect(can.length).toBeLessThan(2900);
-    expect(how.length).toBeLessThan(2900);
+    // 3905 with all of wave 2 (1.0.3).
+    expect(can.length).toBeLessThan(3910);
+    // 3041 with all of wave 2 (1.0.3).
+    expect(how.length).toBeLessThan(3050);
     expect(aboutAppPart(android, 'both')).toBe(aboutAppPart(android));
   });
 

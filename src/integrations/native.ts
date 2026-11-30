@@ -81,7 +81,12 @@ type IntegrationsNative = {
   brightness?(): number;
   /** 0-100, or -1 for automatic. */
   setBrightness?(percent: number): boolean;
-  openPanel?(kind: 'wifi' | 'internet' | 'bluetooth' | 'airplane' | 'nfc' | 'volume'): boolean;
+  /** A page of the phone's settings (phone-controls-logic.ts PanelKind, or 'volume'). */
+  openPanel?(kind: string): boolean;
+  /** The Camera app in 'photo', 'selfie' or 'video' mode. */
+  openCamera?(mode: string): boolean;
+  /** A note for the notes app: 2 the note app took it, 1 the share sheet is open, 0 neither. */
+  createNote?(title: string, text: string): number;
   playFromSearch?(query: string, pkg: string): boolean;
   // Phone extras (PhoneExtras.kt); optional so older builds degrade to "not on this phone".
   /** Milliseconds until full while charging, else -1. */
@@ -104,7 +109,17 @@ type IntegrationsNative = {
   openLink?(url: string, pkg: string): boolean;
   /** JSON SharedItem (share-in.ts) shared into Sidekick, once. */
   takeShared?(): string | null;
-  addListener?(event: 'onShared' | 'onRecording', listener: () => void): { remove(): void };
+  addListener?(
+    event: 'onShared' | 'onRecording' | 'onCall',
+    listener: (e: { state: string; name?: string | null; number?: string | null }) => void,
+  ): { remove(): void };
+  // A ringing call (Calls.kt): answered or declined by voice in hands-free mode.
+  /** JSON {declared, allowed, ringing}. */
+  callsStatus?(): string;
+  /** Starts or stops the onCall events ({state: 'ringing' | 'answered' | 'ended', name, number}). */
+  callsWatch?(on: boolean): void;
+  callAnswer?(): boolean;
+  callDecline?(): boolean;
   /** Text selection menu: the app that sent the text can still take new text back. */
   processTextWaiting?(): boolean;
   /** Gives [text] back to that app (null: unchanged) and returns to it. */
@@ -127,6 +142,16 @@ type IntegrationsNative = {
   /** JSON [{number, name, type, at, seconds}], newest first. */
   callLog?(fromMs: number, toMs: number, max: number): string;
   requestUnlock?(): Promise<boolean>;
+  // The user's own Tasker tasks (Tasker.kt).
+  /** JSON array of Tasker's task names, or null when Tasker doesn't give its list. */
+  taskerTasks?(): string | null;
+  /** 'ok' | 'not_installed' | 'disabled' | 'no_external' | 'no_permission' | 'failed'. */
+  taskerRun?(name: string, input: string): string;
+  // Health Connect, read-only (Health.kt; health.ts HealthNative).
+  healthStatus?(): string;
+  healthAllowed?(kind: string): Promise<boolean>;
+  healthRequest?(kind: string): Promise<boolean>;
+  healthRead?(kind: string, from: number, to: number): Promise<string>;
 };
 
 let mod: IntegrationsNative | null | undefined;

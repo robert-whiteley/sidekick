@@ -147,8 +147,8 @@ public class SidekickNativeModule: Module {
       Task { await Llm.shared.setTuning(next) }
     }
 
-    AsyncFunction("llmPrepare") { (system: String?, promise: Promise) in
-      Task { promise.resolve(await Llm.shared.prepare(system)) }
+    AsyncFunction("llmPrepare") { (system: String?, turns: [[String: Any]]?, promise: Promise) in
+      Task { promise.resolve(await Llm.shared.prepare(system, turns: turns)) }
     }
 
     Function("llmCancel") { LlmState.shared.cancel() }
@@ -300,6 +300,18 @@ public class SidekickNativeModule: Module {
         "lowMemory": os_proc_available_memory() < 300 * 1024 * 1024,
         "tempC": NSNull(),
       ]
+    }
+
+    // HealthKit, read-only (Health.swift): one permission per kind of data, asked on first use.
+    Function("healthStatus") { () -> String in Health.status() }
+    AsyncFunction("healthAllowed") { (type: String, promise: Promise) in
+      Health.allowed(type) { promise.resolve($0) }
+    }
+    AsyncFunction("healthRequest") { (type: String, promise: Promise) in
+      Health.request(type) { promise.resolve($0) }
+    }
+    AsyncFunction("healthRead") { (type: String, from: Double, to: Double, promise: Promise) in
+      Health.read(type, from, to) { promise.resolve($0) }
     }
 
     Function("headphonesOn") { () -> Bool in

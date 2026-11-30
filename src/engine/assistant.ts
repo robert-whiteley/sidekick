@@ -15,11 +15,11 @@ import {
   ensureLlm,
   llmLoadCount,
   prepareChat,
-  setChatSystemSource,
+  setChatStartSource,
 } from './llm';
 import {
   type ChatState,
-  chatSystem,
+  chatStart,
   compact,
   type CompactReason,
   fitQuestion,
@@ -27,6 +27,7 @@ import {
   historyBudgetTokens,
   IDLE_COMPACT_MS,
   isContextFull,
+  startChars,
   SUMMARY_MAX_TOKENS,
   SUMMARY_SYSTEM,
   verbatimTokens,
@@ -85,16 +86,22 @@ import { aboutAppNow, feedbackNow } from './about-app';
 import { latestFramePaths } from '@/memory/frames';
 import { recallPrompt } from '@/memory/recall-logic';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
+import { record } from './activity';
 import { decideRequest } from './decide';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone } from './phone-search';
+import { foundItem, rememberFound } from './found-item';
+import { hasAnswerToSave } from './save-as';
+import { NO_SCREEN, NO_WORDS, screenNow, screenWords, withScreenText } from './screen-read';
 import { decisionLabel, lockSafe, type Decision, usesMemory } from './decide-logic';
 import { NOT_IN_ROUTINES } from './tools-logic';
 import { forgetRanges } from '@/memory/time-range';
 import type { ItemLink, PlannedAction } from '@/integrations/types';
 import { screenLink } from '@/integrations/open-item';
-import { beginRequest, endRequest } from './continue-request';
+import { beginRequest, cardsAsked, endRequest } from './continue-request';
+import { splitRequest } from './multi';
+import { partFailedText, type PartOutcome, partsText, runParts } from './multi-run';
 import { errorLabel, logWord } from './log';
 
 export { SYSTEM_PROMPT, memoryContext };
@@ -138,6 +145,8 @@ export type AnswerResult = {
   /** A button under the answer that opens a screen in the app (e.g. the erase brush). */
   /** open: Android opens this original (a found photo or file) in the phone's own app. */
   link?: { label: string; href: string; open?: string };
+  /** Read the text out even when answers aren't spoken ("read this screen to me"). */
+  speakAloud?: boolean;
   /**
    * What the reply added or found in another app (a calendar event, a contact, the Clock's
    * alarms): a button each, opening it there (integrations/open-item.ts).
@@ -148,6 +157,11 @@ export type AnswerResult = {
    * answers about the attached file itself (shared-doc.ts answerShared).
    */
   notTool?: boolean;
+  /**
+   * The request held several things to do (multi-logic.ts): each part with how it ended and its
+   * own result, in order. [text] is then all of them as one text.
+   */
+  parts?: PartOutcome<AnswerResult>[];
 };
 
 /**
@@ -177,9 +191,12 @@ function chatBudget(): number {
 
 /** The chat's instructions: the usual ones plus the user's "How Sidekick answers" text. */
 export const answerSystem = () => withAnswerStyle(SYSTEM_PROMPT, getSettings().answerStyle);
-/** The chat's instructions with the conversation so far, the owner's own text last. */
+/**
+ * What a fresh model chat starts with: the chat's instructions (the summary of what came before
+ * in them, the owner's own text last) and the last turns, as the turns they were.
+ */
 const chatPrompt = (state: ChatState) =>
-  chatSystem(SYSTEM_PROMPT, state, getSettings().answerStyle, verbatimTokens(chatBudget()));
+  chatStart(SYSTEM_PROMPT, state, getSettings().answerStyle, verbatimTokens(chatBudget()));
 
 /** The one continuous conversation (loaded from the phone on first use). */
 export function conversation(): Conversation {
@@ -190,7 +207,7 @@ export function conversation(): Conversation {
   return chat;
 }
 
-setChatSystemSource(() => chatPrompt(conversation().state));
+setChatStartSource(() => chatPrompt(conversation().state));
 
 // New "How Sidekick answers" text: the model's chat starts again with it (from the summary and
 // the last turns, so nothing said is lost).
@@ -246,7 +263,7 @@ export function leaveOffTheRecord() {
 export function forgetConversation() {
   conversation().reset();
   clearChatState();
-  prepareChat(answerSystem());
+  prepareChat({ system: answerSystem(), turns: [] });
   lastQuestion = undefined;
 }
 
@@ -264,6 +281,7 @@ export function startNewChat(now = Date.now()) {
   prepareChat(chatPrompt(c.state));
   lastQuestion = undefined;
   offRecordStarted = false;
+  rememberFound(null);
 }
 
 /**
@@ -327,6 +345,56 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   }
 }
 
+/**
+ * A request that held several things: each part is answered in order as a request of its own
+ * (its own sorter, card, confirmation and permission prompt; multi-run.ts). [onText] gets the
+ * part being written, alone; the result's text is all parts together.
+ */
+async function answerParts(
+  parts: string[],
+  onText: (full: string) => void,
+  opts: Parameters<typeof answerRequest>[3],
+  /** The chat's last exchange, when the model said the whole request replies to it. */
+  before?: { q: string; a: string },
+): Promise<AnswerResult> {
+  const t0 = Date.now();
+  const outcomes = await runParts<AnswerResult>(parts, {
+    before,
+    run: (q, i, previous) =>
+      answer(q, null, onText, {
+        ...opts,
+        part: { previous },
+        onWebOffer: opts?.onPartWebOffer ? () => opts.onPartWebOffer?.(i, q) : undefined,
+      }),
+    begin: opts?.onPart,
+    end: opts?.onPartDone,
+    stopped: answerStopped,
+    cards: cardsAsked,
+    failed: (q, e) => {
+      console.log(`[multi] a part failed: ${errorLabel(e)}`);
+      return {
+        text: partFailedText(q),
+        usedPhoto: null,
+        sources: [],
+        ms: 0,
+        ttftMs: 0,
+        local: true,
+      };
+    },
+  });
+  console.log(`[multi] ${outcomes.map((o) => o.state).join(', ')}`);
+  return {
+    text: partsText(outcomes),
+    usedPhoto: null,
+    sources: [],
+    ms: Date.now() - t0,
+    ttftMs: outcomes[0]?.result?.ttftMs ?? 0,
+    // The last draft read back is the one waiting for "yes" (actions.ts beginReadBack).
+    readBackId: outcomes.findLast((o) => o.result?.readBackId)?.result?.readBackId,
+    parts: outcomes,
+  };
+}
+
 async function answerRequest(
   question: string,
   photoNow: string | null,
@@ -371,6 +439,17 @@ async function answerRequest(
      * about the file.
      */
     attached?: boolean;
+    /**
+     * One part of a request that held several things (answerParts): never split again, and read
+     * after the part before it ([previous], with its result) instead of the chat's last exchange.
+     */
+    part?: { previous?: { q: string; a: string } };
+    /** A request that held several things: a part starts (the chat opens its own bubble). */
+    onPart?: (index: number, of: number, question: string) => void;
+    /** That part has ended, with its result. */
+    onPartDone?: (index: number, outcome: PartOutcome<AnswerResult>) => void;
+    /** [onWebOffer] for one part. */
+    onPartWebOffer?: (index: number, question: string) => void;
   },
 ): Promise<AnswerResult> {
   onText = trackAnswer(onText); // "repeat that"
@@ -446,6 +525,9 @@ async function answerRequest(
   // The model chose the live camera's view now (look), or the last photo taken here (last_photo).
   let lookNow = false;
   let lastPhotoWanted = false;
+  // Rows a tool read for this question (what Sidekick did, the places around here): in this
+  // answer's prompt only, and the model answers from them.
+  let toolData = '';
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
@@ -483,6 +565,7 @@ async function answerRequest(
         feedbackGiven = !!o.feedback;
         lookNow = !!o.look;
         lastPhotoWanted = !!o.lastPhoto;
+        toolData = o.data ?? '';
         return null;
       case 'research': {
         // Several searches, pages read on the phone, one report with numbered sources.
@@ -513,6 +596,20 @@ async function answerRequest(
         if (!photoNow) return null;
         const edit = await runPhotoEdit(o.edit, photoNow, status);
         onText(edit.text);
+        if (edit.path)
+          record(
+            {
+              tool: 'edit_photo',
+              kind: 'file',
+              app: 'Sidekick',
+              item: `Edited photo (${o.edit.op})`,
+              open: null,
+              status: 'done',
+              note: 'Saved as a new copy in Sidekick; the original was not changed.',
+              by: 'sidekick',
+            },
+            offRecord,
+          );
         return {
           text: edit.text,
           usedPhoto: photoNow,
@@ -524,6 +621,22 @@ async function answerRequest(
           media: edit.path ? [{ momentAt: 0, kind: 'photo', path: edit.path }] : undefined,
           link: edit.link,
         };
+      }
+      case 'screen': {
+        // The exact words on the screen asked about (screen-read.ts), only because the model
+        // chose them: read out as they are, or added to the question as plain text.
+        const grab = screenNow();
+        if (!grab) return done(NO_SCREEN);
+        status('Reading the screen…');
+        const words = await screenWords(grab);
+        if (o.do === 'read_aloud') return { ...done(words || NO_WORDS), speakAloud: true };
+        // No screenshot: the words are already with the question (entry-points screenQuestion).
+        if (!words || !grab.shot) return null;
+        return answer(withScreenText(question, words), photoNow, onText, {
+          ...opts,
+          routed: true,
+          asked: opts?.asked ?? question,
+        });
       }
       case 'find': {
         // A photo or file the user allowed for phone search, found and read on the phone.
@@ -598,6 +711,21 @@ async function answerRequest(
     const reminder = parseReminderRequest(question, new Date());
     if (reminder) {
       await addFollowup(reminder);
+      record(
+        {
+          tool: 'reminder',
+          kind: 'reminder',
+          app: 'Sidekick',
+          item: reminder.title,
+          open: 'href:/memory?tab=todos',
+          status: 'done',
+          note: reminder.dueAt
+            ? `Reminder for ${formatDue(reminder, new Date())}.`
+            : 'Added to your to-dos.',
+          by: opts.routine ? 'routine' : 'sidekick',
+        },
+        offRecord,
+      );
       // "tomorrow 09:00" → "tomorrow at 09:00"
       const due = reminder.repeat
         ? `${repeatLabel(reminder.repeat)} at ${new Date(reminder.dueAt!).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
@@ -615,6 +743,16 @@ async function answerRequest(
     const routine = opts.routine || offRecord ? null : routineRequest(question);
     if (routine) {
       if (routine.routineId) postRoutineCard(routine.routineId);
+      record({
+        tool: 'routine',
+        kind: 'routine',
+        app: 'Sidekick',
+        item: question,
+        open: 'href:/settings/routines',
+        status: routine.routineId ? 'done' : 'failed',
+        note: routine.text,
+        by: 'sidekick',
+      });
       return done(routine.text);
     }
   }
@@ -658,19 +796,48 @@ async function answerRequest(
   if (!opts?.routed && !opts?.forceLookup) {
     // A spoken answer to the draft just read back ("yes", "change it to …"): only while one is
     // waiting, never from a routine run (its text isn't the user's reply).
-    const readBack = opts?.routine ? null : await answerReadBack(question).catch(() => null);
+    // (Nor from a part of a longer request: the draft the part before it made is not its reply.)
+    const readBack =
+      opts?.routine || opts?.part ? null : await answerReadBack(question).catch(() => null);
     if (readBack) return finishPlan(readBack);
     const draftOpen = !!drafts.latestOpen();
     const chatNow = conversation();
     const last = chatNow.state.turns.at(-1);
-    const { decision, ms, reply, follow } = await decideRequest(question, {
-      previous: last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS ? last : undefined,
+    const { decision, ms, reply, follow, several } = await decideRequest(question, {
+      previous: opts?.part
+        ? opts.part.previous
+        : last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS
+          ? last
+          : undefined,
       draftOpen,
       photo: !!photoNow,
       file: !!opts?.attached,
-    }).catch(() => ({ decision: { kind: 'answer' } as Decision, ms: 0, reply: '', follow: false }));
+      device: {
+        found: !opts?.routine && !!foundItem(),
+        answer: !opts?.routine && hasAnswerToSave(),
+        screen: !opts?.routine && !!screenNow(),
+      },
+      smartHome: !!getSettings().smartHome,
+    }).catch(() => ({
+      decision: { kind: 'answer' } as Decision,
+      ms: 0,
+      reply: '',
+      follow: false,
+      several: false,
+    }));
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
     console.log(`[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)}) in ${ms} ms`);
+    // Several things in one request ("set an alarm for 7 and text Sam I'm late"): the sorter
+    // gave a word for more than one, so the model writes each as its own request (multi.ts) and
+    // each runs as a request of its own. Not with a photo or file (the request is about it), in
+    // the dev bench's dry runs, or for a part itself. Said to be one thing after all, the
+    // request goes on as usual with the sorter's first word.
+    if (several && !opts?.part && !photoNow && !opts?.attached && !opts?.dryActions) {
+      const split = await splitRequest(question).catch(() => null);
+      if (split) console.log(`[multi] ${split.parts.length} part(s) in ${split.ms} ms`);
+      if (split && split.parts.length > 1)
+        return answerParts(split.parts, onText, opts, follow ? last : undefined);
+    }
     // Phone locked (screen off, hands-free): nothing personal until it is unlocked. Routine and
     // back-online runs are the user's own standing requests: they answer into a notification.
     const locked = !opts?.routine && phoneLocked();
@@ -808,7 +975,9 @@ async function answerRequest(
   // frame beats an older photo note: it is what the question is about.
   const chosenImage = !!lastPhotoPath || !!liveFrame;
   const recall =
-    photoNow || chosenImage || aboutApp ? null : await recallContext(question).catch(() => null);
+    photoNow || chosenImage || aboutApp || toolData
+      ? null
+      : await recallContext(question).catch(() => null);
   if (recall?.images.length) image = recall.images[0];
   if (recall?.media)
     opts?.onFound?.([
@@ -846,15 +1015,15 @@ async function answerRequest(
   // A camera frame answers the question: unrelated notes would only pull the model away from it
   // ("I have no information about what you saw"), so they stay out of the prompt.
   const notes =
-    recall?.images.length || chosenImage || aboutApp
+    recall?.images.length || chosenImage || aboutApp || toolData
       ? ''
       : memoryContext(sources, facts, sources.length, question);
   const conv = conversation();
   if (conv.keepHistory() && chatLoad !== llmLoadCount()) conv.restart(); // the model was reloaded
   const idleBefore = conv.compactReason(Date.now()) === 'idle';
   // The model's chat continues; a fresh one (first question, after a restart or a compaction)
-  // starts from the running summary and the last turns.
-  const system = chatPrompt(conv.state);
+  // starts from the running summary (in its system prompt) and the last turns (as real turns).
+  const start = chatPrompt(conv.state);
   let keep = offRecord ? offRecordStarted : conv.keepHistory();
   let promptChars = 0;
   /** The question reached the model's chat (Stop before that leaves the chat untouched). */
@@ -865,7 +1034,7 @@ async function answerRequest(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${agenda}${person}${webPart}${notes}${seenText}${recallPart}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${seenText}${recallPart}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}`,
     async (prompt, t, o) => {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.
@@ -875,7 +1044,14 @@ async function answerRequest(
       }
       if (!answerStopped()) reachedModel = true;
       const ask = () =>
-        askLlm(prompt, image, t, { system, keepHistory: keep, undoable: o?.undoable, offRecord });
+        askLlm(prompt, image, t, {
+          system: start.system,
+          // Only a chat that starts again takes them; a kept one already holds its turns.
+          turns: keep ? undefined : start.turns,
+          keepHistory: keep,
+          undoable: o?.undoable,
+          offRecord,
+        });
       let r: Awaited<ReturnType<typeof ask>>;
       try {
         r = await ask();
@@ -891,7 +1067,7 @@ async function answerRequest(
       if (!keep) {
         if (offRecord) offRecordStarted = true;
         else {
-          conv.started(system.length);
+          conv.started(startChars(start));
           chatLoad = llmLoadCount();
         }
         keep = true;
@@ -976,6 +1152,7 @@ async function answerRequest(
   if (
     opts?.onWebOffer &&
     !aboutApp &&
+    !toolData &&
     webOfferCheckWanted({
       lookupOn: !!getSettings().webLookup,
       lookupWanted,

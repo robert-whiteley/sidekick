@@ -6,7 +6,15 @@
 
 /** The permissions integrations run on (engine/access.ts). */
 export type AccessId =
-  'calendar' | 'contacts' | 'notifications' | 'usage' | 'dnd' | 'writeSettings' | 'assistant';
+  | 'calendar'
+  | 'contacts'
+  | 'contactsWrite'
+  | 'notifications'
+  | 'usage'
+  | 'dnd'
+  | 'writeSettings'
+  | 'assistant'
+  | 'reminders';
 
 export type IntegrationSwitch = {
   id: string;
@@ -21,6 +29,8 @@ export type Integration = {
   name: string;
   /** One plain sentence for the Settings row. */
   description: string;
+  /** The sentence on iPhone, when the feature works differently there. */
+  descriptionIphone?: string;
   switches: IntegrationSwitch[];
   androidOnly?: boolean;
   needs?: string;
@@ -105,15 +115,35 @@ export const INTEGRATIONS: Integration[] = [
     androidOnly: true,
   },
   {
+    id: 'automations',
+    name: 'Your automations',
+    description: 'Run your own Tasker tasks by name.',
+    descriptionIphone: 'Run your own shortcuts from the Shortcuts app by name.',
+    switches: [{ id: 'run', label: 'Run my automations by name', default: true }],
+    needs: 'Tasker, with Preferences → Misc → Allow External Access turned on',
+    needsIphone: 'A shortcut with that name in the Shortcuts app',
+  },
+  {
+    id: 'health',
+    name: 'Health',
+    description:
+      'Answer about your steps, distance, sleep, heart rate and workouts from the phone’s health data. Read when you ask; nothing is stored or sent.',
+    switches: [{ id: 'read', label: 'Read health data when asked', default: true }],
+    needs: 'Health Connect, and its permission for each kind of data (asked the first time)',
+    needsIphone: 'Apple Health permission for each kind of data (asked the first time)',
+  },
+  {
     id: 'contacts',
     name: 'Contacts',
-    description: 'Find numbers and email addresses for the people you name.',
+    description:
+      'Find numbers and email addresses for the people you name, and change or delete a contact after you confirm.',
     switches: [
       { id: 'read', label: 'Look up contacts', default: true },
       { id: 'birthdays', label: 'Answer about birthdays', default: true },
+      { id: 'write', label: 'Change and delete contacts (you confirm each one)', default: true },
     ],
     needs: 'Contacts permission (asked the first time)',
-    access: ['contacts'],
+    access: ['contacts', 'contactsWrite'],
   },
   {
     id: 'calls',

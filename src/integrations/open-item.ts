@@ -2,7 +2,8 @@
  * Opens what a reply is about in its own app: a calendar event, a contact, the Clock's alarms or
  * timers, a conversation, or a screen of Sidekick. A target is a short string kept with the chat
  * message (`event:<id>`, `contact:<id>`, `clock:alarms`, `sms:<number>`, `whatsapp:<number>`,
- * `href:/memory`), made by the functions below so each tool says what it can open.
+ * `href:/memory`, `found:<address>` for a photo or file found on the phone, `doc:` / `savedoc:`
+ * for a file made from an answer), made by the functions below so each tool says what it can open.
  *
  * What can't be opened, and why: one alarm or timer (the Clock app gives no id back: its list is
  * opened instead); a sent email (Sidekick may send through Gmail but not read it); a Telegram or
@@ -70,11 +71,29 @@ export async function openItem(target: string): Promise<boolean> {
       }
       case 'clock':
         return native?.showClock?.(id === 'timers' ? 'timers' : 'alarms') ?? false;
+      case 'reminders':
+        // The iPhone's Reminders app (Apple gives no link to one reminder).
+        await Linking.openURL('x-apple-reminderkit://');
+        return true;
       case 'sms':
         await Linking.openURL(`sms:${id}`);
         return true;
       case 'whatsapp':
         return native?.openMessage('whatsapp', id, '') ?? false;
+      case 'found': {
+        // A photo, file or folder found on the phone, in the phone's own app (Android).
+        const { openOriginal } = await import('@/memory/gallery');
+        return openOriginal(id);
+      }
+      case 'doc': {
+        // A file made from an answer (save-as.ts), still in the app's cache.
+        const { openMadeFile } = await import('@/engine/save-as');
+        return await openMadeFile(id);
+      }
+      case 'savedoc': {
+        const { saveMadeFile } = await import('@/engine/save-as');
+        return await saveMadeFile(id);
+      }
       default:
         return false;
     }

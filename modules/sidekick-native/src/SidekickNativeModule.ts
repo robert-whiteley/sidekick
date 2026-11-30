@@ -9,6 +9,7 @@ import type {
   FrameRef,
   VideoSlice,
   AudioDevices,
+  ChatTurn,
   SplitAudioProbe,
   DeviceInfo,
   DeviceLocation,
@@ -34,8 +35,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   ): Promise<LlmStats>;
   /** Speed knobs (bench). Threads/speculative/maxTokens apply on the next load. */
   llmSetTuning(tuning: LlmTuning): void;
-  /** Reads the system prompt in ahead of the first question; false if no model is loaded. */
-  llmPrepare(system: string | null): Promise<boolean>;
+  /**
+   * Reads the system prompt (and a restarted chat's earlier turns) in ahead of the next question;
+   * false if no model is loaded.
+   */
+  llmPrepare(system: string | null, turns: ChatTurn[] | null): Promise<boolean>;
   /** Small persistent settings (not for secrets). */
   kvGet(key: string): string | null;
   listenWanted(): boolean;
@@ -188,6 +192,10 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   requestAddTile(): boolean;
   /** Android: asks the launcher to pin the Ask/Capture widget; false if unsupported. */
   requestAddWidget(): boolean;
+  /** Android: the Sidekick voice-typing keyboard is switched on in the phone's keyboard settings. */
+  keyboardEnabled?(): boolean;
+  /** Android: opens the phone's on-screen keyboard list; false if no such screen opened. */
+  openKeyboardSettings?(): boolean;
   /** Two-letter country (SIM, network, then language setting), or null. */
   countryCode(): string | null;
   /** Developer check: transcribe a 16 kHz WAV and test it for the wake word. */
@@ -326,6 +334,12 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   audioDevices(): AudioDevices;
   /** Android: headphones (wired / Bluetooth / USB headset) are connected. */
   headphonesOn(): boolean;
+  // iPhone only: HealthKit, read-only (ios/Health.swift; src/integrations/health.ts). Android
+  // reads Health Connect through the integrations module.
+  healthStatus?(): string;
+  healthAllowed?(kind: string): Promise<boolean>;
+  healthRequest?(kind: string): Promise<boolean>;
+  healthRead?(kind: string, from: number, to: number): Promise<string>;
   /** Android: pin an input/output by key (null = recommended). */
   audioSetOverride(input: string | null, output: string | null): void;
   /** Android: a button-press ask started/ended (allows the Bluetooth headset mic meanwhile). */

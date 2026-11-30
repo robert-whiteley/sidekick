@@ -1,18 +1,11 @@
-import { Stack } from 'expo-router';
-import { ScrollView, StyleSheet } from 'react-native';
-
 import { Explainer } from '@/features/onboarding/FirstRun';
+import { Page } from '@/features/settings/Page';
 
 /** "About Sidekick": the first-run explainer, from Settings. */
 export default function About() {
   return (
-    <>
-      <Stack.Screen options={{ title: 'About Sidekick' }} />
-      <ScrollView contentContainerStyle={styles.page}>
-        <Explainer />
-      </ScrollView>
-    </>
+    <Page title="About Sidekick">
+      <Explainer />
+    </Page>
   );
 }
-
-const styles = StyleSheet.create({ page: { padding: 24 } });

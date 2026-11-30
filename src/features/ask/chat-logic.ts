@@ -51,6 +51,11 @@ export type ChatMessage = {
    */
   versions?: AnswerVersion[];
   version?: number;
+  /**
+   * The request held several things to do and this is the reply to one of them: which, and that
+   * part in the user's words (shown above the reply, so each result is seen with its request).
+   */
+  part?: { index: number; of: number; question: string };
 };
 
 /** One version of an answer: what the bubble shows for it. */
@@ -174,8 +179,53 @@ export const MIC_TAP_MS = 350;
 export const isMicTap = (startedAt: number, now = Date.now()) => now - startedAt < MIC_TAP_MS;
 
 /**
+ * How a dictation ends. `send`: the Send arrow the mic turned into was tapped: it stops and sends
+ * the field (what was typed and everything heard). `release`: a held mic was let go (like ChatGPT's
+ * press-and-hold and WhatsApp's voice notes): sent too, but only when something was heard.
+ * `keep`: Stop dictating, the pause setting, a finger slid off a held mic, or the safety limit:
+ * the words stay in the field to edit or send.
+ */
+export type DictationEnd = 'send' | 'release' | 'keep';
+
+/**
+ * Sending waits this long at most for the recogniser's final text (it settles the last words);
+ * past it, what was heard so far is sent. A long dictation is settled while it runs (PttCut.kt),
+ * so the final text normally comes well within this.
+ */
+export const DICTATION_FINAL_WAIT_MS = 5000;
+
+/** [p]'s value, or null when it takes longer than [ms]. */
+export function withinMs<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => resolve(null), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      },
+    );
+  });
+}
+
+/** Where a finger is on the screen (dp). */
+export type Point = { x: number; y: number };
+
+/**
+ * Sliding the finger this far (dp) from where a hold on the mic began, before letting go, cancels
+ * the send (WhatsApp's slide to cancel): what was heard stays in the field.
+ */
+export const SLIDE_CANCEL_DP = 60;
+
+export const slidOff = (from: Point, to: Point) =>
+  Math.hypot(to.x - from.x, to.y - from.y) > SLIDE_CANCEL_DP;
+
+/**
  * Dictation into the composer (the chat's mic, like ChatGPT's): the words heard so far stream into
- * the field after what was already there, and stay there to edit or send; nothing is sent.
+ * the field after what was already there; how it ends (DictationEnd) says whether they are sent.
  * `base`: the field when dictation started (or when it was last edited by hand); `skip`: how many
  * heard words are already part of `base` (typed edits mid-dictation keep them); `heard`: the
  * recogniser's latest text for the whole clip (each partial is the whole clip so far).

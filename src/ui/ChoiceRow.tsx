@@ -17,6 +17,7 @@ import { space } from './tokens';
 export function ChoiceRow<T extends string | number>(props: {
   label: string;
   hint?: string;
+  settingId?: string;
   options: Option<T>[];
   value: T | null;
   recommended: T;
@@ -34,6 +35,7 @@ export function ChoiceRow<T extends string | number>(props: {
         title={props.label}
         supporting={current?.label ?? null}
         help={props.hint}
+        settingId={props.settingId}
         onPress={() => setOpen(true)}
         disabled={props.disabled}
         accessibilityHint="Opens the choices"
@@ -73,6 +75,7 @@ export function ChoiceRow<T extends string | number>(props: {
 export function PickerRow<T extends string | number>(props: {
   label: string;
   hint?: string;
+  settingId?: string;
   options: { value: T; label: string; supporting?: string }[];
   value: T;
   onChange: (v: T) => void;
@@ -86,6 +89,7 @@ export function PickerRow<T extends string | number>(props: {
         title={props.label}
         supporting={current?.label ?? null}
         help={props.hint}
+        settingId={props.settingId}
         onPress={() => setOpen(true)}
         disabled={props.disabled}
         accessibilityHint="Opens the choices"

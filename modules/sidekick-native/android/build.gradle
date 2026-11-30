@@ -76,6 +76,10 @@ dependencies {
   implementation "com.google.zxing:core:3.5.3"
   // AndroidX WorkManager (Apache-2.0): queued online work and network routines with the app closed.
   implementation "androidx.work:work-runtime-ktx:2.10.1"
+  // Health Connect client (Apache-2.0): read-only steps, distance, sleep, heart rate and
+  // workouts when the user asks (Health.kt). Needs Android 8 (minSdkVersion 26 in app.json).
+  implementation "androidx.health.connect:connect-client:1.1.0"
+  implementation "androidx.activity:activity-ktx:1.9.3"
   // Plain JVM tests of the pure logic (Turns.kt).
   testImplementation "junit:junit:4.13.2"
 }

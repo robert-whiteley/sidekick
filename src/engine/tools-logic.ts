@@ -11,6 +11,11 @@
  * read-back, and the same prompt works on every backend and on the iPhone.
  */
 
+import { HEALTH_KINDS } from '@/integrations/health-logic';
+import { HOME_ACTIONS } from '@/integrations/home-assistant-logic';
+
+import { ACTIVITY_KINDS } from './activity-logic';
+import { DEVICE_TOOLS } from './device-tools-logic';
 import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS } from './settings-registry';
 
 export type ArgType = 'string' | 'number' | 'boolean' | 'datetime';
@@ -137,9 +142,67 @@ export const SHEET_TOOL: ToolSpec = {
   },
 };
 
+/**
+ * The user's own Home Assistant box (smart-home.ts). Offered only while Smart home is switched
+ * on (decide.ts): it is opt-in, and its line would otherwise sit next to the phone's own torch
+ * and volume for everyone.
+ */
+export const SMART_HOME_TOOL: ToolSpec = {
+  name: 'smart_home',
+  desc:
+    // The verbs are the values of do: with "switch them on or off" the model wrote
+    // {"do": "switch", "value": "on"} for "Turn on the kitchen light" (cloud bench, 29 Nov).
+    'the devices in my home (lights, heating, plugs, blinds, locks, alarm, scenes): say their ' +
+    'state, turn them on or off, open, close, lock or unlock them, set a value, or run a scene',
+  kind: 'action',
+  args: {
+    do: {
+      type: 'string',
+      values: [...HOME_ACTIONS],
+      required: true,
+      desc: 'state only reads; on and off turn a device on or off; set needs value; run starts a scene or script',
+    },
+    value: s('the value to set, as said, e.g. 21 degrees, 50%, blue'),
+  },
+};
+
+/**
+ * The pages of the phone's own settings phone_setting can open (PhoneControls.kt openPanel).
+ * Android lets no app flip these switches, so the page opens and the user does it there.
+ */
+export const PHONE_PAGES = [
+  'wifi',
+  'bluetooth',
+  'airplane',
+  'internet',
+  'nfc',
+  'hotspot',
+  'battery_saver',
+  'location',
+  'display',
+  'dark_mode',
+  'sound',
+  'notifications',
+  'date_time',
+  'storage',
+  'accessibility',
+  'security',
+  'apps',
+  'language',
+  'keyboard',
+  'data_usage',
+  'vpn',
+  'about_phone',
+  'sidekick_app',
+] as const;
+export type PhonePage = (typeof PHONE_PAGES)[number];
+
 /** The Memory screen's pages show_saved can open (src/app/memory/index.tsx TABS; tested). */
 export const MEMORY_PAGES = ['people', 'facts', 'todos', 'timeline', 'saved'] as const;
 export type MemoryPage = (typeof MEMORY_PAGES)[number];
+
+/** What a question about the app is about, when not one setting (the help tool). */
+const HELP_PARTS = ['features', 'settings'];
 
 export const TOOLS: ToolSpec[] = [
   EDIT_TOOL,
@@ -330,6 +393,21 @@ export const TOOLS: ToolSpec[] = [
     args: { what: req('what to do'), when: s('time words, or empty for a to-do') },
   },
   {
+    // The list the user chose (reminders-tool.ts): Sidekick's own, or Apple Reminders on iPhone.
+    name: 'todo_list',
+    // Named for the list, not "my reminders": "Show me my alarms" came here (cloud bench, 29 Nov).
+    // add: "Add bread to my to-do list" was sorted here, not as a reminder (cloud bench, 29 Nov);
+    // it is added as the reminder tool adds it.
+    desc: 'my to-do and reminders list: read out what is on it, add to it, tick one off as done, change a reminder on it, or delete some (I confirm on a card first)',
+    kind: 'action',
+    args: {
+      do: oneOf(['show', 'add', 'done', 'change', 'delete'], true),
+      when: s('its new time words, only when it moves'),
+      // "Only the thing": the whole request came as the title (cloud bench, 29 Nov).
+      title: s('only the thing to add (e.g. stamps), or its new wording when reworded'),
+    },
+  },
+  {
     name: 'routine',
     desc: 'you carry out an instruction for me later or again and again (e.g. tell me the weather every morning, read out messages from someone)',
     kind: 'action',
@@ -407,29 +485,30 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'open_app',
-    desc: 'open an app',
+    desc: 'open or bring up an app on the phone',
     kind: 'action',
     args: { name: req('app name') },
   },
   {
-    name: 'phone_setting',
-    desc: 'torch, volume, do not disturb, brightness, or open the wifi/bluetooth/airplane switch (not the camera or listening)',
+    // The user's own automations (automations.ts): an Apple Shortcut on iPhone, a Tasker task
+    // on Android. Apps can't read the list of shortcuts, so the name goes as said.
+    name: 'run_automation',
+    desc: 'run one of my own automations by its name: a shortcut from the Shortcuts app, or a Tasker task',
     kind: 'action',
     args: {
-      setting: oneOf(
-        [
-          'torch',
-          'volume',
-          'dnd',
-          'brightness',
-          'wifi',
-          'bluetooth',
-          'airplane',
-          'internet',
-          'nfc',
-        ],
-        true,
-      ),
+      name: req('its name as said, without the words shortcut or task'),
+      input: s('text to hand to it, only if given'),
+    },
+  },
+  {
+    name: 'phone_setting',
+    desc:
+      'torch, volume, do not disturb, brightness, or open a page of the phone’s own settings ' +
+      '(wifi, bluetooth, airplane mode, hotspot, battery saver, location, display, sound and ' +
+      'others; not the camera or listening)',
+    kind: 'action',
+    args: {
+      setting: oneOf(['torch', 'volume', 'dnd', 'brightness', ...PHONE_PAGES], true),
       on: bool(false),
       level: num(0, 100, false, 'percent'),
       change: oneOf(['up', 'down', 'mute', 'unmute', 'max', 'auto']),
@@ -437,7 +516,8 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'phone_info',
-    desc: 'battery, storage, steps, screen time, or what I copied',
+    // Steps moved to the health tool's line; asked here they are still answered (tools.ts).
+    desc: 'battery, storage, screen time, or what I copied',
     kind: 'info',
     args: {
       what: oneOf(['battery', 'storage', 'steps', 'screen_time', 'clipboard'], true),
@@ -445,6 +525,18 @@ export const TOOLS: ToolSpec[] = [
       app: s('app, for screen time'),
     },
   },
+  {
+    // Read when asked from Health Connect or Apple Health (health.ts); nothing is stored.
+    name: 'health',
+    // Sleep first: "How did I sleep last night?" was sorted as a memory question (cloud bench, 29 Nov).
+    desc: "how long or how well I slept, how many steps I took, how far I walked, my heart rate, my workouts (read from the phone's health data, not from memory)",
+    kind: 'info',
+    args: {
+      what: oneOf([...HEALTH_KINDS], true),
+      when: s('the day or time span as said, e.g. today, last night, this week'),
+    },
+  },
+  SMART_HOME_TOOL,
   {
     name: 'birthdays',
     desc: 'birthdays from contacts',
@@ -459,24 +551,33 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'location',
-    desc: 'where I am, the nearest town or city, where I was, parked, or how long I stayed somewhere',
+    desc: 'where I am, the nearest town or city and what places are near here, where I was, parked, or how long I stayed somewhere',
     kind: 'info',
     args: {
-      // nearest_town / nearest_city: "What's the nearest city to here?" had no value of its
-      // own, was filled as where_now and got "You're in <village>" again (phone, 1.0.1).
-      question: oneOf(
-        [
-          'where_now',
-          'nearest_town',
-          'nearest_city',
-          'where_was',
-          'parked',
-          'last_visit',
-          'time_at',
-          'visited',
-        ],
-        true,
-      ),
+      // nearest_places: "What's the nearest city to here?" had no value of its own, was filled as
+      // where_now and got "You're in <village>" again (phone, 1.0.1). One value for every
+      // "nearest …" and "what's near here": the model answers from the rows of places around
+      // (location.ts nearbyPlaces), so code never decides what a town or a city is.
+      question: {
+        ...oneOf(
+          [
+            'nearest_places',
+            'where_now',
+            'where_was',
+            'parked',
+            'last_visit',
+            'time_at',
+            'visited',
+          ],
+          true,
+        ),
+        // As `nearby`, and as `nearest` listed after where_now, "What's the nearest city to
+        // here?" and "Which town is closest to me?" were filled as where_now (cloud bench,
+        // 29 Nov): it is named for what it gives and listed first.
+        desc:
+          'nearest_places: any question about the nearest or closest town, city or place, ' +
+          'or what is near here; where_now: only where I am now',
+      },
       place: s(),
       when: s('time words, for where_was / time_at / visited'),
     },
@@ -546,7 +647,7 @@ export const TOOLS: ToolSpec[] = [
     desc:
       "say or change one of Sidekick's own settings (privacy, listening, online lookup, " +
       'consent, app lock, keep periods, voices, connections, models, routines, making ' +
-      'Sidekick the phone’s default assistant), list a part of ' +
+      'Sidekick (yourself) the phone’s assistant app), list a part of ' +
       'Settings, or delete what Sidekick has saved in memory (the last hour, today, everything ' +
       'with all models). Not the phone’s own settings, and not clearing the chat',
     kind: 'action',
@@ -664,7 +765,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, or what one of its settings does or which to change',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, or what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy)',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
@@ -673,14 +774,15 @@ export const TOOLS: ToolSpec[] = [
         type: 'string',
         // Two parts, not three: asked to tell what it can do from how its buttons work, the
         // model said "abilities" for a question about the mic button (cloud bench, 29 Nov).
-        values: ['features', 'settings'],
+        // One argument, not two: with the setting as a second, optional argument the model
+        // wrote {"help": "settings"}, then {"about": "settings"} or {"about":
+        // "film_when_locked"} on the retry, and a question about one setting ("About the “Online
+        // lookup” setting (online_lookup): …") lost its setting in 4 of 4 cases (cloud bench, 29
+        // Nov). A setting's id is now a value of this argument; validateCall gives it back as
+        // {about: 'settings', setting: id}.
+        values: [...HELP_PARTS, ...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
         required: true,
-        desc: 'features: what it can do and how its buttons and screens work; settings: what a setting does or which to change',
-      },
-      setting: {
-        type: 'string',
-        values: [...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
-        desc: 'with about settings: the one setting asked about, if one',
+        desc: 'features: what it can do and how its buttons and screens work; settings: which of its settings to change; or the one setting asked about, by its id',
       },
     },
   },
@@ -715,6 +817,67 @@ export const TOOLS: ToolSpec[] = [
     kind: 'info',
     args: { name: req() },
   },
+  {
+    // The phone's own contacts are changed, after a card that states each field before and
+    // after (contact-edit.ts).
+    name: 'change_contact',
+    desc: 'change a person already in my contacts: their phone number, email, name or company (I confirm on a card first)',
+    kind: 'action',
+    args: {
+      name: req('the contact, as they are called now'),
+      phone: s('the new number, as said'),
+      email: s('the new email'),
+      new_name: s('the new name, only if renamed'),
+      company: s('the new company, only if said'),
+    },
+  },
+  {
+    name: 'delete_contact',
+    desc: 'delete a person from my contacts (I confirm on a card first)',
+    kind: 'action',
+    args: { name: req('the contact, as said') },
+  },
+  {
+    // Handed to the phone's notes app (hand-off.ts); Sidekick keeps no notes list of its own.
+    name: 'note',
+    desc: 'put a note in my notes app (Keep, Samsung Notes, Apple Notes): written down there, not a reminder and not something for you to remember',
+    kind: 'action',
+    args: { text: req('the note, as said'), title: s('a title, only if said') },
+  },
+  {
+    // The Camera app, not Sidekick's live camera (the camera tool).
+    name: 'camera_app',
+    // Not "selfie": "Use the selfie camera" (the live camera's lens) went here (cloud bench, 30 Nov).
+    desc: 'open the phone’s own Camera app so I can take a photo or a video there',
+    kind: 'action',
+    args: { mode: oneOf(['photo', 'selfie', 'video'], true) },
+  },
+  {
+    // Sidekick's own record of what it did (activity.ts), read only when asked: the rows go
+    // to the model, which answers from them.
+    name: 'activity',
+    // "What you did for me earlier: events you added…, alarms, …" took "Add bread to my to-do
+    // list", "Recap my day" and "What did I do yesterday?" (cloud bench, 29 Nov): the line
+    // now says it is a question about the assistant's own past actions.
+    desc:
+      'did you do it, and what have you done: asks you, the assistant, whether or what you ' +
+      'already added, sent, set, changed or deleted for me, from your own record (not what I ' +
+      'did myself or my day, and not doing it now)',
+    kind: 'info',
+    args: {
+      from: when('start, if a time is meant'),
+      to: when('end'),
+      kind: {
+        ...oneOf([...ACTIVITY_KINDS]),
+        desc: 'the kind of action asked about, if one: calendar for events, message for texts',
+      },
+      app: s('the app, only if one is named'),
+      // "what you did for me earlier" was written here (cloud bench, 29 Nov).
+      about: s('a person’s name or an event’s title, only if the request says one'),
+    },
+  },
+  // Offered only in the app state each needs (device-tools-logic.ts offeredNow; decide.ts).
+  ...DEVICE_TOOLS,
 ];
 
 export const toolByName = (name: string) => TOOLS.find((t) => t.name === name);
@@ -753,13 +916,25 @@ export const NOT_IN_ROUTINES = new Set([
   'move_event',
   'delete_event',
   'add_contact',
+  'change_contact',
+  'delete_contact',
+  'note',
+  'camera_app',
   'clipboard',
+  // Automations and reminders act at once or need the user's card; smart_home may only read
+  // from a routine (smart-home.ts refuses the rest).
+  'run_automation',
+  'todo_list',
   // The chat screen's own: a routine has no chat to clear, no camera view and no feedback to give.
   'new_chat',
   'look',
   'last_photo',
   'show_saved',
   'feedback',
+  // A found file, the chat's last answer and the screen belong to the chat, not to a routine.
+  'file_action',
+  'save_as',
+  'screen_text',
 ]);
 const norm = (q: string) =>
   ` ${q
@@ -791,6 +966,34 @@ export const ROUTER_SYSTEM =
 const two = (n: number) => String(n).padStart(2, '0');
 export function localIso(d: Date): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/**
+ * The help tool's one argument from the shapes the model writes for it (cloud bench, 29 Nov):
+ * the setting under "setting" (the earlier shape) or as the key ({"read_back": "What does this
+ * do?"}), its name for its id ("online lookup"), and its own word for a feature ({"about":
+ * "camera"}: not settings and not a setting, so features).
+ */
+function helpArgs(args: Record<string, unknown>, spec: ToolSpec): Record<string, unknown> {
+  const values = spec.args.about?.values ?? [];
+  const listed = (x: unknown) => {
+    const t =
+      typeof x === 'string'
+        ? x
+            .trim()
+            .toLowerCase()
+            .replace(/[\s-]+/g, '_')
+        : '';
+    return values.includes(t) ? t : '';
+  };
+  const part = listed(args.about);
+  const keys = Object.keys(args)
+    .map(listed)
+    .filter((k) => k && !HELP_PARTS.includes(k));
+  const id = listed(args.setting) || (keys.length === 1 ? keys[0] : '');
+  if (id && (!part || part === 'settings')) return { about: id };
+  if (part) return { about: part };
+  return typeof args.about === 'string' && args.about.trim() ? { about: 'features' } : {};
 }
 
 /** validateCall's refusal of a message, email or call to the user themselves. */
@@ -900,9 +1103,15 @@ export function parseFillReply(reply: string, tool: string): ToolCall | null {
   const r = o as Record<string, unknown>;
   if (r.none === true || r.tool === 'none') return { tool: 'none', args: {} };
   // Also accepted: the router's own shape {"tool":…, "args":{…}}.
-  // And the arguments under the tool's own name, {"listening":{"on":false}} (seen on the phone).
+  // And the arguments under the tool's own name, {"listening":{"on":false}} (seen on the phone),
+  // or the value of the tool's one required argument there, {"help": "settings"} (cloud bench).
   const keys = Object.keys(r);
   const only = keys.length === 1 ? r[tool] : undefined;
+  const required = Object.entries(TOOLS.find((t) => t.name === tool)?.args ?? {}).filter(
+    ([, a]) => a.required,
+  );
+  if (typeof only === 'string' && required.length === 1 && !(tool in Object.fromEntries(required)))
+    return { tool, args: { [required[0][0]]: only } };
   const named = only && typeof only === 'object' ? only : undefined;
   const inner = r.args ?? r.arguments ?? named;
   const given = inner && typeof inner === 'object' ? (inner as Record<string, unknown>) : r;
@@ -961,6 +1170,7 @@ export type Validated = { ok: true; args: Record<string, unknown> } | { ok: fals
 export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validated {
   const spec = tools.find((t) => t.name === call.tool);
   if (!spec) return { ok: false, error: `unknown tool ${call.tool}` };
+  if (call.tool === 'help') call = { tool: 'help', args: helpArgs(call.args, spec) };
   const out: Record<string, unknown> = {};
   for (const [name, a] of Object.entries(spec.args)) {
     let v = call.args[name];
@@ -1042,6 +1252,9 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
     }
     out[name] = v;
   }
+  // help: a setting's id as what the question is about is a settings question about that setting.
+  if (call.tool === 'help' && typeof out.about === 'string' && !HELP_PARTS.includes(out.about))
+    return { ok: true, args: { about: 'settings', setting: out.about } };
   // A timer needs its length, unless it is being cancelled.
   if (call.tool === 'timer' && out.do !== 'cancel' && out.minutes === undefined)
     return { ok: false, error: 'minutes missing' };

@@ -16,6 +16,7 @@ import {
   setNotificationCapture,
   syncNow,
 } from '@/memory/sources';
+import { pageText, st } from './registry-text';
 import { Button, NavRow, Row, Section, styles } from './ui';
 import { AppText, TextButton, TextField } from '@/ui';
 import { errorLabel } from '@/engine/log';
@@ -120,13 +121,11 @@ export function SourcesSection({ onChanged }: { onChanged: () => void }) {
   return (
     <Section title="Your data sources">
       <AppText variant="bodySmall" tone="muted">
-        Extra things Sidekick can remember and search. Each is off until you turn it on, and
-        everything stays encrypted on this phone.
+        {`${counts.note} notes, ${counts.file} passages read, ${counts.event} events, ${counts.notification} notifications kept.`}
       </AppText>
 
       <Row
-        label="Notes"
-        hint={`Type notes for Sidekick to remember. ${counts.note} saved.`}
+        {...st('notes_source')}
         value={s.sourceNotes}
         onChange={(v) => updateSettings({ sourceNotes: v })}
       />
@@ -145,22 +144,16 @@ export function SourcesSection({ onChanged }: { onChanged: () => void }) {
         </View>
       )}
 
-      <NavRow
-        label="Folders and photos"
-        hint={`Folders, files and photos Sidekick may search, in Phone search. ${counts.file} passages read.`}
-        href="/settings/phone-search"
-      />
+      <NavRow {...pageText('phoneSearch')} href="/settings/phone-search" />
 
       <Row
-        label="Contacts"
-        hint="Answers “what’s Sam’s number” and helps name voices. Read only."
+        {...st('contacts_source')}
         value={s.sourceContacts}
         onChange={(v) => void toggleContacts(v)}
       />
 
       <Row
-        label="Calendar"
-        hint={`Events from the past and coming year, so “when is my dentist” works. Read only. ${counts.event} events.`}
+        {...st('calendar_source')}
         value={s.sourceCalendar}
         onChange={(v) => void toggleCalendar(v)}
       />
@@ -168,17 +161,16 @@ export function SourcesSection({ onChanged }: { onChanged: () => void }) {
       {isAndroid && (
         <>
           <Row
-            label="Notifications"
-            hint={`Keeps the text of other apps’ notifications (one-time codes are skipped). ${counts.notification} kept.`}
+            {...st('notifications_source')}
             value={s.sourceNotifications}
             onChange={toggleNotifications}
           />
           {s.sourceNotifications && !notifAccess && (
             <>
-              <AppText variant="bodySmall" tone="muted">
-                Android needs you to allow “Sidekick memory” under Notification access.
-              </AppText>
-              <Button title="Open notification access" onPress={openNotificationAccess} />
+              <Button
+                title="Allow “Sidekick memory” in the phone’s settings"
+                onPress={openNotificationAccess}
+              />
             </>
           )}
         </>

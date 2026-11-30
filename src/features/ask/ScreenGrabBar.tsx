@@ -3,11 +3,18 @@ import { Image, StyleSheet, View } from 'react-native';
 import type { ScreenGrab } from '@/engine/entry-points';
 import { AppText, IconButton, makeStyles, radius, space, TextButton } from '@/ui';
 
-/** The screenshot attached by "ask about my screen", with Save and remove. */
+/**
+ * The screenshot attached by "ask about my screen", with Read aloud (the screen's words,
+ * spoken), Pick a part (drag a box, then ask about that part), Save and remove.
+ */
 export function ScreenGrabBar(props: {
   grab: ScreenGrab;
   onSave: () => void;
   onClose: () => void;
+  /** Reads the screen's words out; left out for a shared picture. */
+  onRead?: () => void;
+  /** Opens the box picker; left out when there is no screenshot or it can't be cut here. */
+  onCrop?: () => void;
 }) {
   const s = useStyles();
   return (
@@ -15,14 +22,22 @@ export function ScreenGrabBar(props: {
       {props.grab.shot ? (
         <Image source={{ uri: `file://${props.grab.shot}` }} style={s.thumb} />
       ) : null}
-      <AppText variant="bodySmall" style={styles.text} numberOfLines={2}>
-        {props.grab.shared
-          ? 'Asking about the shared picture'
-          : props.grab.shot
-            ? 'Asking about your screen'
-            : 'Asking about your screen (text only)'}
-      </AppText>
-      <TextButton title="Save" onPress={props.onSave} />
+      <View style={styles.text}>
+        <AppText variant="bodySmall" numberOfLines={2}>
+          {props.grab.shared
+            ? 'Asking about the shared picture'
+            : props.grab.cropped
+              ? 'Asking about the part you picked'
+              : props.grab.shot
+                ? 'Asking about your screen'
+                : 'Asking about your screen (text only)'}
+        </AppText>
+        <View style={styles.actions}>
+          {props.onRead ? <TextButton title="Read aloud" onPress={props.onRead} /> : null}
+          {props.onCrop ? <TextButton title="Pick a part" onPress={props.onCrop} /> : null}
+          <TextButton title="Save" onPress={props.onSave} />
+        </View>
+      </View>
       <IconButton
         name="close"
         size={20}
@@ -47,4 +62,7 @@ const useStyles = makeStyles((c) => ({
   thumb: { width: 36, height: 64, borderRadius: space.xs, backgroundColor: c.surfaceHigh },
 }));
 
-const styles = StyleSheet.create({ text: { flex: 1 } });
+const styles = StyleSheet.create({
+  text: { flex: 1 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
+});

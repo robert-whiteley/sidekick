@@ -92,6 +92,17 @@ export type Settings = {
   followupDigest: boolean;
   /** Hour (0-23) the digest arrives. */
   digestHour: number;
+  /**
+   * Where new reminders and to-dos go: Sidekick's own list, or (iPhone only) the phone's
+   * Reminders app (engine/reminders-tool.ts).
+   */
+  remindersIn: 'sidekick' | 'apple';
+  /**
+   * Smart home: use the user's own Home Assistant box on their home network. Off by default;
+   * its address and access token are kept in the secure keystore, not here
+   * (integrations/home-assistant.ts).
+   */
+  smartHome: boolean;
   /** Online lookup (Wikipedia, DuckDuckGo): off by default; sends only the question text. */
   webLookup: boolean;
   /** Optional user-chosen SearXNG instance (https, JSON format enabled); empty = not used. */
@@ -139,6 +150,8 @@ export type Settings = {
   handsFree: HandsFreeMode | null;
   /** Read new messages aloud (null = 'off'). */
   readIncoming: ReadIncomingMode | null;
+  /** Hands-free only: say who is calling and answer or decline by voice (null = off). */
+  answerCallsByVoice: boolean | null;
   /** No speaking out loud between quietStart and quietEnd or in Do Not Disturb, except into
    *  headphones (null = on). */
   quietSpeech: boolean | null;
@@ -207,6 +220,8 @@ export const DEFAULTS: Settings = {
   suggestFollowups: true,
   followupDigest: false,
   digestHour: 8,
+  remindersIn: 'sidekick',
+  smartHome: false,
   webLookup: false,
   searxngUrl: '',
   newsFeeds: [],
@@ -227,6 +242,7 @@ export const DEFAULTS: Settings = {
   readBack: null,
   handsFree: null,
   readIncoming: null,
+  answerCallsByVoice: null,
   quietSpeech: null,
   haptics: null,
   lastBriefingAt: null,
@@ -258,12 +274,24 @@ export function getSettings(): Settings {
   return cache;
 }
 
+/** Told of every saved change, with the settings before it (activity.ts records them). */
+let changeHook: ((before: Settings, after: Settings) => void) | null = null;
+export function setSettingsChangeHook(h: ((before: Settings, after: Settings) => void) | null) {
+  changeHook = h;
+}
+
 export function updateSettings(patch: Partial<Settings>): Settings {
-  cache = { ...getSettings(), ...patch };
+  const before = getSettings();
+  cache = { ...before, ...patch };
   const toSave: Partial<Settings> = { ...cache };
   for (const k of NOT_SAVED) delete toSave[k];
   SidekickNative.kvSet(KEY, JSON.stringify(toSave));
   listeners.forEach((l) => l(cache!));
+  try {
+    changeHook?.(before, cache);
+  } catch {
+    // The record of changes never stops a setting from being saved.
+  }
   return cache;
 }
 

@@ -252,8 +252,6 @@ export type LocationQuestion =
   | { kind: 'name'; name: string }
   | { kind: 'forget'; name: string | null }
   | { kind: 'whereNow' }
-  /** The nearest town or city to here, from the offline place list (tools.ts writes the words). */
-  | { kind: 'nearest'; size: 'town' | 'city' }
   | { kind: 'whereAt'; at: number; label: string }
   | { kind: 'parked' }
   | { kind: 'lastAt'; name: string }
@@ -303,9 +301,6 @@ export function parseLocationQuestion(q: string, now: Date): LocationQuestion | 
     )
   )
     return { kind: 'parked' };
-
-  m = /^what is the nearest (town|city)$/i.exec(s);
-  if (m) return { kind: 'nearest', size: m[1].toLowerCase() as 'town' | 'city' };
 
   if (
     /\b(where am i|where are we|what('s| is) my (location|address)|what (town|city|place|area|street|road) (am i|are we|is this)( in| on)?|which (town|city|street|road) (am i|are we|is this)( in| on)?|where('s| is) (this|here))\b/.test(

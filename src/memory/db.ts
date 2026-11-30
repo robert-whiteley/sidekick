@@ -141,6 +141,22 @@ const SCHEMA = [
      created_at INTEGER NOT NULL,
      source_moment_id INTEGER REFERENCES moments(id) ON DELETE SET NULL
    )`,
+  // What Sidekick did for the user (activity.ts): one row per action with its result. Added
+  // after the first release: like every table here it is made if missing when the database
+  // opens, so older installs get it at their next start.
+  `CREATE TABLE IF NOT EXISTS activity (
+     id INTEGER PRIMARY KEY,
+     at INTEGER NOT NULL,
+     tool TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     app TEXT NOT NULL DEFAULT '',
+     item TEXT NOT NULL DEFAULT '',
+     open TEXT,
+     status TEXT NOT NULL,
+     note TEXT NOT NULL DEFAULT '',
+     by TEXT NOT NULL DEFAULT 'sidekick'
+   )`,
+  'CREATE INDEX IF NOT EXISTS activity_at ON activity(at)',
 ];
 
 /**

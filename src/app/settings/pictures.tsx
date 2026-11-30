@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { PICTURE_TERMS_MD } from '@/content/legal';
 import { MarkdownView } from '@/features/about/MarkdownView';
 import { Page } from '@/features/settings/Page';
+import { st } from '@/features/settings/registry-text';
 import { askToDelete } from '@/engine/delete-plans';
 import { PICTURE_FILES } from '@/engine/models';
 import {
@@ -37,10 +38,7 @@ export default function PicturesScreen() {
 
   return (
     <Page title="Make pictures">
-      <AppText>
-        Ask Sidekick to draw something (“draw a fox reading a book”) and it makes a 512 × 512
-        picture on this phone, in about 40 seconds on a 2020 phone. Nothing is sent anywhere.
-      </AppText>
+      <AppText>Ask Sidekick to draw something and it makes the picture on this phone.</AppText>
       {offer.note ? <AppText tone="muted">{offer.note}</AppText> : null}
       {!offer.offer ? null : ready ? (
         <Section title="Downloaded">
@@ -48,7 +46,7 @@ export default function PicturesScreen() {
             The picture model is on this phone ({SIZE_GB} GB).
           </AppText>
           <Button
-            title="Delete the picture model"
+            title={st('delete_picture_model').label}
             variant="outlined"
             danger
             onPress={() =>
@@ -76,8 +74,7 @@ export default function PicturesScreen() {
           )}
           {d.error ? <AppText tone="danger">{d.error}</AppText> : null}
           <AppText variant="bodySmall" tone="muted">
-            By downloading you agree to the terms below. Large downloads wait for Wi-Fi unless you
-            allowed mobile data.
+            By downloading you agree to the terms below.
           </AppText>
         </Section>
       )}

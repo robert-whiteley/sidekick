@@ -17,8 +17,10 @@
 import { INTEGRATIONS } from '@/integrations/registry';
 import { captionMode } from '@/memory/photo-text';
 import { daysLabel, hoursLabel } from '@/ui/choice-logic';
+import { firstSentence } from '@/ui/text-logic';
 import { APP_LOCK_AFTER_MIN, APP_LOCK_CHOICES, lockAfterLabel } from './app-lock-logic';
 import { formatMinutes, parseTime } from './place-logic';
+import { PAGES, SETTING_DETAIL, SETTING_IOS } from './settings-detail';
 import { MAX_RATE, MIN_RATE } from './quick-commands-logic';
 import type { Settings } from './settings';
 import {
@@ -91,6 +93,7 @@ export type EffectId =
   | 'folders'
   | 'photos'
   | 'location'
+  | 'phoneCalls'
   | 'wakeWord';
 
 /** The Recommended values for this phone that a setting can follow (device-profile.ts). */
@@ -119,9 +122,13 @@ export type SettingDef = {
    * More for the AI, next to the short description so the two can't drift: how it works, what
    * it costs (battery, storage, what goes online and to whom), when to suggest it. Given to
    * the model only for a question about this setting (app-settings.ts settingsGuide), never in
-   * the standing prompt; the answer to "tell me more about X" comes from here.
+   * the standing prompt; the answer to "tell me more about X" comes from here. Required for
+   * every setting (tested); written here or, by id, in settings-detail.ts.
    */
   detail?: string;
+  /** The name and one line on an iPhone, where the Android words mean nothing. */
+  nameIos?: string;
+  descIos?: string;
   section: SectionId;
   type: SettingType;
   choices?: Choice[];
@@ -259,7 +266,7 @@ const STATIC: SettingDef[] = [
   s('micStopsOnPause', {
     id: 'mic_stops_on_pause',
     name: 'Stop listening by itself when I pause',
-    desc: 'after you tap the mic, stop listening when you pause for a few seconds; off, it listens until you tap the mic again',
+    desc: 'after you tap the mic, stop listening when you pause for a few seconds',
     section: 'assistant',
     type: 'boolean',
     risk: 'normal',
@@ -330,6 +337,31 @@ const STATIC: SettingDef[] = [
     ],
     recommended: () => 'auto',
     risk: 'normal',
+  }),
+  s('answerCallsByVoice', {
+    id: 'answer_calls_by_voice',
+    name: 'Answer calls by voice',
+    desc: 'in driving and walking mode, say who is calling and answer or decline when you say so',
+    detail:
+      'Android only, and only while driving and walking mode is active. When the phone rings ' +
+      'Sidekick says who is calling (the name from your contacts when Android gives the ' +
+      'number, which it does only while Sidekick is the phone’s assistant; otherwise “Someone ' +
+      'is calling”), listens for a few seconds, and answers or declines the call if that is ' +
+      'what you said, in any words. Anything else leaves the call ringing. It needs Android’s ' +
+      'phone permission (“make and manage phone calls”), asked when this is switched on, and ' +
+      'works while Sidekick is open or listening. Sidekick never hears the call itself and ' +
+      'keeps nothing about it. Emergency calls cannot be ended.',
+    section: 'assistant',
+    type: 'boolean',
+    recommended: () => false,
+    // Grants an OS permission and lets a spoken word pick up or reject a call.
+    risk: 'critical',
+    riskOf: whenOn('critical'),
+    consequence:
+      'Sidekick may answer or decline a ringing call when you say so, and Android asks for its phone permission.',
+    effect: 'phoneCalls',
+    android: true,
+    ios: 'An iPhone lets no app answer or decline a phone call: only the Phone app and Siri can.',
   }),
   s('quietSpeech', {
     id: 'quiet_at_night',
@@ -496,7 +528,7 @@ const STATIC: SettingDef[] = [
   s('savePhotosToGallery', {
     id: 'save_photos_to_gallery',
     name: 'Also save photos I take to the phone’s gallery',
-    desc: 'photos taken with Sidekick’s camera also go to the phone’s own photos, where other apps and a photo backup can see them; off keeps them inside Sidekick only',
+    desc: 'photos you take in Sidekick also go to the phone’s own photos',
     section: 'camera',
     type: 'boolean',
     risk: 'critical',
@@ -946,7 +978,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'phone_assistant',
     name: 'Phone assistant',
-    desc: 'make Sidekick the phone’s assistant: the assistant gesture then opens it to ask about the screen, and it can read texts and call history when asked (chosen in the phone’s settings)',
+    desc: 'make Sidekick the assistant this phone opens, in place of the built-in one',
     detail:
       'Android lets one app be the phone’s digital assistant. As that app, Sidekick opens ' +
       'with the assist gesture (a long press on the power or home button, or a swipe from a ' +
@@ -965,6 +997,30 @@ const STATIC: SettingDef[] = [
     ios:
       'An iPhone has no such setting: only Siri can be its assistant. You can still reach ' +
       'Sidekick quickly through Siri, the Shortcuts app, the Action Button or Control Centre.',
+    android: true,
+  },
+  {
+    id: 'voice_typing_keyboard',
+    name: 'Voice typing keyboard',
+    desc: 'a Sidekick keyboard with a microphone: tap it and speak to type in any app (switched on in the phone’s keyboard settings)',
+    detail:
+      'Android only. Sidekick comes with a small on-screen keyboard: a microphone, space, ' +
+      'delete, enter and a key that switches back to the usual keyboard. Tap the microphone ' +
+      'and speak; the words are typed into whatever app is in front, and listening stops when ' +
+      'it is tapped again or after a while without speech. Speech is turned into text on the ' +
+      'phone by the same speech model the app uses; nothing goes online and nothing typed is ' +
+      'kept or logged. It must be switched on once in the phone’s settings (System → Keyboard ' +
+      '→ On-screen keyboard), where Android warns, as for every keyboard, that a keyboard can ' +
+      'see what is typed. After that, pick it with the keyboard-switch key of any keyboard. ' +
+      'It needs the microphone permission and the speech model, both set up in the app.',
+    section: 'assistant',
+    type: 'action',
+    store: 'runtime',
+    // Only opens the phone's own screen; the keyboard is switched on there by the user.
+    risk: 'normal',
+    verb: 'open the phone’s keyboard settings',
+    done: 'The phone’s keyboard list is open. Switch on “Sidekick voice typing” there. Then, in any app, tap the keyboard-switch key and choose it.',
+    ios: 'On iPhone a keyboard made by an app may not use the microphone, so there is no Sidekick keyboard; the dictation key on the iPhone’s own keyboard types by voice.',
     android: true,
   },
   {
@@ -994,9 +1050,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'calendar_access',
     name: 'Calendar permission',
-    desc:
-      'lets Sidekick read your calendar on this phone to say what is on, and add, move or ' +
-      'delete events after you confirm; asked the first time you need it',
+    desc: 'lets Sidekick read your calendar and change events after you confirm',
     section: 'connections',
     type: 'action',
     store: 'runtime',
@@ -1007,9 +1061,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'contacts_access',
     name: 'Contacts permission',
-    desc:
-      'lets Sidekick find the number or email of a person you name; asked the first time you ' +
-      'need it',
+    desc: 'lets Sidekick find the number or email of a person you name',
     section: 'connections',
     type: 'action',
     store: 'runtime',
@@ -1018,11 +1070,90 @@ const STATIC: SettingDef[] = [
     consequence: 'Your contacts are read on this phone and never leave it.',
   },
   {
+    id: 'reminders_access',
+    name: 'Reminders permission',
+    desc:
+      'lets Sidekick add, read, tick off, change and delete reminders in the iPhone’s ' +
+      'Reminders app; asked the first time you need it',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'ask for the reminders permission',
+    consequence: 'Your reminders are read and changed on this phone and never leave it.',
+  },
+  s('remindersIn', {
+    id: 'reminders_list',
+    name: 'Where reminders go',
+    desc: 'where new reminders and to-dos are kept: Sidekick’s own list, or the iPhone’s Reminders app',
+    detail:
+      'Apple Reminders is on iPhone only: reminders then show on the lock screen, the watch ' +
+      'and in Siri, and Sidekick reads, ticks off, changes and deletes them there (deleting ' +
+      'after you confirm). On Android reminders stay in Sidekick’s own list, which can sync ' +
+      'with Google Tasks. Reminders already made stay where they are.',
+    section: 'connections',
+    type: 'choice',
+    choices: [
+      { value: 'sidekick', label: 'Sidekick’s list' },
+      { value: 'apple', label: 'Apple Reminders' },
+    ],
+    format: (v) => (v === 'apple' ? 'Apple Reminders' : 'Sidekick’s list'),
+    risk: 'normal',
+  }),
+  s('smartHome', {
+    id: 'smart_home',
+    name: 'Smart home',
+    desc: 'switch lights, heating and other devices through your own Home Assistant box on your Wi-Fi',
+    detail:
+      'Off until you turn it on. It needs a Home Assistant box on your home network and its ' +
+      'address and a long-lived access token, entered in Settings → Connections → Smart home ' +
+      'and kept in the phone’s secure keystore. A request sends the command, or asks for the ' +
+      'device list, to that box only; nothing goes to any cloud or to anyone else. Unlocking ' +
+      'a door, disarming an alarm or opening a garage asks you to confirm first. Works only ' +
+      'while the phone can reach the box (normally on your home Wi-Fi). No Google Home, ' +
+      'Alexa or Apple Home: those need accounts.',
+    section: 'connections',
+    type: 'boolean',
+    risk: 'critical',
+    riskOf: whenOn('critical'),
+    consequence:
+      'Requests about your home are sent to your own Home Assistant box on your network, and nowhere else.',
+  }),
+  {
+    id: 'smart_home_connection',
+    name: 'Smart home connection',
+    desc: 'the address and access token of your Home Assistant box; entered on the Smart home page',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'normal',
+    verb: 'open the Smart home page',
+    done: 'The Smart home page is open. Enter the address of your Home Assistant box and a long-lived access token, then tap Save.',
+  },
+  {
+    id: 'contacts_write_access',
+    name: 'Permission to change contacts',
+    desc:
+      'lets Sidekick change a contact’s number, email, name or company and delete a contact, ' +
+      'each only after you confirm on a card; asked the first time you need it',
+    detail:
+      'The change is made in the phone’s own contacts, so it shows in the Contacts app and ' +
+      'syncs with the account the contact is kept in (for example Google). The card states ' +
+      'the value before and after, or the contact that is deleted; nothing is changed by ' +
+      'voice alone or by a routine. Sidekick sends nothing anywhere. It can be taken back in ' +
+      'the phone’s settings.',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'ask for the permission to change contacts',
+    consequence:
+      'Sidekick can change or delete a contact on this phone, only after you confirm each one.',
+  },
+  {
     id: 'notification_access',
     name: 'Notification access',
-    desc:
-      'lets Sidekick read and answer your messages and control music through their ' +
-      'notifications; allowed in the phone’s settings',
+    desc: 'lets Sidekick read and answer your messages and control music',
     section: 'connections',
     type: 'action',
     store: 'runtime',
@@ -1034,7 +1165,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'usage_access',
     name: 'Usage access',
-    desc: 'lets Sidekick see how long each app was open, to answer about screen time; allowed in the phone’s settings',
+    desc: 'lets Sidekick see how long each app was open, for screen time',
     section: 'connections',
     type: 'action',
     store: 'runtime',
@@ -1046,7 +1177,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'dnd_access',
     name: 'Do Not Disturb access',
-    desc: 'lets Sidekick switch Do Not Disturb on and off when you ask; allowed in the phone’s settings',
+    desc: 'lets Sidekick switch Do Not Disturb on and off when you ask',
     section: 'connections',
     type: 'action',
     store: 'runtime',
@@ -1058,7 +1189,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'modify_settings_access',
     name: 'Modify system settings',
-    desc: 'lets Sidekick change the screen brightness when you ask; allowed in the phone’s settings',
+    desc: 'lets Sidekick change the screen brightness when you ask',
     section: 'connections',
     type: 'action',
     store: 'runtime',
@@ -1177,7 +1308,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'delete_location_history',
     name: 'Delete location history',
-    desc: 'every remembered position and the town names on memories (named places stay)',
+    desc: 'every remembered position and the town names on memories',
     section: 'data',
     type: 'action',
     store: 'runtime',
@@ -1198,7 +1329,7 @@ const STATIC: SettingDef[] = [
   s('sourceGallery', {
     id: 'search_photos',
     name: 'Search my photos',
-    desc: 'find photos and screenshots by what they show and the words in them (iPhone: the Photos permission; Android: photo folders you pick)',
+    desc: 'find photos and screenshots by what they show and the words in them',
     section: 'phoneSearch',
     type: 'boolean',
     risk: 'destructive',
@@ -1229,7 +1360,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'choose_allowed_photos',
     name: 'Choose which photos',
-    desc: 'iPhone: pick which photos Sidekick may see (the phone’s own picker opens)',
+    desc: 'pick which photos Sidekick may see (the phone’s own picker opens)',
     section: 'phoneSearch',
     type: 'action',
     store: 'runtime',
@@ -1277,7 +1408,7 @@ const STATIC: SettingDef[] = [
   {
     id: 'picked_files',
     name: 'Picked files',
-    desc: 'add files (the file picker opens, in Downloads on Android) or remove one by name',
+    desc: 'add files (the file picker opens) or remove one by name',
     section: 'phoneSearch',
     type: 'list',
     store: 'runtime',
@@ -1292,7 +1423,7 @@ const STATIC: SettingDef[] = [
   s('searchPaused', {
     id: 'pause_phone_search',
     name: 'Pause reading',
-    desc: 'stop reading new photos and files for now; what is already read can still be found',
+    desc: 'stop reading new photos and files for now',
     section: 'phoneSearch',
     type: 'boolean',
     risk: 'normal',
@@ -1326,7 +1457,19 @@ const SWITCHES: SettingDef[] = INTEGRATIONS.flatMap((i) =>
   i.switches.map((sw): SettingDef => ({
     id: switchSettingId(i.id, sw.id),
     name: `${i.name}: ${sw.label}`,
-    desc: i.description,
+    // The app's first sentence is the row's line; all of it is in the detail.
+    desc: firstSentence(i.description).replace(/[.!?]$/, ''),
+    ...(i.descriptionIphone
+      ? { descIos: firstSentence(i.descriptionIphone).replace(/[.!?]$/, '') }
+      : {}),
+    detail:
+      `One of the switches on Settings → Connections → ${i.name}: ${sw.label}. ${i.description} ` +
+      (i.descriptionIphone ? `On iPhone: ${i.descriptionIphone} ` : '') +
+      (i.needs ? `Needs: ${i.needs}. ` : '') +
+      (i.google
+        ? 'It uses the optional Google sign-in and talks to Google under your own account. '
+        : 'It works through the phone’s own app and permissions, on the phone. ') +
+      'Off: Sidekick says it is switched off when asked to do this.',
     section: 'connections',
     type: 'boolean',
     store: 'prefs',
@@ -1351,7 +1494,16 @@ export const SWITCH_OF: Record<string, { integration: string; sw: string; google
     ),
   );
 
-export const REGISTRY: SettingDef[] = [...STATIC, ...SWITCHES];
+/** Every setting, with its longer text and iPhone wording read in from settings-detail.ts. */
+export const REGISTRY: SettingDef[] = [...STATIC, ...SWITCHES].map((d) => ({
+  ...d,
+  detail: d.detail ?? SETTING_DETAIL[d.id],
+  nameIos: d.nameIos ?? SETTING_IOS[d.id]?.name,
+  descIos: d.descIos ?? SETTING_IOS[d.id]?.desc,
+}));
+
+export { PAGES };
+export type { PageId } from './settings-detail';
 
 export const settingById = (id: string) => REGISTRY.find((d) => d.id === id);
 

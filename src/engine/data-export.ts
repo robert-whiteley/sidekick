@@ -1,3 +1,4 @@
+import { record } from './activity';
 import { Directory, File } from 'expo-file-system';
 import { BackHandler, Platform } from 'react-native';
 
@@ -66,6 +67,16 @@ export async function exportAllData(): Promise<ExportResult> {
     };
     await copyAll(src, dst);
   }
+  record({
+    tool: 'export_data',
+    kind: 'file',
+    app: 'Files',
+    item: name,
+    open: null,
+    status: 'done',
+    note: 'Saved your export in the folder you chose.',
+    by: 'sidekick',
+  });
   return { folder: name, files };
 }
 
@@ -93,6 +104,12 @@ export async function deleteAllData(): Promise<void> {
   forgetConversation();
   // "How Sidekick answers" goes too (settings are wiped below; this covers every path).
   updateSettings({ answerStyle: '' });
+  // The smart-home address and token live in the keystore, which an iPhone keeps across a wipe.
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { forgetHomeAssistant } =
+    require('@/integrations/home-assistant') as typeof import('@/integrations/home-assistant');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  await forgetHomeAssistant().catch(() => {});
   await SidekickNative.llmUnload().catch(() => {});
   await SidekickNative.embedUnload().catch(() => {});
   if (Platform.OS === 'ios') {

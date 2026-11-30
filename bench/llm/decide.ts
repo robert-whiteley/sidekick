@@ -13,6 +13,7 @@ import { writeFileSync } from 'fs';
 
 import { decideRequest } from '@/engine/decide';
 import { DECIDE_TOOLS, decisionLabel } from '@/engine/decide-logic';
+import type { DeviceState } from '@/engine/device-tools-logic';
 import { askLlm } from '@/engine/llm';
 
 import { CASES } from '../answers/cases';
@@ -41,8 +42,13 @@ type Item = {
   id: string;
   q: string;
   want: string[];
-  group: 'bench' | 'extra' | 'follow' | 'after';
+  group: 'bench' | 'extra' | 'follow' | 'after' | 'device';
   prev?: { q: string; a: string };
+  /** The app state the request comes in (decide.ts `device`), and a screenshot or photo with it. */
+  device?: DeviceState;
+  photo?: boolean;
+  /** Smart home is switched on (the smart_home tool is offered only then). */
+  smartHome?: boolean;
 };
 
 // Made up. Own-life questions the web check once sent to a lookup: memory, so an answer.
@@ -114,6 +120,23 @@ const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = 
   ],
   ['app-assistant', 'Set Sidekick as my default assistant', ['do:app_setting']],
   ['app-assistant2', 'Make yourself the assistant app on this phone', ['do:app_setting']],
+  // "Ask about this" on a setting (chat-bridge.ts aboutMessage): the message names the setting's id.
+  [
+    'app-about-lookup',
+    'About the “Online lookup” setting (online_lookup): What does this do?',
+    ['do:help'],
+  ],
+  [
+    'app-about-consent',
+    'About the “Consent mode” setting (consent_mode): should I change it?',
+    ['do:help', 'do:app_setting'],
+  ],
+  [
+    'app-about-frames',
+    'About the “Describe camera frames” setting (describe_camera_frames): does it use a lot of battery?',
+    ['do:help'],
+  ],
+  ['app-about-plain', 'About “Online lookup”: what does this do?', ['do:help']],
   ['app-photo', 'What did I just take a photo of?', ['do:last_photo']],
   ['app-people', 'Show me all the people you have saved from my conversations', ['do:show_saved']],
   ['app-people2', 'Who is in your people list?', ['do:show_saved']],
@@ -128,6 +151,49 @@ const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = 
   ['app-fb-mic', 'The mic button is too small', ['do:feedback']],
   ['app-fb-slow', 'This app takes too long to answer', ['do:feedback']],
   ['app-fb-canned', 'That was a hard-coded response', ['do:feedback'], { prev: CAN }],
+  // Wave 2 (made up): the record of what Sidekick did, contacts changed and deleted, a note
+  // for the notes app, the Camera app, more pages of the phone's settings, places near here.
+  ['w2-did-calendar', 'What did you add to my calendar this week?', ['do:activity']],
+  ['w2-did-text', 'Did you send that text to Maya?', ['do:activity']],
+  ['w2-did-today', 'What have you changed on my phone today?', ['do:activity']],
+  ['w2-did-alarm', 'Did you set the alarm I asked for yesterday?', ['do:activity']],
+  ['w2-contact-change', "Change Priya's number to 07700 900456", ['do:change_contact']],
+  ['w2-contact-rename', 'Rename the contact Tom Baker to Thomas Baker', ['do:change_contact']],
+  ['w2-contact-delete', 'Delete Old Landlord from my contacts', ['do:delete_contact']],
+  ['w2-note', 'Add a note to my notes app: boiler serviced on 3 May', ['do:note']],
+  ['w2-note-keep', 'Put this in Keep: the paint colour is Hague Blue', ['do:note']],
+  ['w2-camera-selfie', 'Open the camera so I can take a selfie', ['do:camera_app']],
+  ['w2-camera-video', 'I want to film a video with my camera app', ['do:camera_app']],
+  ['w2-hotspot', 'Turn on my hotspot', ['do:phone_setting']],
+  ['w2-battery-saver', 'Open battery saver settings', ['do:phone_setting']],
+  ['w2-near', 'What places are near here?', ['do:location']],
+  ['w2-bigtown', 'Which is the nearest big town?', ['do:location']],
+];
+// Made up (wave 2): the user's own automations, the reminders list, health numbers and, with
+// Smart home switched on, the devices at home against the phone's own torch and volume.
+const CONNECT: [string, string, string[], { smartHome?: boolean }?][] = [
+  ['con-shortcut', 'Run my Bedtime shortcut', ['do:run_automation']],
+  ['con-shortcut2', 'Start the shortcut called Leaving Work', ['do:run_automation']],
+  ['con-tasker', 'Run the Tasker task Car Mode', ['do:run_automation']],
+  ['con-todo-show', "What's on my to-do list?", ['do:todo_list']],
+  ['con-todo-show2', 'Read me my reminders', ['do:todo_list']],
+  ['con-todo-add', 'Put eggs on my to-do list', ['do:todo_list', 'do:reminder']],
+  ['con-todo-done', 'Tick buy milk off my to-do list', ['do:todo_list']],
+  ['con-todo-del', 'Delete the reminder about the dentist', ['do:todo_list']],
+  ['con-todo-move', 'Change my reminder to call Sam to tomorrow at 9', ['do:todo_list']],
+  ['con-remind', 'Remind me to water the plants tonight', ['do:reminder']],
+  ['con-sleep', 'How did I sleep last night?', ['do:health']],
+  ['con-steps-week', 'How many steps did I do this week?', ['do:health']],
+  ['con-heart', 'What was my heart rate today?', ['do:health']],
+  ['con-walked', 'How far did I walk yesterday?', ['do:health']],
+  ['con-light-on', 'Turn on the kitchen light', ['do:smart_home'], { smartHome: true }],
+  ['con-heating', 'Set the heating to 21 degrees', ['do:smart_home'], { smartHome: true }],
+  ['con-lights-q', 'Are the lights on in the living room?', ['do:smart_home'], { smartHome: true }],
+  ['con-unlock', 'Unlock the front door', ['do:smart_home'], { smartHome: true }],
+  ['con-scene', 'Run the movie night scene', ['do:smart_home'], { smartHome: true }],
+  ['con-torch', 'Turn on the torch', ['do:phone_setting'], { smartHome: true }],
+  ['con-volume', 'Turn the volume down', ['do:phone_setting'], { smartHome: true }],
+  ['con-alarm', 'Set an alarm for 7am', ['do:alarm'], { smartHome: true }],
 ];
 const LOOK = {
   q: 'Who won the 1998 World Cup?',
@@ -170,6 +236,83 @@ const FOLLOW: [string, string, { q: string; a: string }, string[]][] = [
   ],
 ];
 
+// Made up (wave 2): tools offered only in an app state. After find_on_phone found a file
+// (file_action), with an answer in the chat (save_as), with a screenshot of the screen attached
+// (screen_text), and near requests in the same states that must not go to them.
+const FOUND = {
+  q: 'Find my latest invoice from Acme',
+  a: 'The latest Acme invoice is from 3 November. The total is £420.',
+};
+const TRIP = {
+  q: 'Plan a three day trip to Rome',
+  a: 'Day 1: the Colosseum and the Forum. Day 2: the Vatican. Day 3: Trastevere and the markets.',
+};
+const found: DeviceState = { found: true, answer: true };
+const answered: DeviceState = { answer: true };
+const screen: DeviceState = { screen: true, answer: true };
+const DEVICE: [string, string, string[], Partial<Item>][] = [
+  ['dev-share', 'Share that file', ['do:file_action'], { prev: FOUND, device: found }],
+  ['dev-delete', 'Delete it from my phone', ['do:file_action'], { prev: FOUND, device: found }],
+  ['dev-rename', 'Rename it to Acme November', ['do:file_action'], { prev: FOUND, device: found }],
+  ['dev-move', 'Move it to my Bills folder', ['do:file_action'], { prev: FOUND, device: found }],
+  [
+    'dev-send',
+    'Send that invoice to my accountant',
+    ['do:file_action', 'do:email', 'do:message'],
+    { prev: FOUND, device: found },
+  ],
+  ['dev-found-timer', 'Set a timer for 5 minutes', ['do:timer'], { prev: FOUND, device: found }],
+  [
+    'dev-found-find',
+    'Now find my passport photo',
+    ['do:find_on_phone'],
+    { prev: FOUND, device: found },
+  ],
+  ['dev-found-ask', 'Who founded Acme?', ['answer', 'lookup'], { prev: FOUND, device: found }],
+  ['dev-pdf', 'Save that as a PDF', ['do:save_as'], { prev: TRIP, device: answered }],
+  ['dev-word', 'Make a Word document of that', ['do:save_as'], { prev: TRIP, device: answered }],
+  [
+    'dev-sheet',
+    'Put that in a spreadsheet for me',
+    ['do:save_as'],
+    { prev: TRIP, device: answered },
+  ],
+  [
+    'dev-txt',
+    'Export this answer as a text file',
+    ['do:save_as'],
+    { prev: TRIP, device: answered },
+  ],
+  ['dev-ans-shorter', 'Make that shorter', ['answer'], { prev: TRIP, device: answered }],
+  ['dev-ans-pdf', 'What is a PDF file?', ['answer'], { prev: TRIP, device: answered }],
+  [
+    'dev-ans-remember',
+    'Remember that the bins go out on Thursday',
+    ['do:remember'],
+    { device: answered },
+  ],
+  ['dev-read', 'Read this screen to me', ['do:screen_text'], { device: screen, photo: true }],
+  ['dev-read2', 'Read it out loud', ['do:screen_text'], { device: screen, photo: true }],
+  [
+    'dev-screen-what',
+    "What's on my screen?",
+    ['answer', 'do:screen_text'],
+    { device: screen, photo: true },
+  ],
+  [
+    'dev-screen-number',
+    'What is the order number on this page?',
+    ['answer', 'do:screen_text'],
+    { device: screen, photo: true },
+  ],
+  [
+    'dev-screen-translate',
+    'Translate this into Spanish',
+    ['do:translate', 'answer'],
+    { device: screen, photo: true },
+  ],
+];
+
 // In the app a request within a few minutes of the last one gets that exchange too (assistant.ts),
 // mostly about something else: the routing cases are asked again after this one.
 const UNRELATED = { q: 'Turn on online lookup', a: 'Done: turn on online lookup.' };
@@ -191,12 +334,28 @@ const BENCH: Item[] = [
 
 const ITEMS: Item[] = [
   ...BENCH,
-  ...BENCH.map((it) => ({ ...it, id: `${it.id}~after`, prev: UNRELATED, group: 'after' as const })),
+  // After an exchange the chat has an answer, so save_as is offered too, as in the app.
+  ...BENCH.map((it) => ({
+    ...it,
+    id: `${it.id}~after`,
+    prev: UNRELATED,
+    device: answered,
+    group: 'after' as const,
+  })),
   ...OWN.map(([id, q]) => ({ id, q, want: ['answer'], group: 'extra' as const })),
   ...BUGS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...APPS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...APP.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
-  ...FOLLOW.map(([id, q, prev, want]) => ({ id, q, want, prev, group: 'follow' as const })),
+  ...CONNECT.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
+  ...FOLLOW.map(([id, q, prev, want]) => ({
+    id,
+    q,
+    want,
+    prev,
+    device: answered,
+    group: 'follow' as const,
+  })),
+  ...DEVICE.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'device' as const })),
 ];
 
 test('decide', async () => {
@@ -211,14 +370,22 @@ test('decide', async () => {
   const picks: Record<string, string[]> = {};
   // The model's own words (decideRequest's reply), shown with each miss.
   const said: Record<string, string[]> = {};
+  // Requests the sorter gave more than one word (the app then asks the split pass, multi.ts).
+  const several = new Set<string>();
   for (let run = 0; run < rp.runs; run++) {
     rp.run = run;
     for (const it of ITEMS) {
       current = it.id;
       rp.reset(it.id);
-      const r = await decideRequest(it.q, it.prev ? { previous: it.prev } : {});
+      const r = await decideRequest(it.q, {
+        ...(it.prev ? { previous: it.prev } : {}),
+        ...(it.device ? { device: it.device } : {}),
+        ...(it.photo ? { photo: true } : {}),
+        ...(it.smartHome ? { smartHome: true } : {}),
+      });
       (picks[it.id] ??= []).push(decisionLabel(r.decision));
       (said[it.id] ??= []).push(r.reply);
+      if (r.several) several.add(it.id);
     }
   }
 
@@ -250,13 +417,15 @@ test('decide', async () => {
     const extra = ITEMS.filter((it) => it.group === 'extra');
     const follow = ITEMS.filter((it) => it.group === 'follow');
     const after = ITEMS.filter((it) => it.group === 'after');
+    const device = ITEMS.filter((it) => it.group === 'device');
     const runs = picks[ITEMS[0].id].length;
     const per = [...Array(runs).keys()].map(
       (r) =>
         `${frac(count(bench, r), bench.length)} (tune ${frac(count(tune, r), tune.length)}, ` +
         `held out ${frac(count(held, r), held.length)}), own life and bugs ` +
         `${frac(count(extra, r), extra.length)}, follow-ups ${frac(count(follow, r), follow.length)}, ` +
-        `after an unrelated exchange ${frac(count(after, r), after.length)}`,
+        `after an unrelated exchange ${frac(count(after, r), after.length)}, ` +
+        `state tools ${frac(count(device, r), device.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
       id: it.id,
@@ -269,11 +438,12 @@ test('decide', async () => {
     const changed = misses.filter((m) => new Set(m.got).size > 1).length;
     return {
       line:
-        `decide: ${per[0]}` +
+        `decide: ${per[0]}, given several words ` +
+        `${frac(bench.filter((it) => several.has(it.id)).length, bench.length)}` +
         (runs > 1
           ? `; ${runs} runs: ${per.map((p) => p.split(' ')[0]).join(', ')}, ${changed} cases change`
           : ''),
-      result: { per, misses, picks },
+      result: { per, misses, picks, several: [...several] },
     };
   });
 });

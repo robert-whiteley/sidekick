@@ -8,6 +8,7 @@ import {
   accessState,
   requestAccess,
 } from '@/engine/access';
+import { settingDesc } from './registry-text';
 import { Button, styles } from './ui';
 import { AppText } from '@/ui';
 
@@ -42,7 +43,7 @@ export function AccessRow({ id }: { id: AccessId }) {
         {d.name}: {STATE[state]}
       </AppText>
       <AppText variant="bodySmall" tone="muted">
-        {d.desc.charAt(0).toUpperCase() + d.desc.slice(1)}. {String(d.consequence ?? '')}
+        {settingDesc(d.id)}
       </AppText>
       {state === 'allowed' ? (
         <Button title="Take back in phone settings" onPress={() => void openAccessSettings(id)} />

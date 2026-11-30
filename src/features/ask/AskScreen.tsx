@@ -34,6 +34,7 @@ import {
 import SidekickNative from '../../../modules/sidekick-native';
 import {
   answer as answerQuestion,
+  type AnswerResult as Answer,
   chooseAnswerVersion,
   DEFAULT_PHOTO_QUESTION,
   forgetLastExchange,
@@ -137,6 +138,8 @@ import {
   type ChatMedia,
   type ChatMessage,
   type Dictation,
+  type DictationEnd,
+  DICTATION_FINAL_WAIT_MS,
   DICTATION_MAX_MS,
   MIC_TAP_MAX_MS,
   pausedLongEnough,
@@ -147,6 +150,9 @@ import {
   finishedAnnouncement,
   isMicTap,
   keptVersions,
+  type Point,
+  slidOff,
+  withinMs,
   startDictation,
   lastExchange,
   mediaForAnswer,
@@ -183,11 +189,16 @@ import { ListenIntro } from './ListenIntro';
 import { listenIntroText, takeListenIntro } from './listen-intro';
 import { DraftCard } from './DraftCard';
 import { setRerunner } from '@/engine/continue-request';
+import { type PartOutcome, skippedText } from '@/engine/multi-run';
 import { Icon } from './Icon';
 import { type MessageAction, MessageBubble } from './MessageBubble';
 import { NoticeItem, useNotices } from './NoticeLines';
 import { QueuedMessages } from './QueuedMessages';
 import { ScreenGrabBar } from './ScreenGrabBar';
+import { ScreenCrop } from './ScreenCrop';
+import { watchCalls } from '@/engine/call-voice';
+import type { Box } from './screen-crop-logic';
+import { NO_WORDS, screenWords, setScreenNow } from '@/engine/screen-read';
 import { DARK, LIGHT } from './theme';
 import { useEntry } from './useEntry';
 import { type SharedItem, sharedComposerText, sharedKind, watchShares } from '@/engine/share-in';
@@ -221,7 +232,13 @@ type Phase = 'idle' | 'loading' | 'thinking' | 'answering';
 const INTRO_NOTICE = 'intro';
 
 /** How the listening ends, shown beside "Listening 0:12" above the field. */
-const MIC_HINT = { tap: 'Tap the mic when done', hold: 'Let go when done' };
+const MIC_HINT = {
+  tap: 'Tap the mic when done',
+  hold: 'Let go when done',
+  /** Dictating into the field: the mic is the Send arrow, with Stop dictating beside it. */
+  send: 'Tap Send when done',
+  release: 'Let go to send, slide away to keep',
+};
 
 /** How long a screenshot from the assist key is used for questions. */
 const SCREEN_TTL_MS = 2 * 60_000;
@@ -386,6 +403,7 @@ export function AskScreen({
   }, []);
   const stopRef = useRef<(why: 'stop' | 'now') => void>(() => {});
   const [screen, setScreen] = useState<ScreenGrab | null>(null);
+  const [cropping, setCropping] = useState(false);
   // A shared file, recording, web page or selected text the next questions are about.
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const attachmentRef = useRef<Attachment | null>(null);
@@ -422,8 +440,13 @@ export function AskScreen({
   const readBackRef = useRef<string | null>(null);
   // Driving / walking: bigger buttons, answers spoken, drafts read back.
   const [handsFreeMode, setHandsFreeMode] = useState(() => handsFreeOn());
-  /** The current mic press: when it started, or that it ends hands-free listening. */
-  const micPress = useRef<{ start: number } | 'end' | null>(null);
+  /**
+   * The current mic press: when and where it started, and whether it ends the listening (the
+   * mic, or the Send arrow it turned into, pressed while listening).
+   */
+  const micPress = useRef<{ start: number; at: Point; end?: boolean } | null>(null);
+  /** A dictation is being sent: waiting for its final words (Send is not pressed twice). */
+  const dictationSendingRef = useRef(false);
   /** The composer's mic is dictating: heard words go into the field, nothing is sent. */
   const dictationRef = useRef<Dictation | null>(null);
   /** Microphone access was given in this session: later presses start with no wait. */
@@ -432,10 +455,11 @@ export function AskScreen({
   const holdSeqRef = useRef(0);
   /** The native microphone is recording for the current listening. */
   const pttOnRef = useRef(false);
-  /** When the mic opened and how it ends, for the line above the field. */
-  const [mic, setMic] = useState<{ since: number; hint: string }>({
+  /** When the mic opened, how it ends (the line above the field) and whether it dictates. */
+  const [mic, setMic] = useState<{ since: number; hint: string; dictate: boolean }>({
     since: 0,
     hint: MIC_HINT.tap,
+    dictate: false,
   });
   /** The current listening's words: when it began, and when they last changed. */
   const heardRef = useRef<{ startedAt: number; lastWordAt: number | null; text: string }>({
@@ -547,6 +571,9 @@ export function AskScreen({
       setMessages((m) => [...m, { id: `in${at}`, role: 'assistant', text, at }]);
       new StreamingSpeaker(true).finish(text);
     });
+    // A ringing call in hands-free mode: who is calling is said, then answer or decline by
+    // voice (Settings → Assistant → Answer calls by voice; call-voice.ts).
+    const stopCalls = watchCalls(() => busyRef.current || holdingRef.current);
     // The car connects / disconnects, or walk mode times out.
     const poll = setInterval(() => setHandsFreeMode(handsFreeOn()), 30_000);
     return () => {
@@ -554,6 +581,7 @@ export function AskScreen({
       stopButton();
       stopTicks();
       stopIncoming();
+      stopCalls();
       clearInterval(poll);
     };
   }, []);
@@ -795,7 +823,14 @@ export function AskScreen({
     const seq = ++holdSeqRef.current;
     heardRef.current = { startedAt: Date.now(), lastWordAt: null, text: '' };
     setHolding(true);
-    setMic({ since: Date.now(), hint: free ? MIC_HINT.tap : MIC_HINT.hold });
+    const hint = dictate
+      ? free
+        ? MIC_HINT.send
+        : MIC_HINT.release
+      : free
+        ? MIC_HINT.tap
+        : MIC_HINT.hold;
+    setMic({ since: Date.now(), hint, dictate });
     setStatus('');
     if (free) handsFree.current = setTimeout(() => holdEndRef.current(), maxMs);
     if (!micAllowedRef.current) {
@@ -822,7 +857,8 @@ export function AskScreen({
     haptic('listen');
   };
 
-  const holdEnd = async () => {
+  // `end`: how a dictation ends (chat-logic.ts DictationEnd); hands-free asks what was heard.
+  const holdEnd = async (end: DictationEnd = 'keep') => {
     setAsking(false);
     if (handsFree.current) clearTimeout(handsFree.current);
     handsFree.current = null;
@@ -839,16 +875,31 @@ export function AskScreen({
     }
     pttOnRef.current = false;
     setStatus('Transcribing…');
+    // Sending a dictation waits for the final words, but not for ever: past the cap, what was
+    // heard so far (the live words keep coming meanwhile) is sent.
+    const sending = !!dictationRef.current && end !== 'keep';
+    if (sending) dictationSendingRef.current = true;
     try {
-      const { text, voice } = await SidekickNative.pttStop();
+      const stopped = SidekickNative.pttStop();
+      const { text, voice } = (sending
+        ? await withinMs(stopped, DICTATION_FINAL_WAIT_MS)
+        : await stopped) ?? { text: '', voice: null };
       if (voice && !offRecordRef.current) void learnOwnerVoice(voice).catch(() => {});
-      // Dictation: the final words replace the live ones in the field, to edit or send.
+      // Dictation: the final words replace the live ones in the field.
       const d = dictationRef.current;
       if (d) {
         dictationRef.current = null;
-        const heard = text.trim() || d.heard;
+        const heard = text.trim() || d.heard.trim();
         if (heard) setQuestion(dictationText(d, heard));
-        setStatus(heard ? '' : "I didn't catch that.");
+        // The Send arrow sends the field (typed words too); letting go of a held mic sends only
+        // when something was heard (a press with nothing said sends nothing).
+        const hasSomething =
+          !!questionRef.current.trim() || !!photoRef.current || filePendingRef.current;
+        const send = end === 'send' ? hasSomething : end === 'release' && !!heard;
+        setStatus(heard || send ? '' : "I didn't catch that.");
+        if (!send) return;
+        dictationSendingRef.current = false;
+        await ask();
         return;
       }
       if (!text) {
@@ -861,33 +912,50 @@ export function AskScreen({
       // Dictation: what was heard so far stays in the field.
       dictationRef.current = null;
       setStatus(`Couldn't hear you: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      dictationSendingRef.current = false;
     }
   };
 
-  // Mic: tap to dictate and tap again when done, or hold to talk and let go; the words stream
-  // into the field and stay there to edit or send. Hands-free (driving / walking) asks at once.
-  const micIn = () => {
+  // Mic: tap to dictate, then tap the Send arrow it turned into (stops and sends) or Stop
+  // dictating (the words stay to edit); or hold to talk and let go to send, sliding away first to
+  // keep the words instead. The words stream into the field. Hands-free (driving / walking) asks
+  // what was heard.
+  const micIn = (at: Point) => {
+    if (dictationSendingRef.current) return;
     if (holdingRef.current || handsFree.current) {
-      micPress.current = 'end';
+      micPress.current = { start: Date.now(), at, end: true };
       return;
     }
-    micPress.current = { start: Date.now() };
+    micPress.current = { start: Date.now(), at };
     void holdStart(false, HANDS_FREE_MAX_MS, !handsFreeMode);
   };
-  const micOut = () => {
+  const micOut = (at: Point) => {
     const p = micPress.current;
     micPress.current = null;
     if (!p) return;
-    if (p === 'end') return void holdEnd();
+    const dictating = !!dictationRef.current;
+    if (p.end) {
+      // The Send arrow: let go away from it, and nothing happens (it keeps listening).
+      if (dictating && slidOff(p.at, at)) return;
+      return void holdEnd(dictating ? 'send' : 'keep');
+    }
     // The microphone was refused meanwhile: nothing is listening, so nothing to keep open.
     if (!holdingRef.current) return;
     if (isMicTap(p.start)) {
-      // Tapped: it listens until the mic is tapped again. Nothing ends it on a pause; only a
-      // long safety limit does (a mic left on by mistake).
-      const maxMs = dictationRef.current ? DICTATION_MAX_MS : MIC_TAP_MAX_MS;
+      // Tapped: it listens until Send, Stop dictating or the mic is tapped again. Nothing ends it
+      // on a pause; only a long safety limit does (a mic left on by mistake).
+      const maxMs = dictating ? DICTATION_MAX_MS : MIC_TAP_MAX_MS;
       handsFree.current = setTimeout(() => holdEndRef.current(), maxMs);
-      setMic((m) => ({ ...m, hint: MIC_HINT.tap }));
-    } else void holdEnd();
+      setMic((m) => ({ ...m, hint: dictating ? MIC_HINT.send : MIC_HINT.tap }));
+    } else void holdEnd(dictating ? (slidOff(p.at, at) ? 'keep' : 'release') : 'keep');
+  };
+  // A screen reader's double tap on the mic: it starts as a tap would, and ends as Send would.
+  const micActivate = () => {
+    if (dictationSendingRef.current) return;
+    if (holdingRef.current || handsFree.current)
+      return void holdEnd(dictationRef.current ? 'send' : 'keep');
+    void holdStart(true, handsFreeMode ? MIC_TAP_MAX_MS : DICTATION_MAX_MS, !handsFreeMode);
   };
 
   // Typing while dictating: the edit is kept and later words go after it.
@@ -1320,6 +1388,11 @@ export function AskScreen({
     setSpeakingId(speak ? replyId : null);
     setProgress('');
     let tick: ReturnType<typeof setInterval> | undefined;
+    // A request that holds several things gets a bubble for each part (assistant.ts answerParts):
+    // the one being written, and what the parts before it said (for the voice).
+    let bubbleId = replyId;
+    let saidBefore = '';
+    const partId = (i: number) => (i ? `${replyId}p${i}` : replyId);
     try {
       await Promise.all([
         stopFactInference(),
@@ -1366,17 +1439,75 @@ export function AskScreen({
           if (shownFinal && !imagePath && !grab)
             setMessages((m) => patchMessage(m, replyId, { webAsk: { question: q } }));
         },
+        onPart: (i: number, of: number, question: string) => {
+          const id = partId(i);
+          bubbleId = id;
+          const part = { index: i, of, question };
+          answered = false;
+          showStep('Thinking…');
+          setPhase('thinking');
+          setMessages((m) =>
+            i
+              ? [
+                  ...m,
+                  {
+                    id,
+                    role: 'assistant',
+                    text: '',
+                    at: Date.now(),
+                    pending: true,
+                    offRecord: offRecordNow,
+                    part,
+                  },
+                ]
+              : patchMessage(m, id, { part }),
+          );
+        },
+        onPartDone: (i: number, o: PartOutcome<Answer>) => {
+          if (!o.result) return;
+          const done = o.result;
+          if (done.text) saidBefore += `${done.text}\n`;
+          setMessages((m) =>
+            patchMessage(m, partId(i), {
+              ...resultPatch(done, o.question),
+              stopped: o.state === 'stopped' || undefined,
+            }),
+          );
+        },
+        onPartWebOffer: (i: number, question: string) =>
+          setMessages((m) => patchMessage(m, partId(i), { webAsk: { question } })),
       } as Parameters<typeof answerQuestion>[3];
+      // What a finished answer puts in its bubble.
+      const resultPatch = (x: Answer, asked: string): Partial<ChatMessage> => ({
+        text: x.text,
+        pending: false,
+        web: x.web ?? [],
+        webAsk: x.browserQuery
+          ? { question: asked, query: x.browserQuery }
+          : (x.webLink || (webOffered && asked === q)) && !imagePath && !grab
+            ? { question: asked, query: x.webQuery }
+            : { question: '' },
+        media: mediaForAnswer(x as Answer & { media?: ChatMedia[] }),
+        draftId: x.draftId,
+        textResult: att?.kind === 'selection' || undefined,
+        momentId: x.momentId,
+        picture: x.picture,
+        link: x.link,
+        links: x.links,
+      });
       holdLiveCamera(true);
+      // The screen asked about, for the screen_text tool (its exact words, on demand).
+      setScreenNow(grab && !grab.shared ? grab : null);
       const onAnswerText = (full: string) => {
         if (gaveUp) return;
         watch.alive(Date.now());
         if (!answered) setProgress('');
         answered = true;
-        written = full;
+        written = saidBefore + full;
         setPhase('answering');
-        setMessages((m) => patchMessage(m, replyId, { text: full }));
-        sp.update(full);
+        const id = bubbleId;
+        setMessages((m) => patchMessage(m, id, { text: full }));
+        sp.update(written);
       };
       const aboutFile = (a: Attachment): Promise<Awaited<ReturnType<typeof answerQuestion>>> =>
         answerShared(a, modelQ, onAnswerText, showStep, offRecordNow).then((x) => {
@@ -1415,9 +1546,10 @@ export function AskScreen({
         });
         const message = imagePath ? STALLED_PHOTO_TEXT : STALLED_TEXT;
         // What was written so far stays; the plain line and Retry follow it in the bubble.
+        const id = bubbleId;
         setMessages((m) =>
-          patchMessage(m, replyId, {
-            text: written,
+          patchMessage(m, id, {
+            text: written.slice(saidBefore.length),
             pending: false,
             failed: {
               message,
@@ -1434,40 +1566,41 @@ export function AskScreen({
       const stopped = stopReasonRef.current ? true : undefined;
       // Android's voice says when it has finished (onVoiceIdle); background passes wait for that.
       // A read-back is always said (it asks "Send it?"), even when answers aren't spoken.
-      const readBack = !!r.readBackId;
+      // So is a text the user asked to hear ("read this screen to me").
+      const readBack = !!r.readBackId || !!r.speakAloud;
       awaitingVoiceRef.current =
         (speak || readBack) && Platform.OS === 'android' && r.text.trim().length > 0;
-      readBackRef.current = readBack && Platform.OS === 'android' ? r.readBackId! : null;
+      readBackRef.current = r.readBackId && Platform.OS === 'android' ? r.readBackId : null;
       if (!awaitingVoiceRef.current) setSpeakingId(null);
       if (readBack && !speak) {
         const rb = new StreamingSpeaker(true);
         speaker.current = rb;
         if (awaitingVoiceRef.current) setSpeakingId(replyId);
         rb.finish(r.text);
-      } else sp.finish(r.text);
-      setWebUsed((r.web ?? []).length > 0);
-      setMessages((m) =>
-        patchMessage(m, replyId, {
-          text: r.text,
-          pending: false,
-          web: r.web ?? [],
-          webAsk: r.browserQuery
-            ? { question: q, query: r.browserQuery }
-            : (r.webLink || webOffered) && !imagePath && !grab
-              ? { question: q, query: r.webQuery }
-              : { question: '' },
-          media: mediaForAnswer(r as typeof r & { media?: ChatMedia[] }),
-          draftId: r.draftId,
-          textResult: att?.kind === 'selection' || undefined,
-          momentId: r.momentId,
-          picture: r.picture,
-          link: r.link,
-          links: r.links,
-          stopped,
-          // A picture is saved with its drawing, so it is not a version of a written answer.
-          ...(r.picture ? { versions: undefined, version: undefined } : {}),
-        }),
-      );
+      } else sp.finish(r.parts ? `${saidBefore}${skippedText(r.parts)}`.trimEnd() : r.text);
+      setWebUsed((r.parts?.flatMap((x) => x.result?.web ?? []) ?? r.web ?? []).length > 0);
+      // Several things: each part's bubble already shows its result; parts Stop skipped are said.
+      const skipped = r.parts ? skippedText(r.parts) : '';
+      const lastId = bubbleId;
+      if (r.parts)
+        setMessages((m) => [
+          // A part Stop ended before it wrote anything leaves no bubble waiting.
+          ...m.map((x) =>
+            x.id === lastId && x.pending ? { ...x, pending: false, stopped: true } : x,
+          ),
+          ...(skipped
+            ? [{ id: `${replyId}s`, role: 'assistant' as const, text: skipped, at: Date.now() }]
+            : []),
+        ]);
+      else
+        setMessages((m) =>
+          patchMessage(m, replyId, {
+            ...resultPatch(r, q),
+            stopped,
+            // A picture is saved with its drawing, so it is not a version of a written answer.
+            ...(r.picture ? { versions: undefined, version: undefined } : {}),
+          }),
+        );
       shownFinal = true;
       if (r.momentId != null) setMessages((m) => patchMessage(m, userId, { momentId: r.momentId }));
       if (!speak) conversation.current.answered(Date.now());
@@ -1482,8 +1615,9 @@ export function AskScreen({
       const stopped = stopReasonRef.current ? true : undefined;
       // Stopped (Stop, Send now, talking over it): the cancelled pass is no failure to report.
       // Failed: a plain line with Retry in the bubble; the raw error only in its details.
+      const id = bubbleId;
       setMessages((m) =>
-        patchMessage(m, replyId, {
+        patchMessage(m, id, {
           pending: false,
           stopped,
           failed: stopped
@@ -1496,6 +1630,7 @@ export function AskScreen({
     } finally {
       if (tick) clearInterval(tick);
       holdLiveCamera(false);
+      setScreenNow(null);
       owedRef.current = unansweredAfter(owed, {
         question: q,
         text: written,
@@ -1724,6 +1859,36 @@ export function AskScreen({
       setStatus('Saved screenshot');
     } catch (e) {
       setStatus(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  // "Read aloud" on the screenshot bar: the screen's words (its views' text, else read from the
+  // screenshot on the phone), shown in the chat and spoken.
+  const readScreen = async () => {
+    if (!screen || busyRef.current) return;
+    const at = Date.now();
+    setStatus('Reading the screen…');
+    const words = (await screenWords(screen).catch(() => '')) || NO_WORDS;
+    setStatus('');
+    const id = `a${at}`;
+    setMessages((m) => [...m, { id, role: 'assistant', text: words, at }]);
+    speaker.current?.stop();
+    const sp = new StreamingSpeaker(true);
+    speaker.current = sp;
+    setSpeakingId(Platform.OS === 'android' ? id : null);
+    sp.finish(words);
+  };
+
+  // "Pick a part": the box is cut out of the screenshot (a new file) and asked about instead.
+  const cropScreen = async (box: Box) => {
+    setCropping(false);
+    if (!screen?.shot || !SidekickNative.photoEdit) return;
+    try {
+      const r = await SidekickNative.photoEdit(screen.shot, 'rect', { ...box }, null);
+      setScreen({ ...screen, shot: r.path, text: '', cropped: true, at: Date.now() });
+    } catch (e) {
+      console.log(`[screen] crop failed: ${errorLabel(e)}`);
+      setStatus("Couldn't cut that part out.");
     }
   };
 
@@ -2078,7 +2243,24 @@ export function AskScreen({
               }
             />
           ) : screen ? (
-            <ScreenGrabBar grab={screen} onSave={saveScreen} onClose={() => setScreen(null)} />
+            <>
+              <ScreenGrabBar
+                grab={screen}
+                onSave={saveScreen}
+                onClose={() => setScreen(null)}
+                onRead={screen.shared ? undefined : () => void readScreen()}
+                onCrop={
+                  screen.shot && SidekickNative.photoEdit ? () => setCropping(true) : undefined
+                }
+              />
+              {cropping && screen.shot ? (
+                <ScreenCrop
+                  shot={screen.shot}
+                  onDone={(box) => void cropScreen(box)}
+                  onClose={() => setCropping(false)}
+                />
+              ) : null}
+            </>
           ) : null}
 
           {editingQueued ? (
@@ -2118,6 +2300,8 @@ export function AskScreen({
             onChange={editQuestion}
             placeholder={placeholder}
             onSend={() => {
+              // A dictation being sent already takes the field with it.
+              if (dictationSendingRef.current) return;
               haptic('tap');
               void ask();
             }}
@@ -2127,10 +2311,16 @@ export function AskScreen({
               stop();
             }}
             micOn={holding}
+            dictating={holding && mic.dictate}
             micSince={mic.since}
             micHint={mic.hint}
             onMicIn={micIn}
             onMicOut={micOut}
+            onMicActivate={micActivate}
+            onStopDictating={() => {
+              haptic('tap');
+              void holdEnd('keep');
+            }}
             cameraOn={cameraOn}
             onCamera={() => void toggleCamera()}
             onAttach={attachFile}

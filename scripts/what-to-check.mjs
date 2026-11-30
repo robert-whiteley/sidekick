@@ -13,9 +13,10 @@
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
-export const BENCHES = ['decide', 'fill', 'context', 'sheet', 'webno'];
+export const BENCHES = ['decide', 'fill', 'context', 'sheet', 'webno', 'multi'];
 // The sorter, the argument step and the chat's context are one path through the same prompts.
-const PROMPT_BENCHES = ['decide', 'fill', 'context'];
+// Several requests in one (multi) reads the sorter's words too.
+const PROMPT_BENCHES = ['decide', 'fill', 'context', 'multi'];
 
 // First match wins. `benches` and `emulator` say what the path can affect.
 const RULES = [

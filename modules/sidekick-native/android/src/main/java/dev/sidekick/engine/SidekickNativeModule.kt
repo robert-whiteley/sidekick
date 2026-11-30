@@ -15,6 +15,14 @@ class LlmCandidateRecord : Record {
   @Field val backend: String = "cpu"
 }
 
+/** One earlier turn of the chat: role "user" or "model" (ChatSeed). */
+class ChatTurnRecord : Record {
+  @Field val role: String = ""
+  @Field val text: String = ""
+}
+
+private fun List<ChatTurnRecord>?.toTurns(): List<ChatTurn> = orEmpty().map { ChatTurn(it.role, it.text) }
+
 class GenerateOptionsRecord : Record {
   @Field val maxTokens: Int? = null
   @Field val keepHistory: Boolean = false
@@ -24,6 +32,8 @@ class GenerateOptionsRecord : Record {
   @Field val offRecord: Boolean = false
   @Field val thinkingBudget: Int? = null
   @Field val cacheSystem: Boolean = false
+  /** The chat's earlier turns, for a chat that starts again. */
+  @Field val turns: List<ChatTurnRecord>? = null
 }
 
 class LlmTuningRecord : Record {
@@ -70,6 +80,9 @@ class SidekickNativeModule : Module() {
     Function("openAssistantSettings") { EntryPoints.openAssistantSettings(context) }
     Function("requestAddTile") { EntryPoints.requestAddTile(context) }
     Function("requestAddWidget") { EntryPoints.requestAddWidget(context) }
+    // Voice typing keyboard (VoiceKeyboard.kt): switched on by the user in the phone's settings.
+    Function("keyboardEnabled") { VoiceKeyboardService.enabled(context) }
+    Function("openKeyboardSettings") { VoiceKeyboardService.openSettings(context) }
 
     // Country for laws that depend on location: SIM, then mobile network, then language setting.
     Function("countryCode") {
@@ -108,7 +121,7 @@ class SidekickNativeModule : Module() {
       llm.generate(
         prompt,
         imagePath,
-        GenerateOptions(opts?.maxTokens, opts?.keepHistory ?: false, opts?.system, opts?.scratch ?: false, opts?.undoable ?: false, opts?.offRecord ?: false, opts?.thinkingBudget, opts?.cacheSystem ?: false),
+        GenerateOptions(opts?.maxTokens, opts?.keepHistory ?: false, opts?.system, opts?.scratch ?: false, opts?.undoable ?: false, opts?.offRecord ?: false, opts?.thinkingBudget, opts?.cacheSystem ?: false, opts?.turns.toTurns()),
         onText = { sendEvent("onLlmText", mapOf("requestId" to requestId, "text" to it)) },
         onFinish = { s ->
           promise.resolve(
@@ -617,8 +630,9 @@ class SidekickNativeModule : Module() {
       llm.resetBase()
     }
 
-    // Reads the system prompt in ahead of the first question (no-op result false if not loaded).
-    AsyncFunction("llmPrepare") { system: String? -> llm.prepare(system) }
+    // Reads the system prompt (and a restarted chat's earlier turns) in ahead of the next question
+    // (no-op result false if not loaded).
+    AsyncFunction("llmPrepare") { system: String?, turns: List<ChatTurnRecord>? -> llm.prepare(system, turns.toTurns()) }
 
     Function("llmCancel") { llm.cancel() }
     Function("llmUndoLast") { llm.undoLast() }

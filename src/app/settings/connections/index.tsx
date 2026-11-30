@@ -1,14 +1,17 @@
 import { useState } from 'react';
 
 import { readDeviceProfile } from '@/engine/device-profile';
-import { onIphone, platformText } from '@/engine/platform-text';
+import { onIphone } from '@/engine/platform-text';
 import type { ReadIncomingMode } from '@/engine/hands-free-logic';
+import { healthOffered } from '@/integrations/health';
 import { INTEGRATIONS } from '@/integrations/registry';
 import { Page } from '@/features/settings/Page';
+import { st } from '@/features/settings/registry-text';
 import { SourcesSection } from '@/features/settings/SourcesSection';
 import { useSettings } from '@/features/settings/useSettings';
 import { ChoiceRow, NavRow, Section } from '@/features/settings/ui';
 import { integrationAvailability } from '@/features/settings/connections-logic';
+import { AccessRow } from '@/features/settings/AccessRow';
 
 export default function ConnectionsSettings() {
   const [profile] = useState(() => readDeviceProfile());
@@ -17,8 +20,7 @@ export default function ConnectionsSettings() {
     <Page title="Connections">
       <Section title="Sending">
         <ChoiceRow
-          label={platformText('sendingLabel')}
-          hint={platformText('sendingHint')}
+          {...st('sending')}
           options={[
             { value: 'countdown', label: 'After 5 s' },
             { value: 'instant', label: 'At once' },
@@ -31,10 +33,7 @@ export default function ConnectionsSettings() {
         {/* iPhone apps can't read other apps' messages (ADR 0006). */}
         {onIphone() ? null : (
           <ChoiceRow<ReadIncomingMode>
-            label="Read new messages aloud"
-            hint={
-              'Reads new messages as they arrive; say "reply …" to answer. Needs Notification access.'
-            }
+            {...st('read_messages_aloud')}
             options={[
               { value: 'off', label: 'Off' },
               { value: 'headphones', label: 'With headphones or in the car' },
@@ -47,7 +46,8 @@ export default function ConnectionsSettings() {
         )}
       </Section>
       <Section title="Apps Sidekick can use">
-        {INTEGRATIONS.map((i) => {
+        {/* Health hides itself on Android while the build has no Health Connect permissions. */}
+        {INTEGRATIONS.filter((i) => i.id !== 'health' || healthOffered()).map((i) => {
           const a = integrationAvailability(i, profile);
           return (
             <NavRow
@@ -61,12 +61,33 @@ export default function ConnectionsSettings() {
                         .filter((s) => a.only!.includes(s.id))
                         .map((s) => s.label.replace(/ \(.*\)$/, '').toLowerCase())
                         .join(', ')}`
-                    : i.description
+                    : profile.platform === 'ios'
+                      ? (i.descriptionIphone ?? i.description)
+                      : i.description
               }
               href={{ pathname: '/settings/connections/[id]', params: { id: i.id } }}
             />
           );
         })}
+      </Section>
+      {/* The iPhone's own Reminders app can hold the reminders made here (apple-reminders.ts). */}
+      {onIphone() ? (
+        <Section title="Reminders">
+          <ChoiceRow<'sidekick' | 'apple'>
+            {...st('reminders_list')}
+            options={[
+              { value: 'sidekick', label: 'Sidekick’s list' },
+              { value: 'apple', label: 'Apple Reminders' },
+            ]}
+            value={settings.remindersIn}
+            recommended="sidekick"
+            onChange={(v) => set({ remindersIn: v ?? 'sidekick' })}
+          />
+          {settings.remindersIn === 'apple' ? <AccessRow id="reminders" /> : null}
+        </Section>
+      ) : null}
+      <Section title="Smart home">
+        <NavRow {...st('smart_home')} href="/settings/connections/smart-home" />
       </Section>
       <SourcesSection onChanged={() => {}} />
     </Page>

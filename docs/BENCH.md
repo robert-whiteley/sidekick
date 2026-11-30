@@ -624,7 +624,8 @@ both times.
   name was then new in 10 of 10, but "Now one about a lighthouse keeper called Ada" was still
   the old story in 2 of 3 runs. Not fixed by wording; in a kept chat, where the turns are real
   turns, it never happened (0 of about 50), so the fix is to give a restarted chat its turns as
-  turns (LiteRT-LM's initial messages, a native change on both platforms; not done here). The
+  turns (LiteRT-LM's initial messages, a native change on both platforms; done since, see "A
+  restarted chat gets its turns back as turns" below). The
   stories the model wrote itself in the bench were never copied (10 a run); a story request
   with "my cat Luna" was refused twice before ("I do not have any stories about your cat
   Luna"), another answer from the notes.
@@ -641,6 +642,94 @@ this change does not touch, 191/202 with follow-ups 10/12 and after an unrelated
 191/202, the same as `chat-like` without the change in a run of the same hour (main had 193,
 10/12, 193 the day before). `ask.py` now closes its kept chats before exit: the engine's own
 clean-up crashed after the replies were written and failed two jobs of one run.
+
+### A restarted chat gets its turns back as turns (29 Nov, wave 2)
+
+The fix named above, done: when the model's chat starts again (reload, compaction, Try again, a
+stopped answer) the app hands the last turns to LiteRT-LM as the conversation's initial messages
+(`GenerateOptions.turns`; `ChatSeed.kt` / `LlmEngine.kt`, `Llm.swift`), and the system prompt
+keeps only the running summary. The bench measures the same thing: its stand-in for the native
+chat starts a fresh chat with the turns it is given, and `ask.py` reads them in with
+`create_conversation(messages=…)`, as it always did for a kept chat.
+
+| Context bench (102 questions)                            | All         | Chat kept | Fresh chat | New story (32) |
+| -------------------------------------------------------- | ----------- | --------- | ---------- | -------------- |
+| Before (merge-final): turns as text in the system prompt | 97          | 49        | 48         | 30             |
+| Turns as real turns, the user's side bare                | 97          | 50        | 47         | **32**         |
+| Turns as real turns, written as the question was put     | **100, 98** | 50, 49    | **50, 49** | **32, 32**     |
+
+Kept and fresh are out of 51 each; the last row is two runs of the final commit (the app
+samples, so a run moves by one or two).
+
+- **The copied story is gone.** "Now one about a lighthouse keeper called Ada" was the old story
+  with the name changed in 3 of 3 runs before; with real turns every new-story request in a fresh
+  chat got a new story (16 of 16 in each run).
+- **The user's side must look like the next question.** With the earlier user turns handed back
+  bare ("Write me a four-line poem") and the next one arriving as every question does ("Now:
+  Sunday 29 November 2026, 21:12. Question: What is it about?"), the model took the date line
+  for the thing asked about: "I do not have any information about what is happening on Sunday,
+  November 29, 2026, at 21:12." Three fresh-chat misses of that kind (the poem, the fox's age,
+  "which flour?"); a kept chat had none, because there every user turn has that shape. The
+  turns are now handed back as they first reached the model (`questionPart`, with the time each
+  was asked): a fresh chat now scores what a kept one does, 50 and 50 in one run, 49 and 49 in
+  the other (there the poem's answer, "a quiet, cozy moment … a warm drink", had none of the
+  words the check looks for, kept and fresh alike).
+- **What is left** is not about restarts: "Who is bringing the lemon cake on Thursday?" is
+  sorted as a plain answer and gets no notes, kept or fresh (see "What it costs" above).
+
+Cost: none in tokens. The turns were in the system prompt before and are after it now; the
+header and footer lines around them (about 45 tokens) are gone, and each user turn carries its
+date line (about 12 tokens). On Android the start of a chat (system prompt + turns) is read in
+ahead of the next question as before (`llmPrepare`), and the kept prompts of the sorter and the
+reply pass are untouched.
+
+Other benches on the same commit: decide 192/202, follow-ups 11/12, after an unrelated exchange 192/202 (as on merge-final); fill 187/190 in two runs (188 on merge-final) and sheet 9/11 then 10/11 (10 on merge-final), neither of whose prompts this change touches (only `assistant.ts`, `conversation.ts` and `llm.ts` changed in `src`), so those are the model's sampling; webno as before.
+
+### Wave 2 engine: to check on a phone
+
+Nothing below could be run in the cloud (native code); the JVM tests cover the rules only
+(`ChatSeedTest`, `ReloadableTest`, `MemoryPressureTest`).
+
+**Restarted chat (Android and iPhone).**
+
+1. Ask for a short story about a lighthouse keeper called Mara, then "What is her boat called?".
+   Tap Try again on the last answer (the chat starts again), then ask "Now one about a
+   lighthouse keeper called Ada": a new story, not Mara's. Ask for a four-line poem, close and
+   reopen the app (the model loads again), ask "What is it about?": an answer about the poem.
+2. Log: no "earlier turns could not be restored" (Android tag `SidekickLlm`; iPhone `[llm]`).
+   If it appears the chat started without its turns: that is the fallback, and a bug to report.
+3. Timing, from the `[ask] text … ms ttft … ms` lines: the first question after Try again, and
+   the first after reopening the app, against the build before (same chat). Expected: the same
+   or a little faster (the same turns are read, about 45 tokens fewer). On Android a question
+   asked a few seconds after a compaction (`[chat] compacting` in the log) should not re-read
+   the turns: ttft like any other question's.
+4. A long chat until `[chat] compacting (size)` shows, then a question about something said
+   three exchanges ago: answered.
+
+**iPhone sorter.** Unchanged (its system prompt is still read on every request; see ROADMAP
+"iPhone: system prompts kept read in"). Note the `[decide] … in … ms` times on the iPhone 13
+mini as the number a later fix has to beat.
+
+**Speech-to-text released when quiet (Android).**
+
+1. Memory: Listen on, `adb shell dumpsys meminfo app.ondevice.sidekick` (TOTAL PSS) right after
+   it starts, then after 4 quiet minutes. Log (tag `SidekickSpeech`): "speech-to-text released
+   (idle 180 s)". Expected: about 1 GB less; note the figure.
+2. Speak a sentence after the release: the log says "speech-to-text loaded again in N ms", and
+   the whole sentence is in Live notes, first word included. Note N: if it is long enough to
+   notice, the idle time should become a setting (ROADMAP).
+3. Wake word after a quiet while: "Hey Sidekick, what time is it?" in one breath. The wake word
+   is heard at once (it never unloads); the question's text arrives after the load. Note the time
+   from the end of the question to the first spoken word, against the same with it loaded.
+4. Two people talking for ten minutes with pauses under three minutes: no release in between
+   (no "released" line), lines and speakers as before.
+5. Push-to-talk after a quiet while (Listen on or off): hold the mic and speak at once; the text
+   is complete. Note the time from letting go to the text, against the same with it loaded.
+6. Memory pressure: with Listen on and the chat model loaded, open a few heavy apps; the log
+   (tag `SidekickMemory`) lists "speech-to-text" among what was freed, and the next sentence is
+   still transcribed.
+7. Changing the speech language (Settings → Language) and the Parakeet thread count (speed
+   bench) while it is released and while it is loaded: the next line uses the new one.
 
 ## Rules vs model, thinking (27 Nov 2026)
 
@@ -956,6 +1045,106 @@ time is my train tomorrow?" and "When does my car registration run out?" now go 
 calendar is handed on to the normal answer, which looks in memory. Web check and sheet bench
 unchanged (15/15 through the sorter, 10/11).
 
+### Several requests in one sentence (30 Nov 2026, cloud model benches)
+
+"Set an alarm for 7 and text Sam I'm running late" did one thing or neither: the sorter picks one
+tool for a request. The model now decides whether a request holds several things, with no word
+or punctuation rule. `bench/llm/multi.ts` (workflow bench `multi`, in `all`) asks 52 made-up
+requests (`multi-cases.ts`): 28 compound ones (two tools; a tool and a question; a second part
+that refers to the first, "…and another one for 6:30"; three parts; three each in Spanish and
+Japanese) and 24 single ones that only look compound ("Text Sam that Ana and I are late", "bread
+and butter pudding recipe", "Start a 15 minute timer and call it pasta", three each in Spanish
+and Japanese). A case is right when the request is read as the right number of parts in order,
+every part is sorted to an allowed choice and its arguments hold the values asked; a single
+request must stay single and be sorted and filled right. The steps are the app's own
+(`decideRequest`, the split pass, the reply pass, `fillPrompt` with its retry).
+
+| Design                                                                       | right (52) | compound right (28) | parts counted right (28) | single left single (24) | cost for a single request                      |
+| ---------------------------------------------------------------------------- | ---------- | ------------------- | ------------------------ | ----------------------- | ---------------------------------------------- |
+| (a) split pass before every request, own kept prompt                         | 44, 45     | 22, 22              | 27, 26                   | 23, 23                  | one more pass (about 0.8 s), a 4th kept prompt |
+| (a) folded into the reply pass: A, B or the parts (`gate.ts`)                | —          | —                   | 24                       | 22                      | none after an exchange; follow-ups 5/12        |
+| (a) two questions under one kept prompt (`multi-shared.ts`)                  | —          | —                   | 4                        | 24                      | one more pass, three kept prompts              |
+| (b) the sorter has a word "several" (`multi-sorter.ts`)                      | —          | —                   | 6                        | 24                      | none                                           |
+| (b) the sorter gives a word for each thing, arguments from the whole request | 42         | 19                  | 27                       | 23                      | none                                           |
+| (c) the argument step may return a list (`multi-designs.ts`)                 | 24, 25     | 2                   | 2                        | 24                      | none                                           |
+| **kept: the sorter gives a word for each thing; only then the split pass**   | **44, 43** | **21, 20**          | **25, 25**               | **23, 23**              | **none**                                       |
+
+**(a) A pass of its own** says how many things a request holds and writes each as its own
+request; each part then goes through the sorter and the argument step like any request. Three
+forms of its reply were tried. "1, or each thing on its own line": 34 of 52 at first, because
+the model put a heading line ("Several things:") before the parts, which became a part of its
+own; without the heading it said "1" for a third of the compound requests (39 and 40 of 52),
+since its first word had to be either "1" or the start of a request. With the count first ("2",
+then the lines) 27 of 28 compound requests were split and 44 of 52 cases were right. Later parts
+read the part before them in three ways on the same splits: when the reply pass says so 45,
+always 44, only for their arguments 44, so the app's usual way stays. This design is as good as
+the kept one, but it costs every request one more pass and needs a fourth kept system prompt;
+the phone keeps three (LlmEngine `MAX_BASES`), and a fourth pushes one out, which on the Pixel 5
+meant re-reading a prompt at 50 to 66 tokens a second.
+
+Two ways to keep it at three prompts failed. One pass for both questions (a reply to the last
+exchange, a request of its own, or the parts): it split 24 of 28, but called only 5 of the 12
+follow-ups a reply (the reply pass 11) and 18 of 198 unrelated requests a reply (the reply pass
+7). Two separate questions under one kept system prompt: the reply question held (10 of 12, 195
+of 198), but the split question then said "1" for 24 of the 28 compound requests.
+
+**(b) The sorter says so.** A catalog word "several" was picked for 6 of 28 compound requests:
+the sorter names the first thing's tool. Asked instead for a word for each thing ("alarm,
+message"), it gave the right number of words for 26 or 27 of 28 compound and 23 of 24 single
+requests, and the 202 routing cases held (191 with that prompt in the probe, 192 in the full
+bench, where 3 of the 202 were given several words; four of them are compound requests). Filling
+each tool from the whole request scores 42 by the bench's checks, but the arguments take in the
+other parts ("play" with the whole sentence as the query, an alarm labelled "jazz", a message
+whose text is the whole request), two things for one tool are filled the same twice, a question
+is answered with the whole request, and a part can't be asked again by itself after a
+permission.
+
+**(c) A list from the argument step** needs the sorter's one tool to be the only one: 2 of 28.
+
+**Kept: (b) as the signal, (a) only then.** The sorter's kept prompt asks for a word for each
+thing; its reply is cut after six tokens and only the comma after the first word is read. For
+several words the split pass writes the parts (its prompt is not kept: it is read each time),
+or says "1", and then the request runs as the sorter first read it. 44 and 43 of 52 in two runs
+(the app samples): compound 21 and 20 of 28 (25 split right), single 23 of 24; by kind, in the
+first run, two tools 8/8, tool and question 4/5, referring 2/5, three parts 2/4, single 17/18,
+Spanish 6/6, Japanese 5/6. The sorter gave several words for 27 of 28 compound and 1 of 24
+single requests. The other scores hold: decide 192/202, own life and bugs 54/62, follow-ups
+11/12, after an unrelated exchange 192/202 (merge-final: the same four numbers), context 99/102
+(97), sheet 10/11, argument step 187/190 (188; its prompts are unchanged, the third miss is a
+sampled reply to "What does the online lookup setting do?").
+
+What is still wrong: "Text Ana happy birthday and explain how a rainbow forms" is read as one
+message (the explanation goes into the text); "Text Tom that dinner is at 8 and send the same to
+Sarah" got one word from the sorter; "Translate good morning into French and text it to Chloe"
+texts the words "good morning" or "Text it to Chloe" (the "it" is the first part's result, and
+"Translate … into French" alone is sorted as an answer); "Remind me about it at 6 the evening
+before" keeps "it" when the split pass does not name the dentist; "Start a 15 minute timer and
+call it pasta" is split in two; "Open the calculator" alone is sorted as an answer, "Turn off the
+torch" is filled as on, and one Japanese request was written out as one part only. The model
+sometimes writes the parts in English or, with a German example in its prompt, in German; a
+Chinese example took the German one's place.
+
+**Cost on the phone** (the Pixel 5 reads 50 to 66 tokens a second and writes 4 to 8; estimates
+from the bench's token counts at 4 characters a token, not measured on a phone):
+
+| Request                                        | Extra work                                                                                                             | Extra time            |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| single (the sorter gives one word)             | none: no pass, no token (the sorter's reply ends after its word); its kept prompt is about 60 tokens longer, read once | 0 s                   |
+| single given several words (1 of 24, 3 of 202) | the split pass: about 400 tokens read, 1 or 2 written                                                                  | about 6 to 8 s        |
+| compound                                       | 3 to 5 more sorter tokens; the split pass: about 400 tokens read (379 of system prompt, the request), about 15 written | about 8 to 13 s       |
+| each part                                      | as a request of its own: the sorter (1.7 s), the reply pass after the first (0.8 s), its arguments or its answer       | as two requests today |
+
+So two tools asked at once take about 25 to 35 s on the Pixel 5 against 15 to 20 s asked one
+after the other, most of it the argument steps, and a plain request is no slower. The split
+pass's 6 to 8 s of reading is the price of not keeping a fourth prompt; kept (design a) it would
+cost every request about 0.8 s instead.
+
+The first bench asked every design at once (about 1,300 prompts, seven system prompts) and did
+not finish in 80 minutes on the runner. The designs now have a bench each (`multi-sorter`,
+`multi-shared`, `multi-designs`, `gate`: run by name, not in `all`), `multi` alone takes about 6
+minutes, and `ask.py` asks the prompts of one system prompt together, keeps one read in at a
+time instead of all of them, and prints its progress.
+
 ### The app's own chat, data and controls (29 Nov 2026, cloud model benches)
 
 Feedback from the phone (1.0.1): "delete the chat" opened the Delete-everything sheet; "what did
@@ -998,6 +1187,239 @@ setting's id, or as features ("What does the online lookup setting do?"), and th
 and values or the features part is read. "Delete everything Sidekick has saved" was filled as `keep_memories`
 with a made-up `do` in two runs (it then only says the keep period; nothing is deleted).
 Sheet 10 of 11 in three runs and 9 in one (not touched here); the browser-link check is unchanged.
+
+### Sidekick's own settings: two sorter misses and "Ask about this" (29 Nov 2026, cloud model benches)
+
+The two requests left wrong above were fixed through the catalog: `help` now says "which of its
+settings to change for a goal (longer battery, speed, privacy)", `app_setting` says "making
+Sidekick (yourself) the phone's assistant app", with one made-up example each ("Which of your
+settings should I change so you answer faster?", "Be this phone's assistant app from now on").
+"Which setting should I change to make the battery last longer?" now goes to `help` and "Make
+yourself the assistant app on this phone" to `app_setting`; "Delete everything you kept today"
+(a calendar delete before) is right as well.
+
+| Sorter                                        | 202 alone | after an unrelated exchange | follow-ups (12) | own life, bugs and app requests |
+| --------------------------------------------- | --------- | --------------------------- | --------------- | ------------------------------- |
+| merge-final                                   | 192       | 192                         | 11              | 54 of 62                        |
+| **the two lines and two examples (kept)**     | **192**   | **192**                     | **11**          | **57 of the same 62, 59 of 66** |
+| … and an example of the "Ask about this" form | 190       | 190                         | 11              | 57 of 66                        |
+
+Press and hold a setting → Ask about this now sends the setting's registry id: "About the
+“Online lookup” setting (online_lookup): What does this do?". Four such requests were added to
+the sorter cases and three to the argument cases. Sorter: two of the four went to `help`; "…:
+should I change it?" and the form without an id ("About “Online lookup”: what does this do?")
+were plain answers. One made-up example of the form ('About the “Speak answers” setting
+(speak_answers): is it worth turning on?') set "should I change it?" right, but the tallest
+mountain became a lookup, "Let me hear what Priya said about the boiler again" a repeat, and
+"Delete everything you kept today", "What more can you do?" and the car registration went
+wrong again (190 of 202, 57 of 66), so it is not kept. Still wrong in the kept run: those two
+"about" requests, "Push my haircut back to 5pm" (reminder), "What's Priya's phone number?"
+(memory), "Allow Sidekick to use my calendar" (event) and two own-life requests.
+
+**Arguments.** With the id in the message and the setting as `help`'s second, optional
+argument, 0 of 3 kept their setting: the first reply was `{"help": "settings"}` (the tool's
+name as the key), refused for the missing `about`, and the retry wrote `{"about": "settings"}`
+or `{"about": "film_when_locked"}`. `help` now has one argument, `about`: features, settings or
+a setting's id (given back as `{about: 'settings', setting: id}`), and the shapes seen are read
+instead of refused: the value under the tool's name, the setting as the key (`{"read_back":
+"What does this do?"}`), and the model's own word for a feature (`{"about": "camera"}`).
+
+| Arguments (`fill.ts`)                          | right after the retry | on the first try |
+| ---------------------------------------------- | --------------------- | ---------------- |
+| merge-final                                    | 188 of 190            | not kept         |
+| id in the message, `setting` a second argument | 190 of 196            | 184              |
+| one argument with the ids as values            | 189 of 195            | 177              |
+| **… and the model's shapes read**              | **193 of 195**        | **188**          |
+
+All three "About the … setting (id)" cases, "What does the online lookup setting do?" (wrong
+on merge-final), the battery question (`about: settings`) and "Make yourself the assistant app
+on this phone" (`phone_assistant`) are filled right. The two misses: "Email myself a note to
+buy stamps" (as before) and "Which setting should I change so answers are read out loud?",
+filled as features in this run (`{"help": "about: features"}`). A miss line now shows the
+refused first reply. Context 101 of 102. Sheet 9 of 11 in both runs on this branch against 10 on
+merge-final the same evening: "What is the most expensive item?" was filled as a maximum per
+team. Its prompt was written out and holds nothing this branch changed (the sheet tool's own
+line and the table), and 9 was seen before, so it is taken as sampling; worth a second look if
+it stays at 9 after the merge. The browser-link check is unchanged.
+
+### Tools that follow the app's state (29 Nov 2026, cloud model benches)
+
+Wave 2 added three tools the sorter is offered only in the app state they need
+(`device-tools-logic.ts offeredNow`): `file_action` after `find_on_phone` found a file, `save_as`
+once the chat has an answer, `screen_text` with an assist screenshot. The 202 routing cases
+therefore get the same sorter prompt as before. The cases asked after an exchange (the 202 again
+and the 12 follow-ups) now run with `save_as` offered, as in the app. 20 made-up requests in
+those states (`DEVICE` in `bench/llm/decide.ts`: 12 for the tools, 8 near requests that must not
+go to them) are scored apart as "state tools"; 10 argument cases were added to `fill.ts`.
+
+| Build                                            | decide  | follow-ups | after an exchange | state tools | fill    |
+| ------------------------------------------------ | ------- | ---------- | ----------------- | ----------- | ------- |
+| merge-final before                               | 192/202 | 11/12      | 192/202           | –           | 188/190 |
+| first wording                                    | 192/202 | 11/12      | 193/202           | 18/20       | 198/200 |
+| lines reworded, "with a screenshot of my screen" | 192/202 | 11/12      | 193/202           | 20/20       | 197/200 |
+
+- First wording, two misses: "Delete it from my phone" after a found invoice went to
+  `delete_event` (the reply pass called it a request of its own, so the sorter saw no invoice),
+  and "What is the order number on this page?" with a screenshot went to `find_on_phone`.
+  `file_action`'s line now names the thing first ("the photo or file just found on my phone: …
+  delete it from the phone"), and with an assist screenshot the request line says "with a
+  screenshot of my screen" instead of "with a photo" (state, from the app).
+- No routing case went to one of the three tools in either run; none of the 202 moved.
+- Arguments: all 10 new cases right with the first wording. The reworded `screen_text` line
+  lost one ("order number" → `read_aloud`); its `do` argument now carries the distinction in its
+  own description, which the sorter does not read: all 10 right again. The two old misses stay
+  ("Email myself a note…", "What does the online lookup setting do?"). "Switch on do not
+  disturb" (`{"dnd": "on"}`, a prompt this branch does not change) was right in the first run
+  and refused in the next two, so the old cases read 188/190 and 187/190 on this branch.
+- Sheet read 9/11 on this branch in three runs and 10/11 on merge-final. The extra miss ("What
+  is the most expensive item?") is a prompt this branch does not change (read as the bench
+  writes it: nothing in it comes from this branch), and other wave-2 branches got 9/11 and
+  10/11 in the same hour, so it looks like the runner, not the code; not proven. context 97/102
+  as before; webno alone 18/20 (held out 13/14 and 14/16), through the sorter 16/16 (10/12, 15/15).
+
+### Automations, reminders list, health and smart home (29 Nov 2026, cloud model benches)
+
+Four tools came with the wave 2 connections: `run_automation`, `todo_list`, `health` and
+`smart_home` (offered only while Smart home is on). 22 made-up requests (`CONNECT` in
+`bench/llm/decide.ts`, 8 of them with Smart home on, three of those near pairs: the torch, the
+volume, an alarm) are scored with the own-life and app requests; 18 argument cases were added to
+`fill.ts`. Steps moved from `phone_info` to `health` (either is right for "how many steps today":
+both give the same answer).
+
+| Sorter                                                                                                 | 202 alone | after an unrelated exchange | follow-ups (12) | own life, bugs, app | new requests |
+| ------------------------------------------------------------------------------------------------------ | --------- | --------------------------- | --------------- | ------------------- | ------------ |
+| merge-final                                                                                            | 192       | 192                         | 11              | not asked           | not asked    |
+| `my_reminders`, `health` ("my health and fitness numbers: …"), `smart_home`                            | 191       | 191                         | 11              | 73 of 83            | 18 of 21     |
+| the same with three made-up examples (sleep, a moved reminder, a scene)                                | 189       | 189                         | 11              | 73 of 83            | 19 of 21     |
+| `todo_list` by that name, sleep first in the health line, only the scene example                       | 191       | 191                         | 11              | 73 of 83            | 19 of 21     |
+| **… `todo_list` can add, the health line ends "(read from the phone's health data, not from memory)"** | **192**   | **192**                     | **11**          | **74 of 84**        | **21 of 22** |
+
+What went wrong on the way, and why the kept lines read as they do: named `my_reminders` the tool
+took "Show me my alarms"; the examples for sleep and for moving a reminder fixed neither and cost
+three of the 202, so only the scene example stays (it is shown only with Smart home on, where "Run
+the movie night scene" had been a plain answer); "How did I sleep last night?" was sorted as a
+question about my own life in memory until the line said the numbers are not from memory; "Add
+bread to my to-do list" was sorted to the list tool, which now adds (through the reminder tool's
+own path). Still wrong in the kept run: "Change my reminder to call Sam to tomorrow at 9" goes to
+`reminder`, which makes a new reminder instead of moving the old one. As before, a difference of
+two or three of the 202 between runs is sampling.
+
+**Arguments** (`fill.ts`): 204 of 208 (203 and 202 of 206 in the earlier runs). 17 of the 18 new
+cases are right in the last two runs; "Put eggs on my to-do list" comes with the whole request as
+the title, and the app's reminder reader takes the thing out of it (`tools.ts`). With "switch them
+on or off" in the `smart_home` line the model once wrote `{"do": "switch", "value": "on"}`; the
+verbs are now the choices themselves. Of the 190 older cases 187 are right in each run (merge-final
+188): "Email myself a note…" and "What does the online lookup setting do?" as before, and a third
+that differs by run ("Switch on do not disturb" as `{"dnd": "on"}`, or "Delete everything Sidekick
+has saved" filled as `conversation_notes`; the settings list grew by six ids).
+
+Chat context 100 of 102 (merge-final 97), sheet 10 of 11, the web check through the sorter 16/16,
+11/12 and 15/15: none touched here.
+
+### Wave 2: what Sidekick did, contacts, hand-offs, places near here (29–30 Nov 2026, cloud model benches)
+
+Five tools were added (`activity`, `change_contact`, `delete_contact`, `note`, `camera_app`),
+`phone_setting` opens 18 more pages of the phone's settings, and `location` lost
+`nearest_town` / `nearest_city` for one value whose answer the model writes from rows of the
+places around (no population cut-off in code). 15 made-up sorter requests (`w2-…` in `APP`,
+`bench/llm/decide.ts`) and 13 argument cases (`fill.ts`) were added. merge-final before:
+sorter 192 of 202, follow-ups 11 of 12, arguments 188 of 190, context 97 of 102, sheet 10 of 11.
+
+| Run (Gemma 4 E2B, cloud)                                                         | 202 alone | after an unrelated exchange | follow-ups | own life, bugs, app (77) | new requests right (15) | arguments  |
+| -------------------------------------------------------------------------------- | --------- | --------------------------- | ---------- | ------------------------ | ----------------------- | ---------- |
+| 1: `activity` line lists what is recorded; location value `nearby`               | 190       | 190                         | 11         | 65                       | 13                      | 198 of 203 |
+| 2: `activity` "your own past actions"; two made-up examples; value `nearest`     | 187       | 187                         | 11         | 64                       | 13                      | 197 of 203 |
+| 3: the examples taken out; value `nearest_places`, listed first                  | 192       | 192                         | 11         | 64                       | 11                      | 200 of 203 |
+| **4 (kept): `activity` line leads with "did you do it, and what have you done"** | **192**   | **192**                     | **11**     | **63**                   | **12**                  | not rerun  |
+
+- Run 1: the `activity` line named events, alarms and messages, and took "Add bread to my to-do
+  list", "Recap my day" and "What did I do yesterday?". The line now says it is a question to
+  the assistant about what it already did.
+- Run 2: two made-up examples (one for `activity`, one for `camera_app`) moved three unrelated
+  requests ("Every Monday at 8 tell me the weather", "Bring up the calculator app", "Accendi la
+  torcia"), so they were taken out again. As the earlier runs showed, each example moves
+  requests at the edge.
+- Arguments: as `nearby`, and as `nearest` listed after `where_now`, "What's the nearest city to
+  here?" / "Which town is closest to me?" / "What places are near here?" were filled as
+  `where_now` (one of three, then two of three). Named `nearest_places` and listed first, all
+  three are right. The three left wrong are the old ones (an email to myself, the id of the
+  online lookup setting, `delete_everything`). `activity` once wrote "what you did for me
+  earlier" as the name to search for; a search by a name that finds no row now hands the model
+  the rows of that time and kind instead, and the argument's line says a name or a title.
+- Still wrong in the kept run, of the new requests: "What did you add to my calendar this
+  week?" goes to `calendar` (it then reads the calendar, which shows the event but not who
+  added it), "Did you send that text to Maya?" is a plain answer (the chat's own turns usually
+  hold it; after a new chat they do not), and "Open the camera so I can take a selfie" switches
+  Sidekick's live camera on instead of opening the Camera app. "What have you changed on my
+  phone today?", "Did you set the alarm I asked for yesterday?", both contact changes, the
+  delete, both notes, the video, both settings pages and both "near here" requests are right.
+- Context 96 of 102 and sheet 9 of 11 in run 1 (merge-final: 97 and 10; neither prompt was
+  touched here, and the sheet bench has given 9 or 10 with the same prompt before). The browser-link
+  check is unchanged.
+
+### Prompt budgets (29 Nov 2026)
+
+`__tests__/prompt-sizes-test.ts` fails when an always-read prompt is over its budget. Sizes on
+the day the budgets were set (characters; tokens are characters / 4, an estimate), measured
+with `PROMPT_SIZES=1 npx jest prompt-sizes`. The bench run that goes with them is run 4 above.
+
+| Prompt                                                    | Characters | About tokens | Budget |
+| --------------------------------------------------------- | ---------- | ------------ | ------ |
+| Chat system prompt (Android)                              | 853        | 214          | 900    |
+| Chat system prompt (iPhone part added)                    | 1,114      | 279          | 1,170  |
+| … with the user's own answer style at its longest         | 1,449      | 363          | 1,510  |
+| Sorter catalog, every tool offered, online lookup on      | 8,960      | 2,240        | 9,200  |
+| Sorter catalog, online lookup off                         | 8,717      | 2,180        | 8,950  |
+| Reply pass                                                | 1,185      | 297          | 1,250  |
+| Argument step, system prompt                              | 98         | 25           | 110    |
+| App guide, both parts (only for a question about the app) | 5,436      | 1,359        | 5,550  |
+| App guide, what it can do                                 | 3,238      | 810          | 3,350  |
+| App guide, buttons and screens                            | 2,865      | 717          | 2,950  |
+
+Wave 2 added about 700 characters to the sorter catalog (five tool lines and two longer ones)
+and about 370 to the app guide (its two limits in `app-guide-test.ts` went from 5,000 to 5,400
+and from 2,900 to 3,200). A budget is raised only with a new row here and a bench run above it.
+
+### All of wave 2 together for 1.0.3 (30 Nov 2026, cloud model benches)
+
+The `wave2` branch (PR 125) merges w2-engine, w2-copy, w2-device, w2-connect, w2-record, mic-send
+and w2-multi. Each branch added tool lines and examples to the same sorter prompt, so the
+combined catalog is the largest the sorter has been given.
+
+| Prompt (characters)                                  | record branch alone | all of wave 2                                   | Budget now |
+| ---------------------------------------------------- | ------------------- | ----------------------------------------------- | ---------- |
+| Sorter catalog, every tool offered, online lookup on | 8,960               | 10,685 (10,693 before `camera_app` lost a word) | 10,700     |
+| Sorter catalog, online lookup off                    | 8,717               | 10,442                                          | 10,460     |
+| App guide, both parts                                | 5,436               | 6,411                                           | 6,420      |
+| App guide, what it can do                            | 3,238               | 4,035                                           | 4,040      |
+| App guide, buttons and screens                       | 2,865               | 3,043                                           | 3,050      |
+
+A plain request sees less than the first row: `file_action`, `save_as`, `screen_text` and
+`smart_home` are offered only in their state (about 9,600 characters with online lookup on).
+
+| Build (sorter, 202 cases)                           | decide                             | after an exchange | follow-ups | other benches                                                                                      |
+| --------------------------------------------------- | ---------------------------------- | ----------------- | ---------- | -------------------------------------------------------------------------------------------------- |
+| w2-record alone                                     | 192                                | 192               | 11/12      |                                                                                                    |
+| five wave-2 branches and mic-send merged            | 188 (3 runs: 188 ×3)               | 190, 188          | 11/12      | context 100/102, fill 232/236, sheet 9/11, webno through the sorter 14/14                          |
+| … `open_app` "open or bring up an app on the phone" | 191                                | 194               | 11/12      |                                                                                                    |
+| … and w2-multi (a word for each thing asked)        | 191                                | 190               | 11/12      | context 100, fill 230/236, sheet 10/11, multi 43/52, webno 15/15, 12/12, 15/15                     |
+| … a made-up flight word-problem example             | 191                                | 190               | 11/12      | context 100, multi 43/52                                                                           |
+| **… `camera_app` without "selfie" (the branch)**    | **192, 187, 187 (3 runs: 187 ×3)** | **191, 187, 187** | **11/12**  | context 100/102, fill 234/236 (226 first try), sheet 10/11, multi 42/52, webno 15/15, 11/12, 15/15 |
+
+Tried and not kept: `calculate` "a sum I give …; a word problem is answer" and the rule "Asking
+you to send me myself a message, a text, an email or a call is answer" (188, after an exchange
+185; neither set its own cases right).
+
+**Not settled.** The same commit gave 192 / 191 in one run and 187 / 187 in two others (the runs
+within one job agree; separate jobs do not), so the combined sorter sits around 187 to 192 of 202
+against 192 for each branch alone. The misses move between runs rather than grow in one place:
+word problems sent to `calculate` (bat and ball), "Turn off the camera" to `camera_setting`,
+"Send me a message with a joke" and "Call me" to `message` / `call`, "Take me to …" to `ride`,
+"The alarm went off too early" to `alarm`. Wording one line fixed its case and moved others each
+time. What would likely help more than wording: offering fewer lines at once, as the state
+tools and `smart_home` already are (for example `todo_list` only with Apple Reminders chosen,
+`run_automation` only with Tasker or on iPhone, `health` only where a health store is
+declared); that is a design change for after 1.0.3.
 
 ### Thinking
 

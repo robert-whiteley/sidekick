@@ -8,6 +8,8 @@ import { integration } from '@/integrations/registry';
 import { integrationAvailability } from '@/features/settings/connections-logic';
 import { AccessRow } from '@/features/settings/AccessRow';
 import { Page } from '@/features/settings/Page';
+import { st } from '@/features/settings/registry-text';
+import { switchSettingId } from '@/engine/settings-registry';
 import { Row, Section } from '@/features/settings/ui';
 import { AppText } from '@/ui';
 
@@ -32,7 +34,13 @@ export default function ConnectionSettings() {
     <Page title={item.name}>
       <Section title={item.name}>
         {/* Unavailable on iPhone: the Android description would only list what isn't there. */}
-        {a.available || profile.platform !== 'ios' ? <AppText>{item.description}</AppText> : null}
+        {a.available || profile.platform !== 'ios' ? (
+          <AppText>
+            {profile.platform === 'ios'
+              ? (item.descriptionIphone ?? item.description)
+              : item.description}
+          </AppText>
+        ) : null}
         {!a.available && (
           <AppText variant="bodySmall" tone="muted">
             {a.why}
@@ -44,7 +52,9 @@ export default function ConnectionSettings() {
             .map((sw) => (
               <Row
                 key={sw.id}
+                {...st(switchSettingId(item.id, sw.id))}
                 label={sw.label}
+                hint={undefined}
                 value={isOn(item.id, sw.id)}
                 onChange={(v) => {
                   // Google features ask Google's own consent for just that access first.

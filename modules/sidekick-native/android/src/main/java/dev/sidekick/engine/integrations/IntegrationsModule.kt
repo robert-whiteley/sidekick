@@ -6,6 +6,7 @@ import dev.sidekick.engine.NotificationCapture
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.launch
 
 /** JS: src/integrations/native.ts. */
 class IntegrationsModule : Module() {
@@ -54,6 +55,8 @@ class IntegrationsModule : Module() {
     Function("brightness") { PhoneControls.brightness(context) }
     Function("setBrightness") { percent: Int -> PhoneControls.setBrightness(context, percent) }
     Function("openPanel") { kind: String -> PhoneControls.openPanel(context, activity, kind) }
+    Function("openCamera") { mode: String -> PhoneControls.openCamera(context, activity, mode) }
+    Function("createNote") { title: String, text: String -> PhoneControls.createNote(context, activity, title, text) }
     Function("playFromSearch") { query: String, pkg: String -> PhoneControls.playFromSearch(context, activity, query, pkg) }
     Function("isLocked") { PhoneControls.isLocked(context) }
     AsyncFunction("requestUnlock") { promise: Promise ->
@@ -61,7 +64,12 @@ class IntegrationsModule : Module() {
     }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
 
     // Phone extras (PhoneExtras.kt): status, steps, screen time, clipboard, find my phone, links, share-in.
-    Events("onShared", "onRecording")
+    Events("onShared", "onRecording", "onCall")
+    // A ringing call, answered or declined by voice in hands-free mode (Calls.kt).
+    Function("callsStatus") { Calls.status(context) }
+    Function("callsWatch") { on: Boolean -> Calls.watch(context, on) { sendEvent("onCall", it) } }
+    Function("callAnswer") { Calls.answer(context) }
+    Function("callDecline") { Calls.decline(context) }
     Function("chargeTimeRemaining") { PhoneExtras.chargeTimeRemaining(context) }
     Function("bootAt") { PhoneExtras.bootAt().toDouble() }
     Function("hasStepCounter") { PhoneExtras.hasStepCounter(context) }
@@ -114,6 +122,34 @@ class IntegrationsModule : Module() {
     AsyncFunction("googleClearToken") { token: String, promise: Promise ->
       val a = activity ?: return@AsyncFunction promise.resolve(null)
       GoogleAuth.clearToken(a, token, promise)
+    }
+
+    // The user's own Tasker tasks, run by name (Tasker.kt).
+    Function("taskerTasks") { Tasker.tasks(context) }
+    Function("taskerRun") { name: String, input: String -> Tasker.run(context, name, input) }
+
+    // Health Connect, read-only (Health.kt): one permission per kind of data, asked on first use.
+    Function("healthStatus") { Health.status(context) }
+    AsyncFunction("healthAllowed") { type: String, promise: Promise ->
+      Health.scope.launch {
+        try {
+          promise.resolve(Health.allowed(context, type))
+        } catch (e: Exception) {
+          promise.resolve(false)
+        }
+      }
+    }
+    AsyncFunction("healthRequest") { type: String, promise: Promise ->
+      Health.request(activity, type) { promise.resolve(it) }
+    }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
+    AsyncFunction("healthRead") { type: String, from: Double, to: Double, promise: Promise ->
+      Health.scope.launch {
+        try {
+          promise.resolve(Health.read(context, type, from.toLong(), to.toLong()))
+        } catch (e: Exception) {
+          promise.reject("E_HEALTH", e.javaClass.simpleName, null)
+        }
+      }
     }
 
     OnActivityResult { act, payload -> GoogleAuth.onActivityResult(act, payload.requestCode, payload.data) }

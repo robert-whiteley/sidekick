@@ -39,13 +39,15 @@ import { cameraChangeFor } from './camera-settings-logic';
 import { runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { runControl } from '@/integrations/phone-controls';
+import { type CameraMode, handNote, openCameraApp } from '@/integrations/hand-off';
+import { activityData, noteToolResult } from './activity';
 import type { Control, PanelKind } from '@/integrations/phone-controls-logic';
 import { integrationsNative, type MediaCommand } from '@/integrations/native';
 import type { Intent } from '@/integrations/parse';
 import { isOn } from '@/integrations/prefs';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
-import { parseWhen } from '@/memory/followup-logic';
+import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
 import { listSpeakers, savedFacts, saveFact } from '@/memory/store';
 import {
   calculateTool,
@@ -55,12 +57,19 @@ import {
   type DateArgs,
 } from '@/integrations/compute';
 import type { FindRequest } from './phone-search';
+import type { FileDo, SaveFormat, ScreenDo } from './device-tools-logic';
+import type { HealthKind } from '@/integrations/health-logic';
+import type { HomeAction } from '@/integrations/home-assistant-logic';
 import { parseTimeRangeRules, rememberRange, type TimeRange } from '@/memory/time-range';
 
 /** What the assistant does with a routed request. */
 export type RouteOutcome =
-  /** Say this (done, or an answer from a tool); link: a button under it that opens a screen. */
-  | { kind: 'reply'; text: string; link?: { label: string; href: string } }
+  /**
+   * Say this (done, or an answer from a tool); link: a button under it that opens a screen;
+   * done: set by a tool that acted at once (true: carried out), for the record of what
+   * Sidekick did (activity.ts).
+   */
+  | { kind: 'reply'; text: string; link?: { label: string; href: string }; done?: boolean }
   /** A draft card or a done action: handled like a rule's plan (read-back, countdown). */
   | { kind: 'plan'; plan: PlannedAction }
   /** Run this canonical request through the rules (reminders, routines, location, weather). */
@@ -86,6 +95,11 @@ export type RouteOutcome =
       feedback?: boolean;
       look?: boolean;
       lastPhoto?: boolean;
+      /**
+       * Raw rows a tool read for this question (what Sidekick did, the places around here):
+       * put in the answer prompt for this one answer, and the model answers from them.
+       */
+      data?: string;
     }
   /** Several web searches and a short report with sources (src/web/research.ts). */
   | { kind: 'research'; topic: string; news?: boolean }
@@ -97,7 +111,9 @@ export type RouteOutcome =
   | { kind: 'translate'; text: string; to: string }
   | { kind: 'recap'; req: RecapRequest }
   /** A photo or file the user allowed, found and read (phone-search.ts). */
-  | { kind: 'find'; req: FindRequest };
+  | { kind: 'find'; req: FindRequest }
+  /** The words on the screen asked about: read out, or added to the question (screen-read.ts). */
+  | { kind: 'screen'; do: ScreenDo };
 
 export type RouteContext = {
   routine?: boolean;
@@ -110,6 +126,17 @@ export type RouteContext = {
 
 const defaultAsk = async (prompt: string, system: string, maxTokens: number) =>
   (await askLlm(prompt, null, () => {}, { system, maxTokens, scratch: true })).text;
+
+// Wave 2 tools, loaded on use: each reaches its own native module or the network.
+/* eslint-disable @typescript-eslint/no-require-imports */
+const lazy = {
+  reminders: () => require('./reminders-tool') as typeof import('./reminders-tool'),
+  automations: () =>
+    require('@/integrations/automations') as typeof import('@/integrations/automations'),
+  smartHome: () => require('./smart-home') as typeof import('./smart-home'),
+  health: () => require('@/integrations/health') as typeof import('@/integrations/health'),
+};
+/* eslint-enable @typescript-eslint/no-require-imports */
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const computed = (text: string | null, fail: string): RouteOutcome => ({
@@ -174,13 +201,29 @@ async function runFeedback(text: string): Promise<RouteOutcome> {
   return plan ? { kind: 'plan', plan } : { kind: 'reply', text: "I couldn't start the email." };
 }
 
-/** One validated call → what to do. Info tools return their text for chaining. */
+/**
+ * One validated call → what to do. Where every tool finishes: an action that was carried out
+ * at once (or failed) is written to the record of what Sidekick did (activity.ts), unless the
+ * request is off the record.
+ */
 export async function runTool(
   name: string,
   a: Record<string, unknown>,
   question: string,
   ctx: RouteContext,
   now: Date = new Date(),
+): Promise<RouteOutcome | null> {
+  const outcome = await toolOutcome(name, a, question, ctx, now);
+  noteToolResult(name, a, outcome, ctx, now.getTime());
+  return outcome;
+}
+
+async function toolOutcome(
+  name: string,
+  a: Record<string, unknown>,
+  question: string,
+  ctx: RouteContext,
+  now: Date,
 ): Promise<RouteOutcome | null> {
   const intent = (i: Intent) =>
     planIntent(i, now).then((p): RouteOutcome | null => (p ? { kind: 'plan', plan: p } : null));
@@ -214,6 +257,23 @@ export async function runTool(
         },
       };
     }
+    case 'file_action': {
+      // The found file is the chat's: never from a routine's text.
+      if (ctx.routine) return null;
+      const { runFileAction } = await import('./file-actions');
+      const plan = await runFileAction(str(a.do) as FileDo, {
+        name: str(a.name),
+        folder: str(a.folder),
+      });
+      return { kind: 'plan', plan };
+    }
+    case 'save_as': {
+      if (ctx.routine) return null;
+      const { runSaveAs } = await import('./save-as');
+      return { kind: 'plan', plan: await runSaveAs(str(a.format) as SaveFormat, str(a.name)) };
+    }
+    case 'screen_text':
+      return { kind: 'screen', do: str(a.do) as ScreenDo };
     case 'research':
       return { kind: 'research', topic: str(a.topic) || question, news: a.news === true };
     case 'edit_photo': {
@@ -354,8 +414,61 @@ export async function runTool(
       return intent({ type: 'reply', name: str(a.to) || null, text: str(a.text) });
     case 'read_messages':
       return intent({ type: 'readMessages', name: str(a.from) || null });
-    case 'reminder':
+    case 'reminder': {
+      // iPhone with Apple Reminders chosen: added there; else Sidekick's own list, as before.
+      const apple = await lazy.reminders().addToAppleReminders(str(a.what), str(a.when), now);
+      if (apple) return { kind: 'plan', plan: apple };
       return rules(`remind me to ${str(a.what)} ${str(a.when)}`);
+    }
+    case 'todo_list':
+      if (ctx.routine) return null;
+      // Adding is the reminder tool's work, whichever of the two the model named.
+      if (a.do === 'add') {
+        if (!str(a.title)) return { kind: 'reply', text: 'What should I add to your list?' };
+        // The model often gives the whole request as the title ("Put eggs on my to-do list",
+        // cloud bench, 29 Nov): the reminder reader takes the thing out of it.
+        const what = parseReminderRequest(str(a.title), now)?.title ?? str(a.title);
+        return runTool('reminder', { what, when: str(a.when) }, question, ctx, now);
+      }
+      return {
+        kind: 'plan',
+        plan: await lazy
+          .reminders()
+          .remindersTool(
+            { do: str(a.do), when: str(a.when), title: str(a.title) },
+            question,
+            ctx.ask ?? defaultAsk,
+            now,
+          ),
+      };
+    case 'run_automation':
+      if (ctx.routine) return null;
+      return {
+        kind: 'plan',
+        plan: await lazy
+          .automations()
+          .runAutomation(str(a.name), str(a.input), question, ctx.ask ?? defaultAsk),
+      };
+    case 'smart_home':
+      return {
+        kind: 'plan',
+        plan: await lazy
+          .smartHome()
+          .smartHomeTool(
+            { do: str(a.do) as HomeAction, value: str(a.value) },
+            question,
+            ctx.ask ?? defaultAsk,
+            now,
+            !!ctx.routine,
+          ),
+      };
+    case 'health':
+      return {
+        kind: 'plan',
+        plan: await lazy
+          .health()
+          .healthTool(str(a.what) as HealthKind, str(a.when), question, ctx.ask ?? defaultAsk, now),
+      };
     case 'routine':
       if (ctx.routine || ctx.offRecord) return null;
       return rules(`${str(a.when)} ${str(a.instruction)}`);
@@ -379,8 +492,20 @@ export async function runTool(
       if (what === 'battery') return extra({ type: 'battery' });
       if (what === 'storage') return extra({ type: 'storage' });
       if (what === 'clipboard') return extra({ type: 'clipboardRead' });
+      // Steps are health data now: the same answer whichever tool the model named.
       if (what === 'steps')
-        return extra({ type: 'steps', day: day === 'yesterday' ? 'yesterday' : 'today' });
+        return {
+          kind: 'plan',
+          plan: await lazy
+            .health()
+            .healthTool(
+              'steps',
+              day === 'week' ? 'this week' : day || 'today',
+              question,
+              ctx.ask ?? defaultAsk,
+              now,
+            ),
+        };
       return extra({
         type: 'screenTime',
         app: str(a.app) || null,
@@ -401,8 +526,18 @@ export async function runTool(
       const place = str(a.place);
       return rules(`what's the weather${place ? ` in ${place}` : ''} ${str(a.day)}`);
     }
-    case 'location':
+    case 'location': {
+      if (a.question === 'nearest_places') {
+        // The places around here as rows; the model answers from them (location.ts).
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { nearbyPlaces } = require('./location') as typeof import('./location');
+        const near = await nearbyPlaces();
+        return 'data' in near
+          ? { kind: 'answer', data: near.data }
+          : { kind: 'reply', text: near.text };
+      }
       return rules(locationPhrase(str(a.question), str(a.place), str(a.when)));
+    }
     case 'name_place':
       if (ctx.offRecord) return null;
       return rules(`call this place ${str(a.name)}`);
@@ -467,7 +602,7 @@ export async function runTool(
           text: "You're off the record, so I won't keep that. Leave Off the record and say it again.",
         };
       await saveFact(str(a.fact).replace(/[.!]+$/, ''));
-      return { kind: 'reply', text: "Got it, I'll remember that." };
+      return { kind: 'reply', text: "Got it, I'll remember that.", done: true };
     case 'translate':
       if (a.talk === true && !ctx.routine)
         return { kind: 'reply', text: openInterpreter(str(a.to)) };
@@ -492,6 +627,34 @@ export async function runTool(
       return { kind: 'plan', plan: await addContact(str(a.name), str(a.phone), str(a.email)) };
     case 'contact_number':
       return { kind: 'plan', plan: await contactNumber(str(a.name)) };
+    case 'change_contact':
+    case 'delete_contact': {
+      // Never from a routine: the card needs the user.
+      if (ctx.routine) return null;
+      // Loaded on use (the contacts module).
+      /* eslint-disable @typescript-eslint/no-require-imports */
+      const edit =
+        require('@/integrations/contact-edit') as typeof import('@/integrations/contact-edit');
+      /* eslint-enable @typescript-eslint/no-require-imports */
+      const plan =
+        name === 'delete_contact'
+          ? await edit.planDeleteContact(str(a.name))
+          : await edit.planChangeContact(str(a.name), {
+              phone: str(a.phone),
+              email: str(a.email),
+              newName: str(a.new_name),
+              company: str(a.company),
+            });
+      return { kind: 'plan', plan };
+    }
+    case 'note':
+      if (ctx.routine) return null;
+      return { kind: 'plan', plan: await handNote(str(a.text), str(a.title)) };
+    case 'camera_app':
+      if (ctx.routine) return null;
+      return { kind: 'plan', plan: openCameraApp(str(a.mode) as CameraMode) };
+    case 'activity':
+      return { kind: 'answer', data: await activityData(a, now) };
     default:
       return null;
   }
@@ -531,10 +694,6 @@ function settingControl(a: Record<string, unknown>): Control {
 /** The location question as words the location rules read. */
 export function locationPhrase(kind: string, place: string, when: string): string {
   switch (kind) {
-    case 'nearest_town':
-      return 'what is the nearest town';
-    case 'nearest_city':
-      return 'what is the nearest city';
     case 'where_was':
       return `where was I ${when || 'earlier'}`;
     case 'parked':

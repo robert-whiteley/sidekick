@@ -15,6 +15,7 @@ import {
   orderBySaved,
   pickFastest,
 } from './backend-choice';
+import type { ChatStart } from './conversation';
 import { llmCandidates } from './llm-candidates';
 import { modelsDir } from './paths';
 import { SYSTEM_PROMPT } from './prompts';
@@ -26,14 +27,14 @@ let loaded: LlmLoadResult | null = null;
 let loading: Promise<LlmLoadResult> | null = null;
 /** Bumped each time the model loads: a chat from an earlier load is gone. */
 let loads = 0;
-/** The system prompt the next fresh chat starts with (the usual one plus the running summary). */
-let chatSystemNow = SYSTEM_PROMPT;
+/** What the next fresh chat starts with: its system prompt and the chat's last turns. */
+let chatStartNow: ChatStart = { system: SYSTEM_PROMPT, turns: [] };
 
-let chatSystemSource: (() => string) | null = null;
+let chatStartSource: (() => ChatStart) | null = null;
 
-/** Where a load finds the current chat's system prompt (set by the assistant), to read it in early. */
-export function setChatSystemSource(source: () => string) {
-  chatSystemSource = source;
+/** Where a load finds the current chat's start (set by the assistant), to read it in early. */
+export function setChatStartSource(source: () => ChatStart) {
+  chatStartSource = source;
 }
 
 /** How many times the model has loaded (a chat started under another count no longer exists). */
@@ -70,11 +71,11 @@ export function ensureLlm(onStatus?: (s: string) => void): Promise<LlmLoadResult
         // Read the fixed system prompt in now, so the first question doesn't wait for it.
         loads++;
         try {
-          if (chatSystemSource) chatSystemNow = chatSystemSource();
+          if (chatStartSource) chatStartNow = chatStartSource();
         } catch (e) {
           console.log(`[llm] chat prompt unavailable: ${errorLabel(e)}`);
         }
-        await SidekickNative.llmPrepare(chatSystemNow).catch((e) =>
+        await SidekickNative.llmPrepare(chatStartNow.system, chatStartNow.turns).catch((e) =>
           console.log(`[llm] prepare failed: ${errorLabel(e)}`),
         );
         loaded = r;
@@ -241,15 +242,15 @@ export async function askLlmAside(prompt: string, maxTokens: number): Promise<st
 }
 
 /**
- * The next fresh chat starts with [system]: read it in now, in the background (after any answer),
+ * The next fresh chat starts with [start]: read it in now, in the background (after any answer),
  * so that question doesn't wait for it.
  */
-export function prepareChat(system: string) {
-  chatSystemNow = system;
+export function prepareChat(start: ChatStart) {
+  chatStartNow = start;
   if (!loaded || !SidekickNative.llmIsLoaded()) return;
   void foreground
     .idle()
-    .then(() => queue.run(true, () => SidekickNative.llmPrepare(system)))
+    .then(() => queue.run(true, () => SidekickNative.llmPrepare(start.system, start.turns)))
     .catch((e) => console.log(`[llm] prepare failed: ${errorLabel(e)}`));
 }
 

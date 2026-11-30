@@ -12,6 +12,7 @@ import android.service.voice.VoiceInteractionService
 import android.service.voice.VoiceInteractionSession
 import android.service.voice.VoiceInteractionSessionService
 import android.text.InputType
+import android.view.View
 import android.util.Log
 import org.json.JSONObject
 import java.io.File
@@ -30,6 +31,7 @@ class AssistSessionService : VoiceInteractionSessionService() {
 class AssistSession(context: Context) : VoiceInteractionSession(context) {
   private val main = Handler(Looper.getMainLooper())
   private val text = StringBuilder()
+  private var lastLine: String? = null
   private var shot: String? = null
   private var wantShot = false
   private var wantAssist = false
@@ -82,6 +84,7 @@ class AssistSession(context: Context) : VoiceInteractionSession(context) {
   private fun reset() {
     main.removeCallbacks(launchNow)
     text.setLength(0)
+    lastLine = null
     shot = null
     gotShot = false
     gotAssist = false
@@ -118,11 +121,20 @@ class AssistSession(context: Context) : VoiceInteractionSession(context) {
     for (w in 0 until structure.windowNodeCount) walk(structure.getWindowNodeAt(w).rootViewNode, 0)
   }
 
+  /**
+   * The screen's views as plain text, one line each in the order they are laid out: a view's
+   * own text, else what it is called for screen readers (an icon button's label), else an empty
+   * field's hint. Views that are not shown are left out, and so are password fields.
+   */
   private fun walk(node: AssistStructure.ViewNode?, depth: Int) {
     if (node == null || depth > 64 || text.length >= MAX_TEXT) return
+    if (node.visibility != View.VISIBLE) return
     if (!isPassword(node)) {
-      val t = node.text?.toString()?.trim()
-      if (!t.isNullOrEmpty()) text.append(t).append('\n')
+      val line = AssistText.viewLine(node.text, node.contentDescription, node.hint)
+      if (line != null && line != lastLine) {
+        text.append(line).append('\n')
+        lastLine = line
+      }
     }
     for (i in 0 until node.childCount) walk(node.getChildAt(i), depth + 1)
   }
@@ -162,5 +174,17 @@ class AssistSession(context: Context) : VoiceInteractionSession(context) {
     private const val SETTLE_MS = 250L
     private const val MAX_TEXT = 6000
     private const val KEEP_SHOTS = 3
+  }
+}
+
+/** Pure text helpers of the assist session (JVM-tested in AssistTextTest). */
+object AssistText {
+  /** One view's line (see AssistSession.walk); null when it has nothing to say. */
+  fun viewLine(text: CharSequence?, description: CharSequence?, hint: CharSequence?): String? {
+    for (c in arrayOf(text, description, hint)) {
+      val t = c?.toString()?.replace(Regex("\\s+"), " ")?.trim()
+      if (!t.isNullOrEmpty()) return t
+    }
+    return null
   }
 }

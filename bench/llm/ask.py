@@ -5,11 +5,16 @@ Python package (the app's runtime, same version), and adds the replies to replie
 
 BENCH_DIR/pending.json holds {"items": [{id, prompt, system, max_tokens}]}, written by the jest
 side (replay.ts) with exactly what the app passed. Like the app's cacheSystem, each system prompt
-is read once and kept; every prompt is asked on a copy of it. An item with "history" (the chat's
+is read once and kept; every prompt is asked on a copy of it. The prompts of one system prompt are
+asked together and only that one is kept at a time: a bench with many system prompts (multi.ts)
+otherwise held them all in memory and the runner slowed to a crawl. An item with "history" (the chat's
 earlier turns, [[user, model], ...]) continues that chat: the turns are read in after the system
-prompt, as the app's kept chat holds them, and the prompt is asked after them. --runs N asks each prompt N times
+prompt as the chat's own messages (create_conversation(messages=...), the initial messages the
+app's LlmEngine.kt and Llm.swift start a chat with), and the prompt is asked after them. That is
+both a kept chat (the turns the model's chat holds) and one that starts again after the model
+was reloaded, a compaction or Try again (the turns the app hands back: GenerateOptions.turns). --runs N asks each prompt N times
 (replies become lists); --greedy uses top_k=1 instead of the model's own sampler (the app's).
-Prints how many were asked and the median seconds per prompt.
+Prints progress every 100 prompts, then how many were asked and the median seconds per prompt.
 
 Reading the system prompt once: the package's Conversation has no way to read its system prompt
 before the first message (the app's Kotlin API has: prefillPrefaceOnInit), so a copy of an unread
@@ -49,6 +54,12 @@ times = []
 often = collections.Counter((it['system'], it['max_tokens']) for it in items)
 read_once = {}
 fast = 0
+t_start = time.time()
+# One system prompt after the other, in the order each first appears.
+order = {}
+for it in items:
+    order.setdefault((it['system'], it['max_tokens']), len(order))
+items.sort(key=lambda it: order[(it['system'], it['max_tokens'])])
 
 
 def conversation(it, history=True):
@@ -130,7 +141,23 @@ def ask_conversation(it):
     return ''.join(p.get('text', '') for p in m['content']) if isinstance(m, dict) else str(m)
 
 
-for it in items:
+def let_go(key):
+    """Closes what was kept for an earlier system prompt (only one is held at a time)."""
+    b = bases.pop(key, None)
+    if b is not None:
+        b.close()
+    kept = read_once.pop(key, None)
+    if kept:
+        kept[0].close()
+
+
+current = None
+for n, it in enumerate(items):
+    key = (it['system'], it['max_tokens'])
+    if key != current:
+        if current is not None:
+            let_go(current)
+        current = key
     out = []
     for _ in range(runs):
         t0 = time.time()
@@ -140,6 +167,8 @@ for it in items:
         times.append(time.time() - t0)
     replies[it['id']] = out if runs > 1 else out[0]
     json.dump(replies, open(path, 'w'), ensure_ascii=False)
+    if (n + 1) % 100 == 0:
+        print(f'  {n + 1}/{len(items)} after {time.time() - t_start:.0f} s', flush=True)
 print(f'asked {len(items)} x {runs}, median {statistics.median(times) if times else 0:.2f} s'
       f' ({fast} with the system prompt already read)', flush=True)
 # The kept chats are closed before the engine goes: left open, the engine's own clean-up crashed

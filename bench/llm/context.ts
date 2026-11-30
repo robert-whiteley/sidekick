@@ -9,7 +9,8 @@
  * A chat is a few given exchanges (their answers written here, not by the model) and then one
  * question the model answers. Each chat runs twice: "kept" (the model's chat still holds the
  * turns) and "fresh" (the model was loaded again, so the chat starts from the system prompt
- * with the last turns written into it). Groups:
+ * and the last turns the app hands it as real turns: `turns` in the native call, LiteRT-LM's
+ * initial messages; ask.py builds that chat the same way). Groups:
  *   detail   a story, then a question about a detail of it (the answer names the detail)
  *   unsaid   a story, then a detail it never gave (no request for a photo or more context)
  *   new      a story, then a story about someone else (not the old one again)
@@ -399,14 +400,28 @@ jest.mock('../../modules/sidekick-native', () => {
       id: string,
       prompt: string,
       _image: string | null,
-      opts?: { system?: string; scratch?: boolean; keepHistory?: boolean; maxTokens?: number },
+      opts?: {
+        system?: string;
+        scratch?: boolean;
+        keepHistory?: boolean;
+        maxTokens?: number;
+        turns?: { role: 'user' | 'model'; text: string }[];
+      },
     ) => {
       let text: string;
       if (opts?.scratch) {
         text = await mockPhone.model(prompt, opts.system ?? '', opts.maxTokens ?? 0, null);
       } else {
-        if (!opts?.keepHistory || !mockPhone.chat)
-          mockPhone.chat = { system: opts?.system ?? '', turns: [] };
+        // A chat that starts again holds the turns it was given, as LlmEngine.kt builds it
+        // (ChatSeed: whole exchanges, user then model).
+        if (!opts?.keepHistory || !mockPhone.chat) {
+          const given = opts?.turns ?? [];
+          const turns: Turn[] = [];
+          for (let i = 0; i + 1 < given.length; i += 2)
+            if (given[i].role === 'user' && given[i + 1].role === 'model')
+              turns.push([given[i].text, given[i + 1].text]);
+          mockPhone.chat = { system: opts?.system ?? '', turns };
+        }
         const chat = mockPhone.chat;
         text = await mockPhone.model(prompt, chat.system, opts?.maxTokens ?? 0, [...chat.turns]);
         chat.turns.push([prompt, text]);
@@ -562,7 +577,8 @@ test('context', async () => {
         mockPhone.model = async (_p, _s, _m, history) => (history ? a : 'answer');
         await assistant.answer(q, null, () => {});
       }
-      // "fresh": the model was loaded again, so its chat is gone and starts from the system prompt.
+      // "fresh": the model was loaded again, so its chat is gone and starts again from the system
+      // prompt and the turns the app kept.
       if (mode === 'fresh' && !c.first) await llm.unloadLlm();
       let notes = 0;
       let tokens = 0;

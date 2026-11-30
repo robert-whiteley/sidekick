@@ -1,12 +1,11 @@
 import {
-  CITY_MIN_PEOPLE,
-  nearestBySize,
   parseGeoPack,
   packFind,
   packNearest,
   packRegion,
+  placesNear,
+  popPeople,
   popSteps,
-  TOWN_MIN_PEOPLE,
   utf8,
 } from '@/engine/geo-pack';
 
@@ -59,25 +58,36 @@ test('utf8 decoding', () => {
   expect(() => parseGeoPack(new Uint8Array(64))).toThrow();
 });
 
-test('the nearest town and city, told apart by the population the pack keeps', () => {
-  // Bloxham (a village): the nearest town is Banbury; the nearest city is further off.
+test('the places near a point: the closest ones, then each bigger than all nearer ones', () => {
+  // Bloxham (a village near Banbury).
   const bloxham = { lat: 52.0205, lon: -1.3735 };
-  const town = nearestBySize(g, bloxham, TOWN_MIN_PEOPLE)[0];
-  expect(town.name).toBe('Banbury');
-  expect(town.km).toBeGreaterThan(3);
-  expect(town.km).toBeLessThan(8);
-  const city = nearestBySize(g, bloxham, CITY_MIN_PEOPLE)[0];
-  expect(city.name).not.toBe('Banbury');
-  expect(city.name).not.toBe('Bloxham');
-  expect(city.km).toBeGreaterThan(town.km);
-  expect(city.km).toBeLessThan(60);
-  // In a city, the first is the city itself and the next one follows.
-  const leeds = nearestBySize(g, { lat: 53.7965, lon: -1.5478 }, CITY_MIN_PEOPLE);
+  const rows = placesNear(g, bloxham);
+  expect(rows.length).toBeGreaterThan(6);
+  expect(rows.length).toBeLessThanOrEqual(16);
+  expect(rows[0].name).toBe('Bloxham');
+  // Nearest first.
+  for (let i = 1; i < rows.length; i++) expect(rows[i].km).toBeGreaterThanOrEqual(rows[i - 1].km);
+  // After the closest six, every row has more people than all rows before it.
+  for (let i = 6; i < rows.length; i++)
+    expect(rows[i].people).toBeGreaterThan(Math.max(...rows.slice(0, i).map((r) => r.people)));
+  const names = rows.map((r) => r.name);
+  // So the nearest place of any size meant is in the rows: the town, the city, the big cities.
+  expect(names).toEqual(expect.arrayContaining(['Banbury', 'Oxford', 'London']));
+  const banbury = rows.find((r) => r.name === 'Banbury')!;
+  expect(banbury.km).toBeGreaterThan(3);
+  expect(banbury.km).toBeLessThan(8);
+  // Raw figures: the people living there, as the pack keeps them (a log scale, two figures).
+  expect(banbury.people).toBeGreaterThan(30_000);
+  expect(banbury.people).toBeLessThan(70_000);
+  // In a city, the first row is the city itself.
+  const leeds = placesNear(g, { lat: 53.7965, lon: -1.5478 });
   expect(leeds[0].name).toBe('Leeds');
   expect(leeds[0].km).toBeLessThan(2);
-  expect(leeds[1].km).toBeGreaterThan(leeds[0].km);
   // Nothing within reach in mid-ocean.
-  expect(nearestBySize(g, { lat: 40, lon: -40 }, TOWN_MIN_PEOPLE)).toEqual([]);
+  expect(placesNear(g, { lat: 40, lon: -40 })).toEqual([]);
   expect(popSteps(0)).toBe(0);
   expect(popSteps(1023)).toBe(80);
+  expect(popPeople(80)).toBe(1000);
+  expect(popPeople(popSteps(47_000))).toBeGreaterThan(44_000);
+  expect(popPeople(popSteps(47_000))).toBeLessThan(50_000);
 });

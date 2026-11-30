@@ -9,6 +9,7 @@ export function SwitchRow(props: {
   supporting?: string | null;
   /** The full text for the press-and-hold help, when `supporting` shows only its first sentence. */
   help?: string | null;
+  settingId?: string;
   value: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
@@ -18,6 +19,7 @@ export function SwitchRow(props: {
       title={props.title}
       supporting={props.supporting}
       help={props.help}
+      settingId={props.settingId}
       onPress={props.disabled ? undefined : () => props.onChange(!props.value)}
       accessibilityRole="switch"
       accessibilityState={{ checked: props.value, disabled: props.disabled }}

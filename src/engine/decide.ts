@@ -2,7 +2,9 @@
  * What a request needs, decided by the model in any wording or language (decide-logic.ts): an
  * answer, an online lookup, or one phone tool. A short pass with its own system prompt (the tool
  * list with one line each, ~560 tokens), kept read in next to the chat's, so each request costs
- * only its own words and one word of reply (median 1.7 s on the Pixel 5; docs/BENCH.md).
+ * only its own words and one word of reply (median 1.7 s on the Pixel 5; docs/BENCH.md). A
+ * request that holds several things gets a word for each (`several`): the caller then has it
+ * split into its parts (multi.ts) and sorts each part here again.
  */
 import { askLlm } from './llm';
 import {
@@ -14,8 +16,10 @@ import {
   parseReply,
   REPLY_SYSTEM,
   replyPrompt,
+  saysSeveral,
   type Decision,
 } from './decide-logic';
+import { type DeviceState, offeredNow } from './device-tools-logic';
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
@@ -32,8 +36,15 @@ export async function decideRequest(
     photo?: boolean;
     /** A file is attached in the chat (a question about it is an answer). */
     file?: boolean;
+    /** Smart home is switched on (the smart_home tool is offered only then). */
+    smartHome?: boolean;
     /** The chat's last exchange, when recent: read only when the model says the request replies to it. */
     previous?: { q: string; a: string };
+    /**
+     * A file was just found on the phone, the chat has an answer, a screenshot of the screen is
+     * attached: file_action, save_as and screen_text are offered only then.
+     */
+    device?: DeviceState;
   } = {},
 ): Promise<{
   decision: Decision;
@@ -41,6 +52,11 @@ export async function decideRequest(
   reply: string;
   /** The model said the request is a reply to the chat's last exchange (REPLY_SYSTEM). */
   follow: boolean;
+  /**
+   * The sorter gave a word for more than one thing: the request may hold several things to do
+   * (the caller splits it, multi.ts). [decision] is then the first of them.
+   */
+  several: boolean;
 }> {
   const t0 = Date.now();
   // With a file attached, a question about a document is about that file: tools that read the
@@ -52,21 +68,34 @@ export async function decideRequest(
       // With a photo sent, a question is about that photo, not the camera or an earlier photo.
       (t.name !== 'look' || !opts.photo) &&
       (t.name !== 'last_photo' || !opts.photo) &&
+      offeredNow(t.name, opts.device ?? {}) &&
+      (t.name !== 'smart_home' || opts.smartHome) &&
       !(opts.file && NOT_WITH_FILE.has(t.name)),
   );
   const sort = async (previous?: { q: string; a: string }) => {
     const { text } = await askLlm(
-      decidePrompt(question, previous, opts.photo, opts.file),
+      decidePrompt(
+        question,
+        previous,
+        opts.photo,
+        opts.file,
+        !!opts.device?.screen && !!opts.photo,
+      ),
       null,
       () => {},
       {
         system: catalogSystem(tools),
-        maxTokens: 5,
+        // One word, or the first word and the comma after it when several things are asked.
+        maxTokens: 6,
         scratch: true,
         cacheSystem: true,
       },
     );
-    return { decision: parseClassify(text, tools), reply: text.trim().slice(0, 30) };
+    return {
+      decision: parseClassify(text, tools),
+      reply: text.trim().slice(0, 30),
+      several: saysSeveral(text),
+    };
   };
   // With a recent exchange, the model first says whether the request replies to it (REPLY_SYSTEM).
   let follow = false;
@@ -88,5 +117,5 @@ export async function decideRequest(
   const r = await sort(follow ? opts.previous : undefined);
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;
-  return { decision: r.decision, ms: Date.now() - t0, reply: r.reply, follow };
+  return { decision: r.decision, ms: Date.now() - t0, reply: r.reply, follow, several: r.several };
 }

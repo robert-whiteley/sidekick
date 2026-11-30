@@ -1,5 +1,8 @@
 import {
+  chatStart,
   chatSystem,
+  chatTurns,
+  startChars,
   compact,
   Conversation,
   fitQuestion,
@@ -16,12 +19,17 @@ import {
   SUMMARY_INPUT_CHARS,
   verbatimCount,
   verbatimTokens,
+  type ChatStart,
   type CompactDeps,
 } from '../src/engine/conversation';
+import { questionPart } from '../src/engine/prompts';
 import { parseChatState } from '../src/memory/chat-state';
 import { exchangeText, withoutHeld } from '../src/memory/search-logic';
 
 jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
+
+/** A user turn as a fresh chat is handed it: the question line every question ends with. */
+const asked = (q: string, at = 0) => questionPart(q, new Date(at));
 
 const turn = (c: Conversation, q: string, at: number, promptChars = 400) =>
   c.record(q, `answer to ${q}`, promptChars, at);
@@ -45,9 +53,10 @@ test('a stopped answer: the next question starts a fresh chat that holds the par
   c.restart();
   c.record('ten tips for Pebble', '1. Habitat: a large', 400, 2000);
   expect(c.keepHistory()).toBe(false);
-  expect(chatSystem('BASE', c.state)).toMatch(
-    /The user asked: ten tips for Pebble\nYou answered: 1\. Habitat: a large/,
-  );
+  expect(chatTurns(c.state).slice(-2)).toEqual([
+    { role: 'user', text: asked('ten tips for Pebble', 2000) },
+    { role: 'model', text: '1. Habitat: a large' },
+  ]);
 });
 
 test('a spoken follow-up is one said over or within the window after an answer', () => {
@@ -99,7 +108,7 @@ test('compaction is due on size, natural end, or 10 minutes idle', () => {
   expect(d.compactReason(3, "I'm going out")).toBe('end');
 });
 
-test('a fresh chat starts from the summary and the last turns word for word', () => {
+test('a fresh chat starts from the summary and the last turns as real turns, word for word', () => {
   const state = {
     summary: 'Talked about the bus to town.',
     turns: [
@@ -108,17 +117,47 @@ test('a fresh chat starts from the summary and the last turns word for word', ()
       { q: 'And after that?', a: 'At 10:45.', at: 2 },
     ],
   };
-  const sys = chatSystem('BASE', state, undefined, 0);
-  expect(sys.startsWith('BASE')).toBe(true);
-  expect(sys).toContain('Talked about the bus to town.');
-  expect(sys).toContain('The user asked: And after that?\nYou answered: At 10:45.');
-  expect(sys).toContain('When is the next bus?');
-  expect(sys).not.toContain('old answer');
+  const { system, turns } = chatStart('BASE', state, undefined, 0);
+  expect(system.startsWith('BASE')).toBe(true);
+  expect(system).toContain('Talked about the bus to town.');
+  // The turns are the chat's own messages, not text in the system prompt (where the model
+  // copied them as a pattern: bench/llm/context.ts).
+  expect(system).not.toContain('10:45');
+  expect(system).not.toContain('next bus');
+  expect(turns).toEqual([
+    { role: 'user', text: asked('When is the next bus?', 1) },
+    { role: 'model', text: 'At 10:15.' },
+    { role: 'user', text: asked('And after that?', 2) },
+    { role: 'model', text: 'At 10:45.' },
+  ]);
+  // The user's side reads as every question does when it is asked.
+  expect(turns[2].text).toMatch(/Question: And after that\?$/);
   // With room, older turns stay word for word too.
-  expect(chatSystem('BASE', state, undefined, 100)).toContain(
-    'The user asked: old\nYou answered: old answer',
+  expect(chatTurns(state, 100).slice(0, 2)).toEqual([
+    { role: 'user', text: asked('old') },
+    { role: 'model', text: 'old answer' },
+  ]);
+  expect(chatStart('BASE', { summary: '', turns: [] })).toEqual({ system: 'BASE', turns: [] });
+  // What the chat starts with counts towards its size: the system prompt and the turns.
+  expect(startChars({ system: 'BASE', turns })).toBe(
+    4 + turns.reduce((n, t) => n + t.text.length, 0),
   );
-  expect(chatSystem('BASE', { summary: '', turns: [] })).toBe('BASE');
+});
+
+test('a turn with no answer (or no question) is not handed to a fresh chat', () => {
+  // The chat's sides must alternate, and the next message is the user's.
+  const turns = chatTurns({
+    summary: '',
+    turns: [
+      { q: 'What time is it?', a: '', at: 0 },
+      { q: '  ', a: 'Hello.', at: 1 },
+      { q: 'And the bus?', a: 'At 10:15.', at: 2 },
+    ],
+  });
+  expect(turns).toEqual([
+    { role: 'user', text: asked('And the bus?', 2) },
+    { role: 'model', text: 'At 10:15.' },
+  ]);
 });
 
 test('turns stay word for word while they fit the share of the budget, the last two always', () => {
@@ -154,21 +193,22 @@ test('a story stays in a fresh chat after several questions about it', () => {
     turn(c, q, 1);
   expect(c.older()).toHaveLength(0);
   c.restart(); // the model was loaded again
-  expect(chatSystem('BASE', c.state, undefined, c.keepTokens())).toContain('Skerrin');
+  expect(chatTurns(c.state, c.keepTokens())[1].text).toContain('Skerrin');
   // A phone with a small budget keeps what fits: the last exchanges.
   const small = new Conversation(structuredClone(c.state), 500);
   expect(small.older().map((x) => x.q)).toEqual(['Write a story about Mara']);
 });
 
-test('the turns a fresh chat starts with are told as the conversation so far, not as examples', () => {
-  const sys = chatSystem('BASE', {
+test('with no summary the system prompt of a fresh chat is the usual one: the turns are not in it', () => {
+  const state = {
     summary: '',
     turns: [{ q: 'Write a story about Mara', a: 'Mara kept the light.', at: 0 }],
-  });
-  expect(sys).toMatch(/a new request gets a new answer, never one of these again/);
-  expect(sys).toContain('\nThe user asked: Write a story about Mara\nYou answered: Mara kept');
-  expect(sys.endsWith('Write each new answer from scratch.)')).toBe(true);
-  expect(sys).not.toMatch(/^User: /m);
+  };
+  expect(chatSystem('BASE', state)).toBe('BASE');
+  expect(chatTurns(state)).toEqual([
+    { role: 'user', text: asked('Write a story about Mara') },
+    { role: 'model', text: 'Mara kept the light.' },
+  ]);
 });
 
 test("the owner's own answer style comes after the conversation, last", () => {
@@ -176,7 +216,7 @@ test("the owner's own answer style comes after the conversation, last", () => {
   const turns = [{ q: 'When is the next bus?', a: 'At 10:15.', at: 1 }];
   const sys = chatSystem('BASE', { summary: 'Talked about buses.', turns }, style);
   expect(sys.endsWith(`\nHow the user wants you to answer: ${style}`)).toBe(true);
-  expect(sys.indexOf(style)).toBeGreaterThan(sys.indexOf('You answered: At 10:15.'));
+  expect(sys.indexOf(style)).toBeGreaterThan(sys.indexOf('Talked about buses.'));
   expect(chatSystem('BASE', { summary: '', turns: [] }, style)).toBe(
     `BASE\nHow the user wants you to answer: ${style}`,
   );
@@ -184,7 +224,7 @@ test("the owner's own answer style comes after the conversation, last", () => {
 
 function deps(reply: string | (() => string), over?: Partial<CompactDeps>) {
   const saved: unknown[] = [];
-  const prepared: string[] = [];
+  const prepared: ChatStart[] = [];
   const d: CompactDeps = {
     summarise: async () => (typeof reply === 'string' ? reply : reply()),
     preemptions: () => 0,
@@ -206,7 +246,14 @@ test('compaction folds the older turns into the summary and restarts the chat', 
   expect(c.state.turns).toHaveLength(KEEP_VERBATIM);
   expect(c.keepHistory()).toBe(false);
   expect(saved).toHaveLength(1);
-  expect(prepared[0]).toContain('The user asked a, b.');
+  expect(prepared[0].system).toContain('The user asked a, b.');
+  // The turns kept word for word are prepared with it, as turns.
+  expect(prepared[0].turns.map((t) => `${t.role}:${t.text}`)).toEqual([
+    expect.stringMatching(/^user:.*Question: c$/s),
+    expect.stringMatching(/^model:/),
+    expect.stringMatching(/^user:.*Question: d$/s),
+    expect.stringMatching(/^model:/),
+  ]);
 });
 
 test('a question that interrupts the summary leaves everything as it was', async () => {

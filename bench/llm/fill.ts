@@ -96,8 +96,22 @@ const EXTRA: [string, string, Record<string, unknown>?][] = [
   ['interpreter', 'Stop the interpreter'],
   ['interpreter', 'Switch the interpreter to German'],
   // After feedback from the phone (1.0.1). The third part: values the arguments must have.
-  ['location', "What's the nearest city to here?", { question: 'nearest_city' }],
-  ['location', 'Which town is closest to me?', { question: 'nearest_town' }],
+  ['location', "What's the nearest city to here?", { question: 'nearest_places' }],
+  ['location', 'Which town is closest to me?', { question: 'nearest_places' }],
+  // Wave 2 (made up): one or more for each new tool and value.
+  ['location', 'What places are near here?', { question: 'nearest_places' }],
+  ['activity', 'What did you add to my calendar this week?'],
+  ['activity', 'Did you send that text to Maya?'],
+  ['activity', 'What have you changed on my phone today?'],
+  ['change_contact', "Change Priya's number to 07700 900456"],
+  ['change_contact', 'Rename the contact Tom Baker to Thomas Baker'],
+  ['delete_contact', 'Delete Old Landlord from my contacts'],
+  ['note', 'Add a note to my notes app: boiler serviced on 3 May'],
+  ['camera_app', 'Open the camera so I can take a selfie', { mode: 'selfie' }],
+  ['camera_app', 'I want to film a video with my camera app', { mode: 'video' }],
+  ['phone_setting', 'Turn on my hotspot', { setting: 'hotspot' }],
+  ['phone_setting', 'Open battery saver settings', { setting: 'battery_saver' }],
+  ['phone_setting', 'Show me the display settings', { setting: 'display' }],
   ['location', 'Where am I?', { question: 'where_now' }],
   ['show_saved', 'Show me all the people you have saved from my conversations', { page: 'people' }],
   ['show_saved', 'Open my to-do list in memory', { page: 'todos' }],
@@ -111,8 +125,54 @@ const EXTRA: [string, string, Record<string, unknown>?][] = [
   ['help', 'Tell me what you can do', { about: 'features' }],
   ['help', 'What happens if I hold down the mic button?', { about: 'features' }],
   ['help', 'What does the ear button at the top do?', { about: 'features' }],
+  // "Ask about this" on a setting: the id in the message is the setting argument.
+  [
+    'help',
+    'About the “Online lookup” setting (online_lookup): What does this do?',
+    { setting: 'online_lookup' },
+  ],
+  [
+    'help',
+    'About the “Keep filming when the phone is locked” setting (film_when_locked): is it safe?',
+    { setting: 'film_when_locked' },
+  ],
+  [
+    'help',
+    'About the “Read back before sending” setting (read_back): What does this do?',
+    { setting: 'read_back' },
+  ],
+  ['help', 'Which setting should I change to make the battery last longer?', { about: 'settings' }],
+  ['app_setting', 'Make yourself the assistant app on this phone', { setting: 'phone_assistant' }],
   ['new_chat', 'Delete the chat'],
+  // Wave 2: automations, the reminders list, health and smart home.
+  ['run_automation', 'Run my Bedtime shortcut', { name: 'Bedtime' }],
+  ['run_automation', 'Run the Tasker task Car Mode', { name: 'Car Mode' }],
+  ['todo_list', "What's on my to-do list?", { do: 'show' }],
+  ['todo_list', 'Put eggs on my to-do list', { do: 'add', title: 'eggs' }],
+  ['todo_list', 'Tick buy milk off my to-do list', { do: 'done' }],
+  ['todo_list', 'Delete the reminder about the dentist', { do: 'delete' }],
+  ['todo_list', 'Change my reminder to call Sam to tomorrow at 9', { do: 'change' }],
+  ['health', 'How did I sleep last night?', { what: 'sleep' }],
+  ['health', 'How many steps did I do this week?', { what: 'steps' }],
+  ['health', 'What was my heart rate today?', { what: 'heart_rate' }],
+  ['health', 'How far did I walk yesterday?', { what: 'distance' }],
+  ['smart_home', 'Turn on the kitchen light', { do: 'on' }],
+  ['smart_home', 'Set the heating to 21 degrees', { do: 'set' }],
+  ['smart_home', 'Are the lights on in the living room?', { do: 'state' }],
+  ['smart_home', 'Unlock the front door', { do: 'unlock' }],
+  ['smart_home', 'Run the movie night scene', { do: 'run' }],
   ['last_photo', 'What did I just take a photo of?'],
+  // Wave 2: acting on a found file, a file from an answer, the screen's words.
+  ['file_action', 'Share that file', { do: 'share' }],
+  ['file_action', 'Delete it from my phone', { do: 'delete' }],
+  ['file_action', 'Rename it to Acme November', { do: 'rename' }],
+  ['file_action', 'Move it to my Bills folder', { do: 'move' }],
+  ['save_as', 'Save that as a PDF', { format: 'pdf' }],
+  ['save_as', 'Make a Word document of that called Rome trip', { format: 'word' }],
+  ['save_as', 'Put that in a spreadsheet for me', { format: 'spreadsheet' }],
+  ['save_as', 'Export this answer as a text file', { format: 'text' }],
+  ['screen_text', 'Read this screen to me', { do: 'read_aloud' }],
+  ['screen_text', 'What is the order number on this page?', { do: 'answer' }],
   ['look', "I'm live streaming. What am I looking at right now?"],
 ];
 
@@ -142,6 +202,8 @@ test('fill', async () => {
     id: string;
     q: string;
     first: string;
+    /** The refused first reply (the retry is never shown it; a miss line is). */
+    firstReply?: string;
     error: string;
     args?: unknown;
     reply: string;
@@ -158,6 +220,7 @@ test('fill', async () => {
     };
     let r = await tryOnce(fillPrompt(it.q, now, it.spec));
     const first = r.error;
+    const firstReply = first ? r.reply.trim().slice(0, 200) : undefined;
     if (r.error && r.error !== 'none' && r.error !== TO_USER)
       r = await tryOnce(fillRetryPrompt(it.q, now, it.spec, r.error));
     // A valid call with another value than the request means (where_now for "the nearest
@@ -172,6 +235,7 @@ test('fill', async () => {
       id: it.id,
       q: it.q,
       first,
+      firstReply,
       error: r.error,
       args: r.args,
       reply: r.reply.trim().slice(0, 200),

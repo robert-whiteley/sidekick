@@ -9,6 +9,7 @@
  * starts again from its saved summary.
  */
 import SidekickNative from '../../modules/sidekick-native';
+import { offeredNow } from './device-tools-logic';
 import { CASES } from '../../bench/answers/cases';
 import { inPart } from './bench-part';
 import { DECIDE_CASES } from '../../bench/answers/decide-cases';
@@ -127,7 +128,11 @@ export async function runDecideBench(
   let totalMs = 0;
   // The app's sorter offers the photo and picture tools only with a photo / the picture model.
   const appTools = DECIDE_TOOLS.filter(
-    (t) => t.name !== 'draft' && t.name !== 'edit_photo' && t.name !== 'make_picture',
+    (t) =>
+      t.name !== 'draft' &&
+      t.name !== 'edit_photo' &&
+      t.name !== 'make_picture' &&
+      offeredNow(t.name, {}),
   );
   const system =
     variant === 'app'

@@ -5,7 +5,7 @@ import { onIphone } from '@/engine/platform-text';
 import { currentRegion } from '@/engine/region';
 import { getSettings, type Settings, updateSettings } from '@/engine/settings';
 import { type ConsentChoice, lawRequiresConsent } from '@/memory/consent-region';
-import { settingText } from './registry-text';
+import { st } from './registry-text';
 import { Button, Row, Section } from './ui';
 import { AppText, PickerRow, TextField } from '@/ui';
 
@@ -15,18 +15,15 @@ const CONSENT_OPTIONS: { value: ConsentChoice; label: string }[] = [
   { value: 'off', label: 'Off' },
 ];
 
-function consentHint(choice: ConsentChoice): string {
-  const how =
-    'Other people\'s speech is only kept after they agree, e.g. you ask "is it OK if I take notes?" and they say yes.';
-  if (choice !== 'auto') return how;
+/** Automatic consent: what the recording law where the phone is says, as a status line. */
+function consentNow(): string {
   const r = currentRegion();
   const where = r.country
     ? r.admin1 && r.country === 'US'
       ? `${r.admin1}, US`
       : r.country
     : 'unknown';
-  const on = lawRequiresConsent(r);
-  return `${how} Automatic follows the recording law where you are (${where}): ${on ? 'on' : 'off'} here. Not legal advice.`;
+  return `Here (${where}): ${lawRequiresConsent(r) ? 'on' : 'off'}.`;
 }
 
 /**
@@ -84,7 +81,7 @@ export function ListeningSection({
           {!iphone && (
             <>
               <TextField
-                label="Wake word"
+                label={st('wake_word').label}
                 value={phrase}
                 onChangeText={setPhrase}
                 onSubmitEditing={saveWake}
@@ -100,12 +97,12 @@ export function ListeningSection({
             </>
           )}
           <Row
-            {...settingText('speakAnswers')}
+            {...st('speak_answers')}
             value={s.speakAnswers}
             onChange={(v) => set({ speakAnswers: v })}
           />
           <Row
-            {...settingText('micStopsOnPause')}
+            {...st('mic_stops_on_pause')}
             value={s.micStopsOnPause}
             onChange={(v) => set({ micStopsOnPause: v })}
           />
@@ -114,14 +111,12 @@ export function ListeningSection({
       {show('listening') && !iphone && (
         <>
           <Row
-            label="Remember conversations"
-            hint="Keep transcripts of what is said around you while listening, not just your questions."
+            {...st('remember_conversations')}
             value={s.recordConversations}
             onChange={(v) => set({ recordConversations: v })}
           />
           <Row
-            label="Show conversation"
-            hint="Show what is said, and who said it, on the main screen while listening. Off only hides it; it doesn't change what is kept."
+            {...st('show_conversation')}
             value={s.showConversation}
             onChange={(v) => setS(updateSettings({ showConversation: v }))}
           />
@@ -130,13 +125,12 @@ export function ListeningSection({
       {show('listening') && (
         <>
           <Row
-            label="Remember photos"
-            hint="Keep photos you ask about, so later questions can look at them again."
+            {...st('remember_photos')}
             value={s.rememberPhotos}
             onChange={(v) => set({ rememberPhotos: v })}
           />
           <Row
-            {...settingText('savePhotosToGallery')}
+            {...st('save_photos_to_gallery')}
             value={s.savePhotosToGallery}
             onChange={(v) => set({ savePhotosToGallery: v })}
           />
@@ -145,18 +139,21 @@ export function ListeningSection({
       {show('privacy') && !iphone && (
         <>
           <Row
-            label="Instructions only"
-            hint='For when you are with other people: nothing around you is transcribed or kept. Only "Sidekick …" / "Hey Sidekick …" and holding the mic are taken.'
+            {...st('instructions_only')}
             value={s.instructionsOnly}
             onChange={(v) => set({ instructionsOnly: v })}
           />
           <PickerRow
-            label="Consent mode"
-            hint={consentHint(s.consent)}
+            {...st('consent_mode')}
             options={CONSENT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
             value={s.consent}
             onChange={(v) => set({ consent: v })}
           />
+          {s.consent === 'auto' ? (
+            <AppText variant="bodySmall" tone="muted">
+              {consentNow()}
+            </AppText>
+          ) : null}
         </>
       )}
     </Section>

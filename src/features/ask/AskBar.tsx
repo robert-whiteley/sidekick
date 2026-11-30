@@ -40,11 +40,13 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
   const [text, setText] = useState('');
   // "Ask about this" on a setting opens the bar with that setting as the subject.
   const shown = open || !!subject;
-  if (!bridge.available) return null;
   const send = () => {
     if (!bridge.send(text)) return;
     setText('');
     setOpen(true);
+    // The page was opened by a link and the chat screen isn't there: the message waits in the
+    // bridge, and opening the chat delivers it.
+    if (!bridge.available) router.dismissTo('/');
   };
   const canSend = text.trim().length > 0 || !!subject;
   return (
@@ -121,7 +123,7 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
 let counter = 0;
 const seen = new WeakMap<
   ChatBridge,
-  { tail: unknown; subject: unknown; available: boolean; v: number }
+  { tail: unknown; subject: unknown; available: boolean; waiting: number; v: number }
 >();
 /** A number that changes whenever the bridge's tail, subject or sender does. */
 function snapshot(bridge: ChatBridge): number {
@@ -130,11 +132,18 @@ function snapshot(bridge: ChatBridge): number {
     was &&
     was.tail === bridge.tail &&
     was.subject === bridge.subject &&
-    was.available === bridge.available
+    was.available === bridge.available &&
+    was.waiting === bridge.undelivered
   )
     return was.v;
   const v = ++counter;
-  seen.set(bridge, { tail: bridge.tail, subject: bridge.subject, available: bridge.available, v });
+  seen.set(bridge, {
+    tail: bridge.tail,
+    subject: bridge.subject,
+    available: bridge.available,
+    waiting: bridge.undelivered,
+    v,
+  });
   return v;
 }
 

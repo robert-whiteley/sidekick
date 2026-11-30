@@ -74,6 +74,11 @@ export const TOOL_NET: Record<string, NetNeed> = {
   calendar: 'offline', // read from the phone's calendar
   delete_event: 'offline',
   add_contact: 'offline',
+  change_contact: 'offline',
+  delete_contact: 'offline',
+  note: 'offline', // handed to the notes app
+  camera_app: 'offline',
+  activity: 'offline', // Sidekick's own record
   texts: 'offline',
   calls: 'offline',
   call_back: 'offline',
@@ -90,6 +95,10 @@ export const TOOL_NET: Record<string, NetNeed> = {
   open_app: 'offline',
   phone_setting: 'offline',
   phone_info: 'offline',
+  todo_list: 'offline',
+  run_automation: 'app', // the Shortcuts app or Tasker runs it
+  health: 'offline',
+  smart_home: 'offline', // the user's own box on the home network, not the internet
   birthdays: 'offline',
   weather: 'queue',
   location: 'partly',
@@ -121,6 +130,9 @@ export const TOOL_NET: Record<string, NetNeed> = {
   list_watches: 'offline',
   contact_number: 'offline',
   play_recording: 'offline',
+  file_action: 'offline',
+  save_as: 'offline',
+  screen_text: 'offline',
 };
 
 /** At most this many wait (oldest dropped first). */

@@ -26,6 +26,7 @@ import { resetBackendChoice, unloadLlm } from './llm';
 import { availableModels, type ChatChoice } from './model-catalog';
 import { chatChoice, setChatChoice } from './model-updates';
 import { requestAccess } from './access';
+import { bySidekick } from './activity';
 import { APPROVE_ARM_MS, APPROVE_EXPIRES_MS, notices } from './notices';
 import {
   addPausePlaceHere,
@@ -176,7 +177,17 @@ function currentValue(d: SettingDef): SettingValue {
 // --- Saving a change, with the same work the screens do ---
 
 /** Saves [next] for [d]; returns why not when it couldn't (a permission refused). */
-async function apply(d: SettingDef, next: SettingValue, item?: string): Promise<string | null> {
+function apply(d: SettingDef, next: SettingValue, item?: string): Promise<string | null> {
+  // Recorded as Sidekick's change (activity.ts); the same change made in Settings is the user's.
+  return bySidekick(
+    d.name,
+    item ?? (d.type === 'action' ? 'Done when asked.' : `Set to ${formatValue(d, next)}.`),
+    () => applyNow(d, next, item),
+    (why) => why === null,
+  );
+}
+
+async function applyNow(d: SettingDef, next: SettingValue, item?: string): Promise<string | null> {
   if (d.store === 'prefs') {
     const w = SWITCH_OF[d.id];
     if (!w) return null;
@@ -232,6 +243,14 @@ async function applySettings(d: SettingDef, next: SettingValue): Promise<string 
       if (next && !(await askLocationPermission().catch(() => false)))
         return 'Location permission was not given.';
       break;
+    case 'phoneCalls': {
+      if (!next) break;
+      const { phoneCanAnswerByVoice, requestCallVoice } = await import('./call-voice');
+      if (!phoneCanAnswerByVoice())
+        return 'This phone can’t answer calls for an app (it needs Android 9 or later).';
+      if (!(await requestCallVoice())) return 'The phone permission was not given.';
+      break;
+    }
     case 'wakeWord': {
       const p = String(next).trim();
       if (!p || wakeLine(p).phrase.toLowerCase() !== p.toLowerCase())
@@ -386,15 +405,33 @@ async function runAction(d: SettingDef, value: SettingValue): Promise<string | n
       return null;
     case 'calendar_access':
     case 'contacts_access':
+    case 'contacts_write_access':
     case 'notification_access': {
-      const access = ({ calendar_access: 'calendar', contacts_access: 'contacts' } as const)[
-        d.id as 'calendar_access'
-      ];
+      const access = (
+        {
+          calendar_access: 'calendar',
+          contacts_access: 'contacts',
+          contacts_write_access: 'contactsWrite',
+        } as const
+      )[d.id as 'calendar_access'];
       const r = await requestAccess(access ?? 'notifications');
       return r === false ? `${d.name} was not given.` : null;
     }
+    case 'reminders_access': {
+      const r = await requestAccess('reminders');
+      return r === false ? `${d.name} was not given.` : null;
+    }
+    case 'smart_home_connection': {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require('expo-router').router.push('/settings/connections/smart-home');
+      return null;
+    }
     case 'phone_assistant':
       return SidekickNative.openAssistantSettings() ? null : 'Couldn’t open the phone’s settings.';
+    case 'voice_typing_keyboard':
+      return SidekickNative.openKeyboardSettings?.()
+        ? null
+        : 'Couldn’t open the phone’s keyboard settings.';
     case 'quick_settings_tile':
       return SidekickNative.requestAddTile()
         ? null

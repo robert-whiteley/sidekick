@@ -2,7 +2,7 @@
   "expo": {
     "name": "Sidekick",
     "slug": "sidekick",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -11,10 +11,17 @@
       "bundleIdentifier": "app.ondevice.sidekick",
       "entitlements": {
         "com.apple.developer.kernel.increased-memory-limit": true,
-        "com.apple.developer.kernel.extended-virtual-addressing": true
+        "com.apple.developer.kernel.extended-virtual-addressing": true,
+        "com.apple.developer.healthkit": true,
+        "com.apple.developer.healthkit.access": []
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "NSHealthShareUsageDescription": "Sidekick reads your steps, distance, sleep, heart rate and workouts from Health only when you ask about them. They are read on this iPhone and are not stored or sent anywhere.",
+        "NSLocalNetworkUsageDescription": "Only if you set up Smart home: Sidekick sends your commands to your own Home Assistant box on your Wi-Fi.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        },
         "NSSpeechRecognitionUsageDescription": "Sidekick turns what you say into text on this iPhone while you hold the mic. Your voice is not sent to Apple or anyone else.",
         "NSFaceIDUsageDescription": "Sidekick uses Face ID to unlock the app when App lock is on.",
         "NSPhotoLibraryAddUsageDescription": "Sidekick saves a moment you choose into Photos.",
@@ -33,7 +40,6 @@
       "package": "app.ondevice.sidekick",
       "allowBackup": false,
       "blockedPermissions": [
-        "android.permission.WRITE_CONTACTS",
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_MEDIA_VIDEO",
         "android.permission.READ_MEDIA_AUDIO",
@@ -42,7 +48,14 @@
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_SMS",
         "android.permission.SEND_SMS",
-        "android.permission.READ_CALL_LOG"
+        "android.permission.READ_CALL_LOG",
+        "android.permission.READ_PHONE_STATE",
+        "android.permission.ANSWER_PHONE_CALLS",
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_DISTANCE",
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_EXERCISE"
       ],
       "permissions": ["android.permission.SCHEDULE_EXACT_ALARM", "android.permission.CALL_PHONE"]
     },
@@ -57,6 +70,8 @@
         {
           "android": {
             "kotlinVersion": "2.3.21",
+            "minSdkVersion": 26,
+            "usesCleartextTraffic": true,
             "extraMavenRepos": ["https://jitpack.io"]
           }
         }
@@ -75,14 +90,14 @@
       [
         "expo-contacts",
         {
-          "contactsPermission": "Sidekick reads your contacts to answer \"what's Sam's number\" and to name voices. Contacts stay on this phone."
+          "contactsPermission": "Sidekick reads your contacts to answer \"what's Sam's number\" and to name voices, and changes or deletes a contact only after you confirm. Contacts stay on this phone."
         }
       ],
       [
         "expo-calendar",
         {
           "calendarPermission": "Sidekick reads your calendar to answer questions like \"when is my dentist\", and adds events only after you tap Add. Events stay on this phone.",
-          "remindersPermission": false
+          "remindersPermission": "Only if you choose Apple Reminders for your reminders: Sidekick adds the reminders you ask for and reads, ticks off, changes and deletes them when you ask. They stay on this phone."
         }
       ],
       [

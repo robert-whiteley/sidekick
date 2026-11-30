@@ -16,7 +16,8 @@ import PhoneFeatures from '@/app/settings/features';
 import ModelsSettings from '@/app/settings/models';
 import PrivacySettings from '@/app/settings/privacy';
 import { phoneFeatures, readDeviceProfile } from '@/engine/device-profile';
-import { allIphoneTexts, ANDROID_ONLY_WORDS, IPHONE, platformText } from '@/engine/platform-text';
+import { allIphoneTexts, ANDROID_ONLY_WORDS, IPHONE } from '@/engine/platform-text';
+import { st } from '@/features/settings/registry-text';
 import { systemPrompt } from '@/engine/prompts';
 import { aboutAppPart } from '@/engine/app-guide';
 import { integrationAvailability } from '@/features/settings/connections-logic';
@@ -169,8 +170,10 @@ describe('iPhone texts', () => {
 
 describe('Android keeps its wording', () => {
   test('texts and prompt', () => {
-    expect(platformText('appLockHint', {}, 'android')).toMatch(/fingerprint, face or phone PIN/);
-    expect(platformText('quickFixesHint', {}, 'android')).toMatch(/Play Store/);
+    expect(st('app_lock', 'android').hint).toMatch(/fingerprint/);
+    expect(st('app_lock', 'ios').hint).toMatch(/Face ID/);
+    expect(st('quick_fixes', 'ios').hint).toMatch(/App Store/);
+    expect(st('sending', 'ios').label).toBe('Adding calendar events');
     expect(systemPrompt('android')).not.toMatch(/iPhone/);
     expect(systemPrompt('ios').startsWith(systemPrompt('android'))).toBe(true);
   });

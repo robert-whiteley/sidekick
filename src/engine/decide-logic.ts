@@ -44,6 +44,9 @@ export const NOT_WITH_FILE = new Set([
   'play_recording',
   'calculate',
   'convert',
+  'health',
+  'todo_list',
+  'activity',
 ]);
 
 /**
@@ -205,7 +208,9 @@ export function classifySystem(tools: ToolSpec[] = DECIDE_TOOLS): string {
  */
 export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): string {
   return (
-    'You sort requests to a phone assistant. Reply with one word only.\n' +
+    'You sort requests to a phone assistant. Reply with one word only.' +
+    SEVERAL_LINE +
+    '\n' +
     'answer: a question, a chat, advice, or a request to write, explain or plan something, also ' +
     'about what a tool below does (what it is or how it works); also questions about a photo or ' +
     'file that comes with the request.\n' +
@@ -219,9 +224,40 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     tools.map((t) => `${t.name}: ${t.desc}`).join('\n') +
     '\nPick a tool only when I want the phone to do that now; talking about a thing is answer. ' +
     'Asking you to text, call or email me myself is answer (you reply here).' +
-    examplesFor(tools, lookup)
+    examplesFor(tools, lookup) +
+    severalExamples(tools)
   );
 }
+
+/**
+ * Several things asked at once ("set an alarm for 7 and text Sam I'm late"): the sorter says so
+ * by giving a word for each, at no cost to a single request, and only then is the request split
+ * into its parts (multi-logic.ts), each sorted again alone. Measured against a pass of its own
+ * before every request and other designs in docs/BENCH.md ("Several requests in one sentence").
+ */
+const SEVERAL_LINE =
+  ' If I ask for several separate things at once, reply with one word for each, in order, ' +
+  'separated by commas.';
+
+/** Made up: two things, a question with a thing, and one thing with "and" in it. */
+const SEVERAL_EXAMPLES: [string, string][] = [
+  ['Turn on the torch and call Mum', 'phone_setting, call'],
+  ["What's the capital of Peru, and start a 5 minute timer", 'answer, timer'],
+  ['Email Jo that Max and I will come on Sunday', 'email'],
+];
+
+function severalExamples(tools: ToolSpec[]): string {
+  const known = (a: string) => a === 'answer' || tools.some((t) => t.name === a);
+  return SEVERAL_EXAMPLES.filter(([, a]) => a.split(', ').every(known))
+    .map(([q, a]) => `\nRequest: ${q}\n${a}`)
+    .join('');
+}
+
+/**
+ * The sorter gave more than one word: the request holds several things. Only the comma after
+ * the first word is read (the reply is cut short after a few tokens, decide.ts).
+ */
+export const saysSeveral = (text: string) => /^\W*[a-z_]+\s*,/i.test(text.trim());
 
 /**
  * Worked examples after the catalog (made up, not bench lines). With the tool lines alone a
@@ -246,6 +282,9 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Explain how vaccines work', 'answer'],
   ['How do I work out the area of a circle?', 'answer'],
   ["What's 15% of 80?", 'calculate'],
+  // A word problem about times is answered, not a calendar or a sum (with all of wave 2 the
+  // meeting-end and train questions went to calendar and calculate; cloud bench, 30 Nov).
+  ['My flight leaves at 6:10 and takes 3 hours 20 minutes. When do I land?', 'answer'],
   ['What is the price of gold right now?', 'lookup'],
   ["What's in the news about AI today?", 'news'],
   ['When does my insurance renew?', 'memory'],
@@ -268,6 +307,14 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['What can you see at the moment?', 'look'],
   ['What else are you able to do?', 'help'],
   ['Your replies sound scripted', 'feedback'],
+  // Its own settings for a goal, and itself as the phone's assistant (sorter misses, wave 1).
+  ['Which of your settings should I change so you answer faster?', 'help'],
+  ['Be this phone’s assistant app from now on', 'app_setting'],
+  // Not kept: an example of the "Ask about this" form ('About the “Speak answers” setting
+  // (speak_answers): is it worth turning on?') set "…: should I change it?" right and cost four
+  // others (190 of 202; cloud bench, 29 Nov; docs/BENCH.md).
+  // Only with Smart home on: "Run the movie night scene" was an answer (cloud bench, 29 Nov).
+  ['Start the bedtime scene', 'smart_home'],
 ];
 
 /** The examples whose reply is in this catalog (a tool left out drops its examples). */
@@ -292,12 +339,16 @@ export function decidePrompt(
   previous?: { q: string; a: string },
   photo = false,
   file = false,
+  /** The photo is a screenshot of the screen the user called Sidekick over (the assist gesture). */
+  screen = false,
 ): string {
-  const line = photo
-    ? `Request (with a photo): ${question}`
-    : file
-      ? `Request (with a file attached): ${question}`
-      : `Request: ${question}`;
+  const line = screen
+    ? `Request (with a screenshot of my screen): ${question}`
+    : photo
+      ? `Request (with a photo): ${question}`
+      : file
+        ? `Request (with a file attached): ${question}`
+        : `Request: ${question}`;
   if (!previous) return line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (

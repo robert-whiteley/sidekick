@@ -10,6 +10,9 @@ export type LlmLoadResult = {
   failures: string[];
 };
 
+/** One earlier turn of a chat, as the model holds it: the user's message or the model's answer. */
+export type ChatTurn = { role: 'user' | 'model'; text: string };
+
 export type GenerateOptions = {
   /** Stop after this many tokens. */
   maxTokens?: number;
@@ -37,6 +40,12 @@ export type GenerateOptions = {
   thinkingBudget?: number;
   /** With scratch: keep the system prompt read in for next time (the request sorter). Android. */
   cacheSystem?: boolean;
+  /**
+   * For a chat that starts again (no keepHistory): its earlier turns, oldest first, as whole
+   * exchanges (user, model, user, model…). The new chat holds them as real turns after the
+   * system prompt, as if they had been said in it.
+   */
+  turns?: ChatTurn[];
 };
 
 /** The one voice this phone uses (see Voice.kt). */

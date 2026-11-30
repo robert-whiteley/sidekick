@@ -5,7 +5,6 @@ import type { NamedPlace } from '@/engine/location-logic';
 import { hasLocationPermission, refreshPlaces } from '@/engine/location-track';
 import { askLocationPermission } from '@/engine/places';
 import { askToDelete } from '@/engine/delete-plans';
-import { platformText } from '@/engine/platform-text';
 import { getSettings, type Settings, updateSettings } from '@/engine/settings';
 import {
   clearTrack,
@@ -14,6 +13,7 @@ import {
   renamePlace,
   trackSize,
 } from '@/memory/places-store';
+import { st } from './registry-text';
 import { Button, Row, Section, styles } from './ui';
 import { AppText, TextButton, TextField } from '@/ui';
 
@@ -42,8 +42,7 @@ export function LocationSection() {
   return (
     <Section title="Location">
       <Row
-        label="Remember where I was"
-        hint={platformText('locationHint')}
+        {...st('location_memory')}
         value={s.locationMemory}
         onChange={(v) => setS(updateSettings({ locationMemory: v }))}
       />
@@ -57,9 +56,7 @@ export function LocationSection() {
       ) : null}
       <AppText>Your places</AppText>
       <AppText variant="bodySmall" tone="muted">
-        {places.length
-          ? 'Named by saying "call this place …" or "this is home".'
-          : 'None yet. Say "call this place the gym" or "this is home" where you are.'}
+        {places.length ? '' : 'Say "this is home" where you are to name a place.'}
       </AppText>
       {places.map((p) =>
         editing?.id === p.id ? (
@@ -101,10 +98,10 @@ export function LocationSection() {
         ),
       )}
       <AppText variant="bodySmall" tone="muted">
-        {count ? `${count} positions kept (same keep period as your memories).` : ''}
+        {count ? `${count} positions kept.` : ''}
       </AppText>
       <Button
-        title="Delete location history"
+        title={st('delete_location_history').label}
         danger
         onPress={() =>
           void askToDelete({ kind: 'locationHistory' }, async () => {
