@@ -23,7 +23,7 @@ import { benchDir, frac, heldOut, Replay } from './replay';
 jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
 
 // EXPERIMENT: the sorter design under test (docs/BENCH.md, "Fewer tool lines").
-setSorterDesign('recheck');
+setSorterDesign('headed');
 
 const RENAMED: Record<string, string> = { contact: 'contact_number' };
 const COMPUTE = ['do:calculate', 'do:convert', 'do:date', 'do:time_in', 'answer'];
