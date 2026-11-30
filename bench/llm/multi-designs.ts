@@ -4,7 +4,9 @@
  *   words    the sorter replies with a word for each thing; each tool's arguments are filled
  *            from the whole request;
  *   list     the sorter picks one tool as today and the argument step may return a list;
- *   always   the kept split pass, but a later part always gets the part before it (sorter and
+ *   reply    the split pass asked of every request (before the sorter, as its own kept prompt);
+ *            a later part is read with the part before it when the reply pass says so;
+ *   always   the same, but a later part always gets the part before it (sorter and
  *            arguments), with no reply pass;
  *   fill     the same, but only its arguments get the part before it.
  */
@@ -36,8 +38,14 @@ test('multi-designs', async () => {
     const text = await rp.ask(current)(prompt, opts?.system ?? '', opts?.maxTokens ?? 0);
     return { text } as Awaited<ReturnType<typeof askLlm>>;
   });
-  const DESIGNS = ['words', 'list', 'always', 'fill'] as const;
-  const got: Record<string, Record<string, Got[]>> = { words: {}, list: {}, always: {}, fill: {} };
+  const DESIGNS = ['words', 'list', 'reply', 'always', 'fill'] as const;
+  const got: Record<string, Record<string, Got[]>> = {
+    words: {},
+    list: {},
+    reply: {},
+    always: {},
+    fill: {},
+  };
   for (const c of MULTI_CASES) {
     const words = rp.ask(`words:${c.id}`);
     got.words[c.id] = [];
@@ -59,7 +67,7 @@ test('multi-designs', async () => {
     if (!rp.done(splitId)) continue;
     const set = (id: string) => (current = id);
     const first = await part(rp, `part:${c.id}:0`, parts[0], undefined, 'reply', set);
-    for (const how of ['always', 'fill'] as const) {
+    for (const how of ['reply', 'always', 'fill'] as const) {
       got[how][c.id] = [first];
       for (let i = 1; i < parts.length; i++) {
         const prev = { q: parts[i - 1], a: c.parts[i - 1]?.said ?? 'Done.' };
