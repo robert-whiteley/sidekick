@@ -87,10 +87,10 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog with every tool offered and online lookup on',
     text: catalogSystem(ALL_OFFERED, true),
-    chars: 10610,
+    chars: 10700,
     date: '2026-11-30',
     why:
-      '10,606 characters: one line per tool and the worked examples, with all of wave 2 ' +
+      '10,693 characters: one line per tool and the worked examples, with all of wave 2 ' +
       'merged for 1.0.3 (w2-multi asks for a word for each thing asked) (8,960 on the record branch alone; the state tools and smart_home are ' +
       'offered only in their state, so a plain request sees fewer). Read once and kept in the ' +
       'prefix cache, so a request costs its own words only. docs/BENCH.md, "Prompt budgets".',
@@ -98,9 +98,9 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog without online lookup',
     text: catalogSystem(ALL_OFFERED, false),
-    chars: 10370,
+    chars: 10460,
     date: '2026-11-30',
-    why: '10,363 characters: the same without the lookup and news lines and their examples.',
+    why: '10,450 characters: the same without the lookup and news lines and their examples.',
   },
   {
     name: 'reply pass (is this a reply to the last exchange?)',

@@ -282,6 +282,9 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Explain how vaccines work', 'answer'],
   ['How do I work out the area of a circle?', 'answer'],
   ["What's 15% of 80?", 'calculate'],
+  // A word problem about times is answered, not a calendar or a sum (with all of wave 2 the
+  // meeting-end and train questions went to calendar and calculate; cloud bench, 30 Nov).
+  ['My flight leaves at 6:10 and takes 3 hours 20 minutes. When do I land?', 'answer'],
   ['What is the price of gold right now?', 'lookup'],
   ["What's in the news about AI today?", 'news'],
   ['When does my insurance renew?', 'memory'],
