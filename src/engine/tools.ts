@@ -45,7 +45,7 @@ import type { Intent } from '@/integrations/parse';
 import { isOn } from '@/integrations/prefs';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
-import { parseWhen } from '@/memory/followup-logic';
+import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
 import { listSpeakers, savedFacts, saveFact } from '@/memory/store';
 import {
   calculateTool,
@@ -378,7 +378,10 @@ export async function runTool(
       // Adding is the reminder tool's work, whichever of the two the model named.
       if (a.do === 'add') {
         if (!str(a.title)) return { kind: 'reply', text: 'What should I add to your list?' };
-        return runTool('reminder', { what: str(a.title), when: str(a.when) }, question, ctx, now);
+        // The model often gives the whole request as the title ("Put eggs on my to-do list",
+        // cloud bench, 29 Nov): the reminder reader takes the thing out of it.
+        const what = parseReminderRequest(str(a.title), now)?.title ?? str(a.title);
+        return runTool('reminder', { what, when: str(a.when) }, question, ctx, now);
       }
       return {
         kind: 'plan',
