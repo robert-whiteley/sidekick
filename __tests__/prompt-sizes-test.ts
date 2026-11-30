@@ -87,7 +87,7 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog with every tool offered and online lookup on',
     text: catalogSystem(ALL_OFFERED, true),
-    chars: 10280,
+    chars: 10360,
     date: '2026-11-30',
     why:
       '10,277 characters: one line per tool and the worked examples, with all of wave 2 ' +
@@ -98,7 +98,7 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog without online lookup',
     text: catalogSystem(ALL_OFFERED, false),
-    chars: 10040,
+    chars: 10120,
     date: '2026-11-30',
     why: '10,034 characters: the same without the lookup and news lines and their examples.',
   },

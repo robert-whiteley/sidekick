@@ -485,7 +485,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'open_app',
-    desc: 'open an app',
+    desc: 'open or bring up an app on the phone',
     kind: 'action',
     args: { name: req('app name') },
   },
@@ -687,7 +687,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'calculate',
-    desc: 'work out a sum exactly (+ - * / ^ % sqrt and brackets)',
+    desc: 'work out a sum I give exactly (+ - * / ^ % sqrt and brackets); a word problem is answer',
     kind: 'info',
     args: { expression: req('the sum in symbols, e.g. (17*23)+4 or 15%*240') },
   },
