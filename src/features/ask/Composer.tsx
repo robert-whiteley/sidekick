@@ -34,6 +34,38 @@ const touchAt = (e?: GestureResponderEvent): Point => ({
  */
 const HOLD_ANYWHERE = { top: 2000, bottom: 2000, left: 2000, right: 2000 };
 
+/**
+ * After an answer stops (Stop tapped, or it finished), the Stop button stays this long, greyed
+ * and doing nothing, so repeated taps don't land on the paperclip that would take its place.
+ */
+export const STOP_LINGER_MS = 800;
+
+/**
+ * The Stop button: shown while answering and for STOP_LINGER_MS after; live only while answering
+ * and not yet tapped (a tap hides it at once in the parent, so it stays greyed in place).
+ */
+export function useStopButton(answering: boolean, ms = STOP_LINGER_MS) {
+  const [prev, setPrev] = useState(answering);
+  const [lingering, setLingering] = useState(false);
+  const [tapped, setTapped] = useState(false);
+  if (prev !== answering) {
+    setPrev(answering);
+    setLingering(!answering);
+    // The next answer gets a live Stop again.
+    if (answering) setTapped(false);
+  }
+  useEffect(() => {
+    if (!lingering) return;
+    const t = setTimeout(() => setLingering(false), ms);
+    return () => clearTimeout(t);
+  }, [lingering, ms]);
+  return {
+    shown: answering || lingering,
+    live: answering && !tapped,
+    tap: () => setTapped(true),
+  };
+}
+
 /** m:ss since the mic opened. */
 export const listeningClock = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -135,6 +167,8 @@ export function Composer({
   large?: boolean;
 }) {
   const hasText = value.trim().length > 0 || attached;
+  const stop = useStopButton(answering);
+  const stopLive = stop.live;
   // No blinking caret without a keyboard: it redraws the whole window twice a second (idle drain).
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => blurWhenKeyboardHides(Keyboard, () => input.current), []);
@@ -195,17 +229,22 @@ export function Composer({
             </Tappable>
           ) : null}
         </View>
-        {answering ? (
+        {stop.shown ? (
           <Tappable
-            feedback="dim"
+            feedback={stopLive ? 'dim' : 'none'}
             hitSlop={0}
-            onPress={onStop}
-            style={[button, { borderColor: theme.accent }, styles.stop]}
+            disabled={!stopLive}
+            onPress={() => {
+              stop.tap();
+              onStop();
+            }}
+            style={[button, { borderColor: stopLive ? theme.accent : theme.border }, styles.stop]}
             accessibilityRole="button"
+            accessibilityState={{ disabled: !stopLive }}
             accessibilityLabel="Stop"
-            accessibilityHint="Stops the answer being written"
+            accessibilityHint={stopLive ? 'Stops the answer being written' : undefined}
           >
-            <Icon name="stop" size={size.icon - 4} color={theme.accent} />
+            <Icon name="stop" size={size.icon - 4} color={stopLive ? theme.accent : theme.faint} />
           </Tappable>
         ) : null}
         {dictating ? (

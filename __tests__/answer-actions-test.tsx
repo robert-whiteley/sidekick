@@ -4,6 +4,7 @@ import { Linking } from 'react-native';
 
 import type { ChatMessage } from '@/features/ask/chat-logic';
 import { MessageBubble } from '@/features/ask/MessageBubble';
+import { markGone } from '@/integrations/open-item';
 import { LIGHT } from '@/features/ask/theme';
 import { Markdown } from '@/ui';
 import { parseInline, parseMarkdown } from '@/ui/markdown-logic';
@@ -148,5 +149,25 @@ describe('answer actions', () => {
       />,
     );
     expect(screen.queryByLabelText('Copy')).toBeNull();
+  });
+});
+
+describe('item buttons under an answer', () => {
+  test('an event deleted since goes from the answer, instead of opening nothing', async () => {
+    const m: ChatMessage = {
+      id: 'a9',
+      role: 'assistant',
+      text: 'Added.',
+      at: 1,
+      links: [
+        { label: 'Open Sidekick test', open: 'event:e9' },
+        { label: 'Open Dentist', open: 'event:e10' },
+      ],
+    };
+    await render(<MessageBubble m={m} theme={LIGHT} />);
+    expect(screen.getByText('Open Sidekick test')).toBeTruthy();
+    await act(async () => markGone(['event:e9']));
+    expect(screen.queryByText('Open Sidekick test')).toBeNull();
+    expect(screen.getByText('Open Dentist')).toBeTruthy();
   });
 });

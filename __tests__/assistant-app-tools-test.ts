@@ -417,3 +417,15 @@ describe('several things in one request', () => {
     expect(r.parts).toBeUndefined();
   });
 });
+
+describe('a web search with Online off', () => {
+  it('says it is offline and where to go Online, in one sentence, without the model', async () => {
+    mockDecide.mockResolvedValue({ decision: { kind: 'lookup' }, ms: 0, reply: 'lookup' });
+    const r = await answer("Search the web for today's news", null, () => {});
+    expect(r.text).toBe(
+      "I'm offline, so tap Offline above the chat to go Online and I'll search the web.",
+    );
+    expect(r.webLink).toBe(true);
+    expect(mockAskLlm).not.toHaveBeenCalled();
+  });
+});

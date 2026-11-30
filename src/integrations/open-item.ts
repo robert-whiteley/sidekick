@@ -50,6 +50,30 @@ const clip = (t: string) => (t.length > 28 ? `${t.slice(0, 27)}…` : t);
 /** The in-app screen a target names, if it is one (the chat pushes it). */
 export const hrefOf = (target: string) => (target.startsWith('href:') ? target.slice(5) : null);
 
+/**
+ * Events and contacts deleted since an answer linked them: their "Open …" button goes from the
+ * chat (it would open nothing). Told by the delete itself, or found when opening one fails.
+ */
+const gone = new Set<string>();
+const goneListeners = new Set<() => void>();
+let goneVersion = 0;
+
+export function markGone(targets: string[]) {
+  const fresh = targets.filter((t) => !gone.has(t));
+  if (!fresh.length) return;
+  for (const t of fresh) gone.add(t);
+  goneVersion++;
+  for (const fn of goneListeners) fn();
+}
+
+export const isGone = (target: string) => gone.has(target);
+/** For useSyncExternalStore: changes whenever something is marked gone. */
+export const goneSnapshot = () => goneVersion;
+export function onGone(fn: () => void): () => void {
+  goneListeners.add(fn);
+  return () => void goneListeners.delete(fn);
+}
+
 /** Opens the target in its app; false when this phone can't. */
 export async function openItem(target: string): Promise<boolean> {
   const at = target.indexOf(':');
@@ -60,7 +84,9 @@ export async function openItem(target: string): Promise<boolean> {
     switch (kind) {
       case 'event': {
         const { openEvent } = await import('./calendar');
-        return await openEvent(id);
+        const ok = await openEvent(id);
+        if (!ok) markGone([target]);
+        return ok;
       }
       case 'contact': {
         if (Platform.OS === 'android' && native?.openLink)

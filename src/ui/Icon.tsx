@@ -1,13 +1,13 @@
 import { MaterialSymbols_400Regular } from '@expo-google-fonts/material-symbols/400Regular';
 import { loadAsync } from 'expo-font';
-import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 /**
- * App icons: the same Material Symbols on Android and iPhone. Android draws them with
- * expo-symbols; on iPhone the same font is drawn here (expo-symbols would use SF Symbols there,
- * which look different). Add new ones here with their Material name and code point
+ * App icons: the same Material Symbols on Android and iPhone, drawn here from the font at their
+ * own size whatever the phone's font size (expo-symbols drew them as scaled text in a box of the
+ * unscaled size, so at a font scale of 1.5 every icon was clipped: owner's phone, 30 Nov; on
+ * iPhone it would use SF Symbols, which look different). Add new ones here with their Material name and code point
  * (__tests__/icons-test.ts checks the code points against expo-symbols' list).
  */
 export const ICONS = {
@@ -67,7 +67,7 @@ function loadFont(): Promise<void> {
   return fontLoad;
 }
 
-function IphoneIcon({ code, size, color }: { code: number; size: number; color: string }) {
+function GlyphIcon({ code, size, color }: { code: number; size: number; color: string }) {
   const [ready, setReady] = useState(fontReady);
   useEffect(() => {
     if (ready) return;
@@ -93,7 +93,5 @@ function IphoneIcon({ code, size, color }: { code: number; size: number; color: 
 }
 
 export function Icon({ name, size = 24, color }: { name: IconName; size?: number; color: string }) {
-  const icon = ICONS[name];
-  if (Platform.OS === 'ios') return <IphoneIcon code={icon.code} size={size} color={color} />;
-  return <SymbolView name={{ android: icon.name, ios: 'circle' }} size={size} tintColor={color} />;
+  return <GlyphIcon code={ICONS[name].code} size={size} color={color} />;
 }

@@ -43,6 +43,22 @@ describe('SwitchRow', () => {
     await fireEvent.press(screen.getByText('Wake word'));
     expect(onChange).toHaveBeenCalledWith(true);
   });
+
+  it('the row and its switch are both named by the row, for screen readers', async () => {
+    await render(
+      <SwitchRow
+        title="Understand other languages around me"
+        supporting="Listen hears 25 languages."
+        value={false}
+        onChange={() => {}}
+      />,
+    );
+    // The row, and the switch inside it (hidden from screen readers, but still named).
+    const switches = screen.getAllByRole('switch', { includeHiddenElements: true });
+    expect(switches.length).toBe(2);
+    for (const s of switches)
+      expect(s.props.accessibilityLabel).toBe('Understand other languages around me');
+  });
 });
 
 describe('showDialog', () => {

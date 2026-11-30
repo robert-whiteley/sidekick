@@ -488,6 +488,29 @@ export function AskScreen({
   const noticeList = useNotices();
   const dark = useScheme() === 'dark' || offRecord;
   const theme = dark ? DARK : LIGHT;
+  // A theme switch redraws every message: the chat stays where it was (at the latest message
+  // when it was following), not wherever the redraw leaves it (owner's phone, 30 Nov).
+  const scrollYRef = useRef(0);
+  const darkBefore = useRef(dark);
+  useEffect(() => {
+    if (darkBefore.current === dark) return;
+    darkBefore.current = dark;
+    const y = scrollYRef.current;
+    const keep = () =>
+      followRef.current
+        ? scroll.current?.scrollToEnd({ animated: false })
+        : scroll.current?.scrollTo({ y, animated: false });
+    // After the redraw is laid out (twice: Android lays the new colours out a frame later).
+    let b = 0;
+    const a = requestAnimationFrame(() => {
+      keep();
+      b = requestAnimationFrame(keep);
+    });
+    return () => {
+      cancelAnimationFrame(a);
+      cancelAnimationFrame(b);
+    };
+  }, [dark]);
 
   const setOffRecord = (on: boolean) => {
     offRecordRef.current = on;
@@ -2017,6 +2040,7 @@ export function AskScreen({
       contentHeight: contentSize.height,
       viewHeight: layoutMeasurement.height,
     };
+    scrollYRef.current = contentOffset.y;
     const bottom = nearBottom(at);
     // A programmatic scroll to the end passes through positions short of it: only the user's
     // own scrolling stops the following.

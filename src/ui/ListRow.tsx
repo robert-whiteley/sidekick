@@ -29,6 +29,8 @@ export function ListRow(props: {
   disabled?: boolean;
   accessibilityRole?: 'button' | 'link' | 'switch' | 'radio';
   accessibilityState?: { checked?: boolean; disabled?: boolean; selected?: boolean };
+  /** Read instead of the row's words (a switch row: its title, with the rest as the hint). */
+  accessibilityLabel?: string;
   accessibilityHint?: string;
 }) {
   const c = useColors();
@@ -72,6 +74,7 @@ export function ListRow(props: {
         props.accessibilityRole ?? (props.navigates ? 'link' : props.onPress ? 'button' : undefined)
       }
       accessibilityState={props.accessibilityState}
+      accessibilityLabel={props.accessibilityLabel}
       accessibilityHint={props.accessibilityHint}
       // The same help without a long press: a screen reader's actions menu.
       accessibilityActions={help ? [{ name: 'help', label: 'What does this do?' }] : undefined}

@@ -251,6 +251,13 @@ export function lookupFailedNote(query?: string): string {
 }
 
 /** No search could run (no connection, or the requests reached no server). */
+/**
+ * The model chose a web lookup with Online off: said in code, in one sentence, instead of an
+ * offline answer that claimed it couldn't search at all (owner's phone, 30 Nov).
+ */
+export const LOOKUP_OFF_REPLY =
+  "I'm offline, so tap Offline above the chat to go Online and I'll search the web.";
+
 export const LOOKUP_OFFLINE_NOTE =
   'The online lookup could not run: the internet could not be reached just now. Answer from ' +
   'what you know and say you could not check it online.\n';

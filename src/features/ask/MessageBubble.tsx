@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { memo, useState } from 'react';
+import { memo, useState, useSyncExternalStore } from 'react';
 import {
   AccessibilityInfo,
   type AccessibilityActionEvent,
@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 
 import { openOriginal } from '@/memory/gallery';
-import { hrefOf, openItem } from '@/integrations/open-item';
+import { goneSnapshot, hrefOf, isGone, onGone, openItem } from '@/integrations/open-item';
 import {
   AppText,
   IconButton,
@@ -203,6 +203,9 @@ export const MessageBubble = memo(function MessageBubble({
 }) {
   const user = m.role === 'user';
   const text = m.text;
+  // An event or contact deleted since: its button would open nothing, so it goes.
+  useSyncExternalStore(onGone, goneSnapshot);
+  const links = (m.links ?? []).filter((l) => !isGone(l.open));
   // "Select text" (long-press): the answer's text can be dragged over to copy part of it.
   const [selecting, setSelecting] = useState(false);
   // A finished answer gets the icon row (an answer about selected text has its own buttons).
@@ -368,9 +371,9 @@ export const MessageBubble = memo(function MessageBubble({
           </AppText>
         </Tappable>
       ) : null}
-      {!user && !m.pending && m.links?.length ? (
+      {!user && !m.pending && links.length ? (
         <View style={styles.itemLinks}>
-          {m.links.map((l) => (
+          {links.map((l) => (
             <Tappable
               key={l.open}
               feedback="dim"

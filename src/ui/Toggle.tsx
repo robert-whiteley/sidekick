@@ -16,7 +16,8 @@ export function Toggle(props: {
   value: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
-  accessibilityLabel?: string;
+  /** What it switches: every switch is named for a screen reader, as its row is. */
+  accessibilityLabel: string;
   accessibilityHint?: string;
 }) {
   const c = useColors();

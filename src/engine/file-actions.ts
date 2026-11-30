@@ -24,6 +24,7 @@ import {
   renamedTo,
 } from './device-tools-logic';
 import { foundItem, rememberFound } from './found-item';
+import { launchOutcome } from './launch-logic';
 import { errorLabel, logLabel } from './log';
 import { notices } from './notices';
 import { getSettings } from './settings';
@@ -161,10 +162,14 @@ export async function runFileAction(
       case 'share': {
         if (!(await Sharing.isAvailableAsync())) return say("Sharing isn't available here.", open);
         const copy = await cacheCopy(item);
-        // Not awaited: the share sheet stays up while the reply is shown.
-        void Sharing.shareAsync(copy.uri, { dialogTitle: `Share ${item.name}` }).catch(() => {});
+        // Settles only when the sheet closes: a failure to open shows within moments.
+        const shown = await launchOutcome(
+          Sharing.shareAsync(copy.uri, { dialogTitle: `Share ${item.name}` }),
+        );
+        if (shown.state === 'failed')
+          return say(`I couldn't open the share sheet for “${item.name}”.`, open);
         return {
-          ...say(`The share sheet is open with “${item.name}”. Choose where to send it.`, open),
+          ...say(`I opened the share sheet with “${item.name}” to choose where to send it.`, open),
           done: true,
         };
       }

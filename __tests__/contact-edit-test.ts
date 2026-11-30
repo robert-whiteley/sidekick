@@ -11,7 +11,8 @@ import {
   pickContact,
   whichOne,
 } from '@/integrations/contact-edit-logic';
-import { planChangeContact, planDeleteContact } from '@/integrations/contact-edit';
+import { planChangeContact, planDeleteContact, planSaveContact } from '@/integrations/contact-edit';
+import { isGone } from '@/integrations/open-item';
 import { setActivitySink } from '@/engine/activity';
 import type { ActivityEntry } from '@/engine/activity-logic';
 import { resetContinue } from '@/engine/continue-request';
@@ -88,6 +89,16 @@ jest.mock('expo-contacts', () => {
     }
     async delete() {
       mockPhone.calls.push(`delete ${this.id}`);
+    }
+    static async create(c: {
+      givenName: string;
+      familyName?: string;
+      phones: { number: string }[];
+    }) {
+      mockPhone.calls.push(
+        `create ${c.givenName}|${c.familyName} ${c.phones.map((p) => p.number).join(',')}`,
+      );
+      return new Contact('42');
     }
   }
   return {
@@ -234,6 +245,37 @@ describe('from the chat', () => {
     await tap();
     expect(mockPhone.calls).toEqual(['delete 8']);
     expect(rows).toMatchObject([{ tool: 'delete_contact', item: 'Jo Marsh', status: 'done' }]);
+  });
+
+  it("the Contacts screen didn't open: a card saves the contact only after the tap", async () => {
+    const p = await planSaveContact(
+      'Zed Testperson',
+      '01632 960001',
+      '',
+      "I couldn't open your Contacts app",
+    );
+    expect(p).toEqual({
+      kind: 'reply',
+      text: "I couldn't open your Contacts app, so tap Save on the card to add Zed Testperson directly.",
+    });
+    expect(card()!.text).toBe(
+      "Add Zed Testperson (01632 960001) to your contacts? It is saved in your phone's contacts and the account they sync with.",
+    );
+    expect(mockPhone.calls).toEqual([]);
+    await tap();
+    expect(mockPhone.calls).toEqual(['create Zed|Testperson 01632 960001']);
+    expect(notices.all.find((n) => n.kind === 'info')).toMatchObject({
+      text: 'Saved Zed Testperson (01632 960001) in your contacts. Tap to open.',
+      open: 'contact:42',
+    });
+    expect(rows).toMatchObject([{ tool: 'add_contact', status: 'done', open: 'contact:42' }]);
+  });
+
+  it('a deleted contact’s Open button goes from the chat', async () => {
+    await planDeleteContact('Sam Taylor');
+    expect(isGone('contact:7')).toBe(false);
+    await tap();
+    expect(isGone('contact:7')).toBe(true);
   });
 
   it('nothing to change, an unknown name or several matches: said, with no card', async () => {
