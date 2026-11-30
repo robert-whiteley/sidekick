@@ -1,4 +1,10 @@
-import { parseSplit, SPLIT_EXAMPLES, SPLIT_SYSTEM, splitPrompt } from '@/engine/multi-logic';
+import {
+  parseSplit,
+  SPLIT_EXAMPLES,
+  SPLIT_SYSTEM,
+  splitPrompt,
+  splitReply,
+} from '@/engine/multi-logic';
 import { partFailedText, partsText, runParts, skippedText } from '@/engine/multi-run';
 
 describe('the split pass', () => {
@@ -10,6 +16,11 @@ describe('the split pass', () => {
   });
 
   it('reads two or more lines as the parts, in order, without list marks', () => {
+    expect(parseSplit("2\nSet an alarm for 7\nText Sam I'm running late", q)).toEqual([
+      'Set an alarm for 7',
+      "Text Sam I'm running late",
+    ]);
+    expect(parseSplit('2\nSet an alarm for 7', q)).toEqual([q]);
     expect(parseSplit("Set an alarm for 7\nText Sam I'm running late", q)).toEqual([
       'Set an alarm for 7',
       "Text Sam I'm running late",
@@ -45,7 +56,8 @@ describe('the split pass', () => {
     expect(SPLIT_EXAMPLES.some(([, parts]) => parts.length === 0)).toBe(true);
     expect(SPLIT_EXAMPLES.some(([, parts]) => parts.length === 3)).toBe(true);
     for (const [example, parts] of SPLIT_EXAMPLES)
-      expect(SPLIT_SYSTEM).toContain(`Request: ${example}\n${parts.join('\n') || '1'}`);
+      expect(SPLIT_SYSTEM).toContain(`Request: ${example}\n${splitReply(parts)}`);
+    expect(splitReply(['Call Mum', 'Open Spotify'])).toBe('2\nCall Mum\nOpen Spotify');
   });
 });
 

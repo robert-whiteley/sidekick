@@ -50,8 +50,12 @@ export const SPLIT_EXAMPLES: [string, string[]][] = [
 const splitCase = (q: string) => `Request: ${q}`;
 
 /**
- * The split pass's system prompt. One thing is answered with "1", a single token, so a plain
- * request costs only its own words; several things are written out, one a line.
+ * The split pass's system prompt. The reply starts with how many things the request holds: "1",
+ * a single token, for a plain request, which so costs only its own words; for more, the number
+ * and then each thing on its own line. With "1" or the lines alone, the model's first word had to
+ * be either "1" or the start of a request, and it said "1" for a third of the compound requests;
+ * a heading it once wrote by itself ("Several things:") had the same effect as the number
+ * (cloud bench, 30 Nov; docs/BENCH.md).
  */
 export const SPLIT_SYSTEM =
   'You do not answer or carry out requests. You only say whether a request to a phone assistant ' +
@@ -59,10 +63,15 @@ export const SPLIT_SYSTEM =
   'It asks for one thing when it is a single action, question or piece of writing, also when ' +
   'that names several people, items or details: reply with only 1.\n' +
   'When it asks for two or more things that the phone would do or answer separately, reply ' +
-  'with those things and nothing else: each as its own complete request on its own line, in ' +
-  "the order asked, in the request's own words and language, with the thing named where the " +
-  'request says "it", "that" or "the same".\n\n' +
-  SPLIT_EXAMPLES.map(([q, parts]) => `${splitCase(q)}\n${parts.join('\n') || '1'}`).join('\n\n');
+  'with how many, then each thing as its own complete request on its own line, in the order ' +
+  "asked, in the request's own words and language, with the thing named where the request " +
+  'says "it", "that" or "the same". Nothing else.\n\n' +
+  SPLIT_EXAMPLES.map(([q, parts]) => `${splitCase(q)}\n${splitReply(parts)}`).join('\n\n');
+
+/** The reply the examples show: "1", or the count and the parts. */
+export function splitReply(parts: string[]): string {
+  return parts.length ? [String(parts.length), ...parts].join('\n') : '1';
+}
 
 export const splitPrompt = (question: string) => splitCase(question);
 
@@ -71,8 +80,9 @@ export const SPLIT_MAX_TOKENS = 80;
 
 /**
  * The split pass's reply as the request's parts: the request itself unless the model wrote two
- * or more lines. List marks the model may add ("1. ", "- ") are dropped, and so is a heading
- * line ("Several things:"; cloud bench, 30 Nov: it became a part of its own, sorted as an answer).
+ * or more requests. The count is not trusted: the lines are what runs. List marks the model may
+ * add ("1. ", "- ") are dropped, and so is a heading line ("Several things:"; cloud bench, 30
+ * Nov: it became a part of its own, sorted as an answer).
  */
 export function parseSplit(text: string, question: string): string[] {
   const lines = text
@@ -83,6 +93,6 @@ export function parseSplit(text: string, question: string): string[] {
         .replace(/^Request:\s*/i, '')
         .trim(),
     )
-    .filter((l) => l && !/^\W*1\W*$/.test(l) && !/[:：]$/.test(l));
+    .filter((l) => l && !/^[\s*.):(-]*\d+[\s*.):(-]*$/.test(l) && !/[:：]$/.test(l));
   return lines.length >= 2 ? lines : [question];
 }
