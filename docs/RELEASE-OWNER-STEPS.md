@@ -8,7 +8,7 @@ here costs money. Tick each one off.
 - Website (live, GitHub Pages, no DNS needed): https://robert-whiteley.github.io/sidekick-site
 - Files to upload (Windows **Downloads** folder, also in `fastlane/metadata/android/en-GB/images/`):
   `icon.png` (512 px), `featureGraphic.png` (1024 × 500), phone screenshots (Claude adds them).
-- App bundle (`.aab`): https://expo.dev/accounts/rcwhiteley1/projects/sidekick/builds/18ba4454-d53d-41bd-9a06-40e9d7e90599 (1.0.2, versionCode 11)
+- App bundle (`.aab`): https://expo.dev/accounts/rcwhiteley1/projects/sidekick/builds/1e80c28b-d250-4c0b-b205-47336bc66c7e (1.0.3, versionCode 12)
   (open it → **Download** once it says Finished; built from main with the new icon)
 
 ## 1. Create the app
