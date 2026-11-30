@@ -87,7 +87,6 @@ import { liveCameraOn } from './live-camera';
 import { aboutAppNow, feedbackNow } from './about-app';
 import { latestFramePaths } from '@/memory/frames';
 import { recallPrompt } from '@/memory/recall-logic';
-import { ownedState } from './device-tools-logic';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
 import { decideRequest } from './decide';
@@ -837,7 +836,6 @@ async function answerRequest(
         found: !opts?.routine && !!foundItem(),
         answer: !opts?.routine && hasAnswerToSave(),
         screen: !opts?.routine && !!screenNow(),
-        ...ownedState(),
         cameraOn: !opts?.routine && liveCameraOn(),
       },
       smartHome: !!getSettings().smartHome,

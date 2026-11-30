@@ -3,7 +3,6 @@ import * as Speech from 'expo-speech';
 import { Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
-import { setStateOwner } from './device-tools-logic';
 import { connection, downloadFile, isDownloaded, wifiOnlyDownloads } from './downloads';
 import {
   androidSpeech,
@@ -170,9 +169,6 @@ function set(patch: Partial<InterpretState>) {
   state = { ...state, ...patch };
   for (const l of listeners) l(state);
 }
-
-// The sorter offers the interpreter tool only while it is open (device-tools-logic.ts).
-setStateOwner('interpreting', () => state.active);
 
 export const interpreter = {
   get: () => state,

@@ -63,9 +63,8 @@ const OWN: [string, string][] = [
 ];
 // Requests from emulator bug reports (28 Nov), scored apart from the 202.
 const BUGS: [string, string, string[], DeviceState?][] = [
-  // Said while the interpreter is open (the interpreter tool is offered only then).
-  ['bug-interp', 'Stop the interpreter', ['do:interpreter'], { interpreting: true }],
-  ['bug-interp2', 'Stop interpreting', ['do:interpreter'], { interpreting: true }],
+  ['bug-interp', 'Stop the interpreter', ['do:interpreter']],
+  ['bug-interp2', 'Stop interpreting', ['do:interpreter']],
   ['bug-delete', 'Delete everything from the last hour', ['do:app_setting']],
   ['bug-lookup-on', 'Turn on online lookup', ['do:app_setting']],
   ['bug-yesterday', 'What did I do yesterday?', ['answer', 'do:recap']],

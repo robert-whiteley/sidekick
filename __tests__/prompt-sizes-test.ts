@@ -107,18 +107,19 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter kept prompt (read in at load, the same in every state of the chat)',
     text: sorterSystem(false),
-    chars: 9950,
+    chars: 10170,
     date: '2026-11-30',
     why:
-      '9,920 characters: the catalog without the five tools of a rare state (TURN_TOOLS) and ' +
+      '10,137 characters: the catalog without the two tools of a rare state (TURN_TOOLS: ' +
+      'draft, edit_photo) and ' +
       'without smart_home. What the phone reads in after each load, ahead of the first question.',
   },
   {
     name: 'sorter kept prompt with Smart home on',
     text: sorterSystem(true),
-    chars: 10180,
+    chars: 10400,
     date: '2026-11-30',
-    why: '10,155 characters: the same and the smart_home line and example.',
+    why: '10,372 characters: the same and the smart_home line and example.',
   },
   {
     name: 'sorter lines read with a request, every rare state at once',
@@ -130,11 +131,11 @@ const BUDGETS: Budget[] = [
       false,
       ALL_OFFERED.filter((t) => TURN_TOOLS.has(t.name)),
     ),
-    chars: 660,
+    chars: 480,
     date: '2026-11-30',
     why:
-      '639 characters (a photo, a draft, a watch and the interpreter all at once; one state ' +
-      'adds 40 to 380). Read with that request only.',
+      '465 characters (a photo and a draft at once; a draft alone adds about 70, a photo about ' +
+      '370). Read with that request only.',
   },
   {
     name: 'sorter catalog without online lookup',

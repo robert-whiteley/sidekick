@@ -100,8 +100,8 @@ export async function decideRequest(
         cacheSystem: true,
       },
     );
-    // Read against every tool's name, so a tool that can't act now ("stop_watching" with no watch
-    // on) is answered rather than taken for another one whose name is in it ("watch").
+    // Read against every tool's name, so a tool that can't act now ("file_action" with no file
+    // found) is answered rather than taken for another one whose name is in it.
     const picked = parseClassify(text, DECIDE_TOOLS);
     return {
       decision:

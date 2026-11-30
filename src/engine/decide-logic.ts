@@ -18,26 +18,20 @@ export const DECIDE_TOOLS: ToolSpec[] = TOOLS.filter(
 );
 
 /**
- * Tools whose state is rare and short-lived (a draft waiting, a photo sent, a file just found,
- * a screenshot, a camera watch on, the interpreter open): not in the sorter's kept prompt, but
+ * Tools whose state is rare and short-lived (a draft waiting, a photo sent): not in the sorter's
+ * kept prompt, but
  * read as lines with the request while their state is there (decidePrompt `extra`). The kept
  * prompt then reads the same in every state of a chat, so it is read once (at load, ahead of the
  * first question) and never again: each state used to make another prompt of about 2,400 tokens
  * that the phone read afresh (30–35 s on a Pixel 5, 1.0.3) and that pushed the others out of the
  * three it keeps (LlmEngine MAX_BASES). docs/BENCH.md, "Fewer tool lines".
  */
-export const TURN_TOOLS = new Set([
-  'draft',
-  'edit_photo',
-  'stop_watching',
-  'list_watches',
-  'interpreter',
-]);
+export const TURN_TOOLS = new Set(['draft', 'edit_photo']);
 
 /**
  * The tools in the sorter's kept prompt: everything but TURN_TOOLS, and smart_home only with
  * Smart home switched on (a setting, not a state of the chat: switching it reads the prompt once
- * more). Tools of a common state (save_as and repeat need an answer in the chat; look,
+ * more). Tools of a common state (save_as needs an answer in the chat; look,
  * last_photo and the camera and phone tools are not for a photo or file sent with the request)
  * stay in it; a pick of one that can't act now is answered instead (decide.ts).
  */

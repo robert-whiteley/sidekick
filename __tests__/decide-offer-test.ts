@@ -35,7 +35,7 @@ test('the kept system prompt is the same in every state of the app', async () =>
     { photo: true },
     { draftOpen: true },
     { file: true },
-    { device: { found: true, answer: true, screen: true, watching: true, interpreting: true } },
+    { device: { found: true, answer: true, screen: true, cameraOn: true } },
     { photo: true, device: { screen: true } },
   ])
     expect(await systemFor(opts)).toBe(plain);
@@ -187,23 +187,15 @@ test('with the live camera on, the request says so; the kept prompt is the same'
   expect(mockAsk.mock.calls[0][0]).toMatch(/Request \(with a photo\): What is this\?$/);
 });
 
-test('tools of a rare state are lines with the request only in that state', async () => {
-  const cases: [string, Opts][] = [
-    ['stop_watching', { device: { watching: true } }],
-    ['list_watches', { device: { watching: true } }],
-    ['interpreter', { device: { interpreting: true } }],
-  ];
-  for (const [t, opts] of cases) {
-    expect(await offerFor({})).not.toMatch(new RegExp(`^${t}: `, 'm'));
-    expect(await offerFor(opts)).toMatch(new RegExp(`^${t}: `, 'm'));
-    expect(await pickFor(t, opts)).toMatchObject({ tool: t });
-    expect(await pickFor(t, {})).toEqual({ kind: 'answer' });
+test('repeat, the watch tools and the interpreter always act: their handler says what is wrong', async () => {
+  for (const t of ['repeat', 'stop_watching', 'list_watches', 'interpreter']) {
+    expect(await systemFor({})).toMatch(new RegExp(`^${t}: `, 'm'));
+    expect(await pickFor(t, {})).toMatchObject({ tool: t });
   }
 });
 
 test('tools of a common state stay in the kept prompt, and act only in their state', async () => {
   const cases: [string, Opts][] = [
-    ['repeat', { device: { answer: true } }],
     ['save_as', { device: { answer: true } }],
     ['file_action', { device: { found: true } }],
     ['screen_text', { photo: true, device: { screen: true } }],

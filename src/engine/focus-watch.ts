@@ -2,7 +2,6 @@ import * as Notifications from 'expo-notifications';
 import { AppState, Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
-import { setStateOwner } from './device-tools-logic';
 import { isDownloaded, modelPath } from './downloads';
 import {
   alertText,
@@ -104,9 +103,6 @@ export function removeWatches(ids: string[]) {
 }
 
 export const currentWatches = () => load().slice();
-
-// The sorter offers stop_watching and list_watches only while a watch is on (device-tools-logic.ts).
-setStateOwner('watching', () => liveWatches(load(), Date.now()).length > 0);
 
 /** Call once at start-up: picks up watches saved before a restart. */
 export function startFocusWatches() {
