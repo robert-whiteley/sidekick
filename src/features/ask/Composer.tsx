@@ -1,11 +1,12 @@
 // ui-exception: the chat composer is a one-off rounded message field with round buttons, not a form field
-import { type GestureResponderEvent, StyleSheet, TextInput, View } from 'react-native';
-import { useEffect, useState } from 'react';
+import { type GestureResponderEvent, Keyboard, StyleSheet, TextInput, View } from 'react-native';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 
 import { AppText, radius, space, Tappable, TOUCH, type as typeScale } from '@/ui';
 
 import type { Point } from './chat-logic';
 import { Icon } from './Icon';
+import { blurWhenKeyboardHides } from './keyboard-focus';
 import type { ChatTheme } from './theme';
 
 /**
@@ -134,6 +135,9 @@ export function Composer({
   large?: boolean;
 }) {
   const hasText = value.trim().length > 0 || attached;
+  // No blinking caret without a keyboard: it redraws the whole window twice a second (idle drain).
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => blurWhenKeyboardHides(Keyboard, () => input.current), []);
   const size = composerSizes(large);
   const circle = (d: number) => ({ width: d, height: d, borderRadius: d / 2 });
   const button = [styles.button, circle(size.button)];
@@ -169,6 +173,7 @@ export function Composer({
           ]}
         >
           <TextInput
+            ref={input}
             style={[styles.input, { color: theme.text }]}
             value={value}
             onChangeText={onChange}

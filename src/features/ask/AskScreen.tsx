@@ -2181,6 +2181,9 @@ export function AskScreen({
               // Older history added above keeps what is being read in place.
               maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
               keyboardShouldPersistTaps="handled"
+              // Android: messages scrolled out of sight leave the drawn tree (as FlatList does), so
+              // a redraw (a streaming answer, the reply dots) does not walk the whole history.
+              removeClippedSubviews={Platform.OS === 'android'}
             >
               {items.length === 0 && historyReady ? (
                 offRecord ? (
