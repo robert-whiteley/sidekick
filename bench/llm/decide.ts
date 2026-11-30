@@ -71,6 +71,16 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['bug-skip', 'Skip this song', ['do:media']],
   ['bug-cancel-timer', 'Cancel the timer', ['do:timer']],
   ['bug-keep', 'What is the keep period for recordings?', ['do:app_setting']],
+  // From a real phone (Pixel 5, 1.0.3, 30 Nov). The model's own date sums were wrong (a day that
+  // doesn't exist, one day off), so a date question goes to the date tool.
+  ['ph-feb29', 'What day of the week was 29 February 2025?', ['do:date']],
+  ['ph-90-days', 'What date is 90 days after 15 December 2026?', ['do:date']],
+  ['ph-egg-timer', 'Cancel the test egg timer', ['do:timer']],
+  ['ph-translate', 'Translate good morning into Spanish', ['do:translate']],
+  // Nothing to go on: the answer asks what they mean.
+  ['ph-marks', '????', ['answer']],
+  ['ph-shorter', 'How do I make answers shorter in settings', ['do:help', 'do:app_setting']],
+  ['ph-battery', 'How much battery', ['do:phone_info']],
 ];
 // Made up: reading the phone's calendar, deleting from it, and the near pairs (adding and moving
 // an event, a reminder, the date tool, deleting what Sidekick kept), scored apart from the 202.

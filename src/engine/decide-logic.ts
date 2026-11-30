@@ -29,8 +29,6 @@ export const DECIDE_TOOLS: ToolSpec[] = TOOLS.filter(
 export const TURN_TOOLS = new Set([
   'draft',
   'edit_photo',
-  'file_action',
-  'screen_text',
   'stop_watching',
   'list_watches',
   'interpreter',

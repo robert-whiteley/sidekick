@@ -168,8 +168,6 @@ test("the app's own data and chat have tools of their own, apart from the phone'
 
 test('tools of a rare state are lines with the request only in that state', async () => {
   const cases: [string, Opts][] = [
-    ['file_action', { device: { found: true } }],
-    ['screen_text', { photo: true, device: { screen: true } }],
     ['stop_watching', { device: { watching: true } }],
     ['list_watches', { device: { watching: true } }],
     ['interpreter', { device: { interpreting: true } }],
@@ -182,10 +180,16 @@ test('tools of a rare state are lines with the request only in that state', asyn
   }
 });
 
-test('repeat and save_as stay in the kept prompt, and act only with an answer in the chat', async () => {
-  for (const t of ['repeat', 'save_as']) {
+test('tools of a common state stay in the kept prompt, and act only in their state', async () => {
+  const cases: [string, Opts][] = [
+    ['repeat', { device: { answer: true } }],
+    ['save_as', { device: { answer: true } }],
+    ['file_action', { device: { found: true } }],
+    ['screen_text', { photo: true, device: { screen: true } }],
+  ];
+  for (const [t, opts] of cases) {
     expect(await systemFor({})).toMatch(new RegExp(`^${t}: `, 'm'));
     expect(await pickFor(t, {})).toEqual({ kind: 'answer' });
-    expect(await pickFor(t, { device: { answer: true } })).toMatchObject({ tool: t });
+    expect(await pickFor(t, opts)).toMatchObject({ tool: t });
   }
 });
