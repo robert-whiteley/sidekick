@@ -13,6 +13,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 
+import { record } from './activity';
 import { continueAfter } from './continue-request';
 import {
   type FileDo,
@@ -30,7 +31,22 @@ import type { ItemLink, PlannedAction } from '@/integrations/types';
 import { getDb } from '@/memory/db';
 import { LIBRARY } from '@/memory/gallery-logic';
 
-const say = (text: string, links?: ItemLink[]): PlannedAction => ({ kind: 'reply', text, links });
+/** A reply; `done` is added by a path that acted (activity-logic.ts). */
+type Reply = Extract<PlannedAction, { kind: 'reply' }>;
+const say = (text: string, links?: ItemLink[]): Reply => ({ kind: 'reply', text, links });
+
+/** A move or delete the user tapped on its card: its row in the record of what Sidekick did. */
+const cardDone = (act: string, name: string, note: string, ok: boolean) =>
+  record({
+    tool: 'file_action',
+    kind: 'file',
+    app: 'Files',
+    item: `${act}, ${name}`,
+    open: null,
+    status: ok ? 'done' : 'failed',
+    note,
+    by: 'sidekick',
+  });
 
 /** The button that opens the found original in the phone's own app (open-item.ts "found:"). */
 export const foundLink = (item: Pick<FoundItem, 'kind' | 'ref'>): ItemLink => ({
@@ -147,7 +163,10 @@ export async function runFileAction(
         const copy = await cacheCopy(item);
         // Not awaited: the share sheet stays up while the reply is shown.
         void Sharing.shareAsync(copy.uri, { dialogTitle: `Share ${item.name}` }).catch(() => {});
-        return say(`The share sheet is open with “${item.name}”. Choose where to send it.`, open);
+        return {
+          ...say(`The share sheet is open with “${item.name}”. Choose where to send it.`, open),
+          done: true,
+        };
       }
       case 'rename': {
         if (item.library)
@@ -164,10 +183,13 @@ export async function runFileAction(
         const renamed: FoundItem = { ...item, ref: f.uri, name: next, at: now };
         rememberFound(renamed);
         refreshIndex(item);
-        return say(
-          `Renamed “${item.name}” to “${next}”.`,
-          Platform.OS === 'android' ? [foundLink(renamed)] : [],
-        );
+        return {
+          ...say(
+            `Renamed “${item.name}” to “${next}”.`,
+            Platform.OS === 'android' ? [foundLink(renamed)] : [],
+          ),
+          done: true,
+        };
       }
       case 'move': {
         if (Platform.OS === 'ios' && item.library)
@@ -202,9 +224,11 @@ export async function runFileAction(
               rememberFound(uri ? { ...item, ref: uri, library: false, at: Date.now() } : null);
               refreshIndex(item);
               posted(`Moved “${item.name}” to “${to.label}”.`);
+              cardDone('move', item.name, `Moved to “${to.label}”.`, true);
             } catch (e) {
               console.log(`[file-action] move: ${errorLabel(e)}`);
               posted(`“${item.name}” was not moved: the phone refused it.`);
+              cardDone('move', item.name, 'The phone refused it.', false);
             }
             return true;
           },
@@ -228,9 +252,11 @@ export async function runFileAction(
               rememberFound(null);
               refreshIndex(item);
               posted(`Deleted 1 ${what}: “${item.name}”.`);
+              cardDone('delete', item.name, 'Deleted from the phone.', true);
             } catch (e) {
               console.log(`[file-action] delete: ${errorLabel(e)}`);
               posted(`Nothing was deleted: “${item.name}” is still on your phone.`);
+              cardDone('delete', item.name, 'The phone refused it.', false);
             }
             return true;
           },

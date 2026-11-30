@@ -86,6 +86,12 @@ export type PlannedAction =
   | {
       kind: 'reply';
       text: string;
+      /**
+       * Set by a handler that acts at once: true, the action was carried out; false, it was
+       * not (the text says why). Left out for an answer, a question back or a permission to
+       * allow first. The record of what Sidekick did is written from it (activity-logic.ts).
+       */
+      done?: boolean;
       readBackId?: string;
       /** Offline: search words for the "Search the web in your browser" link, opened on tap. */
       browserQuery?: string;

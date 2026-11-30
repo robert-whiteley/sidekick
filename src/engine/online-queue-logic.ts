@@ -74,6 +74,11 @@ export const TOOL_NET: Record<string, NetNeed> = {
   calendar: 'offline', // read from the phone's calendar
   delete_event: 'offline',
   add_contact: 'offline',
+  change_contact: 'offline',
+  delete_contact: 'offline',
+  note: 'offline', // handed to the notes app
+  camera_app: 'offline',
+  activity: 'offline', // Sidekick's own record
   texts: 'offline',
   calls: 'offline',
   call_back: 'offline',

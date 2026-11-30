@@ -30,6 +30,7 @@ import {
 import { screenLink } from '@/integrations/open-item';
 import type { PlannedAction } from '@/integrations/types';
 
+import { record } from './activity';
 import { continueAfter } from './continue-request';
 import { answerFromData, pickFromList, type Ask } from './data-answer';
 import { notices } from './notices';
@@ -39,7 +40,9 @@ const PAGE = screenLink('Open Smart home', '/settings/connections/smart-home');
 /** The most names put before the model to pick from (each costs prompt tokens on a phone). */
 const MAX_NAMES = 120;
 
-const reply = (text: string, link = false): PlannedAction => ({
+/** A reply; `done` is added by a path that acted (activity-logic.ts). */
+type Reply = Extract<PlannedAction, { kind: 'reply' }>;
+const reply = (text: string, link = false): Reply => ({
   kind: 'reply',
   text,
   links: link ? [PAGE] : undefined,
@@ -146,12 +149,25 @@ export async function smartHomeTool(
       noRerun: true,
       run: async () => {
         let text: string;
+        let ok = false;
         try {
-          text = done(await run(cfg, calls));
+          const failed = await run(cfg, calls);
+          text = done(failed);
+          ok = failed < calls.length;
         } catch (e) {
           const p = problem(e);
           text = p.kind === 'reply' ? p.text : '';
         }
+        record({
+          tool: 'smart_home',
+          kind: 'phone',
+          app: 'Home Assistant',
+          item: a.do,
+          open: null,
+          status: ok ? 'done' : 'failed',
+          note: text,
+          by: 'sidekick',
+        });
         notices.post({ key: `smart-home:${Date.now()}`, kind: 'info', text });
         return true;
       },
@@ -161,7 +177,8 @@ export async function smartHomeTool(
     );
   }
   try {
-    return reply(done(await run(cfg, calls)));
+    const failed = await run(cfg, calls);
+    return { ...reply(done(failed)), done: failed < calls.length };
   } catch (e) {
     return problem(e);
   }

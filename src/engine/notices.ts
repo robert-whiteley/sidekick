@@ -16,6 +16,8 @@ export type Notice = {
   text: string;
   /** Expo Router path of the setting to open, e.g. '/settings/camera#fps'. */
   href?: string;
+  /** An item in another app the line is about, opened on a tap (open-item.ts target). */
+  open?: string;
   actions?: NoticeAction[];
   severity?: number;
   /**

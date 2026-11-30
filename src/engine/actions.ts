@@ -77,6 +77,7 @@ import {
 } from './readback-logic';
 import { askLlm } from './llm';
 import { getSettings } from './settings';
+import { noteDraft, record } from './activity';
 
 export type { Draft, PlannedAction } from '@/integrations/types';
 
@@ -118,7 +119,9 @@ class Drafts {
     if (d && (d.status === 'draft' || d.status === 'queued')) {
       if (d.status === 'queued') void outbox.remove(id).catch(() => {});
       if (d.scheduledAt) void sendNotifier?.cancel(id).catch(() => {});
-      this.put({ ...d, status: 'cancelled' } as Draft);
+      const cancelled = { ...d, status: 'cancelled' } as Draft;
+      this.put(cancelled);
+      noteDraft(cancelled);
     }
   }
   subscribe(l: Listener): () => void {
@@ -201,19 +204,20 @@ function makeDraft<K extends DraftKind>(
 const off = (what: string) => ({
   kind: 'reply' as const,
   text: `${what} is off in Settings → Connections.`,
+  done: false,
 });
 
 /** The Allow card (access.ts): the phone's settings open, and the request carries on after. */
 const needNotificationAccess = (what: string): PlannedAction => needAccess('notifications', what);
 
 function notOnPhone(): PlannedAction {
-  return { kind: 'reply', text: "That isn't possible on this phone yet." };
+  return { kind: 'reply', text: "That isn't possible on this phone yet.", done: false };
 }
 
 /** What iPhone doesn't let an app do, said plainly, with where to do it instead. */
 function notOnIphone(what: string, instead: string): PlannedAction {
   if (Platform.OS !== 'ios') return notOnPhone();
-  return { kind: 'reply', text: `iPhone doesn't let apps ${what}. ${instead}` };
+  return { kind: 'reply', text: `iPhone doesn't let apps ${what}. ${instead}`, done: false };
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -254,9 +258,11 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       if (!native?.snoozeAlarm)
         return notOnIphone('snooze Clock alarms', 'Snooze it on the alarm.');
       if (!isOn('alarms', 'set')) return off('Alarms and timers');
+      const ok = native.snoozeAlarm();
       return {
         kind: 'reply',
-        text: native.snoozeAlarm()
+        done: ok,
+        text: ok
           ? 'I asked your Clock app to snooze the ringing alarm.'
           : 'Your phone has no alarm app I can use.',
       };
@@ -270,6 +276,7 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       const link = ok ? clockLink('alarms') : undefined;
       return {
         kind: 'reply',
+        done: ok,
         text: ok
           ? `I asked your Clock app to turn off the${at || ' next'} alarm. If it asks which one, choose it there.`
           : 'Your phone has no alarm app I can use.',
@@ -283,6 +290,7 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       const link = ok ? clockLink('alarms') : undefined;
       return {
         kind: 'reply',
+        done: ok,
         text: ok
           ? `Alarm set for ${pad(intent.hour)}:${pad(intent.minute)}${intent.label ? ` (${intent.label})` : ''} in your Clock app.`
           : 'Your phone has no alarm app I can use.',
@@ -304,6 +312,7 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       const link = ok ? clockLink('timers') : undefined;
       return {
         kind: 'reply',
+        done: ok,
         text: ok
           ? `Timer set for ${len}${intent.label ? ` (${intent.label})` : ''} in your Clock app.`
           : 'Your phone has no timer app I can use.',
@@ -317,6 +326,7 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       const ok = native.cancelTimer();
       return {
         kind: 'reply',
+        done: ok,
         text: ok
           ? 'Any ringing timer is stopped. Android doesn’t let apps cancel a timer that is still ' +
             'counting down, so your timers are open: cancel it there.'
@@ -329,6 +339,7 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       const ok = native.navigate(intent.destination, intent.mode);
       return {
         kind: 'reply',
+        done: ok,
         text: ok ? `Opening directions to ${intent.destination}.` : 'No maps app is installed.',
       };
     }
@@ -337,7 +348,7 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       if (!isOn('media', 'control')) return off('Media control');
       if (!native.notificationAccess()) return needNotificationAccess('control music');
       const ok = native.mediaCommand(intent.cmd);
-      return { kind: 'reply', text: ok ? 'Done.' : 'Nothing is playing.' };
+      return { kind: 'reply', done: ok, text: ok ? 'Done.' : 'Nothing is playing.' };
     }
     case 'nowPlaying': {
       if (!native) return notOnPhone();
@@ -584,10 +595,11 @@ export async function addContact(
     const what = [phone.trim(), email.trim()].filter(Boolean).join(', ');
     return {
       kind: 'reply',
+      done: true,
       text: `Your Contacts app is open with ${name.trim()} (${what}) filled in. Tap Save there to keep it.`,
     };
   } catch {
-    return { kind: 'reply', text: "I couldn't open your Contacts app." };
+    return { kind: 'reply', done: false, text: "I couldn't open your Contacts app." };
   }
 }
 
@@ -659,8 +671,10 @@ export async function planDeleteEvents(
     noRerun: true,
     run: async () => {
       let text: string;
+      let gone: string[] = [];
       try {
         const r = await deleteEvents(chosen.map((e) => e.id));
+        gone = r.deleted;
         text = deletedLine(
           chosen.filter((e) => r.deleted.includes(e.id)),
           r.failed,
@@ -668,6 +682,18 @@ export async function planDeleteEvents(
       } catch (e) {
         text = `Nothing was deleted: ${e instanceof Error ? e.message : String(e)}.`;
       }
+      // One row for each event: deleted, or why not.
+      for (const e of chosen)
+        record({
+          tool: 'delete_event',
+          kind: 'calendar',
+          app: 'Calendar',
+          item: e.title,
+          open: null,
+          status: gone.includes(e.id) ? 'done' : 'failed',
+          note: gone.includes(e.id) ? 'Deleted after you confirmed.' : text,
+          by: 'sidekick',
+        });
       notices.post({ key: `calendar-deleted:${Date.now()}`, kind: 'info', text });
       return true;
     },
@@ -788,6 +814,8 @@ export async function answerReadBack(
 function finish(d: Draft, status: Draft['status'], note: string, link?: ItemLink): Draft {
   const next = { ...d, status, note, link } as Draft;
   drafts.put(next);
+  // The one place a draft reaches its result: the record of what Sidekick did (activity.ts).
+  noteDraft(next);
   return next;
 }
 

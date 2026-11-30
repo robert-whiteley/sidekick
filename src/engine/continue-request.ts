@@ -23,6 +23,17 @@
 import { APPROVE_ARM_MS, APPROVE_EXPIRES_MS, notices } from './notices';
 import { pendingRequests } from './pending-request';
 
+/** The record of what Sidekick did (activity.ts), loaded on use: logic tests have no settings store. */
+function permissionNote(name: string | undefined, status: 'asked' | 'done' | 'failed') {
+  if (!name) return;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    (require('./activity') as typeof import('./activity')).notePermission(name, status);
+  } catch {
+    // Never in the way of the request.
+  }
+}
+
 export type Continue = {
   /** What blocks the request ("access:calendar"); one card per key at a time. */
   key: string;
@@ -42,6 +53,8 @@ export type Continue = {
   refused?: string;
   /** Do not ask the request again afterwards (the tap itself is the whole action). */
   noRerun?: boolean;
+  /** A permission's name ("Calendar permission"): asking and the answer are recorded (activity.ts). */
+  permission?: string;
 };
 
 type Running = { question: string; rerun: boolean };
@@ -108,9 +121,11 @@ export function continueAfter(c: Continue, now = Date.now()): boolean {
   cards.set(c.key, key);
   // Still the waiting request, and in its window: asked again in place.
   const again = () => {
+    permissionNote(c.permission, 'done');
     const q = will ? pendingRequests.take(c.key) : null;
     if (q !== null) rerunner?.(q);
   };
+  permissionNote(c.permission, 'asked');
   notices.post(
     {
       key,
@@ -139,6 +154,7 @@ export function continueAfter(c: Continue, now = Date.now()): boolean {
             });
             return;
           }
+          if (r === false) permissionNote(c.permission, 'failed');
           if (r === false && c.refused)
             notices.post({ key: `${key}:no`, kind: 'info', text: c.refused });
         });

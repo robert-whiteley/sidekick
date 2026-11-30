@@ -15,6 +15,8 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
   <!-- Data sources (each off until turned on in Settings): read-only contacts and calendar. -->
   <uses-permission android:name="android.permission.READ_CONTACTS" />
+  <!-- Changing or deleting a contact, each after the user confirms on a card (contact-edit.ts). -->
+  <uses-permission android:name="android.permission.WRITE_CONTACTS" />
   <uses-permission android:name="android.permission.READ_CALENDAR" />
   <!-- Texts and call history: Play allows these only for the default assistant (Sidekick checks
        the role before asking and before every use; docs/store/permissions-declaration.md). -->

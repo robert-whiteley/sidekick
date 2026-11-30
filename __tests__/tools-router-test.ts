@@ -8,6 +8,7 @@ import {
   parseFillReply,
   parseRangeReply,
   parseToolReply,
+  TOOLS,
   validateCall,
   wantsModelRange,
 } from '@/engine/tools-logic';
@@ -462,8 +463,10 @@ describe('location phrases', () => {
   it('turns the model choice into a phrase the rules know', () => {
     expect(locationPhrase('where_now', '', '')).toMatch(/where am i/i);
     expect(locationPhrase('parked', '', '')).toMatch(/park/i);
-    // The nearest town or city is a question of its own, not "where am I" again.
-    expect(locationPhrase('nearest_city', '', '')).toBe('what is the nearest city');
-    expect(locationPhrase('nearest_town', '', '')).toBe('what is the nearest town');
+  });
+  it('nearest_places is not a phrase: the tool hands the model rows of the places around', () => {
+    const location = TOOLS.find((t) => t.name === 'location')!;
+    expect(location.args.question.values).toContain('nearest_places');
+    expect(location.args.question.values?.join(' ')).not.toMatch(/town|city/);
   });
 });

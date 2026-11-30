@@ -1,3 +1,4 @@
+import { record } from './activity';
 import { Directory, File } from 'expo-file-system';
 import { BackHandler, Platform } from 'react-native';
 
@@ -66,6 +67,16 @@ export async function exportAllData(): Promise<ExportResult> {
     };
     await copyAll(src, dst);
   }
+  record({
+    tool: 'export_data',
+    kind: 'file',
+    app: 'Files',
+    item: name,
+    open: null,
+    status: 'done',
+    note: 'Saved your export in the folder you chose.',
+    by: 'sidekick',
+  });
   return { folder: name, files };
 }
 

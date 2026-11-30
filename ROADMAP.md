@@ -42,6 +42,10 @@ Current phase details: `docs/PLAN-v2.md`. Left out or rejected on purpose: ADR 0
 - **Monthly recurrence and end dates for routines and reminders:** only daily / weekdays / one weekday so far.
 - **Camera watches with the app closed:** "tell me when you see X" runs only while Sidekick runs.
 - **Android AppFunctions:** limited to allow-listed system agents, so a normal app can't use them yet.
+- **The record of what Sidekick did, not yet covered:** permissions the phone asks for outside a chat card (location, microphone, notifications at first use) are not rows; Listen and the live camera being switched on or off are not rows (they show on the chat screen); a draft left without Send or Cancel has no row; rows have no filter on the Activity page (the chat's `activity` tool filters by time, app and kind).
+- **Contacts, more fields:** `change_contact` changes the number, email, name and company. Address, birthday, photo and choosing which of several numbers to replace are not built (with several numbers the new one is added and the card says so). A deleted contact cannot be brought back from Sidekick.
+- **Notes app picked once:** on Android the note goes to the app that takes the create-note request, else the share sheet opens each time; remembering the user's choice is not built. Reading notes back is not possible (no notes app has an API).
+- **Selfie mode in the Camera app** is a hint camera apps may ignore (there is no standard request); on iPhone no app can open Camera.
 - **More app hand-offs:** Bolt and Lyft destinations (no public Bolt deep link), Netflix / eBay search, MMS pictures.
 - **Self-hosted quick-fix server** (expo-open-ota, MIT) if over 1,000 monthly users: the EAS free limit.
 - **Speech speed kept by the background service:** the speed set in the app isn't yet used for answers spoken from the service.

@@ -4,7 +4,31 @@
  * __tests__/phone-controls-test.ts. Run by phone-controls.ts.
  */
 
-export type PanelKind = 'wifi' | 'internet' | 'bluetooth' | 'airplane' | 'nfc';
+/** A page of the phone's own settings (the phone_setting tool's values, tools-logic.ts PHONE_PAGES). */
+export type PanelKind =
+  | 'wifi'
+  | 'internet'
+  | 'bluetooth'
+  | 'airplane'
+  | 'nfc'
+  | 'hotspot'
+  | 'battery_saver'
+  | 'location'
+  | 'display'
+  | 'dark_mode'
+  | 'sound'
+  | 'notifications'
+  | 'date_time'
+  | 'storage'
+  | 'accessibility'
+  | 'security'
+  | 'apps'
+  | 'language'
+  | 'keyboard'
+  | 'data_usage'
+  | 'vpn'
+  | 'about_phone'
+  | 'sidekick_app';
 
 export type Control =
   | { type: 'openApp'; name: string }
@@ -61,4 +85,22 @@ export const PANEL_NAMES: Record<PanelKind, string> = {
   bluetooth: 'Bluetooth',
   airplane: 'airplane mode',
   nfc: 'NFC',
+  hotspot: 'the hotspot',
+  battery_saver: 'battery saver',
+  location: 'location',
+  display: 'the display',
+  dark_mode: 'dark mode',
+  sound: 'sound',
+  notifications: 'notifications',
+  date_time: 'the date and time',
+  storage: 'storage',
+  accessibility: 'accessibility',
+  security: 'security',
+  apps: 'apps',
+  language: 'the language',
+  keyboard: 'the keyboard',
+  data_usage: 'data usage',
+  vpn: 'VPN',
+  about_phone: 'About phone',
+  sidekick_app: 'Sidekick’s own page (permissions, storage)',
 };

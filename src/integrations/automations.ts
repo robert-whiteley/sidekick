@@ -21,7 +21,9 @@ import type { PlannedAction } from './types';
 
 const TASKER_PERMISSION = 'net.dinglisch.android.tasker.PERMISSION_RUN_TASKS';
 
-const reply = (text: string): PlannedAction => ({ kind: 'reply', text });
+/** A reply; `done` is added by a path that acted (activity-logic.ts). */
+type Reply = Extract<PlannedAction, { kind: 'reply' }>;
+const reply = (text: string): Reply => ({ kind: 'reply', text });
 
 /** Tasker's named tasks, or null when Tasker doesn't give its list. */
 function taskerTasks(): string[] | null {
@@ -57,7 +59,7 @@ async function runTasker(name: string, input: string, question: string, ask: Ask
     ).catch(() => null);
     if (r === PermissionsAndroid.RESULTS.GRANTED) status = n.taskerRun(task, input) as TaskerStatus;
   }
-  return reply(taskerReply(task, status));
+  return { ...reply(taskerReply(task, status)), done: status === 'ok' };
 }
 
 /** "Run my Bedtime shortcut": [name] as said, [input] any text to hand it. */
@@ -75,7 +77,7 @@ export async function runAutomation(
       () => true,
       () => false,
     );
-    return reply(shortcutReply(name.trim(), opened));
+    return { ...reply(shortcutReply(name.trim(), opened)), done: opened };
   }
   if (Platform.OS === 'android') return runTasker(name.trim(), input.trim(), question, ask);
   return reply("Running automations isn't possible on this device.");

@@ -18,7 +18,9 @@ import { toDocx } from '@/files/docx-write';
 import { toPdf } from '@/files/pdf-write';
 import { toXlsx } from '@/files/xlsx-write';
 
-const say = (text: string, links?: ItemLink[]): PlannedAction => ({ kind: 'reply', text, links });
+/** A reply; `done` is added by a path that acted (activity-logic.ts). */
+type Reply = Extract<PlannedAction, { kind: 'reply' }>;
+const say = (text: string, links?: ItemLink[]): Reply => ({ kind: 'reply', text, links });
 
 /** The answer the last file was made from, and what was said about it (see [sourceText]). */
 let source = '';
@@ -138,9 +140,10 @@ export async function runSaveAs(format: SaveFormat, name: string): Promise<Plann
     return say(`I couldn't make the ${kind.label}.`);
   }
   source = text;
-  const reply = (t: string, links: ItemLink[]) => {
+  // The file is made: a row in the record of what Sidekick did (activity-logic.ts).
+  const reply = (t: string, links: ItemLink[]): PlannedAction => {
     ownReply = t;
-    return say(t, links);
+    return { ...say(t, links), done: true };
   };
   const openLink: ItemLink = { label: 'Open', open: `doc:${file.uri}` };
   const saveLink: ItemLink = {

@@ -1216,6 +1216,70 @@ has saved" filled as `conversation_notes`; the settings list grew by six ids).
 Chat context 100 of 102 (merge-final 97), sheet 10 of 11, the web check through the sorter 16/16,
 11/12 and 15/15: none touched here.
 
+### Wave 2: what Sidekick did, contacts, hand-offs, places near here (29–30 Nov 2026, cloud model benches)
+
+Five tools were added (`activity`, `change_contact`, `delete_contact`, `note`, `camera_app`),
+`phone_setting` opens 18 more pages of the phone's settings, and `location` lost
+`nearest_town` / `nearest_city` for one value whose answer the model writes from rows of the
+places around (no population cut-off in code). 15 made-up sorter requests (`w2-…` in `APP`,
+`bench/llm/decide.ts`) and 13 argument cases (`fill.ts`) were added. merge-final before:
+sorter 192 of 202, follow-ups 11 of 12, arguments 188 of 190, context 97 of 102, sheet 10 of 11.
+
+| Run (Gemma 4 E2B, cloud)                                                         | 202 alone | after an unrelated exchange | follow-ups | own life, bugs, app (77) | new requests right (15) | arguments  |
+| -------------------------------------------------------------------------------- | --------- | --------------------------- | ---------- | ------------------------ | ----------------------- | ---------- |
+| 1: `activity` line lists what is recorded; location value `nearby`               | 190       | 190                         | 11         | 65                       | 13                      | 198 of 203 |
+| 2: `activity` "your own past actions"; two made-up examples; value `nearest`     | 187       | 187                         | 11         | 64                       | 13                      | 197 of 203 |
+| 3: the examples taken out; value `nearest_places`, listed first                  | 192       | 192                         | 11         | 64                       | 11                      | 200 of 203 |
+| **4 (kept): `activity` line leads with "did you do it, and what have you done"** | **192**   | **192**                     | **11**     | **63**                   | **12**                  | not rerun  |
+
+- Run 1: the `activity` line named events, alarms and messages, and took "Add bread to my to-do
+  list", "Recap my day" and "What did I do yesterday?". The line now says it is a question to
+  the assistant about what it already did.
+- Run 2: two made-up examples (one for `activity`, one for `camera_app`) moved three unrelated
+  requests ("Every Monday at 8 tell me the weather", "Bring up the calculator app", "Accendi la
+  torcia"), so they were taken out again. As the earlier runs showed, each example moves
+  requests at the edge.
+- Arguments: as `nearby`, and as `nearest` listed after `where_now`, "What's the nearest city to
+  here?" / "Which town is closest to me?" / "What places are near here?" were filled as
+  `where_now` (one of three, then two of three). Named `nearest_places` and listed first, all
+  three are right. The three left wrong are the old ones (an email to myself, the id of the
+  online lookup setting, `delete_everything`). `activity` once wrote "what you did for me
+  earlier" as the name to search for; a search by a name that finds no row now hands the model
+  the rows of that time and kind instead, and the argument's line says a name or a title.
+- Still wrong in the kept run, of the new requests: "What did you add to my calendar this
+  week?" goes to `calendar` (it then reads the calendar, which shows the event but not who
+  added it), "Did you send that text to Maya?" is a plain answer (the chat's own turns usually
+  hold it; after a new chat they do not), and "Open the camera so I can take a selfie" switches
+  Sidekick's live camera on instead of opening the Camera app. "What have you changed on my
+  phone today?", "Did you set the alarm I asked for yesterday?", both contact changes, the
+  delete, both notes, the video, both settings pages and both "near here" requests are right.
+- Context 96 of 102 and sheet 9 of 11 in run 1 (merge-final: 97 and 10; neither prompt was
+  touched here, and the sheet bench has given 9 or 10 with the same prompt before). The browser-link
+  check is unchanged.
+
+### Prompt budgets (29 Nov 2026)
+
+`__tests__/prompt-sizes-test.ts` fails when an always-read prompt is over its budget. Sizes on
+the day the budgets were set (characters; tokens are characters / 4, an estimate), measured
+with `PROMPT_SIZES=1 npx jest prompt-sizes`. The bench run that goes with them is run 4 above.
+
+| Prompt                                                    | Characters | About tokens | Budget |
+| --------------------------------------------------------- | ---------- | ------------ | ------ |
+| Chat system prompt (Android)                              | 853        | 214          | 900    |
+| Chat system prompt (iPhone part added)                    | 1,114      | 279          | 1,170  |
+| … with the user's own answer style at its longest         | 1,449      | 363          | 1,510  |
+| Sorter catalog, every tool offered, online lookup on      | 8,960      | 2,240        | 9,200  |
+| Sorter catalog, online lookup off                         | 8,717      | 2,180        | 8,950  |
+| Reply pass                                                | 1,185      | 297          | 1,250  |
+| Argument step, system prompt                              | 98         | 25           | 110    |
+| App guide, both parts (only for a question about the app) | 5,436      | 1,359        | 5,550  |
+| App guide, what it can do                                 | 3,238      | 810          | 3,350  |
+| App guide, buttons and screens                            | 2,865      | 717          | 2,950  |
+
+Wave 2 added about 700 characters to the sorter catalog (five tool lines and two longer ones)
+and about 370 to the app guide (its two limits in `app-guide-test.ts` went from 5,000 to 5,400
+and from 2,900 to 3,200). A budget is raised only with a new row here and a bench run above it.
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is

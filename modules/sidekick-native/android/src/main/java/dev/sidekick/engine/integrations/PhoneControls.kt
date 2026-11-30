@@ -147,16 +147,73 @@ object PhoneControls {
   /** wifi | internet (mobile data) | bluetooth | airplane | nfc | volume: the system panel or page. */
   fun openPanel(ctx: Context, activity: Activity?, kind: String): Boolean {
     val q = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-    val action = when (kind) {
-      "wifi" -> if (q) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS
-      "internet" -> if (q) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_DATA_ROAMING_SETTINGS
-      "nfc" -> if (q) Settings.Panel.ACTION_NFC else Settings.ACTION_NFC_SETTINGS
-      "volume" -> if (q) Settings.Panel.ACTION_VOLUME else Settings.ACTION_SOUND_SETTINGS
-      "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
-      "airplane" -> Settings.ACTION_AIRPLANE_MODE_SETTINGS
-      else -> Settings.ACTION_SETTINGS
+    // Each page: the requests to try in order (some names are newer than this app's oldest Android).
+    val tries: List<Intent> = when (kind) {
+      "wifi" -> listOf(Intent(if (q) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS))
+      "internet" -> listOf(Intent(if (q) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_DATA_ROAMING_SETTINGS))
+      "nfc" -> listOf(Intent(if (q) Settings.Panel.ACTION_NFC else Settings.ACTION_NFC_SETTINGS))
+      "volume" -> listOf(Intent(if (q) Settings.Panel.ACTION_VOLUME else Settings.ACTION_SOUND_SETTINGS))
+      "bluetooth" -> listOf(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+      "airplane" -> listOf(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS))
+      "hotspot" -> listOf(Intent("android.settings.TETHER_SETTINGS"), Intent(Settings.ACTION_WIRELESS_SETTINGS))
+      "battery_saver" -> listOf(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS), Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
+      "location" -> listOf(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+      "display" -> listOf(Intent(Settings.ACTION_DISPLAY_SETTINGS))
+      "dark_mode" -> listOf(Intent("android.settings.DARK_THEME_SETTINGS"), Intent(Settings.ACTION_DISPLAY_SETTINGS))
+      "sound" -> listOf(Intent(Settings.ACTION_SOUND_SETTINGS))
+      "notifications" -> listOf(
+        Intent("android.settings.ALL_APPS_NOTIFICATION_SETTINGS"),
+        Intent("android.settings.NOTIFICATION_SETTINGS"),
+      )
+      "date_time" -> listOf(Intent(Settings.ACTION_DATE_SETTINGS))
+      "storage" -> listOf(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
+      "accessibility" -> listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+      "security" -> listOf(Intent(Settings.ACTION_SECURITY_SETTINGS))
+      "apps" -> listOf(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS))
+      "language" -> listOf(Intent(Settings.ACTION_LOCALE_SETTINGS))
+      "keyboard" -> listOf(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+      "data_usage" -> listOf(Intent("android.settings.DATA_USAGE_SETTINGS"), Intent(Settings.ACTION_WIRELESS_SETTINGS))
+      "vpn" -> listOf(Intent("android.settings.VPN_SETTINGS"), Intent(Settings.ACTION_WIRELESS_SETTINGS))
+      "about_phone" -> listOf(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
+      "sidekick_app" -> listOf(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null)),
+      )
+      else -> emptyList()
     }
-    return start(ctx, activity, Intent(action)) || start(ctx, activity, Intent(Settings.ACTION_SETTINGS))
+    return tries.any { start(ctx, activity, it) } || start(ctx, activity, Intent(Settings.ACTION_SETTINGS))
+  }
+
+  /**
+   * The phone's Camera app in photo, selfie or video mode (the standard camera requests). The
+   * front-camera extras are hints camera apps may follow; there is no standard one.
+   */
+  fun openCamera(ctx: Context, activity: Activity?, mode: String): Boolean {
+    val i = Intent(
+      if (mode == "video") MediaStore.INTENT_ACTION_VIDEO_CAMERA else MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA,
+    )
+    if (mode == "selfie") {
+      i.putExtra("android.intent.extras.CAMERA_FACING", 1)
+      i.putExtra("android.intent.extras.LENS_FACING_FRONT", 1)
+      i.putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
+      i.putExtra("com.google.assistant.extra.USE_FRONT_CAMERA", true)
+    }
+    return start(ctx, activity, i)
+  }
+
+  /**
+   * A note for the phone's notes app: 2 when a note app took the standard create-note request
+   * (Keep and others), 1 when the share sheet opened with the text (the user picks the notes
+   * app), 0 when neither could be shown.
+   */
+  fun createNote(ctx: Context, activity: Activity?, title: String, text: String): Int {
+    val note = Intent("com.google.android.gms.actions.CREATE_NOTE")
+      .setType("text/plain")
+      .putExtra(Intent.EXTRA_TEXT, text)
+    if (title.isNotEmpty()) note.putExtra("com.google.android.gms.actions.extra.NAME", title)
+    if (start(ctx, activity, note)) return 2
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    if (title.isNotEmpty()) send.putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TITLE, title)
+    return if (start(ctx, activity, Intent.createChooser(send, "Save note in"))) 1 else 0
   }
 
   /** "Play X on Spotify": the standard play-from-search hand-off; pkg empty = the default player. */

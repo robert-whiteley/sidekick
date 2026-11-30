@@ -8,6 +8,7 @@
 export type AccessId =
   | 'calendar'
   | 'contacts'
+  | 'contactsWrite'
   | 'notifications'
   | 'usage'
   | 'dnd'
@@ -134,13 +135,15 @@ export const INTEGRATIONS: Integration[] = [
   {
     id: 'contacts',
     name: 'Contacts',
-    description: 'Find numbers and email addresses for the people you name.',
+    description:
+      'Find numbers and email addresses for the people you name, and change or delete a contact after you confirm.',
     switches: [
       { id: 'read', label: 'Look up contacts', default: true },
       { id: 'birthdays', label: 'Answer about birthdays', default: true },
+      { id: 'write', label: 'Change and delete contacts (you confirm each one)', default: true },
     ],
     needs: 'Contacts permission (asked the first time)',
-    access: ['contacts'],
+    access: ['contacts', 'contactsWrite'],
   },
   {
     id: 'calls',

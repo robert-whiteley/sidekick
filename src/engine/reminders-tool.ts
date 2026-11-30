@@ -34,13 +34,16 @@ import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
 import { deleteFollowup, listFollowups, updateFollowup } from '@/memory/followups';
 
 import { needAccess } from './access';
+import { record } from './activity';
 import { continueAfter } from './continue-request';
 import { answerFromData, pickFromList, type Ask } from './data-answer';
 import { errorLabel } from './log';
 import { notices } from './notices';
 import { getSettings } from './settings';
 
-const reply = (text: string, links?: ItemLink[]): PlannedAction => ({ kind: 'reply', text, links });
+/** A reply; `done` is added by a path that acted (activity-logic.ts). */
+type Reply = Extract<PlannedAction, { kind: 'reply' }>;
+const reply = (text: string, links?: ItemLink[]): Reply => ({ kind: 'reply', text, links });
 
 /** The Reminders app (Apple gives no link to one reminder). */
 const APPLE_LINK: ItemLink = { label: 'Open Reminders', open: 'reminders:' };
@@ -177,7 +180,7 @@ export async function remindersTool(
     );
   if (a.do === 'done') {
     await store.complete(chosen.map((r) => r.id));
-    return reply(doneLine(chosen, store.where), [store.link]);
+    return { ...reply(doneLine(chosen, store.where), [store.link]), done: true };
   }
   if (a.do === 'change') {
     if (chosen.length !== 1)
@@ -193,10 +196,13 @@ export async function remindersTool(
       ...(w ? { dueAt: w.at, allDay: w.allDay } : {}),
     });
     const title = a.title.trim() || chosen[0].title;
-    return reply(
-      `Changed in ${name}: “${title}”${w ? `, now due ${dueText(w.at, w.allDay)}` : ''}.`,
-      [store.link],
-    );
+    return {
+      ...reply(
+        `Changed in ${name}: “${title}”${w ? `, now due ${dueText(w.at, w.allDay)}` : ''}.`,
+        [store.link],
+      ),
+      done: true,
+    };
   }
   // Delete: nothing goes until the card is tapped; it says exactly what and how many.
   const card = deleteCard(chosen, store.where);
@@ -208,13 +214,25 @@ export async function remindersTool(
     noRerun: true,
     run: async () => {
       let text: string;
+      let ok = false;
       try {
         const r = await store.remove(chosen.map((x) => x.id));
         text = deletedLine(r.deleted, r.failed, store.where);
+        ok = r.deleted > 0;
       } catch (e) {
         console.log(`[reminders] delete failed: ${errorLabel(e)}`);
         text = `Nothing was deleted from ${name}.`;
       }
+      record({
+        tool: 'todo_list',
+        kind: 'reminder',
+        app: name,
+        item: chosen.map((x) => x.title).join(', '),
+        open: null,
+        status: ok ? 'done' : 'failed',
+        note: text,
+        by: 'sidekick',
+      });
       notices.post({ key: `reminders-deleted:${Date.now()}`, kind: 'info', text });
       return true;
     },

@@ -86,6 +86,7 @@ import { aboutAppNow, feedbackNow } from './about-app';
 import { latestFramePaths } from '@/memory/frames';
 import { recallPrompt } from '@/memory/recall-logic';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
+import { record } from './activity';
 import { decideRequest } from './decide';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
@@ -456,6 +457,9 @@ async function answerRequest(
   // The model chose the live camera's view now (look), or the last photo taken here (last_photo).
   let lookNow = false;
   let lastPhotoWanted = false;
+  // Rows a tool read for this question (what Sidekick did, the places around here): in this
+  // answer's prompt only, and the model answers from them.
+  let toolData = '';
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
@@ -493,6 +497,7 @@ async function answerRequest(
         feedbackGiven = !!o.feedback;
         lookNow = !!o.look;
         lastPhotoWanted = !!o.lastPhoto;
+        toolData = o.data ?? '';
         return null;
       case 'research': {
         // Several searches, pages read on the phone, one report with numbered sources.
@@ -523,6 +528,20 @@ async function answerRequest(
         if (!photoNow) return null;
         const edit = await runPhotoEdit(o.edit, photoNow, status);
         onText(edit.text);
+        if (edit.path)
+          record(
+            {
+              tool: 'edit_photo',
+              kind: 'file',
+              app: 'Sidekick',
+              item: `Edited photo (${o.edit.op})`,
+              open: null,
+              status: 'done',
+              note: 'Saved as a new copy in Sidekick; the original was not changed.',
+              by: 'sidekick',
+            },
+            offRecord,
+          );
         return {
           text: edit.text,
           usedPhoto: photoNow,
@@ -624,6 +643,21 @@ async function answerRequest(
     const reminder = parseReminderRequest(question, new Date());
     if (reminder) {
       await addFollowup(reminder);
+      record(
+        {
+          tool: 'reminder',
+          kind: 'reminder',
+          app: 'Sidekick',
+          item: reminder.title,
+          open: 'href:/memory?tab=todos',
+          status: 'done',
+          note: reminder.dueAt
+            ? `Reminder for ${formatDue(reminder, new Date())}.`
+            : 'Added to your to-dos.',
+          by: opts.routine ? 'routine' : 'sidekick',
+        },
+        offRecord,
+      );
       // "tomorrow 09:00" → "tomorrow at 09:00"
       const due = reminder.repeat
         ? `${repeatLabel(reminder.repeat)} at ${new Date(reminder.dueAt!).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
@@ -641,6 +675,16 @@ async function answerRequest(
     const routine = opts.routine || offRecord ? null : routineRequest(question);
     if (routine) {
       if (routine.routineId) postRoutineCard(routine.routineId);
+      record({
+        tool: 'routine',
+        kind: 'routine',
+        app: 'Sidekick',
+        item: question,
+        open: 'href:/settings/routines',
+        status: routine.routineId ? 'done' : 'failed',
+        note: routine.text,
+        by: 'sidekick',
+      });
       return done(routine.text);
     }
   }
@@ -840,7 +884,9 @@ async function answerRequest(
   // frame beats an older photo note: it is what the question is about.
   const chosenImage = !!lastPhotoPath || !!liveFrame;
   const recall =
-    photoNow || chosenImage || aboutApp ? null : await recallContext(question).catch(() => null);
+    photoNow || chosenImage || aboutApp || toolData
+      ? null
+      : await recallContext(question).catch(() => null);
   if (recall?.images.length) image = recall.images[0];
   if (recall?.media)
     opts?.onFound?.([
@@ -878,7 +924,7 @@ async function answerRequest(
   // A camera frame answers the question: unrelated notes would only pull the model away from it
   // ("I have no information about what you saw"), so they stay out of the prompt.
   const notes =
-    recall?.images.length || chosenImage || aboutApp
+    recall?.images.length || chosenImage || aboutApp || toolData
       ? ''
       : memoryContext(sources, facts, sources.length, question);
   const conv = conversation();
@@ -897,7 +943,7 @@ async function answerRequest(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${agenda}${person}${webPart}${notes}${seenText}${recallPart}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${seenText}${recallPart}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}`,
     async (prompt, t, o) => {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.
@@ -1015,6 +1061,7 @@ async function answerRequest(
   if (
     opts?.onWebOffer &&
     !aboutApp &&
+    !toolData &&
     webOfferCheckWanted({
       lookupOn: !!getSettings().webLookup,
       lookupWanted,

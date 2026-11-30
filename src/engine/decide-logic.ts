@@ -46,6 +46,7 @@ export const NOT_WITH_FILE = new Set([
   'convert',
   'health',
   'todo_list',
+  'activity',
 ]);
 
 /**

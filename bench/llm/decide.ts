@@ -151,6 +151,23 @@ const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = 
   ['app-fb-mic', 'The mic button is too small', ['do:feedback']],
   ['app-fb-slow', 'This app takes too long to answer', ['do:feedback']],
   ['app-fb-canned', 'That was a hard-coded response', ['do:feedback'], { prev: CAN }],
+  // Wave 2 (made up): the record of what Sidekick did, contacts changed and deleted, a note
+  // for the notes app, the Camera app, more pages of the phone's settings, places near here.
+  ['w2-did-calendar', 'What did you add to my calendar this week?', ['do:activity']],
+  ['w2-did-text', 'Did you send that text to Maya?', ['do:activity']],
+  ['w2-did-today', 'What have you changed on my phone today?', ['do:activity']],
+  ['w2-did-alarm', 'Did you set the alarm I asked for yesterday?', ['do:activity']],
+  ['w2-contact-change', "Change Priya's number to 07700 900456", ['do:change_contact']],
+  ['w2-contact-rename', 'Rename the contact Tom Baker to Thomas Baker', ['do:change_contact']],
+  ['w2-contact-delete', 'Delete Old Landlord from my contacts', ['do:delete_contact']],
+  ['w2-note', 'Add a note to my notes app: boiler serviced on 3 May', ['do:note']],
+  ['w2-note-keep', 'Put this in Keep: the paint colour is Hague Blue', ['do:note']],
+  ['w2-camera-selfie', 'Open the camera so I can take a selfie', ['do:camera_app']],
+  ['w2-camera-video', 'I want to film a video with my camera app', ['do:camera_app']],
+  ['w2-hotspot', 'Turn on my hotspot', ['do:phone_setting']],
+  ['w2-battery-saver', 'Open battery saver settings', ['do:phone_setting']],
+  ['w2-near', 'What places are near here?', ['do:location']],
+  ['w2-bigtown', 'Which is the nearest big town?', ['do:location']],
 ];
 // Made up (wave 2): the user's own automations, the reminders list, health numbers and, with
 // Smart home switched on, the devices at home against the phone's own torch and volume.
