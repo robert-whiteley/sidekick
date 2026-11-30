@@ -16,6 +16,8 @@ const mockNative = {
   fileExists: () => true,
   llmLoad: jest.fn(async () => ({ backend: 'cpu' })),
   llmPrepare: jest.fn(async (..._a: unknown[]) => true),
+  llmPrepareAside: jest.fn(async (..._a: unknown[]) => true) as
+    ((...a: unknown[]) => Promise<boolean>) | undefined,
   llmUnload: jest.fn(async () => {}),
 };
 jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: mockNative }));
@@ -24,13 +26,25 @@ jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: mock
 const llm = require('@/engine/llm') as typeof import('@/engine/llm');
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
-const prepared = () => mockNative.llmPrepare.mock.calls.map((c) => c[0]);
+const asideMock = mockNative.llmPrepareAside as jest.Mock;
+/** Every prompt read in, in order: the chat's (llmPrepare) and the side ones (llmPrepareAside). */
+const prepared = () =>
+  [
+    ...mockNative.llmPrepare.mock.invocationCallOrder.map(
+      (o, i) => [o, mockNative.llmPrepare.mock.calls[i][0]] as const,
+    ),
+    ...asideMock.mock.invocationCallOrder.map((o, i) => [o, asideMock.mock.calls[i][0]] as const),
+  ]
+    .sort((a, b) => a[0] - b[0])
+    .map(([, s]) => s);
 
 beforeEach(async () => {
   mockNative.llmIsLoaded.mockReturnValue(false);
   await llm.unloadLlm();
   mockNative.llmIsLoaded.mockReturnValue(true);
   mockNative.llmPrepare.mockClear();
+  asideMock.mockClear();
+  mockNative.llmPrepareAside = asideMock;
 });
 
 test('after a load: the chat prompt, then the sorter and reply prompts, in the background', async () => {
@@ -61,4 +75,14 @@ test('a failing source never stops the load', async () => {
     throw new Error('settings not ready');
   });
   await expect(llm.ensureLlm()).resolves.toBeTruthy();
+});
+
+test('not on a build without llmPrepareAside: llmPrepare would hold up every native async call', async () => {
+  Platform.OS = 'android';
+  mockNative.llmPrepareAside = undefined;
+  llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
+  llm.setKeptPromptsSource(() => ['SORTER', 'REPLY']);
+  await llm.ensureLlm();
+  await flush();
+  expect(prepared()).toEqual(['CHAT']);
 });

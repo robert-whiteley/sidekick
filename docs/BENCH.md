@@ -1377,8 +1377,8 @@ with `PROMPT_SIZES=1 npx jest prompt-sizes`. The bench run that goes with them i
 | App guide, buttons and screens                            | 2,865      | 717          | 2,950  |
 
 The sorter's kept prompt (one in every state, 30 Nov, "Fewer tool lines" below) has rows of its
-own: 9,920 characters (budget 9,950), 10,155 with Smart home (10,180), and at most 639 characters
-of rare-state lines with a request (660). The date and timer lines added 71 characters to every
+own: 10,137 characters (budget 10,170), 10,372 with Smart home (10,400), and at most 465
+characters of rare-state lines with a request (480). The date and timer lines added 71 characters to every
 sorter row, and the look line 49.
 
 Wave 2 added about 700 characters to the sorter catalog (five tool lines and two longer ones)
@@ -1453,24 +1453,38 @@ description, and a wrong kind can't be put right). Headings and a second look mo
 around. Leaving out lines that can't act in the state helped, but the sampled runs barely moved.
 
 **Kept (this branch).** One kept sorter prompt (`sorterSystem`, `decide-logic.ts`), the same in
-every state of the chat: the catalog without the five tools of a rare, short-lived state
-(`TURN_TOOLS`: `draft`, `edit_photo`, `stop_watching`, `list_watches`, `interpreter`), whose
-lines come with the request, in that state only ("Also for this request: …"). `save_as`,
-`repeat`, `file_action`, `screen_text`, `look` and `last_photo` stay in the kept prompt, and a
-pick of a tool that can't act now (no answer, no file found, no screenshot, a photo or file sent)
-is answered in code. Picks are read against every tool's name, so "stop_watching" with no watch on
-is no longer taken for `watch`. `smart_home` is a setting: its prompt is read again when it is
-switched. The sorter's and the reply pass's prompts are read in after each load, behind the chat's
-(Android; the iPhone keeps one prepared chat and reads a side prompt each time anyway).
+every state of the chat: the catalog without the two tools of a rare, short-lived state
+(`TURN_TOOLS`: `draft` while a draft waits, `edit_photo` with a photo), whose lines come with the
+request in that state only ("Also for this request: …"). Other state goes in the request line
+too ("with a photo", "with a file attached", "with a screenshot of my screen", new: "with the
+camera on"). `save_as`, `file_action`, `screen_text`, `look` and `last_photo` stay in the kept
+prompt, and a pick of one that can't act now (no answer in the chat, no file found, no
+screenshot, a photo or file sent; `NOT_WITH_FILE`) is answered in code. `repeat`, the watch
+tools and `interpreter` always act, as on main: their handlers say what is wrong ("nothing to
+repeat", "the interpreter isn't open"; leaving them out made the emulator flow
+interpreter_closed fail, and the decide bench did no worse with them in). Picks are read against
+every tool's name, so a tool that can't act is never taken for another whose name is in it.
+`smart_home` is a setting: its prompt is read again when it is switched. After each load the
+sorter's and the reply pass's prompts are read in behind the chat's (Android).
 
-| Build (4e5e745 … f0900b9)                                           | decide                            | after an exchange      | follow-ups | state tools    |
-| ------------------------------------------------------------------- | --------------------------------- | ---------------------- | ---------- | -------------- |
-| seven rare-state tools with the request (incl. file_action, screen) | 192, 193, 193, 191                | 192, 193, 193, 191     | 11/12 ×4   | 18, 18, 18, 17 |
-| `file_action`, `screen_text` back in the kept prompt (ed989df)      | 192, 192                          | 192, 192               | 11/12      | 19, 19         |
-| **… date and timer lines say what they do (f0900b9, the branch)**   | **192, 194, 191, 191 (ship run)** | **192, 194, 191, 191** | **11/12**  | **19 ×4**      |
+**Not JS-only for the pre-read.** On Android every native async call of every module runs on one
+thread (`expo.modules.AsyncFunctionQueue`), so reading the sorter's prompt with `llmPrepare`
+after load held up everything else for ~30 s (the emulator flow file_types timed out sharing its
+first file). A new native call, `llmPrepareAside`, reads it on a thread of its own; the JS uses it
+only where the build has it. An EAS update to 1.0.3 therefore brings the one fixed prompt (no
+more re-reads when the state changes, mid-session included) but not the pre-read: the first
+question after a load still reads it there (~30 s) until the next store build.
 
-Main sat at 187–193 (191 on average over three runs); the branch at 191–194 (192.0 over four),
-below the 193 aimed for. Other benches on the branch: context 100/102 (three times), fill 232/236 (226 first try; the misses
+| Build (4e5e745 … 25fc1a8)                                                             | decide                        | after an exchange  | follow-ups | state tools    |
+| ------------------------------------------------------------------------------------- | ----------------------------- | ------------------ | ---------- | -------------- |
+| seven rare-state tools with the request (incl. file_action, screen)                   | 192, 193, 193, 191            | 192, 193, 193, 191 | 11/12 ×4   | 18, 18, 18, 17 |
+| `file_action`, `screen_text` back in the kept prompt (ed989df)                        | 192, 192                      | 192, 192           | 11/12      | 19, 19         |
+| … date and timer lines say what they do (f0900b9)                                     | 192, 194, 191, 191 (ship run) | 192, 194, 191, 191 | 11/12      | 19 ×4          |
+| … `camera_app` not with a file, the camera's state with the request (c667129)         | 192, 192, 192                 | 192, 192, 192      | 11/12      | 20, 19, 19     |
+| **… `repeat`, watch tools, `interpreter` always offered again (25fc1a8, the branch)** | **194, 194**                  | **193, 193**       | **11/12**  | **19, 19**     |
+
+Main sat at 187–193 (191 on average over three runs); the branch's last builds at 191–194; the
+final one 194, 194 (and the ship run below). Steadier than main, around the 193 aimed for. Other benches on the branch: context 100/102 (three times), fill 232/236 (226 first try; the misses
 are the argument step's known ones, a step this branch does not change), sheet 10/11, multi
 43/52 and 42/52, webno alone 18/20 (13/14, 14/16; 12/14, 13/16 in the ship run, a prompt this branch does not
 change), through the sorter 14/14 and 15/15 (11/12, 15/15 and 14/15).
@@ -1494,20 +1508,23 @@ change), through the sorter 14/14 and 15/15 (11/12, 15/15 and 14/15).
   (phone-fixes-1). The request line now says "(with the camera on)" in that state (the kept
   prompt stays the same), `look`'s line includes "what is in front of me or the camera, what a
   sign or label in view says", and five decide cases (`cam-*`: three for `look`, a timer and a
-  word meaning with the camera on) are scored with "own life and bugs". Benched on the ship run
-  below.
+  word meaning with the camera on) are scored with "own life and bugs". All five right in three runs
+  of three; the two file cases too. "What date is 90 days after …" went back to answer in all three
+  (the model writes a date in place of a word), so the date cases stay unsettled.
 - Still moving between runs: the bat-and-ball word problem to `calculate`, "Turn off the camera"
   to `camera_setting`, "Send me a message with a joke" / "Call me", "Let me hear what Priya said
   … again" to `repeat`.
 
-**Sizes.** Kept prompt 9,920 characters (about 2,480 tokens; 10,155 with Smart home), against
-9,568 for a plain request's prompt before and 10,685 for the largest variant. A rare state adds
-40–380 characters to its request (about 10–95 tokens, under about 1.2 s on a Pixel 5, only in that
-state, where before the whole prompt was read again).
+**Sizes.** Kept prompt 10,137 characters (about 2,530 tokens; 10,372 with Smart home), against
+9,568 for a plain request's prompt before and 10,685 for the largest variant: the same prompt
+for every request instead of a smaller one that changed. A draft adds about 70 characters to
+its request and a photo about 370 (about 20 and 95 tokens, under about 1.2 s on a Pixel 5, only
+in that state, where before the whole prompt was read again); "with the camera on" adds 16.
 
 **First question, estimated (not yet measured on a phone).** Before: 30.8–34.7 s in `[decide]`
 for the first one or two questions after a load or in a new chat, and again whenever the state
-changed the prompt. After: the kept prompt is read once, in the background right after load
+changed the prompt. After (a build with `llmPrepareAside`): the kept prompt is read once, in
+the background right after load
 (about 30 s on a Pixel 5, then about 5 s for the reply pass's), so a question asked after that
 spends about 3 s in `[decide]` like any other (1.6–3 s seen on phones once read); one asked sooner waits only for what is left of that
 reading. State changes no longer read anything again. To check on a phone: `[decide] … in N ms`

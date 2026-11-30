@@ -47,7 +47,9 @@ let keptSource: (() => string[]) | null = null;
  * question doesn't wait for them. The phone keeps three (LlmEngine MAX_BASES): the chat's and
  * these two. Read when first asked instead, the sorter's took 30–35 s on a Pixel 5 (1.0.3).
  * Android only: the iPhone keeps one prepared chat (Llm.swift prepare would swap the chat's
- * prompt out for these) and reads a side pass's prompt each time.
+ * prompt out for these) and reads a side pass's prompt each time. Only with llmPrepareAside (a
+ * build after 1.0.3): llmPrepare runs on the thread all native async calls share, and holding it
+ * ~30 s after each load held up everything else (a shared file's reading, emulator file_types).
  */
 export function setKeptPromptsSource(source: () => string[]) {
   keptSource = source;
@@ -56,7 +58,15 @@ export function setKeptPromptsSource(source: () => string[]) {
 
 /** Reads the kept side prompts in, in the background (a prompt already kept costs nothing). */
 export function prepareKept() {
-  if (Platform.OS !== 'android' || !keptSource || !loaded || !SidekickNative.llmIsLoaded()) return;
+  const aside = SidekickNative.llmPrepareAside;
+  if (
+    Platform.OS !== 'android' ||
+    !aside ||
+    !keptSource ||
+    !loaded ||
+    !SidekickNative.llmIsLoaded()
+  )
+    return;
   let prompts: string[];
   try {
     prompts = keptSource();
@@ -67,7 +77,7 @@ export function prepareKept() {
   for (const system of prompts)
     void foreground
       .idle()
-      .then(() => queue.run(true, () => SidekickNative.llmPrepare(system, [])))
+      .then(() => queue.run(true, () => aside.call(SidekickNative, system)))
       .catch((e) => console.log(`[llm] prepare failed: ${errorLabel(e)}`));
 }
 
