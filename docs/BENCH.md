@@ -1475,13 +1475,14 @@ only where the build has it. An EAS update to 1.0.3 therefore brings the one fix
 more re-reads when the state changes, mid-session included) but not the pre-read: the first
 question after a load still reads it there (~30 s) until the next store build.
 
-| Build (4e5e745 … 25fc1a8)                                                             | decide                        | after an exchange  | follow-ups | state tools    |
-| ------------------------------------------------------------------------------------- | ----------------------------- | ------------------ | ---------- | -------------- |
-| seven rare-state tools with the request (incl. file_action, screen)                   | 192, 193, 193, 191            | 192, 193, 193, 191 | 11/12 ×4   | 18, 18, 18, 17 |
-| `file_action`, `screen_text` back in the kept prompt (ed989df)                        | 192, 192                      | 192, 192           | 11/12      | 19, 19         |
-| … date and timer lines say what they do (f0900b9)                                     | 192, 194, 191, 191 (ship run) | 192, 194, 191, 191 | 11/12      | 19 ×4          |
-| … `camera_app` not with a file, the camera's state with the request (c667129)         | 192, 192, 192                 | 192, 192, 192      | 11/12      | 20, 19, 19     |
-| **… `repeat`, watch tools, `interpreter` always offered again (25fc1a8, the branch)** | **194, 194**                  | **193, 193**       | **11/12**  | **19, 19**     |
+| Build (4e5e745 … 9eb4da1)                                                           | decide                        | after an exchange  | follow-ups | state tools    |
+| ----------------------------------------------------------------------------------- | ----------------------------- | ------------------ | ---------- | -------------- |
+| seven rare-state tools with the request (incl. file_action, screen)                 | 192, 193, 193, 191            | 192, 193, 193, 191 | 11/12 ×4   | 18, 18, 18, 17 |
+| `file_action`, `screen_text` back in the kept prompt (ed989df)                      | 192, 192                      | 192, 192           | 11/12      | 19, 19         |
+| … date and timer lines say what they do (f0900b9)                                   | 192, 194, 191, 191 (ship run) | 192, 194, 191, 191 | 11/12      | 19 ×4          |
+| … `camera_app` not with a file, the camera's state with the request (c667129)       | 192, 192, 192                 | 192, 192, 192      | 11/12      | 20, 19, 19     |
+| … `repeat`, watch tools, `interpreter` always offered again (25fc1a8)               | 194, 194, 194 (a01f9a8)       | 193, 193           | 11/12      | 19, 19         |
+| **… merged with main (206 cases), `save_as` not with a file (9eb4da1, the branch)** | **197/206**                   | **197/206**        | **11/12**  | **19**         |
 
 Main sat at 187–193 (191 on average over three runs); the branch's last builds at 191–194; the
 final one 194, 194 (and the ship run below). Steadier than main, around the 193 aimed for. Other benches on the branch: context 100/102 (three times), fill 232/236 (226 first try; the misses
@@ -1516,6 +1517,10 @@ change), through the sorter 14/14 and 15/15 (11/12, 15/15 and 14/15).
   file's own answer (`query_sheet`, which offers the changed copy to save). Three decide cases
   (`sheet-*`, a file attached and an answer in the chat). "With the camera on" now also covers
   the Ask screen's preview (camera-preview.ts, from main).
+- Merged head: "Cancel the test egg timer" went to `stop_watching` once the watch lines were
+  back (the date and timer lines fixed it before), and the two date cases are answered by the
+  model; "Translate good morning into Spanish" was right. Sheet 15/17 with main's new workbook
+  cases, fill 237/240, context 100/102, multi 42/52, webno 18/20 and 16/16 through the sorter.
 - Still moving between runs: the bat-and-ball word problem to `calculate`, "Turn off the camera"
   to `camera_setting`, "Send me a message with a joke" / "Call me", "Let me hear what Priya said
   … again" to `repeat`.
