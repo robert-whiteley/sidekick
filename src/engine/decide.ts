@@ -2,7 +2,9 @@
  * What a request needs, decided by the model in any wording or language (decide-logic.ts): an
  * answer, an online lookup, or one phone tool. A short pass with its own system prompt (the tool
  * list with one line each, ~560 tokens), kept read in next to the chat's, so each request costs
- * only its own words and one word of reply (median 1.7 s on the Pixel 5; docs/BENCH.md).
+ * only its own words and one word of reply (median 1.7 s on the Pixel 5; docs/BENCH.md). A
+ * request that holds several things gets a word for each (`several`): the caller then has it
+ * split into its parts (multi.ts) and sorts each part here again.
  */
 import { askLlm } from './llm';
 import {

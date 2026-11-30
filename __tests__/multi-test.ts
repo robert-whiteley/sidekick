@@ -1,3 +1,4 @@
+import { catalogSystem, parseClassify, saysSeveral } from '@/engine/decide-logic';
 import {
   parseSplit,
   SPLIT_EXAMPLES,
@@ -6,6 +7,24 @@ import {
   splitReply,
 } from '@/engine/multi-logic';
 import { partFailedText, partsText, runParts, skippedText } from '@/engine/multi-run';
+
+describe('the sorter saying a request holds several things', () => {
+  it('reads the comma after its first word, also when the reply was cut short', () => {
+    for (const reply of ['alarm, message', 'phone_setting,', ' answer , timer', 'alarm,mess'])
+      expect(saysSeveral(reply)).toBe(true);
+    for (const reply of ['alarm', 'answer', '', 'alarm\nRequest: x, y', 'memory.'])
+      expect(saysSeveral(reply)).toBe(false);
+  });
+
+  it('is asked for in the sorter prompt, with examples of both kinds', () => {
+    const system = catalogSystem();
+    expect(system).toMatch(/one word for each, in order, separated by commas/);
+    expect(system).toContain('Request: Turn on the torch and call Mum\nphone_setting, call');
+    expect(system).toContain('Request: Email Jo that Max and I will come on Sunday\nemail');
+    // The first word is still the decision.
+    expect(parseClassify('alarm, message')).toEqual({ kind: 'do', tool: 'alarm' });
+  });
+});
 
 describe('the split pass', () => {
   const q = "Set an alarm for 7 and text Sam I'm running late";
