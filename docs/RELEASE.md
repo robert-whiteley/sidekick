@@ -134,7 +134,7 @@ goes through GitHub Actions instead, so it works the same from the cloud or the 
   versionCode / build number (autoIncrement), so numbers stay unique. The AAB goes to Play with
   `eas submit --path` (track `alpha` = closed test; `internal`, `beta`, `store` = production only
   after the owner's go) and the IPA to TestFlight; submissions are not metered. Android takes about
-  2 h (four ABIs of the C++), iOS about 1 h. `builds="<android id> <ios id>"` still uploads finished
+  50 min (four ABIs of the C++; Gradle 46 min), iOS about 25 min (dry run, 30 Nov). `builds="<android id> <ios id>"` still uploads finished
   EAS builds by id. `gh workflow run release-dry-run.yml` builds both the same way and keeps them as
   run artifacts, uploading nothing. Cloud builds are blocked everywhere: `scripts/claude-guard.py`
   (any `eas build` without `--local`) and `__tests__/no-cloud-builds-test.ts` (workflows, scripts).
