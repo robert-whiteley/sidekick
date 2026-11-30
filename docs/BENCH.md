@@ -1376,6 +1376,11 @@ with `PROMPT_SIZES=1 npx jest prompt-sizes`. The bench run that goes with them i
 | App guide, what it can do                                 | 3,238      | 810          | 3,350  |
 | App guide, buttons and screens                            | 2,865      | 717          | 2,950  |
 
+The sorter's kept prompt (one in every state, 30 Nov, "Fewer tool lines" below) has rows of its
+own: 9,871 characters (budget 9,900), 10,106 with Smart home (10,130), and at most 639 characters
+of rare-state lines with a request (660). The date and timer lines added 71 characters to every
+sorter row.
+
 Wave 2 added about 700 characters to the sorter catalog (five tool lines and two longer ones)
 and about 370 to the app guide (its two limits in `app-guide-test.ts` went from 5,000 to 5,400
 and from 2,900 to 3,200). A budget is raised only with a new row here and a bench run above it.
@@ -1420,6 +1425,81 @@ time. What would likely help more than wording: offering fewer lines at once, as
 tools and `smart_home` already are (for example `todo_list` only with Apple Reminders chosen,
 `run_automation` only with Tasker or on iPhone, `health` only where a health store is
 declared); that is a design change for after 1.0.3.
+
+### Fewer tool lines, and one sorter prompt in every state (30 Nov 2026, cloud model benches)
+
+**Phone finding (Pixel 5, 1.0.3).** The first one or two questions after an app start or in a
+new chat spent 30.8–34.7 s in `[decide]` (about 3.0 s later on), and some mid-session ones too
+("How do I make answers shorter in settings" 37.2 s, "How much battery" 53.9 s). Cause: the
+sorter's system prompt followed the app's state (`save_as` once the chat had an answer,
+`file_action`, `screen_text`, a draft, a photo, Smart home), so each state was another prompt of
+about 2,400 tokens that the phone read afresh, and the variants pushed the chat's and the reply
+pass's prompts out of the three it keeps (`LlmEngine` `MAX_BASES`). Only the chat's prompt was
+read in at load.
+
+**Designs tried first (sampled as the app, 202 cases):**
+
+| Design                                                             | decide        |
+| ------------------------------------------------------------------ | ------------- |
+| main as it was (278efd3)                                           | 187, 193, 193 |
+| two steps: a kind of tool (9 kinds), then its tools                | 166, 166      |
+| one pass, then a second look among the first pick's kind           | 185, 185      |
+| the catalog's tools under their kinds' headings                    | 193, 187      |
+| four state-only lines left out (repeat, both watch lines, interp.) | 192, 191      |
+| same, asked greedily (top_k 1; main greedily: 188)                 | 192           |
+
+Kinds of tools in two steps lost the most (the first step had to name a kind from a line of
+description, and a wrong kind can't be put right). Headings and a second look moved misses
+around. Leaving out lines that can't act in the state helped, but the sampled runs barely moved.
+
+**Kept (this branch).** One kept sorter prompt (`sorterSystem`, `decide-logic.ts`), the same in
+every state of the chat: the catalog without the five tools of a rare, short-lived state
+(`TURN_TOOLS`: `draft`, `edit_photo`, `stop_watching`, `list_watches`, `interpreter`), whose
+lines come with the request, in that state only ("Also for this request: …"). `save_as`,
+`repeat`, `file_action`, `screen_text`, `look` and `last_photo` stay in the kept prompt, and a
+pick of a tool that can't act now (no answer, no file found, no screenshot, a photo or file sent)
+is answered in code. Picks are read against every tool's name, so "stop_watching" with no watch on
+is no longer taken for `watch`. `smart_home` is a setting: its prompt is read again when it is
+switched. The sorter's and the reply pass's prompts are read in after each load, behind the chat's
+(Android; the iPhone keeps one prepared chat and reads a side prompt each time anyway).
+
+| Build (4e5e745 … f0900b9)                                           | decide             | after an exchange  | follow-ups | state tools    |
+| ------------------------------------------------------------------- | ------------------ | ------------------ | ---------- | -------------- |
+| seven rare-state tools with the request (incl. file_action, screen) | 192, 193, 193, 191 | 192, 193, 193, 191 | 11/12 ×4   | 18, 18, 18, 17 |
+| `file_action`, `screen_text` back in the kept prompt (ed989df)      | 192, 192           | 192, 192           | 11/12      | 19, 19         |
+| **… date and timer lines say what they do (f0900b9, the branch)**   | **192, 194, 191**  | **192, 194, 191**  | **11/12**  | **19, 19, 19** |
+
+Other benches on the branch: context 100/102 (twice), fill 232/236 (226 first try; the misses
+are the argument step's known ones, a step this branch does not change), sheet 10/11, multi
+43/52 and 42/52, webno alone 18/20 (13/14, 14/16), through the sorter 14/14 (11/12, 15/15).
+
+- As lines with the request, "Share that file" came back as "share_as" in four runs of four and
+  "What is the order number on this page?" went to `find_on_phone`; both are right with those
+  lines in the kept prompt.
+- Phone cases (seven, scored with "own life and bugs", which went from 103 to 110 cases):
+  "Cancel the test egg timer" went to `delete_event` (its line said "cancel"; the timer's
+  didn't) and "What date is 90 days after 15 December 2026?" was answered by the model; both
+  right in 3 runs of 3 once the `timer` and `date` lines said what those tools already do
+  (cancel, add days). Still missed: "What day of the week was 29 February 2025?" (the model
+  writes "Thursday" in place of a word, 0 of 3) and "Translate good morning into Spanish" ("hola",
+  1 of 3). "????" goes to answer as it should; the answer that followed on the phone ("acct") is
+  the chat's, not the sorter's.
+- Still moving between runs: the bat-and-ball word problem to `calculate`, "Turn off the camera"
+  to `camera_setting`, "Send me a message with a joke" / "Call me", "Let me hear what Priya said
+  … again" to `repeat`.
+
+**Sizes.** Kept prompt 9,871 characters (about 2,470 tokens; 10,106 with Smart home), against
+9,568 for a plain request's prompt before and 10,685 for the largest variant. A rare state adds
+40–380 characters to its request (about 10–95 tokens, under about 1.2 s on a Pixel 5, only in that
+state, where before the whole prompt was read again).
+
+**First question, estimated (not yet measured on a phone).** Before: 30.8–34.7 s in `[decide]`
+for the first one or two questions after a load or in a new chat, and again whenever the state
+changed the prompt. After: the kept prompt is read once, in the background right after load
+(about 30 s on a Pixel 5, then about 5 s for the reply pass's), so a question asked after that
+spends about 3 s in `[decide]` like any other; one asked sooner waits only for what is left of that
+reading. State changes no longer read anything again. To check on a phone: `[decide] … in N ms`
+for the first question 1 minute after start and in a new chat.
 
 ### Thinking
 
