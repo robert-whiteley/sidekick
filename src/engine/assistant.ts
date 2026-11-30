@@ -37,7 +37,8 @@ import {
 import { getSettings, onSettingsChange } from './settings';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
 import { IPHONE, onIphone, platformText } from './platform-text';
-import { questionPart, SYSTEM_PROMPT, withAnswerStyle } from './prompts';
+import { lengthPart, questionPart, SYSTEM_PROMPT, withAnswerStyle } from './prompts';
+import type { ChatTurn } from '../../modules/sidekick-native';
 import { keptFile } from '@/memory/media-files';
 import { clipCheckWanted, speechClipFor, usedSpeechClip } from './speech-clip';
 import {
@@ -110,7 +111,8 @@ import { NOT_IN_ROUTINES } from './tools-logic';
 import { forgetRanges } from '@/memory/time-range';
 import type { ItemLink, PlannedAction } from '@/integrations/types';
 import { screenLink } from '@/integrations/open-item';
-import { beginRequest, cardsAsked, endRequest } from './continue-request';
+import { beginRequest, cardsAsked, endRequest, forgetChatCards } from './continue-request';
+import { notices } from './notices';
 import { splitRequest } from './multi';
 import { partFailedText, type PartOutcome, partsText, runParts } from './multi-run';
 import { errorLabel, logWord } from './log';
@@ -192,6 +194,19 @@ let chat: Conversation | null = null;
 let chatLoad = -1;
 /** The "Off the record" chat has been started (the model keeps its turns until it is left). */
 let offRecordStarted = false;
+/**
+ * The exchanges of the Off the record chat so far (never saved): a fresh off-the-record chat (a
+ * main-chat turn in between closes the model's one) starts with them, so a question still finds
+ * what was said earlier in it ("I have no access to that" came back on the phone, vc13).
+ */
+let offTurns: ChatTurn[] = [];
+const OFF_TURNS_KEPT = 12;
+/**
+ * Said to the model with each Off the record question: only saving is off; the chat itself is
+ * answered from as usual.
+ */
+export const OFF_RECORD_NOTE =
+  'Off the record: nothing from this chat is saved once it ends, but use everything said in it as usual.\n';
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
 function chatBudget(): number {
@@ -283,6 +298,7 @@ function scheduleIdleCompaction() {
 /** Leaving Off the record: the next question is back in the main chat (its own chat is closed then). */
 export function leaveOffTheRecord() {
   offRecordStarted = false;
+  offTurns = [];
 }
 
 /** Delete all data: the conversation, its summary and the model's chat are forgotten. */
@@ -307,7 +323,12 @@ export function startNewChat(now = Date.now()) {
   prepareChat(chatPrompt(c.state));
   lastExchange = undefined;
   offRecordStarted = false;
+  offTurns = [];
   rememberFound(null);
+  // The old chat's cards and lines (an Allow card, "Deleted 1 reminder", Listen notes) and the
+  // request waiting on a card go with it; the app's own notices stay (notices.ts `app`).
+  forgetChatCards();
+  notices.newChat();
 }
 
 /**
@@ -476,6 +497,11 @@ async function answerRequest(
     onPartDone?: (index: number, outcome: PartOutcome<AnswerResult>) => void;
     /** [onWebOffer] for one part. */
     onPartWebOffer?: (index: number, question: string) => void;
+    /**
+     * Where the user asked from, for the answer only (never shown, never sorted): "Asked in
+     * Settings › Camera & audio, about the “Keep video for” setting." (the Ask about this sheet).
+     */
+    where?: string;
   },
 ): Promise<AnswerResult> {
   onText = trackAnswer(onText); // "repeat that"
@@ -1056,7 +1082,11 @@ async function answerRequest(
       : (recall?.promptPart ?? '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
-  const aboutPart = aboutApp ? aboutAppNow(aboutTopic, undefined, aboutSetting) : '';
+  // Where it was asked from (a setting's page) and Off the record go with it too.
+  const aboutPart =
+    (aboutApp ? aboutAppNow(aboutTopic, undefined, aboutSetting) : '') +
+    (opts?.where ? `${opts.where}\n` : '') +
+    (offRecord ? OFF_RECORD_NOTE : '');
   // A camera frame answers the question: unrelated notes would only pull the model away from it
   // ("I have no information about what you saw"), so they stay out of the prompt.
   const notes =
@@ -1079,7 +1109,7 @@ async function answerRequest(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${seenText}${recallPart}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${seenText}${recallPart}${lengthPart(question)}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}`,
     async (prompt, t, o) => {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.
@@ -1091,8 +1121,9 @@ async function answerRequest(
       const ask = () =>
         askLlm(prompt, image, t, {
           system: start.system,
-          // Only a chat that starts again takes them; a kept one already holds its turns.
-          turns: keep ? undefined : start.turns,
+          // Only a chat that starts again takes them; a kept one already holds its turns. Off
+          // the record, its own exchanges so far follow the main chat's.
+          turns: keep ? undefined : offRecord ? [...start.turns, ...offTurns] : start.turns,
           keepHistory: keep,
           undoable: o?.undoable,
           offRecord,
@@ -1165,6 +1196,12 @@ async function answerRequest(
 
   // Off the record: nothing is kept, and the main conversation never hears of it.
   let momentId: number | undefined;
+  if (offRecord && text.trim() && !answerStopped())
+    offTurns = [
+      ...offTurns,
+      { role: 'user' as const, text: questionPart(question, new Date()) },
+      { role: 'model' as const, text },
+    ].slice(-OFF_TURNS_KEPT * 2);
   if (!offRecord) {
     conv.record(question, text, promptChars, Date.now());
     saveChatState(conv.state);

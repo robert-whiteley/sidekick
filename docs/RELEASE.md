@@ -127,9 +127,19 @@ Future sessions run in the cloud, which has no local key files and no phone. Eve
 goes through GitHub Actions instead, so it works the same from the cloud or the laptop:
 
 - **Store builds and uploads:** `gh workflow run release.yml -f track=alpha` (or `node scripts/ship.mjs <branch> --release --track alpha`, which checks and merges the branch first): both stores from one commit; starting it either way shows the owner an approval prompt in the chat. Direct EAS store builds and `scripts/release.sh ship --real` are blocked, and production promotions and quick fixes ask the owner (`scripts/claude-guard.py`).
-  (`.github/workflows/release.yml`): EAS builds Android and iOS, uploads the AAB to Play (track
-  `alpha` = closed test; `internal`, `beta`, `store` = production only after the owner's go) and the
-  iOS build to TestFlight. Watch with `gh run watch`, and after starting it run
+  (`.github/workflows/release.yml`): Android (ubuntu-latest) and iOS (macos-26) are built at the
+  same time on GitHub's free runners with `eas build --local` — never on EAS's servers, whose free
+  build quota ran out (30 Nov 2026; Expo: once it is used up, "run builds locally"; local builds
+  never reach EAS's build queue). EAS still keeps the signing credentials and the remote
+  versionCode / build number (autoIncrement), so numbers stay unique. The AAB goes to Play with
+  `eas submit --path` (track `alpha` = closed test; `internal`, `beta`, `store` = production only
+  after the owner's go) and the IPA to TestFlight; submissions are not metered. Android takes about
+  50 min (four ABIs of the C++; Gradle 46 min), iOS about 25 min (dry run, 30 Nov). `builds="<android id> <ios id>"` still uploads finished
+  EAS builds by id. `gh workflow run release-dry-run.yml` builds both the same way and keeps them as
+  run artifacts, uploading nothing. Cloud builds are blocked everywhere: `scripts/claude-guard.py`
+  (any `eas build` without `--local`) and `__tests__/no-cloud-builds-test.ts` (workflows, scripts).
+  The test phone keeps using the Play-signed APK (`play-apk.yml`): an APK signed with the upload key
+  cannot install over the Play-installed app, which Play re-signs with its app signing key. Watch with `gh run watch`, and after starting it run
   `node scripts/store-status.mjs --watch build --run <run id>`: the session-start check then reports
   TestFlight processing, the run, App Store review and the Play tracks, only when something changes or
   is wrong, until nothing is outstanding (marker `.claude/store-pending.json`, git-ignored; offline or

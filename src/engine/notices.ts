@@ -27,6 +27,14 @@ export type Notice = {
    */
   armAt?: number;
   expiresAt?: number;
+  /**
+   * About the app or the phone (storage, a model update, a device), not about the chat: kept by
+   * New chat. Every other notice (an Allow or Approve card, "Deleted 1 reminder", a Listen note
+   * line) belongs to the chat it came in and leaves with it.
+   */
+  app?: boolean;
+  /** One card per group: posting another of the same group replaces it (an Approve card per setting). */
+  group?: string;
   at: number;
 };
 
@@ -63,7 +71,8 @@ export class Notices {
       this.lastDecision.set(n.key, { at, severity: sev });
     }
     if (onAction) this.handlers.set(n.key, onAction);
-    this.items = [...this.items.filter((x) => x.key !== n.key), { ...n, at }];
+    const replaced = (x: Notice) => x.key === n.key || (!!n.group && x.group === n.group);
+    this.items = [...this.items.filter((x) => !replaced(x)), { ...n, at }];
     this.emit();
     return true;
   }
@@ -92,6 +101,18 @@ export class Notices {
     // Nothing to remove: no emit, so the chat isn't drawn again for nothing (idle use, 30 Nov).
     if (!this.items.some((x) => x.key === key)) return;
     this.items = this.items.filter((x) => x.key !== key);
+    this.emit();
+  }
+
+  /**
+   * New chat: the chat's own notices go (cards waiting for a tap, lines about what was done);
+   * the app's stay. A card's button can't be tapped afterwards, so nothing it would do happens.
+   */
+  newChat() {
+    const left = this.items.filter((x) => x.app);
+    for (const x of this.items) if (!x.app) this.handlers.delete(x.key);
+    if (left.length === this.items.length) return;
+    this.items = left;
     this.emit();
   }
 

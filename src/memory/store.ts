@@ -66,6 +66,7 @@ import {
 } from './people-logic';
 import { isUnsavedId, UnsavedVoices } from './unsaved-voices';
 import { liveTranscript } from '@/engine/live-transcript';
+import { labelOfSpeaker, notesFollowLabel } from './conversation-notes';
 import { noteFix } from '@/engine/location-track';
 import { momentIdsAtNamedPlace } from './places-store';
 import { AckPolicy, takeJournal } from './journal-take';
@@ -652,10 +653,12 @@ export async function suggestName(
 /** "Is this Sam?" → yes. */
 export async function acceptSuggestedName(speakerId: number) {
   const db = await getDb();
+  const before = await labelOfSpeaker(speakerId);
   await db.execute(
     'UPDATE speakers SET name = suggested_name, suggested_name = NULL, suggested_count = 0 WHERE id = ? AND suggested_name IS NOT NULL',
     [speakerId],
   );
+  await notesFollowLabel(speakerId, before);
 }
 
 /** "Is this Sam?" → no; never suggest that name for this voice again. */
@@ -736,10 +739,12 @@ export async function setSpeakerDescription(
   no: number | null = null,
 ) {
   const db = await getDb();
+  const before = await labelOfSpeaker(speakerId);
   await db.execute(
     'UPDATE speakers SET description = ?, description_no = ? WHERE id = ? AND name IS NULL AND is_owner = 0',
     [description, no, speakerId],
   );
+  await notesFollowLabel(speakerId, before);
 }
 
 // --- Inferred facts ---
@@ -1333,11 +1338,13 @@ export async function speakerMoments(id: number, limit = 100): Promise<Moment[]>
 
 export async function nameSpeaker(id: number, name: string) {
   const db = await getDb();
+  const before = await labelOfSpeaker(id);
   // The user's own name for the voice: no longer auto, and any pending guess is dropped.
   await db.execute(
     "UPDATE speakers SET name = ?, name_auto = 0, suggested_name = NULL, suggested_count = 0, heard_as = CASE WHEN ? IS NOT NULL AND heard_as = 'broadcast' THEN 'met' ELSE heard_as END WHERE id = ?",
     [name.trim() || null, name.trim() || null, id],
   );
+  await notesFollowLabel(id, before);
 }
 
 // --- Deleting ---

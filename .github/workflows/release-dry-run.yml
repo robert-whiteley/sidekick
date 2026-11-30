@@ -1,0 +1,32 @@
+name: Release dry run
+# Both store builds exactly as release.yml makes them (eas build --local on GitHub's free runners,
+# production profile, EAS-managed signing), kept as run artifacts for 3 days ("sidekick-android-aab",
+# "sidekick-ios-ipa"), with nothing uploaded to Google Play or the App Store and no EAS update.
+# Each run takes the next versionCode / build number from EAS (gaps are fine; stores only need
+# them to grow). Start it with:
+#   gh workflow run release-dry-run.yml [-f platform=android]
+# or by pushing a branch named release-dry-run/<anything> (to try a release.yml change before it
+# is on main).
+on:
+  push:
+    branches: ['release-dry-run/**']
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'all, android or ios'
+        type: choice
+        options: [all, android, ios]
+        default: all
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: release-dry-run-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  release:
+    uses: ./.github/workflows/release.yml
+    with:
+      dry_run: true
+      platform: ${{ inputs.platform || 'all' }}
+    secrets: inherit

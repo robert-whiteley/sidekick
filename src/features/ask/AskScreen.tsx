@@ -249,6 +249,14 @@ const SCREEN_TTL_MS = 2 * 60_000;
 
 const stripFile = (uri?: string) => uri?.replace(/^file:\/\//, '') ?? null;
 
+/** Try again on [x]: the words it was asked with, shown as before (Ask about this keeps its label). */
+const againOf = (x: Exchange) => ({
+  text: x.question.asked ?? x.question.text,
+  replace: x,
+  ...(x.question.asked ? { label: x.question.text } : {}),
+  ...(x.question.where ? { where: x.question.where } : {}),
+});
+
 /** Tells a screen reader (TalkBack, VoiceOver) a line, e.g. that the answer has finished. */
 function announce(line: string) {
   if (!line) return;
@@ -399,10 +407,12 @@ export function AskScreen({
     [clearBargeWait],
   );
   const pumpRef = useRef<() => void>(() => {});
-  const askElsewhereRef = useRef<(text: string) => void>(() => {});
+  const askElsewhereRef = useRef<
+    (text: string, extra?: { label?: string; where?: string }) => void
+  >(() => {});
   // The other pages' Ask Sidekick bar sends through this chat and shows its latest exchange.
   useEffect(() => {
-    chatBridge.setSender((text) => askElsewhereRef.current(text));
+    chatBridge.setSender((text, extra) => askElsewhereRef.current(text, extra));
     return () => chatBridge.setSender(null);
   }, []);
   const stopRef = useRef<(why: 'stop' | 'now') => void>(() => {});
@@ -1242,8 +1252,11 @@ export function AskScreen({
     spoken?: string,
     followUp = false,
     offRecordNow = offRecordRef.current,
-    /** Try again: this text, replacing the last exchange (the composer is left as it is). */
-    again?: { text: string; replace: Exchange },
+    /**
+     * Try again: this text, replacing the last exchange (the composer is left as it is); with
+     * the label and place it was first shown and asked with.
+     */
+    again?: { text: string; replace: Exchange; label?: string; where?: string },
     /** A message sent while busy, now answered in turn. */
     from?: QueuedMessage,
   ) => {
@@ -1403,12 +1416,17 @@ export function AskScreen({
     }
     const routine = routineRef.current;
     routineRef.current = null;
+    // "Ask about this": shown by the setting's name, asked with its id and where it was asked.
+    const label = from?.label ?? again?.label;
+    const where = from?.where ?? again?.where;
     setMessages((m) => [
       ...m,
       {
         id: userId,
         role: 'user',
-        text: routine?.label ?? (photoNow || fileNow ? said : q),
+        text: routine?.label ?? label ?? (photoNow || fileNow ? said : q),
+        ...(label && !routine ? { asked: q } : {}),
+        ...(where ? { where } : {}),
         at,
         spoken: voiced,
         offRecord: offRecordNow,
@@ -1484,6 +1502,7 @@ export function AskScreen({
         onFound: (media: ChatMedia[]) => setMessages((m) => patchMessage(m, replyId, { media })),
         routine: !!routine,
         voiceAnswer: speak,
+        where,
         // Lookup off and the answer couldn't give the facts: the browser link, under it.
         onWebOffer: () => {
           webOffered = true;
@@ -1659,7 +1678,13 @@ export function AskScreen({
       setProgress('');
       announce(finishedAnnouncement(r.text, speak || readBack));
       const src = r.sources.length ? ` · ${r.sources.length} memories` : '';
-      console.log(`[ask] ${imagePath ? 'photo' : 'text'} ${r.ms} ms ttft ${r.ttftMs} ms${src}`);
+      // Spoken: how long from the question reaching the app to the voice starting (the native
+      // log says how long after the speech ended the question arrived).
+      const voiceMs = sp.firstSaidAt != null ? sp.firstSaidAt - at : null;
+      console.log(
+        `[ask] ${imagePath ? 'photo' : 'text'} ${r.ms} ms ttft ${r.ttftMs} ms${src}` +
+          (voiceMs != null ? ` · voice after ${voiceMs} ms` : ''),
+      );
     } catch (e) {
       setSpeakingId(null);
       setProgress('');
@@ -1743,7 +1768,7 @@ export function AskScreen({
     const m = queueRef.current.find((x) => x.id === id);
     if (!m) return;
     if (editingRef.current) setEditing(null);
-    setQuestion(m.text);
+    setQuestion(m.label ?? m.text);
     setEditingQueued(id);
   };
 
@@ -1759,7 +1784,7 @@ export function AskScreen({
    * Typed on another page (the docked Ask Sidekick bar, chat-bridge.ts): it is this chat's next
    * message, queued like any other while an answer is being written.
    */
-  const askFromElsewhere = (text: string) => {
+  const askFromElsewhere = (text: string, extra?: { label?: string; where?: string }) => {
     const at = Date.now();
     const m: QueuedMessage = {
       id: `q${at}`,
@@ -1768,6 +1793,8 @@ export function AskScreen({
       spoken: false,
       followUp: false,
       offRecord: offRecordRef.current,
+      ...(extra?.label ? { label: extra.label } : {}),
+      ...(extra?.where ? { where: extra.where } : {}),
     };
     if (busyRef.current) queueMessage(m, false);
     else void ask(undefined, false, m.offRecord, undefined, m);
@@ -1847,7 +1874,7 @@ export function AskScreen({
       return;
     }
     const spokenText = x.question.spoken ? x.question.text : undefined;
-    void ask(spokenText, false, offRecordRef.current, { text: x.question.text, replace: x });
+    void ask(spokenText, false, offRecordRef.current, againOf(x));
   };
   const actionRef = useRef(onMessageAction);
   const messageAction = useCallback(
@@ -1863,8 +1890,8 @@ export function AskScreen({
     // the place of the "I need…" reply when that is still the last one (continue-request.ts).
     setRerunner((q) => {
       const x = busyRef.current ? null : lastExchange(messagesRef.current);
-      if (x && x.question.text === q)
-        void ask(undefined, false, offRecordRef.current, { text: q, replace: x });
+      if (x && (x.question.asked ?? x.question.text) === q)
+        void ask(undefined, false, offRecordRef.current, againOf(x));
       else void ask(q);
     });
     routineAskRef.current = (q: string) => ask(q);

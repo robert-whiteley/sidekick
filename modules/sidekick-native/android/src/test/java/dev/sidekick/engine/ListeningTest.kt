@@ -116,12 +116,20 @@ class OwnerBargeTest {
     assertEquals(OwnerBarge.Step.VERIFY, g.feed(BargeIn.Action.NONE, false, true, chunk, true))
   }
 
+  /** A voiceprint at cosine [c] from (1, 0). */
+  private fun at(c: Float) = floatArrayOf(c, kotlin.math.sqrt(1 - c * c))
+
   @Test
-  fun ownerMatchUsesTheSameThresholdAsTheMemory() {
+  fun overSidekickTheOwnerIsTakenAtTheLowerBargeInThreshold() {
     val owner = floatArrayOf(1f, 0f)
-    assertTrue(OwnerBarge.isOwner(floatArrayOf(1f, 1.5f), owner)) // cos 0.555
-    assertFalse(OwnerBarge.isOwner(floatArrayOf(1f, 1.6f), owner)) // cos 0.530
+    // Phone, vc13: the owner over Sidekick scored 0.40–0.51, another voice 0.10.
+    assertTrue(OwnerBarge.isOwner(at(0.40f), owner))
+    assertTrue(OwnerBarge.isOwner(at(0.51f), owner))
+    assertTrue(OwnerBarge.isOwner(at(0.31f), owner))
+    assertFalse(OwnerBarge.isOwner(at(0.29f), owner))
+    assertFalse(OwnerBarge.isOwner(at(0.10f), owner))
     assertFalse(OwnerBarge.isOwner(null, owner))
+    assertTrue(OwnerBarge.BARGE_IN_VOICE < OwnerBarge.SAME_VOICE)
   }
 
   @Test

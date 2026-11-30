@@ -183,6 +183,7 @@ export async function accessState(id: AccessId): Promise<AccessState> {
 export function needContacts(what: string): PlannedAction {
   const will = continueAfter({
     key: 'access:contacts-source',
+    group: 'access:contacts',
     text:
       `To ${what}, Sidekick needs your contacts and keeps a read-only copy that never ` +
       'leaves this phone.',
@@ -215,16 +216,25 @@ export function needContacts(what: string): PlannedAction {
 export const requestAccess = (id: AccessId) => ACCESS[id].request();
 
 /**
+ * What Sidekick needs, after "Sidekick needs": the setting's name ("calendar permission"), unless
+ * that name is not a thing one can need: the assistant role is something Sidekick becomes, and
+ * "Modify system settings" is Android's name for a permission ("Sidekick needs modify system
+ * settings" was said on the phone, vc13).
+ */
+export function neededName(id: AccessId): string {
+  if (id === 'assistant') return 'to be your phone’s digital assistant';
+  if (id === 'writeSettings') return 'permission to modify system settings';
+  const n = accessSetting(id).name;
+  return n.charAt(0).toLowerCase() + n.slice(1);
+}
+
+/**
  * A request needs this permission and doesn't have it: posts the Allow card and returns what to
  * say. [what]: what the request was doing, after "To" ("read your calendar").
  */
 export function needAccess(id: AccessId, what: string): PlannedAction {
   const d = accessSetting(id);
-  // "calendar permission"; the assistant role is something Sidekick becomes, not is given.
-  const name =
-    id === 'assistant'
-      ? 'to be your phone’s digital assistant'
-      : d.name.charAt(0).toLowerCase() + d.name.slice(1);
+  const name = neededName(id);
   const refused =
     id === 'assistant' ? 'Sidekick is not the phone’s assistant' : `${d.name} was not given`;
   const will = continueAfter({

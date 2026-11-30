@@ -6,6 +6,7 @@
  *
  * Tested in __tests__/reminders-test.ts.
  */
+import { parseReminderRequest } from '@/memory/followup-logic';
 import type { Repeat } from '@/memory/repeat-logic';
 
 /** Where new reminders and to-dos go (the reminders_list setting). */
@@ -135,4 +136,109 @@ export function deletedLine(deleted: number, failed: number, where: RemindersIn)
 
 export function doneLine(items: ReminderItem[], where: RemindersIn): string {
   return `Marked ${quoted(items)} as done in ${LIST_NAME[where]}.`;
+}
+
+// --- Several things in one add, and which item a request names ---
+
+/**
+ * The things in one add ("apples, bread and cheese" → three; the tool's title argument asks for
+ * them separated by commas). A plain "and" with no comma stays one thing ("salt and pepper",
+ * "fish and chips"), as the model gave it.
+ */
+export function splitListItems(title: string): string[] {
+  const t = title.replace(/\s+/g, ' ').trim();
+  const parts = t.split(/\s*[,;]\s*/).filter(Boolean);
+  if (parts.length < 2) return t ? [t] : [];
+  const last = parts.pop()!;
+  const tail = last.replace(/^(?:and|&)\s+/i, '').split(/\s+(?:and|&)\s+/i);
+  return [...parts.map((p) => p.replace(/^(?:and|&)\s+/i, '')), ...tail]
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+/** Words that say which list or how many, not which thing ("all", "items", "reminder"). */
+const NOT_THE_THING = new Set(
+  (
+    'a an the my our your some any all every everything each it its them those these this that ' +
+    'one ones item items thing things entry entries list lists reminder reminders todo todos ' +
+    'to-do to-dos task tasks on off from in of to for please'
+  ).split(' '),
+);
+
+const stem = (w: string) =>
+  w.length > 4 && w.endsWith('ies')
+    ? `${w.slice(0, -3)}y`
+    : w.length > 4 && /(?:ch|sh|x|s|z)es$/.test(w)
+      ? w.slice(0, -2)
+      : w.length > 3 && w.endsWith('s') && !w.endsWith('ss')
+        ? w.slice(0, -1)
+        : w;
+
+/** The words that name a thing, list marks and words like "all" or "item" left out. */
+function thingWords(text: string, list: string | null): string[] {
+  const listWords = new Set((list ?? '').toLowerCase().split(/\s+/).filter(Boolean));
+  return text
+    .toLowerCase()
+    .replace(/\([^)]*\blist\)/g, ' ')
+    .replace(/[’']/g, '')
+    .split(/[^a-z0-9-]+/)
+    .filter((w) => w && !NOT_THE_THING.has(w) && !listWords.has(w))
+    .map(stem);
+}
+
+function editDistance(a: string, b: string): number {
+  const d = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = d[0];
+    d[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cur = d[j];
+      d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+  }
+  return d[b.length];
+}
+
+/** One word heard as another: the same, or one letter apart in a longer word ("chese"). */
+const sameWord = (a: string, b: string) =>
+  a === b || (Math.min(a.length, b.length) >= 5 && editDistance(a, b) <= 1);
+
+/**
+ * Whether [said] (the thing a request names: "test bread") is the item [title], exactly or
+ * nearly: every word that names the thing is in the item, or every word of the item is in what
+ * was said ("bread" for "Test bread" does not match "Test cheese"; "Remove the milk" matches
+ * "Milk (shopping list)"). Null when [said] names no thing at all ("all of them", "it"): then
+ * the request's own pick stands.
+ */
+export function namesItem(said: string, title: string, list: string | null = null): boolean | null {
+  const s = thingWords(said, list);
+  // Nothing that names a thing, or a time ("my 5pm one"): which item is the request's own pick.
+  if (!s.length || s.some((w) => /\d/.test(w))) return null;
+  const t = thingWords(title, list);
+  if (!t.length) return false;
+  const inT = (w: string) => t.some((x) => sameWord(w, x));
+  const inS = (w: string) => s.some((x) => sameWord(w, x));
+  return s.every(inT) || t.every(inS);
+}
+
+/** "Test apples, Test bread and Test cheese" for a read-back, the titles exactly as kept. */
+export function listOut(titles: string[]): string {
+  if (titles.length <= 1) return titles[0] ?? '';
+  return `${titles.slice(0, -1).join(', ')} and ${titles[titles.length - 1]}`;
+}
+
+/**
+ * The things to add, from the tool's title argument ([thing]) and the request: the title's
+ * items, or, when the model gave fewer than the request itself lists and each of them is among
+ * those ("cheese" for "Add apples, bread and cheese to my shopping list"), the request's items,
+ * read by the same reader as a typed "add … to my list".
+ */
+export function addedThings(thing: string, question: string, now: Date): string[] {
+  const given = splitListItems(thing);
+  const asked = parseReminderRequest(question, now);
+  const listed = asked?.kind === 'todo' ? splitListItems(asked.title) : [];
+  const among = (g: string) => listed.some((l) => namesItem(g, l) === true);
+  if (listed.length > given.length && given.every(among)) return listed;
+  return given;
 }

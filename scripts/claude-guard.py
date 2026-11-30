@@ -174,14 +174,26 @@ def inner_shells(words):
 
 # ---------- rules for each simple command ----------
 
+# Builds on EAS's servers use the free plan's monthly build quota (it ran out, 30 Nov 2026; the owner
+# never pays): every build runs on the machine itself (--local), the stores' on GitHub's runners
+# (release.yml). Expo Workflows and re-signing run on EAS too. __tests__/no-cloud-builds-test.ts
+# checks the same in the workflows and scripts.
+CLOUD_ONLY = {'build:dev', 'build:resign', 'build:internal', 'workflow:run'}
+
+
 def check_eas(w):
     if len(w) < 2:
         return
     sub = w[1]
+    local = any(a == '--local' or a.startswith('--local=') for a in w[2:])
+    if (sub == 'build' and not local) or sub in CLOUD_ONLY:
+        deny("No EAS cloud builds (they use the free plan's build quota): build with "
+             "`eas build --local`; store builds: 'gh workflow run release.yml -f track=alpha' "
+             "(built on GitHub's runners).")
     if sub in ('build', 'submit'):
         if not any(flag_value(w[2:], ('--profile', '-e'), p) for p in ('development', 'preview')):
             deny("Store builds go through 'gh workflow run release.yml -f track=alpha' (both stores "
-                 "from one commit). Phone test builds: local gradle or --profile preview.")
+                 "from one commit). Phone test builds: local gradle or --profile preview --local.")
     if sub.startswith('update') and to_production(w[2:]):
         ask('Publishes a quick fix to every user (production channel): needs the owner\'s OK.', 'quickfix')
 
@@ -269,6 +281,8 @@ def check_git(w):
             if a == '--':
                 break
             i += 2 if a in takes_value else 1
+    if sub == 'push' and '--no-verify' in rest:
+        deny('The push hook must run (no --no-verify); fix what it reports.')
 
 
 def check_rm(w, cwd, roots):

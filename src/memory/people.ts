@@ -4,6 +4,7 @@
  */
 import { getSettings } from '@/engine/settings';
 import { getDb } from './db';
+import { labelOfSpeaker, notesFollowLabel } from './conversation-notes';
 import { formatDue, type Followup, newProposals } from './followup-logic';
 import { listFollowups, notifyFollowupsChanged } from './followups';
 import {
@@ -62,10 +63,12 @@ export async function applyAutoName(speakerId: number, name: string): Promise<bo
       .includes(name)
   )
     return false;
+  const before = await labelOfSpeaker(speakerId);
   await db.execute(
     'UPDATE speakers SET name = ?, name_auto = 1, suggested_name = NULL, suggested_count = 0 WHERE id = ?',
     [name, speakerId],
   );
+  await notesFollowLabel(speakerId, before);
   return true;
 }
 

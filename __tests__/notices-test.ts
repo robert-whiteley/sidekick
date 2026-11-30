@@ -28,3 +28,15 @@ test('dismissing a notice that is not there tells no one (idle redraws)', () => 
   n.dismiss('nothing');
   expect(seen).not.toHaveBeenCalled();
 });
+
+it('a new chat keeps only the app’s notices; a group holds one card', () => {
+  const n = new Notices();
+  n.post({ key: 'storage', kind: 'info', text: 'Storage low', app: true, at: 1 });
+  n.post({ key: 'allow', kind: 'decision', text: 'Allow?', actions: [], at: 2 });
+  n.post({ key: 'deleted', kind: 'info', text: 'Deleted 1 reminder.', at: 3 });
+  n.post({ key: 'a1', kind: 'decision', text: 'Turn on lookup?', group: 'approve:x', at: 4 });
+  n.post({ key: 'a2', kind: 'decision', text: 'Turn on lookup?', group: 'approve:x', at: 5 });
+  expect(n.all.map((x) => x.key)).toEqual(['storage', 'allow', 'deleted', 'a2']);
+  n.newChat();
+  expect(n.all.map((x) => x.key)).toEqual(['storage']);
+});

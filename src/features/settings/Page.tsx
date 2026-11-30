@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { HeaderHeightContext } from 'expo-router/react-navigation';
+import { type ReactNode, useContext } from 'react';
 import { KeyboardAvoidingView, StyleSheet } from 'react-native';
 
 import { AskBar } from '@/features/ask/AskBar';
@@ -12,9 +13,12 @@ import { SettingHelpHost } from './SettingHelp';
  * what it does and ask about it (SettingHelp.tsx).
  */
 export function Page({ title, children }: { title: string; children: ReactNode }) {
+  // The page sits under the header: without its height the keyboard covered the bar's field
+  // (phone, vc13).
+  const header = useContext(HeaderHeightContext) ?? 0;
   return (
-    <SettingHelpHost>
-      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+    <SettingHelpHost page={title}>
+      <KeyboardAvoidingView style={styles.flex} behavior="padding" keyboardVerticalOffset={header}>
         <UiPage title={title}>{children}</UiPage>
         <AskBar />
       </KeyboardAvoidingView>

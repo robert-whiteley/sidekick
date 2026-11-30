@@ -84,6 +84,16 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['ph-battery', 'How much battery', ['do:phone_info']],
   // With the live camera on (its preview open; phone-fixes-1, 1.0.3): about what it sees, and
   // a request that isn't.
+  // vc13 (30 Nov): forgetting went to a plain answer that said it was done; cups to grams was
+  // answered as "no conversion"; several things for one list kept only the last.
+  ['ph-forget', 'Forget my test locker code', ['do:remember']],
+  ['ph-cups', 'How many grams is 3 cups of flour?', ['do:convert']],
+  [
+    'ph-shop-several',
+    'Add test apples, test bread and test cheese to my shopping list',
+    ['do:todo_list', 'do:reminder'],
+  ],
+  ['ph-shop-remove', 'Remove test bread from my shopping list', ['do:todo_list']],
   ['cam-sign', 'What does the sign say?', ['do:look'], { cameraOn: true }],
   ['cam-front', "What's in front of the camera?", ['do:look'], { cameraOn: true }],
   ['cam-this-say', 'What does this say?', ['do:look'], { cameraOn: true }],
@@ -201,6 +211,12 @@ const CONNECT: [string, string, string[], { smartHome?: boolean }?][] = [
   ['con-todo-del', 'Delete the reminder about the dentist', ['do:todo_list']],
   ['con-todo-move', 'Change my reminder to call Sam to tomorrow at 9', ['do:todo_list']],
   ['con-remind', 'Remind me to water the plants tonight', ['do:reminder']],
+  // Pixel 5, vc13 (30 Nov): a reminder deleted by name went to the calendar; a weekday routine
+  // gave today's weather; asking for the routines listed the to-dos.
+  ['ph-del-reminder', 'Delete my reminder to water the test plant', ['do:todo_list']],
+  ['ph-routine-weekday', 'Every weekday at 8am, tell me the weather', ['do:routine']],
+  ['ph-routine-list', 'What routines do I have?', ['do:routine']],
+  ['ph-routine-delete', 'Delete my weather routine', ['do:routine']],
   ['con-sleep', 'How did I sleep last night?', ['do:health']],
   ['con-steps-week', 'How many steps did I do this week?', ['do:health']],
   ['con-heart', 'What was my heart rate today?', ['do:health']],

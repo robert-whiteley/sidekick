@@ -166,7 +166,7 @@ export function watchLiveCamera(): () => void {
       return;
     }
     const n = cameraNotice(e);
-    if (n) notices.post(n);
+    if (n) notices.post({ ...n, app: true });
   });
   return () => {
     stopSettings();

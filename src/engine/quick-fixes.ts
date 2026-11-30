@@ -34,6 +34,7 @@ export async function checkQuickFix(now = Date.now()): Promise<void> {
     if (got.isNew)
       notices.post({
         key: 'quick-fix',
+        app: true,
         kind: 'info',
         text: 'A fix for Sidekick was downloaded: it applies next time Sidekick starts',
         href: '/settings/advanced',

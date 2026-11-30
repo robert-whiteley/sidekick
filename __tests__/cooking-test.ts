@@ -1,4 +1,9 @@
-import { convertIngredient, ingredientIn, needsIngredient } from '@/integrations/cooking';
+import {
+  convertIngredient,
+  ingredientFromQuestion,
+  ingredientIn,
+  needsIngredient,
+} from '@/integrations/cooking';
 import { convertTool } from '@/integrations/compute';
 
 describe('cooking conversions', () => {
@@ -27,5 +32,21 @@ describe('cooking conversions', () => {
     expect(ingredientIn('a cup of brown sugar')?.name).toBe('brown sugar');
     expect(ingredientIn('almond flour')?.name).toBe('almond flour');
     expect(ingredientIn('nothing here')).toBeNull();
+  });
+});
+
+describe('a cooking conversion read from the request (handed to the sum tool)', () => {
+  it('finds the amount, both units and the ingredient', () => {
+    expect(ingredientFromQuestion('How many grams is 3 cups of flour?')).toMatch(
+      /^3 cups of plain flour is about 380 grams\./,
+    );
+    expect(ingredientFromQuestion('200g of butter in cups')).toBeNull(); // "200g" is one word
+    expect(ingredientFromQuestion('200 grams of butter in cups')).toMatch(/about 0\.9 cups/);
+    expect(ingredientFromQuestion('two cups of sugar in grams please')).toMatch(/about 410 grams/);
+  });
+  it('is null for a plain sum or anything without all three', () => {
+    expect(ingredientFromQuestion('What is 17 times 23?')).toBeNull();
+    expect(ingredientFromQuestion('How many grams is 3 cups of gravel?')).toBeNull();
+    expect(ingredientFromQuestion('3 cups to millilitres')).toBeNull();
   });
 });

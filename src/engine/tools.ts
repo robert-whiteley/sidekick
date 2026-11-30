@@ -58,9 +58,9 @@ import {
   timerRefusal,
   type DateArgs,
 } from '@/integrations/compute';
-import { NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
+import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
 import { translateRefusal } from '@/integrations/translate';
-import { namedList, withListMark } from '@/integrations/reminders-logic';
+import { addedThings, namedList, withListMark } from '@/integrations/reminders-logic';
 import type { FindRequest } from './phone-search';
 import type { FileDo, SaveFormat, ScreenDo } from './device-tools-logic';
 import type { HealthKind } from '@/integrations/health-logic';
@@ -136,7 +136,9 @@ const defaultAsk = async (prompt: string, system: string, maxTokens: number) =>
 /* eslint-disable @typescript-eslint/no-require-imports */
 const lazy = {
   reminders: () => require('./reminders-tool') as typeof import('./reminders-tool'),
+  forget: () => require('./forget-tool') as typeof import('./forget-tool'),
   notes: () => require('./notes-tool') as typeof import('./notes-tool'),
+  routines: () => require('./routines-tool') as typeof import('./routines-tool'),
   automations: () =>
     require('@/integrations/automations') as typeof import('@/integrations/automations'),
   smartHome: () => require('./smart-home') as typeof import('./smart-home'),
@@ -242,6 +244,10 @@ async function toolOutcome(
       t ? { kind: 'reply', text: t } : null,
     );
   const rules = (text: string): RouteOutcome => ({ kind: 'rules', text: text.trim() });
+  // Off the record nothing is saved, but the chat is answered from as usual: something to
+  // remember goes to the answer, so the off-the-record chat holds it ("what's my locker code?"
+  // asked a moment later in it found nothing, phone vc13).
+  if (name === 'remember' && ctx.offRecord && a.forget !== true) return null;
   switch (name) {
     case 'memory_search': {
       const from = a.from as number | undefined;
@@ -440,7 +446,15 @@ async function toolOutcome(
         // "Add eggs to my shopping list": kept in the to-do list with the list's mark, so asking
         // what is on the shopping list finds it.
         const list = namedList(question) ?? namedList(str(a.title));
-        const what = list ? withListMark(thing, list) : thing;
+        const things = addedThings(thing, question, now);
+        // Several things ("apples, bread and cheese"): each its own item (only the last was kept
+        // before, phone vc13).
+        if (things.length > 1)
+          return {
+            kind: 'plan',
+            plan: await lazy.reminders().addItems(things, list, str(a.when), now, ctx.offRecord),
+          };
+        const what = list ? withListMark(things[0] ?? thing, list) : (things[0] ?? thing);
         return runTool('reminder', { what, when: str(a.when) }, question, ctx, now);
       }
       return {
@@ -483,8 +497,21 @@ async function toolOutcome(
           .healthTool(str(a.what) as HealthKind, str(a.when), question, ctx.ask ?? defaultAsk, now),
       };
     case 'routine':
-      if (ctx.routine || ctx.offRecord) return null;
-      return rules(`${str(a.when)} ${str(a.instruction)}`);
+      // Its own handler, not the rules: "every weekday at 8am, tell me the weather" was answered
+      // as a weather question there (phone, vc13).
+      if (ctx.routine) return null;
+      return {
+        kind: 'plan',
+        plan: await lazy
+          .routines()
+          .routineTool(
+            { do: str(a.do) || 'add', when: str(a.when), instruction: str(a.instruction) },
+            question,
+            ctx.ask ?? defaultAsk,
+            now,
+            !!ctx.offRecord,
+          ),
+      };
     case 'ride':
       return extra({
         type: 'ride',
@@ -595,7 +622,12 @@ async function toolOutcome(
     case 'look':
       return { kind: 'answer', look: true };
     case 'calculate':
-      return computed(calculateTool(str(a.expression)), "I couldn't work that sum out.");
+      // Cups of flour in grams handed to the sum tool: the request's own amount, units and
+      // ingredient (cooking.ts), else the sum.
+      return computed(
+        ingredientFromQuestion(question) ?? calculateTool(str(a.expression)),
+        "I couldn't work that sum out.",
+      );
     case 'convert':
       return computed(
         convertTool(a.amount as number, str(a.from), str(a.to), question),
@@ -611,6 +643,14 @@ async function toolOutcome(
         `I don't know the time zone of ${str(a.place)}.`,
       );
     case 'remember':
+      // Forgetting: only after a card that says what (forget-tool.ts), never just said.
+      if (a.forget === true) {
+        if (ctx.routine) return null;
+        return {
+          kind: 'plan',
+          plan: await lazy.forget().forgetTool(str(a.fact), question, ctx.ask ?? defaultAsk),
+        };
+      }
       if (ctx.offRecord)
         return {
           kind: 'reply',

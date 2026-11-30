@@ -422,17 +422,25 @@ export const TOOLS: ToolSpec[] = [
     args: {
       do: oneOf(['show', 'add', 'done', 'change', 'delete'], true),
       when: s('its new time words, only when it moves'),
-      // "Only the thing": the whole request came as the title (cloud bench, 29 Nov).
-      title: s('only the thing to add (e.g. stamps), or its new wording when reworded'),
+      // "Only the thing": the whole request came as the title (cloud bench, 29 Nov). Several
+      // things: "Add apples, bread and cheese to my shopping list" kept only "cheese" (vc13).
+      title: s(
+        'only the thing to add, tick off or delete (e.g. stamps; several things separated by commas), or its new wording when reworded',
+      ),
     },
   },
   {
     name: 'routine',
+    // The line is main's: adding "; list or delete them" sorted the four routine cases from the
+    // phone right but cost 3 of the 202 (cloud bench, 30 Nov), so listing and deleting are this
+    // tool's arguments (routines-tool.ts) for when the sorter picks it. Setting one up waits for
+    // a card with the schedule.
     desc: 'you carry out an instruction for me later or again and again (e.g. tell me the weather every morning, read out messages from someone)',
     kind: 'action',
     args: {
-      when: req('e.g. in 10 minutes, at 5pm, every day at 6pm, whenever Sam messages me'),
-      instruction: req('what to do then'),
+      do: oneOf(['add', 'show', 'delete'], true),
+      when: s('to add: e.g. in 10 minutes, at 5pm, every day at 6pm, whenever Sam messages me'),
+      instruction: s('to add: what to do then; to delete: which routine'),
     },
   },
   {
@@ -712,9 +720,15 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'convert',
-    desc: 'convert units (length, weight, volume, speed, area, data, time, temperature)',
+    // Cooking (cups of flour to grams) is a conversion too: without "cooking" the model answered
+    // "How many grams is 3 cups of flour?" itself, that there is no conversion (phone, vc13).
+    desc: 'convert units (length, weight, volume, cooking, speed, area, data, time, temperature)',
     kind: 'info',
-    args: { amount: num(-1e12, 1e12, true), from: req('unit'), to: req('unit') },
+    args: {
+      amount: num(-1e12, 1e12, true),
+      from: req('unit, with the ingredient if one is named (e.g. cups of flour)'),
+      to: req('unit'),
+    },
   },
   {
     name: 'date',
@@ -739,9 +753,14 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'remember',
-    desc: 'save a fact the user tells me to remember',
+    // "Forget my test locker code" went to a plain answer that said it had forgotten (vc13):
+    // forgetting is this tool's too, with a confirmation card (forget-tool.ts).
+    desc: 'remember or forget a fact I tell you',
     kind: 'action',
-    args: { fact: req('the fact, as said') },
+    args: {
+      fact: req('the fact, as said; to forget: what to forget'),
+      forget: { type: 'boolean', desc: 'true if I ask you to forget or delete it' },
+    },
   },
   {
     name: 'translate',

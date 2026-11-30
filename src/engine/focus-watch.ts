@@ -161,6 +161,7 @@ function say(w: Watch, at: number, confirmed: boolean) {
   notices.post(
     {
       key: `focus:${w.id}:${at}`,
+      app: true,
       kind: 'decision',
       text,
       actions: w.every

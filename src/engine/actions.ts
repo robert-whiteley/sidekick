@@ -425,8 +425,7 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
         kind: 'reply',
         done: false,
         text: ok
-          ? 'I can’t tell whether your timer stopped without notification access, and some ' +
-            'Clock apps ignore me, so your timers are open: tap Stop there if it still rings.'
+          ? 'I’ve asked the Clock to stop it; if it’s still ringing, tap Stop.'
           : 'Your phone has no timer app I can use.',
         links: ok && timers ? [timers] : undefined,
       };

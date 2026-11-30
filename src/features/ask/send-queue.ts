@@ -19,6 +19,10 @@ export type QueuedMessage = {
   photo?: ComposerPhoto;
   /** A file sent with it from the composer (it is the chat's attachment by then): its chip. */
   file?: SentFile;
+  /** Shown in the chat instead of [text] (chat-bridge.ts Outgoing). */
+  label?: string;
+  /** Where it was asked from, for the answer only. */
+  where?: string;
 };
 
 /** Adds a message at the end; empty text is not queued, unless a photo goes with it. */
@@ -34,7 +38,8 @@ export const withoutQueued = (queue: QueuedMessage[], id: string) =>
 export function editQueued(queue: QueuedMessage[], id: string, text: string): QueuedMessage[] {
   const t = text.trim();
   if (!t && !queue.find((m) => m.id === id)?.photo) return withoutQueued(queue, id);
-  return queue.map((m) => (m.id === id ? { ...m, text: t } : m));
+  // Edited: the words typed are what is asked and shown (a label goes; where it was asked stays).
+  return queue.map((m) => (m.id === id ? { ...m, text: t, label: undefined } : m));
 }
 
 /** Send now: the message goes first (the others keep their order). */

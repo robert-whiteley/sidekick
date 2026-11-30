@@ -43,7 +43,7 @@ export function QueuedMessages({
       {m.text ? (
         <View style={[styles.bubble, { backgroundColor: theme.userBubble }]}>
           <AppText variant="chat" style={{ color: theme.userText }}>
-            {m.text}
+            {m.label ?? m.text}
           </AppText>
         </View>
       ) : null}

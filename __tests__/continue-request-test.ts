@@ -4,6 +4,7 @@ import {
   canContinue,
   continueAfter,
   endRequest,
+  forgetChatCards,
   resetContinue,
   setForeground,
   setRerunner,
@@ -114,4 +115,57 @@ it('asking again replaces the earlier card', () => {
   expect(notices.all.filter((n) => n.key.startsWith('continue:k')).map((n) => n.text)).toEqual([
     'two',
   ]);
+});
+
+// Phone, vc13: each ask added another Allow card, and a new chat kept the old chat's cards.
+it('one card per permission, also under another key of the same group', () => {
+  beginRequest('a');
+  continueAfter({ key: 'access:contacts', text: 'one', label: 'Allow', run: async () => true });
+  continueAfter({
+    key: 'access:contacts-source',
+    group: 'access:contacts',
+    text: 'two',
+    label: 'Allow',
+    run: async () => true,
+  });
+  expect(notices.all.filter((n) => n.key.startsWith('continue:')).map((n) => n.text)).toEqual([
+    'two',
+  ]);
+});
+
+it('a card goes once what it asks for is given another way', async () => {
+  let back = () => {};
+  setForeground((cb) => {
+    back = cb;
+    return () => {};
+  });
+  let allowed = false;
+  continueAfter({
+    key: 'access:calendar',
+    text: 'Needs calendar',
+    label: 'Allow',
+    run: async () => 'later',
+    check: () => allowed,
+  });
+  back();
+  await flush();
+  expect(card()).toBeDefined();
+  allowed = true;
+  back();
+  await flush();
+  expect(notices.all.filter((n) => n.key.startsWith('continue:'))).toEqual([]);
+});
+
+it('a new chat forgets the cards and the request waiting on one', async () => {
+  beginRequest('Read my calendar');
+  continueAfter({ key: 'access:calendar', text: 't', label: 'Allow', run: async () => true });
+  endRequest();
+  forgetChatCards();
+  notices.newChat();
+  expect(notices.all).toEqual([]);
+  // A tap that still came in does nothing: the request is not asked again.
+  continueAfter({ key: 'x', text: 'u', label: 'Allow', run: async () => true });
+  notices.act(card().key, 'go');
+  await flush();
+  expect(asked).toEqual([]);
 });

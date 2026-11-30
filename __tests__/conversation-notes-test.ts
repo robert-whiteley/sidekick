@@ -10,7 +10,10 @@ import {
   noteText,
   notePrompt,
   parseNote,
+  peopleIn,
+  relabelText,
   splitConversations,
+  withPeopleNow,
 } from '@/memory/conversation-note-logic';
 import { backupDue, backupName, nextSlot } from '../src/integrations/drive-backup';
 
@@ -202,5 +205,46 @@ describe('details the model chooses', () => {
     expect(merged.details).toEqual(['ibuprofen 400 mg three times a day']);
     expect(noteText(merged)).toMatch(/Details: ibuprofen/);
     expect(notePrompt(c, merged, 1)).toMatch(/Details: ibuprofen/);
+  });
+});
+
+describe('live notes call people as the transcript does (PR 137/146 labels; vc13)', () => {
+  const line = (id: number, who: string, speakerId: number | null, isOwner = false): HeardLine => ({
+    id,
+    at: T0 + id * 1000,
+    text: `line ${id}`,
+    who,
+    isOwner,
+    speakerId,
+  });
+  it('an unattributed short line is not a "Someone" next to the voices told apart', () => {
+    const lines = [
+      line(1, 'Person (asked for bread)', 7),
+      line(2, 'Me', 1, true),
+      line(3, 'Someone', null),
+    ];
+    expect(peopleIn(lines)).toEqual(['Person (asked for bread)']);
+    expect(peopleIn([line(1, 'Someone', null), line(2, 'Me', 1, true)])).toEqual(['Someone']);
+  });
+  it('a voice described after the note was written is renamed in it without a model pass', () => {
+    const c = { from: T0, to: T0 + 5000, lines: [line(1, 'Person (asked for bread)', 7)] };
+    const old = parseNote('Topics: bread\nSummary: Bread was bought.', {
+      ...c,
+      lines: [line(1, 'Person 3', 7)],
+    })!;
+    expect(old.people).toEqual(['Person 3']);
+    const now = withPeopleNow(old, c)!;
+    expect(now.people).toEqual(['Person (asked for bread)']);
+    expect(noteText(now)).toMatch(/^Conversation with Person \(asked for bread\)\n/);
+    expect(withPeopleNow(now, c)).toBeNull();
+  });
+  it('relabels whole labels only', () => {
+    const t = 'Conversation with Person 3 and Person 30\nPerson 3 will call.';
+    expect(relabelText(t, 'Person 3', 'Sam')).toBe(
+      'Conversation with Sam and Person 30\nSam will call.',
+    );
+    expect(relabelText('Person (asked) and Person (asked) 2', 'Person (asked)', 'Jo')).toBe(
+      'Jo and Person (asked) 2',
+    );
   });
 });

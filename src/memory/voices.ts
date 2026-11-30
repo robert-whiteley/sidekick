@@ -16,6 +16,20 @@ export type Speaker = {
 export const SAME_VOICE = 0.55;
 
 /**
+ * The owner talking over Sidekick (native OwnerBarge.BARGE_IN_VOICE in Turns.kt; the check runs
+ * there). The clip then holds what the echo canceller left of Sidekick's own voice, which pulls
+ * every voiceprint away from its speaker: on the phone (Pixel 5, vc13) the owner scored 0.82–0.85
+ * on clean clips but 0.40–0.51 over Sidekick, so with SAME_VOICE they never interrupted; another
+ * voice over Sidekick scored 0.10. 0.30 is 0.10 under the owner's lowest and 0.20 over the other
+ * voice. Only for this check: memory keeps SAME_VOICE.
+ */
+export const BARGE_IN_VOICE = 0.3;
+
+/** Whether a voice heard over Sidekick, at [similarity] to the owner's, may stop it. */
+export const ownerBargesIn = (similarity: number | null): boolean =>
+  similarity != null && similarity >= BARGE_IN_VOICE;
+
+/**
  * Shortest clip that may start a new person. Short first clips caused most duplicate "persons"
  * (25 for 20 real speakers); from 2.5 s a voiceprint is near-reliable. Shorter unmatched clips stay
  * unattributed ("Someone") instead.

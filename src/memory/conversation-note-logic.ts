@@ -166,11 +166,46 @@ export function notePassDue(c: Conversation, live: LiveNote, now: number, ended:
   return fresh >= NOTE_BATCH_LINES || now - c.to >= NOTE_PAUSE_MS;
 }
 
-/** Who was there, by live name, the owner last ("Sam, Alex and me"). */
+/**
+ * Who was there, by live name, the owner last ("Sam, Alex and me"): each voice by the label the
+ * transcript shows ("Person (asked for bread)", people-logic speakerLabel). Lines whose voice was
+ * not told apart ("Someone") are not a person of their own next to voices that were: they are
+ * mostly a short word of one of them.
+ */
 export function peopleIn(lines: HeardLine[]): string[] {
   const out: string[] = [];
-  for (const l of lines) if (!l.isOwner && !l.broadcast && !out.includes(l.who)) out.push(l.who);
+  const told = lines.some((l) => !l.isOwner && !l.broadcast && l.speakerId != null);
+  for (const l of lines) {
+    if (l.isOwner || l.broadcast || (told && l.speakerId == null)) continue;
+    if (!out.includes(l.who)) out.push(l.who);
+  }
   return out;
+}
+
+const sameList = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
+
+/**
+ * The note with who was there as the voices are labelled now, or null when that is unchanged: a
+ * voice described or named after the note was written ("Person 3" → "Person (asked for bread)")
+ * is called the same in the note as in the transcript, without a model pass.
+ */
+export function withPeopleNow(note: ConversationNote, c: Conversation): ConversationNote | null {
+  const people = peopleIn(c.lines);
+  return sameList(people, note.people) ? null : { ...note, people };
+}
+
+/**
+ * [text] with the label [from] (a whole label: "Person 3" is not "Person 30", nor "Person (x)"
+ * "Person (x) 2") replaced by [to].
+ */
+export function relabelText(text: string, from: string, to: string): string {
+  if (!from || from === to) return text;
+  const esc = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(
+    new RegExp(`(^|[^\\w])${esc}(?![\\w]| \\d)`, 'g'),
+    (_m, pre: string) => `${pre}${to}`,
+  );
 }
 
 export function joinNames(names: string[]): string {

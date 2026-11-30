@@ -4,7 +4,7 @@
 #
 #   scripts/release.sh check                                   tsc, eslint, jest, store text, secrets
 #   scripts/release.sh bump --version 1.0.1 --notes notes.txt  changelog entry + app.json version
-#   scripts/release.sh ship [--track internal]                 check, EAS cloud build, eas submit,
+#   scripts/release.sh ship [--track internal]                 check, local EAS build, eas submit, 
 #                                                              Play "What's new" for that build
 #   scripts/release.sh update --notes notes.txt [--channel production]
 #                                                              quick fix (JS/assets only) over the air
@@ -104,16 +104,17 @@ case "$CMD" in
       echo "Working tree not clean; commit first so the build matches git" >&2; exit 1
     fi
     if [[ $REAL == 1 ]]; then
-      echo "+ eas build (cloud; waits for the build)"
-      OUT=$(npx eas-cli build -p android --profile production --non-interactive --wait --json)
-      BUILD_ID=$(node -e 'const b=JSON.parse(process.argv[1])[0];console.log(b.id)' "$OUT")
-      CODE=$(node -e 'const b=JSON.parse(process.argv[1])[0];console.log(b.appBuildVersion)' "$OUT")
-      echo "build $BUILD_ID, versionCode $CODE"
+      # On this machine (never an EAS cloud build: the free plan's builds ran out).
+      echo "+ eas build --local (on this machine)"
+      AAB=$(mktemp -d)/sidekick.aab
+      npx eas-cli build -p android --profile production --local --non-interactive --output "$AAB"
+      CODE=$(node scripts/aab-version.mjs "$AAB")
+      echo "built $AAB, versionCode $CODE"
     else
-      echo "[dry-run] npx eas-cli build -p android --profile production --non-interactive --wait --json"
-      BUILD_ID="<build id>" CODE="<versionCode>"
+      echo "[dry-run] npx eas-cli build -p android --profile production --local --non-interactive --output <aab>"
+      AAB="<aab>" CODE="<versionCode>"
     fi
-    run npx eas-cli submit -p android --profile "$(submit_profile "$TRACK")" --id "$BUILD_ID" --non-interactive --wait
+    run npx eas-cli submit -p android --profile "$(submit_profile "$TRACK")" --path "$AAB" --non-interactive --wait
     say "Play \"What's new\" for versionCode $CODE"
     if [[ $REAL == 1 ]]; then
       node scripts/changelog.mjs play "$CODE"

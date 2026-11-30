@@ -153,12 +153,12 @@ export function watchDevices(onChange?: () => void): () => void {
       if (!e.attached) usingUsb = false;
       else if (e.permission === true) usingUsb = true;
       const n = usbCameraNotice(e, was);
-      if (n) notices.post(n);
+      if (n) notices.post({ ...n, app: true });
       onChange?.();
     }),
     SidekickNative.addListener('onAudioDevices', (d) => {
       const n = micNotice(lastInput, d);
-      if (n) notices.post(n);
+      if (n) notices.post({ ...n, app: true });
       lastInput = d.input;
       onChange?.();
     }),

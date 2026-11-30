@@ -321,6 +321,7 @@ async function openDb(): Promise<DB> {
     console.log('[db] the old memory file could not be read with its key; started a new one');
     notices.post({
       key: 'memory-reset',
+      app: true,
       kind: 'info',
       text: "Your earlier memories couldn't be opened, so Sidekick started a new memory.",
     });

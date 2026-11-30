@@ -26,6 +26,7 @@ export function backupNow(): Promise<boolean> {
       updateSettings({ lastDriveBackupAt: Date.now() });
       notices.post({
         key: 'drive-backup',
+        app: true,
         kind: 'info',
         text: 'Backed up to Google Drive',
         href: '/settings/privacy',
@@ -34,6 +35,7 @@ export function backupNow(): Promise<boolean> {
     } catch (e) {
       notices.post({
         key: 'drive-backup',
+        app: true,
         kind: 'info',
         text:
           e instanceof OfflineError

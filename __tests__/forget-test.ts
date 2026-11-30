@@ -1,0 +1,76 @@
+/**
+ * "Forget my test locker code" (phone, vc13): a plain answer said it had forgotten while nothing
+ * was removed. Forgetting is the remember tool's (forget: true): the facts it means go only after
+ * a card that says exactly what, and nothing is said to be forgotten before that.
+ */
+import { forgetTool } from '@/engine/forget-tool';
+import { validateCall } from '@/engine/tools-logic';
+import { forgetCard, forgottenLine } from '@/integrations/forget-logic';
+
+jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
+jest.mock('@/integrations/open-item', () => ({
+  screenLink: (label: string, href: string) => ({ label, href }),
+}));
+const mockFacts = jest.fn();
+const mockDelete = jest.fn(async (_id: number) => {});
+jest.mock('@/memory/store', () => ({
+  savedFacts: () => mockFacts(),
+  deleteFact: (id: number) => mockDelete(id),
+  saveFact: jest.fn(),
+}));
+jest.mock('@/engine/activity', () => ({ record: jest.fn() }));
+const mockContinue = jest.fn();
+jest.mock('@/engine/continue-request', () => ({
+  continueAfter: (c: unknown) => mockContinue(c),
+}));
+jest.mock('@/engine/notices', () => ({ notices: { post: jest.fn() } }));
+
+const FACTS = [
+  { id: 1, text: 'My test locker code is 4512', status: 'saved' },
+  { id: 2, text: 'My bike lock combination is 2580', status: 'saved' },
+];
+
+beforeEach(() => {
+  mockContinue.mockClear();
+  mockDelete.mockClear();
+  mockFacts.mockResolvedValue(FACTS);
+});
+
+test('the catalog sends forgetting to the remember tool, with a forget flag', () => {
+  const v = validateCall({
+    tool: 'remember',
+    args: { fact: 'my test locker code', forget: true },
+  });
+  expect(v).toMatchObject({ ok: true, args: { forget: true } });
+});
+
+test('asks on a card first and says nothing is forgotten yet', async () => {
+  const ask = jest.fn(async () => '{"items":[1]}');
+  const out = await forgetTool('my test locker code', 'Forget my test locker code', ask);
+  expect(out).toMatchObject({
+    kind: 'reply',
+    text: 'That is 1 saved fact: “My test locker code is 4512”. Tap Forget below to remove it.',
+  });
+  expect(mockDelete).not.toHaveBeenCalled();
+  const c = mockContinue.mock.calls[0][0] as { text: string; run: () => Promise<boolean> };
+  expect(c.text).toBe(forgetCard(['My test locker code is 4512']).card);
+  await c.run();
+  expect(mockDelete).toHaveBeenCalledWith(1);
+});
+
+test('a wrong pick or nothing saved about it: said plainly, nothing forgotten', async () => {
+  const ask = jest.fn(async () => '{"items":[2]}'); // the bike lock, not the locker
+  const out = await forgetTool('my test locker code', 'Forget my test locker code', ask);
+  expect(out).toMatchObject({ text: expect.stringMatching(/“My test locker code is 4512”/) });
+  const none = await forgetTool('my passport number', 'Forget my passport number', ask);
+  expect(none).toMatchObject({
+    text: expect.stringMatching(
+      /^I have no saved fact about “my passport number”, so nothing was forgotten/,
+    ),
+  });
+  mockFacts.mockResolvedValue([]);
+  expect(await forgetTool('x code', 'Forget x code', ask)).toMatchObject({
+    text: expect.stringMatching(/nothing was forgotten/),
+  });
+  expect(forgottenLine(0, 0)).toBe('Nothing was forgotten.');
+});
