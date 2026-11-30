@@ -420,9 +420,11 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'routine',
-    // Listing and deleting are this tool's too: "What routines do I have?" read out the to-do
-    // list (phone, vc13). Setting one up waits for a card with the schedule (routines-tool.ts).
-    desc: "you carry out an instruction later or repeatedly (e.g. tell me the weather each morning, read out Sam's texts); list or delete routines",
+    // The line is main's: adding "; list or delete them" sorted the four routine cases from the
+    // phone right but cost 3 of the 202 (cloud bench, 30 Nov), so listing and deleting are this
+    // tool's arguments (routines-tool.ts) for when the sorter picks it. Setting one up waits for
+    // a card with the schedule.
+    desc: 'you carry out an instruction for me later or again and again (e.g. tell me the weather every morning, read out messages from someone)',
     kind: 'action',
     args: {
       do: oneOf(['add', 'show', 'delete'], true),
