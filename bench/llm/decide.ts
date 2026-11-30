@@ -370,6 +370,8 @@ test('decide', async () => {
   const picks: Record<string, string[]> = {};
   // The model's own words (decideRequest's reply), shown with each miss.
   const said: Record<string, string[]> = {};
+  // Requests the sorter gave more than one word (the app then asks the split pass, multi.ts).
+  const several = new Set<string>();
   for (let run = 0; run < rp.runs; run++) {
     rp.run = run;
     for (const it of ITEMS) {
@@ -383,6 +385,7 @@ test('decide', async () => {
       });
       (picks[it.id] ??= []).push(decisionLabel(r.decision));
       (said[it.id] ??= []).push(r.reply);
+      if (r.several) several.add(it.id);
     }
   }
 
@@ -435,11 +438,12 @@ test('decide', async () => {
     const changed = misses.filter((m) => new Set(m.got).size > 1).length;
     return {
       line:
-        `decide: ${per[0]}` +
+        `decide: ${per[0]}, given several words ` +
+        `${frac(bench.filter((it) => several.has(it.id)).length, bench.length)}` +
         (runs > 1
           ? `; ${runs} runs: ${per.map((p) => p.split(' ')[0]).join(', ')}, ${changed} cases change`
           : ''),
-      result: { per, misses, picks },
+      result: { per, misses, picks, several: [...several] },
     };
   });
 });

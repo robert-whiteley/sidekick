@@ -256,6 +256,12 @@ export const MessageBubble = memo(function MessageBubble({
           </AppText>
         </View>
       ) : null}
+      {!user && m.part ? (
+        // One of several things asked at once: which part this reply is for.
+        <AppText variant="bodySmall" style={{ color: theme.faint }}>
+          {`${m.part.index + 1} of ${m.part.of} · ${m.part.question}`}
+        </AppText>
+      ) : null}
       {text ? (
         <Tappable
           feedback="none"

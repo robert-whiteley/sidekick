@@ -51,6 +51,11 @@ export type ChatMessage = {
    */
   versions?: AnswerVersion[];
   version?: number;
+  /**
+   * The request held several things to do and this is the reply to one of them: which, and that
+   * part in the user's words (shown above the reply, so each result is seen with its request).
+   */
+  part?: { index: number; of: number; question: string };
 };
 
 /** One version of an answer: what the bubble shows for it. */

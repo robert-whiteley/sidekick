@@ -32,8 +32,8 @@ function checks(...paths: string[]): { emulator: boolean; benches: string[] } {
   const { emulator, benches } = JSON.parse(r.stdout);
   return { emulator, benches };
 }
-const ALL = ['decide', 'fill', 'context', 'sheet', 'webno'];
-const PROMPTS = ['decide', 'fill', 'context'];
+const ALL = ['decide', 'fill', 'context', 'sheet', 'webno', 'multi'];
+const PROMPTS = ['decide', 'fill', 'context', 'multi'];
 
 describe('what-to-check', () => {
   it.each([
@@ -205,7 +205,7 @@ describe('ship', () => {
     const bench = r.changes.find((c) => c.path.includes('model-benches.yml'));
     expect(bench?.body).toEqual({
       ref: 'my-change',
-      inputs: { bench: 'decide,fill,context,webno' },
+      inputs: { bench: 'decide,fill,context,webno,multi' },
     });
     // Both were started before anything was waited for.
     expect(r.out.indexOf('benches decide, fill, context, webno: started')).toBeLessThan(

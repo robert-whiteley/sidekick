@@ -42,6 +42,16 @@ describe('a request waiting for a setting', () => {
     expect(p.waiting(40)).toBeNull();
   });
 
+  it('keeps one request for each thing that blocks', () => {
+    const p = new PendingRequests();
+    p.remember('call Mum', 'access:contacts', 0);
+    p.remember("what's on tomorrow", 'access:calendar', 10);
+    expect(p.waiting(20)?.question).toBe("what's on tomorrow");
+    expect(p.take('access:contacts', 20)).toBe('call Mum');
+    expect(p.take('access:calendar', 20)).toBe("what's on tomorrow");
+    expect(p.waiting(20)).toBeNull();
+  });
+
   it('waits for a chat to be open: with nobody to ask it, the request stays', () => {
     const p = new PendingRequests();
     p.remember('will it rain', 'online_lookup', 0);

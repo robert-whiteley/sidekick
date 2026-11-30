@@ -208,7 +208,9 @@ export function classifySystem(tools: ToolSpec[] = DECIDE_TOOLS): string {
  */
 export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): string {
   return (
-    'You sort requests to a phone assistant. Reply with one word only.\n' +
+    'You sort requests to a phone assistant. Reply with one word only.' +
+    SEVERAL_LINE +
+    '\n' +
     'answer: a question, a chat, advice, or a request to write, explain or plan something, also ' +
     'about what a tool below does (what it is or how it works); also questions about a photo or ' +
     'file that comes with the request.\n' +
@@ -222,9 +224,40 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     tools.map((t) => `${t.name}: ${t.desc}`).join('\n') +
     '\nPick a tool only when I want the phone to do that now; talking about a thing is answer. ' +
     'Asking you to text, call or email me myself is answer (you reply here).' +
-    examplesFor(tools, lookup)
+    examplesFor(tools, lookup) +
+    severalExamples(tools)
   );
 }
+
+/**
+ * Several things asked at once ("set an alarm for 7 and text Sam I'm late"): the sorter says so
+ * by giving a word for each, at no cost to a single request, and only then is the request split
+ * into its parts (multi-logic.ts), each sorted again alone. Measured against a pass of its own
+ * before every request and other designs in docs/BENCH.md ("Several requests in one sentence").
+ */
+const SEVERAL_LINE =
+  ' If I ask for several separate things at once, reply with one word for each, in order, ' +
+  'separated by commas.';
+
+/** Made up: two things, a question with a thing, and one thing with "and" in it. */
+const SEVERAL_EXAMPLES: [string, string][] = [
+  ['Turn on the torch and call Mum', 'phone_setting, call'],
+  ["What's the capital of Peru, and start a 5 minute timer", 'answer, timer'],
+  ['Email Jo that Max and I will come on Sunday', 'email'],
+];
+
+function severalExamples(tools: ToolSpec[]): string {
+  const known = (a: string) => a === 'answer' || tools.some((t) => t.name === a);
+  return SEVERAL_EXAMPLES.filter(([, a]) => a.split(', ').every(known))
+    .map(([q, a]) => `\nRequest: ${q}\n${a}`)
+    .join('');
+}
+
+/**
+ * The sorter gave more than one word: the request holds several things. Only the comma after
+ * the first word is read (the reply is cut short after a few tokens, decide.ts).
+ */
+export const saysSeveral = (text: string) => /^\W*[a-z_]+\s*,/i.test(text.trim());
 
 /**
  * Worked examples after the catalog (made up, not bench lines). With the tool lines alone a

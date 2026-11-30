@@ -87,20 +87,20 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog with every tool offered and online lookup on',
     text: catalogSystem(ALL_OFFERED, true),
-    chars: 10310,
+    chars: 10610,
     date: '2026-11-30',
     why:
-      '10,277 characters: one line per tool and the worked examples, with all of wave 2 ' +
-      'merged for 1.0.3 (8,960 on the record branch alone; the state tools and smart_home are ' +
+      '10,606 characters: one line per tool and the worked examples, with all of wave 2 ' +
+      'merged for 1.0.3 (w2-multi asks for a word for each thing asked) (8,960 on the record branch alone; the state tools and smart_home are ' +
       'offered only in their state, so a plain request sees fewer). Read once and kept in the ' +
       'prefix cache, so a request costs its own words only. docs/BENCH.md, "Prompt budgets".',
   },
   {
     name: 'sorter catalog without online lookup',
     text: catalogSystem(ALL_OFFERED, false),
-    chars: 10060,
+    chars: 10370,
     date: '2026-11-30',
-    why: '10,034 characters: the same without the lookup and news lines and their examples.',
+    why: '10,363 characters: the same without the lookup and news lines and their examples.',
   },
   {
     name: 'reply pass (is this a reply to the last exchange?)',
@@ -119,18 +119,18 @@ const BUDGETS: Budget[] = [
   {
     name: 'app guide, both parts (only for a question about the app)',
     text: aboutAppPart(guide),
-    chars: 6350,
+    chars: 6420,
     date: '2026-11-30',
     why:
-      '6,345 characters with everything switched off (its longest), all of wave 2 merged for ' +
+      '6,411 characters with everything switched off (its longest), all of wave 2 merged for ' +
       '1.0.3; also limited in app-guide-test.ts.',
   },
   {
     name: 'app guide, what it can do',
     text: aboutAppPart(guide, 'abilities'),
-    chars: 3980,
+    chars: 4040,
     date: '2026-11-30',
-    why: '3,971 characters with everything switched off (1.0.3); also limited in app-guide-test.ts.',
+    why: '4,035 characters with everything switched off (1.0.3); also limited in app-guide-test.ts.',
   },
   {
     name: 'app guide, buttons and screens',

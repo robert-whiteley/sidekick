@@ -314,3 +314,43 @@ test('a double tap on Send while answering queues the message once', async () =>
   expect(mockAnswer.mock.calls[1][0]).toBe('second question');
   expect(screen.getAllByText('second question')).toHaveLength(1);
 });
+
+test('a request with several things shows one question and a reply for each part', async () => {
+  type Part = { question: string; state: string; result?: { text: string } };
+  const result = (text: string) => ({ text, usedPhoto: null, sources: [], ms: 1, ttftMs: 1 });
+  mockAnswer.mockImplementationOnce(
+    async (
+      _q: string,
+      _p: unknown,
+      onText: (t: string) => void,
+      o: {
+        onPart: (i: number, of: number, q: string) => void;
+        onPartDone: (i: number, p: Part) => void;
+      },
+    ) => {
+      const parts: Part[] = [
+        { question: 'Set an alarm for 7', state: 'done', result: result('Alarm set for 07:00.') },
+        { question: 'Text Sam I am late', state: 'waiting', result: result('Text to Sam: late.') },
+        { question: 'Tell me a joke', state: 'stopped' },
+      ];
+      parts.slice(0, 2).forEach((p, i) => {
+        o.onPart(i, 3, p.question);
+        onText(p.result!.text);
+        o.onPartDone(i, p);
+      });
+      return { ...result('Alarm set for 07:00.\nText to Sam: late.'), parts };
+    },
+  );
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await send('Set an alarm for 7, text Sam I am late and tell me a joke');
+  expect(await screen.findByText('Alarm set for 07:00.')).toBeTruthy();
+  expect(screen.getByText('1 of 3 · Set an alarm for 7')).toBeTruthy();
+  expect(screen.getByText('Text to Sam: late.')).toBeTruthy();
+  expect(screen.getByText('2 of 3 · Text Sam I am late')).toBeTruthy();
+  expect(await screen.findByText('Stopped before: “Tell me a joke”.')).toBeTruthy();
+  expect(
+    screen.getAllByText('Set an alarm for 7, text Sam I am late and tell me a joke'),
+  ).toHaveLength(1);
+  expect(screen.queryByText('Thinking…')).toBeNull();
+});

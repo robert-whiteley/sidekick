@@ -135,6 +135,8 @@ system prompt). On a laptop:
 
 ```bash
 python3 -m venv $W/venv && $W/venv/bin/pip install litert-lm-api==0.20.0
+# benches: decide, fill, context, sheet, webno, multi (several requests in one sentence; the
+# designs it was measured against: multi-sorter, multi-shared, multi-designs, gate)
 FILES=llm MANIFEST=$W/manifest.json npx jest --ci --testMatch '<rootDir>/bench/llm/files.ts'
 python3 -I bench/llm/fetch.py $W/manifest.json $W/models
 PYTHON=$W/venv/bin/python bash bench/llm/run.sh decide $W/models/gemma-4-E2B-it.litertlm $W/out/decide
