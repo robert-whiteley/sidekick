@@ -1,6 +1,6 @@
 /**
- * The tools that hand over to the phone's own apps or read Sidekick's own record: a note for
- * the notes app, the Camera app, more pages of the phone's settings, what Sidekick did, and
+ * The tools that hand over to the phone's own apps or read Sidekick's own record: the Camera
+ * app, more pages of the phone's settings, what Sidekick did, and
  * the places near here. Each goes through runTool, where an action that was carried out is
  * also written to the record.
  */
@@ -16,12 +16,10 @@ import { setPrefsStore } from '@/integrations/prefs';
 declare const __dirname: string;
 
 const mockOs = { OS: 'android' };
-const mockShare = jest.fn(async (_c: { message: string; title?: string }) => ({}));
 jest.mock('react-native', () => ({
   get Platform() {
     return mockOs;
   },
-  Share: { share: (c: { message: string; title?: string }) => mockShare(c) },
   Linking: { openURL: async () => {} },
   PermissionsAndroid: { check: async () => true },
 }));
@@ -54,7 +52,6 @@ const ctx = { log: () => {}, now: NOW };
 const rows: ActivityEntry[] = [];
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const native = {
-  createNote: jest.fn((_title: string, _text: string) => 2),
   openCamera: jest.fn((_mode: string) => true),
   openPanel: jest.fn((_kind: string) => true),
 };
@@ -62,9 +59,7 @@ const native = {
 beforeEach(() => {
   rows.length = 0;
   mockOs.OS = 'android';
-  mockShare.mockClear();
   Object.values(native).forEach((f) => f.mockClear());
-  native.createNote.mockReturnValue(2);
   const kv = new Map<string, string>();
   setPrefsStore({ get: (k) => kv.get(k) ?? null, set: (k, v) => void kv.set(k, v) });
   setIntegrationsNative(native as never);
@@ -72,34 +67,8 @@ beforeEach(() => {
 });
 afterAll(() => setActivitySink(null));
 
-describe('a note for the notes app', () => {
-  it('Android: the note app takes it, or the share sheet opens; recorded', async () => {
-    const out = await runTool('note', { text: 'Boiler serviced on 3 May' }, 'q', ctx, NOW);
-    expect(native.createNote).toHaveBeenCalledWith('', 'Boiler serviced on 3 May');
-    expect(out).toMatchObject({
-      kind: 'plan',
-      plan: { text: 'Your notes app is open with the note. Save it there.', done: true },
-    });
-    native.createNote.mockReturnValue(1);
-    expect(await runTool('note', { text: 'x', title: 'Paint' }, 'q', ctx, NOW)).toMatchObject({
-      plan: { text: 'Pick your notes app on the share sheet and save the note there.' },
-    });
-    await settle();
-    expect(rows.map((r) => [r.tool, r.kind, r.app, r.item, r.status])).toEqual([
-      ['note', 'note', 'Notes app', 'Boiler serviced on 3 May', 'done'],
-      ['note', 'note', 'Notes app', 'Paint, x', 'done'],
-    ]);
-  });
-
-  it('iPhone: the share sheet', async () => {
-    mockOs.OS = 'ios';
-    const out = await runTool('note', { text: 'Milk', title: 'Shop' }, 'q', ctx, NOW);
-    expect(mockShare).toHaveBeenCalledWith({ message: 'Milk', title: 'Shop' });
-    expect(native.createNote).not.toHaveBeenCalled();
-    expect(out).toMatchObject({ plan: { done: true } });
-  });
-
-  it('never from a routine', async () => {
+describe('a note', () => {
+  it('never from a routine (notes-test.ts has the rest)', async () => {
     expect(await runTool('note', { text: 'x' }, 'q', { ...ctx, routine: true }, NOW)).toBeNull();
     expect(
       await runTool('camera_app', { mode: 'photo' }, 'q', { ...ctx, routine: true }, NOW),

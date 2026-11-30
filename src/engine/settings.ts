@@ -98,6 +98,11 @@ export type Settings = {
    */
   remindersIn: 'sidekick' | 'apple';
   /**
+   * Where new notes go: 'sidekick' (kept here, searchable, the default) or the package name of
+   * a notes app on the phone that the note is handed to (Android; engine/notes-tool.ts).
+   */
+  notesIn: string;
+  /**
    * Smart home: use the user's own Home Assistant box on their home network. Off by default;
    * its address and access token are kept in the secure keystore, not here
    * (integrations/home-assistant.ts).
@@ -221,6 +226,7 @@ export const DEFAULTS: Settings = {
   followupDigest: false,
   digestHour: 8,
   remindersIn: 'sidekick',
+  notesIn: 'sidekick',
   smartHome: false,
   webLookup: false,
   searxngUrl: '',

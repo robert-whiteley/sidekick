@@ -39,7 +39,7 @@ import { cameraChangeFor } from './camera-settings-logic';
 import { runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { runControl } from '@/integrations/phone-controls';
-import { type CameraMode, handNote, openCameraApp } from '@/integrations/hand-off';
+import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import type { Control, PanelKind } from '@/integrations/phone-controls-logic';
 import { integrationsNative, type MediaCommand } from '@/integrations/native';
@@ -135,6 +135,7 @@ const defaultAsk = async (prompt: string, system: string, maxTokens: number) =>
 /* eslint-disable @typescript-eslint/no-require-imports */
 const lazy = {
   reminders: () => require('./reminders-tool') as typeof import('./reminders-tool'),
+  notes: () => require('./notes-tool') as typeof import('./notes-tool'),
   automations: () =>
     require('@/integrations/automations') as typeof import('@/integrations/automations'),
   smartHome: () => require('./smart-home') as typeof import('./smart-home'),
@@ -666,7 +667,18 @@ async function toolOutcome(
     }
     case 'note':
       if (ctx.routine) return null;
-      return { kind: 'plan', plan: await handNote(str(a.text), str(a.title)) };
+      return {
+        kind: 'plan',
+        plan: await lazy
+          .notes()
+          .notesTool(
+            { do: str(a.do), text: str(a.text), title: str(a.title), about: str(a.about) },
+            question,
+            ctx.ask ?? defaultAsk,
+            now,
+            { offRecord: ctx.offRecord },
+          ),
+      };
     case 'camera_app':
       if (ctx.routine) return null;
       return { kind: 'plan', plan: openCameraApp(str(a.mode) as CameraMode) };

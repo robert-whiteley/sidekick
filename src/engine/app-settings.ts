@@ -97,6 +97,7 @@ import {
 } from '@/memory/sources';
 import { deletePictureModel } from './picture';
 import { normaliseFeedUrl, MAX_FEEDS } from '@/web/news-logic';
+import { installedNoteApps } from '@/integrations/note-apps';
 import { normaliseSearxUrl } from '@/web/lookup-logic';
 
 const ctx = (): RegistryCtx => ({ s: getSettings(), rec: recommended(), defaults: DEFAULTS });
@@ -130,6 +131,12 @@ function runtimeChoices(d: SettingDef): Choice[] | undefined {
       return usable(safe(() => listInputs().mics, []));
     case 'sound_output':
       return usable(safe(listOutputs, []));
+    case 'notes_app':
+      // Sidekick, and the notes apps installed now (note-apps.ts).
+      return [
+        ...(d.choices ?? []),
+        ...safe(installedNoteApps, []).map((a) => ({ value: a.pkg, label: a.label })),
+      ];
     default:
       return d.choices;
   }

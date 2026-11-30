@@ -74,6 +74,11 @@
     <intent>
       <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
     </intent>
+    <!-- "Where notes go": the apps that take shared text, to list the notes apps among them. -->
+    <intent>
+      <action android:name="android.intent.action.SEND" />
+      <data android:mimeType="text/plain" />
+    </intent>
   </queries>
   <application>
     <!-- GPU backend: vendor OpenCL, optional so phones without it still install. -->
