@@ -11,7 +11,7 @@
  */
 import { writeFileSync } from 'fs';
 
-import { decideRequest, setSorterDesign } from '@/engine/decide';
+import { decideRequest, setSorterDesign, setSorterDrop } from '@/engine/decide';
 import { DECIDE_TOOLS, decisionLabel } from '@/engine/decide-logic';
 import type { DeviceState } from '@/engine/device-tools-logic';
 import { askLlm } from '@/engine/llm';
@@ -23,7 +23,8 @@ import { benchDir, frac, heldOut, Replay } from './replay';
 jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
 
 // EXPERIMENT: the sorter design under test (docs/BENCH.md, "Fewer tool lines").
-setSorterDesign('headed');
+setSorterDesign('flat');
+setSorterDrop(['repeat', 'stop_watching', 'list_watches', 'interpreter']);
 
 const RENAMED: Record<string, string> = { contact: 'contact_number' };
 const COMPUTE = ['do:calculate', 'do:convert', 'do:date', 'do:time_in', 'answer'];

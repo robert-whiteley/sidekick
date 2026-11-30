@@ -33,6 +33,11 @@ let DESIGN: SorterDesign = 'flat';
 export const setSorterDesign = (d: SorterDesign) => {
   DESIGN = d;
 };
+/** EXPERIMENT: tool lines left out of the sorter (a probe of "fewer lines"); benches set it. */
+let DROP: string[] = [];
+export const setSorterDrop = (names: string[]) => {
+  DROP = names;
+};
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
@@ -83,7 +88,8 @@ export async function decideRequest(
       (t.name !== 'last_photo' || !opts.photo) &&
       offeredNow(t.name, opts.device ?? {}) &&
       (t.name !== 'smart_home' || opts.smartHome) &&
-      !(opts.file && NOT_WITH_FILE.has(t.name)),
+      !(opts.file && NOT_WITH_FILE.has(t.name)) &&
+      !DROP.includes(t.name),
   );
   const sort = async (previous?: { q: string; a: string }) => {
     const prompt = decidePrompt(
