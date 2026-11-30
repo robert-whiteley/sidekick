@@ -847,7 +847,8 @@ export const TOOLS: ToolSpec[] = [
   {
     // The Camera app, not Sidekick's live camera (the camera tool).
     name: 'camera_app',
-    desc: 'open the phone’s Camera app so I can take a photo, a selfie or a video with it',
+    // Not "selfie": "Use the selfie camera" (the live camera's lens) went here (cloud bench, 30 Nov).
+    desc: 'open the phone’s own Camera app so I can take a photo or a video there',
     kind: 'action',
     args: { mode: oneOf(['photo', 'selfie', 'video'], true) },
   },
