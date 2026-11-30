@@ -22,6 +22,7 @@ jest.mock('@/memory/store', () => ({ listSpeakers: jest.fn(async () => []) }));
 jest.mock('@/engine/settings', () => ({ getSettings: jest.fn() }));
 jest.mock('@/engine/llm', () => ({
   askLlmAside: jest.fn(),
+  askLlmSide: jest.fn(),
   cancelLlm: jest.fn(),
   ensureLlm: jest.fn(),
 }));

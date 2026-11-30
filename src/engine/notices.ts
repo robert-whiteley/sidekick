@@ -89,6 +89,8 @@ export class Notices {
   }
 
   dismiss(key: string) {
+    // Nothing to remove: no emit, so the chat isn't drawn again for nothing (idle use, 30 Nov).
+    if (!this.items.some((x) => x.key === key)) return;
     this.items = this.items.filter((x) => x.key !== key);
     this.emit();
   }

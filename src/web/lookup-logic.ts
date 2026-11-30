@@ -257,6 +257,15 @@ export const LOOKUP_OFFLINE_NOTE =
 
 /** Gemma writes the search words; a fresh, memory-free chat sees only this and the question. */
 export const MODEL_QUERY_BUDGET_MS = 1500;
+/**
+ * The same with an exchange just before: the rules can't tell what "its" is, so the model gets
+ * longer to write the words (Pixel 5: reading the earlier exchange took past 1.5 s).
+ */
+export const MODEL_QUERY_FOLLOWUP_BUDGET_MS = 5000;
+/** The exchange just before a question, for a follow-up's search words. */
+export type Earlier = { q: string; a?: string };
+/** How much of the earlier answer the search words see. */
+const EARLIER_ANSWER_CHARS = 200;
 export const MODEL_QUERY_MAX_TOKENS = 28;
 const MODEL_QUERY_WORDS = 8;
 
@@ -271,8 +280,14 @@ export type ModelQuery = { query: string; news?: boolean };
  * question is about something recent is its reading, not a word list. It is told today's date so
  * it can name the current season or year, which is what finds this year's page and not a list.
  */
-export function modelQueryPrompt(question: string, previous?: string, today?: Date): string {
-  const p = previous?.trim();
+export function modelQueryPrompt(
+  question: string,
+  previous?: Earlier | string,
+  today?: Date,
+): string {
+  const e = typeof previous === 'string' ? { q: previous } : previous;
+  const q = e?.q.trim();
+  const a = e?.a?.replace(/\s+/g, ' ').trim().slice(0, EARLIER_ANSWER_CHARS);
   return (
     'Write a web search for the question below. Reply with one line only: NEWS or FACTS, then ' +
     'a short search query (at most 8 words); no quotes, no explanation.\n' +
@@ -283,9 +298,25 @@ export function modelQueryPrompt(question: string, previous?: string, today?: Da
       ? ` (today is ${today.toISOString().slice(0, 10)}: give the year for a current event or season)`
       : '') +
     '.\n' +
-    (p ? `Earlier question (use it only if this one refers to it): ${p}\n` : '') +
+    (q
+      ? `Earlier question (use it only if this one refers to it): ${q}\n` +
+        (a ? `Earlier answer: ${a}\n` : '')
+      : '') +
     `Question: ${question.trim()}`
   );
+}
+
+/**
+ * Search words without the model (it was late or busy) for a request the sorter read as a reply
+ * to the exchange before: the earlier question's words go first, so "and what is its
+ * population?" after "Capital of Peru?" still searches about Peru. Plain text joining, no rules
+ * about which words refer back.
+ */
+export function followUpQuery(question: string, knownNames: string[], earlier?: Earlier | string) {
+  const q = buildQuery(question, knownNames);
+  const e = typeof earlier === 'string' ? earlier : earlier?.q;
+  const before = e ? buildQuery(e, knownNames) : '';
+  return before ? `${before} ${q}`.slice(0, QUERY_CHARS).trim() : q;
 }
 
 /**

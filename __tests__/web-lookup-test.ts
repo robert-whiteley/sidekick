@@ -7,9 +7,11 @@ import {
   buildQuery,
   clipText,
   duckDuckGoUrl,
+  followUpQuery,
   LOOKUP_OFFLINE_NOTE,
   lookupFailedNote,
   mergeSources,
+  modelQueryPrompt,
   normaliseSearxUrl,
   parseDuckDuckGo,
   parseSearx,
@@ -26,6 +28,7 @@ jest.mock('@/memory/store', () => ({ listSpeakers: jest.fn() }));
 jest.mock('@/engine/settings', () => ({ getSettings: jest.fn() }));
 jest.mock('@/engine/llm', () => ({
   askLlmAside: jest.fn(),
+  askLlmSide: jest.fn(),
   cancelLlm: jest.fn(),
   ensureLlm: jest.fn(),
 }));
@@ -399,5 +402,54 @@ describe('fetch and orchestration', () => {
     await expect(p).resolves.toBeNull();
     expect(headers['User-Agent']).toMatch(/^SidekickApp\//);
     jest.useRealTimers();
+  });
+});
+
+describe('follow-up search words (phone check, 30 Nov: "its population" searched Canada)', () => {
+  const earlier = { q: 'Capital of Peru?', a: 'The capital of Peru is Lima.' };
+
+  test("the model's prompt has the exchange before, answer included", () => {
+    const p = modelQueryPrompt('And what is its population?', earlier);
+    expect(p).toContain(
+      'Earlier question (use it only if this one refers to it): Capital of Peru?',
+    );
+    expect(p).toContain('Earlier answer: The capital of Peru is Lima.');
+  });
+
+  test('without the model, a follow-up keeps the earlier words', () => {
+    const q = followUpQuery('And what is its population?', [], earlier);
+    expect(q).toMatch(/Peru/);
+    expect(q).toMatch(/population/);
+  });
+
+  test('askWithLookup searches the joined words when the sorter said follow-up', async () => {
+    const search = jest.fn(async () => [parseWikipedia(wiki)!]);
+    const d: LookupDeps = {
+      enabled: () => true,
+      searxUrl: () => '',
+      feeds: () => [],
+      knownNames: async () => [],
+      online: async () => true,
+      search,
+      writeQuery: async () => null,
+      now: () => new Date('2026-11-30T00:00:00Z'),
+    };
+    const ask = jest.fn(async (p: string) => ({
+      text: 'a',
+      stats: { totalMs: 1, ttftMs: 1 },
+      prompt: p,
+    }));
+    await askWithLookup(
+      'And what is its population?',
+      false,
+      (w) => w,
+      ask,
+      () => {},
+      d,
+      earlier,
+      undefined,
+      { force: true, follows: true },
+    );
+    expect((search.mock.calls[0] as unknown[])[0]).toMatch(/Peru.*population/);
   });
 });

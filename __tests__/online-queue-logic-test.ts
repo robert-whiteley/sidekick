@@ -84,3 +84,10 @@ describe('network routines', () => {
     expect(describeWhen(r.when)).toBe(said);
   });
 });
+
+test('queued work is tried again by itself while Sidekick is open: 30 s, doubling, then 5 min', () => {
+  const { retryDelayMs } = jest.requireActual('@/engine/online-queue-logic');
+  expect([0, 1, 2, 3, 4, 9].map(retryDelayMs)).toEqual([
+    30_000, 60_000, 120_000, 240_000, 300_000, 300_000,
+  ]);
+});

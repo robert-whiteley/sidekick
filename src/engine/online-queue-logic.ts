@@ -236,3 +236,16 @@ export function nativeConfig(pending: number, edges: NetEdge[]) {
     wifiLeave: edges.includes('wifi-leave'),
   };
 }
+
+/** First and longest wait between tries while work waits and Sidekick is on screen. */
+export const RETRY_FIRST_MS = 30_000;
+export const RETRY_MAX_MS = 5 * 60_000;
+
+/**
+ * How long until the next try ([attempt] from 0): 30 s, 1, 2, 4, then every 5 minutes. Android
+ * sends no network change when a per-app block is lifted (phone check, 30 Nov: a queued forecast
+ * waited 3+ minutes after the network came back), so Sidekick tries again by itself while open.
+ */
+export function retryDelayMs(attempt: number): number {
+  return Math.min(RETRY_FIRST_MS * 2 ** Math.max(0, attempt), RETRY_MAX_MS);
+}

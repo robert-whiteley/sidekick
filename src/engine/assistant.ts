@@ -84,6 +84,7 @@ import { answerLocation } from './location';
 import { liveCameraOn } from './live-camera';
 import { aboutAppNow, feedbackNow } from './about-app';
 import { latestFramePaths } from '@/memory/frames';
+import { previewFrame } from './camera-preview';
 import { recallPrompt } from '@/memory/recall-logic';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
@@ -169,8 +170,12 @@ export type AnswerResult = {
  * original photo of a remembered moment when the question is about something seen.
  */
 
-/** The last question asked, for a follow-up's search words. */
-let lastQuestion: string | undefined;
+/**
+ * The last exchange (question and answer), for a follow-up's search words: "And what is its
+ * population?" after "Capital of Peru?" searched "population" with the question alone (phone
+ * check, 30 Nov), so the answer ("Lima") goes with it.
+ */
+let lastExchange: { q: string; a: string } | undefined;
 
 let chat: Conversation | null = null;
 /** The model load the current chat was started under (another load means it is gone). */
@@ -264,7 +269,7 @@ export function forgetConversation() {
   conversation().reset();
   clearChatState();
   prepareChat({ system: answerSystem(), turns: [] });
-  lastQuestion = undefined;
+  lastExchange = undefined;
 }
 
 /**
@@ -279,7 +284,7 @@ export function startNewChat(now = Date.now()) {
   saveChatState(c.state);
   saveChatStart(now);
   prepareChat(chatPrompt(c.state));
-  lastQuestion = undefined;
+  lastExchange = undefined;
   offRecordStarted = false;
   rememberFound(null);
 }
@@ -294,7 +299,7 @@ export async function forgetLastExchange(answerText: string, momentId?: number):
   c.dropLast(answerText);
   saveChatState(c.state);
   prepareChat(chatPrompt(c.state));
-  lastQuestion = c.state.turns.at(-1)?.q;
+  lastExchange = c.state.turns.at(-1);
   if (momentId != null) await deleteMoment(momentId);
 }
 
@@ -315,7 +320,7 @@ export async function chooseAnswerVersion(o: {
   if (c.swapAnswer(o.question, o.from?.text, o.to, o.at)) {
     saveChatState(c.state);
     prepareChat(chatPrompt(c.state));
-    lastQuestion = c.state.turns.at(-1)?.q;
+    lastExchange = c.state.turns.at(-1);
   }
   const id = o.from?.momentId;
   if (id != null) {
@@ -842,8 +847,15 @@ async function answerRequest(
     // back-online runs are the user's own standing requests: they answer into a notification.
     const locked = !opts?.routine && phoneLocked();
     if (decision.kind === 'do' && !(opts?.routine && NOT_IN_ROUTINES.has(decision.tool))) {
+      // Research reads the exchange just before like a lookup does, follow-up or not: its
+      // topic ("and its population?" after "Capital of Peru?") is written from it (phone check,
+      // 30 Nov: the search lost Peru). Other tools take it only when the sorter said follow.
+      const recentTurn =
+        last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS
+          ? (opts?.part?.previous ?? lastExchange ?? last)
+          : opts?.part?.previous;
       const fill = await fillTool(question, decision.tool, {
-        previous: decision.previous,
+        previous: decision.previous ?? (decision.tool === 'research' ? recentTurn : undefined),
       }).catch(() => null);
       console.log(`[decide] ${decision.tool} args ${fill?.error ?? fill?.tool ?? 'none'}`);
       if (fill && fill.tool === decision.tool && !fill.error) {
@@ -933,7 +945,11 @@ async function answerRequest(
 
   let image = photoNow;
   // The live camera's view now: its newest frame.
-  const liveFrame = !image && lookNow ? (latestFramePaths(1).at(-1) ?? null) : null;
+  // Live off but the camera preview open on the Ask screen: a picture from it (camera-preview.ts).
+  const liveFrame =
+    !image && lookNow
+      ? (latestFramePaths(1).at(-1) ?? (liveNow() ? null : await previewFrame()))
+      : null;
   // Asked what the camera sees with nothing to look at: said, never answered blind.
   if (lookNow && !image && !liveFrame)
     return done(
@@ -1077,9 +1093,9 @@ async function answerRequest(
     },
     onText,
     undefined,
-    recent ? lastQuestion : undefined,
+    opts?.part ? opts.part.previous : recent ? lastExchange : undefined,
     status,
-    { force: lookupWanted, news: newsWanted },
+    { force: lookupWanted, news: newsWanted, follows: continuesChat },
   );
   const { stats, web, webQuery } = looked;
   let { text } = looked;
@@ -1109,7 +1125,7 @@ async function answerRequest(
     text = `${text}\n\n${queueOnline('lookup', question)}`;
     onText(text);
   }
-  lastQuestion = question;
+  lastExchange = { q: question, a: text };
   // Stopped part-way: LiteRT-LM fails every later turn of a chat whose answer was cancelled
   // ("Task cancelled" at once, phone check 28 Nov). The part-answer is kept below, and the next
   // question starts a fresh chat from the summary and the kept turns, this one included.

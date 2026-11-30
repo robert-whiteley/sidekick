@@ -6,6 +6,7 @@
 import { getNetworkStateAsync } from 'expo-network';
 
 import SidekickNative from '../../modules/sidekick-native';
+import { trackedFetch } from './reachability';
 import {
   cacheKey,
   type CachedForecast,
@@ -19,7 +20,11 @@ import {
 const KV = 'weather.cache.v1';
 const TIMEOUT_MS = 6000;
 let mem: CachedForecast | null = null;
-/** The last forecast request never reached a server (no network for Sidekick, or timed out). */
+/**
+ * The last forecast request never reached a server (no network for Sidekick, or timed out).
+ * Also told to the shared view (reachability.ts), so a later request that gets through wakes
+ * the queued forecast.
+ */
 let unreachable = false;
 
 /**
@@ -71,17 +76,19 @@ export async function getForecast(
   if (c && now < c.expires) return parseForecast(c.json);
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  let reached = false;
   try {
     const headers: Record<string, string> = {
       Accept: 'application/json',
       'User-Agent': MET_USER_AGENT,
     };
     if (c?.lastModified) headers['If-Modified-Since'] = c.lastModified;
-    const res = await doFetch(forecastUrl(lat, lon), {
+    const res = await trackedFetch(doFetch, forecastUrl(lat, lon), {
       headers,
       signal: ctl.signal,
       credentials: 'omit',
     });
+    reached = true;
     const exp = expiresAt(res.headers.get('Expires'), now);
     if (res.status === 304 && c) {
       store({ ...c, expires: exp });
@@ -93,7 +100,7 @@ export async function getForecast(
     return parseForecast(json);
   } catch {
     // Offline or timed out: an older forecast is better than none.
-    unreachable = !c;
+    unreachable = !c && !reached;
     return c ? parseForecast(c.json) : null;
   } finally {
     clearTimeout(timer);

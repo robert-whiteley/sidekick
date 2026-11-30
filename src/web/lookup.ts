@@ -1,11 +1,13 @@
 import { getNetworkStateAsync } from 'expo-network';
 
-import { askLlmAside, cancelLlm, ensureLlm } from '@/engine/llm';
+import { askLlmAside, askLlmSide, cancelLlm, ensureLlm } from '@/engine/llm';
 import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
 import {
   buildQuery,
   duckDuckGoUrl,
+  type Earlier,
+  followUpQuery,
   lookupFailedNote,
   LOOKUP_OFFLINE_NOTE,
   LOOKUP_TIMEOUT_MS,
@@ -13,6 +15,7 @@ import {
   mergeSources,
   MAX_SOURCES,
   MODEL_QUERY_BUDGET_MS,
+  MODEL_QUERY_FOLLOWUP_BUDGET_MS,
   MODEL_QUERY_MAX_TOKENS,
   type ModelQuery,
   modelQueryPrompt,
@@ -41,44 +44,15 @@ import {
   topicWords,
 } from './news-logic';
 import { politeFetch } from './rate-limit';
+import { netCounts, noteFailed, noteReached, onServerReachedAgain } from './reachability';
 
 export type { WebSource };
 
 /** Time kept for the request itself when waiting for a Wikimedia slot or a retry. */
 const REQUEST_ROOM_MS = 1000;
 
-/** Requests that got an answer from a server / that never reached one (network error, timeout). */
-const net = { reached: 0, failed: 0 };
-
-/** The counts now, to tell afterwards whether some steps reached any server at all. */
-export const netCounts = () => ({ ...net });
-
-/** The last request never reached a server. */
-let lastFailed = false;
-const reachedAgain = new Set<() => void>();
-
-/**
- * [fn] runs when a request reaches a server after one that couldn't. Sidekick's own network can
- * come back while Android says online all along (a firewall app, Data Saver), with no network
- * change to wake what waits for the internet (phone check, 28 Nov: queued research kept waiting
- * while a lookup worked). Returns the unsubscribe.
- */
-export function onServerReachedAgain(fn: () => void): () => void {
-  reachedAgain.add(fn);
-  return () => reachedAgain.delete(fn);
-}
-
-function noteFailed() {
-  net.failed++;
-  lastFailed = true;
-}
-
-function noteReached() {
-  net.reached++;
-  if (!lastFailed) return;
-  lastFailed = false;
-  for (const fn of reachedAgain) fn();
-}
+// One shared view with the weather, research and shared pages (reachability.ts).
+export { netCounts, onServerReachedAgain };
 
 /** GET JSON with a timeout; any failure is null (the answer then stays offline). */
 export async function fetchJson(
@@ -257,7 +231,7 @@ export async function queryFromModel(
   write: (prompt: string) => Promise<string>,
   cancel: () => void,
   budgetMs = MODEL_QUERY_BUDGET_MS,
-  previous?: string,
+  previous?: Earlier | string,
   today?: Date,
 ): Promise<ModelQuery | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -279,6 +253,13 @@ export async function queryFromModel(
 }
 
 const writeAside = (prompt: string) => askLlmAside(prompt, MODEL_QUERY_MAX_TOKENS);
+/**
+ * The search words for a question being answered: ahead of background passes (a fact or
+ * follow-up pass after the last answer made the idle-only writer fail, so a follow-up was
+ * searched by the rules with its question alone), with a short system prompt to read.
+ */
+const writeForAnswer = (prompt: string) => askLlmSide(prompt, QUERY_SYSTEM, MODEL_QUERY_MAX_TOKENS);
+const QUERY_SYSTEM = 'You write web searches for a phone assistant. Reply with one line only.';
 
 /**
  * The words for the "Search the web in your browser" link, worked out when it is tapped: Gemma's
@@ -316,10 +297,14 @@ export type LookupDeps = {
   unreachable?: () => boolean;
   /**
    * Gemma's search words (names already stripped) and whether it reads the question as news, or
-   * null to use the rule-based query. [previous]: the earlier spoken question, for a follow-up
+   * null to use the rule-based query. [previous]: the exchange just before, for a follow-up
    * that leans on it.
    */
-  writeQuery: (question: string, names: string[], previous?: string) => Promise<ModelQuery | null>;
+  writeQuery: (
+    question: string,
+    names: string[],
+    previous?: Earlier | string,
+  ) => Promise<ModelQuery | null>;
   now: () => Date;
 };
 
@@ -338,16 +323,19 @@ const defaultDeps: LookupDeps = {
   knownNames,
   online: isOnline,
   search: async (query, opts) => {
-    const before = { ...net };
+    const before = netCounts();
     const found = await searchWeb(query, opts);
-    lastUnreachable = !found.length && net.reached === before.reached && net.failed > before.failed;
+    const after = netCounts();
+    lastUnreachable =
+      !found.length && after.reached === before.reached && after.failed > before.failed;
     return found;
   },
   unreachable: () => lastUnreachable,
   // Loading the model isn't counted in the budget: the answer needs it next anyway.
   writeQuery: async (question, names, previous) => {
     await ensureLlm();
-    return queryFromModel(question, names, writeAside, cancelLlm, undefined, previous, new Date());
+    const budget = previous ? MODEL_QUERY_FOLLOWUP_BUDGET_MS : MODEL_QUERY_BUDGET_MS;
+    return queryFromModel(question, names, writeForAnswer, cancelLlm, budget, previous, new Date());
   },
   now: () => new Date(),
 };
@@ -372,21 +360,24 @@ export async function askWithLookup<T extends Asked>(
   ) => Promise<T>,
   onText: (full: string) => void,
   deps: LookupDeps = defaultDeps,
-  /** The earlier question in a spoken conversation, so a follow-up's search keeps its topic. */
-  previous?: string,
+  /** The exchange just before (question and answer), so a follow-up's search keeps its topic. */
+  previous?: Earlier | string,
   /** Progress lines as they happen ("Looking it up online…"). */
   onStatus?: (line: string) => void,
   /**
    * force: look it up (the model asked for it, or a question kept until back online); news: the
    * sorter read it as a news question, so news feeds are searched too. The model also says so
    * when it writes the search words (a "lookup" about something recent), and either is enough.
+   * follows: the sorter read the request as a reply to [previous], so search words written
+   * without the model keep its words too.
    */
-  opts: { force?: boolean; news?: boolean } = {},
+  opts: { force?: boolean; news?: boolean; follows?: boolean } = {},
 ): Promise<T & { web: WebSource[]; webQuery?: string; offline?: boolean }> {
   if (!deps.enabled() || photo || !opts.force)
     return { ...(await ask(build(''), onText)), web: [] };
   const names = await deps.knownNames().catch(() => [] as string[]);
   const wantNews = !!opts.news;
+  const follows = !!opts.follows;
 
   let webQuery: string | undefined;
   /** A lookup was wanted but there was no internet (the question can wait for it). */
@@ -399,17 +390,21 @@ export async function askWithLookup<T extends Asked>(
     onStatus?.('Looking it up online…');
     const t0 = Date.now();
     const fromModel = await deps.writeQuery(question, names, previous).catch(() => null);
-    const q = fromModel?.query ?? buildQuery(question, names);
+    const q =
+      fromModel?.query ??
+      (follows && previous
+        ? followUpQuery(question, names, previous)
+        : buildQuery(question, names));
     if (!q) return [];
     webQuery = q;
     const tWords = Date.now() - t0;
-    const opts: SearchOptions = {
+    const searchOpts: SearchOptions = {
       searx: deps.searxUrl(),
       news: wantNews || !!fromModel?.news,
       feeds: deps.feeds(),
       now: deps.now(),
     };
-    const found = await deps.search(q, opts).catch(() => [] as WebSource[]);
+    const found = await deps.search(q, searchOpts).catch(() => [] as WebSource[]);
     if (!found.length && deps.unreachable?.()) offline = true;
     onStatus?.(
       found.length
@@ -418,7 +413,7 @@ export async function askWithLookup<T extends Asked>(
     );
     // Timings only (no question text) for checking budgets on a phone.
     console.log(
-      `[lookup] words by ${fromModel ? 'model' : 'rules'} in ${tWords} ms; ${found.length} sources (${[...new Set(found.map((w) => w.name))].join(', ')}) in ${Date.now() - t0 - tWords} ms${opts.news ? ' · news' : ''}`,
+      `[lookup] words by ${fromModel ? 'model' : 'rules'} in ${tWords} ms; ${found.length} sources (${[...new Set(found.map((w) => w.name))].join(', ')}) in ${Date.now() - t0 - tWords} ms${searchOpts.news ? ' · news' : ''}`,
     );
     return found;
   };

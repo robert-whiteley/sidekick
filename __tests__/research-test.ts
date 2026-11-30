@@ -28,6 +28,7 @@ jest.mock('@/engine/prompts', () => ({ SYSTEM_PROMPT: 'sys' }));
 jest.mock('@/engine/llm', () => ({
   askLlm: jest.fn(),
   askLlmAside: jest.fn(),
+  askLlmSide: jest.fn(),
   cancelLlm: jest.fn(),
   ensureLlm: jest.fn(),
 }));
