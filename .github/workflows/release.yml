@@ -74,13 +74,25 @@ jobs:
           eas update --channel production --environment production --non-interactive \
             --message "$(node -p 'require("./app.json").expo.version') $(git rev-parse --short HEAD)" | tee update.log
           echo "EAS update published to the production channel" >> "$GITHUB_STEP_SUMMARY"
+      # The App Store Connect key lets EAS sign in to Apple without a person: it then turns on the
+      # capabilities app.json's entitlements need and makes a new provisioning profile when the old
+      # one lacks them (HealthKit failed the 1.0.3 iOS build of 30 Nov without it).
       - name: Build
         id: build
         if: steps.kind.outputs.kind == 'build'
         env:
           BUILDS: ${{ inputs.builds }}
           PLATFORM: ${{ inputs.platform || 'all' }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          EXPO_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          EXPO_APPLE_TEAM_ID: 8PBS672H8Y
+          EXPO_APPLE_TEAM_TYPE: INDIVIDUAL
         run: |
+          if [ -n "$ASC_KEY_P8" ]; then
+            printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc.p8"
+            export EXPO_ASC_API_KEY_PATH="$RUNNER_TEMP/asc.p8"
+          fi
           android=- ios=-
           if [ -n "$BUILDS" ]; then
             read -r android ios <<<"$BUILDS"
