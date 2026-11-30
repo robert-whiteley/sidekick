@@ -345,7 +345,7 @@ export const TOOLS: ToolSpec[] = [
     kind: 'info',
     args: {
       when: s('the day or time span as said, e.g. today, tomorrow, Friday, this week'),
-      about: s('the event asked about, only if one is named, e.g. dentist'),
+      about: s('the event’s name, only if one is named, without words like event, e.g. dentist'),
     },
   },
   {
@@ -353,7 +353,9 @@ export const TOOLS: ToolSpec[] = [
     desc: 'delete or cancel events in my calendar (I confirm on a card first)',
     kind: 'action',
     args: {
-      event: s('which event, as said; left out for every event in that time'),
+      event: s(
+        'the event’s name as said, without words like event or meeting; left out for every event in that time',
+      ),
       when: s('the day or time span as said, if any'),
     },
   },
@@ -362,7 +364,7 @@ export const TOOLS: ToolSpec[] = [
     desc: 'change one of my calendar events: move it to a new time, rename it, or change its place',
     kind: 'action',
     args: {
-      event: req('which event, as said'),
+      event: req('the event’s name as said, without words like event or meeting'),
       to: s('the new time words, if it moves'),
       title: s('its new name, only if renamed'),
       place: s('its new place, only if that changes'),
@@ -395,7 +397,13 @@ export const TOOLS: ToolSpec[] = [
     name: 'event',
     desc: 'add an appointment or meeting to my calendar (not an alarm or a reminder)',
     kind: 'action',
-    args: { title: req(), when: req('time words, e.g. Friday at 3pm'), place: s() },
+    args: {
+      title: req(),
+      when: req('time words, e.g. Friday at 3pm'),
+      // "3pm for 30 minutes" got an hour (owner's phone, 30 Nov).
+      minutes: num(1, 10080, false, 'how long it lasts, if said, e.g. 30 or 90'),
+      place: s(),
+    },
   },
   {
     name: 'reminder',

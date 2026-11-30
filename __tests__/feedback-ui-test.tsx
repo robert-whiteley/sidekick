@@ -3,10 +3,10 @@
  * state shown, Listen's first-use notice, and answer bubbles that carry their words for screen
  * readers.
  */
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet, type ViewStyle } from 'react-native';
 
-import { Composer, composerSizes, listeningClock } from '@/features/ask/Composer';
+import { Composer, composerSizes, listeningClock, STOP_LINGER_MS } from '@/features/ask/Composer';
 import {
   DICTATION_MAX_MS,
   MIC_TAP_MAX_MS,
@@ -156,6 +156,29 @@ describe('composer buttons', () => {
     expect(onSend).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByLabelText('Send'));
     expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('after Stop, its place stays a moment, greyed, so more taps never open the file picker', async () => {
+    jest.useFakeTimers();
+    const onStop = jest.fn();
+    const onAttach = jest.fn();
+    const r = await render(composer({ answering: true, onStop, onAttach }));
+    await fireEvent.press(screen.getByLabelText('Stop'));
+    expect(onStop).toHaveBeenCalledTimes(1);
+    await r.rerender(composer({ answering: false, onStop, onAttach }));
+    const stop = screen.getByLabelText('Stop');
+    expect(stop.props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(stop);
+    expect(onStop).toHaveBeenCalledTimes(1);
+    expect(onAttach).not.toHaveBeenCalled();
+    await act(async () => jest.advanceTimersByTime(STOP_LINGER_MS + 10));
+    expect(screen.queryByLabelText('Stop')).toBeNull();
+    // The next answer has a live Stop again.
+    await r.rerender(composer({ answering: true, onStop, onAttach }));
+    expect(screen.getByLabelText('Stop').props.accessibilityState).toMatchObject({
+      disabled: false,
+    });
+    jest.useRealTimers();
   });
 });
 

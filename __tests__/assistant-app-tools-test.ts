@@ -418,6 +418,18 @@ describe('several things in one request', () => {
   });
 });
 
+describe('a web search with Online off', () => {
+  it('says it is offline and where to go Online, in one sentence, without the model', async () => {
+    mockDecide.mockResolvedValue({ decision: { kind: 'lookup' }, ms: 0, reply: 'lookup' });
+    const r = await answer("Search the web for today's news", null, () => {});
+    expect(r.text).toBe(
+      "I'm offline, so tap Offline above the chat to go Online and I'll search the web.",
+    );
+    expect(r.webLink).toBe(true);
+    expect(mockAskLlm).not.toHaveBeenCalled();
+  });
+});
+
 describe('Off the record (phone, vc13: asked again in it, "I have no access to that")', () => {
   beforeEach(() => {
     mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });

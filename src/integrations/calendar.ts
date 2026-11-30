@@ -5,6 +5,7 @@
  * calendar; nothing is sent anywhere. The calendar data source (memory/sources.ts) is separate:
  * it copies events into memory when the user turns it on.
  */
+import { markGone } from './open-item';
 import { type CalEvent, matchEvents } from './calendar-logic';
 import type { EventFields } from './types';
 
@@ -106,6 +107,7 @@ export async function deleteEvents(ids: string[]): Promise<{ deleted: string[]; 
       // Read-only calendar, or already gone: counted and said.
     }
   }
+  markGone(deleted.map((id) => `event:${id}`));
   return { deleted, failed: ids.length - deleted.length };
 }
 

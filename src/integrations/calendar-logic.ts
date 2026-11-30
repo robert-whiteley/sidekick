@@ -137,9 +137,27 @@ const words = (t: string) =>
     .split(' ')
     .filter((w) => w.length >= 3);
 
+/** One letter wrong, missing, extra or swapped (words of 5+ letters): "dentsit" is "dentist". */
+function nearly(a: string, b: string): boolean {
+  if (a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  const swapped = a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+  return (
+    swapped ||
+    a.slice(i + 1) === b.slice(i + 1) ||
+    a.slice(i + 1) === b.slice(i) ||
+    a.slice(i) === b.slice(i + 1)
+  );
+}
+
+const sameWord = (w: string, t: string) => t.startsWith(w) || w.startsWith(t) || nearly(w, t);
+
 /**
  * The events a few said words name ("dentist appointment" → "Dentist"): those whose title holds
- * the words as said; else those sharing the most words with them. All of them for no words.
+ * the words as said; else those sharing the most words with them (a typo allowed), and of those
+ * the ones whose own title is most covered, so a said "Sidekick test event" finds "Sidekick test"
+ * before "Sidekick launch event". All of them for no words.
  */
 export function matchEvents<T extends { title: string }>(events: T[], said: string): T[] {
   const want = said.trim().toLowerCase();
@@ -148,12 +166,42 @@ export function matchEvents<T extends { title: string }>(events: T[], said: stri
   if (whole.length) return whole;
   const ws = words(want);
   if (!ws.length) return [];
-  const score = (e: T) => {
+  const scored = events.map((e) => {
     const title = words(e.title);
-    return ws.filter((w) => title.some((t) => t.startsWith(w) || w.startsWith(t))).length;
-  };
-  const best = Math.max(0, ...events.map(score));
-  return best ? events.filter((e) => score(e) === best) : [];
+    const hits = ws.filter((w) => title.some((t) => sameWord(w, t))).length;
+    const covered = title.length
+      ? title.filter((t) => ws.some((w) => sameWord(w, t))).length / title.length
+      : 0;
+    return { e, hits, covered };
+  });
+  const best = Math.max(0, ...scored.map((x) => x.hits));
+  if (!best) return [];
+  const top = scored.filter((x) => x.hits === best);
+  const most = Math.max(...top.map((x) => x.covered));
+  return top.filter((x) => x.covered === most).map((x) => x.e);
+}
+
+/** A new event lasts an hour unless a length is said. */
+export const DEFAULT_EVENT_MINUTES = 60;
+const MAX_EVENT_MINUTES = 7 * 24 * 60;
+
+/**
+ * How long a new event lasts, in minutes: the length the model filled, else one said in the time
+ * words ("3pm for 30 minutes", "for an hour and a half", "for 2 hours"), else an hour.
+ */
+export function eventMinutes(filled: unknown, when: string): number {
+  if (typeof filled === 'number' && filled >= 1 && filled <= MAX_EVENT_MINUTES)
+    return Math.round(filled);
+  const m =
+    /\bfor\s+(\d+(?:[.,]\d+)?|an?|one|half\s+an?)\s*(?:(and\s+a\s+half)\s+)?(minutes?|mins?|hours?|hrs?|h)\b(\s+and\s+a\s+half)?/i.exec(
+      when,
+    );
+  if (!m) return DEFAULT_EVENT_MINUTES;
+  const n = /^half/i.test(m[1]) ? 0.5 : /^\d/.test(m[1]) ? +m[1].replace(',', '.') : 1;
+  const half = m[2] || m[4] ? 0.5 : 0;
+  const per = /^h/i.test(m[3]) ? 60 : 1;
+  const mins = Math.round((n + half) * per);
+  return mins >= 1 && mins <= MAX_EVENT_MINUTES ? mins : DEFAULT_EVENT_MINUTES;
 }
 
 /** The most events one confirmation card deletes. */

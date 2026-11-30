@@ -42,6 +42,7 @@ import type { ChatTurn } from '../../modules/sidekick-native';
 import { keptFile } from '@/memory/media-files';
 import { clipCheckWanted, speechClipFor, usedSpeechClip } from './speech-clip';
 import {
+  LOOKUP_OFF_REPLY,
   WEB_OFFER_MAX_TOKENS,
   WEB_OFFER_SYSTEM,
   wantsWebOffer,
@@ -521,7 +522,11 @@ async function answerRequest(
     const draftId = plan.kind === 'draft' ? plan.draft.id : undefined;
     // Driving-style read-back: "Text to Sam: I'm running late. Send it?" then the countdown.
     let readBackId = plan.kind === 'reply' ? plan.readBackId : undefined;
-    let text = plan.kind === 'reply' ? plan.text : draftSummary(plan.draft);
+    // A routine's draft waits for the tap (no countdown below).
+    let text =
+      plan.kind === 'reply'
+        ? plan.text
+        : draftSummary(plan.draft, opts?.routine ? 'ask' : undefined);
     if (draftId && !opts?.routine && readBackOn(!!opts?.spoken)) {
       const said = beginReadBack(draftId);
       if (said) [text, readBackId] = [said, draftId];
@@ -926,6 +931,9 @@ async function answerRequest(
     }
     lookupWanted = decision.kind === 'lookup';
     newsWanted = decision.kind === 'lookup' && !!decision.news;
+    // A web search with Online off: say so and where to switch it on (the browser link stays).
+    if (lookupWanted && !getSettings().webLookup && !photoNow)
+      return { ...done(LOOKUP_OFF_REPLY), webLink: true };
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;

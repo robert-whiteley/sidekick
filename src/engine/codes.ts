@@ -10,6 +10,7 @@ import {
   parseCode,
   type ScannedCode,
 } from './codes-logic';
+import { launchOutcome } from './launch-logic';
 import { notices } from './notices';
 
 /**
@@ -55,23 +56,31 @@ export function postCodeCards(codes: CodeContent[], now = Date.now()) {
   });
 }
 
+/** A tap that did nothing says so (the card stays). */
+function couldNot(what: string) {
+  notices.post({ key: `code:failed:${Date.now()}`, kind: 'info', text: `I couldn't ${what}.` });
+}
+
+const open = (url: string, what: string) => Linking.openURL(url).catch(() => couldNot(what));
+
 export async function runCodeAction(c: CodeContent, b: CodeButton): Promise<void> {
   switch (b) {
     case 'open':
-      if (c.kind === 'url') await Linking.openURL(c.url).catch(() => {});
+      if (c.kind === 'url') await open(c.url, 'open the link');
       return;
     case 'copy':
       await Clipboard.setStringAsync(copyText(c));
       return;
     case 'call':
       if (c.kind === 'phone')
-        await Linking.openURL(`tel:${c.number.replace(/[^\d+]/g, '')}`).catch(() => {});
+        await open(`tel:${c.number.replace(/[^\d+]/g, '')}`, 'start the call');
       return;
     case 'email':
       if (c.kind === 'email')
-        await Linking.openURL(
+        await open(
           `mailto:${c.to}${c.subject ? `?subject=${encodeURIComponent(c.subject)}` : ''}`,
-        ).catch(() => {});
+          'open your email app',
+        );
       return;
     case 'wifi': {
       if (c.kind !== 'wifi') return;
@@ -80,11 +89,14 @@ export async function runCodeAction(c: CodeContent, b: CodeButton): Promise<void
       if (!shown) {
         // Older Android: copy the password and open Wi-Fi settings to pick the network there.
         if (c.password) await Clipboard.setStringAsync(c.password);
-        await Linking.sendIntent('android.settings.WIFI_SETTINGS').catch(() => {});
+        const opened = await Linking.sendIntent('android.settings.WIFI_SETTINGS').then(
+          () => true,
+          () => false,
+        );
         notices.post({
           key: 'code:wifi-help',
           kind: 'info',
-          text: `Pick "${c.ssid}" in Wi-Fi settings${c.password ? ' and paste the password (copied)' : ''}.`,
+          text: `${opened ? 'Pick' : "Open your phone's Wi-Fi settings and pick"} "${c.ssid}"${opened ? ' in Wi-Fi settings' : ''}${c.password ? ' and paste the password (copied)' : ''}.`,
         });
       }
       return;
@@ -92,17 +104,18 @@ export async function runCodeAction(c: CodeContent, b: CodeButton): Promise<void
     case 'contact': {
       if (c.kind !== 'contact') return;
       // Loaded on use (as elsewhere): the module needs the native side at import time.
-      const Contacts = await import('expo-contacts');
+      const { Contact } = await import('expo-contacts');
       const parts = c.name.split(' ');
-      await Contacts.presentFormAsync(null, {
-        contactType: Contacts.ContactTypes.Person,
-        name: c.name,
-        firstName: parts[0],
-        lastName: parts.slice(1).join(' ') || undefined,
-        company: c.org,
-        phoneNumbers: c.phone ? [{ label: 'mobile', number: c.phone }] : undefined,
-        emails: c.email ? [{ label: 'work', email: c.email }] : undefined,
-      } as NonNullable<Parameters<typeof Contacts.presentFormAsync>[1]>).catch(() => {});
+      const shown = await launchOutcome(
+        Contact.presentCreateForm({
+          givenName: parts[0],
+          familyName: parts.slice(1).join(' ') || undefined,
+          company: c.org || undefined,
+          phones: c.phone ? [{ label: 'mobile', number: c.phone }] : undefined,
+          emails: c.email ? [{ label: 'work', address: c.email }] : undefined,
+        }),
+      );
+      if (shown.state === 'failed') couldNot('open your Contacts app');
       return;
     }
   }

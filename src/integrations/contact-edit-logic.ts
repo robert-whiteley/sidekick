@@ -123,6 +123,14 @@ export function contactSummary(c: ContactNow): string {
   return parts.length ? `${c.name} (${parts.join(', ')})` : c.name;
 }
 
+/** The card for saving a new contact straight into the phone's contacts. */
+export function saveCard(c: ContactNow): { card: string; button: string } {
+  return {
+    card: `Add ${contactSummary(c)} to your contacts? It is saved in your phone's contacts and the account they sync with.`,
+    button: 'Save',
+  };
+}
+
 export function deleteCard(c: ContactNow): { card: string; button: string; say: string } {
   return {
     card: `Delete 1 contact: ${contactSummary(c)}? It is removed from your phone's contacts and from the account they sync with. Sidekick can't bring it back.`,

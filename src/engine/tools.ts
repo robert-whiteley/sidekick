@@ -44,6 +44,7 @@ import { activityData, noteToolResult } from './activity';
 import type { Control, PanelKind } from '@/integrations/phone-controls-logic';
 import { integrationsNative, type MediaCommand } from '@/integrations/native';
 import type { Intent } from '@/integrations/parse';
+import { eventMinutes } from '@/integrations/calendar-logic';
 import { isOn } from '@/integrations/prefs';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
@@ -372,7 +373,7 @@ async function toolOutcome(
         type: 'event',
         title: str(a.title),
         start: w.at,
-        end: w.allDay ? w.at : w.at + 3_600_000,
+        end: w.allDay ? w.at : w.at + eventMinutes(a.minutes, str(a.when)) * 60_000,
         allDay: w.allDay,
         location: str(a.place),
       });

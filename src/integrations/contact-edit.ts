@@ -23,9 +23,10 @@ import {
   deleteCard,
   type FieldChange,
   pickContact,
+  saveCard,
   whichOne,
 } from './contact-edit-logic';
-import { contactLink } from './open-item';
+import { contactLink, markGone } from './open-item';
 import { isOn } from './prefs';
 import type { PlannedAction } from './types';
 
@@ -186,6 +187,7 @@ export async function planDeleteContact(said: string): Promise<PlannedAction> {
       try {
         const Contacts = api();
         await new Contacts.Contact(c.id).delete();
+        markGone([`contact:${c.id}`]);
         text = `Deleted 1 contact: ${contactSummary(c)}.`;
       } catch (e) {
         ok = false;
@@ -207,4 +209,71 @@ export async function planDeleteContact(said: string): Promise<PlannedAction> {
     },
   });
   return { ...say(card.say), links: [contactLink(c.id, c.name)] };
+}
+
+/**
+ * "Add contact Zed 01632 960001" when the phone's new-contact screen couldn't open: a card saves
+ * the contact straight into the phone's contacts after the tap. [lead] says what happened first.
+ */
+export async function planSaveContact(
+  name: string,
+  phone: string,
+  email: string,
+  lead: string,
+): Promise<PlannedAction> {
+  const shown: ContactNow = {
+    id: '',
+    name: name.trim(),
+    phones: phone.trim() ? [phone.trim()] : [],
+    emails: email.trim() ? [email.trim()] : [],
+    company: null,
+  };
+  if (!isOn('contacts', 'write'))
+    return say(`${lead}, and saving contacts is off in Settings → Connections → Contacts.`);
+  if ((await accessState('contactsWrite')) !== 'allowed')
+    return needAccess('contactsWrite', `save ${shown.name} in your contacts`);
+  const card = saveCard(shown);
+  continueAfter({
+    key: 'contact-save',
+    text: card.card,
+    label: card.button,
+    approval: true,
+    noRerun: true,
+    run: async () => {
+      let text: string;
+      let id: string | null = null;
+      try {
+        const [first, ...rest] = shown.name.split(/\s+/);
+        const made = await api().Contact.create({
+          givenName: first,
+          familyName: rest.join(' ') || undefined,
+          phones: shown.phones.map((number) => ({ label: 'mobile', number })),
+          emails: shown.emails.map((address) => ({ label: 'home', address })),
+        });
+        id = made.id;
+        text = `Saved ${contactSummary(shown)} in your contacts.`;
+      } catch (e) {
+        text = `${shown.name} was not saved: ${reason(e)}.`;
+      }
+      record({
+        tool: 'add_contact',
+        kind: 'contact',
+        app: 'Contacts',
+        item: shown.name,
+        open: id ? `contact:${id}` : null,
+        status: id ? 'done' : 'failed',
+        note: text,
+        by: 'sidekick',
+      });
+      notices.post({
+        key: `contact-saved:${Date.now()}`,
+        kind: 'info',
+        text: id ? `${text} Tap to open.` : text,
+        open: id ? `contact:${id}` : undefined,
+      });
+      if (id) void refreshCopy();
+      return true;
+    },
+  });
+  return say(`${lead}, so tap Save on the card to add ${shown.name} directly.`);
 }

@@ -50,6 +50,7 @@ import {
 import { integrationsNative, messageThreads, nowPlaying } from '@/integrations/native';
 import type { Intent } from '@/integrations/parse';
 import { isOn } from '@/integrations/prefs';
+import { type Launch, launchOutcome } from './launch-logic';
 import { sendsAtText } from '@/integrations/schedule-logic';
 import type {
   Draft,
@@ -166,19 +167,37 @@ export function titleFor(d: Draft): string {
   }
 }
 
-/** One sentence the assistant says with the card. */
-export function draftSummary(d: Draft): string {
-  const missing =
+/**
+ * One sentence the assistant says with the card. It matches what the sending setting does next
+ * (autoSend): waits for the tap, counts down, or goes at once.
+ */
+export function draftSummary(
+  d: Draft,
+  mode: 'countdown' | 'instant' | 'ask' = getSettings().actionSend ?? 'countdown',
+): string {
+  const noRecipient =
     (d.kind === 'message' && !d.fields.to && !d.fields.replyKey) ||
-    (d.kind !== 'event' && d.kind !== 'message' && !d.fields.to)
-      ? ` I couldn't find ${'name' in d.fields ? d.fields.name : 'them'} in your contacts, so add the ${d.kind === 'email' ? 'address' : 'number'} first.`
-      : '';
-  const verb =
-    d.kind === 'event' ? 'Tap Add' : d.kind === 'call' ? 'Tap Call' : 'Tap Send or say "send it"';
+    (d.kind !== 'event' && d.kind !== 'message' && !d.fields.to);
+  const missing = noRecipient
+    ? ` I couldn't find ${'name' in d.fields ? d.fields.name : 'them'} in your contacts, so add the ${d.kind === 'email' ? 'address' : 'number'} first.`
+    : '';
   const sched = d.scheduledAt
     ? ` It ${sendsAtText(d.scheduledAt, new Date()).replace(/^Sends/, 'sends')}.`
     : '';
-  return `Here's the ${d.kind === 'event' ? 'event' : d.kind}. ${verb} when it looks right.${sched}${missing}`;
+  const what = d.kind === 'event' ? 'event' : d.kind;
+  if (!noRecipient && mode === 'instant')
+    return d.kind === 'event'
+      ? 'Adding the event to your calendar now.'
+      : d.kind === 'call'
+        ? 'Calling now.'
+        : `${d.scheduledAt ? 'Scheduling' : 'Sending'} the ${what} now.${sched}`;
+  if (!noRecipient && mode === 'countdown') {
+    const verb = d.kind === 'event' ? 'added' : d.kind === 'call' ? 'made' : 'sent';
+    return `Here's the ${what}; it's ${d.scheduledAt ? 'scheduled' : verb} in ${AUTO_SEND_MS / 1000} seconds unless you tap Cancel.${sched}`;
+  }
+  const verb =
+    d.kind === 'event' ? 'Tap Add' : d.kind === 'call' ? 'Tap Call' : 'Tap Send or say "send it"';
+  return `Here's the ${what}. ${verb} when it looks right.${sched}${missing}`;
 }
 
 function makeDraft<K extends DraftKind>(
@@ -640,10 +659,14 @@ export async function contactNumber(name: string): Promise<PlannedAction> {
   };
 }
 
+/** The phone's new-contact screen failed to open once: later contacts go to the save card. */
+let contactFormFails = false;
+
 /**
  * "Save Mia's number, 07700 900123": the phone's own new-contact screen opens with the details
- * filled in, and the user saves it there (that screen is the confirmation; Sidekick has no
- * permission to write contacts). Android and iPhone.
+ * filled in, and the user saves it there (that screen is the confirmation). When it can't open,
+ * a card saves the contact directly after the tap (contact-edit.ts). The reply says only what
+ * happened. Android and iPhone.
  */
 export async function addContact(
   name: string,
@@ -652,33 +675,48 @@ export async function addContact(
 ): Promise<PlannedAction> {
   if (!phone.trim() && !email.trim())
     return { kind: 'reply', text: `What is ${name}'s number or email?` };
+  const who = name.trim();
+  const what = [phone.trim(), email.trim()].filter(Boolean).join(', ');
+  // Loaded on use: native modules.
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { planSaveContact } =
+    require('@/integrations/contact-edit') as typeof import('@/integrations/contact-edit');
+  if (contactFormFails)
+    return planSaveContact(
+      who,
+      phone,
+      email,
+      "Your Contacts app's new-contact screen doesn't open on this phone",
+    );
+  let shown: Launch<boolean>;
   try {
-    const [first, ...rest] = name.trim().split(/\s+/);
-    // Loaded on use (a native module).
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const Contacts = require('expo-contacts/legacy') as typeof import('expo-contacts/legacy');
-    // Not awaited: on iPhone it resolves only when the screen is closed.
-    void Contacts.presentFormAsync(
-      null,
-      {
-        contactType: 'person',
-        name: name.trim(),
-        firstName: first,
-        lastName: rest.join(' ') || undefined,
-        phoneNumbers: phone.trim() ? [{ label: 'mobile', number: phone.trim() }] : undefined,
-        emails: email.trim() ? [{ label: 'home', email: email.trim() }] : undefined,
-      },
-      { isNew: true },
-    ).catch(() => {});
-    const what = [phone.trim(), email.trim()].filter(Boolean).join(', ');
+    const { Contact } = require('expo-contacts') as typeof import('expo-contacts');
+    const [first, ...rest] = who.split(/\s+/);
+    // Settles only when the screen is closed: a failure to open shows within moments.
+    shown = await launchOutcome(
+      Contact.presentCreateForm({
+        givenName: first,
+        familyName: rest.join(' ') || undefined,
+        phones: phone.trim() ? [{ label: 'mobile', number: phone.trim() }] : undefined,
+        emails: email.trim() ? [{ label: 'home', address: email.trim() }] : undefined,
+      }),
+    );
+  } catch (error) {
+    shown = { state: 'failed', error };
+  }
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  if (shown.state === 'open')
     return {
       kind: 'reply',
       done: true,
-      text: `Your Contacts app is open with ${name.trim()} (${what}) filled in. Tap Save there to keep it.`,
+      text: `Your Contacts app is open with ${who} (${what}) filled in, so tap Save there to keep it.`,
     };
-  } catch {
-    return { kind: 'reply', done: false, text: "I couldn't open your Contacts app." };
-  }
+  if (shown.state === 'closed')
+    return shown.value
+      ? { kind: 'reply', done: true, text: `Saved ${who} (${what}) in your contacts.` }
+      : { kind: 'reply', done: false, text: `The Contacts screen closed without saving ${who}.` };
+  contactFormFails = true;
+  return planSaveContact(who, phone, email, "I couldn't open your Contacts app");
 }
 
 /** How far ahead "when is my dentist?" looks when no day is said. */
