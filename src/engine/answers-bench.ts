@@ -51,7 +51,7 @@ async function modelAnswer(q: string, now: Date) {
 async function runCase(c: BenchCase, log: Log): Promise<BenchLine> {
   const now = new Date();
   const t0 = Date.now();
-  const { decision } = await decideRequest(c.q).catch(() => ({
+  const { decision } = await decideRequest(c.q, c.state ? { device: c.state } : {}).catch(() => ({
     decision: { kind: 'answer' as const },
   }));
   let got: Canon = { tool: 'none', args: {} };

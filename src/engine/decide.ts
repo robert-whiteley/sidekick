@@ -11,33 +11,17 @@ import {
   catalogSystem,
   decidePrompt,
   DECIDE_TOOLS,
-  groupSystem,
-  groupToolSystem,
-  headedSystem,
+  keptTools,
   NOT_WITH_FILE,
-  parseGroupTool,
-  recheckPrompt,
-  TOOL_GROUPS,
   parseClassify,
   parseReply,
   REPLY_SYSTEM,
   replyPrompt,
   saysSeveral,
+  TURN_TOOLS,
   type Decision,
 } from './decide-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
-
-/** EXPERIMENT: which sorter design runs (docs/BENCH.md, "Fewer tool lines"); benches set it. */
-export type SorterDesign = 'flat' | 'two_stage' | 'recheck' | 'headed';
-let DESIGN: SorterDesign = 'flat';
-export const setSorterDesign = (d: SorterDesign) => {
-  DESIGN = d;
-};
-/** EXPERIMENT: tool lines left out of the sorter (a probe of "fewer lines"); benches set it. */
-let DROP: string[] = [];
-export const setSorterDrop = (names: string[]) => {
-  DROP = names;
-};
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
@@ -77,9 +61,10 @@ export async function decideRequest(
   several: boolean;
 }> {
   const t0 = Date.now();
-  // With a file attached, a question about a document is about that file: tools that read the
-  // camera, the phone or a typed sum aren't offered (NOT_WITH_FILE).
-  const tools = DECIDE_TOOLS.filter(
+  // What can act now follows the app's state, never the words. With a file attached, a question
+  // about a document is about that file: tools that read the camera, the phone or a typed sum
+  // can't act (NOT_WITH_FILE).
+  const now = DECIDE_TOOLS.filter(
     (t) =>
       (t.name !== 'draft' || opts.draftOpen) &&
       (t.name !== 'edit_photo' || opts.photo) &&
@@ -88,55 +73,43 @@ export async function decideRequest(
       (t.name !== 'last_photo' || !opts.photo) &&
       offeredNow(t.name, opts.device ?? {}) &&
       (t.name !== 'smart_home' || opts.smartHome) &&
-      !(opts.file && NOT_WITH_FILE.has(t.name)) &&
-      !DROP.includes(t.name),
+      !(opts.file && NOT_WITH_FILE.has(t.name)),
   );
+  // The kept prompt is the same in every state (keptTools); the few tools of a rare state come
+  // as lines with the request (TURN_TOOLS), and a pick that can't act now is answered.
+  const kept = keptTools(!!opts.smartHome);
+  const extra = now.filter((t) => TURN_TOOLS.has(t.name));
   const sort = async (previous?: { q: string; a: string }) => {
-    const prompt = decidePrompt(
-      question,
-      previous,
-      opts.photo,
-      opts.file,
-      !!opts.device?.screen && !!opts.photo,
+    const { text } = await askLlm(
+      decidePrompt(
+        question,
+        previous,
+        opts.photo,
+        opts.file,
+        !!opts.device?.screen && !!opts.photo,
+        extra,
+      ),
+      null,
+      () => {},
+      {
+        system: catalogSystem(kept),
+        // One word, or the first word and the comma after it when several things are asked.
+        maxTokens: 6,
+        scratch: true,
+        cacheSystem: true,
+      },
     );
-    const system =
-      DESIGN === 'two_stage'
-        ? groupSystem(tools)
-        : DESIGN === 'headed'
-          ? headedSystem(tools)
-          : catalogSystem(tools);
-    const { text } = await askLlm(prompt, null, () => {}, {
-      system,
-      // One word, or the first word and the comma after it when several things are asked.
-      maxTokens: 6,
-      scratch: true,
-      cacheSystem: true,
-    });
-    let decision = parseClassify(text, tools);
-    let reply = text.trim().slice(0, 30);
-    const word = /[a-z_]+/i.exec(text.trim())?.[0]?.toLowerCase() ?? '';
-    if (DESIGN === 'two_stage' && TOOL_GROUPS.some((g) => g.name === word)) {
-      const second = await askLlm(prompt, null, () => {}, {
-        system: groupToolSystem(word, tools),
-        maxTokens: 6,
-        scratch: true,
-        cacheSystem: true,
-      });
-      decision = parseGroupTool(second.text, word, tools);
-      reply = `${reply} > ${second.text.trim().slice(0, 20)}`;
-    } else if (DESIGN === 'recheck' && decision.kind === 'do') {
-      const second = await askLlm(recheckPrompt(prompt, decision.tool, tools), null, () => {}, {
-        system,
-        maxTokens: 6,
-        scratch: true,
-        cacheSystem: true,
-      });
-      const d2 = parseClassify(second.text, tools);
-      const w2 = /[a-z_]+/i.exec(second.text.trim())?.[0]?.toLowerCase() ?? '';
-      if (d2.kind === 'do' || w2 === 'answer') decision = d2;
-      reply = `${reply} > ${second.text.trim().slice(0, 20)}`;
-    }
-    return { decision, reply, several: saysSeveral(text) };
+    // Read against every tool's name, so a tool that can't act now ("stop_watching" with no watch
+    // on) is answered rather than taken for another one whose name is in it ("watch").
+    const picked = parseClassify(text, DECIDE_TOOLS);
+    return {
+      decision:
+        picked.kind === 'do' && !now.some((t) => t.name === picked.tool)
+          ? ({ kind: 'answer' } as Decision)
+          : picked,
+      reply: text.trim().slice(0, 30),
+      several: saysSeveral(text),
+    };
   };
   // With a recent exchange, the model first says whether the request replies to it (REPLY_SYSTEM).
   let follow = false;

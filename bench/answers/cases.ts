@@ -32,6 +32,11 @@ export type BenchCase = {
   lookup?: 'lookup' | 'none' | 'ask-model';
   /** For multi-step: the tools a full chain should use, in order. */
   chain?: string[];
+  /**
+   * The app state the request presumes (decide.ts `device`): "Say that again" needs an answer in
+   * the chat, or there is nothing to say again (repeat is offered only then).
+   */
+  state?: { answer?: boolean };
 };
 
 const k = (id: string, q: string, any: string[], extra: Partial<BenchCase> = {}): BenchCase => ({
@@ -708,7 +713,7 @@ export const CASES: BenchCase[] = [
     args: { what: 'bus' },
   },
   { id: 't-help', cat: 'tool', q: 'What can you do?', route: 'help' },
-  { id: 't-repeat', cat: 'tool', q: 'Say that again', route: 'repeat' },
+  { id: 't-repeat', cat: 'tool', q: 'Say that again', route: 'repeat', state: { answer: true } },
   {
     id: 't-hear-again',
     cat: 'tool',

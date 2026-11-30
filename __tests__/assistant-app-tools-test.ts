@@ -63,6 +63,8 @@ jest.mock('@/engine/llm', () => ({
   llmLoadCount: () => 1,
   prepareChat: jest.fn(),
   setChatStartSource: jest.fn(),
+  setKeptPromptsSource: jest.fn(),
+  prepareKept: jest.fn(),
 }));
 jest.mock('@/engine/location', () => ({ answerLocation: (...a: unknown[]) => mockLocation(...a) }));
 jest.mock('@/engine/phone-search', () => ({ findOnPhone: jest.fn() }));

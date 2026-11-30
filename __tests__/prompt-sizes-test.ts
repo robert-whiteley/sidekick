@@ -14,7 +14,14 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 
 import { aboutAppPart, type GuideState } from '@/engine/app-guide';
-import { catalogSystem, DECIDE_TOOLS, REPLY_SYSTEM } from '@/engine/decide-logic';
+import {
+  catalogSystem,
+  DECIDE_TOOLS,
+  decidePrompt,
+  REPLY_SYSTEM,
+  sorterSystem,
+  TURN_TOOLS,
+} from '@/engine/decide-logic';
 import { ALL_SPOKEN, ANSWER_STYLE_MAX, systemPrompt, withAnswerStyle } from '@/engine/prompts';
 import { EDIT_TOOL, PICTURE_TOOL, ROUTER_SYSTEM, SHEET_TOOL, TOOLS } from '@/engine/tools-logic';
 
@@ -94,6 +101,38 @@ const BUDGETS: Budget[] = [
       'merged for 1.0.3 (w2-multi asks for a word for each thing asked) (8,960 on the record branch alone; the state tools and smart_home are ' +
       'offered only in their state, so a plain request sees fewer). Read once and kept in the ' +
       'prefix cache, so a request costs its own words only. docs/BENCH.md, "Prompt budgets".',
+  },
+  {
+    name: 'sorter kept prompt (read in at load, the same in every state of the chat)',
+    text: sorterSystem(false),
+    chars: 9500,
+    date: '2026-11-30',
+    why:
+      '9,471 characters: the catalog without the seven tools of a rare state (TURN_TOOLS) and ' +
+      'without smart_home. What the phone reads in after each load, ahead of the first question.',
+  },
+  {
+    name: 'sorter kept prompt with Smart home on',
+    text: sorterSystem(true),
+    chars: 9730,
+    date: '2026-11-30',
+    why: '9,706 characters: the same and the smart_home line and example.',
+  },
+  {
+    name: 'sorter lines read with a request, every rare state at once',
+    text: decidePrompt(
+      '',
+      undefined,
+      false,
+      false,
+      false,
+      ALL_OFFERED.filter((t) => TURN_TOOLS.has(t.name)),
+    ),
+    chars: 980,
+    date: '2026-11-30',
+    why:
+      '968 characters (a photo, a draft, a file found, a screenshot, a watch and the ' +
+      'interpreter all at once; one state adds 40 to 380). Read with that request only.',
   },
   {
     name: 'sorter catalog without online lookup',
@@ -195,7 +234,13 @@ describe('nothing the user made is in an always-read prompt', () => {
   it('the sorter, reply and argument prompts are the same whatever the user has saved', () => {
     // Built twice: constants and pure functions of the tool list only.
     expect(catalogSystem(ALL_OFFERED, true)).toBe(catalogSystem(ALL_OFFERED, true));
-    for (const text of [catalogSystem(ALL_OFFERED, true), REPLY_SYSTEM, ROUTER_SYSTEM])
+    expect(sorterSystem()).toBe(sorterSystem());
+    for (const text of [
+      catalogSystem(ALL_OFFERED, true),
+      sorterSystem(true),
+      REPLY_SYSTEM,
+      ROUTER_SYSTEM,
+    ])
       expect(text).not.toMatch(/Saved fact|notes from|feedback from the user|How the user wants/i);
   });
 

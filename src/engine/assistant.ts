@@ -15,7 +15,9 @@ import {
   ensureLlm,
   llmLoadCount,
   prepareChat,
+  prepareKept,
   setChatStartSource,
+  setKeptPromptsSource,
 } from './llm';
 import {
   type ChatState,
@@ -85,6 +87,7 @@ import { liveCameraOn } from './live-camera';
 import { aboutAppNow, feedbackNow } from './about-app';
 import { latestFramePaths } from '@/memory/frames';
 import { recallPrompt } from '@/memory/recall-logic';
+import { ownedState } from './device-tools-logic';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
 import { decideRequest } from './decide';
@@ -94,7 +97,14 @@ import { findOnPhone } from './phone-search';
 import { foundItem, rememberFound } from './found-item';
 import { hasAnswerToSave } from './save-as';
 import { NO_SCREEN, NO_WORDS, screenNow, screenWords, withScreenText } from './screen-read';
-import { decisionLabel, lockSafe, type Decision, usesMemory } from './decide-logic';
+import {
+  decisionLabel,
+  lockSafe,
+  type Decision,
+  REPLY_SYSTEM,
+  sorterSystem,
+  usesMemory,
+} from './decide-logic';
 import { NOT_IN_ROUTINES } from './tools-logic';
 import { forgetRanges } from '@/memory/time-range';
 import type { ItemLink, PlannedAction } from '@/integrations/types';
@@ -208,6 +218,17 @@ export function conversation(): Conversation {
 }
 
 setChatStartSource(() => chatPrompt(conversation().state));
+// The sorter's prompt reads the same in every state of the chat (decide-logic.ts keptTools), so
+// it and the reply pass's are read in once after each load, ahead of the first question.
+setKeptPromptsSource(() => [sorterSystem(!!getSettings().smartHome), REPLY_SYSTEM]);
+// Smart home switched on or off changes it (its line): read the new one in then, not at the next
+// question.
+let smartHomeNow = !!getSettings().smartHome;
+onSettingsChange((st) => {
+  if (!!st.smartHome === smartHomeNow) return;
+  smartHomeNow = !!st.smartHome;
+  prepareKept();
+});
 
 // New "How Sidekick answers" text: the model's chat starts again with it (from the summary and
 // the last turns, so nothing said is lost).
@@ -816,6 +837,7 @@ async function answerRequest(
         found: !opts?.routine && !!foundItem(),
         answer: !opts?.routine && hasAnswerToSave(),
         screen: !opts?.routine && !!screenNow(),
+        ...ownedState(),
       },
       smartHome: !!getSettings().smartHome,
     }).catch(() => ({

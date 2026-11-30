@@ -5,6 +5,8 @@
  * - save_as: the chat has an answer — save it as a PDF, Word file, spreadsheet or text file;
  * - screen_text: a screenshot from the assist gesture is attached — read the screen's words out,
  *   or answer from its exact text.
+ * Four more tools of the catalog can only act in a state too, and are offered the same way
+ * (OFFERED_IN): repeat, stop_watching, list_watches and interpreter.
  * The handlers are file-actions.ts, save-as.ts and screen-read.ts. Tested in
  * __tests__/device-tools-test.ts.
  */
@@ -66,15 +68,62 @@ export const SCREEN_TOOL: ToolSpec = {
 
 export const DEVICE_TOOLS: ToolSpec[] = [FILE_TOOL, SAVE_TOOL, SCREEN_TOOL];
 
-/** The app state each of these tools needs (decide.ts). */
-export type DeviceState = { found?: boolean; answer?: boolean; screen?: boolean };
+/** The app state a request comes in, as far as the tools on offer go (decide.ts). */
+export type DeviceState = {
+  /** find_on_phone just found a photo or file. */
+  found?: boolean;
+  /** The chat has an answer (to save, or to say again). */
+  answer?: boolean;
+  /** A screenshot of the screen comes with the request. */
+  screen?: boolean;
+  /** A camera watch is on (focus-watch.ts). */
+  watching?: boolean;
+  /** The interpreter is open (interpreter.ts). */
+  interpreting?: boolean;
+};
+
+/**
+ * Tools that can only act in a state of the app, and the state: offered only then, so a plain
+ * request sees fewer lines. With repeat, both watch lines and the interpreter left out of a
+ * plain request, the sorter went from 188 to 192 of 202 with the model's top word on every
+ * runner (docs/BENCH.md, "Fewer tool lines"). Without the state there is nothing for them to do:
+ * no answer to say again, no watch to stop or list, no interpreter to stop or change; the
+ * request is then answered, as "nothing to repeat" was before.
+ */
+export const OFFERED_IN: Record<string, keyof DeviceState> = {
+  file_action: 'found',
+  save_as: 'answer',
+  screen_text: 'screen',
+  repeat: 'answer',
+  stop_watching: 'watching',
+  list_watches: 'watching',
+  interpreter: 'interpreting',
+};
+
+/**
+ * Who says whether a camera watch is on and the interpreter open: set by the modules that own
+ * that state (focus-watch.ts, interpreter.ts) when they load, so the assistant reads it without
+ * loading them. A module not loaded has nothing on.
+ */
+const owners: { watching?: () => boolean; interpreting?: () => boolean } = {};
+export function setStateOwner(key: 'watching' | 'interpreting', read: () => boolean) {
+  owners[key] = read;
+}
+export function ownedState(): Pick<DeviceState, 'watching' | 'interpreting'> {
+  const read = (f?: () => boolean) => {
+    try {
+      return !!f?.();
+    } catch {
+      return false;
+    }
+  };
+  return { watching: read(owners.watching), interpreting: read(owners.interpreting) };
+}
 
 /** Whether [tool] is offered in this state (other tools: always). */
 export function offeredNow(tool: string, s: DeviceState): boolean {
-  if (tool === FILE_TOOL.name) return !!s.found;
-  if (tool === SAVE_TOOL.name) return !!s.answer;
-  if (tool === SCREEN_TOOL.name) return !!s.screen;
-  return true;
+  const need = OFFERED_IN[tool];
+  return !need || !!s[need];
 }
 
 // --- Files made from answers ---

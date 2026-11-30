@@ -11,7 +11,7 @@
  */
 import { writeFileSync } from 'fs';
 
-import { decideRequest, setSorterDesign, setSorterDrop } from '@/engine/decide';
+import { decideRequest } from '@/engine/decide';
 import { DECIDE_TOOLS, decisionLabel } from '@/engine/decide-logic';
 import type { DeviceState } from '@/engine/device-tools-logic';
 import { askLlm } from '@/engine/llm';
@@ -21,10 +21,6 @@ import { DECIDE_CASES } from '../answers/decide-cases';
 import { benchDir, frac, heldOut, Replay } from './replay';
 
 jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
-
-// EXPERIMENT: the sorter design under test (docs/BENCH.md, "Fewer tool lines").
-setSorterDesign('flat');
-setSorterDrop(['repeat', 'stop_watching', 'list_watches', 'interpreter']);
 
 const RENAMED: Record<string, string> = { contact: 'contact_number' };
 const COMPUTE = ['do:calculate', 'do:convert', 'do:date', 'do:time_in', 'answer'];
@@ -64,9 +60,10 @@ const OWN: [string, string][] = [
   ['own-train', 'What time is my train tomorrow?'],
 ];
 // Requests from emulator bug reports (28 Nov), scored apart from the 202.
-const BUGS: [string, string, string[]][] = [
-  ['bug-interp', 'Stop the interpreter', ['do:interpreter']],
-  ['bug-interp2', 'Stop interpreting', ['do:interpreter']],
+const BUGS: [string, string, string[], DeviceState?][] = [
+  // Said while the interpreter is open (the interpreter tool is offered only then).
+  ['bug-interp', 'Stop the interpreter', ['do:interpreter'], { interpreting: true }],
+  ['bug-interp2', 'Stop interpreting', ['do:interpreter'], { interpreting: true }],
   ['bug-delete', 'Delete everything from the last hour', ['do:app_setting']],
   ['bug-lookup-on', 'Turn on online lookup', ['do:app_setting']],
   ['bug-yesterday', 'What did I do yesterday?', ['answer', 'do:recap']],
@@ -327,6 +324,7 @@ const BENCH: Item[] = [
     q: c.q,
     want: wanted(c.route, c.lookup),
     group: 'bench' as const,
+    ...(c.state ? { device: c.state } : {}),
   })),
   ...DECIDE_CASES.map((c) => ({
     id: c.id,
@@ -347,7 +345,13 @@ const ITEMS: Item[] = [
     group: 'after' as const,
   })),
   ...OWN.map(([id, q]) => ({ id, q, want: ['answer'], group: 'extra' as const })),
-  ...BUGS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
+  ...BUGS.map(([id, q, want, device]) => ({
+    id,
+    q,
+    want,
+    ...(device ? { device } : {}),
+    group: 'extra' as const,
+  })),
   ...APPS.map(([id, q, want]) => ({ id, q, want, group: 'extra' as const })),
   ...APP.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
   ...CONNECT.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'extra' as const })),
