@@ -121,3 +121,41 @@ export function needsIngredient(from: string, to: string): boolean {
 /** The reply when a volume and a weight were asked for an ingredient not in the table. */
 export const NEEDS_INGREDIENT =
   'A volume to a weight depends on the ingredient, and I only know common cooking ones, like flour, sugar, butter, rice or milk.';
+
+const WORD_NUMBERS: Record<string, number> = {
+  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, half: 0.5,
+}; // prettier-ignore
+
+/**
+ * A cooking conversion read from the request itself ("How many grams is 3 cups of flour?"):
+ * an amount with a volume or weight unit, the other kind of unit named elsewhere in it, and a
+ * known ingredient. For when the model handed it to the sum tool, which has no units (decide
+ * bench, 30 Nov: "do:calculate"). Null unless all three are there.
+ */
+export function ingredientFromQuestion(question: string): string | null {
+  const w = question
+    .toLowerCase()
+    .replace(/[?!.,]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  for (let i = 0; i < w.length - 1; i++) {
+    const amount = /^\d+(\.\d+)?$/.test(w[i]) ? Number(w[i]) : WORD_NUMBERS[w[i]];
+    if (amount === undefined) continue;
+    const from = splitUnit(w.slice(i + 1, i + 4).join(' '));
+    if (!from) continue;
+    const used =
+      w
+        .slice(i + 1, i + 4)
+        .join(' ')
+        .split(' ').length - (from.rest ? from.rest.split(' ').length : 0);
+    const other = [...w.slice(0, i), ...w.slice(i + 1 + used)];
+    for (let j = 0; j < other.length; j++) {
+      const to = splitUnit(other.slice(j, j + 3).join(' '));
+      if (!to || to.unit.dim === from.unit.dim) continue;
+      const fromWords = w.slice(i + 1, i + 1 + used).join(' ');
+      const r = convertIngredient(amount, fromWords, other.slice(j, j + 3).join(' '), question);
+      if (r) return r;
+    }
+  }
+  return null;
+}

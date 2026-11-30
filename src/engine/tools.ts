@@ -57,7 +57,7 @@ import {
   timerRefusal,
   type DateArgs,
 } from '@/integrations/compute';
-import { NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
+import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
 import { translateRefusal } from '@/integrations/translate';
 import { addedThings, namedList, withListMark } from '@/integrations/reminders-logic';
 import type { FindRequest } from './phone-search';
@@ -603,7 +603,12 @@ async function toolOutcome(
     case 'look':
       return { kind: 'answer', look: true };
     case 'calculate':
-      return computed(calculateTool(str(a.expression)), "I couldn't work that sum out.");
+      // Cups of flour in grams handed to the sum tool: the request's own amount, units and
+      // ingredient (cooking.ts), else the sum.
+      return computed(
+        ingredientFromQuestion(question) ?? calculateTool(str(a.expression)),
+        "I couldn't work that sum out.",
+      );
     case 'convert':
       return computed(
         convertTool(a.amount as number, str(a.from), str(a.to), question),
