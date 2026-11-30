@@ -420,11 +420,14 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'routine',
-    desc: 'you carry out an instruction for me later or again and again (e.g. tell me the weather every morning, read out messages from someone)',
+    // Listing and deleting are this tool's too: "What routines do I have?" read out the to-do
+    // list (phone, vc13). Setting one up waits for a card with the schedule (routines-tool.ts).
+    desc: "you carry out an instruction later or repeatedly (e.g. tell me the weather each morning, read out Sam's texts); list or delete routines",
     kind: 'action',
     args: {
-      when: req('e.g. in 10 minutes, at 5pm, every day at 6pm, whenever Sam messages me'),
-      instruction: req('what to do then'),
+      do: oneOf(['add', 'show', 'delete'], true),
+      when: s('to add: e.g. in 10 minutes, at 5pm, every day at 6pm, whenever Sam messages me'),
+      instruction: s('to add: what to do then; to delete: which routine'),
     },
   },
   {

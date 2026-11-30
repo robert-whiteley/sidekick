@@ -55,6 +55,11 @@ export type Continue = {
   noRerun?: boolean;
   /** A permission's name ("Calendar permission"): asking and the answer are recorded (activity.ts). */
   permission?: string;
+  /**
+   * Cards for the same thing under another key ("access:contacts" and the contacts copy's
+   * "access:contacts-source"): one of them is shown at a time. Defaults to the key.
+   */
+  group?: string;
 };
 
 type Running = { question: string; rerun: boolean };
@@ -70,6 +75,8 @@ const appForeground: Foreground = (cb) => {
   // Loaded on use: logic tests have no react-native.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { AppState } = require('react-native') as typeof import('react-native');
+  // A test's stand-in for react-native may have none: nothing to wait for then.
+  if (!AppState?.addEventListener) return () => {};
   const sub = AppState.addEventListener('change', (s) => {
     if (s !== 'active') return;
     sub.remove();
@@ -79,6 +86,40 @@ const appForeground: Foreground = (cb) => {
 };
 let onForeground: Foreground = appForeground;
 let waiting: (() => void) | null = null;
+/**
+ * Cards on screen that can tell whether what they ask for is given now (`check`): once it is,
+ * by this card or another way (the phone's settings, Settings → Connections), the card goes.
+ */
+const checkable = new Map<string, () => boolean | Promise<boolean>>();
+let settling: (() => void) | null = null;
+
+/** Removes the cards whose permission is given now; true when one went. */
+export async function settleCards(): Promise<boolean> {
+  let gone = false;
+  for (const [key, check] of [...checkable]) {
+    if (!notices.all.some((n) => n.key === key)) {
+      checkable.delete(key);
+      continue;
+    }
+    const ok = await Promise.resolve()
+      .then(check)
+      .catch(() => false);
+    if (!ok) continue;
+    checkable.delete(key);
+    notices.dismiss(key);
+    gone = true;
+  }
+  return gone;
+}
+
+/** While a checkable card is on screen: looked at each time the app comes back to the front. */
+function settleOnForeground() {
+  if (settling || !checkable.size) return;
+  settling = onForeground(() => {
+    settling = null;
+    void settleCards().then(settleOnForeground, () => {});
+  });
+}
 
 /**
  * The request being answered now. [rerun] false: it can't be asked again by itself (a photo or
@@ -117,11 +158,17 @@ export function setForeground(f: Foreground | null) {
 export function continueAfter(c: Continue, now = Date.now()): boolean {
   const will = !!running?.rerun && !c.noRerun && !!rerunner;
   if (will) pendingRequests.remember(running!.question, c.key, now);
-  const old = cards.get(c.key);
+  // One card per thing asked for: asking again replaces the card that is there.
+  const group = c.group ?? c.key;
+  const old = cards.get(group);
   if (old) notices.dismiss(old);
   // A new key each time: a decision card with the same key is held back for a day (notices.ts).
   const key = `continue:${c.key}:${++seq}`;
-  cards.set(c.key, key);
+  cards.set(group, key);
+  if (c.check) {
+    checkable.set(key, c.check);
+    settleOnForeground();
+  }
   // Still the waiting request, and in its window: asked again in place.
   const again = () => {
     permissionNote(c.permission, 'done');
@@ -139,7 +186,8 @@ export function continueAfter(c: Continue, now = Date.now()): boolean {
       at: now,
     },
     () => {
-      if (cards.get(c.key) === key) cards.delete(c.key);
+      if (cards.get(group) === key) cards.delete(group);
+      checkable.delete(key);
       void c
         .run()
         .catch(() => false as const)
@@ -166,6 +214,20 @@ export function continueAfter(c: Continue, now = Date.now()): boolean {
   return will;
 }
 
+/**
+ * New chat: the cards and the request waiting on one belong to the chat that is left (their
+ * notices go with notices.newChat), so nothing is asked again in the new one.
+ */
+export function forgetChatCards() {
+  waiting?.();
+  waiting = null;
+  settling?.();
+  settling = null;
+  cards.clear();
+  checkable.clear();
+  pendingRequests.clear();
+}
+
 /** Tests. */
 export function resetContinue() {
   running = null;
@@ -173,6 +235,9 @@ export function resetContinue() {
   waiting?.();
   waiting = null;
   cards.clear();
+  checkable.clear();
+  settling?.();
+  settling = null;
   pendingRequests.clear();
   onForeground = appForeground;
 }

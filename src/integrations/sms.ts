@@ -65,6 +65,7 @@ export function offerAssistantRole(): void {
     notices.post(
       {
         key: 'telephony-assistant',
+        app: true,
         kind: 'decision',
         text:
           'To read and send your texts and say who called, make Sidekick your phone’s ' +

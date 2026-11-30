@@ -202,10 +202,12 @@ export function checkStorage(now = Date.now()): StorageReport {
   // What pauses while space is short (storage-guard.ts); re-read at once after a clean-up.
   forgetSpaceLevel();
   const short = total > 0 ? spaceStateMessage(spaceLevel(after, total, reserve), after) : null;
-  if (short) notices.post({ key: 'storage-short', kind: 'info', text: short, href: '/storage' });
+  if (short)
+    notices.post({ app: true, key: 'storage-short', kind: 'info', text: short, href: '/storage' });
   if (plan.forSpace.length > 0) {
     notices.post({
       key: 'storage-cleanup',
+      app: true,
       kind: 'info',
       text: `Freed ${formatBytes(plan.forSpace.reduce((n, f) => n + f.bytes, 0))} by clearing old recordings, to keep space free for your phone.`,
       href: '/storage',
@@ -215,6 +217,7 @@ export function checkStorage(now = Date.now()): StorageReport {
     notices.post(
       {
         key: 'storage-full',
+        app: true,
         kind: 'decision',
         severity: fc.status === 'tight' ? 2 : 1,
         text:
@@ -254,6 +257,7 @@ function onCameraStorage(e: {
   if (e.reason === 'ok') return;
   notices.post({
     key: 'camera-storage',
+    app: true,
     kind: 'info',
     text:
       e.reason === 'full'

@@ -22,6 +22,13 @@ export type ChatMessage = {
   media?: ChatMedia[];
   /** A user message sent with a file from the composer: its chip, shown above the words. */
   file?: SentFile;
+  /**
+   * A user message shown in other words than the model got ("Ask about this" on a setting: the
+   * setting's id stays out of sight): the words asked, used again by Try again.
+   */
+  asked?: string;
+  /** Where it was asked from, for the answer only (chat-bridge.ts aboutWhere). */
+  where?: string;
   /** A phone action waiting for OK (engine/actions.ts), shown as a card under the answer. */
   draftId?: string;
   /** Said while Off the record: shown now, never saved, gone when the mode is left. */

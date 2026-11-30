@@ -137,6 +137,7 @@ async function check(userPicked: boolean) {
     notices.post(
       {
         key: 'model-update',
+        app: true,
         kind: 'decision',
         text: `A better model for this phone is ready: ${catalogModel(want).label} (${formatGB(bytesFor(want, d.soc))}). Download it on Wi-Fi?`,
         href: '/settings/models',
@@ -188,6 +189,7 @@ async function download(active: ActiveChat, want: ChatModelId, soc: string, user
   if (SidekickNative.llmIsLoaded()) {
     notices.post({
       key: 'model-update',
+      app: true,
       kind: 'info',
       text: `${catalogModel(want).label} downloaded; it takes over next time Sidekick starts.`,
       href: '/settings/models',
@@ -208,6 +210,7 @@ export function noteLlmLoaded(r: LlmLoadResult) {
     setState({ phase: 'current' });
     notices.post({
       key: 'model-update',
+      app: true,
       kind: 'info',
       text: `Now using ${catalogModel(a.id).label}.`,
       href: '/settings/models',
@@ -220,6 +223,7 @@ export function noteLlmLoaded(r: LlmLoadResult) {
     setState({ phase: 'current' });
     notices.post({
       key: 'model-update',
+      app: true,
       kind: 'info',
       text: `${catalogModel(a.id).label} didn't run on this phone; still using ${catalogModel(a.previous).label}.`,
       href: '/settings/models',

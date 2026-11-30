@@ -417,3 +417,49 @@ describe('several things in one request', () => {
     expect(r.parts).toBeUndefined();
   });
 });
+
+describe('Off the record (phone, vc13: asked again in it, "I have no access to that")', () => {
+  beforeEach(() => {
+    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+  });
+  type Opts = { keepHistory: boolean; offRecord: boolean; turns?: { text: string }[] };
+  const opts = () => mockAskLlm.mock.calls.at(-1)![3] as Opts;
+
+  it('says only saving is off, and a fresh off-the-record chat starts with what was said in it', async () => {
+    await answer('My test locker code is 4321', null, () => {}, { offTheRecord: true });
+    expect(lastPrompt()).toMatch(/^Off the record: nothing from this chat is saved/);
+    expect(opts()).toMatchObject({ offRecord: true, keepHistory: false });
+    // A main-chat turn in between (a routine's run) closes the model's off-the-record chat.
+    await answer('What time is it in Tokyo?', null, () => {});
+    await answer("What's my locker code?", null, () => {}, { offTheRecord: true });
+    expect(opts()).toMatchObject({ offRecord: true, keepHistory: false });
+    expect(opts().turns!.map((t) => t.text)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/My test locker code is 4321/),
+        'model answer',
+      ]),
+    );
+    expect(mockRemember).not.toHaveBeenCalledWith(
+      expect.stringMatching(/locker/),
+      expect.anything(),
+    );
+  });
+});
+
+it('where it was asked from goes into the answer, never the question', async () => {
+  sortedAs('help');
+  mockRunTool.mockResolvedValue({ kind: 'answer', about: 'settings', setting: 'keep_video' });
+  await answer(
+    'About the “Keep video for” setting (keep_video): What does this do?',
+    null,
+    () => {},
+    {
+      where:
+        'The user asked this in Settings › Storage, where the “Keep video for” setting is on screen.',
+    },
+  );
+  expect(lastPrompt()).toMatch(
+    /^ABOUT-THIS-APP settings keep_video\nThe user asked this in Settings › Storage/,
+  );
+  expect(mockDecide.mock.calls.at(-1)![0]).not.toMatch(/Settings › Storage/);
+});

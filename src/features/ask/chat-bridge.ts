@@ -36,8 +36,11 @@ export function chatTail(msgs: ChatMessage[], progress = '', queued = 0): ChatTa
   };
 }
 
-/** What a message from the bar is about: a row's name and, for a setting, its registry id. */
-export type Subject = { name: string; id?: string };
+/**
+ * What a message from the bar is about: a row's name, for a setting its registry id, and the
+ * page it is on ("Camera & audio").
+ */
+export type Subject = { name: string; id?: string; page?: string };
 
 /**
  * A message about one thing on a page. A setting is named with its registry id, which is the
@@ -54,14 +57,46 @@ export function aboutMessage(subject: Subject | string | null, text: string): st
 }
 export const DEFAULT_ABOUT_QUESTION = 'What does this do?';
 
-type Sender = (text: string) => void;
+/**
+ * The same message as the user sees it in the chat: the setting by its name only, never its id
+ * (`About “Keep video for”: What does this do?`).
+ */
+export function aboutLabel(subject: Subject | string | null, text: string): string {
+  const t = text.trim();
+  if (!subject) return t;
+  const name = typeof subject === 'string' ? subject : subject.name;
+  return `About “${name}”: ${t || DEFAULT_ABOUT_QUESTION}`;
+}
+
+/**
+ * Where it was asked, for the answer only (so it doesn't say "open Settings" to someone who is
+ * there): `The user asked this in Settings › Camera & audio, where the “Keep video for” setting
+ * is on screen.`
+ */
+export function aboutWhere(subject: Subject | null): string | undefined {
+  if (!subject?.page) return undefined;
+  const page = subject.page === 'Settings' ? 'Settings' : `Settings › ${subject.page}`;
+  const what = subject.id ? `the “${subject.name}” setting` : `“${subject.name}”`;
+  return `The user asked this in ${page}, where ${what} is on screen.`;
+}
+
+/** A message for the chat: the words the model gets, and what the chat shows and adds. */
+export type Outgoing = {
+  text: string;
+  /** Shown in the chat instead of [text] (the setting's id stays out of sight). */
+  label?: string;
+  /** Where it was asked, for the answer only. */
+  where?: string;
+};
+
+type Sender = (text: string, extra?: Omit<Outgoing, 'text'>) => void;
 
 export class ChatBridge {
   private sender: Sender | null = null;
   private current: ChatTail = EMPTY;
   private about: Subject | null = null;
   /** Sent while the chat screen was not there (a page opened by a link): delivered when it is. */
-  private waiting: string[] = [];
+  private waiting: Outgoing[] = [];
   private listeners = new Set<() => void>();
 
   /**
@@ -75,7 +110,7 @@ export class ChatBridge {
         if (this.sender !== s) return;
         const all = this.waiting;
         this.waiting = [];
-        all.forEach((m) => s(m));
+        all.forEach(({ text, ...extra }) => s(text, extra));
         this.emit();
       });
     this.emit();
@@ -100,9 +135,12 @@ export class ChatBridge {
     return this.about?.name ?? null;
   }
 
-  /** "Ask about this" on a row: the bar opens with it as the subject ([id]: a registry setting). */
-  askAbout(subject: string | null, id?: string) {
-    this.about = subject ? { name: subject, id } : null;
+  /**
+   * "Ask about this" on a row: the bar opens with it as the subject ([id]: a registry setting;
+   * [page]: the page it is on).
+   */
+  askAbout(subject: string | null, id?: string, page?: string) {
+    this.about = subject ? { name: subject, id, page } : null;
     this.emit();
   }
 
@@ -118,9 +156,12 @@ export class ChatBridge {
   send(text: string): boolean {
     const message = aboutMessage(this.about, text);
     if (!message) return false;
+    const extra = this.about
+      ? { label: aboutLabel(this.about, text), where: aboutWhere(this.about) }
+      : {};
     this.about = null;
-    if (this.sender) this.sender(message);
-    else this.waiting.push(message);
+    if (this.sender) this.sender(message, extra);
+    else this.waiting.push({ text: message, ...extra });
     this.emit();
     return true;
   }

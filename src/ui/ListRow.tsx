@@ -50,16 +50,15 @@ export function ListRow(props: {
     </>
   );
   const askHelp = useContext(RowHelpContext);
-  // Pages that open another page explain themselves there.
-  const help =
-    askHelp && !props.navigates
-      ? () =>
-          askHelp({
-            title: props.title,
-            text: props.help ?? props.supporting,
-            id: props.settingId,
-          })
-      : undefined;
+  // A row that opens a page has the same help (a long press on Storage just opened it, vc13).
+  const help = askHelp
+    ? () =>
+        askHelp({
+          title: props.title,
+          text: props.help ?? props.supporting,
+          id: props.settingId,
+        })
+    : undefined;
   if (!props.onPress && !help) return <View style={styles.row}>{body}</View>;
   return (
     <Tappable
