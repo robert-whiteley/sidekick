@@ -32,6 +32,31 @@ export const LIST_NAME: Record<RemindersIn, string> = {
   apple: 'Apple Reminders',
 };
 
+/** Words that name the to-do list itself, not a list of its own. */
+const PLAIN_LIST = /^(to-?do|todo|to do|tasks?|reminders?|sidekick|own|whole|full|entire)$/;
+
+/**
+ * A list of its own named in [text] ("my shopping list" → "shopping"), kept in the to-do list as
+ * a mark on each item ("Eggs (shopping list)"); null for the to-do list itself or no list.
+ */
+export function namedList(text: string): string | null {
+  const m = /\b(?:my|the|our|a)\s+((?:[a-z][a-z'-]*\s+){0,2}?[a-z][a-z'-]*)\s+list\b/i.exec(text);
+  if (!m) return null;
+  const name = m[1].toLowerCase().replace(/\s+/g, ' ').trim();
+  if (PLAIN_LIST.test(name) || name.split(' ').every((w) => PLAIN_LIST.test(w))) return null;
+  return name;
+}
+
+/** The mark an item on a named list carries in its title. */
+export const listMark = (list: string) => `(${list} list)`;
+
+export const onList = (title: string, list: string) =>
+  title.toLowerCase().includes(listMark(list).toLowerCase());
+
+/** [title] with its list's mark, once. */
+export const withListMark = (title: string, list: string) =>
+  onList(title, list) ? title : `${title} ${listMark(list)}`;
+
 const two = (n: number) => String(n).padStart(2, '0');
 
 /** "2026-11-30 09:00" in the phone's time, or the day alone. */

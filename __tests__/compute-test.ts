@@ -1,4 +1,10 @@
-import { calculateTool, convertTool, dateTool, timeInTool } from '../src/integrations/compute';
+import {
+  calculateTool,
+  convertTool,
+  dateTool,
+  timeInTool,
+  timerRefusal,
+} from '../src/integrations/compute';
 
 const now = new Date(2026, 10, 26, 14, 30); // Thursday 26 November 2026
 
@@ -41,7 +47,53 @@ describe('date', () => {
   });
   it('needs its arguments', () => {
     expect(dateTool({ ask: 'days_until' }, now)).toBeNull();
-    expect(dateTool({ ask: 'weekday', date: '2026-02-30' }, now)).toBeNull();
+    expect(dateTool({ ask: 'weekday', date: 'my birthday' }, now)).toBe(
+      "I couldn't work out which date “my birthday” is.",
+    );
+  });
+  it('says a date that does not exist does not', () => {
+    expect(dateTool({ ask: 'weekday', date: '2026-02-30' }, now)).toMatch(/doesn't exist/);
+    expect(dateTool({ ask: 'weekday', date: '2025-02-29' }, now)).toBe(
+      "29 February 2025 doesn't exist: 2025 isn't a leap year, so February has 28 days.",
+    );
+  });
+  it('reads holidays and days near now (phone, 30 Nov: Christmas was not worked out)', () => {
+    const mon = new Date(2026, 10, 30, 9, 0);
+    expect(dateTool({ ask: 'days_until', date: 'Christmas' }, mon)).toBe(
+      '25 days until Friday 25 December 2026.',
+    );
+    expect(dateTool({ ask: 'weekday', date: 'next Friday' }, mon)).toBe(
+      '4 December 2026 is a Friday.',
+    );
+    expect(dateTool({ ask: 'days_until', date: 'end of the month' }, mon)).toMatch(/^That's today/);
+    expect(dateTool({ ask: 'days_since', date: 'Halloween' }, mon)).toBe(
+      '30 days since Saturday 31 October 2026.',
+    );
+  });
+  it('adds days exactly, across months and years', () => {
+    expect(dateTool({ ask: 'add_days', date: '2026-12-15', days: 90 }, now)).toBe(
+      '90 days after Tuesday 15 December 2026 is Monday 15 March 2027.',
+    );
+    expect(dateTool({ ask: 'add_days', date: '15 March 2027', days: -90 }, now)).toBe(
+      '90 days before Monday 15 March 2027 is Tuesday 15 December 2026.',
+    );
+    expect(dateTool({ ask: 'add_days', date: '2028-02-28', days: 1 }, now)).toMatch(
+      /Tuesday 29 February 2028/,
+    );
+  });
+});
+
+describe('timer', () => {
+  it('refuses a negative or empty timer plainly (phone, 30 Nov)', () => {
+    expect(timerRefusal(-5)).toMatch(/^I can't set a timer for a negative time/);
+    expect(timerRefusal(5, 'Set a timer for minus 5 minutes')).toMatch(/negative/);
+    expect(timerRefusal(5, 'timer for -5 minutes')).toMatch(/negative/);
+    expect(timerRefusal(0)).toMatch(/needs some time/);
+  });
+  it('lets a real timer through', () => {
+    expect(timerRefusal(5, 'Set a 5-minute timer')).toBeNull();
+    expect(timerRefusal(1.5, 'timer for 90 seconds')).toBeNull();
+    expect(timerRefusal(10, 'Set a timer for 10 minutes minus nothing')).toBeNull();
   });
 });
 

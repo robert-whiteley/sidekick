@@ -23,6 +23,9 @@ import {
   doneLine,
   dueText,
   LIST_NAME,
+  listMark,
+  namedList,
+  onList,
   reminderLine,
   type ReminderItem,
   type RemindersIn,
@@ -158,6 +161,28 @@ export async function remindersTool(
   } catch (e) {
     console.log(`[reminders] list failed: ${errorLabel(e)}`);
     return reply(`I couldn’t read ${name}.`);
+  }
+  // "What's on my shopping list?": the items marked for that list (added with its name).
+  const list = a.do === 'show' ? namedList(question) : null;
+  if (list) {
+    const on = items.filter((r) => onList(r.title, list));
+    if (!on.length) {
+      const others = items.length
+        ? ` There ${items.length === 1 ? 'is 1 other item' : `are ${items.length} other items`} in ${name}.`
+        : '';
+      return reply(`Nothing is on your ${list} list in ${name} yet.${others}`, [store.link]);
+    }
+    const shown = on.map((r) =>
+      reminderLine({ ...r, title: r.title.replace(listMark(list), '').trim() }),
+    );
+    const said = await answerFromData(
+      ask,
+      question,
+      `The user's ${list} list (kept in ${name}), not done yet`,
+      shown.join('\n'),
+      now,
+    );
+    return reply(said ?? shown.join('\n'), [store.link]);
   }
   if (!items.length) return reply(`There is nothing to do in ${name}.`, [store.link]);
   const lines = items.map(reminderLine);

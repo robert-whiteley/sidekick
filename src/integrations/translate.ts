@@ -8,3 +8,54 @@
 export function translatePrompt(text: string, target: string): string {
   return `Translate the text between the markers into ${target}. Reply with only the translation, nothing else. If it is already in ${target}, translate it into English instead.\n<<<\n${text.trim()}\n>>>`;
 }
+
+/**
+ * Languages the on-device model translates into, by their English names (and a few of their
+ * own). A target named with more words ("Brazilian Portuguese", "formal French") counts when one
+ * of its words is here.
+ */
+const LANGUAGES = new Set(
+  (
+    'afrikaans albanian amharic arabic armenian assamese azerbaijani azeri basque belarusian ' +
+    'bengali bangla bosnian breton bulgarian burmese cantonese catalan cebuano chichewa chinese ' +
+    'mandarin corsican croatian czech danish dari dutch flemish english esperanto estonian ' +
+    'faroese farsi filipino tagalog finnish french frisian galician georgian german greek ' +
+    'gujarati haitian creole hausa hawaiian hebrew hindi hmong hungarian icelandic igbo ' +
+    'indonesian malay irish gaelic italian japanese javanese kannada kazakh khmer kinyarwanda ' +
+    'korean kurdish kyrgyz lao latin latvian lithuanian luxembourgish macedonian malagasy ' +
+    'malayalam maltese maori marathi mongolian nepali norwegian bokmal nynorsk odia oriya oromo ' +
+    'pashto persian polish portuguese punjabi quechua romanian russian samoan sanskrit scots ' +
+    'serbian sesotho shona sindhi sinhala slovak slovenian somali spanish sundanese swahili ' +
+    'swedish tajik tamil tatar telugu thai tibetan tigrinya tongan turkish turkmen twi ' +
+    'ukrainian urdu uyghur uzbek vietnamese welsh wolof xhosa yiddish yoruba zulu ' +
+    'español espanol français francais deutsch italiano português portugues nederlands polski ' +
+    'русский 中文 日本語 한국어 العربية'
+  ).split(' '),
+);
+
+/** Made-up languages from books, films and games: the model invents words for them. */
+const FICTIONAL = new Set(
+  (
+    'klingon tlhingan elvish sindarin quenya dothraki valyrian navi huttese minionese simlish ' +
+    'parseltongue newspeak dovahzul mandoa ewokese shyriiwook wookiee gallifreyan nadsat lapine ' +
+    'groot vulcan romulan'
+  ).split(' '),
+);
+
+/**
+ * Why text can't be translated into [target], or null when it can: a made-up language, or a
+ * name that isn't a language the model knows, is said plainly instead of an invented reply.
+ */
+export function translateRefusal(target: string): string | null {
+  const shown = target.trim();
+  const words = shown
+    .toLowerCase()
+    .replace(/[’'\-]/g, '')
+    .split(/[^\p{L}\p{M}]+/u)
+    .filter(Boolean);
+  if (!words.length) return 'Which language should I translate it into?';
+  if (words.some((w) => FICTIONAL.has(w)))
+    return `I can't translate into ${shown}: it's a made-up language, and I don't know it well enough to get it right.`;
+  if (words.some((w) => LANGUAGES.has(w))) return null;
+  return `I can't translate into ${shown}: it isn't a language I know well enough to translate into.`;
+}
