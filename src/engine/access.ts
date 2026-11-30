@@ -183,6 +183,7 @@ export async function accessState(id: AccessId): Promise<AccessState> {
 export function needContacts(what: string): PlannedAction {
   const will = continueAfter({
     key: 'access:contacts-source',
+    group: 'access:contacts',
     text:
       `To ${what}, Sidekick needs your contacts and keeps a read-only copy that never ` +
       'leaves this phone.',

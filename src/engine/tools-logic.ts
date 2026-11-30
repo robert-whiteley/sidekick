@@ -423,11 +423,16 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'routine',
+    // The line is main's: adding "; list or delete them" sorted the four routine cases from the
+    // phone right but cost 3 of the 202 (cloud bench, 30 Nov), so listing and deleting are this
+    // tool's arguments (routines-tool.ts) for when the sorter picks it. Setting one up waits for
+    // a card with the schedule.
     desc: 'you carry out an instruction for me later or again and again (e.g. tell me the weather every morning, read out messages from someone)',
     kind: 'action',
     args: {
-      when: req('e.g. in 10 minutes, at 5pm, every day at 6pm, whenever Sam messages me'),
-      instruction: req('what to do then'),
+      do: oneOf(['add', 'show', 'delete'], true),
+      when: s('to add: e.g. in 10 minutes, at 5pm, every day at 6pm, whenever Sam messages me'),
+      instruction: s('to add: what to do then; to delete: which routine'),
     },
   },
   {

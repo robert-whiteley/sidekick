@@ -17,6 +17,7 @@ export function checkWhatsNew(current: string | null = Application.nativeApplica
   if (shouldShowWhatsNew(lastSeen, current)) {
     notices.post({
       key: 'whats-new',
+      app: true,
       kind: 'info',
       text: `Updated to ${current} · see what's new`,
       href: '/whats-new',

@@ -217,6 +217,7 @@ function postWaiting(j: OnlineJob) {
   notices.post(
     {
       key: cardKey(j.id),
+      app: true,
       kind: 'decision',
       text: waitingCard(j),
       severity: 0,
@@ -239,6 +240,7 @@ function postReady(j: OnlineJob) {
   notices.post(
     {
       key: cardKey(j.id),
+      app: true,
       kind: 'decision',
       text: title,
       severity: 1,
@@ -271,6 +273,7 @@ export async function startDirections(id: string): Promise<void> {
     .catch(() => null);
   notices.post({
     key: `online-done:${id}`,
+    app: true,
     kind: 'info',
     text: said ?? `I couldn't open directions to ${j.question}.`,
   });
@@ -390,6 +393,7 @@ export function drainOnlineQueue(now = Date.now()): Promise<void> {
           .catch(() => {});
         notices.post({
           key: cardKey(j.id),
+          app: true,
           kind: 'decision',
           text: `${title}\n${text}`,
           severity: 1,

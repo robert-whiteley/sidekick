@@ -1,6 +1,6 @@
 // ui-exception-file: the docked ask bar is the chat composer's small twin (a rounded field with a send button)
 import { router } from 'expo-router';
-import { useState, useSyncExternalStore } from 'react';
+import { type ComponentRef, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import {
@@ -38,17 +38,22 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
   const tail = bridge.tail;
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
-  // "Ask about this" on a setting opens the bar with that setting as the subject.
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  // "Ask about this" on a setting opens the bar with that setting as the subject, ready to type
+  // (an empty field with a hint, and the usual question as a chip to tap, like ChatGPT's).
   const shown = open || !!subject;
-  const send = () => {
-    if (!bridge.send(text)) return;
+  useEffect(() => {
+    if (subject) input.current?.focus();
+  }, [subject]);
+  const send = (words = text) => {
+    if (!bridge.send(words)) return;
     setText('');
     setOpen(true);
     // The page was opened by a link and the chat screen isn't there: the message waits in the
     // bridge, and opening the chat delivers it.
     if (!bridge.available) router.dismissTo('/');
   };
-  const canSend = text.trim().length > 0 || !!subject;
+  const canSend = text.trim().length > 0;
   return (
     <View style={st.dock}>
       {shown ? (
@@ -84,30 +89,47 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
             </AppText>
           ) : null}
           {subject ? (
-            <AppText variant="bodySmall" tone="muted" accessibilityLiveRegion="polite">
-              {`About “${subject}”`}
-            </AppText>
+            <View style={styles.about}>
+              <AppText variant="bodySmall" tone="muted" accessibilityLiveRegion="polite">
+                {`About “${subject}”`}
+              </AppText>
+              {text.trim() ? null : (
+                <Tappable
+                  feedback="dim"
+                  style={[styles.chip, { borderColor: c.border }]}
+                  onPress={() => send(DEFAULT_ABOUT_QUESTION)}
+                  accessibilityRole="button"
+                >
+                  <AppText variant="bodySmall">{DEFAULT_ABOUT_QUESTION}</AppText>
+                </Tappable>
+              )}
+            </View>
           ) : null}
         </View>
       ) : null}
       <View style={styles.row}>
         <View style={[styles.field, { backgroundColor: c.surface }]}>
+          {/* Enter sends (a short question from a page); long text still wraps. */}
           <TextInput
+            ref={input}
             style={[styles.input, { color: c.text }]}
             value={text}
             onChangeText={setText}
             onFocus={() => setOpen(true)}
-            placeholder={subject ? DEFAULT_ABOUT_QUESTION : 'Ask Sidekick'}
+            placeholder={subject ? `Ask about “${subject}”` : 'Ask Sidekick'}
             placeholderTextColor={c.faint}
             accessibilityLabel="Ask Sidekick"
             multiline
+            submitBehavior="submit"
+            returnKeyType="send"
+            onSubmitEditing={() => send()}
           />
         </View>
         {canSend ? (
           <Tappable
             feedback="dim"
             hitSlop={0}
-            onPress={send}
+            onPress={() => send()}
             style={[styles.send, { backgroundColor: theme.accent }]}
             accessibilityRole="button"
             accessibilityLabel="Send"
@@ -163,6 +185,13 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center' },
   tail: { maxHeight: 220 },
   tailBody: { gap: space.sm, paddingBottom: space.sm },
+  about: { gap: space.sm, alignItems: 'flex-start' },
+  chip: {
+    borderWidth: 1,
+    borderRadius: radius.full,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+  },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },
   field: {
     flex: 1,

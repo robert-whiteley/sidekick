@@ -10,7 +10,7 @@ import { AskBar } from '@/features/ask/AskBar';
 import { aboutMessage, chatBridge, ChatBridge, chatTail } from '@/features/ask/chat-bridge';
 import type { ChatMessage } from '@/features/ask/chat-logic';
 import { parseFillReply, validateCall } from '@/engine/tools-logic';
-import { Row } from '@/features/settings/ui';
+import { NavRow, Row } from '@/features/settings/ui';
 import { SettingHelpHint, SettingHelpHost } from '@/features/settings/SettingHelp';
 import { helpEntry, registrySetting } from '@/features/settings/setting-help';
 import { firstSentence, hasMore } from '@/ui/text-logic';
@@ -264,5 +264,46 @@ describe('in Settings', () => {
     // The chat screen mounts and takes it.
     await act(async () => chatBridge.setSender((t) => void sent.push(t)));
     expect(sent).toEqual(['what is using space?']);
+  });
+
+  // Phone, vc13: the bar opened with "What does this do?" looking typed in, Enter made a new line,
+  // the bubble showed the setting's id, the answer said to open Settings, and a long press on a
+  // page's row (Storage) just opened it.
+  const onPage = (
+    <SettingHelpHost page="Camera & audio">
+      <Row label="Speak answers" hint="Say answers out loud." value onChange={() => {}} />
+      <NavRow label="Storage" hint="What uses space on the phone." href="/storage" />
+      <AskBar />
+    </SettingHelpHost>
+  );
+  const extras: unknown[] = [];
+
+  it('opens empty with a hint and the usual question as a chip; Enter sends', async () => {
+    chatBridge.setSender((t, x) => void (sent.push(t), extras.push(x)));
+    extras.length = 0;
+    await render(onPage);
+    await fireEvent(screen.getAllByRole('switch')[0], 'longPress');
+    await fireEvent.press(screen.getByText('Ask about this'));
+    const field = screen.getByLabelText('Ask Sidekick');
+    expect(field.props.value).toBe('');
+    expect(field.props.placeholder).toBe('Ask about “Speak answers”');
+    expect(screen.queryByLabelText('Send')).toBeNull();
+    await fireEvent.press(screen.getByText('What does this do?'));
+    expect(sent).toEqual(['About the “Speak answers” setting (speak_answers): What does this do?']);
+    expect(extras[0]).toEqual({
+      label: 'About “Speak answers”: What does this do?',
+      where:
+        'The user asked this in Settings › Camera & audio, where the “Speak answers” setting is on screen.',
+    });
+    await fireEvent.changeText(screen.getByLabelText('Ask Sidekick'), 'and in the car?');
+    await fireEvent(screen.getByLabelText('Ask Sidekick'), 'submitEditing');
+    expect(sent[1]).toBe('and in the car?');
+  });
+
+  it('a row that opens a page has the same help on a long press', async () => {
+    await render(onPage);
+    await fireEvent(screen.getByText('Storage'), 'longPress');
+    expect(screen.getByText('Ask about this')).toBeTruthy();
+    expect(screen.getAllByText('What uses space on the phone.')).toHaveLength(2);
   });
 });

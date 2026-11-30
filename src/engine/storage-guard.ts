@@ -116,7 +116,7 @@ const posted = new Map<string, number>();
 function noticeOnce(kind: BigWrite, text: string, now: number) {
   if (now - (posted.get(kind) ?? -Infinity) < 10 * 60_000) return;
   posted.set(kind, now);
-  notices.post({ key: `storage-${kind}`, kind: 'info', text, href: '/storage' });
+  notices.post({ app: true, key: `storage-${kind}`, kind: 'info', text, href: '/storage' });
 }
 
 /** Throws StorageFullError (with the message, also posted as a notice) if [kind] can't be written. */

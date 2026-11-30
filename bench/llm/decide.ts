@@ -211,6 +211,12 @@ const CONNECT: [string, string, string[], { smartHome?: boolean }?][] = [
   ['con-todo-del', 'Delete the reminder about the dentist', ['do:todo_list']],
   ['con-todo-move', 'Change my reminder to call Sam to tomorrow at 9', ['do:todo_list']],
   ['con-remind', 'Remind me to water the plants tonight', ['do:reminder']],
+  // Pixel 5, vc13 (30 Nov): a reminder deleted by name went to the calendar; a weekday routine
+  // gave today's weather; asking for the routines listed the to-dos.
+  ['ph-del-reminder', 'Delete my reminder to water the test plant', ['do:todo_list']],
+  ['ph-routine-weekday', 'Every weekday at 8am, tell me the weather', ['do:routine']],
+  ['ph-routine-list', 'What routines do I have?', ['do:routine']],
+  ['ph-routine-delete', 'Delete my weather routine', ['do:routine']],
   ['con-sleep', 'How did I sleep last night?', ['do:health']],
   ['con-steps-week', 'How many steps did I do this week?', ['do:health']],
   ['con-heart', 'What was my heart rate today?', ['do:health']],

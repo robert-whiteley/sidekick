@@ -24,7 +24,7 @@ import { helpEntry, helpHintDone, helpHintDue, type SettingHelpEntry } from './s
  * this": the question goes into the main chat with the setting as its subject, and the docked
  * Ask Sidekick bar shows the answer on this page.
  */
-export function SettingHelpHost({ children }: { children: ReactNode }) {
+export function SettingHelpHost({ children, page }: { children: ReactNode; page?: string }) {
   const [entry, setEntry] = useState<SettingHelpEntry | null>(null);
   const [more, setMore] = useState(false);
   const open = useCallback((row: RowHelpRequest) => {
@@ -46,7 +46,7 @@ export function SettingHelpHost({ children }: { children: ReactNode }) {
               variant="filled"
               title="Ask about this"
               onPress={() => {
-                if (entry) chatBridge.askAbout(entry.title, entry.id);
+                if (entry) chatBridge.askAbout(entry.title, entry.id, page);
                 setEntry(null);
               }}
             />

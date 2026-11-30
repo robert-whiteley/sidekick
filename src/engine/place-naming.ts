@@ -41,7 +41,13 @@ export async function maybeOfferPlaceName(here: LatLon, now = Date.now()): Promi
   markAsked(o.spot); // asked once, whatever the answer
   const town = placeName(o.spot)?.split(',')[0] ?? null;
   return notices.post(
-    { key: 'place-naming', kind: 'decision', text: offerText(o, town), actions: offerActions(o) },
+    {
+      app: true,
+      key: 'place-naming',
+      kind: 'decision',
+      text: offerText(o, town),
+      actions: offerActions(o),
+    },
     (id) => {
       if (id === 'home' || id === 'work')
         void namePlace(id, o.spot)
@@ -49,6 +55,7 @@ export async function maybeOfferPlaceName(here: LatLon, now = Date.now()): Promi
             refreshPlaces();
             notices.post({
               key: 'place-naming:done',
+              app: true,
               kind: 'info',
               text: `Saved as ${p.name}. Try "when was I last at ${p.name}?"`,
             });
@@ -57,6 +64,7 @@ export async function maybeOfferPlaceName(here: LatLon, now = Date.now()): Promi
       else if (id === 'other')
         notices.post({
           key: 'place-naming:done',
+          app: true,
           kind: 'info',
           text: 'Say "call this place …" with its name while you\'re here.',
         });

@@ -104,5 +104,11 @@ async function switchSpeechModel(model: SpeechModelId) {
   const text = speechModelNotice(model, SidekickNative.kvGet(NOTICED_KEY) ?? null);
   SidekickNative.kvSet(NOTICED_KEY, model);
   if (text)
-    notices.post({ key: 'language.speech', kind: 'info', text, href: '/settings/assistant' });
+    notices.post({
+      app: true,
+      key: 'language.speech',
+      kind: 'info',
+      text,
+      href: '/settings/assistant',
+    });
 }

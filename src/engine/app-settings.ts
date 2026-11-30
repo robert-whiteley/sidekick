@@ -544,6 +544,8 @@ function postApproval(
       key,
       kind: 'decision',
       text: `${verb}? ${plan.consequence}`.trim(),
+      // Asked again: this card takes the place of the earlier one (they stacked, phone vc13).
+      group: `approve:${d.id}`,
       actions: [{ label: 'Approve', id: 'approve' }],
       armAt: now + APPROVE_ARM_MS,
       expiresAt: now + APPROVE_EXPIRES_MS,

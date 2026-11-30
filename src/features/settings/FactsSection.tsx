@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 
 import { approveFact, deleteFact, savedFacts } from '@/memory/store';
-import { Section, styles } from './ui';
+import { confirm, Section, styles } from './ui';
 import { AppText, TextButton } from '@/ui';
 
 export type Fact = Awaited<ReturnType<typeof savedFacts>>[number];
@@ -15,6 +15,11 @@ export function FactsSection({ facts, onChanged }: { facts: Fact[]; onChanged: (
     await deleteFact(f.id);
     onChanged();
   };
+  // Deleting a saved fact asks first, saying which one, like every other delete in the app.
+  const askRemove = (f: Fact) =>
+    confirm('Delete 1 fact?', `“${f.text}” will be forgotten. This can’t be undone.`, () =>
+      remove(f),
+    );
   const suggested = facts.filter((f) => f.status === 'suggested');
   const saved = facts.filter((f) => f.status === 'saved');
   return (
@@ -40,7 +45,7 @@ export function FactsSection({ facts, onChanged }: { facts: Fact[]; onChanged: (
       {saved.map((f) => (
         <View key={f.id} style={[styles.item, styles.itemRow]}>
           <AppText style={styles.flex}>{f.text}</AppText>
-          <TextButton title="Delete" onPress={() => void remove(f)} danger />
+          <TextButton title="Delete" onPress={() => askRemove(f)} danger />
         </View>
       ))}
     </Section>
