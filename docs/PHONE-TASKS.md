@@ -36,6 +36,47 @@ adb install -r -i com.android.vending <apk>
 A plain `adb install -r <apk>` leaves the app with no installer, and Play then locks it with
 "Get this app from Play" until it is reinstalled from the store.
 
+## Retest round (30 Nov, fixes from PRs 137–153)
+
+Install the newest Play APK first (`play-apk.yml` for the versionCode, then the command above).
+Silent tests first; the audible block only after the owner says go. Results from the first round:
+`docs/phone-results-2026-11-30.md`.
+
+Silent:
+
+- [ ] First question after the app opens and in a new chat: decide time (was 30–55 s; aim ~3 s).
+- [ ] Files: attach each fixture in Download/SidekickTest (names shown, not "msf:…"); the messy and
+      20k-row sheets open; "which team sold the most", "how many rows", "total quantity",
+      a cross-sheet lookup, "and the least?", "add a column"; empty, corrupt and broken files
+      named in the error; docx, PDFs (60-page, scanned), images, audio.
+- [ ] Notes: make, find, add to, delete (card names what and how many); Memory › Notes;
+      Settings › Connections › Notes lists only installed notes apps.
+- [ ] Shopping list: three items in one request, exact read-back, removing an item not there.
+- [ ] Forget my test locker code (confirm card), then recall in a new chat.
+- [ ] Reminder delete by name; "Every weekday at 8am, tell me the weather" (Set up card);
+      "What routines do I have?" (expected to still miss).
+- [ ] New chat starts clean; one Allow card per permission; Approve card goes after Online.
+- [ ] Ask about this on "Keep video for" and on Storage: hint and chip, Enter sends, bubble text,
+      answer knows you're in Settings.
+- [ ] Off the record: "my locker code is 4321", then ask for it in the same chat.
+- [ ] Add contact (Contacts opens or the Save card); calendar "3pm for 30 minutes" (15:00–15:30,
+      reply matches the Sending setting); deleted event's Open button gone.
+- [ ] Stop tapped several times fast (no file picker); offline web search wording.
+- [ ] Font 1.5× icons; theme switch keeps scroll; TalkBack label on the languages switch.
+- [ ] "About 100 words"; 3 cups of flour; 29 Feb 2025 (expected to still miss).
+- [ ] Idle CPU per minute with the keyboard hidden (was 6.1 s/min); gfxinfo frames.
+- [ ] Camera: "What does the sign say?" with the preview open (needs someone to hold an item).
+
+Audible block (one block, owner's go-ahead, people nearby allowed; don't report their words):
+
+- [ ] Forget my voice, teach one laptop voice, then barge-in over a spoken answer; a different
+      voice must not interrupt (logcat "barge-in voice check" lines).
+- [ ] Wake word in one breath, with pauses, false triggers; the two timing log lines.
+- [ ] Voice keyboard cold in a blank Messages draft (bare `sms:`), talking straight away.
+- [ ] Background noise up to breaking; fast and slow speech; self-corrections, numbers, times.
+- [ ] Japanese human clips through the interpreter.
+- [ ] Person labels "Person (what they said)", then the name once said.
+
 ## The owner's real use
 
 - [ ] Read the chat history on the owner's phone and list where Sidekick got it wrong (wrong
