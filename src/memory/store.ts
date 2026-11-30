@@ -12,6 +12,7 @@ import { getSettings } from '@/engine/settings';
 import { guardWrite, mayGrowMemory } from '@/engine/storage-guard';
 import { isAgreement, isConsentQuestion, CONSENT_WINDOW_MS, lineFate } from './consent';
 import { EMBED_DIMS, getDb, vecParam } from './db';
+import { deleteActivity } from './activity';
 import { appendSeen, captureText } from './photo-text';
 import { OCR_FOUND, OCR_NO_TEXT, readPendingPhotoText, readTextOf } from './photo-ocr';
 import {
@@ -1331,8 +1332,11 @@ async function deleteMoments(where: string, params: (number | string)[]) {
 }
 
 export const deleteMoment = (id: number) => deleteMoments('id = ?', [id]);
-export const deleteRange = (from: number, to: number) =>
-  deleteMoments('at >= ? AND at < ?', [from, to]);
+/** A time span: its memories, and what Sidekick did then (activity.ts). */
+export const deleteRange = async (from: number, to: number) => {
+  await deleteMoments('at >= ? AND at < ?', [from, to]);
+  await deleteActivity(from, to);
+};
 /** How many memories are from [from, to) (for the delete confirmation). */
 export async function countMoments(from: number, to: number): Promise<number> {
   const db = await getDb();
@@ -1368,6 +1372,8 @@ export async function deleteEverything() {
   await db.execute('DELETE FROM facts');
   await db.execute('DELETE FROM followups');
   await db.execute('DELETE FROM contacts');
+  // The record of what Sidekick did.
+  await db.execute('DELETE FROM activity');
   // Phone search's photo index (the photos themselves are not touched).
   await db.execute('DELETE FROM gallery_vec');
   await db.execute('DELETE FROM gallery');
@@ -1378,7 +1384,10 @@ export async function deleteEverything() {
 /** Applies the retention setting. */
 export async function applyRetention(now = Date.now()) {
   const days = getSettings().retentionDays;
-  if (days > 0) await deleteMoments('at < ?', [now - days * 86_400_000]);
+  if (days <= 0) return;
+  await deleteMoments('at < ?', [now - days * 86_400_000]);
+  // The record of what Sidekick did is kept as long as memories are.
+  await deleteActivity(0, now - days * 86_400_000);
 }
 
 /** Everything as JSON + original photos in one zip; returns the file path. */
@@ -1398,9 +1407,14 @@ export async function exportEverything(): Promise<string> {
       'SELECT id, kind, title, due_at, all_day, when_text, status, created_at, person_id FROM followups',
     )
   ).rows;
+  const activity = (
+    await db.execute('SELECT at, tool, kind, app, item, status, note, by FROM activity ORDER BY at')
+  ).rows;
   const json = JSON.stringify(
     {
       exportedAt: new Date().toISOString(),
+      // What Sidekick did for you (Memory → Activity).
+      activity,
       moments: moments.map((m) => ({
         ...m,
         photo_path: m.photo_path ? `photos/${String(m.photo_path).split('/').pop()}` : null,

@@ -44,6 +44,7 @@ export const NOT_WITH_FILE = new Set([
   'play_recording',
   'calculate',
   'convert',
+  'activity',
 ]);
 
 /**

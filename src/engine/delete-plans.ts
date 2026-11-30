@@ -43,6 +43,20 @@ const safe = async <T>(f: () => Promise<T>, fallback: T): Promise<T> => {
   }
 };
 
+/** Rows of the record of what Sidekick did in [from, to) (memory/activity.ts); -1 unknown. */
+async function recordRows(from: number, to: number): Promise<number> {
+  try {
+    // Loaded on use: the memory database opens with it.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { countActivity } = require('@/memory/activity') as typeof import('@/memory/activity');
+    return await countActivity(from, to);
+  } catch {
+    return -1;
+  }
+}
+const recordLine = (n: number) =>
+  n > 0 ? [`${plural(n, 'row')} of the record of what Sidekick did.`] : [];
+
 const SOURCE_KIND = {
   notes: { kind: 'note', one: 'note', many: 'notes', title: 'notes' },
   folders: {
@@ -73,14 +87,16 @@ export async function deleteLines(
   switch (w.kind) {
     case 'range': {
       const n = await safe(() => countMoments(w.from, w.to), -1);
+      const did = await recordRows(w.from, w.to);
       return {
         title: `Delete ${w.label}?`,
         lines: [
           n >= 0
             ? `${memories(n)} from ${w.label} are deleted: what was heard, said, seen and asked.`
             : `Everything from ${w.label} is deleted.`,
+          ...recordLine(did),
         ],
-        exportFirst: n !== 0,
+        exportFirst: n !== 0 || did > 0,
       };
     }
     case 'source': {
@@ -102,10 +118,12 @@ export async function deleteLines(
       const u = await safe(measureUsageNow, null);
       const n = await safe(() => countMoments(0, Date.now() + 60_000), -1);
       const total = u ? Object.values(u).reduce((a, b) => a + b, 0) : 0;
+      const did = await recordRows(0, Date.now() + 60_000);
       return {
         title: 'Delete everything?',
         lines: [
           ...(n >= 0 ? [`${memories(n)}.`] : []),
+          ...recordLine(did),
           ...(u ? [`${formatBytes(total)} of photos, video, audio, text and models.`] : []),
           platformText('deleteAllBody'),
         ],

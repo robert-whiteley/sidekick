@@ -1,5 +1,5 @@
 import { setGeoPack } from '@/engine/geo';
-import { answerLocation } from '@/engine/location';
+import { answerLocation, nearbyPlaces } from '@/engine/location';
 import { _resetLocationTrack, noteFix, onPlaceChange } from '@/engine/location-track';
 
 declare const __dirname: string;
@@ -127,7 +127,7 @@ it('weather needs online lookup, and names the setting so its Approve card can b
   expect(r?.needs).toBe('online_lookup');
 });
 
-it('the nearest town or city is its own answer, from the offline place list', async () => {
+it('the places near here are handed to the model as raw rows, with no answer worked out', async () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { parseGeoPack } = require('@/engine/geo-pack') as typeof import('@/engine/geo-pack');
   const fs = jest.requireActual<{ readFileSync: (p: string) => Uint8Array }>('fs');
@@ -142,21 +142,27 @@ it('the nearest town or city is its own answer, from the offline place list', as
   );
   // Bloxham, a village near Banbury.
   mockHere = { lat: 52.0205, lon: -1.3735, accuracyM: 10, at: Date.now() };
-  expect((await answerLocation('what is the nearest town', { now }))?.text).toBe(
-    'The nearest town is Banbury, about 5.2 km north-east of here.',
-  );
-  expect((await answerLocation('what is the nearest city', { now }))?.text).toBe(
-    'The nearest city is Oxford, about 31 km south of here.',
-  );
-  // In a city: said, with the next one.
-  mockHere = { lat: 53.7965, lon: -1.5478, accuracyM: 10, at: Date.now() };
-  expect((await answerLocation('what is the nearest city', { now }))?.text).toMatch(
-    /^You're in Leeds\. The next nearest city is \w+, about [\d.]+ km [a-z-]+ of here\.$/,
-  );
+  const near = await nearbyPlaces();
+  if (!('data' in near)) throw new Error('no rows');
+  const rows = near.data.split('\n').filter((l) => l.startsWith('- '));
+  // Every row is name | distance | direction | people, nearest first.
+  for (const r of rows) expect(r).toMatch(/^- .+ \| [\d.]+ k?m \| [a-z-]+ \| [\d,]+$/);
+  expect(rows[0]).toMatch(/^- Bloxham \| /);
+  expect(rows.find((r) => r.startsWith('- Banbury | 5.2 km | north-east | '))).toBeTruthy();
+  expect(rows.find((r) => r.startsWith('- Oxford | 31 km | south | '))).toBeTruthy();
+  // The rows are data: no sentence says which is "the nearest town" or "the nearest city".
+  expect(near.data).not.toMatch(/nearest (town|city) is|You're in/);
+  // The old canned question no longer has an answer in code.
+  expect(await answerLocation('what is the nearest city', { now })).toBeNull();
+  // No place list: said in the rows' place, for the model.
   setGeoPack(null);
-  expect((await answerLocation('what is the nearest city', { now }))?.text).toBe(
-    "I don't know a city near here.",
-  );
+  const none = await nearbyPlaces();
+  expect('data' in none && none.data).toMatch(/no rows/);
+  // No fix: said plainly, nothing for the model.
+  mockHere = null;
+  expect(await nearbyPlaces()).toEqual({
+    text: "I can't get your location right now. Is location turned on?",
+  });
 });
 
 it('location memory off: history questions say so, where am I still works', async () => {

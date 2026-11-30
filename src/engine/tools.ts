@@ -39,6 +39,8 @@ import { cameraChangeFor } from './camera-settings-logic';
 import { runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { runControl } from '@/integrations/phone-controls';
+import { type CameraMode, handNote, openCameraApp } from '@/integrations/hand-off';
+import { activityData, noteToolResult } from './activity';
 import type { Control, PanelKind } from '@/integrations/phone-controls-logic';
 import { integrationsNative, type MediaCommand } from '@/integrations/native';
 import type { Intent } from '@/integrations/parse';
@@ -59,8 +61,12 @@ import { parseTimeRangeRules, rememberRange, type TimeRange } from '@/memory/tim
 
 /** What the assistant does with a routed request. */
 export type RouteOutcome =
-  /** Say this (done, or an answer from a tool); link: a button under it that opens a screen. */
-  | { kind: 'reply'; text: string; link?: { label: string; href: string } }
+  /**
+   * Say this (done, or an answer from a tool); link: a button under it that opens a screen;
+   * done: set by a tool that acted at once (true: carried out), for the record of what
+   * Sidekick did (activity.ts).
+   */
+  | { kind: 'reply'; text: string; link?: { label: string; href: string }; done?: boolean }
   /** A draft card or a done action: handled like a rule's plan (read-back, countdown). */
   | { kind: 'plan'; plan: PlannedAction }
   /** Run this canonical request through the rules (reminders, routines, location, weather). */
@@ -86,6 +92,11 @@ export type RouteOutcome =
       feedback?: boolean;
       look?: boolean;
       lastPhoto?: boolean;
+      /**
+       * Raw rows a tool read for this question (what Sidekick did, the places around here):
+       * put in the answer prompt for this one answer, and the model answers from them.
+       */
+      data?: string;
     }
   /** Several web searches and a short report with sources (src/web/research.ts). */
   | { kind: 'research'; topic: string; news?: boolean }
@@ -174,13 +185,29 @@ async function runFeedback(text: string): Promise<RouteOutcome> {
   return plan ? { kind: 'plan', plan } : { kind: 'reply', text: "I couldn't start the email." };
 }
 
-/** One validated call → what to do. Info tools return their text for chaining. */
+/**
+ * One validated call → what to do. Where every tool finishes: an action that was carried out
+ * at once (or failed) is written to the record of what Sidekick did (activity.ts), unless the
+ * request is off the record.
+ */
 export async function runTool(
   name: string,
   a: Record<string, unknown>,
   question: string,
   ctx: RouteContext,
   now: Date = new Date(),
+): Promise<RouteOutcome | null> {
+  const outcome = await toolOutcome(name, a, question, ctx, now);
+  noteToolResult(name, a, outcome, ctx, now.getTime());
+  return outcome;
+}
+
+async function toolOutcome(
+  name: string,
+  a: Record<string, unknown>,
+  question: string,
+  ctx: RouteContext,
+  now: Date,
 ): Promise<RouteOutcome | null> {
   const intent = (i: Intent) =>
     planIntent(i, now).then((p): RouteOutcome | null => (p ? { kind: 'plan', plan: p } : null));
@@ -401,8 +428,18 @@ export async function runTool(
       const place = str(a.place);
       return rules(`what's the weather${place ? ` in ${place}` : ''} ${str(a.day)}`);
     }
-    case 'location':
+    case 'location': {
+      if (a.question === 'nearest_places') {
+        // The places around here as rows; the model answers from them (location.ts).
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { nearbyPlaces } = require('./location') as typeof import('./location');
+        const near = await nearbyPlaces();
+        return 'data' in near
+          ? { kind: 'answer', data: near.data }
+          : { kind: 'reply', text: near.text };
+      }
       return rules(locationPhrase(str(a.question), str(a.place), str(a.when)));
+    }
     case 'name_place':
       if (ctx.offRecord) return null;
       return rules(`call this place ${str(a.name)}`);
@@ -467,7 +504,7 @@ export async function runTool(
           text: "You're off the record, so I won't keep that. Leave Off the record and say it again.",
         };
       await saveFact(str(a.fact).replace(/[.!]+$/, ''));
-      return { kind: 'reply', text: "Got it, I'll remember that." };
+      return { kind: 'reply', text: "Got it, I'll remember that.", done: true };
     case 'translate':
       if (a.talk === true && !ctx.routine)
         return { kind: 'reply', text: openInterpreter(str(a.to)) };
@@ -492,6 +529,34 @@ export async function runTool(
       return { kind: 'plan', plan: await addContact(str(a.name), str(a.phone), str(a.email)) };
     case 'contact_number':
       return { kind: 'plan', plan: await contactNumber(str(a.name)) };
+    case 'change_contact':
+    case 'delete_contact': {
+      // Never from a routine: the card needs the user.
+      if (ctx.routine) return null;
+      // Loaded on use (the contacts module).
+      /* eslint-disable @typescript-eslint/no-require-imports */
+      const edit =
+        require('@/integrations/contact-edit') as typeof import('@/integrations/contact-edit');
+      /* eslint-enable @typescript-eslint/no-require-imports */
+      const plan =
+        name === 'delete_contact'
+          ? await edit.planDeleteContact(str(a.name))
+          : await edit.planChangeContact(str(a.name), {
+              phone: str(a.phone),
+              email: str(a.email),
+              newName: str(a.new_name),
+              company: str(a.company),
+            });
+      return { kind: 'plan', plan };
+    }
+    case 'note':
+      if (ctx.routine) return null;
+      return { kind: 'plan', plan: await handNote(str(a.text), str(a.title)) };
+    case 'camera_app':
+      if (ctx.routine) return null;
+      return { kind: 'plan', plan: openCameraApp(str(a.mode) as CameraMode) };
+    case 'activity':
+      return { kind: 'answer', data: await activityData(a, now) };
     default:
       return null;
   }
@@ -531,10 +596,6 @@ function settingControl(a: Record<string, unknown>): Control {
 /** The location question as words the location rules read. */
 export function locationPhrase(kind: string, place: string, when: string): string {
   switch (kind) {
-    case 'nearest_town':
-      return 'what is the nearest town';
-    case 'nearest_city':
-      return 'what is the nearest city';
     case 'where_was':
       return `where was I ${when || 'earlier'}`;
     case 'parked':

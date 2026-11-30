@@ -258,12 +258,24 @@ export function getSettings(): Settings {
   return cache;
 }
 
+/** Told of every saved change, with the settings before it (activity.ts records them). */
+let changeHook: ((before: Settings, after: Settings) => void) | null = null;
+export function setSettingsChangeHook(h: ((before: Settings, after: Settings) => void) | null) {
+  changeHook = h;
+}
+
 export function updateSettings(patch: Partial<Settings>): Settings {
-  cache = { ...getSettings(), ...patch };
+  const before = getSettings();
+  cache = { ...before, ...patch };
   const toSave: Partial<Settings> = { ...cache };
   for (const k of NOT_SAVED) delete toSave[k];
   SidekickNative.kvSet(KEY, JSON.stringify(toSave));
   listeners.forEach((l) => l(cache!));
+  try {
+    changeHook?.(before, cache);
+  } catch {
+    // The record of changes never stops a setting from being saved.
+  }
   return cache;
 }
 

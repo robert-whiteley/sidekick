@@ -54,6 +54,8 @@ class IntegrationsModule : Module() {
     Function("brightness") { PhoneControls.brightness(context) }
     Function("setBrightness") { percent: Int -> PhoneControls.setBrightness(context, percent) }
     Function("openPanel") { kind: String -> PhoneControls.openPanel(context, activity, kind) }
+    Function("openCamera") { mode: String -> PhoneControls.openCamera(context, activity, mode) }
+    Function("createNote") { title: String, text: String -> PhoneControls.createNote(context, activity, title, text) }
     Function("playFromSearch") { query: String, pkg: String -> PhoneControls.playFromSearch(context, activity, query, pkg) }
     Function("isLocked") { PhoneControls.isLocked(context) }
     AsyncFunction("requestUnlock") { promise: Promise ->

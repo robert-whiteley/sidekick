@@ -1,0 +1,215 @@
+/**
+ * Budgets for every prompt that is always read by the model: each character of them delays
+ * every answer on a phone (they are read before the first word comes out), so they may not grow
+ * by accident. Each budget is a little above the prompt's size on the date given.
+ *
+ * Raising a budget is a decision, not a fix for a red test: run the cloud benches on the real
+ * model (docs/BENCH.md, "Measuring"), record the run and the new sizes in docs/BENCH.md under
+ * "Prompt budgets", then change the number and its date here.
+ *
+ * It also checks that nothing the user made (saved facts, notes, feedback) is written into
+ * these prompts: memory is searched only when a request needs it (docs/PHILOSOPHY.md, 7).
+ */
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+import { aboutAppPart, type GuideState } from '@/engine/app-guide';
+import { catalogSystem, DECIDE_TOOLS, REPLY_SYSTEM } from '@/engine/decide-logic';
+import { ALL_SPOKEN, ANSWER_STYLE_MAX, systemPrompt, withAnswerStyle } from '@/engine/prompts';
+import { EDIT_TOOL, PICTURE_TOOL, ROUTER_SYSTEM, SHEET_TOOL, TOOLS } from '@/engine/tools-logic';
+
+declare const __dirname: string;
+
+/** About four characters to a token for English prose (Gemma's tokenizer; an estimate). */
+const tokens = (text: string) => Math.ceil(text.length / 4);
+
+const RAISE =
+  'Raising a prompt budget needs a bench run on the real model recorded in docs/BENCH.md ' +
+  '("Prompt budgets"): run the model-benches workflow, write the scores and the new size ' +
+  'there, then change the budget and its date in __tests__/prompt-sizes-test.ts.';
+
+type Budget = {
+  name: string;
+  text: string;
+  /** Most characters allowed; set a little above the size on [date]. */
+  chars: number;
+  /** The size it had on [date], and why it has that size. */
+  date: string;
+  why: string;
+};
+
+const guide: GuideState = {
+  os: 'android',
+  online: false,
+  listening: false,
+  liveCamera: false,
+  pictureModel: false,
+  phoneSearch: false,
+  locationMemory: false,
+  speakAnswers: false,
+  calendar: false,
+  messages: false,
+  email: false,
+};
+
+/** Every tool the sorter can be offered at once: the catalog, with a photo and a picture. */
+const ALL_OFFERED = [...new Set([...DECIDE_TOOLS, EDIT_TOOL, PICTURE_TOOL])];
+
+const BUDGETS: Budget[] = [
+  {
+    name: 'chat system prompt (Android)',
+    text: systemPrompt('android'),
+    chars: 900,
+    date: '2026-11-29',
+    why: '853 characters: how to answer, photos, notes. In every chat.',
+  },
+  {
+    name: 'chat system prompt (iPhone: with what the iPhone app cannot do)',
+    text: systemPrompt('ios'),
+    chars: 1170,
+    date: '2026-11-29',
+    why: '1,114 characters: the Android prompt and the iPhone part.',
+  },
+  {
+    name: 'chat system prompt with the user’s own "How Sidekick answers" at its longest',
+    text: withAnswerStyle(systemPrompt('ios'), 'x'.repeat(ANSWER_STYLE_MAX * 2)),
+    chars: 1170 + 40 + ANSWER_STYLE_MAX,
+    date: '2026-11-29',
+    why: 'the answer style is the user’s own setting, cut to ANSWER_STYLE_MAX.',
+  },
+  {
+    name: 'background listener addition',
+    text: ALL_SPOKEN,
+    chars: 70,
+    date: '2026-11-29',
+    why: '60 characters added for spoken answers with the app closed.',
+  },
+  {
+    name: 'sorter catalog with every tool offered and online lookup on',
+    text: catalogSystem(ALL_OFFERED, true),
+    chars: 9200,
+    date: '2026-11-29',
+    why:
+      '8,960 characters: one line per tool and the worked examples, after wave 2 added ' +
+      'activity, change_contact, delete_contact, note and camera_app (about 700 characters). ' +
+      'Read once and kept in the prefix cache, so a request costs its own words only.',
+  },
+  {
+    name: 'sorter catalog without online lookup',
+    text: catalogSystem(ALL_OFFERED, false),
+    chars: 8950,
+    date: '2026-11-29',
+    why: '8,717 characters: the same without the lookup and news lines and their examples.',
+  },
+  {
+    name: 'reply pass (is this a reply to the last exchange?)',
+    text: REPLY_SYSTEM,
+    chars: 1250,
+    date: '2026-11-29',
+    why: '1,185 characters: the instruction and four worked cases.',
+  },
+  {
+    name: 'argument step system prompt',
+    text: ROUTER_SYSTEM,
+    chars: 110,
+    date: '2026-11-29',
+    why: '98 characters; the chosen tool’s own line is in the prompt, not here.',
+  },
+  {
+    name: 'app guide, both parts (only for a question about the app)',
+    text: aboutAppPart(guide),
+    chars: 5550,
+    date: '2026-11-29',
+    why:
+      '5,436 characters with everything switched off (its longest); also limited in ' +
+      'app-guide-test.ts. Wave 2 added about 370 characters for five new tools and the ' +
+      'Activity page.',
+  },
+  {
+    name: 'app guide, what it can do',
+    text: aboutAppPart(guide, 'abilities'),
+    chars: 3350,
+    date: '2026-11-29',
+    why: '3,238 characters with everything switched off; also limited in app-guide-test.ts.',
+  },
+  {
+    name: 'app guide, buttons and screens',
+    text: aboutAppPart(guide, 'controls'),
+    chars: 2950,
+    date: '2026-11-29',
+    why: '2,865 characters; also limited in app-guide-test.ts.',
+  },
+];
+
+describe('prompt budgets', () => {
+  // PROMPT_SIZES=1 npx jest prompt-sizes prints today's sizes (for docs/BENCH.md).
+  if (process.env.PROMPT_SIZES)
+    console.log(
+      BUDGETS.map(
+        (b) => `${b.name}: ${b.text.length} chars, ~${tokens(b.text)} tokens (budget ${b.chars})`,
+      ).join('\n'),
+    );
+
+  it.each(BUDGETS.map((b) => [b.name, b] as const))('%s', (_name, b) => {
+    const size = b.text.length;
+    if (size > b.chars)
+      throw new Error(
+        `"${b.name}" is ${size} characters (about ${tokens(b.text)} tokens); its budget is ` +
+          `${b.chars} (about ${Math.ceil(b.chars / 4)} tokens), set on ${b.date}: ${b.why}\n${RAISE}`,
+      );
+    // A budget far above the prompt hides growth: it is at most a quarter above the size.
+    expect(b.chars).toBeLessThanOrEqual(Math.ceil(size * 1.25) + 40);
+  });
+
+  it('the longest tool line of the argument step stays small', () => {
+    // The argument step reads one tool's line with its arguments (fillPrompt); the settings
+    // tool lists every setting id and is by far the longest.
+    const line = (name: string) => {
+      const t = [...TOOLS, SHEET_TOOL].find((x) => x.name === name)!;
+      return JSON.stringify(t.args).length + t.desc.length;
+    };
+    const longest = [...TOOLS].sort((a, b) => line(b.name) - line(a.name))[0];
+    expect(longest.name).toBe('app_setting');
+    for (const t of TOOLS)
+      if (t.name !== 'app_setting' && t.name !== 'help') expect(line(t.name)).toBeLessThan(1400);
+  });
+});
+
+describe('nothing the user made is in an always-read prompt', () => {
+  const src = (f: string) => readFileSync(join(__dirname, '..', f), 'utf8');
+
+  it('the prompt builders read no memory, facts, notes or feedback', () => {
+    // The modules that build these prompts are pure: they import nothing that holds user data.
+    const builders = [
+      'src/engine/prompts.ts',
+      'src/engine/decide-logic.ts',
+      'src/engine/tools-logic.ts',
+      'src/engine/app-guide.ts',
+    ];
+    const userData =
+      /from '(@\/memory\/(store|facts|sources|followups|activity|conversation-notes|people|recall)|\.\/feedback|@\/content\/feedback|\.\/activity)'/;
+    for (const f of builders)
+      expect({ f, hit: userData.exec(src(f))?.[0] ?? null }).toEqual({ f, hit: null });
+  });
+
+  it('the sorter, reply and argument prompts are the same whatever the user has saved', () => {
+    // Built twice: constants and pure functions of the tool list only.
+    expect(catalogSystem(ALL_OFFERED, true)).toBe(catalogSystem(ALL_OFFERED, true));
+    for (const text of [catalogSystem(ALL_OFFERED, true), REPLY_SYSTEM, ROUTER_SYSTEM])
+      expect(text).not.toMatch(/Saved fact|notes from|feedback from the user|How the user wants/i);
+  });
+
+  it('the chat prompt gets only the fixed text, the user’s own answer style and the chat so far', () => {
+    // conversation.ts builds the chat's system prompt (chatPrompt): the fixed prompt, the
+    // "How Sidekick answers" setting and the running summary of this chat. Saved facts, notes
+    // and feedback are never read there; memory goes into a question's prompt only when the
+    // sorter says the request needs it (assistant.ts usesMemory).
+    const conv = src('src/engine/conversation.ts');
+    expect(conv).not.toMatch(/savedFacts|searchMemory|memoryContext|listNotes|feedback/);
+    const assistant = src('src/engine/assistant.ts');
+    // Facts and notes are fetched only under useMemory.
+    const fetch = assistant.slice(assistant.indexOf('if (useMemory)\n      [sources, facts]'));
+    expect(fetch.startsWith('if (useMemory)')).toBe(true);
+    expect(assistant.match(/savedFacts\(\)/g)?.length).toBe(1);
+  });
+});

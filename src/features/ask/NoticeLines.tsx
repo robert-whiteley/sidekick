@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { actionable, type Notice, notices } from '@/engine/notices';
+import { openItem } from '@/integrations/open-item';
 import type { ChatTheme } from './theme';
 import { AppText, Button, radius, space, Tappable } from '@/ui';
 
@@ -23,9 +24,12 @@ export function NoticeItem({ n, theme }: { n: Notice; theme: ChatTheme }) {
     return (
       <Tappable
         feedback="dim"
-        onPress={() => n.href && router.push(n.href as Href)}
-        disabled={!n.href}
-        accessibilityRole={n.href ? 'link' : 'text'}
+        onPress={() => {
+          if (n.open) void openItem(n.open);
+          else if (n.href) router.push(n.href as Href);
+        }}
+        disabled={!n.href && !n.open}
+        accessibilityRole={n.href || n.open ? 'link' : 'text'}
         style={styles.info}
       >
         <AppText variant="caption" style={[styles.infoText, { color: theme.faint }]}>

@@ -1,6 +1,7 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 
+import { ActivitySection } from '@/features/memory/ActivitySection';
 import { SavedSection } from '@/features/memory/SavedSection';
 import { TimelineSection } from '@/features/memory/TimelineSection';
 import { type Fact, FactsSection } from '@/features/settings/FactsSection';
@@ -17,6 +18,7 @@ const TABS = [
   { id: 'people', label: 'People' },
   { id: 'todos', label: 'To-dos' },
   { id: 'timeline', label: 'Timeline' },
+  { id: 'did', label: 'Activity' },
   { id: 'saved', label: 'Saved' },
   { id: 'storage', label: 'Storage' },
 ] as const;
@@ -70,6 +72,7 @@ export default function MemoryScreen() {
           onChanged={changed}
         />
       )}
+      {tab === 'did' && <ActivitySection />}
       {tab === 'saved' && <SavedSection moments={moments} />}
       {tab === 'storage' && (
         <Section title="Storage">

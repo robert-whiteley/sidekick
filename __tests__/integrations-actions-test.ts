@@ -118,13 +118,18 @@ it('replies through the notification', async () => {
 });
 
 it('sets alarms and timers at once, respects switches', async () => {
-  expect(await planIntent({ type: 'alarm', hour: 6, minute: 30, label: '' }, now)).toEqual({
+  // done: carried out at once, so it goes in the record of what Sidekick did.
+  expect(await planIntent({ type: 'alarm', hour: 6, minute: 30, label: '' }, now)).toMatchObject({
     kind: 'reply',
     text: 'Alarm set for 06:30 in your Clock app.',
+    done: true,
   });
   expect(native.setAlarm).toHaveBeenCalledWith(6, 30, '');
   setSwitch('alarms', 'set', false);
-  expect((await planIntent({ type: 'timer', seconds: 300, label: '' }, now))?.kind).toBe('reply');
+  expect(await planIntent({ type: 'timer', seconds: 300, label: '' }, now)).toMatchObject({
+    kind: 'reply',
+    done: false,
+  });
   expect(native.setTimer).not.toHaveBeenCalled();
 });
 

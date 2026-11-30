@@ -13,6 +13,7 @@ import { isListening, startListening, stopListening } from './listen';
 import { liveCameraOn, pauseLiveCamera, startLiveCamera, stopLiveCamera } from './live-camera';
 import { IPHONE, platformText } from './platform-text';
 import { getSettings, updateSettings } from './settings';
+import { asSidekick } from './activity';
 import { nextRate, rateReply, type VoiceCommand } from './quick-commands-logic';
 import { latestFramePaths } from '@/memory/frames';
 
@@ -61,7 +62,7 @@ async function execute(
   switch (cmd.type) {
     case 'speed': {
       const rate = nextRate(getSettings().speechRate ?? 1, cmd.rate);
-      updateSettings({ speechRate: rate === 1 ? null : rate });
+      asSidekick(() => updateSettings({ speechRate: rate === 1 ? null : rate }));
       applySpeechRate();
       return rateReply(rate);
     }
@@ -112,7 +113,7 @@ async function execute(
       );
       if (!plan) return null;
       // Saved settings reach the running camera by themselves (live-camera.ts follows them).
-      updateSettings(plan.patch);
+      asSidekick(() => updateSettings(plan.patch));
       let reply = plan.reply;
       // A lens is a phone camera: leave a USB camera for the phone's own one.
       if (plan.patch.cameraLens && safe(usbActive)) {

@@ -33,7 +33,6 @@
       "package": "app.ondevice.sidekick",
       "allowBackup": false,
       "blockedPermissions": [
-        "android.permission.WRITE_CONTACTS",
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_MEDIA_VIDEO",
         "android.permission.READ_MEDIA_AUDIO",
@@ -75,7 +74,7 @@
       [
         "expo-contacts",
         {
-          "contactsPermission": "Sidekick reads your contacts to answer \"what's Sam's number\" and to name voices. Contacts stay on this phone."
+          "contactsPermission": "Sidekick reads your contacts to answer \"what's Sam's number\" and to name voices, and changes or deletes a contact only after you confirm. Contacts stay on this phone."
         }
       ],
       [

@@ -52,6 +52,14 @@ async function sidekickOnline(): Promise<boolean> {
 type Native = NonNullable<ReturnType<typeof integrationsNative>>;
 
 const reply = (text: string): PlannedAction => ({ kind: 'reply', text });
+/** An extra that acts at once: whether it was carried out (the record of what Sidekick did). */
+const did = (ok: boolean, yes: string, no: string): PlannedAction => ({
+  kind: 'reply',
+  text: ok ? yes : no,
+  done: ok,
+});
+/** Set by ride() when a ride app or its web page was opened. */
+let rideOpened = false;
 const off = (what: string, where = 'Phone info') =>
   reply(`${what} is off in Settings → Connections → ${where}.`);
 const NOT_HERE = "That isn't possible on this phone yet.";
@@ -96,10 +104,10 @@ export async function runExtra(e: Extra, now = new Date()): Promise<PlannedActio
     case 'findPhone':
       if (!isOn('phoneInfo', 'findPhone')) return off('Find my phone');
       if (!n?.ringPhone) return reply(NOT_HERE);
-      return reply(
-        n.ringPhone(30)
-          ? 'Here I am! Ringing for 30 seconds. Say "stop" or "found it" to stop.'
-          : 'I couldn’t ring: the phone has no alarm sound.',
+      return did(
+        n.ringPhone(30),
+        'Here I am! Ringing for 30 seconds. Say "stop" or "found it" to stop.',
+        'I couldn’t ring: the phone has no alarm sound.',
       );
     case 'stopRing':
       // Only answers when something is ringing; otherwise "stop" means stop talking (elsewhere).
@@ -110,7 +118,10 @@ export async function runExtra(e: Extra, now = new Date()): Promise<PlannedActio
       return reply(await birthdaysLine(e.name, e.within, now));
     case 'ride':
       if (!isOn('appLinks', 'rides')) return off('Rides', 'Other apps');
-      return reply(ride(n, e.app, e.destination, await sidekickOnline()));
+      rideOpened = false;
+      return ((text) => did(rideOpened, text, text))(
+        ride(n, e.app, e.destination, await sidekickOnline()),
+      );
     case 'search': {
       if (!isOn('appLinks', 'search')) return off('Searching in other apps', 'Other apps');
       if (!n?.openLink) return reply(NOT_HERE);
@@ -120,19 +131,23 @@ export async function runExtra(e: Extra, now = new Date()): Promise<PlannedActio
       const online = await sidekickOnline();
       const how = searchHandOff(e.app, (p) => n.isInstalled(p), online);
       if (how === 'app' && n.openLink(link.app, pkg))
-        return reply(
+        return did(
+          true,
           e.app === 'waze' ? `Opening Waze to ${e.query}.` : `Searching ${name} for ${e.query}.`,
+          '',
         );
       // Offline: a browser search waits for the user's tap on the link under the reply.
       if (!online)
         return { kind: 'reply', text: offlineSearchLine(e.app, e.query), browserQuery: e.query };
       if (n.openLink(link.web, ''))
-        return reply(
+        return did(
+          true,
           pkg
             ? `${name} isn’t installed, so I opened it in your browser.`
             : `Searching ${name} for ${e.query} in your browser.`,
+          '',
         );
-      return reply(`I couldn’t open ${name}.`);
+      return did(false, '', `I couldn’t open ${name}.`);
     }
   }
   return null;
@@ -409,15 +424,20 @@ function ride(
   if (!n.isInstalled(pkg)) {
     // Offline, the browser isn't opened by itself (as for searches).
     if (pick === 'uber' && !online) return 'Uber isn’t installed, and Sidekick is offline.';
-    if (pick === 'uber' && n.openLink(uberLink(destination), ''))
+    if (pick === 'uber' && n.openLink(uberLink(destination), '')) {
+      rideOpened = true;
       return 'Uber isn’t installed, so I opened Uber in your browser.';
+    }
     return `${name} isn’t installed.`;
   }
-  if (pick === 'uber' && n.openLink(uberLink(destination), pkg))
+  if (pick === 'uber' && n.openLink(uberLink(destination), pkg)) {
+    rideOpened = true;
     return destination
       ? `Opening Uber to ${destination}. Pick the car and confirm there.`
       : 'Opening Uber. Pick where to and confirm there.';
+  }
   if (!n.openApp(pkg)) return `I couldn’t open ${name}.`;
+  rideOpened = true;
   if (destination && n.setClipboard?.(destination))
     return `Opening ${name}. I copied "${destination}": paste it as the destination.`;
   return `Opening ${name}.`;
