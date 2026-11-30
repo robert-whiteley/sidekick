@@ -62,6 +62,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   copyFile(src: string, dst: string): boolean;
   deleteFile(path: string): boolean;
   /**
+   * Android: the name the phone shows for a picked file (content://…, OpenableColumns
+   * DISPLAY_NAME), or null. The file picker's own name is the document id ("msf:1000101511").
+   */
+  displayName?(uri: string): string | null;
+  /**
    * Android: wipes all app data (files, databases, settings, models) like an uninstall, then the
    * system closes the app. False if the system refused. iPhone: wipes the same (and the keychain);
    * the app then restarts its JS.

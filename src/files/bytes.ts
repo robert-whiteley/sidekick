@@ -75,6 +75,22 @@ export function utf8(b: Uint8Array, start = 0, end = b.length): string | null {
     let cp: number;
     let n: number;
     if (c < 0x80) {
+      // A run of plain ASCII (most of a sheet's XML) goes in whole, not a character at a time.
+      let j = i + 1;
+      while (j < end && b[j] < 0x80) j++;
+      if (j - i >= 32) {
+        joinCodes(codes, out);
+        codes = [];
+        for (let k = i; k < j; k += 8192)
+          out.push(
+            String.fromCharCode.apply(
+              null,
+              b.subarray(k, Math.min(j, k + 8192)) as unknown as number[],
+            ),
+          );
+        i = j;
+        continue;
+      }
       cp = c;
       n = 0;
     } else if (c >= 0xc2 && c < 0xe0) {

@@ -181,6 +181,18 @@ class SidekickNativeModule : Module() {
 
     Function("deleteFile") { path: String -> java.io.File(path).deleteRecursively() }
 
+    // The name the phone shows for a picked file: the picker's own name is its document id
+    // ("msf:1000101511"), which loses the extension.
+    Function("displayName") { uri: String ->
+      try {
+        context.contentResolver.query(
+          android.net.Uri.parse(uri), arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null,
+        )?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null }
+      } catch (e: Exception) {
+        null
+      }
+    }
+
     // Settings -> Privacy -> Delete all data: the system wipes everything the app keeps (files,
     // databases, settings, downloaded models) exactly as an uninstall would, then closes the app.
     Function("wipeAllData") {

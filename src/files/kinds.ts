@@ -143,6 +143,42 @@ const BY_MIME: Record<string, FileType> = {
   'application/x-zip-compressed': 'zip',
 };
 
+/** Extensions for the types a picker or a sharing app sends (the first [BY_EXT] key of each). */
+const MIME_EXT: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.entries(BY_MIME).map(([m, t]) => [
+      m,
+      Object.keys(BY_EXT).find((e) => BY_EXT[e] === t) ?? '',
+    ]),
+  ),
+  'application/json': 'json',
+  'application/xml': 'xml',
+  'text/plain': 'txt',
+  'text/markdown': 'md',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/heic': 'heic',
+  'audio/mpeg': 'mp3',
+  'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/ogg': 'ogg',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
+  'video/webm': 'webm',
+  'video/3gpp': '3gp',
+  'application/vnd.ms-excel.sheet.macroenabled.12': 'xlsm',
+};
+
+/** The usual extension for a MIME type ("xlsx" for an Excel workbook), or "". */
+export function extForMime(mime: string | undefined): string {
+  const m = (mime ?? '').toLowerCase().split(';')[0].trim();
+  return MIME_EXT[m] ?? '';
+}
+
 export const extOf = (name: string | undefined) => {
   const n = (name ?? '').toLowerCase();
   const dot = n.lastIndexOf('.');
