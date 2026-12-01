@@ -84,7 +84,7 @@ export function sheetTool(sheets: Sheet[], sheet = 0): ToolSpec {
         ...SHEET_TOOL.args,
         of: {
           ...SHEET_TOOL.args.of,
-          desc: `${SHEET_TOOL.args.of.desc}, the header of the one the request names: ${choices.join(', ')}`,
+          desc: `${SHEET_TOOL.args.of.desc}, by its header: ${choices.join(', ')}`,
         },
       }
     : SHEET_TOOL.args;

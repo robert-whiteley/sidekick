@@ -280,14 +280,12 @@ describe('questions', () => {
   test('the columns are the choices for "of" and "group_by", and code does the sum', async () => {
     // "Total quantity" added up Amount (phone, vc17).
     const tool = sheetTool(sheets);
-    expect(tool.args.of.desc).toContain(
-      'the header of the one the request names: Month, Team, Item, Quantity, Amount',
-    );
+    expect(tool.args.of.desc).toContain('by its header: Month, Team, Item, Quantity, Amount');
     const { ask, prompts } = stub(
       '{"aggregate": "sum", "of": "quantity", "label": "Total quantity"}',
     );
     const r = await answerSheetQuestion('Total quantity', sheets, 0, ask);
-    expect(prompts[0]).toContain('names: Month, Team, Item, Quantity, Amount');
+    expect(prompts[0]).toContain('by its header: Month, Team, Item, Quantity, Amount');
     expect(r).toMatchObject({ kind: 'answer', formula: '=SUM([Quantity])' });
     expect(r.kind === 'answer' && r.text).toMatch(
       new RegExp(`^Total quantity: ${total((x) => x[3])}\n`),
