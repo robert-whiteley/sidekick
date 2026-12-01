@@ -217,7 +217,7 @@ export type CameraConfig = {
   maxVideoMb?: number;
   /** 0 = keep stills as long as their memories. */
   keepStillsDays?: number;
-  /** 0 = Recommended: max(2 GB, 10 % of storage). */
+  /** 0 = Recommended: 5 % of storage, between 2 and 4 GB. */
   reserveMb?: number;
   /** 0..1 frame difference below which a frame counts as a repeat (default 0.04). */
   dedupeThreshold?: number;

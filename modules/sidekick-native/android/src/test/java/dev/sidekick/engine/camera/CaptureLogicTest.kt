@@ -173,8 +173,10 @@ class CaptureLogicTest {
   }
 
   @Test fun recommendedReserve() {
-    assertEquals(2 * gb, Retention.recommendedReserve(8 * gb))
-    assertEquals(25 * gb, Retention.recommendedReserve(250 * gb))
+    val g = 1_000_000_000L
+    assertEquals(2 * g, Retention.recommendedReserve(8 * gb))
+    assertEquals(3 * g, Retention.recommendedReserve(64 * g))
+    assertEquals(4 * g, Retention.recommendedReserve(250 * gb))
   }
 
   @Test fun configFromJsAppliesDefaultsAndBounds() {

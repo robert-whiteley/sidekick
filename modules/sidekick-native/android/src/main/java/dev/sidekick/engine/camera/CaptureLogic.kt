@@ -295,8 +295,12 @@ object Retention {
     return RetentionPlan(ordered.map { it.path }, ordered.sumOf { it.bytes }, max(0, reserveBytes - free))
   }
 
-  /** Recommended reserve: max(2 GB, 10 % of the phone's storage). */
-  fun recommendedReserve(totalBytes: Long): Long = max(2L * 1024 * 1024 * 1024, totalBytes / 10)
+  /** Recommended reserve: 5 % of the phone's storage, kept between 2 and 4 GB (as device-profile.ts). */
+  fun recommendedReserve(totalBytes: Long): Long {
+    val gib = 1024L * 1024 * 1024
+    val shareGb = (totalBytes / 20 + gib - 1) / gib
+    return min(4L, max(2L, shareGb)) * 1_000_000_000L
+  }
 }
 
 /** Whether the camera should be filming now (besides heat / battery throttling). */

@@ -90,9 +90,14 @@ const VIDEO_GB_PER_KEPT_HOUR = (0.5 * 8) / 24;
 /** Speech audio ≈ 20 MB per day (~3 h of speech at Opus 16 kbps). */
 const AUDIO_GB_PER_DAY = 0.02;
 
+/**
+ * The Recommended reserve: 5% of the phone's storage, kept between 2 and 4 GB. Android itself
+ * only warns under about 500 MB; a share of 10% (11 GB on a 109 GB phone) refused a 656 MB
+ * language download with 12 GB free.
+ */
 export function reserveGB(p: DeviceProfile): number {
-  const tenth = (p.totalStorageBytes * 0.1) / GB;
-  return Math.max(2, Math.ceil(tenth));
+  const share = (p.totalStorageBytes * 0.05) / GB;
+  return Math.min(4, Math.max(2, Math.ceil(share)));
 }
 
 /** Pure: the Recommended values for a phone (tested). */

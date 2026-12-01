@@ -189,7 +189,7 @@ Owner steps needed later (not blocking the build):
 - [x] Forecast from this user's actual use (MB per day) with a safety margin; warn only when
       a limit will be exceeded. Until there is enough data: "Forecast available after 1 day of
       use". Built + unit-tested, not phone-tested.
-- [x] Always leave a reserve free for the phone (Recommended: max(2 GB, 10% of storage));
+- [x] Always leave a reserve free for the phone (Recommended: 5% of storage, between 2 and 4 GB; it was 10%, which refused a 656 MB download with 11 GB free);
       when space is tight, the oldest video goes first, then stills older than the keep period;
       never text/vectors without asking. Built + unit-tested, not phone-tested.
 
