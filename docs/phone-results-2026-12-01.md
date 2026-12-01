@@ -1,4 +1,4 @@
-# Phone results, 1 Dec 2026 (Play build vc16, silent retest)
+# Phone results, 1 Dec 2026 (Play build vc16, silent retest and audible block)
 
 Measured on the owner's Android phone over adb, using a Play install of versionCode 16.
 Only the silent items were run. Nothing played a sound.
@@ -69,6 +69,50 @@ These are measurements only. No chats, contacts or other personal content are re
 
 ## Not done
 
-- The audible block, which waits for the owner's approval.
+- Japanese human clips through the interpreter (blocked, see Audible).
 - Camera sign test (needs a person to hold the sign).
 - The remaining file tests, blocked by the read failure.
+
+## Audible
+
+Played through the laptop speakers next to the phone with Windows voices: Zira stands in for the owner, and David is another person. Noise is looped white noise at four levels (0.05, 0.15, 0.4, 1). Before the block, Forget my voice was used, and the owner's voice was taught again from Zira's wake-word asks. **The owner needs to use Forget my voice again so it learns their real voice.**
+
+### Fails
+
+- Overheard speech is answered after a false wake (Instructions only on, owner known).
+  - 8 near-miss phrases in David's voice gave 1 wake, on "Hey sidekicks are useful in films". That alone is acceptable.
+  - After it, David's next lines were answered as questions: a weather line went to `do:weather`, "Okay Google, set a timer" went to `do:timer` ("minutes missing", replied "Said a timer"; no timer was made), and a third line was answered too.
+  - The follow-up lines weren't the owner's voice, but they were still taken as asks.
+- Noise breaks the wake word at level 0.4. Answers at 0.05: 2/2, 0.15: 2/2, 0.4: 0/3, 1: 0/2.
+  - At 0.4 the log shows `[voice] clip sims (of 3): 1*=0.54` without "owner clip", so the wake word wasn't spotted and nothing was asked. At 1 there is no voice line at all.
+  - One run at 0.05 decided in 26.3 s (`[decide] answer (B) in 26255 ms`); the others took 3.1–3.2 s.
+  - `SidekickSpeech: speech-to-text loaded again in 5462 ms` shows up during runs, so the model is reloaded between asks.
+- Overlap: the owner's wake word and question with another voice talking over it: 0/3 answered.
+  - `[voice] clip sims (of 3): 3=0.80 1*=0.22`: the clip is matched to the other voice and no wake word is heard.
+  - The other voice was saved as a person, labelled "Person (talked about football results)". Labels work.
+- Very slow speech (rate −7) splits into two asks. The wake word was heard as "A side kick." and answered with what Sidekick is (`do:help`), then "is the capital of Australia" was answered on its own.
+- Dates: "What day of the week is the 25th of December 2026?" got "Thursday". It is a Friday.
+- Interpreter by voice or text:
+  - "Open the interpreter, Japanese and English" asked "Which language does the other person speak?"
+  - The answer "Japanese" then went to `do:translate` ("Please provide the text…") instead of opening the interpreter.
+  - "Open the interpreter for Japanese" works.
+- Japanese clips not run: the Japanese speech model (656 MB) refuses to download with "Not enough space for this download: free up 20 MB". The phone has 11 GB free, but that's under Sidekick's storage reserve (`guardDownload` in `src/engine/storage-guard.ts`). Getting it in needs a lower reserve or more free space, which is the owner's call.
+- Barge-in follow-up: the first barge-in's follow-up question wasn't answered (the second one was, decide 3.15 s). The barged question is labelled "Someone" in the chat, not "You".
+- Research answers are slow to speak: "voice after" 28–38 s, text 42–52 s.
+
+### OK
+
+- Barge-in with the owner's voice over a spoken answer: similarity 0.51 and 0.39, barge-in both times (threshold 0.30). Another voice: 0.03 and 0.03, no barge-in.
+- Wake word then "what time is it": 7/7 answered (pause 0, 0.7 s and 1.5 s). The answer starts 5.6–6.5 s after speech ends: decide 3.1–3.7 s, voice after about 5.7 s. The "wake word heard" log line is missing in some runs that were answered.
+- Fast speech: rate 3 2/2, rate 5 1/2. Slow speech: rate −4 2/2. All answered "Canberra", decide 3.1–3.4 s.
+- Natural speech with fillers and self-corrections, 3/4 right (the 4th is the date fail above):
+  - "what's, um, twelve times, no wait, fifteen times four": "sixty".
+  - Minutes between 7:45 and 9:20: 95.
+  - "convert, uh, three and a half miles to kilometres": 5.63 km.
+  - Ask to answer is 7.7–9.6 s, decide 3.3–5.3 s.
+- Voice keyboard cold start in a blank message draft: speech said right after the first Talk tap was typed. A repeat timed run was inconclusive.
+
+### After the block
+
+- Memory: the test voice's person entry was deleted. "You" and one older named person (not known to be from tests) were kept.
+- Listen is off, font 1.0, dark mode, and the default keyboard is back with the Sidekick keyboard disabled again (it wasn't enabled before).
