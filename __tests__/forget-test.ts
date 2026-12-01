@@ -5,7 +5,7 @@
  */
 import { forgetTool } from '@/engine/forget-tool';
 import { validateCall } from '@/engine/tools-logic';
-import { forgetCard, forgottenLine } from '@/integrations/forget-logic';
+import { forgetCard, forgottenLine, forgottenNote } from '@/integrations/forget-logic';
 
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 jest.mock('@/integrations/open-item', () => ({
@@ -52,10 +52,14 @@ test('asks on a card first and says nothing is forgotten yet', async () => {
     text: 'That is 1 saved fact: “My test locker code is 4512”. Tap Forget below to remove it.',
   });
   expect(mockDelete).not.toHaveBeenCalled();
+  expect(forgottenNote(Date.now())).toBe('');
   const c = mockContinue.mock.calls[0][0] as { text: string; run: () => Promise<boolean> };
   expect(c.text).toBe(forgetCard(['My test locker code is 4512']).card);
   await c.run();
   expect(mockDelete).toHaveBeenCalledWith(1);
+  // The next answers know something is gone, never what (phone, vc17).
+  expect(forgottenNote(Date.now())).not.toBe('');
+  expect(forgottenNote(Date.now())).not.toMatch(/locker|4512/);
 });
 
 test('a wrong pick or nothing saved about it: said plainly, nothing forgotten', async () => {

@@ -65,6 +65,7 @@ import { asksAboutSomethingSeen, exchangeText, withoutHeld } from '@/memory/sear
 import { ocrPromptLine } from '@/memory/photo-text';
 import { photoTextOrNull } from './photo-ocr';
 import { memoryStatus } from './progress';
+import { forgottenNote } from '@/integrations/forget-logic';
 import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
 import { translatePrompt } from '@/integrations/translate';
@@ -225,6 +226,14 @@ function chatBudget(): number {
 export const NOTHING_KEPT =
   "Nothing kept on this phone is about this. If it asks about the user's own life, say you " +
   "don't have that saved, in one sentence.\n";
+/**
+ * After the notes, when memory was wanted: notes were found, but maybe none about this (a fact
+ * forgotten, never said). With unrelated notes in, the model answered "I do not have access to
+ * your personal information" (phone, vc17), as NOTHING_KEPT went in only with no notes at all.
+ */
+export const NOTES_MAY_MISS =
+  "If none of these notes answers a question about the user's own life, say you don't have " +
+  'that saved, in one sentence.\n';
 
 export const answerSystem = () => withAnswerStyle(SYSTEM_PROMPT, getSettings().answerStyle);
 /**
@@ -1143,9 +1152,8 @@ async function answerRequest(
   // The model said the answer is in the user's memory and nothing kept answers it (a fact
   // forgotten, never said): said plainly, or the model answered "I do not have access to your
   // personal information" (phone, vc16).
-  const nothingKept =
+  const onlyMemory =
     memoryWanted &&
-    !notes &&
     !photoNow &&
     !chosenImage &&
     !aboutApp &&
@@ -1153,9 +1161,11 @@ async function answerRequest(
     !person &&
     !agenda &&
     !recall?.refs.length &&
-    !recall?.images.length
-      ? NOTHING_KEPT
-      : '';
+    !recall?.images.length;
+  // Saved facts forgotten lately: the answer knows something is gone (never what), so asked
+  // about it again it says it isn't saved any more (forget-logic.ts).
+  const forgotten = photoNow || aboutApp || toolData ? '' : forgottenNote(Date.now());
+  const nothingKept = (onlyMemory ? (notes ? NOTES_MAY_MISS : NOTHING_KEPT) : '') + forgotten;
   const conv = conversation();
   if (conv.keepHistory() && chatLoad !== llmLoadCount()) conv.restart(); // the model was reloaded
   const idleBefore = conv.compactReason(Date.now()) === 'idle';

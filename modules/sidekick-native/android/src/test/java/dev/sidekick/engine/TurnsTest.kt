@@ -188,8 +188,18 @@ class OwnerAskTest {
   }
 
   @Test
-  fun aLineTooShortForAVoiceprintOrNoOwnerKnownIsNotTurnedAway() {
+  fun aLineWithNoVoiceprintOrNoOwnerKnownIsNotTurnedAway() {
     assertTrue(OwnerAsk.accepts(null, owner))
     assertTrue(OwnerAsk.accepts(at(0.03f), null))
+  }
+
+  @Test
+  fun aShortLineIsCheckedAgainstALowerFloor() {
+    // A two-word bystander line in the follow-up window was answered unchecked (phone, vc17).
+    assertFalse(OwnerAsk.accepts(at(0.09f), owner, short = true))
+    assertFalse(OwnerAsk.accepts(at(0.03f), owner, short = true))
+    // The owner's short line, noisier, still gets through under the full-line floor.
+    assertTrue(OwnerAsk.accepts(at(0.25f), owner, short = true))
+    assertFalse(OwnerAsk.accepts(at(0.25f), owner))
   }
 }

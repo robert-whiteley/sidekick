@@ -34,3 +34,29 @@ export function forgottenLine(n: number, failed: number): string {
   if (!n) return 'Nothing was forgotten.';
   return `Forgot ${count(n)}${failed ? `; ${failed} could not be removed` : ''}.`;
 }
+
+/**
+ * How long after saved facts were forgotten the answer is told so. Asked about one again, the
+ * model, with the forget exchange still in its chat and nothing kept, said "I do not have access
+ * to your personal information" (phone, vc17), as if it never kept anything.
+ */
+export const FORGOTTEN_NOTE_MS = 60 * 60_000;
+
+/** For the answer's prompt while a forget is recent: that something is gone (never what). */
+export const FORGOTTEN_NOTE =
+  'Some saved facts were deleted at the user’s request a moment ago and are no longer kept. ' +
+  'Asked about one, say you don’t have that saved any more, in one sentence.\n';
+
+let forgottenAt: number | null = null;
+
+/** Saved facts were just forgotten (the card was tapped and the delete ran). */
+export function noteForgotten(at: number) {
+  forgottenAt = at;
+}
+
+/** The answer's line about a recent forget at [now], or '' when there was none lately. */
+export function forgottenNote(now: number): string {
+  if (forgottenAt == null) return '';
+  const since = now - forgottenAt;
+  return since >= 0 && since < FORGOTTEN_NOTE_MS ? FORGOTTEN_NOTE : '';
+}

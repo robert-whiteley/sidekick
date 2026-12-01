@@ -4,10 +4,12 @@
  */
 import {
   AnswerWatch,
+  endsWithin,
   progressLine,
   SHOW_SECONDS_AFTER_MS,
   STALL_MS,
   STALLED_PHOTO_TEXT,
+  STOP_WAIT_MS,
 } from '@/features/ask/answer-watch';
 
 test('a slow step shows its seconds; a quick one stays plain', () => {
@@ -44,4 +46,18 @@ test('the photo timeout says what happened in plain words', () => {
   expect(STALL_MS).toBeLessThanOrEqual(120_000);
   expect(STALLED_PHOTO_TEXT).toMatch(/took too long/);
   expect(STALLED_PHOTO_TEXT).toMatch(/try again/i);
+});
+
+test('the passes a question stops are waited on only so long (phone, vc17)', async () => {
+  jest.useFakeTimers();
+  try {
+    const never = new Promise(() => {});
+    const waited = endsWithin(never, STOP_WAIT_MS);
+    jest.advanceTimersByTime(STOP_WAIT_MS);
+    await expect(waited).resolves.toBe(false);
+    await expect(endsWithin(Promise.resolve(), STOP_WAIT_MS)).resolves.toBe(true);
+    await expect(endsWithin(Promise.reject(new Error('x')), STOP_WAIT_MS)).resolves.toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
 });
