@@ -43,6 +43,7 @@ jest.mock('@/engine/assistant', () => ({
   DEFAULT_PHOTO_QUESTION: 'What am I looking at?',
   answer: (...a: unknown[]) => mockAnswer(...a),
   leaveOffTheRecord: jest.fn(),
+  startNewChat: jest.fn(),
 }));
 jest.mock('@/engine/llm', () => ({
   ensureLlm: async () => ({ backend: 'cpu' }),
@@ -980,4 +981,34 @@ test('a file from the paperclip waits as a chip; sent, the bubble shows it and i
   expect(screen.getByText('what is it about?')).toBeTruthy();
   expect(screen.queryByLabelText('Remove PDF · notes.pdf')).toBeNull();
   expect(screen.getByLabelText('Stop asking about this')).toBeTruthy();
+});
+
+test('New chat leaves the attachment behind', async () => {
+  // The old file stayed and unrelated questions were answered from it (phone, vc17).
+  mockShared.mockReset();
+  mockShared.mockResolvedValue({ text: 'It is about cats.', ms: 1 });
+  mockAnswer.mockImplementation(async () => ({
+    text: '',
+    usedPhoto: null,
+    sources: [],
+    ms: 0,
+    ttftMs: 0,
+    notTool: true,
+  }));
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  await fireEvent.press(screen.getByLabelText('Attach a file'));
+  expect(await screen.findByText('PDF · notes.pdf')).toBeTruthy();
+  await fireEvent.changeText(screen.getByPlaceholderText(/./), 'what is it about?');
+  await fireEvent.press(screen.getByLabelText('Send'));
+  expect(await screen.findByText('It is about cats.')).toBeTruthy();
+  expect(screen.getByLabelText('Stop asking about this')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('Menu'));
+  await fireEvent.press(screen.getByText('New chat'));
+  expect(screen.queryByLabelText('Stop asking about this')).toBeNull();
+  expect(screen.queryByText(/notes\.pdf/)).toBeNull();
+  mockAnswer.mockClear();
+  await fireEvent.changeText(screen.getByPlaceholderText(/./), 'what time is it?');
+  await fireEvent.press(screen.getByLabelText('Send'));
+  expect(mockAnswer.mock.calls[0][3]).not.toMatchObject({ attached: true });
 });

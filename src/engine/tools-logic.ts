@@ -141,6 +141,13 @@ export const SHEET_TOOL: ToolSpec = {
         'smallest value; sum also for which group sold or spent the most',
     },
     of: s('the column to add up, average or compare'),
+    // "What columns does it have?" got "couldn't work that out" (phone, vc17): the model had no
+    // argument for it. The list is then the sheet's own, from code.
+    columns: {
+      type: 'boolean',
+      required: false,
+      desc: 'true when asked which columns or headers it has (listed from the sheet)',
+    },
     show: {
       ...oneOf(['each', 'most', 'least', 'named']),
       desc:
@@ -1270,12 +1277,14 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
           continue;
         }
         if (a.values) {
+          // Matched case aside, kept as listed: a sheet's column names keep their case.
           const lower = v.toLowerCase();
-          if (!a.values.includes(lower)) {
+          const hit = a.values.find((x) => x.toLowerCase() === lower);
+          if (hit === undefined) {
             if (a.required) return { ok: false, error: `${name} not one of ${a.values.join('|')}` };
             continue;
           }
-          v = lower;
+          v = hit;
         }
         if ((v as string).length > 500) v = (v as string).slice(0, 500);
         break;

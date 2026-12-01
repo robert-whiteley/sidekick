@@ -208,3 +208,23 @@ test('tools of a common state stay in the kept prompt, and act only in their sta
     expect(await pickFor(t, opts)).toMatchObject({ tool: t });
   }
 });
+
+test('with a photo or picture sent, tools that answer from elsewhere are not offered', async () => {
+  // A receipt picked with "what's the total on this receipt" went to find_on_phone (phone, vc17).
+  for (const t of ['find_on_phone', 'calculate', 'scan', 'clipboard']) {
+    expect(await pickFor(t, { photo: true })).toEqual({ kind: 'answer' });
+    expect(await pickFor(t, { file: true })).toEqual({ kind: 'answer' });
+    expect(await pickFor(t, {})).toMatchObject({ tool: t });
+  }
+  // A screenshot of the screen is only where the request was made: the phone's tools stay.
+  expect(await pickFor('find_on_phone', { photo: true, device: { screen: true } })).toMatchObject({
+    tool: 'find_on_phone',
+  });
+  // Phone actions stay with a photo.
+  expect(await pickFor('alarm', { photo: true })).toMatchObject({ tool: 'alarm' });
+  mockAsk.mockClear();
+  await decideRequest("what's the total on this receipt", { photo: true });
+  expect(mockAsk.mock.calls[0][0]).toMatch(
+    /\nRequest \(with a photo\): what's the total on this receipt$/,
+  );
+});

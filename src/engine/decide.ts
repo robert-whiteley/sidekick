@@ -63,7 +63,11 @@ export async function decideRequest(
   const t0 = Date.now();
   // What can act now follows the app's state, never the words. With a file attached, a question
   // about a document is about that file: tools that read the camera, the phone or a typed sum
-  // can't act (NOT_WITH_FILE).
+  // can't act (NOT_WITH_FILE). The same with a photo or picture sent: "what's the total on this
+  // receipt" with a receipt picked went to find_on_phone (phone, vc17), which can't see it. A
+  // screenshot from the assist gesture is only the screen the request was made over, so the
+  // phone's tools stay.
+  const aboutAttached = !!opts.file || (!!opts.photo && !opts.device?.screen);
   const now = DECIDE_TOOLS.filter(
     (t) =>
       (t.name !== 'draft' || opts.draftOpen) &&
@@ -73,7 +77,7 @@ export async function decideRequest(
       (t.name !== 'last_photo' || !opts.photo) &&
       offeredNow(t.name, opts.device ?? {}) &&
       (t.name !== 'smart_home' || opts.smartHome) &&
-      !(opts.file && NOT_WITH_FILE.has(t.name)),
+      !(aboutAttached && NOT_WITH_FILE.has(t.name)),
   );
   // The kept prompt is the same in every state (keptTools); the few tools of a rare state come
   // as lines with the request (TURN_TOOLS), and a pick that can't act now is answered.

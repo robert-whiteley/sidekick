@@ -18,6 +18,7 @@ import {
   splitTop,
 } from '@/files/formula';
 import {
+  colName,
   columnHolding,
   columnValues,
   formatValue,
@@ -51,11 +52,71 @@ export type SheetAnswer =
   /** No formula worked, after one retry: the reason, for the reply. */
   | { kind: 'failed'; text: string; formula?: string };
 
-/** The tool for this workbook: its sheets and columns in the description. */
-export function sheetTool(sheets: Sheet[]): ToolSpec {
+/** Columns offered by name as choices up to this many (a wider sheet's are written freely). */
+const MAX_CHOICES = 40;
+
+/** The names of [sheet]'s columns: each header, or its letter when it has none. */
+export function columnNames(sheet: Sheet): string[] {
+  const t = tableOf(sheet);
+  return Array.from({ length: t.width }, (_, c) => t.headers[c]?.trim() || colName(c));
+}
+
+/** [names] as a list of choices, or null when there are too many or two read the same. */
+function columnChoices(names: string[]): string[] | null {
+  const lower = new Set(names.map((n) => n.toLowerCase()));
+  const plain = names.every((n) => n && !n.includes('|'));
+  return names.length && names.length <= MAX_CHOICES && lower.size === names.length && plain
+    ? names
+    : null;
+}
+
+/**
+ * The tool for this workbook: its sheets and columns in the description, and the columns of
+ * [sheet] as the choices for "of" and "group_by". The model picks the column from the header
+ * list and code does the sum: asked "Total quantity", it added up Amount (phone, vc17).
+ */
+export function sheetTool(sheets: Sheet[], sheet = 0): ToolSpec {
   let summary = sheetSummary(sheets);
   if (summary.length > SUMMARY_CHARS) summary = `${summary.slice(0, SUMMARY_CHARS)}…`;
-  return { ...SHEET_TOOL, desc: `${SHEET_TOOL.desc}.\nThe spreadsheet:\n${summary}` };
+  const choices = sheets[sheet] ? columnChoices(columnNames(sheets[sheet])) : null;
+  const args = choices
+    ? {
+        ...SHEET_TOOL.args,
+        group_by: { ...SHEET_TOOL.args.group_by, values: choices },
+        of: { ...SHEET_TOOL.args.of, values: choices },
+      }
+    : SHEET_TOOL.args;
+  return { ...SHEET_TOOL, args, desc: `${SHEET_TOOL.desc}.\nThe spreadsheet:\n${summary}` };
+}
+
+/**
+ * "of" and "group_by" as the sheet's column names: a letter ("D") or a name in brackets is the
+ * column it names. Returns the reason when one names no column of the sheet, for the retry
+ * (left to the schema, it would be dropped without a word and the answer be over all rows).
+ */
+export function resolveColumns(args: Record<string, unknown>, sheet: Sheet): string | null {
+  const t = tableOf(sheet);
+  const names = columnNames(sheet);
+  for (const key of ['of', 'group_by']) {
+    const raw = args[key];
+    if (typeof raw !== 'string' || !raw.trim()) continue;
+    const c = findColumn(
+      t,
+      raw
+        .trim()
+        .replace(/^\[|\]$/g, '')
+        .trim(),
+    );
+    if (c >= 0) args[key] = names[c];
+    else
+      return `${key} "${raw.trim()}" is not a column of the sheet: its columns are ${names.join(', ')}`;
+  }
+  return null;
+}
+
+/** "What columns does it have?": the sheets and their columns, from code. */
+export function columnsText(sheets: Sheet[]): string {
+  return `The spreadsheet's columns:\n${sheetSummary(sheets)}`;
 }
 
 const asFormula = (f: string) => (f.trim().startsWith('=') ? f.trim() : `=${f.trim()}`);
@@ -202,7 +263,7 @@ export async function answerSheetQuestion(
   now = new Date(),
   previous?: { q: string; a: string },
 ): Promise<SheetAnswer> {
-  const tool = sheetTool(sheets);
+  const tool = sheetTool(sheets, sheet);
   const prompt = fillPrompt(question, now, tool, previous);
   const ctx: FormulaContext = { sheets, sheet, now: now.getTime() };
   let p = prompt;
@@ -213,9 +274,21 @@ export async function answerSheetQuestion(
     if (call?.tool === 'none') return attempt === 0 ? { kind: 'read' } : failed(last);
     // groups as a list (["Red", "Blue"]) is text to the schema, which would drop it.
     if (call && Array.isArray(call.args?.groups)) call.args.groups = call.args.groups.join(', ');
-    const v = call ? validateCall(call, [tool]) : null;
-    if (!v || !v.ok) {
+    const notColumn = call ? resolveColumns(call.args, sheets[sheet]) : null;
+    const v = call && !notColumn ? validateCall(call, [tool]) : null;
+    if (notColumn) {
+      last = { error: notColumn };
+    } else if (!v || !v.ok) {
       last = { error: v && !v.ok ? v.error : 'no formula in the reply' };
+    } else if (
+      v.args.columns === true &&
+      !v.args.formula &&
+      !v.args.aggregate &&
+      !v.args.group_by &&
+      !v.args.new_column
+    ) {
+      // Which columns it has: listed from the sheet, not written by the model.
+      return { kind: 'answer', text: columnsText(sheets), formula: '' };
     } else {
       const label = typeof v.args.label === 'string' ? v.args.label : undefined;
       const column = typeof v.args.new_column === 'string' ? v.args.new_column : undefined;

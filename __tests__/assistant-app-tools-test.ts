@@ -405,6 +405,19 @@ describe('several things in one request', () => {
     expect(mockSplit).not.toHaveBeenCalled();
   });
 
+  it('with a file attached, the sorter is not first asked whether it replies to the last exchange', async () => {
+    // One model pass less before each question about a sheet (20–36 s, phone vc17).
+    sortedAs('help');
+    mockRunTool.mockResolvedValue({ kind: 'answer', about: 'controls' });
+    await answer('What happens if I hold down the mic button?', null, () => {});
+    await answer('And the Send button?', null, () => {});
+    expect(mockDecide.mock.calls.at(-1)![1].previous).toBeDefined();
+    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+    const r = await answer('What is the total quantity?', null, () => {}, { attached: true });
+    expect(r.notTool).toBe(true);
+    expect(mockDecide.mock.calls.at(-1)![1]).toMatchObject({ file: true, previous: undefined });
+  });
+
   it('said to be one thing after all, it runs as the sorter first read it', async () => {
     mockDecide.mockResolvedValue({
       decision: { kind: 'do', tool: 'timer' },

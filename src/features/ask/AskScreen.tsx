@@ -2032,6 +2032,11 @@ export function AskScreen({
       newChatAfterRef.current = true;
       stop();
     } else startNewChat();
+    // The new chat starts with nothing attached: an attachment kept answered unrelated questions
+    // from the old file (phone, vc17). The answer being written keeps its own copy.
+    closeAttachment();
+    dropPhoto();
+    setScreen(null);
     clearBargeWait();
     setQueue(() => []);
     owedRef.current = [];

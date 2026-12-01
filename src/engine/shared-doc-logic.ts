@@ -28,6 +28,9 @@ export type Attachment = {
   text?: string;
   /** Pages or parts left out because the file was too long. */
   partial?: boolean;
+  /** A PDF's real page count (the PDF reader's), and how many of its first pages were read. */
+  pages?: number;
+  pagesRead?: number;
   /** Web page address. */
   url?: string;
   /** A recording being turned into text (Recordings.kt job id). */
@@ -169,9 +172,37 @@ export function docLabel(a: Attachment): string {
       return `the web page "${a.name}"`;
     case 'selection':
       return 'text from another app';
+    case 'pdf':
+      return `the PDF "${a.name}"${pdfPagesNote(a)}`;
     default:
       return `the document "${a.name}"`;
   }
+}
+
+/**
+ * An attached PDF is read up to this many characters, its first pages: one reading of the
+ * model. Read whole (30 pages, in parts), a 60-page report took 157 s to answer (phone, vc17).
+ */
+export const ATTACHED_PDF_CHARS = DOC_LIMITS.singleChars;
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * A PDF's page count from the PDF reader, with the pages read when not all were: " (60 pages;
+ * only pages 1–6 were read)". The model was guessing the count from the text ("4 pages", vc17).
+ */
+export function pdfPagesNote(a: Pick<Attachment, 'pages' | 'pagesRead'>): string {
+  if (!a.pages) return '';
+  const read = a.pagesRead ?? a.pages;
+  if (read >= a.pages) return ` (${plural(a.pages, 'page')})`;
+  const which = read === 1 ? 'page 1 was' : `pages 1–${read} were`;
+  return ` (${plural(a.pages, 'page')}; only ${which} read)`;
+}
+
+/** Under an answer from a PDF read in part: which pages it is from. */
+export function pdfPartLine(a: Pick<Attachment, 'pages' | 'pagesRead'>): string | null {
+  if (!a.pages || a.pagesRead == null || a.pagesRead >= a.pages) return null;
+  return `(From the first ${plural(a.pagesRead, 'page')} of ${a.pages}.)`;
 }
 
 /** The text cut into parts that each fit one model pass. */

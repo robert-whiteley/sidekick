@@ -191,7 +191,7 @@ const REVIEWED: Record<string, string[]> = {
   'src/memory/db.ts': ["suffix || 'the file'", "moved.join(', ') || 'nothing'"], // -wal, -shm, db
   'src/memory/photo-ocr.ts': ['momentId'],
   'src/memory/reclaim.ts': ["rebuilt.join(', ') || 'none'"], // index names
-  'src/memory/sources.ts': ['kind', 'r.ocrPages', 'source'], // file | event | contact …
+  'src/memory/sources.ts': ['kind', 'r.ocrPages', 'r.pages', 'r.pagesRead', 'source'], // file | event | contact …
   'src/memory/store.ts': [
     // Voice ids and how alike they sound.
     "all .map((x) => ({ x, sim: cosine(voice, x.centroid) })) .sort((p, q) => q.sim - p.sim) .slice(0, 5) .map(({ x, sim }) => `${x.id}${x.isOwner ? '*' : ''}=${sim.toFixed(2)}`) .join(' ')",

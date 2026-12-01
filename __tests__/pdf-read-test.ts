@@ -105,7 +105,24 @@ describe('PDF files', () => {
 
   it('handles an empty PDF', async () => {
     const r = await readPdfPages(fake([], true).pdf);
-    expect(r).toEqual({ text: '', ocrPages: 0, complete: true });
+    expect(r).toEqual({ text: '', ocrPages: 0, complete: true, pages: 0, pagesRead: 0 });
+  });
+
+  it('with a cap, stops reading pages once enough text is in, and keeps the real page count', async () => {
+    // report-60pages.pdf was answered "4 pages" after 157 s (phone, vc17).
+    const page = 'Words of the report. '.repeat(100);
+    const { pdf, calls } = fake(
+      Array.from({ length: 60 }, () => page),
+      true,
+    );
+    const r = await readPdfPages(pdf, { maxChars: 9000 });
+    expect(r.pages).toBe(60);
+    expect(r.pagesRead).toBe(5);
+    expect(calls.text).toEqual([0, 1, 2, 3, 4]);
+    expect(r.text.length).toBeLessThanOrEqual(9000);
+    // Without a cap (the folder scan), the first 30 pages as before.
+    const whole = await readPdfPages(fake([prose(1), prose(2)], true).pdf);
+    expect(whole).toMatchObject({ pages: 2, pagesRead: 2 });
   });
 
   it('re-reads a PDF when it changes, or when OCR arrives for one read without it', () => {

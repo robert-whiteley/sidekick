@@ -4,7 +4,7 @@
  * a second sheet) and one of 20,000 rows. Each is read with the app's file reader and asked about
  * with sheet-query.ts (the model is a stub; code does the maths). Also the name of a picked file.
  */
-import { answerSheetQuestion } from '@/engine/sheet-query';
+import { answerSheetQuestion, columnNames, sheetTool } from '@/engine/sheet-query';
 import { attachedName, unreadableText } from '@/engine/shared-doc-logic';
 import { memorySource } from '@/files/bytes';
 import { resultText, runFormula } from '@/files/formula';
@@ -218,7 +218,8 @@ describe('questions', () => {
     const r = await answerSheetQuestion('What is the total quantity?', sheets, 0, ask);
     expect(r.kind).toBe('answer');
     if (r.kind !== 'answer') return;
-    expect(r.text).toContain(`Total: ${total((x) => x[3])} (=SUM([D]))`);
+    // Letters are the columns they name, shown by header.
+    expect(r.text).toContain(`Total: ${total((x) => x[3])} (=SUM([Quantity]))`);
     const rows = stub('{"aggregate": "count", "group_by": "Team"}');
     const n = await answerSheetQuestion('How many rows are there?', sheets, 0, rows.ask);
     expect(n.kind === 'answer' && n.text).toContain('All rows: 60 (=COUNTA([Team]))');
@@ -274,5 +275,46 @@ describe('questions', () => {
     if (r.kind !== 'answer') return;
     expect(r.text).toContain('Added the column "With VAT" (60 rows');
     expect(r.sheets?.[0].rows[1][5]).toBeCloseTo(sales[0][4] * 1.2);
+  });
+
+  test('the columns are the choices for "of" and "group_by", and code does the sum', async () => {
+    // "Total quantity" added up Amount (phone, vc17).
+    const tool = sheetTool(sheets);
+    expect(tool.args.of.values).toEqual(HEADER);
+    expect(tool.args.group_by.values).toEqual(HEADER);
+    const { ask, prompts } = stub(
+      '{"aggregate": "sum", "of": "quantity", "label": "Total quantity"}',
+    );
+    const r = await answerSheetQuestion('Total quantity', sheets, 0, ask);
+    expect(prompts[0]).toContain('of?: Month|Team|Item|Quantity|Amount');
+    expect(r).toMatchObject({ kind: 'answer', formula: '=SUM([Quantity])' });
+    expect(r.kind === 'answer' && r.text).toMatch(
+      new RegExp(`^Total quantity: ${total((x) => x[3])}\n`),
+    );
+  });
+
+  test('a column that is not on the sheet is asked for again, with the columns', async () => {
+    const { ask, prompts } = stub(
+      '{"aggregate": "sum", "of": "Qty"}',
+      '{"aggregate": "sum", "of": "Quantity"}',
+    );
+    const r = await answerSheetQuestion('Total quantity', sheets, 0, ask);
+    expect(prompts[1]).toContain(
+      'of "Qty" is not a column of the sheet: its columns are Month, Team, Item, Quantity, Amount',
+    );
+    expect(r).toMatchObject({ kind: 'answer', formula: '=SUM([Quantity])' });
+  });
+
+  test('which columns it has: listed from the sheet, with no formula', async () => {
+    // "What columns does it have?" got "couldn't work that out" (phone, vc17).
+    const { ask, prompts } = stub('{"columns": true, "label": "columns"}');
+    const r = await answerSheetQuestion('What columns does it have?', sheets, 0, ask);
+    expect(prompts).toHaveLength(1);
+    expect(r.kind).toBe('answer');
+    if (r.kind !== 'answer') return;
+    expect(r.text).toContain('Sheet "Sales": 60 rows, 5 columns');
+    expect(r.text).toContain('D (Quantity): numbers');
+    expect(r.text).toContain('Sheet "Prices"');
+    expect(columnNames(sheets[1])).toEqual(['Item', 'Unit price']);
   });
 });
