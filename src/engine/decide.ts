@@ -24,6 +24,10 @@ import {
 } from './decide-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 
+// Off: the short prompt sorted 183/209 against the full one's 197 (decide-cold bench, 1 Dec), so a
+// cold first request waits for the full prompt instead of risking the wrong tool.
+const SHORT_PROMPT_WHEN_COLD = false;
+
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
  * (send or cancel) only while a draft waits, "edit_photo" only with a photo, "look" (the live
@@ -88,7 +92,7 @@ export async function decideRequest(
   // request up for ~30 s on a Pixel 5 (vc17). Then this request is sorted with the short prompt,
   // read with it alone, and the kept one is read after the answer (llm.ts warmUp).
   const keptSystem = catalogSystem(kept);
-  const cold = sidePromptCold(keptSystem);
+  const cold = SHORT_PROMPT_WHEN_COLD && sidePromptCold(keptSystem);
   const sort = async (previous?: { q: string; a: string }) => {
     const { text } = await askLlm(
       decidePrompt(

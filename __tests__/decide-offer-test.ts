@@ -224,12 +224,12 @@ describe('before the kept prompt is read in after a start (vc17: the first sort 
     return { r, o: mockAsk.mock.calls[0][3] as { system: string; cacheSystem: boolean } };
   };
 
-  test('the request is sorted with the short prompt, not kept, and says so', async () => {
+  test('the short prompt is off (it routed worse): a cold request still uses the kept prompt', async () => {
     mockCold.on = true;
     const { r, o } = await sortTimer();
-    expect(o.system).toBe(coldSorterSystem(keptTools()));
-    expect(o.cacheSystem).toBe(false);
-    expect(r.cold).toBe(true);
+    expect(o.system).toBe(sorterSystem());
+    expect(o.cacheSystem).toBe(true);
+    expect(r.cold).toBe(false);
     expect(r.decision).toEqual({ kind: 'do', tool: 'timer' });
   });
 
