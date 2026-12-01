@@ -895,7 +895,9 @@ export const TOOLS: ToolSpec[] = [
         type: 'string',
         values: [...NOTE_DOS],
         required: true,
-        desc: 'new: write a new note; find: read or search notes; append: add words to a note I already have; change one; delete',
+        desc:
+          'new: a new note (also "add a note"); find: read or search notes; append: add words ' +
+          'to the end of one note the request names; change one; delete',
       },
       text: s('the words, as said'),
       title: s('a title, only if said'),
