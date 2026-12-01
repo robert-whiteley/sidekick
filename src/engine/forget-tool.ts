@@ -4,7 +4,13 @@
  * after a confirmation card that says exactly what and how many. A plain answer once said it had
  * forgotten while nothing was removed (phone, vc13).
  */
-import { forgetAsk, forgetCard, forgottenLine, nothingToForget } from '@/integrations/forget-logic';
+import {
+  forgetAsk,
+  forgetCard,
+  forgottenLine,
+  noteForgotten,
+  nothingToForget,
+} from '@/integrations/forget-logic';
 import { screenLink } from '@/integrations/open-item';
 import { namesItem } from '@/integrations/reminders-logic';
 import type { PlannedAction } from '@/integrations/types';
@@ -58,6 +64,9 @@ export async function forgetTool(what: string, question: string, ask: Ask): Prom
         }
       }
       const text = forgottenLine(n, failed);
+      // The next answers are told that something is gone (never what): asked about it again,
+      // "I don't have that saved", not "I have no access to your information".
+      if (n) noteForgotten(Date.now());
       record({
         tool: 'remember',
         kind: 'note',

@@ -113,4 +113,20 @@ class WakeCutTest {
     assertFalse(WakeCut.isOnlyWake("Sidekick, what time is it", phrase))
     assertFalse(WakeCut.isOnlyWake("", phrase))
   }
+
+  @Test
+  fun aStretchedOrSplitWakeWordStartsAQuestionWhenTheSpotterMissedIt() {
+    // Very slow speech (phone, vc17): no wake in 2 of 3 runs; the transcript is the fallback.
+    assertTrue(WakeCut.startsWithWake("Hey side kick, what is seven times eight?", phrase))
+    assertTrue(WakeCut.startsWithWake("A side kick. What is seven times eight?", phrase))
+    assertTrue(WakeCut.startsWithWake("Hey, sigh kick, what is seven times eight", phrase))
+    assertTrue(WakeCut.startsWithWake("Hey si de kick what is seven times eight", phrase))
+    assertEquals("what is seven times eight", WakeCut.strip("Hey si de kick what is seven times eight", phrase))
+    assertEquals(3, WakeCut.isWake("si", "de", phrase, "kick"))
+    // Not the wake word: further in, or ordinary words.
+    assertFalse(WakeCut.startsWithWake("what is a sidekick", phrase))
+    assertFalse(WakeCut.startsWithWake("a side effect of the drug", phrase))
+    assertFalse(WakeCut.startsWithWake("decide quickly", phrase))
+    assertEquals(2, WakeCut.isWake("side", "kick", phrase, "it"))
+  }
 }

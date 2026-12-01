@@ -40,6 +40,15 @@ export const NEW_VOICE_MIN_MS = 2500;
 export const RELIABLE_VOICE_MS = 1500;
 
 /**
+ * A line under RELIABLE_VOICE_MS that claims to be the owner's (a question or follow-up) counts
+ * as theirs ("You") only from this similarity to their voice (native OwnerAsk.SHORT_VOICE, which
+ * also decides whether it may ask). Such lines used to stay the owner's unchecked, and a two-word
+ * bystander line in the follow-up window showed as "You" (phone, vc17). Lower than the full-line
+ * floors, as a short voiceprint is noisier; other voices scored 0.03–0.10 on full lines.
+ */
+export const SHORT_OWNER_VOICE = 0.2;
+
+/**
  * Looser match for a clip too short to start a new person (under NEW_VOICE_MIN_MS). Short clips
  * give noisier voiceprints, so instead of showing them as "Someone" they join a known other voice
  * when it is clearly the closest: at least SHORT_CLIP_SIM and SHORT_CLIP_MARGIN above every other
@@ -68,6 +77,8 @@ export type VoiceRules = {
   sameVoice: number;
   newVoiceMinMs: number;
   reliableMs: number;
+  /** A short line's floor to count as the owner's, once their voice is known. */
+  shortOwnerVoice: number;
   shortClipSim: number;
   shortClipMargin: number;
   /** A voice heard this recently (ms) belongs to the conversation going on. */
@@ -84,6 +95,7 @@ export const VOICE_RULES: VoiceRules = {
   sameVoice: SAME_VOICE,
   newVoiceMinMs: NEW_VOICE_MIN_MS,
   reliableMs: RELIABLE_VOICE_MS,
+  shortOwnerVoice: SHORT_OWNER_VOICE,
   shortClipSim: SHORT_CLIP_SIM,
   shortClipMargin: SHORT_CLIP_MARGIN,
   recentMs: RECENT_MS,
@@ -212,14 +224,19 @@ export function chooseSpeaker(
   now?: number,
   ownerHeard = false,
 ): SpeakerChoice {
-  if (!voice) return { kind: 'none', owner: claimsOwner };
   const known = all.find((x) => x.isOwner) ?? null;
+  // Once the owner's voice is known, a line is theirs only on a positive match (or push-to-talk,
+  // or the barge-in check): with no voiceprint to match, it isn't labelled "You".
+  if (!voice) return { kind: 'none', owner: claimsOwner && (trusted || ownerHeard || !known) };
   const short = (s: Speaker | null): SpeakerChoice =>
     s ? { kind: 'join', speaker: s, owner: false, learn: false } : { kind: 'none', owner: false };
   if (!trusted && durationMs != null && durationMs < rules.reliableMs) {
-    // Too short to trust: nothing is learned. A short wake-word line stays the owner's as before
-    // (no voice); anyone else's only joins a clearly closest known voice.
-    if (claimsOwner || (ownerHeard && known)) return { kind: 'none', owner: true };
+    // Too short to trust: nothing is learned. A short question is the owner's while their voice
+    // isn't known yet, and after only when it is near enough to it (SHORT_OWNER_VOICE); anyone
+    // else's only joins a clearly closest known voice.
+    if (ownerHeard && known) return { kind: 'none', owner: true };
+    if (claimsOwner && (!known || shortOwnerMatch(voice, known, rules)))
+      return { kind: 'none', owner: true };
     return short(matchShortClip(voice, all, rules));
   }
   if (ownerHeard && known) return ownerVoiceHeard(voice, known, rules);
@@ -232,6 +249,10 @@ export function chooseSpeaker(
     return short(matchShortClip(voice, all, rules));
   return { kind: 'new', owner };
 }
+
+/** Whether a short clip is near enough to the owner's voice to count as theirs. */
+export const shortOwnerMatch = (voice: number[], owner: Speaker, rules = VOICE_RULES): boolean =>
+  cosine(voice, owner.centroid) >= rules.shortOwnerVoice;
 
 /**
  * A line the native barge-in check found to be the owner's (talking over Sidekick, at

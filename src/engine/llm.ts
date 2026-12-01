@@ -228,12 +228,16 @@ export async function askLlm(
   onText: (full: string) => void,
   opts?: GenerateOptions,
   background = false,
+  /** A background pass: [backgroundDrops] when it was asked (dropped if it changed since). */
+  drops?: number,
 ): Promise<{ text: string; stats: LlmStats }> {
   // The answer was stopped: the steps it would still take (routing, filling a tool, the lookup's
   // second pass) get nothing, so no action runs and nothing more is written after Stop.
   if (stopping && !background) return { text: '', stats: NO_STATS };
   await ensureLlm();
   return queue.run(background, async () => {
+    // Dropped while it waited in the queue: it gives the model up unread.
+    if (drops != null && drops !== backgroundDrops) throw new BackgroundCancelled();
     try {
       return await generate(prompt, imagePath, onText, opts);
     } catch (e) {
@@ -245,16 +249,55 @@ export async function askLlm(
   });
 }
 
+/** A background pass dropped by [cancelLlm] before it reached the model. */
+export class BackgroundCancelled extends Error {
+  constructor() {
+    super('background pass cancelled');
+    this.name = 'BackgroundCancelled';
+  }
+}
+
+/** How many times waiting background passes have been dropped ([cancelLlm]). */
+let backgroundDrops = 0;
+/** Background passes waiting for the answer to end (the foreground gate): woken to give up. */
+const gateWaiters = new Set<() => void>();
+
+/**
+ * Waits until nothing is being answered, or until [cancelLlm] drops the passes still waiting.
+ * A question holds the gate and then stops the background passes and waits for them to end
+ * (AskScreen): a pass still waiting here never ended, so the question sat on "Thinking…" until
+ * the gate's 3-minute safety release (phone, vc17: slow speech, no [decide] for over 2 min).
+ */
+function backgroundTurn(): Promise<void> {
+  if (!foreground.busy) return Promise.resolve();
+  return new Promise((resolve) => {
+    const wake = () => {
+      if (!gateWaiters.delete(wake)) return;
+      resolve();
+    };
+    gateWaiters.add(wake);
+    void foreground.idle().then(wake);
+  });
+}
+
+function dropWaitingBackground() {
+  backgroundDrops++;
+  const waiting = [...gateWaiters];
+  waiting.forEach((wake) => wake());
+}
+
 /** A background pass (facts, follow-ups, photo descriptions): waits its turn, yields to questions. */
 export async function askLlmInBackground(
   prompt: string,
   imagePath: string | null,
   opts?: GenerateOptions,
 ): Promise<{ text: string; stats: LlmStats }> {
+  const drops = backgroundDrops;
   // Not while an answer is written or spoken: it would slow the answer's first spoken word.
-  await foreground.idle();
+  await backgroundTurn();
+  if (drops !== backgroundDrops) throw new BackgroundCancelled();
   // Its own throwaway chat: a spoken follow-up must never continue a background prompt's chat.
-  return askLlm(prompt, imagePath, () => {}, { ...opts, scratch: true }, true);
+  return askLlm(prompt, imagePath, () => {}, { ...opts, scratch: true }, true, drops);
 }
 
 async function generate(
@@ -341,7 +384,12 @@ export function undoLastTurn(): boolean {
   return SidekickNative.llmUndoLast();
 }
 
+/**
+ * Stops the model pass running now, and drops the background passes still waiting for their
+ * turn (they end with [BackgroundCancelled]; their callers try again later).
+ */
 export function cancelLlm() {
+  dropWaitingBackground();
   SidekickNative.llmCancel();
 }
 

@@ -15,6 +15,26 @@ export const STALLED_TEXT =
 export const STALLED_PHOTO_TEXT =
   'Sorry, looking at the picture took too long on this phone, so I stopped. Please try again, or ask about the text in it.';
 
+/**
+ * Longest a question waits for the background passes it stops (facts, names, notes…) to end
+ * before it goes on anyway: the queue puts a question ahead of them in any case, so waiting is
+ * only tidiness, and a pass that never ended held a question on "Thinking…" for minutes with no
+ * [decide] (phone, vc17).
+ */
+export const STOP_WAIT_MS = 5_000;
+
+/** Waits for [work] at most [ms]: true if it ended (either way) in time, false if not. */
+export function endsWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms);
+    const end = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    work.then(end, end);
+  });
+}
+
 /** "Reading the picture… 12 s" once a step is slow; the plain line before that. */
 export function progressLine(status: string, stepMs: number): string {
   if (!status || stepMs < SHOW_SECONDS_AFTER_MS) return status;

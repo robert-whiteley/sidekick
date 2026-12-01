@@ -744,8 +744,9 @@ object MicLoop {
       var voice: FloatArray? = null
       val isQuestion =
         if (asks && OwnerAsk.mustCheck(owner != null, ownerHeard, commandsOnly, byWake)) {
-          voice = if (audio.size >= MIN_VOICEPRINT_SEC * SAMPLE_RATE) engine.voiceprint(audio) else null
-          val ok = OwnerAsk.accepts(voice, owner)
+          // A short line is checked too, against a lower floor (OwnerAsk.SHORT_VOICE).
+          voice = if (audio.size >= MIN_LINE_VOICEPRINT_SEC * SAMPLE_RATE) engine.voiceprint(audio) else null
+          val ok = OwnerAsk.accepts(voice, owner, short = audio.size < MIN_VOICEPRINT_SEC * SAMPLE_RATE)
           if (!ok) {
             val sim = voice?.let { v -> owner?.let { Turns.cosine(v, it) } }
             Log.i(TAG, "not the owner's voice (similarity ${sim?.let { "%.2f".format(it) }}): not taken as a question")
@@ -775,7 +776,7 @@ object MicLoop {
         emit("onTranscript", mapOf("kind" to "question", "text" to text, "at" to atMs.toDouble()))
         emit("onQuestion", mapOf("text" to text, "followUp" to followUp))
       }
-      // A voiceprint taken for the owner check is reused (none was taken under its minimum).
+      // A voiceprint taken for the owner check is reused.
       if (voice == null) {
         voice =
           if (audio.size >= MIN_LINE_VOICEPRINT_SEC * SAMPLE_RATE || AGREEMENT.containsMatchIn(raw.trim())) {
