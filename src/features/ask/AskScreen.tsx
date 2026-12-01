@@ -101,7 +101,9 @@ import {
   cancelLlm,
   ensureLlm,
   holdBackground,
+  holdSideReads,
   releaseBackground,
+  releaseSideReads,
   stopAnswer,
 } from '@/engine/llm';
 import { stopResearch } from '@/web/research';
@@ -553,6 +555,16 @@ export function AskScreen({
         pumpRef.current();
       });
   }, []);
+
+  // A question is about to be asked (typed, held mic, or waiting to be sent): the side prompts
+  // not yet read in wait, so it isn't held up behind the sorter's (~30 s on a Pixel 5, which
+  // can't be cut short) and is sorted with a short prompt instead (llm.ts holdSideReads).
+  const aboutToAsk = question.trim() !== '' || holding || queue.length > 0;
+  useEffect(() => {
+    if (!aboutToAsk) return;
+    holdSideReads();
+    return releaseSideReads;
+  }, [aboutToAsk]);
 
   // "Stop listening" / "start listening" said to Sidekick.
   useEffect(() => onListeningByVoice(setListening), []);
