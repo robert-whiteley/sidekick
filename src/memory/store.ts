@@ -238,7 +238,7 @@ async function hearVoice(
   claimsOwner: boolean,
   durationMs: number | undefined,
   at: number,
-  opts: { trusted?: boolean; consentMode: boolean; text?: string },
+  opts: { trusted?: boolean; consentMode: boolean; text?: string; ownerHeard?: boolean },
 ): Promise<{ speaker: Known | null; owner: boolean; kept: boolean }> {
   const fate = (isOwner: boolean, s: { consented: boolean } | null) =>
     lineFate({
@@ -263,7 +263,16 @@ async function hearVoice(
       .map(({ x, sim }) => `${x.id}${x.isOwner ? '*' : ''}=${sim.toFixed(2)}`)
       .join(' ')}`,
   );
-  const choice = chooseSpeaker(voice, claimsOwner, durationMs, !!opts.trusted, all, undefined, at);
+  const choice = chooseSpeaker(
+    voice,
+    claimsOwner,
+    durationMs,
+    !!opts.trusted,
+    all,
+    undefined,
+    at,
+    !!opts.ownerHeard,
+  );
 
   if (choice.kind === 'none') {
     if (choice.owner) return { speaker: null, owner: true, kept: true };
@@ -487,6 +496,7 @@ async function ingestJournalNow(): Promise<number> {
       const heard = await hearVoice(e.voice, e.owner, e.durationMs, e.at, {
         consentMode,
         text: e.text,
+        ownerHeard: e.ownerVoice,
       });
       const s = heard.speaker;
       const isOwner = heard.owner;

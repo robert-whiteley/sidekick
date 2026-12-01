@@ -132,6 +132,52 @@ object OwnVoice {
    */
   fun isOwn(segStart: Long, segEnd: Long, voiceFrom: Long, voiceLast: Long, tailSamples: Long): Boolean =
     voiceLast >= 0 && segStart in voiceFrom until voiceLast && segEnd <= voiceLast + tailSamples
+
+  /**
+   * Whether Sidekick's voice starting again at [now] (a sample index) is a new stretch of it, not
+   * the next sentence of the same answer. Between two sentences the voice pauses while the next
+   * one is written; the barge-in check under way must go on through that pause. It used to start
+   * again from nothing at every sentence, so the owner's check was thrown away and their question
+   * closed (and was dropped as Sidekick's own voice) before a new one could finish.
+   */
+  fun newStretch(voiceLast: Long, now: Long, tailSamples: Long): Boolean = voiceLast < 0 || now - voiceLast > tailSamples
+
+  /**
+   * A line that would be dropped as Sidekick's own voice, but someone talked over Sidekick while
+   * it was said (the voice was turned down for them at sample [overTalkAt] or later): it may be
+   * the owner's question, closed before the barge-in check finished. It is kept for a check of
+   * its own voice ([OwnerBarge.isOwner]) instead of being dropped unheard.
+   */
+  fun talkedOver(overTalkAt: Long, segStart: Long, segEnd: Long): Boolean = overTalkAt in segStart..segEnd
+}
+
+/**
+ * Who may ask without saying the wake word. Once the owner's voice is known, a line taken as a
+ * question only because it came in the follow-up window (and, with Instructions only on, any
+ * spoken question) must be in the owner's voice: after a false wake by someone else, their next
+ * lines were all answered as questions (phone check, 1 Dec: "Okay Google, set a timer" ran
+ * do:timer). Lines the barge-in check already found to be the owner's need no second check.
+ */
+object OwnerAsk {
+  /**
+   * The owner's voice from this similarity. The same floor as talking over Sidekick
+   * ([OwnerBarge.BARGE_IN_VOICE]): the owner's lowest scores seen on the phone were 0.39 over
+   * Sidekick's voice and 0.54 in loud noise; another voice scored 0.03-0.10 over Sidekick, and
+   * 0.22 talking over the owner (the clip was mostly theirs). A line nearer than this to the
+   * owner is never turned away.
+   */
+  const val VOICE = OwnerBarge.BARGE_IN_VOICE
+
+  /** Whether the line's voice must be checked before it is taken as a question. */
+  fun mustCheck(ownerKnown: Boolean, ownerHeard: Boolean, commandsOnly: Boolean, byWake: Boolean): Boolean =
+    ownerKnown && !ownerHeard && (commandsOnly || !byWake)
+
+  /**
+   * Whether a line whose voiceprint is [voice] may ask. A line too short for a voiceprint (null:
+   * under [OwnerBarge.MIN_VOICEPRINT_SEC], unreliable) is not turned away on it.
+   */
+  fun accepts(voice: FloatArray?, owner: FloatArray?): Boolean =
+    owner == null || voice == null || Turns.cosine(voice, owner) >= VOICE
 }
 
 /**

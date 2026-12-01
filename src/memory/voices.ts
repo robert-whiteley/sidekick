@@ -193,7 +193,8 @@ export function matchShortClip(
  * Who said a line, before anything is stored: join a known voice (and whether to learn from the
  * clip), start a new person, or nobody. [owner] is the line's claim to be the owner's (a question
  * after the wake word); the result says whether it still counts as theirs. [trusted]:
- * push-to-talk, certainly the owner.
+ * push-to-talk, certainly the owner. [ownerHeard]: the native barge-in check found the owner's
+ * voice in the line (ownerVoiceHeard).
  */
 export type SpeakerChoice =
   | { kind: 'none'; owner: boolean }
@@ -209,6 +210,7 @@ export function chooseSpeaker(
   rules = VOICE_RULES,
   /** When the line was said (ms): turns on conversation context (see matchSpeaker). */
   now?: number,
+  ownerHeard = false,
 ): SpeakerChoice {
   if (!voice) return { kind: 'none', owner: claimsOwner };
   const known = all.find((x) => x.isOwner) ?? null;
@@ -217,9 +219,10 @@ export function chooseSpeaker(
   if (!trusted && durationMs != null && durationMs < rules.reliableMs) {
     // Too short to trust: nothing is learned. A short wake-word line stays the owner's as before
     // (no voice); anyone else's only joins a clearly closest known voice.
-    if (claimsOwner) return { kind: 'none', owner: true };
+    if (claimsOwner || (ownerHeard && known)) return { kind: 'none', owner: true };
     return short(matchShortClip(voice, all, rules));
   }
+  if (ownerHeard && known) return ownerVoiceHeard(voice, known, rules);
   let owner = claimsOwner;
   if (owner && !trusted && !ownerClaimHolds(voice, known, rules)) owner = false;
   const s = owner ? known : matchSpeaker(voice, all, rules, now);
@@ -228,6 +231,26 @@ export function chooseSpeaker(
   if (!owner && !canStartNewVoice(durationMs, rules))
     return short(matchShortClip(voice, all, rules));
   return { kind: 'new', owner };
+}
+
+/**
+ * A line the native barge-in check found to be the owner's (talking over Sidekick, at
+ * BARGE_IN_VOICE or more against their voice): it is theirs ("You"), though its voiceprint, pulled
+ * away by what is left of Sidekick's voice in the clip, scores under SAME_VOICE (phone check, 1
+ * Dec: 0.51 and 0.39, and the question showed as "Someone"). Learned from only when it is a clean
+ * match, so Sidekick's voice never seeps into the owner's.
+ */
+export function ownerVoiceHeard(
+  voice: number[],
+  owner: Speaker,
+  rules = VOICE_RULES,
+): Extract<SpeakerChoice, { kind: 'join' }> {
+  return {
+    kind: 'join',
+    speaker: owner,
+    owner: true,
+    learn: cosine(voice, owner.centroid) >= rules.sameVoice,
+  };
 }
 
 /** A short clip nobody matched yet; re-checked when a new voice appears. */

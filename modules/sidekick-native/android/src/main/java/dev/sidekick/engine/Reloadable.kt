@@ -116,3 +116,22 @@ class Reloadable<T : Any>(
     }
   }
 }
+
+/**
+ * When speech-to-text (over 1 GB) may be let go. While spoken asks are listened for (Listen on
+ * and not auto-paused, or a spoken conversation going on), the next ask must not wait for it to
+ * load again: it was let go between asks after a few quiet minutes (with Instructions only on,
+ * nothing but asks is transcribed, so every gap between asks counted as quiet), and the next ask
+ * waited over 5 s for it (phone check, 1 Dec: "speech-to-text loaded again in 5462 ms"). Memory
+ * limits still come first: when memory is critically short it goes even then.
+ */
+object AsrKeep {
+  /** Whether a few quiet minutes ([SpeechEngine.ASR_IDLE_MS]) let it go. */
+  fun releaseWhenIdle(voiceInUse: Boolean): Boolean = !voiceInUse
+
+  /**
+   * Whether memory pressure lets it go: always when [critical]; at the lower level (one big
+   * model must go: the embedder, see MemoryPressure.plan) only while asks are not listened for.
+   */
+  fun releaseUnderPressure(critical: Boolean, voiceInUse: Boolean): Boolean = critical || !voiceInUse
+}

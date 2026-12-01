@@ -50,6 +50,15 @@ class MemoryPressureTest {
       MemoryPressure.plan(MemoryPressure.Free.ONE_MODEL, llmLoaded = true, embedderLoaded = true, speechLoaded = true),
     )
   }
+
+  @Test
+  fun whileAsksAreListenedForSpeechToTextGoesOnlyWhenMemoryIsCritical() {
+    val plan = { free: MemoryPressure.Free ->
+      MemoryPressure.plan(free, llmLoaded = true, embedderLoaded = true, speechLoaded = true, voiceInUse = true)
+    }
+    assertEquals(MemoryPressure.Plan(embedder = true, llm = false, speech = false), plan(MemoryPressure.Free.ONE_MODEL))
+    assertEquals(MemoryPressure.Plan(embedder = true, llm = true, speech = true), plan(MemoryPressure.Free.ALL))
+  }
 }
 
 class StorageGuardTest {

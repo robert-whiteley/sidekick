@@ -47,8 +47,8 @@ object MemoryWatch : ComponentCallbacks2 {
 
   private fun poll() {
     // Speech-to-text (the biggest speech model) goes after a few quiet minutes; the next speech
-    // loads it again (SpeechEngine.ASR_IDLE_MS).
-    runCatching { SpeechEngine.releaseAsrIfIdle() }
+    // loads it again (SpeechEngine.ASR_IDLE_MS). Not while asks are listened for (AsrKeep).
+    if (AsrKeep.releaseWhenIdle(MicLoop.voiceInUse)) runCatching { SpeechEngine.releaseAsrIfIdle() }
     val ctx = app ?: return
     if (!(Embedder.isLoaded && Engines.llm(ctx).isLoaded)) return
     val mem = ActivityManager.MemoryInfo()
@@ -60,7 +60,13 @@ object MemoryWatch : ComponentCallbacks2 {
     val ctx = app ?: return
     val llm = Engines.llm(ctx)
     val plan =
-      MemoryPressure.plan(free, llmLoaded = llm.isLoaded, embedderLoaded = Embedder.isLoaded, speechLoaded = SpeechEngine.asrInMemory)
+      MemoryPressure.plan(
+        free,
+        llmLoaded = llm.isLoaded,
+        embedderLoaded = Embedder.isLoaded,
+        speechLoaded = SpeechEngine.asrInMemory,
+        voiceInUse = MicLoop.voiceInUse,
+      )
     val freed = mutableListOf<String>()
     Ocr.unload()
     PhotoEdit.unload()
@@ -106,13 +112,15 @@ object MemoryPressure {
   /**
    * ONE_MODEL: the two big models must not stay together (ARCHITECTURE "Memory budget"): the
    * embedder goes (questions need the chat model; search reloads it in ~1.6 s). A single model
-   * stays. ALL: both go. Speech-to-text (over 1 GB with Listen on) goes at either level: it is
-   * needed only while someone speaks, and the next speech loads it again with nothing lost.
+   * stays. ALL: both go. Speech-to-text (over 1 GB with Listen on) goes at ALL, and at ONE_MODEL
+   * unless spoken asks are listened for ([voiceInUse], AsrKeep): then the next ask would wait
+   * seconds for it. The next speech loads it again with nothing lost.
    */
-  fun plan(free: Free, llmLoaded: Boolean, embedderLoaded: Boolean, speechLoaded: Boolean = false): Plan =
+  fun plan(free: Free, llmLoaded: Boolean, embedderLoaded: Boolean, speechLoaded: Boolean = false, voiceInUse: Boolean = false): Plan =
     when (free) {
       Free.NONE -> Plan(embedder = false, llm = false)
-      Free.ONE_MODEL -> Plan(embedder = embedderLoaded && llmLoaded, llm = false, speech = speechLoaded)
-      Free.ALL -> Plan(embedder = embedderLoaded, llm = llmLoaded, speech = speechLoaded)
+      Free.ONE_MODEL ->
+        Plan(embedder = embedderLoaded && llmLoaded, llm = false, speech = speechLoaded && AsrKeep.releaseUnderPressure(false, voiceInUse))
+      Free.ALL -> Plan(embedder = embedderLoaded, llm = llmLoaded, speech = speechLoaded && AsrKeep.releaseUnderPressure(true, voiceInUse))
     }
 }

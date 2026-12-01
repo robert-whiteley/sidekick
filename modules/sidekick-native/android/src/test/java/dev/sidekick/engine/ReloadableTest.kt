@@ -205,3 +205,19 @@ class ReloadableTest {
     assertEquals(0, failures.get())
   }
 }
+
+class AsrKeepTest {
+  @Test
+  fun quietMinutesLetItGoOnlyWhileNoAsksAreListenedFor() {
+    // It was let go between asks and the next one waited 5.5 s for it (phone check, 1 Dec).
+    assertFalse(AsrKeep.releaseWhenIdle(voiceInUse = true))
+    assertTrue(AsrKeep.releaseWhenIdle(voiceInUse = false))
+  }
+
+  @Test
+  fun memoryLimitsStillComeFirst() {
+    assertTrue(AsrKeep.releaseUnderPressure(critical = true, voiceInUse = true))
+    assertFalse(AsrKeep.releaseUnderPressure(critical = false, voiceInUse = true))
+    assertTrue(AsrKeep.releaseUnderPressure(critical = false, voiceInUse = false))
+  }
+}
