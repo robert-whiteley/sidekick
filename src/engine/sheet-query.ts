@@ -82,8 +82,10 @@ export function sheetTool(sheets: Sheet[], sheet = 0): ToolSpec {
   const args = choices
     ? {
         ...SHEET_TOOL.args,
-        group_by: { ...SHEET_TOOL.args.group_by, values: choices },
-        of: { ...SHEET_TOOL.args.of, values: choices },
+        of: {
+          ...SHEET_TOOL.args.of,
+          desc: `${SHEET_TOOL.args.of.desc}, the header of the one the request names: ${choices.join(', ')}`,
+        },
       }
     : SHEET_TOOL.args;
   return { ...SHEET_TOOL, args, desc: `${SHEET_TOOL.desc}.\nThe spreadsheet:\n${summary}` };
