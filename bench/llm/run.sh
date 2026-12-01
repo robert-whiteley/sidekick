@@ -2,7 +2,7 @@
 # Runs one model bench against this checkout: the app's code under jest builds every prompt,
 # ask.py asks the model, and the app's code reads the replies; repeated until nothing is pending
 # (a retry prompt needs the first reply).
-#   bash bench/llm/run.sh decide|webno|sheet|fill|context|multi MODEL.litertlm OUT_DIR [ask.py options]
+#   bash bench/llm/run.sh decide|decide-cold|webno|sheet|fill|context|multi MODEL.litertlm OUT_DIR [ask.py options]
 # Needs node_modules (npm ci) and a Python with litert-lm-api (PYTHON, default python3).
 # OUT_DIR gets replies.json, result.json and score.txt (one line).
 #   PART=k/n     ask only this share of the cases (replay.ts inPart): OUT_DIR gets replies.json

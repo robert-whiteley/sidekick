@@ -57,10 +57,25 @@ export function setKeptPromptsSource(source: () => string[]) {
   prepareKept();
 }
 
+/** Whether this phone keeps side prompts read in (Android builds after 1.0.3). */
+const keepsSidePrompts = () =>
+  Platform.OS === 'android' && !!SidekickNative.llmPrepareAside && !!keptSource;
+
+/**
+ * A background read: [run] reads a prompt in. [side]: a side pass's kept prompt (the sorter's
+ * is ~2,540 tokens, ~30 s on a Pixel 5), which waits while a question is about to be asked
+ * ([holdSideReads]); the chat's start doesn't.
+ */
+type Step = { run: () => Promise<unknown>; side: boolean };
+
+/** Side prompts read in since the load, and the one being read (where the phone can't say). */
+const keptHere = new Set<string>();
+let readingHere: string | null = null;
+
 /** The kept side prompts as background reads, in their order (none where they aren't kept). */
-function keptSteps(): (() => Promise<unknown>)[] {
+function keptSteps(): Step[] {
   const aside = SidekickNative.llmPrepareAside;
-  if (Platform.OS !== 'android' || !aside || !keptSource) return [];
+  if (!keepsSidePrompts() || !aside || !keptSource) return [];
   let prompts: string[];
   try {
     prompts = keptSource();
@@ -68,7 +83,33 @@ function keptSteps(): (() => Promise<unknown>)[] {
     console.log(`[llm] kept prompts unavailable: ${errorLabel(e)}`);
     return [];
   }
-  return prompts.map((system) => () => aside.call(SidekickNative, system));
+  const load = loads;
+  return prompts.map((system) => ({
+    side: true,
+    run: async () => {
+      readingHere = system;
+      try {
+        const ok = await aside.call(SidekickNative, system);
+        if (ok && load === loads) keptHere.add(system);
+        return ok;
+      } finally {
+        if (readingHere === system) readingHere = null;
+      }
+    },
+  }));
+}
+
+/**
+ * Whether asking with the side prompt [system] now would first read all of it in: a prompt this
+ * phone keeps, not kept yet and not being read in (decide.ts then sorts with a short prompt of
+ * its own instead of waiting ~30 s for the sorter's on a Pixel 5). False where side prompts are
+ * read with every question anyway (iPhone, builds up to 1.0.3).
+ */
+export function sidePromptCold(system: string): boolean {
+  if (!keepsSidePrompts()) return false;
+  const state = SidekickNative.llmKeptState?.(system);
+  if (state) return state === 'none';
+  return !keptHere.has(system) && readingHere !== system;
 }
 
 /** Reads the kept side prompts in, in the background (a prompt already kept costs nothing). */
@@ -83,9 +124,14 @@ export function prepareKept() {
  * after a recent exchange). The load itself waits for none of it. Before, a question sent while
  * the model loaded waited for the chat's prompt before it was even sorted, and then for all of
  * the sorter's, queued behind it (about 30 s on a Pixel 5: "[decide] … in 31030 ms", vc16).
+ * While a question is about to be asked ([holdSideReads]) the side prompts wait and the chat's
+ * start goes first: that question is sorted with a short prompt (decide.ts, sidePromptCold).
  */
 function warmUp() {
-  const chat = () => SidekickNative.llmPrepare(chatStartNow.system, chatStartNow.turns);
+  const chat: Step = {
+    side: false,
+    run: () => SidekickNative.llmPrepare(chatStartNow.system, chatStartNow.turns),
+  };
   const [sorter, ...rest] = keptSteps();
   void readInBackground([...(sorter ? [sorter] : []), chat, ...rest]);
 }
@@ -94,14 +140,24 @@ function warmUp() {
  * Runs [steps] one after another as background model jobs, each only once nothing is being
  * answered (the foreground gate), so a question goes ahead of every step not yet started. A step
  * already started finishes first: reading a prompt in can't be stopped midway (and the question
- * would read the same prompt itself). Stops when the model is unloaded or loaded again.
+ * would read the same prompt itself). While a question is about to be asked, the next step that
+ * isn't a side prompt goes first, or none. Stops when the model is unloaded or loaded again.
  */
-async function readInBackground(steps: (() => Promise<unknown>)[]) {
+async function readInBackground(steps: Step[]) {
   const load = loads;
-  for (const step of steps) {
+  const left = [...steps];
+  while (left.length) {
     await foreground.idle();
     if (load !== loads || !loaded || !SidekickNative.llmIsLoaded()) return;
-    await queue.run(true, step).catch((e) => console.log(`[llm] prepare failed: ${errorLabel(e)}`));
+    const i = left.findIndex((s) => !s.side || !asking.busy);
+    if (i < 0) {
+      await asking.idle();
+      continue;
+    }
+    const [step] = left.splice(i, 1);
+    await queue
+      .run(true, step.run)
+      .catch((e) => console.log(`[llm] prepare failed: ${errorLabel(e)}`));
   }
 }
 
@@ -137,6 +193,8 @@ export function ensureLlm(onStatus?: (s: string) => void): Promise<LlmLoadResult
     loading = load(onStatus).then(
       (r) => {
         loads++;
+        keptHere.clear();
+        readingHere = null;
         try {
           if (chatStartSource) chatStartNow = chatStartSource();
         } catch (e) {
@@ -204,6 +262,7 @@ export function setLlmTuning(tuning: LlmTuning) {
 
 export async function unloadLlm() {
   loaded = null;
+  keptHere.clear();
   await SidekickNative.llmUnload();
 }
 
@@ -215,6 +274,17 @@ const foreground = new ForegroundGate();
 export const holdBackground = () => foreground.hold();
 /** The answer is over: background passes may run again. */
 export const releaseBackground = () => foreground.release();
+
+/**
+ * A question is about to be asked: typed in the chat, being said, or sent while the model loads.
+ * A side prompt not yet read in waits (at most FOREGROUND_MAX_MS): read now, it would hold that
+ * question up for as long as it takes, which can't be cut short (~30 s for the sorter's on a
+ * Pixel 5; vc17: typed at once after a cold start, "[decide] … 30.9 s"). Held, the question is
+ * sorted with a short prompt instead (decide.ts) and the side prompts are read after its answer.
+ */
+const asking = new ForegroundGate();
+export const holdSideReads = () => asking.hold();
+export const releaseSideReads = () => asking.release();
 
 /** Something (an answer, fact pass, photo description…) is using the model right now. */
 export function llmBusy(): boolean {
@@ -276,7 +346,11 @@ async function generate(
     onText(text);
   });
   try {
+    const load = loads;
     const stats = await SidekickNative.llmGenerate(id, prompt, imagePath, opts);
+    // A side prompt asked to be kept is kept read in now (where the phone can't say so itself).
+    if (opts?.scratch && opts.cacheSystem && opts.system && load === loads)
+      keptHere.add(opts.system);
     // Android times the first text itself, from the same start as totalMs; elsewhere the time
     // measured here, never more than the pass took (setting up a fresh chat is not in totalMs).
     const own = stats.firstTextMs || Math.min(ttftMs, stats.totalMs || ttftMs);

@@ -6,9 +6,15 @@
  * with the request, and a pick of a tool that can't act now is answered.
  */
 import { decideRequest } from '@/engine/decide';
+import { coldSorterSystem, keptTools, sorterSystem } from '@/engine/decide-logic';
 
 const mockAsk = jest.fn(async (..._a: unknown[]) => ({ text: 'answer' }));
-jest.mock('@/engine/llm', () => ({ askLlm: (...a: unknown[]) => mockAsk(...a) }));
+/** The kept sorter prompt isn't read in yet (llm.ts sidePromptCold). */
+const mockCold = { on: false };
+jest.mock('@/engine/llm', () => ({
+  askLlm: (...a: unknown[]) => mockAsk(...a),
+  sidePromptCold: () => mockCold.on,
+}));
 
 type Opts = Parameters<typeof decideRequest>[1];
 const systemFor = async (opts: Opts) => {
@@ -207,4 +213,48 @@ test('tools of a common state stay in the kept prompt, and act only in their sta
     expect(await pickFor(t, {})).toEqual({ kind: 'answer' });
     expect(await pickFor(t, opts)).toMatchObject({ tool: t });
   }
+});
+
+describe('before the kept prompt is read in after a start (vc17: the first sort took 30.9 s)', () => {
+  afterEach(() => (mockCold.on = false));
+  const sortTimer = async () => {
+    mockAsk.mockClear();
+    mockAsk.mockResolvedValueOnce({ text: 'timer' });
+    const r = await decideRequest('set a timer for 5 minutes');
+    return { r, o: mockAsk.mock.calls[0][3] as { system: string; cacheSystem: boolean } };
+  };
+
+  test('the request is sorted with the short prompt, not kept, and says so', async () => {
+    mockCold.on = true;
+    const { r, o } = await sortTimer();
+    expect(o.system).toBe(coldSorterSystem(keptTools()));
+    expect(o.cacheSystem).toBe(false);
+    expect(r.cold).toBe(true);
+    expect(r.decision).toEqual({ kind: 'do', tool: 'timer' });
+  });
+
+  test('once it is read in (or being read in), the kept prompt as before', async () => {
+    const { r, o } = await sortTimer();
+    expect(o.system).toBe(sorterSystem());
+    expect(o.cacheSystem).toBe(true);
+    expect(r.cold).toBe(false);
+  });
+
+  test('the short prompt offers every tool of the kept one by name, in under half the words', () => {
+    for (const smartHome of [false, true]) {
+      const tools = keptTools(smartHome);
+      const cold = coldSorterSystem(tools);
+      for (const t of tools) expect(cold).toMatch(new RegExp(`^${t.name}(: |$)`, 'm'));
+      for (const w of ['answer', 'memory', 'lookup', 'news'])
+        expect(cold).toMatch(new RegExp(`^${w}: `, 'm'));
+      expect(cold.length).toBeLessThan(sorterSystem(smartHome).length / 2);
+    }
+  });
+
+  test('a rare state still comes with the request (a draft waiting)', async () => {
+    mockCold.on = true;
+    mockAsk.mockClear();
+    await decideRequest('send it', { draftOpen: true });
+    expect(mockAsk.mock.calls[0][0] as string).toMatch(/^draft: /m);
+  });
 });

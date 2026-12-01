@@ -633,6 +633,10 @@ class SidekickNativeModule : Module() {
 
     Function("llmIsLoaded") { llm.loaded != null }
 
+    // Whether a side pass's prompt is kept read in ("kept"), being read in ("reading") or neither
+    // ("none"). Never waits for a prompt being read in (decide.ts asks it before each sort).
+    Function("llmKeptState") { system: String -> llm.keptState(system) }
+
     // Whether the chat model and the embedder can't be in memory together now (Residency).
     Function("modelsMustBeAlone") { Embedder.mustBeAlone(context) }
 

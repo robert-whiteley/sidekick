@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       bench:
-        description: 'Benches: all, or any of decide, webno, sheet, fill, context, multi (designs tried: multi-sorter, multi-shared, multi-designs, gate; commas or spaces between)'
+        description: 'Benches: all, or any of decide, webno, sheet, fill, context, multi (designs tried: decide-cold, multi-sorter, multi-shared, multi-designs, gate; commas or spaces between)'
         default: all
       ref:
         description: 'Branch, tag or commit to bench (default: the one the run is on)'
@@ -48,7 +48,7 @@ jobs:
         run: |
           python3 - >> "$GITHUB_OUTPUT" <<'EOF'
           import json, os, re, sys
-          parts = {'decide': 2, 'context': 4, 'webno': 1, 'fill': 2, 'sheet': 1, 'multi': 1,
+          parts = {'decide': 2, 'decide-cold': 2, 'context': 4, 'webno': 1, 'fill': 2, 'sheet': 1, 'multi': 1,
                    'multi-sorter': 1, 'multi-shared': 1, 'multi-designs': 1, 'gate': 1}
           # "all": the benches of the app as built; the multi designs tried run only by name.
           every = ['decide', 'context', 'webno', 'fill', 'sheet', 'multi']

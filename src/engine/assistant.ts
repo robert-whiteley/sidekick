@@ -888,7 +888,7 @@ async function answerRequest(
     const draftOpen = !!drafts.latestOpen();
     const chatNow = conversation();
     const last = chatNow.state.turns.at(-1);
-    const { decision, ms, reply, follow, several } = await decideRequest(question, {
+    const { decision, ms, reply, follow, several, cold } = await decideRequest(question, {
       previous: opts?.part
         ? opts.part.previous
         : last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS
@@ -910,9 +910,12 @@ async function answerRequest(
       reply: '',
       follow: false,
       several: false,
+      cold: false,
     }));
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
-    console.log(`[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)}) in ${ms} ms`);
+    console.log(
+      `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms`,
+    );
     // Several things in one request ("set an alarm for 7 and text Sam I'm late"): the sorter
     // gave a word for more than one, so the model writes each as its own request (multi.ts) and
     // each runs as a request of its own. Not with a photo or file (the request is about it), in
