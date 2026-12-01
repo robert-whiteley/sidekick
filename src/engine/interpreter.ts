@@ -30,6 +30,7 @@ import { askMicPermission } from './listen';
 import { MODEL_FILES, type ModelFile } from './models';
 import { pendingQuestions } from './pending-question';
 import { getSettings, updateSettings } from './settings';
+import { TranslationSpeech } from './interpreter-speech';
 
 /**
  * The interpreter session ("help me talk to this taxi driver in Spanish"; ADR 0006 "Interpreter").
@@ -241,7 +242,7 @@ export function controlInterpreter(stop: boolean, languageName: string): string 
 
 /** Ends the session: frees the speech model, stops any voice. Nothing is kept. */
 export function stopInterpreter() {
-  Speech.stop().catch(() => {});
+  stopSpeech();
   if (state.listening) void SidekickNative.interpretHeard?.('main', '', '').catch(() => {});
   void SidekickNative.interpretUnload?.().catch(() => {});
   set({ active: false, turns: [], listening: null, busy: null, live: null, notice: null });
@@ -333,7 +334,7 @@ export async function listen(side: InterpretSide) {
     set({ notice: 'Sidekick needs the microphone to hear you.' });
     return;
   }
-  Speech.stop().catch(() => {});
+  stopSpeech();
   SidekickNative.interpretListen?.(langOf(side).tag);
   set({ listening: side, notice: null });
 }
@@ -367,12 +368,29 @@ export async function finishTurn() {
 }
 
 /** Times of the last turn (logged; the Speed test reads them). */
-export type TurnTiming = { hearMs: number; translateMs: number };
+export type TurnTiming = {
+  hearMs: number;
+  translateMs: number;
+  /** From asking the model to the first sentence going to the voice (null: nothing spoken). */
+  firstSpeechMs: number | null;
+};
 
 async function translateTurn(turn: InterpretTurn, recent: InterpretTurn[], hearMs: number) {
   const { mine, theirs } = state;
   const system = interpretSystem(mine, theirs);
   const t0 = Date.now();
+  const to: InterpretSide = turn.side === 'me' ? 'them' : 'me';
+  const token = speechToken;
+  let firstSpeechMs: number | null = null;
+  // Each sentence is spoken as soon as it is written; never while it may be for Sidekick.
+  const voice = new TranslationSpeech(turn.side, (sentence) => {
+    if (token !== speechToken || !state.active) return;
+    if (firstSpeechMs === null) {
+      firstSpeechMs = Date.now() - t0;
+      console.log(`[interpret] first sentence spoken after ${Date.now() - t0} ms`);
+    }
+    speak(sentence, to, token);
+  });
   try {
     const reply = (
       await askLlm(
@@ -381,6 +399,7 @@ async function translateTurn(turn: InterpretTurn, recent: InterpretTurn[], hearM
         (full) => {
           const live = partialTranslation(full);
           if (live && live !== state.live) set({ live });
+          voice.update(full);
         },
         { system, maxTokens: TURN_MAX_TOKENS, scratch: true },
       )
@@ -412,7 +431,7 @@ async function translateTurn(turn: InterpretTurn, recent: InterpretTurn[], hearM
       return;
     }
     const said = parseTurnReply(reply, turn.heard);
-    const timing: TurnTiming = { hearMs, translateMs: Date.now() - t0 };
+    const timing: TurnTiming = { hearMs, translateMs: Date.now() - t0, firstSpeechMs };
     lastTiming = timing;
     console.log(`[interpret] ${JSON.stringify({ side: turn.side, lang: theirs.code, ...timing })}`);
     const others = state.turns.filter((t) => t !== turn);
@@ -421,7 +440,8 @@ async function translateTurn(turn: InterpretTurn, recent: InterpretTurn[], hearM
       return;
     }
     set({ turns: [...others, { ...turn, said }], busy: null, live: null });
-    speak(said, turn.side === 'me' ? 'them' : 'me');
+    // What the stream already spoke isn't said again; only the rest (often the last sentence).
+    voice.finish(said);
   } catch (e) {
     set({ busy: null, live: null, notice: `Couldn't translate: ${String(e)}` });
   }
@@ -430,8 +450,21 @@ async function translateTurn(turn: InterpretTurn, recent: InterpretTurn[], hearM
 let lastTiming: TurnTiming | null = null;
 export const lastTurnTiming = () => lastTiming;
 
-/** Speaks [text] for [side] in its language with the phone's own offline voice. */
-function speak(text: string, side: InterpretSide) {
+/**
+ * Bumped whenever the voice is stopped (stopInterpreter, a new turn): sentences of the turn
+ * before, still waiting for the voice list, are then dropped instead of spoken.
+ */
+let speechToken = 0;
+function stopSpeech() {
+  speechToken++;
+  Speech.stop().catch(() => {});
+}
+
+/**
+ * Speaks [text] for [side] in its language with the phone's own offline voice. Calls queue up
+ * in order (the voice list is one promise, so its callbacks run in the order they were added).
+ */
+function speak(text: string, side: InterpretSide, token = speechToken) {
   if (state.voices[side] === 'missing') return;
   const l = langOf(side);
   const rate = getSettings().speechRate ?? 1.0;
@@ -439,7 +472,9 @@ function speak(text: string, side: InterpretSide) {
     Speech.speak(text, { language: l.tag, rate });
     return;
   }
-  void phoneVoices().then((voices) => Speech.speak(text, { ...androidSpeech(l, voices), rate }));
+  void phoneVoices().then((voices) => {
+    if (token === speechToken) Speech.speak(text, { ...androidSpeech(l, voices), rate });
+  });
 }
 
 let voiceList: Promise<Speech.Voice[]> | null = null;
