@@ -241,7 +241,10 @@ export function classifySystem(tools: ToolSpec[] = DECIDE_TOOLS): string {
  */
 export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): string {
   return (
-    'You sort requests to a phone assistant. Reply with one word only.' +
+    // "Never the answer itself": told only "one word", the sorter answered date questions in one
+    // word ("Thursday" for 29 February 2025, a date that doesn't exist; phone, vc16, 1 Dec).
+    'You sort requests to a phone assistant. Reply with one word from below only, never the ' +
+    'answer itself.' +
     SEVERAL_LINE +
     '\n' +
     'answer: a question, a chat, advice, or a request to write, explain or plan something, also ' +

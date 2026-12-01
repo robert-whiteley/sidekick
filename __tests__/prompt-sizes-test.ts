@@ -94,10 +94,10 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog with every tool offered and online lookup on',
     text: catalogSystem(ALL_OFFERED, true),
-    chars: 10920,
+    chars: 10960,
     date: '2026-12-01',
     why:
-      '10,907 characters (10,805 before the date line said it gives the weekday of any date or ' +
+      '10,943 characters (10,805 before the sorter was told never to answer itself and the date line said it gives the weekday of any date or ' +
       'that it does not exist, with an example of a weekday question; 10,685 before date and timer said what they do, add days and cancel, ' +
       'and look took in what a sign in view says): ' +
       'one line per tool and the worked examples, with all of wave 2 ' +
@@ -108,19 +108,19 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter kept prompt (read in at load, the same in every state of the chat)',
     text: sorterSystem(false),
-    chars: 10250,
+    chars: 10290,
     date: '2026-12-01',
     why:
-      '10,239 characters (10,148 before the date line and its example, 1 Dec): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
+      '10,275 characters (10,148 before the never-the-answer line, the date line and its example, 1 Dec): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
       'draft, edit_photo) and ' +
       'without smart_home. What the phone reads in after each load, ahead of the first question.',
   },
   {
     name: 'sorter kept prompt with Smart home on',
     text: sorterSystem(true),
-    chars: 10490,
+    chars: 10530,
     date: '2026-12-01',
-    why: '10,474 characters: the same and the smart_home line and example.',
+    why: '10,510 characters: the same and the smart_home line and example.',
   },
   {
     name: 'sorter lines read with a request, every rare state at once',
@@ -141,9 +141,9 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog without online lookup',
     text: catalogSystem(ALL_OFFERED, false),
-    chars: 10680,
+    chars: 10720,
     date: '2026-12-01',
-    why: '10,664 characters: the same without the lookup and news lines and their examples.',
+    why: '10,700 characters: the same without the lookup and news lines and their examples.',
   },
   {
     name: 'reply pass (is this a reply to the last exchange?)',
