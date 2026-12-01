@@ -1540,6 +1540,37 @@ spends about 3 s in `[decide]` like any other (1.6–3 s seen on phones once rea
 reading. State changes no longer read anything again. To check on a phone: `[decide] … in N ms`
 for the first question 1 minute after start and in a new chat.
 
+### Weekdays from the date tool, and the interpreter with two languages (1 Dec 2026, cloud model benches)
+
+**Phone finding (vc16).** "What day of the week is 25 Dec 2026?" was answered "Thursday". It is a
+Friday. "29 Feb 2025" got a weekday. The date tool works both out in code (date-words.ts), but the
+sorter didn't pick it: told "Reply with one word only", it wrote the answer itself as its one word
+("Thursday", "2029-0", "hola", "cancel"). Separately, "Open the interpreter, Japanese and English"
+was filled with `talk: false`.
+
+| Branch state (one run each)                                   | decide (main) | own life and bugs | fill    |
+| ------------------------------------------------------------- | ------------- | ----------------- | ------- |
+| main (baseline)                                               | 197/207       | —                 | 244–248 |
+| date line + example "Which day of the week was 3 March 1987?" | 201/209       | 103/131           | 241/248 |
+| + "one word from below only, never the answer itself"         | 193/209       | 117/131           | 244/248 |
+| "one word from the list below only" (kept)                    | 199/209       | 113/131           | —       |
+
+- The date line and its example alone moved none of the four date cases: the sorter still wrote
+  "Thursday".
+- With "never the answer itself", every date case went to `date`, but "What is the tallest
+  mountain…" and "…largest ocean…" went to lookup.
+- "From the list below" keeps those as answers. It sends 3 of the 4 date cases to `date`:
+  `ph-xmas-weekday`, `ph-feb29-short` and `ph-90-days`. `ph-feb29` is now "answer" rather than
+  "Thursday".
+- Fill: the `talk` line now says "to open the interpreter", and the interpreter case is filled
+  with `talk: true` and `to: "Japanese, English"`. The phone keeps the language that isn't the
+  owner's (`theirLanguage`).
+- One fill case is still filled as `leap_year` rather than `weekday`: "What day of the week was
+  29 February 2025?". Its reply ("No, 2025 is not a leap year: February has 28 days") is still
+  right.
+- Prompt budgets: the sorter rows grew by 111 characters, to 10,927 / 10,259 / 10,494 / 10,684
+  (`prompt-sizes-test.ts`).
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is
