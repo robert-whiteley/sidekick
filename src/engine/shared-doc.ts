@@ -27,6 +27,7 @@ import { queueOnline } from './online-queue';
 import { getSettings } from './settings';
 import type { SharedItem } from './share-in';
 import {
+  ATTACHED_PDF_CHARS,
   type Attachment,
   attachedName,
   clockOf,
@@ -42,6 +43,7 @@ import {
   labelSpeakers,
   parseRecordingLines,
   partPrompt,
+  pdfPartLine,
   recordingReadyLine,
   SHEET_SUMMARY_QUESTION,
   sheetSaveAs,
@@ -121,10 +123,19 @@ export async function fileAttachment(
           return { kind: 'image', name, at, path, typeLabel };
         }
         {
-          const pdf = await readPdf(path);
+          // Only the first pages that fit one reading; the page count is the PDF reader's.
+          const pdf = await readPdf(path, { maxChars: ATTACHED_PDF_CHARS });
           if (!pdf.text.trim())
             return { kind: 'pdf', name, at, error: "I couldn't find any text in this PDF." };
-          return { kind: 'pdf', name, at, text: pdf.text, partial: !pdf.complete };
+          return {
+            kind: 'pdf',
+            name,
+            at,
+            text: pdf.text,
+            partial: !pdf.complete || pdf.pagesRead < pdf.pages,
+            pages: pdf.pages,
+            pagesRead: pdf.pagesRead,
+          };
         }
       case 'text':
         return {
@@ -534,6 +545,12 @@ export async function answerShared(
           a.text ? { title: a.name, text: a.text } : undefined,
         )
       : await answerFromText(docLabel(a), a.text ?? '', q, onText, onStatus);
+  // A PDF read in part: the answer says which pages it is from.
+  const part = a.kind === 'pdf' ? pdfPartLine(a) : null;
+  if (part) {
+    r.text = `${r.text}\n\n${part}`;
+    onText(r.text);
+  }
   if (!offRecord && a.kind !== 'selection' && !('waitingOnline' in r && r.waitingOnline))
     await rememberExchange(`${q} (about ${docLabel(a)})`, r.text).catch(() => {});
   return r;
@@ -588,8 +605,15 @@ async function answerSheet(
   onStatus('Working it out…');
   const r = await answerSheetQuestion(q, sheets, 0, sheetAsk, new Date(), a.lastAsk);
   if (r.kind === 'read') {
-    const text = `${a.summary ?? sheetSummary(sheets)}\n\n${a.text ?? sheetText(sheets)}`;
-    const x = await answerFromText(docLabel(a), text, q, onText, onStatus);
+    // Its summary (every sheet and column) and as many of its rows as fit one reading of the
+    // model: read in parts, a big sheet took minutes.
+    const summary = a.summary ?? sheetSummary(sheets);
+    const room = Math.max(1000, DOC_LIMITS.singleChars - summary.length - 2);
+    const all = a.text ?? sheetText(sheets);
+    const clipped = all.length > room;
+    const rows = clipped ? all.slice(0, room) : all;
+    const label = clipped ? `${docLabel(a)} (its summary, then only its first rows)` : docLabel(a);
+    const x = await answerFromText(label, `${summary}\n\n${rows}`, q, onText, onStatus);
     await remember(a, q, x.text, offRecord);
     return { ...x, update: { lastAsk: { q, a: x.text } } };
   }

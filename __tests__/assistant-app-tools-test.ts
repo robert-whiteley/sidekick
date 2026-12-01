@@ -7,7 +7,8 @@
  */
 import { Platform } from 'react-native';
 
-import { answer, conversation, startNewChat } from '@/engine/assistant';
+import { answer, conversation, NOTES_MAY_MISS, startNewChat } from '@/engine/assistant';
+import { FORGOTTEN_NOTE, FORGOTTEN_NOTE_MS, noteForgotten } from '@/integrations/forget-logic';
 
 const mockAskLlm = jest.fn(
   async (_prompt: string, _image: string | null, onText: (t: string) => void, _o?: unknown) => {
@@ -405,6 +406,19 @@ describe('several things in one request', () => {
     expect(mockSplit).not.toHaveBeenCalled();
   });
 
+  it('with a file attached, the sorter is not first asked whether it replies to the last exchange', async () => {
+    // One model pass less before each question about a sheet (20–36 s, phone vc17).
+    sortedAs('help');
+    mockRunTool.mockResolvedValue({ kind: 'answer', about: 'controls' });
+    await answer('What happens if I hold down the mic button?', null, () => {});
+    await answer('And the Send button?', null, () => {});
+    expect(mockDecide.mock.calls.at(-1)![1].previous).toBeDefined();
+    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+    const r = await answer('What is the total quantity?', null, () => {}, { attached: true });
+    expect(r.notTool).toBe(true);
+    expect(mockDecide.mock.calls.at(-1)![1]).toMatchObject({ file: true, previous: undefined });
+  });
+
   it('said to be one thing after all, it runs as the sorter first read it', async () => {
     mockDecide.mockResolvedValue({
       decision: { kind: 'do', tool: 'timer' },
@@ -507,16 +521,33 @@ it('memory wanted and nothing kept about it: said plainly, not "no access" (phon
   try {
     await answer('What is my test locker code?', null, () => {});
     expect(lastPrompt()).toMatch(/^Nothing kept on this phone is about this\./);
-    // Something kept: the notes go in, and no such line.
+    // Something kept: the notes go in, then a line for when none of them is about it (phone,
+    // vc17: unrelated notes in, and the reply was "I do not have access…").
     mockMoments = UNRELATED;
     await answer('What is my test locker code?', null, () => {});
     expect(lastPrompt()).not.toMatch(/Nothing kept/);
+    expect(lastPrompt()).toContain(`UNRELATED-NOTE about the garden\n\n${NOTES_MAY_MISS}`);
     // Memory not wanted: no line either.
     mockMoments = [];
     mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'A' });
     await answer('What is the capital of Peru?', null, () => {});
     expect(lastPrompt()).not.toMatch(/Nothing kept/);
+    expect(lastPrompt()).not.toContain(NOTES_MAY_MISS);
   } finally {
     mockMoments = UNRELATED;
   }
+});
+
+it('a fact forgotten lately: the answer is told something is gone, never what (phone, vc17)', async () => {
+  mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'A' });
+  await answer('When is my dentist?', null, () => {});
+  expect(lastPrompt()).not.toContain(FORGOTTEN_NOTE);
+  noteForgotten(Date.now());
+  // Whatever the sorter said: here a plain answer, with no memory searched.
+  await answer('When is my dentist?', null, () => {});
+  expect(lastPrompt()).toContain(FORGOTTEN_NOTE);
+  // An hour on, no longer.
+  noteForgotten(Date.now() - FORGOTTEN_NOTE_MS);
+  await answer('When is my dentist?', null, () => {});
+  expect(lastPrompt()).not.toContain(FORGOTTEN_NOTE);
 });

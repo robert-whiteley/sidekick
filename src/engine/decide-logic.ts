@@ -50,7 +50,8 @@ export const sorterSystem = (smartHome = false) => catalogSystem(keptTools(smart
  * question about it goes to the file: with them offered, "What is in this file?" and questions
  * about a CSV, slides or a ZIP went to scan, and an Excel total to calculate (emulator flows),
  * and "What is in this file" with a broken spreadsheet opened the Camera app (phone, 1.0.3).
- * Phone actions (settings, messages, alarms) stay.
+ * Phone actions (settings, messages, alarms) stay. Also not with a photo or picture sent (not a
+ * screenshot of the screen): the request is about the picture (decide.ts).
  */
 export const NOT_WITH_FILE = new Set([
   // Saves the chat's last answer, not the attached file: "Add a column …" to an attached

@@ -77,6 +77,20 @@ Audible block (one block, owner's go-ahead, people nearby allowed; don't report 
 - [ ] Japanese human clips through the interpreter.
 - [ ] Person labels "Person (what they said)", then the name once said.
 
+## Next retest (fixes after vc17, not yet checked on the phone)
+
+Results so far: `docs/phone-results-2026-12-01.md`. Silent unless marked.
+
+- Sheets: "total quantity" uses Qty; "what columns are there?"; answer time (was 20–36 s).
+- report-60pages.pdf: 60 pages, and how long it takes (was "4 pages" after 157 s).
+- Receipt photo + "what's the total on this receipt?" answers from the photo.
+- New chat starts with no attachment.
+- Forget, then ask about it: says it isn't saved.
+- Cold start, ask at once: first `[decide]` time (was 30.9 s) and total; idle main thread s/min (was 4.8).
+- Audible: false wake by another voice is not answered; a short bystander line is not labelled "You"; very slow speech (rate −7) wakes and never sticks on "Thinking…".
+- Audible: interpreter speaks the first translated sentence before the rest is written (`[interpret] first sentence spoken after` in the log), Japanese included.
+- Owner: "Forget my voice", then teach it again (the tests taught it a laptop voice).
+
 ## The owner's real use
 
 - [ ] Read the chat history on the owner's phone and list where Sidekick got it wrong (wrong

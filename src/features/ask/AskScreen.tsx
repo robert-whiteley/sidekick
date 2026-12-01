@@ -60,7 +60,14 @@ import {
 import { setPreviewGrab } from '@/engine/camera-preview';
 import { notices } from '@/engine/notices';
 import { errorDetailsFor } from '@/engine/error-details';
-import { AnswerWatch, STALL_MS, STALLED_PHOTO_TEXT, STALLED_TEXT } from './answer-watch';
+import {
+  AnswerWatch,
+  endsWithin,
+  STALL_MS,
+  STALLED_PHOTO_TEXT,
+  STALLED_TEXT,
+  STOP_WAIT_MS,
+} from './answer-watch';
 import { takeIntroMessage } from '@/features/onboarding/after-setup';
 import { offerAssistant } from '@/features/onboarding/assistant-offer';
 import { introMessage } from '@/features/onboarding/first-run';
@@ -1408,7 +1415,9 @@ export function AskScreen({
     const keepHistory = conversation.current.keepHistory(followUp, Date.now());
     // A failed background pass must not leave the chat busy for ever (every later message would
     // wait in the queue with no answer).
-    await yieldToQuestion().catch(() => {});
+    // Nor one that never ends: the question goes on after STOP_WAIT_MS whatever it does.
+    if (!(await endsWithin(yieldToQuestion(), STOP_WAIT_MS)))
+      console.log(`[ask] a photo description is still ending; asking anyway`);
     const at = Date.now();
     const userId = `u${at}`;
     const replyId = `a${at}`;
@@ -1479,13 +1488,6 @@ export function AskScreen({
     let saidBefore = '';
     const partId = (i: number) => (i ? `${replyId}p${i}` : replyId);
     try {
-      await Promise.all([
-        stopFactInference(),
-        stopFollowupInference(),
-        stopNameInference(),
-        stopConversationNotes(),
-        stopTranslateHeard(),
-      ]);
       // Only a photo attached in the composer (or a screenshot) is looked at: none is taken here.
       const imagePath: string | null = photoNow?.path ?? grab?.shot ?? null;
       let answered = false;
@@ -1508,6 +1510,20 @@ export function AskScreen({
         if (watch.stalled(now)) giveUp('stalled');
         else if (!answered && !gaveUp) setProgress(watch.line(now));
       }, 1000);
+      // The background passes are stopped so the question has the model at once. Under the
+      // watch, and never waited on for long: a pass that never ended held the question on
+      // "Thinking…" for minutes, before it was even sorted (phone, vc17).
+      const passesEnded = await endsWithin(
+        Promise.all([
+          stopFactInference(),
+          stopFollowupInference(),
+          stopNameInference(),
+          stopConversationNotes(),
+          stopTranslateHeard(),
+        ]),
+        STOP_WAIT_MS,
+      );
+      if (!passesEnded) console.log(`[ask] background passes still ending; asking anyway`);
       // offTheRecord: uses all memories, saves nothing (assistant.ts).
       const opts = {
         keepHistory,
@@ -1646,6 +1662,8 @@ export function AskScreen({
         );
         setProgress('');
         announce(message);
+        // A spoken question hears it too, not only a line on a screen no one may be looking at.
+        if (speak) sp.finish(message);
         return;
       }
       const r = first;
@@ -2044,6 +2062,11 @@ export function AskScreen({
       newChatAfterRef.current = true;
       stop();
     } else startNewChat();
+    // The new chat starts with nothing attached: an attachment kept answered unrelated questions
+    // from the old file (phone, vc17). The answer being written keeps its own copy.
+    closeAttachment();
+    dropPhoto();
+    setScreen(null);
     clearBargeWait();
     setQueue(() => []);
     owedRef.current = [];

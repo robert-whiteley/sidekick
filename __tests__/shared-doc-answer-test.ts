@@ -1,8 +1,9 @@
 /**
  * A long shared text is read part by part (shared-doc.ts answerFromText); the model is mocked.
  */
-import { answerFromText } from '@/engine/shared-doc';
+import { answerFromText, answerShared } from '@/engine/shared-doc';
 import { DOC_LIMITS, DOC_NOTHING_FOUND } from '@/engine/shared-doc-logic';
+import { csvSheet, sheetText } from '@/files/sheet';
 
 const mockAsk = jest.fn();
 jest.mock('@/engine/llm', () => ({
@@ -55,4 +56,52 @@ it('a part with notes: the answer is written from them', async () => {
     () => {},
   );
   expect(r.text).toBe('It is marmalade.');
+});
+
+it('a long PDF read in part: one reading, its real page count in the prompt, and the pages said', async () => {
+  // report-60pages.pdf: "4 pages" after 157 s (phone, vc17).
+  mockAsk.mockResolvedValue({ text: 'It has 60 pages.' });
+  const shown: string[] = [];
+  const r = await answerShared(
+    {
+      kind: 'pdf',
+      name: 'report.pdf',
+      at: 1,
+      text: 'Intro. '.repeat(100),
+      pages: 60,
+      pagesRead: 5,
+    },
+    'How many pages does it have?',
+    (t) => shown.push(t),
+    () => {},
+    true,
+  );
+  expect(mockAsk).toHaveBeenCalledTimes(1);
+  expect(mockAsk.mock.calls[0][0]).toContain(
+    'the PDF "report.pdf" (60 pages; only pages 1–5 were read)',
+  );
+  expect(r.text).toBe('It has 60 pages.\n\n(From the first 5 pages of 60.)');
+  expect(shown.at(-1)).toBe(r.text);
+});
+
+it("a big sheet's words are read in one reading: its summary and its first rows", async () => {
+  // A 20,000-row sheet read for a question about its words went to 24 parts.
+  const rows = ['Team,Note', ...Array.from({ length: 20_000 }, (_, i) => `T${i % 4},note ${i}`)];
+  const sheet = csvSheet(rows.join('\n'), 'Sales', false);
+  mockAsk
+    .mockResolvedValueOnce({ text: '{"none": true}' })
+    .mockResolvedValueOnce({ text: 'Notes about teams.' });
+  const r = await answerShared(
+    { kind: 'sheet', name: 'big.csv', at: 1, sheets: [sheet], text: sheetText([sheet]) },
+    'What are the notes about?',
+    () => {},
+    () => {},
+    true,
+  );
+  expect(mockAsk).toHaveBeenCalledTimes(2);
+  const prompt = String(mockAsk.mock.calls[1][0]);
+  expect(prompt).toContain('the spreadsheet "big.csv" (its summary, then only its first rows)');
+  expect(prompt).toContain('Sheet "Sales": 20000 rows');
+  expect(prompt.length).toBeLessThan(DOC_LIMITS.singleChars + 1000);
+  expect(r.text).toBe('Notes about teams.');
 });

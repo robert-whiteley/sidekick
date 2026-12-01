@@ -173,11 +173,21 @@ object OwnerAsk {
     ownerKnown && !ownerHeard && (commandsOnly || !byWake)
 
   /**
-   * Whether a line whose voiceprint is [voice] may ask. A line too short for a voiceprint (null:
-   * under [OwnerBarge.MIN_VOICEPRINT_SEC], unreliable) is not turned away on it.
+   * The floor for a short line (under [OwnerBarge.MIN_VOICEPRINT_SEC]): its voiceprint is noisier,
+   * so the owner's own short lines score lower, but it is still far from another voice's. Short
+   * lines used to be let through unchecked, and a two-word bystander line in the follow-up window
+   * was answered (phone, vc17), as was a false wake whose question part was short ("… are useful
+   * in films"). Other voices scored 0.03-0.10 on full lines; this leaves the owner room under 0.30.
    */
-  fun accepts(voice: FloatArray?, owner: FloatArray?): Boolean =
-    owner == null || voice == null || Turns.cosine(voice, owner) >= VOICE
+  const val SHORT_VOICE = 0.20f
+
+  /**
+   * Whether a line whose voiceprint is [voice] may ask; [short]: the line is under
+   * [OwnerBarge.MIN_VOICEPRINT_SEC] ([SHORT_VOICE] then). Only a line with no voiceprint at all
+   * (null: too short to take one) is not turned away on it.
+   */
+  fun accepts(voice: FloatArray?, owner: FloatArray?, short: Boolean = false): Boolean =
+    owner == null || voice == null || Turns.cosine(voice, owner) >= (if (short) SHORT_VOICE else VOICE)
 }
 
 /**

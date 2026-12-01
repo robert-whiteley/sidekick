@@ -48,3 +48,31 @@ describe('a barged question in the owner’s voice', () => {
     expect(c.owner).toBe(false);
   });
 });
+
+describe('a short line that claims to be the owner’s (phone, vc17)', () => {
+  // A two-word bystander line, let through in the follow-up window, showed as "You".
+  it('is not "You" from another voice once the owner’s voice is known', () => {
+    const c = chooseSpeaker(at(0.09), true, 1000, false, [owner, sam]);
+    expect(c.owner).toBe(false);
+  });
+
+  it('is "You" on a positive match, under the full-line floor', () => {
+    expect(chooseSpeaker(at(0.3), true, 1000, false, [owner, sam])).toEqual({
+      kind: 'none',
+      owner: true,
+    });
+  });
+
+  it('stays the owner’s while no owner voice is known, and from push-to-talk', () => {
+    expect(chooseSpeaker(at(0.09), true, 1000, false, [sam]).owner).toBe(true);
+    expect(chooseSpeaker(at(0.09), true, 1000, true, [owner, sam]).owner).toBe(true);
+  });
+
+  it('with no voiceprint at all, is "You" only while no owner voice is known', () => {
+    expect(chooseSpeaker(null, true, 400, false, [owner, sam]).owner).toBe(false);
+    expect(chooseSpeaker(null, true, 400, false, [sam]).owner).toBe(true);
+    expect(chooseSpeaker(null, true, 400, true, [owner]).owner).toBe(true);
+    const heard = chooseSpeaker(null, true, 400, false, [owner], undefined, undefined, true);
+    expect(heard.owner).toBe(true);
+  });
+});

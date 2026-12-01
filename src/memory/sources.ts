@@ -349,26 +349,29 @@ async function documentText(file: File): Promise<string> {
 }
 
 /** A PDF's text, page by page, on the native side (Android): embedded text, else OCR. */
-export async function readPdf(uri: string) {
+export async function readPdf(uri: string, opts: { maxChars?: number } = {}) {
   const ocr = ocrReady();
   const t0 = Date.now();
-  const r = await readPdfPages({
-    pageText: (i) => SidekickNative.pdfPageText(uri, i),
-    pageOcr: ocr
-      ? async (i) =>
-          (
-            await SidekickNative.pdfPageOcr(
-              uri,
-              i,
-              modelPath(OCR_FILES.det),
-              modelPath(OCR_FILES.rec),
-              modelPath(OCR_FILES.dict),
-            )
-          ).lines
-      : null,
-  });
+  const r = await readPdfPages(
+    {
+      pageText: (i) => SidekickNative.pdfPageText(uri, i),
+      pageOcr: ocr
+        ? async (i) =>
+            (
+              await SidekickNative.pdfPageOcr(
+                uri,
+                i,
+                modelPath(OCR_FILES.det),
+                modelPath(OCR_FILES.rec),
+                modelPath(OCR_FILES.dict),
+              )
+            ).lines
+        : null,
+    },
+    opts,
+  );
   console.log(
-    `[sources] pdf: ${r.text.length} chars, ${r.ocrPages} OCR pages, ${Date.now() - t0} ms`,
+    `[sources] pdf: ${r.text.length} chars, ${r.pagesRead} of ${r.pages} pages, ${r.ocrPages} OCR pages, ${Date.now() - t0} ms`,
   );
   return r;
 }

@@ -42,15 +42,20 @@ object WakeCut {
   fun normalize(s: String) = s.lowercase().replace(Regex("[^a-z0-9 ]"), " ").trim().replace(Regex("\\s+"), " ")
 
   /**
-   * How many words, from [word] on, are the wake phrase's last word: 1, 2 when the model split it
-   * ([next]: "side kick"), 0 when it is not. A letter or two of mishearing is allowed ("sidekik").
+   * How many words, from [word] on, are the wake phrase's last word: 1, 2 or 3 when the model
+   * split it ([next], [third]: "side kick", or "si de kick" said very slowly), 0 when it is not. A
+   * letter or two of mishearing is allowed ("sidekik", "sigh kick").
    */
-  fun isWake(word: String, next: String?, wakePhrase: String): Int {
+  fun isWake(word: String, next: String?, wakePhrase: String, third: String? = null): Int {
     val last = normalize(wakePhrase).split(" ").last()
     if (last.isEmpty()) return 0
     val w = normalize(word).replace(" ", "")
     if (close(w, last)) return 1
-    if (next != null && close(w + normalize(next).replace(" ", ""), last)) return 2
+    if (next == null) return 0
+    val two = w + normalize(next).replace(" ", "")
+    if (close(two, last)) return 2
+    // Only while the pieces are still short of the word: "side kick" + "it" is not a third piece.
+    if (third != null && two.length < last.length && close(two + normalize(third).replace(" ", ""), last)) return 3
     return 0
   }
 
@@ -84,18 +89,25 @@ object WakeCut {
     var after = -1
     for (i in words.indices) {
       if (words[i].second > wakeSec) break
-      val n = isWake(words[i].first, words.getOrNull(i + 1)?.first, wakePhrase)
+      val n = isWake(words[i].first, words.getOrNull(i + 1)?.first, wakePhrase, words.getOrNull(i + 2)?.first)
       if (n > 0) after = i + n
     }
     if (after >= 0) return tidy(words.drop(after).joinToString(" ") { it.first })
     return strip(words.joinToString(" ") { it.first }, wakePhrase)
   }
 
-  /** Whether [raw] begins with the wake phrase or just its last word ("Sidekick, …"). */
+  /**
+   * Whether [raw] begins with the wake phrase or just its last word ("Sidekick, …"), the way
+   * [isWake] hears it: split or a letter or two off, after at most the phrase's leading words
+   * heard as anything ("A side kick, what is …"). This is the check when the spotter missed the
+   * wake word, as it did for very slow speech (phone, vc17: no wake in 2 of 3 runs at rate -7).
+   */
   fun startsWithWake(raw: String, wakePhrase: String): Boolean {
     val n = normalize(raw)
     val phrase = normalize(wakePhrase)
-    return n.startsWith(phrase) || n.startsWith(phrase.split(" ").last())
+    if (n.startsWith(phrase) || n.startsWith(phrase.split(" ").last())) return true
+    val words = raw.trim().split(Regex("\\s+")).filter { normalize(it).isNotEmpty() }
+    return wakeEnd(words, wakePhrase, phrase.split(" ").size) >= 0
   }
 
   /**
@@ -124,7 +136,7 @@ object WakeCut {
   /** Where the wake word ends in [words] if it starts among the first [within] of them, else -1. */
   private fun wakeEnd(words: List<String>, wakePhrase: String, within: Int): Int {
     for (i in 0 until minOf(within, words.size)) {
-      val n = isWake(words[i], words.getOrNull(i + 1), wakePhrase)
+      val n = isWake(words[i], words.getOrNull(i + 1), wakePhrase, words.getOrNull(i + 2))
       if (n > 0) return i + n
     }
     return -1

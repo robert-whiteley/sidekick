@@ -102,6 +102,8 @@ const WB_QS: [string, RegExp[], { q: string; a: string }?][] = [
   ['What is the total quantity?', [n(totalQty)]],
   ['What is the total of quantity times the unit price from the Prices sheet?', [n(atListPrice)]],
   ['Add a column with the amount plus 20% VAT', [/Added the column/]],
+  // "couldn't work that out" on the phone (vc17); the list comes from the sheet.
+  ['What columns does it have?', [/Month/, /Quantity/, /Amount/, /Unit price/]],
 ];
 
 test('sheet', async () => {
