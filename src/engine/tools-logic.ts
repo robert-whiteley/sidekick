@@ -61,6 +61,9 @@ const num = (min: number, max: number, required = false, desc?: string): ArgSpec
 });
 const when = (desc: string): ArgSpec => ({ type: 'datetime', desc });
 
+/** The note tool's choices (notes-tool.ts). */
+export const NOTE_DOS = ['new', 'find', 'add_to', 'change', 'delete'] as const;
+
 export const EDIT_OPS = [
   'rotate',
   'flip',
@@ -882,8 +885,17 @@ export const TOOLS: ToolSpec[] = [
     name: 'note',
     desc: 'my notes: write one, read or search them, add to, change or delete them (I confirm deletes on a card); not a reminder or a fact to remember',
     kind: 'action',
+    // `do` is required and says the choice in words: with an optional `add|show|append|…`
+    // (example {"do": "add"}) "Find my note about…" and "Add … to my note" each made a new note
+    // (phone, vc16, 1 Dec): a word outside the list was dropped and the tool fell back to a
+    // new note, and "add" read as "add to". Now a word outside the list is asked again.
     args: {
-      do: oneOf(['add', 'show', 'append', 'change', 'delete']),
+      do: {
+        type: 'string',
+        values: [...NOTE_DOS],
+        required: true,
+        desc: 'new note, find or read notes, add_to a note I have, change one, delete',
+      },
       text: s('the words, as said'),
       title: s('a title, only if said'),
       about: s('which note, in a few words'),

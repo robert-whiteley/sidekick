@@ -133,8 +133,9 @@ const { getSettings, updateSettings } =
 const { deleteAllData } = require('@/engine/data-export') as { deleteAllData: jest.Mock };
 const gallery = require('@/memory/gallery') as Record<string, jest.Mock>;
 const sources = require('@/memory/sources') as Record<string, jest.Mock>;
-const { REGISTRY, SECTION_NAMES } =
+const { REGISTRY, SECTION_NAMES, SWITCH_OF } =
   require('@/engine/settings-registry') as typeof import('@/engine/settings-registry');
+const { setSwitch } = require('@/integrations/prefs') as typeof import('@/integrations/prefs');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 beforeAll(() => {
@@ -380,6 +381,26 @@ describe('a request refused because a setting is off', () => {
     updateSettings({ webLookup: true }); // Online back on (Settings, the header switch)
     await tick();
     expect(asked).toEqual(['will it rain this evening']);
+    expect(notices.all.some((n) => n.key === card.key)).toBe(false);
+  });
+
+  it('an Approve card from "turn on …" goes once the setting is switched on by hand (vc16)', async () => {
+    expect(await appSettingTool({ do: 'on', setting: 'online_lookup' })).toMatch(/Approve/);
+    const card = notices.all.find((n) => n.group === 'approve:online_lookup')!;
+    updateSettings({ imageDetail: 'high' }); // another setting: the card stays
+    expect(notices.all.some((n) => n.key === card.key)).toBe(true);
+    updateSettings({ webLookup: true }); // the switch in Settings
+    expect(notices.all.some((n) => n.key === card.key)).toBe(false);
+  });
+
+  it('so does one for a connection’s switch, switched on on its page (vc16)', async () => {
+    const id = REGISTRY.find((d) => d.store === 'prefs' && d.type === 'boolean')!.id;
+    await appSettingTool({ do: 'off', setting: id });
+    clearNotices();
+    offerBlockedSetting(id, 'what is on my calendar this week');
+    const card = notices.all.find((n) => n.group === `approve:${id}`)!;
+    expect(card).toBeDefined();
+    setSwitch(SWITCH_OF[id].integration, SWITCH_OF[id].sw, true);
     expect(notices.all.some((n) => n.key === card.key)).toBe(false);
   });
 

@@ -23,6 +23,8 @@ export type QueuedMessage = {
   label?: string;
   /** Where it was asked from, for the answer only. */
   where?: string;
+  /** The registry setting it is about (chat-bridge.ts Outgoing). */
+  setting?: string;
 };
 
 /** Adds a message at the end; empty text is not queued, unless a photo goes with it. */

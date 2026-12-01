@@ -171,6 +171,13 @@ describe('composer buttons', () => {
     await fireEvent.press(stop);
     expect(onStop).toHaveBeenCalledTimes(1);
     expect(onAttach).not.toHaveBeenCalled();
+    // A run of fast taps keeps it there however long it lasts; it goes once they stop (vc16).
+    for (let i = 0; i < 5; i++) {
+      await act(async () => jest.advanceTimersByTime(STOP_LINGER_MS - 100));
+      await fireEvent.press(screen.getByLabelText('Stop'));
+    }
+    expect(onStop).toHaveBeenCalledTimes(1);
+    expect(onAttach).not.toHaveBeenCalled();
     await act(async () => jest.advanceTimersByTime(STOP_LINGER_MS + 10));
     expect(screen.queryByLabelText('Stop')).toBeNull();
     // The next answer has a live Stop again.

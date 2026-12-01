@@ -43,6 +43,44 @@ export function showDialog(
   set({ title, message, buttons, onDismiss: opts?.onDismiss });
 }
 
+/**
+ * A yes-or-no question that an answer waits on, given up after [waitMs] with no tap (the dialog
+ * closes): left open, the answer sat behind it until the chat stopped waiting and said "that took
+ * too long" (an unanswered "Count your steps?", phone vc16). 'unanswered' lets the caller say so.
+ */
+export function askOrGiveUp(
+  title: string,
+  message: string,
+  no: string,
+  yes: string,
+  waitMs: number,
+): Promise<'yes' | 'no' | 'unanswered'> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const end = (r: 'yes' | 'no' | 'unanswered') => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(r);
+    };
+    showDialog(
+      title,
+      message,
+      [
+        { text: no, style: 'cancel', onPress: () => end('no') },
+        { text: yes, onPress: () => end('yes') },
+      ],
+      { onDismiss: () => end('no') },
+    );
+    const mine = current;
+    timer = setTimeout(() => {
+      if (mine && current === mine) set(null);
+      end('unanswered');
+    }, waitMs);
+  });
+}
+
 /** Mount once at the root (src/app/_layout.tsx). */
 export function DialogHost() {
   const req = useSyncExternalStore(

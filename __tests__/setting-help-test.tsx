@@ -150,6 +150,30 @@ describe('the one main chat, from another page', () => {
     expect(b.send('  ')).toBe(false);
   });
 
+  it('says the registry setting with the message, and a row’s own words where it was asked (phone, vc16)', () => {
+    const b = new ChatBridge();
+    const got: { text: string; extra?: object }[] = [];
+    b.setSender((text, extra) => void got.push({ text, extra }));
+    // A typed question keeps the setting: its id goes with it, for the answer.
+    b.askAbout('Keep video for', 'keep_video', 'Storage', 'How long video is kept.');
+    b.send('is it safe?');
+    expect(got[0].extra).toEqual({
+      label: 'About “Keep video for”: is it safe?',
+      where:
+        'The user asked this in Settings › Storage, where the “Keep video for” setting is on screen.',
+      setting: 'keep_video',
+    });
+    // A row that is not a registry setting: what its sheet says goes with it (no guessing).
+    b.askAbout('Storage', undefined, 'Settings', 'What uses space and how long things are kept.');
+    b.send('');
+    expect(got[1].extra).toEqual({
+      label: 'About “Storage”: What does this do?',
+      where:
+        'The user asked this in Settings, where “Storage” is on screen. What the app says about ' +
+        '“Storage”: What uses space and how long things are kept.',
+    });
+  });
+
   it('sent while the chat screen is not mounted (a page opened by a link): delivered when it mounts', async () => {
     const b = new ChatBridge();
     expect(b.available).toBe(false);
@@ -294,6 +318,7 @@ describe('in Settings', () => {
       label: 'About “Speak answers”: What does this do?',
       where:
         'The user asked this in Settings › Camera & audio, where the “Speak answers” setting is on screen.',
+      setting: 'speak_answers',
     });
     await fireEvent.changeText(screen.getByLabelText('Ask Sidekick'), 'and in the car?');
     await fireEvent(screen.getByLabelText('Ask Sidekick'), 'submitEditing');
@@ -305,5 +330,15 @@ describe('in Settings', () => {
     await fireEvent(screen.getByText('Storage'), 'longPress');
     expect(screen.getByText('Ask about this')).toBeTruthy();
     expect(screen.getAllByText('What uses space on the phone.')).toHaveLength(2);
+    // Asked about, the row's own words go with the question (the answer had to guess: vc16).
+    chatBridge.setSender((t, x) => void (sent.push(t), extras.push(x)));
+    extras.length = 0;
+    await fireEvent.press(screen.getByText('Ask about this'));
+    await fireEvent.press(screen.getByText('What does this do?'));
+    expect(extras[0]).toMatchObject({
+      where: expect.stringMatching(
+        /What the app says about “Storage”: What uses space on the phone/,
+      ),
+    });
   });
 });

@@ -100,13 +100,17 @@ async function addNote(a: NoteCall, offRecord: boolean): Promise<Reply> {
 }
 
 /** The notes a request is about: those with its words, else the newest. */
-async function candidates(a: NoteCall): Promise<Note[]> {
-  const words = a.about.trim() || a.title.trim();
+async function candidates(a: NoteCall, what: string): Promise<Note[]> {
+  // Finding: the words may come as text ("Find my note about the boiler" → text "boiler").
+  const words = a.about.trim() || a.title.trim() || (what === 'show' ? a.text.trim() : '');
   const found = words ? await searchNotes(words, CANDIDATES) : [];
   return found.length ? found : listNotes(CANDIDATES);
 }
 
-/** The note tool: add (default), show, append, change or delete. */
+/** The catalog's choices (tools-logic.ts NOTE_DOS) → what is done; earlier words still work. */
+const DOES: Record<string, string> = { new: 'add', find: 'show', add_to: 'append' };
+
+/** The note tool: a new note (default), find, add to, change or delete. */
 export async function notesTool(
   a: NoteCall,
   question: string,
@@ -114,11 +118,11 @@ export async function notesTool(
   now: Date,
   opts: { offRecord?: boolean } = {},
 ): Promise<PlannedAction> {
-  const what = a.do || 'add';
+  const what = DOES[a.do] ?? (a.do || 'add');
   if (what === 'add') return addNote(a, !!opts.offRecord);
   let notes: Note[];
   try {
-    notes = await candidates(a);
+    notes = await candidates(a, what);
   } catch (e) {
     console.log(`[notes] list failed: ${errorLabel(e)}`);
     return reply('I couldn’t read your notes.');

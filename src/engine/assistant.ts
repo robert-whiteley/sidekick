@@ -220,6 +220,11 @@ function chatBudget(): number {
 }
 
 /** The chat's instructions: the usual ones plus the user's "How Sidekick answers" text. */
+/** The answer's prompt when memory was wanted and holds nothing about the question. */
+export const NOTHING_KEPT =
+  "Nothing kept on this phone is about this. If it asks about the user's own life, say you " +
+  "don't have that saved, in one sentence.\n";
+
 export const answerSystem = () => withAnswerStyle(SYSTEM_PROMPT, getSettings().answerStyle);
 /**
  * What a fresh model chat starts with: the chat's instructions (the summary of what came before
@@ -502,6 +507,11 @@ async function answerRequest(
      * Settings › Camera & audio, about the “Keep video for” setting." (the Ask about this sheet).
      */
     where?: string;
+    /**
+     * The registry setting it was asked about ("Ask about this" on a setting): that setting's
+     * facts go into the answer whatever the sorter chose.
+     */
+    setting?: string;
   },
 ): Promise<AnswerResult> {
   onText = trackAnswer(onText); // "repeat that"
@@ -940,6 +950,24 @@ async function answerRequest(
     continuesChat = follow;
   }
 
+  // "Ask about this" on a setting: the question is about that setting, whatever words were typed
+  // and whatever the sorter chose. A typed question the sorter sent to a plain answer had only
+  // the setting's name, and the model asked for a photo (phone, vc16; the chip's question went
+  // to help and kept it). So its facts go in, as they would for help, in place of memory. A
+  // setting the model named itself (help's argument) stays.
+  if (
+    opts?.setting &&
+    !feedbackGiven &&
+    !lookNow &&
+    !lastPhotoWanted &&
+    !toolData &&
+    !aboutSetting
+  ) {
+    aboutApp = true;
+    aboutTopic = 'settings';
+    aboutSetting = opts.setting;
+  }
+
   // Feedback about the app ("the mic button is too small"): answered in a throwaway chat from
   // the facts (it can't change itself, nothing is kept or sent), and neither the chat's context
   // nor memory keeps the exchange. It used to be answered as a task, with promises.
@@ -1093,6 +1121,22 @@ async function answerRequest(
     recall?.images.length || chosenImage || aboutApp || toolData
       ? ''
       : memoryContext(sources, facts, sources.length, question);
+  // The model said the answer is in the user's memory and nothing kept answers it (a fact
+  // forgotten, never said): said plainly, or the model answered "I do not have access to your
+  // personal information" (phone, vc16).
+  const nothingKept =
+    memoryWanted &&
+    !notes &&
+    !photoNow &&
+    !chosenImage &&
+    !aboutApp &&
+    !toolData &&
+    !person &&
+    !agenda &&
+    !recall?.refs.length &&
+    !recall?.images.length
+      ? NOTHING_KEPT
+      : '';
   const conv = conversation();
   if (conv.keepHistory() && chatLoad !== llmLoadCount()) conv.restart(); // the model was reloaded
   const idleBefore = conv.compactReason(Date.now()) === 'idle';
@@ -1109,7 +1153,7 @@ async function answerRequest(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${seenText}${recallPart}${lengthPart(question)}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}`,
     async (prompt, t, o) => {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.

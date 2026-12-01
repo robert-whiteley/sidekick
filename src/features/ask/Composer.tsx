@@ -42,12 +42,16 @@ export const STOP_LINGER_MS = 800;
 
 /**
  * The Stop button: shown while answering and for STOP_LINGER_MS after; live only while answering
- * and not yet tapped (a tap hides it at once in the parent, so it stays greyed in place).
+ * and not yet tapped (a tap hides it at once in the parent, so it stays greyed in place). Each
+ * tap on the greyed button starts its time again: it goes only once the taps have stopped, as a
+ * fixed time ran out under a run of fast taps and the next one opened the file picker (phone,
+ * vc16).
  */
 export function useStopButton(answering: boolean, ms = STOP_LINGER_MS) {
   const [prev, setPrev] = useState(answering);
   const [lingering, setLingering] = useState(false);
   const [tapped, setTapped] = useState(false);
+  const [taps, setTaps] = useState(0);
   if (prev !== answering) {
     setPrev(answering);
     setLingering(!answering);
@@ -58,11 +62,18 @@ export function useStopButton(answering: boolean, ms = STOP_LINGER_MS) {
     if (!lingering) return;
     const t = setTimeout(() => setLingering(false), ms);
     return () => clearTimeout(t);
-  }, [lingering, ms]);
+  }, [lingering, ms, taps]);
+  const live = answering && !tapped;
   return {
     shown: answering || lingering,
-    live: answering && !tapped,
-    tap: () => setTapped(true),
+    live,
+    /** A tap: true when it stops the answer; on the greyed button it only keeps it there. */
+    tap: () => {
+      setTaps((n) => n + 1);
+      if (!live) return false;
+      setTapped(true);
+      return true;
+    },
   };
 }
 
@@ -233,10 +244,8 @@ export function Composer({
           <Tappable
             feedback={stopLive ? 'dim' : 'none'}
             hitSlop={0}
-            disabled={!stopLive}
             onPress={() => {
-              stop.tap();
-              onStop();
+              if (stop.tap()) onStop();
             }}
             style={[button, { borderColor: stopLive ? theme.accent : theme.border }, styles.stop]}
             accessibilityRole="button"

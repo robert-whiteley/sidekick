@@ -7,7 +7,7 @@
 import { getNetworkStateAsync } from 'expo-network';
 import { PermissionsAndroid, Platform } from 'react-native';
 
-import { showDialog } from '@/ui/Dialog';
+import { askOrGiveUp } from '@/ui/Dialog';
 
 import { needAccess } from '@/engine/access';
 import { batteryState } from '@/engine/battery';
@@ -248,24 +248,26 @@ export function startStepSampler(): () => void {
   };
 }
 
+/**
+ * How long the step question waits for a tap: well inside the chat's own limit (STALL_MS), so the
+ * answer can still say why there is no count.
+ */
+export const STEPS_ASK_WAIT_MS = 45_000;
+
 /** Play's prominent disclosure for activity data, then Android's own prompt. */
-async function askActivity(): Promise<boolean> {
-  const ok = await new Promise<boolean>((resolve) =>
-    showDialog(
-      'Count your steps?',
-      'Sidekick reads the step count from your phone’s step counter to answer "how many steps today". The count stays on this phone and is never sent anywhere.',
-      [
-        { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
-        { text: 'Continue', onPress: () => resolve(true) },
-      ],
-      { onDismiss: () => resolve(false) },
-    ),
+async function askActivity(): Promise<'yes' | 'no' | 'unanswered'> {
+  const said = await askOrGiveUp(
+    'Count your steps?',
+    'Sidekick reads the step count from your phone’s step counter to answer "how many steps today". The count stays on this phone and is never sent anywhere.',
+    'Not now',
+    'Continue',
+    STEPS_ASK_WAIT_MS,
   );
-  if (!ok) return false;
+  if (said !== 'yes') return said;
   const r = await PermissionsAndroid.request(
     'android.permission.ACTIVITY_RECOGNITION' as Parameters<typeof PermissionsAndroid.request>[0],
   );
-  return r === PermissionsAndroid.RESULTS.GRANTED;
+  return r === PermissionsAndroid.RESULTS.GRANTED ? 'yes' : 'no';
 }
 
 /**
@@ -295,8 +297,13 @@ async function stepsLine(
   now: number,
 ): Promise<string> {
   if (!n?.stepCount || !n.hasStepCounter?.()) return 'This phone has no step counter.';
-  if (!n.activityAllowed?.() && !(await askActivity()))
-    return 'I need Physical activity access to count steps (Settings → Apps → Sidekick → Permissions).';
+  if (!n.activityAllowed?.()) {
+    const allowed = await askActivity();
+    if (allowed === 'unanswered')
+      return 'I asked whether I may count your steps but got no answer, so I can’t say yet. Ask again when you’re ready.';
+    if (allowed === 'no')
+      return 'I need Physical activity access to count steps (Settings → Apps → Sidekick → Permissions).';
+  }
   const samples = loadSamples();
   const cur = await sampleSteps(now);
   if (!cur) return 'The step counter didn’t answer. Try again in a moment.';
