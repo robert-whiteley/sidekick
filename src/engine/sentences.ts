@@ -4,9 +4,13 @@
  */
 export function takeSentences(buffer: string): { done: string[]; rest: string } {
   const done: string[] = [];
-  // A sentence ends at . ! ? or a newline (plus closing quotes/brackets) followed by whitespace,
-  // so "3.5" or "e.g.x" never split mid-number. The final sentence waits until more text arrives.
-  const end = /\n|[.!?]+["')\]]*(?=\s)/g;
+  // A sentence ends at . ! ? (also Arabic ؟ and the danda ।) or a newline (plus closing
+  // quotes/brackets) followed by whitespace, so "3.5" or "e.g.x" never split mid-number.
+  // Chinese and Japanese write no space after 。！？, so there the next character is enough, as
+  // long as it isn't another mark or a closing quote that belongs to the sentence.
+  // The final sentence waits until more text arrives.
+  const end =
+    /\n|[.!?\u061F\u0964]+["')\]\u201D\u2019]*(?=\s)|[\u3002\uFF01\uFF1F\uFF0E]+[\u300D\u300F\uFF09\u3011"')\]\u201D\u2019]*(?=[^\u3002\uFF01\uFF1F\uFF0E\u300D\u300F\uFF09\u3011"')\]\u201D\u2019])/g;
   let last = 0;
   let m: RegExpExecArray | null;
   while ((m = end.exec(buffer))) {
