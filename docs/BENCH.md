@@ -2032,3 +2032,25 @@ charging; the battery budget's real drain over an hour on battery; "the photo I 
 within 4 s; a question while indexing (it should stop between photos); iCloud-only photos skipped
 on iPhone; Android "Add camera photos" opening DCIM/Camera and the place read from photos in a picked folder; a deleted photo leaving the index;
 "find my latest invoice" on a folder with several invoices; Open on Android.
+
+## Sorting before the kept prompt is read in (cold start, 1 Dec 2026)
+
+After a cold start the sorter's kept prompt (10,259 characters, ~2,540 tokens) takes about 30 s
+to read in on a Pixel 5, and a read can't be cut short. vc17: asked at once after launch,
+`[decide] … 30.9 s`; asked 40 s after launch, 3.0 s. LiteRT-LM 0.20.0 can't save a conversation's
+KV state to disk (the runtime serializes executor state internally, but neither the Kotlin nor
+the C API exposes it), so a request that comes before the read is now sorted with a short prompt
+(`coldSorterSystem`: every tool by name with a few words, 13 of the examples; about 4,600
+characters), read with that request only. Cloud bench, same cases (`decide-cold`):
+
+| Prompt                       | Bench   | Own life and bugs | Follow-ups | State tools |
+| ---------------------------- | ------- | ----------------- | ---------- | ----------- |
+| kept (decide, this branch)   | 197/209 | 117/133           | 11/12      | 19/20       |
+| short, first try             | 183/209 | 99/133            | 11/12      | 18/20       |
+| short, plainer lines (built) | 183/209 | 110/133           | 11/12      | 18/20       |
+
+Where the short prompt still misses: knowledge questions sent to `lookup` (tallest mountain,
+largest ocean), word problems to `calculate`, routines to `reminder`, camera vs its settings,
+reminders and alarms deleted through `delete_event` (a confirm card comes first), Sidekick's own
+settings vs `help`. Used only until the kept prompt is in: usually the first request after a
+start.
