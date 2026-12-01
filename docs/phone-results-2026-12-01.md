@@ -116,3 +116,56 @@ Played through the laptop speakers next to the phone with Windows voices: Zira s
 
 - Memory: the test voice's person entry was deleted. "You" and one older named person (not known to be from tests) were kept.
 - Listen is off, font 1.0, dark mode, and the default keyboard is back with the Sidekick keyboard disabled again (it wasn't enabled before).
+
+## vc17 retest
+
+Play install of vc17 (run 46733403893). Measurements only; no personal content. Bystanders were talking during the voice part, so some results are noisy.
+
+### Fails
+
+- Cold start, ask at once: decide 30.9 s, answer 41 s after sending, 52.7 s from launch. Unchanged.
+- Idle CPU in front: process 5.3 s/min (was 8.1), but the main thread is still 4.8 s/min with 0 frames drawn.
+- Sheets:
+  - "Total quantity" summed the Amount column, not Qty.
+  - "What columns does it have?" got "couldn't work that out".
+  - Sheet answers take 20–36 s.
+- report-60pages.pdf: "4 pages" (it has 60), after 157 s.
+- An attached receipt image plus "total on this receipt" went to `do:find_on_phone`.
+- New chat keeps the old attachment, and unrelated questions are answered from it.
+- Forget, then recall: the fact is gone from Memory, but the reply is still "I do not have access to your personal information…" rather than saying it was forgotten.
+- False wake by another voice ("Hey sidekicks are useful in films…", David): taken as a question and answered (decide 1.7 s).
+- Follow-ups from non-owner voices: the test voice's two follow-ups were ignored ("not the owner's voice (similarity 0.09 / 0.03)"). But a two-word bystander line was labelled "You" and answered as a follow-up.
+- Very slow speech (rate −7), "Hey Sidekick … what is seven times eight": no wake in 2 of 3 runs. On the 3rd the question was ready 4.5 s after the speech ended, then stayed on "Thinking…" for more than 2 minutes with no `[decide]`. Stop cleared it.
+- Japanese: 1 of 8 clips (a short 21-character sentence) came out as "うん" twice.
+
+### Minor
+
+- The attachment card is oversized.
+- The notes find reply has no text.
+- The Storage chip took 21.5 s, and its sheet showed the previous setting's question and answer.
+- Interpreter: the first Japanese turn took 19.6 s to transcribe. The later ones took 1.5–2.6 s, with translation in 5–9 s.
+- The barged-in line is shown as "not saved" in the conversation panel.
+
+### OK
+
+- An ask 40 s after start: 3.0 s.
+- Files read correctly: xlsx, csv (total 2024.82), docx, invoice PDF, scanned PDF, m4a. Broken and empty files are named in the error. "Add a column" works.
+- Numbered lists render.
+- Notes find and add-to work, with no duplicate made.
+- "Ask about this": the keyboard opens, and a typed question keeps the setting.
+- The Approve card goes away after a manual switch-on. "Open in Calendar" is hidden after a delete.
+- Steps dialog left unanswered: an honest reply at 54 s.
+- Stop spam: the file picker didn't open.
+- Dates: 25 Dec 2026 is a Friday. 29 Feb 2025 "is not a leap year".
+- Typed "Open the interpreter, Japanese and English" opens English ⇄ Japanese directly (decide 3.0 s). No question is asked.
+- The Japanese model downloaded without lowering the storage reserve.
+- Japanese FLEURS clips: overall CER 0.19 over 8 clips. Per clip: 0.00, 0.04, 0.11, 0.12, 0.12, 0.17, 0.37, 0.95 (the 0.95 is the "うん" clip above). The median is 0.12.
+- STT is not reloaded between voice asks: no "loaded again" over 6 asks. It was reloaded once, after the interpreter (5.7 s).
+- Barge-in by the owner's voice: similarity 0.37, barge-in. The barged question ("What is 2 plus 2?") was answered (decide 3.1 s) and labelled "You".
+
+### After the retest
+
+- "Okay Google, set a timer" in the follow-up test woke the phone's own Gemini, which set a 5-minute timer. It was cancelled by voice straight away, and no Clock timer is left.
+- Memory: the bystander and test people were deleted, keeping "You" and the one older person. 19 suggested to-dos from overheard speech were dismissed.
+- Listen is off, Online is on, font 1.0, dark mode, and the storage reserve was never changed.
+- The owner needs to use "Forget my voice" again, because the taught voice is the test voice.
