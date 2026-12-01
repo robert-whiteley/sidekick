@@ -420,7 +420,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     paddingVertical: space.sm,
   },
-  assistant: { maxWidth: '100%' },
+  // The answer takes the row's whole width (the row aligns its children to the start, which
+  // would size it to its content): a definite width for the flex: 1 cells of lists and tables.
+  assistant: { alignSelf: 'stretch', maxWidth: '100%' },
   file: {
     flexDirection: 'row',
     alignItems: 'center',
