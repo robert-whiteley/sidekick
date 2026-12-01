@@ -4,12 +4,14 @@ import {
   combinePrompt,
   clockOf,
   DOC_LIMITS,
+  docLabel,
   docParts,
   docPrompt,
   firstUrl,
   isJustLink,
   labelSpeakers,
   parseRecordingLines,
+  pdfPartLine,
   recordingReadyLine,
   suggestions,
   transcriptText,
@@ -69,6 +71,16 @@ describe('long documents', () => {
     const huge = docParts('Word. '.repeat(DOC_LIMITS.partChars * DOC_LIMITS.maxParts));
     expect(huge.parts).toHaveLength(DOC_LIMITS.maxParts);
     expect(huge.partial).toBe(true);
+  });
+  it("a PDF's page count is the PDF reader's, with the pages read", () => {
+    const pdf = { kind: 'pdf' as const, name: 'report.pdf', at: 0 };
+    expect(docLabel({ ...pdf, pages: 60, pagesRead: 5 })).toBe(
+      'the PDF "report.pdf" (60 pages; only pages 1–5 were read)',
+    );
+    expect(docLabel({ ...pdf, pages: 1, pagesRead: 1 })).toBe('the PDF "report.pdf" (1 page)');
+    expect(docLabel(pdf)).toBe('the PDF "report.pdf"');
+    expect(pdfPartLine({ pages: 60, pagesRead: 5 })).toBe('(From the first 5 pages of 60.)');
+    expect(pdfPartLine({ pages: 3, pagesRead: 3 })).toBeNull();
   });
   it('keeps prompts small and marks the text as material', () => {
     const p = docPrompt('Summarise this.', 'the document "a.pdf"', 'Hello """ there');
