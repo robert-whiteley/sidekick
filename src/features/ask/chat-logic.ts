@@ -29,6 +29,8 @@ export type ChatMessage = {
   asked?: string;
   /** Where it was asked from, for the answer only (chat-bridge.ts aboutWhere). */
   where?: string;
+  /** The registry setting it was asked about, for the answer only (chat-bridge.ts Outgoing). */
+  setting?: string;
   /** A phone action waiting for OK (engine/actions.ts), shown as a card under the answer. */
   draftId?: string;
   /** Said while Off the record: shown now, never saved, gone when the mode is left. */

@@ -230,6 +230,34 @@ describe('reading, changing and deleting notes', () => {
     ]);
   });
 
+  it('find and append (the catalog words): nothing new is made (phone, vc16)', async () => {
+    const prompts: string[] = [];
+    const ask = async (p: string) => {
+      prompts.push(p);
+      return p.includes('Which of them') ? JSON.stringify({ items: [1] }) : 'Code is 4417.';
+    };
+    // "Find my note about the locker": the words may come as text.
+    expect(
+      await notesTool(call({ do: 'find', text: 'locker' }), 'Find my locker note', ask, NOW),
+    ).toMatchObject({ text: 'Code is 4417.' });
+    expect(prompts[0]).toMatch(/Locker/);
+    expect(prompts[0]).not.toMatch(/Hague Blue/);
+    expect(mockRows).toHaveLength(2);
+    // "Add two tins to my paint note".
+    const out = await notesTool(
+      call({ do: 'append', text: 'two tins', about: 'paint' }),
+      'Add two tins to my paint note',
+      askPicking([1]),
+      NOW,
+    );
+    expect(out).toMatchObject({ text: 'Added to your note “Paint for the hall: Hague Blue”.' });
+    expect(mockRows).toHaveLength(2);
+    expect(mockRows[1].text).toBe('Paint for the hall: Hague Blue\ntwo tins');
+    // "new" writes one.
+    await notesTool(call({ do: 'new', text: 'Milk' }), 'q', askPicking([]), NOW);
+    expect(mockRows).toHaveLength(3);
+  });
+
   it('says so when no note is meant', async () => {
     expect(await notesTool(call({ do: 'delete' }), 'q', askPicking([]), NOW)).toMatchObject({
       text: expect.stringMatching(/^I couldn’t tell which note you mean/),
@@ -300,9 +328,21 @@ describe('notes, as text', () => {
     });
   });
 
-  it('the catalog line takes a request to add, read, change or delete', () => {
+  it('the catalog line takes a request to write, find, add to, change or delete', () => {
     const spec = toolByName('note')!;
-    for (const d of ['add', 'show', 'append', 'change', 'delete'])
+    for (const d of ['new', 'find', 'append', 'change', 'delete'])
       expect(validateCall({ tool: 'note', args: { do: d, text: 'x' } }, [spec]).ok).toBe(true);
+  });
+
+  it('a choice left out or outside the list is asked again, never a new note (phone, vc16)', () => {
+    const spec = toolByName('note')!;
+    expect(validateCall({ tool: 'note', args: { text: 'boiler' } }, [spec])).toEqual({
+      ok: false,
+      error: 'do missing',
+    });
+    expect(validateCall({ tool: 'note', args: { do: 'search', text: 'boiler' } }, [spec])).toEqual({
+      ok: false,
+      error: 'do not one of new|find|append|change|delete',
+    });
   });
 });

@@ -75,7 +75,7 @@ import {
   setPhotoSearch,
 } from '@/memory/gallery';
 import { clearTrack } from '@/memory/places-store';
-import { isOn, setSwitch } from '@/integrations/prefs';
+import { isOn, onPrefsChange, setSwitch } from '@/integrations/prefs';
 import { applyRetention, deleteRange, forgetOwnerVoice } from '@/memory/store';
 import {
   clearContacts,
@@ -558,7 +558,40 @@ function postApproval(
       });
     },
   );
+  if (d.type !== 'action') {
+    approveCards.set(key, { id: d.id, next: plan.next });
+    watchApproveCards();
+  }
   return key;
+}
+
+/**
+ * The Approve cards in the chat, by key: the setting and the value each would set. Once the
+ * setting has that value by any way (the card, Settings, a connection's switch, a spoken
+ * "turn on …"), its card goes: switched on by hand, the card stayed (phone, vc13 and vc16).
+ */
+const approveCards = new Map<string, { id: string; next: SettingValue }>();
+let watchingCards = false;
+
+const sameValue = (a: SettingValue, b: SettingValue) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Removes the Approve cards whose setting now has the value they would set. */
+function settleApproveCards() {
+  for (const [key, c] of approveCards) {
+    const d = settingById(c.id);
+    const shown = notices.all.some((n) => n.key === key);
+    if (shown && !(d && sameValue(currentValue(d), c.next))) continue;
+    notices.dismiss(key);
+    approveCards.delete(key);
+  }
+}
+
+/** Every change to the app's settings or a connection's switch is checked against the cards. */
+function watchApproveCards() {
+  if (watchingCards) return;
+  watchingCards = true;
+  onSettingsChange(settleApproveCards);
+  onPrefsChange(settleApproveCards);
 }
 
 /** What a destructive change deletes, for the confirmation sheet. */
@@ -631,29 +664,12 @@ async function openDeleteSheet(d: SettingDef, plan: Extract<SettingPlan, { kind:
 // --- A request refused because a setting is off ---
 
 let watchingPending = false;
-/**
- * The Approve cards offered for a refused request, by setting id. Once the setting is on, by any
- * way (the card, Settings, a spoken "turn on …"), its card goes: after Online lookup was turned
- * back on, the waiting request ran but its old Approve card stayed (phone, vc13).
- */
-const offeredCards = new Map<string, string[]>();
-
-/** Removes the Approve cards of settings that are now on. */
-function settleOfferedCards() {
-  for (const [id, keys] of offeredCards) {
-    const d = settingById(id);
-    if (d && currentValue(d) !== true) continue;
-    for (const k of keys) notices.dismiss(k);
-    offeredCards.delete(id);
-  }
-}
 
 /** Once a request waits: every settings change is checked for the setting it needs coming on. */
 function watchPending() {
   if (watchingPending) return;
   watchingPending = true;
   onSettingsChange(() => {
-    settleOfferedCards();
     const p = pendingRequests.waiting();
     const d = p ? settingById(p.setting) : undefined;
     if (p && d && d.store === 'settings' && currentValue(d) === true)
@@ -683,7 +699,7 @@ export function offerBlockedSetting(id: string, question: string, now = Date.now
   if (plan.kind !== 'change') return where;
   pendingRequests.remember(question, id, now);
   watchPending();
-  offeredCards.set(id, [...(offeredCards.get(id) ?? []), postApproval(d, plan, now)]);
+  postApproval(d, plan, now);
   return 'Tap Approve below to turn it on, and I’ll carry on with what you asked.';
 }
 

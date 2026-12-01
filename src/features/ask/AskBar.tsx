@@ -1,7 +1,7 @@
 // ui-exception-file: the docked ask bar is the chat composer's small twin (a rounded field with a send button)
 import { router } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import {
   AppText,
@@ -19,6 +19,7 @@ import {
 
 import { type ChatBridge, chatBridge, DEFAULT_ABOUT_QUESTION } from './chat-bridge';
 import { Icon } from './Icon';
+import { focusWhenSheetGone } from './keyboard-focus';
 import { MessageBubble } from './MessageBubble';
 import { DARK, LIGHT } from './theme';
 
@@ -42,9 +43,18 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
   // "Ask about this" on a setting opens the bar with that setting as the subject, ready to type
   // (an empty field with a hint, and the usual question as a chip to tap, like ChatGPT's).
   const shown = open || !!subject;
-  useEffect(() => {
-    if (subject) input.current?.focus();
-  }, [subject]);
+  // The keyboard opens by itself, once the setting's sheet has gone (focus asked for while it
+  // was still closing opened nothing: phone, vc16).
+  useEffect(
+    () =>
+      subject
+        ? focusWhenSheetGone(
+            () => input.current,
+            () => Keyboard.isVisible?.() ?? false,
+          )
+        : undefined,
+    [subject],
+  );
   const send = (words = text) => {
     if (!bridge.send(words)) return;
     setText('');

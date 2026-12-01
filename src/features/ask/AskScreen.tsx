@@ -256,6 +256,7 @@ const againOf = (x: Exchange) => ({
   replace: x,
   ...(x.question.asked ? { label: x.question.text } : {}),
   ...(x.question.where ? { where: x.question.where } : {}),
+  ...(x.question.setting ? { setting: x.question.setting } : {}),
 });
 
 /** Tells a screen reader (TalkBack, VoiceOver) a line, e.g. that the answer has finished. */
@@ -409,7 +410,7 @@ export function AskScreen({
   );
   const pumpRef = useRef<() => void>(() => {});
   const askElsewhereRef = useRef<
-    (text: string, extra?: { label?: string; where?: string }) => void
+    (text: string, extra?: { label?: string; where?: string; setting?: string }) => void
   >(() => {});
   // The other pages' Ask Sidekick bar sends through this chat and shows its latest exchange.
   useEffect(() => {
@@ -1257,7 +1258,7 @@ export function AskScreen({
      * Try again: this text, replacing the last exchange (the composer is left as it is); with
      * the label and place it was first shown and asked with.
      */
-    again?: { text: string; replace: Exchange; label?: string; where?: string },
+    again?: { text: string; replace: Exchange; label?: string; where?: string; setting?: string },
     /** A message sent while busy, now answered in turn. */
     from?: QueuedMessage,
   ) => {
@@ -1420,6 +1421,7 @@ export function AskScreen({
     // "Ask about this": shown by the setting's name, asked with its id and where it was asked.
     const label = from?.label ?? again?.label;
     const where = from?.where ?? again?.where;
+    const setting = from?.setting ?? again?.setting;
     setMessages((m) => [
       ...m,
       {
@@ -1428,6 +1430,7 @@ export function AskScreen({
         text: routine?.label ?? label ?? (photoNow || fileNow ? said : q),
         ...(label && !routine ? { asked: q } : {}),
         ...(where ? { where } : {}),
+        ...(setting ? { setting } : {}),
         at,
         spoken: voiced,
         offRecord: offRecordNow,
@@ -1504,6 +1507,7 @@ export function AskScreen({
         routine: !!routine,
         voiceAnswer: speak,
         where,
+        setting,
         // Lookup off and the answer couldn't give the facts: the browser link, under it.
         onWebOffer: () => {
           webOffered = true;
@@ -1787,7 +1791,10 @@ export function AskScreen({
    * Typed on another page (the docked Ask Sidekick bar, chat-bridge.ts): it is this chat's next
    * message, queued like any other while an answer is being written.
    */
-  const askFromElsewhere = (text: string, extra?: { label?: string; where?: string }) => {
+  const askFromElsewhere = (
+    text: string,
+    extra?: { label?: string; where?: string; setting?: string },
+  ) => {
     const at = Date.now();
     const m: QueuedMessage = {
       id: `q${at}`,
@@ -1798,6 +1805,7 @@ export function AskScreen({
       offRecord: offRecordRef.current,
       ...(extra?.label ? { label: extra.label } : {}),
       ...(extra?.where ? { where: extra.where } : {}),
+      ...(extra?.setting ? { setting: extra.setting } : {}),
     };
     if (busyRef.current) queueMessage(m, false);
     else void ask(undefined, false, m.offRecord, undefined, m);

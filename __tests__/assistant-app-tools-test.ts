@@ -131,10 +131,12 @@ jest.mock('@/memory/store', () => ({
   rememberPicture: jest.fn(),
   rewriteExchange: jest.fn(),
   savedFacts: async () => [],
-  searchMemory: async () => [
-    { id: 1, kind: 'note', at: 1, text: 'UNRELATED-NOTE about the garden', photoPath: null },
-  ],
+  searchMemory: async () => mockMoments,
 }));
+const UNRELATED = [
+  { id: 1, kind: 'note', at: 1, text: 'UNRELATED-NOTE about the garden', photoPath: null },
+];
+let mockMoments: object[] = UNRELATED;
 jest.mock('@/web/lookup', () => ({
   askWithLookup: async (
     _q: string,
@@ -474,4 +476,47 @@ it('where it was asked from goes into the answer, never the question', async () 
     /^ABOUT-THIS-APP settings keep_video\nThe user asked this in Settings › Storage/,
   );
   expect(mockDecide.mock.calls.at(-1)![0]).not.toMatch(/Settings › Storage/);
+});
+
+it('"Ask about this" on a setting: a typed question sent to a plain answer keeps it (phone, vc16)', async () => {
+  mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'A' });
+  mockRecall.mockClear();
+  await answer('About the “Keep video for” setting (keep_video): is it safe?', null, () => {}, {
+    where:
+      'The user asked this in Settings › Storage, where the “Keep video for” setting is on screen.',
+    setting: 'keep_video',
+  });
+  expect(lastPrompt()).toMatch(/^ABOUT-THIS-APP settings keep_video\nThe user asked this in/);
+  // In place of memory: nothing recalled pulls the answer away (no photo to ask for).
+  expect(mockRecall).not.toHaveBeenCalled();
+  // A setting the model named itself stays.
+  sortedAs('help');
+  mockRunTool.mockResolvedValue({ kind: 'answer', about: 'settings', setting: 'online_lookup' });
+  await answer(
+    'About the “Keep video for” setting (keep_video): compare it with online lookup',
+    null,
+    () => {},
+    { setting: 'keep_video' },
+  );
+  expect(lastPrompt()).toMatch(/^ABOUT-THIS-APP settings online_lookup\n/);
+});
+
+it('memory wanted and nothing kept about it: said plainly, not "no access" (phone, vc16)', async () => {
+  mockDecide.mockResolvedValue({ decision: { kind: 'answer', memory: true }, ms: 0, reply: 'M' });
+  mockMoments = [];
+  try {
+    await answer('What is my test locker code?', null, () => {});
+    expect(lastPrompt()).toMatch(/^Nothing kept on this phone is about this\./);
+    // Something kept: the notes go in, and no such line.
+    mockMoments = UNRELATED;
+    await answer('What is my test locker code?', null, () => {});
+    expect(lastPrompt()).not.toMatch(/Nothing kept/);
+    // Memory not wanted: no line either.
+    mockMoments = [];
+    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'A' });
+    await answer('What is the capital of Peru?', null, () => {});
+    expect(lastPrompt()).not.toMatch(/Nothing kept/);
+  } finally {
+    mockMoments = UNRELATED;
+  }
 });

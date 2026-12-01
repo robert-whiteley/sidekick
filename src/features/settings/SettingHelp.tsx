@@ -46,7 +46,13 @@ export function SettingHelpHost({ children, page }: { children: ReactNode; page?
               variant="filled"
               title="Ask about this"
               onPress={() => {
-                if (entry) chatBridge.askAbout(entry.title, entry.id, page);
+                if (entry)
+                  chatBridge.askAbout(
+                    entry.title,
+                    entry.id,
+                    page,
+                    [entry.desc, entry.detail].filter(Boolean).join(' '),
+                  );
                 setEntry(null);
               }}
             />

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
-import { ChoiceRow, DialogHost, showDialog, snap, SwitchRow } from '@/ui';
+import { askOrGiveUp, ChoiceRow, DialogHost, showDialog, snap, SwitchRow } from '@/ui';
 
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
 
@@ -75,6 +75,30 @@ describe('showDialog', () => {
     await fireEvent.press(screen.getByText('Delete'));
     expect(onDelete).toHaveBeenCalled();
     expect(screen.queryByText('It cannot be undone.')).toBeNull();
+  });
+
+  it('a question an answer waits on closes by itself when nobody answers it (vc16)', async () => {
+    jest.useFakeTimers();
+    try {
+      await render(<DialogHost />);
+      let said: Promise<string> = Promise.resolve('');
+      await act(
+        async () => void (said = askOrGiveUp('Count?', 'Steps.', 'Not now', 'Continue', 1000)),
+      );
+      expect(screen.getByText('Steps.')).toBeTruthy();
+      await act(async () => void jest.advanceTimersByTime(1000));
+      expect(screen.queryByText('Steps.')).toBeNull();
+      await expect(said).resolves.toBe('unanswered');
+      // Answered in time: the answer, and the timer does nothing later.
+      await act(
+        async () => void (said = askOrGiveUp('Count?', 'Steps.', 'Not now', 'Continue', 1000)),
+      );
+      await fireEvent.press(screen.getByText('Continue'));
+      await act(async () => void jest.advanceTimersByTime(1000));
+      await expect(said).resolves.toBe('yes');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('falls back to the system alert without a host', () => {

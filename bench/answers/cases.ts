@@ -625,7 +625,7 @@ export const CASES: BenchCase[] = [
     cat: 'tool',
     q: 'Make a note titled Test note saying the boiler was serviced on 3 May',
     route: 'note',
-    args: { title: 'test note', text: 'boiler' },
+    args: { do: 'new', title: 'test note', text: 'boiler' },
   },
   {
     id: 't-note-read',

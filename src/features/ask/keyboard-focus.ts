@@ -25,3 +25,35 @@ export function blurWhenKeyboardHides(
   });
   return () => sub.remove();
 }
+
+/** What [focusWhenSheetGone] needs from the field (a TextInput ref). */
+export type Focusable = Blurrable & { focus?: () => void };
+
+/**
+ * About how long a closing sheet (React Native's Modal, sliding away) takes to go. Focus asked
+ * for while it is still there goes with it: the field never got the keyboard after "Ask about
+ * this" (phone, vc16).
+ */
+export const SHEET_GONE_MS = 450;
+
+/**
+ * Focuses the field once a sheet that is closing has gone, so the keyboard opens; returns the
+ * cancel. A field already typed in (focused, keyboard up) is left alone; one that kept its focus
+ * but lost the keyboard with the sheet is let go first, as focusing a focused field opens nothing.
+ */
+export function focusWhenSheetGone(
+  field: () => Focusable | null | undefined,
+  keyboardUp: () => boolean,
+  wait: (fn: () => void, ms: number) => unknown = setTimeout,
+  cancel: (t: unknown) => void = (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
+): () => void {
+  const t = wait(() => {
+    const f = field();
+    if (!f) return;
+    const focused = f.isFocused?.() ?? false;
+    if (focused && keyboardUp()) return;
+    if (focused) f.blur?.();
+    f.focus?.();
+  }, SHEET_GONE_MS);
+  return () => cancel(t);
+}

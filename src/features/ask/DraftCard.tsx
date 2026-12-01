@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { type Draft, drafts, holdDraft, runAction } from '@/engine/actions';
-import { openItem } from '@/integrations/open-item';
+import { goneSnapshot, isGone, onGone, openItem } from '@/integrations/open-item';
 import { sendsAtText } from '@/integrations/schedule-logic';
 import type { ChatTheme as Theme } from './theme';
 import { AppText, Button, radius, space, TextField } from '@/ui';
@@ -57,6 +57,9 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(() => (d ? mainText(d) : ''));
   useEffect(() => drafts.subscribe(() => setD(drafts.get(id))), [id]);
+  // The event it added, deleted since: "Open in Calendar" would open nothing, so it goes, as
+  // the chat's own buttons do (it stayed on the card: phone, vc16).
+  useSyncExternalStore(onGone, goneSnapshot);
   // The countdown ("Sending in 4 s") ticks while a draft is about to send by itself; a
   // scheduled one's "sends at" line only needs the minute. Nothing ticks once the countdown is
   // over (it used to redraw twice a second for as long as the card stayed in the chat).
@@ -119,7 +122,7 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
           {status}
         </AppText>
       ) : null}
-      {d.status === 'sent' && d.link ? (
+      {d.status === 'sent' && d.link && !isGone(d.link.open) ? (
         <View style={styles.row}>
           <Btn label={d.link.label} onPress={() => void openItem(d.link!.open)} theme={theme} />
         </View>

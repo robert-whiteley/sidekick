@@ -191,6 +191,9 @@ const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = 
   ['w2-contact-delete', 'Delete Old Landlord from my contacts', ['do:delete_contact']],
   ['w2-note', 'Add a note to my notes app: boiler serviced on 3 May', ['do:note']],
   ['w2-note-keep', 'Put this in Keep: the paint colour is Hague Blue', ['do:note']],
+  // Phone (vc16, 1 Dec): finding a note and adding to one (memory_search finds notes too).
+  ['w8-note-find', 'Find my note about the boiler', ['do:note', 'answer']],
+  ['w8-note-append', 'Add two tins of paint to my paint note', ['do:note']],
   ['w2-camera-selfie', 'Open the camera so I can take a selfie', ['do:camera_app']],
   ['w2-camera-video', 'I want to film a video with my camera app', ['do:camera_app']],
   ['w2-hotspot', 'Turn on my hotspot', ['do:phone_setting']],
