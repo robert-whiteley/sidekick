@@ -731,15 +731,19 @@ export const TOOLS: ToolSpec[] = [
     },
   },
   {
+    // The phone works the weekday out; the model's own guess was a day off ("25 December 2026
+    // is a Thursday", a Friday) and gave a weekday to 29 February 2025 (phone, vc16, 1 Dec).
     name: 'date',
-    desc: "today's date, the weekday of a date, the date some days before or after a date, days until or since a date, leap years, days in a month",
+    desc: "today's date, which weekday any date is (or whether the date exists), the date some days before or after a date, days until or since a date, leap years, days in a month",
     kind: 'info',
     args: {
       ask: oneOf(
         ['today', 'weekday', 'days_until', 'days_since', 'leap_year', 'days_in_month', 'add_days'],
         true,
       ),
-      date: s('YYYY-MM-DD, if a date is meant'),
+      // As said, not as a YYYY-MM-DD: asked for one, the model may "correct" a date that does
+      // not exist; date-words.ts reads either and says when a date doesn't exist.
+      date: s('the date as said (e.g. 25 December 2026), if a date is meant'),
       days: num(-100000, 100000),
       year: num(1, 9999),
       month: num(1, 12),
@@ -768,7 +772,9 @@ export const TOOLS: ToolSpec[] = [
     kind: 'action',
     args: {
       text: s('the text, or empty for the text in the photo'),
-      to: req('language'),
+      // "Open the interpreter, Japanese and English": both are passed and the phone keeps the
+      // one that isn't the owner's (interpreter-logic.ts theirLanguage).
+      to: req('language; to talk with someone, every language named'),
       // One tool for both: Gemma 4 E2B's sorter picked "translate" for 3 of 5 conversation
       // requests when interpreting was a tool of its own (bench/interpreter/routing.ts).
       talk: {

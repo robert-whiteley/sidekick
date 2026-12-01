@@ -23,6 +23,7 @@ import { frac, Replay } from './replay';
 
 const RENAMED: Record<string, string> = { contact: 'contact_number' };
 // Made up: one or more requests for each catalog tool, the on/off and settings ones twice.
+// A value that is a RegExp must match the argument (as text), any other must equal it.
 const EXTRA: [string, string, Record<string, unknown>?][] = [
   ['find_on_phone', 'Find the photo of the parking ticket I took last week'],
   ['recap', 'Give me a recap of yesterday'],
@@ -178,6 +179,11 @@ const EXTRA: [string, string, Record<string, unknown>?][] = [
   ['screen_text', 'Read this screen to me', { do: 'read_aloud' }],
   ['screen_text', 'What is the order number on this page?', { do: 'answer' }],
   ['look', "I'm live streaming. What am I looking at right now?"],
+  // Phone, vc16 (1 Dec): the date as said (the phone reads it and says when it doesn't exist),
+  // and both languages for the interpreter (the phone keeps the one that isn't mine).
+  ['date', 'What day of the week is 25 Dec 2026?', { ask: 'weekday', date: /25/ }],
+  ['date', 'What day of the week was 29 February 2025?', { ask: 'weekday', date: /29/ }],
+  ['translate', 'Open the interpreter, Japanese and English', { talk: true, to: /japanese/i }],
 ];
 
 type Item = { id: string; q: string; spec: ToolSpec; want?: Record<string, unknown> };
@@ -231,9 +237,10 @@ test('fill', async () => {
     // city"): wrong, and never told to the retry.
     const off = r.error
       ? undefined
-      : Object.entries(it.want ?? {}).find(
-          ([k, x]) => (r.args as Record<string, unknown>)[k] !== x,
-        );
+      : Object.entries(it.want ?? {}).find(([k, x]) => {
+          const v = (r.args as Record<string, unknown>)[k];
+          return x instanceof RegExp ? !x.test(String(v ?? '')) : v !== x;
+        });
     if (off) r = { ...r, error: `${off[0]} is not ${String(off[1])}` };
     rows.push({
       id: it.id,

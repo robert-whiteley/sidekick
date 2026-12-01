@@ -9,7 +9,6 @@ import {
   type InterpretLanguage,
   interpretLanguage,
   interpretSystem,
-  languageFromName,
   END_CHECK_MAX_TOKENS,
   endCheckPrompt,
   endConfirmed,
@@ -19,14 +18,17 @@ import {
   type InterpretTurn,
   parseTurnReply,
   partialTranslation,
+  namesLanguage,
   STT_DIRS,
   sttEngine,
+  theirLanguage,
   TURN_MAX_TOKENS,
   turnPrompt,
 } from './interpreter-logic';
 import { askLlm, cancelLlm, ensureLlm } from './llm';
 import { askMicPermission } from './listen';
 import { MODEL_FILES, type ModelFile } from './models';
+import { pendingQuestions } from './pending-question';
 import { getSettings, updateSettings } from './settings';
 
 /**
@@ -202,18 +204,34 @@ export function startInterpreter(theirsCode: string): boolean {
  * screen and returns what Sidekick says.
  */
 export function openInterpreter(languageName: string): string {
-  const l = languageFromName(languageName);
+  // Both may be named ("Japanese and English"): the one that isn't the owner's.
+  const l = theirLanguage(languageName, state.mine.code);
   if (!l) return `I can't interpret ${languageName || 'that language'} offline yet.`;
-  if (l.code === 'en') return 'Which language does the other person speak?';
+  if (l.code === state.mine.code) return askTheirLanguage({ tool: 'translate', talk: true });
   startInterpreter(l.code);
   router.push('/interpret');
   return `Interpreting English and ${l.name}. Tap your mic to speak, and theirs for them.`;
+}
+
+/**
+ * Asks which language the other person speaks, and keeps the question (pending-question.ts): the
+ * reply goes back to [tool] as its language, not to the sorter.
+ */
+function askTheirLanguage(o: { tool: 'translate' | 'interpreter'; talk?: boolean }): string {
+  pendingQuestions.ask({
+    tool: o.tool,
+    args: o.talk ? { talk: true } : {},
+    arg: 'to',
+    answers: (reply) => namesLanguage(reply, state.mine.code),
+  });
+  return 'Which language does the other person speak?';
 }
 
 /** The interpreter tool, asked in the chat: stop, or switch the other person's language. */
 export function controlInterpreter(stop: boolean, languageName: string): string {
   const c = interpreterControl(state.active, stop, languageName);
   console.log(`[interpret] from the chat: ${c.kind}${state.active ? '' : ' (not open)'}`);
+  if (c.kind === 'say' && c.asks) return askTheirLanguage({ tool: 'interpreter' });
   if (c.kind === 'say') return c.text;
   if (c.kind === 'open') return openInterpreter(c.language);
   set({ ended: true });
@@ -387,7 +405,7 @@ async function translateTurn(turn: InterpretTurn, recent: InterpretTurn[], hearM
         stopInterpreter();
         return;
       }
-      const next = languageFromName(c.language);
+      const next = theirLanguage(c.language, state.mine.code);
       set({ turns: others, busy: null, live: null });
       if (next && next.code !== 'en' && next.code !== theirs.code) startInterpreter(next.code);
       else if (!next) set({ notice: `I can't interpret ${c.language} offline yet.` });

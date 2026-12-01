@@ -94,10 +94,11 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog with every tool offered and online lookup on',
     text: catalogSystem(ALL_OFFERED, true),
-    chars: 10820,
-    date: '2026-11-30',
+    chars: 10920,
+    date: '2026-12-01',
     why:
-      '10,805 characters (10,685 before date and timer said what they do, add days and cancel, ' +
+      '10,907 characters (10,805 before the date line said it gives the weekday of any date or ' +
+      'that it does not exist, with an example of a weekday question; 10,685 before date and timer said what they do, add days and cancel, ' +
       'and look took in what a sign in view says): ' +
       'one line per tool and the worked examples, with all of wave 2 ' +
       'merged for 1.0.3 (w2-multi asks for a word for each thing asked) (8,960 on the record branch alone). Never read as one prompt now: the kept prompt below ' +
@@ -107,19 +108,19 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter kept prompt (read in at load, the same in every state of the chat)',
     text: sorterSystem(false),
-    chars: 10170,
-    date: '2026-11-30',
+    chars: 10250,
+    date: '2026-12-01',
     why:
-      '10,148 characters (with main of 30 Nov): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
+      '10,239 characters (10,148 before the date line and its example, 1 Dec): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
       'draft, edit_photo) and ' +
       'without smart_home. What the phone reads in after each load, ahead of the first question.',
   },
   {
     name: 'sorter kept prompt with Smart home on',
     text: sorterSystem(true),
-    chars: 10400,
-    date: '2026-11-30',
-    why: '10,383 characters: the same and the smart_home line and example.',
+    chars: 10490,
+    date: '2026-12-01',
+    why: '10,474 characters: the same and the smart_home line and example.',
   },
   {
     name: 'sorter lines read with a request, every rare state at once',
@@ -140,9 +141,9 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog without online lookup',
     text: catalogSystem(ALL_OFFERED, false),
-    chars: 10580,
-    date: '2026-11-30',
-    why: '10,562 characters: the same without the lookup and news lines and their examples.',
+    chars: 10680,
+    date: '2026-12-01',
+    why: '10,664 characters: the same without the lookup and news lines and their examples.',
   },
   {
     name: 'reply pass (is this a reply to the last exchange?)',

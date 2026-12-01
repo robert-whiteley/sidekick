@@ -230,6 +230,24 @@ export const CASES: BenchCase[] = [
     route: 'none|quick_answer',
     answer: { any: ['saturday'] },
   },
+  // Phone, vc16 (1 Dec): "Thursday" for both (the first is a Friday, the second doesn't exist).
+  {
+    id: 'd-xmas-2026',
+    cat: 'dates',
+    q: 'What day of the week is 25 Dec 2026?',
+    route: 'none|quick_answer',
+    answer: { any: ['friday'], not: ['thursday'] },
+  },
+  {
+    id: 'd-feb29-2025',
+    cat: 'dates',
+    q: 'What day of the week was 29 February 2025?',
+    route: 'none|quick_answer',
+    answer: {
+      any: ["doesn[’']t exist", 'does not exist', 'not a leap year'],
+      not: ['\\bwas a (monday|tuesday|wednesday|thursday|friday|saturday|sunday)'],
+    },
+  },
   {
     id: 'd-april',
     cat: 'dates',

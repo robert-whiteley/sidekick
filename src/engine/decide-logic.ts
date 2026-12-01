@@ -315,6 +315,10 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Explain how vaccines work', 'answer'],
   ['How do I work out the area of a circle?', 'answer'],
   ["What's 15% of 80?", 'calculate'],
+  // The weekday of a date is the phone's sum: the sorter wrote "Thursday" for "What day of the
+  // week was 29 February 2025?" (a date that doesn't exist) and the answer was a day off for 25
+  // December 2026 (phone, vc16, 1 Dec).
+  ['Which day of the week was 3 March 1987?', 'date'],
   // A word problem about times is answered, not a calendar or a sum (with all of wave 2 the
   // meeting-end and train questions went to calendar and calculate; cloud bench, 30 Nov).
   ['My flight leaves at 6:10 and takes 3 hours 20 minutes. When do I land?', 'answer'],

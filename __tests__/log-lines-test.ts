@@ -167,6 +167,7 @@ const REVIEWED: Record<string, string[]> = {
     'mem', // '' or ' memory'
     'ms',
     'decision.tool',
+    'pending.tool', // a tool name (pending-question.ts)
     "fill?.error ?? fill?.tool ?? 'none'", // "<argument name> missing", a tool name
     'recall.intent',
     'split.ms',

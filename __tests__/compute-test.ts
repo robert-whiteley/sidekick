@@ -57,6 +57,15 @@ describe('date', () => {
       "29 February 2025 doesn't exist: 2025 isn't a leap year, so February has 28 days.",
     );
   });
+  it('works the weekday out from the date as said (phone, vc16: a day off, Thursday)', () => {
+    for (const date of ['25 Dec 2026', '25 December 2026', 'December 25th 2026', '2026-12-25'])
+      expect(dateTool({ ask: 'weekday', date }, now)).toBe('25 December 2026 is a Friday.');
+    for (const date of ['29 Feb 2025', '29th of February 2025', 'February 29 2025'])
+      expect(dateTool({ ask: 'weekday', date }, now)).toMatch(/^29 February 2025 doesn't exist/);
+    expect(dateTool({ ask: 'weekday', date: '29 February 2028' }, now)).toBe(
+      '29 February 2028 is a Tuesday.',
+    );
+  });
   it('reads holidays and days near now (phone, 30 Nov: Christmas was not worked out)', () => {
     const mon = new Date(2026, 10, 30, 9, 0);
     expect(dateTool({ ask: 'days_until', date: 'Christmas' }, mon)).toBe(
