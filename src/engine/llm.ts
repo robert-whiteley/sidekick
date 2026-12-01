@@ -42,10 +42,11 @@ export function setChatStartSource(source: () => ChatStart) {
 let keptSource: (() => string[]) | null = null;
 
 /**
- * The side passes' system prompts to keep read in (the request sorter's and its reply pass's,
- * set by the assistant): read in the background after each load, after the chat's, so the first
- * question doesn't wait for them. The phone keeps three (LlmEngine MAX_BASES): the chat's and
- * these two. Read when first asked instead, the sorter's took 30–35 s on a Pixel 5 (1.0.3).
+ * The side passes' system prompts to keep read in (the request sorter's first, then its reply
+ * pass's; set by the assistant). After each load they are read in the background (see
+ * [warmUp]): the sorter's before the chat's, as every request is sorted before it is answered.
+ * The phone keeps three (LlmEngine MAX_BASES): the chat's and these two. Read when first asked
+ * instead, the sorter's took 30–35 s on a Pixel 5 (1.0.3).
  * Android only: the iPhone keeps one prepared chat (Llm.swift prepare would swap the chat's
  * prompt out for these) and reads a side pass's prompt each time. Only with llmPrepareAside (a
  * build after 1.0.3): llmPrepare runs on the thread all native async calls share, and holding it
@@ -56,29 +57,52 @@ export function setKeptPromptsSource(source: () => string[]) {
   prepareKept();
 }
 
-/** Reads the kept side prompts in, in the background (a prompt already kept costs nothing). */
-export function prepareKept() {
+/** The kept side prompts as background reads, in their order (none where they aren't kept). */
+function keptSteps(): (() => Promise<unknown>)[] {
   const aside = SidekickNative.llmPrepareAside;
-  if (
-    Platform.OS !== 'android' ||
-    !aside ||
-    !keptSource ||
-    !loaded ||
-    !SidekickNative.llmIsLoaded()
-  )
-    return;
+  if (Platform.OS !== 'android' || !aside || !keptSource) return [];
   let prompts: string[];
   try {
     prompts = keptSource();
   } catch (e) {
     console.log(`[llm] kept prompts unavailable: ${errorLabel(e)}`);
-    return;
+    return [];
   }
-  for (const system of prompts)
-    void foreground
-      .idle()
-      .then(() => queue.run(true, () => aside.call(SidekickNative, system)))
-      .catch((e) => console.log(`[llm] prepare failed: ${errorLabel(e)}`));
+  return prompts.map((system) => () => aside.call(SidekickNative, system));
+}
+
+/** Reads the kept side prompts in, in the background (a prompt already kept costs nothing). */
+export function prepareKept() {
+  if (!loaded || !SidekickNative.llmIsLoaded()) return;
+  void readInBackground(keptSteps());
+}
+
+/**
+ * What a load leaves to read in, in the order a question needs it: the sorter's kept prompt
+ * (the first pass of every request), the chat's start (an answer), then the reply pass's (only
+ * after a recent exchange). The load itself waits for none of it. Before, a question sent while
+ * the model loaded waited for the chat's prompt before it was even sorted, and then for all of
+ * the sorter's, queued behind it (about 30 s on a Pixel 5: "[decide] … in 31030 ms", vc16).
+ */
+function warmUp() {
+  const chat = () => SidekickNative.llmPrepare(chatStartNow.system, chatStartNow.turns);
+  const [sorter, ...rest] = keptSteps();
+  void readInBackground([...(sorter ? [sorter] : []), chat, ...rest]);
+}
+
+/**
+ * Runs [steps] one after another as background model jobs, each only once nothing is being
+ * answered (the foreground gate), so a question goes ahead of every step not yet started. A step
+ * already started finishes first: reading a prompt in can't be stopped midway (and the question
+ * would read the same prompt itself). Stops when the model is unloaded or loaded again.
+ */
+async function readInBackground(steps: (() => Promise<unknown>)[]) {
+  const load = loads;
+  for (const step of steps) {
+    await foreground.idle();
+    if (load !== loads || !loaded || !SidekickNative.llmIsLoaded()) return;
+    await queue.run(true, step).catch((e) => console.log(`[llm] prepare failed: ${errorLabel(e)}`));
+  }
 }
 
 /** How many times the model has loaded (a chat started under another count no longer exists). */
@@ -111,20 +135,17 @@ export function ensureLlm(onStatus?: (s: string) => void): Promise<LlmLoadResult
   loaded = null;
   if (!loading) {
     loading = load(onStatus).then(
-      async (r) => {
-        // Read the fixed system prompt in now, so the first question doesn't wait for it.
+      (r) => {
         loads++;
         try {
           if (chatStartSource) chatStartNow = chatStartSource();
         } catch (e) {
           console.log(`[llm] chat prompt unavailable: ${errorLabel(e)}`);
         }
-        await SidekickNative.llmPrepare(chatStartNow.system, chatStartNow.turns).catch((e) =>
-          console.log(`[llm] prepare failed: ${errorLabel(e)}`),
-        );
         loaded = r;
         loading = null;
-        prepareKept();
+        // The prompts are read in behind the load (the sorter's first); a question doesn't wait.
+        warmUp();
         for (const l of loadListeners) {
           try {
             l(r);

@@ -198,7 +198,10 @@ export const MessageBubble = memo(function MessageBubble({
   redo?: boolean;
   /** Stable (memo): Edit, Try again or Read aloud chosen on this message. */
   onAction?: (m: ChatMessage, action: MessageAction) => void;
-  /** The answer being written has no words yet: what Sidekick is doing ("Thinking…"). */
+  /**
+   * The answer being written has no words yet: what Sidekick is doing ("Thinking…"). Undefined
+   * while nothing is being answered.
+   */
   progress?: string;
 }) {
   const user = m.role === 'user';
@@ -310,7 +313,12 @@ export const MessageBubble = memo(function MessageBubble({
         </Tappable>
       ) : null}
       {!user && m.pending && !m.text ? (
-        <ReplyProgress line={progress || 'Thinking…'} theme={theme} />
+        // Its dot pulses only while an answer is being written (no [progress] otherwise).
+        <ReplyProgress
+          line={progress || 'Thinking…'}
+          theme={theme}
+          still={progress === undefined}
+        />
       ) : null}
       {!user && m.failed && !m.pending ? (
         <ReplyError

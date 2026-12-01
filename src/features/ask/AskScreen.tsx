@@ -164,6 +164,7 @@ import {
   partialStatus,
   patchMessage,
   quietAfterBargeIn,
+  settlePending,
   BARGE_WAIT_MS,
   shouldSpeak,
   withoutExchange,
@@ -1715,6 +1716,8 @@ export function AskScreen({
       stopReasonRef.current = null;
       answerOver();
       busyRef.current = false;
+      // Nothing is being written now: no bubble keeps its "writing" dot (chat-logic.ts).
+      setMessages(settlePending);
       if (newChatAfterRef.current) {
         newChatAfterRef.current = false;
         startNewChat();
@@ -2271,7 +2274,9 @@ export function AskScreen({
                       onMute={speakingId === it.m.id ? mute : undefined}
                       redo={redoable?.question.id === it.m.id || redoable?.reply.id === it.m.id}
                       onAction={messageAction}
-                      progress={it.m.pending && !it.m.text ? progress : undefined}
+                      progress={
+                        it.m.pending && !it.m.text && phase !== 'idle' ? progress : undefined
+                      }
                     />
                     {it.m.draftId ? <DraftCard id={it.m.draftId} theme={theme} /> : null}
                     {it.m.textResult && !it.m.pending && it.m.text ? (

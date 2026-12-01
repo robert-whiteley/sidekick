@@ -12,10 +12,42 @@ import {
   NOT_HEARD_AFTER_BARGE,
   patchMessage,
   quietAfterBargeIn,
+  settlePending,
   shouldSpeak,
   withoutOffRecord,
   type ChatMessage,
 } from '@/features/ask/chat-logic';
+
+describe('settlePending: once an answer is over, no bubble is left "being written"', () => {
+  const q: ChatMessage = { id: 'u1', role: 'user', text: 'set an alarm and text Sam', at: 1 };
+  test('an empty part bubble left pending is marked stopped (no pulsing dot for good)', () => {
+    const left: ChatMessage = { id: 'a1', role: 'assistant', text: '', at: 1, pending: true };
+    const done: ChatMessage = { id: 'a1p1', role: 'assistant', text: 'Texted Sam.', at: 2 };
+    const out = settlePending([q, left, done]);
+    expect(out[1]).toMatchObject({ pending: false, stopped: true });
+    expect(out[2]).toBe(done);
+  });
+  test('one with words keeps them and is not marked stopped; a failed one keeps its line', () => {
+    const words: ChatMessage = { id: 'a1', role: 'assistant', text: 'Alarm', at: 1, pending: true };
+    const failed: ChatMessage = {
+      id: 'a2',
+      role: 'assistant',
+      text: '',
+      at: 2,
+      pending: true,
+      failed: { message: 'failed' },
+    };
+    const [a, b] = settlePending([words, failed]);
+    expect(a).toMatchObject({ text: 'Alarm', pending: false });
+    expect(a.stopped).toBeUndefined();
+    expect(b).toMatchObject({ pending: false, failed: { message: 'failed' } });
+    expect(b.stopped).toBeUndefined();
+  });
+  test('nothing pending: the same array (no re-render)', () => {
+    const msgs = [q];
+    expect(settlePending(msgs)).toBe(msgs);
+  });
+});
 
 test('a saved exchange becomes a question and an answer bubble', () => {
   const [q, a] = exchangeToMessages({

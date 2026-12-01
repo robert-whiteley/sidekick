@@ -9,13 +9,26 @@ import type { ChatTheme } from './theme';
 /**
  * Inside the answer being written, before its first words: what Sidekick is doing now
  * ("Thinking…", "Searching memory… 12 s") beside a softly pulsing dot. Still when the phone
- * asks for reduced motion.
+ * asks for reduced motion, and when nothing is being answered ([still]): the pulse runs on the
+ * UI thread every frame, even scrolled out of sight where it draws nothing.
  */
-export function ReplyProgress({ line, theme }: { line: string; theme: ChatTheme }) {
+export function ReplyProgress({
+  line,
+  theme,
+  still = false,
+}: {
+  line: string;
+  theme: ChatTheme;
+  still?: boolean;
+}) {
   const [pulse] = useState(() => new Animated.Value(1));
   useEffect(() => {
     let loop: Animated.CompositeAnimation | null = null;
     let live = true;
+    if (still) {
+      pulse.setValue(1);
+      return;
+    }
     void AccessibilityInfo.isReduceMotionEnabled()
       .catch(() => false)
       .then((reduce) => {
@@ -32,7 +45,7 @@ export function ReplyProgress({ line, theme }: { line: string; theme: ChatTheme 
       live = false;
       loop?.stop();
     };
-  }, [pulse]);
+  }, [pulse, still]);
   return (
     <View style={styles.progress}>
       <Animated.View
