@@ -90,6 +90,7 @@ import { aboutAppNow, feedbackNow } from './about-app';
 import { latestFramePaths } from '@/memory/frames';
 import { previewFrame, previewOpen } from './camera-preview';
 import { recallPrompt } from '@/memory/recall-logic';
+import { pendingQuestions } from './pending-question';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
 import { decideRequest } from './decide';
@@ -330,6 +331,7 @@ export function startNewChat(now = Date.now()) {
   offRecordStarted = false;
   offTurns = [];
   rememberFound(null);
+  pendingQuestions.clear();
   // The old chat's cards and lines (an Allow card, "Deleted 1 reminder", Listen notes) and the
   // request waiting on a card go with it; the app's own notices stay (notices.ts `app`).
   forgetChatCards();
@@ -866,6 +868,23 @@ async function answerRequest(
     const readBack =
       opts?.routine || opts?.part ? null : await answerReadBack(question).catch(() => null);
     if (readBack) return finishPlan(readBack);
+    // A reply to a question the app just asked for a tool ("Which language does the other
+    // person speak?"): back to that tool with the reply in place (pending-question.ts), not
+    // sorted afresh. A reply that doesn't answer it drops the question and is sorted as usual.
+    const pending =
+      opts?.routine || opts?.part || photoNow || opts?.attached
+        ? null
+        : pendingQuestions.take(question);
+    if (pending && !phoneLocked()) {
+      console.log(`[decide] reply to the app's question for ${pending.tool}`);
+      if (opts?.dryActions) return done(`[dry] ${pending.tool} ${JSON.stringify(pending.args)}`);
+      const outcome = await runTool(pending.tool, pending.args, question, {
+        routine: opts?.routine,
+        offRecord,
+      }).catch(() => null);
+      const r = outcome ? await routed(outcome) : null;
+      if (r) return r;
+    }
     const draftOpen = !!drafts.latestOpen();
     const chatNow = conversation();
     const last = chatNow.state.turns.at(-1);

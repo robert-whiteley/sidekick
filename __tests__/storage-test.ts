@@ -14,9 +14,10 @@ const GB = 1e9;
 const DAY = 86_400_000;
 const H = 3_600_000;
 
-test('reserve is the larger of 2 GB and 10%', () => {
+test('reserve is 5% of the phone, between 2 and 4 GB', () => {
   expect(recommendedReserve(16 * GB)).toBe(2 * GB);
-  expect(recommendedReserve(128 * GB)).toBeCloseTo(12.8 * GB);
+  expect(recommendedReserve(64 * GB)).toBeCloseTo(3.2 * GB);
+  expect(recommendedReserve(128 * GB)).toBe(4 * GB);
 });
 
 test('keep periods grow with the phone storage', () => {

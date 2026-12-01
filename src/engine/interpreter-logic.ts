@@ -156,6 +156,32 @@ export function languageFromName(raw: string): InterpretLanguage | null {
   return null;
 }
 
+/**
+ * The other person's language from what the model wrote, which may name both ("Japanese and
+ * English", "English to Japanese"): the one that isn't the owner's ([mine]). With only the
+ * owner's own language named, that one (the caller then asks which the other person speaks).
+ * Null: no language we offer. A name lookup like languageFromName, which alone kept the last
+ * name it found: "Japanese and English" opened nothing and asked again (phone, vc16, 1 Dec).
+ */
+export function theirLanguage(raw: string, mine = 'en'): InterpretLanguage | null {
+  const parts = raw
+    .split(/\s*(?:[,;/&+-]|\b(?:and|or|to|into|from|with)\b)\s*/i)
+    .map((p) => languageFromName(p))
+    .filter((l): l is InterpretLanguage => l !== null);
+  const whole = languageFromName(raw);
+  const named = parts.length ? parts : whole ? [whole] : [];
+  return named.find((l) => l.code !== mine) ?? named[0] ?? null;
+}
+
+/**
+ * Whether a person's reply names a language we offer (the reply to "Which language does the
+ * other person speak?"). A bare code is not a name here: "no" would be Norwegian.
+ */
+export function namesLanguage(reply: string, mine = 'en'): boolean {
+  const l = theirLanguage(reply, mine);
+  return !!l && reply.trim().toLowerCase() !== l.code;
+}
+
 export type InterpretSide = 'me' | 'them';
 
 export type InterpretTurn = {
@@ -226,7 +252,10 @@ export function turnPrompt(
 
 /** What the interpreter tool does, asked in the chat (tools.ts). */
 export type InterpreterControl =
-  { kind: 'say'; text: string } | { kind: 'open'; language: string } | { kind: 'stop' };
+  /** asks: the text is a question for the other person's language (its reply comes back). */
+  | { kind: 'say'; text: string; asks?: boolean }
+  | { kind: 'open'; language: string }
+  | { kind: 'stop' };
 
 export const INTERPRETER_NOT_OPEN =
   "The interpreter isn't open. To start it, ask me to help you talk with someone and say their language.";
@@ -245,7 +274,7 @@ export function interpreterControl(
   if (!active)
     return !stop && l ? { kind: 'open', language: l } : { kind: 'say', text: INTERPRETER_NOT_OPEN };
   if (stop) return { kind: 'stop' };
-  if (!l) return { kind: 'say', text: 'Which language does the other person speak?' };
+  if (!l) return { kind: 'say', text: 'Which language does the other person speak?', asks: true };
   return { kind: 'open', language: l };
 }
 

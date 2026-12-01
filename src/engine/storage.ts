@@ -3,7 +3,7 @@
  * delete first (docs/PLAN-v2.md "Storage"). Pure logic, tested; storage-monitor.ts measures the
  * phone and acts on it.
  *
- * Rules: always leave a reserve free for the phone (Recommended max(2 GB, 10%)); when space is
+ * Rules: always leave a reserve free for the phone (Recommended 5% of the phone, between 2 and 4 GB); when space is
  * tight the oldest video goes first, then camera stills older than their keep period; text,
  * vectors and photos the user asked about are never deleted without asking.
  */
@@ -28,7 +28,7 @@ const DAY = 86_400_000;
 
 /** Space always left free for the phone itself. */
 export function recommendedReserve(totalBytes: number): number {
-  return Math.max(2 * GB, 0.1 * totalBytes);
+  return Math.min(4 * GB, Math.max(2 * GB, 0.05 * totalBytes));
 }
 
 export type KeepPeriods = { videoKeepHours: number; audioKeepDays: number; stillsKeepDays: number };

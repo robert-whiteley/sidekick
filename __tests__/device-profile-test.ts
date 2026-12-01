@@ -6,6 +6,8 @@ import {
   speedTier,
 } from '@/engine/device-profile';
 import { DEFAULTS } from '@/engine/settings';
+import { spaceNeeded } from '@/engine/storage';
+import { downloadFits } from '@/engine/storage-guard';
 
 jest.mock('../modules/sidekick-native', () => ({
   __esModule: true,
@@ -51,9 +53,9 @@ test('recommended values scale with the phone', () => {
 });
 
 test('keep periods follow free space and keep a reserve', () => {
-  // 60 GB free, 13 GB reserve -> 47 spare -> video ≥ 72 h capped at 3 days; audio 90 days.
+  // 60 GB free, 4 GB reserve -> 56 spare -> video ≥ 72 h capped at 3 days; audio 90 days.
   const roomy = recommend(phone({}));
-  expect(roomy.storageReserveGB).toBe(13);
+  expect(roomy.storageReserveGB).toBe(4);
   expect(roomy.videoKeepHours).toBe(72);
   expect(roomy.audioKeepDays).toBe(90);
   // Nearly full: smallest options, reserve at least 2 GB.
@@ -93,4 +95,20 @@ test('phone features say why something is unavailable', () => {
   expect(play.find((f) => f.id === 'directSms')).toMatchObject({ available: false });
   expect(play.find((f) => f.id === 'directSms')!.why).toMatch(/Google Play/);
   expect(play.find((f) => f.id === 'accessibility')!.available).toBe(false);
+});
+
+test('the reserve is 5% of the phone, kept between 2 and 4 GB', () => {
+  expect(recommend(phone({ totalStorageBytes: 16 * GB })).storageReserveGB).toBe(2);
+  expect(recommend(phone({ totalStorageBytes: 64e9 })).storageReserveGB).toBe(3);
+  expect(recommend(phone({ totalStorageBytes: 109e9 })).storageReserveGB).toBe(4);
+  expect(recommend(phone({ totalStorageBytes: 512 * GB })).storageReserveGB).toBe(4);
+});
+
+test('a 656 MB language download fits with 11 GB free under the Recommended reserve', () => {
+  // Phone test vc16: 109 GB phone with 11 GB free; the old 10% reserve (11 GB) refused it.
+  const rec = recommend(phone({ totalStorageBytes: 109e9, freeStorageBytes: 11 * GB }));
+  const need = spaceNeeded([{ bytes: 656e6, unpackedCheck: 'ja/tokens.txt' }]);
+  expect(downloadFits(need, 11 * GB, rec.storageReserveGB * 1e9).ok).toBe(true);
+  // Still refused when it would eat into the reserve.
+  expect(downloadFits(need, 4.5e9, rec.storageReserveGB * 1e9).ok).toBe(false);
 });

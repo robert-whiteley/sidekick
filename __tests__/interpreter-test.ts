@@ -13,6 +13,7 @@ import {
   partialTranslation,
   STT_DIRS,
   sttEngine,
+  theirLanguage,
   turnPrompt,
 } from '@/engine/interpreter-logic';
 import { catalogSystem, DECIDE_TOOLS, lockSafe } from '@/engine/decide-logic';
@@ -193,6 +194,25 @@ describe('the interpreter tool, asked in the chat', () => {
   it('with a session open, stops it or switches the language', () => {
     expect(interpreterControl(true, true, '')).toEqual({ kind: 'stop' });
     expect(interpreterControl(true, false, 'French')).toEqual({ kind: 'open', language: 'French' });
-    expect(interpreterControl(true, false, ' ')).toMatchObject({ kind: 'say' });
+    expect(interpreterControl(true, false, ' ')).toMatchObject({ kind: 'say', asks: true });
+  });
+});
+
+describe("the other person's language when two are named", () => {
+  it('keeps the one that is not the owner’s, in any order', () => {
+    // Phone, vc16: "Open the interpreter, Japanese and English" asked which language again.
+    expect(theirLanguage('Japanese and English')?.code).toBe('ja');
+    expect(theirLanguage('English and Japanese')?.code).toBe('ja');
+    expect(theirLanguage('English to Japanese')?.code).toBe('ja');
+    expect(theirLanguage('Japanese, English')?.code).toBe('ja');
+    expect(theirLanguage('English/Spanish')?.code).toBe('es');
+    expect(theirLanguage('Brazilian Portuguese and English')?.code).toBe('pt');
+  });
+  it('one language, the owner’s own, or none we offer', () => {
+    expect(theirLanguage('Japanese')?.code).toBe('ja');
+    expect(theirLanguage('they speak Japanese')?.code).toBe('ja');
+    expect(theirLanguage('English')?.code).toBe('en');
+    expect(theirLanguage('Klingon')).toBeNull();
+    expect(theirLanguage('what is the weather')).toBeNull();
   });
 });

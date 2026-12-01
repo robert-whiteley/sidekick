@@ -76,6 +76,14 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   // doesn't exist, one day off), so a date question goes to the date tool.
   ['ph-feb29', 'What day of the week was 29 February 2025?', ['do:date']],
   ['ph-90-days', 'What date is 90 days after 15 December 2026?', ['do:date']],
+  // vc16 (1 Dec): a weekday a day off, and the interpreter asked for with both languages.
+  ['ph-xmas-weekday', 'What day of the week is 25 Dec 2026?', ['do:date']],
+  ['ph-feb29-short', 'What day of the week is 29 Feb 2025?', ['do:date']],
+  [
+    'ph-interp-two',
+    'Open the interpreter, Japanese and English',
+    ['do:translate', 'do:interpreter'],
+  ],
   ['ph-egg-timer', 'Cancel the test egg timer', ['do:timer']],
   ['ph-translate', 'Translate good morning into Spanish', ['do:translate']],
   // Nothing to go on: the answer asks what they mean.
