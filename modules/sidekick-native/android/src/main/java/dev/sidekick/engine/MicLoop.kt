@@ -301,6 +301,13 @@ object MicLoop {
 
   private fun needed(now: Long) = ambient || ptt != null || Voice.turns.active(now)
 
+  /**
+   * Whether spoken asks are listened for now: Listen on (and not auto-paused), or a spoken
+   * conversation going on. Speech-to-text then stays loaded (AsrKeep).
+   */
+  val voiceInUse: Boolean
+    get() = busy && ((ambient && pauseReason == null) || Voice.turns.active(System.currentTimeMillis()))
+
   private fun stopIfIdle() {
     if (!needed(System.currentTimeMillis())) running = false
   }
@@ -375,6 +382,8 @@ object MicLoop {
     // The mic samples (absolute, as in [heard]) taken while Sidekick last talked: see OwnVoice.
     var voiceFrom = -1L
     var voiceLast = -1L
+    // The last mic sample (absolute) at which someone was talking over Sidekick, or -1.
+    var overTalkAt = -1L
     var ducked = false
     var wake = engine?.newWakeStream(wakeKeywords)
     var keywordsInUse = wakeKeywords
@@ -416,31 +425,28 @@ object MicLoop {
         }
         val talking = Voice.speaking()
         if (talking) answerPendingUntil = 0L
-        if (talking && !wasTalking) {
+        // A gap between two sentences of one answer is still the same stretch of its voice, and a
+        // barge-in check under way goes on through it (OwnVoice.newStretch).
+        if (talking && !wasTalking && OwnVoice.newStretch(voiceLast, heard.total, OwnVoice.TAIL_MS * SAMPLE_RATE / 1000L)) {
           barge.reset()
           ownerGate.reset()
           ownerCheck++
           probVad?.reset()
           probWindow.reset()
           turnEnd.reset()
-          bargedIn = false
-          // A gap between two sentences of one answer is still the same stretch of its voice.
-          if (voiceLast < 0 || heard.total - voiceLast > OwnVoice.TAIL_MS * SAMPLE_RATE / 1000L) voiceFrom = heard.total
+          stretch++
+          overTalkAt = -1L
+          voiceFrom = heard.total
         }
+        // Set here, or by the speech thread when a held line turned out to be the owner's.
+        bargedIn = bargedStretch == stretch
         if (talking) voiceLast = heard.total + samples.size
         if (talking != wasTalking) Log.i(TAG, if (talking) "voice started" else "voice stopped")
         wasTalking = talking
         // The user is talking over Sidekick: stop the voice and the answer; what they say becomes
         // the next question, with the conversation kept.
-        fun bargeIn(why: String) {
-          Log.i(TAG, "barge-in ($why)")
-          bargedIn = true
-          Voice.stop()
-          turns.bargedIn(nowMs)
-          // The app hears of it before the answer's model pass ends, so the cancelled pass reads
-          // as stopped (kept, and owed to the next question), not as a failure.
-          emit("onBargeIn", emptyMap())
-          runCatching { Engines.llm(ctx).cancel() }
+        fun bargeIn(why: String, byOwner: Boolean = false) {
+          if (bargeInNow(ctx, why, stretch, byOwner)) bargedIn = true
         }
         // A spoken question is coming: after the wake word, or a reply in a conversation.
         val questionMode = ptt == null && (nowMs <= awaitingQuestionUntil || inConversation)
@@ -462,9 +468,11 @@ object MicLoop {
           ownerVerdict?.let { (id, isOwner) ->
             ownerVerdict = null
             if (id == ownerCheck) {
-              if (ownerGate.verified(isOwner)) bargeIn("owner's voice") else barge.reset()
+              if (ownerGate.verified(isOwner)) bargeIn("owner's voice", byOwner = true) else barge.reset()
             }
           }
+          // Someone is talking over Sidekick now: a line closed meanwhile is checked, not dropped.
+          if (!bargedIn && owner != null && (barge.ducked() || ownerGate.holding())) overTalkAt = heard.total
           val duck = !bargedIn && (barge.ducked() || ownerGate.holding())
           if (duck != ducked) Voice.duck(duck)
           ducked = duck
@@ -561,19 +569,30 @@ object MicLoop {
           val audio = if (before.isEmpty()) seg.samples else before + seg.samples
           val atMs = vadEpochMs + ((seg.start - before.size) * 1000 / SAMPLE_RATE)
           // Ended while Sidekick was still talking and never confirmed as barge-in: its own echo.
-          if (talking && !bargedIn) continue
+          val echo = talking && !bargedIn
           val wakeTag = WakeCut.tag(segStart - before.size, segStart, lastLineEnd, wakeAt, wakeWindow)
-          if (wakeTag?.onlyWake == true) {
+          if (!echo && wakeTag?.onlyWake == true) {
             Log.i(TAG, "wake word alone; the question comes next")
             continue
           }
           // The end of what Sidekick said, closed by the VAD just after it stopped: never a reply,
           // a memory or a recording.
-          if (!bargedIn && OwnVoice.isOwn(segStart, lastLineEnd, voiceFrom, voiceLast, OwnVoice.TAIL_MS * SAMPLE_RATE / 1000L)) {
-            Log.i(TAG, "own voice dropped (${seg.samples.size * 1000L / SAMPLE_RATE} ms)")
+          val own = !echo && !bargedIn && OwnVoice.isOwn(segStart, lastLineEnd, voiceFrom, voiceLast, OwnVoice.TAIL_MS * SAMPLE_RATE / 1000L)
+          if (echo || own) {
+            // Someone talked over Sidekick in this line and it closed before their voice was
+            // checked: it may be the owner's question, so its own voice is checked first.
+            if (OwnVoice.talkedOver(overTalkAt, segStart, lastLineEnd) && audio.size >= MIN_VOICEPRINT_SEC * SAMPLE_RATE) {
+              Log.i(TAG, "line closed while talked over; checking its voice")
+              val held = stretch
+              transcribeFirst(Runnable { handleHeldLine(ctx, engine, audio, atMs, held) })
+            } else if (own) {
+              Log.i(TAG, "own voice dropped (${seg.samples.size * 1000L / SAMPLE_RATE} ms)")
+            }
             continue
           }
-          val job = Runnable { handleSegment(ctx, engine, audio, atMs, wakeTag) }
+          // Begun while Sidekick talked, and the owner's voice stopped it: the owner's line.
+          val ownerHeard = bargedIn && ownerBarged && voiceLast >= 0 && segStart < voiceLast
+          val job = Runnable { handleSegment(ctx, engine, audio, atMs, wakeTag, ownerHeard) }
           if (wakeTag != null || questionMode) transcribeFirst(job) else worker.execute(job)
         }
         if (endNow) {
@@ -600,8 +619,64 @@ object MicLoop {
     }
   }
 
-  /** [wake]: how the line relates to the last wake word (decided on the mic thread), or null. */
-  private fun handleSegment(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, wake: WakeCut.Tag?) {
+  /** Numbers each stretch of Sidekick's voice (OwnVoice.newStretch); set on the mic thread. */
+  @Volatile private var stretch = 0
+  /** The stretch the last barge-in stopped (a barge-in is once per stretch). */
+  @Volatile private var bargedStretch = -1
+  /** Whether that barge-in was the owner's voice (not the wake word, nor anyone with no owner known). */
+  @Volatile private var ownerBarged = false
+  private val bargeLock = Any()
+
+  /**
+   * The user is talking over Sidekick: stops the voice and the answer; what they say becomes the
+   * next question, with the conversation kept. Once per stretch of its voice ([at]); false if this
+   * stretch was already stopped or another has begun. From the mic thread or the speech thread.
+   */
+  private fun bargeInNow(ctx: Context, why: String, at: Int, byOwner: Boolean): Boolean {
+    synchronized(bargeLock) {
+      if (at != stretch || bargedStretch == at) return false
+      bargedStretch = at
+      ownerBarged = byOwner
+      Log.i(TAG, "barge-in ($why)")
+      Voice.stop()
+      Voice.turns.bargedIn(System.currentTimeMillis())
+      // The app hears of it before the answer's model pass ends, so the cancelled pass reads
+      // as stopped (kept, and owed to the next question), not as a failure.
+      emit("onBargeIn", emptyMap())
+      runCatching { Engines.llm(ctx).cancel() }
+      return true
+    }
+  }
+
+  /**
+   * A line that closed while someone talked over Sidekick, before the barge-in check had decided
+   * (speech thread). It used to be dropped as Sidekick's own voice, so the owner's first question
+   * over an answer went unanswered. In the owner's voice (the barge-in floor: the line still holds
+   * Sidekick's voice) it stops Sidekick if it still talks and is the next question; else dropped.
+   */
+  private fun handleHeldLine(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, at: Int) {
+    try {
+      val owner = OwnerVoice.centroid ?: return
+      val v = engine.voiceprint(audio)
+      val sim = v?.let { Turns.cosine(it, owner) }
+      if (!OwnerBarge.isOwner(v, owner)) {
+        Log.i(TAG, "talked-over line not the owner's voice (similarity ${sim?.let { "%.2f".format(it) }}): dropped")
+        return
+      }
+      if (at != stretch) return // a new answer is talking: the line is from before it
+      Log.i(TAG, "talked-over line is the owner's voice (similarity ${"%.2f".format(sim)})")
+      if (Voice.speaking()) bargeInNow(ctx, "owner's voice, line held", at, byOwner = true)
+      handleSegment(ctx, engine, audio, atMs, null, ownerHeard = true)
+    } catch (t: Throwable) {
+      Log.e(TAG, "segment failed", t)
+    }
+  }
+
+  /**
+   * [wake]: how the line relates to the last wake word (decided on the mic thread), or null.
+   * [ownerHeard]: the barge-in check found the owner's voice in this line.
+   */
+  private fun handleSegment(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, wake: WakeCut.Tag?, ownerHeard: Boolean = false) {
     try {
       if (!worthTranscribing(audio)) return
       val t = System.currentTimeMillis()
@@ -623,7 +698,7 @@ object MicLoop {
           return
         }
       }
-      handleLine(ctx, engine, audio, atMs, wake = wake?.takeIf { asked })
+      handleLine(ctx, engine, audio, atMs, wake = wake?.takeIf { asked }, ownerHeard = ownerHeard)
     } catch (t: Throwable) {
       Log.e(TAG, "segment failed", t)
     }
@@ -632,8 +707,17 @@ object MicLoop {
   /**
    * One line: transcribed here unless [heard] already holds its words (a part of a cut line).
    * [wake]: the line answers a wake word not yet answered (it holds it, or follows it).
+   * [ownerHeard]: the barge-in check found the owner's voice in it.
    */
-  private fun handleLine(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, heard: String? = null, wake: WakeCut.Tag? = null) {
+  private fun handleLine(
+    ctx: Context,
+    engine: SpeechEngine,
+    audio: FloatArray,
+    atMs: Long,
+    heard: String? = null,
+    wake: WakeCut.Tag? = null,
+    ownerHeard: Boolean = false,
+  ) {
     try {
       if (heard == null && audio.size < MIN_TRANSCRIBE_SEC * SAMPLE_RATE) return
       val t0 = System.currentTimeMillis()
@@ -643,15 +727,33 @@ object MicLoop {
       if (raw.isBlank()) return
       val now = System.currentTimeMillis()
       val followUp = Voice.turns.isFollowUp(atMs, now)
-      // Sidekick's own voice that got past the echo canceller.
-      if (followUp && Voice.turns.isEcho(raw)) return
-      val (isQuestion, text) =
+      // Sidekick's own voice that got past the echo canceller (not a line in the owner's voice).
+      if (followUp && !ownerHeard && Voice.turns.isEcho(raw)) return
+      val byWake = wake != null || now <= awaitingQuestionUntil || startsWithWake(raw)
+      val (asks, said) =
         when {
           words != null && wake != null -> true to WakeCut.request(words, wake.offset.toFloat() / SAMPLE_RATE, wakePhrase)
-          wake != null || now <= awaitingQuestionUntil || startsWithWake(raw) -> true to WakeCut.strip(raw, wakePhrase)
-          followUp -> true to raw
+          byWake -> true to WakeCut.strip(raw, wakePhrase)
+          // A reply that is only the wake word (slow speech): the question is the next line.
+          followUp -> true to (if (WakeCut.isOnlyWake(raw, wakePhrase)) "" else raw)
           else -> false to raw
         }
+      // Once the owner's voice is known, only it asks without the wake word (and, with
+      // Instructions only on, at all): see OwnerAsk.
+      val owner = OwnerVoice.centroid
+      var voice: FloatArray? = null
+      val isQuestion =
+        if (asks && OwnerAsk.mustCheck(owner != null, ownerHeard, commandsOnly, byWake)) {
+          voice = if (audio.size >= MIN_VOICEPRINT_SEC * SAMPLE_RATE) engine.voiceprint(audio) else null
+          val ok = OwnerAsk.accepts(voice, owner)
+          if (!ok) {
+            val sim = voice?.let { v -> owner?.let { Turns.cosine(v, it) } }
+            Log.i(TAG, "not the owner's voice (similarity ${sim?.let { "%.2f".format(it) }}): not taken as a question")
+          }
+          ok
+        } else asks
+      if (asks && !isQuestion && commandsOnly) return
+      val text = if (isQuestion) said else raw
       if (isQuestion && text.isBlank()) {
         // Only the wake word so far; the question comes in the next segment.
         awaitingQuestionUntil = now + QUESTION_WINDOW_MS
@@ -673,10 +775,13 @@ object MicLoop {
         emit("onTranscript", mapOf("kind" to "question", "text" to text, "at" to atMs.toDouble()))
         emit("onQuestion", mapOf("text" to text, "followUp" to followUp))
       }
-      val voice =
-        if (audio.size >= MIN_LINE_VOICEPRINT_SEC * SAMPLE_RATE || AGREEMENT.containsMatchIn(raw.trim())) {
-          engine.voiceprint(audio)
-        } else null
+      // A voiceprint taken for the owner check is reused (none was taken under its minimum).
+      if (voice == null) {
+        voice =
+          if (audio.size >= MIN_LINE_VOICEPRINT_SEC * SAMPLE_RATE || AGREEMENT.containsMatchIn(raw.trim())) {
+            engine.voiceprint(audio)
+          } else null
+      }
       val entry =
         JSONObject()
           .put("kind", if (isQuestion) "question" else "speech")
@@ -685,6 +790,8 @@ object MicLoop {
           .put("text", text)
           .put("owner", isQuestion)
           .put("voice", voice?.let { v -> JSONArray().apply { v.forEach { put(it.toDouble()) } } })
+      // The barge-in check found the owner's voice: theirs, though the clip holds Sidekick's too.
+      if (ownerHeard) entry.put("ownerVoice", true)
       Places.tag(entry)
       if (isQuestion || (recordAmbient && ambient)) {
         // The line's audio, for playback (off the record: not saved).

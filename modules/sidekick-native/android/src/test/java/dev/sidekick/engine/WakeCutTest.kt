@@ -94,4 +94,23 @@ class WakeCutTest {
     assertEquals(0, WakeCut.isWake("psychic", null, phrase))
     assertEquals(2, WakeCut.isWake("side", "kick", phrase))
   }
+
+  @Test
+  fun aSplitOrMisheardWakeWordIsStripped() {
+    // Slow speech: the wake word heard as "A side kick." was kept whole and answered with help.
+    assertEquals("", WakeCut.strip("A side kick.", phrase))
+    assertEquals("what's the time?", WakeCut.strip("Hey side kick, what's the time?", phrase))
+    assertEquals("lights on", WakeCut.strip("Sidekik lights on", phrase))
+  }
+
+  @Test
+  fun aReplyThatIsOnlyTheWakeWordAsksNothing() {
+    assertTrue(WakeCut.isOnlyWake("A side kick.", phrase))
+    assertTrue(WakeCut.isOnlyWake("Hey Sidekick.", phrase))
+    assertTrue(WakeCut.isOnlyWake("Sidekick", phrase))
+    assertFalse(WakeCut.isOnlyWake("is the capital of Australia", phrase))
+    assertFalse(WakeCut.isOnlyWake("what is a sidekick", phrase))
+    assertFalse(WakeCut.isOnlyWake("Sidekick, what time is it", phrase))
+    assertFalse(WakeCut.isOnlyWake("", phrase))
+  }
 }

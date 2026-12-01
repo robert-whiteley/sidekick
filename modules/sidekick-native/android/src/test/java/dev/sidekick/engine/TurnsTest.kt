@@ -133,3 +133,63 @@ class OwnVoiceTest {
     assertFalse(OwnVoice.isOwn(0, 16_000, -1, -1, tail))
   }
 }
+
+class BargeThroughGapsTest {
+  private val tail = OwnVoice.TAIL_MS * 16L
+
+  @Test
+  fun theNextSentenceOfAnAnswerIsTheSameStretchOfItsVoice() {
+    // A barge-in check under way goes on while the next sentence is written.
+    assertFalse(OwnVoice.newStretch(voiceLast = 80_000, now = 80_000 + tail / 2, tailSamples = tail))
+    assertTrue(OwnVoice.newStretch(voiceLast = 80_000, now = 80_000 + tail + 1, tailSamples = tail))
+    assertTrue(OwnVoice.newStretch(voiceLast = -1, now = 0, tailSamples = tail))
+  }
+
+  @Test
+  fun aLineTalkedOverIsCheckedNotDropped() {
+    // The owner talked over Sidekick (voice turned down at sample 50 000) in a line 40 000-70 000
+    // that closed before the barge-in check decided.
+    assertTrue(OwnVoice.talkedOver(overTalkAt = 50_000, segStart = 40_000, segEnd = 70_000))
+    assertFalse(OwnVoice.talkedOver(overTalkAt = -1, segStart = 40_000, segEnd = 70_000))
+    assertFalse(OwnVoice.talkedOver(overTalkAt = 30_000, segStart = 40_000, segEnd = 70_000))
+  }
+}
+
+class OwnerAskTest {
+  private fun at(sim: Float) = floatArrayOf(sim, kotlin.math.sqrt(1 - sim * sim))
+  private val owner = floatArrayOf(1f, 0f)
+
+  @Test
+  fun followUpsNeedTheOwnersVoiceOnceItIsKnown() {
+    // Someone else's lines after a false wake were all answered (phone check, 1 Dec).
+    assertTrue(OwnerAsk.mustCheck(ownerKnown = true, ownerHeard = false, commandsOnly = false, byWake = false))
+    assertFalse(OwnerAsk.mustCheck(ownerKnown = false, ownerHeard = false, commandsOnly = false, byWake = false))
+    // The barge-in check already found the owner's voice.
+    assertFalse(OwnerAsk.mustCheck(ownerKnown = true, ownerHeard = true, commandsOnly = true, byWake = false))
+  }
+
+  @Test
+  fun theWakeWordNeedsTheOwnersVoiceOnlyWithInstructionsOnly() {
+    assertFalse(OwnerAsk.mustCheck(ownerKnown = true, ownerHeard = false, commandsOnly = false, byWake = true))
+    assertTrue(OwnerAsk.mustCheck(ownerKnown = true, ownerHeard = false, commandsOnly = true, byWake = true))
+  }
+
+  @Test
+  fun theOwnerIsNeverTurnedAwayAtTheScoresSeen() {
+    assertTrue(OwnerAsk.accepts(at(0.85f), owner)) // clean
+    assertTrue(OwnerAsk.accepts(at(0.54f), owner)) // loud noise
+    assertTrue(OwnerAsk.accepts(at(0.39f), owner)) // over Sidekick's voice
+  }
+
+  @Test
+  fun anotherVoiceIsTurnedAway() {
+    assertFalse(OwnerAsk.accepts(at(0.03f), owner))
+    assertFalse(OwnerAsk.accepts(at(0.22f), owner))
+  }
+
+  @Test
+  fun aLineTooShortForAVoiceprintOrNoOwnerKnownIsNotTurnedAway() {
+    assertTrue(OwnerAsk.accepts(null, owner))
+    assertTrue(OwnerAsk.accepts(at(0.03f), null))
+  }
+}

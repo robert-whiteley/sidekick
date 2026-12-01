@@ -78,7 +78,8 @@ object AsrChoice {
  * bigger with Listen on (phone check, 29 Nov). So speech-to-text alone is let go after
  * [ASR_IDLE_MS] with nothing to transcribe (MemoryWatch asks, and frees it at once when memory is
  * short) and loaded again by the next speech; the voice detector, the wake word and voiceprints
- * stay, so listening itself never stops.
+ * stay, so listening itself never stops. While spoken asks are listened for it stays, unless
+ * memory is critically short (AsrKeep).
  */
 class SpeechEngine(private var paths: SpeechPaths, keywordsFile: File) {
   private var asrThreadsInUse = asrThreads

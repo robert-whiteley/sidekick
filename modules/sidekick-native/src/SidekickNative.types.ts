@@ -171,6 +171,11 @@ export type JournalEntry = JournalPlace &
         text: string;
         owner: boolean;
         voice: number[] | null;
+        /**
+         * The barge-in check found the owner's voice in the line (talking over Sidekick): it is
+         * theirs though the voiceprint, which holds some of Sidekick's voice, scores lower.
+         */
+        ownerVoice?: boolean;
         /** The line's saved audio (Opus/Ogg), absent when not saved (e.g. Off the record). */
         audioPath?: string;
       }

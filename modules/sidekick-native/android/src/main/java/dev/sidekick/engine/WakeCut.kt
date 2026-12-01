@@ -98,14 +98,36 @@ object WakeCut {
     return n.startsWith(phrase) || n.startsWith(phrase.split(" ").last())
   }
 
-  /** "Hey Sidekick, what's this?" -> "what's this?" (also drops a mis-heard first word or two). */
+  /**
+   * "Hey Sidekick, what's this?" -> "what's this?" (also drops a mis-heard first word or two). The
+   * wake word may be split or a letter off ([isWake]): slow speech gave "A side kick.", which was
+   * kept whole and answered as a question of its own.
+   */
   fun strip(raw: String, wakePhrase: String): String {
     val words = raw.trim().split(Regex("\\s+"))
-    val wakeWords = normalize(wakePhrase).split(" ")
-    val last = wakeWords.last()
-    val idx = words.take(wakeWords.size + 2).indexOfFirst { normalize(it) == last }
-    val rest = if (idx >= 0) words.drop(idx + 1) else words
-    return tidy(rest.joinToString(" "))
+    val end = wakeEnd(words, wakePhrase, normalize(wakePhrase).split(" ").size + 2)
+    return tidy((if (end >= 0) words.drop(end) else words).joinToString(" "))
+  }
+
+  /**
+   * Whether a line is the wake word and nothing else ("Hey Sidekick.", or slow speech heard as "A
+   * side kick."). In the follow-up window such a line was taken whole as a question and answered
+   * on its own (with what Sidekick is), and the question said after it was answered apart. It
+   * asks nothing: the next line is the question. A line with anything more is kept as it is.
+   */
+  fun isOnlyWake(raw: String, wakePhrase: String): Boolean {
+    val words = raw.trim().split(Regex("\\s+")).filter { normalize(it).isNotEmpty() }
+    if (words.isEmpty()) return false
+    return wakeEnd(words, wakePhrase, normalize(wakePhrase).split(" ").size) == words.size
+  }
+
+  /** Where the wake word ends in [words] if it starts among the first [within] of them, else -1. */
+  private fun wakeEnd(words: List<String>, wakePhrase: String, within: Int): Int {
+    for (i in 0 until minOf(within, words.size)) {
+      val n = isWake(words[i], words.getOrNull(i + 1), wakePhrase)
+      if (n > 0) return i + n
+    }
+    return -1
   }
 
   private fun tidy(s: String) = s.trim().trimStart(',', '.', ' ', '!', '?')
