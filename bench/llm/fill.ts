@@ -107,6 +107,12 @@ const EXTRA: [string, string, Record<string, unknown>?][] = [
   ['change_contact', 'Rename the contact Tom Baker to Thomas Baker'],
   ['delete_contact', 'Delete Old Landlord from my contacts'],
   ['note', 'Add a note to my notes app: boiler serviced on 3 May'],
+  // Phone (vc16, 1 Dec): finding a note and adding to one each made a new note.
+  ['note', 'Make a note titled Test note: call the plumber on Monday'],
+  ['note', 'Find my note about the boiler'],
+  ['note', 'What does my locker note say?'],
+  ['note', 'Add two tins of paint to my paint note'],
+  ['note', 'Put eggs on my shopping list note'],
   ['camera_app', 'Open the camera so I can take a selfie', { mode: 'selfie' }],
   ['camera_app', 'I want to film a video with my camera app', { mode: 'video' }],
   ['phone_setting', 'Turn on my hotspot', { setting: 'hotspot' }],
