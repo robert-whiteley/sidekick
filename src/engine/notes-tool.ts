@@ -108,7 +108,7 @@ async function candidates(a: NoteCall, what: string): Promise<Note[]> {
 }
 
 /** The catalog's choices (tools-logic.ts NOTE_DOS) → what is done; earlier words still work. */
-const DOES: Record<string, string> = { new: 'add', find: 'show', add_to: 'append' };
+const DOES: Record<string, string> = { new: 'add', find: 'show' };
 
 /** The note tool: a new note (default), find, add to, change or delete. */
 export async function notesTool(

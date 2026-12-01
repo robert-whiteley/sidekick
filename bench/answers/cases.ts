@@ -638,7 +638,7 @@ export const CASES: BenchCase[] = [
     cat: 'tool',
     q: 'Add two tins to my paint note',
     route: 'note',
-    args: { do: 'add_to', text: 'two tins' },
+    args: { do: 'append', text: 'two tins' },
   },
   {
     id: 't-note-delete',

@@ -230,7 +230,7 @@ describe('reading, changing and deleting notes', () => {
     ]);
   });
 
-  it('find and add_to (the catalog words): nothing new is made (phone, vc16)', async () => {
+  it('find and append (the catalog words): nothing new is made (phone, vc16)', async () => {
     const prompts: string[] = [];
     const ask = async (p: string) => {
       prompts.push(p);
@@ -245,7 +245,7 @@ describe('reading, changing and deleting notes', () => {
     expect(mockRows).toHaveLength(2);
     // "Add two tins to my paint note".
     const out = await notesTool(
-      call({ do: 'add_to', text: 'two tins', about: 'paint' }),
+      call({ do: 'append', text: 'two tins', about: 'paint' }),
       'Add two tins to my paint note',
       askPicking([1]),
       NOW,
@@ -330,7 +330,7 @@ describe('notes, as text', () => {
 
   it('the catalog line takes a request to write, find, add to, change or delete', () => {
     const spec = toolByName('note')!;
-    for (const d of ['new', 'find', 'add_to', 'change', 'delete'])
+    for (const d of ['new', 'find', 'append', 'change', 'delete'])
       expect(validateCall({ tool: 'note', args: { do: d, text: 'x' } }, [spec]).ok).toBe(true);
   });
 
@@ -342,7 +342,7 @@ describe('notes, as text', () => {
     });
     expect(validateCall({ tool: 'note', args: { do: 'search', text: 'boiler' } }, [spec])).toEqual({
       ok: false,
-      error: 'do not one of new|find|add_to|change|delete',
+      error: 'do not one of new|find|append|change|delete',
     });
   });
 });
