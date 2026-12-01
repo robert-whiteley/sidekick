@@ -150,7 +150,7 @@ export const Markdown = memo(function Markdown({
                 <AppText variant={variant} style={[tone, styles.marker]}>
                   {b.marker}
                 </AppText>
-                <AppText variant={variant} style={[tone, styles.flex]} selectable={selectable}>
+                <AppText variant={variant} style={[tone, styles.itemText]} selectable={selectable}>
                   {spans(b.spans)}
                 </AppText>
               </View>
@@ -195,7 +195,7 @@ export const Markdown = memo(function Markdown({
 });
 
 const styles = StyleSheet.create({
-  col: { gap: space.sm },
+  col: { gap: space.sm, alignSelf: 'stretch' },
   bold: { fontWeight: '700' },
   italic: { fontStyle: 'italic' },
   mono: { fontFamily: MONO },
@@ -217,6 +217,10 @@ const styles = StyleSheet.create({
   codeBody: { paddingHorizontal: space.md, paddingBottom: space.sm },
   item: { flexDirection: 'row', gap: space.sm },
   marker: { minWidth: space.lg },
+  // Not flex: 1 (a flexBasis of 0): in a parent sized to its content, such as a chat bubble, the
+  // text then adds no width, and a list-only answer drew its items about 0 wide, one letter per
+  // line (phone, vc16). From its own width it grows to fill the row and shrinks to wrap.
+  itemText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   flex: { flex: 1 },
   tr: { flexDirection: 'row' },
   td: { flex: 1, paddingHorizontal: space.sm, paddingVertical: space.xs },

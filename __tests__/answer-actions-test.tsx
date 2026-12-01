@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
-import { Linking } from 'react-native';
+import { Linking, StyleSheet } from 'react-native';
 
 import type { ChatMessage } from '@/features/ask/chat-logic';
 import { MessageBubble } from '@/features/ask/MessageBubble';
@@ -169,5 +169,32 @@ describe('item buttons under an answer', () => {
     await act(async () => markGone(['event:e9']));
     expect(screen.queryByText('Open Sidekick test')).toBeNull();
     expect(screen.getByText('Open Dentist')).toBeTruthy();
+  });
+});
+
+/**
+ * A numbered list as the whole answer (phone, vc16): each item's text was drawn about 0 wide, one
+ * letter per line, over the messages below. The bubble sat in a row aligned to the start, so its
+ * width came from its content, and the item text had flex: 1 (a flexBasis of 0), which gives no
+ * content width. Jest draws no layout, so the styles that size it are checked.
+ */
+describe('a list in an answer', () => {
+  test('the item text keeps its own width and the answer fills the row', async () => {
+    const m: ChatMessage = {
+      id: 'a10',
+      role: 'assistant',
+      text: '1. Preheat the oven to 200 degrees\n2. Mix the flour and the butter',
+      at: 1,
+    };
+    await render(<MessageBubble m={m} theme={LIGHT} />);
+    const item = StyleSheet.flatten(
+      screen.getByText('Preheat the oven to 200 degrees').props.style,
+    );
+    expect(item.flex).toBeUndefined();
+    expect(item.flexBasis ?? 'auto').toBe('auto');
+    expect(item).toMatchObject({ flexGrow: 1, flexShrink: 1, minWidth: 0 });
+    expect(screen.getByText('Mix the flour and the butter')).toBeTruthy();
+    const bubble = screen.getByHintText(/Long-press/);
+    expect(StyleSheet.flatten(bubble.props.style)).toMatchObject({ alignSelf: 'stretch' });
   });
 });
