@@ -191,7 +191,8 @@ export async function pickAttachment(): Promise<SharedItem | null> {
       .replace(/[^a-z0-9]/g, '')
       .slice(0, 8);
     const copy = new File(dir, ext ? `${at}.${ext}` : String(at));
-    picked.copy(copy);
+    // copy() returns a promise (expo-file-system 58): the copy is only there once it settles.
+    await picked.copy(copy);
     return {
       filePath: copy.uri.replace(/^file:\/\//, ''),
       fileName: name,
