@@ -370,6 +370,23 @@ export const withoutOffRecord = <T extends { offRecord?: boolean }>(msgs: T[]) =
 export const patchMessage = (msgs: ChatMessage[], id: string, patch: Partial<ChatMessage>) =>
   msgs.map((m) => (m.id === id ? { ...m, ...patch } : m));
 
+/**
+ * The answer is over: no bubble may still show it being written. One left pending (a part of a
+ * request with several things that ended with no result, a path that missed its patch) kept its
+ * pulsing dot animating on the UI thread every frame for good, also once scrolled out of sight,
+ * where it draws nothing. That fits the idle measure on vc16 (main thread 4.8 s of CPU a minute,
+ * no frame drawn, the JS thread almost still). An empty one is marked stopped, like an answer
+ * stopped before its first word. The same array when nothing was pending (no re-render).
+ */
+export function settlePending(msgs: ChatMessage[]): ChatMessage[] {
+  if (!msgs.some((m) => m.pending)) return msgs;
+  return msgs.map((m) =>
+    m.pending
+      ? { ...m, pending: false, ...(m.text.trim() || m.failed ? {} : { stopped: true }) }
+      : m,
+  );
+}
+
 /** Status line for the words heard so far: the last few words, so a long question still fits. */
 export function partialStatus(text: string, maxWords = 14): string {
   const words = text.trim().split(/\s+/).filter(Boolean);

@@ -20,6 +20,20 @@ const mockNative = {
     ((...a: unknown[]) => Promise<boolean>) | undefined,
   llmUnload: jest.fn(async () => {}),
 };
+const STATS = {
+  ttftMs: 1,
+  prefillTokens: 1,
+  prefillTokensPerSec: 1,
+  decodeTokens: 1,
+  decodeTokensPerSec: 1,
+  totalMs: 1,
+};
+/** A promise and its resolve, to hold a native call open. */
+function deferred<T>() {
+  let resolve: (v: T) => void = () => {};
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
 jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: mockNative }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -47,13 +61,14 @@ beforeEach(async () => {
   mockNative.llmPrepareAside = asideMock;
 });
 
-test('after a load: the chat prompt, then the sorter and reply prompts, in the background', async () => {
+test('after a load: the sorter prompt, then the chat and reply prompts, in the background', async () => {
   Platform.OS = 'android';
   llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
   llm.setKeptPromptsSource(() => ['SORTER', 'REPLY']);
   await llm.ensureLlm();
   await flush();
-  expect(prepared()).toEqual(['CHAT', 'SORTER', 'REPLY']);
+  // Every request is sorted before it is answered: the sorter's prompt is read first.
+  expect(prepared()).toEqual(['SORTER', 'CHAT', 'REPLY']);
   // Asked again (Smart home switched): read again; the phone skips a prompt it already keeps.
   llm.prepareKept();
   await flush();
@@ -85,4 +100,72 @@ test('not on a build without llmPrepareAside: llmPrepare would hold up every nat
   await llm.ensureLlm();
   await flush();
   expect(prepared()).toEqual(['CHAT']);
+});
+
+test('the load does not wait for any prompt to be read', async () => {
+  Platform.OS = 'android';
+  const chat = deferred<boolean>();
+  mockNative.llmPrepare.mockImplementationOnce(() => chat.promise);
+  const sorter = deferred<boolean>();
+  asideMock.mockImplementationOnce(() => sorter.promise);
+  llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
+  llm.setKeptPromptsSource(() => ['SORTER', 'REPLY']);
+  // Resolves although neither prompt has been read in yet.
+  await expect(llm.ensureLlm()).resolves.toBeTruthy();
+  sorter.resolve(true);
+  chat.resolve(true);
+  await flush();
+});
+
+test('a question asked at once waits only for the sorter prompt being read, not the chat or reply ones', async () => {
+  Platform.OS = 'android';
+  const order: string[] = [];
+  const sorter = deferred<boolean>();
+  asideMock.mockImplementation(async (s: unknown) => {
+    order.push(String(s));
+    if (s === 'SORTER') await sorter.promise;
+    return true;
+  });
+  mockNative.llmPrepare.mockImplementation(async (s: unknown) => {
+    order.push(String(s));
+    return true;
+  });
+  mockNative.llmGenerate.mockImplementation(async () => {
+    order.push('ask');
+    return STATS;
+  });
+  llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
+  llm.setKeptPromptsSource(() => ['SORTER', 'REPLY']);
+  await llm.ensureLlm();
+  await flush();
+  expect(order).toEqual(['SORTER']);
+  // The chat screen holds background work while it answers (AskScreen).
+  llm.holdBackground();
+  const asked = llm.askLlm('q', null, () => {}, { system: 'SORTER', scratch: true });
+  await flush();
+  sorter.resolve(true);
+  await asked;
+  await flush();
+  // Sorted as soon as the sorter's prompt is in; the rest waits until the answer is over.
+  expect(order).toEqual(['SORTER', 'ask']);
+  llm.releaseBackground();
+  await flush();
+  expect(order).toEqual(['SORTER', 'ask', 'CHAT', 'REPLY']);
+  asideMock.mockImplementation(async () => true);
+  mockNative.llmPrepare.mockImplementation(async () => true);
+});
+
+test('a reload drops what was left to read from the load before', async () => {
+  Platform.OS = 'android';
+  const sorter = deferred<boolean>();
+  asideMock.mockImplementationOnce(() => sorter.promise);
+  llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
+  llm.setKeptPromptsSource(() => ['SORTER', 'REPLY']);
+  await llm.ensureLlm();
+  await flush();
+  mockNative.llmIsLoaded.mockReturnValue(false);
+  await llm.unloadLlm();
+  sorter.resolve(true);
+  await flush();
+  expect(prepared()).toEqual(['SORTER']);
 });
