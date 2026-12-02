@@ -1571,6 +1571,44 @@ was filled with `talk: false`.
 - Prompt budgets: the sorter rows grew by 111 characters, to 10,927 / 10,259 / 10,494 / 10,684
   (`prompt-sizes-test.ts`).
 
+### Listing and deleting routines (2 Dec 2026, cloud model benches)
+
+On the phone (vc13) "What routines do I have?" went to `todo_list` and "Delete my weather
+routine" to `delete_event`; the `routine` tool already lists and deletes (with a card) once it
+is picked. Two cases in other words were added to the 209 (`p-routine-list` "Which routines
+have I set up?", `p-routine-delete` "Get rid of my morning news routine"), and both to the fill
+bench. Tool lines only, no sorter line; decide asked twice for the first four rows (no case
+changed between runs), once for the rest.
+
+| Tool lines                                                                | Decide (211) | Own life and bugs (133) | Fill (257) |
+| ------------------------------------------------------------------------- | ------------ | ----------------------- | ---------- |
+| main                                                                      | 197          | 115                     | 252        |
+| A: todo_list "; not routines", delete_event "not reminders or routines"   | 199          | 110                     | —          |
+| B: A and the routine line "; also show or delete my routines"             | 199          | 117                     | —          |
+| C: A and the routine line "my routines: …, or show or delete them"        | 202          | 117                     | —          |
+| D: C's routine line alone                                                 | 200          | 120                     | 252        |
+| E: D and todo_list "; not routines"                                       | 198          | 115                     | 252        |
+| F: E and delete_event "not routines"                                      | 198          | 116                     | 252        |
+| **G: D and delete_event "appointments and meetings" for "events" (kept)** | **199**      | **118**                 | **253**    |
+| H: the routine line "…, or show my routines or delete a routine"          | 197          | 117                     | 252        |
+
+- Kept G: the only row with all four routine list and delete cases right (`p-routine-list`,
+  `p-routine-delete`, `ph-routine-list`, `ph-routine-delete`). D leaves "Delete my weather
+  routine" at `delete_event`; C leaves it there too and sends two reminder deletes there.
+- "Not routines" on the near tools hurts: with "not reminders or routines" on `delete_event`,
+  "Delete the reminder about the dentist" and "Delete my reminder to water the test plant" went
+  to `delete_event` (A, C), and "not routines" on `todo_list` still sent "Which routines have I
+  set up?" there (F).
+- G against main, besides the four: right now "Every Monday at 8 tell me the weather",
+  "Shout if a red bicycle turns up on camera", "Show me my alarms", "Allow Sidekick to use my
+  calendar", "How did I sleep last night?", "Change my reminder to call Sam to tomorrow at 9" and
+  "What day of the week was 29 February 2025?"; wrong now "Could you get me up at half six
+  tomorrow?" (reminder), "Let me hear what Priya said about the boiler again" (repeat), "Turn off
+  my 7am alarm" (delete_event), "What more can you do?" (answer), "Open the camera so I can take
+  a selfie" (camera) and "What day of the week is 29 Feb 2025?" (answer). On the 209 cases
+  without the two new ones: 197, as main.
+- Prompt budgets: the sorter rows grew by 56 characters, to 10,983 / 10,315 / 10,550 / 10,740.
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is
