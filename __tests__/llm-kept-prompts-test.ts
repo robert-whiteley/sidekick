@@ -169,3 +169,72 @@ test('a reload drops what was left to read from the load before', async () => {
   await flush();
   expect(prepared()).toEqual(['SORTER']);
 });
+
+test('a question about to be asked: the chat start is read, the side prompts wait for it', async () => {
+  Platform.OS = 'android';
+  llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
+  llm.setKeptPromptsSource(() => ['SORTER', 'REPLY']);
+  // Typed while the model loads (AskScreen holds side reads while a question is in the box).
+  llm.holdSideReads();
+  await llm.ensureLlm();
+  await flush();
+  expect(prepared()).toEqual(['CHAT']);
+  // Sent: the answer holds background work, then the box empties.
+  llm.holdBackground();
+  llm.releaseSideReads();
+  await flush();
+  expect(prepared()).toEqual(['CHAT']);
+  // The answer is over: the side prompts are read in, the sorter's first.
+  llm.releaseBackground();
+  await flush();
+  expect(prepared()).toEqual(['CHAT', 'SORTER', 'REPLY']);
+});
+
+describe('sidePromptCold: asking with it now would read all of it in first', () => {
+  afterEach(() => {
+    delete (mockNative as { llmKeptState?: unknown }).llmKeptState;
+    asideMock.mockImplementation(async () => true);
+  });
+
+  test('the phone says (kept, being read, neither)', () => {
+    Platform.OS = 'android';
+    llm.setKeptPromptsSource(() => ['SORTER']);
+    const state = jest.fn((_s: string) => 'none');
+    Object.assign(mockNative, { llmKeptState: state });
+    expect(llm.sidePromptCold('SORTER')).toBe(true);
+    state.mockReturnValue('reading');
+    expect(llm.sidePromptCold('SORTER')).toBe(false);
+    state.mockReturnValue('kept');
+    expect(llm.sidePromptCold('SORTER')).toBe(false);
+    expect(state).toHaveBeenCalledWith('SORTER');
+  });
+
+  test('a build that can not say: known from the reads since the load', async () => {
+    Platform.OS = 'android';
+    const sorter = deferred<boolean>();
+    asideMock.mockImplementationOnce(() => sorter.promise);
+    llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
+    llm.setKeptPromptsSource(() => ['SORTER', 'REPLY']);
+    expect(llm.sidePromptCold('SORTER')).toBe(true);
+    await llm.ensureLlm();
+    await flush();
+    // Being read in: a question waits for that read rather than reading it again.
+    expect(llm.sidePromptCold('SORTER')).toBe(false);
+    sorter.resolve(true);
+    await flush();
+    expect(llm.sidePromptCold('SORTER')).toBe(false);
+    // Unloaded: read in again after the next load.
+    mockNative.llmIsLoaded.mockReturnValue(false);
+    await llm.unloadLlm();
+    expect(llm.sidePromptCold('SORTER')).toBe(true);
+  });
+
+  test('never where side prompts are read with each question (iPhone, older builds)', () => {
+    llm.setKeptPromptsSource(() => ['SORTER']);
+    Platform.OS = 'ios';
+    expect(llm.sidePromptCold('SORTER')).toBe(false);
+    Platform.OS = 'android';
+    mockNative.llmPrepareAside = undefined;
+    expect(llm.sidePromptCold('SORTER')).toBe(false);
+  });
+});

@@ -13,7 +13,7 @@ import { MULTI_CASES } from './multi-cases';
 import { ROUTING } from './multi-lib';
 import { frac, Replay } from './replay';
 
-jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
+jest.mock('@/engine/llm', () => ({ askLlm: jest.fn(), sidePromptCold: () => false }));
 
 const SPLIT_QUESTION =
   'Does the request ask for one thing (answer 1) or for several separate things (write each as ' +

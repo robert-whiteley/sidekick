@@ -266,6 +266,140 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
 }
 
 /**
+ * A few words for each tool, for the short sorter prompt (coldSorterSystem). A tool not here is
+ * offered by its name alone.
+ */
+const COLD_GLOSS: Record<string, string> = {
+  make_picture: 'draw a new picture',
+  find_on_phone: "find a photo or file in the phone's gallery or folders",
+  last_photo: 'the photo just taken or sent here',
+  show_saved: "show Sidekick's saved people, facts, notes, to-dos",
+  recap: 'summary of a time span or topic from memory',
+  research: 'research a topic (several searches, a report)',
+  message: 'send someone a text or chat message',
+  email: 'send an email',
+  call: 'phone someone',
+  reply_message: 'reply to a message I got',
+  read_messages: 'read out my chat messages',
+  clipboard: 'the text I copied',
+  calendar: "what's in my calendar",
+  delete_event: 'delete an event in my calendar (not a reminder, a routine or saved data)',
+  move_event: 'change a calendar event',
+  texts: 'read out my SMS',
+  calls: 'missed calls, call history',
+  call_back: 'phone back who called',
+  event: 'add an appointment to my calendar',
+  reminder: 'remind me at a time, or a to-do',
+  todo_list: 'my to-do and reminders list: read, add, tick off, change or delete one',
+  routine: 'you tell me or do something for me at a time, or again and again; my routines',
+  alarm: 'alarm clock (wake me), or turn alarms off',
+  timer: 'countdown timer',
+  navigate: 'directions',
+  ride: 'order a taxi',
+  open_app: 'open an app',
+  stop_watching: 'stop a camera watch',
+  app_search: 'search inside an app or the web',
+  play: 'play music, a podcast or a video',
+  media: "pause, skip, stop, what's playing",
+  run_automation: 'run my Shortcuts shortcut or Tasker task',
+  phone_setting: "torch, volume, do not disturb, brightness, the phone's settings pages",
+  phone_info: 'battery, storage, screen time',
+  health: 'my sleep, steps, heart rate, workouts',
+  location: 'where I am, was or parked; places near here',
+  name_place: 'name the place I am at',
+  look: 'what the live camera sees now',
+  watch: 'tell me when the camera sees something',
+  find_phone: 'ring this phone',
+  speech_speed: 'how fast you speak (speech speed)',
+  listening: 'start or stop listening around me',
+  camera: 'live camera on or off',
+  camera_setting: 'how the live camera works: front or back (selfie), fewer pictures, detail',
+  app_setting:
+    "Sidekick's own settings and permissions (online lookup, listening, privacy, voices, models, being the phone's assistant), or delete what Sidekick saved (the last hour, today, everything)",
+  missed: 'my unread notifications',
+  feedback: 'a complaint, bug or wish about Sidekick',
+  calculate: 'work out a sum',
+  convert: 'convert units',
+  date: 'dates: weekday of a date, days until, leap years',
+  time_in: 'the time in another place',
+  remember: 'remember or forget a fact I tell you',
+  translate: 'translate, or interpret a conversation',
+  interpreter: 'stop the interpreter or change its language',
+  repeat: 'say the last answer again',
+  play_recording: 'hear again what someone said near me (the recording)',
+  help: 'a question about Sidekick: what it can do, how its features or one of its settings work, which to change',
+  new_chat: 'clear this chat',
+  scan: 'read a QR code or barcode',
+  list_watches: 'what the camera watches for',
+  add_contact: 'save a new contact',
+  contact_number: "a contact's number or email",
+  change_contact: 'change a contact',
+  delete_contact: 'delete a contact',
+  note: 'my notes: write, read, find, add to, delete',
+  camera_app: "open the phone's Camera app",
+  activity: 'did you do it: what you already added, sent, set or deleted for me',
+  file_action: 'share, rename, move, delete or open the file just found',
+  save_as: 'save the last answer as a file',
+  screen_text: 'read the screenshot of my screen',
+  smart_home: 'my smart home: lights, locks, heating, devices, scenes',
+};
+
+/** The examples kept in the short prompt: the near pairs most often confused. */
+const COLD_EXAMPLES = new Set([
+  'Ring at 5:45 tomorrow so I wake up',
+  'Remind me to call the bank at 3',
+  'At 8 tonight read me the headlines',
+  'Text me a short poem',
+  'How does a timer app work?',
+  "What's 15% of 80?",
+  'What is the price of gold right now?',
+  'When does my insurance renew?',
+  'How do I attach a file in this app?',
+  'Your replies sound scripted',
+  'Who wrote Hamlet?',
+  'Delete everything from today',
+  'Wake me at quarter past six',
+]);
+
+/**
+ * The sorter's short prompt, for a request that comes before the kept one (sorterSystem, about
+ * 2,540 tokens) has been read in after a start: reading that in first took about 30 s on a
+ * Pixel 5 (vc17, asked at once after a cold start: "[decide] … 30.9 s"). The same words and
+ * tools, with a few words for each tool and fewer examples. Not kept: it is read with that
+ * request only (decide.ts), and the kept prompt is read after its answer.
+ */
+export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
+  const ok = (a: string) =>
+    a === 'answer' ||
+    a === 'memory' ||
+    ((a === 'lookup' || a === 'news') && lookup) ||
+    tools.some((t) => t.name === a);
+  const examples = DECIDE_EXAMPLES.filter(([q, a]) => COLD_EXAMPLES.has(q) && ok(a)).map(
+    ([q, a]) => `Request: ${q}\n${a}`,
+  );
+  return (
+    'You sort requests to a phone assistant. Reply with one word from the list below only.' +
+    SEVERAL_LINE +
+    '\n' +
+    'answer: a question, a chat, advice, or something to write, explain or plan, also about what ' +
+    'a tool below is; also about a photo or file sent with the request.\n' +
+    'memory: about my own life from my saved memories (what I saw, said, did or noted, people I ' +
+    'know, where I left things).\n' +
+    (lookup
+      ? 'lookup: needs current facts from the internet (prices, scores, recent events), not facts that stay the same.\n' +
+        'news: the latest news or headlines.\n'
+      : '') +
+    'Or the phone tool that does what I ask now:\n' +
+    tools
+      .map((t) => (COLD_GLOSS[t.name] ? `${t.name}: ${COLD_GLOSS[t.name]}` : t.name))
+      .join('\n') +
+    '\nTalking about a thing is answer. Asking you to text, call or email me myself is answer.' +
+    (examples.length ? `\nExamples:\n${examples.join('\n')}` : '') +
+    severalExamples(tools)
+  );
+}
+
+/**
  * Several things asked at once ("set an alarm for 7 and text Sam I'm late"): the sorter says so
  * by giving a word for each, at no cost to a single request, and only then is the request split
  * into its parts (multi-logic.ts), each sorted again alone. Measured against a pass of its own

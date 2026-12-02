@@ -24,7 +24,7 @@ import { MULTI_CASES, type MultiCase } from './multi-cases';
 import { counted, fill, type Got, median, part, right, shown } from './multi-lib';
 import { frac, Replay } from './replay';
 
-jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
+jest.mock('@/engine/llm', () => ({ askLlm: jest.fn(), sidePromptCold: () => false }));
 
 const tokens = (chars: number) => Math.ceil(chars / CHARS_PER_TOKEN);
 

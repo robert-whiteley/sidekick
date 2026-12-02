@@ -52,6 +52,8 @@ jest.mock('@/engine/llm', () => ({
   answerOver: jest.fn(),
   holdBackground: jest.fn(),
   releaseBackground: jest.fn(),
+  holdSideReads: jest.fn(),
+  releaseSideReads: jest.fn(),
 }));
 jest.mock('@/engine/describe-photos', () => ({
   describeOnePhoto: jest.fn(async () => false),

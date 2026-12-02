@@ -20,7 +20,12 @@ import { CASES } from '../answers/cases';
 import { DECIDE_CASES } from '../answers/decide-cases';
 import { benchDir, frac, heldOut, Replay } from './replay';
 
-jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
+// DECIDE_COLD=1 (bench decide-cold): every request sorted with the short prompt a request gets
+// before the kept one is read in after a start (decide.ts, coldSorterSystem).
+jest.mock('@/engine/llm', () => ({
+  askLlm: jest.fn(),
+  sidePromptCold: () => process.env.DECIDE_COLD === '1',
+}));
 
 const RENAMED: Record<string, string> = { contact: 'contact_number' };
 const COMPUTE = ['do:calculate', 'do:convert', 'do:date', 'do:time_in', 'answer'];

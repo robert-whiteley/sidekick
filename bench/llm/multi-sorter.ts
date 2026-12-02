@@ -13,7 +13,7 @@ import { MULTI_CASES } from './multi-cases';
 import { isSeveral, ROUTING, SEVERAL_SYSTEM, TOOLS, wordLabels, WORDS_SYSTEM } from './multi-lib';
 import { frac, Replay } from './replay';
 
-jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
+jest.mock('@/engine/llm', () => ({ askLlm: jest.fn(), sidePromptCold: () => false }));
 
 test('multi-sorter', async () => {
   const rp = new Replay();

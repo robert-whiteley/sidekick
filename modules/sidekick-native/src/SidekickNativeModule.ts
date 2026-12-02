@@ -45,6 +45,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * absent before, and on iPhone).
    */
   llmPrepareAside?(system: string): Promise<boolean>;
+  /**
+   * Whether a side pass's prompt is kept read in, being read in now, or neither (asked with it
+   * now, a question would first read all of it in). Never waits. Android builds after vc17 only.
+   */
+  llmKeptState?(system: string): 'kept' | 'reading' | 'none';
   /** Small persistent settings (not for secrets). */
   kvGet(key: string): string | null;
   listenWanted(): boolean;

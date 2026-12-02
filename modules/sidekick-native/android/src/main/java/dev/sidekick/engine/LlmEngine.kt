@@ -117,12 +117,25 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
   // Up to [MAX_BASES] system prompts stay read in (the chat's, the request sorter's and its
   // reply pass's in decide-logic.ts), most recently used kept, so switching re-reads none.
   private val bases = LinkedHashMap<String, Conversation>(4, 0.75f, true)
+  /**
+   * Which system prompts are kept read in ([bases]' keys) and which one is being read in now, for
+   * [keptState]: read without the engine's lock, which a prompt being read in holds for its whole
+   * read (about 30 s for the sorter's on a Pixel 5).
+   */
+  private val keptKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+  @Volatile private var readingKey: String? = null
   @Volatile var tuning = LlmTuning()
   var loaded: LlmLoadResult? = null
     private set
 
   @Synchronized
   fun load(candidates: List<LlmCandidate>): LlmLoadResult {
+    // Already loaded the way it would load now (at the app's start, before the JS asked: see
+    // EarlyLoad): kept as it is, with the prompts it has read in. Loading again would drop them.
+    loaded?.let { cur ->
+      val first = candidates.firstOrNull { File(it.modelPath).canRead() }
+      if (engine != null && first != null && first.modelPath == cur.modelPath && first.backend == cur.backend) return cur
+    }
     unload()
     ExperimentalFlags.enableBenchmark = true
     // Thinking (when a turn asks for it) stays out of the chat's memory: only the answer is kept.
@@ -390,13 +403,37 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
   @Synchronized
   private fun baseFor(e: Engine, system: String?, turns: List<ChatTurn> = emptyList()): Conversation {
     val key = ChatSeed.key(system, turns)
-    bases[key]?.let { if (it.isAlive) return it else dispose(bases.remove(key), "base") }
-    while (bases.size >= MAX_BASES) {
-      val oldest = bases.keys.first()
-      dispose(bases.remove(oldest), "base")
-    }
+    bases[key]?.let { if (it.isAlive) return it else dropBase(key) }
+    while (bases.size >= MAX_BASES) dropBase(bases.keys.first())
     ExperimentalFlags.visualTokenBudget = tuning.visualTokenBudget
-    return e.createConversation(conversationConfig(system, prefill = true, turns = turns)).also { bases[key] = it }
+    readingKey = key
+    try {
+      return e.createConversation(conversationConfig(system, prefill = true, turns = turns)).also {
+        bases[key] = it
+        keptKeys += key
+      }
+    } finally {
+      readingKey = null
+    }
+  }
+
+  private fun dropBase(key: String) {
+    keptKeys -= key
+    dispose(bases.remove(key), "base")
+  }
+
+  /**
+   * Whether [system] (a side pass's prompt, no earlier turns) is kept read in: "kept"; being read
+   * in now: "reading"; or neither: "none", so a question asked with it now would first read all of
+   * it in. Never waits for the engine's lock (a prompt being read in holds it).
+   */
+  fun keptState(system: String?): String {
+    val key = ChatSeed.key(system, emptyList())
+    return when {
+      key in keptKeys -> "kept"
+      readingKey == key -> "reading"
+      else -> "none"
+    }
   }
 
   private fun conversationConfig(
@@ -417,6 +454,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
   /** Drops the prefilled base so the next question rebuilds it with the current [tuning]. */
   @Synchronized
   fun resetBase() {
+    keptKeys.clear()
     bases.values.toList().forEach { dispose(it, "base") }
     bases.clear()
   }

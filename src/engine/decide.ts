@@ -6,9 +6,10 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
-import { askLlm } from './llm';
+import { askLlm, sidePromptCold } from './llm';
 import {
   catalogSystem,
+  coldSorterSystem,
   decidePrompt,
   DECIDE_TOOLS,
   keptTools,
@@ -22,6 +23,10 @@ import {
   type Decision,
 } from './decide-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+
+// Off: the short prompt sorted 183/209 against the full one's 197 (decide-cold bench, 1 Dec), so a
+// cold first request waits for the full prompt instead of risking the wrong tool.
+const SHORT_PROMPT_WHEN_COLD = false;
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
@@ -59,6 +64,10 @@ export async function decideRequest(
    * (the caller splits it, multi.ts). [decision] is then the first of them.
    */
   several: boolean;
+  /**
+   * Sorted with the short prompt: the kept one wasn't read in yet after a start (coldSorterSystem).
+   */
+  cold: boolean;
 }> {
   const t0 = Date.now();
   // What can act now follows the app's state, never the words. With a file attached, a question
@@ -83,6 +92,11 @@ export async function decideRequest(
   // as lines with the request (TURN_TOOLS), and a pick that can't act now is answered.
   const kept = keptTools(!!opts.smartHome);
   const extra = now.filter((t) => TURN_TOOLS.has(t.name));
+  // Right after a start the kept prompt may not be read in yet: reading it in first held the
+  // request up for ~30 s on a Pixel 5 (vc17). Then this request is sorted with the short prompt,
+  // read with it alone, and the kept one is read after the answer (llm.ts warmUp).
+  const keptSystem = catalogSystem(kept);
+  const cold = SHORT_PROMPT_WHEN_COLD && sidePromptCold(keptSystem);
   const sort = async (previous?: { q: string; a: string }) => {
     const { text } = await askLlm(
       decidePrompt(
@@ -97,11 +111,11 @@ export async function decideRequest(
       null,
       () => {},
       {
-        system: catalogSystem(kept),
+        system: cold ? coldSorterSystem(kept) : keptSystem,
         // One word, or the first word and the comma after it when several things are asked.
         maxTokens: 6,
         scratch: true,
-        cacheSystem: true,
+        cacheSystem: !cold,
       },
     );
     // Read against every tool's name, so a tool that can't act now ("file_action" with no file
@@ -136,5 +150,12 @@ export async function decideRequest(
   const r = await sort(follow ? opts.previous : undefined);
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;
-  return { decision: r.decision, ms: Date.now() - t0, reply: r.reply, follow, several: r.several };
+  return {
+    decision: r.decision,
+    ms: Date.now() - t0,
+    reply: r.reply,
+    follow,
+    several: r.several,
+    cold,
+  };
 }

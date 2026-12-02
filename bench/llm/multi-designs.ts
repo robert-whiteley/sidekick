@@ -29,7 +29,7 @@ import {
 } from './multi-lib';
 import { frac, Replay } from './replay';
 
-jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
+jest.mock('@/engine/llm', () => ({ askLlm: jest.fn(), sidePromptCold: () => false }));
 
 test('multi-designs', async () => {
   const rp = new Replay();
