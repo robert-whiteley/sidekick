@@ -281,6 +281,16 @@ describe('the live camera now (look)', () => {
     expect(r.text).toMatch(/live camera is off.*Tap the camera button/);
     expect(mockAskLlm).not.toHaveBeenCalled();
   });
+
+  it('with a photo sent, the photo answers the question, not the camera (phone, vc18)', async () => {
+    mockLive = false;
+    mockFrames = [];
+    const r = await answer("What's the total on this receipt?", '/c/receipt.jpg', () => {});
+    expect(r.text).not.toMatch(/live camera/);
+    expect(lastImage()).toBe('/c/receipt.jpg');
+    expect(lastPrompt()).toContain("Question: What's the total on this receipt?");
+    expect(lastPrompt()).not.toMatch(/Camera now/);
+  });
 });
 
 describe('the last photo taken here (last_photo)', () => {

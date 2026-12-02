@@ -237,6 +237,7 @@ import {
   questionForEmpty,
   type SentFile,
   sentFile,
+  sentPhoto,
 } from './composer-attachments';
 import { errorLabel, logLabel } from '@/engine/log';
 
@@ -259,10 +260,14 @@ const SCREEN_TTL_MS = 2 * 60_000;
 
 const stripFile = (uri?: string) => uri?.replace(/^file:\/\//, '') ?? null;
 
-/** Try again on [x]: the words it was asked with, shown as before (Ask about this keeps its label). */
+/**
+ * Try again on [x]: the words it was asked with, shown as before (Ask about this keeps its label),
+ * and the photo it was sent with.
+ */
 const againOf = (x: Exchange) => ({
   text: x.question.asked ?? x.question.text,
   replace: x,
+  photo: sentPhoto(x.question.media, (p) => SidekickNative.fileExists(p)),
   ...(x.question.asked ? { label: x.question.text } : {}),
   ...(x.question.where ? { where: x.question.where } : {}),
   ...(x.question.setting ? { setting: x.question.setting } : {}),
@@ -1277,7 +1282,14 @@ export function AskScreen({
      * Try again: this text, replacing the last exchange (the composer is left as it is); with
      * the label and place it was first shown and asked with.
      */
-    again?: { text: string; replace: Exchange; label?: string; where?: string; setting?: string },
+    again?: {
+      text: string;
+      replace: Exchange;
+      label?: string;
+      where?: string;
+      setting?: string;
+      photo?: ComposerPhoto | null;
+    },
     /** A message sent while busy, now answered in turn. */
     from?: QueuedMessage,
   ) => {
@@ -1300,9 +1312,15 @@ export function AskScreen({
       }
     }
     // What waits in the composer goes with this message (not with a Try again, a queued one or a
-    // routine's question): the photo, or the file not sent yet.
+    // routine's question): the photo, or the file not sent yet. Try again keeps its own photo.
     const fromComposer = !again && !from && !routineRef.current;
-    const photoNow = from ? (from.photo ?? null) : fromComposer ? photoRef.current : null;
+    const photoNow = from
+      ? (from.photo ?? null)
+      : again
+        ? (again.photo ?? null)
+        : fromComposer
+          ? photoRef.current
+          : null;
     const fileNow: SentFile | null = from
       ? (from.file ?? null)
       : fromComposer && filePendingRef.current && attachmentRef.current
@@ -1612,15 +1630,23 @@ export function AskScreen({
         setMessages((m) => patchMessage(m, id, { text: full }));
         sp.update(written);
       };
-      const aboutFile = (a: Attachment): Promise<Awaited<ReturnType<typeof answerQuestion>>> =>
-        answerShared(a, modelQ, onAnswerText, showStep, offRecordNow).then((x) => {
+      const aboutFile = (a: Attachment): Promise<Awaited<ReturnType<typeof answerQuestion>>> => {
+        // When its first words were shown, for the log (a sheet's worked-out answer comes whole).
+        const t0 = Date.now();
+        let firstMs = 0;
+        const shown = (full: string) => {
+          if (!firstMs && full) firstMs = Date.now() - t0;
+          onAnswerText(full);
+        };
+        return answerShared(a, modelQ, shown, showStep, offRecordNow).then((x) => {
           // A web page read once is kept for the next question about it; so are a video's
           // pictures once looked at, and a column added to a sheet.
           const page = x.page && a.kind === 'page' ? { text: x.page.text, name: x.page.title } : {};
           if (x.page || x.update)
             setAttachment((c) => (c?.at === a.at ? { ...c, ...page, ...x.update } : c));
-          return { ...x, usedPhoto: null, sources: [], ttftMs: 0, local: true };
+          return { ...x, usedPhoto: null, sources: [], ttftMs: firstMs, local: true };
         });
+      };
       // With a file attached the model still sorts the request first: "turn off spoken answers"
       // changes the setting instead of being answered about the file.
       const answering: Promise<Awaited<ReturnType<typeof answerQuestion>>> = att

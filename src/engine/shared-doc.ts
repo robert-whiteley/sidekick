@@ -52,7 +52,7 @@ import {
   unreadableText,
   videoText,
 } from './shared-doc-logic';
-import { answerSheetQuestion } from './sheet-query';
+import { answerSheetQuestion, SHEET_SYSTEM } from './sheet-query';
 import { errorLabel, logLabel } from './log';
 
 export type SharedAnswer = {
@@ -581,8 +581,19 @@ const remember = async (a: Attachment, q: string, text: string, offRecord: boole
   if (!offRecord) await rememberExchange(`${q} (about ${docLabel(a)})`, text).catch(() => {});
 };
 
+// The formula pass's system prompt (the tool) is kept read in: each question then reads only its
+// own words and the sheet's lines (sheet-query.ts SHEET_SYSTEM). While a file is attached the
+// sorter's "replies to the last exchange?" pass doesn't run: the phone keeps three prompts and
+// lets the least recently used go (LlmEngine), usually that pass's, read in again once after.
 const sheetAsk = async (prompt: string, system: string, maxTokens: number) =>
-  (await askLlm(prompt, null, () => {}, { system, maxTokens, scratch: true })).text;
+  (
+    await askLlm(prompt, null, () => {}, {
+      system,
+      maxTokens,
+      scratch: true,
+      cacheSystem: system === SHEET_SYSTEM,
+    })
+  ).text;
 
 /**
  * A question about a spreadsheet: worked out exactly with a formula (sheet-query.ts) when it is

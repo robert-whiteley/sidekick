@@ -640,8 +640,10 @@ async function answerRequest(
         aboutTopic = o.about;
         aboutSetting = o.setting;
         feedbackGiven = !!o.feedback;
-        lookNow = !!o.look;
-        lastPhotoWanted = !!o.lastPhoto;
+        // With a photo sent, the question is about that photo, whatever was chosen: never the
+        // camera's "off" reply or an older photo (decide.ts doesn't offer either then).
+        lookNow = !!o.look && !photoNow;
+        lastPhotoWanted = !!o.lastPhoto && !photoNow;
         toolData = o.data ?? '';
         return null;
       case 'research': {

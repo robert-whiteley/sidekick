@@ -34,8 +34,18 @@ object MemoryWatch : ComponentCallbacks2 {
   }
 
   override fun onTrimMemory(level: Int) {
-    val free = MemoryPressure.forTrim(level)
+    val free = MemoryPressure.forTrim(level, lowMemoryNow())
     if (free != MemoryPressure.Free.NONE) worker.execute { release(free, "trim level $level") }
+  }
+
+  /** Android's own "low memory" flag right now (false when it can't be read). */
+  private fun lowMemoryNow(): Boolean {
+    val ctx = app ?: return false
+    return runCatching {
+      val mem = ActivityManager.MemoryInfo()
+      (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mem)
+      mem.lowMemory
+    }.getOrDefault(false)
   }
 
   @Deprecated("Deprecated in Java")
@@ -95,11 +105,22 @@ object MemoryPressure {
   private const val RUNNING_CRITICAL = 15
   private const val UI_HIDDEN = 20
   private const val BACKGROUND = 40
+  private const val MODERATE = 60
 
-  fun forTrim(level: Int): Free =
+  /**
+   * [lowMemory]: Android's "low memory" flag when the signal came. BACKGROUND alone is not memory
+   * pressure: Android sends it about a minute after the app leaves the screen, as it joins the
+   * list of cached apps, whatever memory is free. Freeing the chat model then cost the next
+   * question a reload and ~35 s of reading its prompts in again (phone, vc18: unloaded ~70 s after
+   * leaving the app). So at BACKGROUND the chat model stays unless memory is low; the embedder (a
+   * second big model, reloaded in ~1.6 s) and small caches go. MODERATE and COMPLETE (sent only
+   * under real pressure, the app near the end of the kill list) still free both.
+   */
+  fun forTrim(level: Int, lowMemory: Boolean = false): Free =
     when {
-      // In the background list: next in line to be killed. Free both (an answer still finishes).
-      level >= BACKGROUND -> Free.ALL
+      // Next in line to be killed: free both (an answer still finishes).
+      level >= MODERATE -> Free.ALL
+      level >= BACKGROUND -> if (lowMemory) Free.ALL else Free.ONE_MODEL
       // Only that the screen was left: not memory pressure.
       level == UI_HIDDEN -> Free.NONE
       level >= RUNNING_CRITICAL -> Free.ALL
