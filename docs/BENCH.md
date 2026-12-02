@@ -1607,6 +1607,11 @@ changed between runs), once for the rest.
   my 7am alarm" (delete_event), "What more can you do?" (answer), "Open the camera so I can take
   a selfie" (camera) and "What day of the week is 29 Feb 2025?" (answer). On the 209 cases
   without the two new ones: 197, as main.
+- G again on the branch as committed (the same prompt, asked once): decide 198/211, own life and
+  bugs 117, fill 253. The four routine cases right; "Every Monday at 8 tell me the weather",
+  "Shout if a red bicycle…", "Allow Sidekick to use my calendar" and "What day of the week was
+  29 February 2025?" wrong again and "Turn off my 7am alarm" and "…half six…" right, so about one
+  case moves between runs. On the 209 without the new two: 196.
 - Prompt budgets: the sorter rows grew by 56 characters, to 10,983 / 10,315 / 10,550 / 10,740.
 
 ### Thinking
