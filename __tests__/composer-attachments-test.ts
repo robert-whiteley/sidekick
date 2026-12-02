@@ -3,6 +3,7 @@ import {
   composerChips,
   questionForEmpty,
   sentFile,
+  sentPhoto,
 } from '@/features/ask/composer-attachments';
 import type { Attachment } from '@/engine/shared-doc-logic';
 
@@ -53,5 +54,22 @@ describe('what waits in the composer until Send', () => {
     expect(
       attachmentTitle({ kind: 'sheet', name: 'a.xlsx', at: 1, typeLabel: 'Spreadsheet' }),
     ).toBe('Spreadsheet · a.xlsx');
+  });
+});
+
+describe('Try again with a photo', () => {
+  it("the question's photo goes with it again, while its file is there", () => {
+    const media = [
+      { momentAt: 3, kind: 'video' as const, path: '/v.mp4' },
+      { momentAt: 7, kind: 'photo' as const, path: '/c/receipt.jpg' },
+    ];
+    expect(sentPhoto(media, () => true)).toEqual({
+      path: '/c/receipt.jpg',
+      at: 7,
+      from: 'picked',
+    });
+    expect(sentPhoto(media, () => false)).toBeNull();
+    expect(sentPhoto(undefined, () => true)).toBeNull();
+    expect(sentPhoto([{ momentAt: 1, kind: 'photo' }], () => true)).toBeNull();
   });
 });

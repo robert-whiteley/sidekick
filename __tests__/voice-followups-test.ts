@@ -5,6 +5,7 @@ import {
   chooseSpeaker,
   cosine,
   ownerVoiceHeard,
+  ownerWithoutVoice,
   SAME_VOICE,
   type Speaker,
 } from '../src/memory/voices';
@@ -74,5 +75,22 @@ describe('a short line that claims to be the owner’s (phone, vc17)', () => {
     expect(chooseSpeaker(null, true, 400, true, [owner]).owner).toBe(true);
     const heard = chooseSpeaker(null, true, 400, false, [owner], undefined, undefined, true);
     expect(heard.owner).toBe(true);
+  });
+});
+
+describe('a line with no voiceprint on the journal path (phone, vc18)', () => {
+  // A bystander's one-word "Okay." in the follow-up window had no voiceprint and showed as "You".
+  it('is not "You" on its claim alone once the owner’s voice is known', () => {
+    expect(ownerWithoutVoice(true, false, false, true)).toBe(false);
+  });
+
+  it('is the owner’s from push-to-talk, the barge-in check, or while no owner voice is known', () => {
+    expect(ownerWithoutVoice(true, true, false, true)).toBe(true);
+    expect(ownerWithoutVoice(true, false, true, true)).toBe(true);
+    expect(ownerWithoutVoice(true, false, false, false)).toBe(true);
+  });
+
+  it('never makes a line that does not claim to be the owner’s theirs', () => {
+    expect(ownerWithoutVoice(false, true, true, false)).toBe(false);
   });
 });

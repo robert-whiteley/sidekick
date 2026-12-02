@@ -8,6 +8,7 @@ import {
   conditionalTerms,
   groupedFormula,
   readShow,
+  SHEET_SYSTEM,
   sheetTool,
 } from '@/engine/sheet-query';
 import { csvSheet, toCsv } from '@/files/sheet';
@@ -47,6 +48,26 @@ test('the tool shows the sheet and its columns', () => {
   expect(t.name).toBe('query_sheet');
   expect(t.desc).toContain('Sheet "Sales"');
   expect(t.desc).toContain('Amount');
+});
+
+test('the tool is in the kept system prompt, the same for every sheet; the sheet is in the prompt', async () => {
+  // Read whole with every question, the formula pass took 11–16 s on a Pixel 5 (phone, vc18).
+  const other = [csvSheet('Team,Cost\nRed,1\nBlue,2', 'Costs', false)];
+  const seen: { p: string; s: string }[] = [];
+  const ask = async (p: string, s: string) => {
+    seen.push({ p, s });
+    return '{"none": true}';
+  };
+  await answerSheetQuestion('What is this?', sheets, 0, ask);
+  await answerSheetQuestion('What is this?', other, 0, ask);
+  expect(seen.map((x) => x.s)).toEqual([SHEET_SYSTEM, SHEET_SYSTEM]);
+  expect(SHEET_SYSTEM).toContain('query_sheet(formula?: string');
+  expect(seen[0].p).not.toContain('query_sheet(');
+  expect(seen[0].p).toContain('Sheet "Sales"');
+  expect(seen[1].p).toContain(
+    'Its headers (of and group_by take the header of the one the request names): Team, Cost',
+  );
+  expect(seen[1].p).not.toContain('Sales');
 });
 
 test('a formula is worked out and shown with the answer', async () => {

@@ -75,6 +75,12 @@ class SidekickNativeModule : Module() {
       runCatching { Voice.decideSoon(context) }
     }
 
+    // Back destroys the activity while this module (and the app's code) may live on: spoken
+    // questions are then answered by the listen service, as with the app in the background
+    // (AskRoute). Home keeps the activity, and the app answers.
+    OnActivityDestroys { MicLoop.appAlive = false }
+    OnActivityEntersForeground { MicLoop.appAlive = true }
+
     // Entry points: phone assistant role, Quick Settings tile, home-screen widget (EntryPoints.kt).
     Function("assistantIsDefault") { EntryPoints.isDefaultAssistant(context) }
     Function("openAssistantSettings") { EntryPoints.openAssistantSettings(context) }

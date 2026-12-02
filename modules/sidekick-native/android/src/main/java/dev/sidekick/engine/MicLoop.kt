@@ -126,6 +126,14 @@ object MicLoop {
   /** Shorter segments are skipped (the VAD's own minimum is ~0.41 s, so this only drops blips). */
   private const val MIN_TRANSCRIBE_SEC = 0.4f
   /**
+   * A likely question (after the wake word, or in the follow-up window) is kept down to this: a
+   * one-word reply ("Yes.") can be shorter than [MIN_TRANSCRIBE_SEC]. Its audio is padded for
+   * speech-to-text ([SttPad]).
+   */
+  private const val MIN_QUESTION_SEC = 0.25f
+  /** Whose conversation it is, for short replies in the follow-up window (OwnerReply). */
+  private val ownerReply = OwnerReply()
+  /**
    * Below this level a segment is digital near-silence. Parakeet still transcribes normal speech
    * at -78 dBFS (measured), so a higher "quiet" cut would drop real, distant speech.
    */
@@ -158,6 +166,11 @@ object MicLoop {
   /** Called with a spoken question when JS isn't there to answer it (app in background). */
   @Volatile var nativeAnswerer: ((question: String, followUp: Boolean) -> Unit)? = null
   @Volatile var jsAnswers = false
+  /**
+   * Whether the app's activity is alive (the module sets it). Back destroys it while the app's
+   * code may still run, and questions sent to the app then went unanswered: see [AskRoute].
+   */
+  @Volatile var appAlive = true
 
   @Volatile private var awaitingQuestionUntil = 0L
   /** The wake word ([WakeCut.Tag.id]) last answered (speech thread only). */
@@ -218,6 +231,8 @@ object MicLoop {
         h
       }
     Partials.next() // the final text replaces any partial still being decoded
+    // Only the owner holds the mic button: the conversation that follows is theirs (OwnerReply).
+    if (heard.audio.isNotEmpty() || heard.text.isNotEmpty()) ownerReply.ownerAsked(System.currentTimeMillis())
     stopIfIdle()
     return heard
   }
@@ -660,14 +675,22 @@ object MicLoop {
    */
   private fun handleHeldLine(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, at: Int) {
     try {
-      val owner = OwnerVoice.centroid ?: return
+      val owner = OwnerVoice.centroid
+      if (owner == null) {
+        Log.i(TAG, "talked-over line dropped: the owner's voice is not known")
+        return
+      }
       val v = engine.voiceprint(audio)
       val sim = v?.let { Turns.cosine(it, owner) }
       if (!OwnerBarge.isOwner(v, owner)) {
         Log.i(TAG, "talked-over line not the owner's voice (similarity ${sim?.let { "%.2f".format(it) }}): dropped")
+        // It still holds Sidekick's voice, which pulls any voiceprint down: not counted as another voice.
         return
       }
-      if (at != stretch) return // a new answer is talking: the line is from before it
+      if (at != stretch) {
+        Log.i(TAG, "talked-over line dropped: a new answer is talking, the line is from before it")
+        return
+      }
       Log.i(TAG, "talked-over line is the owner's voice (similarity ${"%.2f".format(sim)})")
       if (Voice.speaking()) bargeInNow(ctx, "owner's voice, line held", at, byOwner = true)
       handleSegment(ctx, engine, audio, atMs, null, ownerHeard = true)
@@ -682,11 +705,18 @@ object MicLoop {
    */
   private fun handleSegment(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, wake: WakeCut.Tag?, ownerHeard: Boolean = false) {
     try {
-      if (!worthTranscribing(audio)) return
       val t = System.currentTimeMillis()
       val asked = wake != null && wake.id != wakeTaken
       val questionLikely = asked || t <= awaitingQuestionUntil || Voice.turns.isFollowUp(atMs, t)
-      if (commandsOnly && !questionLikely) return
+      // A spoken question may be one short word ("Yes."): only blips are dropped then.
+      worthTranscribing(audio, if (questionLikely) MIN_QUESTION_SEC else MIN_TRANSCRIBE_SEC)?.let { why ->
+        Log.i(TAG, "line dropped: $why (${audio.size * 1000L / SAMPLE_RATE} ms${if (questionLikely) ", a likely question" else ""})")
+        return
+      }
+      if (commandsOnly && !questionLikely) {
+        Log.i(TAG, "line not transcribed: Instructions only, and not a question")
+        return
+      }
       // The phone is hot (thermal status severe or worse): talk around it is not transcribed
       // until it cools; the wake word and spoken asks still are.
       if (!questionLikely && Thermal.hot(ctx)) {
@@ -702,7 +732,10 @@ object MicLoop {
           // One transcription of the whole line (cutting it would cut words), shared out by time.
           val texts = LineSplit.shareWords(engine.transcribeWords(audio), parts)
           for ((i, p) in parts.withIndex()) {
-            if (texts[i].isBlank()) continue
+            if (texts[i].isBlank()) {
+              Log.i(TAG, "part ${i + 1} of a cut line dropped: no words in it")
+              continue
+            }
             handleLine(ctx, engine, audio.copyOfRange(p.first, p.second), atMs + p.first * 1000L / SAMPLE_RATE, texts[i])
           }
           return
@@ -729,16 +762,29 @@ object MicLoop {
     ownerHeard: Boolean = false,
   ) {
     try {
-      if (heard == null && audio.size < MIN_TRANSCRIBE_SEC * SAMPLE_RATE) return
       val t0 = System.currentTimeMillis()
+      val ms = audio.size * 1000L / SAMPLE_RATE
+      val likely = wake != null || t0 <= awaitingQuestionUntil || Voice.turns.isFollowUp(atMs, t0)
+      if (heard == null && audio.size < (if (likely) MIN_QUESTION_SEC else MIN_TRANSCRIBE_SEC) * SAMPLE_RATE) {
+        Log.i(TAG, "line dropped: too short to transcribe ($ms ms)")
+        return
+      }
+      // Very short audio gave speech-to-text nothing: silence is added after it (SttPad).
+      val sttAudio = SttPad.pad(audio, (SttPad.MIN_SEC * SAMPLE_RATE).toInt())
       // The wake word is inside the line: the words with their times, to keep those after it.
-      val words = if (heard == null && wake != null && wake.offset >= 0) engine.transcribeWords(audio) else null
-      val raw = heard ?: words?.joinToString(" ") { it.first } ?: engine.transcribe(audio)
-      if (raw.isBlank()) return
+      val words = if (heard == null && wake != null && wake.offset >= 0) engine.transcribeWords(sttAudio) else null
+      val raw = heard ?: words?.joinToString(" ") { it.first } ?: engine.transcribe(sttAudio)
+      if (raw.isBlank()) {
+        Log.i(TAG, "line dropped: no words heard in it ($ms ms${if (sttAudio !== audio) ", padded" else ""})")
+        return
+      }
       val now = System.currentTimeMillis()
       val followUp = Voice.turns.isFollowUp(atMs, now)
       // Sidekick's own voice that got past the echo canceller (not a line in the owner's voice).
-      if (followUp && !ownerHeard && Voice.turns.isEcho(raw)) return
+      if (followUp && !ownerHeard && Voice.turns.isEcho(raw)) {
+        Log.i(TAG, "line dropped: Sidekick's own words coming back (echo, ${raw.split(' ').size} words)")
+        return
+      }
       val byWake = wake != null || now <= awaitingQuestionUntil || startsWithWake(raw)
       val (asks, said) =
         when {
@@ -748,29 +794,57 @@ object MicLoop {
           followUp -> true to (if (WakeCut.isOnlyWake(raw, wakePhrase)) "" else raw)
           else -> false to raw
         }
-      // Once the owner's voice is known, only it asks without the wake word (and, with
-      // Instructions only on, at all): see OwnerAsk.
+      // Once the owner's voice is known, only it asks, with the wake word or without: see OwnerAsk.
       val owner = OwnerVoice.centroid
       var voice: FloatArray? = null
-      val isQuestion =
-        if (asks && OwnerAsk.mustCheck(owner != null, ownerHeard, commandsOnly, byWake)) {
-          // A short line is checked too, against a lower floor (OwnerAsk.SHORT_VOICE).
-          voice = if (audio.size >= MIN_LINE_VOICEPRINT_SEC * SAMPLE_RATE) engine.voiceprint(audio) else null
-          val ok = OwnerAsk.accepts(voice, owner, short = audio.size < MIN_VOICEPRINT_SEC * SAMPLE_RATE)
-          if (!ok) {
-            val sim = voice?.let { v -> owner?.let { Turns.cosine(v, it) } }
-            Log.i(TAG, "not the owner's voice (similarity ${sim?.let { "%.2f".format(it) }}): not taken as a question")
+      val short = audio.size < MIN_VOICEPRINT_SEC * SAMPLE_RATE
+      // A short reply in the follow-up window (no wake word): see OwnerAsk.acceptsLine.
+      val reply = followUp && !byWake && short
+      var isQuestion =
+        if (asks && OwnerAsk.mustCheck(owner != null, ownerHeard)) {
+          // A line too short for a voiceprint is repeated to the length that gets one (OwnerAsk.clip).
+          voice = engine.voiceprint(OwnerAsk.clip(audio, (MIN_LINE_VOICEPRINT_SEC * SAMPLE_RATE).toInt()))
+            ?: engine.voiceprint(OwnerAsk.clip(audio, (MIN_VOICEPRINT_SEC * SAMPLE_RATE).toInt()))
+          val context = reply && ownerReply.accepts(atMs)
+          val ok = OwnerAsk.acceptsLine(voice, owner, short, reply, context)
+          val sim = voice?.let { v -> owner?.let { Turns.cosine(v, it) } }
+          val simText = sim?.let { "%.2f".format(it) } ?: "none, no voiceprint"
+          when {
+            !ok && reply -> Log.i(TAG, "short reply not taken as a question (similarity $simText; another voice since the owner's ask, or no owner's ask)")
+            !ok -> Log.i(TAG, "not the owner's voice (similarity $simText): not taken as a question")
+            reply && context && !OwnerReply.isOwners(sim) -> Log.i(TAG, "short reply taken: the owner's exchange, no other voice since (similarity $simText)")
           }
           ok
         } else asks
-      if (asks && !isQuestion && commandsOnly) return
+      // Who answers: the app while its activity is alive, else the listen service (AskRoute).
+      val route = AskRoute.of(jsAnswers, listener != null, appAlive, nativeAnswerer != null)
+      if (isQuestion && route == AskRoute.By.NOBODY) {
+        Log.w(TAG, "nobody to answer (the app is closed and the listen service is not running): not taken as a question")
+        isQuestion = false
+      }
+      // Whose voice the line is in, for short replies later (OwnerReply). Once per line.
+      var voiceNoted = false
+      fun noteVoice() {
+        if (voiceNoted || ownerHeard) return
+        voiceNoted = true
+        val sim = voice?.let { v -> owner?.let { Turns.cosine(v, it) } } ?: return
+        if (OwnerReply.isOther(sim, audio.size.toFloat() / SAMPLE_RATE)) ownerReply.otherVoice(atMs)
+      }
+      if (asks && !isQuestion && commandsOnly) {
+        noteVoice()
+        Log.i(TAG, "line dropped: Instructions only, and not taken as a question")
+        return
+      }
       val text = if (isQuestion) said else raw
       if (isQuestion && text.isBlank()) {
         // Only the wake word so far; the question comes in the next segment.
+        Log.i(TAG, "only the wake word in this line; the question comes next")
         awaitingQuestionUntil = now + QUESTION_WINDOW_MS
         return
       }
       if (isQuestion) {
+        // The owner's own voice asked (or the barge-in check found it): their exchange begins.
+        if (owner != null && (ownerHeard || OwnerReply.isOwners(voice?.let { Turns.cosine(it, owner) }))) ownerReply.ownerAsked(atMs)
         awaitingQuestionUntil = 0
         if (wake != null) wakeTaken = wake.id
         Partials.next()
@@ -781,7 +855,7 @@ object MicLoop {
       }
       // The app answers: the question goes to it first; its voiceprint, audio file and journal
       // entry (which the answer doesn't need) are written after, while the model starts.
-      val appAnswers = isQuestion && jsAnswers && listener != null
+      val appAnswers = isQuestion && route == AskRoute.By.APP
       if (appAnswers) {
         emit("onTranscript", mapOf("kind" to "question", "text" to text, "at" to atMs.toDouble()))
         emit("onQuestion", mapOf("text" to text, "followUp" to followUp))
@@ -793,6 +867,7 @@ object MicLoop {
             engine.voiceprint(audio)
           } else null
       }
+      noteVoice()
       val entry =
         JSONObject()
           .put("kind", if (isQuestion) "question" else "speech")
@@ -848,11 +923,13 @@ object MicLoop {
     ownerVerdict = id to ok
   }
 
-  private fun worthTranscribing(audio: FloatArray): Boolean {
-    if (audio.size < MIN_TRANSCRIBE_SEC * SAMPLE_RATE) return false
+  /** Why [audio] is not worth transcribing (too short or near-silent), or null if it is. */
+  private fun worthTranscribing(audio: FloatArray, minSec: Float): String? {
+    if (audio.size < minSec * SAMPLE_RATE) return "shorter than ${(minSec * 1000).toInt()} ms"
     var sum = 0.0
     for (x in audio) sum += x * x
-    return 20 * log10(sqrt(sum / audio.size) + 1e-12) >= MIN_TRANSCRIBE_DBFS
+    val dbfs = 20 * log10(sqrt(sum / audio.size) + 1e-12)
+    return if (dbfs < MIN_TRANSCRIBE_DBFS) "near-silent (${"%.0f".format(dbfs)} dBFS)" else null
   }
 
   // The greeting is optional: "Sidekick, …" counts as well as "Hey Sidekick, …".

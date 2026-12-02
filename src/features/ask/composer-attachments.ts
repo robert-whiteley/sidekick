@@ -10,6 +10,20 @@ import type { Attachment } from '@/engine/shared-doc-logic';
 /** A photo waiting in the composer. `from`: the camera on the Ask screen, or a picked picture. */
 export type ComposerPhoto = { path: string; at: number; from: 'camera' | 'picked' };
 
+/**
+ * The photo a sent question went with (its bubble's photo), for Try again and the re-run after
+ * Allow: asked again without it, "What's the total on this receipt?" was sorted with no photo to
+ * the live camera, which was off, and the reply said so (phone, vc18). Null when it had none or
+ * the file is gone.
+ */
+export function sentPhoto(
+  media: { kind: string; path?: string; momentAt: number }[] | undefined,
+  exists: (path: string) => boolean,
+): ComposerPhoto | null {
+  const m = media?.find((x) => x.kind === 'photo' && x.path);
+  return m?.path && exists(m.path) ? { path: m.path, at: m.momentAt, from: 'picked' } : null;
+}
+
 /** One chip above the composer's field: a thumbnail (photo) or a file's name, with a remove ×. */
 export type ComposerChip = {
   key: string;

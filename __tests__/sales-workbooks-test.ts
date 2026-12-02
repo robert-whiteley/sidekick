@@ -259,6 +259,10 @@ describe('questions', () => {
     const n = await answerSheetQuestion('How many rows are there?', sheets, 0, rows.ask);
     expect(n).toMatchObject({ kind: 'answer', formula: '=COUNTA([Month])' });
     expect(n.kind === 'answer' && n.text).toMatch(/^60\n/);
+    // {"group_by": "none"} is no groups (cloud bench, vc18 branch).
+    const none = stub('{"group_by": "none", "aggregate": "count"}');
+    const m = await answerSheetQuestion('How many rows are there?', sheets, 0, none.ask);
+    expect(m).toMatchObject({ kind: 'answer', formula: '=COUNTA([Month])' });
   });
 
   test('a closing quote left out before the last bracket is put back', () => {
@@ -266,6 +270,17 @@ describe('questions', () => {
     const want = sales.filter((r) => r[4] > 50).length;
     expect(runFormula('=COUNTIF([Amount], ">50)', ctx(sheets))).toBe(want);
     expect(() => runFormula('=COUNTIF([Amount], ">50', ctx(sheets))).toThrow(/not closed/);
+  });
+
+  test('a criterion with no quotes is read as the text it stands for', () => {
+    // The model wrote COUNTIF(C:C, >10) (cloud bench, vc18 branch).
+    const want = sales.filter((r) => r[4] > 50).length;
+    expect(runFormula('=COUNTIF([Amount], >50)', ctx(sheets))).toBe(want);
+    expect(runFormula('=COUNTIFS([Amount],>=50,[Amount],<=100)', ctx(sheets))).toBe(
+      sales.filter((r) => r[4] >= 50 && r[4] <= 100).length,
+    );
+    // Not a criterion: a comparison inside an expression is left alone.
+    expect(runFormula('=SUM([Amount])>50', ctx(sheets))).toBe(true);
   });
 
   test('a new column is worked out for every row', async () => {
@@ -288,12 +303,54 @@ describe('questions', () => {
     );
     const r = await answerSheetQuestion('Total quantity', sheets, 0, ask);
     expect(prompts[0]).toContain(
-      'the header of the one the request names: Month, Team, Item, Quantity, Amount',
+      'take the header of the one the request names): Month, Team, Item, Quantity, Amount',
     );
     expect(r).toMatchObject({ kind: 'answer', formula: '=SUM([Quantity])' });
     expect(r.kind === 'answer' && r.text).toMatch(
       new RegExp(`^Total quantity: ${total((x) => x[3])}\n`),
     );
+  });
+
+  test('a value from the other sheet: the lookup on the shared column is in the prompt', async () => {
+    // =SUMPRODUCT(Sales!D2:D61 * Prices!B2:B6) gave #N/A (cloud bench, vc18 branch).
+    const { ask, prompts } = stub('{"none": true}');
+    await answerSheetQuestion('Total at list price?', sheets, 0, ask);
+    expect(prompts[0]).toContain(
+      `- Unit price from "Prices" for each row: XLOOKUP([Item],'Prices'![Item],'Prices'![Unit price])`,
+    );
+  });
+
+  test('"And the least?": the earlier answer\'s column and sum, the other end', async () => {
+    // Filled with no column, then with the same one, both as min with show most (cloud bench,
+    // vc18 branch): the team with the largest smallest sale.
+    const previous = {
+      q: 'Which team sold the most?',
+      a: 'Team → SUM of Amount\nEast: 600\n\nFormula: =TAKE(SORT(GROUPBY([Team],[Amount],SUM),2,-1),1)',
+    };
+    const least = [...byTeam].sort((a, b) => Number(a[1]) - Number(b[1]))[0];
+    for (const reply of [
+      '{"query_sheet": {"group_by": "Team", "aggregate": "min", "show": "most"}}',
+      '{"query_sheet": {"group_by": "Team", "aggregate": "min", "of": "Amount", "show": "most"}}',
+    ]) {
+      const { ask } = stub(reply);
+      const r = await answerSheetQuestion('And the least?', sheets, 0, ask, new Date(), previous);
+      expect(r.kind).toBe('answer');
+      if (r.kind === 'answer') {
+        expect(r.formula).toContain('GROUPBY([Team],[Amount],SUM)');
+        expect(r.text).toContain(`${least[0]}: ${least[1]}`);
+      }
+    }
+    // A different column asked for is that column's min, as written.
+    const { ask } = stub('{"group_by": "Team", "aggregate": "min", "of": "Quantity"}');
+    const r = await answerSheetQuestion(
+      'And the smallest quantity?',
+      sheets,
+      0,
+      ask,
+      new Date(),
+      previous,
+    );
+    expect(r.kind === 'answer' && r.formula).toContain('[Quantity],MIN');
   });
 
   test('a column that is not on the sheet is asked for again, with the columns', async () => {

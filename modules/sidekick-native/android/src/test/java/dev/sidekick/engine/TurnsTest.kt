@@ -160,18 +160,23 @@ class OwnerAskTest {
   private val owner = floatArrayOf(1f, 0f)
 
   @Test
-  fun followUpsNeedTheOwnersVoiceOnceItIsKnown() {
-    // Someone else's lines after a false wake were all answered (phone check, 1 Dec).
-    assertTrue(OwnerAsk.mustCheck(ownerKnown = true, ownerHeard = false, commandsOnly = false, byWake = false))
-    assertFalse(OwnerAsk.mustCheck(ownerKnown = false, ownerHeard = false, commandsOnly = false, byWake = false))
+  fun asksNeedTheOwnersVoiceOnceItIsKnown() {
+    // Someone else's lines after a false wake were all answered (phone check, 1 Dec), and so was
+    // a false wake itself, with Instructions only off (phone, vc18): wake word or not, checked.
+    assertTrue(OwnerAsk.mustCheck(ownerKnown = true, ownerHeard = false))
+    assertFalse(OwnerAsk.mustCheck(ownerKnown = false, ownerHeard = false))
     // The barge-in check already found the owner's voice.
-    assertFalse(OwnerAsk.mustCheck(ownerKnown = true, ownerHeard = true, commandsOnly = true, byWake = false))
+    assertFalse(OwnerAsk.mustCheck(ownerKnown = true, ownerHeard = true))
   }
 
   @Test
-  fun theWakeWordNeedsTheOwnersVoiceOnlyWithInstructionsOnly() {
-    assertFalse(OwnerAsk.mustCheck(ownerKnown = true, ownerHeard = false, commandsOnly = false, byWake = true))
-    assertTrue(OwnerAsk.mustCheck(ownerKnown = true, ownerHeard = false, commandsOnly = true, byWake = true))
+  fun aFalseWakeInAnotherVoiceIsTurnedAway() {
+    // "Hey sidekicks are useful in films": 0.18 against the owner's voice (vc18), long or short.
+    assertFalse(OwnerAsk.accepts(at(0.18f), owner))
+    assertFalse(OwnerAsk.accepts(at(0.18f), owner, short = true))
+    // The owner's own wake-word question.
+    assertTrue(OwnerAsk.accepts(at(0.79f), owner))
+    assertTrue(OwnerAsk.accepts(at(0.79f), owner, short = true))
   }
 
   @Test
@@ -188,9 +193,22 @@ class OwnerAskTest {
   }
 
   @Test
-  fun aLineWithNoVoiceprintOrNoOwnerKnownIsNotTurnedAway() {
-    assertTrue(OwnerAsk.accepts(null, owner))
+  fun aLineWithNoVoiceprintIsTurnedAwayOnceTheOwnerIsKnown() {
+    // A bystander's "Okay." in the follow-up window had no voiceprint and was answered (vc18).
+    assertFalse(OwnerAsk.accepts(null, owner))
+    assertFalse(OwnerAsk.accepts(null, owner, short = true))
+    // No owner voice yet: anyone may ask.
+    assertTrue(OwnerAsk.accepts(null, null))
     assertTrue(OwnerAsk.accepts(at(0.03f), null))
+  }
+
+  @Test
+  fun aShortLineIsRepeatedToTheVoiceprintLength() {
+    val c = OwnerAsk.clip(floatArrayOf(1f, 2f, 3f), 8)
+    assertTrue(c.contentEquals(floatArrayOf(1f, 2f, 3f, 1f, 2f, 3f, 1f, 2f)))
+    val long = FloatArray(10) { it.toFloat() }
+    assertTrue(OwnerAsk.clip(long, 8) === long)
+    assertEquals(0, OwnerAsk.clip(FloatArray(0), 8).size)
   }
 
   @Test
@@ -201,5 +219,99 @@ class OwnerAskTest {
     // The owner's short line, noisier, still gets through under the full-line floor.
     assertTrue(OwnerAsk.accepts(at(0.25f), owner, short = true))
     assertFalse(OwnerAsk.accepts(at(0.25f), owner))
+  }
+}
+
+class OwnerReplyTest {
+  private fun at(sim: Float) = floatArrayOf(sim, kotlin.math.sqrt(1 - sim * sim))
+  private val owner = floatArrayOf(1f, 0f)
+
+  @Test
+  fun theOwnersShortYesIsTakenInTheirOwnExchange() {
+    // vc18: the owner's "Yes." scored 0.11 and was turned away three times in three.
+    val r = OwnerReply()
+    r.ownerAsked(1_000)
+    assertTrue(r.accepts(9_000))
+    assertTrue(OwnerAsk.acceptsLine(at(0.11f), owner, short = true, reply = true, ownerContext = r.accepts(9_000)))
+    // No voiceprint at all: still the owner's exchange.
+    assertTrue(OwnerAsk.acceptsLine(null, owner, short = true, reply = true, ownerContext = true))
+  }
+
+  @Test
+  fun aBystandersShortReplyAfterAnotherVoiceIsTurnedAway() {
+    val r = OwnerReply()
+    r.ownerAsked(1_000)
+    // Someone else talked since (a full line, far from the owner's voice).
+    assertTrue(OwnerReply.isOther(0.12f, 2.4f))
+    r.otherVoice(5_000)
+    assertFalse(r.accepts(9_000))
+    // A bystander's "Okay." at 0.25 (the highest short score seen for another voice) is not taken.
+    assertFalse(OwnerAsk.acceptsLine(at(0.25f), owner, short = true, reply = true, ownerContext = false))
+    // At the full floor it is the owner's anyway.
+    assertTrue(OwnerAsk.acceptsLine(at(0.35f), owner, short = true, reply = true, ownerContext = false))
+    // The owner asking again starts a new exchange.
+    r.ownerAsked(12_000)
+    assertTrue(r.accepts(15_000))
+  }
+
+  @Test
+  fun noOwnersAskMeansNoShortReplies() {
+    val r = OwnerReply()
+    assertFalse(r.accepts(9_000))
+    // An ask long ago no longer counts.
+    r.ownerAsked(0)
+    assertFalse(r.accepts(OwnerReply.KEEP_MS + 1))
+    // A line from before the ask is not a reply to it.
+    r.ownerAsked(20_000)
+    assertFalse(r.accepts(10_000))
+  }
+
+  @Test
+  fun theOwnersShortLinesAndUnclearVoicesDoNotEndTheExchange() {
+    assertFalse(OwnerReply.isOther(0.05f, 0.8f)) // short: its voiceprint can't tell
+    assertFalse(OwnerReply.isOther(0.79f, 2.0f)) // the owner
+    assertTrue(OwnerReply.isOwners(0.79f))
+    assertFalse(OwnerReply.isOwners(0.18f))
+    assertFalse(OwnerReply.isOwners(null))
+  }
+
+  @Test
+  fun fullLinesAndWakeLinesKeepTheirFloors() {
+    assertFalse(OwnerAsk.acceptsLine(at(0.18f), owner, short = false, reply = false, ownerContext = true))
+    assertTrue(OwnerAsk.acceptsLine(at(0.86f), owner, short = false, reply = true, ownerContext = false))
+    // A short wake-word line: SHORT_VOICE.
+    assertFalse(OwnerAsk.acceptsLine(at(0.18f), owner, short = true, reply = false, ownerContext = true))
+    assertTrue(OwnerAsk.acceptsLine(at(0.25f), owner, short = true, reply = false, ownerContext = false))
+    // No owner voice known: anyone.
+    assertTrue(OwnerAsk.acceptsLine(null, null, short = true, reply = true, ownerContext = false))
+  }
+
+  @Test
+  fun shortAudioIsPaddedWithSilenceAfterIt() {
+    val p = SttPad.pad(floatArrayOf(0.5f, -0.5f), 5)
+    assertTrue(p.contentEquals(floatArrayOf(0.5f, -0.5f, 0f, 0f, 0f)))
+    val long = FloatArray(6)
+    assertTrue(SttPad.pad(long, 5) === long)
+  }
+}
+
+class AskRouteTest {
+  @Test
+  fun theAppAnswersWhileItsActivityIsAlive() {
+    // On screen, or after Home (the activity is kept).
+    assertEquals(AskRoute.By.APP, AskRoute.of(jsAnswers = true, appListening = true, appAlive = true, serviceAnswers = true))
+  }
+
+  @Test
+  fun afterBackTheListenServiceAnswers() {
+    // Back destroyed the activity; the app was still sent the questions and answered none (vc18).
+    assertEquals(AskRoute.By.SERVICE, AskRoute.of(jsAnswers = true, appListening = true, appAlive = false, serviceAnswers = true))
+    // The app's code is gone too (process restarted by the service).
+    assertEquals(AskRoute.By.SERVICE, AskRoute.of(jsAnswers = true, appListening = false, appAlive = false, serviceAnswers = true))
+  }
+
+  @Test
+  fun withNobodyToAnswerItIsNoQuestion() {
+    assertEquals(AskRoute.By.NOBODY, AskRoute.of(jsAnswers = true, appListening = true, appAlive = false, serviceAnswers = false))
   }
 }
