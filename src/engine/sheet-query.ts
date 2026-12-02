@@ -116,11 +116,10 @@ export function sheetPrompt(
   let summary = sheetSummary(sheets);
   if (summary.length > SUMMARY_CHARS) summary = `${summary.slice(0, SUMMARY_CHARS)}…`;
   const choices = sheets[sheet] ? columnChoices(columnNames(sheets[sheet])) : null;
-  // The arguments that name this sheet's columns, as the tool's own lines with the headers in
-  // them: as one separate "Its headers" line, a follow-up ("And the least?") left "of" out and a
-  // product across sheets wrote ranges of different lengths (cloud bench, vc18 branch).
+  // One line of headers: restated as the tool's own of and group_by lines here, the model
+  // filled them for questions that name no column (cloud bench, vc18 branch: 15/18 twice).
   const args = choices
-    ? `\nFor this sheet:\nof?: string (${SHEET_TOOL.args.of.desc}, the header of the one the request names: ${choices.join(', ')})\ngroup_by?: string (only for results by group: the header of the groups' column, one of ${choices.join(', ')}; left out for one result over all rows)`
+    ? `\nIts headers (of and group_by take the header of the one the request names): ${choices.join(', ')}`
     : '';
   const lookups = sheets[sheet] ? lookupLines(sheets, sheet) : '';
   return `Now: ${now.toDateString()} ${two(now.getHours())}:${two(now.getMinutes())}.

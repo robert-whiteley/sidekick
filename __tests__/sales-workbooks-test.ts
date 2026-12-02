@@ -303,7 +303,7 @@ describe('questions', () => {
     );
     const r = await answerSheetQuestion('Total quantity', sheets, 0, ask);
     expect(prompts[0]).toContain(
-      'of?: string (the column to add up, average or compare, the header of the one the request names: Month, Team, Item, Quantity, Amount)',
+      'take the header of the one the request names): Month, Team, Item, Quantity, Amount',
     );
     expect(r).toMatchObject({ kind: 'answer', formula: '=SUM([Quantity])' });
     expect(r.kind === 'answer' && r.text).toMatch(
