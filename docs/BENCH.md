@@ -1614,6 +1614,49 @@ changed between runs), once for the rest.
   case moves between runs. On the 209 without the new two: 196.
 - Prompt budgets: the sorter rows grew by 56 characters, to 10,983 / 10,315 / 10,550 / 10,740.
 
+### A card answered in words (2 Dec 2026)
+
+Phone (vc18): "Hey Sidekick, delete the reminder to water the test plants." showed the card
+"Delete 1 reminder…? Delete / Cancel". The owner's spoken "Yes." was sorted as a new question
+(`[decide] answer (A)`: "Yes? How can I help you further?"). "Yes, delete it." went to
+`delete_event` and looked for "delete it". The sorter had no idea a card was waiting. Now a
+`card` tool (yes or no) acts while a confirmation card waits (`continue-request.ts`
+`waitingCard`, `answerCard`). Model benches on the cloud runner (Gemma 4 E2B, asked once). The
+decide column is the 211 routing cases (main: 197–199). The card cases are 14 made-up ones: 10
+answers to a card (yes, no, cancel, another language) and 4 other requests asked while it waits.
+
+| Design                                                                      | Decide (211) | Own life and bugs (133) | Card cases                       |
+| --------------------------------------------------------------------------- | ------------ | ----------------------- | -------------------------------- |
+| A: a line read with the request (like `draft`), with the card's words       | 199          | 118                     | 6/14 (after the delete exchange) |
+| B: A, and the line says the card does the action itself                     | 200          | 117                     | 5/14 (the same)                  |
+| C: B, asked as the app asks (no exchange before, or an unrelated one)       | 200          | 117                     | 8/28                             |
+| D: C, and the card's words with two made-up answers after the line          | 200          | 117                     | 8/28                             |
+| E: the `card` line in the kept prompt, the card's words in the Request line | 199          | 119                     | 14/28                            |
+| F: E, no exchange before when the card is newer; "not a new request"        | 199          | 115                     | 10/28                            |
+| G: E without the card's words: "Request (with a card waiting for my OK): …" | 200          | 118                     | 16/28 (10/10 answers alone)      |
+| **H: G, the line "just my yes or no … asking nothing new" (kept)**          | **202**      | **118**                 | **12/14**                        |
+
+- In A to D the sorter never picked `card`. It answered yes and no with `delete_event`,
+  `todo_list` or `delete_contact`, the tools called up by the card's own "Delete …". This held
+  whether the earlier exchange was there or not, and with made-up answers after the line.
+- With the card's words in the Request line (E, F), "Set a timer for 5 minutes" went to `card`.
+  Without them (G, H), the yes and no cases are right when no exchange comes before.
+- Asked after an unrelated exchange, the reply pass said A and the sorter took that exchange's
+  tool (`app_setting`) for every yes and no (G). In the app, a tool's reply is not a chat turn,
+  so the exchange before a card is older than the card. It is now left out when the card is
+  newer (`assistant.ts`). If a question was answered after the card came, "Yes" may answer
+  either, so those cases are not scored.
+- H misses: "Ja, lösch es" (`delete_event`) and "Delete my reminder to call the bank" with the
+  plants card waiting (`card`). For the second, the argument step reads the card's words and the
+  request that made it (`assistant.ts`), and a yes there would delete the plants reminder. This
+  is the case to watch on the phone.
+- Fill: 266/271 with the 5 card cases. "Cancel" was first right, then written as yes on a later
+  run ("cancel" the reminder, so delete it). The yes/no argument now says that no, cancel or
+  stop leaves the card undone.
+  With it: 265/271, all 5 card cases right (the one case less is not a card case).
+- Prompt budgets: the kept sorter prompt grew by 93 characters (the `card` line), to 10,408 /
+  10,643 with Smart home; the full catalog 11,076, without lookup 10,833.
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is

@@ -26,8 +26,8 @@ import { type DeviceState, offeredNow } from './device-tools-logic';
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
- * (send or cancel) only while a draft waits, "card" (yes or no) only while a confirmation card
- * waits, "edit_photo" only with a photo, "look" (the live
+ * (send or cancel) only while a draft waits, "card" (yes or no) acts only while a confirmation card
+ * waits (the request then says one waits), "edit_photo" only with a photo, "look" (the live
  * camera's view now) and "last_photo" not with one, and the request says when a photo comes with it. "make_picture" is always
  * offered: without the picture model (or on iPhone) its answer says so and offers the download, so
  * a drawing request is never sent to a web search instead. A lookup is offered even with online lookup off:
@@ -39,7 +39,8 @@ export async function decideRequest(
     draftOpen?: boolean;
     /**
      * The words of a confirmation card waiting for the user's OK ("Delete 1 reminder…?";
-     * continue-request.ts): the `card` tool is offered only then, with them.
+     * continue-request.ts): the `card` tool can act only then. The request says a card waits;
+     * the words themselves go to the arguments' step (assistant.ts), not the sorter.
      */
     card?: string;
     photo?: boolean;
