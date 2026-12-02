@@ -5,8 +5,15 @@ name: App Store submit
 # review, and then live, by itself (scripts/asc-submit.mjs --if-ready: the next version, released
 # automatically once approved). Does nothing when there is nothing newer to send.
 #   gh workflow run app-store-submit.yml
+#   ... -f replace_build=<n>   send build n in place of an older build of the same version still
+#                              waiting for review (asc-submit.mjs --replace)
 on:
   workflow_dispatch:
+    inputs:
+      replace_build:
+        description: 'Build number to send in place of an older one still waiting for review'
+        type: string
+        default: ''
   schedule:
     - cron: '*/15 * * * *'
 permissions:
@@ -29,6 +36,11 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          REPLACE_BUILD: ${{ inputs.replace_build }}
         run: |
           [ -n "$ASC_KEY_ID" ] || { echo 'No ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_P8 secrets.'; exit 0; }
-          node scripts/asc-submit.mjs --if-ready | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "$REPLACE_BUILD" ]; then
+            node scripts/asc-submit.mjs --build "$REPLACE_BUILD" --replace | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            node scripts/asc-submit.mjs --if-ready | tee -a "$GITHUB_STEP_SUMMARY"
+          fi

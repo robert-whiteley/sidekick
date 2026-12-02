@@ -323,7 +323,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: node scripts/asc-submit.mjs --build "$BUILD_NUMBER" --wait | tee -a "$GITHUB_STEP_SUMMARY"
+        run: node scripts/asc-submit.mjs --build "$BUILD_NUMBER" --wait --replace | tee -a "$GITHUB_STEP_SUMMARY"
       # What TestFlight now has, for scripts/ship-kind.mjs (only the artifact's name is read).
       - name: Record the store runtime
         if: inputs.dry_run != true

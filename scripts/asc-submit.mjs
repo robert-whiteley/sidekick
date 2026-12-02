@@ -10,6 +10,8 @@
 //   ... --wait                          wait (up to an hour) until that build has processed
 //   ... --if-ready                      only when no version is in review and a processed build is
 //                                       newer than the live version's (scheduled: app-store-submit.yml)
+//   ... --replace                       this version still waiting for review (not yet in review) with an
+//                                       older build: withdraw it and send this build instead
 //
 // Without --video the recording link already in the App Review notes is kept. With no version
 // being prepared, the next one (app.json's version) is created, released automatically once
@@ -36,6 +38,7 @@ const attachOnly = args.includes('--attach-only');
 const buildNumber = opt('--build');
 const wait = args.includes('--wait');
 const ifReady = args.includes('--if-ready');
+const replace = args.includes('--replace');
 if (video !== undefined && !/^https:\/\/\S+$/.test(video)) {
   console.error('--video needs an https link');
   process.exit(2);
@@ -72,7 +75,36 @@ if (wait && buildNumber) {
 const REVIEWING = ['WAITING_FOR_REVIEW', 'IN_REVIEW', 'PENDING_APPLE_RELEASE'];
 const all = (await api('GET', `/v1/apps/${APP}/appStoreVersions?filter[platform]=IOS&limit=20`))
   .data;
-const inReview = all.find((x) => REVIEWING.includes(x.attributes.appStoreState));
+let inReview = all.find((x) => REVIEWING.includes(x.attributes.appStoreState));
+// --replace: the same version waiting with an older build (1 Dec: build 16, with fixes found on the
+// phone after it, waited while build 17 was ready) is withdrawn, then sent again with this build.
+if (
+  replace &&
+  buildNumber &&
+  inReview?.attributes.appStoreState === 'WAITING_FOR_REVIEW' &&
+  inReview.attributes.versionString === short(appVersion)
+) {
+  const waiting = (await api('GET', `/v1/appStoreVersions/${inReview.id}/build`).catch(() => null))
+    ?.data?.attributes?.version;
+  if (waiting && Number(waiting) < Number(buildNumber)) {
+    const rs = (
+      await api('GET', `/v1/reviewSubmissions?filter[app]=${APP}&filter[platform]=IOS`)
+    ).data.find((x) => x.attributes.state === 'WAITING_FOR_REVIEW');
+    if (!rs) throw new Error('no waiting review submission to withdraw');
+    await api('PATCH', `/v1/reviewSubmissions/${rs.id}`, {
+      data: { type: 'reviewSubmissions', id: rs.id, attributes: { canceled: true } },
+    });
+    console.log(`withdrew ${inReview.attributes.versionString} (build ${waiting}) from review`);
+    // Apple takes a moment to make the version editable again.
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => setTimeout(r, 10000));
+      const st = (await api('GET', `/v1/appStoreVersions/${inReview.id}`)).data.attributes
+        .appStoreState;
+      if (!REVIEWING.includes(st)) break;
+    }
+    inReview = undefined;
+  }
+}
 if (inReview) {
   console.log(
     `version ${inReview.attributes.versionString} is ${inReview.attributes.appStoreState}: ` +
