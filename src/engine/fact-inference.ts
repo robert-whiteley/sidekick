@@ -1,4 +1,5 @@
 import SidekickNative from '../../modules/sidekick-native';
+import { backgroundPassAllowed, heldBack } from './background-budget';
 import { askLlmInBackground, cancelLlm } from './llm';
 import {
   factPrompt,
@@ -25,6 +26,8 @@ let cancelled = false;
  */
 export function inferFactsIfIdle(): Promise<void> {
   if (running || !SidekickNative.llmIsLoaded()) return running ?? Promise.resolve();
+  // Over the background budget, or the phone is hot: the lines wait for a later tick.
+  if (!backgroundPassAllowed('facts')) return Promise.resolve();
   cancelled = false;
   running = (async () => {
     await checkPersonFacts();
@@ -33,7 +36,7 @@ export function inferFactsIfIdle(): Promise<void> {
     if (!lines.length) return;
     const sensitiveOk = getSettings().suggestSensitiveFacts;
     const prompt = factPrompt(lines, sensitiveOk);
-    const { text } = await askLlmInBackground(prompt, null, { maxTokens: 120 });
+    const { text } = await askLlmInBackground(prompt, null, { maxTokens: 120 }, 'facts');
     if (cancelled) return; // partial output: try these lines again later
     const parsed = parseFacts(
       text,
@@ -48,7 +51,7 @@ export function inferFactsIfIdle(): Promise<void> {
     await markFactsScanned(lines.map((l) => l.id));
   })()
     .catch((e) => {
-      if (!cancelled) console.log(`[facts] inference failed: ${errorLabel(e)}`);
+      if (!cancelled && !heldBack(e)) console.log(`[facts] inference failed: ${errorLabel(e)}`);
     })
     .finally(() => {
       running = null;

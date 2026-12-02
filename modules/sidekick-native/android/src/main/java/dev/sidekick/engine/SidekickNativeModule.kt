@@ -633,6 +633,10 @@ class SidekickNativeModule : Module() {
 
     Function("llmIsLoaded") { llm.loaded != null }
 
+    // How hot the phone is (Thermal.kt): "cool", "warm" or "hot"; background model passes slow
+    // down when warm and stop when hot (background-budget.ts).
+    Function("thermalLevel") { Thermal.level(context).name.lowercase() }
+
     // Whether a side pass's prompt is kept read in ("kept"), being read in ("reading") or neither
     // ("none"). Never waits for a prompt being read in (decide.ts asks it before each sort).
     Function("llmKeptState") { system: String -> llm.keptState(system) }

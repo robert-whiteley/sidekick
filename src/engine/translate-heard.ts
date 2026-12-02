@@ -6,6 +6,7 @@ import {
   withTranslation,
 } from './language-logic';
 import { liveTranscript } from './live-transcript';
+import { backgroundPassAllowed, heldBack } from './background-budget';
 import { askLlmInBackground, cancelLlm } from './llm';
 import { getSettings } from './settings';
 import { linesToCheck, markEnglish, saveTranslation } from '@/memory/translations';
@@ -43,9 +44,16 @@ export function translateHeardIfIdle(): Promise<void> {
     }
     await markEnglish(english);
     if (!foreign.length || !SidekickNative.llmIsLoaded()) return;
+    // Over the background budget, or the phone is hot: translated on a later tick.
+    if (!backgroundPassAllowed('translate')) return;
     // Oldest of the newest batch first, so a conversation reads in order.
     const batch = foreign.slice(0, TRANSLATE_BATCH).reverse();
-    const { text } = await askLlmInBackground(translationPrompt(batch), null, { maxTokens: 240 });
+    const { text } = await askLlmInBackground(
+      translationPrompt(batch),
+      null,
+      { maxTokens: 240 },
+      'translate',
+    );
     if (cancelled) return; // partial output: tried again on the next line
     const out = parseTranslations(text, batch.length);
     let saved = 0;
@@ -60,7 +68,7 @@ export function translateHeardIfIdle(): Promise<void> {
     if (saved && foreign.length > batch.length) again = true;
   })()
     .catch((e) => {
-      if (!cancelled) console.log(`[translate] failed: ${errorLabel(e)}`);
+      if (!cancelled && !heldBack(e)) console.log(`[translate] failed: ${errorLabel(e)}`);
     })
     .finally(() => {
       running = null;

@@ -1,4 +1,5 @@
 import SidekickNative from '../../modules/sidekick-native';
+import { backgroundPassAllowed, heldBack } from './background-budget';
 import { askLlmInBackground, cancelLlm } from './llm';
 import { getSettings } from './settings';
 import { followupPrompt, MAX_FOLLOWUP_LINES, parseFollowups } from '@/memory/followup-logic';
@@ -14,20 +15,31 @@ let cancelled = false;
  * and a question cancels it.
  */
 export function inferFollowupsIfIdle(): Promise<void> {
-  if (running || !getSettings().suggestFollowups || !SidekickNative.llmIsLoaded()) {
+  if (
+    running ||
+    !getSettings().suggestFollowups ||
+    !SidekickNative.llmIsLoaded() ||
+    // Over the background budget, or the phone is hot: the lines wait for a later tick.
+    !backgroundPassAllowed('followups')
+  ) {
     return running ?? Promise.resolve();
   }
   cancelled = false;
   running = (async () => {
     const lines = await linesForFollowups(MAX_FOLLOWUP_LINES);
     if (!lines.length) return;
-    const { text } = await askLlmInBackground(followupPrompt(lines), null, { maxTokens: 160 });
+    const { text } = await askLlmInBackground(
+      followupPrompt(lines),
+      null,
+      { maxTokens: 160 },
+      'followups',
+    );
     if (cancelled) return; // partial output: try these lines again later
     await suggestFollowups(parseFollowups(text, lines));
     await markFollowupsScanned(lines.map((l) => l.id));
   })()
     .catch((e) => {
-      if (!cancelled) console.log(`[followups] inference failed: ${errorLabel(e)}`);
+      if (!cancelled && !heldBack(e)) console.log(`[followups] inference failed: ${errorLabel(e)}`);
     })
     .finally(() => {
       running = null;

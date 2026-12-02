@@ -389,9 +389,6 @@ object MicLoop {
     var keywordsInUse = wakeKeywords
     val chunk = FloatArray(SpeechEngine.VAD_WINDOW)
     var samplesSeen = 0L
-    val startedAt = System.currentTimeMillis()
-    // Wall time of the VAD's sample 0 (moved on each reset).
-    var vadEpochMs = startedAt
     // Absolute index (in [heard]) of the VAD's sample 0, and where the last line ended.
     var vadBase = 0L
     var lastLineEnd = 0L
@@ -402,7 +399,12 @@ object MicLoop {
     try {
       while (running) {
         val n = rec.read(chunk, 0, chunk.size, AudioRecord.READ_BLOCKING)
-        if (n <= 0) continue
+        if (n <= 0) {
+          // An error code (the recorder was taken or died) returns at once: without a wait this
+          // loop would spin a core until Listen stops.
+          Thread.sleep(10)
+          continue
+        }
         val samples = if (n == chunk.size) chunk.copyOf() else chunk.copyOf(n)
         samplesSeen += n
         val nowMs = System.currentTimeMillis()
@@ -487,7 +489,6 @@ object MicLoop {
             pauseReason = reason
             if (reason != null) {
               vad?.reset()
-              vadEpochMs = nowMs
               vadBase = heard.total
             }
             runCatching { onPauseChange?.invoke(reason) }
@@ -567,7 +568,11 @@ object MicLoop {
           val before = heard.range(from, segStart)
           lastLineEnd = segStart + seg.samples.size
           val audio = if (before.isEmpty()) seg.samples else before + seg.samples
-          val atMs = vadEpochMs + ((seg.start - before.size) * 1000 / SAMPLE_RATE)
+          // Wall time of the line's start, counted back from now over the audio the VAD heard
+          // since. It was counted forward from the VAD's last reset, which missed every chunk the
+          // VAD was not fed (while Sidekick spoke, push-to-talk): times drifted minutes early
+          // ("question ready 407160 ms after the speech ended", vc18), journal times too.
+          val atMs = nowMs - ((heard.total - (segStart - before.size)) * 1000 / SAMPLE_RATE)
           // Ended while Sidekick was still talking and never confirmed as barge-in: its own echo.
           val echo = talking && !bargedIn
           val wakeTag = WakeCut.tag(segStart - before.size, segStart, lastLineEnd, wakeAt, wakeWindow)
@@ -598,7 +603,6 @@ object MicLoop {
         if (endNow) {
           // Flushing leaves Silero mid-speech; start it afresh so the pause isn't a second segment.
           vad.reset()
-          vadEpochMs = System.currentTimeMillis()
           vadBase = heard.total
           turnEnd.reset()
         }
@@ -683,6 +687,12 @@ object MicLoop {
       val asked = wake != null && wake.id != wakeTaken
       val questionLikely = asked || t <= awaitingQuestionUntil || Voice.turns.isFollowUp(atMs, t)
       if (commandsOnly && !questionLikely) return
+      // The phone is hot (thermal status severe or worse): talk around it is not transcribed
+      // until it cools; the wake word and spoken asks still are.
+      if (!questionLikely && Thermal.hot(ctx)) {
+        Log.i(TAG, "phone hot: line not transcribed (${audio.size * 1000L / SAMPLE_RATE} ms)")
+        return
+      }
       // Conversation (not a question to Sidekick): one line per person, cut where the voice changes.
       if (!questionLikely && audio.size >= 2 * LineSplit.JUDGE_SEC * SAMPLE_RATE) {
         val pieces = LineSplit.blocks(audio, engine.speechPieces(audio))

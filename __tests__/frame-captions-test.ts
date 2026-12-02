@@ -99,9 +99,12 @@ describe('captionOneFrame', () => {
     expect(await m.captionOneFrame(false)).toBe(false); // just started: counts as active
     jest.setSystemTime(1_000_000 + FRAME_CAPTION_QUIET_MS);
     expect(await m.captionOneFrame(false)).toBe(true);
-    expect(ask).toHaveBeenCalledWith(expect.stringContaining('camera frame'), '/f/7.jpg', {
-      maxTokens: 160,
-    });
+    expect(ask).toHaveBeenCalledWith(
+      expect.stringContaining('camera frame'),
+      '/f/7.jpg',
+      { maxTokens: 160 },
+      'photos',
+    );
     expect(save).toHaveBeenCalledWith(7, 'Scene: Two cups on a desk.');
     expect(ensure).not.toHaveBeenCalled();
   });

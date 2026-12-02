@@ -89,6 +89,11 @@ JNIEXPORT jlong JNICALL Java_dev_sidekick_engine_OrtShim_create(JNIEnv* env, job
   OrtSession* session = nullptr;
   bool good = ok(env, g_api->CreateSessionOptions(&opts)) &&
               ok(env, g_api->SetIntraOpNumThreads(opts, threads)) &&
+              // Worker threads sleep between runs instead of spinning for more work (ORT's
+              // default): Smart Turn runs on every pause in a spoken ask with Listen on, and a
+              // spinning pool burns a core per thread between such short runs.
+              ok(env, g_api->AddSessionConfigEntry(opts, "session.intra_op.allow_spinning", "0")) &&
+              ok(env, g_api->AddSessionConfigEntry(opts, "session.inter_op.allow_spinning", "0")) &&
               ok(env, g_api->SetSessionGraphOptimizationLevel(opts, ORT_ENABLE_ALL)) &&
               ok(env, g_api->CreateSession(g_env, p, opts, &session));
   env->ReleaseStringUTFChars(path, p);

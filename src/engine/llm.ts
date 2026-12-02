@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
+import { type BackgroundKind, backgroundPassRan, thermalLevel } from './background-budget';
 import { ForegroundGate } from './foreground-gate';
 import { LlmQueue } from './llm-queue';
 import type {
@@ -365,18 +366,50 @@ function dropWaitingBackground() {
   waiting.forEach((wake) => wake());
 }
 
-/** A background pass (facts, follow-ups, photo descriptions): waits its turn, yields to questions. */
+/**
+ * A background pass that can wait was not started: the phone is hot (thermal status severe or
+ * worse). Its caller tries again on a later tick, as after [BackgroundCancelled].
+ */
+export class BackgroundDeferred extends BackgroundCancelled {
+  constructor() {
+    super();
+    this.message = 'background pass deferred: phone hot';
+    this.name = 'BackgroundDeferred';
+  }
+}
+
+/**
+ * A background pass (facts, follow-ups, photo descriptions): waits its turn, yields to questions.
+ * [kind]: a pass that can wait (background-budget.ts): not started while the phone is hot. Every
+ * pass is counted against the background budget and logged with its time and size.
+ */
 export async function askLlmInBackground(
   prompt: string,
   imagePath: string | null,
   opts?: GenerateOptions,
+  kind?: BackgroundKind,
 ): Promise<{ text: string; stats: LlmStats }> {
   const drops = backgroundDrops;
   // Not while an answer is written or spoken: it would slow the answer's first spoken word.
   await backgroundTurn();
   if (drops !== backgroundDrops) throw new BackgroundCancelled();
-  // Its own throwaway chat: a spoken follow-up must never continue a background prompt's chat.
-  return askLlm(prompt, imagePath, () => {}, { ...opts, scratch: true }, true, drops);
+  if (kind && thermalLevel() === 'hot') throw new BackgroundDeferred();
+  const t0 = Date.now();
+  try {
+    // Its own throwaway chat: a spoken follow-up must never continue a background prompt's chat.
+    const r = await askLlm(prompt, imagePath, () => {}, { ...opts, scratch: true }, true, drops);
+    const end = Date.now();
+    // The model's own time when it gave one (not the wait in the queue behind an answer).
+    const ms = r.stats.totalMs > 0 ? Math.min(r.stats.totalMs, end - t0) : end - t0;
+    backgroundPassRan(kind ?? 'other', end - ms, end, {
+      prefill: r.stats.prefillTokens,
+      decode: r.stats.decodeTokens,
+    });
+    return r;
+  } catch (e) {
+    if (!(e instanceof BackgroundCancelled)) backgroundPassRan(kind ?? 'other', t0, Date.now());
+    throw e;
+  }
 }
 
 async function generate(

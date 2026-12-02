@@ -50,6 +50,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * now, a question would first read all of it in). Never waits. Android builds after vc17 only.
    */
   llmKeptState?(system: string): 'kept' | 'reading' | 'none';
+  /**
+   * How hot the phone is, from the thermal service (not the battery): "warm" from moderate,
+   * "hot" from severe. Android builds after vc18 only; absent before, and on iPhone.
+   */
+  thermalLevel?(): 'cool' | 'warm' | 'hot';
   /** Small persistent settings (not for secrets). */
   kvGet(key: string): string | null;
   listenWanted(): boolean;

@@ -13,8 +13,13 @@ export const NOTE_SILENCE_MS = 5 * 60_000;
 /** An update runs after this many new lines, or after a short pause in the talk. */
 export const NOTE_BATCH_LINES = 4;
 export const NOTE_PAUSE_MS = 20_000;
-/** Updates of one conversation at most this often (each is a model pass on the phone). */
-export const NOTE_MIN_INTERVAL_MS = 45_000;
+/**
+ * Updates of one conversation at most this often while it goes on (each is a model pass on the
+ * phone that reads the whole conversation again). Was 45 s: under an hour of steady talk around
+ * the phone (vc18 battery test) that was a pass nearly every tick, on top of the other passes.
+ * Its end still gets a pass at once.
+ */
+export const NOTE_MIN_INTERVAL_MS = 3 * 60_000;
 /** Lines given to the model (the phone's context is small): the start and the end. */
 export const NOTE_MAX_LINES = 80;
 /** A chat line about a note only while the conversation is recent; older notes are in Memory. */
