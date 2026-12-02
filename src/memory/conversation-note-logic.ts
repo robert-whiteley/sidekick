@@ -37,11 +37,18 @@ export type HeardLine = {
   broadcast?: boolean;
 };
 
-export type Conversation = { from: number; to: number; lines: HeardLine[] };
+export type Conversation<T extends { at: number } = HeardLine> = {
+  from: number;
+  to: number;
+  lines: T[];
+};
 
-/** Splits heard lines (oldest first) into conversations at [NOTE_SILENCE_MS] gaps. */
-export function splitConversations(lines: HeardLine[]): Conversation[] {
-  const groups: HeardLine[][] = [];
+/**
+ * Splits heard lines (oldest first) into conversations at [NOTE_SILENCE_MS] gaps. The notes and
+ * the "Show conversation" panel (conversation-times-logic.ts) share it, so both break alike.
+ */
+export function splitConversations<T extends { at: number }>(lines: T[]): Conversation<T>[] {
+  const groups: T[][] = [];
   for (const l of lines) {
     const g = groups[groups.length - 1];
     if (g && l.at - g[g.length - 1].at < NOTE_SILENCE_MS) g.push(l);

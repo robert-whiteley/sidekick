@@ -397,6 +397,9 @@ class SidekickNativeModule : Module() {
     // The phone's language setting as a BCP-47 tag ("de-AT").
     Function("phoneLocale") { java.util.Locale.getDefault().toLanguageTag() }
 
+    // The phone's "Use 24-hour format" setting (it can differ from the language's own habit).
+    Function("uses24HourClock") { android.text.format.DateFormat.is24HourFormat(context) }
+
     // Memory search vectors. Runs off the JS thread; returns one vector per text.
     AsyncFunction("embed") { modelPath: String, texts: List<String>, dims: Int ->
       Embedder.embed(context, modelPath, texts, dims).map { v -> v.map { it.toDouble() } }

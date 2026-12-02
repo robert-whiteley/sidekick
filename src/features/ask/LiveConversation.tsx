@@ -1,5 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
-import { ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AppState,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import SidekickNative from '../../../modules/sidekick-native';
 import { type LiveLine, liveTranscript, ORPHAN_WAIT_MS } from '@/engine/live-transcript';
@@ -12,6 +19,52 @@ import { inferNamesIfIdle } from '@/engine/name-inference';
 import { ingestJournal, listSpeakers, nameSpeaker, unsavedPeople } from '@/memory/store';
 import { AppText, makeStyles, radius, space, Tappable, TextButton, TextField, Toggle } from '@/ui';
 import { errorLabel } from '@/engine/log';
+import { conversationRows, nextTickIn } from './conversation-times-logic';
+
+/** From this text size up, a group's time sits on its own row so the words keep their width. */
+const STACK_TIME_SCALE = 1.3;
+
+/** 12- or 24-hour as the phone is set; undefined (the language's own habit) if unknown. */
+function phoneHour12(): boolean | undefined {
+  try {
+    const h24 = SidekickNative.uses24HourClock?.();
+    return h24 == null ? undefined : !h24;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * "Now" for the relative times ("2 min ago"). It moves only while the panel is on screen and the
+ * app is in front, at most once a minute and only while a line still reads as "N min ago"; it
+ * also catches up when new lines arrive or the panel comes back into view. No timer otherwise.
+ */
+function useNow(lines: LiveLine[], awake: boolean): { now: number; hour12?: boolean } {
+  const [clock, setClock] = useState(() => ({ now: Date.now(), hour12: phoneHour12() }));
+  useEffect(() => {
+    if (!awake) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- catch up on lines or wake
+    setClock({ now: Date.now(), hour12: phoneHour12() });
+  }, [lines, awake]);
+  const { now } = clock;
+  useEffect(() => {
+    const wait = awake ? nextTickIn(lines, now) : null;
+    if (wait == null) return;
+    const t = setTimeout(() => setClock((c) => ({ ...c, now: Date.now() })), wait);
+    return () => clearTimeout(t);
+  }, [lines, awake, now]);
+  return clock;
+}
+
+/** Whether the app is in front (the screen is on and Sidekick is showing). */
+function useAppActive(): boolean {
+  const [active, setActive] = useState(AppState.currentState !== 'background');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => setActive(s === 'active'));
+    return () => sub.remove();
+  }, []);
+  return active;
+}
 
 type People = Map<number, PersonRef & { nameAuto: boolean }>;
 
@@ -31,10 +84,13 @@ async function loadPeople(): Promise<People> {
 export function LiveConversation({
   listening,
   compact = false,
+  visible = true,
 }: {
   listening: boolean;
   /** The camera is open above it: fewer lines show, so the chat keeps its room. */
   compact?: boolean;
+  /** The chat screen is the one in view (not under Settings): relative times only move then. */
+  visible?: boolean;
 }) {
   const st = useStyles();
   const [lines, setLines] = useState<LiveLine[]>(liveTranscript.all);
@@ -43,6 +99,10 @@ export function LiveConversation({
   const [commandsOnly, setCommandsOnly] = useState(getSettings().instructionsOnly);
   const [renaming, setRenaming] = useState<{ id: number; name: string } | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
+  const appActive = useAppActive();
+  const { now, hour12 } = useNow(lines, listening && show && visible && appActive);
+  const rows = useMemo(() => conversationRows(lines, now, hour12), [lines, now, hour12]);
+  const stackTime = useWindowDimensions().fontScale >= STACK_TIME_SCALE;
 
   useEffect(
     () =>
@@ -155,34 +215,78 @@ export function LiveConversation({
               Nothing heard yet.
             </AppText>
           )}
-          {lines.map((l) => {
+          {rows.map((row) => {
+            if (row.kind === 'day')
+              return (
+                <AppText
+                  key={row.key}
+                  variant="caption"
+                  tone="muted"
+                  style={local.day}
+                  accessibilityRole="header"
+                >
+                  {row.label}
+                </AppText>
+              );
+            if (row.kind === 'break')
+              return (
+                <View key={row.key} style={local.divider} accessible accessibilityLabel={row.a11y}>
+                  <View style={st.rule} />
+                  <AppText variant="caption" tone="muted" style={local.dividerText}>
+                    {row.label}
+                  </AppText>
+                  <View style={st.rule} />
+                </View>
+              );
+            const l = row.line;
             const p = l.speakerId != null ? people.get(l.speakerId) : undefined;
             const label = l.isOwner ? 'You' : labelFor(l.speakerId, people);
             // An unsaved voice (no consent yet) has nothing stored to rename.
             const canRename = !l.isOwner && p && !p.isOwner && !isUnsavedId(p.id);
+            const notSaved = l.saved ? '' : ', not saved';
+            // The group's time is for the eye; TalkBack hears every line's own time in its label.
+            const time = row.time ? (
+              <AppText
+                variant="caption"
+                tone="faint"
+                style={stackTime ? undefined : local.time}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              >
+                {row.time}
+              </AppText>
+            ) : null;
             return (
-              <View key={l.at} style={local.line}>
-                <Tappable
-                  feedback="dim"
-                  hitSlop={4}
-                  disabled={!canRename}
-                  onPress={() => p && setRenaming({ id: p.id, name: p.name ?? '' })}
-                  accessibilityRole={canRename ? 'button' : undefined}
-                  accessibilityLabel={canRename ? `Rename ${label}` : undefined}
-                >
-                  <AppText variant="label" tone={l.saved ? 'primary' : 'faint'}>
-                    {label}
-                    {p?.nameAuto ? ' (auto)' : ''}
+              <View key={row.key} style={row.time ? local.groupStart : undefined}>
+                {stackTime && time}
+                <View style={local.line}>
+                  <Tappable
+                    feedback="dim"
+                    hitSlop={4}
+                    disabled={!canRename}
+                    onPress={() => p && setRenaming({ id: p.id, name: p.name ?? '' })}
+                    accessibilityRole={canRename ? 'button' : undefined}
+                    accessibilityLabel={canRename ? `Rename ${label}` : undefined}
+                    // Not a button: the line's own label below already says who.
+                    accessibilityElementsHidden={!canRename}
+                    importantForAccessibility={canRename ? 'auto' : 'no-hide-descendants'}
+                  >
+                    <AppText variant="label" tone={l.saved ? 'primary' : 'faint'}>
+                      {label}
+                      {p?.nameAuto ? ' (auto)' : ''}
+                    </AppText>
+                  </Tappable>
+                  <AppText
+                    variant="bodySmall"
+                    tone={l.saved ? 'default' : 'faint'}
+                    style={local.text}
+                    accessibilityLabel={`${label}, ${row.spoken}: ${l.text}${notSaved}`}
+                  >
+                    {l.text}
+                    {!l.saved ? '  · not saved' : ''}
                   </AppText>
-                </Tappable>
-                <AppText
-                  variant="bodySmall"
-                  tone={l.saved ? 'default' : 'faint'}
-                  style={local.text}
-                >
-                  {l.text}
-                  {!l.saved ? '  · not saved' : ''}
-                </AppText>
+                  {!stackTime && time}
+                </View>
               </View>
             );
           })}
@@ -225,6 +329,8 @@ const useStyles = makeStyles((c) => ({
     borderRadius: radius.md,
     backgroundColor: c.surface,
   },
+  // The hairlines either side of a conversation divider.
+  rule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.border },
 }));
 
 const local = StyleSheet.create({
@@ -233,7 +339,18 @@ const local = StyleSheet.create({
   scrollCompact: { maxHeight: 64 },
   shrink: { flexShrink: 1, minHeight: 0 },
   line: { flexDirection: 'row', gap: space.sm, paddingVertical: space.xxs },
-  text: { flexShrink: 1 },
+  text: { flexShrink: 1, flexGrow: 1 },
+  time: { flexShrink: 0, marginLeft: 'auto', paddingTop: 2 },
+  groupStart: { marginTop: space.xs },
+  day: { textAlign: 'center', marginTop: space.sm, marginBottom: space.xxs },
+  divider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    marginTop: space.sm,
+    marginBottom: space.xxs,
+  },
+  dividerText: { flexShrink: 1, textAlign: 'center' },
   modes: {
     flexDirection: 'row',
     columnGap: space.lg,

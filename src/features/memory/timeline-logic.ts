@@ -4,35 +4,38 @@ export function groupByDay<T extends { at: number }>(
   items: T[],
   now = new Date(),
 ): { day: string; items: T[] }[] {
-  const start = (t: number | Date) => {
-    const d = new Date(t);
-    d.setHours(0, 0, 0, 0);
-    return d.getTime();
-  };
-  const today = start(now);
   const out: { day: string; items: T[] }[] = [];
   let key = NaN;
   for (const it of items) {
-    const k = start(it.at);
+    const k = startOfDay(it.at);
     if (k !== key) {
       key = k;
-      const days = Math.round((today - k) / 86_400_000);
-      const day =
-        days === 0
-          ? 'Today'
-          : days === 1
-            ? 'Yesterday'
-            : new Date(k).toLocaleDateString(undefined, {
-                weekday: 'short',
-                day: 'numeric',
-                month: 'short',
-                ...(new Date(k).getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
-              });
-      out.push({ day, items: [] });
+      out.push({ day: dayLabel(k, now), items: [] });
     }
     out[out.length - 1].items.push(it);
   }
   return out;
+}
+
+/** Midnight (local) of the day [t] falls in. */
+export function startOfDay(t: number | Date): number {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+/** A day as a heading: Today, Yesterday, or the phone's short form ("Mon 3 Nov"). */
+export function dayLabel(at: number, now = new Date()): string {
+  const k = startOfDay(at);
+  const days = Math.round((startOfDay(now) - k) / 86_400_000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return new Date(k).toLocaleDateString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    ...(new Date(k).getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+  });
 }
 
 /** Who or what a memory came from, as the Memory lists show it. */
