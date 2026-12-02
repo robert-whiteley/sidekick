@@ -10,6 +10,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.LocationRequest
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -27,6 +28,10 @@ object Places {
   /** Location updates while listening: at most every 5 minutes or 100 m. */
   private const val MIN_TIME_MS = 5 * 60_000L
   private const val MIN_DISTANCE_M = 100f
+  /** Fused updates may be held and delivered together this late (fewer wake-ups). */
+  private const val MAX_BATCH_MS = 15 * 60_000L
+  /** LocationManager.FUSED_PROVIDER (API 31), spelled out so it compiles against older stubs too. */
+  private const val FUSED = "fused"
   /** A fix older than this isn't used to tag new memories. */
   const val MAX_AGE_MS = 2 * 60 * 60_000L
 
@@ -114,20 +119,44 @@ object Places {
     current(ctx)
   }
 
-  /** Starts low-power updates (network + GPS + whatever other apps already requested). */
+  /**
+   * Starts low-power updates: the fused provider at balanced accuracy, batched (Android 12+), else
+   * the network provider; plus the passive provider (fixes other apps already asked for). Never
+   * the GPS provider: a GPS request, even at one fix per 5 minutes, kept the GNSS receiver on for
+   * the whole of a 78-minute Listen run indoors (vc18 battery test; it never gets a fix there, so
+   * it never rests). Places and parking marks need tens of metres, which Wi-Fi and cell give.
+   */
   @SuppressLint("MissingPermission")
   @Synchronized
   fun startTracking(ctx: Context) {
     if (tracking || !hasPermission(ctx)) return
     val lm = ctx.getSystemService(LocationManager::class.java) ?: return
     refreshLastKnown(ctx)
-    for (p in listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.PASSIVE_PROVIDER)) {
+    val main = Looper.getMainLooper()
+    val fused =
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        runCatching {
+            if (!lm.isProviderEnabled(FUSED)) return@runCatching false
+            val req =
+              LocationRequest.Builder(MIN_TIME_MS)
+                .setQuality(LocationRequest.QUALITY_BALANCED_POWER_ACCURACY)
+                .setMinUpdateDistanceMeters(MIN_DISTANCE_M)
+                .setMaxUpdateDelayMillis(MAX_BATCH_MS)
+                .build()
+            lm.requestLocationUpdates(FUSED, req, ctx.mainExecutor, listener)
+            true
+          }
+          .onFailure { Log.w(TAG, "no updates from $FUSED", it) }
+          .getOrDefault(false)
+    val providers = if (fused) listOf(LocationManager.PASSIVE_PROVIDER) else listOf(LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+    for (p in providers) {
       runCatching {
         if (p == LocationManager.PASSIVE_PROVIDER || lm.isProviderEnabled(p)) {
-          lm.requestLocationUpdates(p, MIN_TIME_MS, MIN_DISTANCE_M, listener, Looper.getMainLooper())
+          lm.requestLocationUpdates(p, MIN_TIME_MS, MIN_DISTANCE_M, listener, main)
         }
       }.onFailure { Log.w(TAG, "no updates from $p", it) }
     }
+    Log.i(TAG, "location updates: ${if (fused) "fused (balanced, batched)" else "network"} + passive; no GPS")
     appCtx = ctx.applicationContext
     handler.postDelayed(heartbeat, HEARTBEAT_MS)
     runCatching { ctx.getSystemService(AudioManager::class.java)?.registerAudioDeviceCallback(audioCallback, handler) }
@@ -164,12 +193,19 @@ object Places {
     refreshLastKnown(ctx)
     if (Build.VERSION.SDK_INT >= 30) {
       val lm = ctx.getSystemService(LocationManager::class.java)
+      // Not GPS (see startTracking): the heartbeat asks every 15 minutes, and indoors a GPS
+      // request runs the receiver until it times out.
       val provider =
-        listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+        listOf(FUSED, LocationManager.NETWORK_PROVIDER)
           .firstOrNull { runCatching { lm?.isProviderEnabled(it) == true }.getOrDefault(false) }
       if (lm != null && provider != null) {
         runCatching {
-          lm.getCurrentLocation(provider, null, ctx.mainExecutor) { loc -> loc?.let(::offer) }
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val req = LocationRequest.Builder(0L).setQuality(LocationRequest.QUALITY_BALANCED_POWER_ACCURACY).build()
+            lm.getCurrentLocation(provider, req, null, ctx.mainExecutor) { loc -> loc?.let(::offer) }
+          } else {
+            lm.getCurrentLocation(provider, null, ctx.mainExecutor) { loc -> loc?.let(::offer) }
+          }
         }
       }
     }

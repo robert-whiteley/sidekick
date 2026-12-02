@@ -1,4 +1,5 @@
 import SidekickNative from '../../modules/sidekick-native';
+import { backgroundPassAllowed, heldBack } from './background-budget';
 import { askLlmInBackground, cancelLlm } from './llm';
 import {
   CONTEXT_WEIGHT,
@@ -14,6 +15,14 @@ let running: Promise<void> | null = null;
 let cancelled = false;
 let again = false;
 let lastId = 0;
+/** When the last names pass started (ms). */
+let lastPassAt = 0;
+/**
+ * The least time between names passes. It ran on every heard line (Listen's onTranscript and
+ * each memory tick): under an hour of steady talk (vc18 battery test, 201 lines) that kept the
+ * model busy most of the time. The next line or memory tick after this reads all lines since.
+ */
+export const NAMES_EVERY_MS = 2 * 60_000;
 /** "conversation:voice:name" already counted: one reading per voice per conversation. */
 const counted = new Set<string>();
 
@@ -33,10 +42,19 @@ export function inferNamesIfIdle(): Promise<void> {
   cancelled = false;
   again = false;
   running = (async () => {
+    // Not on every line: at most every [NAMES_EVERY_MS], reading all the lines since at once.
+    if (Date.now() - lastPassAt < NAMES_EVERY_MS) return;
     const convo = await currentConversationForNames(MAX_NAME_LINES, lastId);
     if (!convo) return;
     if (!SidekickNative.llmIsLoaded()) return;
-    const { text } = await askLlmInBackground(namePrompt(convo.lines), null, { maxTokens: 80 });
+    if (!backgroundPassAllowed('names')) return;
+    lastPassAt = Date.now();
+    const { text } = await askLlmInBackground(
+      namePrompt(convo.lines),
+      null,
+      { maxTokens: 80 },
+      'names',
+    );
     if (cancelled) return; // partial output: read again on the next line
     lastId = convo.lastId;
     const heard = convo.lines.map((l) => l.text).join(' ');
@@ -54,7 +72,7 @@ export function inferNamesIfIdle(): Promise<void> {
     }
   })()
     .catch((e) => {
-      if (!cancelled) console.log(`[names] inference failed: ${errorLabel(e)}`);
+      if (!cancelled && !heldBack(e)) console.log(`[names] inference failed: ${errorLabel(e)}`);
     })
     .finally(() => {
       running = null;

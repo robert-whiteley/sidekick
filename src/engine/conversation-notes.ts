@@ -1,4 +1,5 @@
 import SidekickNative from '../../modules/sidekick-native';
+import { backgroundPassAllowed, heldBack } from './background-budget';
 import { askLlmInBackground, cancelLlm } from './llm';
 import { notices } from './notices';
 import { getSettings } from './settings';
@@ -56,7 +57,7 @@ async function applyKind(c: Conversation, reply: string): Promise<Conversation> 
 
 /** Notes off: only asks what the talk is, once it is over, so a TV still makes no people. */
 async function kindPass(c: Conversation, live: LiveNote, now: number): Promise<LiveNote | null> {
-  const { text } = await askLlmInBackground(kindPrompt(c), null, { maxTokens: 8 });
+  const { text } = await askLlmInBackground(kindPrompt(c), null, { maxTokens: 8 }, 'kind');
   if (cancelled) return null;
   await applyKind(c, text);
   return { ...live, handled: c.lines.length, passAt: now };
@@ -64,9 +65,12 @@ async function kindPass(c: Conversation, live: LiveNote, now: number): Promise<L
 
 /** One model pass over [c]: writes or rewrites its note. Null if cancelled (try again later). */
 async function notePass(heard: Conversation, live: LiveNote, ended: boolean, now: number) {
-  const { text } = await askLlmInBackground(notePrompt(heard, live.note, live.handled), null, {
-    maxTokens: 240,
-  });
+  const { text } = await askLlmInBackground(
+    notePrompt(heard, live.note, live.handled),
+    null,
+    { maxTokens: 240 },
+    'notes',
+  );
   if (cancelled) return null;
   const c = await applyKind(heard, text);
   if (!withSomeone(c)) {
@@ -157,6 +161,8 @@ export function updateConversationNotes(now = Date.now()): Promise<void> {
         : ended && withSomeone(c) && state.handled < c.lines.length;
       if (due) {
         if (!SidekickNative.llmIsLoaded()) return; // written when the model is next loaded
+        // Over the background budget, or the phone is hot: written on a later tick.
+        if (!backgroundPassAllowed(notesOn ? 'notes' : 'kind')) return;
         const next = notesOn ? await notePass(c, state, ended, now) : await kindPass(c, state, now);
         if (!next) return;
         state = next;
@@ -182,7 +188,9 @@ export function updateConversationNotes(now = Date.now()): Promise<void> {
     }
   })()
     .catch((e) => {
-      if (!cancelled) console.log(`[notes] conversation note failed: ${errorLabel(e)}`);
+      // Held back (a question, or the phone hot): tried again on a later tick.
+      if (!cancelled && !heldBack(e))
+        console.log(`[notes] conversation note failed: ${errorLabel(e)}`);
     })
     .finally(() => {
       running = null;

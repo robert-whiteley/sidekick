@@ -11,6 +11,7 @@ import {
 } from '@/memory/photo-text';
 import { nextUncaptionedFrame, nextUndescribedPhoto, savePhotoDescription } from '@/memory/store';
 import { batteryState, chargerFallingBehind } from './battery';
+import { backgroundPassAllowed } from './background-budget';
 import { askLlmInBackground, cancelLlm, ensureLlm } from './llm';
 import { getSettings } from './settings';
 import { errorLabel } from './log';
@@ -29,7 +30,8 @@ export async function describeOnePhoto(busy: boolean): Promise<boolean> {
     busy,
     ...(await batteryState()),
   });
-  if (!ok) return false;
+  // Over the background budget, or the phone is hot: a later tick.
+  if (!ok || !backgroundPassAllowed('photos')) return false;
   const next = await nextUndescribedPhoto();
   if (!next) return false;
   cancelled = false;
@@ -39,7 +41,12 @@ export async function describeOnePhoto(busy: boolean): Promise<boolean> {
       await savePhotoDescription(next.id, null);
       return;
     }
-    const { text } = await askLlmInBackground(DESCRIBE_PROMPT, next.photoPath, { maxTokens: 120 });
+    const { text } = await askLlmInBackground(
+      DESCRIBE_PROMPT,
+      next.photoPath,
+      { maxTokens: 120 },
+      'photos',
+    );
     if (cancelled) return; // a question interrupted: try this photo again later
     await savePhotoDescription(next.id, parseDescription(text));
     console.log(`[photos] described ${next.id}`);
@@ -101,7 +108,12 @@ export async function captionOneFrame(busy: boolean): Promise<boolean> {
     }
     if (plan === 'load') await ensureLlm();
     if (cancelled) return;
-    const { text } = await askLlmInBackground(FRAME_PROMPT, next.photoPath, { maxTokens: 160 });
+    const { text } = await askLlmInBackground(
+      FRAME_PROMPT,
+      next.photoPath,
+      { maxTokens: 160 },
+      'photos',
+    );
     if (cancelled) return; // a question interrupted: caption this frame again later
     await savePhotoDescription(next.id, parseDescription(text));
     captionsThisCharge++;

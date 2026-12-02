@@ -49,7 +49,7 @@ export async function linesForFollowups(
 ): Promise<{ id: number; at: number; text: string; who: string }[]> {
   const db = await getDb();
   const r = await db.execute(
-    `SELECT m.id, m.at, m.text, m.kind, s.name, s.is_owner FROM moments m
+    `SELECT m.id, m.at, m.text, m.kind, s.name, s.is_owner, s.heard_as FROM moments m
      LEFT JOIN speakers s ON s.id = m.speaker_id
      WHERE m.followups_scanned = 0 AND m.kind IN ('speech', 'photo')
        AND length(m.text) > 0 AND m.at > ? ORDER BY m.at LIMIT ?`,
@@ -57,9 +57,11 @@ export async function linesForFollowups(
   );
   const read = r.rows.map((x) => ({
     x,
-    text: followupLineText(x.kind as string, x.text as string),
+    // A TV or radio voice sets the owner no to-dos: not worth a model pass (an hour of a TV on
+    // with Listen on kept the model busy reading it).
+    text: x.heard_as === 'broadcast' ? null : followupLineText(x.kind as string, x.text as string),
   }));
-  // Nothing to read (a photo question with no answer): mark it now, or it blocks the queue.
+  // Nothing to read (a photo question with no answer, a broadcast): mark it now, or it blocks the queue.
   await markFollowupsScanned(read.filter((l) => l.text == null).map((l) => l.x.id as number));
   return read
     .flatMap(({ x, text }) => (text == null ? [] : [{ x, text }]))

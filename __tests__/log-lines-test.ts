@@ -194,6 +194,18 @@ const REVIEWED: Record<string, string[]> = {
     "outcomes.map((o) => o.state).join(', ')", // done | waiting | failed | stopped, per part
     "recall.media?.kind ?? 'none'",
   ],
+  // A pass kind (facts | names | …), why it waits (phone hot | budget used (N of N s …)), token
+  // counts, seconds and the thermal level (cool | warm | hot).
+  'src/engine/background-budget.ts': [
+    'kind',
+    'why',
+    'secs',
+    'size',
+    'used',
+    'limit',
+    'windowMin',
+    'level',
+  ],
   'src/engine/describe-photos.ts': ['next.id'],
   'src/engine/downloads.ts': ['f.name', 'st.reason', 'attempt + 1'], // a model file of the catalog
   'src/engine/interpreter.ts': [
