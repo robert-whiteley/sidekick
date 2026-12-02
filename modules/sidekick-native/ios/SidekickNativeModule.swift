@@ -43,6 +43,11 @@ public class SidekickNativeModule: Module {
       Locale.current.identifier.replacingOccurrences(of: "_", with: "-")
     }
 
+    // The phone's 24-hour time setting: its hour pattern has no am/pm mark.
+    Function("uses24HourClock") { () -> Bool in
+      !(DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: Locale.current) ?? "").contains("a")
+    }
+
     // Small key/value settings. Not for secrets.
     Function("kvGet") { (key: String) -> String? in
       UserDefaults.standard.string(forKey: "sidekick." + key)

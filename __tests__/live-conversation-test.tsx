@@ -37,6 +37,31 @@ test('while listening, the switches and the heard lines show', async () => {
   expect(screen.getByText('Show conversation')).toBeTruthy();
 });
 
+test('lines show when they were said, with a divider between conversations', async () => {
+  const now = Date.now();
+  liveTranscript.clear();
+  liveTranscript.put({
+    at: now - 30 * 60_000,
+    text: 'Kick-off at three',
+    speakerId: null,
+    isOwner: false,
+    saved: true,
+  });
+  liveTranscript.put({
+    at: now - 2 * 60_000,
+    text: 'Shall we eat?',
+    speakerId: null,
+    isOwner: true,
+    saved: true,
+  });
+  await render(<LiveConversation listening />);
+  expect(screen.getByText('30 min ago', { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.getByText('28 min later')).toBeTruthy();
+  expect(screen.getByLabelText('New conversation, 28 minutes later')).toBeTruthy();
+  // TalkBack hears who, when and what for every line.
+  expect(screen.getByLabelText('You, 2 minutes ago: Shall we eat?')).toBeTruthy();
+});
+
 test('with Listen off the panel is gone, even with lines heard before', async () => {
   await render(<LiveConversation listening={false} />);
   expect(screen.queryByText('Instructions only')).toBeNull();

@@ -190,6 +190,8 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   speechSetAsrModel?(dir: string): Promise<boolean>;
   /** Android: the phone's language setting as a BCP-47 tag ("de-AT"). */
   phoneLocale?(): string;
+  /** The phone's 24-hour time setting (Android's own switch; on iPhone, from its region). */
+  uses24HourClock?(): boolean;
   /** Everything heard since the last call (JSON lines), cleared on read. */
   journalDrain(): string[];
   /**

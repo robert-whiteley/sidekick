@@ -2278,7 +2278,7 @@ export function AskScreen({
               onDismiss={() => setListenIntro(false)}
             />
           ) : null}
-          <LiveConversation listening={listening} compact={cameraOn} />
+          <LiveConversation listening={listening} compact={cameraOn} visible={focused} />
 
           <View style={styles.flex}>
             <ScrollView
