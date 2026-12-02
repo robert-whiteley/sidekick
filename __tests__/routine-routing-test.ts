@@ -58,6 +58,12 @@ it('a routine goes to the routine tool with what the model filled in, never to t
 it('Off the record, something to remember is answered in the chat, not refused', async () => {
   const q = 'Remember my test locker code is 4321';
   expect(
-    await runTool('remember', { fact: 'my locker code is 4321' }, q, { offRecord: true }, NOW),
+    await runTool(
+      'remember',
+      { do: 'remember', fact: 'my locker code is 4321' },
+      q,
+      { offRecord: true },
+      NOW,
+    ),
   ).toBeNull();
 });

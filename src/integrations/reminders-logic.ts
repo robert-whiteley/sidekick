@@ -222,6 +222,21 @@ export function namesItem(said: string, title: string, list: string | null = nul
   return s.every(inT) || t.every(inS);
 }
 
+/**
+ * Whether [title] holds at least half of the words in [said] that name a thing (and at least one),
+ * as namesItem reads words. Looser than namesItem, for checking a pick the model made itself:
+ * "the test locker code I told you" has "test", "locker" and "code" of "My test locker code is
+ * 2468", while "told" and "you" are not in it, so namesItem says no (phone, vc18). Words in
+ * common with nothing that names the thing ("what my wifi password is" and "… code is 2468"
+ * share only "is") are not enough.
+ */
+export function sharesThing(said: string, title: string, list: string | null = null): boolean {
+  const s = thingWords(said, list);
+  const t = thingWords(title, list);
+  const shared = s.filter((w) => t.some((x) => sameWord(w, x))).length;
+  return shared > 0 && shared * 2 >= s.length;
+}
+
 /** "Test apples, Test bread and Test cheese" for a read-back, the titles exactly as kept. */
 export function listOut(titles: string[]): string {
   if (titles.length <= 1) return titles[0] ?? '';

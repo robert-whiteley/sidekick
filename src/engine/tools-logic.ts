@@ -63,6 +63,8 @@ const when = (desc: string): ArgSpec => ({ type: 'datetime', desc });
 
 /** The note tool's choices (notes-tool.ts). */
 export const NOTE_DOS = ['new', 'find', 'append', 'change', 'delete'] as const;
+/** The remember tool's choice: keep a new fact, or forget one kept (forget-tool.ts). */
+export const REMEMBER_DOS = ['remember', 'forget'] as const;
 
 export const EDIT_OPS = [
   'rotate',
@@ -775,9 +777,18 @@ export const TOOLS: ToolSpec[] = [
     // forgetting is this tool's too, with a confirmation card (forget-tool.ts).
     desc: 'remember or forget a fact I tell you',
     kind: 'action',
+    // `do` is required and says the choice in words. With an optional `forget` flag (example
+    // {"fact": "..."}), "Forget my test locker code" said just after "Remember that my test locker
+    // code is 2468" was filled {"fact": "test locker code"}, so it was saved again as a new fact
+    // (phone, vc18, 2 Dec): a flag left out read as remember. As with the note tool's `do`.
     args: {
-      fact: req('the fact, as said; to forget: what to forget'),
-      forget: { type: 'boolean', desc: 'true if I ask you to forget or delete it' },
+      do: {
+        type: 'string',
+        values: [...REMEMBER_DOS],
+        required: true,
+        desc: 'remember: save a new fact I tell you; forget: I ask you to forget or delete a fact you saved',
+      },
+      fact: req('the fact, as said; to forget: which fact, as said'),
     },
   },
   {

@@ -7,7 +7,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { errorLabel, fileKind, logLabel, logWord } from '@/engine/log';
+import { argsLabel, errorLabel, fileKind, logLabel, logWord } from '@/engine/log';
+import { toolByName } from '@/engine/tools-logic';
 
 const ROOT = path.join(__dirname, '..');
 
@@ -56,6 +57,25 @@ describe('what a log line may carry', () => {
     expect(logLabel('Listening for "hey Anna"')).toBe('Listening for "…"');
     expect(logLabel('a'.repeat(100)).length).toBeLessThanOrEqual(41);
     expect(logLabel('')).toBe('-');
+  });
+
+  test("a tool's arguments print as choices, flags and lengths, never their words", () => {
+    const remember = toolByName('remember');
+    expect(argsLabel({ do: 'forget', fact: 'my test locker code' }, remember)).toBe(
+      'do=forget fact=19ch',
+    );
+    expect(argsLabel({ do: 'Remember', fact: 'code is 2468' }, remember)).toBe(
+      'do=remember fact=12ch',
+    );
+    // A key the tool doesn't have may be content: counted only.
+    expect(argsLabel({ 'anna lives at 14 elm road': true, fact: 'x' }, remember)).toBe(
+      'fact=1ch +1 other',
+    );
+    expect(argsLabel({ on: false, minutes: 30 }, { args: { on: {}, minutes: {} } })).toBe(
+      'on=false minutes=#',
+    );
+    expect(argsLabel(undefined, remember)).toBe('');
+    expect(argsLabel({ fact: 'x' }, undefined)).toBe('');
   });
 
   test('a file prints as its kind, never its name', () => {
@@ -145,7 +165,7 @@ function interpolations(text: string): string[] {
 
 /** Safe whatever the values: a helper's output, a count, a number, or one of two fixed words. */
 const SAFE: RegExp[] = [
-  /^(errorLabel|logWord|logLabel|fileKind)\([^()]*(\([^()]*\)[^()]*)*\)$/,
+  /^(errorLabel|logWord|logLabel|fileKind|argsLabel)\([^()]*(\([^()]*\)[^()]*)*\)$/,
   /^[\w.?!()[\]]+\.length$/,
   /^.+ \? '[^'$]*' : '[^'$]*'$/,
   /^Date\.now\(\) - [\w. -]+$/,
