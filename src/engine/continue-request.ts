@@ -18,7 +18,7 @@
  * Used by permissions (access.ts) and by confirmations that are the whole action (deleting
  * calendar events: `approval` + `noRerun`).
  *
- * A confirmation card can also be answered in words, typed or spoken ("yes", "no, keep it"):
+ * A delete's confirmation card (`byVoice`) can also be answered in words, typed or spoken ("yes", "no, keep it"):
  * while one is on screen its text is given to the sorter with the `card` tool (decide.ts), and
  * the model's yes or no comes back here (`answerCard`), the same as a tap on Delete or Cancel.
  * Before this, a spoken "Yes." to "Delete 1 reminder…?" was sorted as a new question ("Yes? How
@@ -59,6 +59,12 @@ export type Continue = {
   refused?: string;
   /** Do not ask the request again afterwards (the tap itself is the whole action). */
   noRerun?: boolean;
+  /**
+   * A delete the user asked for (with `noRerun`): the card may also be answered in words, yes
+   * or no (the card tool, `waitingCard`). Left out, the card is tap-only: anything that opens
+   * up the home (smart-home.ts), and changes, moves and set-ups.
+   */
+  byVoice?: boolean;
   /** A permission's name ("Calendar permission"): asking and the answer are recorded (activity.ts). */
   permission?: string;
   /**
@@ -217,7 +223,7 @@ export function continueAfter(c: Continue, now = Date.now()): boolean {
     if (r === false) permissionNote(c.permission, 'failed');
     if (r === false && c.refused) notices.post({ key: `${key}:no`, kind: 'info', text: c.refused });
   };
-  if (c.noRerun)
+  if (c.noRerun && c.byVoice)
     confirms.set(key, {
       key,
       group,

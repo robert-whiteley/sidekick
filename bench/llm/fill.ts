@@ -220,12 +220,17 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
     { q: 'Remember that the spare key is under the blue pot', a: "Got it, I'll remember that." },
   ],
   // Phone, vc18: a confirmation card waiting, answered in words. The app gives the request that
-  // made the card and the card's words as the exchange before (assistant.ts).
+  // made the card and the card's words as the exchange before (decide.ts cardAnswer).
   ['card', 'Yes.', { do: 'yes' }, CARD_TURN],
   ['card', 'Yes, delete it.', { do: 'yes' }, CARD_TURN],
   ['card', 'Go ahead', { do: 'yes' }, CARD_TURN],
   ['card', 'No, keep it', { do: 'no' }, CARD_TURN],
   ['card', 'Cancel', { do: 'no' }, CARD_TURN],
+  ['card', 'Ja, lösch es', { do: 'yes' }, CARD_TURN],
+  // Something else asked while the card waits: sorted again as if no card waited (decide.ts).
+  ['card', 'Delete my reminder to call the bank', { do: 'other' }, CARD_TURN],
+  ['card', 'Set a timer for 5 minutes', { do: 'other' }, CARD_TURN],
+  ['card', 'Delete Sam Lee from my contacts', { do: 'other' }, CARD_TURN],
 ];
 
 type Item = {

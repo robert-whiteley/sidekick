@@ -23,6 +23,44 @@ import {
   type Decision,
 } from './decide-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+import {
+  fillPrompt,
+  fillRetryPrompt,
+  parseFillReply,
+  ROUTER_SYSTEM,
+  toolByName,
+  validateCall,
+} from './tools-logic';
+
+/**
+ * The card's arguments' step, as tools.ts fillTool asks it (the same prompts, one retry with the
+ * reason when the schema refuses the reply): the card's words and the request that made it are
+ * the exchange before. "yes" or "no"; null when the request is about something else ("other"),
+ * or the reply can't be read.
+ */
+export async function cardAnswer(
+  question: string,
+  card: { text: string; question?: string | null },
+  now = new Date(),
+): Promise<'yes' | 'no' | null> {
+  const spec = toolByName('card')!;
+  const before = { q: card.question ?? '', a: card.text };
+  const ask = async (prompt: string) => {
+    const { text } = await askLlm(prompt, null, () => {}, {
+      system: ROUTER_SYSTEM,
+      maxTokens: 140,
+      scratch: true,
+    });
+    const call = parseFillReply(text, 'card');
+    if (!call) return { said: null, error: 'unparsed' };
+    if (call.tool === 'none') return { said: null, error: null };
+    const v = validateCall(call, [spec]);
+    return v.ok ? { said: v.args.do, error: null } : { said: null, error: v.error ?? 'refused' };
+  };
+  let r = await ask(fillPrompt(question, now, spec, before));
+  if (r.error) r = await ask(fillRetryPrompt(question, now, spec, r.error, before));
+  return r.said === 'yes' || r.said === 'no' ? r.said : null;
+}
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
@@ -38,11 +76,12 @@ export async function decideRequest(
   opts: {
     draftOpen?: boolean;
     /**
-     * The words of a confirmation card waiting for the user's OK ("Delete 1 reminder…?";
-     * continue-request.ts): the `card` tool can act only then. The request says a card waits;
-     * the words themselves go to the arguments' step (assistant.ts), not the sorter.
+     * A confirmation card waiting for the user's OK ("Delete 1 reminder…?"; continue-request.ts):
+     * its words and the request that made it. The `card` tool can act only then. The request
+     * says a card waits; the words themselves go to the card's arguments (cardAnswer), not the
+     * sorter.
      */
-    card?: string;
+    card?: { text: string; question?: string | null };
     photo?: boolean;
     /** A file is attached in the chat (a question about it is an answer). */
     file?: boolean;
@@ -101,7 +140,9 @@ export async function decideRequest(
   // read with it alone, and the kept one is read after the answer (llm.ts warmUp).
   const keptSystem = catalogSystem(kept);
   const cold = !!SHORT_PROMPT_WHEN_COLD && sidePromptCold(keptSystem);
-  const sort = async (previous?: { q: string; a: string }) => {
+  // [withCard] false: sorted again as if no card waited (the card's step said "other").
+  const sort = async (previous?: { q: string; a: string }, withCard = !!opts.card) => {
+    const can = withCard ? now : now.filter((t) => t.name !== 'card');
     const { text } = await askLlm(
       decidePrompt(
         question,
@@ -112,7 +153,7 @@ export async function decideRequest(
         extra,
         !!opts.device?.cameraOn,
         // A confirmation card waiting is said in the Request line (CARD_STATE).
-        !!opts.card,
+        withCard,
       ),
       null,
       () => {},
@@ -129,7 +170,7 @@ export async function decideRequest(
     const picked = parseClassify(text, DECIDE_TOOLS);
     return {
       decision:
-        picked.kind === 'do' && !now.some((t) => t.name === picked.tool)
+        picked.kind === 'do' && !can.some((t) => t.name === picked.tool)
           ? ({ kind: 'answer' } as Decision)
           : picked,
       reply: text.trim().slice(0, 30),
@@ -153,8 +194,20 @@ export async function decideRequest(
     follow = parseReply(text);
     first = `${text.trim().slice(0, 10)} > `;
   }
-  const r = await sort(follow ? opts.previous : undefined);
-  if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
+  let r = await sort(follow ? opts.previous : undefined);
+  // The card picked: its yes or no is read against the card's words and the request that made
+  // it. A request about something else ("Delete my reminder to call the bank" while the card is
+  // about the plants one) is sorted again as if no card waited, so it never confirms the card.
+  if (opts.card && r.decision.kind === 'do' && r.decision.tool === 'card') {
+    const said = await cardAnswer(question, opts.card).catch(() => null);
+    if (said) r.decision = { kind: 'do', tool: 'card', args: { do: said } };
+    else {
+      const again = await sort(follow ? opts.previous : undefined, false);
+      r = { ...again, reply: `${r.reply} > other > ${again.reply}` };
+    }
+  }
+  if (follow && r.decision.kind === 'do' && r.decision.tool !== 'card')
+    r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;
   return {
     decision: r.decision,

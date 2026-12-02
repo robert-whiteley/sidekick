@@ -309,6 +309,7 @@ export async function remindersTool(
     label: card.button,
     approval: true,
     noRerun: true,
+    byVoice: true,
     run: async () => {
       let text: string;
       let ok = false;

@@ -925,7 +925,7 @@ async function answerRequest(
           ? last
           : undefined,
       draftOpen,
-      ...(card ? { card: card.text } : {}),
+      ...(card ? { card: { text: card.text, question: card.question } } : {}),
       photo: !!photoNow,
       file: !!opts?.attached,
       device: {
@@ -969,13 +969,12 @@ async function answerRequest(
         last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS
           ? (opts?.part?.previous ?? lastExchange ?? last)
           : opts?.part?.previous;
-      // The card's yes or no is read against the card: the request it confirms and its words.
-      const cardTurn =
-        decision.tool === 'card' && card ? { q: card.question ?? '', a: card.text } : undefined;
-      const fill = await fillTool(question, decision.tool, {
-        previous:
-          cardTurn ?? decision.previous ?? (decision.tool === 'research' ? recentTurn : undefined),
-      }).catch(() => null);
+      // Filled already: the card's yes or no (decide.ts cardAnswer).
+      const fill = decision.args
+        ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
+        : await fillTool(question, decision.tool, {
+            previous: decision.previous ?? (decision.tool === 'research' ? recentTurn : undefined),
+          }).catch(() => null);
       // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
       // and whether the last exchange went with it (phone, vc18: "remember args remember" did
       // not show that a forget came back as a remember).

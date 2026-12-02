@@ -96,6 +96,7 @@ export async function routineTool(
       label: chosen.length === 1 ? 'Delete' : `Delete ${chosen.length}`,
       approval: true,
       noRerun: true,
+      byVoice: true,
       run: async () => {
         const ids = new Set(listRoutines().map((r) => r.id));
         const gone = chosen.filter((r) => ids.has(r.id));

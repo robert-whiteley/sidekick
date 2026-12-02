@@ -55,6 +55,7 @@ export async function forgetTool(what: string, question: string, ask: Ask): Prom
     label: card.button,
     approval: true,
     noRerun: true,
+    byVoice: true,
     run: async () => {
       let n = 0;
       let failed = 0;

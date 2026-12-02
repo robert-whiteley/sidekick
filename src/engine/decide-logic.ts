@@ -144,7 +144,13 @@ export type Decision =
    * previous: the chat's last exchange, when the model said the request is a follow-up to it
    * ("send that to Sarah as well"): the tool's arguments are filled with it.
    */
-  | { kind: 'do'; tool: string; previous?: { q: string; a: string } };
+  | {
+      kind: 'do';
+      tool: string;
+      previous?: { q: string; a: string };
+      /** Already filled (the card's yes or no, decide.ts cardAnswer): no arguments' step. */
+      args?: Record<string, unknown>;
+    };
 
 const DO = /^\W*DO\W+([a-z_]+)\b/i;
 

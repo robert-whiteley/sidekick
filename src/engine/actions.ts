@@ -785,6 +785,7 @@ export async function planDeleteEvents(
     label: plan.button,
     approval: true,
     noRerun: true,
+    byVoice: true,
     run: async () => {
       let text: string;
       let gone: string[] = [];

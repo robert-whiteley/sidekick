@@ -334,12 +334,17 @@ export const TOOLS: ToolSpec[] = [
     name: 'card',
     desc: 'just my yes or no to the card waiting for my OK (the request says one waits), asking nothing new',
     kind: 'action',
-    // Said in the arguments' step only (the sorter reads the line above): "Cancel" to a delete
-    // card was filled as yes, cancelling the reminder (fill bench, 2 Dec). A no is the safe side.
+    // Said in the arguments' step only (the sorter reads the line above), with the card's words
+    // and the request that made it (decide.ts cardAnswer): "Cancel" to a delete card was filled
+    // as yes, cancelling the reminder (fill bench, 2 Dec). A no is the safe side. "other": the
+    // request is not an answer to the card ("Delete my reminder to call the bank" while the card
+    // is about the plants one) and is sorted again as if no card waited.
     args: {
       do: {
-        ...oneOf(['yes', 'no'], true),
-        desc: 'yes: the card goes ahead; no (also cancel or stop): the card goes and nothing is done',
+        ...oneOf(['yes', 'no', 'other'], true),
+        desc:
+          'yes: the card goes ahead; no (also cancel or stop): the card goes and nothing is done; ' +
+          'other: the request asks for something else, not a yes or no to this card',
       },
     },
   },

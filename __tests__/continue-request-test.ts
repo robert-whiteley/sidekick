@@ -184,6 +184,7 @@ describe('a confirmation card answered in words (the card tool)', () => {
         label: 'Delete',
         approval: true,
         noRerun: true,
+        byVoice: true,
         run: async () => {
           const ok = await run();
           notices.post({
@@ -203,7 +204,17 @@ describe('a confirmation card answered in words (the card tool)', () => {
     expect(waitingCard(1000)).toBeNull();
     confirm(async () => true);
     expect(waitingCard(2000)).toEqual({ text: words, question: ask, at: 1000 });
-    // A permission card is not one: the tap asks the phone, not the user's OK.
+    // Nor a card left tap-only (opening a door, smart-home.ts), nor a permission card (the tap
+    // asks the phone, not the user's OK).
+    continueAfter({
+      key: 'smart-home',
+      text: 'Unlock Front door?',
+      label: 'Unlock',
+      approval: true,
+      noRerun: true,
+      run: async () => true,
+    });
+    expect(waitingCard(2000)?.text).toBe(words);
     continueAfter({
       key: 'access:calendar',
       text: 'Needs calendar',

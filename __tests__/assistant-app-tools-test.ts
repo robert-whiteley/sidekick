@@ -572,14 +572,22 @@ it('a confirmation card waiting: the sorter reads its words and the yes goes to 
     label: 'Delete',
     approval: true,
     noRerun: true,
+    byVoice: true,
     run: async () => true,
   });
   endRequest();
-  sortedAs('card');
+  // The card's yes comes filled from the sorter's step (decide.ts cardAnswer).
+  mockDecide.mockResolvedValue({
+    decision: { kind: 'do', tool: 'card', args: { do: 'yes' } },
+    ms: 0,
+    reply: 'card',
+  });
   mockRunTool.mockResolvedValue({ kind: 'reply', text: 'Deleted 1 reminder.' });
   const r = await answer('Yes.', null, () => {});
-  expect(mockDecide.mock.calls[0][1]).toMatchObject({ card: words });
-  expect(mockRunTool.mock.calls[0][0]).toBe('card');
+  expect(mockDecide.mock.calls[0][1]).toMatchObject({
+    card: { text: words, question: 'Delete the reminder to water the test plants' },
+  });
+  expect(mockRunTool.mock.calls[0].slice(0, 2)).toEqual(['card', { do: 'yes' }]);
   expect(r.text).toBe('Deleted 1 reminder.');
   // No card on screen (a new chat takes it away): nothing about one goes to the sorter.
   startNewChat(0);
@@ -589,7 +597,7 @@ it('a confirmation card waiting: the sorter reads its words and the yes goes to 
 });
 
 it('a card that came after the last answered exchange: that exchange is not read with the yes', async () => {
-  type Opts = { previous?: unknown; card?: string };
+  type Opts = { previous?: unknown; card?: { text: string } };
   startNewChat();
   mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
   await answer('Who wrote Dracula?', null, () => {});
@@ -601,12 +609,13 @@ it('a card that came after the last answered exchange: that exchange is not read
     text: 'Delete it?',
     label: 'Delete',
     noRerun: true,
+    byVoice: true,
     run: async () => true,
   });
   endRequest();
   jest.advanceTimersByTime(1000);
   await answer('Yes.', null, () => {});
   const last = mockDecide.mock.calls.at(-1)![1] as Opts;
-  expect(last.card).toBe('Delete it?');
+  expect(last.card?.text).toBe('Delete it?');
   expect(last.previous).toBeUndefined();
 });
