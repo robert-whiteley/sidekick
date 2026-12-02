@@ -477,6 +477,8 @@ export function AskScreen({
   const micPress = useRef<{ start: number; at: Point; end?: boolean } | null>(null);
   /** A dictation is being sent: waiting for its final words (Send is not pressed twice). */
   const dictationSendingRef = useRef(false);
+  /** The composer is being sent by the mic (tap → Send, or hold and let go): asked as spoken. */
+  const voiceSendRef = useRef(false);
   /** The composer's mic is dictating: heard words go into the field, nothing is sent. */
   const dictationRef = useRef<Dictation | null>(null);
   /** Microphone access was given in this session: later presses start with no wait. */
@@ -986,6 +988,8 @@ export function AskScreen({
         setStatus(heard || send ? '' : "I didn't catch that.");
         if (!send) return;
         dictationSendingRef.current = false;
+        // Said, not typed: the answer is spoken back like any voice question.
+        voiceSendRef.current = !!heard;
         await ask();
         return;
       }
@@ -1298,7 +1302,9 @@ export function AskScreen({
     clearBargeWait();
     // The first-run hello (three things to try) goes once anything is sent; it is posted once.
     notices.dismiss(INTRO_NOTICE);
-    const voiced = from ? from.spoken : spoken !== undefined;
+    const voiceSend = voiceSendRef.current;
+    voiceSendRef.current = false;
+    const voiced = from ? from.spoken : spoken !== undefined || (typed && voiceSend);
     if (from) [followUp, offRecordNow] = [from.followUp, from.offRecord];
     // Editing a queued message: the new text takes its place in the queue.
     const eq = editingQueuedRef.current;
@@ -1352,7 +1358,7 @@ export function AskScreen({
           id: `q${at}`,
           text,
           at,
-          spoken: !typed,
+          spoken: !typed || voiceSend,
           followUp,
           offRecord: offRecordNow,
           ...(photoNow ? { photo: photoNow } : {}),
