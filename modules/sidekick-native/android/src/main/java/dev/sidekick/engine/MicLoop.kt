@@ -146,6 +146,8 @@ object MicLoop {
    * so short lines aren't all "Someone".
    */
   private const val MIN_LINE_VOICEPRINT_SEC = 0.5f
+  /** How much of Sidekick's voice, alone in the mic, its own voiceprint is taken from. */
+  private const val ECHO_PRINT_SEC = 1.5f
   /** Short replies that still get a voiceprint: consent needs to know which voice said yes. */
   private val AGREEMENT =
     Regex(
@@ -399,6 +401,8 @@ object MicLoop {
     var voiceLast = -1L
     // The last mic sample (absolute) at which someone was talking over Sidekick, or -1.
     var overTalkAt = -1L
+    // This stretch's own-voice voiceprint is taken (or can't be: someone talked over it first).
+    var echoTaken = false
     var ducked = false
     var wake = engine?.newWakeStream(wakeKeywords)
     var keywordsInUse = wakeKeywords
@@ -454,6 +458,8 @@ object MicLoop {
           stretch++
           overTalkAt = -1L
           voiceFrom = heard.total
+          echoTaken = false
+          echoPrint = null
         }
         // Set here, or by the speech thread when a held line turned out to be the owner's.
         bargedIn = bargedStretch == stretch
@@ -490,6 +496,18 @@ object MicLoop {
           }
           // Someone is talking over Sidekick now: a line closed meanwhile is checked, not dropped.
           if (!bargedIn && owner != null && (barge.ducked() || ownerGate.holding())) overTalkAt = heard.total
+          // Sidekick's own voice as the mic hears it, from the first seconds it talked alone, for
+          // the owner check over it (OwnerBarge.score). Not when anyone talked over it by then.
+          if (!echoTaken && owner != null) {
+            if (barge.ducked() || ownerGate.holding()) {
+              echoTaken = true
+            } else if (heard.total - voiceFrom >= ECHO_PRINT_SEC * SAMPLE_RATE) {
+              echoTaken = true
+              val own = heard.range(voiceFrom, voiceFrom + (ECHO_PRINT_SEC * SAMPLE_RATE).toLong())
+              val id = stretch
+              quick.execute { takeEchoPrint(engine, own, id) }
+            }
+          }
           val duck = !bargedIn && (barge.ducked() || ownerGate.holding())
           if (duck != ducked) Voice.duck(duck)
           ducked = duck
@@ -638,6 +656,9 @@ object MicLoop {
     }
   }
 
+  /** Sidekick's own voice in the mic this stretch (takeEchoPrint), or null. */
+  @Volatile private var echoPrint: FloatArray? = null
+
   /** Numbers each stretch of Sidekick's voice (OwnVoice.newStretch); set on the mic thread. */
   @Volatile private var stretch = 0
   /** The stretch the last barge-in stopped (a barge-in is once per stretch). */
@@ -681,8 +702,8 @@ object MicLoop {
         return
       }
       val v = engine.voiceprint(audio)
-      val sim = v?.let { Turns.cosine(it, owner) }
-      if (!OwnerBarge.isOwner(v, owner)) {
+      val sim = v?.let { OwnerBarge.score(it, owner, echoPrint) }
+      if (!OwnerBarge.isOwner(v, owner, echoPrint)) {
         Log.i(TAG, "talked-over line not the owner's voice (similarity ${sim?.let { "%.2f".format(it) }}): dropped")
         // It still holds Sidekick's voice, which pulls any voiceprint down: not counted as another voice.
         return
@@ -725,21 +746,36 @@ object MicLoop {
       }
       // Conversation (not a question to Sidekick): one line per person, cut where the voice changes.
       if (!questionLikely && audio.size >= 2 * LineSplit.JUDGE_SEC * SAMPLE_RATE) {
-        val pieces = LineSplit.blocks(audio, engine.speechPieces(audio))
-        val parts = LineSplit.parts(audio.size, pieces, { a, b -> engine.voiceprint(audio.copyOfRange(a, b)) })
-        if (parts.size > 1) {
-          Log.i(TAG, "line cut in ${parts.size} where the voice changes")
-          // One transcription of the whole line (cutting it would cut words), shared out by time.
-          val texts = LineSplit.shareWords(engine.transcribeWords(audio), parts)
-          for ((i, p) in parts.withIndex()) {
-            if (texts[i].isBlank()) {
-              Log.i(TAG, "part ${i + 1} of a cut line dropped: no words in it")
-              continue
-            }
-            handleLine(ctx, engine, audio.copyOfRange(p.first, p.second), atMs + p.first * 1000L / SAMPLE_RATE, texts[i])
-          }
+        // One transcription of the whole line (cutting it would cut words), shared out by time.
+        val words = engine.transcribeWords(audio)
+        val wordTexts = words.map { it.first }
+        // Sidekick called in this line, which the spotter missed: never cut away from its question.
+        if (startsWithWake(wordTexts.joinToString(" "))) {
+          handleLine(ctx, engine, audio, atMs, heard = wordTexts.joinToString(" "), ownerHeard = ownerHeard)
           return
         }
+        val call = WakeCut.callInside(wordTexts, wakePhrase)
+        if (call > 0) {
+          splitAtCall(ctx, engine, audio, atMs, words, call, ownerHeard)
+          return
+        }
+        val pieces = LineSplit.blocks(audio, engine.speechPieces(audio))
+        val parts = LineSplit.parts(audio.size, pieces, { a, b -> engine.voiceprint(audio.copyOfRange(a, b)) })
+        if (parts.size <= 1) {
+          // Already transcribed: not again.
+          handleLine(ctx, engine, audio, atMs, heard = wordTexts.joinToString(" "), ownerHeard = ownerHeard)
+          return
+        }
+        Log.i(TAG, "line cut in ${parts.size} where the voice changes")
+        val texts = LineSplit.shareWords(words, parts)
+        for ((i, p) in parts.withIndex()) {
+          if (texts[i].isBlank()) {
+            Log.i(TAG, "part ${i + 1} of a cut line dropped: no words in it")
+            continue
+          }
+          handleLine(ctx, engine, audio.copyOfRange(p.first, p.second), atMs + p.first * 1000L / SAMPLE_RATE, texts[i])
+        }
+        return
       }
       handleLine(ctx, engine, audio, atMs, wake = wake?.takeIf { asked }, ownerHeard = ownerHeard)
     } catch (t: Throwable) {
@@ -760,6 +796,8 @@ object MicLoop {
     heard: String? = null,
     wake: WakeCut.Tag? = null,
     ownerHeard: Boolean = false,
+    /** False: the words before a call to Sidekick in the same breath (splitAtCall), never a question. */
+    mayAsk: Boolean = true,
   ) {
     try {
       val t0 = System.currentTimeMillis()
@@ -778,6 +816,16 @@ object MicLoop {
         Log.i(TAG, "line dropped: no words heard in it ($ms ms${if (sttAudio !== audio) ", padded" else ""})")
         return
       }
+      // Sidekick called after other words with no pause, and the spotter missed it ("… Hey
+      // Sidekick, what is …"): the line is cut there, so the call is a line of its own.
+      if (heard == null && wake == null && mayAsk && !startsWithWake(raw) && WakeCut.callInside(raw.trim().split(Regex("\\s+")), wakePhrase) > 0) {
+        val timed = words ?: engine.transcribeWords(sttAudio)
+        val k = WakeCut.callInside(timed.map { it.first }, wakePhrase)
+        if (k > 0) {
+          splitAtCall(ctx, engine, audio, atMs, timed, k, ownerHeard)
+          return
+        }
+      }
       val now = System.currentTimeMillis()
       val followUp = Voice.turns.isFollowUp(atMs, now)
       // Sidekick's own voice that got past the echo canceller (not a line in the owner's voice).
@@ -788,12 +836,17 @@ object MicLoop {
       val byWake = wake != null || now <= awaitingQuestionUntil || startsWithWake(raw)
       val (asks, said) =
         when {
+          !mayAsk -> false to raw
           words != null && wake != null -> true to WakeCut.request(words, wake.offset.toFloat() / SAMPLE_RATE, wakePhrase)
           byWake -> true to WakeCut.strip(raw, wakePhrase)
           // A reply that is only the wake word (slow speech): the question is the next line.
           followUp -> true to (if (WakeCut.isOnlyWake(raw, wakePhrase)) "" else raw)
           else -> false to raw
         }
+      if (!mayAsk && commandsOnly) {
+        Log.i(TAG, "words before the call not kept: Instructions only")
+        return
+      }
       // Once the owner's voice is known, only it asks, with the wake word or without: see OwnerAsk.
       val owner = OwnerVoice.centroid
       var voice: FloatArray? = null
@@ -858,7 +911,13 @@ object MicLoop {
       val appAnswers = isQuestion && route == AskRoute.By.APP
       if (appAnswers) {
         emit("onTranscript", mapOf("kind" to "question", "text" to text, "at" to atMs.toDouble()))
-        emit("onQuestion", mapOf("text" to text, "followUp" to followUp))
+        // The whole line as heard and whose voice it was in: the sorter may find it was not said
+        // to Sidekick at all (a mention of its name), and then nothing is answered.
+        val sim = voice?.let { v -> owner?.let { Turns.cosine(v, it) } }
+        emit(
+          "onQuestion",
+          mapOf("text" to text, "followUp" to followUp, "heard" to raw, "called" to byWake, "voice" to OwnerAsk.speaker(owner != null, ownerHeard, sim)),
+        )
       }
       // A voiceprint taken for the owner check is reused.
       if (voice == null) {
@@ -892,6 +951,29 @@ object MicLoop {
     }
   }
 
+  /**
+   * A line in which Sidekick was called after other words ([WakeCut.callInside] found it at
+   * [words]`[k]`): the words before are a line of their own that asks nothing, and the call with
+   * its question is the next line, from its own audio (so the owner check hears only that voice).
+   */
+  private fun splitAtCall(
+    ctx: Context,
+    engine: SpeechEngine,
+    audio: FloatArray,
+    atMs: Long,
+    words: List<Pair<String, Float>>,
+    k: Int,
+    ownerHeard: Boolean,
+  ) {
+    val cut = WakeCut.cutBefore(words, k, SAMPLE_RATE, audio.size)
+    Log.i(TAG, "Sidekick called inside the line (the spotter missed it): cut at ${cut * 1000L / SAMPLE_RATE} ms")
+    if (cut > 0) {
+      handleLine(ctx, engine, audio.copyOfRange(0, cut), atMs, heard = words.take(k).joinToString(" ") { it.first }, mayAsk = false)
+    }
+    val after = words.drop(k).joinToString(" ") { it.first }
+    handleLine(ctx, engine, audio.copyOfRange(cut, audio.size), atMs + cut * 1000L / SAMPLE_RATE, heard = after, ownerHeard = ownerHeard)
+  }
+
   /** Smart Turn on the turn so far (quick thread); the mic loop acts on [turnVerdict]. */
   private fun checkTurn(ctx: Context, audio: FloatArray, id: Int) {
     try {
@@ -906,16 +988,35 @@ object MicLoop {
     }
   }
 
-  /** Whether the voice talking over Sidekick is the owner's (quick thread). */
+  /**
+   * Sidekick's own voice in the mic in stretch [id], with nobody talking over it (quick thread):
+   * taken out of the owner check over it (OwnerBarge.score).
+   */
+  private fun takeEchoPrint(engine: SpeechEngine, audio: FloatArray, id: Int) {
+    val v = runCatching { engine.voiceprint(audio) }.getOrNull() ?: return
+    if (id == stretch) echoPrint = v
+  }
+
+  /**
+   * Whether the voice talking over Sidekick is the owner's (quick thread). A short interruption
+   * ("Stop.") is repeated to the length that gets a voiceprint (OwnerAsk.clip).
+   */
   private fun checkOwner(engine: SpeechEngine, clip: FloatArray, id: Int) {
     val owner = OwnerVoice.centroid
     val ok =
       if (owner == null) true
       else
         try {
-          val v = engine.voiceprint(clip)
-          Log.i(TAG, "barge-in voice check: similarity ${v?.let { "%.2f".format(Turns.cosine(it, owner)) }} (owner from ${OwnerBarge.BARGE_IN_VOICE})")
-          OwnerBarge.isOwner(v, owner)
+          val v = engine.voiceprint(OwnerAsk.clip(clip, (MIN_VOICEPRINT_SEC * SAMPLE_RATE).toInt()))
+          val echo = echoPrint
+          val plain = v?.let { "%.2f".format(Turns.cosine(it, owner)) }
+          val score = v?.let { "%.2f".format(OwnerBarge.score(it, owner, echo)) }
+          Log.i(
+            TAG,
+            "barge-in voice check: similarity $plain, without Sidekick's voice $score " +
+              "(${clip.size * 1000L / SAMPLE_RATE} ms${if (echo == null) ", its voice not taken" else ""}; owner from ${OwnerBarge.BARGE_IN_VOICE})",
+          )
+          OwnerBarge.isOwner(v, owner, echo)
         } catch (t: Throwable) {
           Log.w(TAG, "barge-in voice check failed", t)
           false

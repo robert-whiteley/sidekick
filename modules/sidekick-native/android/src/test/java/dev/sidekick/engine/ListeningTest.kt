@@ -98,12 +98,41 @@ class OwnerBargeTest {
   }
 
   @Test
-  fun aShortInterruptionIsGivenUpWithoutAVoiceCheck() {
+  fun aBlipOfSpeechIsGivenUpWithoutAVoiceCheck() {
     val g = OwnerBarge()
     g.feed(BargeIn.Action.STOP, false, true, chunk, true)
     val steps = (0 until 19).map { g.feed(BargeIn.Action.NONE, false, false, chunk, true) }
     assertEquals(OwnerBarge.Step.REJECT, steps.last())
     assertTrue(steps.none { it == OwnerBarge.Step.VERIFY })
+  }
+
+  @Test
+  fun aShortInterruptionIsCheckedOnWhatWasSaid() {
+    // "Stop." alone over an answer (phone, vc18): no check was made and the answer played on.
+    val g = OwnerBarge()
+    repeat(9) { g.feed(BargeIn.Action.DUCK, true, true, chunk, true) }
+    g.feed(BargeIn.Action.STOP, false, true, chunk, true)
+    val steps = (0 until 19).map { g.feed(BargeIn.Action.NONE, false, false, chunk, true) }
+    assertEquals(OwnerBarge.Step.VERIFY, steps.last())
+    assertEquals(10 * 512, g.clip().size) // the words, not the silence after them
+    assertTrue(g.holding())
+    assertTrue(g.verified(isOwner = true))
+  }
+
+  @Test
+  fun sidekicksOwnVoiceIsTakenOutOfTheCheckOverIt() {
+    val owner = floatArrayOf(1f, 0f, 0f)
+    val echo = floatArrayOf(0f, 1f, 0f)
+    // The owner's voice with much of Sidekick's in the clip: 0.20 plain, theirs without it.
+    val ownerOver = floatArrayOf(0.2f, 0.98f, 0f)
+    assertFalse(OwnerBarge.isOwner(ownerOver, owner))
+    assertTrue(OwnerBarge.isOwner(ownerOver, owner, echo))
+    // Another voice over Sidekick stays as far from the owner without it.
+    val otherOver = floatArrayOf(0.02f, 0.9f, 0.43f)
+    assertFalse(OwnerBarge.isOwner(otherOver, owner, echo))
+    // Never lower than the plain score; no echo taken, the plain score.
+    assertEquals(0.5f, OwnerBarge.score(floatArrayOf(0.5f, 0f, 0.866f), owner, floatArrayOf(1f, 0f, 0f)), 1e-3f)
+    assertEquals(Turns.cosine(ownerOver, owner), OwnerBarge.score(ownerOver, owner, null), 0f)
   }
 
   @Test

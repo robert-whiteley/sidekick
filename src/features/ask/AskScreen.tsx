@@ -32,6 +32,8 @@ import {
   useScheme,
 } from '@/ui';
 
+import { type Heard, heardLine } from '@/engine/decide-logic';
+
 import SidekickNative from '../../../modules/sidekick-native';
 import {
   answer as answerQuestion,
@@ -372,7 +374,7 @@ export function AskScreen({
   /** A spoken answer is still being said: background passes are held until the voice is idle. */
   const awaitingVoiceRef = useRef(false);
   const busyRef = useRef(true);
-  const askRef = useRef<(q: string, followUp?: boolean) => void>(() => {});
+  const askRef = useRef<(q: string, followUp?: boolean, heard?: Heard) => void>(() => {});
   // A routine run shown like a question (routines.ts): its label and "routine" mode for ask().
   const routineRef = useRef<{ label: string } | null>(null);
   const routineAskRef = useRef<(q: string) => Promise<void>>(async () => {});
@@ -743,7 +745,7 @@ export function AskScreen({
       }),
       SidekickNative.addListener('onQuestion', (e) => {
         clearBargeWait();
-        askRef.current(e.text, e.followUp);
+        askRef.current(e.text, e.followUp, heardLine(e));
       }),
       // Talking over the answer stops it (natively): what is said next is asked first.
       SidekickNative.addListener('onBargeIn', () => {
@@ -1292,6 +1294,8 @@ export function AskScreen({
     },
     /** A message sent while busy, now answered in turn. */
     from?: QueuedMessage,
+    /** Heard with Sidekick's name (the wake word): the whole line and whose voice. */
+    heardNow?: Heard,
   ) => {
     const typed = spoken === undefined && !again && !from;
     // Something was asked after a barge-in: no "didn't catch that" for it.
@@ -1300,6 +1304,7 @@ export function AskScreen({
     notices.dismiss(INTRO_NOTICE);
     const voiced = from ? from.spoken : spoken !== undefined;
     if (from) [followUp, offRecordNow] = [from.followUp, from.offRecord];
+    const heard = from ? from.heard : heardNow;
     // Editing a queued message: the new text takes its place in the queue.
     const eq = editingQueuedRef.current;
     if (typed && eq) {
@@ -1355,6 +1360,7 @@ export function AskScreen({
           spoken: !typed,
           followUp,
           offRecord: offRecordNow,
+          ...(heard ? { heard } : {}),
           ...(photoNow ? { photo: photoNow } : {}),
           ...(fileNow ? { file: fileNow } : {}),
         },
@@ -1554,6 +1560,7 @@ export function AskScreen({
         voiceAnswer: speak,
         where,
         setting,
+        heard,
         // Lookup off and the answer couldn't give the facts: the browser link, under it.
         onWebOffer: () => {
           webOffered = true;
@@ -1693,6 +1700,15 @@ export function AskScreen({
         return;
       }
       const r = first;
+      if (r.notAddressed) {
+        // Only Sidekick's name in talk not said to it: the question and its bubble go, unsaid.
+        console.log(`[ask] heard line not said to Sidekick: not answered`);
+        setMessages((m) => m.filter((x) => x.id !== userId && x.id !== replyId));
+        setSpeakingId(null);
+        setStatus('');
+        setProgress('');
+        return;
+      }
       written = r.text;
       const stopped = stopReasonRef.current ? true : undefined;
       // Android's voice says when it has finished (onVoiceIdle); background passes wait for that.
@@ -1952,7 +1968,8 @@ export function AskScreen({
 
   useEffect(() => {
     actionRef.current = onMessageAction;
-    askRef.current = (q: string, followUp?: boolean) => void ask(q, followUp);
+    askRef.current = (q: string, followUp?: boolean, heard?: Heard) =>
+      void ask(q, followUp, undefined, undefined, undefined, heard);
     // After Allow on a permission card: the request it stopped is asked again, its answer taking
     // the place of the "I need…" reply when that is still the last one (continue-request.ts).
     setRerunner((q) => {
