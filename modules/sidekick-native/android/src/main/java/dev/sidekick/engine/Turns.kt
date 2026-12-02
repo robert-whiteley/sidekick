@@ -152,11 +152,14 @@ object OwnVoice {
 }
 
 /**
- * Who may ask without saying the wake word. Once the owner's voice is known, a line taken as a
- * question only because it came in the follow-up window (and, with Instructions only on, any
- * spoken question) must be in the owner's voice: after a false wake by someone else, their next
- * lines were all answered as questions (phone check, 1 Dec: "Okay Google, set a timer" ran
- * do:timer). Lines the barge-in check already found to be the owner's need no second check.
+ * Who may ask. Once the owner's voice is known, every spoken line taken as a question must be in
+ * the owner's voice: after the wake word, in the follow-up window, and with Instructions only on.
+ * After a false wake by someone else, their next lines were all answered (phone check, 1 Dec:
+ * "Okay Google, set a timer" ran do:timer), and a false wake itself was answered: another voice
+ * said "Hey sidekicks are useful in films" and it was asked (phone, vc18; the line scored 0.18
+ * against the owner's voice and 0.86 against that voice). No setting lets other people ask;
+ * while the owner's voice is not known yet, anyone may. Lines the barge-in check already found
+ * to be the owner's need no second check, and push-to-talk is never checked.
  */
 object OwnerAsk {
   /**
@@ -168,9 +171,8 @@ object OwnerAsk {
    */
   const val VOICE = OwnerBarge.BARGE_IN_VOICE
 
-  /** Whether the line's voice must be checked before it is taken as a question. */
-  fun mustCheck(ownerKnown: Boolean, ownerHeard: Boolean, commandsOnly: Boolean, byWake: Boolean): Boolean =
-    ownerKnown && !ownerHeard && (commandsOnly || !byWake)
+  /** Whether the line's voice must be checked before it is taken as a question (wake word or not). */
+  fun mustCheck(ownerKnown: Boolean, ownerHeard: Boolean): Boolean = ownerKnown && !ownerHeard
 
   /**
    * The floor for a short line (under [OwnerBarge.MIN_VOICEPRINT_SEC]): its voiceprint is noisier,
@@ -178,16 +180,139 @@ object OwnerAsk {
    * lines used to be let through unchecked, and a two-word bystander line in the follow-up window
    * was answered (phone, vc17), as was a false wake whose question part was short ("… are useful
    * in films"). Other voices scored 0.03-0.10 on full lines; this leaves the owner room under 0.30.
+   * A short wake-word line gets the same floor.
    */
   const val SHORT_VOICE = 0.20f
 
   /**
    * Whether a line whose voiceprint is [voice] may ask; [short]: the line is under
-   * [OwnerBarge.MIN_VOICEPRINT_SEC] ([SHORT_VOICE] then). Only a line with no voiceprint at all
-   * (null: too short to take one) is not turned away on it.
+   * [OwnerBarge.MIN_VOICEPRINT_SEC] ([SHORT_VOICE] then). With the owner's voice known, a line
+   * with no voiceprint is turned away, as it cannot be told to be theirs: a bystander's "Okay."
+   * in the follow-up window had none and was answered as the owner's (phone, vc18).
    */
   fun accepts(voice: FloatArray?, owner: FloatArray?, short: Boolean = false): Boolean =
-    owner == null || voice == null || Turns.cosine(voice, owner) >= (if (short) SHORT_VOICE else VOICE)
+    owner == null || (voice != null && Turns.cosine(voice, owner) >= (if (short) SHORT_VOICE else VOICE))
+
+  /**
+   * Whether a line may ask, all cases. A full line (not [short]) needs [VOICE]. A short line
+   * after the wake word needs [SHORT_VOICE]. A short reply in the follow-up window ([reply]) is
+   * not judged by its voiceprint at the short floor: on ~0.5-1 s clips it does not tell the
+   * owner from others (phone, vc18: the owner's "Yes." scored 0.11, other voices 0.03-0.25, so
+   * the owner's one-word replies were turned away 3 times in 3). It is taken when the exchange
+   * is the owner's and nobody else has spoken since ([ownerContext], see [OwnerReply]), or when
+   * its voiceprint reaches the full floor anyway (above every other voice's short score seen).
+   */
+  fun acceptsLine(voice: FloatArray?, owner: FloatArray?, short: Boolean, reply: Boolean, ownerContext: Boolean): Boolean {
+    if (owner == null) return true
+    val sim = voice?.let { Turns.cosine(it, owner) }
+    return when {
+      !short -> sim != null && sim >= VOICE
+      reply -> ownerContext || (sim != null && sim >= VOICE)
+      else -> sim != null && sim >= SHORT_VOICE
+    }
+  }
+
+  /**
+   * The audio the check's voiceprint is taken from: a line shorter than [minSamples] is repeated
+   * until it is that long, so a one-word reply ("Okay.") still gets a voiceprint (the embedder
+   * gives none for a very short clip). Repeating adds no other voice to it.
+   */
+  fun clip(audio: FloatArray, minSamples: Int): FloatArray {
+    if (audio.isEmpty() || audio.size >= minSamples) return audio
+    val out = FloatArray(minSamples)
+    var i = 0
+    while (i < minSamples) {
+      val n = minOf(audio.size, minSamples - i)
+      audio.copyInto(out, i, 0, n)
+      i += n
+    }
+    return out
+  }
+}
+
+/**
+ * Whether the conversation going on is the owner's, for short replies in the follow-up window
+ * ([OwnerAsk.acceptsLine]). The exchange is the owner's from a question their voice was found in
+ * (a voiceprint at [OwnerAsk.VOICE] or more, the barge-in check, or push-to-talk, which only the
+ * owner holds) until another voice is heard: a line long enough for a reliable voiceprint
+ * ([OwnerBarge.MIN_VOICEPRINT_SEC]) that scores under [OwnerAsk.VOICE]. Someone else talking in
+ * the room, or a bystander's full follow-up, ends it; the owner's own short lines never do.
+ *
+ * Why this and not the short clip's own voiceprint: the owner and others overlap on short clips
+ * (0.11 vs 0.03-0.25), so any floor lets bystanders through or keeps the owner out, whereas full
+ * lines separate cleanly (owner 0.79-0.93, others 0.03-0.22). Joining the short clip to the
+ * owner's earlier clip was not used: the owner's audio would pull any voice towards theirs. What
+ * it cannot catch: a bystander whose only words since the owner's ask are a short reply.
+ * All times are when a line began (ms).
+ */
+class OwnerReply(private val keepMs: Long = KEEP_MS) {
+  private var ownerAt = -1L
+  private var otherAt = -1L
+
+  /** A question in the owner's voice, begun at [atMs]. */
+  @Synchronized
+  fun ownerAsked(atMs: Long) {
+    ownerAt = maxOf(ownerAt, atMs)
+  }
+
+  /** A line clearly in another voice, begun at [atMs]. */
+  @Synchronized
+  fun otherVoice(atMs: Long) {
+    otherAt = maxOf(otherAt, atMs)
+  }
+
+  /** Whether a short reply begun at [lineAt] belongs to the owner's exchange. */
+  @Synchronized
+  fun accepts(lineAt: Long): Boolean = ownerAt >= 0 && lineAt >= ownerAt && lineAt - ownerAt <= keepMs && otherAt < ownerAt
+
+  @Synchronized
+  fun reset() {
+    ownerAt = -1L
+    otherAt = -1L
+  }
+
+  companion object {
+    /** A spoken conversation's exchanges are minutes long at most; older asks no longer count. */
+    const val KEEP_MS = 5 * 60_000L
+
+    /** Whether a line at [sim] to the owner, [seconds] long, is clearly someone else's. */
+    fun isOther(sim: Float, seconds: Float): Boolean = seconds >= OwnerBarge.MIN_VOICEPRINT_SEC && sim < OwnerAsk.VOICE
+
+    /** Whether a question at [sim] to the owner (null: none) shows the owner's voice. */
+    fun isOwners(sim: Float?): Boolean = sim != null && sim >= OwnerAsk.VOICE
+  }
+}
+
+/**
+ * Short audio for speech-to-text: a line under [minSamples] gets silence after it up to that
+ * length. Speech-to-text gave nothing for very short clips, so the owner's one-word "Yes." in
+ * the follow-up window was dropped without a word in the log (phone, vc18). Silence only after
+ * the words, so word times (WakeCut) do not move.
+ */
+object SttPad {
+  const val MIN_SEC = 1.0f
+
+  fun pad(audio: FloatArray, minSamples: Int): FloatArray =
+    if (audio.size >= minSamples) audio else audio.copyOf(minSamples)
+}
+
+/**
+ * Who answers a spoken question. The app answers while its screen can: it listens for questions
+ * and its activity is alive. Otherwise the listen service answers by itself, as with the app in
+ * the background. After Back closed the app's activity, the app was still sent each question but
+ * no longer answered it, and the listen service was never asked (phone, vc18: "question ready"
+ * three times, nothing said; Home kept the activity and worked). With neither there, the line is
+ * not taken as a question (nobody would answer it).
+ */
+object AskRoute {
+  enum class By { APP, SERVICE, NOBODY }
+
+  fun of(jsAnswers: Boolean, appListening: Boolean, appAlive: Boolean, serviceAnswers: Boolean): By =
+    when {
+      jsAnswers && appListening && appAlive -> By.APP
+      serviceAnswers -> By.SERVICE
+      else -> By.NOBODY
+    }
 }
 
 /**
