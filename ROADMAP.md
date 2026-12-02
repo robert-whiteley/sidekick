@@ -31,8 +31,9 @@ Current phase details: `docs/PLAN-v2.md`. Left out or rejected on purpose: ADR 0
   Order for the next build (Play has no API for these forms; it shows them only once a build
   asking for the permissions is uploaded): 1. take them out of `blockedPermissions` and upload to
   closed testing (alpha); 2. the owner pastes the form texts in Play Console → App content (about
-  10 minutes); 3. Google reviews them (days); 4. once approved, roll that build out. Until then the
-  privacy policy describes both on Android although 1.0.3 leaves them out.
+  10 minutes); 3. Google reviews them (days); 4. once approved, roll that build out. The privacy
+  texts (`docs/privacy-policy.md`, `PRIVACY.md`, `docs/store/data-safety.md`) say both are not in
+  this Android version; put the Android wording back in that build.
 
 - **Settings text, left from wave 2:** buttons for action settings (Export everything, Add Quick Settings tile …) mostly take their title from the registry but a few keep their own verb; the speed slider has no press-and-hold help (its line is always shown); the choices of a setting are still listed on the screen as well as in the registry. SearXNG server, news feeds and the camera frame options are technical and could move under Advanced.
 - **Ask Sidekick bar on a page opened by a link:** the message waits and the chat opens to answer it; answering in place would need the chat's send path mounted at the app root.
