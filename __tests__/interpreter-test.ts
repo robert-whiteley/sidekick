@@ -1,5 +1,7 @@
 /** The interpreter's pure logic: languages, prompts, reading the model's replies, routing. */
 import {
+  ASK_AGAIN,
+  askAgainPrompt,
   endCheckPrompt,
   endConfirmed,
   androidSpeech,
@@ -72,6 +74,17 @@ describe('turn prompt', () => {
     expect(p).not.toContain('t1');
     expect(p).toContain('t2 → s2');
     expect(p).toContain('t3 → s3');
+  });
+  it('asking the other person to say it again: one line in their language, read like a turn', () => {
+    const de = interpretLanguage('de')!;
+    const p = askAgainPrompt(en, de);
+    expect(p).toContain('Translate from English into German');
+    expect(p).toContain(ASK_AGAIN);
+    expect(p).toContain('SAY: <what they said, in German>');
+    expect(p).not.toContain('SIDEKICK');
+    expect(parseTurnReply(`${ASK_AGAIN}\nEntschuldigung, bitte noch einmal.`, ASK_AGAIN)).toBe(
+      'Entschuldigung, bitte noch einmal.',
+    );
   });
 });
 

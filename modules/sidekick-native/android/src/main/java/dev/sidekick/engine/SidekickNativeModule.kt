@@ -364,21 +364,19 @@ class SidekickNativeModule : Module() {
 
     // Ends it and transcribes with the side's model: "main" (the usual speech-to-text, for the
     // owner's English), "parakeet" (v3 folder), "nemo_ctc" (Parakeet ja folder), "dolphin"
-    // (Dolphin folder) or "whisper" (folder + language).
+    // (Dolphin folder) or "whisper" (folder + language). A quiet clip is raised to speech level
+    // first (ClipGain).
     AsyncFunction("interpretHeard") { kind: String, dir: String, language: String ->
       val audio = MicLoop.stopPtt().audio
       if (audio.size < SAMPLE_RATE / 4) return@AsyncFunction ""
-      if (kind == "main") Speech.engine(context, MicLoop.wakeKeywords).transcribe(audio)
-      else InterpretAsr.transcribe(context, kind, dir, language, audio)
+      InterpretAsr.hear(context, kind, dir, language, audio)
     }
 
     // Transcribes a WAV file the same way (bench: made-up test clips).
     AsyncFunction("interpretHeardWav") { wavPath: String, kind: String, dir: String, language: String ->
       val audio = Wav.read16kMono(java.io.File(wavPath))
       val t0 = android.os.SystemClock.elapsedRealtime()
-      val text =
-        if (kind == "main") Speech.engine(context, MicLoop.wakeKeywords).transcribe(audio)
-        else InterpretAsr.transcribe(context, kind, dir, language, audio)
+      val text = InterpretAsr.hear(context, kind, dir, language, audio)
       mapOf("text" to text, "ms" to (android.os.SystemClock.elapsedRealtime() - t0).toDouble())
     }
 

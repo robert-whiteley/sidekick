@@ -6,6 +6,8 @@ import SidekickNative from '../../modules/sidekick-native';
 import { connection, downloadFile, isDownloaded, wifiOnlyDownloads } from './downloads';
 import {
   androidSpeech,
+  ASK_AGAIN,
+  askAgainPrompt,
   type InterpretLanguage,
   interpretLanguage,
   interpretSystem,
@@ -25,6 +27,7 @@ import {
   TURN_MAX_TOKENS,
   turnPrompt,
 } from './interpreter-logic';
+import { heardEnglishInstead } from './interpreter-heard';
 import { askLlm, cancelLlm, ensureLlm } from './llm';
 import { askMicPermission } from './listen';
 import { MODEL_FILES, type ModelFile } from './models';
@@ -361,10 +364,53 @@ export async function finishTurn() {
     set({ busy: null, notice: "Didn't catch that. Tap the mic and try again." });
     return;
   }
+  // Parakeet v3 can't be told their language and drifts into English when unsure: that is
+  // asked again, not translated as if they had said it (interpreter-heard.ts).
+  if (side === 'them' && heardEnglishInstead(heard, from.code)) {
+    console.log(`[interpret] heard as English, not ${from.code}: asking again`);
+    set({
+      busy: null,
+      notice: `Didn't catch that in ${from.name} (it came out as English: "${heard.slice(0, 80)}"). Asking them to say it again.`,
+    });
+    await askThemAgain();
+    return;
+  }
   const turn: InterpretTurn = { side, heard, said: null, at: Date.now() };
   const recent = state.turns;
   set({ turns: [...recent, turn], busy: 'translating' });
   await translateTurn(turn, recent, Date.now() - heardAt);
+}
+
+/** "Please say that again" in each language, translated once by the model (kept for the app's run). */
+const askedAgain = new Map<string, string>();
+
+/**
+ * Asks the other person, in their language, to say it again: shown on their side as the owner's
+ * line and spoken there. The model translates ASK_AGAIN the first time a language needs it.
+ */
+async function askThemAgain() {
+  const { mine, theirs } = state;
+  let said = askedAgain.get(theirs.code) ?? null;
+  if (!said) {
+    set({ busy: 'translating' });
+    try {
+      const reply = await askLlm(askAgainPrompt(mine, theirs), null, () => {}, {
+        system: interpretSystem(mine, theirs),
+        maxTokens: TURN_MAX_TOKENS,
+        scratch: true,
+      });
+      said = parseTurnReply(reply.text, ASK_AGAIN);
+    } catch {
+      said = null;
+    }
+    if (!state.active || state.theirs.code !== theirs.code) return;
+    set({ busy: null });
+    // Not translated (the model echoed the English): nothing is said to them.
+    if (!said || said === ASK_AGAIN) return;
+    askedAgain.set(theirs.code, said);
+  }
+  set({ turns: [...state.turns, { side: 'me', heard: ASK_AGAIN, said, at: Date.now() }] });
+  speak(said, 'them');
 }
 
 /** Times of the last turn (logged; the Speed test reads them). */

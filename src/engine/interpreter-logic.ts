@@ -250,6 +250,21 @@ export function turnPrompt(
   );
 }
 
+/**
+ * What the owner's side says when the other person's words didn't come through in their
+ * language (interpreter-heard.ts): translated once per language by the model, then spoken.
+ */
+export const ASK_AGAIN = "Sorry, I didn't catch that. Could you say it again, please?";
+
+/** The model's prompt for ASK_AGAIN in [theirs]; read with parseTurnReply. */
+export function askAgainPrompt(mine: InterpretLanguage, theirs: InterpretLanguage): string {
+  return (
+    `Translate from ${mine.name} into ${theirs.name}.\n` +
+    `Owner (${mine.name}): ${ASK_AGAIN}\n\n` +
+    `Reply\nSAY: <what they said, in ${theirs.name}>\nOne line only.`
+  );
+}
+
 /** What the interpreter tool does, asked in the chat (tools.ts). */
 export type InterpreterControl =
   /** asks: the text is a question for the other person's language (its reply comes back). */

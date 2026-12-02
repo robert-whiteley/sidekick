@@ -30,8 +30,22 @@ object InterpretAsr {
   private var key: String? = null
 
   /**
+   * One side's push-to-talk clip → text: [kind] "main" with the usual speech-to-text (the
+   * owner's English), the others with [transcribe]. A quiet clip is raised to speech level first
+   * (ClipGain): without that, quiet speech lost words or came out empty or as English.
+   */
+  fun hear(ctx: Context, kind: String, dir: String, language: String, audio: FloatArray): String {
+    val a = ClipGain.apply(audio)
+    return if (kind == "main") Speech.engine(ctx, MicLoop.wakeKeywords).transcribe(a)
+    else transcribe(ctx, kind, dir, language, a)
+  }
+
+  /**
    * [kind] "parakeet", "nemo_ctc", "dolphin" or "whisper"; [dir] the model folder; [language]
-   * ISO 639-1 (Whisper).
+   * ISO 639-1 (Whisper). Parakeet v3 and Dolphin pick the language themselves: neither has a
+   * language option in sherpa-onnx (2.0.2) nor a language token to force, so [language] only
+   * reaches Whisper; a Parakeet v3 line that drifted into English is caught in JS
+   * (interpreter-heard.ts).
    */
   @Synchronized
   fun transcribe(ctx: Context, kind: String, dir: String, language: String, audio: FloatArray): String {
@@ -154,13 +168,25 @@ object InterpretVoices {
     }
   }
 
-  /** Opens the speech engine's voice download screen. */
-  fun openInstall(ctx: Context): Boolean =
-    runCatching {
-        ctx.startActivity(
-          Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-        true
+  /**
+   * Opens the voice download screen of the phone's default speech engine (the one [status] asks
+   * and the translations are spoken with). The bare intent can open another engine's screen
+   * (Google's on a phone whose default is Samsung's), where an installed voice changes nothing;
+   * so the default engine is asked first, then whichever engine answers.
+   */
+  fun openInstall(ctx: Context): Boolean {
+    val engine = runCatching {
+        android.provider.Settings.Secure.getString(ctx.contentResolver, android.provider.Settings.Secure.TTS_DEFAULT_SYNTH)
       }
-      .getOrDefault(false)
+      .getOrNull()
+    fun open(pkg: String?) =
+      runCatching {
+          val i = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          if (pkg != null) i.setPackage(pkg)
+          ctx.startActivity(i)
+          true
+        }
+        .getOrDefault(false)
+    return (!engine.isNullOrBlank() && open(engine)) || open(null)
+  }
 }
