@@ -330,11 +330,10 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     // Offered only while a confirmation card waits, with the card's words after this line
-    // (decide.ts): a spoken "Yes." to "Delete 1 reminder…?" was sorted as a new question (vc18).
+    // (decide-logic.ts cardLines): a spoken "Yes." to "Delete 1 reminder…?" was sorted as a new
+    // question (vc18).
     name: 'card',
-    desc:
-      'my answer to the card on screen that waits for my OK, which does the action itself: ' +
-      'yes, go ahead or do it (yes), or no, keep it or cancel (no)',
+    desc: 'my yes or no to the card on screen that waits for my OK (the card does what it says)',
     kind: 'action',
     args: { do: oneOf(['yes', 'no'], true) },
   },

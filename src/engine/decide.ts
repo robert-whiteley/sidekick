@@ -8,7 +8,6 @@
  */
 import { askLlm, SHORT_PROMPT_WHEN_COLD, sidePromptCold } from './llm';
 import {
-  cardDesc,
   catalogSystem,
   coldSorterSystem,
   decidePrompt,
@@ -95,10 +94,7 @@ export async function decideRequest(
   // The kept prompt is the same in every state (keptTools); the few tools of a rare state come
   // as lines with the request (TURN_TOOLS), and a pick that can't act now is answered.
   const kept = keptTools(!!opts.smartHome);
-  // The card's own words follow its line, so the model knows what a yes or no is to.
-  const extra = now
-    .filter((t) => TURN_TOOLS.has(t.name))
-    .map((t) => (t.name === 'card' && opts.card ? { ...t, desc: cardDesc(t.desc, opts.card) } : t));
+  const extra = now.filter((t) => TURN_TOOLS.has(t.name));
   // Right after a start the kept prompt may not be read in yet: reading it in first held the
   // request up for ~30 s on a Pixel 5 (vc17). Then this request is sorted with the short prompt,
   // read with it alone, and the kept one is read after the answer (llm.ts warmUp).
@@ -114,6 +110,8 @@ export async function decideRequest(
         !!opts.device?.screen && !!opts.photo,
         extra,
         !!opts.device?.cameraOn,
+        // The card's words and two answers to it come after its line (cardLines).
+        opts.card,
       ),
       null,
       () => {},

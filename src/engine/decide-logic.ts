@@ -41,10 +41,18 @@ export function keptTools(smartHome = false): ToolSpec[] {
   );
 }
 
-/** The `card` tool's line with the words of the card waiting (clipped: a card can list ten events). */
-export function cardDesc(desc: string, card: string): string {
+/**
+ * Read with the request while a confirmation card waits (continue-request.ts): its words, and two
+ * made-up answers to it. With the words on the card tool's line alone, "Yes.", "Go ahead" and
+ * "No, keep it" went to delete_event, todo_list or delete_contact, the tools whose names the
+ * card's own "Delete …" calls up (decide bench, 2 Dec; docs/BENCH.md "A card answered in words").
+ */
+export function cardLines(card: string): string {
   const t = card.replace(/\s+/g, ' ').trim();
-  return `${desc}. The card: "${t.length > 200 ? `${t.slice(0, 200)}…` : t}"`;
+  return (
+    `A card on screen waits for my OK: "${t.length > 200 ? `${t.slice(0, 200)}…` : t}"\n` +
+    'Request: OK, do that\ncard\nRequest: No, leave it\ncard\n'
+  );
 }
 
 /** The sorter's kept system prompt: the same in every state of the chat. */
@@ -528,10 +536,13 @@ export function decidePrompt(
    * sees (look). State from the app, in the request so the kept prompt stays the same.
    */
   camera = false,
+  /** The words of a confirmation card waiting for the user's OK (cardLines). */
+  card?: string,
 ): string {
-  const also = extra.length
-    ? `Also for this request:\n${extra.map((t) => `${t.name}: ${t.desc}`).join('\n')}\n`
-    : '';
+  const also =
+    (extra.length
+      ? `Also for this request:\n${extra.map((t) => `${t.name}: ${t.desc}`).join('\n')}\n`
+      : '') + (card ? cardLines(card) : '');
   const line =
     also +
     (screen
