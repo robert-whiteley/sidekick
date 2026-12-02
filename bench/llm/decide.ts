@@ -369,8 +369,8 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
 // Made up, after the phone (vc18): a confirmation card waits ("Delete 1 reminder…?") and the
 // user answers it in words, typed or spoken, or asks something else. The app passes the card's
 // words (continue-request.ts waitingCard), and no exchange before when the card came after the
-// last answered one (assistant.ts). "~after": a question was answered after the card came, so
-// that exchange comes too.
+// last answered one (assistant.ts). Not asked after an exchange answered later than the card:
+// "Yes" may then answer either (asked so, they went to the exchange's tool, 2 Dec).
 const REM_CARD = 'Delete 1 reminder from Sidekick: “water the test plants”? This can’t be undone.';
 const CAL_CARD =
   'Delete this event from your calendar?\n• Dentist, Fri 4 Dec, 3:00 PM to 4:00 PM (Personal)\n' +
@@ -466,10 +466,7 @@ const ITEMS: Item[] = [
     group: 'follow' as const,
   })),
   ...DEVICE.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'device' as const })),
-  ...CARD.flatMap(([id, q, want, card]) => [
-    { id, q, want, card, group: 'card' as const },
-    { id: `${id}~after`, q, want, card, prev: UNRELATED, device: answered, group: 'card' as const },
-  ]),
+  ...CARD.map(([id, q, want, card]) => ({ id, q, want, card, group: 'card' as const })),
 ];
 
 test('decide', async () => {
