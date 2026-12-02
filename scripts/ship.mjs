@@ -152,10 +152,11 @@ function dispatch(file, ref, sha, inputs = {}) {
   send('POST', `actions/workflows/${file}/dispatches`, { ref, inputs });
   for (let i = 0; i < 20; i++) {
     sleep(Math.min(POLL, 3));
-    const { workflow_runs: runs = [] } = get(
-      `actions/workflows/${file}/runs?event=workflow_dispatch&per_page=20`,
+    // Not filtered by event: GitHub's filtered list can lag minutes behind the plain one.
+    const { workflow_runs: runs = [] } = get(`actions/workflows/${file}/runs?per_page=20`);
+    const r = runs.find(
+      (x) => !before.has(x.id) && x.event === 'workflow_dispatch' && (!sha || x.head_sha === sha),
     );
-    const r = runs.find((x) => !before.has(x.id) && (!sha || x.head_sha === sha));
     if (r) return r;
   }
   throw new Error(`${file} was started but its run did not show up`);

@@ -129,4 +129,38 @@ class WakeCutTest {
     assertFalse(WakeCut.startsWithWake("decide quickly", phrase))
     assertEquals(2, WakeCut.isWake("side", "kick", phrase, "it"))
   }
+
+  private fun split(s: String) = s.split(" ")
+
+  @Test
+  fun aCallAfterOtherWordsIsFoundWhereItStarts() {
+    // Said right after an answer with no pause (phone, vc18): the line began with other words.
+    assertEquals(1, WakeCut.callInside(split("Madrid. Hey Sidekick, what is the capital of Italy?"), phrase))
+    assertEquals(3, WakeCut.callInside(split("yes I know hey side kick what time is it"), phrase))
+    assertEquals(1, WakeCut.callInside(split("Madrid. Sidekick, what is the capital of Italy?"), phrase))
+    assertEquals(2, WakeCut.callInside(split("That's it. Hey, Sidekik, lights on"), phrase))
+  }
+
+  @Test
+  fun theNameInsideASentenceOrAtTheStartIsNoCallInside() {
+    // A mention is not cut out as a call (what a call says is the sorter's to judge).
+    assertEquals(-1, WakeCut.callInside(split("my sidekick is really useful in films"), phrase))
+    assertEquals(-1, WakeCut.callInside(split("I told him the sidekick app is good"), phrase))
+    // At the start: startsWithWake's case, not a call inside.
+    assertEquals(-1, WakeCut.callInside(split("Hey Sidekick, what is the capital of Spain?"), phrase))
+    assertEquals(-1, WakeCut.callInside(split("Sidekick, what time is it"), phrase))
+    assertEquals(-1, WakeCut.callInside(split("what is the capital of Spain"), phrase))
+    assertEquals(-1, WakeCut.callInside(emptyList(), phrase))
+  }
+
+  @Test
+  fun theCutKeepsTheCallWhole() {
+    val w = words("Madrid." to 0.1f, "Hey" to 0.9f, "Sidekick," to 1.2f, "what" to 1.8f)
+    // A little before "Hey" (its token time is late), never into "Madrid.".
+    assertEquals(((0.9f - WakeCut.CUT_LEAD_SEC) * SAMPLE_RATE).toInt(), WakeCut.cutBefore(w, 1, SAMPLE_RATE, 3 * SAMPLE_RATE))
+    val close = words("so" to 0.80f, "Hey" to 0.85f, "Sidekick" to 1.1f)
+    assertEquals((0.80f * SAMPLE_RATE).toInt(), WakeCut.cutBefore(close, 1, SAMPLE_RATE, 2 * SAMPLE_RATE))
+    // Within the audio.
+    assertEquals(SAMPLE_RATE, WakeCut.cutBefore(words("a" to 0f, "Hey" to 5f), 1, SAMPLE_RATE, SAMPLE_RATE))
+  }
 }

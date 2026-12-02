@@ -171,6 +171,20 @@ object OwnerAsk {
    */
   const val VOICE = OwnerBarge.BARGE_IN_VOICE
 
+  /**
+   * Whose voice a question was in, for the sorter (it may find the line was not said to Sidekick):
+   * "owner" (the barge-in check found it, or a voiceprint at [VOICE] or more), "unknown" (no
+   * owner's voice saved yet: anyone may ask), or "unsure" (the owner's voice is known and the line
+   * was let through below [VOICE]: a short line, or a short reply in the owner's exchange).
+   */
+  fun speaker(ownerKnown: Boolean, ownerHeard: Boolean, sim: Float?): String =
+    when {
+      ownerHeard -> "owner"
+      !ownerKnown -> "unknown"
+      sim != null && sim >= VOICE -> "owner"
+      else -> "unsure"
+    }
+
   /** Whether the line's voice must be checked before it is taken as a question (wake word or not). */
   fun mustCheck(ownerKnown: Boolean, ownerHeard: Boolean): Boolean = ownerKnown && !ownerHeard
 
@@ -479,6 +493,8 @@ class OwnerBarge(
   private val minSamples: Int = (MIN_VOICEPRINT_SEC * SAMPLE_RATE).toInt(),
   private val giveUpQuietMs: Int = TurnEnd.LIMIT_MS,
   private val chunkMs: Int = BargeIn.CHUNK_MS,
+  /** The least speech a short interruption is checked on: BargeIn's confirmation. */
+  private val minShortSamples: Int = BargeIn.CONFIRM_MS * SAMPLE_RATE / 1000,
 ) {
   enum class Step { NONE, STOP, VERIFY, REJECT }
 
@@ -488,6 +504,8 @@ class OwnerBarge(
   private var verifying = false
   private var done = false
   private var quietMs = 0
+  /** [size] at the last chunk with speech in it: a short clip is checked without its silence. */
+  private var spokenSize = 0
 
   /** One mic chunk while Sidekick speaks, with BargeIn's decision and state for it. */
   fun feed(action: BargeIn.Action, ducked: Boolean, speech: Boolean, samples: FloatArray, ownerKnown: Boolean): Step {
@@ -505,10 +523,19 @@ class OwnerBarge(
     }
     clip.add(samples)
     size += samples.size
+    if (speech) spokenSize = size
     if (confirmed) {
       quietMs = if (speech) 0 else quietMs + chunkMs
-      // Stopped talking before there was enough to tell who it was: not accepted (wake word works).
+      // Stopped talking before the full clip: a short interruption ("Stop.") is checked on what
+      // was said. It used to be given up unchecked, so the owner's "Stop." 3 s into an answer
+      // left no check in the log and the answer played to the end (phone, vc18). Its voiceprint
+      // is taken from the clip repeated to length (OwnerAsk.clip) at the same floor.
       if (quietMs >= giveUpQuietMs) {
+        if (spokenSize >= minShortSamples) {
+          trimTo(spokenSize)
+          verifying = true
+          return Step.VERIFY
+        }
         clear()
         return Step.REJECT
       }
@@ -547,9 +574,18 @@ class OwnerBarge(
     done = false
   }
 
+  /** Keeps the first [n] samples of the clip. */
+  private fun trimTo(n: Int) {
+    val out = clip().copyOf(n)
+    clip.clear()
+    clip.add(out)
+    size = n
+  }
+
   private fun clear() {
     clip.clear()
     size = 0
+    spokenSize = 0
     confirmed = false
     verifying = false
     quietMs = 0
@@ -571,9 +607,40 @@ class OwnerBarge(
      */
     const val BARGE_IN_VOICE = 0.30f
 
-    /** Whether [voice], heard while Sidekick speaks, is the owner's. */
-    fun isOwner(voice: FloatArray?, owner: FloatArray): Boolean =
-      voice != null && Turns.cosine(voice, owner) >= BARGE_IN_VOICE
+    /**
+     * Whether [voice], heard while Sidekick speaks, is the owner's: its score ([score]) at
+     * [BARGE_IN_VOICE] or more.
+     */
+    fun isOwner(voice: FloatArray?, owner: FloatArray, echo: FloatArray? = null): Boolean =
+      voice != null && score(voice, owner, echo) >= BARGE_IN_VOICE
+
+    /**
+     * How near [voice] (heard over Sidekick) is to the owner's: the plain cosine, or, when it is
+     * nearer, the cosine with Sidekick's own voice taken out of both ([withoutEcho]; [echo]: a
+     * voiceprint of the mic while Sidekick talked alone). What is left of Sidekick's voice in the
+     * clip pulls every voiceprint towards it and away from its speaker: the owner's "Stop. Wait a
+     * moment please." over an answer scored 0.17 and 0.24 (clean, 0.79-0.93), so it never
+     * stopped it (phone, vc18). Taking that direction out leaves what the clip has of its speaker;
+     * another voice is no nearer the owner for it (clean, 0.03-0.22: under the floor).
+     */
+    fun score(voice: FloatArray, owner: FloatArray, echo: FloatArray? = null): Float {
+      val plain = Turns.cosine(voice, owner)
+      if (echo == null || echo.size != voice.size) return plain
+      return maxOf(plain, Turns.cosine(withoutEcho(voice, echo), withoutEcho(owner, echo)))
+    }
+
+    /** [v] with its part along [echo] taken out (projection onto the rest). */
+    fun withoutEcho(v: FloatArray, echo: FloatArray): FloatArray {
+      var dot = 0.0
+      var ee = 0.0
+      for (i in v.indices) {
+        dot += v[i] * echo[i]
+        ee += echo[i] * echo[i]
+      }
+      if (ee <= 1e-12) return v
+      val k = (dot / ee).toFloat()
+      return FloatArray(v.size) { v[it] - k * echo[it] }
+    }
   }
 }
 

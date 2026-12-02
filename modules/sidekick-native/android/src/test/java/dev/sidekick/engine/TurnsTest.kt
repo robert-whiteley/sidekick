@@ -156,6 +156,15 @@ class BargeThroughGapsTest {
 }
 
 class OwnerAskTest {
+  @Test
+  fun theSorterIsToldWhoseVoiceAQuestionWasIn() {
+    assertEquals("owner", OwnerAsk.speaker(ownerKnown = true, ownerHeard = false, sim = 0.87f))
+    assertEquals("owner", OwnerAsk.speaker(ownerKnown = true, ownerHeard = true, sim = null))
+    assertEquals("unknown", OwnerAsk.speaker(ownerKnown = false, ownerHeard = false, sim = null))
+    // Let through below the full floor (a short line): not said to be the owner.
+    assertEquals("unsure", OwnerAsk.speaker(ownerKnown = true, ownerHeard = false, sim = 0.25f))
+  }
+
   private fun at(sim: Float) = floatArrayOf(sim, kotlin.math.sqrt(1 - sim * sim))
   private val owner = floatArrayOf(1f, 0f)
 

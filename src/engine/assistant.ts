@@ -105,6 +105,7 @@ import {
   decisionLabel,
   lockSafe,
   type Decision,
+  type Heard,
   REPLY_SYSTEM,
   sorterSystem,
   usesMemory,
@@ -178,6 +179,11 @@ export type AnswerResult = {
    * answers about the attached file itself (shared-doc.ts answerShared).
    */
   notTool?: boolean;
+  /**
+   * Asked with [heard]: the sorter said the line only named Sidekick and was not said to it
+   * (ignore). Nothing was answered, saved or done; the caller takes the question off the chat.
+   */
+  notAddressed?: boolean;
   /**
    * The request held several things to do (multi-logic.ts): each part with how it ended and its
    * own result, in order. [text] is then all of them as one text.
@@ -529,6 +535,11 @@ async function answerRequest(
      * facts go into the answer whatever the sorter chose.
      */
     setting?: string;
+    /**
+     * The microphone heard it with Sidekick's name (the wake word): the whole line and whose voice
+     * it was in, for the sorter, which may say it was not said to Sidekick (notAddressed).
+     */
+    heard?: Heard;
   },
 ): Promise<AnswerResult> {
   onText = trackAnswer(onText); // "repeat that"
@@ -935,6 +946,7 @@ async function answerRequest(
         cameraOn: !opts?.routine && (liveCameraOn() || previewOpen()),
       },
       smartHome: !!getSettings().smartHome,
+      heard: opts?.part || opts?.routine ? undefined : opts?.heard,
     }).catch(() => ({
       decision: { kind: 'answer' } as Decision,
       ms: 0,
@@ -947,6 +959,9 @@ async function answerRequest(
     console.log(
       `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms`,
     );
+    // The microphone heard Sidekick's name in talk not said to it: nothing is answered or kept.
+    if (decision.kind === 'ignore')
+      return { text: '', usedPhoto: null, sources: [], ms, ttftMs: 0, notAddressed: true };
     // Several things in one request ("set an alarm for 7 and text Sam I'm late"): the sorter
     // gave a word for more than one, so the model writes each as its own request (multi.ts) and
     // each runs as a request of its own. Not with a photo or file (the request is about it), in

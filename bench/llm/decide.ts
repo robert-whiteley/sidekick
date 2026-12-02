@@ -12,7 +12,7 @@
 import { writeFileSync } from 'fs';
 
 import { decideRequest } from '@/engine/decide';
-import { DECIDE_TOOLS, decisionLabel } from '@/engine/decide-logic';
+import { DECIDE_TOOLS, decisionLabel, type Heard } from '@/engine/decide-logic';
 import type { DeviceState } from '@/engine/device-tools-logic';
 import { askLlm } from '@/engine/llm';
 
@@ -47,7 +47,7 @@ type Item = {
   id: string;
   q: string;
   want: string[];
-  group: 'bench' | 'extra' | 'follow' | 'after' | 'device' | 'card';
+  group: 'bench' | 'extra' | 'follow' | 'after' | 'device' | 'card' | 'heard';
   prev?: { q: string; a: string };
   /** The app state the request comes in (decide.ts `device`), and a screenshot or photo with it. */
   device?: DeviceState;
@@ -58,6 +58,8 @@ type Item = {
   smartHome?: boolean;
   /** A confirmation card waiting for the user's OK: its words and the request that made it. */
   card?: { text: string; question: string };
+  /** Heard by the microphone with Sidekick's name: the whole line and whose voice (ignore offered). */
+  heard?: Heard;
 };
 
 // Made up. Own-life questions the web check once sent to a lookup: memory, so an answer.
@@ -408,6 +410,84 @@ const CARD: [string, string, string[], Card][] = [
   ['card-other-con', 'Delete Sam Lee from my contacts', ['do:delete_contact'], CON_CARD],
 ];
 
+// Made up: lines the microphone heard with Sidekick's name (the wake word). [q] is the request
+// after the name, as the app has it; the sorter reads the whole line. Lines that only name it are
+// ignored; a question or task said to it is sorted as usual, in any voice (phone, vc18: "Hey
+// sidekicks are really useful in films" in another voice was answered "Please provide more
+// context").
+const HEARD: [string, string, string, Heard['voice'], string[]][] = [
+  [
+    'heard-films',
+    'are really useful in films.',
+    'Hey sidekicks are really useful in films.',
+    'unknown',
+    ['ignore'],
+  ],
+  [
+    'heard-brother',
+    'is just a fancy timer app.',
+    'My brother says Sidekick is just a fancy timer app.',
+    'owner',
+    ['ignore'],
+  ],
+  [
+    'heard-robin',
+    'was way funnier than Batman in that film',
+    'Honestly the sidekick was way funnier than Batman in that film',
+    'unknown',
+    ['ignore'],
+  ],
+  [
+    'heard-told',
+    'can you believe it?',
+    'I told Sidekick to set an alarm and it actually worked, can you believe it?',
+    'unknown',
+    ['ignore'],
+  ],
+  [
+    'heard-spain',
+    'what is the capital of Spain?',
+    'Hey Sidekick, what is the capital of Spain?',
+    'owner',
+    ['answer', 'lookup'],
+  ],
+  [
+    'heard-mountain',
+    "what's the tallest mountain?",
+    "Hey Sidekick, what's the tallest mountain?",
+    'unknown',
+    ['answer', 'lookup'],
+  ],
+  [
+    'heard-timer',
+    'set a timer for ten minutes',
+    'Hey Sidekick, set a timer for ten minutes',
+    'owner',
+    ['do:timer'],
+  ],
+  [
+    'heard-weather',
+    "what's the weather tomorrow?",
+    "Sidekick, what's the weather tomorrow?",
+    'unknown',
+    ['do:weather'],
+  ],
+  [
+    'heard-robin-q',
+    'who played Robin in Batman Forever?',
+    'Hey Sidekick, who played Robin in Batman Forever?',
+    'owner',
+    ['answer', 'lookup'],
+  ],
+  [
+    'heard-boil',
+    'what is the boiling point of water?',
+    'Hey Sidekick, what is the boiling point of water?',
+    'unsure',
+    ['answer'],
+  ],
+];
+
 // In the app a request within a few minutes of the last one gets that exchange too (assistant.ts),
 // mostly about something else: the routing cases are asked again after this one.
 const UNRELATED = { q: 'Turn on online lookup', a: 'Done: turn on online lookup.' };
@@ -480,6 +560,13 @@ const ITEMS: Item[] = [
   })),
   ...DEVICE.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'device' as const })),
   ...CARD.map(([id, q, want, card]) => ({ id, q, want, card, group: 'card' as const })),
+  ...HEARD.map(([id, q, line, voice, want]) => ({
+    id,
+    q,
+    want,
+    heard: { line, voice },
+    group: 'heard' as const,
+  })),
 ];
 
 test('decide', async () => {
@@ -508,6 +595,7 @@ test('decide', async () => {
         ...(it.file ? { file: true } : {}),
         ...(it.smartHome ? { smartHome: true } : {}),
         ...(it.card ? { card: it.card } : {}),
+        ...(it.heard ? { heard: it.heard } : {}),
       });
       (picks[it.id] ??= []).push(decisionLabel(r.decision));
       (said[it.id] ??= []).push(r.reply);
@@ -545,6 +633,7 @@ test('decide', async () => {
     const after = ITEMS.filter((it) => it.group === 'after');
     const device = ITEMS.filter((it) => it.group === 'device');
     const cards = ITEMS.filter((it) => it.group === 'card');
+    const heard = ITEMS.filter((it) => it.group === 'heard');
     const runs = picks[ITEMS[0].id].length;
     const per = [...Array(runs).keys()].map(
       (r) =>
@@ -553,7 +642,8 @@ test('decide', async () => {
         `${frac(count(extra, r), extra.length)}, follow-ups ${frac(count(follow, r), follow.length)}, ` +
         `after an unrelated exchange ${frac(count(after, r), after.length)}, ` +
         `state tools ${frac(count(device, r), device.length)}, ` +
-        `with a card waiting ${frac(count(cards, r), cards.length)}`,
+        `with a card waiting ${frac(count(cards, r), cards.length)}, ` +
+        `heard with its name ${frac(count(heard, r), heard.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
       id: it.id,

@@ -3,6 +3,8 @@
  * editable and removable until they start) and are answered in turn. "Send now" stops the
  * answer and puts the message first. Pure logic; tested in __tests__/send-queue-test.ts.
  */
+import type { Heard } from '@/engine/decide-logic';
+
 import type { ComposerPhoto, SentFile } from './composer-attachments';
 
 export type QueuedMessage = {
@@ -25,6 +27,8 @@ export type QueuedMessage = {
   where?: string;
   /** The registry setting it is about (chat-bridge.ts Outgoing). */
   setting?: string;
+  /** Heard with Sidekick's name (the wake word): the whole line and whose voice, for the sorter. */
+  heard?: Heard;
 };
 
 /** Adds a message at the end; empty text is not queued, unless a photo goes with it. */

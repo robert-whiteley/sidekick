@@ -24,6 +24,7 @@ import {
   saysSeveral,
   TURN_TOOLS,
   type Decision,
+  type Heard,
 } from './decide-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 
@@ -78,6 +79,11 @@ export async function decideRequest(
      * attached: file_action, save_as and screen_text are offered only then.
      */
     device?: DeviceState;
+    /**
+     * The microphone heard it with Sidekick's name: the whole line and whose voice. The sorter
+     * reads that line, and may say it was not said to Sidekick (ignore: nothing is answered).
+     */
+    heard?: Heard;
   } = {},
 ): Promise<{
   decision: Decision;
@@ -136,6 +142,7 @@ export async function decideRequest(
         !!opts.device?.screen && !!opts.photo,
         extra,
         !!opts.device?.cameraOn,
+        opts.heard,
         // A confirmation card waiting is said in the Request line (CARD_STATE).
         withCard,
       ),
@@ -151,7 +158,7 @@ export async function decideRequest(
     );
     // Read against every tool's name, so a tool that can't act now ("file_action" with no file
     // found) is answered rather than taken for another one whose name is in it.
-    const picked = parseClassify(text, DECIDE_TOOLS);
+    const picked = parseClassify(text, DECIDE_TOOLS, !!opts.heard);
     return {
       decision:
         picked.kind === 'do' && !can.some((t) => t.name === picked.tool)
