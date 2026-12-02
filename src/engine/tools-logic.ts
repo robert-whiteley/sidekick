@@ -360,7 +360,8 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'delete_event',
-    desc: 'delete or cancel events in my calendar (I confirm on a card first)',
+    // Appointments and meetings, not "events": "Delete my weather routine" came here (routine).
+    desc: 'delete or cancel appointments and meetings in my calendar (I confirm on a card first)',
     kind: 'action',
     args: {
       event: s(
@@ -441,11 +442,14 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'routine',
-    // The line is main's: adding "; list or delete them" sorted the four routine cases from the
-    // phone right but cost 3 of the 202 (cloud bench, 30 Nov), so listing and deleting are this
-    // tool's arguments (routines-tool.ts) for when the sorter picks it. Setting one up waits for
-    // a card with the schedule.
-    desc: 'you carry out an instruction for me later or again and again (e.g. tell me the weather every morning, read out messages from someone)',
+    // "My routines: …, or show or delete them": "What routines do I have?" went to todo_list and
+    // "Delete my weather routine" to delete_event (phone, vc13). Named as a list the user has,
+    // as todo_list is, it sorts both right, with delete_event's line naming appointments and
+    // meetings (docs/BENCH.md, "Listing and deleting routines"). Saying "not routines" on
+    // todo_list or delete_event sent reminder deletes to the calendar instead, and "; list or
+    // delete them" after the line cost 3 of the 202 (30 Nov). Setting one up and deleting wait
+    // for a card (routines-tool.ts).
+    desc: 'my routines: you carry out an instruction for me later or again and again (e.g. tell me the weather every morning, read out messages from someone), or show or delete them',
     kind: 'action',
     args: {
       do: oneOf(['add', 'show', 'delete'], true),

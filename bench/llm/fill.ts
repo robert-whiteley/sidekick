@@ -163,6 +163,8 @@ const EXTRA: [string, string, Record<string, unknown>?][] = [
   ['routine', 'Every weekday at 8am, tell me the weather', { do: 'add' }],
   ['routine', 'What routines do I have?', { do: 'show' }],
   ['routine', 'Delete my weather routine', { do: 'delete' }],
+  ['routine', 'Which routines have I set up?', { do: 'show' }],
+  ['routine', 'Get rid of my morning news routine', { do: 'delete' }],
   ['health', 'How did I sleep last night?', { what: 'sleep' }],
   ['health', 'How many steps did I do this week?', { what: 'steps' }],
   ['health', 'What was my heart rate today?', { what: 'heart_rate' }],

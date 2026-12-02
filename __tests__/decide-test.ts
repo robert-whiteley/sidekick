@@ -176,6 +176,9 @@ describe('filling one tool', () => {
     const sys = catalogSystem(DECIDE_TOOLS);
     expect(sys).toMatch(/^event: .*not an alarm or a reminder/m);
     expect(sys).toMatch(/^reminder: .*that is routine/m);
+    // Listing and deleting routines is the routine tool's (it lists, and deletes after a card).
+    expect(sys).toMatch(/^routine: my routines: .*show or delete them/m);
+    expect(sys).toMatch(/^delete_event: .*appointments and meetings/m);
     expect(sys).toMatch(/^phone_setting: .*not the camera or listening/m);
     expect(fillPrompt('90 seconds', new Date(2026, 10, 27), toolByName('timer')!)).toContain(
       '1.5 for 90 seconds',
