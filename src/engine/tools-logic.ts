@@ -334,10 +334,13 @@ export const TOOLS: ToolSpec[] = [
     name: 'card',
     desc: 'just my yes or no to the card waiting for my OK (the request says one waits), asking nothing new',
     kind: 'action',
-    // Said in the arguments' step only (the sorter reads the line above): "Cancel" was once
-    // filled as yes (fill bench, 2 Dec).
+    // Said in the arguments' step only (the sorter reads the line above): "Cancel" to a delete
+    // card was filled as yes, cancelling the reminder (fill bench, 2 Dec). A no is the safe side.
     args: {
-      do: { ...oneOf(['yes', 'no'], true), desc: 'yes: do what the card says; no: cancel it' },
+      do: {
+        ...oneOf(['yes', 'no'], true),
+        desc: 'yes: the card goes ahead; no (also cancel or stop): the card goes and nothing is done',
+      },
     },
   },
   {
