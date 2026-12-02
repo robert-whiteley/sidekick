@@ -11,8 +11,20 @@ class MemoryPressureTest {
     assertEquals(MemoryPressure.Free.ONE_MODEL, MemoryPressure.forTrim(10)) // running low
     assertEquals(MemoryPressure.Free.ALL, MemoryPressure.forTrim(15)) // running critical
     assertEquals(MemoryPressure.Free.NONE, MemoryPressure.forTrim(20)) // UI hidden: not pressure
-    assertEquals(MemoryPressure.Free.ALL, MemoryPressure.forTrim(40)) // background
+    assertEquals(MemoryPressure.Free.ALL, MemoryPressure.forTrim(60)) // moderate
     assertEquals(MemoryPressure.Free.ALL, MemoryPressure.forTrim(80)) // complete
+  }
+
+  @Test
+  fun leftInTheBackgroundTheChatModelStaysUnlessMemoryIsLow() {
+    // Sent about a minute after leaving the app, whatever memory is free (phone, vc18).
+    assertEquals(MemoryPressure.Free.ONE_MODEL, MemoryPressure.forTrim(40, lowMemory = false))
+    assertEquals(MemoryPressure.Free.ALL, MemoryPressure.forTrim(40, lowMemory = true))
+    // ONE_MODEL never frees the chat model.
+    assertEquals(
+      false,
+      MemoryPressure.plan(MemoryPressure.forTrim(40), llmLoaded = true, embedderLoaded = true).llm,
+    )
   }
 
   @Test

@@ -29,7 +29,9 @@ import {
   tableOf,
 } from '@/files/sheet';
 import {
-  fillPrompt,
+  argExample,
+  catalogText,
+  earlierLine,
   parseFillReply,
   ROUTER_SYSTEM,
   SHEET_TOOL,
@@ -90,6 +92,42 @@ export function sheetTool(sheets: Sheet[], sheet = 0): ToolSpec {
     : SHEET_TOOL.args;
   return { ...SHEET_TOOL, args, desc: `${SHEET_TOOL.desc}.\nThe spreadsheet:\n${summary}` };
 }
+
+/**
+ * The formula pass's system prompt: the tool and its arguments, the same for every sheet and
+ * question, so the phone keeps it read in (askLlm cacheSystem) and a question reads only its own
+ * words and the sheet's few lines. Read whole with every question (the tool's ~430 tokens and the
+ * sheet's), the pass took 11–16 s of a 21–24 s sheet answer on a Pixel 5 (phone, vc18).
+ */
+export const SHEET_SYSTEM = `${ROUTER_SYSTEM}\nThe tool:\n${catalogText([SHEET_TOOL])}`;
+
+/**
+ * The formula pass's prompt: the request, the sheet's summary (its sheets, and each column's
+ * kind and a few values: no rows, which only add tokens) and its headers, which "of" and
+ * "group_by" name. The tool itself is in [SHEET_SYSTEM].
+ */
+export function sheetPrompt(
+  question: string,
+  now: Date,
+  sheets: Sheet[],
+  sheet = 0,
+  previous?: { q: string; a: string },
+): string {
+  let summary = sheetSummary(sheets);
+  if (summary.length > SUMMARY_CHARS) summary = `${summary.slice(0, SUMMARY_CHARS)}…`;
+  const choices = sheets[sheet] ? columnChoices(columnNames(sheets[sheet])) : null;
+  const headers = choices
+    ? `\nIts headers (of and group_by take the header of the one the request names): ${choices.join(', ')}`
+    : '';
+  return `Now: ${now.toDateString()} ${two(now.getHours())}:${two(now.getMinutes())}.
+${previous ? `${earlierLine(previous)}\n` : ''}Request: ${JSON.stringify(question)}
+The spreadsheet:
+${summary}${headers}
+
+Reply with one JSON object of ${SHEET_TOOL.name}'s arguments, keyed by the argument names before the colons (for example ${argExample(SHEET_TOOL)}), only those said or implied by the request. If this tool does not fit the request, reply {"none":true}.`;
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
 
 /**
  * "of" and "group_by" as the sheet's column names: a letter ("D") or a name in brackets is the
@@ -266,12 +304,12 @@ export async function answerSheetQuestion(
   previous?: { q: string; a: string },
 ): Promise<SheetAnswer> {
   const tool = sheetTool(sheets, sheet);
-  const prompt = fillPrompt(question, now, tool, previous);
+  const prompt = sheetPrompt(question, now, sheets, sheet, previous);
   const ctx: FormulaContext = { sheets, sheet, now: now.getTime() };
   let p = prompt;
   let last: { formula?: string; error: string } = { error: '' };
   for (let attempt = 0; attempt < 2; attempt++) {
-    const reply = await ask(p, ROUTER_SYSTEM, FILL_TOKENS).catch(() => '');
+    const reply = await ask(p, SHEET_SYSTEM, FILL_TOKENS).catch(() => '');
     const call = parseFillReply(reply, tool.name);
     if (call?.tool === 'none') return attempt === 0 ? { kind: 'read' } : failed(last);
     // groups as a list (["Red", "Blue"]) is text to the schema, which would drop it.
