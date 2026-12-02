@@ -368,9 +368,9 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
 
 // Made up, after the phone (vc18): a confirmation card waits ("Delete 1 reminder…?") and the
 // user answers it in words, typed or spoken, or asks something else. The app passes the card's
-// words (continue-request.ts waitingCard); a tool's reply is not a chat turn, so the exchange
-// before is the last answered one: none, or one about something else (each case is asked both
-// ways).
+// words (continue-request.ts waitingCard), and no exchange before when the card came after the
+// last answered one (assistant.ts). "~after": a question was answered after the card came, so
+// that exchange comes too.
 const REM_CARD = 'Delete 1 reminder from Sidekick: “water the test plants”? This can’t be undone.';
 const CAL_CARD =
   'Delete this event from your calendar?\n• Dentist, Fri 4 Dec, 3:00 PM to 4:00 PM (Personal)\n' +

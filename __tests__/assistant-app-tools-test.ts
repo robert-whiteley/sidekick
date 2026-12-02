@@ -587,3 +587,26 @@ it('a confirmation card waiting: the sorter reads its words and the yes goes to 
   await answer('Yes.', null, () => {});
   expect(mockDecide.mock.calls[0][1]).not.toHaveProperty('card');
 });
+
+it('a card that came after the last answered exchange: that exchange is not read with the yes', async () => {
+  type Opts = { previous?: unknown; card?: string };
+  startNewChat();
+  mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+  await answer('Who wrote Dracula?', null, () => {});
+  await answer('And when?', null, () => {});
+  expect((mockDecide.mock.calls[1][1] as Opts).previous).toMatchObject({ q: 'Who wrote Dracula?' });
+  beginRequest('Delete the reminder to water the test plants');
+  continueAfter({
+    key: 'reminders-delete',
+    text: 'Delete it?',
+    label: 'Delete',
+    noRerun: true,
+    run: async () => true,
+  });
+  endRequest();
+  jest.advanceTimersByTime(1000);
+  await answer('Yes.', null, () => {});
+  const last = mockDecide.mock.calls.at(-1)![1] as Opts;
+  expect(last.card).toBe('Delete it?');
+  expect(last.previous).toBeUndefined();
+});

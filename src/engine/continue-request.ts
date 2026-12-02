@@ -82,6 +82,8 @@ type Confirm = {
   text: string;
   /** The request it confirms, as asked (null: none was running). */
   question: string | null;
+  /** When it was posted. */
+  at: number;
   /** What the tap does; resolves once it is done. */
   tap: () => Promise<void>;
 };
@@ -216,7 +218,14 @@ export function continueAfter(c: Continue, now = Date.now()): boolean {
     if (r === false && c.refused) notices.post({ key: `${key}:no`, kind: 'info', text: c.refused });
   };
   if (c.noRerun)
-    confirms.set(key, { key, group, text: c.text, question: running?.question ?? null, tap });
+    confirms.set(key, {
+      key,
+      group,
+      text: c.text,
+      question: running?.question ?? null,
+      at: now,
+      tap,
+    });
   notices.post(
     {
       key,
@@ -235,13 +244,15 @@ export function continueAfter(c: Continue, now = Date.now()): boolean {
  * The confirmation card waiting on screen now (the latest, while its button still works), or
  * null. Its text goes to the sorter with the `card` tool (decide.ts).
  */
-export function waitingCard(now = Date.now()): { text: string; question: string | null } | null {
+export function waitingCard(
+  now = Date.now(),
+): { text: string; question: string | null; at: number } | null {
   for (const k of [...confirms.keys()]) {
     const n = notices.all.find((x) => x.key === k);
     if (!n || (n.expiresAt !== undefined && now >= n.expiresAt)) confirms.delete(k);
   }
   const c = [...confirms.values()].at(-1);
-  return c ? { text: c.text, question: c.question } : null;
+  return c ? { text: c.text, question: c.question, at: c.at } : null;
 }
 
 /**

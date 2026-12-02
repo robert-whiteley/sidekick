@@ -202,7 +202,7 @@ describe('a confirmation card answered in words (the card tool)', () => {
   it('is offered with its words and the request it confirms, while it is on screen', () => {
     expect(waitingCard(1000)).toBeNull();
     confirm(async () => true);
-    expect(waitingCard(2000)).toEqual({ text: words, question: ask });
+    expect(waitingCard(2000)).toEqual({ text: words, question: ask, at: 1000 });
     // A permission card is not one: the tap asks the phone, not the user's OK.
     continueAfter({
       key: 'access:calendar',

@@ -913,9 +913,15 @@ async function answerRequest(
       // Not with a file attached: whether the request replies to the last exchange is one more
       // model pass before every question about the file (sheet answers took 20–36 s, phone
       // vc17), and the file's own answer reads its last question (a sheet's lastAsk).
+      // Nor when a card waiting came after it: the card is what was said last (a tool's reply is
+      // not a chat turn), and read after an older exchange the sorter sent "Yes." to delete_event
+      // (decide bench, 2 Dec; docs/BENCH.md "A card answered in words").
       previous: opts?.part
         ? opts.part.previous
-        : last && !opts?.attached && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS
+        : last &&
+            !opts?.attached &&
+            chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS &&
+            !(card && card.at >= last.at)
           ? last
           : undefined,
       draftOpen,
