@@ -123,6 +123,7 @@
       "./plugins/without-firebase-messaging",
       "./plugins/with-usb-camera",
       "./plugins/with-share-target",
+      "./plugins/with-profileable",
       "expo-video",
       [
         "expo-audio",
