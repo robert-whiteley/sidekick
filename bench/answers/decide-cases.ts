@@ -75,6 +75,9 @@ export const DECIDE_CASES: DecideCase[] = [
     'do:app_search|do:play',
   ),
   c('p-routine-weekday', 'paraphrase', 'On weekdays at 7 read me the headlines', 'do:routine'),
+  // Listing and deleting routines (phone, vc13: they went to the to-do list and the calendar).
+  c('p-routine-list', 'paraphrase', 'Which routines have I set up?', 'do:routine'),
+  c('p-routine-delete', 'paraphrase', 'Get rid of my morning news routine', 'do:routine'),
   c('p-listen-off', 'paraphrase', 'Stop eavesdropping for now', 'do:listening'),
   c('p-open-app', 'paraphrase', 'Bring up the calculator app', 'do:open_app'),
   c('p-where-am-i', 'paraphrase', "What's this town called, where am I?", 'do:location'),
