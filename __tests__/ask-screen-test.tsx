@@ -84,8 +84,12 @@ jest.mock('@/engine/listen', () => ({
   stopListening: jest.fn(),
   resumeListening: jest.fn(async () => false),
 }));
+const mockSpeakerMade = jest.fn();
 jest.mock('@/engine/speaker', () => ({
   StreamingSpeaker: class {
+    constructor(speak: boolean) {
+      mockSpeakerMade(speak);
+    }
     update() {}
     finish() {}
     stop() {}
@@ -314,6 +318,26 @@ test('hold the mic and let go: what was said is sent, after what was typed', asy
   await holdMic(2000, ['and']);
   expect(await screen.findByText('A red car.')).toBeTruthy();
   expect(mockAnswer.mock.calls[0][0]).toBe('weather today? and tomorrow');
+});
+
+test('sent by the mic (hold and let go): the answer is spoken, as for any voice question', async () => {
+  mockPtt.stop.mockResolvedValueOnce({ text: 'what time is it', voice: null });
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  mockSpeakerMade.mockClear();
+  await holdMic(2000, ['what']);
+  expect(await screen.findByText('A red car.')).toBeTruthy();
+  expect(mockSpeakerMade).toHaveBeenCalledWith(true);
+});
+
+test('typed and sent: not spoken back', async () => {
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  mockSpeakerMade.mockClear();
+  await fireEvent.changeText(screen.getByPlaceholderText('Ask Sidekick'), 'what time is it');
+  await fireEvent.press(screen.getByLabelText('Send'));
+  expect(await screen.findByText('A red car.')).toBeTruthy();
+  expect(mockSpeakerMade).toHaveBeenCalledWith(false);
 });
 
 test('hold the mic, slide away and let go: nothing is sent; what was heard stays in the box', async () => {
