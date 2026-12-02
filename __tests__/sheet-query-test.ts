@@ -64,9 +64,8 @@ test('the tool is in the kept system prompt, the same for every sheet; the sheet
   expect(SHEET_SYSTEM).toContain('query_sheet(formula?: string');
   expect(seen[0].p).not.toContain('query_sheet(');
   expect(seen[0].p).toContain('Sheet "Sales"');
-  expect(seen[1].p).toContain(
-    'Its headers (of and group_by take the header of the one the request names): Team, Cost',
-  );
+  expect(seen[1].p).toContain('the header of the one the request names: Team, Cost)');
+  expect(seen[1].p).toContain("group_by?: string (the header of the groups' column: Team, Cost)");
   expect(seen[1].p).not.toContain('Sales');
 });
 

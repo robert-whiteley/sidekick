@@ -116,18 +116,71 @@ export function sheetPrompt(
   let summary = sheetSummary(sheets);
   if (summary.length > SUMMARY_CHARS) summary = `${summary.slice(0, SUMMARY_CHARS)}…`;
   const choices = sheets[sheet] ? columnChoices(columnNames(sheets[sheet])) : null;
-  const headers = choices
-    ? `\nIts headers (of and group_by take the header of the one the request names): ${choices.join(', ')}`
+  // The arguments that name this sheet's columns, as the tool's own lines with the headers in
+  // them: as one separate "Its headers" line, a follow-up ("And the least?") left "of" out and a
+  // product across sheets wrote ranges of different lengths (cloud bench, vc18 branch).
+  const args = choices
+    ? `\nFor this sheet:\nof?: string (${SHEET_TOOL.args.of.desc}, the header of the one the request names: ${choices.join(', ')})\ngroup_by?: string (the header of the groups' column: ${choices.join(', ')})`
     : '';
+  const lookups = sheets[sheet] ? lookupLines(sheets, sheet) : '';
   return `Now: ${now.toDateString()} ${two(now.getHours())}:${two(now.getMinutes())}.
 ${previous ? `${earlierLine(previous)}\n` : ''}Request: ${JSON.stringify(question)}
 The spreadsheet:
-${summary}${headers}
+${summary}${args}${lookups}
 
 Reply with one JSON object of ${SHEET_TOOL.name}'s arguments, keyed by the argument names before the colons (for example ${argExample(SHEET_TOOL)}), only those said or implied by the request. If this tool does not fit the request, reply {"none":true}.`;
 }
 
 const two = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * For each other sheet sharing a column with [sheet] (a key, like Item on Sales and Prices): its
+ * values for each row as the formula would read them, XLOOKUP on that key. Without it the model
+ * multiplied the two sheets' ranges directly (=SUMPRODUCT(Sales!D2:D61 * Prices!B2:B6), #N/A).
+ */
+export function lookupLines(sheets: Sheet[], sheet: number): string {
+  const mine = columnNames(sheets[sheet]);
+  const lower = new Map(mine.map((n) => [n.toLowerCase(), n]));
+  const lines: string[] = [];
+  sheets.forEach((other, i) => {
+    if (i === sheet) return;
+    const theirs = columnNames(other);
+    const key = theirs.find((n) => lower.has(n.toLowerCase()));
+    if (!key) return;
+    const name = other.name.replace(/'/g, "''");
+    for (const v of theirs.filter((n) => n !== key).slice(0, 3))
+      lines.push(
+        `- ${v} from "${other.name}" for each row: XLOOKUP([${lower.get(key.toLowerCase())}],'${name}'![${key}],'${name}'![${v}])`,
+      );
+  });
+  return lines.length ? `\nValues from other sheets (in a formula):\n${lines.join('\n')}` : '';
+}
+
+/**
+ * A follow-up's missing column, from the sheet answer before it: "And the least?" after "Which
+ * team sold the most?" (=…GROUPBY([Team],[Amount],SUM)…) filled group_by and aggregate but no
+ * "of" (cloud bench). Returns the column (not [group]) and the earlier aggregate, if any.
+ */
+export function previousMeasure(
+  previous: { q: string; a: string } | undefined,
+  sheet: Sheet,
+  group: string,
+): { of: string; aggregate?: string } | null {
+  const formula = previous?.a.match(/Formula: (=.*)$/m)?.[1];
+  if (!formula) return null;
+  const t = tableOf(sheet);
+  const g = group ? findColumn(t, group.replace(/^\[|\]$/g, '').trim()) : -1;
+  const named = [...formula.matchAll(/\[([^\]]+)\]/g)]
+    .map((m) => m[1].trim())
+    .filter((n) => {
+      const c = findColumn(t, n);
+      return c >= 0 && c !== g;
+    });
+  const of = named.at(-1);
+  if (!of) return null;
+  const aggregate = formula.match(/GROUPBY\([^)]*,\s*(SUM|AVERAGE|COUNT|MAX|MIN)\s*\)/i)?.[1];
+  return { of, aggregate: aggregate?.toLowerCase() };
+}
 
 /**
  * "of" and "group_by" as the sheet's column names: a letter ("D") or a name in brackets is the
@@ -344,7 +397,20 @@ export async function answerSheetQuestion(
       }
       let formula = typeof v.args.formula === 'string' ? v.args.formula : '';
       try {
-        const aggregate = String(v.args.aggregate ?? '').trim();
+        let aggregate = String(v.args.aggregate ?? '').trim();
+        // A follow-up with no column: the earlier answer's, and its aggregate. "the least" written
+        // as min (with show most) is then the other end of the same measure.
+        if (group && !column && !formula.trim() && !v.args.of) {
+          const before = previousMeasure(previous, sheets[sheet], group);
+          if (before) {
+            v.args.of = before.of;
+            const end = aggregate.toLowerCase();
+            if (before.aggregate && (end === 'min' || end === 'max') && before.aggregate !== end) {
+              v.args.show = end === 'min' ? 'least' : 'most';
+              aggregate = before.aggregate;
+            }
+          }
+        }
         // A count with no column ({"aggregate": "count"} for "how many rows are there?", cloud
         // bench 30 Nov) counts the rows by the fullest column.
         if (aggregate.toLowerCase() === 'count' && !group && !formula.trim() && !v.args.of)

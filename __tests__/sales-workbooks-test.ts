@@ -288,12 +288,39 @@ describe('questions', () => {
     );
     const r = await answerSheetQuestion('Total quantity', sheets, 0, ask);
     expect(prompts[0]).toContain(
-      'take the header of the one the request names): Month, Team, Item, Quantity, Amount',
+      'of?: string (the column to add up, average or compare, the header of the one the request names: Month, Team, Item, Quantity, Amount)',
     );
     expect(r).toMatchObject({ kind: 'answer', formula: '=SUM([Quantity])' });
     expect(r.kind === 'answer' && r.text).toMatch(
       new RegExp(`^Total quantity: ${total((x) => x[3])}\n`),
     );
+  });
+
+  test('a value from the other sheet: the lookup on the shared column is in the prompt', async () => {
+    // =SUMPRODUCT(Sales!D2:D61 * Prices!B2:B6) gave #N/A (cloud bench, vc18 branch).
+    const { ask, prompts } = stub('{"none": true}');
+    await answerSheetQuestion('Total at list price?', sheets, 0, ask);
+    expect(prompts[0]).toContain(
+      `- Unit price from "Prices" for each row: XLOOKUP([Item],'Prices'![Item],'Prices'![Unit price])`,
+    );
+  });
+
+  test('"And the least?" with no column: the earlier answer\'s column and sum, the other end', async () => {
+    // Filled {"group_by":"Team","aggregate":"min","show":"most"} (cloud bench, vc18 branch).
+    const { ask } = stub(
+      '{"query_sheet": {"group_by": "Team", "aggregate": "min", "show": "most"}}',
+    );
+    const previous = {
+      q: 'Which team sold the most?',
+      a: 'Team → SUM of Amount\nEast: 600\n\nFormula: =TAKE(SORT(GROUPBY([Team],[Amount],SUM),2,-1),1)',
+    };
+    const r = await answerSheetQuestion('And the least?', sheets, 0, ask, new Date(), previous);
+    expect(r.kind).toBe('answer');
+    const least = [...byTeam].sort((a, b) => Number(a[1]) - Number(b[1]))[0];
+    if (r.kind === 'answer') {
+      expect(r.formula).toContain('GROUPBY([Team],[Amount],SUM)');
+      expect(r.text).toContain(`${least[0]}: ${least[1]}`);
+    }
   });
 
   test('a column that is not on the sheet is asked for again, with the columns', async () => {
