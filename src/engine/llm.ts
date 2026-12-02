@@ -57,6 +57,15 @@ export function setKeptPromptsSource(source: () => string[]) {
   prepareKept();
 }
 
+/**
+ * Off: the short sorter prompt sorted 183/209 against the full one's 197 (decide-cold bench,
+ * 1 Dec), so a cold first request waits for the full prompt instead of risking the wrong tool.
+ * Then side reads aren't held for a question about to be asked either: the sorter's prompt is read
+ * in first, from the load on, so a question asked soon after a start waits only for what's left
+ * (vc18: held, it was read only when the question asked for it, "[decide] … in 29956 ms").
+ */
+export const SHORT_PROMPT_WHEN_COLD = false;
+
 /** Whether this phone keeps side prompts read in (Android builds after 1.0.3). */
 const keepsSidePrompts = () =>
   Platform.OS === 'android' && !!SidekickNative.llmPrepareAside && !!keptSource;
@@ -149,7 +158,7 @@ async function readInBackground(steps: Step[]) {
   while (left.length) {
     await foreground.idle();
     if (load !== loads || !loaded || !SidekickNative.llmIsLoaded()) return;
-    const i = left.findIndex((s) => !s.side || !asking.busy);
+    const i = left.findIndex((s) => !s.side || !SHORT_PROMPT_WHEN_COLD || !asking.busy);
     if (i < 0) {
       await asking.idle();
       continue;

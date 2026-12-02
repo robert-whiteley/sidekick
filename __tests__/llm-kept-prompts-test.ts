@@ -170,24 +170,16 @@ test('a reload drops what was left to read from the load before', async () => {
   expect(prepared()).toEqual(['SORTER']);
 });
 
-test('a question about to be asked: the chat start is read, the side prompts wait for it', async () => {
+test('a question about to be asked: the sorter is still read first (the short prompt is off)', async () => {
+  // vc18: held, the sorter's prompt was read only when the question asked for it (29956 ms).
   Platform.OS = 'android';
   llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
   llm.setKeptPromptsSource(() => ['SORTER', 'REPLY']);
-  // Typed while the model loads (AskScreen holds side reads while a question is in the box).
   llm.holdSideReads();
   await llm.ensureLlm();
   await flush();
-  expect(prepared()).toEqual(['CHAT']);
-  // Sent: the answer holds background work, then the box empties.
-  llm.holdBackground();
+  expect(prepared()).toEqual(['SORTER', 'CHAT', 'REPLY']);
   llm.releaseSideReads();
-  await flush();
-  expect(prepared()).toEqual(['CHAT']);
-  // The answer is over: the side prompts are read in, the sorter's first.
-  llm.releaseBackground();
-  await flush();
-  expect(prepared()).toEqual(['CHAT', 'SORTER', 'REPLY']);
 });
 
 describe('sidePromptCold: asking with it now would read all of it in first', () => {
