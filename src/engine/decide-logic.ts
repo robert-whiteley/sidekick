@@ -44,7 +44,7 @@ export function keptTools(smartHome = false): ToolSpec[] {
 /** The `card` tool's line with the words of the card waiting (clipped: a card can list ten events). */
 export function cardDesc(desc: string, card: string): string {
   const t = card.replace(/\s+/g, ' ').trim();
-  return `${desc}: "${t.length > 200 ? `${t.slice(0, 200)}…` : t}"`;
+  return `${desc}. The card: "${t.length > 200 ? `${t.slice(0, 200)}…` : t}"`;
 }
 
 /** The sorter's kept system prompt: the same in every state of the chat. */

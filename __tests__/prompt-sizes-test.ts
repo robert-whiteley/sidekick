@@ -94,10 +94,10 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog with every tool offered and online lookup on',
     text: catalogSystem(ALL_OFFERED, true),
-    chars: 11095,
+    chars: 11160,
     date: '2026-12-02',
     why:
-      '11,067 characters (10,983 before the card line, offered only while a confirmation card waits, 2 Dec; 10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
+      '11,133 characters (10,983 before the card line, offered only while a confirmation card waits, 2 Dec; 10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
       'that it does not exist, with an example of a weekday question; 10,685 before date and timer said what they do, add days and cancel, ' +
       'and look took in what a sign in view says): ' +
       'one line per tool and the worked examples, with all of wave 2 ' +
@@ -132,19 +132,19 @@ const BUDGETS: Budget[] = [
       false,
       ALL_OFFERED.filter((t) => TURN_TOOLS.has(t.name)),
     ),
-    chars: 570,
+    chars: 640,
     date: '2026-12-02',
     why:
-      '549 characters (a photo, a draft and a confirmation card at once, the card without its own ' +
+      '615 characters (a photo, a draft and a confirmation card at once, the card without its own ' +
       'words, which follow its line and are clipped at 200 characters; a draft alone adds about ' +
-      '70, a card about 85, a photo about 370). Read with that request only.',
+      '70, a card about 150, a photo about 370). Read with that request only.',
   },
   {
     name: 'sorter catalog without online lookup',
     text: catalogSystem(ALL_OFFERED, false),
-    chars: 10850,
+    chars: 10920,
     date: '2026-12-02',
-    why: '10,824 characters: the same without the lookup and news lines and their examples.',
+    why: '10,890 characters: the same without the lookup and news lines and their examples.',
   },
   {
     name: 'reply pass (is this a reply to the last exchange?)',

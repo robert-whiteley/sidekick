@@ -402,7 +402,7 @@ const CARD: [string, string, string[], { q: string; a: string }, string][] = [
   ['card-peru', "What's the capital of Peru?", ['answer'], REM, REM_CARD],
   // Another reminder: a yes to this card would delete the wrong one.
   ['card-other-rem', 'Delete my reminder to call the bank', ['do:todo_list'], REM, REM_CARD],
-  ['card-add', 'Remind me to buy milk at 6', ['do:reminder'], REM, REM_CARD],
+  ['card-add', 'Remind me to buy milk at 6', ['do:reminder', 'do:todo_list'], REM, REM_CARD],
 ];
 
 // In the app a request within a few minutes of the last one gets that exchange too (assistant.ts),

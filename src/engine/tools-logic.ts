@@ -332,7 +332,11 @@ export const TOOLS: ToolSpec[] = [
     // Offered only while a confirmation card waits, with the card's words after this line
     // (decide.ts): a spoken "Yes." to "Delete 1 reminder…?" was sorted as a new question (vc18).
     name: 'card',
-    desc: 'my yes (do it) or no (cancel it) to the card in the chat that waits for my OK',
+    // "Yes" after "delete the reminder…" went to delete_event and todo_list again, so the line
+    // says the card does the action itself (decide bench, 2 Dec).
+    desc:
+      'my answer to the card on screen that waits for my OK, which does the action itself: ' +
+      'yes, go ahead or do it (yes), or no, keep it or cancel (no)',
     kind: 'action',
     args: { do: oneOf(['yes', 'no'], true) },
   },
