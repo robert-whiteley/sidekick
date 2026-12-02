@@ -109,7 +109,7 @@ import {
   sorterSystem,
   usesMemory,
 } from './decide-logic';
-import { NOT_IN_ROUTINES } from './tools-logic';
+import { NOT_IN_ROUTINES, toolByName } from './tools-logic';
 import { forgetRanges } from '@/memory/time-range';
 import type { ItemLink, PlannedAction } from '@/integrations/types';
 import { screenLink } from '@/integrations/open-item';
@@ -117,7 +117,7 @@ import { beginRequest, cardsAsked, endRequest, forgetChatCards } from './continu
 import { notices } from './notices';
 import { splitRequest } from './multi';
 import { partFailedText, type PartOutcome, partsText, runParts } from './multi-run';
-import { errorLabel, logWord } from './log';
+import { argsLabel, errorLabel, logWord } from './log';
 
 export { SYSTEM_PROMPT, memoryContext };
 
@@ -953,7 +953,12 @@ async function answerRequest(
       const fill = await fillTool(question, decision.tool, {
         previous: decision.previous ?? (decision.tool === 'research' ? recentTurn : undefined),
       }).catch(() => null);
-      console.log(`[decide] ${decision.tool} args ${fill?.error ?? fill?.tool ?? 'none'}`);
+      // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
+      // and whether the last exchange went with it (phone, vc18: "remember args remember" did
+      // not show that a forget came back as a remember).
+      console.log(
+        `[decide] ${decision.tool} args ${fill?.error ?? fill?.tool ?? 'none'} ${argsLabel(fill?.args, toolByName(decision.tool))}${decision.previous ? ' (after the last exchange)' : ''}`,
+      );
       if (fill && fill.tool === decision.tool && !fill.error) {
         if (locked && !lockSafe(fill.tool, fill.args)) return done(UNLOCK_FIRST);
         if (opts?.dryActions) return done(`[dry] ${fill.tool} ${JSON.stringify(fill.args)}`);

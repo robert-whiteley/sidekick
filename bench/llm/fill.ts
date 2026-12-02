@@ -23,8 +23,10 @@ import { frac, Replay } from './replay';
 
 const RENAMED: Record<string, string> = { contact: 'contact_number' };
 // Made up: one or more requests for each catalog tool, the on/off and settings ones twice.
-// A value that is a RegExp must match the argument (as text), any other must equal it.
-const EXTRA: [string, string, Record<string, unknown>?][] = [
+// A value that is a RegExp must match the argument (as text), any other must equal it. A fourth
+// part is the exchange just before, given as the app gives a follow-up's (fillPrompt's previous).
+type Previous = { q: string; a: string };
+const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['find_on_phone', 'Find the photo of the parking ticket I took last week'],
   ['recap', 'Give me a recap of yesterday'],
   ['research', 'Research the best heat pumps for a small flat'],
@@ -86,7 +88,7 @@ const EXTRA: [string, string, Record<string, unknown>?][] = [
   ['repeat', 'Say that again slowly'],
   ['help', 'What can you do with the camera?'],
   ['open_app', 'Open Spotify'],
-  ['remember', 'Remember that the spare key is under the blue pot'],
+  ['remember', 'Remember that the spare key is under the blue pot', { do: 'remember' }],
   ['app_setting', 'Turn on online lookup'],
   ['app_setting', 'Switch online lookup on please'],
   ['app_setting', 'Delete everything from the last hour'],
@@ -190,15 +192,48 @@ const EXTRA: [string, string, Record<string, unknown>?][] = [
   ['date', 'What day of the week is 25 Dec 2026?', { ask: 'weekday', date: /25/ }],
   ['date', 'What day of the week was 29 February 2025?', { ask: 'weekday', date: /29/ }],
   ['translate', 'Open the interpreter, Japanese and English', { talk: true, to: /japanese/i }],
+  // Phone, vc18 (2 Dec): "Forget my test locker code" said just after saving it was filled
+  // without the optional forget flag, and saved again as a new fact. The choice is now `do`.
+  ['remember', 'Remember that my test locker code is 2468.', { do: 'remember' }],
+  ['remember', 'My bike lock combination is 2580, remember that', { do: 'remember' }],
+  ['remember', "Don't forget that my gym locker is number 12", { do: 'remember' }],
+  ['remember', 'Forget my test locker code.', { do: 'forget', fact: /locker/i }],
+  [
+    'remember',
+    'Forget my test locker code.',
+    { do: 'forget', fact: /locker/i },
+    { q: 'Remember that my test locker code is 2468.', a: "Got it, I'll remember that." },
+  ],
+  ['remember', 'Please forget the test locker code I told you.', { do: 'forget' }],
+  ['remember', 'Delete the fact about my bike lock', { do: 'forget', fact: /bike/i }],
+  ['remember', "You don't need to remember my gym locker number any more", { do: 'forget' }],
+  [
+    'remember',
+    'Actually, forget that.',
+    { do: 'forget' },
+    { q: 'Remember that the spare key is under the blue pot', a: "Got it, I'll remember that." },
+  ],
 ];
 
-type Item = { id: string; q: string; spec: ToolSpec; want?: Record<string, unknown> };
+type Item = {
+  id: string;
+  q: string;
+  spec: ToolSpec;
+  want?: Record<string, unknown>;
+  previous?: Previous;
+};
 
 function items(): Item[] {
   const out: Item[] = [];
-  const add = (id: string, q: string, tool: string, want?: Record<string, unknown>) => {
+  const add = (
+    id: string,
+    q: string,
+    tool: string,
+    want?: Record<string, unknown>,
+    previous?: Previous,
+  ) => {
     const spec = toolByName(tool);
-    if (spec) out.push({ id, q, spec, want });
+    if (spec) out.push({ id, q, spec, want, previous });
   };
   for (const c of CASES)
     for (const r of c.route.split('|'))
@@ -207,7 +242,7 @@ function items(): Item[] {
   for (const c of DECIDE_CASES)
     for (const w of c.want.split('|'))
       if (w.startsWith('do:')) add(`${c.id}:${w.slice(3)}`, c.q, w.slice(3));
-  EXTRA.forEach(([t, q, want], i) => add(`x${i}:${t}`, q, t, want));
+  EXTRA.forEach(([t, q, want, previous], i) => add(`x${i}:${t}`, q, t, want, previous));
   return out;
 }
 
@@ -234,11 +269,11 @@ test('fill', async () => {
       const v = validateCall(call, [it.spec]);
       return v.ok ? { reply, error: '', args: v.args } : { reply, error: v.error };
     };
-    let r = await tryOnce(fillPrompt(it.q, now, it.spec));
+    let r = await tryOnce(fillPrompt(it.q, now, it.spec, it.previous));
     const first = r.error;
     const firstReply = first ? r.reply.trim().slice(0, 200) : undefined;
     if (r.error && r.error !== 'none' && r.error !== TO_USER)
-      r = await tryOnce(fillRetryPrompt(it.q, now, it.spec, r.error));
+      r = await tryOnce(fillRetryPrompt(it.q, now, it.spec, r.error, it.previous));
     // A valid call with another value than the request means (where_now for "the nearest
     // city"): wrong, and never told to the retry.
     const off = r.error

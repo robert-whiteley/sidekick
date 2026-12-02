@@ -63,3 +63,33 @@ export function fileKind(pathOrName: string | null | undefined): string {
   const m = /\.([A-Za-z0-9]{1,8})$/.exec(pathOrName ?? '');
   return m ? `.${m[1].toLowerCase()}` : 'file';
 }
+
+/**
+ * A tool call's arguments for a log line, never their words: a choice from the tool's own list
+ * ("do=forget"), a flag as true/false, a number as "#", and other text as its length
+ * ("fact=24ch"). Argument names the tool doesn't have are only counted, as the model may write
+ * content as a key. [spec] is the tool's own argument list (tools-logic.ts).
+ */
+export function argsLabel(
+  args: Record<string, unknown> | null | undefined,
+  spec: { args: Record<string, { values?: readonly string[] }> } | null | undefined,
+): string {
+  if (!args || !spec) return '';
+  const parts: string[] = [];
+  let other = 0;
+  for (const [k, v] of Object.entries(args)) {
+    const a = Object.prototype.hasOwnProperty.call(spec.args, k) ? spec.args[k] : undefined;
+    if (!a) {
+      other++;
+      continue;
+    }
+    if (typeof v === 'boolean') parts.push(`${k}=${v}`);
+    else if (typeof v === 'number') parts.push(`${k}=#`);
+    else if (typeof v === 'string') {
+      const listed = a.values?.find((x) => x.toLowerCase() === v.trim().toLowerCase());
+      parts.push(listed !== undefined ? `${k}=${listed}` : `${k}=${v.length}ch`);
+    } else parts.push(`${k}=${Array.isArray(v) ? 'list' : typeof v}`);
+  }
+  if (other) parts.push(`+${other} other`);
+  return parts.join(' ');
+}

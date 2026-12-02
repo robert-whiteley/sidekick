@@ -198,7 +198,7 @@ describe('forgetting (phone, vc13: a plain answer said it had forgotten)', () =>
   it('goes to the card, never to "Got it"', async () => {
     const out = await runTool(
       'remember',
-      { fact: 'my test locker code', forget: true },
+      { do: 'forget', fact: 'my test locker code' },
       'Forget my test locker code',
       ctx,
       NOW,

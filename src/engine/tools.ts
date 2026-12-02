@@ -247,7 +247,7 @@ async function toolOutcome(
   // Off the record nothing is saved, but the chat is answered from as usual: something to
   // remember goes to the answer, so the off-the-record chat holds it ("what's my locker code?"
   // asked a moment later in it found nothing, phone vc13).
-  if (name === 'remember' && ctx.offRecord && a.forget !== true) return null;
+  if (name === 'remember' && ctx.offRecord && a.do !== 'forget') return null;
   switch (name) {
     case 'memory_search': {
       const from = a.from as number | undefined;
@@ -644,7 +644,7 @@ async function toolOutcome(
       );
     case 'remember':
       // Forgetting: only after a card that says what (forget-tool.ts), never just said.
-      if (a.forget === true) {
+      if (a.do === 'forget') {
         if (ctx.routine) return null;
         return {
           kind: 'plan',

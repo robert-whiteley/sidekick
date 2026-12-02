@@ -1,6 +1,6 @@
 /**
  * "Forget my test locker code" (phone, vc13): a plain answer said it had forgotten while nothing
- * was removed. Forgetting is the remember tool's (forget: true): the facts it means go only after
+ * was removed. Forgetting is the remember tool's (do: forget): the facts it means go only after
  * a card that says exactly what, and nothing is said to be forgotten before that.
  */
 import { forgetTool } from '@/engine/forget-tool';
@@ -36,12 +36,25 @@ beforeEach(() => {
   mockFacts.mockResolvedValue(FACTS);
 });
 
-test('the catalog sends forgetting to the remember tool, with a forget flag', () => {
+test('the catalog sends forgetting to the remember tool, with the choice in words', () => {
   const v = validateCall({
     tool: 'remember',
-    args: { fact: 'my test locker code', forget: true },
+    args: { do: 'forget', fact: 'my test locker code' },
   });
-  expect(v).toMatchObject({ ok: true, args: { forget: true } });
+  expect(v).toMatchObject({ ok: true, args: { do: 'forget' } });
+  // Phone, vc18: with an optional flag, a forget filled without it was saved as a new fact.
+  // The choice is now required, so a reply without it is asked again.
+  expect(validateCall({ tool: 'remember', args: { fact: 'test locker code' } })).toMatchObject({
+    ok: false,
+    error: 'do missing',
+  });
+  expect(
+    validateCall({ tool: 'remember', args: { do: 'keep', fact: 'test locker code' } }),
+  ).toMatchObject({ ok: false });
+  // The old shape, a flag on its own, is still read as the choice.
+  expect(
+    validateCall({ tool: 'remember', args: { forget: true, fact: 'my test locker code' } }),
+  ).toMatchObject({ ok: true, args: { do: 'forget' } });
 });
 
 test('asks on a card first and says nothing is forgotten yet', async () => {
@@ -77,4 +90,23 @@ test('a wrong pick or nothing saved about it: said plainly, nothing forgotten', 
     text: expect.stringMatching(/nothing was forgotten/),
   });
   expect(forgottenLine(0, 0)).toBe('Nothing was forgotten.');
+});
+
+test("the model's pick stands when the words share enough with it (phone, vc18)", async () => {
+  mockFacts.mockResolvedValue([
+    { id: 3, text: 'my test locker code is 2468', status: 'saved' },
+    { id: 2, text: 'My bike lock combination is 2580', status: 'saved' },
+  ]);
+  const ask = jest.fn(async () => '{"items":[1]}');
+  const out = await forgetTool(
+    'the test locker code I told you',
+    'Please forget the test locker code I told you.',
+    ask,
+  );
+  expect(out).toMatchObject({
+    text: 'That is 1 saved fact: “my test locker code is 2468”. Tap Forget below to remove it.',
+  });
+  // Sharing only a word that names nothing ("is") is not enough: said plainly.
+  const wifi = await forgetTool('what my wifi password is', 'Forget what my wifi password is', ask);
+  expect(wifi).toMatchObject({ text: expect.stringMatching(/^I have no saved fact about/) });
 });
