@@ -400,15 +400,22 @@ export async function answerSheetQuestion(
         let aggregate = String(v.args.aggregate ?? '').trim();
         // A follow-up with no column: the earlier answer's, and its aggregate. "the least" written
         // as min (with show most) is then the other end of the same measure.
-        if (group && !column && !formula.trim() && !v.args.of) {
-          const before = previousMeasure(previous, sheets[sheet], group);
-          if (before) {
-            v.args.of = before.of;
-            const end = aggregate.toLowerCase();
-            if (before.aggregate && (end === 'min' || end === 'max') && before.aggregate !== end) {
-              v.args.show = end === 'min' ? 'least' : 'most';
-              aggregate = before.aggregate;
-            }
+        // Also with the same column named: "And the least?" filled {"aggregate": "min", "of":
+        // "Amount", "show": "most"}, the team with the largest smallest sale (cloud bench).
+        const before =
+          group && !column && !formula.trim()
+            ? previousMeasure(previous, sheets[sheet], group)
+            : null;
+        const table = tableOf(sheets[sheet]);
+        const ofNow = String(v.args.of ?? '')
+          .replace(/^\[|\]$/g, '')
+          .trim();
+        if (before && (!ofNow || findColumn(table, ofNow) === findColumn(table, before.of))) {
+          v.args.of = before.of;
+          const end = aggregate.toLowerCase();
+          if (before.aggregate && (end === 'min' || end === 'max') && before.aggregate !== end) {
+            v.args.show = end === 'min' ? 'least' : 'most';
+            aggregate = before.aggregate;
           }
         }
         // A count with no column ({"aggregate": "count"} for "how many rows are there?", cloud

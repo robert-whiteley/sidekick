@@ -114,7 +114,14 @@ function tokenize(src: string, sheets: string[] = []): Tok[] {
     .filter((n) => n && !/^[A-Za-z_][A-Za-z0-9_.]*$/.test(n))
     .sort((x, y) => y.length - x.length);
   const isSheet = (name: string) => sheets.some((n) => n.toLowerCase() === name.toLowerCase());
-  const s = src.trim().replace(/^=/, '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+  const s = src
+    .trim()
+    .replace(/^=/, '')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    // A criterion with its quotes left out, COUNTIF(C:C, >10) (cloud bench, vc18 branch): no
+    // argument starts with a comparison, so it can only be the text ">10".
+    .replace(/,(\s*)(>=|<=|<>|>|<)\s*(-?\d+(?:\.\d+)?)\s*(?=[,)])/g, ',$1"$2$3"');
   while (i < s.length) {
     const c = s[i];
     if (/\s/.test(c)) {
