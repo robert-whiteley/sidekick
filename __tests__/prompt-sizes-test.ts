@@ -94,10 +94,10 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog with every tool offered and online lookup on',
     text: catalogSystem(ALL_OFFERED, true),
-    chars: 11010,
+    chars: 11095,
     date: '2026-12-02',
     why:
-      '10,983 characters (10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
+      '11,067 characters (10,983 before the card line, offered only while a confirmation card waits, 2 Dec; 10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
       'that it does not exist, with an example of a weekday question; 10,685 before date and timer said what they do, add days and cancel, ' +
       'and look took in what a sign in view says): ' +
       'one line per tool and the worked examples, with all of wave 2 ' +
@@ -111,8 +111,8 @@ const BUDGETS: Budget[] = [
     chars: 10340,
     date: '2026-12-02',
     why:
-      '10,315 characters (10,259 before the routine and delete_event lines, 2 Dec; 10,148 before the word-from-the-list line, the date line and its example, 1 Dec): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
-      'draft, edit_photo) and ' +
+      '10,315 characters (10,259 before the routine and delete_event lines, 2 Dec; 10,148 before the word-from-the-list line, the date line and its example, 1 Dec): the catalog without the tools of a rare state (TURN_TOOLS: ' +
+      'draft, card, edit_photo) and ' +
       'without smart_home. What the phone reads in after each load, ahead of the first question.',
   },
   {
@@ -132,18 +132,19 @@ const BUDGETS: Budget[] = [
       false,
       ALL_OFFERED.filter((t) => TURN_TOOLS.has(t.name)),
     ),
-    chars: 480,
-    date: '2026-11-30',
+    chars: 570,
+    date: '2026-12-02',
     why:
-      '465 characters (a photo and a draft at once; a draft alone adds about 70, a photo about ' +
-      '370). Read with that request only.',
+      '549 characters (a photo, a draft and a confirmation card at once, the card without its own ' +
+      'words, which follow its line and are clipped at 200 characters; a draft alone adds about ' +
+      '70, a card about 85, a photo about 370). Read with that request only.',
   },
   {
     name: 'sorter catalog without online lookup',
     text: catalogSystem(ALL_OFFERED, false),
-    chars: 10770,
+    chars: 10850,
     date: '2026-12-02',
-    why: '10,740 characters: the same without the lookup and news lines and their examples.',
+    why: '10,824 characters: the same without the lookup and news lines and their examples.',
   },
   {
     name: 'reply pass (is this a reply to the last exchange?)',

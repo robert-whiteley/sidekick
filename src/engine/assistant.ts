@@ -113,7 +113,13 @@ import { NOT_IN_ROUTINES, toolByName } from './tools-logic';
 import { forgetRanges } from '@/memory/time-range';
 import type { ItemLink, PlannedAction } from '@/integrations/types';
 import { screenLink } from '@/integrations/open-item';
-import { beginRequest, cardsAsked, endRequest, forgetChatCards } from './continue-request';
+import {
+  beginRequest,
+  cardsAsked,
+  endRequest,
+  forgetChatCards,
+  waitingCard,
+} from './continue-request';
 import { notices } from './notices';
 import { splitRequest } from './multi';
 import { partFailedText, type PartOutcome, partsText, runParts } from './multi-run';
@@ -897,6 +903,10 @@ async function answerRequest(
       if (r) return r;
     }
     const draftOpen = !!drafts.latestOpen();
+    // A confirmation card waiting for the user's OK ("Delete 1 reminder…?"): the sorter reads its
+    // words with the `card` tool, so "yes" or "no, keep it" answers it. Not for a routine's text,
+    // nor a part of a longer request (the card the part before it made is not its reply).
+    const card = opts?.routine || opts?.part ? null : waitingCard();
     const chatNow = conversation();
     const last = chatNow.state.turns.at(-1);
     const { decision, ms, reply, follow, several, cold } = await decideRequest(question, {
@@ -909,6 +919,7 @@ async function answerRequest(
           ? last
           : undefined,
       draftOpen,
+      ...(card ? { card: card.text } : {}),
       photo: !!photoNow,
       file: !!opts?.attached,
       device: {
@@ -952,8 +963,12 @@ async function answerRequest(
         last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS
           ? (opts?.part?.previous ?? lastExchange ?? last)
           : opts?.part?.previous;
+      // The card's yes or no is read against the card: the request it confirms and its words.
+      const cardTurn =
+        decision.tool === 'card' && card ? { q: card.question ?? '', a: card.text } : undefined;
       const fill = await fillTool(question, decision.tool, {
-        previous: decision.previous ?? (decision.tool === 'research' ? recentTurn : undefined),
+        previous:
+          cardTurn ?? decision.previous ?? (decision.tool === 'research' ? recentTurn : undefined),
       }).catch(() => null);
       // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
       // and whether the last exchange went with it (phone, vc18: "remember args remember" did

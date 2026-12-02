@@ -8,6 +8,7 @@
  */
 import { askLlm, SHORT_PROMPT_WHEN_COLD, sidePromptCold } from './llm';
 import {
+  cardDesc,
   catalogSystem,
   coldSorterSystem,
   decidePrompt,
@@ -26,7 +27,8 @@ import { type DeviceState, offeredNow } from './device-tools-logic';
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
- * (send or cancel) only while a draft waits, "edit_photo" only with a photo, "look" (the live
+ * (send or cancel) only while a draft waits, "card" (yes or no) only while a confirmation card
+ * waits, "edit_photo" only with a photo, "look" (the live
  * camera's view now) and "last_photo" not with one, and the request says when a photo comes with it. "make_picture" is always
  * offered: without the picture model (or on iPhone) its answer says so and offers the download, so
  * a drawing request is never sent to a web search instead. A lookup is offered even with online lookup off:
@@ -36,6 +38,11 @@ export async function decideRequest(
   question: string,
   opts: {
     draftOpen?: boolean;
+    /**
+     * The words of a confirmation card waiting for the user's OK ("Delete 1 reminder…?";
+     * continue-request.ts): the `card` tool is offered only then, with them.
+     */
+    card?: string;
     photo?: boolean;
     /** A file is attached in the chat (a question about it is an answer). */
     file?: boolean;
@@ -76,6 +83,7 @@ export async function decideRequest(
   const now = DECIDE_TOOLS.filter(
     (t) =>
       (t.name !== 'draft' || opts.draftOpen) &&
+      (t.name !== 'card' || !!opts.card) &&
       (t.name !== 'edit_photo' || opts.photo) &&
       // With a photo sent, a question is about that photo, not the camera or an earlier photo.
       (t.name !== 'look' || !opts.photo) &&
@@ -87,7 +95,10 @@ export async function decideRequest(
   // The kept prompt is the same in every state (keptTools); the few tools of a rare state come
   // as lines with the request (TURN_TOOLS), and a pick that can't act now is answered.
   const kept = keptTools(!!opts.smartHome);
-  const extra = now.filter((t) => TURN_TOOLS.has(t.name));
+  // The card's own words follow its line, so the model knows what a yes or no is to.
+  const extra = now
+    .filter((t) => TURN_TOOLS.has(t.name))
+    .map((t) => (t.name === 'card' && opts.card ? { ...t, desc: cardDesc(t.desc, opts.card) } : t));
   // Right after a start the kept prompt may not be read in yet: reading it in first held the
   // request up for ~30 s on a Pixel 5 (vc17). Then this request is sorted with the short prompt,
   // read with it alone, and the kept one is read after the answer (llm.ts warmUp).

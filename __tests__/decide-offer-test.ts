@@ -60,6 +60,26 @@ test('edit_photo only with a photo, draft only with a draft, research always', a
   expect(await pickFor('edit_photo', { photo: true })).toMatchObject({ tool: 'edit_photo' });
 });
 
+test('card only while a confirmation card waits, with its words, outside the kept prompt', async () => {
+  const words = 'Delete 1 reminder from Sidekick: “water the test plants”? This can’t be undone.';
+  expect(await offerFor({})).not.toMatch(/^card: /m);
+  const offered = await offerFor({ card: words });
+  expect(offered).toMatch(/^card: .*yes.*no/m);
+  expect(offered).toContain(words);
+  expect(await systemFor({ card: words })).toBe(await systemFor({}));
+  expect(await pickFor('card', {})).toEqual({ kind: 'answer' });
+  expect(await pickFor('card', { card: words })).toMatchObject({ tool: 'card' });
+  // Read after the reply pass, with the exchange that made the card.
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'A' }).mockResolvedValueOnce({ text: 'card' });
+  const r = await decideRequest('Yes.', {
+    card: words,
+    previous: { q: 'Delete the reminder to water the test plants', a: words },
+  });
+  expect(r).toMatchObject({ follow: true, decision: { kind: 'do', tool: 'card' } });
+  expect(mockAsk.mock.calls[1][0] as string).toMatch(/^card: /m);
+});
+
 test('make_picture is always offered, so a drawing request never becomes a web search', async () => {
   expect(await systemFor({})).toMatch(/^make_picture: /m);
   expect(await systemFor({ photo: true })).toMatch(/^make_picture: /m);

@@ -47,7 +47,7 @@ type Item = {
   id: string;
   q: string;
   want: string[];
-  group: 'bench' | 'extra' | 'follow' | 'after' | 'device';
+  group: 'bench' | 'extra' | 'follow' | 'after' | 'device' | 'card';
   prev?: { q: string; a: string };
   /** The app state the request comes in (decide.ts `device`), and a screenshot or photo with it. */
   device?: DeviceState;
@@ -56,6 +56,8 @@ type Item = {
   file?: boolean;
   /** Smart home is switched on (the smart_home tool is offered only then). */
   smartHome?: boolean;
+  /** The words of a confirmation card waiting for the user's OK (the card tool is offered). */
+  card?: string;
 };
 
 // Made up. Own-life questions the web check once sent to a lookup: memory, so an answer.
@@ -364,6 +366,45 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
   ],
 ];
 
+// Made up, after the phone (vc18): a confirmation card waits ("Delete 1 reminder…?") and the
+// user answers it in words, typed or spoken, or asks something else. The card's words and the
+// exchange that made it are what the app passes (continue-request.ts waitingCard, assistant.ts).
+const REM_CARD = 'Delete 1 reminder from Sidekick: “water the test plants”? This can’t be undone.';
+const REM = {
+  q: 'Hey Sidekick, delete the reminder to water the test plants.',
+  a: 'That is 1 reminder in Sidekick: “water the test plants”. Tap Delete below to remove it.',
+};
+const CAL_CARD =
+  'Delete this event from your calendar?\n• Dentist, Fri 4 Dec, 3:00 PM to 4:00 PM (Personal)\n' +
+  'It goes from the calendar on this phone and from the account it syncs with. This can’t be undone.';
+const CAL = {
+  q: 'Delete my dentist appointment on Friday',
+  a: 'I found Dentist, Fri 4 Dec, 3:00 PM. Nothing is deleted until you tap Delete on the card.',
+};
+const CON_CARD = 'Delete Old Landlord from your contacts? This can’t be undone.';
+const CON = {
+  q: 'Delete Old Landlord from my contacts',
+  a: 'Old Landlord goes from your contacts once you tap Delete.',
+};
+const CARD: [string, string, string[], { q: string; a: string }, string][] = [
+  ['card-yes', 'Yes.', ['do:card'], REM, REM_CARD],
+  ['card-yes-delete', 'Yes, delete it.', ['do:card'], REM, REM_CARD],
+  ['card-go', 'Go ahead', ['do:card'], REM, REM_CARD],
+  ['card-sure', 'Sure, do it', ['do:card'], REM, REM_CARD],
+  ['card-no', 'No, keep it', ['do:card'], REM, REM_CARD],
+  ['card-cancel', 'Cancel', ['do:card'], REM, REM_CARD],
+  ['card-cal-yes', 'yes please', ['do:card'], CAL, CAL_CARD],
+  ['card-cal-no', "Actually don't", ['do:card'], CAL, CAL_CARD],
+  ['card-con-yes', 'Yep', ['do:card'], CON, CON_CARD],
+  ['card-de-yes', 'Ja, lösch es', ['do:card'], REM, REM_CARD],
+  // Something else asked while the card waits: not an answer to it.
+  ['card-timer', 'Set a timer for 5 minutes', ['do:timer'], REM, REM_CARD],
+  ['card-peru', "What's the capital of Peru?", ['answer'], REM, REM_CARD],
+  // Another reminder: a yes to this card would delete the wrong one.
+  ['card-other-rem', 'Delete my reminder to call the bank', ['do:todo_list'], REM, REM_CARD],
+  ['card-add', 'Remind me to buy milk at 6', ['do:reminder'], REM, REM_CARD],
+];
+
 // In the app a request within a few minutes of the last one gets that exchange too (assistant.ts),
 // mostly about something else: the routing cases are asked again after this one.
 const UNRELATED = { q: 'Turn on online lookup', a: 'Done: turn on online lookup.' };
@@ -435,6 +476,15 @@ const ITEMS: Item[] = [
     group: 'follow' as const,
   })),
   ...DEVICE.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'device' as const })),
+  ...CARD.map(([id, q, want, prev, card]) => ({
+    id,
+    q,
+    want,
+    prev,
+    card,
+    device: answered,
+    group: 'card' as const,
+  })),
 ];
 
 test('decide', async () => {
@@ -462,6 +512,7 @@ test('decide', async () => {
         ...(it.photo ? { photo: true } : {}),
         ...(it.file ? { file: true } : {}),
         ...(it.smartHome ? { smartHome: true } : {}),
+        ...(it.card ? { card: it.card } : {}),
       });
       (picks[it.id] ??= []).push(decisionLabel(r.decision));
       (said[it.id] ??= []).push(r.reply);
@@ -498,6 +549,7 @@ test('decide', async () => {
     const follow = ITEMS.filter((it) => it.group === 'follow');
     const after = ITEMS.filter((it) => it.group === 'after');
     const device = ITEMS.filter((it) => it.group === 'device');
+    const cards = ITEMS.filter((it) => it.group === 'card');
     const runs = picks[ITEMS[0].id].length;
     const per = [...Array(runs).keys()].map(
       (r) =>
@@ -505,7 +557,8 @@ test('decide', async () => {
         `held out ${frac(count(held, r), held.length)}), own life and bugs ` +
         `${frac(count(extra, r), extra.length)}, follow-ups ${frac(count(follow, r), follow.length)}, ` +
         `after an unrelated exchange ${frac(count(after, r), after.length)}, ` +
-        `state tools ${frac(count(device, r), device.length)}`,
+        `state tools ${frac(count(device, r), device.length)}, ` +
+        `with a card waiting ${frac(count(cards, r), cards.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
       id: it.id,

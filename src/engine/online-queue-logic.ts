@@ -67,6 +67,8 @@ export const TOOL_NET: Record<string, NetNeed> = {
   email: 'queue', // the outbox (actions.ts flushOutbox)
   call: 'offline',
   draft: 'offline',
+  // What the card does needs what its own tool needs (a contact, the calendar: on the phone).
+  card: 'offline',
   reply_message: 'app',
   read_messages: 'offline',
   clipboard: 'offline',

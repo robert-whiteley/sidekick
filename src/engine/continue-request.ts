@@ -18,9 +18,15 @@
  * Used by permissions (access.ts) and by confirmations that are the whole action (deleting
  * calendar events: `approval` + `noRerun`).
  *
+ * A confirmation card can also be answered in words, typed or spoken ("yes", "no, keep it"):
+ * while one is on screen its text is given to the sorter with the `card` tool (decide.ts), and
+ * the model's yes or no comes back here (`answerCard`), the same as a tap on Delete or Cancel.
+ * Before this, a spoken "Yes." to "Delete 1 reminder…?" was sorted as a new question ("Yes? How
+ * can I help you further?") and "Yes, delete it." looked for an event called "delete it" (vc18).
+ *
  * Tested in __tests__/continue-request-test.ts.
  */
-import { APPROVE_ARM_MS, APPROVE_EXPIRES_MS, notices } from './notices';
+import { actionable, APPROVE_ARM_MS, APPROVE_EXPIRES_MS, notices } from './notices';
 import { pendingRequests } from './pending-request';
 
 /** The record of what Sidekick did (activity.ts), loaded on use: logic tests have no settings store. */
@@ -68,6 +74,18 @@ let running: Running | null = null;
 let rerunner: ((question: string) => void) | null = null;
 let seq = 0;
 const cards = new Map<string, string>();
+
+/** A confirmation card on screen (`noRerun`: the tap is the whole action), by its notice key. */
+type Confirm = {
+  key: string;
+  group: string;
+  text: string;
+  /** The request it confirms, as asked (null: none was running). */
+  question: string | null;
+  /** What the tap does; resolves once it is done. */
+  tap: () => Promise<void>;
+};
+const confirms = new Map<string, Confirm>();
 
 /** Calls back once, the next time the app comes to the front; returns a stop function. */
 type Foreground = (cb: () => void) => () => void;
@@ -176,6 +194,29 @@ export function continueAfter(c: Continue, now = Date.now()): boolean {
     if (q !== null) rerunner?.(q);
   };
   permissionNote(c.permission, 'asked');
+  const tap = async () => {
+    if (cards.get(group) === key) cards.delete(group);
+    checkable.delete(key);
+    confirms.delete(key);
+    const r = await c.run().catch(() => false as const);
+    if (r === true) return again();
+    if (r === 'later' && c.check) {
+      waiting?.();
+      const check = c.check;
+      waiting = onForeground(() => {
+        waiting = null;
+        void Promise.resolve()
+          .then(check)
+          .then((ok) => ok && again())
+          .catch(() => {});
+      });
+      return;
+    }
+    if (r === false) permissionNote(c.permission, 'failed');
+    if (r === false && c.refused) notices.post({ key: `${key}:no`, kind: 'info', text: c.refused });
+  };
+  if (c.noRerun)
+    confirms.set(key, { key, group, text: c.text, question: running?.question ?? null, tap });
   notices.post(
     {
       key,
@@ -185,33 +226,48 @@ export function continueAfter(c: Continue, now = Date.now()): boolean {
       ...(c.approval ? { armAt: now + APPROVE_ARM_MS, expiresAt: now + APPROVE_EXPIRES_MS } : {}),
       at: now,
     },
-    () => {
-      if (cards.get(group) === key) cards.delete(group);
-      checkable.delete(key);
-      void c
-        .run()
-        .catch(() => false as const)
-        .then(async (r) => {
-          if (r === true) return again();
-          if (r === 'later' && c.check) {
-            waiting?.();
-            const check = c.check;
-            waiting = onForeground(() => {
-              waiting = null;
-              void Promise.resolve()
-                .then(check)
-                .then((ok) => ok && again())
-                .catch(() => {});
-            });
-            return;
-          }
-          if (r === false) permissionNote(c.permission, 'failed');
-          if (r === false && c.refused)
-            notices.post({ key: `${key}:no`, kind: 'info', text: c.refused });
-        });
-    },
+    () => void tap(),
   );
   return will;
+}
+
+/**
+ * The confirmation card waiting on screen now (the latest, while its button still works), or
+ * null. Its text goes to the sorter with the `card` tool (decide.ts).
+ */
+export function waitingCard(now = Date.now()): { text: string; question: string | null } | null {
+  for (const k of [...confirms.keys()]) {
+    const n = notices.all.find((x) => x.key === k);
+    if (!n || (n.expiresAt !== undefined && now >= n.expiresAt)) confirms.delete(k);
+  }
+  const c = [...confirms.values()].at(-1);
+  return c ? { text: c.text, question: c.question } : null;
+}
+
+/**
+ * The model's yes or no to the waiting card (the `card` tool): yes does what its button does,
+ * no takes it away as Cancel does. Returns what to say: what the card's action said in the chat
+ * (a plain line moves into the reply, so it isn't shown twice), or null when no card is waiting.
+ */
+export async function answerCard(yes: boolean, now = Date.now()): Promise<string | null> {
+  if (!waitingCard(now)) return null;
+  const c = [...confirms.values()].at(-1)!;
+  const n = notices.all.find((x) => x.key === c.key);
+  if (!yes) {
+    confirms.delete(c.key);
+    if (cards.get(c.group) === c.key) cards.delete(c.group);
+    notices.dismiss(c.key);
+    return 'Cancelled. Nothing was changed.';
+  }
+  // Just posted (an approval card's button isn't armed yet): the reply came too soon to be one.
+  if (n && !actionable(n, now)) return 'Tap the button on the card, or say yes again in a moment.';
+  const before = new Set(notices.all.map((x) => x.key));
+  notices.dismiss(c.key);
+  await c.tap();
+  const said = notices.all.filter((x) => x.kind === 'info' && !before.has(x.key));
+  // A line that opens what was done (a contact) stays for its tap; a plain one is the reply now.
+  said.filter((x) => !x.open && !x.href).forEach((x) => notices.dismiss(x.key));
+  return said.map((x) => x.text).join(' ') || 'Done.';
 }
 
 /**
@@ -225,6 +281,7 @@ export function forgetChatCards() {
   settling = null;
   cards.clear();
   checkable.clear();
+  confirms.clear();
   pendingRequests.clear();
 }
 
@@ -236,6 +293,7 @@ export function resetContinue() {
   waiting = null;
   cards.clear();
   checkable.clear();
+  confirms.clear();
   settling?.();
   settling = null;
   pendingRequests.clear();

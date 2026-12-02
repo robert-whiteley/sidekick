@@ -329,6 +329,14 @@ export const TOOLS: ToolSpec[] = [
     args: { do: oneOf(['send', 'cancel'], true) },
   },
   {
+    // Offered only while a confirmation card waits, with the card's words after this line
+    // (decide.ts): a spoken "Yes." to "Delete 1 reminder…?" was sorted as a new question (vc18).
+    name: 'card',
+    desc: 'my yes (do it) or no (cancel it) to the card in the chat that waits for my OK',
+    kind: 'action',
+    args: { do: oneOf(['yes', 'no'], true) },
+  },
+  {
     name: 'reply_message',
     desc: 'reply to a chat message I got (the one just read out, or from someone)',
     kind: 'action',
@@ -999,6 +1007,7 @@ export const NOT_IN_ROUTINES = new Set([
   'interpreter',
   // A routine's text can carry outside words: never send, reply, call back, move or read copied text.
   'draft',
+  'card',
   'reply_message',
   'call_back',
   'move_event',

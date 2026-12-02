@@ -1,5 +1,6 @@
 import { notices } from '@/engine/notices';
 import {
+  answerCard,
   beginRequest,
   canContinue,
   continueAfter,
@@ -8,6 +9,7 @@ import {
   resetContinue,
   setForeground,
   setRerunner,
+  waitingCard,
 } from '@/engine/continue-request';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -168,4 +170,81 @@ it('a new chat forgets the cards and the request waiting on one', async () => {
   notices.act(card().key, 'go');
   await flush();
   expect(asked).toEqual([]);
+});
+
+describe('a confirmation card answered in words (the card tool)', () => {
+  const ask = 'Delete the reminder to water the test plants';
+  const words = 'Delete 1 reminder: “water the test plants”? This can’t be undone.';
+  const confirm = (run: () => Promise<boolean>, now = 1000) => {
+    beginRequest(ask);
+    continueAfter(
+      {
+        key: 'reminders-delete',
+        text: words,
+        label: 'Delete',
+        approval: true,
+        noRerun: true,
+        run: async () => {
+          const ok = await run();
+          notices.post({
+            key: `reminders-deleted:${now}`,
+            kind: 'info',
+            text: 'Deleted 1 reminder.',
+          });
+          return ok;
+        },
+      },
+      now,
+    );
+    endRequest();
+  };
+
+  it('is offered with its words and the request it confirms, while it is on screen', () => {
+    expect(waitingCard(1000)).toBeNull();
+    confirm(async () => true);
+    expect(waitingCard(2000)).toEqual({ text: words, question: ask });
+    // A permission card is not one: the tap asks the phone, not the user's OK.
+    continueAfter({
+      key: 'access:calendar',
+      text: 'Needs calendar',
+      label: 'Allow',
+      run: async () => true,
+    });
+    expect(waitingCard(2000)?.text).toBe(words);
+  });
+
+  it('yes does what the button does, and says what it did once', async () => {
+    const run = jest.fn(async () => true);
+    confirm(run);
+    expect(await answerCard(true, 5000)).toBe('Deleted 1 reminder.');
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(notices.all).toEqual([]);
+    expect(waitingCard(5000)).toBeNull();
+    expect(await answerCard(true, 5000)).toBeNull();
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('no takes the card away and nothing runs', async () => {
+    const run = jest.fn(async () => true);
+    confirm(run);
+    expect(await answerCard(false, 5000)).toMatch(/Cancelled/);
+    expect(run).not.toHaveBeenCalled();
+    expect(notices.all).toEqual([]);
+    expect(waitingCard(5000)).toBeNull();
+  });
+
+  it('not before its button works, nor after the card expired, Cancel was tapped or a new chat', async () => {
+    const run = jest.fn(async () => true);
+    confirm(run);
+    expect(await answerCard(true, 1100)).toMatch(/Tap/);
+    expect(run).not.toHaveBeenCalled();
+    expect(waitingCard(1000 + 3 * 60_000)).toBeNull();
+    confirm(run, 10_000);
+    notices.dismiss(card().key);
+    expect(waitingCard(11_000)).toBeNull();
+    confirm(run, 20_000);
+    forgetChatCards();
+    expect(waitingCard(21_000)).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
 });

@@ -26,7 +26,7 @@ export const DECIDE_TOOLS: ToolSpec[] = TOOLS.filter(
  * that the phone read afresh (30–35 s on a Pixel 5, 1.0.3) and that pushed the others out of the
  * three it keeps (LlmEngine MAX_BASES). docs/BENCH.md, "Fewer tool lines".
  */
-export const TURN_TOOLS = new Set(['draft', 'edit_photo']);
+export const TURN_TOOLS = new Set(['draft', 'card', 'edit_photo']);
 
 /**
  * The tools in the sorter's kept prompt: everything but TURN_TOOLS, and smart_home only with
@@ -39,6 +39,12 @@ export function keptTools(smartHome = false): ToolSpec[] {
   return DECIDE_TOOLS.filter(
     (t) => !TURN_TOOLS.has(t.name) && (t.name !== 'smart_home' || smartHome),
   );
+}
+
+/** The `card` tool's line with the words of the card waiting (clipped: a card can list ten events). */
+export function cardDesc(desc: string, card: string): string {
+  const t = card.replace(/\s+/g, ' ').trim();
+  return `${desc}: "${t.length > 200 ? `${t.slice(0, 200)}…` : t}"`;
 }
 
 /** The sorter's kept system prompt: the same in every state of the chat. */
