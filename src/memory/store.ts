@@ -44,6 +44,7 @@ import {
   claimPending,
   cosine,
   ownerCentroid,
+  ownerWithoutVoice,
   PENDING_CLIP_MS,
   type PendingClip,
   voiceFromPending,
@@ -249,8 +250,11 @@ async function hearVoice(
       agrees: !!opts.text && at - lastConsentAsk < CONSENT_WINDOW_MS && isAgreement(opts.text),
     });
   if (!voice) {
-    const f = fate(claimsOwner, null);
-    return { speaker: null, owner: claimsOwner, kept: f.keep };
+    // No voiceprint: the owner's only if their voice isn't known yet (or push-to-talk, or the
+    // barge-in check found it); never "You" on the line's claim alone.
+    const ownerKnown = !!ownerCentroid(await speakers());
+    const owner = ownerWithoutVoice(claimsOwner, !!opts.trusted, !!opts.ownerHeard, ownerKnown);
+    return { speaker: null, owner, kept: fate(owner, null).keep };
   }
   const db = await getDb();
   const all = await voicesNow(at);

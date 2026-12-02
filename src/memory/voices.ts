@@ -213,6 +213,20 @@ export type SpeakerChoice =
   | { kind: 'join'; speaker: Speaker; owner: boolean; learn: boolean }
   | { kind: 'new'; owner: boolean };
 
+/**
+ * Whether a line with no voiceprint counts as the owner's ("You"). Once the owner's voice is
+ * known, a line is theirs only on a positive match, push-to-talk ([trusted]) or the barge-in
+ * check ([ownerHeard]); with no voiceprint to match, it isn't. A bystander's one-word "Okay." in
+ * the follow-up window, with no voiceprint, was labelled "You" (phone, vc18): the journal path
+ * took the line's claim as it was.
+ */
+export const ownerWithoutVoice = (
+  claimsOwner: boolean,
+  trusted: boolean,
+  ownerHeard: boolean,
+  ownerKnown: boolean,
+): boolean => claimsOwner && (trusted || ownerHeard || !ownerKnown);
+
 export function chooseSpeaker(
   voice: number[] | null,
   claimsOwner: boolean,
@@ -225,9 +239,8 @@ export function chooseSpeaker(
   ownerHeard = false,
 ): SpeakerChoice {
   const known = all.find((x) => x.isOwner) ?? null;
-  // Once the owner's voice is known, a line is theirs only on a positive match (or push-to-talk,
-  // or the barge-in check): with no voiceprint to match, it isn't labelled "You".
-  if (!voice) return { kind: 'none', owner: claimsOwner && (trusted || ownerHeard || !known) };
+  if (!voice)
+    return { kind: 'none', owner: ownerWithoutVoice(claimsOwner, trusted, ownerHeard, !!known) };
   const short = (s: Speaker | null): SpeakerChoice =>
     s ? { kind: 'join', speaker: s, owner: false, learn: false } : { kind: 'none', owner: false };
   if (!trusted && durationMs != null && durationMs < rules.reliableMs) {
