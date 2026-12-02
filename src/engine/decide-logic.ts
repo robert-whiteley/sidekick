@@ -43,16 +43,14 @@ export function keptTools(smartHome = false): ToolSpec[] {
 
 /**
  * How a waiting confirmation card (continue-request.ts) is said with the request: in its Request
- * line, as the live camera is, with the card's words. The `card` tool is in the kept prompt (one
- * line, read once) and can act only while a card waits (decide.ts). As a line read with the
- * request instead (like `draft`), with or without two made-up answers after it, the sorter never
- * picked it: "Yes.", "Go ahead" and "No, keep it" went to delete_event, todo_list or
- * delete_contact (decide bench, 2 Dec; docs/BENCH.md "A card answered in words").
+ * line, as the live camera is. The `card` tool is in the kept prompt (one line, read once) and can
+ * act only while a card waits (decide.ts); the card's words go to its arguments (assistant.ts).
+ * As a line read with the request instead (like `draft`), with or without two made-up answers
+ * after it, the sorter never picked it, and with the card's words ("Delete 1 reminder…") in the
+ * request it sent yes and no to delete_event, todo_list or delete_contact (decide bench, 2 Dec;
+ * docs/BENCH.md "A card answered in words").
  */
-export function cardState(card: string): string {
-  const t = card.replace(/\s+/g, ' ').trim();
-  return `with a card waiting for my OK: "${t.length > 160 ? `${t.slice(0, 160)}…` : t}"`;
-}
+export const CARD_STATE = 'with a card waiting for my OK';
 
 /** The sorter's kept system prompt: the same in every state of the chat. */
 export const sorterSystem = (smartHome = false) => catalogSystem(keptTools(smartHome));
@@ -536,8 +534,8 @@ export function decidePrompt(
    * sees (look). State from the app, in the request so the kept prompt stays the same.
    */
   camera = false,
-  /** The words of a confirmation card waiting for the user's OK (cardState). */
-  card?: string,
+  /** A confirmation card waits for the user's OK (CARD_STATE). */
+  card = false,
 ): string {
   const also = extra.length
     ? `Also for this request:\n${extra.map((t) => `${t.name}: ${t.desc}`).join('\n')}\n`
@@ -545,7 +543,7 @@ export function decidePrompt(
   const line =
     also +
     (card
-      ? `Request (${cardState(card)}): ${question}`
+      ? `Request (${CARD_STATE}): ${question}`
       : screen
         ? `Request (with a screenshot of my screen): ${question}`
         : photo

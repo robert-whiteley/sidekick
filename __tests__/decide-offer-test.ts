@@ -60,7 +60,7 @@ test('edit_photo only with a photo, draft only with a draft, research always', a
   expect(await pickFor('edit_photo', { photo: true })).toMatchObject({ tool: 'edit_photo' });
 });
 
-test('card acts only while a confirmation card waits, said with its words in the request', async () => {
+test('card acts only while a confirmation card waits, said in the request', async () => {
   const words = 'Delete 1 reminder from Sidekick: “water the test plants”? This can’t be undone.';
   const requestFor = async (opts: Opts) => {
     mockAsk.mockClear();
@@ -71,9 +71,7 @@ test('card acts only while a confirmation card waits, said with its words in the
   expect(await systemFor({ card: words })).toBe(await systemFor({}));
   expect(await systemFor({})).toMatch(/^card: .*yes.*no/m);
   expect(await requestFor({})).toBe('Request: Yes.');
-  expect(await requestFor({ card: words })).toBe(
-    `Request (with a card waiting for my OK: "${words}"): Yes.`,
-  );
+  expect(await requestFor({ card: words })).toBe('Request (with a card waiting for my OK): Yes.');
   expect(await pickFor('card', {})).toEqual({ kind: 'answer' });
   expect(await pickFor('card', { card: words })).toMatchObject({ tool: 'card' });
   // After the reply pass too, with the exchange before.

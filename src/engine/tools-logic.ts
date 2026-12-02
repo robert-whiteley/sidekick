@@ -332,7 +332,7 @@ export const TOOLS: ToolSpec[] = [
     // Acts only while a confirmation card waits, said in the request (decide-logic.ts
     // cardState): a spoken "Yes." to "Delete 1 reminder…?" was sorted as a new question (vc18).
     name: 'card',
-    desc: 'only a yes or no to the card waiting for my OK (the request says one waits), not a new request',
+    desc: 'my yes or no to a card waiting for my OK (the request says so); the card does the rest',
     kind: 'action',
     args: { do: oneOf(['yes', 'no'], true) },
   },

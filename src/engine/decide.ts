@@ -110,8 +110,8 @@ export async function decideRequest(
         !!opts.device?.screen && !!opts.photo,
         extra,
         !!opts.device?.cameraOn,
-        // A confirmation card waiting is said in the Request line, with its words (cardState).
-        opts.card,
+        // A confirmation card waiting is said in the Request line (CARD_STATE).
+        !!opts.card,
       ),
       null,
       () => {},
