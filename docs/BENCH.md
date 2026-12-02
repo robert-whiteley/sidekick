@@ -1654,6 +1654,20 @@ answers to a card (yes, no, cancel, another language) and 4 other requests asked
   run ("cancel" the reminder, so delete it). The yes/no argument now says that no, cancel or
   stop leaves the card undone.
   With it: 265/271, all 5 card cases right (the one case less is not a card case).
+- **Wrong card confirmed (review, 2 Dec).** In H, "Delete my reminder to call the bank" with the
+  plants card waiting went to `card`, and a yes there would delete the plants reminder. Giving
+  the card tool's argument a third choice (yes, no or other, where other means the request asks
+  for something else) did not help: the fill bench wrote yes for that request, for "Set a timer
+  for 5 minutes" and for "Delete Sam Lee from my contacts". What works is a pass of its own after
+  the sorter picks `card`: a forced choice with five made-up worked cases, like the reply pass
+  (`CARD_SYSTEM`: A yes to this card, B no, C something else; 1,683 characters, read only then
+  and not kept). On C the request is sorted again as if no card waited. With it: decide 202/211,
+  own life and bugs 118, card cases 14/16 (two cases added: deleting another event or contact
+  while a card waits). The bank request now goes card, then C, then `delete_event`: wrong tool,
+  but it no longer confirms the card. "Ja, lösch es" is still wrong at the sorter
+  (`delete_event`). Fill 268/272, every card case right, including yes for "Ja, lösch es".
+- Door and unlock cards (smart home) stay tap-only: only delete cards (`byVoice`) can be
+  answered in words.
 - Prompt budgets: the kept sorter prompt grew by 93 characters (the `card` line), to 10,408 /
   10,643 with Smart home; the full catalog 11,076, without lookup 10,833.
 
