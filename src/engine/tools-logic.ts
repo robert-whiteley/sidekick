@@ -334,7 +334,11 @@ export const TOOLS: ToolSpec[] = [
     name: 'card',
     desc: 'just my yes or no to the card waiting for my OK (the request says one waits), asking nothing new',
     kind: 'action',
-    args: { do: oneOf(['yes', 'no'], true) },
+    // Said in the arguments' step only (the sorter reads the line above): "Cancel" was once
+    // filled as yes (fill bench, 2 Dec).
+    args: {
+      do: { ...oneOf(['yes', 'no'], true), desc: 'yes: do what the card says; no: cancel it' },
+    },
   },
   {
     name: 'reply_message',
