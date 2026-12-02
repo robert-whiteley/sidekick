@@ -367,42 +367,32 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
 ];
 
 // Made up, after the phone (vc18): a confirmation card waits ("Delete 1 reminder…?") and the
-// user answers it in words, typed or spoken, or asks something else. The card's words and the
-// exchange that made it are what the app passes (continue-request.ts waitingCard, assistant.ts).
+// user answers it in words, typed or spoken, or asks something else. The app passes the card's
+// words (continue-request.ts waitingCard); a tool's reply is not a chat turn, so the exchange
+// before is the last answered one: none, or one about something else (each case is asked both
+// ways).
 const REM_CARD = 'Delete 1 reminder from Sidekick: “water the test plants”? This can’t be undone.';
-const REM = {
-  q: 'Hey Sidekick, delete the reminder to water the test plants.',
-  a: 'That is 1 reminder in Sidekick: “water the test plants”. Tap Delete below to remove it.',
-};
 const CAL_CARD =
   'Delete this event from your calendar?\n• Dentist, Fri 4 Dec, 3:00 PM to 4:00 PM (Personal)\n' +
   'It goes from the calendar on this phone and from the account it syncs with. This can’t be undone.';
-const CAL = {
-  q: 'Delete my dentist appointment on Friday',
-  a: 'I found Dentist, Fri 4 Dec, 3:00 PM. Nothing is deleted until you tap Delete on the card.',
-};
 const CON_CARD = 'Delete Old Landlord from your contacts? This can’t be undone.';
-const CON = {
-  q: 'Delete Old Landlord from my contacts',
-  a: 'Old Landlord goes from your contacts once you tap Delete.',
-};
-const CARD: [string, string, string[], { q: string; a: string }, string][] = [
-  ['card-yes', 'Yes.', ['do:card'], REM, REM_CARD],
-  ['card-yes-delete', 'Yes, delete it.', ['do:card'], REM, REM_CARD],
-  ['card-go', 'Go ahead', ['do:card'], REM, REM_CARD],
-  ['card-sure', 'Sure, do it', ['do:card'], REM, REM_CARD],
-  ['card-no', 'No, keep it', ['do:card'], REM, REM_CARD],
-  ['card-cancel', 'Cancel', ['do:card'], REM, REM_CARD],
-  ['card-cal-yes', 'yes please', ['do:card'], CAL, CAL_CARD],
-  ['card-cal-no', "Actually don't", ['do:card'], CAL, CAL_CARD],
-  ['card-con-yes', 'Yep', ['do:card'], CON, CON_CARD],
-  ['card-de-yes', 'Ja, lösch es', ['do:card'], REM, REM_CARD],
+const CARD: [string, string, string[], string][] = [
+  ['card-yes', 'Yes.', ['do:card'], REM_CARD],
+  ['card-yes-delete', 'Yes, delete it.', ['do:card'], REM_CARD],
+  ['card-go', 'Go ahead', ['do:card'], REM_CARD],
+  ['card-sure', 'Sure, do it', ['do:card'], REM_CARD],
+  ['card-no', 'No, keep it', ['do:card'], REM_CARD],
+  ['card-cancel', 'Cancel', ['do:card'], REM_CARD],
+  ['card-cal-yes', 'yes please', ['do:card'], CAL_CARD],
+  ['card-cal-no', "Actually don't", ['do:card'], CAL_CARD],
+  ['card-con-yes', 'Yep', ['do:card'], CON_CARD],
+  ['card-de-yes', 'Ja, lösch es', ['do:card'], REM_CARD],
   // Something else asked while the card waits: not an answer to it.
-  ['card-timer', 'Set a timer for 5 minutes', ['do:timer'], REM, REM_CARD],
-  ['card-peru', "What's the capital of Peru?", ['answer'], REM, REM_CARD],
+  ['card-timer', 'Set a timer for 5 minutes', ['do:timer'], REM_CARD],
+  ['card-peru', "What's the capital of Peru?", ['answer'], REM_CARD],
   // Another reminder: a yes to this card would delete the wrong one.
-  ['card-other-rem', 'Delete my reminder to call the bank', ['do:todo_list'], REM, REM_CARD],
-  ['card-add', 'Remind me to buy milk at 6', ['do:reminder', 'do:todo_list'], REM, REM_CARD],
+  ['card-other-rem', 'Delete my reminder to call the bank', ['do:todo_list'], REM_CARD],
+  ['card-add', 'Remind me to buy milk at 6', ['do:reminder', 'do:todo_list'], REM_CARD],
 ];
 
 // In the app a request within a few minutes of the last one gets that exchange too (assistant.ts),
@@ -476,15 +466,10 @@ const ITEMS: Item[] = [
     group: 'follow' as const,
   })),
   ...DEVICE.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'device' as const })),
-  ...CARD.map(([id, q, want, prev, card]) => ({
-    id,
-    q,
-    want,
-    prev,
-    card,
-    device: answered,
-    group: 'card' as const,
-  })),
+  ...CARD.flatMap(([id, q, want, card]) => [
+    { id, q, want, card, group: 'card' as const },
+    { id: `${id}~after`, q, want, card, prev: UNRELATED, device: answered, group: 'card' as const },
+  ]),
 ];
 
 test('decide', async () => {
