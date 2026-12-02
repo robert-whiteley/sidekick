@@ -109,7 +109,17 @@ export type SidekickNativeModuleEvents = {
   /** Words said so far while the user is still talking (replaced by the final text). */
   onPartialTranscript: (event: { text: string; source: 'ptt' | 'question' }) => void;
   /** followUp: said during or right after an answer (no wake word), so the chat continues. */
-  onQuestion: (event: { text: string; followUp?: boolean }) => void;
+  /**
+   * [heard]: the whole line as heard; [called]: it named Sidekick (the wake word); [voice]: whose
+   * voice it was in (owner, unknown: no owner's voice saved, unsure: let through below the floor).
+   */
+  onQuestion: (event: {
+    text: string;
+    followUp?: boolean;
+    heard?: string;
+    called?: boolean;
+    voice?: 'owner' | 'unknown' | 'unsure';
+  }) => void;
   /** The user talked over Sidekick: the voice and the running answer were stopped natively. */
   onBargeIn: (event: Record<string, never>) => void;
   /** Sidekick finished (or stopped) speaking; the ~8 s follow-up window is open. */

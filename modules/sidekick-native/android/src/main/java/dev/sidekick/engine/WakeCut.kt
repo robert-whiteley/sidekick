@@ -133,6 +133,49 @@ object WakeCut {
     return wakeEnd(words, wakePhrase, normalize(wakePhrase).split(" ").size) == words.size
   }
 
+  /**
+   * Where someone starts to call Sidekick inside a line, after other words (an index into
+   * [words], above 0), or -1. The spotter missed the wake word and the line began with something
+   * else: the end of Sidekick's own answer, or other talk, with no pause before "Hey Sidekick,
+   * what is the capital of Spain?". The line could then only be checked from its start
+   * ([startsWithWake]), and a line in the owner's voice was kept as overheard talk (phone, vc18:
+   * 2 of 7 asks said right after an answer). Cut in parts where the voice changed, the cut fell
+   * after "Hey Sidekick," and the question part had no wake word.
+   *
+   * The call is the whole phrase ("hey" then the name, the name split or a letter off as in
+   * [isWake]), or the name alone opening a sentence ("Madrid. Sidekick, what …"). The name
+   * inside a sentence ("my sidekick is …") is not a call; what a call says is for the sorter.
+   */
+  fun callInside(words: List<String>, wakePhrase: String): Int {
+    val lead = normalize(wakePhrase).split(" ").dropLast(1)
+    for (i in 1 until words.size) {
+      if (isWake(words[i], words.getOrNull(i + 1), wakePhrase, words.getOrNull(i + 2)) == 0) continue
+      val from = i - lead.size
+      if (lead.isNotEmpty() && from >= 0 && (from until i).all { normalize(words[it]) == lead[it - from] }) {
+        if (from > 0) return from
+        continue // the phrase opens the line: startsWithWake's case
+      }
+      if (SENTENCE_END.containsMatchIn(words[i - 1])) return i
+    }
+    return -1
+  }
+
+  private val SENTENCE_END = Regex("[.!?…]['\"”’)]*$")
+
+  /**
+   * Where to cut a line's audio so the part from [words]`[k]` on holds that word whole: a little
+   * before its start (word times are when its first token was heard), never before the word
+   * ahead of it. Samples into the line, within [0, length].
+   */
+  fun cutBefore(words: List<Pair<String, Float>>, k: Int, rate: Int, length: Int, leadSec: Float = CUT_LEAD_SEC): Int {
+    val at = words[k].second - leadSec
+    val floor = if (k > 0) words[k - 1].second else 0f
+    return (maxOf(at, floor) * rate).toInt().coerceIn(0, length)
+  }
+
+  /** How far before a word's first token the cut goes (the token's time is a little late). */
+  const val CUT_LEAD_SEC = 0.12f
+
   /** Where the wake word ends in [words] if it starts among the first [within] of them, else -1. */
   private fun wakeEnd(words: List<String>, wakePhrase: String, within: Int): Int {
     for (i in 0 until minOf(within, words.size)) {

@@ -5,9 +5,11 @@ import {
   DECIDE_TOOLS,
   decideHint,
   decisionLabel,
+  heardLine,
   lockSafe,
   parseClassify,
   parseDecision,
+  sorterSystem,
   usesMemory,
   wantsThinking,
 } from '../src/engine/decide-logic';
@@ -343,5 +345,50 @@ describe('a follow-up', () => {
       'Said just before:',
     );
     expect(fillPrompt('Text Tom I am late', new Date(), tool)).not.toContain('Said just before');
+  });
+});
+
+describe("a line the microphone heard with Sidekick's name", () => {
+  // Phone, vc18: another voice said "Hey sidekicks are really useful in films" and it was answered.
+  const heard = { line: 'Hey sidekicks are really useful in films.', voice: 'unknown' as const };
+  it('is sorted whole, with whose voice it was in, and may be ignored', () => {
+    const p = decidePrompt(
+      'are really useful in films.',
+      undefined,
+      false,
+      false,
+      false,
+      [],
+      false,
+      heard,
+    );
+    expect(p).toContain('ignore: ');
+    expect(p).toMatch(
+      /Request \(heard by the microphone, whose voice is not known\): Hey sidekicks are really useful in films\.$/,
+    );
+    expect(
+      decidePrompt('x', undefined, false, false, false, [], false, {
+        line: 'Hey Sidekick, x',
+        voice: 'owner',
+      }),
+    ).toContain('(heard by the microphone, in my voice): Hey Sidekick, x');
+  });
+  it('keeps the kept prompt and other requests as they were', () => {
+    expect(sorterSystem()).not.toContain('ignore');
+    expect(decidePrompt('Set a timer')).toBe('Request: Set a timer');
+  });
+  it('is ignored only when that was offered', () => {
+    expect(parseClassify('ignore', DECIDE_TOOLS, true)).toEqual({ kind: 'ignore' });
+    expect(decisionLabel(parseClassify('Ignore.', DECIDE_TOOLS, true))).toBe('ignore');
+    expect(parseClassify('ignore')).toEqual({ kind: 'answer' });
+  });
+  it('comes from a question that named Sidekick, not a reply', () => {
+    expect(heardLine({ heard: ' Hey Sidekick, hi ', called: true, voice: 'owner' })).toEqual({
+      line: 'Hey Sidekick, hi',
+      voice: 'owner',
+    });
+    expect(heardLine({ heard: 'yes', called: false, voice: 'owner' })).toBeUndefined();
+    expect(heardLine({ heard: 'Hey Sidekick', called: true })?.voice).toBe('unknown');
+    expect(heardLine({})).toBeUndefined();
   });
 });

@@ -133,7 +133,55 @@ export type Decision =
    * previous: the chat's last exchange, when the model said the request is a follow-up to it
    * ("send that to Sarah as well"): the tool's arguments are filled with it.
    */
-  | { kind: 'do'; tool: string; previous?: { q: string; a: string } };
+  | { kind: 'do'; tool: string; previous?: { q: string; a: string } }
+  /**
+   * The line the microphone heard named Sidekick but was not said to it (offered only for such
+   * a line, IGNORE_LINE): nothing is answered.
+   */
+  | { kind: 'ignore' };
+
+/**
+ * A request the microphone heard with Sidekick's name in it (the wake word), from the native
+ * side: the whole line as heard (the request is the words after the name), and whose voice it
+ * was in (MicLoop, OwnerAsk.speaker): the owner's, not known (no owner's voice saved yet), or let
+ * through below the owner's floor.
+ */
+export type Heard = { line: string; voice: 'owner' | 'unknown' | 'unsure' };
+
+/**
+ * The sorter's way to decline a heard line that only names Sidekick: "Hey sidekicks are really
+ * useful in films", in another voice, was taken as a question and answered "Please provide more
+ * context" (phone, vc18). Offered only with such a line, as lines read with the request, so the
+ * kept prompt stays the same in every state. The examples are made up (not bench lines).
+ */
+export const IGNORE_LINE =
+  'ignore: the microphone heard your name (Sidekick) in talk that is not a request to you: the ' +
+  'name only comes up in what someone says, or they are talking to someone else. Nothing is ' +
+  'asked of you and there is nothing for you to do. A question or a task said to you after your ' +
+  'name is never ignore, whoever says it.\n' +
+  'Request (heard by the microphone): I reckon Sidekick is a daft name for a dog\nignore\n' +
+  'Request (heard by the microphone): Hey Sidekick, how far away is the moon?\nanswer\n';
+
+/**
+ * The heard line of a spoken question (the native onQuestion event), when it named Sidekick:
+ * a reply in the follow-up window is not given the ignore choice.
+ */
+export function heardLine(e: {
+  heard?: string;
+  called?: boolean;
+  voice?: string;
+}): Heard | undefined {
+  const line = e.heard?.trim();
+  if (!e.called || !line) return undefined;
+  const voice = e.voice === 'owner' || e.voice === 'unsure' ? e.voice : 'unknown';
+  return { line, voice };
+}
+
+const VOICE_WORDS: Record<Heard['voice'], string> = {
+  owner: 'in my voice',
+  unknown: 'whose voice is not known',
+  unsure: 'perhaps not in my voice',
+};
 
 const DO = /^\W*DO\W+([a-z_]+)\b/i;
 
@@ -522,21 +570,27 @@ export function decidePrompt(
    * sees (look). State from the app, in the request so the kept prompt stays the same.
    */
   camera = false,
+  /**
+   * The microphone heard it with Sidekick's name (the wake word): the whole line is sorted, said
+   * with whose voice it was in, and ignore is offered (IGNORE_LINE).
+   */
+  heard?: Heard,
 ): string {
-  const also = extra.length
-    ? `Also for this request:\n${extra.map((t) => `${t.name}: ${t.desc}`).join('\n')}\n`
-    : '';
+  const lines = [...extra.map((t) => `${t.name}: ${t.desc}\n`), ...(heard ? [IGNORE_LINE] : [])];
+  const also = lines.length ? `Also for this request:\n${lines.join('')}` : '';
   const line =
     also +
-    (screen
-      ? `Request (with a screenshot of my screen): ${question}`
-      : photo
-        ? `Request (with a photo): ${question}`
-        : file
-          ? `Request (with a file attached): ${question}`
-          : camera
-            ? `Request (with the camera on): ${question}`
-            : `Request: ${question}`);
+    (heard
+      ? `Request (heard by the microphone, ${VOICE_WORDS[heard.voice]}): ${heard.line}`
+      : screen
+        ? `Request (with a screenshot of my screen): ${question}`
+        : photo
+          ? `Request (with a photo): ${question}`
+          : file
+            ? `Request (with a file attached): ${question}`
+            : camera
+              ? `Request (with the camera on): ${question}`
+              : `Request: ${question}`);
   if (!previous) return line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (
@@ -574,9 +628,17 @@ export const usesMemory = (o: {
   recording?: boolean;
 }): boolean => o.routed || (o.memory === true && !o.follow) || !!o.lookup || !!o.recording;
 
-/** The sorter's one word → a decision. A tool name inside it ("stop_listening") counts. */
-export function parseClassify(text: string, tools: ToolSpec[] = DECIDE_TOOLS): Decision {
+/**
+ * The sorter's one word → a decision. A tool name inside it ("stop_listening") counts.
+ * [ignore]: that choice was offered (a heard line, IGNORE_LINE); otherwise the word is an answer.
+ */
+export function parseClassify(
+  text: string,
+  tools: ToolSpec[] = DECIDE_TOOLS,
+  ignore = false,
+): Decision {
   const w = /[a-z_]+/i.exec(text.trim())?.[0]?.toLowerCase() ?? '';
+  if (w === 'ignore') return ignore ? { kind: 'ignore' } : { kind: 'answer' };
   if (w === 'lookup') return { kind: 'lookup' };
   // "memory_search" (an app tool's name the model may reach for) counts too.
   if (w === 'memory' || w === 'memory_search') return { kind: 'answer', memory: true };
