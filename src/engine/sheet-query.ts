@@ -120,7 +120,7 @@ export function sheetPrompt(
   // them: as one separate "Its headers" line, a follow-up ("And the least?") left "of" out and a
   // product across sheets wrote ranges of different lengths (cloud bench, vc18 branch).
   const args = choices
-    ? `\nFor this sheet:\nof?: string (${SHEET_TOOL.args.of.desc}, the header of the one the request names: ${choices.join(', ')})\ngroup_by?: string (the header of the groups' column: ${choices.join(', ')})`
+    ? `\nFor this sheet:\nof?: string (${SHEET_TOOL.args.of.desc}, the header of the one the request names: ${choices.join(', ')})\ngroup_by?: string (only for results by group: the header of the groups' column, one of ${choices.join(', ')}; left out for one result over all rows)`
     : '';
   const lookups = sheets[sheet] ? lookupLines(sheets, sheet) : '';
   return `Now: ${now.toDateString()} ${two(now.getHours())}:${two(now.getMinutes())}.
@@ -155,6 +155,10 @@ export function lookupLines(sheets: Sheet[], sheet: number): string {
   });
   return lines.length ? `\nValues from other sheets (in a formula):\n${lines.join('\n')}` : '';
 }
+
+/** Whether [name] is a column of [sheet] (by header or letter). */
+const findColumnIn = (sheet: Sheet | undefined, name: string) =>
+  !!sheet && findColumn(tableOf(sheet), name) >= 0;
 
 /**
  * A follow-up's missing column, from the sheet answer before it: "And the least?" after "Which
@@ -367,6 +371,14 @@ export async function answerSheetQuestion(
     if (call?.tool === 'none') return attempt === 0 ? { kind: 'read' } : failed(last);
     // groups as a list (["Red", "Blue"]) is text to the schema, which would drop it.
     if (call && Array.isArray(call.args?.groups)) call.args.groups = call.args.groups.join(', ');
+    // {"group_by": "none"} for "How many rows are there?" (cloud bench, vc18 branch): no groups.
+    const g = call?.args?.group_by;
+    if (
+      typeof g === 'string' &&
+      /^(none|null|all|-)$/i.test(g.trim()) &&
+      !findColumnIn(sheets[sheet], g)
+    )
+      delete call!.args.group_by;
     const notColumn = call ? resolveColumns(call.args, sheets[sheet]) : null;
     const v = call && !notColumn ? validateCall(call, [tool]) : null;
     if (notColumn) {

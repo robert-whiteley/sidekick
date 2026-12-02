@@ -259,6 +259,10 @@ describe('questions', () => {
     const n = await answerSheetQuestion('How many rows are there?', sheets, 0, rows.ask);
     expect(n).toMatchObject({ kind: 'answer', formula: '=COUNTA([Month])' });
     expect(n.kind === 'answer' && n.text).toMatch(/^60\n/);
+    // {"group_by": "none"} is no groups (cloud bench, vc18 branch).
+    const none = stub('{"group_by": "none", "aggregate": "count"}');
+    const m = await answerSheetQuestion('How many rows are there?', sheets, 0, none.ask);
+    expect(m).toMatchObject({ kind: 'answer', formula: '=COUNTA([Month])' });
   });
 
   test('a closing quote left out before the last bracket is put back', () => {
