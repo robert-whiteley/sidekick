@@ -77,19 +77,30 @@ Audible block (one block, owner's go-ahead, people nearby allowed; don't report 
 - [ ] Japanese human clips through the interpreter.
 - [ ] Person labels "Person (what they said)", then the name once said.
 
-## Next retest (fixes after vc17, not yet checked on the phone)
+## Next retest (after 2 Dec; not yet checked on the phone)
 
-Results so far: `docs/phone-results-2026-12-01.md`. Silent unless marked.
+Results so far: `docs/phone-results-2026-12-01.md`, `docs/phone-results-2026-12-02.md`,
+`docs/phone-results-2026-12-02b.md`. The owner has approved audible tests.
 
-- Sheets: "total quantity" uses Qty; "what columns are there?"; answer time (was 20–36 s).
-- report-60pages.pdf: 60 pages, and how long it takes (was "4 pages" after 157 s).
-- Receipt photo + "what's the total on this receipt?" answers from the photo.
-- New chat starts with no attachment.
-- Forget, then ask about it: says it isn't saved.
-- Cold start, ask at once: first `[decide]` time (was 30.9 s) and total; idle main thread s/min (was 4.8).
-- Audible: false wake by another voice is not answered; a short bystander line is not labelled "You"; very slow speech (rate −7) wakes and never sticks on "Thinking…".
-- Audible: interpreter speaks the first translated sentence before the rest is written (`[interpret] first sentence spoken after` in the log), Japanese included.
-- Owner: "Forget my voice", then teach it again (the tests taught it a laptop voice).
+On the first build with PR 179 (Listen battery), 176 (German), 178 (message times):
+
+- Silent: cold start, ask at once: first `[decide]` time (was 30.9 s); idle main thread s/min
+  with simpleperf (app is profileable; was 4.7); receipt photo total; sheets speed; forget then
+  ask about it; conversation log times and dividers; model stays loaded in the background.
+- German voice: from Sidekick's own prompt, tap Install on Google's screen (`PHONE_INPUT_TTS=1`);
+  count the taps a user needs.
+- Audible: German clips: English on the German side is caught; quiet clips understood.
+- Audible: 60 min Listen with talk playing: % drop, temperature, CPU cores, `[bg]` lines (was
+  89→65 % in 78 min, ~7 cores; target ~1.1–1.25 cores). Then the 2-hour battery run.
+
+On the first build with PRs 181 (wake), 182 (mic answers spoken) and the confirm-card fix:
+
+- A mention ("Hey sidekicks are really useful in films") is not answered.
+- Owner "Hey Sidekick, …" straight after an answer, and at rate −7, wakes (was 5/7 and 0/3).
+- Owner "Stop." alone over an answer stops it; owner talk-over with background speech: read both
+  logged scores (plain and with Sidekick's voice taken out); a bystander "Stop" still doesn't.
+- Spoken "Yes" / "Cancel" on a Delete card resolves it.
+- Tap mic → Send, and hold → let go: the answer is spoken.
 
 ## The owner's real use
 
