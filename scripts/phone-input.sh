@@ -53,6 +53,9 @@ for i in 1 2 3 4; do
   [ "${PHONE_INPUT_CLOCK:-0}" = 1 ] && case "$focus" in *com.google.android.deskclock/*) break ;; esac
   # PHONE_INPUT_PICKER=1: the system file picker Sidekick opened (Attach a file), to pick test files.
   [ "${PHONE_INPUT_PICKER:-0}" = 1 ] && case "$focus" in *com.google.android.documentsui/*) break ;; esac
+  # PHONE_INPUT_TTS=1: Google's voice download screen Sidekick opened (interpreter language), to tap
+  # Install as a user would (owner's go-ahead, 2 Dec 2026).
+  [ "${PHONE_INPUT_TTS:-0}" = 1 ] && case "$focus" in *com.google.android.tts/*) break ;; esac
   [ "$i" = 4 ] && stop "Sidekick is not in front (${focus:-no window}); stopped. Report it; at most one HOME key."
   sleep "${FOCUS_WAIT:-2}"
 done
