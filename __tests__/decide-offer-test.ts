@@ -75,12 +75,12 @@ test('card acts only while a confirmation card waits, said in the request', asyn
   expect(await requestFor({ card })).toBe('Request (with a card waiting for my OK): Yes.');
   expect(await pickFor('card', {})).toEqual({ kind: 'answer' });
   // After the reply pass too, with the exchange before; the card's words are not in the
-  // sorter's prompt but in its arguments' step, which says yes.
+  // sorter's prompt but in the card's own pass, which says yes (A).
   mockAsk.mockClear();
   mockAsk
     .mockResolvedValueOnce({ text: 'A' })
     .mockResolvedValueOnce({ text: 'card' })
-    .mockResolvedValueOnce({ text: '{"do":"yes"}' });
+    .mockResolvedValueOnce({ text: 'A' });
   const r = await decideRequest('Yes.', {
     card,
     previous: { q: 'Turn on online lookup', a: 'Done: turn on online lookup.' },
@@ -101,7 +101,7 @@ test('a request about something else, with a card waiting, is sorted as if none 
   mockAsk.mockClear();
   mockAsk
     .mockResolvedValueOnce({ text: 'card' })
-    .mockResolvedValueOnce({ text: '{"do":"other"}' })
+    .mockResolvedValueOnce({ text: 'C' })
     .mockResolvedValueOnce({ text: 'todo_list' });
   const r = await decideRequest('Delete my reminder to call the bank', { card });
   expect(r.decision).toEqual({ kind: 'do', tool: 'todo_list' });
@@ -110,17 +110,16 @@ test('a request about something else, with a card waiting, is sorted as if none 
   mockAsk.mockClear();
   mockAsk
     .mockResolvedValueOnce({ text: 'card' })
-    .mockResolvedValueOnce({ text: '{"do":"other"}' })
+    .mockResolvedValueOnce({ text: 'C' })
     .mockResolvedValueOnce({ text: 'card' });
   expect((await decideRequest('Delete my reminder', { card })).decision).toEqual({
     kind: 'answer',
   });
-  // A reply that can't be read (asked once more, as the arguments' step does) is not a yes.
+  // A reply that can't be read is not a yes.
   mockAsk.mockClear();
   mockAsk
     .mockResolvedValueOnce({ text: 'card' })
     .mockResolvedValueOnce({ text: 'hmm' })
-    .mockResolvedValueOnce({ text: '{"do":"maybe"}' })
     .mockResolvedValueOnce({ text: 'timer' });
   expect((await decideRequest('Set a timer for 5 minutes', { card })).decision).toEqual({
     kind: 'do',

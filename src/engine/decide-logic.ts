@@ -52,6 +52,55 @@ export function keptTools(smartHome = false): ToolSpec[] {
  */
 export const CARD_STATE = 'with a card waiting for my OK';
 
+/**
+ * Whether a request answers the confirmation card waiting (continue-request.ts), asked only after
+ * the sorter picked `card`: yes to it (A), no to it (B), or a request about something else (C),
+ * which is then sorted as if no card waited. As the card tool's argument (yes, no or other) the
+ * model wrote yes for "Delete my reminder to call the bank" while the card was about the plants
+ * one, and for "Set a timer for 5 minutes" (fill bench, 2 Dec). A forced choice with worked cases,
+ * as the reply pass (REPLY_SYSTEM). Made up, not bench lines.
+ */
+const CARD_QUESTION =
+  'Is the new request yes to this card (A), no to it (B), or a request about something else (C)? ' +
+  'Answer A, B or C.';
+
+const cardCase = (card: string, asked: string, request: string) =>
+  `A card waits for my OK: "${card}" (I had asked "${asked}")\nNew request: "${request}"\n${CARD_QUESTION}`;
+
+const NOTES_CARD = 'Delete 2 of your notes: “shopping”, “ideas”? This can’t be undone.';
+const YOGA_CARD =
+  'Delete this event from your calendar? • Yoga, Tue 1 Dec, 6:00 PM. This can’t be undone.';
+
+export const CARD_SYSTEM =
+  'You do not answer requests. You only say whether a new request to a phone assistant answers ' +
+  'the card on screen that waits for its OK, with one letter.\n\n' +
+  [
+    [cardCase(NOTES_CARD, 'delete my shopping and ideas notes', 'go on then'), 'A'],
+    [
+      cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', 'Delete my lunch with Ana on Friday'),
+      'C',
+    ],
+    [cardCase(NOTES_CARD, 'delete my shopping and ideas notes', 'no wait, keep them'), 'B'],
+    [cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', "What's the weather tomorrow?"), 'C'],
+    [cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', 'yes, remove it'), 'A'],
+  ]
+    .map(([c, x]) => `${c}\n${x}`)
+    .join('\n\n');
+
+export function cardPrompt(request: string, card: { text: string; question?: string | null }) {
+  const clip = (t: string, n: number) => {
+    const s = t.replace(/\s+/g, ' ').trim();
+    return s.length > n ? `${s.slice(0, n)}…` : s;
+  };
+  return cardCase(clip(card.text, 240), clip(card.question ?? '', 200), request);
+}
+
+/** The card pass's letter: A yes, B no, anything else (C, or unreadable) not an answer to it. */
+export function parseCardAnswer(text: string): 'yes' | 'no' | null {
+  const m = /^\W*([ABC])\b/.exec(text.trim());
+  return m?.[1] === 'A' ? 'yes' : m?.[1] === 'B' ? 'no' : null;
+}
+
 /** The sorter's kept system prompt: the same in every state of the chat. */
 export const sorterSystem = (smartHome = false) => catalogSystem(keptTools(smartHome));
 

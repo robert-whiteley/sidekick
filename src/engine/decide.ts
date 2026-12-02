@@ -8,12 +8,15 @@
  */
 import { askLlm, SHORT_PROMPT_WHEN_COLD, sidePromptCold } from './llm';
 import {
+  CARD_SYSTEM,
+  cardPrompt,
   catalogSystem,
   coldSorterSystem,
   decidePrompt,
   DECIDE_TOOLS,
   keptTools,
   NOT_WITH_FILE,
+  parseCardAnswer,
   parseClassify,
   parseReply,
   REPLY_SYSTEM,
@@ -23,43 +26,24 @@ import {
   type Decision,
 } from './decide-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
-import {
-  fillPrompt,
-  fillRetryPrompt,
-  parseFillReply,
-  ROUTER_SYSTEM,
-  toolByName,
-  validateCall,
-} from './tools-logic';
 
 /**
- * The card's arguments' step, as tools.ts fillTool asks it (the same prompts, one retry with the
- * reason when the schema refuses the reply): the card's words and the request that made it are
- * the exchange before. "yes" or "no"; null when the request is about something else ("other"),
- * or the reply can't be read.
+ * The card's own pass, after the sorter picked it: the card's words, the request that made it and
+ * the new request, as a forced choice (CARD_SYSTEM). "yes" or "no"; null when the request asks
+ * for something else, or the reply can't be read: it is then sorted again as if no card waited.
  */
 export async function cardAnswer(
   question: string,
   card: { text: string; question?: string | null },
-  now = new Date(),
 ): Promise<'yes' | 'no' | null> {
-  const spec = toolByName('card')!;
-  const before = { q: card.question ?? '', a: card.text };
-  const ask = async (prompt: string) => {
-    const { text } = await askLlm(prompt, null, () => {}, {
-      system: ROUTER_SYSTEM,
-      maxTokens: 140,
-      scratch: true,
-    });
-    const call = parseFillReply(text, 'card');
-    if (!call) return { said: null, error: 'unparsed' };
-    if (call.tool === 'none') return { said: null, error: null };
-    const v = validateCall(call, [spec]);
-    return v.ok ? { said: v.args.do, error: null } : { said: null, error: v.error ?? 'refused' };
-  };
-  let r = await ask(fillPrompt(question, now, spec, before));
-  if (r.error) r = await ask(fillRetryPrompt(question, now, spec, r.error, before));
-  return r.said === 'yes' || r.said === 'no' ? r.said : null;
+  const { text } = await askLlm(cardPrompt(question, card), null, () => {}, {
+    system: CARD_SYSTEM,
+    maxTokens: 3,
+    scratch: true,
+    // Not kept read in: a card is answered rarely, and the phone keeps three prompts (the sorter's,
+    // the reply pass's and the chat's; LlmEngine MAX_BASES).
+  });
+  return parseCardAnswer(text);
 }
 
 /**

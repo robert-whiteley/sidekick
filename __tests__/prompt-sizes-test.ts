@@ -15,6 +15,7 @@ import { join } from 'path';
 
 import { aboutAppPart, type GuideState } from '@/engine/app-guide';
 import {
+  CARD_SYSTEM,
   catalogSystem,
   DECIDE_TOOLS,
   decidePrompt,
@@ -153,6 +154,13 @@ const BUDGETS: Budget[] = [
     why: '1,185 characters: the instruction and four worked cases.',
   },
   {
+    name: 'card pass (does a request answer the card waiting?)',
+    text: CARD_SYSTEM,
+    chars: 1760,
+    date: '2026-12-02',
+    why: '1,683 characters: the instruction and five worked cases. Read only when the sorter picked card.',
+  },
+  {
     name: 'argument step system prompt',
     text: ROUTER_SYSTEM,
     chars: 110,
@@ -243,6 +251,7 @@ describe('nothing the user made is in an always-read prompt', () => {
       catalogSystem(ALL_OFFERED, true),
       sorterSystem(true),
       REPLY_SYSTEM,
+      CARD_SYSTEM,
       ROUTER_SYSTEM,
     ])
       expect(text).not.toMatch(/Saved fact|notes from|feedback from the user|How the user wants/i);
