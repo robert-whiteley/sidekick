@@ -2013,6 +2013,40 @@ German and Japanese voices aren't downloaded on this phone (the screen says so a
 voice"; that opens another app, so it was left). Asking for a Japanese shop assistant brought up
 Android's contacts permission prompt, left unanswered when the phone work stopped.
 
+### Quiet speech and Parakeet v3 drifting into English (laptop, 2 Dec)
+
+On the phone (vc18) German FLEURS clips played through a speaker came out of Parakeet v3 partly
+or wholly as English when quiet ("Is it bothered the inside?"), and quiet English on the owner's
+side lost its end or came out empty.
+
+- **No language to force.** sherpa-onnx 2.0.2 has no language option for NeMo transducers
+  (Whisper, Canary, SenseVoice and FunASR have one), and Parakeet v3 has no language token: it
+  picks the language itself. Hotwords (modified beam search) bias listed phrases, not a language.
+  So the app checks the result instead (`src/engine/interpreter-heard.ts`): a line from the other
+  person that reads as English (English function words, and few of their language's words,
+  script or marked letters) is not translated; they are asked, in their language, to say it
+  again.
+- **Level, not the cut.** Parakeet v3 on its own test clips (en, de, es, fr; one reading each)
+  at set levels over a mic noise floor, some with 0.5 s of room echo. Cutting up to 0.2 s off the
+  end, or adding 0.5 s of silence after, changed nothing. The level did: the features take the
+  log of the mel energies with a floor, and very quiet speech falls under it. German at -75 dBFS
+  came out as "And this has been ended. Modible that sign.", Spanish at -65 dBFS lost its first
+  half and at -75 dBFS was empty. Raised to -23 dBFS first, all three were heard right. The
+  interpreter now does that (`ClipGain.kt`: the louder 30 ms frames to -23 dBFS, at most +30 dB,
+  peaks under 0.9; louder clips are left as they are).
+
+Characters wrong, mean of the four clips × three runs, with silence around the words like a
+push-to-talk clip:
+
+| Noise floor · speech (dBFS) | -90 · -35 | -90 · -70 | -90 · -75 | -80 · -65 | -80 · -70 | -70 · -60 |
+| --------------------------- | --------- | --------- | --------- | --------- | --------- | --------- |
+| As heard                    | 0.01      | 0.06      | 0.16      | 0.13      | 0.15      | 0.15      |
+| Raised (ClipGain)           | 0.01      | 0.06      | 0.09      | 0.07      | 0.13      | 0.13      |
+
+Where the noise is close to the speech (a -62 dBFS floor) the gain helps little (0.15 → 0.12 at
+-50 dBFS): that is noise, not level, and the language check is what catches it there. Neither is
+measured on the phone yet.
+
 ### Still weak / not measured
 
 - Japanese out loud (now Parakeet ja; the earlier Japanese clips weren't Japanese, see
@@ -2020,7 +2054,8 @@ Android's contacts permission prompt, left unanswered when the phone work stoppe
   and German / Japanese voices once installed.
 - Whisper small, Parakeet ja and Dolphin small on the phone (speed and memory while hearing a
   language).
-- Parakeet v3 in babble: it drifts into English (laptop, 28 Nov).
+- Parakeet v3 in babble: it drifts into English (laptop, 28 Nov). Such a line is now asked
+  again rather than translated (2 Dec, above).
 - A real speaker in conversation (FLEURS is real read speech; the rest is made-up TTS).
 - The interpreter screen on a phone, and everything on iPhone (Apple speech, voices; the iOS
   code was not compiled here).
