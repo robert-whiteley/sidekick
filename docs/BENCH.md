@@ -1660,7 +1660,7 @@ answers to a card (yes, no, cancel, another language) and 4 other requests asked
   for something else) did not help: the fill bench wrote yes for that request, for "Set a timer
   for 5 minutes" and for "Delete Sam Lee from my contacts". What works is a pass of its own after
   the sorter picks `card`: a forced choice with made-up worked cases (six, with another contact than the card's), like the reply pass
-  (`CARD_SYSTEM`: A yes to this card, B no, C something else; 1,683 characters, read only then
+  (`CARD_SYSTEM`: A yes to this card, B no, C something else; 1,975 characters, read only then
   and not kept). On C the request is sorted again as if no card waited. With it: decide 202/211,
   own life and bugs 118, card cases 14/16 (two cases added: deleting another event or contact
   while a card waits). The bank request now goes card, then C, then `delete_event`: wrong tool,
@@ -1668,6 +1668,11 @@ answers to a card (yes, no, cancel, another language) and 4 other requests asked
   (`delete_event`). Fill 268/272, every card case right, including yes for "Ja, lösch es".
 - Door and unlock cards (smart home) stay tap-only: only delete cards (`byVoice`) can be
   answered in words.
+- After merging the wake fixes (#181: an ignore choice for heard lines), the pass once said yes
+  to "Delete Sam Lee from my contacts" with the card about Old Landlord. A sixth worked case,
+  another contact than the card's, fixed it: decide 202/211 on both of 2 runs (0 cases change),
+  own life and bugs 117, card cases 14/16, heard with its name 9/10 (still missing: "Sidekick,
+  what's the weather tomorrow?" in an unknown voice, ignored).
 - Prompt budgets: the kept sorter prompt grew by 93 characters (the `card` line), to 10,408 /
   10,643 with Smart home; the full catalog 11,076, without lookup 10,833.
 
