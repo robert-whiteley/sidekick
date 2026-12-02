@@ -60,24 +60,31 @@ test('edit_photo only with a photo, draft only with a draft, research always', a
   expect(await pickFor('edit_photo', { photo: true })).toMatchObject({ tool: 'edit_photo' });
 });
 
-test('card only while a confirmation card waits, with its words, outside the kept prompt', async () => {
+test('card acts only while a confirmation card waits, said with its words in the request', async () => {
   const words = 'Delete 1 reminder from Sidekick: “water the test plants”? This can’t be undone.';
-  expect(await offerFor({})).not.toMatch(/^card: /m);
-  const offered = await offerFor({ card: words });
-  expect(offered).toMatch(/^card: .*yes.*no/m);
-  expect(offered).toContain(words);
+  const requestFor = async (opts: Opts) => {
+    mockAsk.mockClear();
+    await decideRequest('Yes.', opts);
+    return mockAsk.mock.calls.at(-1)![0] as string;
+  };
+  // In the kept prompt, which reads the same with a card or without.
   expect(await systemFor({ card: words })).toBe(await systemFor({}));
+  expect(await systemFor({})).toMatch(/^card: .*yes.*no/m);
+  expect(await requestFor({})).toBe('Request: Yes.');
+  expect(await requestFor({ card: words })).toBe(
+    `Request (with a card waiting for my OK: "${words}"): Yes.`,
+  );
   expect(await pickFor('card', {})).toEqual({ kind: 'answer' });
   expect(await pickFor('card', { card: words })).toMatchObject({ tool: 'card' });
-  // Read after the reply pass, with the exchange that made the card.
+  // After the reply pass too, with the exchange before.
   mockAsk.mockClear();
   mockAsk.mockResolvedValueOnce({ text: 'A' }).mockResolvedValueOnce({ text: 'card' });
   const r = await decideRequest('Yes.', {
     card: words,
-    previous: { q: 'Delete the reminder to water the test plants', a: words },
+    previous: { q: 'Turn on online lookup', a: 'Done: turn on online lookup.' },
   });
   expect(r).toMatchObject({ follow: true, decision: { kind: 'do', tool: 'card' } });
-  expect(mockAsk.mock.calls[1][0] as string).toMatch(/^card: /m);
+  expect(mockAsk.mock.calls[1][0] as string).toContain('with a card waiting for my OK');
 });
 
 test('make_picture is always offered, so a drawing request never becomes a web search', async () => {

@@ -110,7 +110,7 @@ export async function decideRequest(
         !!opts.device?.screen && !!opts.photo,
         extra,
         !!opts.device?.cameraOn,
-        // The card's words and two answers to it come after its line (cardLines).
+        // A confirmation card waiting is said in the Request line, with its words (cardState).
         opts.card,
       ),
       null,

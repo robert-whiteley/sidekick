@@ -26,7 +26,7 @@ export const DECIDE_TOOLS: ToolSpec[] = TOOLS.filter(
  * that the phone read afresh (30–35 s on a Pixel 5, 1.0.3) and that pushed the others out of the
  * three it keeps (LlmEngine MAX_BASES). docs/BENCH.md, "Fewer tool lines".
  */
-export const TURN_TOOLS = new Set(['draft', 'card', 'edit_photo']);
+export const TURN_TOOLS = new Set(['draft', 'edit_photo']);
 
 /**
  * The tools in the sorter's kept prompt: everything but TURN_TOOLS, and smart_home only with
@@ -42,17 +42,16 @@ export function keptTools(smartHome = false): ToolSpec[] {
 }
 
 /**
- * Read with the request while a confirmation card waits (continue-request.ts): its words, and two
- * made-up answers to it. With the words on the card tool's line alone, "Yes.", "Go ahead" and
- * "No, keep it" went to delete_event, todo_list or delete_contact, the tools whose names the
- * card's own "Delete …" calls up (decide bench, 2 Dec; docs/BENCH.md "A card answered in words").
+ * How a waiting confirmation card (continue-request.ts) is said with the request: in its Request
+ * line, as the live camera is, with the card's words. The `card` tool is in the kept prompt (one
+ * line, read once) and can act only while a card waits (decide.ts). As a line read with the
+ * request instead (like `draft`), with or without two made-up answers after it, the sorter never
+ * picked it: "Yes.", "Go ahead" and "No, keep it" went to delete_event, todo_list or
+ * delete_contact (decide bench, 2 Dec; docs/BENCH.md "A card answered in words").
  */
-export function cardLines(card: string): string {
+export function cardState(card: string): string {
   const t = card.replace(/\s+/g, ' ').trim();
-  return (
-    `A card on screen waits for my OK: "${t.length > 200 ? `${t.slice(0, 200)}…` : t}"\n` +
-    'Request: OK, do that\ncard\nRequest: No, leave it\ncard\n'
-  );
+  return `with a card waiting for my OK: "${t.length > 160 ? `${t.slice(0, 160)}…` : t}"`;
 }
 
 /** The sorter's kept system prompt: the same in every state of the chat. */
@@ -294,6 +293,7 @@ const COLD_GLOSS: Record<string, string> = {
   email: 'send an email',
   call: 'phone someone',
   reply_message: 'reply to a message I got',
+  card: 'my yes or no to a card waiting for my OK',
   read_messages: 'read out my chat messages',
   clipboard: 'the text I copied',
   calendar: "what's in my calendar",
@@ -536,24 +536,25 @@ export function decidePrompt(
    * sees (look). State from the app, in the request so the kept prompt stays the same.
    */
   camera = false,
-  /** The words of a confirmation card waiting for the user's OK (cardLines). */
+  /** The words of a confirmation card waiting for the user's OK (cardState). */
   card?: string,
 ): string {
-  const also =
-    (extra.length
-      ? `Also for this request:\n${extra.map((t) => `${t.name}: ${t.desc}`).join('\n')}\n`
-      : '') + (card ? cardLines(card) : '');
+  const also = extra.length
+    ? `Also for this request:\n${extra.map((t) => `${t.name}: ${t.desc}`).join('\n')}\n`
+    : '';
   const line =
     also +
-    (screen
-      ? `Request (with a screenshot of my screen): ${question}`
-      : photo
-        ? `Request (with a photo): ${question}`
-        : file
-          ? `Request (with a file attached): ${question}`
-          : camera
-            ? `Request (with the camera on): ${question}`
-            : `Request: ${question}`);
+    (card
+      ? `Request (${cardState(card)}): ${question}`
+      : screen
+        ? `Request (with a screenshot of my screen): ${question}`
+        : photo
+          ? `Request (with a photo): ${question}`
+          : file
+            ? `Request (with a file attached): ${question}`
+            : camera
+              ? `Request (with the camera on): ${question}`
+              : `Request: ${question}`);
   if (!previous) return line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (
