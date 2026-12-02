@@ -1659,7 +1659,7 @@ answers to a card (yes, no, cancel, another language) and 4 other requests asked
   the card tool's argument a third choice (yes, no or other, where other means the request asks
   for something else) did not help: the fill bench wrote yes for that request, for "Set a timer
   for 5 minutes" and for "Delete Sam Lee from my contacts". What works is a pass of its own after
-  the sorter picks `card`: a forced choice with five made-up worked cases, like the reply pass
+  the sorter picks `card`: a forced choice with made-up worked cases (six, with another contact than the card's), like the reply pass
   (`CARD_SYSTEM`: A yes to this card, B no, C something else; 1,683 characters, read only then
   and not kept). On C the request is sorted again as if no card waited. With it: decide 202/211,
   own life and bugs 118, card cases 14/16 (two cases added: deleting another event or contact

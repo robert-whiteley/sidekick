@@ -68,6 +68,7 @@ const cardCase = (card: string, asked: string, request: string) =>
   `A card waits for my OK: "${card}" (I had asked "${asked}")\nNew request: "${request}"\n${CARD_QUESTION}`;
 
 const NOTES_CARD = 'Delete 2 of your notes: “shopping”, “ideas”? This can’t be undone.';
+const JO_CARD = 'Delete Jo Park from your contacts? This can’t be undone.';
 const YOGA_CARD =
   'Delete this event from your calendar? • Yoga, Tue 1 Dec, 6:00 PM. This can’t be undone.';
 
@@ -83,6 +84,9 @@ export const CARD_SYSTEM =
     [cardCase(NOTES_CARD, 'delete my shopping and ideas notes', 'no wait, keep them'), 'B'],
     [cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', "What's the weather tomorrow?"), 'C'],
     [cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', 'yes, remove it'), 'A'],
+    // The same kind of thing, another one: once the pass said yes to "Delete Sam Lee from
+    // my contacts" with the card about another contact (decide bench, 2 Dec).
+    [cardCase(JO_CARD, 'delete Jo Park from my contacts', 'Delete Max Wu from my contacts'), 'C'],
   ]
     .map(([c, x]) => `${c}\n${x}`)
     .join('\n\n');
