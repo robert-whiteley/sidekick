@@ -329,6 +329,22 @@ export const TOOLS: ToolSpec[] = [
     args: { do: oneOf(['send', 'cancel'], true) },
   },
   {
+    // Acts only while a confirmation card waits, said in the request (decide-logic.ts
+    // cardState): a spoken "Yes." to "Delete 1 reminder…?" was sorted as a new question (vc18).
+    name: 'card',
+    desc: 'just my yes or no to the card waiting for my OK (the request says one waits), asking nothing new',
+    kind: 'action',
+    // Filled by the card's own pass in the app (decide.ts cardAnswer), which also says when the
+    // request is about something else. Said for the arguments' step all the same: "Cancel" to a
+    // delete card was filled as yes, cancelling the reminder (fill bench, 2 Dec).
+    args: {
+      do: {
+        ...oneOf(['yes', 'no'], true),
+        desc: 'yes: the card goes ahead; no (also cancel or stop): the card goes and nothing is done',
+      },
+    },
+  },
+  {
     name: 'reply_message',
     desc: 'reply to a chat message I got (the one just read out, or from someone)',
     kind: 'action',
@@ -999,6 +1015,7 @@ export const NOT_IN_ROUTINES = new Set([
   'interpreter',
   // A routine's text can carry outside words: never send, reply, call back, move or read copied text.
   'draft',
+  'card',
   'reply_message',
   'call_back',
   'move_event',

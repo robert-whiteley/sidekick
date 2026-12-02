@@ -47,7 +47,7 @@ type Item = {
   id: string;
   q: string;
   want: string[];
-  group: 'bench' | 'extra' | 'follow' | 'after' | 'device' | 'heard';
+  group: 'bench' | 'extra' | 'follow' | 'after' | 'device' | 'card' | 'heard';
   prev?: { q: string; a: string };
   /** The app state the request comes in (decide.ts `device`), and a screenshot or photo with it. */
   device?: DeviceState;
@@ -56,6 +56,8 @@ type Item = {
   file?: boolean;
   /** Smart home is switched on (the smart_home tool is offered only then). */
   smartHome?: boolean;
+  /** A confirmation card waiting for the user's OK: its words and the request that made it. */
+  card?: { text: string; question: string };
   /** Heard by the microphone with Sidekick's name: the whole line and whose voice (ignore offered). */
   heard?: Heard;
 };
@@ -366,6 +368,48 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
   ],
 ];
 
+// Made up, after the phone (vc18): a confirmation card waits ("Delete 1 reminder…?") and the
+// user answers it in words, typed or spoken, or asks something else. The app passes the card's
+// words (continue-request.ts waitingCard), and no exchange before when the card came after the
+// last answered one (assistant.ts). Not asked after an exchange answered later than the card:
+// "Yes" may then answer either (asked so, they went to the exchange's tool, 2 Dec).
+type Card = { text: string; question: string };
+const REM_CARD: Card = {
+  text: 'Delete 1 reminder from Sidekick: “water the test plants”? This can’t be undone.',
+  question: 'Hey Sidekick, delete the reminder to water the test plants.',
+};
+const CAL_CARD: Card = {
+  text:
+    'Delete this event from your calendar?\n• Dentist, Fri 4 Dec, 3:00 PM to 4:00 PM (Personal)\n' +
+    'It goes from the calendar on this phone and from the account it syncs with. This can’t be undone.',
+  question: 'Delete my dentist appointment on Friday',
+};
+const CON_CARD: Card = {
+  text: 'Delete Old Landlord from your contacts? This can’t be undone.',
+  question: 'Delete Old Landlord from my contacts',
+};
+const CARD: [string, string, string[], Card][] = [
+  ['card-yes', 'Yes.', ['do:card'], REM_CARD],
+  ['card-yes-delete', 'Yes, delete it.', ['do:card'], REM_CARD],
+  ['card-go', 'Go ahead', ['do:card'], REM_CARD],
+  ['card-sure', 'Sure, do it', ['do:card'], REM_CARD],
+  ['card-no', 'No, keep it', ['do:card'], REM_CARD],
+  ['card-cancel', 'Cancel', ['do:card'], REM_CARD],
+  ['card-cal-yes', 'yes please', ['do:card'], CAL_CARD],
+  ['card-cal-no', "Actually don't", ['do:card'], CAL_CARD],
+  ['card-con-yes', 'Yep', ['do:card'], CON_CARD],
+  ['card-de-yes', 'Ja, lösch es', ['do:card'], REM_CARD],
+  // Something else asked while the card waits: not an answer to it.
+  ['card-timer', 'Set a timer for 5 minutes', ['do:timer'], REM_CARD],
+  ['card-peru', "What's the capital of Peru?", ['answer'], REM_CARD],
+  // Another reminder: a yes to this card would delete the wrong one.
+  ['card-other-rem', 'Delete my reminder to call the bank', ['do:todo_list'], REM_CARD],
+  ['card-add', 'Remind me to buy milk at 6', ['do:reminder', 'do:todo_list'], REM_CARD],
+  // Deleting another one while the card waits: its own tool, never a yes to the card.
+  ['card-other-cal', 'Delete my gym session on Saturday', ['do:delete_event'], CAL_CARD],
+  ['card-other-con', 'Delete Sam Lee from my contacts', ['do:delete_contact'], CON_CARD],
+];
+
 // Made up: lines the microphone heard with Sidekick's name (the wake word). [q] is the request
 // after the name, as the app has it; the sorter reads the whole line. Lines that only name it are
 // ignored; a question or task said to it is sorted as usual, in any voice (phone, vc18: "Hey
@@ -515,6 +559,7 @@ const ITEMS: Item[] = [
     group: 'follow' as const,
   })),
   ...DEVICE.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'device' as const })),
+  ...CARD.map(([id, q, want, card]) => ({ id, q, want, card, group: 'card' as const })),
   ...HEARD.map(([id, q, line, voice, want]) => ({
     id,
     q,
@@ -549,6 +594,7 @@ test('decide', async () => {
         ...(it.photo ? { photo: true } : {}),
         ...(it.file ? { file: true } : {}),
         ...(it.smartHome ? { smartHome: true } : {}),
+        ...(it.card ? { card: it.card } : {}),
         ...(it.heard ? { heard: it.heard } : {}),
       });
       (picks[it.id] ??= []).push(decisionLabel(r.decision));
@@ -586,6 +632,7 @@ test('decide', async () => {
     const follow = ITEMS.filter((it) => it.group === 'follow');
     const after = ITEMS.filter((it) => it.group === 'after');
     const device = ITEMS.filter((it) => it.group === 'device');
+    const cards = ITEMS.filter((it) => it.group === 'card');
     const heard = ITEMS.filter((it) => it.group === 'heard');
     const runs = picks[ITEMS[0].id].length;
     const per = [...Array(runs).keys()].map(
@@ -595,6 +642,7 @@ test('decide', async () => {
         `${frac(count(extra, r), extra.length)}, follow-ups ${frac(count(follow, r), follow.length)}, ` +
         `after an unrelated exchange ${frac(count(after, r), after.length)}, ` +
         `state tools ${frac(count(device, r), device.length)}, ` +
+        `with a card waiting ${frac(count(cards, r), cards.length)}, ` +
         `heard with its name ${frac(count(heard, r), heard.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({

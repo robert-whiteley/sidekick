@@ -210,7 +210,7 @@ export const CAN_DO: GuideAbility[] = [
     says:
       'answer questions, explain, write and plan things, in the chat or by voice; several ' +
       'things asked in one message are done one after another',
-    tools: ['repeat', 'speech_speed'],
+    tools: ['repeat', 'speech_speed', 'card'],
   },
   {
     says:

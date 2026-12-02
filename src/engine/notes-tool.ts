@@ -188,6 +188,7 @@ export async function notesTool(
     label: card.button,
     approval: true,
     noRerun: true,
+    byVoice: true,
     run: async () => {
       let n = 0;
       try {

@@ -251,6 +251,7 @@ export async function runFileAction(
           label: card.button,
           approval: true,
           noRerun: true,
+          byVoice: true,
           run: async () => {
             try {
               await deleteItem(item);

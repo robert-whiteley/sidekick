@@ -26,6 +26,10 @@ const RENAMED: Record<string, string> = { contact: 'contact_number' };
 // A value that is a RegExp must match the argument (as text), any other must equal it. A fourth
 // part is the exchange just before, given as the app gives a follow-up's (fillPrompt's previous).
 type Previous = { q: string; a: string };
+const CARD_TURN: Previous = {
+  q: 'Hey Sidekick, delete the reminder to water the test plants.',
+  a: 'Delete 1 reminder from Sidekick: “water the test plants”? This can’t be undone.',
+};
 const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['find_on_phone', 'Find the photo of the parking ticket I took last week'],
   ['recap', 'Give me a recap of yesterday'],
@@ -215,6 +219,15 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
     { do: 'forget' },
     { q: 'Remember that the spare key is under the blue pot', a: "Got it, I'll remember that." },
   ],
+  // Phone, vc18: a confirmation card waiting, answered in words, with the request that made the
+  // card and its words as the exchange before. In the app the card's own pass writes yes or no
+  // (decide.ts cardAnswer, scored in the decide bench); this is the tool's step on its own.
+  ['card', 'Yes.', { do: 'yes' }, CARD_TURN],
+  ['card', 'Yes, delete it.', { do: 'yes' }, CARD_TURN],
+  ['card', 'Go ahead', { do: 'yes' }, CARD_TURN],
+  ['card', 'No, keep it', { do: 'no' }, CARD_TURN],
+  ['card', 'Cancel', { do: 'no' }, CARD_TURN],
+  ['card', 'Ja, lösch es', { do: 'yes' }, CARD_TURN],
 ];
 
 type Item = {

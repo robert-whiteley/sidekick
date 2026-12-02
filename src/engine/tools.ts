@@ -41,6 +41,7 @@ import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
+import { answerCard } from './continue-request';
 import type { Control, PanelKind } from '@/integrations/phone-controls-logic';
 import { integrationsNative, type MediaCommand } from '@/integrations/native';
 import type { Intent } from '@/integrations/parse';
@@ -425,6 +426,12 @@ async function toolOutcome(
       );
     case 'draft':
       return intent(a.do === 'send' ? { type: 'sendIt' } : { type: 'cancelIt' });
+    case 'card': {
+      // The confirmation card waiting (continue-request.ts): yes is its button, no is Cancel.
+      if (ctx.routine) return null;
+      const said = await answerCard(a.do === 'yes');
+      return { kind: 'reply', text: said ?? 'There is no card waiting for your OK now.' };
+    }
     case 'reply_message':
       return intent({ type: 'reply', name: str(a.to) || null, text: str(a.text) });
     case 'read_messages':

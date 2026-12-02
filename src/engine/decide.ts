@@ -8,12 +8,15 @@
  */
 import { askLlm, SHORT_PROMPT_WHEN_COLD, sidePromptCold } from './llm';
 import {
+  CARD_SYSTEM,
+  cardPrompt,
   catalogSystem,
   coldSorterSystem,
   decidePrompt,
   DECIDE_TOOLS,
   keptTools,
   NOT_WITH_FILE,
+  parseCardAnswer,
   parseClassify,
   parseReply,
   REPLY_SYSTEM,
@@ -26,8 +29,28 @@ import {
 import { type DeviceState, offeredNow } from './device-tools-logic';
 
 /**
+ * The card's own pass, after the sorter picked it: the card's words, the request that made it and
+ * the new request, as a forced choice (CARD_SYSTEM). "yes" or "no"; null when the request asks
+ * for something else, or the reply can't be read: it is then sorted again as if no card waited.
+ */
+export async function cardAnswer(
+  question: string,
+  card: { text: string; question?: string | null },
+): Promise<'yes' | 'no' | null> {
+  const { text } = await askLlm(cardPrompt(question, card), null, () => {}, {
+    system: CARD_SYSTEM,
+    maxTokens: 3,
+    scratch: true,
+    // Not kept read in: a card is answered rarely, and the phone keeps three prompts (the sorter's,
+    // the reply pass's and the chat's; LlmEngine MAX_BASES).
+  });
+  return parseCardAnswer(text);
+}
+
+/**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
- * (send or cancel) only while a draft waits, "edit_photo" only with a photo, "look" (the live
+ * (send or cancel) only while a draft waits, "card" (yes or no) acts only while a confirmation card
+ * waits (the request then says one waits), "edit_photo" only with a photo, "look" (the live
  * camera's view now) and "last_photo" not with one, and the request says when a photo comes with it. "make_picture" is always
  * offered: without the picture model (or on iPhone) its answer says so and offers the download, so
  * a drawing request is never sent to a web search instead. A lookup is offered even with online lookup off:
@@ -37,6 +60,13 @@ export async function decideRequest(
   question: string,
   opts: {
     draftOpen?: boolean;
+    /**
+     * A confirmation card waiting for the user's OK ("Delete 1 reminder…?"; continue-request.ts):
+     * its words and the request that made it. The `card` tool can act only then. The request
+     * says a card waits; the words themselves go to the card's arguments (cardAnswer), not the
+     * sorter.
+     */
+    card?: { text: string; question?: string | null };
     photo?: boolean;
     /** A file is attached in the chat (a question about it is an answer). */
     file?: boolean;
@@ -82,6 +112,7 @@ export async function decideRequest(
   const now = DECIDE_TOOLS.filter(
     (t) =>
       (t.name !== 'draft' || opts.draftOpen) &&
+      (t.name !== 'card' || !!opts.card) &&
       (t.name !== 'edit_photo' || opts.photo) &&
       // With a photo sent, a question is about that photo, not the camera or an earlier photo.
       (t.name !== 'look' || !opts.photo) &&
@@ -99,7 +130,9 @@ export async function decideRequest(
   // read with it alone, and the kept one is read after the answer (llm.ts warmUp).
   const keptSystem = catalogSystem(kept);
   const cold = !!SHORT_PROMPT_WHEN_COLD && sidePromptCold(keptSystem);
-  const sort = async (previous?: { q: string; a: string }) => {
+  // [withCard] false: sorted again as if no card waited (the card's step said "other").
+  const sort = async (previous?: { q: string; a: string }, withCard = !!opts.card) => {
+    const can = withCard ? now : now.filter((t) => t.name !== 'card');
     const { text } = await askLlm(
       decidePrompt(
         question,
@@ -110,6 +143,8 @@ export async function decideRequest(
         extra,
         !!opts.device?.cameraOn,
         opts.heard,
+        // A confirmation card waiting is said in the Request line (CARD_STATE).
+        withCard,
       ),
       null,
       () => {},
@@ -126,7 +161,7 @@ export async function decideRequest(
     const picked = parseClassify(text, DECIDE_TOOLS, !!opts.heard);
     return {
       decision:
-        picked.kind === 'do' && !now.some((t) => t.name === picked.tool)
+        picked.kind === 'do' && !can.some((t) => t.name === picked.tool)
           ? ({ kind: 'answer' } as Decision)
           : picked,
       reply: text.trim().slice(0, 30),
@@ -150,8 +185,20 @@ export async function decideRequest(
     follow = parseReply(text);
     first = `${text.trim().slice(0, 10)} > `;
   }
-  const r = await sort(follow ? opts.previous : undefined);
-  if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
+  let r = await sort(follow ? opts.previous : undefined);
+  // The card picked: its yes or no is read against the card's words and the request that made
+  // it. A request about something else ("Delete my reminder to call the bank" while the card is
+  // about the plants one) is sorted again as if no card waited, so it never confirms the card.
+  if (opts.card && r.decision.kind === 'do' && r.decision.tool === 'card') {
+    const said = await cardAnswer(question, opts.card).catch(() => null);
+    if (said) r.decision = { kind: 'do', tool: 'card', args: { do: said } };
+    else {
+      const again = await sort(follow ? opts.previous : undefined, false);
+      r = { ...again, reply: `${r.reply} > other > ${again.reply}` };
+    }
+  }
+  if (follow && r.decision.kind === 'do' && r.decision.tool !== 'card')
+    r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;
   return {
     decision: r.decision,

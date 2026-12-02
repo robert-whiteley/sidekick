@@ -41,6 +41,70 @@ export function keptTools(smartHome = false): ToolSpec[] {
   );
 }
 
+/**
+ * How a waiting confirmation card (continue-request.ts) is said with the request: in its Request
+ * line, as the live camera is. The `card` tool is in the kept prompt (one line, read once) and can
+ * act only while a card waits (decide.ts); the card's words go to its arguments (assistant.ts).
+ * As a line read with the request instead (like `draft`), with or without two made-up answers
+ * after it, the sorter never picked it, and with the card's words ("Delete 1 reminder…") in the
+ * request it sent yes and no to delete_event, todo_list or delete_contact (decide bench, 2 Dec;
+ * docs/BENCH.md "A card answered in words").
+ */
+export const CARD_STATE = 'with a card waiting for my OK';
+
+/**
+ * Whether a request answers the confirmation card waiting (continue-request.ts), asked only after
+ * the sorter picked `card`: yes to it (A), no to it (B), or a request about something else (C),
+ * which is then sorted as if no card waited. As the card tool's argument (yes, no or other) the
+ * model wrote yes for "Delete my reminder to call the bank" while the card was about the plants
+ * one, and for "Set a timer for 5 minutes" (fill bench, 2 Dec). A forced choice with worked cases,
+ * as the reply pass (REPLY_SYSTEM). Made up, not bench lines.
+ */
+const CARD_QUESTION =
+  'Is the new request yes to this card (A), no to it (B), or a request about something else (C)? ' +
+  'Answer A, B or C.';
+
+const cardCase = (card: string, asked: string, request: string) =>
+  `A card waits for my OK: "${card}" (I had asked "${asked}")\nNew request: "${request}"\n${CARD_QUESTION}`;
+
+const NOTES_CARD = 'Delete 2 of your notes: “shopping”, “ideas”? This can’t be undone.';
+const JO_CARD = 'Delete Jo Park from your contacts? This can’t be undone.';
+const YOGA_CARD =
+  'Delete this event from your calendar? • Yoga, Tue 1 Dec, 6:00 PM. This can’t be undone.';
+
+export const CARD_SYSTEM =
+  'You do not answer requests. You only say whether a new request to a phone assistant answers ' +
+  'the card on screen that waits for its OK, with one letter.\n\n' +
+  [
+    [cardCase(NOTES_CARD, 'delete my shopping and ideas notes', 'go on then'), 'A'],
+    [
+      cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', 'Delete my lunch with Ana on Friday'),
+      'C',
+    ],
+    [cardCase(NOTES_CARD, 'delete my shopping and ideas notes', 'no wait, keep them'), 'B'],
+    [cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', "What's the weather tomorrow?"), 'C'],
+    [cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', 'yes, remove it'), 'A'],
+    // The same kind of thing, another one: once the pass said yes to "Delete Sam Lee from
+    // my contacts" with the card about another contact (decide bench, 2 Dec).
+    [cardCase(JO_CARD, 'delete Jo Park from my contacts', 'Delete Max Wu from my contacts'), 'C'],
+  ]
+    .map(([c, x]) => `${c}\n${x}`)
+    .join('\n\n');
+
+export function cardPrompt(request: string, card: { text: string; question?: string | null }) {
+  const clip = (t: string, n: number) => {
+    const s = t.replace(/\s+/g, ' ').trim();
+    return s.length > n ? `${s.slice(0, n)}…` : s;
+  };
+  return cardCase(clip(card.text, 240), clip(card.question ?? '', 200), request);
+}
+
+/** The card pass's letter: A yes, B no, anything else (C, or unreadable) not an answer to it. */
+export function parseCardAnswer(text: string): 'yes' | 'no' | null {
+  const m = /^\W*([ABC])\b/.exec(text.trim());
+  return m?.[1] === 'A' ? 'yes' : m?.[1] === 'B' ? 'no' : null;
+}
+
 /** The sorter's kept system prompt: the same in every state of the chat. */
 export const sorterSystem = (smartHome = false) => catalogSystem(keptTools(smartHome));
 
@@ -133,7 +197,13 @@ export type Decision =
    * previous: the chat's last exchange, when the model said the request is a follow-up to it
    * ("send that to Sarah as well"): the tool's arguments are filled with it.
    */
-  | { kind: 'do'; tool: string; previous?: { q: string; a: string } }
+  | {
+      kind: 'do';
+      tool: string;
+      previous?: { q: string; a: string };
+      /** Already filled (the card's yes or no, decide.ts cardAnswer): no arguments' step. */
+      args?: Record<string, unknown>;
+    }
   /**
    * The line the microphone heard named Sidekick but was not said to it (offered only for such
    * a line, IGNORE_LINE): nothing is answered.
@@ -328,6 +398,7 @@ const COLD_GLOSS: Record<string, string> = {
   email: 'send an email',
   call: 'phone someone',
   reply_message: 'reply to a message I got',
+  card: 'my yes or no to a card waiting for my OK',
   read_messages: 'read out my chat messages',
   clipboard: 'the text I copied',
   calendar: "what's in my calendar",
@@ -575,22 +646,26 @@ export function decidePrompt(
    * with whose voice it was in, and ignore is offered (IGNORE_LINE).
    */
   heard?: Heard,
+  /** A confirmation card waits for the user's OK (CARD_STATE). */
+  card = false,
 ): string {
   const lines = [...extra.map((t) => `${t.name}: ${t.desc}\n`), ...(heard ? [IGNORE_LINE] : [])];
   const also = lines.length ? `Also for this request:\n${lines.join('')}` : '';
   const line =
     also +
     (heard
-      ? `Request (heard by the microphone, ${VOICE_WORDS[heard.voice]}): ${heard.line}`
-      : screen
-        ? `Request (with a screenshot of my screen): ${question}`
-        : photo
-          ? `Request (with a photo): ${question}`
-          : file
-            ? `Request (with a file attached): ${question}`
-            : camera
-              ? `Request (with the camera on): ${question}`
-              : `Request: ${question}`);
+      ? `Request (heard by the microphone, ${VOICE_WORDS[heard.voice]}${card ? `, ${CARD_STATE}` : ''}): ${heard.line}`
+      : card
+        ? `Request (${CARD_STATE}): ${question}`
+        : screen
+          ? `Request (with a screenshot of my screen): ${question}`
+          : photo
+            ? `Request (with a photo): ${question}`
+            : file
+              ? `Request (with a file attached): ${question}`
+              : camera
+                ? `Request (with the camera on): ${question}`
+                : `Request: ${question}`);
   if (!previous) return line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (

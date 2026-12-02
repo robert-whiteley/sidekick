@@ -181,6 +181,7 @@ export async function planDeleteContact(said: string): Promise<PlannedAction> {
     label: card.button,
     approval: true,
     noRerun: true,
+    byVoice: true,
     run: async () => {
       let text: string;
       let ok = true;

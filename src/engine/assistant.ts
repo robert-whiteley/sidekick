@@ -114,7 +114,13 @@ import { NOT_IN_ROUTINES, toolByName } from './tools-logic';
 import { forgetRanges } from '@/memory/time-range';
 import type { ItemLink, PlannedAction } from '@/integrations/types';
 import { screenLink } from '@/integrations/open-item';
-import { beginRequest, cardsAsked, endRequest, forgetChatCards } from './continue-request';
+import {
+  beginRequest,
+  cardsAsked,
+  endRequest,
+  forgetChatCards,
+  waitingCard,
+} from './continue-request';
 import { notices } from './notices';
 import { splitRequest } from './multi';
 import { partFailedText, type PartOutcome, partsText, runParts } from './multi-run';
@@ -908,18 +914,29 @@ async function answerRequest(
       if (r) return r;
     }
     const draftOpen = !!drafts.latestOpen();
+    // A confirmation card waiting for the user's OK ("Delete 1 reminder…?"): the sorter reads its
+    // words with the `card` tool, so "yes" or "no, keep it" answers it. Not for a routine's text,
+    // nor a part of a longer request (the card the part before it made is not its reply).
+    const card = opts?.routine || opts?.part ? null : waitingCard();
     const chatNow = conversation();
     const last = chatNow.state.turns.at(-1);
     const { decision, ms, reply, follow, several, cold } = await decideRequest(question, {
       // Not with a file attached: whether the request replies to the last exchange is one more
       // model pass before every question about the file (sheet answers took 20–36 s, phone
       // vc17), and the file's own answer reads its last question (a sheet's lastAsk).
+      // Nor when a card waiting came after it: the card is what was said last (a tool's reply is
+      // not a chat turn), and read after an older exchange the sorter sent "Yes." to delete_event
+      // (decide bench, 2 Dec; docs/BENCH.md "A card answered in words").
       previous: opts?.part
         ? opts.part.previous
-        : last && !opts?.attached && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS
+        : last &&
+            !opts?.attached &&
+            chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS &&
+            !(card && card.at >= last.at)
           ? last
           : undefined,
       draftOpen,
+      ...(card ? { card: { text: card.text, question: card.question } } : {}),
       photo: !!photoNow,
       file: !!opts?.attached,
       device: {
@@ -967,9 +984,12 @@ async function answerRequest(
         last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS
           ? (opts?.part?.previous ?? lastExchange ?? last)
           : opts?.part?.previous;
-      const fill = await fillTool(question, decision.tool, {
-        previous: decision.previous ?? (decision.tool === 'research' ? recentTurn : undefined),
-      }).catch(() => null);
+      // Filled already: the card's yes or no (decide.ts cardAnswer).
+      const fill = decision.args
+        ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
+        : await fillTool(question, decision.tool, {
+            previous: decision.previous ?? (decision.tool === 'research' ? recentTurn : undefined),
+          }).catch(() => null);
       // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
       // and whether the last exchange went with it (phone, vc18: "remember args remember" did
       // not show that a forget came back as a remember).

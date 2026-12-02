@@ -3,7 +3,7 @@
  * documented REST API (GET /api/, GET /api/states, POST /api/services/<domain>/<service>, Bearer
  * token). No real box was available: this is the only test of the feature.
  */
-import { resetContinue } from '@/engine/continue-request';
+import { answerCard, resetContinue, waitingCard } from '@/engine/continue-request';
 import { notices } from '@/engine/notices';
 import { smartHomeTool } from '@/engine/smart-home';
 import {
@@ -293,6 +293,10 @@ describe('the smart_home tool', () => {
     expect(card.text).toBe(
       'Unlock Front door? This is sent to your Home Assistant box and happens at once.',
     );
+    // Tap-only: opening up the home is never answered in words (no card tool for it).
+    expect(waitingCard(Date.now() + 5000)).toBeNull();
+    expect(await answerCard(true, Date.now() + 5000)).toBeNull();
+    expect(requests.some((r) => r.method === 'POST')).toBe(false);
     notices.act(card.key, 'go', Date.now() + 5000);
     await new Promise((r) => setTimeout(r, 0));
     await new Promise((r) => setTimeout(r, 0));

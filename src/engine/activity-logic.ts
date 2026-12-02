@@ -105,6 +105,7 @@ export const RECORDED_ELSEWHERE: Record<string, string> = {
   move_event: 'actions.ts: when the change is saved or the card cancelled',
   delete_event: 'actions.ts: when Delete is tapped on the card',
   draft: 'actions.ts: the draft it sends or cancels records itself',
+  card: 'the card it confirms records itself when its action runs (continue-request.ts)',
   change_contact: 'contact-edit.ts: when the card is confirmed',
   delete_contact: 'contact-edit.ts: when the card is confirmed',
   app_setting: 'app-settings.ts apply, and settings.ts for changes made in Settings',

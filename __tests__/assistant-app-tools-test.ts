@@ -8,6 +8,7 @@
 import { Platform } from 'react-native';
 
 import { answer, conversation, NOTES_MAY_MISS, startNewChat } from '@/engine/assistant';
+import { beginRequest, continueAfter, endRequest } from '@/engine/continue-request';
 import { FORGOTTEN_NOTE, FORGOTTEN_NOTE_MS, noteForgotten } from '@/integrations/forget-logic';
 
 const mockAskLlm = jest.fn(
@@ -560,4 +561,61 @@ it('a fact forgotten lately: the answer is told something is gone, never what (p
   noteForgotten(Date.now() - FORGOTTEN_NOTE_MS);
   await answer('When is my dentist?', null, () => {});
   expect(lastPrompt()).not.toContain(FORGOTTEN_NOTE);
+});
+
+it('a confirmation card waiting: the sorter reads its words and the yes goes to it (phone, vc18)', async () => {
+  const words = 'Delete 1 reminder: “water the test plants”? This can’t be undone.';
+  beginRequest('Delete the reminder to water the test plants');
+  continueAfter({
+    key: 'reminders-delete',
+    text: words,
+    label: 'Delete',
+    approval: true,
+    noRerun: true,
+    byVoice: true,
+    run: async () => true,
+  });
+  endRequest();
+  // The card's yes comes filled from the sorter's step (decide.ts cardAnswer).
+  mockDecide.mockResolvedValue({
+    decision: { kind: 'do', tool: 'card', args: { do: 'yes' } },
+    ms: 0,
+    reply: 'card',
+  });
+  mockRunTool.mockResolvedValue({ kind: 'reply', text: 'Deleted 1 reminder.' });
+  const r = await answer('Yes.', null, () => {});
+  expect(mockDecide.mock.calls[0][1]).toMatchObject({
+    card: { text: words, question: 'Delete the reminder to water the test plants' },
+  });
+  expect(mockRunTool.mock.calls[0].slice(0, 2)).toEqual(['card', { do: 'yes' }]);
+  expect(r.text).toBe('Deleted 1 reminder.');
+  // No card on screen (a new chat takes it away): nothing about one goes to the sorter.
+  startNewChat(0);
+  mockDecide.mockClear();
+  await answer('Yes.', null, () => {});
+  expect(mockDecide.mock.calls[0][1]).not.toHaveProperty('card');
+});
+
+it('a card that came after the last answered exchange: that exchange is not read with the yes', async () => {
+  type Opts = { previous?: unknown; card?: { text: string } };
+  startNewChat();
+  mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+  await answer('Who wrote Dracula?', null, () => {});
+  await answer('And when?', null, () => {});
+  expect((mockDecide.mock.calls[1][1] as Opts).previous).toMatchObject({ q: 'Who wrote Dracula?' });
+  beginRequest('Delete the reminder to water the test plants');
+  continueAfter({
+    key: 'reminders-delete',
+    text: 'Delete it?',
+    label: 'Delete',
+    noRerun: true,
+    byVoice: true,
+    run: async () => true,
+  });
+  endRequest();
+  jest.advanceTimersByTime(1000);
+  await answer('Yes.', null, () => {});
+  const last = mockDecide.mock.calls.at(-1)![1] as Opts;
+  expect(last.card?.text).toBe('Delete it?');
+  expect(last.previous).toBeUndefined();
 });
