@@ -83,7 +83,21 @@ async function apple() {
   });
   const v = vs.data[0];
   const b = (await api('GET', `/v1/builds?filter[app]=${APP}&sort=-uploadedDate&limit=1`)).data[0];
+  // Uploads Apple refused before they became builds (e.g. ITMS-90683): App Store Connect API
+  // build uploads, with Apple's own error text. Optional: an older API answer leaves it empty.
+  const uploads = await api('GET', `/v1/apps/${APP}/buildUploads?limit=5`)
+    .then((r) =>
+      (r.data ?? []).map((u) => {
+        const a = u.attributes ?? {};
+        const errs = (a.state?.errors ?? []).map((e) =>
+          `${e.code ?? ''} ${e.description ?? ''}`.trim(),
+        );
+        return `${a.cfBundleShortVersionString ?? '?'} (${a.cfBundleVersion ?? '?'}) ${a.state?.state ?? '?'}${errs.length ? ': ' + errs.join(' | ') : ''}`;
+      }),
+    )
+    .catch((e) => [`build uploads not readable: ${String(e.message ?? e).slice(0, 300)}`]);
   return {
+    uploads,
     version: v ? `${v.attributes.versionString} ${v.attributes.appStoreState}` : 'none',
     versions: all,
     approved: !!v && APPROVED.has(v.attributes.appStoreState),

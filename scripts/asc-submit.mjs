@@ -50,8 +50,24 @@ const short = (v) => v.replace(/^(\d+\.\d+)\.0$/, '$1');
 // With --wait and --build, Apple's processing result comes first, whatever is in review: a build
 // Apple turns down (e.g. a missing Info.plist purpose string, ITMS-90683, 30 Nov) fails the
 // release here instead of only reaching the owner by email.
+/** Apple's error text for a refused upload of this build number ('' when none or unreadable). */
+async function uploadErrors(build) {
+  try {
+    const r = await api('GET', `/v1/apps/${APP}/buildUploads?limit=10`);
+    const u = (r.data ?? []).find((x) => x.attributes?.cfBundleVersion === String(build));
+    if (u?.attributes?.state?.state !== 'FAILED') return '';
+    return (
+      (u.attributes.state.errors ?? []).map((e) => `${e.code} ${e.description}`).join(' | ') ||
+      'FAILED'
+    );
+  } catch {
+    return '';
+  }
+}
+
 if (wait && buildNumber) {
   let state;
+  let refused = '';
   for (let i = 0; i < 60; i++) {
     const r = await api(
       'GET',
@@ -59,12 +75,17 @@ if (wait && buildNumber) {
     );
     state = r.data[0]?.attributes.processingState;
     if (state && state !== 'PROCESSING') break;
+    // An upload Apple refuses never becomes a build: its build upload says why (stop waiting).
+    refused = await uploadErrors(buildNumber);
+    if (refused) break;
     await new Promise((res) => setTimeout(res, 60000));
   }
   if (state !== 'VALID') {
     console.error(
       `build ${buildNumber} is ${state ?? 'not found'} at Apple: Apple turned it down ` +
-        '(its email names the reason, often a missing Info.plist purpose string)',
+        (refused
+          ? `: ${refused}`
+          : '(its email names the reason, often a missing Info.plist purpose string)'),
     );
     process.exit(1);
   }
