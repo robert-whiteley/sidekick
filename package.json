@@ -4,7 +4,7 @@
   "main": "index.js",
   "dependencies": {
     "@expo-google-fonts/material-symbols": "^0.4.55",
-    "@op-engineering/op-sqlite": "^19.0.5",
+    "@op-engineering/op-sqlite": "^19.0.6",
     "expo": "~58.1.1",
     "expo-app-intents": "~0.5.20",
     "expo-application": "~58.1.2",
