@@ -7,65 +7,18 @@
 //   GOOGLE_SERVICE_ACCOUNT_KEY_PATH=key.json node scripts/play-rollout.mjs <versionCode> [track]
 //
 // The key is never printed. Prints the track's releases before and after.
-import { Buffer } from 'node:buffer';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 
-const PACKAGE = 'app.ondevice.sidekick';
+import { playEdits, playToken } from './play-api.mjs';
+
 const [code, track = 'alpha'] = process.argv.slice(2);
 if (!/^\d+$/.test(code ?? '')) {
   console.error('usage: play-rollout.mjs <versionCode> [track]');
   process.exit(2);
 }
 
-async function token(key) {
-  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const now = Math.floor(Date.now() / 1000);
-  const un =
-    b64({ alg: 'RS256', typ: 'JWT' }) +
-    '.' +
-    b64({
-      iss: key.client_email,
-      scope: 'https://www.googleapis.com/auth/androidpublisher',
-      aud: 'https://oauth2.googleapis.com/token',
-      iat: now,
-      exp: now + 600,
-    });
-  const assertion =
-    un + '.' + crypto.sign('sha256', Buffer.from(un), key.private_key).toString('base64url');
-  const r = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion,
-    }),
-    signal: AbortSignal.timeout(20000),
-  }).then((x) => x.json());
-  if (!r.access_token) throw new Error('Play: no access token');
-  return r.access_token;
-}
-
 const key = JSON.parse(fs.readFileSync(process.env.GOOGLE_SERVICE_ACCOUNT_KEY_PATH, 'utf8'));
-const auth = await token(key);
-const base = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE}/edits`;
-async function call(method, p = '', body) {
-  const r = await fetch(base + p, {
-    method,
-    headers: {
-      authorization: 'Bearer ' + auth,
-      ...(body ? { 'content-type': 'application/json' } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(30000),
-  });
-  const text = await r.text();
-  if (!r.ok)
-    throw new Error(
-      `Play ${method} ${p.split('/').slice(2).join('/') || 'edits'} ${r.status}: ${text.slice(0, 400)}`,
-    );
-  return text ? JSON.parse(text) : null;
-}
+const call = playEdits(await playToken(key));
 const show = (t) =>
   (t.releases ?? []).map((r) => `${(r.versionCodes ?? []).join(',')} ${r.status}`).join('; ') ||
   'none';

@@ -38,7 +38,7 @@ Nothing here costs money. EAS free plan: up to 15 Android cloud builds (expo.dev
 3. Verify on the test phone first (preview build or dev build). Report what was checked on the device.
 4. `scripts/release.sh ship --real`:
    - runs the checks;
-   - builds in the EAS cloud (versionCode auto-increments, remote);
+   - builds on this machine (`eas build --local`) with versionCode N, one more than the highest build number either store has seen (`scripts/next-build-number.mjs`; needs the App Store Connect key too);
    - `eas submit` uploads to **internal, as a draft**;
    - writes the Play "What's new" (`fastlane/.../changelogs/<versionCode>.txt`) and attaches it.
 
@@ -61,7 +61,7 @@ Listing texts and form answers: `docs/store/app-store.md`; owner clicks: `docs/R
 section 10.
 
 - Build: `npx eas-cli build -p ios --profile production` (cloud; EAS free plan, low-priority queue).
-  The build number goes up by itself (`autoIncrement`, remote version source).
+  Store builds go through `release.yml`, which sets the build number (see below).
 - Upload to TestFlight: `npx eas-cli submit -p ios --profile production --latest`. TestFlight
   processing takes 10–30 minutes; then the owner installs it.
 - Quick fixes: `scripts/release.sh update` publishes to both platforms; an update reaches an iPhone
@@ -130,8 +130,15 @@ goes through GitHub Actions instead, so it works the same from the cloud or the 
   (`.github/workflows/release.yml`): Android (ubuntu-latest) and iOS (macos-26) are built at the
   same time on GitHub's free runners with `eas build --local` — never on EAS's servers, whose free
   build quota ran out (30 Nov 2026; Expo: once it is used up, "run builds locally"; local builds
-  never reach EAS's build queue). EAS still keeps the signing credentials and the remote
-  versionCode / build number (autoIncrement), so numbers stay unique. The AAB goes to Play with
+  never reach EAS's build queue). EAS still keeps the signing credentials. **Build numbers:** the
+  Android versionCode and the iOS build number (CFBundleVersion) are one number N, the same on both
+  stores: the plan job takes one more than the highest either store has ever seen
+  (`scripts/next-build-number.mjs`: Play's versionCodes on every track and every uploaded bundle,
+  App Store Connect's builds and build uploads, refused ones included; it fails rather than guess
+  when a store can't be read) and builds with `SIDEKICK_BUILD_NUMBER=N` (`app.config.js`;
+  `eas.json` `appVersionSource: local`, no autoIncrement, EAS's own counters are no longer used).
+  Each build job reads the number back from the AAB / IPA and fails unless it is N. A one-store
+  run (`platform=android|ios`) takes the same next number; builds given by id keep theirs. The AAB goes to Play with
   `eas submit --path` (track `alpha` = closed test; `internal`, `beta`, `store` = production only
   after the owner's go) and the IPA to TestFlight; submissions are not metered. Android takes about
   50 min (four ABIs of the C++; Gradle 46 min), iOS about 25 min (dry run, 30 Nov). `builds="<android id> <ios id>"` still uploads finished

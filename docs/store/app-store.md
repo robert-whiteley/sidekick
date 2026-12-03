@@ -82,7 +82,7 @@ assistant,offline,private,chatbot,local,llm,memory,voice,notes,reminders,recall,
 **Support URL**: `https://robert-whiteley.github.io/sidekick-site/support`
 **Marketing URL**: `https://robert-whiteley.github.io/sidekick-site` (optional)
 **Copyright**: `2026 Robert Whiteley`
-**Version**: `1.0` (set by the build; `appVersionSource` is remote, EAS raises the build number)
+**Version**: `1.0` (set by the build: `app.json` version; the build number is the release's shared number, the same as Android's versionCode, `scripts/next-build-number.mjs`)
 
 **Screenshots** (6.5" display, 1284 × 2778, JPEG; 3 to 10): take them on the iPhone 13 mini from the
 TestFlight build (side button + volume up), test data only, copy them to the PC and run

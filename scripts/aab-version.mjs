@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Prints an Android App Bundle's versionCode, read from its manifest (aapt2's protobuf XmlNode,
 // base/manifest/AndroidManifest.xml). release.yml uploads it to Play under that number and rolls
-// that number out; a local EAS build gets it from EAS's remote counter but does not report it.
+// that number out, after checking it is the build number the plan job chose (app.config.js).
 //
 //   node scripts/aab-version.mjs <app.aab>
 import { Buffer } from 'node:buffer';

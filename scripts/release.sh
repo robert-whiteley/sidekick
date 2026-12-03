@@ -107,11 +107,14 @@ case "$CMD" in
       # On this machine (never an EAS cloud build: the free plan's builds ran out).
       echo "+ eas build --local (on this machine)"
       AAB=$(mktemp -d)/sidekick.aab
-      npx eas-cli build -p android --profile production --local --non-interactive --output "$AAB"
+      # The next build number either store hasn't seen (release.yml uses the same script).
+      N=$(node scripts/next-build-number.mjs)
+      SIDEKICK_BUILD_NUMBER=$N npx eas-cli build -p android --profile production --local --non-interactive --output "$AAB"
       CODE=$(node scripts/aab-version.mjs "$AAB")
+      [[ $CODE == "$N" ]] || { echo "versionCode $CODE is not $N" >&2; exit 1; }
       echo "built $AAB, versionCode $CODE"
     else
-      echo "[dry-run] npx eas-cli build -p android --profile production --local --non-interactive --output <aab>"
+      echo "[dry-run] SIDEKICK_BUILD_NUMBER=\$(node scripts/next-build-number.mjs) npx eas-cli build -p android --profile production --local --non-interactive --output <aab>"
       AAB="<aab>" CODE="<versionCode>"
     fi
     run npx eas-cli submit -p android --profile "$(submit_profile "$TRACK")" --path "$AAB" --non-interactive --wait
