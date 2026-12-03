@@ -17,6 +17,18 @@ export type ChangelogEntry = {
 export const CHANGELOG: ChangelogEntry[] = [
   // NEXT ENTRY (scripts/changelog.mjs inserts here)
   {
+    version: '1.0.4',
+    date: '2026-12-03',
+    items: [
+      'Answer a waiting delete card by voice: say yes or no.',
+      'Send with the mic and the answer is read aloud.',
+      'Listen hears "Sidekick" anywhere in a sentence, and uses less battery.',
+      'Show conversation marks when things were said.',
+      'Better interpreter for quiet speech and German.',
+      'Faster start and many fixes.',
+    ],
+  },
+  {
     version: '1.0.3',
     date: '2026-11-30',
     items: [
