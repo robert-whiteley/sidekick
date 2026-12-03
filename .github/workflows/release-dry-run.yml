@@ -2,8 +2,9 @@ name: Release dry run
 # Both store builds exactly as release.yml makes them (eas build --local on GitHub's free runners,
 # production profile, EAS-managed signing), kept as run artifacts for 3 days ("sidekick-android-aab",
 # "sidekick-ios-ipa"), with nothing uploaded to Google Play or the App Store and no EAS update.
-# Each run takes the next versionCode / build number from EAS (gaps are fine; stores only need
-# them to grow). Start it with:
+# Both are numbered as the next release would be: one more than the highest build number either
+# store has seen (scripts/next-build-number.mjs), the same for the AAB's versionCode and the IPA's
+# CFBundleVersion; nothing is uploaded, so the next run takes the same number. Start it with:
 #   gh workflow run release-dry-run.yml [-f platform=android]
 # or by pushing a branch named release-dry-run/<anything> (to try a release.yml change before it
 # is on main).

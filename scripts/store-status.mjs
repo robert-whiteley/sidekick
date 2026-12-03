@@ -15,9 +15,7 @@
 // Keys, never printed or copied: the App Store Connect key from ASC_ENV_FILE (a fastlane .env)
 // or ASC_KEY_* variables; the Play service account from GOOGLE_SERVICE_ACCOUNT_KEY_PATH,
 // ./google-service-account.json (as eas.json uses), or the sibling project's copy.
-import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,7 +23,6 @@ import path from 'node:path';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const MARKER = path.join(ROOT, '.claude/store-pending.json');
 const SIBLING = path.join(os.homedir(), 'pocket_animals/frontend');
-const PACKAGE = 'app.ondevice.sidekick';
 const REPO = 'robert-whiteley/sidekick';
 const DAY = 24 * 3600 * 1000;
 
@@ -119,41 +116,9 @@ function playKeyFile() {
 async function play() {
   const file = playKeyFile();
   if (!file) return null;
+  const { playEdits, playToken } = await import('./play-api.mjs');
   const key = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const now = Math.floor(Date.now() / 1000);
-  const un =
-    b64({ alg: 'RS256', typ: 'JWT' }) +
-    '.' +
-    b64({
-      iss: key.client_email,
-      scope: 'https://www.googleapis.com/auth/androidpublisher',
-      aud: 'https://oauth2.googleapis.com/token',
-      iat: now,
-      exp: now + 600,
-    });
-  const assertion =
-    un + '.' + crypto.sign('sha256', Buffer.from(un), key.private_key).toString('base64url');
-  const tok = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion,
-    }),
-    signal: AbortSignal.timeout(20000),
-  }).then((r) => r.json());
-  if (!tok.access_token) throw new Error('Play: no access token');
-  const base = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE}/edits`;
-  const call = async (method, p = '') => {
-    const r = await fetch(base + p, {
-      method,
-      headers: { authorization: 'Bearer ' + tok.access_token },
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!r.ok) throw new Error(`Play ${method} ${r.status}`);
-    return r.status === 204 ? null : r.json();
-  };
+  const call = playEdits(await playToken(key), 20000);
   const edit = await call('POST');
   try {
     const { tracks = [] } = await call('GET', `/${edit.id}/tracks`);

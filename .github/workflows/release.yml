@@ -3,12 +3,19 @@ name: Release
 # live once approved). First decides, from the native fingerprint, whether store builds are needed
 # or an EAS update reaches the installed apps (scripts/ship-kind.mjs). Builds: both stores from
 # the same commit, built here on GitHub's free runners (public repo) with `eas build --local`, so
-# no EAS build quota is used (the free plan's builds ran out; EAS keeps the signing credentials and
-# the version numbers), in two jobs at once: Android on ubuntu-latest, iOS on macos-26. Each is
+# no EAS build quota is used (the free plan's builds ran out; EAS keeps the signing credentials),
+# in two jobs at once: Android on ubuntu-latest, iOS on macos-26. Each is
 # uploaded with `eas submit --path` (submissions are not metered); with track store, Play's
 # release is rolled out to production and the App Store version is sent to review, released
 # automatically once approved (scripts/play-rollout.mjs, scripts/asc-submit.mjs). The owner's
 # go-ahead in the session lets it start without a second prompt (scripts/claude-guard.py).
+#
+# Build number: the plan job works out one number N, one more than the highest either store has
+# ever seen (scripts/next-build-number.mjs: every Play versionCode and upload, every App Store
+# build and build upload, refused ones too), and both builds use it: Android versionCode N and iOS
+# CFBundleVersion N (SIDEKICK_BUILD_NUMBER, app.config.js; eas.json appVersionSource "local").
+# Each job reads the number back from the AAB or IPA and fails unless it is N. A one-store run
+# (platform android|ios) takes the same next number; builds given by id keep their own.
 #
 # release-dry-run.yml calls this with dry_run: both builds exactly as a release makes them, kept as
 # run artifacts, and nothing is uploaded to a store.
@@ -72,6 +79,7 @@ jobs:
       kind: ${{ steps.kind.outputs.kind }}
       android: ${{ steps.kind.outputs.android }}
       ios: ${{ steps.kind.outputs.ios }}
+      build_number: ${{ steps.number.outputs.n }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -117,6 +125,21 @@ jobs:
           echo "Android: $android, iOS: $ios" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "android=$android" >> "$GITHUB_OUTPUT"
           echo "ios=$ios" >> "$GITHUB_OUTPUT"
+      # One number for both stores' builds (scripts/next-build-number.mjs). Fails when either store
+      # can't be read: the number is never guessed.
+      - name: Build number
+        id: number
+        if: steps.kind.outputs.android == 'local' || steps.kind.outputs.ios == 'local'
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          n=$(node scripts/next-build-number.mjs 2>number.log) || { cat number.log; exit 1; }
+          cat number.log | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ $n =~ ^[1-9][0-9]*$ ]] || { echo "::error::no build number ($n)"; exit 1; }
+          echo "n=$n" >> "$GITHUB_OUTPUT"
       - name: EAS update (JavaScript only)
         if: steps.kind.outputs.kind == 'update'
         run: |
@@ -132,6 +155,7 @@ jobs:
     timeout-minutes: 330
     env:
       BUILD: ${{ needs.plan.outputs.android }}
+      N: ${{ needs.plan.outputs.build_number }}
     steps:
       - run: echo "AAB=$RUNNER_TEMP/sidekick.aab" >> "$GITHUB_ENV"
       # The runner keeps ~20 GB free on /; the four-ABI native build needs more. Tools this job
@@ -158,17 +182,19 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
       - run: npm ci
-      # EAS gives the versionCode (remote, autoIncrement) and the upload key; nothing is built on
-      # EAS. The number is read back from the bundle itself (scripts/aab-version.mjs).
+      # versionCode N from the plan (app.config.js); EAS gives the upload key; nothing is built on
+      # EAS. The number is read back from the bundle itself (scripts/aab-version.mjs) and must be N.
       - name: Build (on this runner)
         id: local
         if: env.BUILD == 'local'
         env:
           EAS_LOCAL_BUILD_WORKINGDIR: ${{ runner.temp }}/eas
         run: |
+          [[ $N =~ ^[1-9][0-9]*$ ]] || { echo "::error::no build number from the plan"; exit 1; }
           start=$(date +%s)
-          eas build --platform android --profile production --local --non-interactive --output "$AAB"
+          SIDEKICK_BUILD_NUMBER=$N eas build --platform android --profile production --local --non-interactive --output "$AAB"
           code=$(node scripts/aab-version.mjs "$AAB")
+          [ "$code" = "$N" ] || { echo "::error::the AAB's versionCode is $code, not $N"; exit 1; }
           runtime=$(npx expo-updates runtimeversion:resolve --platform android | node -p 'JSON.parse(require("fs").readFileSync(0)).runtimeVersion')
           echo "Android: built here in $(( ($(date +%s) - start) / 60 )) min, versionCode $code, $(du -h "$AAB" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "code=$code" >> "$GITHUB_OUTPUT"
@@ -236,6 +262,7 @@ jobs:
     timeout-minutes: 300
     env:
       BUILD: ${{ needs.plan.outputs.ios }}
+      N: ${{ needs.plan.outputs.build_number }}
     steps:
       - run: echo "IPA=$RUNNER_TEMP/sidekick.ipa" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -272,7 +299,8 @@ jobs:
       # The App Store Connect key lets EAS sign in to Apple without a person: it then turns on the
       # capabilities app.json's entitlements need and makes a new provisioning profile when the old
       # one lacks them (HealthKit failed the 1.0.3 iOS build of 30 Nov without it). EAS gives the
-      # build number (remote, autoIncrement) and the signing files; nothing is built on EAS.
+      # signing files; nothing is built on EAS. Build number N from the plan (app.config.js), read
+      # back from the IPA's Info.plist (CFBundleVersion) and must be N.
       - name: Build (on this runner)
         id: local
         if: env.BUILD == 'local'
@@ -288,11 +316,13 @@ jobs:
             printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc.p8"
             export EXPO_ASC_API_KEY_PATH="$RUNNER_TEMP/asc.p8"
           fi
+          [[ $N =~ ^[1-9][0-9]*$ ]] || { echo "::error::no build number from the plan"; exit 1; }
           start=$(date +%s)
-          eas build --platform ios --profile production --local --non-interactive --output "$IPA"
+          SIDEKICK_BUILD_NUMBER=$N eas build --platform ios --profile production --local --non-interactive --output "$IPA"
           rm -f "$RUNNER_TEMP/asc.p8"
           unzip -o -q "$IPA" 'Payload/*.app/Info.plist' -d "$RUNNER_TEMP/ipa"
           build=$(plutil -extract CFBundleVersion raw "$RUNNER_TEMP"/ipa/Payload/*.app/Info.plist)
+          [ "$build" = "$N" ] || { echo "::error::the IPA's CFBundleVersion is $build, not $N"; exit 1; }
           runtime=$(npx expo-updates runtimeversion:resolve --platform ios | node -p 'JSON.parse(require("fs").readFileSync(0)).runtimeVersion')
           echo "iOS: built here in $(( ($(date +%s) - start) / 60 )) min, build $build, $(du -h "$IPA" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "build=$build" >> "$GITHUB_OUTPUT"

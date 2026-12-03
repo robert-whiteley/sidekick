@@ -52,7 +52,7 @@ const RULES = [
   { re: /^src\/web\//, benches: ['webno'], emulator: true, why: 'the web' },
   // Anything else in the app: the emulator checks.
   { re: /^(src|modules|plugins|assets)\//, emulator: true, why: 'app code' },
-  { re: /^(app\.json|index\.js)$/, emulator: true, why: 'app config' },
+  { re: /^(app\.json|app\.config\.js|index\.js)$/, emulator: true, why: 'app config' },
   {
     re: /^scripts\/(android-emu\.sh|android-ui\.py|android-test-files\.py|android-repack\.sh|ios-sim\.sh)$/,
     emulator: true,
