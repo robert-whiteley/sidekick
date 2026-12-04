@@ -193,6 +193,7 @@ const REVIEWED: Record<string, string[]> = {
     'split.ms',
     "outcomes.map((o) => o.state).join(', ')", // done | waiting | failed | stopped, per part
     "recall.media?.kind ?? 'none'",
+    'sorterLabel(sorter)', // the kept sorter prompt: hit | waited for its prefill | miss (fixed words)
   ],
   // A pass kind (facts | names | …), why it waits (phone hot | budget used (N of N s …)), token
   // counts, seconds and the thermal level (cool | warm | hot).
@@ -214,7 +215,9 @@ const REVIEWED: Record<string, string[]> = {
     'l.code', // a language code
     'JSON.stringify({ side: turn.side, lang: theirs.code, ...timing })', // side, language code, ms
   ],
-  'src/engine/llm.ts': ['c.backend'],
+  // A backend name, a load time, a kept prompt's place in the list and its state (kept | reading |
+  // none | ?).
+  'src/engine/llm.ts': ['c.backend', 'r.backend', 'r.initMs', 'i + 1', 'before'],
   'src/engine/memory-pressure.ts': ['why', 'e.level', "e.freed.join(', ') || 'caches'"],
   'src/engine/model-updates.ts': ['name'], // a model file of the catalog
   'src/engine/photo-edit.ts': ['r.ms', 'r.segMs', 'r.width', 'r.height'],

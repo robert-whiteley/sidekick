@@ -51,6 +51,12 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    */
   llmKeptState?(system: string): 'kept' | 'reading' | 'none';
   /**
+   * Keeps [system] (the request sorter's prompt) to read in natively at the next start, right
+   * after the model loads there (EarlyLoad), ahead of the JS. True when it changed. Android builds
+   * after vc21 only; absent before, and on iPhone.
+   */
+  llmKeepAtStart?(system: string): boolean;
+  /**
    * How hot the phone is, from the thermal service (not the battery): "warm" from moderate,
    * "hot" from severe. Android builds after vc18 only; absent before, and on iPhone.
    */

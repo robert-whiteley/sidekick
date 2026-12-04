@@ -19,7 +19,11 @@ import {
 
 import { frac, Replay } from './replay';
 
-jest.mock('@/engine/llm', () => ({ askLlm: jest.fn(), sidePromptCold: () => false }));
+jest.mock('@/engine/llm', () => ({
+  askLlm: jest.fn(),
+  sidePromptCold: () => false,
+  sidePromptState: () => null,
+}));
 
 type Case = [question: string, answer: string, want: 'WEB' | 'NO'];
 

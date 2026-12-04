@@ -52,6 +52,8 @@ let keptSource: (() => string[]) | null = null;
  * prompt out for these) and reads a side pass's prompt each time. Only with llmPrepareAside (a
  * build after 1.0.3): llmPrepare runs on the thread all native async calls share, and holding it
  * ~30 s after each load held up everything else (a shared file's reading, emulator file_types).
+ * The sorter's is also kept for the next start (keepAtStart): the phone reads it in right after
+ * the model loads there (EarlyLoad.kt), before the JS has asked for the model.
  */
 export function setKeptPromptsSource(source: () => string[]) {
   keptSource = source;
@@ -82,6 +84,25 @@ type Step = { run: () => Promise<unknown>; side: boolean };
 const keptHere = new Set<string>();
 let readingHere: string | null = null;
 
+/** The sorter's prompt last kept for the next start (llmKeepAtStart), so it is written once. */
+let keptAtStart: string | null = null;
+
+/**
+ * Keeps the sorter's prompt ([system], the first kept one) to be read in natively at the next
+ * start, right after the model loads there (EarlyLoad.kt), ahead of the JS: started from here, the
+ * read began only once the JS's load call came back, and a question asked soon after a cold start
+ * waited for all of it (vc21: model loaded at +3 s, "[decide] answer (answer) in 30675 ms").
+ */
+function keepAtStart(system: string) {
+  if (system === keptAtStart || !SidekickNative.llmKeepAtStart) return;
+  try {
+    SidekickNative.llmKeepAtStart(system);
+    keptAtStart = system;
+  } catch (e) {
+    console.log(`[llm] sorter prompt not kept for the start: ${errorLabel(e)}`);
+  }
+}
+
 /** The kept side prompts as background reads, in their order (none where they aren't kept). */
 function keptSteps(): Step[] {
   const aside = SidekickNative.llmPrepareAside;
@@ -93,14 +114,25 @@ function keptSteps(): Step[] {
     console.log(`[llm] kept prompts unavailable: ${errorLabel(e)}`);
     return [];
   }
+  if (prompts[0]) keepAtStart(prompts[0]);
   const load = loads;
-  return prompts.map((system) => ({
+  return prompts.map((system, i) => ({
     side: true,
     run: async () => {
+      // Logged with what the phone says before: "kept" costs nothing, "reading" waits for the read
+      // under way (the sorter's, started at the app's start), "none" reads all of it now.
+      const before = sidePromptState(system) ?? '?';
+      const t0 = Date.now();
+      if (before !== 'kept')
+        console.log(`[llm] prefill side prompt ${i + 1} start (${system.length} chars, ${before})`);
       readingHere = system;
       try {
         const ok = await aside.call(SidekickNative, system);
         if (ok && load === loads) keptHere.add(system);
+        if (before !== 'kept')
+          console.log(
+            `[llm] prefill side prompt ${i + 1} ${ok ? 'done' : 'skipped'} in ${Date.now() - t0} ms`,
+          );
         return ok;
       } finally {
         if (readingHere === system) readingHere = null;
@@ -110,16 +142,31 @@ function keptSteps(): Step[] {
 }
 
 /**
+ * Whether the side prompt [system] is kept read in ("kept": a question with it reads only its own
+ * words), being read in now ("reading": a question waits for that read, never reads it again), or
+ * neither ("none": a question would read all of it first). Null where side prompts aren't kept
+ * (iPhone, builds up to 1.0.3). From the phone where it can say; else from what was read here.
+ */
+export function sidePromptState(system: string): 'kept' | 'reading' | 'none' | null {
+  if (!keepsSidePrompts()) return null;
+  try {
+    const state = SidekickNative.llmKeptState?.(system);
+    if (state) return state;
+  } catch {
+    // An older build: what was read in here says it.
+  }
+  if (keptHere.has(system)) return 'kept';
+  return readingHere === system ? 'reading' : 'none';
+}
+
+/**
  * Whether asking with the side prompt [system] now would first read all of it in: a prompt this
  * phone keeps, not kept yet and not being read in (decide.ts then sorts with a short prompt of
  * its own instead of waiting ~30 s for the sorter's on a Pixel 5). False where side prompts are
  * read with every question anyway (iPhone, builds up to 1.0.3).
  */
 export function sidePromptCold(system: string): boolean {
-  if (!keepsSidePrompts()) return false;
-  const state = SidekickNative.llmKeptState?.(system);
-  if (state) return state === 'none';
-  return !keptHere.has(system) && readingHere !== system;
+  return sidePromptState(system) === 'none';
 }
 
 /** Reads the kept side prompts in, in the background (a prompt already kept costs nothing). */
@@ -212,6 +259,9 @@ export function ensureLlm(onStatus?: (s: string) => void): Promise<LlmLoadResult
         }
         loaded = r;
         loading = null;
+        console.log(
+          `[llm] loaded for the JS (${r.backend}, load ${r.initMs} ms); reading prompts in`,
+        );
         // The prompts are read in behind the load (the sorter's first); a question doesn't wait.
         warmUp();
         for (const l of loadListeners) {

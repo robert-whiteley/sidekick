@@ -6,7 +6,7 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
-import { askLlm, SHORT_PROMPT_WHEN_COLD, sidePromptCold } from './llm';
+import { askLlm, SHORT_PROMPT_WHEN_COLD, sidePromptCold, sidePromptState } from './llm';
 import {
   CARD_SYSTEM,
   cardPrompt,
@@ -100,6 +100,13 @@ export async function decideRequest(
    * Sorted with the short prompt: the kept one wasn't read in yet after a start (coldSorterSystem).
    */
   cold: boolean;
+  /**
+   * The kept sorter prompt when this request was sorted (llm.ts sidePromptState): "kept" (a cache
+   * hit: only the request's words are read), "reading" (it waits for the read under way, started
+   * at the app's start), "none" (a miss: all ~2,540 tokens read for it, ~30 s on a Pixel 5); null
+   * where side prompts aren't kept. For the log only.
+   */
+  sorter?: 'kept' | 'reading' | 'none' | null;
 }> {
   const t0 = Date.now();
   // What can act now follows the app's state, never the words. With a file attached, a question
@@ -130,6 +137,7 @@ export async function decideRequest(
   // read with it alone, and the kept one is read after the answer (llm.ts warmUp).
   const keptSystem = catalogSystem(kept);
   const cold = !!SHORT_PROMPT_WHEN_COLD && sidePromptCold(keptSystem);
+  const sorter = sidePromptState(keptSystem);
   // [withCard] false: sorted again as if no card waited (the card's step said "other").
   const sort = async (previous?: { q: string; a: string }, withCard = !!opts.card) => {
     const can = withCard ? now : now.filter((t) => t.name !== 'card');
@@ -207,5 +215,6 @@ export async function decideRequest(
     follow,
     several: r.several,
     cold,
+    sorter,
   };
 }
