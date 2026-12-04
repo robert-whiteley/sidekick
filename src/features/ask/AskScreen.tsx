@@ -2177,9 +2177,10 @@ export function AskScreen({
     scroll.current?.scrollToEnd({ animated: true });
   };
 
+  // The bar's dot pulses only while an answer is being written (ReplyState.tsx).
   useEffect(() => {
-    chatBridge.publish(chatTail(messages, progress, queue.length));
-  }, [messages, progress, queue.length]);
+    chatBridge.publish(chatTail(messages, busy ? progress : undefined, queue.length));
+  }, [messages, progress, busy, queue.length]);
 
   // Messages and notices in time order: a notice sits where it happened.
   const items = useMemo(
@@ -2367,7 +2368,11 @@ export function AskScreen({
                       redo={redoable?.question.id === it.m.id || redoable?.reply.id === it.m.id}
                       onAction={messageAction}
                       progress={
-                        it.m.pending && !it.m.text && phase !== 'idle' ? progress : undefined
+                        // The dot pulses only while an answer is being written and the chat is
+                        // in front (under another page, the docked bar shows it instead).
+                        it.m.pending && !it.m.text && phase !== 'idle' && focused
+                          ? progress
+                          : undefined
                       }
                     />
                     {it.m.draftId ? <DraftCard id={it.m.draftId} theme={theme} /> : null}

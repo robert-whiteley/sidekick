@@ -14,16 +14,22 @@ import type { ChatMessage } from './chat-logic';
 export type ChatTail = {
   question: ChatMessage | null;
   reply: ChatMessage | null;
-  /** The answer being written has no words yet: what Sidekick is doing ("Thinking…"). */
-  progress: string;
+  /**
+   * The answer being written has no words yet: what Sidekick is doing ("Thinking…").
+   * Undefined while nothing is being answered, so the bar's dot stays still (ReplyState.tsx).
+   */
+  progress?: string;
   /** Messages sent while answering, waiting their turn. */
   queued: number;
 };
 
-const EMPTY: ChatTail = { question: null, reply: null, progress: '', queued: 0 };
+const EMPTY: ChatTail = { question: null, reply: null, progress: undefined, queued: 0 };
 
-/** The last question and its answer (or the last answer alone, e.g. a read-out message). */
-export function chatTail(msgs: ChatMessage[], progress = '', queued = 0): ChatTail {
+/**
+ * The last question and its answer (or the last answer alone, e.g. a read-out message).
+ * [progress] is undefined while nothing is being answered.
+ */
+export function chatTail(msgs: ChatMessage[], progress?: string, queued = 0): ChatTail {
   const last = msgs.at(-1);
   if (!last) return { ...EMPTY, queued };
   if (last.role === 'user') return { question: last, reply: null, progress, queued };
@@ -31,7 +37,7 @@ export function chatTail(msgs: ChatMessage[], progress = '', queued = 0): ChatTa
   return {
     question: before?.role === 'user' ? before : null,
     reply: last,
-    progress: last.pending && !last.text ? progress : '',
+    progress: last.pending && !last.text ? progress : undefined,
     queued,
   };
 }
