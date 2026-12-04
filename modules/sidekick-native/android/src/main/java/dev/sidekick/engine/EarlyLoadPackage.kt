@@ -12,8 +12,15 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Starts loading the chat model as soon as the app's screen is created, the way it last loaded
  * ([ensureLoadedFromLastRun]), before the JS has started: on a cold start the JS asked for it
  * about 4–5 s after launch (Pixel 5, vc17), and a question sent at once waited for the load. The
- * JS's own load then finds the model in ([LlmEngine.load] keeps a model loaded the same way) and
- * reads the prompts in itself, in the order it chooses (llm.ts warmUp): nothing is read in here.
+ * JS's own load then finds the model in ([LlmEngine.loadedAs], without waiting for any lock) and
+ * reads the other prompts in itself, in the order it chooses (llm.ts warmUp).
+ *
+ * Right after the load the request sorter's prompt is read in here too ([StartPrompt], kept by the
+ * JS at the run before): every request is sorted first, and that read takes ~30 s on a Pixel 5.
+ * Left to the JS it started only once the JS's load call came back, and a question asked soon
+ * after a cold start waited for all of it (vc21: "model loaded at start in 2999 ms", then
+ * "[decide] … in 30675 ms"). A question asked during this read waits for it under the engine's
+ * lock and then uses it ([LlmEngine.generate] takes the kept base); it is never read twice.
  *
  * Only when the app's screen opens (not for the listening service, the keyboard or a widget),
  * once per process, and only on a phone that has loaded the model before (the first run measures
@@ -37,10 +44,36 @@ object EarlyLoad {
     if (!started.compareAndSet(false, true)) return
     Thread({
       val t0 = System.nanoTime()
-      runCatching { Engines.llm(ctx).ensureLoadedFromLastRun(ctx) }
-        .onSuccess { if (it) Log.i(TAG, "model loaded at start in ${(System.nanoTime() - t0) / 1_000_000} ms") }
-        .onFailure { Log.w(TAG, "early load failed", it) }
+      val llm = Engines.llm(ctx)
+      val ok =
+        runCatching { llm.ensureLoadedFromLastRun(ctx) }
+          .onSuccess { if (it) Log.i(TAG, "model loaded at start in ${(System.nanoTime() - t0) / 1_000_000} ms") }
+          .onFailure { Log.w(TAG, "early load failed", it) }
+          .getOrDefault(false)
+      if (ok) readSorterPrompt(ctx, llm, t0)
     }, "llm-early-load").apply { isDaemon = true }.start()
+  }
+
+  /** Reads the sorter's prompt in at once after the load (see the class comment). Never throws. */
+  private fun readSorterPrompt(ctx: Context, llm: LlmEngine, t0: Long) {
+    runCatching {
+      val system = StartPrompt.load(StartPrompt.store(ctx), StartPrompt.stamp(ctx))
+      if (system == null) {
+        // First start after an install or update: the JS reads it in after its load instead.
+        Log.i(TAG, "sorter prompt at start: none kept for this install; the JS reads it in")
+        return
+      }
+      if (llm.keptState(system) != "none") return
+      val start = System.nanoTime()
+      Log.i(TAG, "sorter prompt at start: prefill start (${system.length} chars, +${(start - t0) / 1_000_000} ms)")
+      val read = llm.prepare(system)
+      val end = System.nanoTime()
+      Log.i(
+        TAG,
+        "sorter prompt at start: prefill ${if (read) "done" else "skipped (not loaded)"} in " +
+          "${(end - start) / 1_000_000} ms (+${(end - t0) / 1_000_000} ms)",
+      )
+    }.onFailure { Log.w(TAG, "sorter prompt at start: prefill failed", it) }
   }
 
   private const val TAG = "SidekickLlm"

@@ -103,7 +103,7 @@ data class LlmStats(
  */
 @OptIn(ExperimentalApi::class)
 class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) {
-  private var engine: Engine? = null
+  @Volatile private var engine: Engine? = null
   @Volatile private var conversation: Conversation? = null
   /** The "Off the record" chat, kept apart so nothing said there reaches the main chat. */
   @Volatile private var offRecord: Conversation? = null
@@ -125,17 +125,26 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
   private val keptKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
   @Volatile private var readingKey: String? = null
   @Volatile var tuning = LlmTuning()
-  var loaded: LlmLoadResult? = null
+  @Volatile var loaded: LlmLoadResult? = null
     private set
+
+  /**
+   * The load as it is, when the model is already loaded the way [candidates] would load it (at the
+   * app's start, before the JS asked: see EarlyLoad); else null. Without the engine's lock: the
+   * sorter's prompt read in right after that load holds it for ~30 s on a Pixel 5, and the JS's
+   * own load call (on the thread every native async call shares) must not wait for that read.
+   */
+  fun loadedAs(candidates: List<LlmCandidate>): LlmLoadResult? {
+    val cur = loaded ?: return null
+    val first = candidates.firstOrNull { File(it.modelPath).canRead() } ?: return null
+    return cur.takeIf { engine != null && first.modelPath == it.modelPath && first.backend == it.backend }
+  }
 
   @Synchronized
   fun load(candidates: List<LlmCandidate>): LlmLoadResult {
-    // Already loaded the way it would load now (at the app's start, before the JS asked: see
-    // EarlyLoad): kept as it is, with the prompts it has read in. Loading again would drop them.
-    loaded?.let { cur ->
-      val first = candidates.firstOrNull { File(it.modelPath).canRead() }
-      if (engine != null && first != null && first.modelPath == cur.modelPath && first.backend == cur.backend) return cur
-    }
+    // Already loaded the way it would load now: kept as it is, with the prompts it has read in.
+    // Loading again would drop them.
+    loadedAs(candidates)?.let { return it }
     unload()
     ExperimentalFlags.enableBenchmark = true
     // Thinking (when a turn asks for it) stays out of the chat's memory: only the answer is kept.
@@ -407,15 +416,28 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
     while (bases.size >= MAX_BASES) dropBase(bases.keys.first())
     ExperimentalFlags.visualTokenBudget = tuning.visualTokenBudget
     readingKey = key
+    // Each prompt read in (a cache miss) is logged with its time: the sorter's takes ~30 s on a
+    // Pixel 5, and when it is read (at the start, or only for a question) is what a cold first
+    // question's time depends on.
+    val what = "${system?.length ?: 0} chars${if (turns.isEmpty()) "" else ", ${turns.size} turns"} (${keyTag(key)})"
+    Log.i(TAG, "prefill start: $what")
+    val start = System.nanoTime()
     try {
       return e.createConversation(conversationConfig(system, prefill = true, turns = turns)).also {
         bases[key] = it
         keptKeys += key
+        Log.i(TAG, "prefill done: $what in ${(System.nanoTime() - start) / 1_000_000} ms")
       }
+    } catch (t: Throwable) {
+      Log.w(TAG, "prefill failed: $what after ${(System.nanoTime() - start) / 1_000_000} ms", t)
+      throw t
     } finally {
       readingKey = null
     }
   }
+
+  /** A short tag for a kept prompt's key in the log, to tell the prompts apart. */
+  private fun keyTag(key: String): String = Integer.toHexString(key.hashCode())
 
   private fun dropBase(key: String) {
     keptKeys -= key

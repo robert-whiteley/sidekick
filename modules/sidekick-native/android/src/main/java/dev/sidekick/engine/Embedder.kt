@@ -112,7 +112,9 @@ object Residency {
 
 /** Loads the chat model as a model change: the embedder goes first on a small phone (and OCR). */
 fun loadChatModel(ctx: Context, llm: LlmEngine, candidates: List<LlmCandidate>): LlmLoadResult =
-  Residency.change {
+  // Already in (EarlyLoad): no lock at all, so the JS's load call never waits behind the sorter's
+  // prompt being read in under the engine's lock right after that load (LlmEngine.loadedAs).
+  llm.loadedAs(candidates) ?: Residency.change {
     Embedder.unloadIfLowRam(ctx)
     Ocr.unload()
     llm.load(candidates)

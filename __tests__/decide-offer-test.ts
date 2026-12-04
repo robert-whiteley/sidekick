@@ -6,7 +6,7 @@
  * with the request, and a pick of a tool that can't act now is answered.
  */
 import { decideRequest } from '@/engine/decide';
-import { coldSorterSystem, keptTools, sorterSystem } from '@/engine/decide-logic';
+import { coldSorterSystem, keptTools, sorterLabel, sorterSystem } from '@/engine/decide-logic';
 
 const mockAsk = jest.fn(async (..._a: unknown[]) => ({ text: 'answer' }));
 /** The kept sorter prompt isn't read in yet (llm.ts sidePromptCold). */
@@ -14,6 +14,7 @@ const mockCold = { on: false };
 jest.mock('@/engine/llm', () => ({
   askLlm: (...a: unknown[]) => mockAsk(...a),
   sidePromptCold: () => mockCold.on,
+  sidePromptState: () => (mockCold.on ? 'none' : 'kept'),
 }));
 
 type Opts = Parameters<typeof decideRequest>[1];
@@ -344,4 +345,16 @@ test('with a photo or picture sent, tools that answer from elsewhere are not off
   expect(mockAsk.mock.calls[0][0]).toMatch(
     /\nRequest \(with a photo\): what's the total on this receipt$/,
   );
+});
+
+test('the [decide] log says whether the kept sorter prompt was a hit, a wait or a miss', async () => {
+  mockCold.on = false;
+  expect((await decideRequest('What time is it?', {})).sorter).toBe('kept');
+  mockCold.on = true;
+  expect((await decideRequest('What time is it?', {})).sorter).toBe('none');
+  mockCold.on = false;
+  expect(sorterLabel('kept')).toBe(' (sorter prompt: hit)');
+  expect(sorterLabel('reading')).toBe(' (sorter prompt: waited for its prefill)');
+  expect(sorterLabel('none')).toBe(' (sorter prompt: miss, prefilled for this request)');
+  expect(sorterLabel(null)).toBe('');
 });

@@ -602,7 +602,7 @@ test('context', async () => {
         group: c.group,
         mode,
         q: c.ask,
-        route: route.replace(/ in \d+ ms$/, ''),
+        route: route.replace(/ in \d+ ms( \(sorter prompt: [^)]*\))?$/, ''),
         notes,
         a: r.text,
         miss: misses(c, r.text, first, notes),
