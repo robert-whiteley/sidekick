@@ -19,6 +19,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { APPROVED } from './app-version-check.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const MARKER = path.join(ROOT, '.claude/store-pending.json');
@@ -108,13 +109,6 @@ async function apple() {
     buildBad: b ? ['FAILED', 'INVALID'].includes(b.attributes.processingState) : false,
   };
 }
-const APPROVED = new Set([
-  'READY_FOR_SALE',
-  'PENDING_DEVELOPER_RELEASE',
-  'PROCESSING_FOR_DISTRIBUTION',
-  'PENDING_APPLE_RELEASE',
-  'READY_FOR_DISTRIBUTION',
-]);
 const REJECTED = new Set(['REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY']);
 
 // ---------- Google Play (Android Publisher API) ----------
