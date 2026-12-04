@@ -17,6 +17,18 @@ export type ChangelogEntry = {
 export const CHANGELOG: ChangelogEntry[] = [
   // NEXT ENTRY (scripts/changelog.mjs inserts here)
   {
+    version: '1.0.5',
+    date: '2026-12-04',
+    items: [
+      'Say "Stop" to stop a spoken answer.',
+      'Answer a delete card by voice; its question is read out.',
+      'The interpreter speaks reliably and hears German, Spanish and French better.',
+      'Faster first answer after the app starts.',
+      'Listen uses less battery.',
+      'Many fixes.',
+    ],
+  },
+  {
     version: '1.0.4',
     date: '2026-12-03',
     items: [
