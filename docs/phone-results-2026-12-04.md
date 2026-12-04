@@ -4,7 +4,7 @@ Measured on the owner's Pixel 5 over adb, using the Play-signed APK from play-ap
 Voices came from the laptop's Windows TTS ("Zira" as the owner) and from FLEURS human clips (CC BY 4.0).
 These are measurements only. No chats, contacts or other personal content are recorded here.
 
-Interim results. The wake, "Stop" and confirm-card checks and the Listen battery runs are not done yet (see "Not done").
+For the audible checks the laptop volume was raised from 16% to 60%. At 16% nothing reached the phone, which explains the failed wake asks in the first session.
 
 ## Fails
 
@@ -33,7 +33,30 @@ Interim results. The wake, "Stop" and confirm-card checks and the Listen battery
   - Quiet raw clips (~−30 dB), 0 of 2 understood. One gave "Didn't catch that. Tap the mic and try again."; the other showed no German text.
 - Receipt photo: the total (8.40) was right in one clean answer. But `[decide] answer (find_on_phone) in 33175 ms`, OCR 1.8 s, photo answer 12.8 s, 56 s in all.
 
+- "Stop" barge-in (#181):
+  - Owner "Stop." alone over an answer (twice) and "Stop, stop.": no `barge-in voice check` was logged, and the answer kept playing. One answer ran to the end, 45 s.
+  - Owner "Stop, please stop." with background talk:
+    - `barge-in voice check: similarity 0.03, without Sidekick's voice 0.03 (1504 ms)`, then 0.01/0.01 and 0.11/0.11 (736 ms). Not stopped.
+    - The two logged scores were identical in every check, so taking Sidekick's voice out changes nothing.
+- Spoken answers on a Delete card (#186):
+  - "Hey Sidekick, delete my to-do to water the test plants." → `[decide] do:todo_list … do=delete` → the card "Delete 2 reminders…? Delete 2 / Cancel".
+  - The card reply isn't spoken: `[ask] text 0 ms`, with no "voice after".
+  - Spoken "Cancel." right after the card was heard as the owner (sim 0.93) but only scored as overheard talk. The card stayed.
+  - Spoken "Yes." logged nothing, and "Yes, delete them." (60 s later) was only overheard talk. Tapping "Delete 2" worked.
+  - "Delete the reminder to water the test plants" (speech-to-text: "the reminder of the test plants") went to `do:delete_event`: "I can't find … in your calendar."
+
 ## OK
+
+- Listen battery: 1.62 cores, down from ~7 (see "Battery run"). Still above the target.
+
+- A mention is ignored (#181):
+  - Owner voice "Hey sidekicks are really useful in films." → `wake word heard` → `[decide] ignore (B) in 4234 ms`.
+  - The same line from the bystander was rejected first: `not the owner's voice (similarity 0.20)`.
+- Owner wake straight after an answer (1 s after the voice stopped) worked 4 of 5 (on 2 Dec, 5 of 7). The miss logged `only the wake word in this line; the question comes next`, and the question was lost.
+- Owner wake at rate −7 worked 3 of 3 (on 2 Dec, 0 of 3). The logs show `wake word alone; the question comes next`, then `question ready` and decide 4.2–4.3 s. Never stuck on Thinking.
+- A bystander "Stop." over an answer is ignored: `similarity 0.10, without Sidekick's voice 0.10`.
+- The `[bg]` budget holds: `[bg] facts pass held back: budget used (90 of 90 s in 10 min)`, then `background passes may run again`.
+- Show conversation (#178): group times ("3 min ago", "8 min ago", "10 min ago") show at the right of each group.
 
 - Mic answers are spoken (#182):
   - Tap → talk → Send: `voice after 3763 ms`.
@@ -51,10 +74,29 @@ Interim results. The wake, "Stop" and confirm-card checks and the Listen battery
 - Listen `[bg]` budget line seen: `[bg] names pass 5.0 s, 187 tokens read, 16 written; 5 of 90 s used in 10 min (cool)`.
 - Show conversation (#178): lines show "Someone, just now: …" with a group time "just now".
 
+## Battery run (19:15–21:55, USB connected, `dumpsys battery unplug` for the app)
+
+The battery was full and charging the whole time (sysfs `capacity` 100%, charge counter flat), so % drop can't be measured. The drain measures are CPU from `/proc/<pid>/stat` deltas and batterystats' per-app estimate.
+
+| Phase                                                     | Time   | Sidekick CPU                                | Notes                                                                                          |
+| --------------------------------------------------------- | ------ | ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Listen in front, background talk (198 lines, 6 wake asks) | 60 min | 97.4 s/min = **1.62 cores** (48 min window) | vc18: ~7 cores. Target 1.1–1.25 not met. 1-min samples: 79 / 201 / 134 / 153 / 130 / 119 s/min |
+| Interpreter, Japanese both ways, 11 turns                 | 11 min | 70.8 s/min = 1.18 cores                     | hear 1.6–2.1 s warm (7.1 s cold), translate 3.8–7.5 s                                          |
+| Idle in front, Listen on, quiet                           | 20 min | 30.8 s/min = 0.51 cores                     |                                                                                                |
+| Background (HOME), Listen off                             | 30 min | 0.13 s/min                                  | no added mAh                                                                                   |
+
+- Batterystats after the 60 min of Listen: Sidekick 458 mAh (screen 146, cpu 236 = 1 h 37 m CPU time, audio 75.5, no GNSS).
+  - That is ≈20% of 2302 mAh per hour with the screen on. vc18 was ≈960 mAh per hour, including GNSS for the whole run.
+- Whole run (2 h 20 m): Sidekick 819 mAh (screen 313, cpu 341, audio 162).
+- Temperatures (thermal HAL), cool throughout:
+  - After Listen: CPU 37.8 °C, SoC 38.7 °C, battery 28.9 °C, skin 31.7 °C.
+  - At the end: CPU 30.5 °C, battery 22.1 °C.
+- The `[bg]` budget overshoots:
+  - 56 passes in the Listen hour. A pass starts while under budget and runs past it: `followups pass 12.8 s; 117 of 90 s used in 10 min`, with a highest seen of 117 of 90 s.
+  - `held back: budget used (97–108 of 90 s)` only applies after the budget is already over.
+  - The peaks are the model's 6 `llm-early-load` threads at ~21 s/min each.
+
 ## Not done
 
-- Wake fixes (#181): mention ignored, owner wake right after an answer and at rate −7. Also "Stop" barge-in with both logged scores, and spoken Yes/Cancel on a Delete card (#186).
-  - Stopped because real people were talking near the phone. Listen picked up their speech, so Zira's lines didn't wake it (owner sims −0.08 to 0.05). I turned Listen off at once, and none of their speech is recorded here.
-  - Needs a quiet room.
-- 60 min Listen with talk playing, and the 2-hour battery run. Same reason: needs a quiet room.
+- A background phase with Listen on and the screen off. People were talking in the room again at 21:22, and Listen picked them up, so I turned it off. The screen never turned off anyway: `stay_on_while_plugged_in=15` keeps it awake on USB.
 - Conversation-log dividers between conversations: not yet seen (needs a gap of 5 min or more in Listen).
