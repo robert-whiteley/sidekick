@@ -15,6 +15,11 @@ import SidekickNative from '../../modules/sidekick-native';
  * model busy for at most [BUDGET_SHARE] of the time (less when the phone is warm, none when hot),
  * with at least [MIN_GAP_MS] between them. Nothing is lost: each pass works from its own "not yet
  * read" marker, so a pass held back reads the lines it missed next time.
+ *
+ * A pass starts only if what is left of the share covers how long that kind of pass is expected
+ * to take (a running average of its measured times, [DEFAULT_ESTIMATE_MS] until one is measured).
+ * Before vc22 a pass could start with a second of budget left and run past it: the vc21 hour
+ * (Pixel 5, Listen with talk playing) reached 117 of 90 s and averaged 1.62 cores, not ~1.2.
  */
 
 /** The window the share is measured over. */
@@ -37,25 +42,49 @@ export const MIN_GAP_MS = 20_000;
 export type BackgroundKind =
   'facts' | 'followups' | 'names' | 'translate' | 'notes' | 'kind' | 'photos';
 
+/**
+ * The time a kind of pass is expected to take before one has been measured: on the long side
+ * (the vc21 hour's longest follow-ups pass took 12.8 s), so a first pass doesn't overshoot.
+ */
+export const DEFAULT_ESTIMATE_MS = 15_000;
+
+/** How much each new measured time moves a kind's running estimate (EWMA weight). */
+export const ESTIMATE_WEIGHT = 0.4;
+
 type Pass = { start: number; end: number };
 
 /** The pure bookkeeping: what ran when, and whether another pass may start now. */
 export class BackgroundBudget {
   private passes: Pass[] = [];
   private lastEnd = -Infinity;
+  private estimates = new Map<string, number>();
 
   constructor(
     private readonly windowMs = BUDGET_WINDOW_MS,
     private readonly share = BUDGET_SHARE,
     private readonly gapMs = MIN_GAP_MS,
+    private readonly defaultEstimateMs = DEFAULT_ESTIMATE_MS,
   ) {}
 
-  /** A pass kept the model busy from [start] to [end] (ms). */
-  record(start: number, end: number) {
+  /**
+   * A pass kept the model busy from [start] to [end] (ms). With its [kind], the time also updates
+   * that kind's running estimate (a pass cut short by an error is not a fair measure: no kind).
+   */
+  record(start: number, end: number, kind?: string) {
     if (!(end > start)) return;
     this.passes.push({ start, end });
     this.lastEnd = Math.max(this.lastEnd, end);
     this.prune(end);
+    if (kind) {
+      const ms = end - start;
+      const was = this.estimates.get(kind);
+      this.estimates.set(kind, was == null ? ms : was + ESTIMATE_WEIGHT * (ms - was));
+    }
+  }
+
+  /** How long a pass of [kind] is expected to keep the model busy, ms. */
+  estimate(kind?: string): number {
+    return (kind && this.estimates.get(kind)) || this.defaultEstimateMs;
   }
 
   /** Model time used by passes in the window ending at [now], ms. */
@@ -73,16 +102,21 @@ export class BackgroundBudget {
   }
 
   /**
-   * Whether a pass that can wait may start at [now]. Null if it may; otherwise why not (for the
-   * log): too hot, too soon after the last one, or the window's share is used up.
+   * Whether a pass of [kind] that can wait may start at [now]. Null if it may; otherwise why not
+   * (for the log): too hot, too soon after the last one, or what is left of the window's share
+   * doesn't cover the time the pass is expected to take.
    */
-  refusal(now: number, level: ThermalLevel): string | null {
+  refusal(now: number, level: ThermalLevel, kind?: string): string | null {
     const limit = this.limit(level);
     if (limit <= 0) return `phone ${level}`;
     if (now - this.lastEnd < this.gapMs) return 'just ran';
     const used = this.used(now);
-    if (used >= limit) {
-      return `budget used (${Math.round(used / 1000)} of ${Math.round(limit / 1000)} s in ${Math.round(this.windowMs / 60_000)} min)`;
+    const expected = this.estimate(kind);
+    // A kind expected to take more than the whole share would never run: it may still start in a
+    // window with nothing else in it (once per window at most).
+    if (used + expected > limit && !(used === 0 && expected > limit)) {
+      const s = (ms: number) => Math.round(ms / 1000);
+      return `budget used (${s(used)} of ${s(limit)} s in ${Math.round(this.windowMs / 60_000)} min; ${kind ?? 'pass'} needs ~${(expected / 1000).toFixed(1)} s)`;
     }
     return null;
   }
@@ -90,6 +124,7 @@ export class BackgroundBudget {
   reset() {
     this.passes = [];
     this.lastEnd = -Infinity;
+    this.estimates.clear();
   }
 
   private prune(now: number) {
@@ -130,7 +165,7 @@ export function levelFromStatus(status: number | null | undefined): ThermalLevel
  * starts (and returns when told no; its lines wait for a later tick).
  */
 export function backgroundPassAllowed(kind: BackgroundKind, now = Date.now()): boolean {
-  const why = budget.refusal(now, thermalLevel());
+  const why = budget.refusal(now, thermalLevel(), kind);
   const category = why?.replace(/ \(.*$/, '') ?? null;
   // The short gap after each pass is routine: not logged.
   if (category !== lastRefusal && category !== 'just ran') {
@@ -150,8 +185,10 @@ export function backgroundPassRan(
   start: number,
   end: number,
   tokens?: { prefill: number; decode: number },
+  measured = true,
 ) {
-  budget.record(start, end);
+  // Only a pass that ran to its end is a fair measure of how long that kind takes.
+  budget.record(start, end, measured && kind !== 'other' ? kind : undefined);
   const level = thermalLevel();
   const used = Math.round(budget.used(end) / 1000);
   const limit = Math.round(budget.limit(level) / 1000);

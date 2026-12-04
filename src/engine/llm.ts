@@ -457,7 +457,8 @@ export async function askLlmInBackground(
     });
     return r;
   } catch (e) {
-    if (!(e instanceof BackgroundCancelled)) backgroundPassRan(kind ?? 'other', t0, Date.now());
+    if (!(e instanceof BackgroundCancelled))
+      backgroundPassRan(kind ?? 'other', t0, Date.now(), undefined, false);
     throw e;
   }
 }

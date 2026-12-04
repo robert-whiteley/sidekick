@@ -1,6 +1,7 @@
 import {
   BackgroundBudget,
   BUDGET_WINDOW_MS,
+  DEFAULT_ESTIMATE_MS,
   heldBack,
   levelFromStatus,
   MIN_GAP_MS,
@@ -28,25 +29,83 @@ describe('background pass budget', () => {
     // Back-to-back passes, as under steady talk: each 15 s, started as soon as allowed.
     let now = 0;
     let busy = 0;
+    let most = 0;
     const hour = 60 * MIN;
     while (now < hour) {
-      if (b.refusal(now, 'cool') == null) {
-        b.record(now, now + 15 * S);
+      if (b.refusal(now, 'cool', 'facts') == null) {
+        b.record(now, now + 15 * S, 'facts');
         busy += 15 * S;
         now += 15 * S;
+        most = Math.max(most, b.used(now));
       } else now += S;
     }
-    // Never more than the share per window, give or take the one pass that crosses the line.
-    expect(busy / hour).toBeLessThanOrEqual(0.15 + 15 / 600);
+    // Never more than the share in any window: no pass crosses the line.
+    expect(busy / hour).toBeLessThanOrEqual(0.15);
+    expect(most).toBeLessThanOrEqual(BUDGET_WINDOW_MS * 0.15);
     expect(busy / hour).toBeGreaterThan(0.1); // and the work still gets done
-    expect(b.used(hour)).toBeLessThanOrEqual(BUDGET_WINDOW_MS * 0.15 + 15 * S);
+  });
+
+  it("starts no pass whose expected time is more than what's left (vc21: 117 of 90 s)", () => {
+    const b = new BackgroundBudget();
+    // 80 of 90 s used; a follow-ups pass measured at ~12.8 s doesn't fit in the 10 s left.
+    b.record(0, 12_800, 'followups');
+    b.record(40 * S, 40 * S + 67_200);
+    const t = 3 * MIN;
+    expect(b.used(t)).toBe(80 * S);
+    expect(b.estimate('followups')).toBe(12_800);
+    expect(b.refusal(t, 'cool', 'followups')).toBe(
+      'budget used (80 of 90 s in 10 min; followups needs ~12.8 s)',
+    );
+    // A kind measured short enough still fits.
+    b.record(-20 * S, -20 * S + 4 * S, 'names');
+    expect(b.refusal(t, 'cool', 'names')).toBeNull();
+  });
+
+  it('assumes the default time for a kind not measured yet', () => {
+    const b = new BackgroundBudget();
+    b.record(0, 90 * S - DEFAULT_ESTIMATE_MS + 1);
+    const t = 2 * MIN;
+    expect(b.estimate('facts')).toBe(DEFAULT_ESTIMATE_MS);
+    expect(b.refusal(t, 'cool', 'facts')).toMatch(/needs ~15\.0 s\)$/);
+    expect(b.refusal(t, 'cool')).toMatch(/^budget used/);
+  });
+
+  it('follows the measured times with a running average', () => {
+    const b = new BackgroundBudget();
+    b.record(0, 10 * S, 'facts');
+    expect(b.estimate('facts')).toBe(10 * S);
+    b.record(60 * S, 80 * S, 'facts'); // 20 s
+    expect(b.estimate('facts')).toBeGreaterThan(10 * S);
+    expect(b.estimate('facts')).toBeLessThan(20 * S);
+    for (let i = 0; i < 20; i++)
+      b.record(100 * S + i * 10 * S, 100 * S + i * 10 * S + 5 * S, 'facts');
+    expect(Math.round(b.estimate('facts'))).toBe(5 * S);
+    b.reset();
+    expect(b.estimate('facts')).toBe(DEFAULT_ESTIMATE_MS);
+  });
+
+  it('still rolls the window: a held-back pass starts once old passes leave it', () => {
+    const b = new BackgroundBudget();
+    b.record(0, 10 * S, 'facts');
+    b.record(30 * S, 105 * S); // 85 of 90 s
+    expect(b.refusal(5 * MIN, 'cool', 'facts')).toMatch(/^budget used \(85 of 90 s/);
+    // At window + 5 s the first pass has half left the window: 80 s used, 10 s needed: fits.
+    expect(b.refusal(BUDGET_WINDOW_MS + 4 * S, 'cool', 'facts')).toMatch(/^budget used/);
+    expect(b.refusal(BUDGET_WINDOW_MS + 5 * S, 'cool', 'facts')).toBeNull();
+  });
+
+  it('lets a kind longer than the whole share run in an empty window only', () => {
+    const b = new BackgroundBudget();
+    b.record(0, 60 * S, 'photos');
+    expect(b.refusal(2 * MIN, 'warm', 'photos')).toMatch(/^budget used/); // 45 s when warm
+    expect(b.refusal(BUDGET_WINDOW_MS + 60 * S, 'warm', 'photos')).toBeNull();
   });
 
   it('halves the share when warm and stops when hot', () => {
     const b = new BackgroundBudget();
     b.record(0, 50 * S);
     const t = 2 * MIN;
-    expect(b.refusal(t, 'cool')).toBeNull(); // 50 of 90 s
+    expect(b.refusal(t, 'cool')).toBeNull(); // 50 + 15 of 90 s
     expect(b.refusal(t, 'warm')).toMatch(/^budget used \(50 of 45 s/);
     expect(b.refusal(t, 'hot')).toBe('phone hot');
     expect(new BackgroundBudget().refusal(0, 'hot')).toBe('phone hot');
