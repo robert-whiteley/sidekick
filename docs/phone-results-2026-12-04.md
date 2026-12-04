@@ -4,7 +4,6 @@ Measured on the owner's Pixel 5 over adb, using the Play-signed APK from play-ap
 Voices came from the laptop's Windows TTS ("Zira" as the owner) and from FLEURS human clips (CC BY 4.0).
 These are measurements only. No chats, contacts or other personal content are recorded here.
 
-Interim results. The Listen battery runs are not done yet (see "Not done").
 For the audible checks the laptop volume was raised from 16% to 60%. At 16% nothing reached the phone, which explains the failed wake asks in the first session.
 
 ## Fails
@@ -48,6 +47,8 @@ For the audible checks the laptop volume was raised from 16% to 60%. At 16% noth
 
 ## OK
 
+- Listen battery: 1.62 cores, down from ~7 (see "Battery run"). Still above the target.
+
 - A mention is ignored (#181):
   - Owner voice "Hey sidekicks are really useful in films." → `wake word heard` → `[decide] ignore (B) in 4234 ms`.
   - The same line from the bystander was rejected first: `not the owner's voice (similarity 0.20)`.
@@ -73,7 +74,29 @@ For the audible checks the laptop volume was raised from 16% to 60%. At 16% noth
 - Listen `[bg]` budget line seen: `[bg] names pass 5.0 s, 187 tokens read, 16 written; 5 of 90 s used in 10 min (cool)`.
 - Show conversation (#178): lines show "Someone, just now: …" with a group time "just now".
 
+## Battery run (19:15–21:55, USB connected, `dumpsys battery unplug` for the app)
+
+The battery was full and charging the whole time (sysfs `capacity` 100%, charge counter flat), so % drop can't be measured. The drain measures are CPU from `/proc/<pid>/stat` deltas and batterystats' per-app estimate.
+
+| Phase                                                     | Time   | Sidekick CPU                                | Notes                                                                                          |
+| --------------------------------------------------------- | ------ | ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Listen in front, background talk (198 lines, 6 wake asks) | 60 min | 97.4 s/min = **1.62 cores** (48 min window) | vc18: ~7 cores. Target 1.1–1.25 not met. 1-min samples: 79 / 201 / 134 / 153 / 130 / 119 s/min |
+| Interpreter, Japanese both ways, 11 turns                 | 11 min | 70.8 s/min = 1.18 cores                     | hear 1.6–2.1 s warm (7.1 s cold), translate 3.8–7.5 s                                          |
+| Idle in front, Listen on, quiet                           | 20 min | 30.8 s/min = 0.51 cores                     |                                                                                                |
+| Background (HOME), Listen off                             | 30 min | 0.13 s/min                                  | no added mAh                                                                                   |
+
+- Batterystats after the 60 min of Listen: Sidekick 458 mAh (screen 146, cpu 236 = 1 h 37 m CPU time, audio 75.5, no GNSS).
+  - That is ≈20% of 2302 mAh per hour with the screen on. vc18 was ≈960 mAh per hour, including GNSS for the whole run.
+- Whole run (2 h 20 m): Sidekick 819 mAh (screen 313, cpu 341, audio 162).
+- Temperatures (thermal HAL), cool throughout:
+  - After Listen: CPU 37.8 °C, SoC 38.7 °C, battery 28.9 °C, skin 31.7 °C.
+  - At the end: CPU 30.5 °C, battery 22.1 °C.
+- The `[bg]` budget overshoots:
+  - 56 passes in the Listen hour. A pass starts while under budget and runs past it: `followups pass 12.8 s; 117 of 90 s used in 10 min`, with a highest seen of 117 of 90 s.
+  - `held back: budget used (97–108 of 90 s)` only applies after the budget is already over.
+  - The peaks are the model's 6 `llm-early-load` threads at ~21 s/min each.
+
 ## Not done
 
-- 60 min Listen with talk playing, and the 2-hour battery run: running next.
+- A background phase with Listen on and the screen off. People were talking in the room again at 21:22, and Listen picked them up, so I turned it off. The screen never turned off anyway: `stay_on_while_plugged_in=15` keeps it awake on USB.
 - Conversation-log dividers between conversations: not yet seen (needs a gap of 5 min or more in Listen).
