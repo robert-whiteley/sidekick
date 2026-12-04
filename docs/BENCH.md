@@ -1675,6 +1675,26 @@ answers to a card (yes, no, cancel, another language) and 4 other requests asked
   what's the weather tomorrow?" in an unknown voice, ignored).
 - Prompt budgets: the kept sorter prompt grew by 93 characters (the `card` line), to 10,408 /
   10,643 with Smart home; the full catalog 11,076, without lookup 10,833.
+- **The card's pass first (3 Dec).** "Ja, lösch es" never reached the card's pass: the sorter
+  said `delete_event`. Now, while a card waits, the card's pass (`CARD_SYSTEM`) reads the request
+  first and its A or B answers the card; on C the sorter sorts the request as if no card waited
+  (`card` is no longer offered to the sorter; its kept line stays, so the kept prompt is the same
+  as before). One worked yes is now in French ("oui, supprime-le"; 1,977 characters). Cloud
+  runner, asked once: decide 202/211 (main 202), own life and bugs 117, card cases 15/16 ("Ja,
+  lösch es" right), fill 268/272, context 92–96/102 (main 96; the routes of the misses are
+  right, the answers differ between runs). Still wrong: "Delete my reminder to call the bank"
+  goes card, then C, then `delete_event` (the bench wants `todo_list`). Saying "not reminders" on
+  `delete_event` did not move it and cost three routing cases (decide 199: routine deletes went
+  to `delete_event`), so it was not kept.
+- **"Sidekick, what's the weather tomorrow?" in a voice not known (3 Dec).** It is meant to be
+  answered: #174 turns other voices away natively once the owner's voice is known, so a line in
+  a voice not known reaches the sorter only while none is saved, when anyone may ask, and the
+  `ignore` line says a question said to Sidekick is never ignore, whoever says it. The worked
+  examples of `IGNORE_LINE` were tried with the voice said: the question in a voice not known
+  (weather right, a mention in a voice not known answered), both in a voice not known (weather
+  right, "My brother says Sidekick is just a fancy timer app." in my voice answered), and the
+  mention in my voice (weather ignored again). Heard with its name was 9/10 every time, one case
+  trading places, so the examples stay as on main.
 
 ### Thinking
 

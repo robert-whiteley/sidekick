@@ -61,27 +61,19 @@ test('edit_photo only with a photo, draft only with a draft, research always', a
   expect(await pickFor('edit_photo', { photo: true })).toMatchObject({ tool: 'edit_photo' });
 });
 
-test('card acts only while a confirmation card waits, said in the request', async () => {
+test('card acts only from its own pass, asked first while a confirmation card waits', async () => {
   const words = 'Delete 1 reminder from Sidekick: “water the test plants”? This can’t be undone.';
   const card = { text: words, question: 'Delete the reminder to water the test plants' };
-  const requestFor = async (opts: Opts) => {
-    mockAsk.mockClear();
-    await decideRequest('Yes.', opts);
-    return mockAsk.mock.calls.at(-1)![0] as string;
-  };
-  // In the kept prompt, which reads the same with a card or without.
-  expect(await systemFor({ card })).toBe(await systemFor({}));
-  expect(await systemFor({})).toMatch(/^card: .*yes.*no/m);
-  expect(await requestFor({})).toBe('Request: Yes.');
-  expect(await requestFor({ card })).toBe('Request (with a card waiting for my OK): Yes.');
-  expect(await pickFor('card', {})).toEqual({ kind: 'answer' });
-  // After the reply pass too, with the exchange before; the card's words are not in the
-  // sorter's prompt but in the card's own pass, which says yes (A).
+  // The sorter's kept prompt reads the same with a card or without (asked after the card's
+  // pass, whose default reply here is not A or B).
   mockAsk.mockClear();
-  mockAsk
-    .mockResolvedValueOnce({ text: 'A' })
-    .mockResolvedValueOnce({ text: 'card' })
-    .mockResolvedValueOnce({ text: 'A' });
+  await decideRequest('make the background white', { card });
+  expect(mockAsk.mock.calls.at(-1)![3]).toMatchObject({ system: await systemFor({}) });
+  expect(await pickFor('card', {})).toEqual({ kind: 'answer' });
+  // After the reply pass too: the card's own pass reads the card's words and the request that
+  // made it, and its yes (A) answers the card; the sorter is not asked.
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'A' }).mockResolvedValueOnce({ text: 'A' });
   const r = await decideRequest('Yes.', {
     card,
     previous: { q: 'Turn on online lookup', a: 'Done: turn on online lookup.' },
@@ -91,37 +83,35 @@ test('card acts only while a confirmation card waits, said in the request', asyn
     decision: { kind: 'do', tool: 'card', args: { do: 'yes' } },
   });
   expect(r.decision).not.toHaveProperty('previous');
-  expect(mockAsk.mock.calls[1][0] as string).toContain('with a card waiting for my OK');
-  expect(mockAsk.mock.calls[1][0] as string).not.toContain(words);
-  expect(mockAsk.mock.calls[2][0] as string).toContain(words);
-  expect(mockAsk.mock.calls[2][0] as string).toContain(card.question);
+  expect(mockAsk).toHaveBeenCalledTimes(2);
+  expect(mockAsk.mock.calls[1][0] as string).toContain(words);
+  expect(mockAsk.mock.calls[1][0] as string).toContain(card.question);
+  // No (B).
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'B' });
+  expect((await decideRequest('Nein', { card })).decision).toEqual({
+    kind: 'do',
+    tool: 'card',
+    args: { do: 'no' },
+  });
 });
 
 test('a request about something else, with a card waiting, is sorted as if none waited', async () => {
   const card = { text: 'Delete 1 reminder: “water the test plants”?', question: 'Delete it' };
   mockAsk.mockClear();
-  mockAsk
-    .mockResolvedValueOnce({ text: 'card' })
-    .mockResolvedValueOnce({ text: 'C' })
-    .mockResolvedValueOnce({ text: 'todo_list' });
+  mockAsk.mockResolvedValueOnce({ text: 'C' }).mockResolvedValueOnce({ text: 'todo_list' });
   const r = await decideRequest('Delete my reminder to call the bank', { card });
   expect(r.decision).toEqual({ kind: 'do', tool: 'todo_list' });
-  // Sorted again without the card: not said in the request, and card can't be picked.
-  expect(mockAsk.mock.calls[2][0]).toBe('Request: Delete my reminder to call the bank');
+  // Sorted without the card: not said in the request, and card can't be picked.
+  expect(mockAsk.mock.calls[1][0]).toBe('Request: Delete my reminder to call the bank');
   mockAsk.mockClear();
-  mockAsk
-    .mockResolvedValueOnce({ text: 'card' })
-    .mockResolvedValueOnce({ text: 'C' })
-    .mockResolvedValueOnce({ text: 'card' });
+  mockAsk.mockResolvedValueOnce({ text: 'C' }).mockResolvedValueOnce({ text: 'card' });
   expect((await decideRequest('Delete my reminder', { card })).decision).toEqual({
     kind: 'answer',
   });
   // A reply that can't be read is not a yes.
   mockAsk.mockClear();
-  mockAsk
-    .mockResolvedValueOnce({ text: 'card' })
-    .mockResolvedValueOnce({ text: 'hmm' })
-    .mockResolvedValueOnce({ text: 'timer' });
+  mockAsk.mockResolvedValueOnce({ text: 'hmm' }).mockResolvedValueOnce({ text: 'timer' });
   expect((await decideRequest('Set a timer for 5 minutes', { card })).decision).toEqual({
     kind: 'do',
     tool: 'timer',

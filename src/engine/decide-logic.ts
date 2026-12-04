@@ -53,9 +53,9 @@ export function keptTools(smartHome = false): ToolSpec[] {
 export const CARD_STATE = 'with a card waiting for my OK';
 
 /**
- * Whether a request answers the confirmation card waiting (continue-request.ts), asked only after
- * the sorter picked `card`: yes to it (A), no to it (B), or a request about something else (C),
- * which is then sorted as if no card waited. As the card tool's argument (yes, no or other) the
+ * Whether a request answers the confirmation card waiting (continue-request.ts), asked first while
+ * one waits: yes to it (A), no to it (B), or a request about something else (C), which is then
+ * sorted as if no card waited. As the card tool's argument (yes, no or other) the
  * model wrote yes for "Delete my reminder to call the bank" while the card was about the plants
  * one, and for "Set a timer for 5 minutes" (fill bench, 2 Dec). A forced choice with worked cases,
  * as the reply pass (REPLY_SYSTEM). Made up, not bench lines.
@@ -83,7 +83,8 @@ export const CARD_SYSTEM =
     ],
     [cardCase(NOTES_CARD, 'delete my shopping and ideas notes', 'no wait, keep them'), 'B'],
     [cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', "What's the weather tomorrow?"), 'C'],
-    [cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', 'yes, remove it'), 'A'],
+    // A yes in another language: the sorter sent "Ja, lösch es" to delete_event (decide bench).
+    [cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', 'oui, supprime-le'), 'A'],
     // The same kind of thing, another one: once the pass said yes to "Delete Sam Lee from
     // my contacts" with the card about another contact (decide bench, 2 Dec).
     [cardCase(JO_CARD, 'delete Jo Park from my contacts', 'Delete Max Wu from my contacts'), 'C'],

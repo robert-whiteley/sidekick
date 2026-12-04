@@ -158,7 +158,7 @@ const BUDGETS: Budget[] = [
     text: CARD_SYSTEM,
     chars: 2040,
     date: '2026-12-02',
-    why: '1,975 characters: the instruction and six worked cases (1,683 with five, before another contact while a contact card waits, 2 Dec). Read only when the sorter picked card.',
+    why: '1,977 characters: the instruction and six worked cases, one yes in French (1,975 with an English yes, 3 Dec; 1,683 with five, before another contact while a contact card waits, 2 Dec). Read first while a card waits.',
   },
   {
     name: 'argument step system prompt',
