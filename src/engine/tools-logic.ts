@@ -379,7 +379,8 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'delete_event',
     // Appointments and meetings, not "events": "Delete my weather routine" came here (routine).
-    desc: 'delete or cancel appointments and meetings in my calendar (I confirm on a card first)',
+    // Not reminders: "Delete my reminder to call the bank" came here (todo_list; decide bench, 3 Dec).
+    desc: 'delete or cancel calendar appointments and meetings, not reminders (I confirm on a card first)',
     kind: 'action',
     args: {
       event: s(
