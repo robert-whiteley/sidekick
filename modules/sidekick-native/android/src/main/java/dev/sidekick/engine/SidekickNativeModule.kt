@@ -54,6 +54,16 @@ class SidekickNativeModule : Module() {
 
   private val llm get() = Engines.llm(context)
 
+  /**
+   * The chat model's generate and prepare calls, one at a time on a thread of their own. Both take
+   * the engine's lock, which a prompt being read in holds for its whole read (the sorter's at the
+   * start: ~30 s on a Pixel 5, EarlyLoad). On the thread every module's async call shares, a call
+   * waiting for that lock held up every other native async call meanwhile.
+   */
+  private val llmCalls by lazy {
+    java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "llm-calls").apply { isDaemon = true } }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("SidekickNative")
 
@@ -124,27 +134,34 @@ class SidekickNativeModule : Module() {
       imagePath: String?,
       opts: GenerateOptionsRecord?,
       promise: Promise ->
-      llm.generate(
-        prompt,
-        imagePath,
-        GenerateOptions(opts?.maxTokens, opts?.keepHistory ?: false, opts?.system, opts?.scratch ?: false, opts?.undoable ?: false, opts?.offRecord ?: false, opts?.thinkingBudget, opts?.cacheSystem ?: false, opts?.turns.toTurns()),
-        onText = { sendEvent("onLlmText", mapOf("requestId" to requestId, "text" to it)) },
-        onFinish = { s ->
-          promise.resolve(
-            mapOf(
-              "ttftMs" to s.ttftMs,
-              "prefillTokens" to s.prefillTokens,
-              "prefillTokensPerSec" to s.prefillTokensPerSec,
-              "decodeTokens" to s.decodeTokens,
-              "decodeTokensPerSec" to s.decodeTokensPerSec,
-              "totalMs" to s.totalMs,
-              "firstTextMs" to s.firstTextMs,
-              "thoughtChars" to s.thoughtChars,
-            )
+      val options = GenerateOptions(opts?.maxTokens, opts?.keepHistory ?: false, opts?.system, opts?.scratch ?: false, opts?.undoable ?: false, opts?.offRecord ?: false, opts?.thinkingBudget, opts?.cacheSystem ?: false, opts?.turns.toTurns())
+      llmCalls.execute {
+        try {
+          llm.generate(
+            prompt,
+            imagePath,
+            options,
+            onText = { sendEvent("onLlmText", mapOf("requestId" to requestId, "text" to it)) },
+            onFinish = { s ->
+              promise.resolve(
+                mapOf(
+                  "ttftMs" to s.ttftMs,
+                  "prefillTokens" to s.prefillTokens,
+                  "prefillTokensPerSec" to s.prefillTokensPerSec,
+                  "decodeTokens" to s.decodeTokens,
+                  "decodeTokensPerSec" to s.decodeTokensPerSec,
+                  "totalMs" to s.totalMs,
+                  "firstTextMs" to s.firstTextMs,
+                  "thoughtChars" to s.thoughtChars,
+                )
+              )
+            },
+            onFail = { promise.reject(CodedException("ERR_LLM", it.message ?: "Generation failed", it)) },
           )
-        },
-        onFail = { promise.reject(CodedException("ERR_LLM", it.message ?: "Generation failed", it)) },
-      )
+        } catch (t: Throwable) {
+          promise.reject(CodedException("ERR_LLM", t.message ?: "Generation failed", t))
+        }
+      }
     }
 
     // Small key/value settings (backend choice, toggles). Not for secrets.
@@ -383,8 +400,16 @@ class SidekickNativeModule : Module() {
     // Frees the interpreter's speech model (the conversation ended).
     AsyncFunction("interpretUnload") { InterpretAsr.unload() }
 
-    // Offline voice for a BCP-47 tag: "ready" | "download" | "missing" | "none".
+    // Offline voice for a BCP-47 tag: "ready" | "download" | "missing" | "pending" | "none".
     AsyncFunction("ttsVoiceStatus") { tag: String -> InterpretVoices.status(context, tag) }
+
+    // Speaks one interpreter sentence in [tag]; resolves true once the phone starts saying it.
+    AsyncFunction("interpretSay") { text: String, tag: String, rate: Double, promise: expo.modules.kotlin.Promise ->
+      InterpretSpeech.say(context, text, tag, rate.toFloat()) { promise.resolve(it) }
+    }
+
+    // Stops the interpreter's voice now.
+    Function("interpretSpeechStop") { InterpretSpeech.stop() }
 
     // Opens the speech engine's screen for downloading voices.
     Function("ttsInstallVoices") { InterpretVoices.openInstall(context) }
@@ -659,7 +684,22 @@ class SidekickNativeModule : Module() {
 
     // Reads the system prompt (and a restarted chat's earlier turns) in ahead of the next question
     // (no-op result false if not loaded).
-    AsyncFunction("llmPrepare") { system: String?, turns: List<ChatTurnRecord>? -> llm.prepare(system, turns.toTurns()) }
+    AsyncFunction("llmPrepare") { system: String?, turns: List<ChatTurnRecord>?, promise: Promise ->
+      val t = turns.toTurns()
+      llmCalls.execute {
+        try {
+          promise.resolve(llm.prepare(system, t))
+        } catch (e: Throwable) {
+          promise.reject(CodedException("ERR_LLM", e.message ?: "Prepare failed", e))
+        }
+      }
+    }
+
+    // Keeps [system] (the request sorter's prompt) to read in at the next start, right after the
+    // model loads there (EarlyLoad, StartPrompt). True when it changed.
+    Function("llmKeepAtStart") { system: String ->
+      StartPrompt.save(StartPrompt.store(context), system, StartPrompt.stamp(context))
+    }
 
     // The same for a side pass's kept prompt (the request sorter's: ~2,500 tokens, ~30 s on a
     // Pixel 5), on a thread of its own: on the shared AsyncFunction thread it held up every other

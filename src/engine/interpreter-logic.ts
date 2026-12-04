@@ -109,8 +109,28 @@ export const interpretLanguage = (code: string) =>
   INTERPRET_LANGUAGES.find((l) => l.code === code) ?? null;
 
 /**
- * What expo-speech needs to speak [l] on Android. It builds the locale with
- * `Locale.Builder().setLanguage()`, which rejects a full tag ("es-ES") and falls back to the
+ * The Android voice check (ttsVoiceStatus) → the screen's voice state. "pending": the phone's
+ * speech engine wasn't bound yet (Google's speech process can be frozen when the interpreter
+ * opens), so the answer isn't known and is asked again; it is never read as "no voice" or "no
+ * engine". "none" (no speech engine at all) and anything unexpected are "unknown".
+ */
+export function voiceFromStatus(s: string | null | undefined): VoiceState {
+  return s === 'ready' || s === 'download' || s === 'missing' || s === 'pending' ? s : 'unknown';
+}
+
+export type VoiceState = 'ready' | 'download' | 'missing' | 'pending' | 'unknown';
+
+/** Waits (ms) before asking about the voices again while the speech engine is still binding. */
+export const VOICE_RECHECK_MS = [2000, 4000, 8000, 15000];
+
+/** The wait before re-check number [attempt] (from 0), or null: stop asking. */
+export const voiceRecheckDelay = (attempt: number): number | null =>
+  VOICE_RECHECK_MS[attempt] ?? null;
+
+/**
+ * What expo-speech needs to speak [l] on Android (only on builds whose native module has no
+ * interpretSay yet; InterpretSpeech.kt picks the voice itself). It builds the locale
+ * with `Locale.Builder().setLanguage()`, which rejects a full tag ("es-ES") and falls back to the
  * phone's own language: the other person heard Spanish read by the English voice (seen on the
  * phone). So: the language code, plus an offline voice for the exact region when there is one.
  */

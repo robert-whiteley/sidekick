@@ -51,6 +51,12 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    */
   llmKeptState?(system: string): 'kept' | 'reading' | 'none';
   /**
+   * Keeps [system] (the request sorter's prompt) to read in natively at the next start, right
+   * after the model loads there (EarlyLoad), ahead of the JS. True when it changed. Android builds
+   * after vc21 only; absent before, and on iPhone.
+   */
+  llmKeepAtStart?(system: string): boolean;
+  /**
    * How hot the phone is, from the thermal service (not the battery): "warm" from moderate,
    * "hot" from severe. Android builds after vc18 only; absent before, and on iPhone.
    */
@@ -182,8 +188,18 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   interpretUnload?(): Promise<void>;
   /** iPhone: Apple's on-device speech hears this language (BCP-47) without the internet. */
   interpretCanHear?(tag: string): boolean;
-  /** Android: an offline voice for this language: ready / download / missing / none. */
-  ttsVoiceStatus?(tag: string): Promise<'ready' | 'download' | 'missing' | 'none'>;
+  /**
+   * Android: an offline voice for this language: ready / download / missing, pending (the speech
+   * engine isn't bound yet: ask again) or none (no speech engine).
+   */
+  ttsVoiceStatus?(tag: string): Promise<'ready' | 'download' | 'missing' | 'pending' | 'none'>;
+  /**
+   * Android: speaks one interpreter sentence in [tag] (BCP-47) after those queued; resolves true
+   * once the phone starts saying it, false if it couldn't. Missing on older builds.
+   */
+  interpretSay?(text: string, tag: string, rate: number): Promise<boolean>;
+  /** Android: stops the interpreter's voice now. */
+  interpretSpeechStop?(): void;
   /** Android: opens the speech engine's voice downloads. */
   ttsInstallVoices?(): boolean;
   speechWarmUp(): Promise<boolean>;

@@ -107,6 +107,7 @@ import {
   type Decision,
   type Heard,
   REPLY_SYSTEM,
+  sorterLabel,
   sorterSystem,
   usesMemory,
 } from './decide-logic';
@@ -920,7 +921,7 @@ async function answerRequest(
     const card = opts?.routine || opts?.part ? null : waitingCard();
     const chatNow = conversation();
     const last = chatNow.state.turns.at(-1);
-    const { decision, ms, reply, follow, several, cold } = await decideRequest(question, {
+    const { decision, ms, reply, follow, several, cold, sorter } = await decideRequest(question, {
       // Not with a file attached: whether the request replies to the last exchange is one more
       // model pass before every question about the file (sheet answers took 20–36 s, phone
       // vc17), and the file's own answer reads its last question (a sheet's lastAsk).
@@ -954,10 +955,11 @@ async function answerRequest(
       follow: false,
       several: false,
       cold: false,
+      sorter: null,
     }));
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
     console.log(
-      `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms`,
+      `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms${sorterLabel(sorter)}`,
     );
     // The microphone heard Sidekick's name in talk not said to it: nothing is answered or kept.
     if (decision.kind === 'ignore')

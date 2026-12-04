@@ -79,6 +79,10 @@
       <action android:name="android.intent.action.SEND" />
       <data android:mimeType="text/plain" />
     </intent>
+    <!-- Speech engines: the interpreter's voice binds to one (InterpretSpeech.kt). -->
+    <intent>
+      <action android:name="android.intent.action.TTS_SERVICE" />
+    </intent>
   </queries>
   <application>
     <!-- GPU backend: vendor OpenCL, optional so phones without it still install. -->

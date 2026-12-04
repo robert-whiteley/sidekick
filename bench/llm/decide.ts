@@ -25,6 +25,7 @@ import { benchDir, frac, heldOut, Replay } from './replay';
 jest.mock('@/engine/llm', () => ({
   askLlm: jest.fn(),
   sidePromptCold: () => process.env.DECIDE_COLD === '1',
+  sidePromptState: () => (process.env.DECIDE_COLD === '1' ? 'none' : 'kept'),
 }));
 
 const RENAMED: Record<string, string> = { contact: 'contact_number' };

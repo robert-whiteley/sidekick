@@ -138,7 +138,10 @@ goes through GitHub Actions instead, so it works the same from the cloud or the 
   when a store can't be read) and builds with `SIDEKICK_BUILD_NUMBER=N` (`app.config.js`;
   `eas.json` `appVersionSource: local`, no autoIncrement, EAS's own counters are no longer used).
   Each build job reads the number back from the AAB / IPA and fails unless it is N. A one-store
-  run (`platform=android|ios`) takes the same next number; builds given by id keep theirs. The AAB goes to Play with
+  run (`platform=android|ios`) takes the same next number; builds given by id keep theirs. If one
+  platform fails before uploading, re-run only that one with the first run's number so both stores
+  still match: `gh workflow run release.yml -f platform=ios -f build_number=<N of the first run>`
+  (the plan checks that the store(s) being built don't already have it, and fails if they do). The AAB goes to Play with
   `eas submit --path` (track `alpha` = closed test; `internal`, `beta`, `store` = production only
   after the owner's go) and the IPA to TestFlight; submissions are not metered. Android takes about
   50 min (four ABIs of the C++; Gradle 46 min), iOS about 25 min (dry run, 30 Nov). `builds="<android id> <ios id>"` still uploads finished

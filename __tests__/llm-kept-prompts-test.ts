@@ -182,6 +182,100 @@ test('a question about to be asked: the sorter is still read first (the short pr
   llm.releaseSideReads();
 });
 
+describe('the sorter prompt read in natively at the start (EarlyLoad), ahead of the JS', () => {
+  afterEach(() => {
+    delete (mockNative as { llmKeepAtStart?: unknown }).llmKeepAtStart;
+    delete (mockNative as { llmKeptState?: unknown }).llmKeptState;
+    asideMock.mockImplementation(async () => true);
+    mockNative.llmGenerate.mockReset();
+  });
+
+  test('the sorter prompt (only it) is kept for the next start, written once until it changes', async () => {
+    // vc21: left to the JS, the read began after its load call came back, and a question sorted
+    // at about +10 s waited for all of it ("[decide] answer (answer) in 30675 ms").
+    Platform.OS = 'android';
+    const keep = jest.fn((_s: string) => true);
+    Object.assign(mockNative, { llmKeepAtStart: keep });
+    let sorter = 'SORTER';
+    llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
+    llm.setKeptPromptsSource(() => [sorter, 'REPLY']);
+    await llm.ensureLlm();
+    await flush();
+    llm.prepareKept();
+    await flush();
+    expect(keep.mock.calls).toEqual([['SORTER']]);
+    // Smart home switched on: the sorter's prompt has another line; that one is read at the start.
+    sorter = 'SORTER + smart_home';
+    llm.prepareKept();
+    await flush();
+    expect(keep.mock.calls).toEqual([['SORTER'], ['SORTER + smart_home']]);
+  });
+
+  test('a build without it: nothing kept, the JS reads the prompts in as before', async () => {
+    Platform.OS = 'android';
+    llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
+    llm.setKeptPromptsSource(() => ['SORTER', 'REPLY']);
+    await llm.ensureLlm();
+    await flush();
+    expect(prepared()).toEqual(['SORTER', 'CHAT', 'REPLY']);
+  });
+
+  test('a question asked during the start read waits for it and never reads the sorter prompt again', async () => {
+    // The phone is reading the sorter's prompt in (started at the start): the JS's own read of it
+    // is the same read (the engine's lock), and the question is sorted once it is in.
+    Platform.OS = 'android';
+    const state = jest.fn((_s: string) => 'reading');
+    Object.assign(mockNative, { llmKeptState: state });
+    const startRead = deferred<boolean>();
+    const order: string[] = [];
+    asideMock.mockImplementation(async (s: unknown) => {
+      order.push(`prepare ${String(s)}`);
+      if (s === 'SORTER') await startRead.promise;
+      return true;
+    });
+    mockNative.llmGenerate.mockImplementation(async (..._a: unknown[]) => {
+      order.push('ask');
+      return STATS;
+    });
+    llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
+    llm.setKeptPromptsSource(() => ['SORTER', 'REPLY']);
+    await llm.ensureLlm();
+    await flush();
+    expect(llm.sidePromptState('SORTER')).toBe('reading');
+    expect(llm.sidePromptCold('SORTER')).toBe(false);
+    llm.holdBackground();
+    const asked = llm.askLlm('q', null, () => {}, {
+      system: 'SORTER',
+      scratch: true,
+      cacheSystem: true,
+    });
+    await flush();
+    // Not asked while the read is under way: it would only wait for it natively.
+    expect(order).toEqual(['prepare SORTER']);
+    state.mockReturnValue('kept');
+    startRead.resolve(true);
+    await asked;
+    expect(order).toEqual(['prepare SORTER', 'ask']);
+    expect(asideMock.mock.calls.filter(([s]) => s === 'SORTER')).toHaveLength(1);
+    llm.releaseBackground();
+    await flush();
+  });
+
+  test('sidePromptState: from the phone, else from the reads since the load', async () => {
+    Platform.OS = 'android';
+    llm.setKeptPromptsSource(() => ['SORTER']);
+    expect(llm.sidePromptState('SORTER')).toBe('none');
+    await llm.ensureLlm();
+    await flush();
+    expect(llm.sidePromptState('SORTER')).toBe('kept');
+    Object.assign(mockNative, { llmKeptState: () => 'none' });
+    expect(llm.sidePromptState('SORTER')).toBe('none');
+    Platform.OS = 'ios';
+    expect(llm.sidePromptState('SORTER')).toBeNull();
+    Platform.OS = 'android';
+  });
+});
+
 describe('sidePromptCold: asking with it now would read all of it in first', () => {
   afterEach(() => {
     delete (mockNative as { llmKeptState?: unknown }).llmKeptState;

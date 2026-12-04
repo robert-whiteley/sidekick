@@ -26,6 +26,9 @@ import {
   theirLanguage,
   TURN_MAX_TOKENS,
   turnPrompt,
+  voiceFromStatus,
+  voiceRecheckDelay,
+  type VoiceState,
 } from './interpreter-logic';
 import { heardEnglishInstead } from './interpreter-heard';
 import { askLlm, cancelLlm, ensureLlm } from './llm';
@@ -127,7 +130,7 @@ export function sttFilesFor(l: InterpretLanguage): ModelFile[] {
 
 export const sttBytes = (l: InterpretLanguage) => sttFilesFor(l).reduce((n, f) => n + f.bytes, 0);
 
-export type VoiceState = 'ready' | 'download' | 'missing' | 'unknown';
+export type { VoiceState };
 
 export type InterpretState = {
   active: boolean;
@@ -272,6 +275,33 @@ async function prepare() {
   const [me, them] = await Promise.all([voiceState(english), voiceState(theirs)]);
   if (state.theirs.code !== theirs.code) return;
   set({ voices: { me, them } });
+  void recheckWhilePending();
+}
+
+/** Bumped by each new voice check, so only the latest keeps asking. */
+let recheckRun = 0;
+
+/**
+ * Asks about the voices again while the speech engine is still binding ("pending"), so the Get
+ * voice prompt appears once it is known that the language's voice is really missing.
+ */
+async function recheckWhilePending() {
+  const run = ++recheckRun;
+  for (let attempt = 0; ; attempt++) {
+    if (!state.active || run !== recheckRun) return;
+    if (state.voices.me !== 'pending' && state.voices.them !== 'pending') return;
+    const wait = voiceRecheckDelay(attempt);
+    if (wait === null) {
+      console.log('[interpret] speech engine still not bound; voices not known');
+      return;
+    }
+    await new Promise((r) => setTimeout(r, wait));
+    if (!state.active || run !== recheckRun) return;
+    const { mine, theirs } = state;
+    const [me, them] = await Promise.all([voiceState(mine), voiceState(theirs)]);
+    if (run !== recheckRun || state.theirs.code !== theirs.code) return;
+    set({ voices: { me, them } });
+  }
 }
 
 /** Remembers that [l]'s speech model belongs to the interpreter, so it isn't deleted. */
@@ -304,8 +334,7 @@ export async function downloadStt(allowMobile = false) {
 async function voiceState(l: InterpretLanguage): Promise<VoiceState> {
   try {
     if (Platform.OS === 'android') {
-      const s = await SidekickNative.ttsVoiceStatus?.(l.tag);
-      return s === 'ready' || s === 'download' || s === 'missing' ? s : 'unknown';
+      return voiceFromStatus(await SidekickNative.ttsVoiceStatus?.(l.tag));
     }
     const voices = await Speech.getAvailableVoicesAsync();
     return voices.some((v) => v.language.toLowerCase().startsWith(l.code)) ? 'ready' : 'missing';
@@ -324,6 +353,7 @@ export async function recheckVoices() {
   voiceList = null;
   const [me, them] = await Promise.all([voiceState(state.mine), voiceState(state.theirs)]);
   set({ voices: { me, them } });
+  void recheckWhilePending();
 }
 
 const langOf = (side: InterpretSide) => (side === 'me' ? state.mine : state.theirs);
@@ -410,7 +440,7 @@ async function askThemAgain() {
     askedAgain.set(theirs.code, said);
   }
   set({ turns: [...state.turns, { side: 'me', heard: ASK_AGAIN, said, at: Date.now() }] });
-  speak(said, 'them');
+  void speak(said, 'them');
 }
 
 /** Times of the last turn (logged; the Speed test reads them). */
@@ -431,11 +461,13 @@ async function translateTurn(turn: InterpretTurn, recent: InterpretTurn[], hearM
   // Each sentence is spoken as soon as it is written; never while it may be for Sidekick.
   const voice = new TranslationSpeech(turn.side, (sentence) => {
     if (token !== speechToken || !state.active) return;
-    if (firstSpeechMs === null) {
-      firstSpeechMs = Date.now() - t0;
-      console.log(`[interpret] first sentence spoken after ${Date.now() - t0} ms`);
-    }
-    speak(sentence, to, token);
+    const first = firstSpeechMs === null;
+    if (first) firstSpeechMs = Date.now() - t0;
+    // Logged as spoken only once the phone really started saying it.
+    void speak(sentence, to, token).then((started) => {
+      if (first && started)
+        console.log(`[interpret] first sentence spoken after ${Date.now() - t0} ms`);
+    });
   });
   try {
     const reply = (
@@ -503,24 +535,39 @@ export const lastTurnTiming = () => lastTiming;
 let speechToken = 0;
 function stopSpeech() {
   speechToken++;
-  Speech.stop().catch(() => {});
+  if (nativeVoice()) SidekickNative.interpretSpeechStop?.();
+  else Speech.stop().catch(() => {});
 }
+
+/** Android builds whose native module speaks the interpreter's sentences (InterpretSpeech.kt). */
+const nativeVoice = () => Platform.OS === 'android' && !!SidekickNative.interpretSay;
 
 /**
  * Speaks [text] for [side] in its language with the phone's own offline voice. Calls queue up
- * in order (the voice list is one promise, so its callbacks run in the order they were added).
+ * in order. Resolves true once the phone started saying it (Android, native voice), false if it
+ * couldn't; elsewhere true once it was handed to expo-speech.
  */
-function speak(text: string, side: InterpretSide, token = speechToken) {
-  if (state.voices[side] === 'missing') return;
+async function speak(text: string, side: InterpretSide, token = speechToken): Promise<boolean> {
+  if (state.voices[side] === 'missing') return false;
   const l = langOf(side);
   const rate = getSettings().speechRate ?? 1.0;
+  if (nativeVoice()) {
+    // Waits for the speech engine to bind, and makes a new one if it can't (InterpretSpeech.kt).
+    const started = await SidekickNative.interpretSay!(text, l.tag, rate).catch(() => false);
+    if (!started && token === speechToken) {
+      console.log(`[interpret] not spoken: the ${l.code} voice didn't start`);
+      set({ notice: `Couldn't speak that in ${l.name}: the phone's voice didn't start.` });
+    }
+    return started;
+  }
   if (Platform.OS !== 'android') {
     Speech.speak(text, { language: l.tag, rate });
-    return;
+    return true;
   }
-  void phoneVoices().then((voices) => {
-    if (token === speechToken) Speech.speak(text, { ...androidSpeech(l, voices), rate });
-  });
+  const voices = await phoneVoices();
+  if (token !== speechToken) return false;
+  Speech.speak(text, { ...androidSpeech(l, voices), rate });
+  return true;
 }
 
 let voiceList: Promise<Speech.Voice[]> | null = null;
@@ -533,7 +580,7 @@ function phoneVoices(): Promise<Speech.Voice[]> {
 /** Says a turn again (tap on a translation). */
 export function repeat(turn: InterpretTurn) {
   if (!turn.said) return;
-  speak(turn.said, turn.side === 'me' ? 'them' : 'me');
+  void speak(turn.said, turn.side === 'me' ? 'them' : 'me');
 }
 
 /** Clears the notice line. */

@@ -11,23 +11,26 @@ const cp = jest.requireActual<{
 
 const script = `${__dirname}/../scripts/next-build-number.mjs`;
 
-// The pure function, run in node (the script is an ES module).
-function next(sources: Record<string, unknown>): { n?: number; error?: string } {
+// The pure functions, run in node (the script is an ES module).
+function run(fn: string, args: unknown[]): { n?: number; error?: string } {
   const r = cp.spawnSync(
     process.execPath,
     [
       '--input-type=module',
       '-e',
-      `const { nextBuildNumber } = await import(${JSON.stringify(script)});
-       try { console.log(JSON.stringify({ n: nextBuildNumber(JSON.parse(process.argv[1])) })); }
+      `const m = await import(${JSON.stringify(script)});
+       try { console.log(JSON.stringify({ n: m.${fn}(...JSON.parse(process.argv[1])) })); }
        catch (e) { console.log(JSON.stringify({ error: e.message })); }`,
-      JSON.stringify(sources),
+      JSON.stringify(args),
     ],
     { encoding: 'utf8' },
   );
   if (r.status !== 0) throw new Error(r.stderr);
   return JSON.parse(r.stdout);
 }
+const next = (sources: Record<string, unknown>) => run('nextBuildNumber', [sources]);
+const check = (given: unknown, sources: Record<string, unknown>) =>
+  run('checkBuildNumber', [given, sources]);
 
 describe('nextBuildNumber', () => {
   it('is one more than the highest number either store has seen', () => {
@@ -63,5 +66,34 @@ describe('nextBuildNumber', () => {
 
   it('fails when a store could not be read', () => {
     expect(next({ play: [20], ios: null }).error).toMatch(/ios: not read/);
+  });
+});
+
+// release.yml's build_number input: re-running one platform keeps the first run's number.
+describe('checkBuildNumber', () => {
+  const stores = { 'Play uploads': [20, 21], 'App Store build uploads': ['20'] };
+
+  it('takes a number neither store has, as given or as text', () => {
+    expect(check(22, stores).n).toBe(22);
+    expect(check('22', stores).n).toBe(22);
+    // Android uploaded 21 and iOS failed before uploading: the iOS re-run is checked against
+    // App Store Connect only (scripts/next-build-number.mjs --platform ios), so 21 passes.
+    expect(check('21', { 'App Store build uploads': ['20'] }).n).toBe(21);
+  });
+
+  it('fails when either store already has it', () => {
+    expect(check('21', stores).error).toMatch(/Play uploads already has build number 21/);
+    expect(check(20, { play: [], 'App Store build uploads': ['20'] }).error).toMatch(
+      /App Store build uploads already has build number 20/,
+    );
+  });
+
+  it('fails on anything but a positive whole number', () => {
+    for (const bad of ['0', '-3', '1.5', 'abc', '', null, '07'])
+      expect(check(bad, stores).error).toMatch(/not a positive whole number/);
+  });
+
+  it('fails when a store could not be read', () => {
+    expect(check('22', { play: [20], ios: null }).error).toMatch(/ios: not read/);
   });
 });

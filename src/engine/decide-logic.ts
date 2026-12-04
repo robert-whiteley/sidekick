@@ -742,3 +742,15 @@ export function parseClassify(
 export function decisionLabel(d: Decision): string {
   return d.kind === 'do' ? `do:${d.tool}` : d.kind;
 }
+
+/**
+ * The [decide] log's note on the kept sorter prompt when the request was sorted (decide.ts
+ * `sorter`): a cache hit, a wait for the read under way (started at the app's start), or a miss
+ * (all of it read for this request: ~30 s on a Pixel 5). Empty where side prompts aren't kept.
+ */
+export function sorterLabel(state: 'kept' | 'reading' | 'none' | null | undefined): string {
+  if (state === 'kept') return ' (sorter prompt: hit)';
+  if (state === 'reading') return ' (sorter prompt: waited for its prefill)';
+  if (state === 'none') return ' (sorter prompt: miss, prefilled for this request)';
+  return '';
+}
