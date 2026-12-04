@@ -4,6 +4,7 @@
  * splitter (sentences.ts, which also ends sentences at 。！？). Pure logic, tested in
  * __tests__/interpreter-speech-test.ts.
  */
+import { heardBeforeSay } from './interpreter-heard';
 import { type InterpretSide, partialTranslation } from './interpreter-logic';
 import { takeSentences } from './sentences';
 
@@ -12,12 +13,15 @@ import { takeSentences } from './sentences';
  * As partialTranslation, and on the owner's turns only once the "SIDEKICK:" line is written
  * (and is not stop / change language) before "SAY:" begins: the final reading of the reply
  * (parseControlReply, which reads the first "SIDEKICK:" line) then can't turn it into a stop or
- * a switch, so nothing is ever spoken of a reply that goes to endCheckPrompt. A reply without
- * that line is spoken once it is complete.
+ * a switch, so nothing is ever spoken of a reply that goes to endCheckPrompt. On the other
+ * person's turns likewise only once "HEARD: YES" came first (interpreter-heard.ts), so nothing
+ * of a line that is asked again is spoken. A reply without that line is spoken once it is
+ * complete.
  */
 export function speakableTranslation(reply: string, side: InterpretSide): string | null {
   const live = partialTranslation(reply);
-  if (!live || side === 'them') return live;
+  if (!live) return null;
+  if (side === 'them') return heardBeforeSay(reply) ? live : null;
   const sidekick = /(?:^|\n)\s*\**SIDEKICK\s*\**\s*:/i.exec(reply);
   const say = /\bSAY\s*\**\s*:/i.exec(reply);
   return sidekick && say && sidekick.index < say.index ? live : null;

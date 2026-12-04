@@ -40,12 +40,17 @@ describe('languages', () => {
     expect(languageFromName('Klingon')).toBeNull();
     expect(languageFromName('')).toBeNull();
   });
-  it('European languages use Parakeet v3, Japanese Parakeet ja, Arabic Dolphin, the others Whisper', () => {
-    expect(es.stt).toBe('parakeet-v3');
+  it('German, Spanish, French use Canary; other European ones Parakeet v3; Japanese Parakeet ja, Arabic Dolphin, the others Whisper', () => {
+    expect(es.stt).toBe('canary');
+    expect(interpretLanguage('de')?.stt).toBe('canary');
+    expect(interpretLanguage('fr')?.stt).toBe('canary');
+    expect(interpretLanguage('it')?.stt).toBe('parakeet-v3');
+    expect(sttEngine(interpretLanguage('de')!)).toEqual({ kind: 'canary', dir: STT_DIRS.canary });
+    expect(sttEngine(interpretLanguage('pl')!).kind).toBe('parakeet');
     expect(ja.stt).toBe('parakeet-ja');
     expect(interpretLanguage('ko')?.stt).toBe('whisper');
     expect(sttEngine(ja)).toEqual({ kind: 'nemo_ctc', dir: STT_DIRS['parakeet-ja'] });
-    expect(sttEngine(es).kind).toBe('parakeet');
+    expect(sttEngine(es).kind).toBe('canary');
     expect(sttEngine(interpretLanguage('ar')!)).toEqual({ kind: 'dolphin', dir: STT_DIRS.dolphin });
     expect(sttEngine(interpretLanguage('ko')!).kind).toBe('whisper');
     expect(sttEngine(interpretLanguage('en')!).kind).toBe('main');
@@ -119,6 +124,17 @@ describe('is the owner talking to Sidekick?', () => {
       'SIDEKICK: <NO, END or LANGUAGE',
     );
     expect(turnPrompt(en, es, 'them', 'Pare aquí')).not.toContain('SIDEKICK:');
+  });
+  it("the other person's turn asks, in the same reply, whether speech-to-text got their language", () => {
+    const p = turnPrompt(en, interpretLanguage('de')!, 'them', 'These body to the inside.');
+    expect(p).toContain('HEARD: <YES or NO>');
+    expect(p).toContain('NO = it is not German');
+    expect(p.indexOf('HEARD:')).toBeLessThan(p.indexOf('SAY:'));
+    expect(turnPrompt(en, es, 'me', 'Hi')).not.toContain('HEARD:');
+  });
+  it('a translation is not shown while it streams when speech-to-text missed their language', () => {
+    expect(partialTranslation('HEARD: NO\nSAY: These body')).toBeNull();
+    expect(partialTranslation('HEARD: YES\nSAY: Turn left')).toBe('Turn left');
   });
   it('reads END / LANGUAGE / NO from the SIDEKICK line', () => {
     expect(parseControlReply('SIDEKICK: END\nSAY: Ya está')).toEqual({ kind: 'stop' });

@@ -6,8 +6,8 @@ runtime, 2.x).
 
 AUDIO_DIR holds <lang>/*.wav: gen_audio.py's clips (references from phrases.json and
 hear-ja.json) or fleurs.py's (refs.json next to them; folder ja_jp counts as ja), clean or from
-degrade.py. MODEL is one of the names in recognizer() below; Whisper is told the side's language
-(the button says which) unless the name ends in "-auto". The last line per model is its peak
+degrade.py. MODEL is one of the names in recognizer() below; Whisper and Canary are told the side's
+language (the button says which), Whisper unless the name ends in "-auto". The last line per model is its peak
 memory (max RSS of this process, so run one model per process to compare). Needs jiwer.
 """
 import glob, json, os, resource, sys, time
@@ -38,6 +38,7 @@ def one(d, pattern):
 # Model folders as sherpa-onnx releases name them (asr-models tag).
 DIRS = {
     'parakeet-v3': 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8',
+    'canary': 'sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8',
     'parakeet-ja': 'sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8',
     'reazon': 'sherpa-onnx-zipformer-ja-reazonspeech-2024-08-01',
     'dolphin-base': 'sherpa-onnx-dolphin-base-ctc-multi-lang-int8-2025-04-02',
@@ -45,7 +46,7 @@ DIRS = {
 }
 # Languages each model can hear (None: all of the bench's).
 COVERS = {'parakeet-v3': {'en', 'es', 'fr', 'de', 'it', 'pt'}, 'parakeet-ja': {'ja'},
-          'reazon': {'ja'}}
+          'reazon': {'ja'}, 'canary': {'en', 'es', 'fr', 'de'}}
 
 
 def recognizer(name, lang):
@@ -66,6 +67,10 @@ def recognizer(name, lang):
             encoder=one(d, 'encoder*int8.onnx'), decoder=one(d, 'decoder*.onnx'),
             joiner=one(d, 'joiner*int8.onnx'), tokens=f'{d}/tokens.txt',
             model_type='' if name == 'reazon' else 'nemo_transducer', num_threads=t)
+    if name == 'canary':  # told the side's language, in and out (the same language: transcribe)
+        return so.OfflineRecognizer.from_nemo_canary(
+            encoder=f'{d}/encoder.int8.onnx', decoder=f'{d}/decoder.int8.onnx',
+            tokens=f'{d}/tokens.txt', src_lang=lang, tgt_lang=lang, num_threads=t)
     if name.startswith('dolphin'):
         return so.OfflineRecognizer.from_dolphin_ctc(
             model=one(d, 'model*int8.onnx'), tokens=f'{d}/tokens.txt', num_threads=t)

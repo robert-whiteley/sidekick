@@ -30,7 +30,7 @@ import {
   voiceRecheckDelay,
   type VoiceState,
 } from './interpreter-logic';
-import { heardEnglishInstead } from './interpreter-heard';
+import { heardNotTheirs } from './interpreter-heard';
 import { askLlm, cancelLlm, ensureLlm } from './llm';
 import { askMicPermission } from './listen';
 import { MODEL_FILES, type ModelFile } from './models';
@@ -47,9 +47,9 @@ import { TranslationSpeech } from './interpreter-speech';
  * Sidekick instead (stop, change language). The screen is src/features/interpreter.
  *
  * Speech-to-text, Android: the owner's English uses the usual model; the other person's language
- * uses Parakeet v3 (25 European languages), Parakeet ja (Japanese), Dolphin small (Arabic) or
- * Whisper small (the others), each downloaded the first time it is needed. iPhone: Apple's
- * on-device speech in that language.
+ * uses Canary 180M flash (German, Spanish, French), Parakeet v3 (the other European languages),
+ * Parakeet ja (Japanese), Dolphin small (Arabic) or Whisper small (the others), each downloaded
+ * the first time it is needed. iPhone: Apple's on-device speech in that language.
  */
 
 /** Whisper small (MIT), the int8 files of the sherpa-onnx export, pinned to a commit. */
@@ -119,12 +119,25 @@ export const DOLPHIN_FILES: ModelFile[] = [
   },
 ];
 
+/**
+ * Canary 180M flash (NVIDIA, CC BY 4.0), the int8 export by sherpa-onnx: German, Spanish and
+ * French (and English), told the language. 154 MB to download, 207 MB unpacked.
+ */
+export const CANARY_FILE: ModelFile = {
+  name: 'sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8.tar.bz2',
+  url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8.tar.bz2',
+  sha256: '7a38ed8b13f014ad632b09ff8d22e0c6f1359dd046af9235d281dfae841b9ab9',
+  bytes: 153692328,
+  unpackedCheck: `${STT_DIRS.canary}/tokens.txt`,
+};
+
 /** Files the other person's language needs on this phone (none on iPhone). */
 export function sttFilesFor(l: InterpretLanguage): ModelFile[] {
   if (Platform.OS !== 'android' || l.code === 'en') return [];
   if (l.stt === 'whisper') return WHISPER_FILES;
   if (l.stt === 'parakeet-ja') return PARAKEET_JA_FILES;
   if (l.stt === 'dolphin') return DOLPHIN_FILES;
+  if (l.stt === 'canary') return [CANARY_FILE];
   return [MODEL_FILES.speechToTextMulti];
 }
 
@@ -394,17 +407,6 @@ export async function finishTurn() {
     set({ busy: null, notice: "Didn't catch that. Tap the mic and try again." });
     return;
   }
-  // Parakeet v3 can't be told their language and drifts into English when unsure: that is
-  // asked again, not translated as if they had said it (interpreter-heard.ts).
-  if (side === 'them' && heardEnglishInstead(heard, from.code)) {
-    console.log(`[interpret] heard as English, not ${from.code}: asking again`);
-    set({
-      busy: null,
-      notice: `Didn't catch that in ${from.name} (it came out as English: "${heard.slice(0, 80)}"). Asking them to say it again.`,
-    });
-    await askThemAgain();
-    return;
-  }
   const turn: InterpretTurn = { side, heard, said: null, at: Date.now() };
   const recent = state.turns;
   set({ turns: [...recent, turn], busy: 'translating' });
@@ -506,6 +508,19 @@ async function translateTurn(turn: InterpretTurn, recent: InterpretTurn[], hearM
       set({ turns: others, busy: null, live: null });
       if (next && next.code !== 'en' && next.code !== theirs.code) startInterpreter(next.code);
       else if (!next) set({ notice: `I can't interpret ${c.language} offline yet.` });
+      return;
+    }
+    // Speech-to-text didn't get their language (English or nonsense words, the model judged in
+    // the same reply): asked again, not translated as if they had said it (interpreter-heard.ts).
+    if (turn.side === 'them' && heardNotTheirs(reply)) {
+      console.log(`[interpret] heard as not ${theirs.code}: asking again`);
+      set({
+        turns: state.turns.filter((t) => t !== turn),
+        busy: null,
+        live: null,
+        notice: `Didn't catch that in ${theirs.name} (it came out as "${turn.heard.slice(0, 80)}"). Asking them to say it again.`,
+      });
+      await askThemAgain();
       return;
     }
     const said = parseTurnReply(reply, turn.heard);

@@ -211,7 +211,7 @@ const REVIEWED: Record<string, string[]> = {
   'src/engine/downloads.ts': ['f.name', 'st.reason', 'attempt + 1'], // a model file of the catalog
   'src/engine/interpreter.ts': [
     'c.kind',
-    'from.code', // a language code
+    'theirs.code', // a language code
     'l.code', // a language code
     'JSON.stringify({ side: turn.side, lang: theirs.code, ...timing })', // side, language code, ms
   ],

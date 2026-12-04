@@ -380,9 +380,9 @@ class SidekickNativeModule : Module() {
     Function("interpretListen") { _: String -> MicLoop.startPtt(context, partials = false) }
 
     // Ends it and transcribes with the side's model: "main" (the usual speech-to-text, for the
-    // owner's English), "parakeet" (v3 folder), "nemo_ctc" (Parakeet ja folder), "dolphin"
-    // (Dolphin folder) or "whisper" (folder + language). A quiet clip is raised to speech level
-    // first (ClipGain).
+    // owner's English), "canary" (folder + language), "parakeet" (v3 folder), "nemo_ctc"
+    // (Parakeet ja folder), "dolphin" (Dolphin folder) or "whisper" (folder + language). A quiet
+    // clip is raised to speech level first (ClipGain), and a clip with no speech is "".
     AsyncFunction("interpretHeard") { kind: String, dir: String, language: String ->
       val audio = MicLoop.stopPtt().audio
       if (audio.size < SAMPLE_RATE / 4) return@AsyncFunction ""
