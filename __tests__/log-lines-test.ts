@@ -220,7 +220,8 @@ const REVIEWED: Record<string, string[]> = {
   'src/engine/photo-edit.ts': ['r.ms', 'r.segMs', 'r.width', 'r.height'],
   'src/engine/picture.ts': ['r.width', 'r.height', 'r.ms'],
   'src/engine/routines.ts': ['r.id'], // "r" + time + random, not what was said
-  'src/features/ask/AskScreen.tsx': ['r.ms', 'r.ttftMs', 'src', 'voiceMs'], // src: " · N memories"; voiceMs: a time
+  // src: " · N memories"; voiceMs: a time; why: a fixed reason (notSpokenWhy).
+  'src/features/ask/AskScreen.tsx': ['r.ms', 'r.ttftMs', 'src', 'voiceMs', 'why'],
   'src/files/read.ts': ['type', 'extOf(e.name)'], // file kind, file ending
   'src/memory/db.ts': ["suffix || 'the file'", "moved.join(', ') || 'nothing'"], // -wal, -shm, db
   'src/memory/photo-ocr.ts': ['momentId'],

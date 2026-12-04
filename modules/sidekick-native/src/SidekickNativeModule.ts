@@ -133,6 +133,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   voiceEnd(answer: number): void;
   /** Android: stops speaking now. */
   voiceStop(): void;
+  /**
+   * Android: a card waits for a spoken yes or no and nothing is said aloud: the follow-up window
+   * opens as after a spoken answer, so the next line is heard as the reply. Optional: older builds.
+   */
+  listenForReply?(): void;
   /** Android: which voice is in use: "pocket" or "system". */
   voiceEngine(): 'pocket' | 'system';
   /** Android: the voice decided for this phone, its measured speed and the owner's override. */

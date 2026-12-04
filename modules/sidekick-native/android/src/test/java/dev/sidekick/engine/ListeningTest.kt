@@ -3,6 +3,7 @@ package dev.sidekick.engine
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -136,13 +137,79 @@ class OwnerBargeTest {
   }
 
   @Test
-  fun aBlipThatNeverConfirmsIsDropped() {
+  fun aBlipJustBeforeConfirmedSpeechStaysAtTheStartOfTheClip() {
+    // The first sound of the words, then a dip under BargeIn's threshold: one clip, not two.
     val g = OwnerBarge()
     repeat(3) { g.feed(BargeIn.Action.DUCK, true, true, chunk, true) }
     g.feed(BargeIn.Action.NONE, false, false, chunk, true)
     g.feed(BargeIn.Action.STOP, false, true, chunk, true)
-    repeat(chunksFor1_5s - 2) { g.feed(BargeIn.Action.NONE, false, true, chunk, true) }
+    repeat(chunksFor1_5s - 6) { assertEquals(OwnerBarge.Step.NONE, g.feed(BargeIn.Action.NONE, false, true, chunk, true)) }
     assertEquals(OwnerBarge.Step.VERIFY, g.feed(BargeIn.Action.NONE, false, true, chunk, true))
+    assertEquals(chunksFor1_5s * 512, g.clip().size)
+  }
+
+  @Test
+  fun aShortStopThatBargeInNeverConfirmsIsStillChecked() {
+    // vc21: the owner's "Stop." over an answer, turned down for but never confirmed (dips under
+    // 0.7 between its sounds), logged no voice check at all and the answer played on.
+    val g = OwnerBarge()
+    val steps = mutableListOf<OwnerBarge.Step>()
+    repeat(2) { steps += g.feed(BargeIn.Action.DUCK, true, true, chunk, true) }
+    steps += g.feed(BargeIn.Action.NONE, false, true, chunk, true) // 0.5-0.7: speech, no duck
+    steps += g.feed(BargeIn.Action.DUCK, true, true, chunk, true)
+    steps += g.feed(BargeIn.Action.NONE, false, false, chunk, true)
+    repeat(3) { steps += g.feed(BargeIn.Action.DUCK, true, true, chunk, true) }
+    // Then quiet: the voice goes back up, and the clip is checked once the words are over.
+    assertFalse(g.holding())
+    assertTrue(g.collecting())
+    repeat(19) { steps += g.feed(BargeIn.Action.NONE, false, false, chunk, true) }
+    assertEquals(OwnerBarge.Step.VERIFY, steps.last())
+    assertEquals(1, steps.count { it == OwnerBarge.Step.VERIFY })
+    assertEquals(8 * 512, g.clip().size) // up to the last speech, without the quiet after it
+    assertTrue(g.holding()) // turned down while it is checked
+    assertTrue(g.verified(isOwner = true))
+    assertFalse(g.collecting())
+  }
+
+  @Test
+  fun aLoneBlipOverSidekickIsNotChecked() {
+    val g = OwnerBarge()
+    val steps = mutableListOf<OwnerBarge.Step>()
+    repeat(2) { steps += g.feed(BargeIn.Action.DUCK, true, true, chunk, true) } // 64 ms
+    repeat(19) { steps += g.feed(BargeIn.Action.NONE, false, false, chunk, true) }
+    assertTrue(steps.all { it == OwnerBarge.Step.NONE })
+    assertFalse(g.collecting())
+    // Afterwards a new one starts afresh.
+    repeat(9) { g.feed(BargeIn.Action.DUCK, true, true, chunk, true) }
+    g.feed(BargeIn.Action.STOP, false, true, chunk, true)
+    assertTrue(g.holding())
+  }
+
+  @Test
+  fun withNoOwnerVoiceAnUnconfirmedBlipIsDroppedAsBefore() {
+    val g = OwnerBarge()
+    repeat(3) { g.feed(BargeIn.Action.DUCK, true, true, chunk, ownerKnown = false) }
+    assertEquals(OwnerBarge.Step.NONE, g.feed(BargeIn.Action.NONE, false, true, chunk, ownerKnown = false))
+    assertFalse(g.collecting())
+    repeat(30) { assertEquals(OwnerBarge.Step.NONE, g.feed(BargeIn.Action.NONE, false, false, chunk, ownerKnown = false)) }
+  }
+
+  @Test
+  fun theResidualIsLoggedAsItIsAndAnEchoOfNothingDoesNotHelp() {
+    val owner = floatArrayOf(1f, 0f, 0f, 0f)
+    val sidekick = floatArrayOf(0f, 1f, 0f, 0f)
+    // The owner over Sidekick: plain 0.20; with Sidekick's voice taken out, theirs.
+    val ownerOver = floatArrayOf(0.2f, 0.98f, 0f, 0f)
+    assertEquals(1f, OwnerBarge.residual(ownerOver, owner, sidekick)!!, 1e-3f)
+    assertTrue(OwnerBarge.isOwner(ownerOver, owner, sidekick))
+    // A voiceprint of the voice's start-up (mostly silence, shared by every voiceprint) taken
+    // out instead: the residual falls under the plain score, and the plain score is all that's left.
+    val startUp = floatArrayOf(0.6f, 0.2f, 0.2f, 0.75f)
+    val r = OwnerBarge.residual(ownerOver, owner, startUp)!!
+    assertTrue(r < 0.30f)
+    assertFalse(OwnerBarge.isOwner(ownerOver, owner, startUp))
+    assertNull(OwnerBarge.residual(ownerOver, owner, null))
+    assertNull(OwnerBarge.residual(ownerOver, owner, floatArrayOf(1f, 0f)))
   }
 
   /** A voiceprint at cosine [c] from (1, 0). */
@@ -247,5 +314,70 @@ class ResidencyTest {
     org.junit.Assert.assertTrue(Residency.alone(3700, false)) // iPhone 13 mini-class / 4 GB
     org.junit.Assert.assertFalse(Residency.alone(7461, false)) // Pixel 5
     org.junit.Assert.assertTrue(Residency.alone(7461, true)) // Pixel 5 short of memory
+  }
+}
+
+class EchoWindowTest {
+  private val need = 1000L
+
+  @Test
+  fun theNewestStretchOfSidekickAloneBeforeTheClip() {
+    val w = EchoWindow(need)
+    // Not heard yet (the voice's start-up), then alone for 1600 samples, then someone talks.
+    w.feed(0, 400, alone = false)
+    for (i in 0 until 4) w.feed(400L + i * 400, 400, alone = true)
+    assertEquals(1000L until 2000L, w.latest(2000))
+    w.feed(2000, 400, alone = false)
+    // The clip is being checked: the window is the second just before it.
+    assertEquals(1000L until 2000L, w.latest(2400))
+  }
+
+  @Test
+  fun onlyWhatTheMicHoldsAndOnlyLongEnoughStretches() {
+    val w = EchoWindow(need)
+    w.feed(0, 400, true)
+    w.feed(400, 400, true)
+    w.feed(800, 400, true) // this chunk is not written yet
+    assertNull(w.latest(800))
+    assertEquals(200L until 1200L, w.latest(1200))
+    w.feed(1200, 400, false)
+    w.feed(1600, 400, true) // too short alone
+    w.feed(2000, 400, false)
+    assertNull(w.latest(2400))
+    w.reset()
+    assertNull(w.latest(5000))
+  }
+}
+
+class AwaitReplyTest {
+  @Test
+  fun aCardOpensTheFollowUpWindowWithNothingSaid() {
+    val t = Turns()
+    assertFalse(t.active(1000))
+    t.awaitReply(1000)
+    assertTrue(t.active(1000))
+    assertTrue(t.isFollowUp(1500, 1600)) // "Cancel." right after the card
+    assertFalse(t.isFollowUp(900, 1600)) // said before the card: not a reply
+    assertFalse(t.active(1000 + Turns.FOLLOW_UP_MS + 1))
+  }
+
+  @Test
+  fun whileSidekickTalksTheEndOfItsVoiceOpensTheWindow() {
+    val t = Turns()
+    t.speaking("Delete 2 reminders?", 1000)
+    t.awaitReply(1500)
+    assertEquals(Turns.State.SPEAKING, t.state(1500))
+    t.finished(3000)
+    assertTrue(t.isFollowUp(3000 + Turns.FOLLOW_UP_MS - 1, 3000 + Turns.FOLLOW_UP_MS - 1))
+  }
+
+  @Test
+  fun aWindowAlreadyOpenIsKeptAtLeastAsLong() {
+    val t = Turns()
+    t.speaking("Done.", 0)
+    t.finished(1000)
+    t.awaitReply(2000)
+    assertTrue(t.isFollowUp(500, 2100)) // the exchange's start still counts
+    assertTrue(t.active(2000 + Turns.FOLLOW_UP_MS - 1))
   }
 }

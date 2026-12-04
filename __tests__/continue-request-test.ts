@@ -3,6 +3,7 @@ import {
   answerCard,
   beginRequest,
   canContinue,
+  cardSince,
   continueAfter,
   endRequest,
   forgetChatCards,
@@ -222,6 +223,16 @@ describe('a confirmation card answered in words (the card tool)', () => {
       run: async () => true,
     });
     expect(waitingCard(2000)?.text).toBe(words);
+  });
+
+  it('the card a request left waiting is the one asked since it began (said aloud, AskScreen)', () => {
+    confirm(async () => true); // posted at 1000
+    expect(cardSince(900, 2000)).toEqual({ text: words, at: 1000 });
+    expect(cardSince(1000, 2000)?.text).toBe(words);
+    // A request that began after it left none of its own.
+    expect(cardSince(1500, 2000)).toBeNull();
+    // Gone once answered or expired.
+    expect(cardSince(900, 1000 + 2 * 60_000)).toBeNull();
   });
 
   it('yes does what the button does, and says what it did once', async () => {

@@ -242,6 +242,16 @@ object Voice {
     onIdle?.invoke()
   }
 
+  /**
+   * Opens the follow-up window with nothing said (a card waits for a spoken yes or no): the mic
+   * hears the next line as a reply, as after a spoken answer ([Turns.awaitReply]).
+   */
+  fun listenForReply(ctx: Context) {
+    turns.awaitReply(System.currentTimeMillis())
+    Log.i(TAG, "reply window open: a card waits for a yes or no")
+    MicLoop.startConversation(ctx.applicationContext)
+  }
+
   /** Turns the voice down while the user might be starting to talk over it. */
   fun duck(on: Boolean) {
     volume = if (on) DUCK_VOLUME else 1f

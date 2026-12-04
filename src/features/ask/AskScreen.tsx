@@ -204,7 +204,7 @@ import { LiveConversation } from './LiveConversation';
 import { ListenIntro } from './ListenIntro';
 import { listenIntroText, takeListenIntro } from './listen-intro';
 import { DraftCard } from './DraftCard';
-import { setRerunner } from '@/engine/continue-request';
+import { cardSince, setRerunner } from '@/engine/continue-request';
 import { type PartOutcome, skippedText } from '@/engine/multi-run';
 import { Icon } from './Icon';
 import { type MessageAction, MessageBubble } from './MessageBubble';
@@ -274,6 +274,13 @@ const againOf = (x: Exchange) => ({
   ...(x.question.where ? { where: x.question.where } : {}),
   ...(x.question.setting ? { setting: x.question.setting } : {}),
 });
+
+/** Why the answer to a question asked aloud is not said aloud ([enabled]: spoken answers on). */
+function notSpokenWhy(enabled: boolean): string {
+  if (!enabled) return 'spoken answers are off';
+  if (!canSpeakNow()) return 'quiet hours or Do Not Disturb';
+  return 'speaking is not allowed now';
+}
 
 /** Tells a screen reader (TalkBack, VoiceOver) a line, e.g. that the answer has finished. */
 function announce(line: string) {
@@ -1510,6 +1517,12 @@ export function AskScreen({
     const sp = new StreamingSpeaker(speak);
     speaker.current = sp;
     setSpeakingId(speak ? replyId : null);
+    // Asked aloud and not answered aloud: why, for the log (vc21: a card's reply was not spoken
+    // and nothing said so).
+    if (voiced && !speak) {
+      const why = notSpokenWhy(getSettings().speakAnswers || hf);
+      console.log(`[ask] asked aloud, not answered aloud: ${why}`);
+    }
     setProgress('');
     let tick: ReturnType<typeof setInterval> | undefined;
     // A request that holds several things gets a bubble for each part (assistant.ts answerParts):
@@ -1517,6 +1530,10 @@ export function AskScreen({
     let bubbleId = replyId;
     let saidBefore = '';
     const partId = (i: number) => (i ? `${replyId}p${i}` : replyId);
+    let inParts = false;
+    // A card this spoken request left waiting for a yes or no ("Delete 2 reminders…?"): its
+    // question is what is said, and the reply goes to it (continue-request.ts cardSince).
+    const cardNow = () => (voiced && !inParts ? cardSince(at) : null);
     try {
       // Only a photo attached in the composer (or a screenshot) is looked at: none is taken here.
       const imagePath: string | null = photoNow?.path ?? grab?.shot ?? null;
@@ -1574,6 +1591,7 @@ export function AskScreen({
             setMessages((m) => patchMessage(m, replyId, { webAsk: { question: q } }));
         },
         onPart: (i: number, of: number, question: string) => {
+          inParts = true;
           const id = partId(i);
           bubbleId = id;
           const part = { index: i, of, question };
@@ -1641,7 +1659,7 @@ export function AskScreen({
         setPhase('answering');
         const id = bubbleId;
         setMessages((m) => patchMessage(m, id, { text: full }));
-        sp.update(written);
+        sp.update(cardNow()?.text ?? written);
       };
       const aboutFile = (a: Attachment): Promise<Awaited<ReturnType<typeof answerQuestion>>> => {
         // When its first words were shown, for the log (a sheet's worked-out answer comes whole).
@@ -1716,6 +1734,7 @@ export function AskScreen({
         return;
       }
       written = r.text;
+      const card = r.parts ? null : cardNow();
       const stopped = stopReasonRef.current ? true : undefined;
       // Android's voice says when it has finished (onVoiceIdle); background passes wait for that.
       // A read-back is always said (it asks "Send it?"), even when answers aren't spoken.
@@ -1730,7 +1749,19 @@ export function AskScreen({
         speaker.current = rb;
         if (awaitingVoiceRef.current) setSpeakingId(replyId);
         rb.finish(r.text);
-      } else sp.finish(r.parts ? `${saidBefore}${skippedText(r.parts)}`.trimEnd() : r.text);
+      } else
+        sp.finish(
+          r.parts ? `${saidBefore}${skippedText(r.parts)}`.trimEnd() : (card?.text ?? r.text),
+        );
+      // The card's reply is listened for as after a spoken answer: the voice's end opens the
+      // window; with nothing said, it opens now. "Cancel." right after the card was taken as
+      // talk overheard (vc21), so the card stayed.
+      if (card && Platform.OS === 'android') {
+        if (!awaitingVoiceRef.current) SidekickNative.listenForReply?.();
+        console.log(
+          `[ask] a card waits for a yes or no: ${awaitingVoiceRef.current ? 'its question said, then' : 'nothing said;'} the reply window opens`,
+        );
+      }
       setWebUsed((r.parts?.flatMap((x) => x.result?.web ?? []) ?? r.web ?? []).length > 0);
       // Several things: each part's bubble already shows its result; parts Stop skipped are said.
       const skipped = r.parts ? skippedText(r.parts) : '';

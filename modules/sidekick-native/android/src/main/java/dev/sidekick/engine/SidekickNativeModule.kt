@@ -311,6 +311,10 @@ class SidekickNativeModule : Module() {
 
     Function("voiceStop") { Voice.stop() }
 
+    // A card on screen waits for a yes or no and nothing is said aloud: the follow-up window
+    // opens as after a spoken answer, so the owner's spoken reply goes to the card.
+    Function("listenForReply") { Voice.listenForReply(context) }
+
     Function("voiceEngine") { Voice.engineName(context) }
 
     // The one voice this phone uses (decided once, see Voice.kt) and the owner's override.
