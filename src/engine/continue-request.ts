@@ -262,6 +262,16 @@ export function waitingCard(
 }
 
 /**
+ * The card a request asked at [since] left waiting for a yes or no (posted at or after it), or
+ * null. A spoken request says its question aloud and listens for the reply (AskScreen): on vc21
+ * "Delete 2 reminders…?" was only shown, and the owner's "Cancel." was taken as talk overheard.
+ */
+export function cardSince(since: number, now = Date.now()): { text: string; at: number } | null {
+  const c = waitingCard(now);
+  return c && c.at >= since ? { text: c.text, at: c.at } : null;
+}
+
+/**
  * The model's yes or no to the waiting card (the `card` tool): yes does what its button does,
  * no takes it away as Cancel does. Returns what to say: what the card's action said in the chat
  * (a plain line moves into the reply, so it isn't shown twice), or null when no card is waiting.

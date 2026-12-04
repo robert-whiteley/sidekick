@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
+import { continueAfter, resetContinue } from '@/engine/continue-request';
 import { notices } from '@/engine/notices';
 import { updateSettings } from '@/engine/settings';
 import { AskScreen } from '@/features/ask/AskScreen';
@@ -85,13 +86,18 @@ jest.mock('@/engine/listen', () => ({
   resumeListening: jest.fn(async () => false),
 }));
 const mockSpeakerMade = jest.fn();
+const mockSpeakerFinish = jest.fn();
 jest.mock('@/engine/speaker', () => ({
   StreamingSpeaker: class {
-    constructor(speak: boolean) {
-      mockSpeakerMade(speak);
+    mockOn: boolean;
+    constructor(on: boolean) {
+      this.mockOn = on;
+      mockSpeakerMade(on);
     }
     update() {}
-    finish() {}
+    finish(text: string) {
+      if (this.mockOn) mockSpeakerFinish(text);
+    }
     stop() {}
   },
 }));
@@ -134,8 +140,10 @@ jest.mock('../modules/sidekick-native', () => ({
     kvSet: () => {},
     pttStart: () => mockPtt.start(),
     pttStop: () => mockPtt.stop(),
+    listenForReply: () => mockReplyWindow(),
   },
 }));
+const mockReplyWindow = jest.fn();
 const mockPtt = {
   start: jest.fn(),
   stop: jest.fn(async () => ({ text: '', voice: null as number[] | null })),
@@ -1037,4 +1045,100 @@ test('New chat leaves the attachment behind', async () => {
   await fireEvent.changeText(screen.getByPlaceholderText(/./), 'what time is it?');
   await fireEvent.press(screen.getByLabelText('Send'));
   expect(mockAnswer.mock.calls[0][3]).not.toMatchObject({ attached: true });
+});
+
+describe('a spoken request that leaves a card waiting for a yes or no', () => {
+  const CARD =
+    'Delete 2 reminders from your to-do list: “water the test plants”, “water the test plants (2)”? This can’t be undone.';
+  beforeEach(() => {
+    Platform.OS = 'android';
+    mockReplyWindow.mockClear();
+    mockSpeakerFinish.mockClear();
+    mockAnswer.mockImplementation(async (_q: string, _p: unknown, onText: (t: string) => void) => {
+      continueAfter({
+        key: 'reminders-delete',
+        text: CARD,
+        label: 'Delete 2',
+        approval: true,
+        noRerun: true,
+        byVoice: true,
+        run: async () => true,
+      });
+      const text = 'That is 2 reminders in your to-do list. Tap Delete below to remove them.';
+      onText(text);
+      return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true };
+    });
+  });
+  afterEach(async () => {
+    Platform.OS = 'ios';
+    await act(async () => {
+      resetContinue();
+      notices.newChat();
+    });
+    updateSettings({ speakAnswers: true });
+  });
+
+  test("says the card's question; the reply window opens when the voice ends", async () => {
+    await render(<AskScreen />);
+    await screen.findByText('Level 2, by the lift.');
+    await act(async () =>
+      mockListeners.onQuestion({
+        text: 'delete my to-do to water the test plants',
+        followUp: false,
+      }),
+    );
+    expect(await screen.findByText(/Tap Delete below/)).toBeTruthy();
+    expect(mockSpeakerFinish).toHaveBeenLastCalledWith(CARD);
+    // The voice's end opens it (natively), as after any spoken answer.
+    expect(mockReplyWindow).not.toHaveBeenCalled();
+  });
+
+  test('nothing said (spoken answers off): the reply window opens now', async () => {
+    updateSettings({ speakAnswers: false });
+    await render(<AskScreen />);
+    await screen.findByText('Level 2, by the lift.');
+    await act(async () =>
+      mockListeners.onQuestion({
+        text: 'delete my to-do to water the test plants',
+        followUp: false,
+      }),
+    );
+    expect(await screen.findByText(/Tap Delete below/)).toBeTruthy();
+    expect(mockSpeakerFinish).not.toHaveBeenCalled();
+    expect(mockReplyWindow).toHaveBeenCalledTimes(1);
+  });
+
+  test('typed: no reply window, nothing said', async () => {
+    await render(<AskScreen />);
+    await screen.findByText('Level 2, by the lift.');
+    await fireEvent.changeText(
+      screen.getByPlaceholderText('Ask Sidekick'),
+      'delete my plants to-do',
+    );
+    await fireEvent.press(screen.getByLabelText('Send'));
+    expect(await screen.findByText(/Tap Delete below/)).toBeTruthy();
+    expect(mockReplyWindow).not.toHaveBeenCalled();
+    expect(mockSpeakerFinish).not.toHaveBeenCalled();
+  });
+
+  test('a card from before this request is not said again', async () => {
+    continueAfter({
+      key: 'reminders-delete',
+      text: CARD,
+      label: 'Delete 2',
+      noRerun: true,
+      byVoice: true,
+      run: async () => true,
+    });
+    mockAnswer.mockImplementation(async (_q: string, _p: unknown, onText: (t: string) => void) => {
+      onText('It is 3 pm.');
+      return { text: 'It is 3 pm.', usedPhoto: null, sources: [], ms: 1, ttftMs: 1 };
+    });
+    await render(<AskScreen />);
+    await screen.findByText('Level 2, by the lift.');
+    await act(async () => mockListeners.onQuestion({ text: 'what time is it', followUp: false }));
+    expect(await screen.findByText('It is 3 pm.')).toBeTruthy();
+    expect(mockSpeakerFinish).toHaveBeenLastCalledWith('It is 3 pm.');
+    expect(mockReplyWindow).not.toHaveBeenCalled();
+  });
 });

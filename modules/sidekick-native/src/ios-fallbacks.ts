@@ -125,6 +125,7 @@ export const IOS_FALLBACKS: Record<string, unknown> = {
   voiceSay: noop,
   voiceEnd: noop,
   voiceStop: noop,
+  listenForReply: noop,
   voiceEngine: () => 'system',
   voiceInfo: () => systemVoice,
   voiceSetChoice: noop,

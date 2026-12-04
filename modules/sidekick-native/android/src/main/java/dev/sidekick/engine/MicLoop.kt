@@ -148,6 +148,14 @@ object MicLoop {
   private const val MIN_LINE_VOICEPRINT_SEC = 0.5f
   /** How much of Sidekick's voice, alone in the mic, its own voiceprint is taken from. */
   private const val ECHO_PRINT_SEC = 1.5f
+  /**
+   * Sidekick counts as talking from when its first sentence is handed to the voice; its sound
+   * reaches the mic later (the system voice's start-up, the speaker). Its own voiceprint is not
+   * taken from before this, unless the mic hears speech sooner.
+   */
+  private const val VOICE_START_MS = 600L
+  /** A line closed while talked over is checked from this long ("Stop."): BargeIn's confirmation. */
+  private const val MIN_HELD_SEC = BargeIn.CONFIRM_MS / 1000f
   /** Short replies that still get a voiceprint: consent needs to know which voice said yes. */
   private val AGREEMENT =
     Regex(
@@ -401,8 +409,12 @@ object MicLoop {
     var voiceLast = -1L
     // The last mic sample (absolute) at which someone was talking over Sidekick, or -1.
     var overTalkAt = -1L
-    // This stretch's own-voice voiceprint is taken (or can't be: someone talked over it first).
+    // This stretch's own-voice voiceprint is taken.
     var echoTaken = false
+    // Where Sidekick was last heard alone in the mic (EchoWindow), and whether its sound has
+    // reached the mic yet this stretch.
+    val echoWin = EchoWindow((ECHO_PRINT_SEC * SAMPLE_RATE).toLong())
+    var voiceHeard = false
     var ducked = false
     var wake = engine?.newWakeStream(wakeKeywords)
     var keywordsInUse = wakeKeywords
@@ -460,6 +472,8 @@ object MicLoop {
           voiceFrom = heard.total
           echoTaken = false
           echoPrint = null
+          echoWin.reset()
+          voiceHeard = false
         }
         // Set here, or by the speech thread when a held line turned out to be the owner's.
         bargedIn = bargedStretch == stretch
@@ -483,7 +497,9 @@ object MicLoop {
             OwnerBarge.Step.VERIFY -> {
               val clip = ownerGate.clip()
               val id = ownerCheck
-              quick.execute { checkOwner(engine, clip, id) }
+              // Sidekick alone just before the clip: its voice as the clip holds it (EchoWindow).
+              val before = echoWin.latest(heard.total)?.let { heard.range(it.first, it.last + 1) }
+              quick.execute { checkOwner(engine, clip, id, before) }
             }
             OwnerBarge.Step.REJECT -> barge.reset()
             OwnerBarge.Step.NONE -> {}
@@ -495,15 +511,16 @@ object MicLoop {
             }
           }
           // Someone is talking over Sidekick now: a line closed meanwhile is checked, not dropped.
-          if (!bargedIn && owner != null && (barge.ducked() || ownerGate.holding())) overTalkAt = heard.total
-          // Sidekick's own voice as the mic hears it, from the first seconds it talked alone, for
-          // the owner check over it (OwnerBarge.score). Not when anyone talked over it by then.
+          if (!bargedIn && owner != null && (barge.ducked() || ownerGate.collecting())) overTalkAt = heard.total
+          // Sidekick's own voice as the mic hears it, alone, for the owner check over it
+          // (OwnerBarge.score): from when its sound reached the mic (speech in the mic, or the
+          // voice's start-up time gone by), never while anyone talked over it (EchoWindow).
+          if (speechP >= TurnEnd.QUIET || heard.total - voiceFrom >= VOICE_START_MS * SAMPLE_RATE / 1000) voiceHeard = true
+          echoWin.feed(heard.total, samples.size, voiceHeard && !bargedIn && !barge.ducked() && !ownerGate.collecting())
           if (!echoTaken && owner != null) {
-            if (barge.ducked() || ownerGate.holding()) {
+            echoWin.latest(heard.total)?.let { r ->
               echoTaken = true
-            } else if (heard.total - voiceFrom >= ECHO_PRINT_SEC * SAMPLE_RATE) {
-              echoTaken = true
-              val own = heard.range(voiceFrom, voiceFrom + (ECHO_PRINT_SEC * SAMPLE_RATE).toLong())
+              val own = heard.range(r.first, r.last + 1)
               val id = stretch
               quick.execute { takeEchoPrint(engine, own, id) }
             }
@@ -619,7 +636,7 @@ object MicLoop {
           if (echo || own) {
             // Someone talked over Sidekick in this line and it closed before their voice was
             // checked: it may be the owner's question, so its own voice is checked first.
-            if (OwnVoice.talkedOver(overTalkAt, segStart, lastLineEnd) && audio.size >= MIN_VOICEPRINT_SEC * SAMPLE_RATE) {
+            if (OwnVoice.talkedOver(overTalkAt, segStart, lastLineEnd) && audio.size >= MIN_HELD_SEC * SAMPLE_RATE) {
               Log.i(TAG, "line closed while talked over; checking its voice")
               val held = stretch
               transcribeFirst(Runnable { handleHeldLine(ctx, engine, audio, atMs, held) })
@@ -701,7 +718,8 @@ object MicLoop {
         Log.i(TAG, "talked-over line dropped: the owner's voice is not known")
         return
       }
-      val v = engine.voiceprint(audio)
+      // A short one ("Stop.") is repeated to the length that gets a voiceprint (OwnerAsk.clip).
+      val v = engine.voiceprint(OwnerAsk.clip(audio, (MIN_VOICEPRINT_SEC * SAMPLE_RATE).toInt()))
       val sim = v?.let { OwnerBarge.score(it, owner, echoPrint) }
       if (!OwnerBarge.isOwner(v, owner, echoPrint)) {
         Log.i(TAG, "talked-over line not the owner's voice (similarity ${sim?.let { "%.2f".format(it) }}): dropped")
@@ -999,22 +1017,31 @@ object MicLoop {
 
   /**
    * Whether the voice talking over Sidekick is the owner's (quick thread). A short interruption
-   * ("Stop.") is repeated to the length that gets a voiceprint (OwnerAsk.clip).
+   * ("Stop.") is repeated to the length that gets a voiceprint (OwnerAsk.clip). Sidekick's own
+   * voice is taken out with its voiceprint from [before] (the mic just before the clip, Sidekick
+   * alone), else the one from earlier in this stretch.
    */
-  private fun checkOwner(engine: SpeechEngine, clip: FloatArray, id: Int) {
+  private fun checkOwner(engine: SpeechEngine, clip: FloatArray, id: Int, before: FloatArray?) {
     val owner = OwnerVoice.centroid
     val ok =
       if (owner == null) true
       else
         try {
           val v = engine.voiceprint(OwnerAsk.clip(clip, (MIN_VOICEPRINT_SEC * SAMPLE_RATE).toInt()))
-          val echo = echoPrint
+          val near = before?.let { runCatching { engine.voiceprint(it) }.getOrNull() }
+          val echo = near ?: echoPrint
           val plain = v?.let { "%.2f".format(Turns.cosine(it, owner)) }
-          val score = v?.let { "%.2f".format(OwnerBarge.score(it, owner, echo)) }
+          val without = v?.let { OwnerBarge.residual(it, owner, echo) }?.let { "%.2f".format(it) }
+          val from =
+            when {
+              near != null -> "its voice from just before"
+              echo != null -> "its voice from earlier in the answer"
+              else -> "its voice not taken"
+            }
           Log.i(
             TAG,
-            "barge-in voice check: similarity $plain, without Sidekick's voice $score " +
-              "(${clip.size * 1000L / SAMPLE_RATE} ms${if (echo == null) ", its voice not taken" else ""}; owner from ${OwnerBarge.BARGE_IN_VOICE})",
+            "barge-in voice check: similarity $plain, without Sidekick's voice ${without ?: "-"} " +
+              "(${clip.size * 1000L / SAMPLE_RATE} ms, $from; owner from ${OwnerBarge.BARGE_IN_VOICE})",
           )
           OwnerBarge.isOwner(v, owner, echo)
         } catch (t: Throwable) {
