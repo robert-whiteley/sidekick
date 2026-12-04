@@ -211,6 +211,7 @@ const REVIEWED: Record<string, string[]> = {
   'src/engine/interpreter.ts': [
     'c.kind',
     'from.code', // a language code
+    'l.code', // a language code
     'JSON.stringify({ side: turn.side, lang: theirs.code, ...timing })', // side, language code, ms
   ],
   'src/engine/llm.ts': ['c.backend'],

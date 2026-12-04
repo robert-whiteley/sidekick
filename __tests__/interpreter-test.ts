@@ -17,6 +17,9 @@ import {
   sttEngine,
   theirLanguage,
   turnPrompt,
+  VOICE_RECHECK_MS,
+  voiceFromStatus,
+  voiceRecheckDelay,
 } from '@/engine/interpreter-logic';
 import { catalogSystem, DECIDE_TOOLS, lockSafe } from '@/engine/decide-logic';
 import { NOT_IN_ROUTINES, toolByName } from '@/engine/tools-logic';
@@ -176,6 +179,25 @@ describe('androidSpeech', () => {
     ];
     expect(androidSpeech(es, voices)).toEqual({ language: 'es', voice: 'es-es-x-eea-local' });
     expect(androidSpeech(ja, voices)).toEqual({ language: 'ja' });
+  });
+});
+
+describe('the voice check', () => {
+  // A cold start of Google's speech engine timed out the check; read as "none", it hid the
+  // Get voice prompt for a missing German voice (Pixel 5, vc21).
+  it('an engine not bound yet is pending, not "no engine" and not "no voice"', () => {
+    expect(voiceFromStatus('pending')).toBe('pending');
+    expect(voiceFromStatus('ready')).toBe('ready');
+    expect(voiceFromStatus('download')).toBe('download');
+    expect(voiceFromStatus('missing')).toBe('missing');
+    expect(voiceFromStatus('none')).toBe('unknown');
+    expect(voiceFromStatus(undefined)).toBe('unknown');
+  });
+  it('asks again a few times, further apart, then stops', () => {
+    const waits = VOICE_RECHECK_MS.map((_, i) => voiceRecheckDelay(i));
+    expect(waits).toEqual(VOICE_RECHECK_MS);
+    for (let i = 1; i < waits.length; i++) expect(waits[i]!).toBeGreaterThan(waits[i - 1]!);
+    expect(voiceRecheckDelay(VOICE_RECHECK_MS.length)).toBeNull();
   });
 });
 
