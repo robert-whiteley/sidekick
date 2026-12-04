@@ -135,6 +135,18 @@ jobs:
           echo "Android: $android, iOS: $ios" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "android=$android" >> "$GITHUB_OUTPUT"
           echo "ios=$ios" >> "$GITHUB_OUTPUT"
+      # Apple refuses a build of a version it has already approved, but only after the hour-long
+      # build (ITMS-90062/90186, "train version X is closed"): app.json's version must be higher
+      # than every approved or live App Store version (scripts/app-version-check.mjs).
+      - name: App version not yet approved
+        if: steps.kind.outputs.ios == 'local'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          node scripts/app-version-check.mjs 2>version.log || { cat version.log; echo "::error::$(tail -1 version.log)"; exit 1; }
+          cat version.log | tee -a "$GITHUB_STEP_SUMMARY"
       # One number for both stores' builds (scripts/next-build-number.mjs). Fails when either store
       # can't be read: the number is never guessed. A given build_number is used instead, once
       # checked against the store(s) built here.
