@@ -150,6 +150,8 @@ const mockPtt = {
 };
 
 beforeEach(() => {
+  // Quiet hours (22:00–07:00 by default) would stop speech, so results would depend on when the suite runs.
+  updateSettings({ quietSpeech: false });
   mockFile.next = PDF;
   mockCamera.granted = false;
   mockAnswer.mockReset();
