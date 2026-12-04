@@ -18,6 +18,10 @@ on:
         type: choice
         options: [all, android, ios]
         default: all
+      build_number:
+        description: "Build number to use instead of the next one (release.yml's build_number)"
+        type: string
+        default: ''
 permissions:
   contents: read
   actions: read
@@ -30,4 +34,5 @@ jobs:
     with:
       dry_run: true
       platform: ${{ inputs.platform || 'all' }}
+      build_number: ${{ inputs.build_number || '' }}
     secrets: inherit

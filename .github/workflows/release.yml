@@ -16,6 +16,9 @@ name: Release
 # CFBundleVersion N (SIDEKICK_BUILD_NUMBER, app.config.js; eas.json appVersionSource "local").
 # Each job reads the number back from the AAB or IPA and fails unless it is N. A one-store run
 # (platform android|ios) takes the same next number; builds given by id keep their own.
+# When one platform fails before uploading, re-run only that one with the first run's number, so
+# both stores still get the same N: -f platform=ios -f build_number=<N of the first run>. A given
+# number must be a positive whole number the store(s) being built don't have yet, or the plan fails.
 #
 # release-dry-run.yml calls this with dry_run: both builds exactly as a release makes them, kept as
 # run artifacts, and nothing is uploaded to a store.
@@ -45,6 +48,10 @@ on:
         type: choice
         options: [all, android, ios]
         default: all
+      build_number:
+        description: "Build number to use instead of the next one (re-running one platform: the first run's N)"
+        type: string
+        default: ''
   workflow_call:
     inputs:
       track:
@@ -59,6 +66,9 @@ on:
       platform:
         type: string
         default: all
+      build_number:
+        type: string
+        default: ''
       dry_run:
         description: 'Build both and keep them as artifacts; no store uploads, no EAS update'
         type: boolean
@@ -126,17 +136,28 @@ jobs:
           echo "android=$android" >> "$GITHUB_OUTPUT"
           echo "ios=$ios" >> "$GITHUB_OUTPUT"
       # One number for both stores' builds (scripts/next-build-number.mjs). Fails when either store
-      # can't be read: the number is never guessed.
+      # can't be read: the number is never guessed. A given build_number is used instead, once
+      # checked against the store(s) built here.
       - name: Build number
         id: number
         if: steps.kind.outputs.android == 'local' || steps.kind.outputs.ios == 'local'
         env:
+          GIVEN: ${{ inputs.build_number }}
+          ANDROID: ${{ steps.kind.outputs.android }}
+          IOS: ${{ steps.kind.outputs.ios }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
-          n=$(node scripts/next-build-number.mjs 2>number.log) || { cat number.log; exit 1; }
+          args=()
+          if [ -n "$GIVEN" ]; then
+            platform=all
+            [ "$ANDROID" = local ] || platform=ios
+            [ "$IOS" = local ] || platform=android
+            args=(--use "$GIVEN" --platform "$platform")
+          fi
+          n=$(node scripts/next-build-number.mjs "${args[@]}" 2>number.log) || { cat number.log; echo "::error::$(tail -1 number.log)"; exit 1; }
           cat number.log | tee -a "$GITHUB_STEP_SUMMARY"
           [[ $n =~ ^[1-9][0-9]*$ ]] || { echo "::error::no build number ($n)"; exit 1; }
           echo "n=$n" >> "$GITHUB_OUTPUT"
