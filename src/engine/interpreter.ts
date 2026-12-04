@@ -555,7 +555,7 @@ async function speak(text: string, side: InterpretSide, token = speechToken): Pr
     // Waits for the speech engine to bind, and makes a new one if it can't (InterpretSpeech.kt).
     const started = await SidekickNative.interpretSay!(text, l.tag, rate).catch(() => false);
     if (!started && token === speechToken) {
-      console.log(`[interpret] not spoken: the phone's ${l.name} voice didn't start`);
+      console.log(`[interpret] not spoken: the ${l.code} voice didn't start`);
       set({ notice: `Couldn't speak that in ${l.name}: the phone's voice didn't start.` });
     }
     return started;
