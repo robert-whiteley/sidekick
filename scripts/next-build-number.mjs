@@ -12,7 +12,10 @@
 // build:version:get refuses to run non-interactively, and those counters no longer number builds.
 // A store that can't be read fails this script: the number is never guessed.
 //
-//   node scripts/next-build-number.mjs     prints the number; what each store has on stderr
+//   node scripts/next-build-number.mjs          prints the number; what each store has on stderr
+//   node scripts/next-build-number.mjs --use N [--platform android|ios]
+//     prints N if the store(s) it is for don't have it yet, else fails: re-running the platform
+//     whose build failed keeps the first run's N, which the other store may already hold
 //
 // Keys, never printed: the Play service account as GOOGLE_SERVICE_ACCOUNT_JSON (the key itself),
 // GOOGLE_SERVICE_ACCOUNT_KEY_PATH or ./google-service-account.json; the App Store Connect key as
@@ -37,6 +40,21 @@ export function nextBuildNumber(sources) {
     for (const n of numbers.map(whole)) if (n !== null && n > max) max = n;
   }
   return max + 1;
+}
+
+/**
+ * A build number given by hand (release.yml's build_number input): a positive whole number that no
+ * source has seen yet. Same sources as nextBuildNumber; returns the number or throws.
+ */
+export function checkBuildNumber(given, sources) {
+  const n = /^[1-9]\d*$/.test(String(given ?? '').trim()) ? Number(given) : null;
+  if (n === null) throw new Error(`build number "${given}" is not a positive whole number`);
+  for (const [name, numbers] of Object.entries(sources)) {
+    if (!Array.isArray(numbers))
+      throw new Error(`${name}: not read, so build number ${n} unchecked`);
+    if (numbers.map(whole).includes(n)) throw new Error(`${name} already has build number ${n}`);
+  }
+  return n;
 }
 
 const highest = (numbers) =>
@@ -100,6 +118,20 @@ async function appleNumbers() {
 }
 
 async function main() {
+  const arg = (name) => {
+    const at = process.argv.indexOf(name);
+    return at > 0 ? (process.argv[at + 1] ?? '') : null;
+  };
+  const given = arg('--use');
+  const platform = arg('--platform') ?? 'all';
+  if (given !== null) {
+    try {
+      checkBuildNumber(given, {}); // a malformed number fails before any store is read
+    } catch (e) {
+      console.error(e.message);
+      process.exit(1);
+    }
+  }
   const [play, apple] = await Promise.all([
     playCodes().catch((e) => {
       console.error(`Google Play not read: ${String(e.message ?? e).slice(0, 500)}`);
@@ -111,17 +143,34 @@ async function main() {
     }),
   ]);
   if (!play || !apple) process.exit(1);
-  const n = nextBuildNumber({
+  const sources = {
     'Play tracks': play.onTracks,
     'Play uploads': play.uploaded,
     'App Store builds': apple.builds,
     'App Store build uploads': apple.uploads,
-  });
+  };
+  // A given number is checked against the stores this run uploads to.
+  const checked = Object.fromEntries(
+    Object.entries(sources).filter(([name]) =>
+      platform === 'android'
+        ? name.startsWith('Play')
+        : platform === 'ios'
+          ? !name.startsWith('Play')
+          : true,
+    ),
+  );
+  let n;
+  try {
+    n = given !== null ? checkBuildNumber(given, checked) : nextBuildNumber(sources);
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
   console.error(
     `Google Play: highest versionCode ${highest([...play.onTracks, ...play.uploaded])} ` +
       `(${play.uploaded.length} uploads). App Store Connect: highest build ` +
       `${highest([...apple.builds, ...apple.uploads])} (${apple.builds.length} builds, ` +
-      `${apple.uploads.length} uploads). Next build number: ${n}`,
+      `${apple.uploads.length} uploads). ${given !== null ? 'Given' : 'Next'} build number: ${n}`,
   );
   console.log(n);
 }
