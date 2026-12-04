@@ -223,14 +223,16 @@ export type Heard = { line: string; voice: 'owner' | 'unknown' | 'unsure' };
  * The sorter's way to decline a heard line that only names Sidekick: "Hey sidekicks are really
  * useful in films", in another voice, was taken as a question and answered "Please provide more
  * context" (phone, vc18). Offered only with such a line, as lines read with the request, so the
- * kept prompt stays the same in every state. The examples are made up (not bench lines).
+ * kept prompt stays the same in every state. The examples are made up (not bench lines), both in
+ * a voice not known, so the voice alone never decides: "Sidekick, what's the weather tomorrow?"
+ * in a voice not known was ignored (decide bench, 3 Dec).
  */
 export const IGNORE_LINE =
   'ignore: the microphone heard your name (Sidekick) in talk that is not a request to you: the ' +
   'name only comes up in what someone says, or they are talking to someone else. Nothing is ' +
   'asked of you and there is nothing for you to do. A question or a task said to you after your ' +
   'name is never ignore, whoever says it.\n' +
-  'Request (heard by the microphone): I reckon Sidekick is a daft name for a dog\nignore\n' +
+  'Request (heard by the microphone, whose voice is not known): I reckon Sidekick is a daft name for a dog\nignore\n' +
   'Request (heard by the microphone, whose voice is not known): Sidekick, how far away is the moon?\nanswer\n';
 
 /**
