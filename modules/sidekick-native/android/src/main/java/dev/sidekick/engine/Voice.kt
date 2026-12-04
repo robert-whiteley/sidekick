@@ -41,6 +41,10 @@ object Voice {
   private const val KEY_LANGUAGE = "voice.language"
   private const val TEST_SENTENCE = "Sure, here is what I found."
   private const val DUCK_VOLUME = 0.25f
+  /** How long a sentence waits for the system voice's engine to bind before it is dropped. */
+  private const val SYSTEM_BIND_MS = 8_000L
+  /** A system voice engine not bound by then is replaced (Google's process may have been frozen). */
+  private const val SYSTEM_STALE_MS = 6_000L
 
   val turns = Turns()
 
@@ -78,8 +82,39 @@ object Voice {
     }
   }
 
-  private var system: TextToSpeech? = null
-  @Volatile private var systemReady = false
+  /** Context for making the system voice's engine (set before its first use). */
+  @Volatile private var systemCtx: Context? = null
+  /**
+   * The system voice's TextToSpeech, rebuilt when it can't be used (TtsBinding): one that failed
+   * to start, isn't bound within [SYSTEM_STALE_MS], or refuses a sentence is shut down and a new
+   * one made. It used to be made once: when Google's speech process was frozen at that moment
+   * the instance never bound and the system voice stayed silent for the app's run (the same
+   * failure as the interpreter's voice, Pixel 5 vc21).
+   */
+  private val system: TtsBinding<TextToSpeech> =
+    TtsBinding(
+      create = { onInit ->
+        val ctx = systemCtx!!
+        lateinit var t: TextToSpeech
+        t = TextToSpeech(ctx) { status ->
+          if (status == TextToSpeech.SUCCESS) {
+            // The language is set once it is bound (setLanguage before that does nothing).
+            runCatching { t.language = speakLocale(ctx) }
+          } else {
+            Log.w(TAG, "system voice failed to start ($status)")
+          }
+          onInit(status == TextToSpeech.SUCCESS)
+        }
+        t.setOnUtteranceProgressListener(systemListener(t))
+        t
+      },
+      shutdown = {
+        // Sentences queued on it will never report back.
+        systemPending.set(0)
+        runCatching { it.shutdown() }
+      },
+      staleMs = SYSTEM_STALE_MS,
+    )
   private val systemPending = AtomicInteger(0)
 
   /** Told when Sidekick finishes an answer (the follow-up window opens) or is stopped. */
@@ -113,7 +148,7 @@ object Voice {
    */
   fun setLanguage(ctx: Context, tag: String) {
     prefs(ctx).edit().putString(KEY_LANGUAGE, tag).apply()
-    synchronized(this) { if (systemReady) system?.language = speakLocale(ctx) }
+    system.ready()?.let { t -> runCatching { t.language = speakLocale(ctx) } }
   }
 
   private fun speakLocale(ctx: Context): Locale {
@@ -209,7 +244,7 @@ object Voice {
     worker.execute {
       try {
         if (gen != generation.get()) return@execute
-        if (engineForAnswer != "pocket" || !speakNeural(app, text, gen)) speakSystem(app, text)
+        if (engineForAnswer != "pocket" || !speakNeural(app, text, gen)) speakSystem(app, text, gen)
       } catch (t: Throwable) {
         Log.w(TAG, "speak failed", t)
       } finally {
@@ -235,7 +270,7 @@ object Voice {
         it.flush()
       }
     }
-    system?.stop()
+    runCatching { system.ready()?.stop() }
     systemPending.set(0)
     volume = 1f
     turns.finished(System.currentTimeMillis())
@@ -373,41 +408,58 @@ object Voice {
 
   // --- System voice (fallback) ---
 
-  private fun speakSystem(ctx: Context, text: String) {
-    val t = systemTts(ctx) ?: return
-    systemPending.incrementAndGet()
-    val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) }
-    t.setSpeechRate(speechRate)
-    t.speak(text, TextToSpeech.QUEUE_ADD, params, "s${System.nanoTime()}")
-  }
-
-  @Synchronized
-  private fun systemTts(ctx: Context): TextToSpeech? {
-    system?.let { if (systemReady) return it }
-    if (system == null) {
-      val ready = java.util.concurrent.CountDownLatch(1)
-      system =
-        TextToSpeech(ctx) { status ->
-          systemReady = status == TextToSpeech.SUCCESS
-          ready.countDown()
+  /**
+   * Speaks [text] with the phone's voice, waiting for its engine to bind. A sentence the engine
+   * refuses ("not bound to TTS engine") is tried once more on a new engine.
+   */
+  private fun speakSystem(ctx: Context, text: String, gen: Int) {
+    systemCtx = ctx.applicationContext
+    for (attempt in 0..1) {
+      val t = system.get(SYSTEM_BIND_MS)
+      if (t == null) {
+        Log.w(TAG, "system voice not bound after $SYSTEM_BIND_MS ms; sentence not spoken")
+        return
+      }
+      // Stopped while it waited for the engine: not said.
+      if (gen != generation.get()) return
+      systemPending.incrementAndGet()
+      val ok =
+        try {
+          val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) }
+          t.setSpeechRate(speechRate)
+          t.speak(text, TextToSpeech.QUEUE_ADD, params, "s${System.nanoTime()}") == TextToSpeech.SUCCESS
+        } catch (e: Throwable) {
+          Log.w(TAG, "system speak failed", e)
+          false
         }
-      ready.await(3, java.util.concurrent.TimeUnit.SECONDS)
-      system?.language = speakLocale(ctx)
-      system?.setOnUtteranceProgressListener(
-        object : UtteranceProgressListener() {
-          override fun onStart(id: String?) {}
-
-          override fun onDone(id: String?) = systemDone()
-
-          @Deprecated("Deprecated in Java")
-          override fun onError(id: String?) = systemDone()
-
-          override fun onStop(id: String?, interrupted: Boolean) = systemDone()
-        }
-      )
+      if (ok) return
+      systemDone()
+      Log.w(TAG, "system voice refused the sentence; rebuilding it (try ${attempt + 1})")
+      system.invalidate(t)
     }
-    return system.takeIf { systemReady }
   }
+
+  private fun systemListener(t: TextToSpeech): UtteranceProgressListener =
+    object : UtteranceProgressListener() {
+      override fun onStart(id: String?) {}
+
+      override fun onDone(id: String?) = systemDone()
+
+      @Deprecated("Deprecated in Java")
+      override fun onError(id: String?) = systemDone()
+
+      override fun onError(id: String?, code: Int) {
+        systemDone()
+        // The engine went away: the next sentence gets a new one; nothing queued on it will end.
+        if (code == TextToSpeech.ERROR_SERVICE) {
+          Log.w(TAG, "system voice lost its engine; rebuilding it")
+          system.invalidate(t)
+          maybeIdle()
+        }
+      }
+
+      override fun onStop(id: String?, interrupted: Boolean) = systemDone()
+    }
 
   private fun systemDone() {
     if (systemPending.get() > 0 && systemPending.decrementAndGet() == 0) maybeIdle()
