@@ -10,12 +10,14 @@
  *
  * Kept free of app imports so the bench (bench/interpreter) runs it under plain Node.
  */
+import { heardNotTheirs } from './interpreter-heard';
 
 /** Which on-device speech-to-text hears a language (Android). iPhone: Apple's on-device Speech. */
-export type InterpretStt = 'parakeet-v3' | 'parakeet-ja' | 'dolphin' | 'whisper';
+export type InterpretStt = 'canary' | 'parakeet-v3' | 'parakeet-ja' | 'dolphin' | 'whisper';
 
 /** sherpa-onnx model folders (under the models folder) for each speech-to-text build. */
 export const STT_DIRS: Record<InterpretStt, string> = {
+  canary: 'sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8',
   'parakeet-v3': 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8',
   'parakeet-ja': 'sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8',
   dolphin: 'sherpa-onnx-dolphin-small-ctc-multi-lang-int8-2025-04-02',
@@ -24,12 +26,14 @@ export const STT_DIRS: Record<InterpretStt, string> = {
 
 /**
  * What the native side loads for a language (Android, SidekickNativeModule interpretHeard):
- * "main" (the usual English model), "parakeet" (a NeMo transducer), "nemo_ctc" (a NeMo CTC
- * model), "dolphin" (a Dolphin CTC model) or "whisper" (told the language), with the folder.
+ * "main" (the usual English model), "canary" (told the language), "parakeet" (a NeMo
+ * transducer), "nemo_ctc" (a NeMo CTC model), "dolphin" (a Dolphin CTC model) or "whisper" (told
+ * the language), with the folder.
  */
 export function sttEngine(l: { code: string; stt: InterpretStt }): { kind: string; dir: string } {
   if (l.code === 'en') return { kind: 'main', dir: '' };
   const kind = {
+    canary: 'canary',
     'parakeet-v3': 'parakeet',
     'parakeet-ja': 'nemo_ctc',
     dolphin: 'dolphin',
@@ -59,18 +63,23 @@ const L = (code: string, name: string, own: string, tag: string, stt: InterpretS
 });
 
 /**
- * Languages the interpreter offers. Parakeet v3 (CC BY 4.0) hears the 25 European ones,
+ * Languages the interpreter offers. Canary 180M flash (NVIDIA, CC BY 4.0) hears German,
+ * Spanish and French, told which one to expect; Parakeet v3 (CC BY 4.0) the other European ones,
  * Parakeet TDT-CTC 0.6B ja (CC BY 4.0) Japanese, Dolphin small (Apache-2.0) Arabic, and Whisper
  * small (MIT) the others; each is downloaded the first time one of its languages is needed.
  * Japanese and Arabic moved off Whisper small on 28 Nov: as accurate or better on clean speech,
  * fewer errors with room echo and noise, 4× (Japanese) and 9× (Arabic) faster on the laptop
  * (docs/BENCH.md "Speech for Japanese and the other languages").
+ * German, Spanish and French moved off Parakeet v3 on 4 Dec: Parakeet can't be told the
+ * language and, unsure of a voice through a speaker across a room, writes English words (phone,
+ * vc21: 2 of 3 German clips); Canary told "de" stayed German and was more accurate at every
+ * noise level on the laptop (docs/BENCH.md "Interpreter: German heard as English").
  */
 export const INTERPRET_LANGUAGES: InterpretLanguage[] = [
   L('en', 'English', 'English', 'en-US', 'parakeet-v3'),
-  L('es', 'Spanish', 'Español', 'es-ES', 'parakeet-v3'),
-  L('fr', 'French', 'Français', 'fr-FR', 'parakeet-v3'),
-  L('de', 'German', 'Deutsch', 'de-DE', 'parakeet-v3'),
+  L('es', 'Spanish', 'Español', 'es-ES', 'canary'),
+  L('fr', 'French', 'Français', 'fr-FR', 'canary'),
+  L('de', 'German', 'Deutsch', 'de-DE', 'canary'),
   L('it', 'Italian', 'Italiano', 'it-IT', 'parakeet-v3'),
   L('pt', 'Portuguese', 'Português', 'pt-PT', 'parakeet-v3'),
   L('nl', 'Dutch', 'Nederlands', 'nl-NL', 'parakeet-v3'),
@@ -229,7 +238,9 @@ export const CONTEXT_TURNS = 2;
  * One turn, translated. The answer comes as "SAY: …" so a stray note or echo is easy to drop.
  * The owner's turns also start with "SIDEKICK:": the same call says whether the line was an
  * instruction to Sidekick (stop / use another language) rather than said to the other person;
- * no word list. An END gets a second look (endCheckPrompt). Wording chosen on the bench
+ * no word list. The other person's turns start with "HEARD:": the same call says whether
+ * speech-to-text got their language at all, or wrote English or nonsense words instead
+ * (interpreter-heard.ts); then they are asked again instead. An END gets a second look (endCheckPrompt). Wording chosen on the bench
  * (bench/interpreter, docs/BENCH.md "Interpreter"): framed as "who is it said to", Gemma 4 E2B
  * almost never left translating; without "requests to them" it also stopped on "please stop
  * there".
@@ -255,7 +266,15 @@ export function turnPrompt(
   const line =
     `${before}Translate from ${from.name} into ${to.name}. Speech recognition may have small ` +
     `errors.\n${who} (${from.name}): ${heard.slice(0, 600)}\n\n`;
-  if (side === 'them') return `${line}Reply\nSAY: <what they said, in ${to.name}>\nOne line only.`;
+  if (side === 'them')
+    return (
+      line +
+      `Did speech recognition get their ${from.name}? When it can't make out a voice, it ` +
+      `sometimes writes English words or words that make no sense together instead.\n` +
+      `YES = it is ${from.name}, also with small errors, a name or a word from another language.\n` +
+      `NO = it is not ${from.name}: English, or words that make no sense together.\n\n` +
+      `Reply\nHEARD: <YES or NO>\nSAY: <what they said, in ${to.name}, one line>`
+    );
   return (
     line +
     'Is the owner giving you, the interpreter (Sidekick), an instruction about the ' +
@@ -390,8 +409,9 @@ export function parseTurnReply(reply: string, heard = ''): string | null {
 
 /** The streamed reply so far → the translation text to show while it is still coming. */
 export function partialTranslation(reply: string): string | null {
-  // Not shown while the owner's line is for Sidekick ("SIDEKICK: END" comes before "SAY:").
-  if (parseControlReply(reply)) return null;
+  // Not shown while the owner's line is for Sidekick ("SIDEKICK: END" comes before "SAY:"), nor
+  // when speech-to-text didn't get the other person's language ("HEARD: NO").
+  if (parseControlReply(reply) || heardNotTheirs(reply)) return null;
   const m = /\bSAY\s*\**\s*:\s*\**\s*([^\n]*)/i.exec(reply);
   if (!m) return null;
   return m[1].replace(/^["“«「]+/, '').trim() || null;

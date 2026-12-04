@@ -2088,6 +2088,8 @@ side lost its end or came out empty.
   person that reads as English (English function words, and few of their language's words,
   script or marked letters) is not translated; they are asked, in their language, to say it
   again.
+  (Replaced on 4 Dec: the word count flagged garbled German as English on the phone and was a
+  hand-written rule. See the next section.)
 - **Level, not the cut.** Parakeet v3 on its own test clips (en, de, es, fr; one reading each)
   at set levels over a mic noise floor, some with 0.5 s of room echo. Cutting up to 0.2 s off the
   end, or adding 0.5 s of silence after, changed nothing. The level did: the features take the
@@ -2108,6 +2110,53 @@ push-to-talk clip:
 Where the noise is close to the speech (a -62 dBFS floor) the gain helps little (0.15 → 0.12 at
 -50 dBFS): that is noise, not level, and the language check is what catches it there. Neither is
 measured on the phone yet.
+
+### Interpreter: German heard as English (laptop, 4 Dec)
+
+On the phone (vc21, `docs/phone-results-2026-12-04.md`) 2 of 3 loudness-normalised German FLEURS
+clips came out of Parakeet v3 as English-like nonsense ("These body to the inside.", "There's
+Kunter who's wondering the caboxinha."), and 0 of 2 quiet clips were understood. Clip 1 had been
+heard (8% characters wrong) on 2 Dec, before the gain went in, so the gain was checked first.
+
+- **The gain is applied and doesn't clip, but changes almost nothing for the speech models.**
+  Parakeet v3 and Canary normalise each mel band over the clip (NeMo `per_feature`), so scaling a
+  clip only moves the log-mel features by a constant that the normalisation takes out. The same
+  room-and-noise clips gave the same text at -35 and -60 dBFS, with or without `ClipGain`. Only
+  at the very bottom (the 2 Dec table, -75 dBFS over a -90 floor) does the feature floor matter.
+  What it does change is the voice detector (below).
+- **It is noise, not level.** 12 German sentences × 2 Piper voices (thorsten-medium,
+  eva_k-x_low), through `degrade.py`'s speaker and 0.5 s room, then pink noise at a set SNR, at
+  -45 dBFS. Parakeet v3 greedy, as in the app. At 5 dB SNR most lines came out as English ("And
+  he's been unpacken.", "I like to that."), at 2 dB nearly all. sherpa-onnx 2.0.2 has no
+  language option for NeMo transducers, and Parakeet v3 has no language token.
+- **Canary 180M flash, told "de", stays German.** It is the one model in sherpa-onnx 2.0.2 that
+  hears German, Spanish and French and takes the language (`src_lang`, `tgt_lang`); 154 MB to
+  download, 207 MB unpacked (Parakeet v3: 487 / 632 MB). Characters wrong, mean of 24 lines:
+
+| SNR (pink, after speaker + room) | clean | 20 dB | 10 dB | 5 dB  | 2 dB  |
+| -------------------------------- | ----- | ----- | ----- | ----- | ----- |
+| Parakeet v3                      | 0.026 | 0.045 | 0.189 | 0.569 | 0.801 |
+| Parakeet v3 + ClipGain           | 0.026 | 0.047 | 0.178 | 0.519 | 0.799 |
+| Canary 180M flash, `de`          | 0.015 | 0.015 | 0.123 | 0.155 | 0.247 |
+
+- With `stt.py` on the same lines through `degrade.py` (words wrong): clean 0.059 → 0.046, room
+  0.093 → 0.038, room with babble 0.312 → 0.138. Canary takes about 1.5× Parakeet's time
+  (real-time factor 0.11 vs 0.075, 4 threads, laptop).
+- **Two things to know about Canary.** Told "de", it translates English speech into German ("Ask
+  not what your country…" → "Fragen Sie nicht, was Ihr Land…"), so English said on the German
+  side is now interpreted, not caught. And for audio with no speech it still writes something
+  (sherpa-onnx picks the best non-end token: "T S F", or a French sentence for pink noise). So
+  each push-to-talk clip first goes through the voice detector (Silero v6.2.3 as Listen uses it:
+  threshold 0.5, 0.3 s minimum): no speech, no text. The detector goes by level, which is where
+  the gain counts: on the room-and-noise clips at -70 dBFS it found speech in 0 of 24 as they
+  came and in 24 of 24 raised, and in pink noise alone at -80 to -40 dBFS it found none, raised
+  or not. Cutting the clip to the detected speech didn't help Canary (5 dB: 0.148 → 0.176), so
+  the clip is passed whole.
+- **The English check is now the chat model's.** For the languages still on Parakeet v3 (and
+  Whisper, Dolphin), the other person's turn reply starts with `HEARD: YES|NO`: whether speech
+  recognition got their language, or wrote English or nonsense words instead. NO: not
+  translated, they are asked again. Nothing is spoken before `HEARD: YES`. The function-word
+  count is gone. Not measured on Gemma yet: the phone retest shows whether it over-flags.
 
 ### Still weak / not measured
 

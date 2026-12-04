@@ -34,8 +34,16 @@ describe('gating', () => {
     expect(speakableTranslation('SIDEKICK: NO\nSAY: Hola. ', 'me')).toBe('Hola.');
     // No SIDEKICK line first (it might still come): wait for the whole reply.
     expect(speakableTranslation('SAY: Hola. Qué tal', 'me')).toBeNull();
-    // The other person's turns have no SIDEKICK line.
-    expect(speakableTranslation('SAY: Hello. How', 'them')).toBe('Hello. How');
+    // The other person's turns have no SIDEKICK line, but a HEARD line: spoken only after YES.
+    expect(speakableTranslation('HEARD: YES\nSAY: Hello. How', 'them')).toBe('Hello. How');
+    expect(speakableTranslation('SAY: Hello. How', 'them')).toBeNull();
+    expect(speakableTranslation('HEARD: NO\nSAY: Hello. How', 'them')).toBeNull();
+  });
+
+  it("the other person's line is never spoken while it streams when speech-to-text missed it", () => {
+    const { said, voice } = stream('HEARD: NO\nSAY: These body to the inside. Okay.', 'them', 1);
+    expect(said).toEqual([]);
+    expect(voice.started).toBe(false);
   });
 
   it('a translation streams sentence by sentence; the last one comes at the end', () => {
@@ -47,7 +55,7 @@ describe('gating', () => {
   });
 
   it('speech starts before the reply is complete', () => {
-    const reply = 'SAY: Turn left here. Then stop at the hotel on the corner, please.';
+    const reply = 'HEARD: YES\nSAY: Turn left here. Then stop at the hotel on the corner, please.';
     const { startedAt } = stream(reply, 'them', 1);
     expect(startedAt).not.toBeNull();
     expect(startedAt!).toBeLessThan(reply.length);
@@ -81,7 +89,7 @@ describe('Chinese and Japanese', () => {
 
 describe('no duplicates', () => {
   it('everything spoken is the final text, once', () => {
-    const reply = 'SAY: "Hello. I would like a coffee. Thank you."';
+    const reply = 'HEARD: YES\nSAY: "Hello. I would like a coffee. Thank you."';
     const { said, voice } = stream(reply, 'them', 1);
     const final = parseTurnReply(reply)!;
     voice.finish(final);
@@ -102,7 +110,7 @@ describe('no duplicates', () => {
   it('finish twice, or after the whole text streamed, adds nothing', () => {
     const said: string[] = [];
     const voice = new TranslationSpeech('them', (s) => said.push(s));
-    voice.update('SAY: One. Two. Three.\n');
+    voice.update('HEARD: YES\nSAY: One. Two. Three.\n');
     voice.finish('One. Two. Three.');
     voice.finish('One. Two. Three.');
     expect(said).toEqual(['One.', 'Two.', 'Three.']);
