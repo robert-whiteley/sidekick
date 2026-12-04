@@ -383,8 +383,16 @@ class SidekickNativeModule : Module() {
     // Frees the interpreter's speech model (the conversation ended).
     AsyncFunction("interpretUnload") { InterpretAsr.unload() }
 
-    // Offline voice for a BCP-47 tag: "ready" | "download" | "missing" | "none".
+    // Offline voice for a BCP-47 tag: "ready" | "download" | "missing" | "pending" | "none".
     AsyncFunction("ttsVoiceStatus") { tag: String -> InterpretVoices.status(context, tag) }
+
+    // Speaks one interpreter sentence in [tag]; resolves true once the phone starts saying it.
+    AsyncFunction("interpretSay") { text: String, tag: String, rate: Double, promise: expo.modules.kotlin.Promise ->
+      InterpretSpeech.say(context, text, tag, rate.toFloat()) { promise.resolve(it) }
+    }
+
+    // Stops the interpreter's voice now.
+    Function("interpretSpeechStop") { InterpretSpeech.stop() }
 
     // Opens the speech engine's screen for downloading voices.
     Function("ttsInstallVoices") { InterpretVoices.openInstall(context) }

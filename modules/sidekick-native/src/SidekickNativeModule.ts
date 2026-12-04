@@ -182,8 +182,18 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   interpretUnload?(): Promise<void>;
   /** iPhone: Apple's on-device speech hears this language (BCP-47) without the internet. */
   interpretCanHear?(tag: string): boolean;
-  /** Android: an offline voice for this language: ready / download / missing / none. */
-  ttsVoiceStatus?(tag: string): Promise<'ready' | 'download' | 'missing' | 'none'>;
+  /**
+   * Android: an offline voice for this language: ready / download / missing, pending (the speech
+   * engine isn't bound yet: ask again) or none (no speech engine).
+   */
+  ttsVoiceStatus?(tag: string): Promise<'ready' | 'download' | 'missing' | 'pending' | 'none'>;
+  /**
+   * Android: speaks one interpreter sentence in [tag] (BCP-47) after those queued; resolves true
+   * once the phone starts saying it, false if it couldn't. Missing on older builds.
+   */
+  interpretSay?(text: string, tag: string, rate: number): Promise<boolean>;
+  /** Android: stops the interpreter's voice now. */
+  interpretSpeechStop?(): void;
   /** Android: opens the speech engine's voice downloads. */
   ttsInstallVoices?(): boolean;
   speechWarmUp(): Promise<boolean>;

@@ -13,9 +13,6 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import java.io.File
-import java.util.Locale
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * Speech-to-text for the interpreter (src/engine/interpreter.ts): the other person's language is
@@ -136,37 +133,11 @@ object InterpretAsr {
 /** Whether the phone has an offline voice for a language, and where to get one. */
 object InterpretVoices {
   /**
-   * "ready" (an installed offline voice), "download" (the engine has one but it isn't on the
-   * phone yet), "missing" (no voice for this language), or "none" (no speech engine at all).
+   * "ready", "download", "missing", "pending" (the speech engine isn't bound yet: ask again) or
+   * "none" (no speech engine at all). Asked of the instance that speaks (InterpretSpeech), so a
+   * slow start of the engine is waited for once, not reported as no engine.
    */
-  fun status(ctx: Context, tag: String): String {
-    val locale = Locale.forLanguageTag(tag)
-    val ready = CountDownLatch(1)
-    var ok = false
-    var tts: TextToSpeech? = null
-    tts = TextToSpeech(ctx.applicationContext) { s ->
-      ok = s == TextToSpeech.SUCCESS
-      ready.countDown()
-    }
-    try {
-      if (!ready.await(4, TimeUnit.SECONDS) || !ok) return "none"
-      val t = tts
-      val same = t.voices.orEmpty().filter { it.locale.language == locale.language }
-      val offline = same.filter { !it.isNetworkConnectionRequired }
-      if (offline.any { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }) return "ready"
-      if (same.isNotEmpty()) return "download"
-      return when (t.isLanguageAvailable(locale)) {
-        TextToSpeech.LANG_MISSING_DATA -> "download"
-        TextToSpeech.LANG_NOT_SUPPORTED -> "missing"
-        else -> "ready"
-      }
-    } catch (e: Throwable) {
-      Log.w("SidekickInterpret", "voice check failed", e)
-      return "none"
-    } finally {
-      tts.shutdown()
-    }
-  }
+  fun status(ctx: Context, tag: String): String = InterpretSpeech.status(ctx, tag)
 
   /**
    * Opens the voice download screen of the phone's default speech engine (the one [status] asks
