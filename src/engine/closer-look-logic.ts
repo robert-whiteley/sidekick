@@ -112,10 +112,11 @@ export function mayBeLook(soFar: string): boolean {
   if (t.length <= LOOK_WORD.length) return LOOK_WORD.startsWith(t);
   if (!t.startsWith(LOOK_WORD)) return false;
   const line = t.slice(LOOK_WORD.length).split('\n')[0];
-  // "part" or "picture" may still be half written.
-  return /^(?:[\s:=#([.,;)\]\d]|p(?:a(?:r(?:t)?)?)?|p(?:i(?:c(?:t(?:u(?:r(?:e)?)?)?)?)?)?)*$/i.test(
-    line,
-  );
+  // Numbers and marks, and "part" or "picture" (which may still be half written).
+  return line
+    .toLowerCase()
+    .split(/[\s:=#([.,;)\]\d]+/)
+    .every((w) => w === '' || 'part'.startsWith(w) || 'picture'.startsWith(w));
 }
 
 /** [inner] is a part of [outer] (itself a part of the whole picture): the same part of the whole. */

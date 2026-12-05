@@ -7,8 +7,13 @@ import {
   toFront,
   unansweredAfter,
   withoutQueued,
+  WAITING_KEPT_MS,
+  draftFromKept,
+  waitingFromKept,
+  waitingToKeep,
   withOwed,
 } from '@/features/ask/send-queue';
+import { queuedLabel } from '@/features/ask/QueuedMessages';
 
 const msg = (id: string, text = id, extra: Partial<QueuedMessage> = {}): QueuedMessage => ({
   id,
@@ -100,5 +105,78 @@ describe('a photo sent while answering', () => {
     expect(q).toHaveLength(1);
     q = editQueued(enqueue(q, msg('t', 'words')), 't', '');
     expect(q.map((m) => m.id)).toEqual(['p']);
+  });
+});
+
+describe('messages that never started, kept for the next open', () => {
+  const now = 1_000_000;
+
+  it('come back in the order they were sent, asked as they were', () => {
+    const q = [
+      msg('a', 'first', { at: now - 5_000, spoken: true, where: 'Leeds' }),
+      msg('b', 'second', { at: now - 4_000, label: 'Ask about this' }),
+    ];
+    const back = waitingFromKept(waitingToKeep(q), now);
+    expect(back).toEqual(q);
+  });
+
+  it('nothing waiting keeps nothing', () => {
+    expect(waitingToKeep([])).toBeNull();
+    expect(waitingFromKept(null, now)).toEqual([]);
+    expect(waitingFromKept('not json', now)).toEqual([]);
+    expect(waitingFromKept('{"id":"a"}', now)).toEqual([]);
+  });
+
+  it('Off the record is never written', () => {
+    const q = [msg('a', 'secret', { at: now, offRecord: true }), msg('b', 'plain', { at: now })];
+    const raw = waitingToKeep(q)!;
+    expect(raw).not.toContain('secret');
+    expect(waitingFromKept(raw, now).map((m) => m.id)).toEqual(['b']);
+    expect(waitingToKeep([q[0]])).toBeNull();
+  });
+
+  it('one sent too long ago is not asked by itself any more', () => {
+    const q = [
+      msg('old', 'old', { at: now - WAITING_KEPT_MS - 1 }),
+      msg('new', 'new', { at: now - WAITING_KEPT_MS + 1 }),
+      // A clock set back: not trusted either.
+      msg('future', 'future', { at: now + 5 * 60_000 }),
+    ];
+    expect(waitingFromKept(waitingToKeep(q), now).map((m) => m.id)).toEqual(['new']);
+  });
+
+  it('a photo that is gone is left out; its message stays only with words', () => {
+    const photo = { path: '/p/1.jpg', at: now, from: 'camera' as const };
+    const q = [
+      msg('a', '', { at: now, photo }),
+      msg('b', 'what is this?', { at: now, photo }),
+      msg('c', 'kept', { at: now, photo: { ...photo, path: '/p/2.jpg' } }),
+    ];
+    const back = waitingFromKept(waitingToKeep(q), now, (p) => p === '/p/2.jpg');
+    expect(back.map((m) => [m.id, m.photo?.path])).toEqual([
+      ['b', undefined],
+      ['c', '/p/2.jpg'],
+    ]);
+  });
+
+  it('a message about the attached file is not kept (the file is not there after)', () => {
+    const file = { kind: 'pdf' as const, name: 'a.pdf', label: 'PDF · a.pdf' };
+    expect(waitingToKeep([msg('a', 'Summarise this.', { at: now, file })])).toBeNull();
+  });
+
+  it('words left in the composer come back for a short absence only', () => {
+    const raw = JSON.stringify({ text: 'half a quest', at: now });
+    expect(draftFromKept(raw, now + 60_000)).toBe('half a quest');
+    expect(draftFromKept(raw, now + WAITING_KEPT_MS + 1)).toBe('');
+    expect(draftFromKept(null, now)).toBe('');
+    expect(draftFromKept('{"text":3}', now)).toBe('');
+  });
+
+  it('a waiting message says it is getting ready while the app starts', () => {
+    expect(queuedLabel(0, false, true)).toBe('Getting ready, sends by itself');
+    expect(queuedLabel(1, false, true)).toBe('Getting ready, sends by itself');
+    expect(queuedLabel(0, false, false)).toBe('Next');
+    expect(queuedLabel(1, false, false)).toBe('Queued');
+    expect(queuedLabel(0, true, true)).toBe('Editing');
   });
 });

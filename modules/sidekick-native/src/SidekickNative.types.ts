@@ -89,6 +89,15 @@ export type LlmStats = {
   thoughtChars?: number;
 };
 
+export type AppStatus = {
+  rssBytes: number;
+  peakRssBytes: number;
+  cpuMs: number;
+  upMs: number;
+  permissions: string;
+  installer: string;
+};
+
 export type DeviceInfo = {
   manufacturer: string;
   model: string;

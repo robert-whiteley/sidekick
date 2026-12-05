@@ -64,6 +64,12 @@ describe('the request for a closer look', () => {
     for (const shown of ['T', 'Lo', 'Look', 'LOOK a', 'The sign', 'LOOKS like a robin'])
       expect(mayBeLook(shown)).toBe(false);
   });
+
+  test('a long run of letters is read at once (no backtracking)', () => {
+    const start = Date.now();
+    expect(mayBeLook(`LOOK ${'p'.repeat(50_000)}!`)).toBe(false);
+    expect(Date.now() - start).toBeLessThan(500);
+  });
 });
 
 describe('the parts that are cut', () => {

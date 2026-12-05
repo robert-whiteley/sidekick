@@ -15,6 +15,7 @@ import { HEALTH_KINDS } from '@/integrations/health-logic';
 import { HOME_ACTIONS } from '@/integrations/home-assistant-logic';
 
 import { ACTIVITY_KINDS } from './activity-logic';
+import { STATUS_PARTS } from './app-status-logic';
 import { DEVICE_TOOLS } from './device-tools-logic';
 import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS } from './settings-registry';
 
@@ -225,7 +226,7 @@ export const MEMORY_PAGES = ['people', 'facts', 'todos', 'notes', 'timeline', 's
 export type MemoryPage = (typeof MEMORY_PAGES)[number];
 
 /** What a question about the app is about, when not one setting (the help tool). */
-const HELP_PARTS = ['features', 'settings'];
+const HELP_PARTS: string[] = ['features', 'settings', ...STATUS_PARTS];
 
 export const TOOLS: ToolSpec[] = [
   EDIT_TOOL,
@@ -861,7 +862,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, or what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy)',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy), or its own state: version, updates, what’s new, models, storage and memory use, permissions',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
@@ -878,7 +879,7 @@ export const TOOLS: ToolSpec[] = [
         // {about: 'settings', setting: id}.
         values: [...HELP_PARTS, ...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
         required: true,
-        desc: 'features: what it can do and how its buttons and screens work; settings: which of its settings to change; or the one setting asked about, by its id',
+        desc: 'features: what it can do and how its buttons and screens work; settings: which of its settings to change; version: its version, updates, what’s new; resources: its models, storage, memory, battery use; permissions: allowed, switched on; or the one setting asked about, by its id',
       },
     },
   },
@@ -1109,6 +1110,11 @@ function helpArgs(args: Record<string, unknown>, spec: ToolSpec): Record<string,
   const id = listed(args.setting) || (keys.length === 1 ? keys[0] : '');
   if (id && (!part || part === 'settings')) return { about: id };
   if (part) return { about: part };
+  // The part as the key ({"permissions": "permissions"}, cloud bench, 5 Dec).
+  const named = Object.keys(args)
+    .map(listed)
+    .filter((k) => HELP_PARTS.includes(k));
+  if (named.length === 1) return { about: named[0] };
   return typeof args.about === 'string' && args.about.trim() ? { about: 'features' } : {};
 }
 
