@@ -63,6 +63,8 @@ dependencies {
   // Google Identity Services (Android SDK licence, free for commercial use): Authorization API
   // for the gmail.send scope only. Used only when the user sends an email (ADR 0008).
   implementation "com.google.android.gms:play-services-auth:22.0.0"
+  // Wearable Data Layer: a question from the Sidekick watch app and its answer back (WearRelay.kt).
+  implementation "com.google.android.gms:play-services-wearable:19.0.0"
   // CameraX (Apache-2.0), same version as expo-camera: the phone camera for live memory, no screen needed.
   implementation "androidx.camera:camera-core:1.6.0"
   implementation "androidx.camera:camera-camera2:1.6.0"
