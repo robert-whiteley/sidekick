@@ -30,10 +30,11 @@ import { MediaMoment } from './MediaMoment';
 import { reportPicture } from './picture-report';
 import { ReplyError, ReplyProgress } from './ReplyState';
 import type { ChatTheme } from './theme';
+import { LookupOffer, SourceLine } from './SourceLine';
 import { WebSearchLink, WebSources } from './WebLookupUi';
 
 /** What a long-press can ask the chat to do with a message. */
-export type MessageAction = 'edit' | 'retry' | 'read' | 'previous' | 'next';
+export type MessageAction = 'edit' | 'retry' | 'read' | 'previous' | 'next' | 'lookup';
 
 const share = (text: string) => void Share.share({ message: text }).catch(() => {});
 
@@ -401,7 +402,11 @@ export const MessageBubble = memo(function MessageBubble({
           ))}
         </View>
       ) : null}
+      {!user && !m.pending && m.source ? <SourceLine source={m.source} /> : null}
       {!user && m.web?.length ? <WebSources sources={m.web} /> : null}
+      {!user && !m.pending && m.lookupOffer && redo && onAction ? (
+        <LookupOffer onPress={() => onAction(m, 'lookup')} />
+      ) : null}
       {!user && !m.pending && m.webAsk?.question ? (
         <WebSearchLink question={m.webAsk.question} query={m.webAsk.query} />
       ) : null}

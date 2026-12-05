@@ -2,6 +2,7 @@
  * The chat screen's pure logic: messages, history rows, when to speak, mic tap vs hold.
  * Tested in __tests__/chat-logic-test.ts.
  */
+import type { AnswerSource } from '@/engine/answer-source';
 import type { WebSource } from '@/web/lookup';
 
 import type { SentFile } from './composer-attachments';
@@ -20,6 +21,13 @@ export type ChatMessage = {
   /** The question behind the browser link ('' = no link) and the search words used. */
   webAsk?: { question: string; query?: string };
   media?: ChatMedia[];
+  /** The note from memory the answer was drawn from: a source line under it that opens. */
+  source?: AnswerSource;
+  /**
+   * Online lookup is on and the answer could not give the facts asked for: "Look it up online"
+   * under it (the last exchange only), which asks again with a web search.
+   */
+  lookupOffer?: boolean;
   /** A user message sent with a file from the composer: its chip, shown above the words. */
   file?: SentFile;
   /**
@@ -70,7 +78,16 @@ export type ChatMessage = {
 /** One version of an answer: what the bubble shows for it. */
 export type AnswerVersion = Pick<
   ChatMessage,
-  'text' | 'web' | 'webAsk' | 'media' | 'link' | 'links' | 'stopped' | 'failed'
+  | 'text'
+  | 'web'
+  | 'webAsk'
+  | 'media'
+  | 'link'
+  | 'links'
+  | 'stopped'
+  | 'failed'
+  | 'source'
+  | 'lookupOffer'
 >;
 
 const VERSION_FIELDS = [
