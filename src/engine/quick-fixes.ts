@@ -8,6 +8,11 @@ import { errorLabel } from './log';
 
 let lastCheckAt: number | null = null;
 let busy = false;
+/** A fix was downloaded in this run: it applies at the next start. */
+let waiting = false;
+
+/** For "is my app up to date" (app-status.ts): when a fix was last looked for, and one waiting. */
+export const quickFixState = () => ({ lastCheckAt, waiting });
 
 /**
  * Checks Expo for a quick fix when allowed; a downloaded fix applies on the next cold start
@@ -31,6 +36,7 @@ export async function checkQuickFix(now = Date.now()): Promise<void> {
     const check = await Updates.checkForUpdateAsync();
     if (!check.isAvailable) return;
     const got = await Updates.fetchUpdateAsync();
+    if (got.isNew) waiting = true;
     if (got.isNew)
       notices.post({
         key: 'quick-fix',

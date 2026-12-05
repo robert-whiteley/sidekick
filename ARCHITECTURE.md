@@ -171,6 +171,16 @@ Every setting is in one registry, `src/engine/settings-registry.ts` (pure): id, 
 
 `camera_setting` and `speech_speed` stay as their own tools (benched). Android-only settings answer "X isn't on iPhone." on iPhone.
 
+## What Sidekick knows about itself
+
+A question about Sidekick's own state goes to the `help` tool like any question about the app; its one argument has three more values, and for those the app reads its state and the model words the answer from the lines (`RouteOutcome` `answer` with `data`, as for places nearby). `src/engine/app-status.ts` reads, `app-status-logic.ts` (pure, `__tests__/app-status-test.ts`) writes the lines:
+
+- **version**: the version and build, whether the store has a newer one (`store-update.ts`: asked only then and kept six hours; Android asks the Play Store app through Play's in-app update API, `StoreUpdate.kt`, and only for a copy installed from Play; iPhone asks Apple's public lookup for the bundle id, with no cookies, identifiers or referrer), the quick-fix state (on or off, the fix running, one waiting for the next start, the last check) and this version's entry in `src/content/changelog.ts`.
+- **resources**: the models installed and not, with sizes and which is loaded; Sidekick's storage by kind (the Storage screen's numbers); its memory now, the most since it started and the most on each of the last 30 days; processor time since it started. An app cannot read its own battery share on either platform, and the line says so.
+- **permissions**: Android's runtime permissions by plain name, the special accesses of `access.ts`, and what is switched on.
+
+Memory comes from the native `appStatus()` (Android: `VmRSS` and `VmHWM` of `/proc/self/status`, `AppStatus.kt`; iPhone: the task's `phys_footprint` and its peak). A sampler started with the app (`startMemorySampler`, every five minutes) folds the reading into one number a day under the key `app.memory.days`; because the kernel keeps the peak, nothing between two readings is missed. The record never leaves the phone.
+
 ## Platform limits
 
 **iOS:** no background camera; no custom wake word in the background (use side button voice-app setting, Back Tap, or the App Shortcuts in `app-intents/`: "Ask Sidekick", "Start voice question", "What am I looking at?" from Siri, Shortcuts, the Action Button or Control Center's Shortcut control; each opens the app, ADR 0006); background mic is allowed if started in the foreground (`audio` background mode, orange dot — App Review 2.5.4 / 2.5.14 need detailed review notes); no reading other apps' screens (share sheet, or a ReplayKit broadcast extension with a 50 MB cap); no notification / SMS / call-log access; no background GPU; no share-in (the chat's paperclip attaches files), text tools or "What did I miss?" yet; no speech from recordings or videos (their pictures are read) (ADR 6).
