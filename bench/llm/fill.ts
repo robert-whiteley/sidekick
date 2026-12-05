@@ -133,6 +133,8 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['help', 'What does the online lookup setting do?', { setting: 'online_lookup' }],
   ['help', 'Which setting should I change so answers are read out loud?', { about: 'settings' }],
   ['app_setting', 'Delete everything Sidekick has saved', { setting: 'delete_everything' }],
+  ['app_setting', 'Make an encrypted backup file of my Sidekick data', { setting: 'backup' }],
+  ['app_setting', 'Restore Sidekick from my backup file', { setting: 'backup' }],
   ['weather', 'When will it next rain?'],
   ['app_setting', 'Set Sidekick as my default assistant', { setting: 'phone_assistant' }],
   ['help', 'Tell me what you can do', { about: 'features' }],
