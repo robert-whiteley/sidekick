@@ -1169,6 +1169,7 @@ export function AskScreen({
     if (a?.recordingId && !a.text && !a.error && (a.progress ?? 0) < 1)
       cancelRecording(a.recordingId);
     a?.frames?.forEach((f) => SidekickNative.deleteFile(f.path));
+    a?.screenFrames?.forEach((f) => SidekickNative.deleteFile(f.path));
     // Selected text: the other app gets nothing back, and its waiting step closes.
     if (a?.kind === 'selection' && a.replaceable) integrationsNative()?.finishProcessText?.(null);
     attachmentRef.current = null;
