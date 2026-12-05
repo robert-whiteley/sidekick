@@ -309,6 +309,21 @@ public class SidekickNativeModule: Module {
     }
 
     // HealthKit, read-only (Health.swift): one permission per kind of data, asked on first use.
+    // Photos and files to other people (Share.swift): each answers when its screen closes.
+    Function("shareCapabilities") { () -> [String: Bool] in
+      ["text": Share.canText(), "mail": Share.canMail()]
+    }
+    AsyncFunction("shareText") { (to: String?, body: String, paths: [String], promise: Promise) in
+      Share.composeText(to: to, body: body, paths: paths) { promise.resolve($0) }
+    }
+    AsyncFunction("shareMail") {
+      (to: String, subject: String, body: String, paths: [String], promise: Promise) in
+      Share.composeMail(to: to, subject: subject, body: body, paths: paths) { promise.resolve($0) }
+    }
+    AsyncFunction("shareSheet") { (paths: [String], text: String, promise: Promise) in
+      Share.sheet(paths: paths, text: text) { promise.resolve($0) }
+    }
+
     Function("healthStatus") { () -> String in Health.status() }
     AsyncFunction("healthAllowed") { (type: String, promise: Promise) in
       Health.allowed(type) { promise.resolve($0) }

@@ -54,6 +54,11 @@ export type Attachment = {
   lastAsk?: { q: string; a: string };
   /** A picture to ask about (the Ask screen shows it as a shared picture). */
   path?: string;
+  /**
+   * The file itself while it stays attached (a PDF, text or sheet), so "send this to Sam" has
+   * the exact file to send (share.ts); deleted when the attachment is closed.
+   */
+  keptPath?: string;
   /** A video's still pictures, and what is in them once looked at. */
   frames?: { path: string; atMs: number }[];
   frameNotes?: string;

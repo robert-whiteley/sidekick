@@ -1155,6 +1155,8 @@ export function AskScreen({
     if (a?.recordingId && !a.text && !a.error && (a.progress ?? 0) < 1)
       cancelRecording(a.recordingId);
     a?.frames?.forEach((f) => SidekickNative.deleteFile(f.path));
+    // The kept copy of a PDF, text or sheet (what "send this" would attach).
+    if (a?.keptPath) SidekickNative.deleteFile(a.keptPath);
     // Selected text: the other app gets nothing back, and its waiting step closes.
     if (a?.kind === 'selection' && a.replaceable) integrationsNative()?.finishProcessText?.(null);
     attachmentRef.current = null;
@@ -1697,9 +1699,15 @@ export function AskScreen({
       // With a file attached the model still sorts the request first: "turn off spoken answers"
       // changes the setting instead of being answered about the file.
       const answering: Promise<Awaited<ReturnType<typeof answerQuestion>>> = att
-        ? answerQuestion(modelQ, null, onAnswerText, { ...opts, attached: true }).then((r) =>
-            r.notTool ? aboutFile(att) : r,
-          )
+        ? answerQuestion(modelQ, null, onAnswerText, {
+            ...opts,
+            attached: true,
+            attachedFile: att.keptPath
+              ? { path: att.keptPath, name: att.name }
+              : att.kind === 'image' && att.path
+                ? { path: att.path, name: att.name }
+                : undefined,
+          }).then((r) => (r.notTool ? aboutFile(att) : r))
         : answerQuestion(
             grab ? screenQuestion(modelQ, grab) : modelQ,
             imagePath,

@@ -5,6 +5,8 @@
  * says "send it". See docs/decisions/0008-integrations.md.
  */
 
+import type { ShareItem } from './share-logic';
+
 export type DraftKind = 'message' | 'email' | 'event' | 'call';
 
 /** Where a message goes. 'auto' = the app the person was last messaged in, else SMS. */
@@ -20,6 +22,8 @@ export type MessageFields = {
   app: MessageApp;
   /** Set when replying: the notification this answers (sent via its reply action). */
   replyKey?: string;
+  /** Photos and files that go with it (share-logic.ts): never counted down or read back. */
+  attachments?: ShareItem[];
 };
 
 export type EmailFields = {
@@ -27,6 +31,8 @@ export type EmailFields = {
   to: string | null;
   subject: string;
   body: string;
+  /** Photos and files that go with it (share-logic.ts). */
+  attachments?: ShareItem[];
 };
 
 export type EventFields = {

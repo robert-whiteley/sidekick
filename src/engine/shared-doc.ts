@@ -127,10 +127,12 @@ export async function fileAttachment(
           const pdf = await readPdf(path, { maxChars: ATTACHED_PDF_CHARS });
           if (!pdf.text.trim())
             return { kind: 'pdf', name, at, error: "I couldn't find any text in this PDF." };
+          keepFile = true;
           return {
             kind: 'pdf',
             name,
             at,
+            keptPath: path,
             text: pdf.text,
             partial: !pdf.complete || pdf.pagesRead < pdf.pages,
             pages: pdf.pages,
@@ -138,19 +140,23 @@ export async function fileAttachment(
           };
         }
       case 'text':
+        keepFile = true;
         return {
           kind: 'text',
           name: r.title || name,
           at,
+          keptPath: path,
           text: r.text,
           partial: r.truncated,
           typeLabel,
         };
       case 'sheet':
+        keepFile = true;
         return {
           kind: 'sheet',
           name,
           at,
+          keptPath: path,
           text: r.text,
           partial: r.truncated,
           typeLabel,
