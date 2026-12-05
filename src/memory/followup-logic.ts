@@ -66,76 +66,12 @@ const KIND_WORDS: [RegExp, FollowupKind][] = [
  * ("Look at the black keyboard"), so only what the photo showed is kept. Null: nothing to read.
  */
 export function followupLineText(kind: string, text: string): string | null {
-  // What the owner typed in the chat (a saved exchange): their side only. Whether it is read at
-  // all is the model's choice first (typedPrompt).
+  // What the owner typed in the chat (a saved exchange): their side only.
   if (kind === 'answer') return askedPart(text) || null;
   if (kind !== 'photo' || !/^Q:/.test(text)) return text.trim() || null;
   const a = text.match(/\nA:\s*([\s\S]*)$/)?.[1]?.trim();
   return a || null;
 }
-
-/**
- * A line typed to the assistant is mostly a question or a request it carried out, and the
- * follow-up prompt alone took those for to-dos ("How long do I boil an egg?" → "boil an egg";
- * followups bench, 5 Dec: 7 of 14 such lines). So the model first says, as a forced choice with
- * made-up worked cases (like the sorter's reply pass), whether the line holds something the owner
- * still has to do; only then is it read for follow-ups, as a line said by the owner.
- */
-export const TYPED_SYSTEM =
-  'I typed a line to my assistant and it replied. Which is it? Reply with one letter only.\n' +
-  'A: the line tells of something I myself still have to do or go to later, and the reply did ' +
-  'not already set, save or do it.\n' +
-  'B: anything else: a question, a request my assistant carried out, something it saved, a ' +
-  'message it drafted, small talk.\n\n' +
-  'Line: I have to hand in the report by Monday, which font should I use?\n' +
-  'Reply: A plain font like Arial is a safe choice.\nA\n\n' +
-  'Line: Remind me to water the plants tonight\n' +
-  'Reply: Reminder set for tonight at 20:00: water the plants.\nB\n\n' +
-  'Line: How do I change a tyre?\n' +
-  'Reply: Loosen the nuts, jack the car up, swap the wheel and tighten the nuts.\nB\n\n' +
-  'Line: I promised to bring a cake to the office on Friday\n' +
-  'Reply: That is kind of you.\nA\n\n' +
-  'Line: Add eggs to the shopping list\n' +
-  'Reply: Added eggs to your shopping list.\nB\n\n' +
-  'Line: Remember that the spare key is with the neighbours\n' +
-  'Reply: Saved.\nB';
-
-/** How a line the owner typed to the assistant is named in followupPrompt. */
-export const TYPED_WHO = 'Me (typed to my assistant)';
-
-/**
- * A second look at what the follow-up prompt proposed from a typed line, as its own question
- * (the shape of the facts' not-a-fact check): which proposals are only the question asked. Read
- * with parseSensitive / unmarked; an unclear reply drops them all.
- */
-export function notFollowupCheckPrompt(titles: string[], typed: string): string {
-  return (
-    'The numbered lines were suggested as things I still have to do, from what I typed to my ' +
-    'assistant (below). Which of them did I not say I have to do or go to: I only asked a ' +
-    'question about it? Reply with their numbers separated by commas, or NONE.\n\n' +
-    titles.map((t, i) => `${i + 1}. ${t}`).join('\n') +
-    `\n\nWhat I typed: ${typed.replace(/\s+/g, ' ').slice(0, 400)}`
-  );
-}
-
-/** The two sides of a saved chat exchange, the reply clipped, for the pass above. */
-export function typedExchange(text: string): { asked: string; reply: string } {
-  const reply =
-    text
-      .match(/\nA:\s*([\s\S]*)$/)?.[1]
-      ?.replace(/\s+/g, ' ')
-      .trim() ?? '';
-  return { asked: askedPart(text), reply: reply.slice(0, 160) };
-}
-
-export const typedPrompt = (x: { asked: string; reply: string }) =>
-  `Line: ${x.asked.replace(/\s+/g, ' ').slice(0, 400)}\nReply: ${x.reply}`;
-
-/** True only for a clear A: an unreadable reply offers nothing. */
-export const parseTyped = (reply: string) => /^\W*A\b/.test(reply.trim());
-
-/** At most this many typed lines get the pass above in one go (each is one short pass). */
-export const MAX_TYPED_LINES = 4;
 
 /** A title that is a command or question to an assistant, not something to do or attend. */
 const ASSISTANT_REQUEST =
@@ -697,9 +633,10 @@ export function offerText(f: Pick<Followup, 'kind' | 'title' | 'dueAt' | 'allDay
 }
 
 /**
- * Which new suggestion to offer now, if any: the one due soonest (one with a time before one
- * without), and none when the day's offers are used up. [offered]: when each earlier offer was
- * made (ms).
+ * Which new suggestion to offer now, if any: the one due soonest, and none when the day's offers
+ * are used up. Only one with a time is offered in the chat; the rest wait in Memory. On the
+ * followups bench, typed questions taken for a to-do ("boil an egg") had no time, while 6 of 10
+ * real ones did. [offered]: when each earlier offer was made (ms).
  */
 export function nextOffer<T extends Pick<Followup, 'dueAt' | 'status'>>(
   fresh: T[],
@@ -708,7 +645,7 @@ export function nextOffer<T extends Pick<Followup, 'dueAt' | 'status'>>(
 ): T | null {
   const today = offered.filter((at) => now - at < 86_400_000).length;
   if (today >= OFFERS_PER_DAY) return null;
-  const open = fresh.filter((f) => f.status === 'suggested');
+  const open = fresh.filter((f) => f.status === 'suggested' && f.dueAt != null);
   open.sort((a, b) => (a.dueAt ?? Infinity) - (b.dueAt ?? Infinity));
   return open[0] ?? null;
 }

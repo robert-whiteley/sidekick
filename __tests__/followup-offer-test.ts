@@ -5,10 +5,6 @@ import {
   offerText,
   OFFERS_PER_DAY,
   parseFollowups,
-  parseTyped,
-  TYPED_SYSTEM,
-  typedExchange,
-  typedPrompt,
   type Followup,
   type FollowupKind,
 } from '@/memory/followup-logic';
@@ -47,25 +43,9 @@ const row = (
 describe('typed lines read for follow-ups', () => {
   const ex = exchangeText('I must send the tax form by Friday', 'Good   luck\nwith it.');
 
-  it('a chat exchange gives what was typed; both sides go to the forced choice', () => {
+  it('a chat exchange gives what was typed; the prompt for said lines is as it was', () => {
     expect(followupLineText('answer', ex)).toBe('I must send the tax form by Friday');
     expect(followupLineText('answer', 'Q: \nA: x')).toBeNull();
-    expect(typedExchange(ex)).toEqual({
-      asked: 'I must send the tax form by Friday',
-      reply: 'Good luck with it.',
-    });
-    expect(typedPrompt(typedExchange(ex))).toBe(
-      'Line: I must send the tax form by Friday\nReply: Good luck with it.',
-    );
-  });
-
-  it('only a clear A is read; the prompt for said lines is as it was', () => {
-    expect(parseTyped('A')).toBe(true);
-    expect(parseTyped(' A.')).toBe(true);
-    expect(parseTyped('B')).toBe(false);
-    expect(parseTyped('')).toBe(false);
-    expect(parseTyped('Answer')).toBe(false);
-    expect(TYPED_SYSTEM.length).toBeLessThanOrEqual(1100);
     expect(followupPrompt([{ who: 'Me', text: 'I need to call Sam' }])).toContain(
       'Do not guess or add anything that was not said. If there are none, write exactly NONE.',
     );
@@ -89,13 +69,16 @@ describe('the offer in the chat', () => {
     mockNotices.newChat();
   });
 
-  it("the soonest is offered, and none past the day's limit", () => {
+  it("the soonest with a time is offered, and none past the day's limit", () => {
     const a = row(1, 'Buy stamps', null);
     const b = row(2, 'Call the vet', NOW + 3_600_000, 'reminder');
-    expect(nextOffer([a, b], [], NOW)).toBe(b);
-    expect(nextOffer([a, b], Array(OFFERS_PER_DAY).fill(NOW - 1000), NOW)).toBeNull();
-    expect(nextOffer([a], Array(OFFERS_PER_DAY).fill(NOW - 2 * 86_400_000), NOW)).toBe(a);
-    expect(nextOffer([{ ...a, status: 'approved' }], [], NOW)).toBeNull();
+    const c = row(3, 'Post the form', NOW + 86_400_000);
+    expect(nextOffer([a, c, b], [], NOW)).toBe(b);
+    // No time said: it waits in Memory, not offered.
+    expect(nextOffer([a], [], NOW)).toBeNull();
+    expect(nextOffer([b, c], Array(OFFERS_PER_DAY).fill(NOW - 1000), NOW)).toBeNull();
+    expect(nextOffer([c], Array(OFFERS_PER_DAY).fill(NOW - 2 * 86_400_000), NOW)).toBe(c);
+    expect(nextOffer([{ ...b, status: 'approved' }], [], NOW)).toBeNull();
   });
 
   it('the card says what, when and what a tap does', () => {
@@ -110,7 +93,7 @@ describe('the offer in the chat', () => {
   });
 
   it('Add approves it, No thanks dismisses it, one card at a time', async () => {
-    mockRows.push(row(1, 'Buy stamps', null));
+    mockRows.push(row(1, 'Buy stamps', NOW + 3_600_000));
     expect(await offerNewFollowup(NOW - 1, NOW)).toBe(true);
     expect(mockNotices.all).toHaveLength(1);
     expect(mockNotices.all[0].actions?.map((a) => a.label)).toEqual(['Add', 'No thanks']);
@@ -118,7 +101,12 @@ describe('the offer in the chat', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(mockUpdate).toHaveBeenCalledWith(1, { status: 'approved' });
 
-    mockRows.splice(0, 1, row(2, 'Call the vet', null), row(3, 'Water the plants', null));
+    mockRows.splice(
+      0,
+      1,
+      row(2, 'Call the vet', NOW + 1_800_000),
+      row(3, 'Water the plants', NOW + 3_600_000),
+    );
     await offerNewFollowup(NOW, NOW + 1);
     mockRows.splice(0, 1);
     await offerNewFollowup(NOW, NOW + 2);
@@ -127,7 +115,7 @@ describe('the offer in the chat', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(mockDismiss).toHaveBeenCalledWith(3);
     // The day's three are used up: the next one waits in Memory.
-    mockRows.splice(0, 1, row(4, 'Post the letter', null));
+    mockRows.splice(0, 1, row(4, 'Post the letter', NOW + 3_600_000));
     expect(await offerNewFollowup(NOW, NOW + 3)).toBe(false);
   });
 });

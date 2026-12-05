@@ -120,29 +120,15 @@ const CASES: Case[] = [
 const NOW = new Date(2026, 11, 5, 10, 0).getTime();
 
 /**
- * Ways to keep a typed line from becoming a follow-up when it holds nothing to do, measured side
- * by side. Tried and dropped (5 Dec, one run each): a forced choice by letter first (found 4/10,
- * quiet 7/8), a yes/no question first (found 0/10), the line named "typed to my assistant"
- * (the same as none), and a second look at what was proposed (it marked every proposal: found
- * 0/10). Here:
- *   none    the follow-up prompt alone;
- *   timed   none, but only a proposal with a time said counts (code, from parseFollowups);
- *   qrule   the follow-up prompt with one more sentence (QRULE);
- *   shots   the follow-up prompt, with worked typed lines as its system prompt (SHOTS).
+ * Two scores for the app as built: suggested (what the pass proposes; it waits in Memory) and
+ * offered (what may become a card in the chat: only a proposal with a time, nextOffer).
+ * Tried on 5 Dec and dropped, one run each, typed lines (found, quiet): a forced choice by
+ * letter before the pass (4/10, 7/8), a yes/no question before it (0/10, 8/8), the line named
+ * "typed to my assistant" (10/10, 5/8), a second look at what was proposed (0/10, 8/8: it
+ * marked every proposal), one more sentence about questions (10/10, 5/8) and worked typed lines
+ * as a system prompt (10/10, 6/8). The pass alone: 10/10, 5/8.
  */
-const DESIGNS = ['none', 'timed', 'qrule', 'shots'] as const;
-
-const QRULE =
-  'A question I asked (how, what, where) is not a follow-up unless I also said I must do it. ';
-
-const SHOTS =
-  'You find follow-ups in what I typed to my assistant. A question about how or what is not a ' +
-  'follow-up; something I said I have to do or go to is.\n\n' +
-  '1. Me: How do I change a tyre?\nNONE\n\n' +
-  '1. Me: I have to hand in the report by Monday, which font should I use?\n' +
-  '1 | todo | hand in the report | by Monday\n\n' +
-  '1. Me: What is the tallest mountain in Africa?\nNONE\n\n' +
-  '1. Me: I promised to bring a cake to the office on Friday\n1 | todo | bring a cake to the office | on Friday';
+const DESIGNS = ['suggested', 'offered'] as const;
 
 test('followups', async () => {
   const rp = new Replay();
@@ -156,21 +142,17 @@ test('followups', async () => {
   };
   const rows: Row[] = [];
   for (const design of DESIGNS)
-    for (const [i, [set, asked, reply, want]] of CASES.entries()) {
-      // "timed" reads none's replies.
-      const id = `fu-${design === 'timed' ? 'none' : design}-${i}`;
+    for (const [i, [set, asked, , want]] of CASES.entries()) {
+      // Both read the same replies.
+      const id = `fu${i}`;
       const ask = rp.ask(id);
-      const typed = reply != null;
+      rp.reset(id);
       const lines = [{ id: i + 1, at: NOW, text: asked, who: 'Me' }];
-      let prompt = followupPrompt(lines);
-      if (typed && design === 'qrule')
-        prompt = prompt.replace('If there are none', `${QRULE}If there are none`);
-      const out = await ask(prompt, typed && design === 'shots' ? SHOTS : '', 160);
+      const out = await ask(followupPrompt(lines), '', 160);
       let found = parseFollowups(out, lines);
-      if (typed && design === 'timed') found = found.filter((f) => f.dueAt != null);
-      const note = '';
+      if (design === 'offered') found = found.filter((f) => f.dueAt != null);
       if (!rp.done(id)) continue; // no reply yet
-      rows.push({ design, set, asked, want, got: found.length, reply: out.slice(0, 120) + note });
+      rows.push({ design, set, asked, want, got: found.length, reply: out.slice(0, 120) });
     }
   rp.finish(() => {
     const ok = (r: Row) => Math.min(r.got, 1) === r.want;

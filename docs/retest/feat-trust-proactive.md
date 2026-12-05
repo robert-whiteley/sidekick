@@ -9,8 +9,10 @@ Nothing here was tried on a real phone. Android and iPhone unless said.
    it is gone and not offered again.
 2. **Nothing offered for what was already done.** Type "Remind me to call the bank tomorrow at 9".
    Expect the reminder as before and no card for it afterwards.
-3. **Nothing offered for a plain question.** Ask "How long do I boil an egg?". Expect no card.
-4. **Never spammy.** Type five different things to do in passing over a few minutes. Expect at
+3. **Nothing offered for a plain question.** Ask "How long do I boil an egg?". Expect no card
+   (Memory › Follow-ups may still list a suggestion; only one with a time is offered in the chat).
+4. **Never spammy.** Type five different things to do with a day or time in passing over a few
+   minutes. Expect at
    most three cards in a day, one on screen at a time; the others wait in Memory › Follow-ups.
 5. **Off switch.** Turn "Suggest follow-ups" off, repeat step 1: no card, nothing suggested.
 6. **Evening briefing.** Settings › Routines: add "Every evening at 8pm brief me". At 8pm expect

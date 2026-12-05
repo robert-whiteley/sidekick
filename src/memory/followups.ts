@@ -5,7 +5,6 @@ import {
   type FollowupKind,
   type FollowupStatus,
   newProposals,
-  typedExchange,
   type ProposedFollowup,
 } from './followup-logic';
 import { isRepeat, nextOccurrence } from './repeat-logic';
@@ -80,8 +79,6 @@ export async function linesForFollowups(
           : x.kind === 'answer' || x.is_owner
             ? 'Me'
             : ((x.name as string | null) ?? 'Someone'),
-      // Typed to the assistant: the model first says whether it is read at all (typedPrompt).
-      ...(x.kind === 'answer' ? { typed: typedExchange(x.text as string) } : {}),
     }));
 }
 
