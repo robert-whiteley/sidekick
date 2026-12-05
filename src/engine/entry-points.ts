@@ -9,11 +9,13 @@
  */
 
 /**
- * listen: ask by voice; capture: Remember this; camera: live camera; listenmode: Listen on.
- * look: "What am I looking at?" (iPhone App Intents and widgets). From iPhone App Intents only
- * (app-intents.ts, never from a link): ask: a typed or spoken question.
+ * listen: ask by voice; capture: Remember this; camera: live camera; listenmode: Listen on;
+ * interpret: the interpreter (the app icon's shortcut); look: "What am I looking at?" (iPhone
+ * App Intents and widgets). From iPhone App Intents only (app-intents.ts, never from a link):
+ * ask: a typed or spoken question.
  */
-export type EntryKind = 'listen' | 'capture' | 'screen' | 'camera' | 'listenmode' | 'ask' | 'look';
+export type EntryKind =
+  'listen' | 'capture' | 'screen' | 'camera' | 'listenmode' | 'interpret' | 'ask' | 'look';
 
 export type EntryRequest = { kind: EntryKind; nonce: string; text?: string };
 
@@ -41,7 +43,15 @@ export const SHARED_QUESTION = "What's in this picture?";
 export const SCREEN_MAX_AGE_MS = 2 * 60_000;
 
 /** Kinds a link may ask for. A question never travels in a link (any app can open one). */
-const KINDS: readonly EntryKind[] = ['listen', 'capture', 'screen', 'camera', 'listenmode', 'look'];
+const KINDS: readonly EntryKind[] = [
+  'listen',
+  'capture',
+  'screen',
+  'camera',
+  'listenmode',
+  'interpret',
+  'look',
+];
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -96,13 +106,19 @@ export function screenQuestion(question: string, grab: ScreenGrab, maxText = 150
   return `${q}\n\nText on my screen: ${t}`;
 }
 
-/** Whether the home screen can act on an entry yet (model loaded; camera up for a capture). */
+/**
+ * Whether the home screen can act on an entry yet: at once, but for a capture, which needs the
+ * camera up. None waits for the model: the microphone, the camera and Listen don't use it, and
+ * a question asked while it loads (or while another is answered) waits its turn in the chat
+ * (send-queue.ts). Before, a tile or widget "ask by voice" on a cold start opened the app and
+ * the microphone came on only once the model had loaded.
+ */
 export function entryReady(
   kind: EntryKind,
-  s: { idle: boolean; cameraOn: boolean; cameraReady: boolean },
+  s: { cameraOn: boolean; cameraReady: boolean },
 ): boolean {
   if (kind === 'capture') return !s.cameraOn || s.cameraReady;
-  return s.idle;
+  return true;
 }
 
 /** Hands-free listening (tile, widget, assistant) stops by itself after this long. */
