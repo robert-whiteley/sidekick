@@ -1,4 +1,5 @@
 import { recallContext, type RecallDeps } from '@/memory/recall';
+import { lookArgs } from '@/memory/recall-logic';
 
 jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
 jest.mock('@/engine/downloads', () => ({ isDownloaded: () => false, modelPath: () => '' }));
@@ -26,10 +27,14 @@ const deps = (over: Partial<RecallDeps> = {}): RecallDeps => ({
 
 test('"what did I see a minute ago" browses that minute without a search or a check', async () => {
   const d = deps();
-  const r = await recallContext('what did I see a minute ago?', undefined, d);
+  const r = await recallContext(
+    'what did I see a minute ago?',
+    lookArgs({ earlier: true, when: 'a minute ago' }),
+    d,
+  );
   expect(d.embed).not.toHaveBeenCalled();
   expect(d.look).not.toHaveBeenCalled();
   expect(r.images).toEqual(['/f/7.jpg']);
-  expect(r.media).toEqual({ kind: 'video', at: frame.at, path: '/f/7.jpg' });
+  expect(r.media).toEqual({ kind: 'photo', at: frame.at, path: '/f/7.jpg' });
   expect(r.modelQuestion).toContain('my camera saw at 14:08');
 });

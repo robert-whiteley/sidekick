@@ -219,7 +219,7 @@ test("the reply pass keeps its own short prompt read in, next to the sorter's", 
 
 test('look (what the live camera sees now) is offered unless a photo or file comes with the request', async () => {
   const plain = await systemFor({});
-  expect(plain).toMatch(/^look: .*right now/m);
+  expect(plain).toMatch(/^look: .*what the camera sees now/m);
   expect(plain).toMatch(/\nlook$/m); // its example
   expect(plain).toMatch(/^watch: .*not what it sees now/m);
   expect(await pickFor('look', {})).toMatchObject({ tool: 'look' });
@@ -246,7 +246,7 @@ test('with the live camera on, the request says so; the kept prompt is the same'
   mockAsk.mockClear();
   await decideRequest('What does the sign say?', { device: { cameraOn: true } });
   expect(mockAsk.mock.calls[0][0]).toBe('Request (with the camera on): What does the sign say?');
-  expect(await systemFor({})).toMatch(/^look: .*what a sign or label in view says/m);
+  expect(await systemFor({})).toMatch(/^look: .*what a sign in view says/m);
   // A photo sent is what the request is about, camera or not.
   mockAsk.mockClear();
   await decideRequest('What is this?', { photo: true, device: { cameraOn: true } });

@@ -190,7 +190,10 @@ const REVIEWED: Record<string, string[]> = {
     'decision.tool',
     'pending.tool', // a tool name (pending-question.ts)
     "fill?.error ?? fill?.tool ?? 'none'", // "<argument name> missing", a tool name
-    'recall.intent',
+    'recall.mode', // live | recall
+    'recall.verified ?? 0', // how many matches Gemma looked at
+    "recall.count != null ? ` sightings=${recall.count}` : ''", // the number of separate sightings
+    "recall.none ? ` none=${recall.none}` : ''", // matched | kept
     'split.ms',
     "outcomes.map((o) => o.state).join(', ')", // done | waiting | failed | stopped, per part
     "recall.media?.kind ?? 'none'",

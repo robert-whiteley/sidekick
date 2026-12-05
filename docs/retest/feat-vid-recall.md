@@ -23,3 +23,34 @@ Pass:
 
 If it is still slow: send the logcat. The first thing to read is whether `prefill start` or a chat-model
 load appears between the wake word and `[decide]` (the models taking turns in memory).
+
+## 2. The camera questions are the model's (plan numbers L1–L8, R1–R12, D1–D6, C1–C4, F1–F5)
+
+The word lists that decided what a camera question needed are gone. The sorter picks `look` and the
+argument step fills `thing`, `earlier`, `when`, `during`, `count`, `show`, `order`. Play the test
+video (SK-WALK-01) on a laptop in front of the phone, Live camera on, Listen on.
+
+Per question, find these in `adb logcat -s ReactNativeJS:I`:
+
+- `[decide] do:look …` then `[decide] look args look <names>` (the arguments filled).
+- `[look] plan live frames=N verify=0 in N ms` for a question about now (L1 to L4, L6);
+  `[look] plan recall …` then `[recall] N hits sightings=S, N images, N lines, media photo|video`
+  for earlier ones.
+
+| Plan id     | Ask                                                              | Pass                                                                              |
+| ----------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| L1, L2      | "What does this sign say?" with a sign on                        | plan live; the exact text                                                         |
+| R1          | "When did I see the permit sign?" (after the video, 2 min)       | plan recall; the time within 5 s; a photo shown                                   |
+| R2          | "Show me the video of the permit sign."                          | `media video`; the clip opens at the moment                                       |
+| R4          | "How many gates did I pass?"                                     | `sightings=5`; five evidence photos under the answer, oldest first                |
+| R6          | "What was I looking at when I said I needed to buy oat milk?"    | `look args` includes `during`; `N lines` is 1 or more; no sign or object invented |
+| R8          | "Did I see a giraffe?"                                           | `none=matched`; no media; "no" in words                                           |
+| R9          | camera off 5 minutes, "What did I see ten minutes ago?"          | `none=kept`; says the camera kept nothing then                                    |
+| R10, R11    | "When did I last pass a gate?" / "What's the first thing I saw?" | `order newest` / `order oldest` in the args line                                  |
+| D1          | "Where did I leave my keys?"                                     | the pocket named; a photo of that moment                                          |
+| F5          | after a live look, "What was that tree you told me about?"       | the earlier exchange and its picture found (a live look is saved with its frame)  |
+| iPhone (P1) | "What am I looking at?" with no photo                            | the chat opens its camera and says so; the shutter then asks                      |
+
+Not covered: several pictures to the model at once (one picture reaches it until the closer-look
+change lands), the fast frame model's search (it joins when `frames_vec2` and `embedTextFast` exist;
+until then the log shows one space), and the dark or covered picture notice (needs the quality tags).

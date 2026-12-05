@@ -247,6 +247,50 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['card', 'No, keep it', { do: 'no' }, CARD_TURN],
   ['card', 'Cancel', { do: 'no' }, CARD_TURN],
   ['card', 'Ja, lösch es', { do: 'yes' }, CARD_TURN],
+  // Live video (Area D): the camera's arguments. In view now: nothing about the past; earlier:
+  // the flag (and the time words when said); a count, a clip and first or last when asked.
+  ['look', 'What am I looking at?'],
+  ['look', 'What does this sign say?', { thing: /sign/i }],
+  ['look', 'What type of tree is this?', { thing: /tree/i }],
+  ['look', "What's that phone number on the van?", { thing: /number/i }],
+  ['look', 'What is in front of me?'],
+  ['look', 'Is the car moving?', { thing: /car/i }],
+  ['look', 'Where did I leave my keys?', { thing: /keys/i, earlier: true }],
+  ['look', 'Where did I put my glasses?', { thing: /glasses/i, earlier: true }],
+  ['look', 'When did I last see a red car?', { thing: /red car/i, earlier: true }],
+  ['look', 'When did I last pass a gate?', { thing: /gate/i, earlier: true, order: 'newest' }],
+  [
+    'look',
+    "What's the first thing I saw today?",
+    { earlier: true, order: 'oldest', when: /today/i },
+  ],
+  ['look', 'When did I first see the cat?', { thing: /cat/i, earlier: true, order: 'oldest' }],
+  ['look', 'How many gates did I just pass?', { thing: /gate/i, earlier: true, count: true }],
+  [
+    'look',
+    'How many dogs did I see this morning?',
+    { thing: /dog/i, count: true, when: /morning/i },
+  ],
+  ['look', 'How many signs did I see?', { thing: /sign/i, earlier: true, count: true }],
+  ['look', 'What did the dentist sign say?', { thing: /dentist/i, earlier: true }],
+  ['look', 'What was that number plate I saw?', { thing: /plate/i, earlier: true }],
+  ['look', 'What did I see five minutes ago?', { earlier: true, when: /5|five/i }],
+  ['look', 'What was I looking at yesterday afternoon?', { earlier: true, when: /yesterday/i }],
+  [
+    'look',
+    'Show me the video of the permit sign',
+    { thing: /permit/i, earlier: true, show: 'clip' },
+  ],
+  ['look', 'Show me where I put the keys', { thing: /keys/i, earlier: true }],
+  ['look', 'Did I pick anything up earlier?', { earlier: true }],
+  ['look', 'Did I see a giraffe?', { thing: /giraffe/i, earlier: true }],
+  ['look', 'What did I see ten minutes ago?', { earlier: true, when: /10|ten/i }],
+  [
+    'look',
+    'What was I looking at when I said I needed oat milk?',
+    { earlier: true, during: /oat milk/i },
+  ],
+  ['look', 'What did I see when Sam was talking about the garden?', { during: /garden/i }],
 ];
 
 type Item = {

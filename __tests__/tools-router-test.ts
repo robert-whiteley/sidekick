@@ -226,7 +226,22 @@ describe('running a tool', () => {
       about: 'settings',
       setting: 'online_lookup',
     });
-    expect(await runTool('look', {}, 'q', quiet, NOW)).toEqual({ kind: 'answer', look: true });
+    expect(await runTool('look', {}, 'q', quiet, NOW)).toEqual({
+      kind: 'answer',
+      look: {
+        thing: '',
+        when: '',
+        earlier: false,
+        during: '',
+        count: false,
+        show: 'photo',
+        order: 'newest',
+      },
+    });
+    // What the model asked of the camera goes on as it was written.
+    expect(
+      await runTool('look', { thing: 'keys', earlier: true, order: 'oldest' }, 'q', quiet, NOW),
+    ).toMatchObject({ kind: 'answer', look: { thing: 'keys', earlier: true, order: 'oldest' } });
     expect(await runTool('last_photo', {}, 'q', quiet, NOW)).toEqual({
       kind: 'answer',
       lastPhoto: true,

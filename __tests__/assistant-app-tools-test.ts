@@ -24,12 +24,20 @@ const mockSaveChat = jest.fn();
 const mockRunTool = jest.fn();
 const mockLocation = jest.fn();
 const mockOffer = jest.fn((_id: string, _q: string) => 'Tap Approve below to turn it on.');
-const mockRecall = jest.fn(async (_q: string) => ({
-  promptPart: '',
-  images: [],
-  refs: [],
-  intent: 'none',
-}));
+// The look tool's recall (recall.ts): what the camera sees now is its last frames; an earlier
+// look is whatever the test sets.
+const mockRecall = jest.fn(async (_q: string, _look?: unknown): Promise<object> => {
+  const images = [...mockFrames];
+  return {
+    promptPart: images.length ? `Camera now: the last ${images.length} frame.\n` : '',
+    images,
+    evidence: [],
+    refs: [],
+    lines: [],
+    place: null,
+    mode: 'live',
+  };
+});
 let mockLive = false;
 let mockFrames: string[] = [];
 let mockLastPhoto: { at: number; photoPath: string | null } | null = null;
@@ -124,7 +132,9 @@ jest.mock('@/memory/followups', () => ({ addFollowup: jest.fn(), listFollowups: 
 jest.mock('@/memory/frames', () => ({ latestFramePaths: () => mockFrames }));
 jest.mock('@/memory/media-files', () => ({ keptFile: (p: string | null) => p }));
 jest.mock('@/memory/people', () => ({ personPromptContext: async () => '' }));
-jest.mock('@/memory/recall', () => ({ recallContext: (q: string) => mockRecall(q) }));
+jest.mock('@/memory/recall', () => ({
+  recallContext: (q: string, look: unknown) => mockRecall(q, look),
+}));
 jest.mock('@/memory/store', () => ({
   deleteMoment: jest.fn(),
   latestPhoto: async () => mockLastPhoto,
@@ -261,12 +271,70 @@ describe('the live camera now (look)', () => {
     mockLive = true;
   });
 
+  it('what the model asked (the look arguments) goes to recall, and what it saw earlier answers', async () => {
+    mockRunTool.mockResolvedValue({
+      kind: 'answer',
+      look: { thing: 'keys', earlier: true, count: false, order: 'newest' },
+    });
+    mockRecall.mockResolvedValueOnce({
+      promptPart: 'Camera memory: the attached image is what the camera saw at 14:32.\n',
+      images: ['/frames/keys.jpg'],
+      evidence: [],
+      refs: [{ id: 1, at: 1, path: '/frames/keys.jpg', sim: 0.3 }],
+      lines: [],
+      place: null,
+      mode: 'recall',
+      media: { kind: 'photo', at: 1, path: '/frames/keys.jpg' },
+    });
+    mockLive = false;
+    const r = await answer('Where did I leave my keys?', null, () => {});
+    expect(mockRecall.mock.calls.at(-1)![1]).toMatchObject({ thing: 'keys', earlier: true });
+    expect(lastImage()).toBe('/frames/keys.jpg');
+    expect(lastPrompt()).toMatch(
+      /Camera memory: the attached image is what the camera saw at 14:32/,
+    );
+    // Not "the live camera is off": it was asked about what it saw earlier.
+    expect(r.text).not.toMatch(/live camera is off/);
+    expect(r.media).toEqual([{ momentAt: 1, kind: 'photo', path: '/frames/keys.jpg' }]);
+  });
+
+  it('a look with nothing found is answered from the prompt, with no picture', async () => {
+    mockRunTool.mockResolvedValue({ kind: 'answer', look: { thing: 'giraffe', earlier: true } });
+    mockRecall.mockResolvedValueOnce({
+      promptPart: 'Camera memory: nothing seen matches this confidently. Say so; do not guess.\n',
+      images: [],
+      evidence: [],
+      refs: [],
+      lines: [],
+      place: null,
+      mode: 'recall',
+      none: 'matched',
+    });
+    mockLive = true;
+    await answer('Did I see a giraffe?', null, () => {});
+    expect(lastImage()).toBeNull();
+    expect(lastPrompt()).toMatch(/nothing seen matches/);
+  });
+
   it('the answer looks at its newest frame', async () => {
     mockFrames = ['/frames/2.jpg'];
     await answer("I'm live streaming. What am I looking at right now?", null, () => {});
     expect(lastImage()).toBe('/frames/2.jpg');
     expect(lastPrompt()).toMatch(/Camera now: the last 1 frame/);
     expect(lastPrompt()).not.toMatch(/UNRELATED-NOTE/);
+  });
+
+  it('on an iPhone with nothing to look at, it asks the chat to open its camera', async () => {
+    Platform.OS = 'ios';
+    try {
+      mockFrames = [];
+      mockLive = false;
+      const r = await answer('What am I looking at right now?', null, () => {});
+      expect(r.openCamera).toBe(true);
+      expect(mockAskLlm).not.toHaveBeenCalled();
+    } finally {
+      Platform.OS = 'android';
+    }
   });
 
   it('says so when the camera has no picture yet, instead of answering blind', async () => {
