@@ -266,7 +266,6 @@ describe('a ringing call in hands-free mode', () => {
     setting: true,
     handsFree: true,
     phoneAllowed: true,
-    speechAllowed: true,
   };
 
   it('is handled only with everything in place', () => {
