@@ -172,6 +172,6 @@ describe('asked for in the chat', () => {
     });
     // Starting or stopping Listen is as it was: captions is optional.
     expect(validateCall({ tool: 'listening', args: { on: false } })).toMatchObject({ ok: true });
-    expect(tool.desc).toMatch(/captions/);
+    expect(tool.args.captions?.desc).toMatch(/captions/);
   });
 });
