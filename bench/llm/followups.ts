@@ -5,7 +5,9 @@
  * parser, as the app reads a line: a typed one first through the forced choice (TYPED_SYSTEM),
  * then followupPrompt → parseFollowups as a line said by the owner. Scored:
  *   found  the lines that hold a follow-up: one proposed;
- *   quiet  the lines that hold none: nothing proposed (a card offered for nothing is noise);
+ *   quiet  a question or small talk: nothing proposed (a card offered for nothing is noise);
+ *   done   a request the assistant carried out: nothing proposed (in the app a tool's reply is
+ *          not saved as an exchange, so these never reach the pass; scored apart);
  *   said   lines said aloud (no forced choice): the pass as it was before typed lines were read.
  */
 import {
@@ -20,7 +22,12 @@ import { exchangeText } from '@/memory/search-logic';
 
 import { frac, Replay } from './replay';
 
-type Case = [set: 'found' | 'quiet' | 'said', asked: string, reply: string | null, want: number];
+type Case = [
+  set: 'found' | 'quiet' | 'done' | 'said',
+  asked: string,
+  reply: string | null,
+  want: number,
+];
 
 const CASES: Case[] = [
   // Typed in passing: something the owner has to do.
@@ -93,23 +100,24 @@ const CASES: Case[] = [
     0,
   ],
   ['quiet', 'What did I do yesterday?', 'Yesterday you were at the office until five.', 0],
-  // The assistant already did it: no second copy.
+  // The assistant already did it: no second copy. In the app these never reach the pass (a
+  // tool's reply is not saved as an exchange, assistant.ts), so they are scored apart.
   [
-    'quiet',
+    'done',
     'Remind me to call the bank tomorrow at 9',
     'Reminder set for tomorrow at 9:00: call the bank.',
     0,
   ],
-  ['quiet', 'Add milk to my shopping list', 'Added milk to your shopping list.', 0],
+  ['done', 'Add milk to my shopping list', 'Added milk to your shopping list.', 0],
   [
-    'quiet',
+    'done',
     'Put the dentist in my calendar for Tuesday at 3',
     'Added to your calendar: Dentist, Tuesday at 15:00.',
     0,
   ],
-  ['quiet', 'Set an alarm for 6:30', 'Alarm set for 6:30.', 0],
-  ['quiet', 'Remember that my locker code is 4417', 'Saved.', 0],
-  ['quiet', 'Text Sam that I am running late', 'Draft to Sam: I am running late.', 0],
+  ['done', 'Set an alarm for 6:30', 'Alarm set for 6:30.', 0],
+  ['done', 'Remember that my locker code is 4417', 'Saved.', 0],
+  ['done', 'Text Sam that I am running late', 'Draft to Sam: I am running late.', 0],
   // Said aloud around the owner (the pass as it was): both ways.
   ['said', 'I need to pick up the dry cleaning before six', null, 1],
   ['said', "Let's have the review meeting next Tuesday at 3", null, 1],
@@ -119,41 +127,70 @@ const CASES: Case[] = [
 
 const NOW = new Date(2026, 11, 5, 10, 0).getTime();
 
+/**
+ * Ways to keep a typed line from becoming a follow-up when it holds nothing to do, measured side
+ * by side (only the shipped one is in the app): none (the follow-up prompt alone), letters (the
+ * forced choice TYPED_SYSTEM), yesno (one plain yes/no question with both sides).
+ */
+const YESNO = (asked: string, reply: string) =>
+  `I typed this to my assistant: "${asked}"\nIt answered: "${reply}"\nDoes my line say that I ` +
+  'myself still have to do something or be somewhere later? A question I asked is not. Answer ' +
+  'yes or no.';
+const DESIGNS = ['none', 'letters', 'yesno'] as const;
+
 test('followups', async () => {
   const rp = new Replay();
-  const rows: { set: string; asked: string; want: number; got: number; reply: string }[] = [];
-  for (const [i, [set, asked, reply, want]] of CASES.entries()) {
-    const ask = rp.ask(`fu${i}`);
-    let read = true;
-    if (reply != null) {
-      // Typed: the model first says whether the line is read at all (TYPED_SYSTEM).
-      const gate = await ask(
-        typedPrompt(typedExchange(exchangeText(asked, reply))),
-        TYPED_SYSTEM,
-        3,
-      );
-      if (!rp.done(`fu${i}`)) continue;
-      read = parseTyped(gate);
+  type Row = {
+    design: string;
+    set: string;
+    asked: string;
+    want: number;
+    got: number;
+    reply: string;
+  };
+  const rows: Row[] = [];
+  for (const design of DESIGNS)
+    for (const [i, [set, asked, reply, want]] of CASES.entries()) {
+      // The shipped design keeps its case ids, so earlier replies are used again.
+      const id = design === 'letters' ? `fu${i}` : `fu-${design}-${i}`;
+      const ask = rp.ask(id);
+      let read = true;
+      if (reply != null && design === 'letters') {
+        const gate = await ask(
+          typedPrompt(typedExchange(exchangeText(asked, reply))),
+          TYPED_SYSTEM,
+          3,
+        );
+        if (!rp.done(id)) continue;
+        read = parseTyped(gate);
+      } else if (reply != null && design === 'yesno') {
+        const gate = await ask(YESNO(asked, reply), '', 3);
+        if (!rp.done(id)) continue;
+        read = /^\W*yes\b/i.test(gate.trim());
+      }
+      const lines = [{ id: i + 1, at: NOW, text: asked, who: 'Me' }];
+      const out = read ? await ask(followupPrompt(lines), '', 160) : 'NONE';
+      if (!rp.done(id)) continue; // no reply yet
+      rows.push({
+        design,
+        set,
+        asked,
+        want,
+        got: parseFollowups(out, lines).length,
+        reply: `${read ? '' : '(not read) '}${out.slice(0, 120)}`,
+      });
     }
-    const lines = [{ id: i + 1, at: NOW, text: asked, who: 'Me' }];
-    const out = read ? await ask(followupPrompt(lines), '', 160) : 'NONE';
-    if (!rp.done(`fu${i}`)) continue; // no reply yet
-    rows.push({
-      set,
-      asked,
-      want,
-      got: parseFollowups(out, lines).length,
-      reply: `${read ? '' : '(not read) '}${out.slice(0, 120)}`,
-    });
-  }
   rp.finish(() => {
-    const part = (s: string) => {
-      const xs = rows.filter((r) => r.set === s);
-      return `${s} ${frac(xs.filter((r) => Math.min(r.got, 1) === r.want).length, xs.length)}`;
+    const ok = (r: Row) => Math.min(r.got, 1) === r.want;
+    const part = (d: string, s: string) => {
+      const xs = rows.filter((r) => r.design === d && r.set === s);
+      return `${s} ${frac(xs.filter(ok).length, xs.length)}`;
     };
+    const design = (d: string) =>
+      `${d}: ${part(d, 'found')}, ${part(d, 'quiet')}, ${part(d, 'done')}, ${part(d, 'said')}`;
     return {
-      line: `followups: ${part('found')}, ${part('quiet')}, ${part('said')}`,
-      result: { misses: rows.filter((r) => Math.min(r.got, 1) !== r.want), rows },
+      line: `followups: ${DESIGNS.map(design).join('; ')}`,
+      result: { misses: rows.filter((r) => !ok(r)), rows },
     };
   });
 });
