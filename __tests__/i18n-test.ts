@@ -32,7 +32,11 @@ describe('the strings layer', () => {
   it.each(TRANSLATED)('%s has every string, with the same placeholders', (lang) => {
     const tr = table(lang);
     const missing = strings.filter((s) => !tr[s]?.trim());
-    expect(missing).toEqual([]);
+    if (missing.length)
+      throw new Error(
+        `${lang} has no translation for:\n  ${missing.join('\n  ')}\n` +
+          `Add each to src/i18n/locales/${lang}.ts as 'English text': 'translation'.`,
+      );
     const differ = strings.filter((s) => placeholders(s).join() !== placeholders(tr[s]).join());
     expect(differ).toEqual([]);
   });
