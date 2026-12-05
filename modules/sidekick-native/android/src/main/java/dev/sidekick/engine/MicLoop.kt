@@ -213,6 +213,7 @@ object MicLoop {
    */
   fun startPtt(ctx: Context, partials: Boolean = true) {
     Partials.next()
+    dev.sidekick.engine.camera.LiveCapture.questionComing()
     pttWantsPartials = partials
     pttSettles = partials
     synchronized(pttLock) {
@@ -609,6 +610,8 @@ object MicLoop {
         }
         if (wake != null && engine.wakeHeard(wake, samples)) {
           Log.i(TAG, "wake word heard (talking=$talking)")
+          // A question is coming: no frame starts embedding now (a question waits for the one being made).
+          dev.sidekick.engine.camera.LiveCapture.questionComing()
           if (!talking) {
             awaitingQuestionUntil = System.currentTimeMillis() + QUESTION_WINDOW_MS
             wakeAt = heard.total + samples.size
