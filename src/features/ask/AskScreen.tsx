@@ -91,6 +91,7 @@ import {
   screenNote,
   screenQuestion,
 } from '@/engine/entry-points';
+import { openInterpreterShortcut } from '@/engine/interpreter';
 import {
   configureListening,
   isListening,
@@ -2237,6 +2238,13 @@ export function AskScreen({
       // App icon shortcuts: live camera, Listen on.
       if (e.kind === 'camera') return void (live ? undefined : toggleLive());
       if (e.kind === 'listenmode') return void (listening ? undefined : toggleListening());
+      // The app icon's Interpreter shortcut: opens with the language used last, or asks which.
+      if (e.kind === 'interpret') {
+        const at = Date.now();
+        const text = openInterpreterShortcut();
+        setMessages((m) => [...m, { id: `a${at}`, role: 'assistant', text, at }]);
+        return;
+      }
       // iPhone App Intents: a question from Siri or Shortcuts, or "What am I looking at?" (on
       // iPhone that opens the camera; the next send takes the photo).
       if (e.kind === 'ask') return void (e.text ? ask(e.text) : undefined);

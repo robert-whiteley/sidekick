@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import {
   entryReady,
   isAssistShot,
@@ -19,6 +22,44 @@ describe('parseEntry', () => {
   test('ignores missing or unknown kinds', () => {
     expect(parseEntry({})).toBeNull();
     expect(parseEntry({ entry: 'delete-everything' })).toBeNull();
+  });
+});
+
+describe('the app icon shortcuts (Shortcuts.kt)', () => {
+  const kt = readFileSync(
+    join(
+      __dirname,
+      '../modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Shortcuts.kt',
+    ),
+    'utf8',
+  );
+  const links = readFileSync(
+    join(
+      __dirname,
+      '../modules/sidekick-native/android/src/main/java/dev/sidekick/engine/EntryLinks.kt',
+    ),
+    'utf8',
+  );
+  // AppShortcut("id", "Short", "Long", <entry>): the entry is a literal, OPEN or an EntryLinks name.
+  const named = (name: string) => new RegExp(`const val ${name} = "(\\w+)"`).exec(kt + links)?.[1];
+  const shortcuts = [...kt.matchAll(/AppShortcut\("(\w+)", "[^"]+", "[^"]+", ([\w."]+)\)/g)].map(
+    (m) => ({
+      id: m[1],
+      entry: m[2].startsWith('"') ? m[2].slice(1, -1) : named(m[2].split('.').pop()!),
+    }),
+  );
+  test('Ask, Mic, Camera and Interpreter come first', () => {
+    expect(shortcuts.slice(0, 4).map((s) => s.id)).toEqual(['ask', 'mic', 'camera', 'interpreter']);
+  });
+  test('each opens an entry the app acts on; Ask only opens the chat', () => {
+    expect(shortcuts.map((s) => [s.id, parseEntry({ entry: s.entry })?.kind ?? null])).toEqual([
+      ['ask', null],
+      ['mic', 'listen'],
+      ['camera', 'camera'],
+      ['interpreter', 'interpret'],
+      ['listen', 'listenmode'],
+      ['remember', 'capture'],
+    ]);
   });
 });
 
