@@ -230,6 +230,8 @@ import {
   watchRecordings,
 } from '@/engine/shared-doc';
 import type { Attachment } from '@/engine/shared-doc-logic';
+import { fileFromAttachment } from '@/engine/attached-file';
+import type { FileAsk } from '@/engine/save-as';
 import { integrationsNative } from '@/integrations/native';
 import { alsoSaveTakenPhoto } from '@/features/media/save-to-gallery';
 import { AttachmentBar, ComposerAttachments, TextResultActions } from './AttachmentBar';
@@ -1678,11 +1680,31 @@ export function AskScreen({
           return { ...x, usedPhoto: null, sources: [], ttftMs: firstMs, local: true };
         });
       };
+      // A file asked for about the attachment ("turn this into a spreadsheet"; save_as): its
+      // content comes from the attached file, then the file is made (attached-file.ts).
+      const fileFrom = async (
+        a: Attachment,
+        ask: FileAsk,
+      ): Promise<Awaited<ReturnType<typeof answerQuestion>>> => {
+        const t0 = Date.now();
+        const plan = await fileFromAttachment(a, modelQ, ask, showStep, offRecordNow);
+        const text = plan.kind === 'reply' ? plan.text : '';
+        onAnswerText(text);
+        return {
+          text,
+          usedPhoto: null,
+          sources: [],
+          ms: Date.now() - t0,
+          ttftMs: 0,
+          local: true,
+          links: plan.kind === 'reply' ? plan.links : undefined,
+        };
+      };
       // With a file attached the model still sorts the request first: "turn off spoken answers"
       // changes the setting instead of being answered about the file.
       const answering: Promise<Awaited<ReturnType<typeof answerQuestion>>> = att
         ? answerQuestion(modelQ, null, onAnswerText, { ...opts, attached: true }).then((r) =>
-            r.notTool ? aboutFile(att) : r,
+            r.makeFile ? fileFrom(att, r.makeFile) : r.notTool ? aboutFile(att) : r,
           )
         : answerQuestion(
             grab ? screenQuestion(modelQ, grab) : modelQ,

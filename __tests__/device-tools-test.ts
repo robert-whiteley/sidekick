@@ -16,6 +16,8 @@ import {
 import { catalogSystem, DECIDE_TOOLS, lockSafe } from '@/engine/decide-logic';
 import {
   DEVICE_TOOLS,
+  FILE_TOOL,
+  SCREEN_TOOL,
   fileCard,
   type FoundItem,
   offeredNow,
@@ -47,7 +49,7 @@ Here is the **summary** for the week.
 | Hotel | 310.50 |
 `;
 
-describe('the three tools follow the app state', () => {
+describe('the tools of an app state', () => {
   it('are in the catalog, never in a routine, never with the phone locked', () => {
     for (const t of DEVICE_TOOLS) {
       expect(DECIDE_TOOLS).toContain(t);
@@ -59,17 +61,18 @@ describe('the three tools follow the app state', () => {
   it('each is offered only in its own state', () => {
     const names = (s: Parameters<typeof offeredNow>[1]) =>
       DEVICE_TOOLS.filter((t) => offeredNow(t.name, s)).map((t) => t.name);
-    expect(names({})).toEqual([]);
-    expect(names({ found: true })).toEqual(['file_action']);
-    expect(names({ answer: true })).toEqual(['save_as']);
-    expect(names({ screen: true })).toEqual(['screen_text']);
+    expect(names({})).toEqual(['save_as']);
+    expect(names({ found: true })).toEqual(['file_action', 'save_as']);
+    // save_as is always offered: with no answer to save it makes a file with new content.
+    expect(offeredNow('save_as', {})).toBe(true);
+    expect(names({ screen: true })).toEqual(['save_as', 'screen_text']);
     expect(offeredNow('alarm', {})).toBe(true);
   });
 
   it('the sorter prompt without them is the one the benches measured', () => {
     const base = DECIDE_TOOLS.filter((t) => offeredNow(t.name, {}));
     const system = catalogSystem(base);
-    for (const t of DEVICE_TOOLS) expect(system).not.toContain(`\n${t.name}:`);
+    for (const t of [FILE_TOOL, SCREEN_TOOL]) expect(system).not.toContain(`\n${t.name}:`);
   });
 
   it('their arguments are checked by the schema', () => {

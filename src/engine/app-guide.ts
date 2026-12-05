@@ -261,7 +261,7 @@ export const CAN_DO: GuideAbility[] = [
     needs: (s) => (s.phoneSearch ? null : 'Phone search is off: Settings → Phone search'),
   },
   {
-    says: 'save the last answer as a PDF, Word file, spreadsheet or text file',
+    says: 'make files (PDF, Word, spreadsheet, slides, calendar, CSV and more)',
     tools: ['save_as'],
   },
   {
