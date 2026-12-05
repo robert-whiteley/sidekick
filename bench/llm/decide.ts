@@ -100,6 +100,15 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['ph-marks', '????', ['answer']],
   ['ph-shorter', 'How do I make answers shorter in settings', ['do:help', 'do:app_setting']],
   ['ph-battery', 'How much battery', ['do:phone_info']],
+  // The phone's state, read (phone_info), against changing it (phone_setting).
+  ['ph-bt-on', 'Is Bluetooth on?', ['do:phone_info']],
+  ['ph-wifi-name', 'Which Wi-Fi am I connected to?', ['do:phone_info']],
+  ['ph-ram', 'How much memory does my phone have free?', ['do:phone_info']],
+  ['ph-volume-level', 'How loud is my media volume right now?', ['do:phone_info']],
+  ['ph-android-version', 'Which Android version is this phone on?', ['do:phone_info']],
+  ['ph-battery-health', 'How healthy is my battery?', ['do:phone_info']],
+  ['ph-app-version', 'Which version of WhatsApp do I have installed?', ['do:phone_info']],
+  ['ph-dark', 'Is dark mode on?', ['do:phone_info']],
   // With the live camera on (its preview open; phone-fixes-1, 1.0.3): about what it sees, and
   // a request that isn't.
   // vc13 (30 Nov): forgetting went to a plain answer that said it was done; cups to grams was

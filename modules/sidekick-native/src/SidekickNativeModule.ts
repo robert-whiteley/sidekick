@@ -68,6 +68,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * JSON [{name, granted}] and the store that installed it. Builds after 1.0.5 only.
    */
   appStatus?(): AppStatus;
+  /**
+   * iPhone: one part of the phone's state as JSON (memory, battery, connections, sound, display,
+   * device), with the keys of Android's reading (integrations native.ts phoneStatus).
+   */
+  phoneStatus?(part: string): string;
   /** Android: asks Google Play whether a newer version is there. Builds after 1.0.5 only. */
   storeUpdate?(): Promise<{
     state: 'newer' | 'current' | 'unknown';
