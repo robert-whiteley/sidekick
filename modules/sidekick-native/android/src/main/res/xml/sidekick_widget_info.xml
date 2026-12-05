@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- keyguard: also offered for the lock screen on Android versions that have lock-screen
+     widgets. A tap there asks for the unlock first. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
   android:minWidth="180dp"
   android:minHeight="40dp"
@@ -9,4 +11,4 @@
   android:initialLayout="@layout/sidekick_widget"
   android:previewLayout="@layout/sidekick_widget"
   android:description="@string/sidekick_widget_description"
-  android:widgetCategory="home_screen" />
+  android:widgetCategory="home_screen|keyguard" />
