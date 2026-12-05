@@ -680,6 +680,11 @@ class SidekickNativeModule : Module() {
 
     Function("llmIsLoaded") { llm.loaded != null }
 
+    // Sidekick's own memory, processor time, uptime and permissions (AppStatus.kt), and whether
+    // Google Play has a newer version (StoreUpdate.kt): read when the user asks.
+    Function("appStatus") { AppStatus.read(context) }
+    AsyncFunction("storeUpdate") { promise: Promise -> StoreUpdate.check(context) { promise.resolve(it) } }
+
     // How hot the phone is (Thermal.kt): "cool", "warm" or "hot"; background model passes slow
     // down when warm and stop when hot (background-budget.ts).
     Function("thermalLevel") { Thermal.level(context).name.lowercase() }
