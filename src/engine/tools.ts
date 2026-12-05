@@ -55,7 +55,15 @@ import { isOn } from '@/integrations/prefs';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
-import { listSpeakers, savedFacts, saveFact } from '@/memory/store';
+import { aboutYou } from '@/memory/about-you';
+import {
+  addsNothing,
+  parseSensitive,
+  replaceCandidates,
+  replacedBy,
+  replacePrompt,
+} from '@/memory/fact-extraction';
+import { countMoments, listSpeakers, replaceFacts, savedFacts, saveFact } from '@/memory/store';
 import {
   calculateTool,
   convertTool,
@@ -144,6 +152,8 @@ const lazy = {
   reminders: () => require('./reminders-tool') as typeof import('./reminders-tool'),
   forget: () => require('./forget-tool') as typeof import('./forget-tool'),
   notes: () => require('./notes-tool') as typeof import('./notes-tool'),
+  notesStore: () => require('@/memory/notes') as typeof import('@/memory/notes'),
+  followups: () => require('@/memory/followups') as typeof import('@/memory/followups'),
   routines: () => require('./routines-tool') as typeof import('./routines-tool'),
   automations: () =>
     require('@/integrations/automations') as typeof import('@/integrations/automations'),
@@ -178,19 +188,76 @@ async function showSaved(page: string): Promise<RouteOutcome> {
     };
   }
   if (page === 'facts') {
-    const facts = (await savedFacts().catch(() => [])).filter((f) => f.status === 'saved');
+    // "What do you know about me?": every saved fact (not the first ten), what waits for a yes,
+    // what else is kept and where, and how to take something out.
+    const all = await savedFacts().catch(() => []);
+    // A part that can't be read counts as none; the rest is still said.
+    const or = async <T>(read: () => Promise<T>, none: T) => {
+      try {
+        return await read();
+      } catch {
+        return none;
+      }
+    };
+    const [people, todos, notes, moments] = await Promise.all([
+      or(() => listSpeakers(), []),
+      or(() => lazy.followups().listFollowups(), []),
+      or(() => lazy.notesStore().listNotes(), []),
+      or(() => countMoments(0, Date.now()), 0),
+    ]);
     return {
       kind: 'reply',
-      text: facts.length
-        ? `Facts saved about you (${facts.length}): ${facts
-            .slice(0, 10)
-            .map((f) => f.text)
-            .join('; ')}${facts.length > 10 ? '; …' : ''}.`
-        : 'No facts about you are saved yet.',
+      text: aboutYou({
+        saved: all.filter((f) => f.status === 'saved').map((f) => f.text),
+        suggested: all.filter((f) => f.status === 'suggested').length,
+        people: people.filter((p) => !p.isOwner).length,
+        todos: todos.filter((f) => f.status === 'approved').length,
+        notes: notes.length,
+        moments,
+      }),
       link,
     };
   }
   return { kind: 'reply', text: `${label} is a page of Memory.`, link };
+}
+
+/**
+ * "Remember that …": the fact is saved; told again with another value ("the bins go out on
+ * Tuesday" when Monday is saved, "no, my code is 9921"), it takes the place of the saved fact it
+ * corrects and the reply says what it was. Which saved facts those are: the model's pick among
+ * the ones sharing words with it, checked in code (fact-extraction.ts replacedBy).
+ */
+async function rememberFact(fact: string, ask: typeof defaultAsk): Promise<RouteOutcome> {
+  const link = { label: 'Open saved facts', href: '/memory?tab=you' };
+  if (!fact.trim()) return { kind: 'reply', text: 'What should I remember?' };
+  const saved = (await savedFacts().catch(() => [])).filter((f) => f.status === 'saved');
+  if (saved.some((f) => addsNothing(fact, f.text)))
+    return { kind: 'reply', text: 'I already have that saved.', link };
+  const candidates = replaceCandidates(
+    fact,
+    saved.map((f) => f.text),
+  );
+  let picked: Set<number> | null = null;
+  if (candidates.length) {
+    const reply = await ask(replacePrompt(fact, candidates), '', 20).catch(() => '');
+    picked = parseSensitive(reply, candidates.length);
+  }
+  const old = replacedBy(fact, candidates, picked);
+  if (!old.length) {
+    await saveFact(fact);
+    return { kind: 'reply', text: "Got it, I'll remember that.", done: true, link };
+  }
+  await replaceFacts(
+    saved.filter((f) => old.includes(f.text)).map((f) => f.id),
+    fact,
+  );
+  console.log(`[facts] a fact told again replaced ${old.length} saved`);
+  return {
+    kind: 'reply',
+    text: `Updated. I had “${old.join('”, “')}” saved; now it is “${fact}”.`,
+    done: true,
+    link,
+  };
 }
 
 async function runFeedback(text: string): Promise<RouteOutcome> {
@@ -687,8 +754,7 @@ async function toolOutcome(
           kind: 'reply',
           text: "You're off the record, so I won't keep that. Leave Off the record and say it again.",
         };
-      await saveFact(str(a.fact).replace(/[.!]+$/, ''));
-      return { kind: 'reply', text: "Got it, I'll remember that.", done: true };
+      return rememberFact(str(a.fact).replace(/[.!]+$/, ''), ctx.ask ?? defaultAsk);
     case 'translate': {
       if (a.talk === true && !ctx.routine)
         return { kind: 'reply', text: openInterpreter(str(a.to)) };

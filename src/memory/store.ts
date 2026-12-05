@@ -1,6 +1,6 @@
 import { reclaimSpace, scheduleReclaim } from './reclaim';
 import { oneRunAtATime } from './one-run';
-import { isStaleSuggestion, newFacts } from './fact-extraction';
+import { contradicts, isStaleSuggestion, newFacts } from './fact-extraction';
 import { withRealDates } from './followup-logic';
 import SidekickNative, { type JournalEntry } from '../../modules/sidekick-native';
 import { isDownloaded, modelPath } from '@/engine/downloads';
@@ -27,6 +27,7 @@ import {
   PHOTO_EMBED_BATCH,
   mentionedName,
   timeWindow,
+  askedPart,
 } from './search-logic';
 import {
   addEvidence,
@@ -767,19 +768,29 @@ export async function setSpeakerDescription(
  * The owner's own lines not yet read for facts (oldest first). [toAssistant]: said to Sidekick
  * after the wake word (a request or question to it, which the fact prompt is told about).
  */
+/** Typed questions older than this are not read for facts (the first pass after an update). */
+const TYPED_FACTS_MS = 2 * 86_400_000;
+
+/**
+ * The owner's lines not yet read for facts: what they said aloud (in their voice), and what
+ * they typed to Sidekick in the chat (the question side of a saved exchange, last two days). A
+ * fact typed in passing ("my sister's birthday is 4 March, what should I get her?") was never
+ * suggested: only heard lines were read.
+ */
 export async function ownerLinesToScan(
   limit: number,
+  now = Date.now(),
 ): Promise<{ id: number; text: string; at: number; toAssistant: boolean }[]> {
   const db = await getDb();
   const r = await db.execute(
-    "SELECT m.id, m.text, m.at, m.kind FROM moments m JOIN speakers s ON s.id = m.speaker_id WHERE s.is_owner = 1 AND m.facts_scanned = 0 AND m.kind IN ('speech', 'question') AND length(m.text) > 0 ORDER BY m.at LIMIT ?",
-    [limit],
+    "SELECT m.id, m.text, m.at, m.kind FROM moments m LEFT JOIN speakers s ON s.id = m.speaker_id WHERE m.facts_scanned = 0 AND length(m.text) > 0 AND ((s.is_owner = 1 AND m.kind IN ('speech', 'question')) OR (m.kind = 'answer' AND m.at >= ?)) ORDER BY m.at LIMIT ?",
+    [now - TYPED_FACTS_MS, limit],
   );
   return r.rows.map((x) => ({
     id: x.id as number,
-    text: x.text as string,
+    text: x.kind === 'answer' ? askedPart(x.text as string) : (x.text as string),
     at: x.at as number,
-    toAssistant: x.kind === 'question',
+    toAssistant: x.kind !== 'speech',
   }));
 }
 
@@ -1007,16 +1018,32 @@ export async function saveFact(
   ]);
 }
 
+/**
+ * A fact told again with another value takes the place of the saved facts it replaces
+ * ([replaced]: their ids; fact-extraction.ts replacedBy), in one step.
+ */
+export async function replaceFacts(replaced: number[], text: string, saidAt = Date.now()) {
+  const db = await getDb();
+  for (const id of replaced) await db.execute('DELETE FROM facts WHERE id = ?', [id]);
+  await saveFact(text, 'saved', saidAt);
+}
+
 /** A suggested fact the owner approved; dated from when it was suggested, if it wasn't yet. */
 export async function approveFact(id: number) {
   const db = await getDb();
   const r = await db.execute('SELECT text, at FROM facts WHERE id = ?', [id]);
   const row = r.rows[0];
   if (!row) return;
-  await db.execute("UPDATE facts SET text = ?, status = 'saved' WHERE id = ?", [
-    withRealDates(row.text as string, new Date(row.at as number)),
-    id,
-  ]);
+  const text = withRealDates(row.text as string, new Date(row.at as number));
+  // Approved against a saved fact about exactly the same thing: the new value takes its place.
+  const old = await db.execute(
+    "SELECT id, text FROM facts WHERE status = 'saved' AND speaker_id IS NULL AND id != ?",
+    [id],
+  );
+  for (const o of old.rows)
+    if (contradicts(text, o.text as string, new Date(row.at as number)))
+      await db.execute('DELETE FROM facts WHERE id = ?', [o.id as number]);
+  await db.execute("UPDATE facts SET text = ?, status = 'saved' WHERE id = ?", [text, id]);
 }
 
 /** A new embedder file may place text slightly differently: re-embed every memory once. */
