@@ -10,13 +10,7 @@
  *          not saved as an exchange, so these never reach the pass; scored apart);
  *   said   lines said aloud (no forced choice): the pass as it was before typed lines were read.
  */
-import { parseSensitive, unmarked } from '@/memory/fact-extraction';
-import {
-  followupPrompt,
-  notFollowupCheckPrompt,
-  parseFollowups,
-  TYPED_WHO,
-} from '@/memory/followup-logic';
+import { followupPrompt, parseFollowups } from '@/memory/followup-logic';
 
 import { frac, Replay } from './replay';
 
@@ -127,14 +121,28 @@ const NOW = new Date(2026, 11, 5, 10, 0).getTime();
 
 /**
  * Ways to keep a typed line from becoming a follow-up when it holds nothing to do, measured side
- * by side. Tried before and dropped (5 Dec, one run): a forced choice by letter first (found
- * 4/10, quiet 7/8) and a plain yes/no question first (found 0/10, quiet 8/8). Here:
- *   none        the follow-up prompt alone, the line as "Me: …";
- *   label       the same, the line as "Me (typed to my assistant): …";
- *   check       none, then a second look at what it proposed (NOT_FOLLOWUP_CHECK);
- *   labelcheck  label, then the second look.
+ * by side. Tried and dropped (5 Dec, one run each): a forced choice by letter first (found 4/10,
+ * quiet 7/8), a yes/no question first (found 0/10), the line named "typed to my assistant"
+ * (the same as none), and a second look at what was proposed (it marked every proposal: found
+ * 0/10). Here:
+ *   none    the follow-up prompt alone;
+ *   timed   none, but only a proposal with a time said counts (code, from parseFollowups);
+ *   qrule   the follow-up prompt with one more sentence (QRULE);
+ *   shots   the follow-up prompt, with worked typed lines as its system prompt (SHOTS).
  */
-const DESIGNS = ['none', 'label', 'check', 'labelcheck'] as const;
+const DESIGNS = ['none', 'timed', 'qrule', 'shots'] as const;
+
+const QRULE =
+  'A question I asked (how, what, where) is not a follow-up unless I also said I must do it. ';
+
+const SHOTS =
+  'You find follow-ups in what I typed to my assistant. A question about how or what is not a ' +
+  'follow-up; something I said I have to do or go to is.\n\n' +
+  '1. Me: How do I change a tyre?\nNONE\n\n' +
+  '1. Me: I have to hand in the report by Monday, which font should I use?\n' +
+  '1 | todo | hand in the report | by Monday\n\n' +
+  '1. Me: What is the tallest mountain in Africa?\nNONE\n\n' +
+  '1. Me: I promised to bring a cake to the office on Friday\n1 | todo | bring a cake to the office | on Friday';
 
 test('followups', async () => {
   const rp = new Replay();
@@ -149,26 +157,18 @@ test('followups', async () => {
   const rows: Row[] = [];
   for (const design of DESIGNS)
     for (const [i, [set, asked, reply, want]] of CASES.entries()) {
-      const id = `fu-${design}-${i}`;
+      // "timed" reads none's replies.
+      const id = `fu-${design === 'timed' ? 'none' : design}-${i}`;
       const ask = rp.ask(id);
       const typed = reply != null;
-      const who = typed && design.startsWith('label') ? TYPED_WHO : 'Me';
-      const lines = [{ id: i + 1, at: NOW, text: asked, who }];
-      const out = await ask(followupPrompt(lines), '', 160);
+      const lines = [{ id: i + 1, at: NOW, text: asked, who: 'Me' }];
+      let prompt = followupPrompt(lines);
+      if (typed && design === 'qrule')
+        prompt = prompt.replace('If there are none', `${QRULE}If there are none`);
+      const out = await ask(prompt, typed && design === 'shots' ? SHOTS : '', 160);
       let found = parseFollowups(out, lines);
-      let note = '';
-      if (typed && design.endsWith('check') && found.length) {
-        const c = await ask(
-          notFollowupCheckPrompt(
-            found.map((f) => f.title),
-            asked,
-          ),
-          '',
-          20,
-        );
-        found = unmarked(found, parseSensitive(c, found.length));
-        note = ` [check: ${c.trim().slice(0, 20)}]`;
-      }
+      if (typed && design === 'timed') found = found.filter((f) => f.dueAt != null);
+      const note = '';
       if (!rp.done(id)) continue; // no reply yet
       rows.push({ design, set, asked, want, got: found.length, reply: out.slice(0, 120) + note });
     }
