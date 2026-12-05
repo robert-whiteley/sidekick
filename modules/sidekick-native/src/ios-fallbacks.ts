@@ -10,7 +10,6 @@
  */
 import type {
   AudioDevices,
-  CameraStatus,
   CameraStorage,
   DownloadStatus,
   SplitAudioProbe,
@@ -23,24 +22,6 @@ const NEEDS_ANDROID = 'Needs Android.';
 const noop = () => {};
 const none = () => [];
 const no = () => false;
-
-const idleCamera: CameraStatus = {
-  running: false,
-  source: 'phone',
-  activeSource: null,
-  paused: false,
-  sampleFps: 0,
-  videoFps: 0,
-  recording: false,
-  reason: null,
-  videoBlockedForSpace: false,
-  framesSeen: 0,
-  framesKept: 0,
-  pendingEmbeds: 0,
-  startedAt: null,
-  userPaused: false,
-  lockPaused: false,
-};
 
 const noStorage: CameraStorage = {
   videoBytes: 0,
@@ -91,15 +72,10 @@ export const IOS_FALLBACKS: Record<string, unknown> = {
   audioSetAsking: noop,
   audioSetOverride: noop,
 
-  // Live camera memory (needs filming in the background).
-  cameraStart: no,
-  cameraConfigure: noop,
-  cameraStop: noop,
-  cameraPause: noop,
-  cameraStatus: () => idleCamera,
+  // Camera memory and video (need filming in the background). The live camera itself runs on
+  // iPhone while the app is open (LiveCamera.swift: start, stop, pause, status, latest frames).
   cameraHold: noop,
   cameraFramesDrain: none,
-  cameraLatestFrames: none,
   cameraVideoBetween: async () => [],
   cameraFramesAround: async () => [],
   cameraStorageUsage: async () => noStorage,
