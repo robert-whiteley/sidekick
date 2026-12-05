@@ -2263,3 +2263,21 @@ largest ocean), word problems to `calculate`, routines to `reminder`, camera vs 
 reminders and alarms deleted through `delete_event` (a confirm card comes first), Sidekick's own
 settings vs `help`. Used only until the kept prompt is in: usually the first request after a
 start.
+
+## Answers in the user's language (5 Dec 2026)
+
+`bench/llm/lang.ts` (run by name: `-f bench=lang`): 24 made-up everyday questions, three in each
+of German, French, Spanish, Italian, Portuguese, Dutch, Polish and Japanese, each asked with the
+chat's usual system prompt and with the one the app uses when it is in that language
+(`systemPrompt(os, language)`: "Answer in German, …" in place of "Answer in English, …", nothing
+else changed). A reply counts when it is written in the question's language (by everyday words;
+Japanese by script); what it says is not judged.
+
+| Prompt                           | In the question's language |
+| -------------------------------- | -------------------------- |
+| as it was ("Answer in English")  | 2/24                       |
+| the language named (this branch) | 24/24                      |
+
+So the model did not answer in the user's language before, and does when the prompt names it.
+The English prompt is unchanged word for word. Not measured: requests for the phone's tools made
+in other languages (the sorter and fill benches are English), and answer quality per language.
