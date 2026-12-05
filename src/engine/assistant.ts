@@ -657,6 +657,11 @@ async function answerRequest(
             notTool: true,
             makeFile: o.ask,
           };
+        // A photo sent with it, asked for as a PDF of itself: a scanned page (scan.ts).
+        if (photoNow && o.ask.format === 'pdf' && o.ask.content === 'attached') {
+          const { scanToPdf } = await import('./scan');
+          return finishPlan(await scanToPdf([photoNow], o.ask.name, status));
+        }
         const { saveText, shapeFor } = await import('./save-as');
         // The content is written like any answer (the chat so far, memory, a photo sent with
         // it), in the kind's shape and not for the ear; code then makes the file from it.

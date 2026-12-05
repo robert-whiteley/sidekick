@@ -55,7 +55,7 @@ export const SAVE_TOOL: ToolSpec = {
       values: [...SAVE_CONTENTS],
       desc:
         'last_answer: the answer just given, as it is; new: content written now for this ' +
-        'request; attached: the attached file itself in another format',
+        'request; attached: the attached file or photos themselves in another format',
     },
     name: { type: 'string', desc: 'a short name for the file, a few words, no ending' },
     inside: { type: 'string', desc: 'for zip: the formats to put in it, comma-separated' },

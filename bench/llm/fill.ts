@@ -211,6 +211,9 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['save_as', 'Give me that as a web page', { format: 'html' }],
   ['save_as', 'Save that as Markdown', { format: 'markdown' }],
   ['save_as', 'Put that in a zip as a PDF and a Word file', { format: 'zip', inside: /pdf/i }],
+  // Photos sent with it: the photos themselves as a PDF (a scan), not text about them.
+  ['save_as', 'Scan these into one PDF', { format: 'pdf', content: 'attached' }],
+  ['save_as', 'Make a PDF of these photos', { format: 'pdf', content: 'attached' }],
   ['save_as', 'Make a bar chart of that', { format: 'chart', chart: 'bar' }],
   ['save_as', 'Show that as a pie chart', { format: 'chart', chart: 'pie' }],
   [

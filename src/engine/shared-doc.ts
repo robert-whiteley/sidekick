@@ -52,6 +52,7 @@ import { answerSheetQuestion, SHEET_SYSTEM } from './sheet-query';
 import { type ReadAsk, readAndAnswer } from './long-read';
 import { errorLabel, logLabel } from './log';
 import { safeFileName } from './device-tools-logic';
+import { drawChart } from './save-as';
 
 export type SharedAnswer = {
   text: string;
@@ -744,7 +745,6 @@ async function answerSheet(
     const title = chartTitleOf(r.table);
     const spec = chartFromRows(r.table, r.chart, title);
     if (spec && drawable(spec)) {
-      const { drawChart } = await import('./save-as');
       const drawn = await drawChart(spec, safeFileName(title, 'Chart', 'png'));
       if (drawn.kind === 'reply' && drawn.picture)
         return {
