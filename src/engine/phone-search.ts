@@ -7,11 +7,13 @@
  */
 import { Platform } from 'react-native';
 
+import SidekickNative from '../../modules/sidekick-native';
+import { askWithCloserLooks } from './closer-look';
 import { getSettings } from './settings';
 import { askLlm } from './llm';
 import { SYSTEM_PROMPT } from './prompts';
 import { getDb, vecParam } from '@/memory/db';
-import { queryVector, readRecentNow, searchPhotos, shownCopy } from '@/memory/gallery';
+import { detailCopy, queryVector, readRecentNow, searchPhotos, shownCopy } from '@/memory/gallery';
 import { embedPending } from '@/memory/store';
 import {
   answerPrompt,
@@ -205,11 +207,25 @@ export async function findOnPhone(
   const body = f.kind === 'file' && f.fileKey ? await wholeFile(f.fileKey) : f.excerpt;
   // Little text read from the photo: the model looks at the photo itself.
   const image = f.kind === 'photo' && body.trim().length < 40 ? (photoPath ?? null) : null;
-  const { text } = await askLlm(answerPrompt(question, f, body), image, onText, {
-    system: SYSTEM_PROMPT,
-    maxTokens: 200,
-    scratch: true,
-  });
+  const askAbout = (prompt: string, picture: string | null, shown: (full: string) => void) =>
+    askLlm(prompt, picture, shown, { system: SYSTEM_PROMPT, maxTokens: 200, scratch: true });
+  let text: string;
+  if (image) {
+    // The model may ask for closer looks: cut from a large copy of the original, not the chat's.
+    const detail = await detailCopy(f.ref);
+    try {
+      ({ text } = await askWithCloserLooks({
+        image: detail ?? image,
+        prompt: answerPrompt(question, f, body),
+        question: `Question: ${question}`,
+        ask: askAbout,
+        onText,
+        onStatus: status,
+      }));
+    } finally {
+      if (detail) SidekickNative.deleteFile(detail);
+    }
+  } else ({ text } = await askAbout(answerPrompt(question, f, body), null, onText));
   // Kept for a follow-on request about it ("share it", "delete that one": file-actions.ts).
   rememberFound({
     kind: f.kind,

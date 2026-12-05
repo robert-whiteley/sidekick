@@ -207,6 +207,8 @@ const REVIEWED: Record<string, string[]> = {
     'windowMin',
     'level',
   ],
+  // How many closer looks, their time, and each part's size and place in percent of the photo.
+  'src/engine/closer-look.ts': ['looks', 'ms', 'sizes'],
   'src/engine/describe-photos.ts': ['next.id'],
   'src/engine/downloads.ts': ['f.name', 'st.reason', 'attempt + 1'], // a model file of the catalog
   'src/engine/interpreter.ts': [

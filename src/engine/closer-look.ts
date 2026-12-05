@@ -69,7 +69,7 @@ const phoneDeps: LookDeps = {
 
 export type CloserAsk<T extends Pass> = (
   prompt: string,
-  image: string | null,
+  image: string,
   onText: (full: string) => void,
 ) => Promise<T>;
 
@@ -126,8 +126,9 @@ export async function askWithCloserLooks<T extends Pass>(o: {
       });
     }
     if (!cut) {
-      // No look left (or the part can't be cut): one plain answer from what it has seen.
-      r = await o.ask(answerNowPrompt(o.question), null, shown);
+      // No look left (or the part can't be cut): one plain answer, from the whole photo again
+      // (a throwaway chat holds nothing of the passes before).
+      r = await o.ask(answerNowPrompt(o.question), o.image, shown);
       if (parseLook(r.text)) {
         r = { ...r, text: NOT_SEEN };
         o.onText(NOT_SEEN);
@@ -145,10 +146,11 @@ export async function askWithCloserLooks<T extends Pass>(o: {
       deps.done(cut);
     }
   }
-  if (looks || spentMs)
-    console.log(
-      `[look] ${looks} closer ${looks === 1 ? 'look' : 'looks'} in ${Math.round(spentMs + r.stats.totalMs)} ms (${parts.join('; ') || 'none given'})`,
-    );
+  if (looks || spentMs) {
+    const ms = Math.round(spentMs + r.stats.totalMs);
+    const sizes = parts.join('; ') || 'none given';
+    console.log(`[look] closer looks: ${looks} in ${ms} ms (${sizes})`);
+  }
   return {
     ...r,
     stats: { ...r.stats, totalMs: spentMs + r.stats.totalMs, ttftMs: spentMs + r.stats.ttftMs },

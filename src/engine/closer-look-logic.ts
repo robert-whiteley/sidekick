@@ -58,7 +58,7 @@ export function closerPrompt(question: string, more: boolean): string {
 
 /** When it still asks after the last look it may have: one plain answer, no more looks. */
 export function answerNowPrompt(question: string): string {
-  return `No closer look is possible. Answer from what you have seen, and say what you could not make out.\n${question}`;
+  return `No closer look is possible. Answer from what you can see in the photo, and say what you could not make out.\n${question}`;
 }
 
 const NUM = String.raw`\d+(?:\.\d+)?`;

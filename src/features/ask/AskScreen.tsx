@@ -234,9 +234,13 @@ import { integrationsNative } from '@/integrations/native';
 import { alsoSaveTakenPhoto } from '@/features/media/save-to-gallery';
 import { AttachmentBar, ComposerAttachments, TextResultActions } from './AttachmentBar';
 import {
+  addPhoto,
   type ComposerPhoto,
   composerChips,
+  photoChipIndex,
+  photoPaths,
   questionForEmpty,
+  removePhoto,
   type SentFile,
   sentFile,
   sentPhoto,
@@ -1146,21 +1150,23 @@ export function AskScreen({
     setFilePending(false);
   }, [setFilePending]);
 
-  /** Removed with its ×, or replaced: a shutter photo nobody sent is deleted. */
+  /** Removed or replaced by a file: shutter photos nobody sent are deleted. */
   const dropPhoto = useCallback(() => {
     const p = photoRef.current;
     if (p?.from === 'camera') SidekickNative.deleteFile(p.path);
+    for (const x of p?.more ?? []) if (x.from === 'camera') SidekickNative.deleteFile(x.path);
     setPhoto(null);
   }, [setPhoto]);
 
-  // One photo or file waits at a time (the engine answers about one): a new one replaces it.
+  // Photos add up (several photos, one question); a file waiting gives way to a photo.
   const attachPhoto = useCallback(
     (p: ComposerPhoto) => {
-      if (photoRef.current?.path !== p.path) dropPhoto();
       if (filePendingRef.current) closeAttachment();
-      setPhoto(p);
+      const added = addPhoto(photoRef.current, p);
+      if (added.dropped) SidekickNative.deleteFile(added.dropped);
+      setPhoto(added.photo);
     },
-    [closeAttachment, dropPhoto, setPhoto],
+    [closeAttachment, setPhoto],
   );
 
   // Shared into Sidekick from another app, or attached with the paperclip: a picture or a file,
@@ -1492,7 +1498,15 @@ export function AskScreen({
         at,
         spoken: voiced,
         offRecord: offRecordNow,
-        ...(photoNow ? { media: [{ momentAt: at, kind: 'photo', path: photoNow.path }] } : {}),
+        ...(photoNow
+          ? {
+              media: photoPaths(photoNow).map((path) => ({
+                momentAt: at,
+                kind: 'photo' as const,
+                path,
+              })),
+            }
+          : {}),
         ...(fileNow ? { file: fileNow } : {}),
       },
       {
@@ -1584,6 +1598,8 @@ export function AskScreen({
         where,
         setting,
         heard,
+        // Several photos, one question: the ones after the first.
+        morePhotos: photoPaths(photoNow ?? null).slice(1),
         // Lookup off and the answer couldn't give the facts: the browser link, under it.
         onWebOffer: () => {
           webOffered = true;
@@ -2225,8 +2241,12 @@ export function AskScreen({
 
   const chips = composerChips(photo, filePending ? attachment : null);
   const removeChip = (key: string) => {
-    if (key.startsWith('p')) dropPhoto();
-    else closeAttachment();
+    const index = photoChipIndex(key);
+    if (index === null) return closeAttachment();
+    if (!photoRef.current) return;
+    const left = removePhoto(photoRef.current, index);
+    if (left.dropped) SidekickNative.deleteFile(left.dropped);
+    setPhoto(left.photo);
   };
 
   // An empty chat: a few things to try (the same ones as the first-run hello).

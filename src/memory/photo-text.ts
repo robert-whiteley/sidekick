@@ -51,6 +51,13 @@ export function ocrPromptLine(read: string | null): string {
   return read ? `Text read from the photo by OCR (exact): "${read}"\n` : '';
 }
 
+/** The same for several photos sent together: each photo's text under its number. */
+export function ocrPromptLines(read: (string | null)[]): string {
+  return read
+    .map((r, i) => (r ? `Text read from photo ${i + 1} by OCR (exact): "${r}"\n` : ''))
+    .join('');
+}
+
 /** Adds the description to a moment's text (once). */
 export function appendSeen(text: string, description: string): string {
   const base = text.replace(/\n?Seen: .*$/s, '').trim();
