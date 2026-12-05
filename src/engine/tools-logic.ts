@@ -681,7 +681,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'listening',
-    desc: 'start or stop listening to the conversations around me, or show them as live captions',
+    desc: 'start or stop listening to the conversations around me; live captions of what is said',
     kind: 'action',
     args: {
       on: bool(),
