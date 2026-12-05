@@ -38,6 +38,7 @@ import {
 } from './extras-logic';
 import { integrationsNative } from './native';
 import { matchApp } from './phone-controls-logic';
+import { iosExtra } from './ios-links';
 import { isOn } from './prefs';
 import type { PlannedAction } from './types';
 import { errorLabel } from '@/engine/log';
@@ -66,6 +67,9 @@ const NOT_HERE = "That isn't possible on this phone yet.";
 
 export async function runExtra(e: Extra, now = new Date()): Promise<PlannedAction | null> {
   const n = integrationsNative();
+  // iPhone: rides and searches hand a link to the system (ios-links.ts).
+  if (Platform.OS === 'ios' && (e.type === 'ride' || e.type === 'search'))
+    return iosExtra(e, locale(), sidekickOnline);
   switch (e.type) {
     case 'battery':
       if (!isOn('phoneInfo', 'battery')) return off('Battery and storage');

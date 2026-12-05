@@ -73,8 +73,10 @@ export const INTEGRATIONS: Integration[] = [
     name: 'Phone controls',
     description:
       'Open apps, torch, volume, Do Not Disturb, brightness, and "play X on Spotify". Wi-Fi, Bluetooth, mobile data and airplane mode open their switch: Android doesn’t let apps flip them.',
+    descriptionIphone:
+      'Open the common apps by name, the torch and the screen brightness. An iPhone doesn’t let apps flip other switches or see which apps are installed.',
     switches: [
-      { id: 'apps', label: 'Open apps by name', default: true },
+      { id: 'apps', label: 'Open apps by name', default: true, iphone: true },
       { id: 'torch', label: 'Torch', default: true },
       { id: 'volume', label: 'Volume', default: true },
       { id: 'dnd', label: 'Do Not Disturb', default: true },
@@ -108,9 +110,11 @@ export const INTEGRATIONS: Integration[] = [
     name: 'Other apps',
     description:
       'Order a ride (Uber with the destination set; Bolt, Lyft, FREENOW open ready), navigate with Waze, and search YouTube, Spotify, Amazon, the Play Store, Maps or the web. You finish in that app.',
+    descriptionIphone:
+      'Order a ride (Uber with the destination set; Lyft opens ready), navigate with Waze, and search YouTube, Spotify, Amazon, Maps or the web. You finish in that app.',
     switches: [
-      { id: 'rides', label: 'Rides', default: true },
-      { id: 'search', label: 'Search and Waze', default: true },
+      { id: 'rides', label: 'Rides', default: true, iphone: true },
+      { id: 'search', label: 'Search and Waze', default: true, iphone: true },
     ],
     androidOnly: true,
   },

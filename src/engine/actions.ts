@@ -47,6 +47,7 @@ import {
   sendMessage,
   threadFor,
 } from '@/integrations/messages';
+import { iosCall, iosNavigate } from '@/integrations/ios-links';
 import { integrationsNative, messageThreads, nowPlaying } from '@/integrations/native';
 import type { Intent } from '@/integrations/parse';
 import { isOn } from '@/integrations/prefs';
@@ -431,6 +432,7 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       };
     }
     case 'navigate': {
+      if (!native && Platform.OS === 'ios') return iosNavigate(intent.destination, intent.mode);
       if (!native) return notOnPhone();
       if (!isOn('maps', 'navigate')) return off('Directions');
       const ok = native.navigate(intent.destination, intent.mode);
@@ -552,7 +554,7 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       return { kind: 'draft', draft };
     }
     case 'call': {
-      if (!native) return notOnPhone();
+      if (!native && Platform.OS !== 'ios') return notOnPhone();
       const c = await findContact(intent.name).catch(() => null);
       const draft = makeDraft(
         'call',
@@ -1045,8 +1047,14 @@ export async function runAction(id: string): Promise<Draft> {
       }
       case 'call': {
         const native = integrationsNative();
-        if (!native) return finish(d, 'failed', 'Calls are not possible on this phone');
+        if (!native && Platform.OS !== 'ios')
+          return finish(d, 'failed', 'Calls are not possible on this phone');
         if (!d.fields.to) return finish(d, 'failed', `No number for ${d.fields.name}`);
+        // iPhone: the system shows its own "Call?" sheet, and the call starts when it is confirmed.
+        if (!native)
+          return (await iosCall(d.fields.to))
+            ? finish(d, 'sent', 'Opened the call: confirm it on the screen')
+            : finish(d, 'failed', 'I could not start the call');
         let direct = isOn('calls', 'direct');
         if (direct) {
           const p = 'android.permission.CALL_PHONE' as const;

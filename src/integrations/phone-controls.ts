@@ -2,7 +2,10 @@
  * Runs phone controls (phone-controls-logic.ts) for the model's tool calls (tools.ts). Each
  * control has its own switch in Settings → Connections → Phone controls.
  */
+import { Platform } from 'react-native';
+
 import type { PlannedAction } from './types';
+import { iosOpenApp } from './ios-links';
 import { needAccess } from '@/engine/access';
 import { integrationsNative } from './native';
 import { isOn } from './prefs';
@@ -57,6 +60,8 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
       'Hold the home button (or swipe up from a bottom corner) while the screen is showing, and I’ll look at it. That needs Sidekick as the phone’s assistant: Settings → Ways to open Sidekick.',
     );
   }
+  // iPhone: an app is opened by the link it registers (ios-links.ts).
+  if (c.type === 'openApp' && Platform.OS === 'ios') return iosOpenApp(c.name);
   if (!n) return did(false, '', NOT_HERE);
   switch (c.type) {
     case 'openApp': {
