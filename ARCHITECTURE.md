@@ -257,6 +257,8 @@ GPU and NPU backends, and store-signed builds. The SessionStart hook (`scripts/s
 never fails a session: it fast-forwards main, installs the packages in a cloud container, says
 "Disk low" under 15 GB free, and runs the silent store check when something is outstanding.
 
+**Offline encyclopedia data** (`scripts/build-encyclopedia.py`, `.github/workflows/encyclopedia.yml`, manual): the opening of every Simple English Wikipedia article (CC BY-SA 4.0: commercial use allowed, with attribution and the data file shared under the same licence) in one SQLite file with an FTS5 index (`article`, `find`, and `about` holding source, licence and snapshot). Not used by the app yet. Open point, the owner's to decide: where the file is hosted. The only free host that needs no new account is a pre-release of this repository, but its address holds the developer's account name, which app code must not (`__tests__/no-developer-details-test.ts` exempts only third-party projects' downloads). A free Hugging Face organisation named after the app would do; nothing is paid for either way.
+
 ## Security
 
 See [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).
