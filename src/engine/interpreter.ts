@@ -23,6 +23,7 @@ import {
   namesLanguage,
   STT_DIRS,
   sttEngine,
+  sttWarmUp,
   theirLanguage,
   TURN_MAX_TOKENS,
   turnPrompt,
@@ -32,6 +33,7 @@ import {
 } from './interpreter-logic';
 import { heardNotTheirs } from './interpreter-heard';
 import { askLlm, cancelLlm, ensureLlm } from './llm';
+import { errorLabel } from './log';
 import { askMicPermission } from './listen';
 import { MODEL_FILES, type ModelFile } from './models';
 import { pendingQuestions } from './pending-question';
@@ -279,6 +281,7 @@ async function prepare() {
     const missing = sttFilesFor(theirs).filter((f) => !isDownloaded(f));
     set({ stt: missing.length ? 'download' : 'ready', sttProgress: null });
     if (!missing.length) keep(theirs);
+    warmStt(theirs, !missing.length);
     if (missing.length) {
       const net = await connection().catch(() => ({ wifi: false, online: false }));
       // On Wi-Fi it just starts; on mobile data or offline the screen says what's needed.
@@ -289,6 +292,20 @@ async function prepare() {
   if (state.theirs.code !== theirs.code) return;
   set({ voices: { me, them } });
   void recheckWhilePending();
+}
+
+/**
+ * Loads both sides' speech models while the screen opens (natively, on a thread of its own), so
+ * the first turn is heard as fast as the later ones (interpreter-logic.ts sttWarmUp).
+ */
+function warmStt(theirs: InterpretLanguage, downloaded: boolean) {
+  const w = sttWarmUp(theirs, { android: Platform.OS === 'android', downloaded });
+  if (!w) return;
+  try {
+    SidekickNative.interpretWarm?.(w.kind, w.dir, w.language);
+  } catch (e) {
+    console.log(`[interpret] speech models not loaded ahead: ${errorLabel(e)}`);
+  }
 }
 
 /** Bumped by each new voice check, so only the latest keeps asking. */
@@ -337,7 +354,10 @@ export async function downloadStt(allowMobile = false) {
         allowMobile ? false : wifiOnlyDownloads(),
       );
     keep(theirs);
-    if (state.theirs.code === theirs.code) set({ stt: 'ready', sttProgress: null });
+    if (state.theirs.code === theirs.code) {
+      set({ stt: 'ready', sttProgress: null });
+      warmStt(theirs, true);
+    }
   } catch (e) {
     set({ stt: 'download', sttProgress: null, notice: `Download stopped: ${String(e)}` });
   }

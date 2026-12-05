@@ -15,6 +15,7 @@ import {
   partialTranslation,
   STT_DIRS,
   sttEngine,
+  sttWarmUp,
   theirLanguage,
   turnPrompt,
   VOICE_RECHECK_MS,
@@ -265,5 +266,20 @@ describe("the other person's language when two are named", () => {
     expect(theirLanguage('English')?.code).toBe('en');
     expect(theirLanguage('Klingon')).toBeNull();
     expect(theirLanguage('what is the weather')).toBeNull();
+  });
+});
+
+describe('speech models loaded as the interpreter opens', () => {
+  it("the other language's engine, once it is downloaded, on Android", () => {
+    expect(sttWarmUp(es, { android: true, downloaded: true })).toEqual({
+      kind: 'canary',
+      dir: STT_DIRS.canary,
+      language: 'es',
+    });
+    expect(sttWarmUp(ja, { android: true, downloaded: true })?.kind).toBe('nemo_ctc');
+  });
+  it('nothing while its model is still to download, and nothing on the iPhone', () => {
+    expect(sttWarmUp(es, { android: true, downloaded: false })).toBeNull();
+    expect(sttWarmUp(es, { android: false, downloaded: true })).toBeNull();
   });
 });
