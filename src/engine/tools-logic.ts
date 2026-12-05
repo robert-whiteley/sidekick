@@ -688,7 +688,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'camera',
-    desc: 'switch the live camera on or off, or take a photo or a short video',
+    desc: 'switch the live camera on or off, or take a photo or a short video with it',
     kind: 'action',
     args: {
       on: bool(false),
@@ -699,9 +699,11 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'camera_setting',
+    // "how the live camera works" keeps "Use the selfie camera" off camera_app (cloud bench,
+    // 5 Dec: "change the camera: lens ..." sent it there).
     desc:
-      'change the camera: lens (front or selfie, back, wide, telephoto, macro), zoom, flash, ' +
-      'brightness, self-timer, frame rate, image detail',
+      'change how the live camera works: front or back (selfie), wide, telephoto or macro lens, ' +
+      'zoom, flash, brightness, self-timer, frame rate, image detail',
     kind: 'action',
     args: {
       frames: s('frame rate: more, fewer, normal, or a number per second'),
