@@ -15,6 +15,7 @@ const root = `${__dirname}/..`;
 const ALLOWED = [
   'src/engine/downloads.ts', // model downloads (Wi-Fi only by default)
   'src/engine/quick-fixes.ts', // "Get quick fixes" switch
+  'src/engine/store-update.ts', // "Is my app up to date?": Apple's public lookup, only when asked
   'src/web/lookup.ts', // Online lookup (off by default)
   'src/web/page.ts', // Reads a web link the user shared or pasted (that page only)
   'src/web/rate-limit.ts', // Online lookup: the request wrapper (Wikimedia budget, one retry)
@@ -26,6 +27,7 @@ const ALLOWED = [
   'src/integrations/google-tasks.ts',
   'src/integrations/drive-backup.ts',
   'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Downloads.kt', // model downloads
+  'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/StoreUpdate.kt', // "Is my app up to date?": asks the Play Store app, only when asked
 ].sort();
 
 /**
@@ -39,7 +41,7 @@ const USER_HOST: Record<string, RegExp> = {
 };
 
 const NETWORK =
-  /\bfetch\s*\(|[=:,(]\s*fetch\b|typeof fetch\b|XMLHttpRequest|new WebSocket|EventSource|createDownloadResumable|createDownloadTask|downloadFileAsync|uploadAsync|checkForUpdateAsync|fetchUpdateAsync|java\.net\.URL\b|HttpURLConnection|URLSession|OkHttp|\bSocket\(/;
+  /\bfetch\s*\(|[=:,(]\s*fetch\b|typeof fetch\b|XMLHttpRequest|new WebSocket|EventSource|createDownloadResumable|createDownloadTask|downloadFileAsync|uploadAsync|checkForUpdateAsync|fetchUpdateAsync|java\.net\.URL\b|HttpURLConnection|URLSession|OkHttp|AppUpdateManager|\bSocket\(/;
 
 function files(dir: string): string[] {
   return fs.readdirSync(`${root}/${dir}`, { withFileTypes: true }).flatMap((e) => {

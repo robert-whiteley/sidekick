@@ -506,3 +506,88 @@ class AwaitReplyTest {
     assertTrue(t.active(2000 + Turns.FOLLOW_UP_MS - 1))
   }
 }
+
+class MissedWindowTest {
+  @Test
+  fun aLineJustOutsideTheReplyWindowSaysByHowMuch() {
+    val t = Turns()
+    t.awaitReply(10_000)
+    val closes = 10_000 + Turns.FOLLOW_UP_MS
+    assertNull(t.missedWindow(11_500)) // inside: a reply
+    assertEquals("began 500 ms after the reply window closed", t.missedWindow(closes + 500))
+    assertEquals("began 2000 ms before the reply window opened", t.missedWindow(8_000))
+    assertNull(t.missedWindow(closes + Turns.NEAR_MS + 1)) // long after: ordinary talk
+  }
+
+  @Test
+  fun nothingIsSaidOnceTheReplyWasTakenOrBeforeAnyWindow() {
+    val t = Turns()
+    assertNull(t.missedWindow(5_000))
+    t.awaitReply(10_000)
+    t.questionTaken()
+    assertNull(t.missedWindow(10_000 + Turns.FOLLOW_UP_MS + 500))
+  }
+}
+
+class MicHealthTest {
+  private val audio = FloatArray(512) { if (it % 2 == 0) 0.01f else -0.01f }
+  private val zeros = FloatArray(512)
+
+  @Test
+  fun aDeadRecorderIsOpenedAgainAtOnceThenNotInALoop() {
+    // vc23: "dead IAudioRecord" as the question was taken; reads then failed and the mic stayed deaf.
+    val h = MicHealth()
+    h.opened(0)
+    assertEquals(MicHealth.Step.OK, h.read(512, audio, 32))
+    assertEquals(MicHealth.Step.REOPEN, h.read(-6, audio, 64))
+    assertEquals("read error -6", h.why)
+    h.opened(70)
+    // Still dead: waits, and tries again only after the gap (then doubling).
+    assertEquals(MicHealth.Step.WAIT, h.read(-6, audio, 100))
+    assertEquals(MicHealth.Step.WAIT, h.read(-6, audio, 64 + MicHealth.REOPEN_GAP_MS - 1))
+    assertEquals(MicHealth.Step.REOPEN, h.read(-6, audio, 64 + MicHealth.REOPEN_GAP_MS))
+    assertEquals(MicHealth.Step.WAIT, h.read(-6, audio, 64 + 2 * MicHealth.REOPEN_GAP_MS))
+    assertEquals(MicHealth.Step.REOPEN, h.read(-6, audio, 64 + 3 * MicHealth.REOPEN_GAP_MS))
+    // Audio again: the next failure is handled at once.
+    assertEquals(MicHealth.Step.OK, h.read(512, audio, 20_000))
+    assertEquals(MicHealth.Step.REOPEN, h.read(-3, audio, 20_032))
+  }
+
+  @Test
+  fun silenceOrNothingForTooLongIsAStall() {
+    val h = MicHealth()
+    h.opened(0)
+    assertEquals(MicHealth.Step.OK, h.read(512, audio, 0))
+    // Exact zeros (a silenced recorder) are still processed until the stall.
+    assertEquals(MicHealth.Step.OK, h.read(512, zeros, 32))
+    assertEquals(MicHealth.Step.OK, h.read(512, zeros, 32 + MicHealth.STALL_MS - 1))
+    assertEquals(MicHealth.Step.REOPEN, h.read(512, zeros, 32 + MicHealth.STALL_MS))
+    assertEquals("only silence (zeros) for ${MicHealth.STALL_MS} ms", h.why)
+    val g = MicHealth()
+    g.opened(0)
+    assertEquals(MicHealth.Step.WAIT, g.read(0, audio, 10))
+    assertEquals(MicHealth.Step.REOPEN, g.read(0, audio, 10 + MicHealth.STALL_MS))
+  }
+
+  @Test
+  fun aQuietRoomIsNotAStall() {
+    val h = MicHealth()
+    h.opened(0)
+    val faint = FloatArray(512) { 1e-6f }
+    for (t in 0L..10_000L step 32) assertEquals(MicHealth.Step.OK, h.read(512, faint, t))
+    assertFalse(h.stalled(10_000))
+  }
+
+  @Test
+  fun seenFromAnotherThreadAReadThatBlocksIsAStall() {
+    val h = MicHealth()
+    assertFalse(h.stalled(100_000)) // never opened
+    h.opened(1_000)
+    assertFalse(h.stalled(1_000 + MicHealth.STALL_MS - 1))
+    assertTrue(h.stalled(1_000 + MicHealth.STALL_MS))
+    h.read(512, audio, 5_000)
+    assertFalse(h.stalled(5_100))
+    h.opened(9_000) // opened again: counted from then
+    assertFalse(h.stalled(9_000 + MicHealth.STALL_MS - 1))
+  }
+}
