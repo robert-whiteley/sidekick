@@ -120,8 +120,9 @@ object PhoneControls {
       when (dir) {
         "up" -> repeat(2) { am.adjustStreamVolume(s, AudioManager.ADJUST_RAISE, flags) }
         "down" -> repeat(2) { am.adjustStreamVolume(s, AudioManager.ADJUST_LOWER, flags) }
-        "mute" -> am.setStreamVolume(s, min, flags)
-        "unmute", "max" -> am.setStreamVolume(s, max, flags)
+        "mute" -> am.adjustStreamVolume(s, AudioManager.ADJUST_MUTE, flags)
+        "unmute" -> am.adjustStreamVolume(s, AudioManager.ADJUST_UNMUTE, flags)
+        "max" -> am.setStreamVolume(s, max, flags)
         "set" -> am.setStreamVolume(s, ((percent.coerceIn(0, 100) * max + 50) / 100).coerceAtLeast(min), flags)
       }
       am.getStreamVolume(s) * 100 / max
