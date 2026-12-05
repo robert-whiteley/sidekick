@@ -381,6 +381,19 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
   ['file-ans-what', 'What does this document say about refunds?', ['answer'], { file: true }],
   ['file-ans-quiz', 'Quiz me on this chapter', ['answer'], { file: true }],
   ['file-ans-photo', 'How much did I spend in total?', ['answer'], { photo: true }],
+  // Several photos or files sent with one request (many-inputs.ts): the sorter sees a photo or a
+  // file attached, as with one.
+  ['many-compare', 'Compare these two contracts', ['answer'], { file: true }],
+  ['many-cheapest', 'Which of these is the cheapest?', ['answer'], { photo: true }],
+  ['many-sum', 'Summarise all of these', ['answer'], { file: true }],
+  ['many-pdf', 'Combine these into one PDF', ['do:save_as'], { file: true }],
+  ['many-photos-csv', 'Put these business cards into a CSV file', ['do:save_as'], { photo: true }],
+  [
+    'many-book-cards',
+    'Make flashcards from this book as a spreadsheet',
+    ['do:save_as'],
+    { file: true },
+  ],
   ['file-note', 'Write a note: buy stamps', ['do:note'], {}],
   ['dev-read', 'Read this screen to me', ['do:screen_text'], { device: screen, photo: true }],
   ['dev-read2', 'Read it out loud', ['do:screen_text'], { device: screen, photo: true }],

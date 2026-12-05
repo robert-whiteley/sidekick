@@ -169,7 +169,7 @@ export function sheetsMarkdown(sheets: Sheet[]): string {
       s = v.serial % 1 ? t.slice(0, 16).replace('T', ' ') : t.slice(0, 10);
     } else if (typeof v === 'number') s = String(v);
     else s = formatValue(v);
-    return s.replace(/[|\r\n]+/g, ' ');
+    return s.replace(/[\r\n]+/g, ' ').replace(/\|/g, '\\|');
   };
   return sheets
     .filter((s) => !s.hidden && s.rows.length)

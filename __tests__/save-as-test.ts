@@ -162,7 +162,7 @@ describe('from what is attached', () => {
   };
 
   it('the attached spreadsheet in another format: its cells, no model', async () => {
-    const r = await fileFromAttachment(
+    const { plan: r } = await fileFromAttachment(
       sheet,
       'Save this as CSV',
       { format: 'csv', name: '', content: 'attached' },
@@ -210,7 +210,7 @@ describe('from what is attached', () => {
       return { text: '| a |\n|---|\n| half' };
     });
     const doc: Attachment = { kind: 'text', name: 'geo.txt', at: 1, text: 'Some text.' };
-    const r = await fileFromAttachment(
+    const { plan: r } = await fileFromAttachment(
       doc,
       'As a PDF',
       { format: 'pdf', name: 'x' },
@@ -222,7 +222,7 @@ describe('from what is attached', () => {
   });
 
   it('an attachment that could not be read says so', async () => {
-    const r = await fileFromAttachment(
+    const { plan: r } = await fileFromAttachment(
       { kind: 'file', name: 'x.bin', at: 1, error: "I couldn't open that file." },
       'As a PDF',
       { format: 'pdf', name: 'x' },

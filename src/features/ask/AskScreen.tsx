@@ -231,6 +231,8 @@ import {
 } from '@/engine/shared-doc';
 import type { Attachment } from '@/engine/shared-doc-logic';
 import { fileFromAttachment } from '@/engine/attached-file';
+import { readInputs } from '@/engine/many-inputs';
+import { type ChatInput, MAX_INPUTS } from '@/engine/many-inputs-logic';
 import type { FileAsk } from '@/engine/save-as';
 import { integrationsNative } from '@/integrations/native';
 import { alsoSaveTakenPhoto } from '@/features/media/save-to-gallery';
@@ -238,7 +240,12 @@ import { AttachmentBar, ComposerAttachments, TextResultActions } from './Attachm
 import {
   type ComposerPhoto,
   composerChips,
+  inputsToSend,
   questionForEmpty,
+  roomForMore,
+  sentSet,
+  type Waiting,
+  waitingNow,
   type SentFile,
   sentFile,
   sentPhoto,
@@ -458,6 +465,13 @@ export function AskScreen({
   const setPhoto = useCallback((p: ComposerPhoto | null) => {
     photoRef.current = p;
     setPhotoState(p);
+  }, []);
+  // More things waiting beside it: several photos and files go with one message.
+  const [more, setMoreState] = useState<Waiting[]>([]);
+  const moreRef = useRef<Waiting[]>([]);
+  const setMore = useCallback((list: Waiting[]) => {
+    moreRef.current = list;
+    setMoreState(list);
   }, []);
   const [filePending, setFilePendingState] = useState(false);
   const filePendingRef = useRef(false);
@@ -1141,6 +1155,8 @@ export function AskScreen({
     if (a?.recordingId && !a.text && !a.error && (a.progress ?? 0) < 1)
       cancelRecording(a.recordingId);
     a?.frames?.forEach((f) => SidekickNative.deleteFile(f.path));
+    // A long PDF's copy, kept until all of it was read.
+    if (a?.kind === 'pdf' && a.path) SidekickNative.deleteFile(a.path);
     // Selected text: the other app gets nothing back, and its waiting step closes.
     if (a?.kind === 'selection' && a.replaceable) integrationsNative()?.finishProcessText?.(null);
     attachmentRef.current = null;
@@ -1155,14 +1171,53 @@ export function AskScreen({
     setPhoto(null);
   }, [setPhoto]);
 
-  // One photo or file waits at a time (the engine answers about one): a new one replaces it.
+  // Several photos and files can wait: what waits already (a photo, or a file not sent yet)
+  // moves over, and the new one takes its place. False when the message is full.
+  const keepWaiting = useCallback((): boolean => {
+    const pending = filePendingRef.current ? attachmentRef.current : null;
+    const now = waitingNow(photoRef.current, pending);
+    if (!now) return true;
+    if (!roomForMore(moreRef.current)) {
+      setStatus(`A message can carry up to ${MAX_INPUTS} photos and files.`);
+      return false;
+    }
+    setMore([...moreRef.current, now]);
+    if (photoRef.current) setPhoto(null);
+    else {
+      attachmentRef.current = null;
+      setAttachment(null);
+      setFilePending(false);
+    }
+    return true;
+  }, [setFilePending, setMore, setPhoto]);
+
+  /** Everything else waiting is dropped (a new chat, or its ×): unsent shutter photos go. */
+  const dropMore = useCallback(
+    (key?: string) => {
+      for (const w of moreRef.current) {
+        if (key && w.key !== key) continue;
+        if (w.camera && w.input.kind === 'photo') SidekickNative.deleteFile(w.input.path);
+        if (w.input.kind === 'file') {
+          const a = w.input.attachment;
+          if (a.recordingId && !a.text && !a.error) cancelRecording(a.recordingId);
+          a.frames?.forEach((f) => SidekickNative.deleteFile(f.path));
+          if (a.kind === 'pdf' && a.path) SidekickNative.deleteFile(a.path);
+        }
+      }
+      setMore(key ? moreRef.current.filter((w) => w.key !== key) : []);
+    },
+    [setMore],
+  );
+
   const attachPhoto = useCallback(
     (p: ComposerPhoto) => {
-      if (photoRef.current?.path !== p.path) dropPhoto();
-      if (filePendingRef.current) closeAttachment();
+      if (photoRef.current?.path !== p.path && !keepWaiting()) {
+        if (p.from === 'camera') SidekickNative.deleteFile(p.path);
+        return;
+      }
       setPhoto(p);
     },
-    [closeAttachment, dropPhoto, setPhoto],
+    [keepWaiting, setPhoto],
   );
 
   // Shared into Sidekick from another app, or attached with the paperclip: a picture or a file,
@@ -1187,9 +1242,12 @@ export function AskScreen({
             attachPhoto({ path: a.path, at: Date.now(), from: 'picked' });
             return;
           }
-          dropPhoto();
           setScreen(null);
-          if (attachmentRef.current && attachmentRef.current.at !== a.at) closeAttachment();
+          // A photo or an unsent file waiting: this one joins it. A file already sent (the
+          // chat's attachment) is replaced, as before.
+          if (photoRef.current || filePendingRef.current) {
+            if (!keepWaiting()) return;
+          } else if (attachmentRef.current && attachmentRef.current.at !== a.at) closeAttachment();
           attachmentRef.current = a;
           setAttachment(a);
           setFilePending(true);
@@ -1197,7 +1255,7 @@ export function AskScreen({
         .catch((e) => console.log(`[share] ${errorLabel(e)}`))
         .finally(() => setStatus(''));
     },
-    [attachPhoto, closeAttachment, dropPhoto, setFilePending, setQuestion],
+    [attachPhoto, closeAttachment, keepWaiting, setFilePending, setQuestion],
   );
   useEffect(() => watchShares(openShared), [openShared]);
   const attachFile = () => {
@@ -1334,20 +1392,42 @@ export function AskScreen({
     // What waits in the composer goes with this message (not with a Try again, a queued one or a
     // routine's question): the photo, or the file not sent yet. Try again keeps its own photo.
     const fromComposer = !again && !from && !routineRef.current;
-    const photoNow = from
+    const onePhoto = from
       ? (from.photo ?? null)
       : again
         ? (again.photo ?? null)
         : fromComposer
           ? photoRef.current
           : null;
-    const fileNow: SentFile | null = from
-      ? (from.file ?? null)
-      : fromComposer && filePendingRef.current && attachmentRef.current
-        ? sentFile(attachmentRef.current)
+    // Several things waiting: they go together, read as one (many-inputs.ts), not as a photo.
+    const manyNow: ChatInput[] | null = from
+      ? (from.inputs ?? null)
+      : fromComposer
+        ? inputsToSend(
+            moreRef.current,
+            photoRef.current,
+            filePendingRef.current ? attachmentRef.current : null,
+          )
         : null;
+    const photoNow = manyNow ? null : onePhoto;
+    const fileNow: SentFile | null = manyNow
+      ? sentSet(manyNow)
+      : from
+        ? (from.file ?? null)
+        : fromComposer && filePendingRef.current && attachmentRef.current
+          ? sentFile(attachmentRef.current)
+          : null;
     const takeComposer = () => {
       if (!fromComposer) return;
+      if (manyNow) {
+        // Sent: the files are the message's now (nothing is deleted with the chips).
+        setMore([]);
+        setPhoto(null);
+        attachmentRef.current = null;
+        setAttachment(null);
+        setFilePending(false);
+        return;
+      }
       if (photoNow) setPhoto(null);
       if (fileNow) setFilePending(false);
     };
@@ -1378,6 +1458,7 @@ export function AskScreen({
           ...(heard ? { heard } : {}),
           ...(photoNow ? { photo: photoNow } : {}),
           ...(fileNow ? { file: fileNow } : {}),
+          ...(manyNow ? { inputs: manyNow } : {}),
         },
         barged,
       );
@@ -1385,7 +1466,7 @@ export function AskScreen({
     }
     // A screenshot from the assist key is for questions asked soon after, not ones much later.
     // A photo sent with this message is what it is about (a file attached earlier waits).
-    const att = photoNow ? null : attachmentRef.current;
+    const att = photoNow || manyNow ? null : attachmentRef.current;
     const grab =
       !att && !photoNow && screen && Date.now() - screen.at < SCREEN_TTL_MS ? screen : null;
     if (screen && !grab && !photoNow) setScreen(null);
@@ -1393,11 +1474,12 @@ export function AskScreen({
     const said = (from?.text ?? again?.text ?? spoken ?? questionRef.current).trim();
     const q =
       said ||
-      questionForEmpty(photoNow, att, {
-        camera: DEFAULT_PHOTO_QUESTION,
-        picked: SHARED_QUESTION,
-        file: 'Summarise this.',
-      }) ||
+      questionForEmpty(
+        photoNow,
+        att,
+        { camera: DEFAULT_PHOTO_QUESTION, picked: SHARED_QUESTION, file: 'Summarise this.' },
+        !!manyNow,
+      ) ||
       (grab ? (grab.shared ? SHARED_QUESTION : SCREEN_QUESTION) : '');
     if (!q) return;
     // Edit (the typed question sent from the box) or Try again: replaces the last exchange, if
@@ -1413,7 +1495,7 @@ export function AskScreen({
     // iPhone: no live camera to look through (ADR 0006). "What am I looking at?" with no photo
     // opens the camera instead of asking the model blind; the shutter puts the photo in the
     // composer with the question, and Send asks.
-    if (onIphone() && !grab && !photoNow && !att && wantsCameraNow(q)) {
+    if (onIphone() && !grab && !photoNow && !att && !manyNow && wantsCameraNow(q)) {
       // The words stay in the box here (the photo goes with them), so a second press handled
       // before the screen has drawn again is told apart by this flag, not by an empty box.
       if (openingCameraRef.current) return;
@@ -1495,6 +1577,13 @@ export function AskScreen({
         spoken: voiced,
         offRecord: offRecordNow,
         ...(photoNow ? { media: [{ momentAt: at, kind: 'photo', path: photoNow.path }] } : {}),
+        ...(manyNow?.some((i) => i.kind === 'photo')
+          ? {
+              media: manyNow.flatMap((i) =>
+                i.kind === 'photo' ? [{ momentAt: at, kind: 'photo' as const, path: i.path }] : [],
+              ),
+            }
+          : {}),
         ...(fileNow ? { file: fileNow } : {}),
       },
       {
@@ -1687,7 +1776,10 @@ export function AskScreen({
         ask: FileAsk,
       ): Promise<Awaited<ReturnType<typeof answerQuestion>>> => {
         const t0 = Date.now();
-        const plan = await fileFromAttachment(a, modelQ, ask, showStep, offRecordNow);
+        const made = await fileFromAttachment(a, modelQ, ask, showStep, offRecordNow);
+        // What was read for it (a long PDF's other pages) is kept for the next question.
+        if (made.update) setAttachment((c) => (c?.at === a.at ? { ...c, ...made.update } : c));
+        const plan = made.plan;
         const text = plan.kind === 'reply' ? plan.text : '';
         onAnswerText(text);
         return {
@@ -1702,16 +1794,37 @@ export function AskScreen({
       };
       // With a file attached the model still sorts the request first: "turn off spoken answers"
       // changes the setting instead of being answered about the file.
-      const answering: Promise<Awaited<ReturnType<typeof answerQuestion>>> = att
-        ? answerQuestion(modelQ, null, onAnswerText, { ...opts, attached: true }).then((r) =>
-            r.makeFile ? fileFrom(att, r.makeFile) : r.notTool ? aboutFile(att) : r,
-          )
-        : answerQuestion(
-            grab ? screenQuestion(modelQ, grab) : modelQ,
-            imagePath,
-            onAnswerText,
-            opts,
-          );
+      // The request is sorted first; only when it is about what was sent is that read. Several
+      // things are read into one attachment then (each photo looked at once), kept for the
+      // next questions.
+      const about = (get: () => Promise<Attachment | null>) =>
+        answerQuestion(modelQ, null, onAnswerText, { ...opts, attached: true }).then(async (r) => {
+          if (!r.makeFile && !r.notTool) return r;
+          const a = await get();
+          if (!a) {
+            onAnswerText('Stopped.');
+            return { ...r, text: 'Stopped.', notTool: undefined, makeFile: undefined };
+          }
+          return r.makeFile ? fileFrom(a, r.makeFile) : aboutFile(a);
+        });
+      const answering: Promise<Awaited<ReturnType<typeof answerQuestion>>> = manyNow
+        ? about(async () => {
+            const set = await readInputs(manyNow, modelQ, showStep);
+            if (set) {
+              attachmentRef.current = set;
+              setAttachment(set);
+              setFilePending(false);
+            }
+            return set;
+          })
+        : att
+          ? about(async () => att)
+          : answerQuestion(
+              grab ? screenQuestion(modelQ, grab) : modelQ,
+              imagePath,
+              onAnswerText,
+              opts,
+            );
       const first = await Promise.race([answering, stalled]);
       watch.finish();
       if (first === 'stalled') {
@@ -2168,6 +2281,7 @@ export function AskScreen({
     // from the old file (phone, vc17). The answer being written keeps its own copy.
     closeAttachment();
     dropPhoto();
+    dropMore();
     setScreen(null);
     clearBargeWait();
     setQueue(() => []);
@@ -2245,10 +2359,26 @@ export function AskScreen({
     [messages, noticeList],
   );
 
-  const chips = composerChips(photo, filePending ? attachment : null);
+  const chips = composerChips(photo, filePending ? attachment : null, more);
   const removeChip = (key: string) => {
+    if (key.startsWith('x')) return dropMore(key);
     if (key.startsWith('p')) dropPhoto();
     else closeAttachment();
+    // The newest one removed: the one attached before it takes its place.
+    const last = moreRef.current.at(-1);
+    if (!last) return;
+    setMore(moreRef.current.slice(0, -1));
+    if (last.input.kind === 'photo')
+      setPhoto({
+        path: last.input.path,
+        at: Number(last.key.slice(1)),
+        from: last.camera ? 'camera' : 'picked',
+      });
+    else {
+      attachmentRef.current = last.input.attachment;
+      setAttachment(last.input.attachment);
+      setFilePending(true);
+    }
   };
 
   // An empty chat: a few things to try (the same ones as the first-run hello).
