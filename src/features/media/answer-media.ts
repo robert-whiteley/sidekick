@@ -114,6 +114,7 @@ export function clipMode(segs: Segment[], from: number, to: number): 'clip' | 'p
 /** The plain words under a card whose video is gone. */
 export const NOTES = {
   expired: 'The video is no longer kept. These are the pictures saved from then.',
+  noVideoOnIphone: 'The iPhone does not record video. These are the pictures saved from then.',
   expiredNoPictures: 'The video and its pictures are no longer kept. This is what I wrote down.',
   partial: 'Part of the video is no longer kept.',
   gone: 'This picture is no longer kept.',
