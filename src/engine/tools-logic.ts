@@ -682,9 +682,16 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'listening',
-    desc: 'start or stop listening to the conversations around me',
+    desc: 'start or stop listening to the conversations around me, or show them as live captions',
     kind: 'action',
-    args: { on: bool() },
+    args: {
+      on: bool(),
+      // The captions screen (captions.ts): large text of what is heard; Listen is left as it is.
+      captions: {
+        type: 'boolean',
+        desc: 'true to show what is said as large text on the screen (live captions, subtitles for people talking)',
+      },
+    },
   },
   {
     name: 'camera',

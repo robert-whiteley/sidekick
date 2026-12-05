@@ -101,9 +101,16 @@ export const CONTROLS: GuideControl[] = [
     id: 'menu',
     says:
       'Menu button (top left): New chat (clears the conversation on screen; memories stay), ' +
-      'Memory, and Off the record (a chat that is not saved).',
+      'Memory, Live captions (what people say, as large text) and Off the record (a chat that ' +
+      'is not saved).',
     file: HEADER,
-    marks: ['accessibilityLabel="Menu"', "item('New chat'", "item('Memory'", "'Off the record'"],
+    marks: [
+      'accessibilityLabel="Menu"',
+      "item('New chat'",
+      "item('Memory'",
+      "item('Live captions'",
+      "'Off the record'",
+    ],
   },
   {
     id: 'listen',

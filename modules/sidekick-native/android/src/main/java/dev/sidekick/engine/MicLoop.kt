@@ -53,6 +53,10 @@ object MicLoop {
   private var pttSeen = 0
   private val pttPartials = PartialPolicy()
   private val questionPartials = PartialPolicy()
+  /** The captions screen is open: every line heard is shown there (see [Captions]). */
+  @Volatile var captions = false
+    private set
+  private val captionPartials = PartialPolicy(intervalMs = Captions.PARTIAL_MS)
   @Volatile private var paused = false
   @Volatile private var running = false
   private var thread: Thread? = null
@@ -207,6 +211,25 @@ object MicLoop {
   }
 
   /**
+   * The captions screen opened: the loop runs with the speech models and every line heard is
+   * sent to it (`onCaption`), with Listen on or off. Nothing more is kept than Listen keeps.
+   */
+  fun startCaptions(ctx: Context) {
+    captions = true
+    captionPartials.reset()
+    SpeechEngine.warmAsr()
+    Log.i(TAG, "captions on (Listen ${if (ambient) "on" else "off"})")
+    ensureRunning(ctx)
+  }
+
+  fun stopCaptions() {
+    if (!captions) return
+    captions = false
+    Log.i(TAG, "captions off")
+    stopIfIdle()
+  }
+
+  /**
    * Push-to-talk; [partials] = live words while talking (off for the interpreter's other
    * languages, whose audio is transcribed whole by another model). Nothing here ends it: no
    * silence, pause or end-of-turn check runs on push-to-talk audio; it records until [stopPtt].
@@ -324,7 +347,7 @@ object MicLoop {
   /** Keeps the mic (and speech models) on for a reply while Sidekick speaks and just after. */
   fun startConversation(ctx: Context) = ensureRunning(ctx)
 
-  private fun needed(now: Long) = ambient || ptt != null || Voice.turns.active(now)
+  private fun needed(now: Long) = ambient || captions || ptt != null || Voice.turns.active(now)
 
   /**
    * Whether spoken asks are listened for now: Listen on (and not auto-paused), or a spoken
@@ -384,7 +407,7 @@ object MicLoop {
     var conversation = turns.active(System.currentTimeMillis())
     var (rec, aec) = openRecorder(conversation)
     // Push-to-talk alone needs no models here (its text is worked out when it ends).
-    val wantedEngine = ambient || conversation
+    val wantedEngine = ambient || conversation || captions
     val engine = if (wantedEngine) loadEngine(ctx, rec) else null
     // Listen (or a spoken conversation) began while a push-to-talk-only loop was running: that
     // loop has no models, so it hands over to a fresh one once the push-to-talk is done.
@@ -427,6 +450,8 @@ object MicLoop {
     // Where (absolute, as in [heard]) the wake word was last heard, or -1: see WakeCut.
     var wakeAt = -1L
     val wakeWindow = QUESTION_WINDOW_MS * SAMPLE_RATE / 1000
+    // Captions: where (absolute, as in [heard]) the line being said began, or -1.
+    var captionFrom = -1L
     try {
       while (running) {
         val n = rec.read(chunk, 0, chunk.size, AudioRecord.READ_BLOCKING)
@@ -444,7 +469,7 @@ object MicLoop {
         // The call-style input from the question until the answer has been spoken.
         val callInput = inConversation || nowMs < answerPendingUntil
         if (!needed(nowMs)) break
-        if (!wantedEngine && ptt == null && (ambient || inConversation)) {
+        if (!wantedEngine && ptt == null && (ambient || inConversation || captions)) {
           restart = true
           break
         }
@@ -545,17 +570,17 @@ object MicLoop {
             emit("onListenPause", mapOf("reason" to reason))
           }
         }
-        // Auto-paused: nothing is heard or kept (push-to-talk still works).
-        if (pauseReason != null && ptt == null) continue
+        // Auto-paused: nothing is heard or kept (push-to-talk still works). The captions screen
+        // still shows what is said: shown only, never kept (Captions).
         if (engine == null || vad == null || ptt != null) continue
-        if (!ambient && !inConversation) continue
+        if (!Captions.hears(ambient, pauseReason != null, inConversation, captions)) continue
         if (paused && !inConversation) continue
         if (keywordsInUse != wakeKeywords) {
           wake?.release()
           wake = engine.newWakeStream(wakeKeywords)
           keywordsInUse = wakeKeywords
         }
-        if (wake != null && engine.wakeHeard(wake, samples)) {
+        if (wake != null && Captions.wakeWord(ambient, pauseReason != null, inConversation) && engine.wakeHeard(wake, samples)) {
           Log.i(TAG, "wake word heard (talking=$talking)")
           if (!talking) {
             awaitingQuestionUntil = System.currentTimeMillis() + QUESTION_WINDOW_MS
@@ -587,6 +612,25 @@ object MicLoop {
           }
         } else if (!vad.isSpeechDetected()) {
           questionPartials.reset()
+        }
+        // Captions: the line being said, shown while it is said (the line itself follows).
+        if (captions && partialsEnabled && !questionMode && !talking && vad.isSpeechDetected()) {
+          if (captionFrom < 0) captionFrom = heard.total - samples.size
+          val cn = Captions.partialSamples(heard.total, captionFrom, TURN_PREROLL_MS * (SAMPLE_RATE / 1000), PartialPolicy.MAX_SAMPLES)
+          if (captionPartials.due(nowMs, cn, Partials.isBusy) && !Thermal.hot(ctx)) {
+            captionPartials.started(nowMs, cn)
+            val clip = heard.last(cn)
+            val startedMs = nowMs - cn * 1000L / SAMPLE_RATE
+            Partials.run { current ->
+              val text = engine.transcribe(clip).trim()
+              if (text.isNotBlank() && current() && captions) {
+                emit("onPartialTranscript", mapOf("text" to text, "source" to "captions", "at" to startedMs.toDouble()))
+              }
+            }
+          }
+        } else if (captionFrom >= 0) {
+          captionFrom = -1L
+          captionPartials.reset()
         }
         // Smart Turn: on a short pause in a spoken question, end the turn now if it sounds finished.
         var endNow = false
@@ -752,7 +796,7 @@ object MicLoop {
         Log.i(TAG, "line dropped: $why (${audio.size * 1000L / SAMPLE_RATE} ms${if (questionLikely) ", a likely question" else ""})")
         return
       }
-      if (commandsOnly && !questionLikely) {
+      if (commandsOnly && !questionLikely && !captions) {
         Log.i(TAG, "line not transcribed: Instructions only, and not a question")
         return
       }
@@ -852,16 +896,18 @@ object MicLoop {
         return
       }
       val byWake = wake != null || now <= awaitingQuestionUntil || startsWithWake(raw)
+      // Heard for the captions screen only (Listen off or paused): it asks nothing.
+      val shownOnly = Captions.shownOnly(captions, ambient, pauseReason != null, followUp)
       val (asks, said) =
         when {
-          !mayAsk -> false to raw
+          !mayAsk || shownOnly -> false to raw
           words != null && wake != null -> true to WakeCut.request(words, wake.offset.toFloat() / SAMPLE_RATE, wakePhrase)
           byWake -> true to WakeCut.strip(raw, wakePhrase)
           // A reply that is only the wake word (slow speech): the question is the next line.
           followUp -> true to (if (WakeCut.isOnlyWake(raw, wakePhrase)) "" else raw)
           else -> false to raw
         }
-      if (!mayAsk && commandsOnly) {
+      if (!mayAsk && commandsOnly && !captions) {
         Log.i(TAG, "words before the call not kept: Instructions only")
         return
       }
@@ -901,7 +947,7 @@ object MicLoop {
         val sim = voice?.let { v -> owner?.let { Turns.cosine(v, it) } } ?: return
         if (OwnerReply.isOther(sim, audio.size.toFloat() / SAMPLE_RATE)) ownerReply.otherVoice(atMs)
       }
-      if (asks && !isQuestion && commandsOnly) {
+      if (asks && !isQuestion && commandsOnly && !captions) {
         noteVoice()
         Log.i(TAG, "line dropped: Instructions only, and not taken as a question")
         return
@@ -956,10 +1002,26 @@ object MicLoop {
       // The barge-in check found the owner's voice: theirs, though the clip holds Sidekick's too.
       if (ownerHeard) entry.put("ownerVoice", true)
       Places.tag(entry)
-      if (isQuestion || (recordAmbient && ambient)) {
+      val kept = Captions.kept(isQuestion, recordAmbient, ambient, pauseReason != null, commandsOnly)
+      if (kept) {
         // The line's audio, for playback (off the record: not saved).
         SpeechAudio.save(ctx, audio, atMs)?.let { entry.put("audioPath", it) }
         Journal.append(ctx, entry)
+      }
+      // The captions screen gets every line, with its voiceprint (to tell speakers apart on
+      // screen, in memory only) and whether it was kept.
+      if (captions) {
+        emit(
+          "onCaption",
+          mapOf(
+            "at" to atMs.toDouble(),
+            "durationMs" to (audio.size * 1000L / SAMPLE_RATE).toDouble(),
+            "text" to text,
+            "voice" to voice?.map { it.toDouble() },
+            "question" to isQuestion,
+            "kept" to kept,
+          ),
+        )
       }
       if (!appAnswers) emit("onTranscript", mapOf("kind" to entry.getString("kind"), "text" to text, "at" to atMs.toDouble()))
       // The answer in the background (app closed) runs on this thread: after the entry, as before.
