@@ -225,6 +225,18 @@ export function namesLanguage(reply: string, mine = 'en'): boolean {
   return !!l && reply.trim().toLowerCase() !== l.code;
 }
 
+/**
+ * The interpreter's kept languages with [code] as the one used last (it goes to the end). The
+ * same array comes back when nothing changes, so nothing is saved for it.
+ */
+export function keptWith(kept: string[], code: string): string[] {
+  if (kept.at(-1) === code) return kept;
+  return [...kept.filter((c) => c !== code), code];
+}
+
+/** The language the interpreter was used with last, or null when it has not been used. */
+export const lastKept = (kept: string[]): string | null => kept.at(-1) ?? null;
+
 export type InterpretSide = 'me' | 'them';
 
 export type InterpretTurn = {

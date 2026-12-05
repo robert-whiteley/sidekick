@@ -9,7 +9,9 @@ import {
   INTERPRETER_NOT_OPEN,
   interpretLanguage,
   interpreterControl,
+  keptWith,
   languageFromName,
+  lastKept,
   parseControlReply,
   parseTurnReply,
   partialTranslation,
@@ -281,5 +283,18 @@ describe('speech models loaded as the interpreter opens', () => {
   it('nothing while its model is still to download, and nothing on the iPhone', () => {
     expect(sttWarmUp(es, { android: true, downloaded: false })).toBeNull();
     expect(sttWarmUp(es, { android: false, downloaded: true })).toBeNull();
+  });
+});
+
+describe('the language used last (the Interpreter shortcut)', () => {
+  it('goes to the end of the kept languages, each kept once', () => {
+    expect(keptWith([], 'es')).toEqual(['es']);
+    expect(keptWith(['es', 'ja'], 'es')).toEqual(['ja', 'es']);
+    expect(lastKept(keptWith(['es', 'ja'], 'es'))).toBe('es');
+  });
+  it('changes nothing when it is already last, and there is none before a first use', () => {
+    const kept = ['ja', 'es'];
+    expect(keptWith(kept, 'es')).toBe(kept);
+    expect(lastKept([])).toBeNull();
   });
 });

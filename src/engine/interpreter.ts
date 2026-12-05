@@ -15,6 +15,8 @@ import {
   endCheckPrompt,
   endConfirmed,
   interpreterControl,
+  keptWith,
+  lastKept,
   parseControlReply,
   type InterpretSide,
   type InterpretTurn,
@@ -334,10 +336,33 @@ async function recheckWhilePending() {
   }
 }
 
-/** Remembers that [l]'s speech model belongs to the interpreter, so it isn't deleted. */
+/**
+ * Remembers that [l]'s speech model belongs to the interpreter, so it isn't deleted. The one
+ * used last is kept last (the Interpreter shortcut opens with it).
+ */
 function keep(l: InterpretLanguage) {
   const kept = getSettings().interpreterLanguages ?? [];
-  if (!kept.includes(l.code)) updateSettings({ interpreterLanguages: [...kept, l.code] });
+  const next = keptWith(kept, l.code);
+  if (next !== kept) updateSettings({ interpreterLanguages: next });
+}
+
+/**
+ * The app icon's Interpreter shortcut (no words come with it): opens the interpreter with the
+ * language it was used with last, or asks which language when it has not been used yet.
+ * Returns what Sidekick says in the chat.
+ */
+export function openInterpreterShortcut(): string {
+  const last = lastKept(getSettings().interpreterLanguages ?? []);
+  const l = last ? interpretLanguage(last) : null;
+  if (state.active || !l) return controlOrAsk();
+  return openInterpreter(l.name);
+}
+
+/** A session already open: back to its screen. None and no language known: ask which. */
+function controlOrAsk(): string {
+  if (!state.active) return askTheirLanguage({ tool: 'translate', talk: true });
+  router.push('/interpret');
+  return `Interpreting English and ${state.theirs.name}.`;
 }
 
 /** Downloads the other language's speech model (Wi-Fi only unless the owner allows data). */

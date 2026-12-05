@@ -91,6 +91,7 @@ import {
   screenNote,
   screenQuestion,
 } from '@/engine/entry-points';
+import { openInterpreterShortcut } from '@/engine/interpreter';
 import {
   configureListening,
   isListening,
@@ -122,7 +123,6 @@ import { startFollowupNotifications } from '@/engine/followup-notify';
 import { setRoutineUi } from '@/engine/routines';
 import { routineLabel } from '@/engine/routines-logic';
 import {
-  canSpeakNow,
   handsFreeOn,
   haptic,
   hapticsForDrafts,
@@ -278,7 +278,6 @@ const againOf = (x: Exchange) => ({
 /** Why the answer to a question asked aloud is not said aloud ([enabled]: spoken answers on). */
 function notSpokenWhy(enabled: boolean): string {
   if (!enabled) return 'spoken answers are off';
-  if (!canSpeakNow()) return 'quiet hours or Do Not Disturb';
   return 'speaking is not allowed now';
 }
 
@@ -678,12 +677,11 @@ export function AskScreen({
         { id: `ru${at}`, role: 'user', text: label, at },
         { id: `ra${at}`, role: 'assistant', text: shown, at },
       ]);
-      const speak =
-        shouldSpeak({
-          spoken: false,
-          headphones: headphonesOn(),
-          enabled: getSettings().speakAnswers,
-        }) && canSpeakNow();
+      const speak = shouldSpeak({
+        spoken: false,
+        headphones: headphonesOn(),
+        enabled: getSettings().speakAnswers,
+      });
       if (speak && !busyRef.current) new StreamingSpeaker(true).finish(text);
       return shown;
     });
@@ -1508,12 +1506,11 @@ export function AskScreen({
     setPhase('thinking');
     speaker.current?.stop();
     const hf = handsFreeOn();
-    const speak =
-      shouldSpeak({
-        spoken: voiced || hf,
-        headphones: headphonesOn(),
-        enabled: getSettings().speakAnswers || hf,
-      }) && canSpeakNow();
+    const speak = shouldSpeak({
+      spoken: voiced || hf,
+      headphones: headphonesOn(),
+      enabled: getSettings().speakAnswers || hf,
+    });
     const sp = new StreamingSpeaker(speak);
     speaker.current = sp;
     setSpeakingId(speak ? replyId : null);
@@ -2098,6 +2095,13 @@ export function AskScreen({
       // App icon shortcuts: live camera, Listen on.
       if (e.kind === 'camera') return void (live ? undefined : toggleLive());
       if (e.kind === 'listenmode') return void (listening ? undefined : toggleListening());
+      // The app icon's Interpreter shortcut: opens with the language used last, or asks which.
+      if (e.kind === 'interpret') {
+        const at = Date.now();
+        const text = openInterpreterShortcut();
+        setMessages((m) => [...m, { id: `a${at}`, role: 'assistant', text, at }]);
+        return;
+      }
       // iPhone App Intents: a question from Siri or Shortcuts, or "What am I looking at?" (on
       // iPhone that opens the camera; the next send takes the photo).
       if (e.kind === 'ask') return void (e.text ? ask(e.text) : undefined);
