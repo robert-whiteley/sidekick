@@ -54,3 +54,17 @@ Setup: Listen on, Live camera on, SK-WALK-01 playing in front of the phone (M2).
 14. Say "Hey Sidekick, what was I saying a moment ago, and what is this?" after speaking a line.
     Pass: `lines` is 1 or more; a line said by someone who has not agreed to be remembered (consent
     mode, greyed "not saved" in the live conversation) is never quoted.
+
+## Live view and grid (plan F6, F7)
+
+15. Turn Live memory on with the camera open.
+    Pass: a small pill on the view says "Watching. Back camera" (the lens you chose; "USB camera"
+    with one plugged in). Pause from the notification: it says "Paused. Back camera is not
+    filming" within about 2 s. Warm the phone until the camera slows: "Slowed down: the phone is
+    warm. Back camera".
+16. Paste a video link.
+    Pass: a row under the camera area says "Reading “title”… N%" with Stop; Stop ends the read and
+    the row goes. When the read finishes the row goes by itself.
+17. Ask "Show me everything with a red door this week" with more than 8 matches.
+    Pass: a grid, newest first, 12 pictures with a time under each and "Show N more"; tapping one
+    opens it below the grid and swiping there moves to the pictures stored just before and after.

@@ -301,3 +301,28 @@ export function framesForWindow(
   for (let i = 0; i < max; i++) out.push(pool[Math.round((i * (pool.length - 1)) / (max - 1))]);
   return out;
 }
+
+/** A strip with more pictures than this is drawn as a grid, newest first. */
+export const STRIP_ROW_MAX = 8;
+/** A grid shows this many at first, with "Show more" for the rest. */
+export const GRID_PAGE = 12;
+
+/**
+ * How a set of pictures is laid out: a few are a row, oldest first (evidence in order, like the
+ * frames under a count); many are a grid, newest first (a list of what was found), shown a page
+ * at a time.
+ */
+export function stripLayout(
+  frames: StripFrame[],
+  pages = 1,
+): { layout: 'row' | 'grid'; shown: StripFrame[]; more: number } {
+  if (frames.length <= STRIP_ROW_MAX)
+    return {
+      layout: 'row',
+      shown: [...frames].sort((a, b) => a.at - b.at),
+      more: 0,
+    };
+  const newest = [...frames].sort((a, b) => b.at - a.at);
+  const shown = newest.slice(0, GRID_PAGE * Math.max(1, pages));
+  return { layout: 'grid', shown, more: newest.length - shown.length };
+}

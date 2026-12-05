@@ -201,6 +201,7 @@ import { startTimes } from '@/engine/start-times';
 import { ChatHeader } from './ChatHeader';
 import { chatBridge, chatTail } from './chat-bridge';
 import { LiveFrame } from './LiveFrame';
+import { LiveStatus, VideoReadingRows } from './LiveStatus';
 import { Composer } from './Composer';
 
 import { LiveConversation } from './LiveConversation';
@@ -2334,6 +2335,7 @@ export function AskScreen({
                   onCameraReady={() => setCameraReady(true)}
                 />
               )}
+              {live ? <LiveStatus visible={focused} /> : null}
               {/* Live camera memory films in the background: Android only (ADR 0006). */}
               {Platform.OS !== 'ios' && (
                 // A labelled switch, not a badge: it was taken for a status (phone check, 30 Nov).
@@ -2387,6 +2389,7 @@ export function AskScreen({
               onDismiss={() => setListenIntro(false)}
             />
           ) : null}
+          <VideoReadingRows />
           <LiveConversation listening={listening} compact={cameraOn} visible={focused} />
 
           <View style={styles.flex}>
