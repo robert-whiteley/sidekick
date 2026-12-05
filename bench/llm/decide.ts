@@ -231,7 +231,7 @@ const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = 
   ['cam2-zoom-out', 'Zoom out a bit', ['do:camera_setting']],
   ['cam2-flash', 'Turn the flash off', ['do:camera_setting']],
   ['cam2-selftimer', 'Set the self-timer to 5 seconds', ['do:camera_setting']],
-  ['cam2-brighter', 'Make the picture brighter', ['do:camera_setting']],
+  ['cam2-brighter', 'Make the camera brighter', ['do:camera_setting']],
   ['w2-hotspot', 'Turn on my hotspot', ['do:phone_setting']],
   ['w2-battery-saver', 'Open battery saver settings', ['do:phone_setting']],
   ['w2-near', 'What places are near here?', ['do:location']],

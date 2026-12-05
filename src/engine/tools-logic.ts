@@ -702,8 +702,8 @@ export const TOOLS: ToolSpec[] = [
     // "how the live camera works" keeps "Use the selfie camera" off camera_app (cloud bench,
     // 5 Dec: "change the camera: lens ..." sent it there).
     desc:
-      'change how the live camera works: front or back (selfie), wide, telephoto or macro lens, ' +
-      'zoom, flash, brightness, self-timer, frame rate, image detail',
+      'change how the live camera works: front or back (selfie) camera, lens (wide, telephoto, ' +
+      'macro), zoom, flash, brightness, self-timer, frame rate, image detail',
     kind: 'action',
     args: {
       frames: s('frame rate: more, fewer, normal, or a number per second'),
@@ -966,7 +966,7 @@ export const TOOLS: ToolSpec[] = [
     // The Camera app, not Sidekick's live camera (the camera tool).
     name: 'camera_app',
     // Not "selfie": "Use the selfie camera" (the live camera's lens) went here (cloud bench, 30 Nov).
-    desc: 'open the phone’s own Camera app so I can take a photo or a video there',
+    desc: 'open the phone’s own Camera app so I can take a photo or a video there myself',
     kind: 'action',
     args: { mode: oneOf(['photo', 'selfie', 'video'], true) },
   },

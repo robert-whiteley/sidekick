@@ -563,6 +563,8 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['At 8 tonight read me the headlines', 'routine'],
   ['Switch the camera on', 'camera'],
   ['Use the back camera and lower the frame rate', 'camera_setting'],
+  // The Ask camera's zoom and self-timer went to look and timer (cloud bench, 5 Dec).
+  ['Zoom out and set a 10 second self-timer', 'camera_setting'],
   ["Don't listen in for a while", 'listening'],
   ['Let me know when a dog comes into view', 'watch'],
   ['Repeat that please', 'repeat'],
