@@ -27,6 +27,7 @@ import {
   serviceFor,
   stateLine,
 } from '@/integrations/home-assistant-logic';
+import { homeKitCall, homeKitAvailable, homeKitEntities } from '@/integrations/homekit';
 import { screenLink } from '@/integrations/open-item';
 import type { PlannedAction } from '@/integrations/types';
 
@@ -48,18 +49,46 @@ const reply = (text: string, link = false): Reply => ({
   links: link ? [PAGE] : undefined,
 });
 
-const problem = (e: unknown): PlannedAction => {
+/**
+ * Where the home is: the user's Home Assistant box when one is saved, otherwise Apple Home on an
+ * iPhone. `where` is said on the confirmation card (who receives the command).
+ */
+type Backend = {
+  app: string;
+  where: string;
+  apple: boolean;
+  states(): Promise<HaState[]>;
+  call(c: ServiceCall): Promise<void>;
+};
+
+const haBackend = (cfg: HaConfig): Backend => ({
+  app: 'Home Assistant',
+  where: 'your Home Assistant box',
+  apple: false,
+  states: () => homeStates(cfg),
+  call: (c) => callService(cfg, c),
+});
+
+const appleBackend: Backend = {
+  app: 'Apple Home',
+  where: 'Apple Home on this iPhone',
+  apple: true,
+  states: homeKitEntities,
+  call: homeKitCall,
+};
+
+const problem = (e: unknown, b: Backend): PlannedAction => {
   const kind = e instanceof HaError ? e.kind : 'unreachable';
   // Nothing about the request is logged: not the address, the token or the device.
   console.log('[home] request failed');
-  return reply(problemText(kind), kind !== 'refused');
+  return reply(problemText(kind, b.apple), kind !== 'refused');
 };
 
-async function run(cfg: HaConfig, calls: ServiceCall[]): Promise<number> {
+async function run(b: Backend, calls: ServiceCall[]): Promise<number> {
   let failed = 0;
   for (const c of calls) {
     try {
-      await callService(cfg, c);
+      await b.call(c);
     } catch (e) {
       if (e instanceof HaError && e.kind !== 'refused') throw e;
       failed++;
@@ -79,7 +108,8 @@ export async function smartHomeTool(
   routine = false,
 ): Promise<PlannedAction> {
   const cfg = await homeAssistantConfig();
-  if (!cfg)
+  const b = cfg ? haBackend(cfg) : homeKitAvailable() ? appleBackend : null;
+  if (!b)
     return reply(
       'Smart home isn’t set up. It works with a Home Assistant box on your own Wi-Fi: enter its address and access token in Settings → Connections → Smart home.',
       true,
@@ -90,12 +120,13 @@ export async function smartHomeTool(
     return reply('A routine can read your smart home but not change it.');
   let states: HaState[];
   try {
-    states = await homeStates(cfg);
+    states = await b.states();
   } catch (e) {
-    return problem(e);
+    return problem(e, b);
   }
   const pool = homeEntities(states, a.do !== 'state').slice(0, MAX_NAMES);
-  if (!pool.length) return reply('Your Home Assistant box reports no devices.');
+  if (!pool.length)
+    return reply(`${b.apple ? 'Apple Home' : 'Your Home Assistant box'} reports no devices.`);
   const picked = await pickFromList(
     ask,
     question,
@@ -137,10 +168,10 @@ export async function smartHomeTool(
   const words = actionWords(a.do, able, a.value);
   const done = (failed: number) =>
     failed === calls.length
-      ? `Your Home Assistant box refused to ${words}.`
-      : `Asked your Home Assistant box to ${words}${failed ? ` (${failed} refused)` : ''}.`;
+      ? `${b.apple ? 'Apple Home' : 'Your Home Assistant box'} refused to ${words}.`
+      : `Asked ${b.apple ? 'Apple Home' : 'your Home Assistant box'} to ${words}${failed ? ` (${failed} refused)` : ''}.`;
   if (able.some((e, i) => needsConfirm(e, calls[i]))) {
-    const card = confirmCard(a.do, able);
+    const card = confirmCard(a.do, able, b.where);
     continueAfter({
       key: 'smart-home',
       text: card.card,
@@ -151,17 +182,17 @@ export async function smartHomeTool(
         let text: string;
         let ok = false;
         try {
-          const failed = await run(cfg, calls);
+          const failed = await run(b, calls);
           text = done(failed);
           ok = failed < calls.length;
         } catch (e) {
-          const p = problem(e);
+          const p = problem(e, b);
           text = p.kind === 'reply' ? p.text : '';
         }
         record({
           tool: 'smart_home',
           kind: 'phone',
-          app: 'Home Assistant',
+          app: b.app,
           item: a.do,
           open: null,
           status: ok ? 'done' : 'failed',
@@ -177,9 +208,9 @@ export async function smartHomeTool(
     );
   }
   try {
-    const failed = await run(cfg, calls);
+    const failed = await run(b, calls);
     return { ...reply(done(failed)), done: failed < calls.length };
   } catch (e) {
-    return problem(e);
+    return problem(e, b);
   }
 }

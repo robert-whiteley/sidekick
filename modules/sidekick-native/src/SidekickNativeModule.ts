@@ -396,6 +396,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   healthAllowed?(kind: string): Promise<boolean>;
   healthRequest?(kind: string): Promise<boolean>;
   healthRead?(kind: string, from: number, to: number): Promise<string>;
+  // iPhone only: Apple Home (ios/HomeKit.swift; src/integrations/homekit.ts).
+  homeKitStatus?(): string;
+  homeKitList?(): Promise<string>;
+  homeKitWrite?(id: string, name: string, value: number): Promise<boolean>;
+  homeKitRunScene?(id: string): Promise<boolean>;
   /** Android: pin an input/output by key (null = recommended). */
   audioSetOverride(input: string | null, output: string | null): void;
   /** Android: a button-press ask started/ended (allows the Bluetooth headset mic meanwhile). */

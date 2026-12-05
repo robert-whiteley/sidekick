@@ -179,6 +179,8 @@ describe('every setting is in the registry', () => {
     deleteFollowup: 'item',
     dismissFollowup: 'item',
     updateFollowup: 'item',
+    homeKitAvailable: 'read',
+    homeKitStatus: 'read',
     deletePlace: 'item',
     renamePlace: 'item',
   };
