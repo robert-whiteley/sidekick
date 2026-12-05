@@ -177,7 +177,7 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
       return did(true, `Volume ${v}%.`, '');
     }
     case 'ringer': {
-      if (!isOn('phone', 'volume')) return off('Volume');
+      if (!isOn('phone', 'volume')) return off('Volume and ringer');
       if (!n.setRinger) return reply(NOT_HERE);
       // Silent is a Do Not Disturb change to Android: it needs that access.
       if (c.mode === 'silent' && n.dndAccess && !n.dndAccess())

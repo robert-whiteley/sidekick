@@ -579,9 +579,9 @@ export const TOOLS: ToolSpec[] = [
     name: 'phone_setting',
     desc:
       'change a phone setting: torch, volume, ringer (silent, vibrate), do not disturb, ' +
-      'brightness, auto-rotate, screen timeout, Bluetooth, Wi-Fi; or open a page of the ' +
-      'phone’s own settings (airplane mode, hotspot, battery saver, location, display, sound ' +
-      'and others; not the camera or listening)',
+      'brightness, auto-rotate, screen timeout, turn Bluetooth or Wi-Fi on or off; or open a ' +
+      'page of the phone’s own settings (airplane mode, hotspot, battery saver, location, ' +
+      'display, sound and others; not the camera or listening)',
     kind: 'action',
     args: {
       setting: oneOf(
@@ -607,7 +607,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'phone_info',
     // Steps moved to the health tool's line; asked here they are still answered (tools.ts).
-    desc: 'read the phone’s state: battery, storage, memory, whether Bluetooth, Wi-Fi or another switch is on, volume, brightness, model and system version, installed apps, screen time, or what I copied',
+    desc: 'read the phone’s state, changing nothing: battery, storage, memory, is Bluetooth, Wi-Fi, dark mode or another switch on, volume and brightness levels, phone model and Android version, which apps are installed, screen time, or what I copied',
     kind: 'info',
     args: {
       what: {
@@ -886,7 +886,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy), or its own state: version, updates, what’s new, models, storage and memory use, permissions',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy), or its own state: its version, is the app up to date, what’s new, models, storage and memory use, permissions',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
@@ -1134,6 +1134,11 @@ function helpArgs(args: Record<string, unknown>, spec: ToolSpec): Record<string,
   const id = listed(args.setting) || (keys.length === 1 ? keys[0] : '');
   if (id && (!part || part === 'settings')) return { about: id };
   if (part) return { about: part };
+  // The part as the key ({"permissions": "permissions"}, cloud bench, 5 Dec).
+  const named = Object.keys(args)
+    .map(listed)
+    .filter((k) => HELP_PARTS.includes(k));
+  if (named.length === 1) return { about: named[0] };
   return typeof args.about === 'string' && args.about.trim() ? { about: 'features' } : {};
 }
 
