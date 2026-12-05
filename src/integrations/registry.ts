@@ -14,7 +14,11 @@ export type AccessId =
   | 'dnd'
   | 'writeSettings'
   | 'assistant'
-  | 'reminders';
+  | 'reminders'
+  | 'photos'
+  | 'location'
+  | 'phoneCalls'
+  | 'alerts';
 
 export type IntegrationSwitch = {
   id: string;

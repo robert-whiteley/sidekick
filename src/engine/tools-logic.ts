@@ -15,6 +15,7 @@ import { HEALTH_KINDS } from '@/integrations/health-logic';
 import { HOME_ACTIONS } from '@/integrations/home-assistant-logic';
 
 import { ACTIVITY_KINDS } from './activity-logic';
+import type { ToolRisk } from './approval-logic';
 import { STATUS_PARTS } from './app-status-logic';
 import { DEVICE_TOOLS } from './device-tools-logic';
 import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS } from './settings-registry';
@@ -43,6 +44,11 @@ export type ToolSpec = {
   desc: string;
   kind: ToolKind;
   args: Record<string, ArgSpec>;
+  /**
+   * The tool's declared risk (approval-logic.ts), for a tool that is not in TOOL_RISK there. A
+   * test fails for a catalog tool with neither.
+   */
+  risk?: ToolRisk;
 };
 
 const s = (desc?: string, required = false): ArgSpec => ({ type: 'string', desc, required });
