@@ -351,7 +351,10 @@ jobs:
           fi
           [[ $N =~ ^[1-9][0-9]*$ ]] || { echo "::error::no build number from the plan"; exit 1; }
           start=$(date +%s)
-          SIDEKICK_BUILD_NUMBER=$N eas build --platform ios --profile production --local --non-interactive --output "$IPA"
+          # A new app extension is signed with the app's certificate (scripts/eas-extension-cert.cjs):
+          # without it eas-cli stops there and asks for a keyboard.
+          SIDEKICK_BUILD_NUMBER=$N node --require "$PWD/scripts/eas-extension-cert.cjs" "$(command -v eas)" \
+            build --platform ios --profile production --local --non-interactive --output "$IPA"
           rm -f "$RUNNER_TEMP/asc.p8"
           unzip -o -q "$IPA" 'Payload/*.app/Info.plist' -d "$RUNNER_TEMP/ipa"
           build=$(plutil -extract CFBundleVersion raw "$RUNNER_TEMP"/ipa/Payload/*.app/Info.plist)
