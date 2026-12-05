@@ -8,6 +8,7 @@
  * (access.ts `contactsWrite`; the request then carries on by itself). The change is made in the
  * phone's own contacts and nothing is sent anywhere by Sidekick.
  */
+import { Platform } from 'react-native';
 import { needAccess, accessState } from '@/engine/access';
 import { record } from '@/engine/activity';
 import { continueAfter } from '@/engine/continue-request';
@@ -22,6 +23,7 @@ import {
   contactSummary,
   deleteCard,
   type FieldChange,
+  parseBirthday,
   pickContact,
   saveCard,
   whichOne,
@@ -99,6 +101,22 @@ async function applyChanges(c: ContactNow, changes: FieldChange[]): Promise<void
       case 'company':
         await contact.setCompany(ch.to);
         break;
+      case 'address':
+        await contact.addAddress({ label: 'home', street: ch.to });
+        break;
+      case 'birthday': {
+        const bd = parseBirthday(ch.to);
+        if (!bd) break;
+        if (Platform.OS === 'ios') {
+          await contact.setBirthday({ ...bd, year: bd.year });
+          break;
+        }
+        // Android keeps it as a dated entry labelled birthday: that one is replaced.
+        const old = (await contact.getDates()).find((d) => /birthday/i.test(d.label ?? ''));
+        if (old) await contact.updateDate({ ...old, date: bd });
+        else await contact.addDate({ label: 'birthday', date: bd });
+        break;
+      }
     }
   }
 }
@@ -119,13 +137,15 @@ const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export async function planChangeContact(said: string, ask: ContactAsk): Promise<PlannedAction> {
   const c = await find(said, 'change your contacts');
   if ('kind' in c) return c;
+  if (ask.birthday?.trim() && !parseBirthday(ask.birthday))
+    return say('Say the birthday as a day and month, like 12 March.');
   const changes = contactChanges(c, ask);
   if (!changes.length)
     return {
       ...say(
-        ask.phone || ask.email || ask.newName || ask.company
+        ask.phone || ask.email || ask.newName || ask.company || ask.address || ask.birthday
           ? `${c.name} already has that in your contacts.`
-          : `What should change for ${c.name}: the number, the email, the name or the company?`,
+          : `What should change for ${c.name}: the number, the email, the name, the company, the address or the birthday?`,
       ),
       links: [contactLink(c.id, c.name)],
     };

@@ -19,7 +19,7 @@ class IntegrationsModule : Module() {
     Name("SidekickIntegrations")
 
     Function("isInstalled") { pkg: String -> Intents.isInstalled(context, pkg) }
-    Function("setAlarm") { hour: Int, minute: Int, label: String -> Intents.setAlarm(context, activity, hour, minute, label) }
+    Function("setAlarm") { hour: Int, minute: Int, label: String, days: List<Int> -> Intents.setAlarm(context, activity, hour, minute, label, days) }
     Function("setTimer") { seconds: Int, label: String -> Intents.setTimer(context, activity, seconds, label) }
     Function("cancelTimer") { Intents.cancelTimer(context, activity) }
     Function("dismissTimer") { Intents.dismissTimer(context, activity) }

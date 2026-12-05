@@ -124,7 +124,7 @@ it('sets alarms and timers at once, respects switches', async () => {
     text: 'Alarm set for 06:30 in your Clock app.',
     done: true,
   });
-  expect(native.setAlarm).toHaveBeenCalledWith(6, 30, '');
+  expect(native.setAlarm).toHaveBeenCalledWith(6, 30, '', []);
   setSwitch('alarms', 'set', false);
   expect(await planIntent({ type: 'timer', seconds: 300, label: '' }, now)).toMatchObject({
     kind: 'reply',

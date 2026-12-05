@@ -3,14 +3,14 @@
  * arguments (decide.ts, tools.ts), which become one of these.
  */
 import type { MediaCommand } from './native';
-import type { MessageApp } from './types';
+import type { EventRepeat, MessageApp } from './types';
 
 export type Intent =
   | { type: 'message'; name: string; text: string; app: MessageApp }
   | { type: 'reply'; name: string | null; text: string }
   | { type: 'email'; name: string; subject: string; body: string }
   | { type: 'call'; name: string }
-  | { type: 'alarm'; hour: number; minute: number; label: string }
+  | { type: 'alarm'; hour: number; minute: number; label: string; days?: number[] }
   | { type: 'timer'; seconds: number; label: string }
   /** "Cancel the timer": Android stops a ringing one and opens the timers to cancel a running one. */
   | { type: 'cancelTimer' }
@@ -32,6 +32,10 @@ export type Intent =
       end: number;
       allDay: boolean;
       location: string;
+      repeat?: EventRepeat | null;
+      remind?: number | null;
+      calendar?: string;
+      invite?: { name: string; email: string }[];
     }
   | { type: 'sendIt' }
   | { type: 'cancelIt' };

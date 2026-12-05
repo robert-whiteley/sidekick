@@ -433,6 +433,10 @@ export const TOOLS: ToolSpec[] = [
       // "3pm for 30 minutes" got an hour (owner's phone, 30 Nov).
       minutes: num(1, 10080, false, 'how long it lasts, if said, e.g. 30 or 90'),
       place: s(),
+      repeat: oneOf(['daily', 'weekly', 'monthly', 'yearly']),
+      remind: num(0, 40320, false, 'minutes before it to remind me, if said'),
+      calendar: s('which of my calendars, if named'),
+      invite: s('who to invite, if said: names or emails'),
     },
   },
   {
@@ -483,6 +487,7 @@ export const TOOLS: ToolSpec[] = [
     args: {
       time: s('HH:MM, 24-hour'),
       label: s(),
+      days: s('to repeat on days: e.g. weekdays, every day, Mon and Wed'),
       do: {
         ...oneOf(['set', 'cancel', 'snooze', 'show']),
         desc: 'cancel turns an alarm off; show opens my alarms',
@@ -895,7 +900,13 @@ export const TOOLS: ToolSpec[] = [
     name: 'add_contact',
     desc: 'save a new person in my contacts with the phone number or email I give',
     kind: 'action',
-    args: { name: req(), phone: s('the number, as said'), email: s() },
+    args: {
+      name: req(),
+      phone: s('the number, as said'),
+      email: s(),
+      address: s(),
+      birthday: s('e.g. 12 March'),
+    },
   },
   {
     name: 'contact_number',
@@ -907,7 +918,7 @@ export const TOOLS: ToolSpec[] = [
     // The phone's own contacts are changed, after a card that states each field before and
     // after (contact-edit.ts).
     name: 'change_contact',
-    desc: 'change a person already in my contacts: their phone number, email, name or company (I confirm on a card first)',
+    desc: 'change a person already in my contacts: their phone number, email, name, company, address or birthday (I confirm on a card first)',
     kind: 'action',
     args: {
       name: req('the contact, as they are called now'),
@@ -915,6 +926,8 @@ export const TOOLS: ToolSpec[] = [
       email: s('the new email'),
       new_name: s('the new name, only if renamed'),
       company: s('the new company, only if said'),
+      address: s('an address to add'),
+      birthday: s('the birthday, e.g. 12 March'),
     },
   },
   {

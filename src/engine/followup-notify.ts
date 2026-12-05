@@ -8,7 +8,7 @@ import { briefingText } from './hands-free-logic';
 import { eventsBetween } from '@/integrations/calendar';
 import { digestText, type Followup } from '@/memory/followup-logic';
 import { listFollowups, onFollowupsChange, rollRepeats } from '@/memory/followups';
-import { repeatTriggers } from '@/memory/repeat-logic';
+import { nextOccurrence, repeatTriggers } from '@/memory/repeat-logic';
 import { errorLabel } from './log';
 
 /**
@@ -81,20 +81,43 @@ async function sync() {
       await Notifications.scheduleNotificationAsync({
         content: { title: 'Reminder', body: f.title, data: { tag: TAG, followupId: f.id } },
         trigger:
-          t.type === 'daily'
+          t.type === 'date'
             ? {
-                type: Notifications.SchedulableTriggerInputTypes.DAILY,
-                hour: t.hour,
-                minute: t.minute,
+                type: Notifications.SchedulableTriggerInputTypes.DATE,
+                date: nextOccurrence(f.repeat!, f.dueAt!, Date.now()),
                 channelId: CHANNEL,
               }
-            : {
-                type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
-                weekday: t.weekday,
-                hour: t.hour,
-                minute: t.minute,
-                channelId: CHANNEL,
-              },
+            : t.type === 'monthly'
+              ? {
+                  type: Notifications.SchedulableTriggerInputTypes.MONTHLY,
+                  day: t.day,
+                  hour: t.hour,
+                  minute: t.minute,
+                  channelId: CHANNEL,
+                }
+              : t.type === 'yearly'
+                ? {
+                    type: Notifications.SchedulableTriggerInputTypes.YEARLY,
+                    day: t.day,
+                    month: t.month,
+                    hour: t.hour,
+                    minute: t.minute,
+                    channelId: CHANNEL,
+                  }
+                : t.type === 'daily'
+                  ? {
+                      type: Notifications.SchedulableTriggerInputTypes.DAILY,
+                      hour: t.hour,
+                      minute: t.minute,
+                      channelId: CHANNEL,
+                    }
+                  : {
+                      type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+                      weekday: t.weekday,
+                      hour: t.hour,
+                      minute: t.minute,
+                      channelId: CHANNEL,
+                    },
       });
     }
   }
