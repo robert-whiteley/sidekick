@@ -130,6 +130,7 @@ import {
   watchIncoming,
 } from '@/engine/hands-free';
 import { READ_BACK_REPLY_MS } from '@/engine/readback-logic';
+import { opensReplyWindow, replyWindowLabel } from '@/engine/reply-window';
 import { getSettings } from '@/engine/settings';
 import { StreamingSpeaker } from '@/engine/speaker';
 import { Conversation } from '@/engine/conversation';
@@ -699,6 +700,16 @@ export function AskScreen({
         enabled: getSettings().speakAnswers,
       });
       if (speak && !busyRef.current) new StreamingSpeaker(true).finish(text);
+      // Shown only: with Listen on, the next line is heard as a reply to it (reply-window.ts).
+      else if (
+        opensReplyWindow({
+          android: Platform.OS === 'android',
+          spoken: false,
+          voiced: false,
+          listening: isListening(),
+        })
+      )
+        SidekickNative.listenForReply?.();
       return shown;
     });
     return () => setRoutineUi(null);
@@ -1769,15 +1780,22 @@ export function AskScreen({
         sp.finish(
           r.parts ? `${saidBefore}${skippedText(r.parts)}`.trimEnd() : (card?.text ?? r.text),
         );
-      // The card's reply is listened for as after a spoken answer: the voice's end opens the
-      // window; with nothing said, it opens now. "Cancel." right after the card was taken as
-      // talk overheard (vc21), so the card stayed.
-      if (card && Platform.OS === 'android') {
-        if (!awaitingVoiceRef.current) SidekickNative.listenForReply?.();
-        console.log(
-          `[ask] a card waits for a yes or no: ${awaitingVoiceRef.current ? 'its question said, then' : 'nothing said;'} the reply window opens`,
-        );
-      }
+      // What is said next is taken as a reply, with no wake word (reply-window.ts): after a
+      // spoken answer the voice's end opens the window; with nothing said (answers not spoken,
+      // quiet hours, a card or a draft on screen) it opens now. "Cancel." right after a card
+      // was taken as talk overheard (vc21), so the card stayed; the same held for every
+      // answer that was only shown.
+      const windowState = {
+        android: Platform.OS === 'android',
+        spoken: awaitingVoiceRef.current,
+        // A routine's question is the app's own: it opens no microphone that was off.
+        voiced: voiced && !routine,
+        listening: isListening(),
+      };
+      if (opensReplyWindow(windowState)) SidekickNative.listenForReply?.();
+      console.log(
+        `[ask] reply window after ${card ? 'a card' : 'an answer'}: ${replyWindowLabel(windowState)}`,
+      );
       setWebUsed((r.parts?.flatMap((x) => x.result?.web ?? []) ?? r.web ?? []).length > 0);
       // Several things: each part's bubble already shows its result; parts Stop skipped are said.
       const skipped = r.parts ? skippedText(r.parts) : '';
