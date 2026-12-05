@@ -95,13 +95,19 @@ export function screenQuestion(question: string, grab: ScreenGrab, maxText = 150
   return `${q}\n\nText on my screen: ${t}`;
 }
 
-/** Whether the home screen can act on an entry yet (model loaded; camera up for a capture). */
+/**
+ * Whether the home screen can act on an entry yet: at once, but for a capture, which needs the
+ * camera up. None waits for the model: the microphone, the camera and Listen don't use it, and
+ * a question asked while it loads (or while another is answered) waits its turn in the chat
+ * (send-queue.ts). Before, a tile or widget "ask by voice" on a cold start opened the app and
+ * the microphone came on only once the model had loaded.
+ */
 export function entryReady(
   kind: EntryKind,
-  s: { idle: boolean; cameraOn: boolean; cameraReady: boolean },
+  s: { cameraOn: boolean; cameraReady: boolean },
 ): boolean {
   if (kind === 'capture') return !s.cameraOn || s.cameraReady;
-  return s.idle;
+  return true;
 }
 
 /** Hands-free listening (tile, widget, assistant) stops by itself after this long. */
