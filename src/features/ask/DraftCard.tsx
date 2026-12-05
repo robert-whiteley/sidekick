@@ -1,7 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { type Draft, drafts, holdDraft, runAction } from '@/engine/actions';
+import { extraLines } from '@/integrations/calendar-logic';
 import { goneSnapshot, isGone, onGone, openItem } from '@/integrations/open-item';
 import { sendsAtText } from '@/integrations/schedule-logic';
 import type { ChatTheme as Theme } from './theme';
@@ -27,9 +28,11 @@ function detail(d: Draft): string {
       return d.fields.subject ? `Subject: ${d.fields.subject}` : '';
     case 'event': {
       const s = new Date(d.fields.start);
-      return d.fields.allDay
+      const extra = extraLines(d.fields, Platform.OS === 'android');
+      const base = d.fields.allDay
         ? s.toLocaleDateString()
         : `${s.toLocaleDateString()} ${s.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${d.fields.location ? ` · ${d.fields.location}` : ''}`;
+      return [base, ...extra].join('\n');
     }
     default:
       return '';

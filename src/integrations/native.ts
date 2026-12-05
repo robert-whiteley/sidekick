@@ -40,7 +40,8 @@ export type OpenMessageApp = 'whatsapp' | 'sms' | 'telegram' | 'signal';
 
 type IntegrationsNative = {
   isInstalled(pkg: string): boolean;
-  setAlarm(hour: number, minute: number, label: string): boolean;
+  /** [days]: weekdays it repeats on, 0 = Sunday to 6 = Saturday; empty for a single alarm. */
+  setAlarm(hour: number, minute: number, label: string, days: number[]): boolean;
   setTimer(seconds: number, label: string): boolean;
   /** Stops ringing timers and opens the Clock's timers (no app can cancel a running one). */
   cancelTimer?(): boolean;
