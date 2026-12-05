@@ -90,9 +90,9 @@ export const INTEGRATIONS: Integration[] = [
     id: 'phoneInfo',
     name: 'Phone info',
     description:
-      'Battery, storage, steps and screen time when you ask; read or copy the clipboard; ring the phone when you can’t find it.',
+      'Battery, storage, memory, what is switched on (Bluetooth, Wi-Fi, sound, display), steps and screen time when you ask; read or copy the clipboard; ring the phone when you can’t find it.',
     switches: [
-      { id: 'battery', label: 'Battery and storage', default: true, iphone: true },
+      { id: 'battery', label: 'Battery, storage and phone status', default: true, iphone: true },
       { id: 'steps', label: 'Steps (from the phone’s step counter)', default: true, iphone: true },
       { id: 'screenTime', label: 'Screen time per app', default: true },
       { id: 'clipboard', label: 'Read and copy the clipboard', default: true },

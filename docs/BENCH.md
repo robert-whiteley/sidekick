@@ -1758,6 +1758,7 @@ so the totals grow; "old cases" is the score on the cases main has.
 | Branch                                                                                | Decide (211) | Own life and bugs          | Fill                                        | Context | Sheet | Multi |
 | ------------------------------------------------------------------------------------- | ------------ | -------------------------- | ------------------------------------------- | ------- | ----- | ----- |
 | `feat/phone-1-about`: `help` also reads Sidekick's version, resources and permissions | 201          | 119/139 (6 new, all right) | 271/277 (5 new, 4 right; old cases 267/272) | 97/102  | 18/18 | 42/52 |
+| `feat/phone-2-status`: `phone_info` reads the phone's state                           | 201          | 131/147 (8 new, 6 right)   | 278/285 (8 new, 4 right; old cases 269/272) | not run | 18/18 | 41/52 |
 
 - `help`: the tool line gained "or its own state: version, updates, what's new, models, storage
   and memory use, permissions" (90 characters), and its argument three values (`version`,
@@ -1767,6 +1768,20 @@ so the totals grow; "old cases" is the score on the cases main has.
   written as the key (not rerun).
 - Prompt budgets: the sorter rows grew by 90 characters, to 11,176 / 10,508 / 10,743 / 10,933
   (`prompt-sizes-test.ts`).
+- `phone_info`: the line now starts "read the phone's state, changing nothing" and names
+  memory, the switches, levels, the model and system version and installed apps; `phone_setting`
+  starts "change a phone setting". With the first wording (a list of what is read, no "changing
+  nothing") decide was 199/211: "Is Bluetooth on?" and "Is dark mode on?" went to
+  `phone_setting` and "Is my app up to date?" to `phone_info`. With the wording in the row the
+  app question went back to `help` (its line says "is the app up to date"); the two switch
+  questions still went to `phone_setting`, so the sorter examples gained "Is the hotspot switched
+  on?" → `phone_info` (not rerun on this branch; the next row has it). Sheet and multi are from
+  the first wording's run.
+- In the argument step the model named the thing for the part (`{"what": "Bluetooth"}`,
+  `{"connections": "Bluetooth"}`, `{"app": "WhatsApp"}`); `phoneInfoArgs` now reads these (the
+  hint's own lists say which part holds what; not rerun). "Is my app up to date?" listed every
+  part once and was asked again.
+- Prompt budgets: the sorter rows grew by 282 characters, to 11,458 / 10,790 / 11,025 / 11,215.
 
 ### Thinking
 

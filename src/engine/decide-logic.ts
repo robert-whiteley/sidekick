@@ -479,7 +479,8 @@ const COLD_GLOSS: Record<string, string> = {
   media: "pause, skip, stop, what's playing",
   run_automation: 'run my Shortcuts shortcut or Tasker task',
   phone_setting: "torch, volume, do not disturb, brightness, the phone's settings pages",
-  phone_info: 'battery, storage, screen time',
+  phone_info:
+    'battery, storage, memory, screen time; is Bluetooth, Wi-Fi or another phone setting on',
   health: 'my sleep, steps, heart rate, workouts',
   location: 'where I am, was or parked; places near here',
   name_place: 'name the place I am at',
@@ -623,6 +624,8 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Repeat that please', 'repeat'],
   ['Play back what Tom said in the meeting', 'play_recording'],
   ['Get me a taxi to the station', 'ride'],
+  // Asking whether a switch is on reads it; it went to phone_setting (cloud bench, 5 Dec).
+  ['Is the hotspot switched on?', 'phone_info'],
   ['Text me a short poem', 'answer'],
   ['How does a timer app work?', 'answer'],
   ['Explain how vaccines work', 'answer'],
