@@ -9,36 +9,65 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 
 /**
- * Long-press app icon shortcuts (dynamic, set at start-up): Ask, Listen, Camera, Remember this.
- * Each opens `sidekick://?entry=<kind>` like the widget (see src/engine/entry-points.ts).
+ * One long-press app icon shortcut: its link is `sidekick://?entry=<kind>` like the widget's
+ * (see src/engine/entry-points.ts). Plain data, so the list is unit-tested (ShortcutsTest).
  */
-object Shortcuts {
-  private data class Item(val id: String, val short: String, val long: String, val entry: String, val icon: Int)
+data class AppShortcut(val id: String, val short: String, val long: String, val entry: String)
 
-  private val items =
+/**
+ * The shortcuts in the order shown. Launchers show the first four or five: Ask, Mic, Camera and
+ * Interpreter come first; Listen and Remember this follow where there is room. Ids are kept
+ * once published: a shortcut the user dragged to the home screen is found again by its id.
+ */
+object AppShortcuts {
+  /** No entry the app acts on: the link only brings the chat to the front, ready to type. */
+  const val OPEN = "open"
+
+  val all =
     listOf(
-      Item("ask", "Ask", "Ask Sidekick", EntryLinks.LISTEN, R.drawable.sidekick_sc_ask),
-      Item("listen", "Listen", "Listen in the background", "listenmode", R.drawable.sidekick_sc_listen),
-      Item("camera", "Camera", "Live camera", "camera", R.drawable.sidekick_sc_camera),
-      Item("remember", "Remember this", "Take a photo to remember", EntryLinks.CAPTURE, R.drawable.sidekick_sc_remember),
+      AppShortcut("ask", "Ask", "Ask Sidekick", OPEN),
+      AppShortcut("mic", "Mic", "Ask by voice", EntryLinks.LISTEN),
+      AppShortcut("camera", "Camera", "Live camera", "camera"),
+      AppShortcut("interpreter", "Interpreter", "Interpret a conversation", "interpret"),
+      AppShortcut("listen", "Listen", "Listen in the background", "listenmode"),
+      AppShortcut("remember", "Remember this", "Take a photo to remember", EntryLinks.CAPTURE),
+    )
+
+  fun link(s: AppShortcut): String = "sidekick://?entry=${s.entry}"
+
+  /** The ones published when the launcher takes at most [max] (always at least one). */
+  fun shown(max: Int): List<AppShortcut> = all.take(maxOf(1, max))
+}
+
+/** Publishes the app icon's shortcuts (dynamic, set at start-up). */
+object Shortcuts {
+  private val icons =
+    mapOf(
+      "ask" to R.drawable.sidekick_sc_chat,
+      "mic" to R.drawable.sidekick_sc_ask,
+      "camera" to R.drawable.sidekick_sc_camera,
+      "interpreter" to R.drawable.sidekick_sc_interpret,
+      "listen" to R.drawable.sidekick_sc_listen,
+      "remember" to R.drawable.sidekick_sc_remember,
     )
 
   fun publish(context: Context): Boolean {
     return try {
+      val max = ShortcutManagerCompat.getMaxShortcutCountPerActivity(context)
       val list =
-        items.map { i ->
+        AppShortcuts.shown(max).mapIndexed { rank, i ->
           ShortcutInfoCompat.Builder(context, i.id)
             .setShortLabel(i.short)
             .setLongLabel(i.long)
-            .setIcon(IconCompat.createWithResource(context, i.icon))
+            .setRank(rank)
+            .setIcon(IconCompat.createWithResource(context, icons.getValue(i.id)))
             .setIntent(
-              Intent(Intent.ACTION_VIEW, Uri.parse("sidekick://?entry=${i.entry}"))
+              Intent(Intent.ACTION_VIEW, Uri.parse(AppShortcuts.link(i)))
                 .setPackage(context.packageName)
             )
             .build()
         }
-      val max = ShortcutManagerCompat.getMaxShortcutCountPerActivity(context)
-      ShortcutManagerCompat.setDynamicShortcuts(context, list.take(maxOf(1, max)))
+      ShortcutManagerCompat.setDynamicShortcuts(context, list)
     } catch (e: Exception) {
       Log.w("SidekickShortcuts", "couldn't set shortcuts", e)
       false
