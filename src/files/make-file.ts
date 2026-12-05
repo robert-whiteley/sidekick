@@ -64,6 +64,15 @@ export type SaveKind = {
   shape: string;
 };
 
+/**
+ * Whether a kind's shape is a table: read from a long text part by part, the parts' rows are
+ * then joined by code (engine/long-read.ts), so no row is lost in a summary.
+ */
+export const shapeIsRows = (format: SaveFormat) =>
+  ([SHAPES.table, SHAPES.sheet, SHAPES.calendar, SHAPES.contact] as string[]).includes(
+    SAVE_KINDS[format].shape,
+  );
+
 const OOXML = 'application/vnd.openxmlformats-officedocument';
 export const SAVE_KINDS: Record<SaveFormat, SaveKind> = {
   pdf: { ext: 'pdf', mime: 'application/pdf', label: 'PDF', shape: SHAPES.doc },

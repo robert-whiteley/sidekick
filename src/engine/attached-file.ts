@@ -9,9 +9,9 @@ import { rememberExchange } from '@/memory/store';
 import type { PlannedAction } from '@/integrations/types';
 
 import { answerStopped } from './llm';
-import { type FileAsk, saveSheets, saveText, shapeFor } from './save-as';
+import { type FileAsk, saveSheets, saveText, shapeOf } from './save-as';
 import { contentFromAttachment } from './shared-doc';
-import { type Attachment, docLabel } from './shared-doc-logic';
+import { type Attachment, docLabel, unreadLine } from './shared-doc-logic';
 
 const say = (text: string): PlannedAction => ({ kind: 'reply', text });
 
@@ -21,9 +21,10 @@ export async function fileFromAttachment(
   ask: FileAsk,
   onStatus: (line: string) => void,
   offRecord: boolean,
-): Promise<PlannedAction> {
-  if (a.error) return say(a.error);
+): Promise<{ plan: PlannedAction; update?: Partial<Attachment> }> {
+  if (a.error) return { plan: say(a.error) };
   let plan: PlannedAction;
+  let update: Partial<Attachment> | undefined;
   if (ask.content === 'attached' && a.kind === 'sheet' && a.sheets?.length) {
     // The spreadsheet itself in another format: its cells, written by code alone.
     onStatus('Making the file…');
@@ -35,15 +36,19 @@ export async function fileFromAttachment(
     if (a.partial && plan.kind === 'reply')
       plan = { ...plan, text: `${plan.text} It holds only the part of “${a.name}” I could read.` };
   } else {
-    const content = await contentFromAttachment(a, question, shapeFor(ask), onStatus, offRecord);
-    if (answerStopped()) return say('Stopped. No file was made.');
-    if (!content.trim()) return say(`I found nothing in “${a.name}” to put in a file.`);
+    const content = await contentFromAttachment(a, question, shapeOf(ask), onStatus, offRecord);
+    update = content.update;
+    if (answerStopped()) return { plan: say('Stopped. No file was made.'), update };
+    if (!content.text.trim())
+      return { plan: say(`I found nothing in ${docLabel(a)} to put in a file.`), update };
     onStatus('Making the file…');
-    plan = await saveText(content, ask);
+    plan = await saveText(content.text, ask);
+    const unread = unreadLine({ ...a, ...update });
+    if (unread && plan.kind === 'reply') plan = { ...plan, text: `${plan.text} ${unread}` };
   }
   if (!offRecord && a.kind !== 'selection' && plan.kind === 'reply')
     await rememberExchange(`${question} (about ${docLabel(a)})`, plan.text).catch(() => {});
-  return plan;
+  return { plan, update };
 }
 
 /** With no name from the model, the attached file's own name (without its ending). */
