@@ -51,6 +51,7 @@ import {
   setAsking,
   watchDevices,
 } from '@/engine/devices';
+import { endAsk, markAsk } from '@/engine/live-context';
 import {
   holdLiveCamera,
   liveCameraOn,
@@ -752,7 +753,11 @@ export function AskScreen({
     void forgetUnagreedVoices().catch(() => {});
     startFollowupNotifications();
     const subs = [
-      SidekickNative.addListener('onWake', () => setStatus('Listening…')),
+      SidekickNative.addListener('onWake', () => {
+        // The pictures a question is about are the ones from now, not from when it is answered.
+        markAsk();
+        setStatus('Listening…');
+      }),
       // The words so far, live while the user talks; the final text replaces them.
       SidekickNative.addListener('onPartialTranscript', (e) => {
         if (e.source === 'ptt') startTimes.mark('first words heard');
@@ -980,6 +985,7 @@ export function AskScreen({
     }
     speaker.current?.stop();
     setSpeakingId(null);
+    markAsk();
     SidekickNative.pttStart();
     pttOnRef.current = true;
     haptic('listen');
@@ -1346,6 +1352,8 @@ export function AskScreen({
     heardNow?: Heard,
   ) => {
     const typed = spoken === undefined && !again && !from;
+    // A typed question is about the camera now, not about a wake word heard a while ago.
+    if (typed) endAsk();
     if (!from) startTimes.mark('first message sent');
     // Something was asked after a barge-in: no "didn't catch that" for it.
     clearBargeWait();
@@ -1858,6 +1866,7 @@ export function AskScreen({
     } finally {
       if (tick) clearInterval(tick);
       holdLiveCamera(false);
+      endAsk();
       setScreenNow(null);
       owedRef.current = unansweredAfter(owed, {
         question: q,
