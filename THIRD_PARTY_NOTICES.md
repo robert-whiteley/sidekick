@@ -95,5 +95,6 @@ Every model and library shipped with or downloaded by Sidekick, with its licence
 | libyuv (inside UVCAndroid)                                                                                                                                                                                         | BSD-3-Clause                                                            |
 | RapidJSON (inside UVCAndroid, headers)                                                                                                                                                                             | MIT                                                                     |
 | Google Play services Auth (play-services-auth 22.0.0: Gmail sign-in, gmail.send only)                                                                                                                              | Android Software Development Kit License (free, commercial use allowed) |
+| Google Play in-app update API (app-update 2.1.0: asks Google Play whether a newer Sidekick is there, when asked)                                                                                                   | Play Core SDK Terms of Service (free, commercial use allowed)           |
 
 This list is updated whenever a dependency is added.

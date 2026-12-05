@@ -182,6 +182,16 @@ Every setting is in one registry, `src/engine/settings-registry.ts` (pure): id, 
 
 `camera_setting` and `speech_speed` stay as their own tools (benched). Android-only settings answer "X isn't on iPhone." on iPhone.
 
+## What Sidekick knows about itself
+
+A question about Sidekick's own state goes to the `help` tool like any question about the app; its one argument has three more values, and for those the app reads its state and the model words the answer from the lines (`RouteOutcome` `answer` with `data`, as for places nearby). `src/engine/app-status.ts` reads, `app-status-logic.ts` (pure, `__tests__/app-status-test.ts`) writes the lines:
+
+- **version**: the version and build, whether the store has a newer one (`store-update.ts`: asked only then and kept six hours; Android asks the Play Store app through Play's in-app update API, `StoreUpdate.kt`, and only for a copy installed from Play; iPhone asks Apple's public lookup for the bundle id, with no cookies, identifiers or referrer), the quick-fix state (on or off, the fix running, one waiting for the next start, the last check) and this version's entry in `src/content/changelog.ts`.
+- **resources**: the models installed and not, with sizes and which is loaded; Sidekick's storage by kind (the Storage screen's numbers); its memory now, the most since it started and the most on each of the last 30 days; processor time since it started. An app cannot read its own battery share on either platform, and the line says so.
+- **permissions**: Android's runtime permissions by plain name, the special accesses of `access.ts`, and what is switched on.
+
+Memory comes from the native `appStatus()` (Android: `VmRSS` and `VmHWM` of `/proc/self/status`, `AppStatus.kt`; iPhone: the task's `phys_footprint` and its peak). A sampler started with the app (`startMemorySampler`, every five minutes) folds the reading into one number a day under the key `app.memory.days`; because the kernel keeps the peak, nothing between two readings is missed. The record never leaves the phone.
+
 ## Platform limits
 
 **Android ways in from outside the app** (`EntryLinks.kt`, `entry-points.ts`): each opens `sidekick://?entry=<kind>` and the home screen runs it once the model is in (`useEntry.ts`). The app icon's shortcuts (`Shortcuts.kt`, plain list in `AppShortcuts`, `ShortcutsTest`): Ask (`open`: no entry, the chat comes forward), Mic (`listen`), Camera (`camera`, the live camera), Interpreter (`interpret`: `openInterpreterShortcut` opens it with the language used last, kept last in `interpreterLanguages`, or asks which language), then Listen and Remember this where the launcher has room for more than four. From the lock screen: the Quick Settings tile (`AskTileService`, asks for the unlock, then opens listening) and, on Android versions with lock-screen widgets, the widget (`sidekick_widget_info.xml` `widgetCategory` `home_screen|keyguard`; a tap asks for the unlock first). Android's own lock-screen corner shortcuts are a fixed list of system actions on Pixel, so an app cannot add itself there; Samsung's lets the user pick any app, Sidekick included, with nothing needed from the app. Nothing is shown or answered over the lock screen: the chat and memory stay behind the unlock.
