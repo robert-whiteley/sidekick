@@ -3,8 +3,10 @@ import { Platform } from 'react-native';
 
 import type {
   CameraConfig,
+  CameraLensInfo,
   CameraStatus,
   CameraStorage,
+  ClipFile,
   DeviceState,
   FrameRef,
   VideoSlice,
@@ -429,6 +431,13 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   cameraFramesAt(atMs: number, n: number): FrameRef[];
   /** Android: up to n of the last 30 s of frames between two times, spread, as files, oldest first. */
   cameraRingFrames(fromMs: number, toMs: number, n: number): FrameRef[];
+  /**
+   * Android: one video file of what happened between two times, from padBeforeMs before it to a
+   * couple of seconds after (segments joined without re-encoding); null when no video covers it.
+   */
+  cameraClipBetween(fromMs: number, toMs: number, padBeforeMs: number): Promise<ClipFile | null>;
+  /** Android: the lenses this phone really offers to apps (a lens it keeps to itself is not listed). */
+  cameraLenses(): CameraLensInfo[];
   /** Camera storage per kind, plus free / total / reserve bytes. */
   cameraStorageUsage(): Promise<CameraStorage>;
   /** Heat, battery and memory right now. */
