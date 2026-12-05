@@ -100,16 +100,6 @@ export default function AssistantSettings() {
           />
         ) : null}
         <ChoiceRow<'on' | 'off'>
-          {...st('quiet_at_night')}
-          options={[
-            { value: 'on', label: 'On' },
-            { value: 'off', label: 'Off' },
-          ]}
-          value={s.quietSpeech == null ? null : s.quietSpeech ? 'on' : 'off'}
-          recommended="on"
-          onChange={(v) => set({ quietSpeech: v == null ? null : v === 'on' })}
-        />
-        <ChoiceRow<'on' | 'off'>
           {...st('vibrate')}
           options={[
             { value: 'on', label: 'On' },

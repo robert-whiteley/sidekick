@@ -132,8 +132,6 @@ export const IPHONE = {
     'The camera is open. Point it at what you want to know about and tap the round button; the photo waits with your question until you tap send.',
   saveToPhotos: 'Save to Photos',
   savedToPhotos: 'Saved to Photos',
-  quietHoursSection:
-    'Sidekick doesn’t speak answers out loud between these times (Assistant › Quiet at night).',
   googleNotSetUp: 'Not on iPhone yet: Google sign-in isn’t set up for iPhone',
 } as const;
 

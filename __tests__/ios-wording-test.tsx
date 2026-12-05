@@ -168,7 +168,7 @@ describe('iPhone texts', () => {
     expect(screen.queryByText('Consent mode')).toBeNull();
     expect(screen.queryByText('Instructions only')).toBeNull();
     expect(screen.queryByText('Pause listening here')).toBeNull();
-    expect(screen.getByText('Quiet hours')).toBeTruthy();
+    expect(screen.queryByText('Quiet hours')).toBeNull();
     expect(screen.getByText('Your places')).toBeTruthy();
   });
 });
