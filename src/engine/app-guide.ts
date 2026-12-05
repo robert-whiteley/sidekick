@@ -248,8 +248,10 @@ export const CAN_DO: GuideAbility[] = [
     needs: (s) => (s.liveCamera ? null : 'the live camera is off now'),
   },
   {
-    says: 'Listen: listen in the background and keep notes of conversations',
-    tools: ['listening'],
+    says:
+      'Listen: listen in the background, keep notes of conversations, and give meeting notes ' +
+      'with action items when asked',
+    tools: ['listening', 'name_voice'],
     ios: false,
     needs: (s) => (s.listening ? null : 'Listen is off now'),
   },

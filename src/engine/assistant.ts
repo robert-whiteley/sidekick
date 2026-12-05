@@ -3,6 +3,7 @@ import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
 import { codePromptLine } from './codes-logic';
+import { forgetMeetingVoices, voicesToName } from './meeting-voices';
 import { answerRecap } from './recap';
 import { recallContext } from '@/memory/recall';
 import { postRoutineCard, routineRequest } from './routines-store';
@@ -353,6 +354,7 @@ export function startNewChat(now = Date.now()) {
   offRecordStarted = false;
   offTurns = [];
   rememberFound(null);
+  forgetMeetingVoices();
   pendingQuestions.clear();
   // The old chat's cards and lines (an Allow card, "Deleted 1 reminder", Listen notes) and the
   // request waiting on a card go with it; the app's own notices stay (notices.ts `app`).
@@ -640,7 +642,9 @@ async function answerRequest(
         if (opts?.attached && !o.text.trim()) return null;
         return translate(o.text, o.to, !o.text.trim());
       case 'recap': {
-        const recap = await answerRecap(o.req, onText);
+        const recap = o.req.meeting
+          ? await (await import('./meeting-notes')).answerMeetingNotes(o.req.range, onText)
+          : await answerRecap(o.req, onText);
         if (!recap) return null;
         return {
           text: recap.text,
@@ -944,6 +948,7 @@ async function answerRequest(
         found: !opts?.routine && !!foundItem(),
         answer: !opts?.routine && hasAnswerToSave(),
         screen: !opts?.routine && !!screenNow(),
+        voices: !opts?.routine && voicesToName().length > 0,
         cameraOn: !opts?.routine && (liveCameraOn() || previewOpen()),
       },
       smartHome: !!getSettings().smartHome,

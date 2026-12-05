@@ -89,6 +89,7 @@ export const RECORDED_TOOLS: Record<string, Recorded> = {
   todo_list: r('reminder', 'Reminders', 'do', 'title'),
   file_action: r('file', 'Files', 'do', 'name', 'folder'),
   save_as: r('file', 'Sidekick', 'format', 'name'),
+  name_voice: r('note', 'Sidekick', 'voice', 'name'),
 };
 
 /**

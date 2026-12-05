@@ -12,6 +12,8 @@ export type RecapRequest = {
   topic: string | null;
   /** "What have we been working on": find the stretch of related activity ending now. */
   stretch: boolean;
+  /** The notes of a meeting or conversation heard are wanted (engine/meeting-notes.ts). */
+  meeting?: boolean;
 };
 
 /** Removes time phrases so they don't count as a topic ("about the budget yesterday"). */

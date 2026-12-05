@@ -95,10 +95,10 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog with every tool offered and online lookup on',
     text: catalogSystem(ALL_OFFERED, true),
-    chars: 11140,
+    chars: 11255,
     date: '2026-12-05',
     why:
-      '11,117 characters (11,086 before the listening line took in live captions, 5 Dec; 11,076 on 2 Dec; 10,983 before the card line, 2 Dec; 10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
+      '11,234 characters (11,117 before recap took in meeting notes and the name_voice line, 5 Dec; 11,086 before the listening line took in live captions, 5 Dec; 11,076 on 2 Dec; 10,983 before the card line, 2 Dec; 10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
       'that it does not exist, with an example of a weekday question; 10,685 before date and timer said what they do, add days and cancel, ' +
       'and look took in what a sign in view says): ' +
       'one line per tool and the worked examples, with all of wave 2 ' +
@@ -109,19 +109,19 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter kept prompt (read in at load, the same in every state of the chat)',
     text: sorterSystem(false),
-    chars: 10470,
+    chars: 10500,
     date: '2026-12-05',
     why:
-      '10,449 characters (10,418 before the listening line took in live captions, 5 Dec; 10,408 on 2 Dec; 10,315 before the card line: a yes or no to a confirmation card, which can act only while one waits, 2 Dec; 10,259 before the routine and delete_event lines, 2 Dec; 10,148 before the word-from-the-list line, the date line and its example, 1 Dec): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
-      'draft, edit_photo) and ' +
+      '10,478 characters (10,449 before the recap line took in notes of a meeting heard, 5 Dec; 10,418 before the listening line took in live captions, 5 Dec; 10,408 on 2 Dec; 10,315 before the card line: a yes or no to a confirmation card, which can act only while one waits, 2 Dec; 10,259 before the routine and delete_event lines, 2 Dec; 10,148 before the word-from-the-list line, the date line and its example, 1 Dec): the catalog without the tools of a rare state (TURN_TOOLS: ' +
+      'draft, edit_photo, name_voice) and ' +
       'without smart_home. What the phone reads in after each load, ahead of the first question.',
   },
   {
     name: 'sorter kept prompt with Smart home on',
     text: sorterSystem(true),
-    chars: 10705,
+    chars: 10735,
     date: '2026-12-05',
-    why: '10,684 characters (10,653 before live captions): the same and the smart_home line and example.',
+    why: '10,713 characters (10,684 before meeting notes; 10,653 before live captions): the same and the smart_home line and example.',
   },
   {
     name: 'sorter lines read with a request, every rare state at once',
@@ -133,18 +133,19 @@ const BUDGETS: Budget[] = [
       false,
       ALL_OFFERED.filter((t) => TURN_TOOLS.has(t.name)),
     ),
-    chars: 480,
-    date: '2026-11-30',
+    chars: 570,
+    date: '2026-12-05',
     why:
-      '465 characters (a photo and a draft at once; a draft alone adds about 70, a photo about ' +
-      '370). Read with that request only.',
+      '553 characters (a photo, a draft and meeting notes with an unnamed voice at once; a ' +
+      'draft alone adds about 70, a photo about 370, name_voice about 90; 465 before ' +
+      'name_voice). Read with that request only.',
   },
   {
     name: 'sorter catalog without online lookup',
     text: catalogSystem(ALL_OFFERED, false),
-    chars: 10895,
+    chars: 11010,
     date: '2026-12-05',
-    why: '10,874 characters (10,843 before live captions): the same without the lookup and news lines and their examples.',
+    why: '10,991 characters (10,874 before meeting notes; 10,843 before live captions): the same without the lookup and news lines and their examples.',
   },
   {
     name: 'reply pass (is this a reply to the last exchange?)',
@@ -170,19 +171,19 @@ const BUDGETS: Budget[] = [
   {
     name: 'app guide, both parts (only for a question about the app)',
     text: aboutAppPart(guide),
-    chars: 6470,
+    chars: 6520,
     date: '2026-12-05',
     why:
-      '6,446 characters with everything switched off (its longest): 6,411 with all of wave 2 ' +
+      '6,496 characters with everything switched off (its longest; 6,446 before the Listen line named meeting notes): 6,411 with all of wave 2 ' +
       'merged for 1.0.3, and the menu line now names Live captions; also limited in ' +
       'app-guide-test.ts.',
   },
   {
     name: 'app guide, what it can do',
     text: aboutAppPart(guide, 'abilities'),
-    chars: 4040,
-    date: '2026-11-30',
-    why: '4,035 characters with everything switched off (1.0.3); also limited in app-guide-test.ts.',
+    chars: 4100,
+    date: '2026-12-05',
+    why: '4,081 characters with everything switched off (4,035 before the Listen line named meeting notes); also limited in app-guide-test.ts.',
   },
   {
     name: 'app guide, buttons and screens',

@@ -139,6 +139,13 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['listening', "I can't hear well, show me what they are saying as text", { captions: true }],
   ['listening', 'Stop listening to the room', { on: false, captions: /^(false)?$/ }],
   ['listening', 'Listen in the background again', { on: true, captions: /^(false)?$/ }],
+  // Meeting notes (made up): recap with meeting set; a plain recap without it.
+  ['recap', 'Give me the notes from that meeting', { meeting: true }],
+  ['recap', 'What are the action items from the conversation I just had?', { meeting: true }],
+  ['recap', 'Summarise the meeting so far', { meeting: true }],
+  ['recap', 'Recap what I did yesterday', { meeting: /^(false)?$/ }],
+  ['name_voice', 'Person 2 is Sam', { voice: /2/, name: 'Sam' }],
+  ['name_voice', 'The third speaker was Dana Whitfield', { voice: /3|third/i, name: /Dana/ }],
   ['weather', 'When will it next rain?'],
   ['app_setting', 'Set Sidekick as my default assistant', { setting: 'phone_assistant' }],
   ['help', 'Tell me what you can do', { about: 'features' }],
