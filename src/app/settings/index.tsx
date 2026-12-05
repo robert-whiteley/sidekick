@@ -1,9 +1,11 @@
+import { useLanguage } from '@/i18n';
 import { Page } from '@/features/settings/Page';
 import { pageText } from '@/features/settings/registry-text';
 import { SettingHelpHint } from '@/features/settings/SettingHelp';
 import { NavRow } from '@/features/settings/ui';
 
 export default function SettingsScreen() {
+  useLanguage();
   return (
     <Page title="Settings">
       <SettingHelpHint />

@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { currentOs, type Os } from '@/engine/platform-text';
 import { type PageId, PAGES, settingById } from '@/engine/settings-registry';
 
@@ -23,7 +24,7 @@ export function st(id: string, os: Os = currentOs()): RowText {
   if (!def) throw new Error(`no setting "${id}" in the settings registry`);
   const ios = os === 'ios';
   return {
-    label: (ios && def.nameIos) || def.name,
+    label: t((ios && def.nameIos) || def.name),
     hint: sentence((ios && def.descIos) || def.desc),
     settingId: def.id,
   };
@@ -35,5 +36,5 @@ export const settingDesc = (id: string, os: Os = currentOs()) => st(id, os).hint
 /** A row that opens a page: the page's name and one line. */
 export function pageText(id: PageId, os: Os = currentOs()): { label: string; hint: string } {
   const p = PAGES[id];
-  return { label: p.name, hint: (os === 'ios' && p.descIos) || p.desc };
+  return { label: t(p.name), hint: t((os === 'ios' && p.descIos) || p.desc) };
 }

@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { Platform, Settings, StyleSheet, View } from 'react-native';
 
+import { t, useLanguage } from '@/i18n';
 import { errorDetailsFor } from '@/engine/error-details';
 import { AppLockGate } from '@/features/lock/AppLockGate';
 import { DeleteConfirmHost } from '@/features/settings/DeleteConfirmHost';
@@ -53,6 +54,7 @@ function useBenchLaunch() {
 
 export default function RootLayout() {
   useBenchLaunch();
+  useLanguage();
   const dark = useScheme() === 'dark';
   const c = useColors();
   return (
@@ -77,12 +79,12 @@ export default function RootLayout() {
             options={{ headerShown: false }}
             dangerouslySingular={() => 'home'}
           />
-          <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
-          <Stack.Screen name="memory/index" options={{ title: 'Memory' }} />
-          <Stack.Screen name="bench" options={{ title: 'Speed test' }} />
-          <Stack.Screen name="person/[id]" options={{ title: 'Person' }} />
-          <Stack.Screen name="note/[id]" options={{ title: 'Conversation notes' }} />
-          <Stack.Screen name="notes/[id]" options={{ title: 'Note' }} />
+          <Stack.Screen name="settings/index" options={{ title: t('Settings') }} />
+          <Stack.Screen name="memory/index" options={{ title: t('Memory') }} />
+          <Stack.Screen name="bench" options={{ title: t('Speed test') }} />
+          <Stack.Screen name="person/[id]" options={{ title: t('Person') }} />
+          <Stack.Screen name="note/[id]" options={{ title: t('Conversation notes') }} />
+          <Stack.Screen name="notes/[id]" options={{ title: t('Note') }} />
         </Stack>
         <DialogHost />
         <DeleteConfirmHost />
@@ -101,7 +103,7 @@ export function ErrorBoundary(props: { error: Error; retry: () => Promise<void> 
     <View style={[boundary.page, { backgroundColor: c.bg }]}>
       <AppText variant="title">Something went wrong</AppText>
       <AppText>Sidekick hit a problem on this screen. Nothing you saved is lost.</AppText>
-      <Button title="Try again" variant="filled" onPress={() => void props.retry()} />
+      <Button title={t('Try again')} variant="filled" onPress={() => void props.retry()} />
       <ErrorDetailsButton details={() => errorDetailsFor('screen', props.error)} />
     </View>
   );

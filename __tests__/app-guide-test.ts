@@ -48,10 +48,16 @@ describe('the controls', () => {
   it('every button label on the composer and the header belongs to a control', () => {
     const marks = CONTROLS.flatMap((c) => c.marks).join('\n');
     for (const file of ['src/features/ask/Composer.tsx', 'src/features/ask/ChatHeader.tsx']) {
-      const labels = [...source(file).matchAll(/accessibilityLabel="([^"]+)"/g)].map((m) => m[1]);
+      const labels = [...source(file).matchAll(/accessibilityLabel=\{t\('([^']+)'\)\}/g)].map(
+        (m) => m[1],
+      );
       expect(labels.length).toBeGreaterThan(2);
       for (const label of labels)
-        expect({ file, label, known: marks.includes(`accessibilityLabel="${label}"`) }).toEqual({
+        expect({
+          file,
+          label,
+          known: marks.includes(`accessibilityLabel={t('${label}')}`),
+        }).toEqual({
           file,
           label,
           known: true,

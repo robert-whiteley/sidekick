@@ -14,6 +14,7 @@
  *
  * Pure (no app state): values are read and written through a context. Tested.
  */
+import { LANGUAGES } from '@/i18n/language-logic';
 import { INTEGRATIONS } from '@/integrations/registry';
 import { captionMode } from '@/memory/photo-text';
 import { daysLabel, hoursLabel } from '@/ui/choice-logic';
@@ -299,6 +300,18 @@ const STATIC: SettingDef[] = [
     risk: 'normal',
     android: true,
     effect: 'speechModel',
+  }),
+  s('appLanguage', {
+    id: 'app_language',
+    name: 'Language',
+    desc: 'the language of the app’s text and of answers; Recommended follows the phone',
+    section: 'assistant',
+    type: 'choice',
+    choices: [
+      { value: 'auto', label: 'Recommended' },
+      ...LANGUAGES.map((l) => ({ value: l.code, label: l.english })),
+    ],
+    risk: 'normal',
   }),
   s('voiceChoice', {
     id: 'voice',
