@@ -228,6 +228,131 @@ class OwnerBargeTest {
     assertTrue(OwnerBarge.BARGE_IN_VOICE < OwnerBarge.SAME_VOICE)
   }
 
+  /** A short "Stop." over Sidekick: [n] turned-down chunks, then quiet until it is checked. */
+  private fun OwnerBarge.shortStop(n: Int = 8, c: FloatArray = chunk): OwnerBarge.Step {
+    var step = OwnerBarge.Step.NONE
+    repeat(n) { step = feed(BargeIn.Action.DUCK, true, true, c, true) }
+    var quiet = 0
+    while (step != OwnerBarge.Step.VERIFY && quiet < 40) {
+      step = feed(BargeIn.Action.NONE, false, false, chunk, true)
+      quiet++
+    }
+    return step
+  }
+
+  @Test
+  fun theStartOfTheWordFromJustBeforeIsPutInFrontOfTheClip() {
+    // vc23: a lone "Stop." gave 256-384 ms clips; the detector (0.7) is sure only partway in.
+    val g = OwnerBarge()
+    val word = FloatArray(512) { 0.3f }
+    repeat(10) { g.feed(BargeIn.Action.NONE, false, false, chunk, true) } // Sidekick alone
+    repeat(3) { g.feed(BargeIn.Action.NONE, false, true, word, true) } // the word's start (0.5-0.7)
+    assertEquals(OwnerBarge.Step.VERIFY, g.shortStop(5))
+    assertEquals(8 * 512, g.clip().size) // the 3 chunks before, then the 5 turned down
+    assertEquals(0.3f, g.clip()[0])
+    assertEquals(3 * 512 * 1000 / 16000, g.preMs())
+  }
+
+  @Test
+  fun speechFromBeforeIsTakenUpToOneSecondAndNeverMakesABlipACheck() {
+    val g = OwnerBarge()
+    repeat(60) { g.feed(BargeIn.Action.NONE, false, true, chunk, true) } // ~2 s of "speech"
+    // A two-chunk blip: still too little of its own to check, whatever came before it.
+    repeat(2) { g.feed(BargeIn.Action.DUCK, true, true, chunk, true) }
+    val steps = (0 until 19).map { g.feed(BargeIn.Action.NONE, false, false, chunk, true) }
+    assertTrue(steps.none { it == OwnerBarge.Step.VERIFY })
+    val h = OwnerBarge()
+    repeat(60) { h.feed(BargeIn.Action.NONE, false, true, chunk, true) }
+    assertEquals(OwnerBarge.Step.VERIFY, h.shortStop(6))
+    val pre = h.clip().size - 6 * 512
+    assertTrue(pre >= OwnerBarge.PRE_MS * 16 && pre < OwnerBarge.PRE_MS * 16 + 512)
+  }
+
+  @Test
+  fun aShortClipThatWasNotTheOwnersIsPooledWithTheNextOne() {
+    // "Stop." (0.01-0.14 alone), then "Stop." again: checked on both, as "Stop, stop." (0.40).
+    val g = OwnerBarge()
+    assertEquals(OwnerBarge.Step.VERIFY, g.shortStop(8))
+    assertEquals(8 * 512, g.clip().size)
+    assertFalse(g.verified(isOwner = false))
+    assertTrue(g.holding()) // the voice stays turned down meanwhile
+    repeat(10) { g.feed(BargeIn.Action.NONE, false, false, chunk, true) }
+    assertEquals(OwnerBarge.Step.VERIFY, g.shortStop(9))
+    assertEquals(17 * 512, g.clip().size)
+    assertEquals(8 * 512 * 1000 / 16000, g.pooledMs())
+    assertTrue(g.verified(isOwner = true))
+    assertFalse(g.holding())
+  }
+
+  @Test
+  fun thePoolIsForgottenAfterAFewSecondsAndTheVoiceComesBackUp() {
+    val g = OwnerBarge()
+    g.shortStop(8)
+    g.verified(isOwner = false)
+    repeat(OwnerBarge.POOL_MS / 32 + 1) { g.feed(BargeIn.Action.NONE, false, false, chunk, true) }
+    assertFalse(g.holding())
+    assertEquals(OwnerBarge.Step.VERIFY, g.shortStop(8))
+    assertEquals(8 * 512, g.clip().size)
+    assertEquals(0, g.pooledMs())
+  }
+
+  @Test
+  fun aFullClipThatWasNotTheOwnersIsNotKept() {
+    val g = OwnerBarge()
+    g.feed(BargeIn.Action.STOP, false, true, chunk, true)
+    repeat(chunksFor1_5s) { g.feed(BargeIn.Action.NONE, false, true, chunk, true) }
+    g.verified(isOwner = false)
+    assertFalse(g.holding())
+    assertEquals(OwnerBarge.Step.VERIFY, g.shortStop(8))
+    assertEquals(0, g.pooledMs())
+  }
+
+  @Test
+  fun pooledClipsReachTheFullCheckSoonerAndAreCapped() {
+    val g = OwnerBarge()
+    assertEquals(OwnerBarge.Step.VERIFY, g.shortStop(20)) // 640 ms
+    g.verified(isOwner = false)
+    // The next clip is checked once both together reach the voiceprint length.
+    g.feed(BargeIn.Action.STOP, false, true, chunk, true)
+    var n = 1
+    var step = OwnerBarge.Step.NONE
+    while (step == OwnerBarge.Step.NONE) {
+      step = g.feed(BargeIn.Action.NONE, false, true, chunk, true)
+      n++
+    }
+    assertEquals(OwnerBarge.Step.VERIFY, step)
+    assertEquals(chunksFor1_5s - 20, n)
+    assertEquals(chunksFor1_5s * 512, g.clip().size)
+    // Not the owner's: this clip was short, so both are kept for the next.
+    g.verified(isOwner = false)
+    assertTrue(g.holding())
+    // A pooled clip already long enough doesn't set off a check on a new clip's first chunk.
+    assertEquals(OwnerBarge.Step.NONE, g.feed(BargeIn.Action.DUCK, true, true, chunk, true))
+    // Several short ones in a row (each checked once it has 160 ms of speech, the pool being
+    // long enough): at most MAX_POOL_SEC is checked.
+    repeat(12) {
+      g.shortStop(10)
+      g.verified(isOwner = false)
+    }
+    g.shortStop(10)
+    assertEquals((OwnerBarge.MAX_POOL_SEC * 16000).toInt(), g.clip().size)
+  }
+
+  @Test
+  fun theClipSaysWhereItBeganSoSidekicksVoiceIsTakenFromBeforeIt() {
+    val g = OwnerBarge()
+    repeat(4) { g.feed(BargeIn.Action.NONE, false, true, chunk, true) }
+    repeat(8) { g.feed(BargeIn.Action.DUCK, true, true, chunk, true) }
+    assertEquals(12 * 512, g.startedAgo())
+    repeat(3) { g.feed(BargeIn.Action.NONE, false, false, chunk, true) }
+    assertEquals(15 * 512, g.startedAgo())
+    // EchoWindow: Sidekick "alone" ran right up to the clip's turn-down; taken up to its start.
+    val w = EchoWindow(1000)
+    w.feed(0, 5000, true)
+    val upTo = 5000L - 4 * 512 // the clip began 4 chunks before the turn-down at 5000
+    assertEquals(upTo - 1000 until upTo, w.latest(upTo))
+  }
+
   @Test
   fun sidekickSayingTheWakeWordIsRemembered() {
     val t = Turns()
