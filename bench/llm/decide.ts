@@ -316,8 +316,9 @@ const FOLLOW: [string, string, { q: string; a: string }, string[]][] = [
 ];
 
 // Made up (wave 2): tools offered only in an app state. After find_on_phone found a file
-// (file_action), with an answer in the chat (save_as), with a screenshot of the screen attached
-// (screen_text), and near requests in the same states that must not go to them.
+// (file_action), with a screenshot of the screen attached (screen_text), and save_as, which
+// saves the chat's last answer or makes a file with new content; and near requests in the same
+// states that must not go to them.
 const FOUND = {
   q: 'Find my latest invoice from Acme',
   a: 'The latest Acme invoice is from 3 November. The total is £420.',
@@ -370,6 +371,40 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
     ['do:remember'],
     { device: answered },
   ],
+  // Made up (files, 1.1): a file with new content, or made from what is attached (save_as is
+  // always offered now), and near requests that are answers, not files.
+  [
+    'file-new-sheet',
+    'Make me a spreadsheet of the planets and how many moons each has',
+    ['do:save_as'],
+    {},
+  ],
+  ['file-new-pdf', 'Create a PDF with a packing list for a week of skiing', ['do:save_as'], {}],
+  ['file-new-slides', 'Make slides about the water cycle', ['do:save_as'], {}],
+  [
+    'file-new-ics',
+    'Make a calendar file for my exams: maths on 3 June at 9, physics on 5 June at 14:00',
+    ['do:save_as'],
+    {},
+  ],
+  ['file-photos-sheet', 'Turn these receipts into a spreadsheet', ['do:save_as'], { photo: true }],
+  ['file-att-sheet', 'Turn these into a spreadsheet', ['do:save_as'], { file: true }],
+  ['file-att-cards', 'Make flashcards from this as a CSV file', ['do:save_as'], { file: true }],
+  ['file-att-pdf', 'Save this as a PDF', ['do:save_as'], { file: true }],
+  [
+    'file-att-slides',
+    'Turn this report into a presentation',
+    ['do:save_as'],
+    { file: true, device: answered },
+  ],
+  ['file-json', 'Export that as JSON', ['do:save_as'], { prev: TRIP, device: answered }],
+  ['file-zip', 'Zip those files for me', ['do:save_as'], { prev: TRIP, device: answered }],
+  ['file-ans-list', 'Write me a packing list for a week of skiing', ['answer'], {}],
+  ['file-ans-table', 'Compare the planets by size in a table', ['answer', 'lookup'], {}],
+  ['file-ans-what', 'What does this document say about refunds?', ['answer'], { file: true }],
+  ['file-ans-quiz', 'Quiz me on this chapter', ['answer'], { file: true }],
+  ['file-ans-photo', 'How much did I spend in total?', ['answer'], { photo: true }],
+  ['file-note', 'Write a note: buy stamps', ['do:note'], {}],
   ['dev-read', 'Read this screen to me', ['do:screen_text'], { device: screen, photo: true }],
   ['dev-read2', 'Read it out loud', ['do:screen_text'], { device: screen, photo: true }],
   [
