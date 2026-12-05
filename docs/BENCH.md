@@ -1702,7 +1702,7 @@ After anything Sidekick answers or shows, the owner's next line is taken without
 (`reply-window.ts`). Such a line now reaches the sorter as a heard line (`Heard.reply`): the
 reply pass (A or B) runs first, as for every request; A (a reply to the last exchange) is sorted
 as a reply with no `ignore` offered; B is sorted with `REPLY_IGNORE_LINE` read with the request
-(its own line and two made-up examples, 399 characters, read only with such a line; the kept
+(its own line and two made-up examples, 425 characters, read only with such a line; the kept
 prompt is unchanged). No extra model pass.
 
 Twelve made-up cases, each after a real-looking exchange (the decide bench's "heard in the reply
@@ -1712,17 +1712,19 @@ Saturday?", new requests for a timer, a reminder and a fact, the reply "Sam Lee.
 Sam…?", "Thanks.", "And Chile?"). Gemma 4 E2B on the cloud runner, asked once, on
 `feat/listen-followups`:
 
-| Group                          | Main (5db3c2e) | This branch |
-| ------------------------------ | -------------- | ----------- |
-| Decide (211)                   | 202            | 202         |
-| Own life and bugs (133)        | 117–118        | 118         |
-| Follow-ups (12)                | 11             | 11          |
-| State tools (20)               | 19             | 19          |
-| With a card waiting (16)       | 15             | 15          |
-| Heard with its name (10)       | 9              | 9           |
-| Heard in the reply window (12) | not there      | 12          |
+| Group                          | This branch |
+| ------------------------------ | ----------- |
+| Decide (211)                   | 202         |
+| Own life and bugs (133)        | 118         |
+| Follow-ups (12)                | 11          |
+| State tools (20)               | 19          |
+| With a card waiting (16)       | 15          |
+| Heard with its name (10)       | 9           |
+| Heard in the reply window (12) | 12          |
 
-The misses are main's (the same ids). Not measured: real overheard talk on a phone; a line the
+Main was not run again beside it: its last recorded scores are decide 202, own life and bugs
+117–118, card cases 15/16 and heard with its name 9/10 ("A card answered in words", above), so
+nothing moved. The decide misses are the ones listed there. Not measured: real overheard talk on a phone; a line the
 model wrongly answers is a bench case to add, not a word rule.
 
 ### Thinking
