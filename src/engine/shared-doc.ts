@@ -23,6 +23,7 @@ import { isOnline } from '@/web/lookup';
 import { joinLinks, linkProblem, urlCount, urlsIn } from '@/web/link-logic';
 import { fetchLink } from '@/web/page';
 import { siteOf } from '@/web/page-logic';
+import { renderInBrowser } from '@/web/render';
 import { answerStopped, askLlm } from './llm';
 import { queueOnline } from './online-queue';
 import { getSettings } from './settings';
@@ -487,7 +488,7 @@ async function readLink(
   onStatus: (line: string) => void,
   inChat: boolean,
 ): Promise<LinkRead> {
-  const r = await fetchLink(url);
+  const r = await fetchLink(url, { render: renderInBrowser });
   if (!r.ok)
     return {
       ok: false,
