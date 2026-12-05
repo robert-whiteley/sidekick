@@ -217,7 +217,10 @@ export type DownloadStatus = {
 export type CameraConfig = {
   /** 'auto' (USB camera when one is open, else the phone's), 'usb' or 'phone'. */
   source?: 'auto' | 'usb' | 'phone';
-  lens?: 'back' | 'front';
+  /** The side, or a lens on the back (one the phone lacks films with the main one). */
+  lens?: 'back' | 'front' | 'wide' | 'tele';
+  /** Zoom on top of the lens (default 1). */
+  zoom?: number;
   /** Frames looked at per second (default 2). */
   sampleFps?: number;
   recordVideo?: boolean;

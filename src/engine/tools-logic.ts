@@ -687,17 +687,28 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'camera',
-    desc: 'switch the live camera on or off',
+    desc: 'switch the live camera on or off, or take a photo or a short video',
     kind: 'action',
-    args: { on: bool() },
+    args: {
+      on: bool(false),
+      take: oneOf(['photo', 'video']),
+      timer: num(0, 30, false, 'seconds to wait before taking it'),
+      seconds: num(2, 30, false, 'video length'),
+    },
   },
   {
     name: 'camera_setting',
-    desc: 'change how the live camera works: front or back (selfie) camera, frame rate, image detail',
+    desc:
+      'change the camera: lens (front or selfie, back, wide, telephoto, macro), zoom, flash, ' +
+      'brightness, self-timer, frame rate, image detail',
     kind: 'action',
     args: {
       frames: s('frame rate: more, fewer, normal, or a number per second'),
-      lens: oneOf(['front', 'back', 'flip']),
+      lens: oneOf(['front', 'back', 'flip', 'main', 'wide', 'tele', 'macro']),
+      zoom: s('a factor such as 3, or in, out, reset'),
+      flash: oneOf(['on', 'off', 'auto']),
+      brightness: oneOf(['brighter', 'darker', 'normal']),
+      timer: num(0, 30, false, 'self-timer seconds, 0 for off'),
       detail: oneOf(['low', 'medium', 'high', 'higher', 'lower', 'normal']),
     },
   },

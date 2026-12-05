@@ -35,6 +35,7 @@ import {
 } from './tools-logic';
 import { runParsedCommand } from './quick-commands';
 import { editCall, type EditCall } from './photo-edit-logic';
+import { cameraAskFor } from './ask-camera-logic';
 import { cameraChangeFor } from './camera-settings-logic';
 import { runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
@@ -606,9 +607,22 @@ async function toolOutcome(
     case 'listening':
       return command({ type: 'listening', on: a.on === true });
     case 'camera':
+      if (a.take === 'photo' || a.take === 'video')
+        return command({
+          type: 'shot',
+          ask: {
+            kind: a.take,
+            timer: typeof a.timer === 'number' ? a.timer : undefined,
+            seconds: typeof a.seconds === 'number' ? a.seconds : undefined,
+          },
+        });
       return command({ type: 'camera', on: a.on === true });
     case 'camera_setting':
-      return command({ type: 'cameraSetting', change: cameraChangeFor(a, question) });
+      return command({
+        type: 'cameraSetting',
+        change: cameraChangeFor(a, question),
+        ask: cameraAskFor(a),
+      });
     case 'app_setting': {
       // Loaded on use: it reaches every part of the app the settings touch.
       // eslint-disable-next-line @typescript-eslint/no-require-imports

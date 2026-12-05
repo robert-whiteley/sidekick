@@ -213,6 +213,20 @@ public class SidekickNativeModule: Module {
     }
 
     // --- Photo text, codes, PDFs (Vision / PDFKit; the model paths are not needed here) ---
+    // The Ask screen camera's lenses, zoom, focus and brightness (AskCamera.swift).
+    AsyncFunction("askCameraInfo") { (front: Bool, lens: String) -> [String: Any]? in
+      AskCamera.abilities(front: front, lens: lens)
+    }
+
+    AsyncFunction("askCameraApply") {
+      (front: Bool, lens: String, zoom: Double, exposure: Int, steps: Int) -> Bool in
+      AskCamera.apply(front: front, lens: lens, zoom: zoom, exposure: exposure, steps: steps)
+    }
+
+    AsyncFunction("askCameraFocus") { (front: Bool, lens: String, x: Double, y: Double) -> Bool in
+      AskCamera.focus(front: front, lens: lens, x: x, y: y)
+    }
+
     // --- A photo's size and a part of it at full detail (closer-look.ts) ---
     Function("imageSize") { (path: String) -> [String: Any]? in
       VisionText.size(path).map { ["width": $0.0, "height": $0.1] }

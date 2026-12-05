@@ -4,6 +4,7 @@
  */
 import type { PlannedAction } from './types';
 import { needAccess } from '@/engine/access';
+import { askCameraTorch } from '@/engine/ask-camera';
 import { integrationsNative } from './native';
 import { isOn } from './prefs';
 import {
@@ -68,6 +69,9 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
     }
     case 'torch': {
       if (!isOn('phone', 'torch')) return off('Torch');
+      // While Sidekick's camera is open it holds the light: switched through the camera.
+      const viaCamera = askCameraTorch(c.on);
+      if (viaCamera) return did(true, viaCamera, '');
       const r = n.flashlight?.(c.on === null ? -1 : c.on ? 1 : 0) ?? -1;
       if (r < 0)
         return did(false, '', "This phone's torch isn't available (the camera may be using it).");

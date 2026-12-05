@@ -275,6 +275,31 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   } | null>;
   /** Android: opens a found photo or file in the phone's own app; false if none can. */
   openDocument?(ref: string, mime: string | null): boolean;
+  /**
+   * The camera behind the Ask screen's preview ([front] side, [lens] main / wide / tele): what it
+   * can do (ask-camera-logic.ts CameraAbilities); null when it can't be reached.
+   */
+  askCameraInfo?(
+    front: boolean,
+    lens: string,
+  ): Promise<{
+    lenses: string[];
+    minZoom: number;
+    maxZoom: number;
+    torch: boolean;
+    exposure: boolean;
+    focus: boolean;
+  } | null>;
+  /** Sets its zoom (on top of the lens) and brightness ([exposure] of [steps] either way). */
+  askCameraApply?(
+    front: boolean,
+    lens: string,
+    zoom: number,
+    exposure: number,
+    steps: number,
+  ): Promise<boolean>;
+  /** Focuses and measures the light at a point of the upright preview (0–1 from its top left). */
+  askCameraFocus?(front: boolean, lens: string, x: number, y: number): Promise<boolean>;
   /** A photo's size in px as it is seen upright; null if it can't be read. */
   imageSize(path: string): { width: number; height: number } | null;
   /**

@@ -4,8 +4,10 @@ package dev.sidekick.engine.camera
 data class CaptureConfig(
   /** "auto" (a USB camera when one is open, else the phone's; Recommended), "usb" or "phone". */
   val source: String = "auto",
-  /** "back" or "front" (phone camera). */
+  /** "back", "front", "wide" or "tele" (phone camera; a lens the phone lacks is the back one). */
   val lens: String = "back",
+  /** Zoom on top of the lens (1 = the lens's own view). */
+  val zoom: Float = 1f,
   /** Frames looked at per second (embedded unless near-identical). */
   val sampleFps: Float = 2f,
   val recordVideo: Boolean = true,
@@ -52,6 +54,7 @@ data class CaptureConfig(
       return CaptureConfig(
         source = str("source") ?: d.source,
         lens = str("lens") ?: d.lens,
+        zoom = num("zoom")?.toFloat()?.coerceIn(0.1f, 10f) ?: d.zoom,
         sampleFps = num("sampleFps")?.toFloat()?.coerceIn(0.1f, 10f) ?: d.sampleFps,
         recordVideo = m["recordVideo"] as? Boolean ?: d.recordVideo,
         videoFps = num("videoFps")?.toInt()?.coerceIn(1, 30) ?: d.videoFps,

@@ -447,7 +447,31 @@ class SidekickNativeModule : Module() {
 
     AsyncFunction("embedUnload") { Embedder.unload() }
 
-    // Text in a photo (PP-OCRv6 small), in reading order; ~sub-second, so it runs on every save.
+    // --- The Ask screen camera's lenses, zoom, focus and brightness (CameraReach.kt) ---
+    AsyncFunction("askCameraInfo") { front: Boolean, lens: String, promise: Promise ->
+      val owner = appContext.currentActivity as? androidx.lifecycle.LifecycleOwner
+      dev.sidekick.engine.camera.CameraReach.withShared<Map<String, Any?>>(context, owner, front, { promise.resolve(it) }) {
+        dev.sidekick.engine.camera.CameraReach.abilities(context, it, lens)
+      }
+    }
+
+    AsyncFunction("askCameraApply") { front: Boolean, lens: String, zoom: Double, exposure: Int, steps: Int, promise: Promise ->
+      val owner = appContext.currentActivity as? androidx.lifecycle.LifecycleOwner
+      dev.sidekick.engine.camera.CameraReach.withShared<Boolean>(context, owner, front, { promise.resolve(it == true) }) {
+        dev.sidekick.engine.camera.CameraReach.apply(context, it, lens, zoom, exposure, steps)
+        true
+      }
+    }
+
+    AsyncFunction("askCameraFocus") { front: Boolean, lens: String, x: Double, y: Double, promise: Promise ->
+      val owner = appContext.currentActivity as? androidx.lifecycle.LifecycleOwner
+      dev.sidekick.engine.camera.CameraReach.withShared<Boolean>(context, owner, front, { promise.resolve(it == true) }) {
+        val (sx, sy) = dev.sidekick.engine.camera.CameraReach.sensorPoint(x.toFloat(), y.toFloat(), it.cameraInfo.sensorRotationDegrees, front)
+        dev.sidekick.engine.camera.CameraReach.focus(it, sx, sy)
+        true
+      }
+    }
+
     // --- A photo's size and a part of it at full detail (closer-look.ts) ---
     Function("imageSize") { path: String ->
       ModelImage.size(path)?.let { (w, h) -> mapOf("width" to w, "height" to h) }
@@ -457,6 +481,7 @@ class SidekickNativeModule : Module() {
       ModelImage.region(path, x, y, w, h, maxEdge, outPath)
     }
 
+    // Text in a photo (PP-OCRv6 small), in reading order; ~sub-second, so it runs on every save.
     AsyncFunction("ocrPhoto") { detPath: String, recPath: String, dictPath: String, photoPath: String ->
       val t0 = android.os.SystemClock.elapsedRealtime()
       val lines = Ocr.read(detPath, recPath, dictPath, photoPath)
