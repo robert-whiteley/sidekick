@@ -7,7 +7,7 @@ Android only. Nothing here was tried on a phone. Read the log with
    "Hey Sidekick, what's the capital of Peru?". When the answer is on screen, say within 8 s, with
    no wake word, "And Chile?".
    Pass: log `[ask] reply window after an answer: opened (Listen on)`, native
-   `reply window open: something was shown and nothing said`, and the second line is answered.
+   `reply window open: a card waits for a yes or no`, and the second line is answered.
 2. **Typed with Listen on.** Type "Set a timer for five minutes". Within 8 s of the reply say
    "Make it ten".
    Pass: the same two log lines; the spoken line is taken as a request.

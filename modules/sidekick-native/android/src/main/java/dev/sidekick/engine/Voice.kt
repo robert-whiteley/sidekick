@@ -284,8 +284,10 @@ object Voice {
    */
   fun listenForReply(ctx: Context) {
     turns.awaitReply(System.currentTimeMillis())
-    Log.i(TAG, "reply window open: something was shown and nothing said")
+    // A mic that gives no audio is opened again here (MicLoop.kickIfStalled); its state is logged,
+    // so a reply that leaves no line can be told from a mic that heard nothing (vc23).
     MicLoop.startConversation(ctx.applicationContext)
+    Log.i(TAG, "reply window open: a card waits for a yes or no (${MicLoop.describe()})")
   }
 
   /** Turns the voice down while the user might be starting to talk over it. */
