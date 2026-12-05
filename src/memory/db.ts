@@ -14,10 +14,16 @@ import { errorLabel } from '@/engine/log';
 export const EMBED_DIMS = 256;
 const KEY_NAME = 'sidekick.db.key';
 
-/** A vec0 table of memory vectors (also used to rebuild one in reclaim.ts). */
-export const vecTableSql = (name: string) =>
+export type VecType = 'float' | 'int8';
+
+/**
+ * A vec0 table of memory vectors (also used to rebuild one in reclaim.ts). The text and photo
+ * tables are EMBED_DIMS floats; frames_vec2 (the fast live-frame model, timeline.ts) has the
+ * size of whatever model is in use.
+ */
+export const vecTableSql = (name: string, dims = EMBED_DIMS, type: VecType = 'float') =>
   `CREATE VIRTUAL TABLE IF NOT EXISTS ${name} USING vec0(
-     id INTEGER PRIMARY KEY, embedding FLOAT[${EMBED_DIMS}] distance_metric=cosine
+     id INTEGER PRIMARY KEY, embedding ${type === 'int8' ? 'int8' : 'FLOAT'}[${dims}] distance_metric=cosine
    )`;
 
 let db: DB | null = null;
@@ -38,7 +44,73 @@ async function newKey(): Promise<string> {
   return key;
 }
 
-const SCHEMA = [
+/**
+ * The timeline (src/memory/timeline.ts, video-contract.ts): what the camera and video links add
+ * to memory. `moments` is not altered: a frame is a moment (kind 'frame') and a caption or speech
+ * chunk of a link video is a moment (kind 'video_text'); these tables hold the rest. frames_vec2
+ * (a vec0 table) is made on first use, once the fast model's vector size is known.
+ */
+export const TIMELINE_SCHEMA = [
+  // A video that was read (a link or a file): one row per source, the state of its ingestion.
+  `CREATE TABLE IF NOT EXISTS video_sources (
+     id INTEGER PRIMARY KEY,
+     kind TEXT NOT NULL,
+     url TEXT,
+     title TEXT,
+     channel TEXT,
+     duration_ms INTEGER,
+     ingested_at INTEGER NOT NULL,
+     captions TEXT NOT NULL DEFAULT 'none',
+     state TEXT NOT NULL DEFAULT 'new',
+     frames_done INTEGER NOT NULL DEFAULT 0,
+     error TEXT
+   )`,
+  // An episode: a stretch of the day in one place with similar content (scenes.ts).
+  `CREATE TABLE IF NOT EXISTS scenes (
+     id INTEGER PRIMARY KEY,
+     start_at INTEGER NOT NULL,
+     end_at INTEGER NOT NULL,
+     place TEXT,
+     lat REAL,
+     lon REAL,
+     key_moment_id INTEGER REFERENCES moments(id) ON DELETE SET NULL,
+     n_frames INTEGER NOT NULL DEFAULT 0,
+     caption TEXT,
+     kind TEXT NOT NULL DEFAULT 'live'
+   )`,
+  'CREATE INDEX IF NOT EXISTS scenes_start ON scenes(start_at)',
+  // What is known about one frame beyond its moment, vector and photo.
+  `CREATE TABLE IF NOT EXISTS frame_meta (
+     moment_id INTEGER PRIMARY KEY REFERENCES moments(id) ON DELETE CASCADE,
+     src TEXT NOT NULL DEFAULT 'phone',
+     lens TEXT,
+     w INTEGER,
+     h INTEGER,
+     thumb_path TEXT,
+     sharp REAL,
+     dark REAL,
+     motion REAL,
+     ocr_text TEXT,
+     ocr_boxes TEXT,
+     objects TEXT,
+     caption TEXT,
+     scene_id INTEGER REFERENCES scenes(id) ON DELETE SET NULL,
+     video_source INTEGER,
+     video_ms INTEGER
+   )`,
+  'CREATE INDEX IF NOT EXISTS frame_meta_scene ON frame_meta(scene_id)',
+  'CREATE INDEX IF NOT EXISTS frame_meta_video ON frame_meta(video_source, video_ms)',
+  // A caption or speech chunk of a video: its moment (kind 'video_text') and where it is in the video.
+  `CREATE TABLE IF NOT EXISTS video_segments (
+     moment_id INTEGER PRIMARY KEY REFERENCES moments(id) ON DELETE CASCADE,
+     source_id INTEGER NOT NULL REFERENCES video_sources(id) ON DELETE CASCADE,
+     t_start_ms INTEGER NOT NULL,
+     t_end_ms INTEGER NOT NULL
+   )`,
+  'CREATE INDEX IF NOT EXISTS video_segments_source ON video_segments(source_id, t_start_ms)',
+];
+
+export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS speakers (
      id INTEGER PRIMARY KEY,
      name TEXT,
@@ -157,6 +229,7 @@ const SCHEMA = [
      by TEXT NOT NULL DEFAULT 'sidekick'
    )`,
   'CREATE INDEX IF NOT EXISTS activity_at ON activity(at)',
+  ...TIMELINE_SCHEMA,
 ];
 
 /**
