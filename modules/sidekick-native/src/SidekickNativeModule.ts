@@ -200,6 +200,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * language (arguments ignored).
    */
   interpretHeard?(kind: string, dir: string, language: string): Promise<string>;
+  /**
+   * Android: loads the speech models [interpretHeard] will use (same arguments), on a thread of
+   * its own, as the interpreter opens. Returns at once.
+   */
+  interpretWarm?(kind: string, dir: string, language: string): void;
   /** Android bench: the same on a 16 kHz WAV, with the time it took. */
   interpretHeardWav?(
     wav: string,
