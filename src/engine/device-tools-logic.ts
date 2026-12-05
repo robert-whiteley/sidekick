@@ -52,6 +52,9 @@ export const SAVE_TOOL: ToolSpec = {
     content: {
       type: 'string',
       values: [...SAVE_CONTENTS],
+      // Required, so the model says where the content comes from: left out, it was a guess
+      // (fill bench, 5 Dec: 7 of 13 save_as cases left it out).
+      required: true,
       desc:
         'last_answer: the answer just given, as it is; new: content written now for this ' +
         'request; attached: the attached file itself in another format',
