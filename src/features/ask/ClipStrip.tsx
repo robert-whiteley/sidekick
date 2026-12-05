@@ -10,7 +10,7 @@ import {
 } from '@/features/media/answer-media';
 import { clock } from '@/features/media/media-logic';
 import { MomentPlayer } from '@/features/media/MomentPlayer';
-import { AppText, radius, space, Tappable, TextButton, useColors } from '@/ui';
+import { AppText, DARK_COLORS, radius, space, Tappable, TextButton, useColors } from '@/ui';
 
 const THUMB = 96;
 const uri = (p: string) => (p.includes('://') ? p : `file://${p}`);
@@ -92,6 +92,11 @@ const styles = StyleSheet.create({
   list: { gap: space.xs, paddingHorizontal: space.xs },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, paddingHorizontal: space.xs },
   item: { width: THUMB, gap: 2 },
-  thumb: { width: THUMB, height: THUMB * 0.75, borderRadius: radius.sm, backgroundColor: '#000' },
+  thumb: {
+    width: THUMB,
+    height: THUMB * 0.75,
+    borderRadius: radius.sm,
+    backgroundColor: DARK_COLORS.media,
+  },
   time: { textAlign: 'center', fontVariant: ['tabular-nums'] },
 });
