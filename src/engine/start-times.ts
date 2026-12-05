@@ -1,0 +1,51 @@
+/**
+ * When each stage of a start was reached, counted from when the app's code began to run, so a
+ * phone's log shows where a cold start's time goes:
+ *   [start] chat on screen +412 ms
+ *   [start] model ready +3120 ms
+ *   [start] sorter prompt ready +34980 ms
+ *   [start] first answer +36900 ms
+ * Each stage is logged once per run of the app (the first time it is reached). The native side
+ * logs its own (SidekickLlm "model loaded at start…", "sorter prompt at start…", SidekickSpeech
+ * "speech models at start…"). Times and fixed stage names only.
+ * Pure but for the clock and the log; tested in __tests__/start-times-test.ts.
+ */
+
+/** The stages of a start, in the order a cold start reaches them (some only when used). */
+export type StartStage =
+  | 'chat on screen'
+  | 'chat history shown'
+  | 'model ready'
+  | 'sorter prompt ready'
+  | 'chat prompt ready'
+  | 'first message sent'
+  | 'first words heard'
+  | 'first answer';
+
+export class StartTimes {
+  private seen = new Map<StartStage, number>();
+
+  constructor(
+    private now: () => number = Date.now,
+    private log: (line: string) => void = console.log,
+    private t0 = now(),
+  ) {}
+
+  /** [stage] is reached now: logged the first time; its time since the start either way. */
+  mark(stage: StartStage): number {
+    const had = this.seen.get(stage);
+    if (had !== undefined) return had;
+    const ms = this.now() - this.t0;
+    this.seen.set(stage, ms);
+    this.log(`[start] ${stage} +${ms} ms`);
+    return ms;
+  }
+
+  /** When [stage] was reached (ms since the start), or null. */
+  at(stage: StartStage): number | null {
+    return this.seen.get(stage) ?? null;
+  }
+}
+
+/** This run of the app. */
+export const startTimes = new StartTimes();
