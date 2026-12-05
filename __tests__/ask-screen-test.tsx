@@ -33,11 +33,6 @@ jest.mock('expo-camera', () => {
   };
 });
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
-// Quiet hours (22:00–07:00 by default) would silence speech: these tests must not depend on the clock.
-jest.mock('@/engine/hands-free', () => ({
-  ...jest.requireActual('@/engine/hands-free'),
-  canSpeakNow: () => true,
-}));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: jest.fn() }));
 jest.mock('@/features/ask/chat-history', () => ({
   loadChatHistory: async () => [

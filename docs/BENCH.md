@@ -1727,6 +1727,26 @@ Main was not run again beside it: its last recorded scores are decide 202, own l
 nothing moved. The decide misses are the ones listed there. Not measured: real overheard talk on a phone; a line the
 model wrongly answers is a bench case to add, not a word rule.
 
+### Sidekick's own state, the phone's state and phone control (5 Dec 2026, cloud model benches)
+
+Three existing tools took on more, with no new tool. Each row is one run of `model-benches.yml`
+on the branch named, every prompt asked once. Main's scores on the same day: decide about
+202/211, fill 266–268/272, context 95–96/102, sheet 18/18. New cases were added with each row,
+so the totals grow; "old cases" is the score on the cases main has.
+
+| Branch                                                                                | Decide (211) | Own life and bugs          | Fill                                        | Context | Sheet | Multi |
+| ------------------------------------------------------------------------------------- | ------------ | -------------------------- | ------------------------------------------- | ------- | ----- | ----- |
+| `feat/phone-1-about`: `help` also reads Sidekick's version, resources and permissions | 201          | 119/139 (6 new, all right) | 271/277 (5 new, 4 right; old cases 267/272) | 97/102  | 18/18 | 42/52 |
+
+- `help`: the tool line gained "or its own state: version, updates, what's new, models, storage
+  and memory use, permissions" (90 characters), and its argument three values (`version`,
+  `resources`, `permissions`). The six new routing cases ("Is my app up to date?", "How much
+  memory is Sidekick using?", …) all went to `help`. In the argument step "Which permissions do
+  you have?" was written as `{"permissions": "permissions"}`; `helpArgs` now reads the part
+  written as the key (not rerun).
+- Prompt budgets: the sorter rows grew by 90 characters, to 11,176 / 10,508 / 10,743 / 10,933
+  (`prompt-sizes-test.ts`).
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is

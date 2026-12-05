@@ -84,6 +84,8 @@ export async function decideRequest(
      * said to Sidekick (ignore: nothing is answered).
      */
     heard?: Heard;
+    /** Called when the request first waits for the sorter's prompt to be read in (after a start). */
+    onGettingReady?: () => void;
   } = {},
 ): Promise<{
   decision: Decision;
@@ -139,6 +141,9 @@ export async function decideRequest(
   const keptSystem = catalogSystem(kept);
   const cold = !!SHORT_PROMPT_WHEN_COLD && sidePromptCold(keptSystem);
   const sorter = sidePromptState(keptSystem);
+  // Soon after a start: this request waits for the sorter's prompt to be read in (~30 s on a
+  // Pixel 5, once per start), and the chat says so instead of a bare "Thinking…".
+  if (!cold && (sorter === 'reading' || sorter === 'none')) opts.onGettingReady?.();
   // Sorted as if no card waited: the card's pass said the request is about something else.
   // [heard]: the heard line, when ignore is offered for this sort.
   const sort = async (previous: { q: string; a: string } | undefined, heard: Heard | undefined) => {

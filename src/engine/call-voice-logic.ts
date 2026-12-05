@@ -25,9 +25,8 @@ export function callVoiceActive(o: {
   handsFree: boolean;
   /** Android's "make and manage phone calls" permission (ring state, answer, end). */
   phoneAllowed: boolean;
-  speechAllowed: boolean;
 }): boolean {
-  return o.android && o.setting && o.handsFree && o.phoneAllowed && o.speechAllowed;
+  return o.android && o.setting && o.handsFree && o.phoneAllowed;
 }
 
 /** A number said digit by digit ("07700 900123" → "0 7 7 0 0, 9 0 0 1 2 3"). */

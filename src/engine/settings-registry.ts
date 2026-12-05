@@ -382,15 +382,6 @@ const STATIC: SettingDef[] = [
     android: true,
     ios: 'An iPhone lets no app answer or decline a phone call: only the Phone app and Siri can.',
   }),
-  s('quietSpeech', {
-    id: 'quiet_at_night',
-    name: 'Quiet at night',
-    desc: 'no speaking out loud in quiet hours or Do Not Disturb, except into headphones',
-    section: 'assistant',
-    type: 'boolean',
-    recommended: () => true,
-    risk: 'normal',
-  }),
   s('haptics', {
     id: 'vibrate',
     name: 'Vibrate on send and listen',
@@ -647,6 +638,7 @@ const STATIC: SettingDef[] = [
     type: 'time',
     format: (v) => formatMinutes(Number(v)),
     risk: 'normal',
+    android: true,
     effect: 'pauseRules',
   }),
   s('quietEnd', {
@@ -657,6 +649,7 @@ const STATIC: SettingDef[] = [
     type: 'time',
     format: (v) => formatMinutes(Number(v)),
     risk: 'normal',
+    android: true,
     effect: 'pauseRules',
   }),
   {
