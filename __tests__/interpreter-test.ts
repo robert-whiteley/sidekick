@@ -9,7 +9,9 @@ import {
   INTERPRETER_NOT_OPEN,
   interpretLanguage,
   interpreterControl,
+  keptWith,
   languageFromName,
+  lastKept,
   parseControlReply,
   parseTurnReply,
   partialTranslation,
@@ -265,5 +267,18 @@ describe("the other person's language when two are named", () => {
     expect(theirLanguage('English')?.code).toBe('en');
     expect(theirLanguage('Klingon')).toBeNull();
     expect(theirLanguage('what is the weather')).toBeNull();
+  });
+});
+
+describe('the language used last (the Interpreter shortcut)', () => {
+  it('goes to the end of the kept languages, each kept once', () => {
+    expect(keptWith([], 'es')).toEqual(['es']);
+    expect(keptWith(['es', 'ja'], 'es')).toEqual(['ja', 'es']);
+    expect(lastKept(keptWith(['es', 'ja'], 'es'))).toBe('es');
+  });
+  it('changes nothing when it is already last, and there is none before a first use', () => {
+    const kept = ['ja', 'es'];
+    expect(keptWith(kept, 'es')).toBe(kept);
+    expect(lastKept([])).toBeNull();
   });
 });
