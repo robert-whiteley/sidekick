@@ -393,6 +393,8 @@ export async function answerFromText(
   question: string,
   onText: (full: string) => void,
   onStatus: (line: string) => void = () => {},
+  /** More room for the answer than a chat reply gets (the content of a file being made). */
+  answerTokens: number = DOC_LIMITS.answerTokens,
 ): Promise<{ text: string; ms: number }> {
   const t0 = Date.now();
   const { parts, partial } = docParts(text);
@@ -401,9 +403,7 @@ export async function answerFromText(
   let answer: string;
   if (parts.length <= 1) {
     onStatus('Reading…');
-    answer = (
-      await ask(docPrompt(question, label, parts[0] ?? ''), DOC_LIMITS.answerTokens, onText)
-    ).text;
+    answer = (await ask(docPrompt(question, label, parts[0] ?? ''), answerTokens, onText)).text;
   } else {
     const notes: string[] = [];
     for (let i = 0; i < parts.length; i++) {
@@ -423,8 +423,7 @@ export async function answerFromText(
       onText(answer);
     } else {
       onStatus('Writing the answer…');
-      answer = (await ask(combinePrompt(question, label, notes), DOC_LIMITS.answerTokens, onText))
-        .text;
+      answer = (await ask(combinePrompt(question, label, notes), answerTokens, onText)).text;
     }
   }
   answer = answer.trim();
@@ -555,6 +554,65 @@ export async function answerShared(
     await rememberExchange(`${q} (about ${docLabel(a)})`, r.text).catch(() => {});
   return r;
 }
+
+/**
+ * The content of a file asked for about an attachment ("turn this into slides", "make a
+ * calendar file of the dates in it"; save-as.ts makes the file): the attachment answered like
+ * any question about it, with the shape the file's kind needs said after the request and more
+ * room to write. A spreadsheet's figures are worked out exactly first (query_sheet) when the
+ * request is a calculation, and written from that result. Empty when there is nothing to go on.
+ */
+export async function contentFromAttachment(
+  a: Attachment,
+  question: string,
+  shape: string,
+  onStatus: (line: string) => void,
+  offRecord: boolean,
+): Promise<string> {
+  if (a.error || ((a.kind === 'audio' || a.kind === 'video') && !a.text && !a.frames?.length))
+    return '';
+  const q = `${question.trim() || 'Put this in a file.'}\n${shape}`;
+  const silent = () => {};
+  if (a.kind === 'sheet' && a.sheets?.length) {
+    onStatus('Working it out…');
+    const summary = a.summary ?? sheetSummary(a.sheets);
+    const worked = await answerSheetQuestion(question, a.sheets, 0, sheetAsk, new Date()).catch(
+      () => null,
+    );
+    const room = Math.max(1000, DOC_LIMITS.singleChars - summary.length - 2);
+    const rows = (a.text ?? sheetText(a.sheets)).slice(0, room);
+    const body =
+      worked?.kind === 'answer' && !worked.sheets
+        ? `${summary}\n\nWorked out exactly for this request:\n${worked.text}`
+        : `${summary}\n\n${rows}`;
+    return (await answerFromText(docLabel(a), body, q, silent, onStatus, FILE_TOKENS)).text;
+  }
+  if (a.kind === 'page' && a.url)
+    return (
+      await answerAboutPage(
+        a.url,
+        q,
+        silent,
+        onStatus,
+        offRecord,
+        a.text ? { title: a.name, text: a.text } : undefined,
+      )
+    ).text;
+  let body = a.text ?? '';
+  if (a.kind === 'video') {
+    const frameNotes =
+      a.frameNotes ?? (a.frames?.length ? await describeFrames(a.frames, onStatus) : '');
+    body = videoText({ ...a, frameNotes });
+  }
+  if (!body.trim()) return '';
+  return (await answerFromText(docLabel(a), body, q, silent, onStatus, FILE_TOKENS)).text;
+}
+
+/**
+ * Tokens for the content of a file written from an attachment: with the text of one reading
+ * (about 2,300 tokens) it still fits the model's 4,096.
+ */
+const FILE_TOKENS = 1200;
 
 /**
  * A question with a table pasted into it (shared-doc-logic.ts pastedTable): answered like an

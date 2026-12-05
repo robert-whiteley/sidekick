@@ -211,6 +211,7 @@ import { type PartOutcome, skippedText } from '@/engine/multi-run';
 import { Icon } from './Icon';
 import { type MessageAction, MessageBubble } from './MessageBubble';
 import { NoticeItem, useNotices } from './NoticeLines';
+import { latestOnly } from './latest';
 import { QueuedMessages } from './QueuedMessages';
 import { ScreenGrabBar } from './ScreenGrabBar';
 import { ScreenCrop } from './ScreenCrop';
@@ -232,6 +233,8 @@ import {
   watchRecordings,
 } from '@/engine/shared-doc';
 import type { Attachment } from '@/engine/shared-doc-logic';
+import { fileFromAttachment } from '@/engine/attached-file';
+import type { FileAsk } from '@/engine/save-as';
 import { integrationsNative } from '@/integrations/native';
 import { alsoSaveTakenPhoto } from '@/features/media/save-to-gallery';
 import { AttachmentBar, ComposerAttachments, TextResultActions } from './AttachmentBar';
@@ -899,8 +902,13 @@ export function AskScreen({
     if (!startLiveCamera()) setStatus("Couldn't start the live camera.");
   };
 
+  // Switched off while its start still waits (the permission prompt is up): the start undoes
+  // itself, so the microphone never stays on behind a button that shows it off.
+  const listenTurn = useRef(latestOnly()).current;
   const toggleListening = async () => {
     if (listening) {
+      listenTurn.cancel();
+      listenStartingRef.current = false;
       stopListening();
       setListening(false);
       setListenIntro(false);
@@ -910,10 +918,18 @@ export function AskScreen({
     // The button turns on at once; the permission prompts and the microphone follow. A message
     // sent meanwhile is asked like any other (nothing here waits on the chat).
     listenStartingRef.current = true;
+    const latest = listenTurn.begin();
     setListening(true);
     const err = await startListening()
       .catch((e) => `Couldn't start listening: ${e instanceof Error ? e.message : String(e)}`)
-      .finally(() => (listenStartingRef.current = false));
+      .finally(() => latest() && (listenStartingRef.current = false));
+    if (!latest()) {
+      if (!err) {
+        stopListening();
+        console.log('[listen] switched off while it started; stopped again');
+      }
+      return;
+    }
     if (err) {
       setListening(false);
       setStatus(err);
@@ -1182,9 +1198,12 @@ export function AskScreen({
   // Shared into Sidekick from another app, or attached with the paperclip: a picture or a file,
   // recording, video, link or selected text waits in the composer until Send (a file then stays
   // as the chat's attachment, shared-doc.ts); text goes into the field.
+  // A second share while a file is still opening: the later one wins, whichever opens first.
+  const shareTurn = useRef(latestOnly()).current;
   const openShared = useCallback(
     (item: SharedItem) => {
       const kind = sharedKind(item);
+      const latest = shareTurn.begin();
       if (kind === 'image' || kind === 'text') {
         if (item.imagePath) attachPhoto({ path: item.imagePath, at: Date.now(), from: 'picked' });
         const text = sharedComposerText(item);
@@ -1196,6 +1215,10 @@ export function AskScreen({
       void attachmentFor(item)
         .then((a) => {
           if (!a) return;
+          if (!latest()) {
+            console.log('[share] an earlier share opened after a later one; the later one is kept');
+            return;
+          }
           if (a.kind === 'image' && a.path) {
             // A picture sent as a file: asked about like a photo (sight + text in it).
             attachPhoto({ path: a.path, at: Date.now(), from: 'picked' });
@@ -1209,9 +1232,9 @@ export function AskScreen({
           setFilePending(true);
         })
         .catch((e) => console.log(`[share] ${errorLabel(e)}`))
-        .finally(() => setStatus(''));
+        .finally(() => latest() && setStatus(''));
     },
-    [attachPhoto, closeAttachment, dropPhoto, setFilePending, setQuestion],
+    [attachPhoto, closeAttachment, dropPhoto, setFilePending, setQuestion, shareTurn],
   );
   useEffect(() => watchShares(openShared), [openShared]);
   const attachFile = () => {
@@ -1694,11 +1717,31 @@ export function AskScreen({
           return { ...x, usedPhoto: null, sources: [], ttftMs: firstMs, local: true };
         });
       };
+      // A file asked for about the attachment ("turn this into a spreadsheet"; save_as): its
+      // content comes from the attached file, then the file is made (attached-file.ts).
+      const fileFrom = async (
+        a: Attachment,
+        ask: FileAsk,
+      ): Promise<Awaited<ReturnType<typeof answerQuestion>>> => {
+        const t0 = Date.now();
+        const plan = await fileFromAttachment(a, modelQ, ask, showStep, offRecordNow);
+        const text = plan.kind === 'reply' ? plan.text : '';
+        onAnswerText(text);
+        return {
+          text,
+          usedPhoto: null,
+          sources: [],
+          ms: Date.now() - t0,
+          ttftMs: 0,
+          local: true,
+          links: plan.kind === 'reply' ? plan.links : undefined,
+        };
+      };
       // With a file attached the model still sorts the request first: "turn off spoken answers"
       // changes the setting instead of being answered about the file.
       const answering: Promise<Awaited<ReturnType<typeof answerQuestion>>> = att
         ? answerQuestion(modelQ, null, onAnswerText, { ...opts, attached: true }).then((r) =>
-            r.notTool ? aboutFile(att) : r,
+            r.makeFile ? fileFrom(att, r.makeFile) : r.notTool ? aboutFile(att) : r,
           )
         : answerQuestion(
             grab ? screenQuestion(modelQ, grab) : modelQ,

@@ -100,7 +100,7 @@ import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone } from './phone-search';
 import { foundItem, rememberFound } from './found-item';
-import { hasAnswerToSave } from './save-as';
+import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
 import { NO_SCREEN, NO_WORDS, screenNow, screenWords, withScreenText } from './screen-read';
 import {
   decisionLabel,
@@ -181,6 +181,11 @@ export type AnswerResult = {
    * answers about the attached file itself (shared-doc.ts answerShared).
    */
   notTool?: boolean;
+  /**
+   * With [notTool]: the model asked for a file made from the attachment (save_as): the caller
+   * writes its content from the attached file and makes it (attached-file.ts).
+   */
+  makeFile?: FileAsk;
   /**
    * Asked with [heard]: the sorter said the line only named Sidekick and was not said to it
    * (ignore). Nothing was answered, saved or done; the caller takes the question off the chat.
@@ -354,6 +359,7 @@ export function startNewChat(now = Date.now()) {
   offRecordStarted = false;
   offTurns = [];
   rememberFound(null);
+  forgetMadeFiles();
   pendingQuestions.clear();
   // The old chat's cards and lines (an Allow card, "Deleted 1 reminder", Listen notes) and the
   // request waiting on a card go with it; the app's own notices stay (notices.ts `app`).
@@ -497,6 +503,12 @@ async function answerRequest(
     routed?: boolean;
     /** With routed: the request as the user asked it (kept when a setting it needs is off). */
     asked?: string;
+    /**
+     * With routed: the answer is the content of a file being made (save_as with new content).
+     * The shape the file's kind needs is said after the request, to the model only; no rule
+     * reads the request (it was the user's own words, already sorted to save_as).
+     */
+    fileShape?: string;
     /** A question kept until back online (online-queue.ts): look it up whatever the rules say. */
     forceLookup?: boolean;
     /**
@@ -633,6 +645,33 @@ async function answerRequest(
         return done(o.text, o.link);
       case 'plan':
         return finishPlan(o.plan);
+      case 'make_file': {
+        // With a file attached, the caller holds what the new file is about (attached-file.ts).
+        if (opts?.attached)
+          return {
+            text: '',
+            usedPhoto: null,
+            sources: [],
+            ms: 0,
+            ttftMs: 0,
+            notTool: true,
+            makeFile: o.ask,
+          };
+        const { saveText, shapeFor } = await import('./save-as');
+        // The content is written like any answer (the chat so far, memory, a photo sent with
+        // it), in the kind's shape and not for the ear; code then makes the file from it.
+        status('Writing what goes in the file…');
+        const written = await answer(question, photoNow, () => {}, {
+          ...opts,
+          onStatus: undefined,
+          routed: true,
+          fileShape: shapeFor(o.ask),
+          voiceAnswer: false,
+        });
+        if (answerStopped() || !written.text.trim()) return done('Stopped. No file was made.');
+        status('Making the file…');
+        return finishPlan(await saveText(written.text, o.ask));
+      }
       case 'rules':
         return answer(o.text, null, onText, {
           ...opts,
@@ -782,7 +821,7 @@ async function answerRequest(
   // A tool's own handler, given the words tools.ts wrote for it ("remind me to call Jo at 17:00",
   // "what's the weather in Leeds tomorrow"): never the user's words, which the model read.
   let noPlace: string | null = null;
-  if (opts?.routed) {
+  if (opts?.routed && !opts.fileShape) {
     const loc = await answerLocation(question, { offRecord }).catch(() => null);
     noPlace = loc?.empty ? loc.text : null;
     if (loc && !noPlace) {
@@ -870,7 +909,13 @@ async function answerRequest(
   // answer comes from it, with the page shown as the source; offline it waits (shared-doc.ts).
   const pageUrl = photoNow || opts?.attached ? null : firstUrl(question);
   if (pageUrl) {
-    const r = await answerAboutPage(pageUrl, question, onText, status, offRecord);
+    const r = await answerAboutPage(
+      pageUrl,
+      opts?.fileShape ? `${question}\n${opts.fileShape}` : question,
+      onText,
+      status,
+      offRecord,
+    );
     if (saveHere && !r.waitingOnline && !answerStopped())
       await rememberExchange(question, r.text).catch(() => {});
     return {
@@ -1243,7 +1288,7 @@ async function answerRequest(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question) + (opts?.fileShape ? `\n${opts.fileShape}` : ''), new Date(), !!opts?.voiceAnswer)}`,
     async (prompt, t, o) => {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.
