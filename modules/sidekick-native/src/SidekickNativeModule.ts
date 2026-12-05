@@ -212,6 +212,17 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     outDir: string,
     maxEdge: number,
   ): Promise<{ durationMs: number; frames: { path: string; atMs: number }[] }>;
+  /**
+   * A web page that needs JavaScript, loaded in a browser view nobody sees and read (Android
+   * WebView, iPhone WKWebView): nothing kept, no way into the app, public addresses only, a
+   * time limit. Null when it could not be shown. Called only by src/web/render.ts.
+   */
+  renderPage?(
+    url: string,
+    userAgent: string,
+    timeoutMs: number,
+    maxChars: number,
+  ): Promise<{ url: string; title: string; html: string; text: string } | null>;
   /** Android 11+: the system "Save this network?" sheet for a Wi-Fi QR code; false if not shown. */
   wifiAddNetwork?(ssid: string, password: string | null, security: string): boolean;
   /** Android: long-press app icon shortcuts (Ask, Listen, Camera, Remember this). */
