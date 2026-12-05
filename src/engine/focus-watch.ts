@@ -13,7 +13,6 @@ import {
   scoreFrame,
   type Watch,
 } from './focus-logic';
-import { canSpeakNow } from './hands-free';
 import { askLlmInBackground, llmBusy } from './llm';
 import { EMBEDDER_FILE } from './models';
 import { notices } from './notices';
@@ -178,7 +177,7 @@ function say(w: Watch, at: number, confirmed: boolean) {
       content: { title: 'Sidekick', body: text, data: { tag: 'sidekick-focus' } },
       trigger: { channelId: CHANNEL } as Notifications.NotificationTriggerInput,
     }).catch(() => {});
-  if (getSettings().speakAnswers && canSpeakNow()) {
+  if (getSettings().speakAnswers) {
     const s = new StreamingSpeaker(true);
     s.finish(text);
   }
