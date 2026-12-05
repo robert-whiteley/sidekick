@@ -133,7 +133,7 @@ Read this before proposing any of these again. Each line says why.
 - After a read-back the mic opens for 6 s (no end-of-speech detection in push-to-talk). With Listen on, its follow-up window hears the answer instead.
 - Scheduled send: emails and replies to a message notification go by themselves at the time if Sidekick is running. A new chat in WhatsApp / Messages / Telegram / Signal can only be opened with the text ready (no direct SMS or Accessibility in the Play app), and Android doesn't let an app open another from the background, so the notification at the send time asks to open Sidekick, which then sends or opens the chat. Scheduled calls and events: left out (events already have a time).
 - Read incoming messages: only while Sidekick is running (checked every 5 s), and only messages Notification access can see. Not while an answer is being given.
-- Quiet at night uses the same times as Auto-pause. Do Not Disturb is read with NotificationManager.getCurrentInterruptionFilter (no permission needed). iPhone: no DND or headphone check yet, so only quiet hours apply.
+- Quiet at night (no speaking in quiet hours or Do Not Disturb) was removed on 5 Dec (owner): spoken answers are never silenced by the clock or by Do Not Disturb. Quiet hours only pause listening (Auto-pause).
 - Daily briefing reuses the follow-up digest switch and hour (one setting, not two). Calendar events only when calendar access was already given; it never asks. Spoken once a day, on the first open after its time.
 - Recurring reminders: daily, weekdays or one weekday. "Every month", "every other week" and end dates are left out. Done moves the reminder to its next time; it never closes.
 - "What did we talk about": summarises up to 120 lines spread over the time asked (today, yesterday, this week, last week, this morning, last hour), on the phone.
@@ -344,8 +344,8 @@ Left out on iPhone, with why (users see the reason in Phone features, Connection
 - **Background listening, wake word, live conversation notes:** iOS doesn't let an app keep the
   microphone on in the background for this. Hold the mic instead. Reply: "iPhone apps can't listen
   in the background. Hold the mic button to ask." Privacy hides Consent mode, Instructions only and
-  pause places (push-to-talk takes only the owner's own question); Auto-pause becomes "Quiet hours"
-  (the times "Quiet at night" uses).
+  pause places and quiet hours (push-to-talk takes only the owner's own question; nothing listens in
+  the background, so there is nothing to pause).
 - **Live camera memory and "tell me when you see…":** iOS doesn't let apps film in the background, and
   there is no USB camera API for apps. Reply: "iPhone apps can't film in the background, so there is
   no live camera. Tap the camera button to take a photo, then ask about it." "What am I looking at?"
@@ -721,7 +721,7 @@ indexed by default; turning it off or removing a folder deletes its index.
 - Turning Contacts off is critical, not a deletion: it removes only Sidekick's copy, which the next
   sync brings back.
 - **iPhone:** settings the iPhone doesn't have (consent mode, Instructions only, pause places,
-  the Quiet hours switch, camera and device choices, tile, widget, default assistant, exact times,
+  the Quiet hours switch and times, camera and device choices, tile, widget, default assistant, exact times,
   routines, video and
   audio keep periods, AI chip, Read messages aloud, Understand other languages) answer
   "X isn't on iPhone." App lock asks Face ID or the passcode first, as on the screen.

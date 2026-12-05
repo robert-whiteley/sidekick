@@ -417,7 +417,7 @@ export function captionsText(raw: string): string {
           lines
             .slice(i + 1)
             .join(' ')
-            .replace(/<[^>]*>/g, ''),
+            .replace(/<[^>]*>/g, ' '),
         ),
       );
       if (text) cues.push({ at: vttSeconds(lines[i].split('-->')[0]), text });
@@ -438,7 +438,7 @@ export function captionsText(raw: string): string {
       const start = /\bstart\s*=\s*"([\d.]+)"/.exec(m[2])?.[1];
       const t = /\bt\s*=\s*"(\d+)"/.exec(m[2])?.[1];
       // The XML holds escaped HTML: decoded twice, like a feed's.
-      const text = oneLine(decodeEntities(decodeEntities(m[3].replace(/<[^>]*>/g, ''))));
+      const text = oneLine(decodeEntities(decodeEntities(m[3].replace(/<[^>]*>/g, ' '))));
       if (text) cues.push({ at: start ? Number(start) : t ? Number(t) / 1000 : 0, text });
     }
   }
