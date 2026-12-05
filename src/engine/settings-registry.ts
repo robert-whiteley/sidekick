@@ -674,7 +674,8 @@ const STATIC: SettingDef[] = [
     detail:
       'Off by default. When on, a question that needs the web sends only a few search words, ' +
       'written on the phone, to Wikipedia and DuckDuckGo (and to your own search server or ' +
-      'news feeds if set); memories, photos and voice are never sent. The weather also needs ' +
+      'news feeds if set); memories, photos and voice are never sent. A link you paste or ' +
+      'share is fetched from its own site, nothing else sent. The weather also needs ' +
       'it: the location, rounded to about 1 km, goes to MET Norway. Suggest it for current ' +
       'facts, news, research and the weather. Without the internet such a question waits and ' +
       'is answered once back online.',

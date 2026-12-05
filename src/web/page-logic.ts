@@ -145,15 +145,36 @@ export function extractPage(html: string): { title: string; text: string } {
   return { title, text: text.slice(0, PAGE_LIMITS.maxTextChars) };
 }
 
-/** Only ordinary web addresses are read (no local files, no internal addresses by name). */
+/**
+ * Only ordinary web addresses are read: no local files, no internal names, no address on a home
+ * or office network (written any way: with a user name in front, as one number, in hex or
+ * octal, or as IPv6), so a link can't reach into the network the phone is on.
+ */
 export function readableUrl(url: string): boolean {
-  const m = /^https?:\/\/([^/:?#]+)/i.exec(url);
+  const m = /^https?:\/\/([^/?#]*)/i.exec(url.trim());
   if (!m) return false;
-  const host = m[1].toLowerCase();
-  if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return false;
-  // Private and loopback addresses (a link must not reach into the home network).
-  if (/^(10|127|0)\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\./.test(host)) return false;
-  return host.includes('.');
+  // "user@host": what is fetched is the part after the @, which the eye skips.
+  if (m[1].includes('@')) return false;
+  const host = m[1].replace(/:\d*$/, '').toLowerCase().replace(/\.$/, '');
+  // IPv6 in brackets, escapes, and anything else that is not a plain name.
+  if (!host || /[\s[\]%\\,;()]/.test(host)) return false;
+  if (host === 'localhost' || /\.(local|internal|localhost|lan|home|corp|intranet)$/.test(host))
+    return false;
+  const parts = host.split('.');
+  if (parts.length < 2 || parts.some((p) => !p)) return false;
+  // A host whose last part is a number is an IP address: only a plain public dotted quad passes.
+  if (/^(\d+|0x[0-9a-f]+)$/.test(parts[parts.length - 1])) {
+    if (parts.length !== 4 || !parts.every((p) => /^(0|[1-9]\d{0,2})$/.test(p))) return false;
+    const [a, b] = parts.map(Number);
+    if (parts.some((p) => Number(p) > 255)) return false;
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    // Carrier-grade NAT (also Tailscale and similar private networks).
+    if (a === 100 && b >= 64 && b <= 127) return false;
+  }
+  return true;
 }
 
 /** The site name shown with the answer ("en.wikipedia.org"). */
