@@ -334,3 +334,6 @@ export type FrameJournalEntry = JournalPlace & {
   stillPath: string | null;
   source: 'usb' | 'phone' | string;
 };
+
+/** not-a-backup, newer, wrong-passphrase, damaged, or io (the phone could not read or write). */
+export type BackupStep = { ok: true; files: number } | { ok: false; code: string };

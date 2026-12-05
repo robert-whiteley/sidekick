@@ -1,8 +1,9 @@
+import { t, useLanguage } from '@/i18n';
 import { onListeningByVoice } from '@/engine/quick-commands';
 import { onNewChatRequest } from '@/engine/new-chat';
 import { pendingRequests } from '@/engine/pending-request';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -220,6 +221,7 @@ import { NO_WORDS, screenWords, setScreenNow } from '@/engine/screen-read';
 import { DARK, LIGHT } from './theme';
 import { useEntry } from './useEntry';
 import { type SharedItem, sharedComposerText, sharedKind, watchShares } from '@/engine/share-in';
+import { isSharedBackup } from '@/backup/backup-logic';
 import {
   answerShared,
   attachmentFor,
@@ -303,6 +305,7 @@ export function AskScreen({
   onEntryHandled?: () => void;
 } = {}) {
   const [permission, requestPermission] = useCameraPermissions();
+  useLanguage();
   // Live camera memory: runs natively (also with the view closed) until stopped.
   // Only the chat sets the status bar while it is on screen; other pages use the app-wide one.
   const [focused, setFocused] = useState(true);
@@ -1192,6 +1195,14 @@ export function AskScreen({
         return;
       }
       if (!kind) return;
+      // A Sidekick backup is restored on its own page, not asked about.
+      if (kind === 'file' && isSharedBackup(item)) {
+        router.push({
+          pathname: '/settings/backup',
+          params: { file: item.filePath, name: item.fileName ?? '' },
+        });
+        return;
+      }
       setStatus('Opening the file…');
       void attachmentFor(item)
         .then((a) => {
@@ -2261,12 +2272,12 @@ export function AskScreen({
       ? DEFAULT_PHOTO_QUESTION
       : SHARED_QUESTION
     : attachment
-      ? 'Ask about it'
+      ? t('Ask about it')
       : screen
         ? screen.shared
           ? SHARED_QUESTION
           : SCREEN_QUESTION
-        : 'Ask Sidekick';
+        : t('Ask Sidekick');
 
   return (
     <ForceScheme scheme={dark ? 'dark' : 'light'}>
@@ -2322,7 +2333,7 @@ export function AskScreen({
                   <Toggle
                     value={live}
                     onChange={() => void toggleLive()}
-                    accessibilityLabel="Live camera memory"
+                    accessibilityLabel={t('Live camera memory')}
                     accessibilityHint="Remembers what the camera sees."
                   />
                 </View>
@@ -2333,7 +2344,7 @@ export function AskScreen({
                 color={MEDIA.onMedia}
                 style={styles.cameraClose}
                 onPress={() => void toggleCamera()}
-                accessibilityLabel="Close camera"
+                accessibilityLabel={t('Close camera')}
               />
               {live ? null : (
                 <Tappable
@@ -2344,7 +2355,7 @@ export function AskScreen({
                   onLongPress={captureStart}
                   onPressOut={() => void captureEnd()}
                   accessibilityRole="button"
-                  accessibilityLabel="Take photo"
+                  accessibilityLabel={t('Take photo')}
                   accessibilityHint="The photo waits in the message box until you send. Hold to save it to memory with a voice note instead."
                 />
               )}
@@ -2468,7 +2479,7 @@ export function AskScreen({
                 onPress={jumpToEnd}
                 style={[styles.jump, { backgroundColor: theme.card, borderColor: theme.border }]}
                 accessibilityRole="button"
-                accessibilityLabel="Scroll to the latest message"
+                accessibilityLabel={t('Scroll to the latest message')}
               >
                 <Icon name="down" size={22} color={theme.icon} />
               </Tappable>
@@ -2515,7 +2526,7 @@ export function AskScreen({
                 Editing a queued message: it waits until you send.
               </AppText>
               <TextButton
-                title="Cancel"
+                title={t('Cancel')}
                 onPress={() => {
                   setEditingQueued(null);
                   setQuestion('');
@@ -2529,7 +2540,7 @@ export function AskScreen({
                 Editing your last question: sending replaces it and its answer.
               </AppText>
               <TextButton
-                title="Cancel"
+                title={t('Cancel')}
                 onPress={() => {
                   setEditing(null);
                   setQuestion('');

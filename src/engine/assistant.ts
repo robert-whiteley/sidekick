@@ -36,8 +36,10 @@ import {
 } from './conversation';
 import { getSettings, onSettingsChange } from './settings';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
-import { IPHONE, onIphone, platformText } from './platform-text';
-import { lengthPart, questionPart, SYSTEM_PROMPT, withAnswerStyle } from './prompts';
+import { currentOs, IPHONE, onIphone, platformText } from './platform-text';
+import { currentLanguage } from '@/i18n';
+import { englishName } from '@/i18n/language-logic';
+import { lengthPart, questionPart, SYSTEM_PROMPT, systemPrompt, withAnswerStyle } from './prompts';
 import type { ChatTurn } from '../../modules/sidekick-native';
 import { keptFile } from '@/memory/media-files';
 import { clipCheckWanted, speechClipFor, usedSpeechClip } from './speech-clip';
@@ -248,13 +250,19 @@ export const NOTES_MAY_MISS =
   "If none of these notes answers a question about the user's own life, say you don't have " +
   'that saved, in one sentence.\n';
 
-export const answerSystem = () => withAnswerStyle(SYSTEM_PROMPT, getSettings().answerStyle);
+/**
+ * The chat's instructions in the language the app is in: the usual prompt (unchanged for
+ * English), with "Answer in German" and so on for another language. Side tasks (the sorter,
+ * tool fills, summaries) keep the English prompt: their replies are read by code.
+ */
+export const chatSystemPrompt = () => systemPrompt(currentOs(), englishName(currentLanguage()));
+export const answerSystem = () => withAnswerStyle(chatSystemPrompt(), getSettings().answerStyle);
 /**
  * What a fresh model chat starts with: the chat's instructions (the summary of what came before
  * in them, the owner's own text last) and the last turns, as the turns they were.
  */
 const chatPrompt = (state: ChatState) =>
-  chatStart(SYSTEM_PROMPT, state, getSettings().answerStyle, verbatimTokens(chatBudget()));
+  chatStart(chatSystemPrompt(), state, getSettings().answerStyle, verbatimTokens(chatBudget()));
 
 /** The one continuous conversation (loaded from the phone on first use). */
 export function conversation(): Conversation {
@@ -310,7 +318,7 @@ export function compactChat(reason: CompactReason) {
       save: saveChatState,
       prepare: prepareChat,
     },
-    SYSTEM_PROMPT,
+    chatSystemPrompt(),
     getSettings().answerStyle,
   );
 }

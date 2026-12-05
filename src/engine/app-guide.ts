@@ -47,7 +47,7 @@ export const CONTROLS: GuideControl[] = [
     file: COMPOSER,
     marks: [
       "accessibilityLabel={dictating ? 'Send' : micOn ? 'Listening, tap when done' : 'Talk'}",
-      'accessibilityLabel="Stop dictating"',
+      "accessibilityLabel={t('Stop dictating')}",
       'onPressIn={(e) => onMicIn(touchAt(e))}',
     ],
   },
@@ -60,8 +60,8 @@ export const CONTROLS: GuideControl[] = [
       'now, Edit and Remove.',
     file: COMPOSER,
     marks: [
-      'accessibilityLabel="Send"',
-      'accessibilityLabel="Stop"',
+      "accessibilityLabel={t('Send')}",
+      "accessibilityLabel={t('Stop')}",
       'It waits until this answer is finished',
     ],
   },
@@ -72,7 +72,7 @@ export const CONTROLS: GuideControl[] = [
       'view. The round button takes a photo, which waits above the message box until Send; ' +
       'the cross closes the camera.',
     file: COMPOSER,
-    marks: ['accessibilityLabel="Camera"'],
+    marks: ["accessibilityLabel={t('Camera')}"],
   },
   {
     id: 'camera-view',
@@ -83,9 +83,9 @@ export const CONTROLS: GuideControl[] = [
     detail: 'Video and frames stay on the phone. Filming uses battery and storage while it is on.',
     file: CHAT,
     marks: [
-      'accessibilityLabel="Take photo"',
-      'accessibilityLabel="Close camera"',
-      'accessibilityLabel="Live camera memory"',
+      "accessibilityLabel={t('Take photo')}",
+      "accessibilityLabel={t('Close camera')}",
+      "accessibilityLabel={t('Live camera memory')}",
     ],
     androidOnly: true,
   },
@@ -95,7 +95,7 @@ export const CONTROLS: GuideControl[] = [
       'Paperclip (in the message box): attaches a file to ask about (a document, spreadsheet, ' +
       'picture, recording, video or any file). It waits above the message box until Send.',
     file: COMPOSER,
-    marks: ['accessibilityLabel="Attach a file"'],
+    marks: ["accessibilityLabel={t('Attach a file')}"],
   },
   {
     id: 'menu',
@@ -103,7 +103,12 @@ export const CONTROLS: GuideControl[] = [
       'Menu button (top left): New chat (clears the conversation on screen; memories stay), ' +
       'Memory, and Off the record (a chat that is not saved).',
     file: HEADER,
-    marks: ['accessibilityLabel="Menu"', "item('New chat'", "item('Memory'", "'Off the record'"],
+    marks: [
+      "accessibilityLabel={t('Menu')}",
+      "item('New chat'",
+      "item('Memory'",
+      "'Off the record'",
+    ],
   },
   {
     id: 'listen',
@@ -114,20 +119,20 @@ export const CONTROLS: GuideControl[] = [
       'Everything heard is turned into text on the phone; nothing is sent anywhere. It uses ' +
       'more battery while on.',
     file: HEADER,
-    marks: ['accessibilityLabel="Listen in the background"'],
+    marks: ["accessibilityLabel={t('Listen in the background')}"],
     androidOnly: true,
   },
   {
     id: 'settings',
     says: 'Cog button (top right): Settings.',
     file: HEADER,
-    marks: ['accessibilityLabel="Settings"'],
+    marks: ["accessibilityLabel={t('Settings')}"],
   },
   {
     id: 'live-badge',
     says: '',
     file: HEADER,
-    marks: ['accessibilityLabel="Live camera on. Tap to stop."'],
+    marks: ["accessibilityLabel={t('Live camera on. Tap to stop.')}"],
     androidOnly: true,
   },
   {
@@ -136,14 +141,14 @@ export const CONTROLS: GuideControl[] = [
       'After the assistant gesture a bar shows the screenshot of the screen that was open: ' +
       'Read aloud speaks its words, Pick a part asks about a box dragged over it, Save keeps it.',
     file: 'src/features/ask/ScreenGrabBar.tsx',
-    marks: ['title="Read aloud"', 'title="Pick a part"', 'title="Save"'],
+    marks: ["title={t('Read aloud')}", "title={t('Pick a part')}", "title={t('Save')}"],
     androidOnly: true,
   },
   {
     id: 'off-record-banner',
     says: 'While Off the record is on, a line under the top bar says so; tap it to leave.',
     file: HEADER,
-    marks: ['accessibilityLabel="Off the record. Tap to leave."'],
+    marks: ["accessibilityLabel={t('Off the record. Tap to leave.')}"],
   },
 ];
 

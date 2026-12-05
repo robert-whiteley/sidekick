@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 
+import { t } from '@/i18n';
 import { fitRect, toPhoto } from '@/features/erase/erase-logic';
 import { AppText, Button, ButtonRow, space, useColors } from '@/ui';
 import { type Box, boxOf, usableBox } from './screen-crop-logic';
@@ -70,7 +71,7 @@ export function ScreenCrop(props: {
           onResponderGrant={start}
           onResponderMove={move}
           onResponderRelease={() => (from.current = null)}
-          accessibilityLabel="Screenshot. Drag a box over the part to ask about."
+          accessibilityLabel={t('Screenshot. Drag a box over the part to ask about.')}
         >
           {rect ? (
             <Image
@@ -102,9 +103,9 @@ export function ScreenCrop(props: {
           ) : null}
         </View>
         <ButtonRow>
-          <Button title="Cancel" variant="outlined" onPress={props.onClose} />
+          <Button title={t('Cancel')} variant="outlined" onPress={props.onClose} />
           <Button
-            title="Use this part"
+            title={t('Use this part')}
             variant="filled"
             disabled={!usableBox(box)}
             onPress={() => (usableBox(box) ? props.onDone(box) : undefined)}

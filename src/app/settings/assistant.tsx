@@ -14,6 +14,8 @@ import { onIphone } from '@/engine/platform-text';
 import type { ReadBackMode } from '@/engine/readback-logic';
 import type { SmartDefault } from '@/engine/settings';
 import { MAX_RATE, MIN_RATE } from '@/engine/quick-commands-logic';
+import { phoneLocale } from '@/i18n';
+import { type Lang, LANGUAGES, languageOfLocale } from '@/i18n/language-logic';
 import { SliderRow } from '@/ui';
 
 export default function AssistantSettings() {
@@ -24,8 +26,15 @@ export default function AssistantSettings() {
   return (
     <Page title="Assistant">
       <AnswerStyleSection />
-      {iphone ? null : (
-        <Section title="Languages">
+      <Section title="Languages">
+        <ChoiceRow<Lang>
+          {...st('app_language')}
+          options={LANGUAGES.map((l) => ({ value: l.code, label: l.name }))}
+          value={s.appLanguage === 'auto' ? null : s.appLanguage}
+          recommended={languageOfLocale(phoneLocale())}
+          onChange={(v) => set({ appLanguage: v ?? 'auto' })}
+        />
+        {iphone ? null : (
           <Row
             {...st('understand_other_languages')}
             value={s.understandOtherLanguages}
@@ -34,8 +43,8 @@ export default function AssistantSettings() {
               applySpeechModel();
             }}
           />
-        </Section>
-      )}
+        )}
+      </Section>
       <Section title="Voice">
         {!iphone && (
           <ChoiceRow

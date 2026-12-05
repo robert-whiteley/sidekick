@@ -14,6 +14,7 @@
  *
  * Pure (no app state): values are read and written through a context. Tested.
  */
+import { LANGUAGES } from '@/i18n/language-logic';
 import { INTEGRATIONS } from '@/integrations/registry';
 import { captionMode } from '@/memory/photo-text';
 import { daysLabel, hoursLabel } from '@/ui/choice-logic';
@@ -299,6 +300,18 @@ const STATIC: SettingDef[] = [
     risk: 'normal',
     android: true,
     effect: 'speechModel',
+  }),
+  s('appLanguage', {
+    id: 'app_language',
+    name: 'Language',
+    desc: 'the language of the app’s text and of answers; Recommended follows the phone',
+    section: 'assistant',
+    type: 'choice',
+    choices: [
+      { value: 'auto', label: 'Recommended' },
+      ...LANGUAGES.map((l) => ({ value: l.code, label: l.english })),
+    ],
+    risk: 'normal',
   }),
   s('voiceChoice', {
     id: 'voice',
@@ -1290,9 +1303,21 @@ const STATIC: SettingDef[] = [
     consequence: 'A full unencrypted copy of your memories, photos and audio leaves the app.',
   },
   {
+    id: 'backup',
+    name: 'Backup and restore',
+    desc: 'an encrypted backup file to keep, and restoring from one',
+    section: 'data',
+    type: 'action',
+    store: 'runtime',
+    // Only opens the page; the passphrase is typed and each step is tapped there.
+    risk: 'normal',
+    verb: 'open the Backup page',
+    done: 'The Backup page is open. Set a passphrase and save a backup file, or tap Restore to bring a backup back.',
+  },
+  {
     id: 'back_up_now',
     name: 'Back up to Google Drive now',
-    desc: 'the same zip as Export everything, to your Google Drive',
+    desc: 'a backup of everything, to your Google Drive',
     section: 'data',
     type: 'action',
     store: 'runtime',

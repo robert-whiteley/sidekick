@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, StyleSheet, View } from 'react-native';
 
+import { t } from '@/i18n';
 import { AppText, ErrorDetailsButton, radius, space, TextButton } from '@/ui';
 
 import { Icon } from './Icon';
@@ -87,7 +88,7 @@ export function ReplyError({
         </AppText>
       </View>
       <View style={styles.errorActions}>
-        {onRetry ? <TextButton title="Retry" onPress={onRetry} /> : null}
+        {onRetry ? <TextButton title={t('Retry')} onPress={onRetry} /> : null}
         {details ? <ErrorDetailsButton details={details} /> : null}
       </View>
     </View>

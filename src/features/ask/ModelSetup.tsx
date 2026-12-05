@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { t } from '@/i18n';
 import SidekickNative from '../../../modules/sidekick-native';
 import { downloadFile, isDownloaded } from '@/engine/downloads';
 import { allRequiredFiles } from '@/engine/llm-candidates';
@@ -53,7 +54,7 @@ export function ModelSetup({ onReady }: { onReady: () => void }) {
           <AppText>{status || 'Starting…'}</AppText>
         </>
       ) : (
-        <Button title="Download" variant="filled" block onPress={() => void start()} />
+        <Button title={t('Download')} variant="filled" block onPress={() => void start()} />
       )}
       {error ? (
         <>

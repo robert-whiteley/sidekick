@@ -36,6 +36,11 @@ export const SETTING_DETAIL: Record<string, string> = {
     'download on Wi-Fi, once. English is then understood a little less well in quiet (2.9% to ' +
     '3.8% of words wrong) and much less well in noise (7.2% to 17.9%). Suggest it for travel ' +
     'or a home where other languages are spoken; otherwise leave it off. Android only.',
+  app_language:
+    'The language Sidekick’s own text is shown in and the language it answers in: English, ' +
+    'German, French, Spanish, Italian, Portuguese, Dutch, Polish or Japanese. Recommended ' +
+    'follows the phone’s language. Not every screen is translated yet; the rest stays English. ' +
+    'What Sidekick hears is set apart, under Understand other languages.',
   voice:
     'Natural voice is a voice model that runs on the phone and sounds more human; the phone’s ' +
     'voice is the one built into the phone and starts faster on a slow phone. Recommended ' +
@@ -332,11 +337,22 @@ export const SETTING_DETAIL: Record<string, string> = {
     'Copies everything Sidekick holds (text, photos, video and audio) to a folder you choose, ' +
     'as ordinary files. The copy is not encrypted, so it asks for approval and you should ' +
     'keep it somewhere safe. Nothing is sent online.',
+  backup:
+    'Opens the Backup page (Settings, Privacy, Backup and restore). A backup is one file ' +
+    'encrypted with a passphrase the user chooses: the chat, memories, people and their ' +
+    'voiceprints, facts, notes, reminders, routines, settings, photos and speech audio. Not ' +
+    'in it: the AI models (they download again), video, and sign-ins. The file is saved to a ' +
+    'folder the user picks and needs no account; nothing is sent online. Restore replaces ' +
+    'what is on the phone with a backup file, from a folder or, on Android, from Google ' +
+    'Drive, and needs the passphrase. A forgotten passphrase cannot be recovered. The ' +
+    'passphrase is typed on that page only, never in the chat.',
   back_up_now:
-    'Uploads the same zip as Export everything to your own Google Drive now. Needs "Back up ' +
-    'to Google Drive" on under Connections and a Google sign-in. The file goes to Google, ' +
-    'under your account; the last two backups are kept. Otherwise it backs up weekly on Wi-Fi ' +
-    'while charging. To restore, download it from Drive and open it on a computer.',
+    'Uploads a backup to your own Google Drive now. Needs "Back up to Google Drive" on under ' +
+    'Connections and a Google sign-in. With a backup passphrase set (Settings, Privacy, ' +
+    'Backup and restore) it is the encrypted backup file, which Sidekick can restore on this ' +
+    'or a new phone; without one it is the same unencrypted zip as Export everything, which ' +
+    'can only be opened on a computer. The file goes to Google, under your account; the last ' +
+    'two backups are kept. Otherwise it backs up weekly on Wi-Fi while charging.',
   delete_last_hour:
     'Deletes everything Sidekick kept from the last hour: chat, memories, photos, video and ' +
     'audio. It cannot be undone; a sheet says what goes and you type DELETE.',

@@ -10,6 +10,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { t, useLanguage } from '@/i18n';
 import { AppText } from './Text';
 import { makeStyles, useColors } from './theme';
 import { radius, space, type } from './tokens';
@@ -17,9 +18,10 @@ import { radius, space, type } from './tokens';
 /** A settings / memory page: title in the header, scrolling themed content. */
 export function Page({ title, children }: { title: string; children: ReactNode }) {
   const s = useStyles();
+  useLanguage();
   return (
     <>
-      <Stack.Screen options={{ title }} />
+      <Stack.Screen options={{ title: t(title) }} />
       <ScrollView
         style={s.page}
         contentContainerStyle={styles.content}
@@ -33,10 +35,11 @@ export function Page({ title, children }: { title: string; children: ReactNode }
 
 /** A group of rows under a section header (muted, sentence case on both platforms). */
 export function Section({ title, children }: { title: string; children: ReactNode }) {
+  useLanguage();
   return (
     <View style={styles.section}>
       <AppText variant="label" tone="muted" accessibilityRole="header" style={styles.header}>
-        {title}
+        {t(title)}
       </AppText>
       {children}
     </View>
