@@ -423,7 +423,8 @@ const COLD_GLOSS: Record<string, string> = {
   media: "pause, skip, stop, what's playing",
   run_automation: 'run my Shortcuts shortcut or Tasker task',
   phone_setting: "torch, volume, do not disturb, brightness, the phone's settings pages",
-  phone_info: 'battery, storage, screen time',
+  phone_info:
+    'battery, storage, memory, screen time; is Bluetooth, Wi-Fi or another phone setting on',
   health: 'my sleep, steps, heart rate, workouts',
   location: 'where I am, was or parked; places near here',
   name_place: 'name the place I am at',

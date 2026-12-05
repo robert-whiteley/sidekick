@@ -44,6 +44,10 @@ import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { answerCard } from './continue-request';
 import type { Control, PanelKind } from '@/integrations/phone-controls-logic';
+import {
+  STATUS_KINDS as PHONE_STATUS_KINDS,
+  type StatusKind as PhoneStatusKind,
+} from '@/integrations/phone-status-logic';
 import { integrationsNative, type MediaCommand } from '@/integrations/native';
 import type { Intent } from '@/integrations/parse';
 import { eventMinutes } from '@/integrations/calendar-logic';
@@ -537,6 +541,25 @@ async function toolOutcome(
     case 'phone_info': {
       const day = str(a.day);
       const what = str(a.what);
+      // The phone's state: read now, and the model answers from the readings
+      // (phone-status.ts). The battery with the phone locked, or on a build that cannot read
+      // the rest, keeps its one-line reply.
+      if ((PHONE_STATUS_KINDS as readonly string[]).includes(what)) {
+        /* eslint-disable @typescript-eslint/no-require-imports */
+        const status =
+          require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
+        const { phoneLocked } =
+          require('@/integrations/phone-controls') as typeof import('@/integrations/phone-controls');
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        if (what !== 'battery' || (status.canReadPhoneStatus() && !phoneLocked())) {
+          const r = await status.phoneStatusData(
+            what as PhoneStatusKind,
+            str(a.app),
+            now.getTime(),
+          );
+          return 'data' in r ? { kind: 'answer', data: r.data } : { kind: 'reply', text: r.text };
+        }
+      }
       if (what === 'battery') return extra({ type: 'battery' });
       if (what === 'storage') return extra({ type: 'storage' });
       if (what === 'clipboard') return extra({ type: 'clipboardRead' });

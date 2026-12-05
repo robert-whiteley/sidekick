@@ -70,6 +70,8 @@ type IntegrationsNative = {
   /** Google Authorization API for exactly [scopes]. Resolves with an access token or rejects. */
   googleAuthorize(scopes: string[]): Promise<string>;
   googleClearToken(token: string): Promise<void>;
+  /** One part of the phone's state as JSON (PhoneStatus.kt; phone-status-logic.ts reads it). */
+  phoneStatus?(part: string): string;
   // Phone controls (PhoneControls.kt); optional so older builds degrade to "not on this phone".
   /** JSON [{label, pkg}] of apps with a home-screen icon. */
   launchableApps?(): string;

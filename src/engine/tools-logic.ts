@@ -12,6 +12,7 @@
  */
 
 import { HEALTH_KINDS } from '@/integrations/health-logic';
+import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-logic';
 import { HOME_ACTIONS } from '@/integrations/home-assistant-logic';
 
 import { ACTIVITY_KINDS } from './activity-logic';
@@ -577,12 +578,17 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'phone_info',
     // Steps moved to the health tool's line; asked here they are still answered (tools.ts).
-    desc: 'battery, storage, screen time, or what I copied',
+    desc: 'read the phone’s state: battery, storage, memory, whether Bluetooth, Wi-Fi or another switch is on, volume, brightness, model and system version, installed apps, screen time, or what I copied',
     kind: 'info',
     args: {
-      what: oneOf(['battery', 'storage', 'steps', 'screen_time', 'clipboard'], true),
+      what: {
+        type: 'string',
+        values: [...PHONE_STATUS_KINDS, 'storage', 'steps', 'screen_time', 'clipboard'],
+        required: true,
+        desc: 'connections: Bluetooth, Wi-Fi, mobile data, airplane mode, hotspot, NFC, location, carrier; sound: volume, ringer, Do Not Disturb, headphones, next alarm; display: brightness, dark mode, rotation, screen timeout; device: model, system version, security patch, uptime, default apps',
+      },
       day: oneOf(['today', 'yesterday', 'week']),
-      app: s('app, for screen time'),
+      app: s('the app, for screen time or apps'),
     },
   },
   {

@@ -65,6 +65,8 @@ class IntegrationsModule : Module() {
       PhoneControls.sendNote(context, activity, pkg, title, text)
     }
     Function("playFromSearch") { query: String, pkg: String -> PhoneControls.playFromSearch(context, activity, query, pkg) }
+    // The phone's state, one part at a time, as JSON (PhoneStatus.kt): read when asked.
+    Function("phoneStatus") { part: String -> PhoneStatus.read(context, part) }
     Function("isLocked") { PhoneControls.isLocked(context) }
     AsyncFunction("requestUnlock") { promise: Promise ->
       PhoneControls.requestUnlock(activity) { promise.resolve(it) }
