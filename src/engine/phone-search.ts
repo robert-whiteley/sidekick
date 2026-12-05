@@ -207,8 +207,13 @@ export async function findOnPhone(
   const body = f.kind === 'file' && f.fileKey ? await wholeFile(f.fileKey) : f.excerpt;
   // Little text read from the photo: the model looks at the photo itself.
   const image = f.kind === 'photo' && body.trim().length < 40 ? (photoPath ?? null) : null;
-  const askAbout = (prompt: string, picture: string | null, shown: (full: string) => void) =>
-    askLlm(prompt, picture, shown, { system: SYSTEM_PROMPT, maxTokens: 200, scratch: true });
+  const askAbout = (prompt: string, pictures: string[], shown: (full: string) => void) =>
+    askLlm(prompt, pictures[0] ?? null, shown, {
+      system: SYSTEM_PROMPT,
+      maxTokens: 200,
+      scratch: true,
+      ...(pictures.length > 1 ? { images: pictures.slice(1) } : {}),
+    });
   let text: string;
   if (image) {
     // The model may ask for closer looks: cut from a large copy of the original, not the chat's.
@@ -225,7 +230,7 @@ export async function findOnPhone(
     } finally {
       if (detail) SidekickNative.deleteFile(detail);
     }
-  } else ({ text } = await askAbout(answerPrompt(question, f, body), null, onText));
+  } else ({ text } = await askAbout(answerPrompt(question, f, body), [], onText));
   // Kept for a follow-on request about it ("share it", "delete that one": file-actions.ts).
   rememberFound({
     kind: f.kind,

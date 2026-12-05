@@ -11,20 +11,23 @@
  *            vision encoder was exported for 280; 560 is refused when the engine loads)
  *   tiles    the whole photo and its four quarters, five pictures at 140 tokens each
  *   closer   the app's closer look (src/engine/closer-look.ts, the real loop): the model may
- *            reply with a box and gets that part cut from the original, up to three times
- *   grid     a design tried: the same loop, the part named in words (top left … bottom right)
+ *            reply LOOK and gets the photo's four parts cut from the original, then the parts
+ *            of the part it names, up to three times
+ *   closer280  the same after a first look at 1024 px and 280 tokens
  *   several  three photos with one question (the app's several-photos prompt)
+ * Designs tried and dropped (5 Dec, docs/BENCH.md): the model drawing a box around the part to
+ * enlarge, and naming its place in words; both pointed at the wrong place most of the time.
  *
  * Score per way: right answers on the small signs and on the big ones, seconds a question
  * (median, on the runner's CPU), image tokens read; for the two closer ways also how often a
- * look was asked for (on a big sign that is a wasted look) and whether the part cut held the
- * sign. The app has the photo's OCR text as well; the bench has no OCR, so the text signs
+ * look was asked for (on a big sign that is a wasted look) and whether a part handed over held
+ * the whole sign. The app has the photo's OCR text as well; the bench has no OCR, so the text signs
  * (number, word) are harder here than on a phone.
  */
 import { readFileSync } from 'fs';
 
 import { askWithCloserLooks } from '@/engine/closer-look';
-import { LOOK_OFFER, LOOK_WORD, type Region, severalPhotosLine } from '@/engine/closer-look-logic';
+import { type Region, severalPhotosLine } from '@/engine/closer-look-logic';
 import { questionPart, SYSTEM_PROMPT } from '@/engine/prompts';
 
 import { benchDir, frac, Replay, type Turn } from './replay';
@@ -56,25 +59,6 @@ const QUARTERS = ['0,0,0.5,0.5', '0.5,0,0.5,0.5', '0,0.5,0.5,0.5', '0.5,0.5,0.5,
 const TILES_LINE =
   'The first picture is the whole photo; the next four are its top left, top right, bottom ' +
   'left and bottom right quarters, enlarged.\n';
-
-/** The design tried: the part named in words, a third of the photo each way. */
-const GRID_PLACES = [
-  'top left', 'top right', 'bottom left', 'bottom right',
-  'top', 'bottom', 'left', 'right', 'middle',
-]; // prettier-ignore
-const GRID_OFFER =
-  `If what the question is about is too small or unclear to see in the photo, reply only ` +
-  `"${LOOK_WORD}" and where it is (top left, top, top right, left, middle, right, bottom left, ` +
-  `bottom or bottom right) and you get that part enlarged.\n`;
-function gridBox(reply: string): string | null {
-  const m = new RegExp(`^\\s*${LOOK_WORD}\\b[\\s:]*([a-z ]+)[.\\s]*$`, 'i').exec(reply);
-  const place = m && GRID_PLACES.find((p) => m[1].toLowerCase().trim().startsWith(p));
-  if (!place) return null;
-  const col = place.includes('left') ? 0 : place.includes('right') ? 2 : 1;
-  const row = place.includes('top') ? 0 : place.includes('bottom') ? 2 : 1;
-  const at = (i: number) => Math.round((i * 1000) / 3);
-  return `${LOOK_WORD} ${at(row)} ${at(col)} ${at(row + 1)} ${at(col + 1)}`;
-}
 
 const right = (c: Case, reply: string) =>
   c.expect.some((e) => new RegExp(`\\b${e}\\b`, 'i').test(reply));
@@ -146,8 +130,11 @@ test('vision', async () => {
         await rp.ask(item)(TILES_LINE + question, SYSTEM_PROMPT, 0, undefined, { image, ...APP }),
       );
     }
-    // The closer look, through the app's loop; "grid" swaps the offer and reads the place.
-    for (const way of ['closer', 'grid'] as const) {
+    // The closer look, through the app's loop: after the app's first look, and after a bigger one.
+    for (const [way, first] of [
+      ['closer', APP],
+      ['closer280', FIRST.t280],
+    ] as const) {
       const item = `${way}:${c.id}`;
       const turns: Turn[] = [];
       const cuts: string[] = [];
@@ -157,13 +144,13 @@ test('vision', async () => {
         prompt: question,
         question,
         onText: () => {},
-        ask: async (prompt, image) => {
-          const said = way === 'grid' ? prompt.replace(LOOK_OFFER, GRID_OFFER) : prompt;
+        ask: async (prompt, images) => {
           const before = rp.spent(item).secs;
-          let text = await rp.ask(item)(said, SYSTEM_PROMPT, 0, [...turns], { image, ...APP });
-          turns.push([said, text, image]);
+          const image = images.length > 1 ? images : images[0];
+          const photo = { image, ...(turns.length ? APP : first) };
+          const text = await rp.ask(item)(prompt, SYSTEM_PROMPT, 0, [...turns], photo);
+          turns.push([prompt, text, image]);
           asked.push(text);
-          if (way === 'grid') text = gridBox(text) ?? text;
           return { text, stats: { totalMs: (rp.spent(item).secs - before) * 1000, ttftMs: 0 } };
         },
         deps: {
@@ -180,7 +167,8 @@ test('vision', async () => {
       });
       add(way, c, item, r.text, {
         looks: r.looks,
-        held: cuts.length ? holds(partOf(cuts[cuts.length - 1]), c.target) : null,
+        // Whether one of the parts last handed over holds the whole sign.
+        held: cuts.length ? cuts.slice(-4).some((p) => holds(partOf(p), c.target)) : null,
         asked,
       });
     }
@@ -243,7 +231,7 @@ test('vision', async () => {
       .map(
         (t) =>
           `${t.way} small ${t.small} big ${t.big} ${t.secs} s` +
-          (t.way === 'closer' || t.way === 'grid'
+          (t.way.startsWith('closer')
             ? ` (looked: small ${t.lookedSmall}, big ${t.lookedBig}, held ${t.held})`
             : ''),
       )

@@ -2,12 +2,15 @@
  * A closer look at a photo. The model sees every photo shrunk (768 px, 140 image tokens: about
  * 570 px of detail), so a small thing in a 12 MP photo is a few blurred pixels to it. With a
  * photo whose original holds more than that, the question's prompt offers one thing: reply only
- * with the box of the part to see better, and that part comes back cut from the original at full
- * detail. The model decides whether and where; no word in the question is read. It may ask
- * again (the next box is inside the part it was just given) while the time budget lasts.
+ * LOOK, and the photo comes back enlarged, as its four parts cut from the original at full
+ * detail. If the thing is still too small, the model names the part it is in (LOOK 2) and gets
+ * that part's four parts, while the time budget lasts. The model decides whether to look and
+ * which part to follow; no word in the question is read.
  *
- * Measured against a bigger first look and 2×2 tiles in bench/llm/vision.ts (docs/BENCH.md,
- * "A closer look at photos"). Pure; the loop is closer-look.ts.
+ * Why parts and not a box the model draws: asked for a box, the model pointed at the wrong
+ * place seven times in nine, because what it needs to see closer is what it cannot see
+ * (bench/llm/vision.ts; docs/BENCH.md, "A closer look at photos"). Pure; the loop is
+ * closer-look.ts.
  */
 
 /** A part of a picture, as fractions of its width and height (0–1, from the top left). */
@@ -17,40 +20,53 @@ export const WHOLE: Region = { x: 0, y: 0, w: 1, h: 1 };
 
 /** Longest edge of what the model is handed (ModelImage.kt DEFAULT_MAX_EDGE, Llm.swift). */
 export const MODEL_EDGE = 768;
-/** At most this many closer looks for one question. */
+/** At most this many closer looks for one question (each doubles the detail: 2×, 4×, 8×). */
 export const MAX_LOOKS = 3;
 /**
  * From the first look's start: another closer look starts only if it is expected to end inside
- * this (a look takes about as long as the pass before it did). The first one asked for is
- * always given: the question has no answer yet. On a Pixel 5 (about 20 s a look) that is one or
- * two; on a phone that looks in 3 s, all three.
+ * this (a look takes about as long as the one before it did). The first one asked for is always
+ * given: the question has no answer yet. A look is four pictures, so on a slow phone that is
+ * one look; on a fast one, all three.
  */
 export const LOOK_BUDGET_MS = 75_000;
-/** A closer-look request is a few tokens; an answer has its own length. */
+/** A closer-look request is one word; an answer has its own length. */
 export const LOOK_WORD = 'LOOK';
 
 /**
- * Whether the original holds more than the model was shown, so a closer look can add detail
- * ([width] × [height] in px; unknown sizes: no).
+ * Each of the four parts covers this much of the picture's width and height: a little more
+ * than half, so a thing on the middle line is whole in at least one part.
  */
-export function canLookCloser(width: number, height: number): boolean {
-  return Math.max(width, height) > MODEL_EDGE;
-}
+export const PART_SHARE = 0.55;
+
+/** The four parts of a picture, in the order they are numbered and handed over. */
+export const PARTS: readonly Region[] = [0, 1, 2, 3].map((i) => ({
+  x: i % 2 ? 1 - PART_SHARE : 0,
+  y: i > 1 ? 1 - PART_SHARE : 0,
+  w: PART_SHARE,
+  h: PART_SHARE,
+}));
 
 /**
- * The line that goes with a photo question. The box is Gemma's own way of pointing at a part of
- * a picture (ymin xmin ymax xmax on a 0–1000 grid).
+ * Whether a picture's parts would show more than the model has seen of it: a part must hold
+ * clearly more pixels than the share of the shrunk picture it was ([width] × [height] of the
+ * original, or of the part last looked at; unknown sizes: no).
  */
+export function canLookCloser(width: number, height: number): boolean {
+  return Math.max(width, height) * PART_SHARE >= MODEL_EDGE * 0.75;
+}
+
+/** The line that goes with a photo question. */
 export const LOOK_OFFER =
   `If what the question is about is too small or unclear to see in the photo, reply only ` +
-  `"${LOOK_WORD} ymin xmin ymax xmax" (the box around it, each 0 to 1000) and you get that part enlarged.\n`;
+  `"${LOOK_WORD}" and you get the photo enlarged.\n`;
 
-/** With the enlarged part: the question again, and whether it may ask once more. */
+/** With the four enlarged parts: the question again, and whether it may ask once more. */
 export function closerPrompt(question: string, more: boolean): string {
   return (
-    `This is that part of the photo, enlarged. ` +
+    `These four pictures are the same photo enlarged: 1 its top left, 2 top right, ` +
+    `3 bottom left, 4 bottom right. ` +
     (more
-      ? `If it is still too small, reply "${LOOK_WORD}" with a box inside this picture. `
+      ? `If it is still too small, reply only "${LOOK_WORD}" and the number of the picture it is in. `
       : `Answer now from what you can see. `) +
     `\n${question}`
   );
@@ -61,55 +77,45 @@ export function answerNowPrompt(question: string): string {
   return `No closer look is possible. Answer from what you can see in the photo, and say what you could not make out.\n${question}`;
 }
 
-const NUM = String.raw`\d+(?:\.\d+)?`;
-const LOOK_RE = new RegExp(
-  String.raw`^\s*${LOOK_WORD}\b[\s:=([]*(${NUM})[\s,;]+(${NUM})[\s,;]+(${NUM})[\s,;]+(${NUM})[\s)\].]*$`,
-);
+/** What may follow LOOK in a request: a number, with punctuation or the word for a part. */
+const AFTER = String.raw`(?:[\s:=#([.,;)\]\d]|part|picture)*`;
+/** The reply's first line is the request (the model sometimes adds a sentence under it). */
+const FIRST_LINE = new RegExp(String.raw`^\s*${LOOK_WORD}\b(${AFTER})(?:\n|$)`, 'i');
+/** Or it ends with one, after saying it cannot see the thing. */
+const LAST_WORDS = new RegExp(String.raw`(?:[.!?]|\n)\s*${LOOK_WORD}\b(${AFTER})$`);
+
+/** A closer look asked for: `part` is the picture named (1–4), or null when none was. */
+export type Look = { part: number | null };
 
 /**
- * The box a reply asks to see closer, or null when the reply is an answer. Only a reply that is
- * the request and nothing else counts: an answer that begins "LOOK" for another reason is shown
- * as written.
+ * The closer look a reply asks for, or null when the reply is an answer. A reply counts when
+ * its first line is LOOK (in capitals) with at most a number, or when it ends that way; an
+ * answer that begins "Look at the top left: a robin" is shown as written.
  */
-export function parseLook(reply: string): Region | null {
-  const m = LOOK_RE.exec(reply);
+export function parseLook(reply: string): Look | null {
+  const text = reply.trimEnd();
+  const first = FIRST_LINE.exec(text);
+  const m = first && text.trimStart().startsWith(LOOK_WORD) ? first : LAST_WORDS.exec(text);
   if (!m) return null;
-  let [y1, x1, y2, x2] = m.slice(1, 5).map(Number);
-  // Fractions (0.2 0.4 …) are read as such; otherwise the 0–1000 grid.
-  const scale = Math.max(y1, x1, y2, x2) <= 1 ? 1 : 1000;
-  [y1, x1, y2, x2] = [y1, x1, y2, x2].map((n) => Math.min(1, Math.max(0, n / scale)));
-  const x = Math.min(x1, x2);
-  const y = Math.min(y1, y2);
-  return { x, y, w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) };
+  const numbers = m[1].match(/\d+/g) ?? [];
+  const n = numbers.length === 1 ? Number(numbers[0]) : 0;
+  return { part: n >= 1 && n <= PARTS.length ? n : null };
 }
 
 /**
  * Whether a reply still being written could turn out to be a closer-look request: its words are
- * held back from the screen and the voice until this is false (a few tokens at most).
+ * held back from the screen and the voice until this is false (a few tokens at most). Once the
+ * first line is a request, what follows it is never shown.
  */
 export function mayBeLook(soFar: string): boolean {
   const t = soFar.trimStart();
   if (t.length <= LOOK_WORD.length) return LOOK_WORD.startsWith(t);
-  return t.startsWith(LOOK_WORD) && /^[\s:=([\d.,;)\]]*$/.test(t.slice(LOOK_WORD.length));
-}
-
-/**
- * The part to cut for a box the model gave. The model points roughly (it sees ~570 px), so the
- * box gets a margin of a quarter of its size on each side; it is never smaller than [minFrac] of
- * an edge (below that the cut holds fewer pixels than the model is shown, and only blurs), and
- * never thinner than 1:2, and it stays inside the picture.
- */
-export function lookRegion(box: Region, minFrac = 1 / 6): Region {
-  const min = Math.min(1, Math.max(minFrac, 0.05));
-  let w = Math.max(box.w * 1.5, min);
-  let h = Math.max(box.h * 1.5, min);
-  w = Math.min(1, Math.max(w, h / 2));
-  h = Math.min(1, Math.max(h, w / 2));
-  const cx = box.x + box.w / 2;
-  const cy = box.y + box.h / 2;
-  const x = Math.min(1 - w, Math.max(0, cx - w / 2));
-  const y = Math.min(1 - h, Math.max(0, cy - h / 2));
-  return { x, y, w, h };
+  if (!t.startsWith(LOOK_WORD)) return false;
+  const line = t.slice(LOOK_WORD.length).split('\n')[0];
+  // "part" or "picture" may still be half written.
+  return /^(?:[\s:=#([.,;)\]\d]|p(?:a(?:r(?:t)?)?)?|p(?:i(?:c(?:t(?:u(?:r(?:e)?)?)?)?)?)?)*$/i.test(
+    line,
+  );
 }
 
 /** [inner] is a part of [outer] (itself a part of the whole picture): the same part of the whole. */
@@ -122,13 +128,8 @@ export function within(outer: Region, inner: Region): Region {
   };
 }
 
-/**
- * The smallest part worth cutting from a picture [edge] px long: one that still holds half the
- * pixels the model is shown.
- */
-export function minFraction(edge: number): number {
-  return edge > 0 ? Math.min(1, MODEL_EDGE / 2 / edge) : 1;
-}
+/** The four parts of [region], as parts of the whole picture. */
+export const partsOf = (region: Region): Region[] => PARTS.map((p) => within(region, p));
 
 /**
  * Whether one more closer look may start: [looks] given so far, [elapsedMs] since the first
@@ -141,7 +142,7 @@ export function mayLookAgain(looks: number, elapsedMs: number, lastPassMs: numbe
   return elapsedMs + lastPassMs <= LOOK_BUDGET_MS;
 }
 
-/** How much of the picture's area a part is, for the log (a count, never content). */
+/** How much of the picture a part is and where, for the log (numbers, never content). */
 export const regionLabel = (r: Region) =>
   `${Math.round(r.w * 100)}%×${Math.round(r.h * 100)}% at ${Math.round(r.x * 100)},${Math.round(r.y * 100)}`;
 

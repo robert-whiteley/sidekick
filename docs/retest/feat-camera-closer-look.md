@@ -24,12 +24,13 @@ Use photos taken with the phone's own camera (12 MP or more), not screenshots.
    small.
 6. A small picture (a screenshot cropped to a thumbnail, under 768 px): ask about it. Expect a
    plain answer, never "Looking closer…".
-7. Nothing in the chat ever shows the word LOOK or four numbers in place of an answer.
+7. Nothing in the chat ever shows the word LOOK (alone or with a number) in place of an answer.
 8. `adb logcat | grep "\[look\]"`: one line per question that looked closer, with the number of
    looks, the time and the size of each part. No words from the photo or the question.
 
 What to send back: for 1, 3, 4 and 5, whether the answer was right, the time, and the `[look]`
-line. A Pixel 5 is expected to take about 20 s more for each closer look.
+line. A closer look hands the model four pictures, so on a Pixel 5 expect it to add most of a
+minute; say how long it took, and whether a second look ever started.
 
 ## Several photos
 
