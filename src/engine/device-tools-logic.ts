@@ -44,8 +44,8 @@ export type SaveContent = (typeof SAVE_CONTENTS)[number];
 export const SAVE_TOOL: ToolSpec = {
   name: 'save_as',
   desc:
-    'make a file on the phone (PDF, Word, spreadsheet, slides, calendar or another kind) ' +
-    'from the last answer or new content',
+    'make a file: spreadsheet, slides, PDF, Word, calendar file, JSON, zip or another kind, ' +
+    'written now or from the last answer',
   kind: 'action',
   args: {
     format: { type: 'string', values: [...SAVE_FORMATS], required: true },

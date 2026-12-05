@@ -122,7 +122,6 @@ import { startFollowupNotifications } from '@/engine/followup-notify';
 import { setRoutineUi } from '@/engine/routines';
 import { routineLabel } from '@/engine/routines-logic';
 import {
-  canSpeakNow,
   handsFreeOn,
   haptic,
   hapticsForDrafts,
@@ -287,7 +286,6 @@ const againOf = (x: Exchange) => ({
 /** Why the answer to a question asked aloud is not said aloud ([enabled]: spoken answers on). */
 function notSpokenWhy(enabled: boolean): string {
   if (!enabled) return 'spoken answers are off';
-  if (!canSpeakNow()) return 'quiet hours or Do Not Disturb';
   return 'speaking is not allowed now';
 }
 
@@ -694,12 +692,11 @@ export function AskScreen({
         { id: `ru${at}`, role: 'user', text: label, at },
         { id: `ra${at}`, role: 'assistant', text: shown, at },
       ]);
-      const speak =
-        shouldSpeak({
-          spoken: false,
-          headphones: headphonesOn(),
-          enabled: getSettings().speakAnswers,
-        }) && canSpeakNow();
+      const speak = shouldSpeak({
+        spoken: false,
+        headphones: headphonesOn(),
+        enabled: getSettings().speakAnswers,
+      });
       if (speak && !busyRef.current) new StreamingSpeaker(true).finish(text);
       return shown;
     });
@@ -1599,12 +1596,11 @@ export function AskScreen({
     setPhase('thinking');
     speaker.current?.stop();
     const hf = handsFreeOn();
-    const speak =
-      shouldSpeak({
-        spoken: voiced || hf,
-        headphones: headphonesOn(),
-        enabled: getSettings().speakAnswers || hf,
-      }) && canSpeakNow();
+    const speak = shouldSpeak({
+      spoken: voiced || hf,
+      headphones: headphonesOn(),
+      enabled: getSettings().speakAnswers || hf,
+    });
     const sp = new StreamingSpeaker(speak);
     speaker.current = sp;
     setSpeakingId(speak ? replyId : null);

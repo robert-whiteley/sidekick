@@ -3,7 +3,7 @@ import { View } from 'react-native';
 
 import { formatMinutes, parseTime } from '@/engine/place-logic';
 import { addPausePlaceHere, pushPauseRules, removePausePlace } from '@/engine/places';
-import { IPHONE, onIphone } from '@/engine/platform-text';
+import { onIphone } from '@/engine/platform-text';
 import { getSettings, type Settings, updateSettings } from '@/engine/settings';
 import { st } from './registry-text';
 import { Button, Row, Section, styles } from './ui';
@@ -73,18 +73,8 @@ export function AutoPauseSection() {
     </AppText>
   ) : null;
 
-  // iPhone: nothing listens in the background to pause (ADR 0006); the times still set when
-  // "Quiet at night" keeps answers silent.
-  if (onIphone())
-    return (
-      <Section title="Quiet hours">
-        <AppText variant="bodySmall" tone="muted">
-          {IPHONE.quietHoursSection}
-        </AppText>
-        {times}
-        {note}
-      </Section>
-    );
+  // iPhone: nothing listens in the background, so there is nothing to pause (ADR 0006).
+  if (onIphone()) return null;
 
   return (
     <Section title="Auto-pause">

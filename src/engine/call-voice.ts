@@ -17,7 +17,7 @@ import {
   parseCallChoice,
   type Ringing,
 } from './call-voice-logic';
-import { canSpeakNow, handsFreeOn } from './hands-free';
+import { handsFreeOn } from './hands-free';
 import { askLlm } from './llm';
 import { errorLabel, logLabel } from './log';
 import { getSettings } from './settings';
@@ -121,7 +121,6 @@ export function watchCalls(busy: () => boolean): () => void {
       setting: getSettings().answerCallsByVoice ?? false,
       handsFree: handsFreeOn(),
       phoneAllowed: callVoiceAllowed(),
-      speechAllowed: canSpeakNow(),
     });
     if (!active || busy()) return;
     handling = true;
