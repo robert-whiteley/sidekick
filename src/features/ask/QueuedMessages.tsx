@@ -9,11 +9,14 @@ import type { ChatTheme } from './theme';
 /**
  * Messages sent while Sidekick is answering, in the order they will be answered: faded bubbles
  * with Send now (stops the answer and asks this one next), Edit and Remove.
+ * [gettingReady]: sent while the app was still starting (the model loading). They say so, and
+ * are sent by themselves once it is ready; there is no answer to stop, so no Send now.
  */
 export function QueuedMessages({
   queue,
   theme,
   editingId,
+  gettingReady = false,
   onSendNow,
   onEdit,
   onRemove,
@@ -21,6 +24,7 @@ export function QueuedMessages({
   queue: QueuedMessage[];
   theme: ChatTheme;
   editingId: string | null;
+  gettingReady?: boolean;
   onSendNow: (id: string) => void;
   onEdit: (id: string) => void;
   onRemove: (id: string) => void;
@@ -50,15 +54,25 @@ export function QueuedMessages({
       ) : null}
       <View style={styles.actions}>
         <AppText variant="bodySmall" style={{ color: theme.faint }}>
-          {editingId === m.id ? 'Editing' : i === 0 ? 'Next' : 'Queued'}
+          {queuedLabel(i, editingId === m.id, gettingReady)}
         </AppText>
-        <Action label="Send now" onPress={() => onSendNow(m.id)} />
+        {gettingReady ? null : <Action label="Send now" onPress={() => onSendNow(m.id)} />}
         <Action label="Edit" onPress={() => onEdit(m.id)} />
         <Action label="Remove" onPress={() => onRemove(m.id)} />
       </View>
     </View>
   ));
 }
+
+/** What a waiting message says about itself. */
+export const queuedLabel = (index: number, editing: boolean, gettingReady: boolean) =>
+  editing
+    ? 'Editing'
+    : gettingReady
+      ? 'Getting ready, sends by itself'
+      : index === 0
+        ? 'Next'
+        : 'Queued';
 
 function Action({ label, onPress }: { label: string; onPress: () => void }) {
   return (
