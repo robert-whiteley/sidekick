@@ -17,16 +17,20 @@ export type DocBlock =
 const clean = (t: string) =>
   t.replace(/(\*\*|__)(.+?)\1/g, '$2').replace(/(^|\s)\*(\S[^*]*)\*/g, '$1$2');
 
-/** Consecutive table rows become one table. */
+/** Stands in for a "|" written inside a table cell as "\\|" while the rows are split. */
+const BAR = '\ue000';
+const bars = (t: string) => t.replaceAll(BAR, '|');
+
+/** Consecutive table rows become one table. A cell may hold a "|" written as "\\|". */
 export function docBlocks(text: string): DocBlock[] {
   const out: DocBlock[] = [];
-  for (const b of parseMarkdown(text.replace(/\r\n?/g, '\n'))) {
+  for (const b of parseMarkdown(text.replace(/\r\n?/g, '\n').replace(/\\\|/g, BAR))) {
     if (b.type === 'row') {
-      const cells = b.cells.map(clean);
+      const cells = b.cells.map((c) => bars(clean(c)));
       const last = out.at(-1);
       if (last?.type === 'table') last.rows.push(cells);
       else out.push({ type: 'table', rows: [cells] });
-    } else out.push({ ...b, text: clean(b.text) });
+    } else out.push({ ...b, text: bars(clean(b.text)) });
   }
   return out;
 }
