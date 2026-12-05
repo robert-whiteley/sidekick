@@ -48,7 +48,9 @@ Sidekick works offline. It connects to the internet only in these cases:
 
 7. **Quick fixes — on unless you turn them off** (Settings → Advanced → Get quick fixes). On Wi-Fi, at most every few hours, Sidekick asks Expo (expo.dev, the service that delivers small app fixes) whether a fix is available. The request contains only the app's version information (runtime version, platform, update channel and the current update's id); like any internet request, Expo sees your phone's IP address. No personal information, memories or usage data are sent. Turned off, Sidekick never contacts Expo and fixes arrive with Google Play updates.
 
-Full app updates come through Google Play.
+8. **"Is my app up to date?" — only when you ask.** When you ask Sidekick whether it is up to date, it asks the store once. On Android the Google Play Store app on your phone answers (Google Play's own update check; Play already knows which apps it installed). On iPhone Sidekick asks Apple's public App Store lookup (`itunes.apple.com`) for Sidekick's current version; the request names the app only, with no cookies, identifiers or anything about you, and like any internet request Apple sees your phone's IP address. Sidekick never checks the store on its own and never starts an update.
+
+Full app updates come through Google Play or the App Store.
 
 ## Camera, microphone and other permissions
 
