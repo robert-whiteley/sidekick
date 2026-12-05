@@ -64,7 +64,7 @@ import {
 import { asksAboutSomethingSeen, exchangeText, withoutHeld } from '@/memory/search-logic';
 import { ocrPromptLine } from '@/memory/photo-text';
 import { photoTextOrNull } from './photo-ocr';
-import { memoryStatus } from './progress';
+import { GETTING_READY, memoryStatus } from './progress';
 import { forgottenNote } from '@/integrations/forget-logic';
 import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
@@ -966,6 +966,7 @@ async function answerRequest(
     const card = opts?.routine || opts?.part ? null : waitingCard();
     const chatNow = conversation();
     const last = chatNow.state.turns.at(-1);
+    let gettingReady = false;
     const { decision, ms, reply, follow, several, cold, sorter } = await decideRequest(question, {
       // Not with a file attached: whether the request replies to the last exchange is one more
       // model pass before every question about the file (sheet answers took 20–36 s, phone
@@ -993,6 +994,10 @@ async function answerRequest(
       },
       smartHome: !!getSettings().smartHome,
       heard: opts?.part || opts?.routine ? undefined : opts?.heard,
+      onGettingReady: () => {
+        gettingReady = true;
+        status(GETTING_READY);
+      },
     }).catch(() => ({
       decision: { kind: 'answer' } as Decision,
       ms: 0,
@@ -1002,6 +1007,8 @@ async function answerRequest(
       cold: false,
       sorter: null,
     }));
+    // Ready now: the line that said so gives way to the answer's own steps.
+    if (gettingReady) status('Thinking…');
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
     console.log(
       `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms${sorterLabel(sorter)}`,

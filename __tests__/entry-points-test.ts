@@ -115,10 +115,11 @@ describe('screen prompts', () => {
 });
 
 describe('entryReady', () => {
-  test('asks wait for the model; captures wait for the camera', () => {
-    const s = { idle: false, cameraOn: true, cameraReady: false };
-    expect(entryReady('listen', s)).toBe(false);
-    expect(entryReady('screen', { ...s, idle: true })).toBe(true);
+  test('nothing waits for the model; captures wait for the camera', () => {
+    const s = { cameraOn: true, cameraReady: false };
+    // Ask by voice from a tile on a cold start: the microphone comes on while the model loads.
+    for (const kind of ['listen', 'screen', 'ask', 'look', 'camera', 'listenmode'] as const)
+      expect(entryReady(kind, s)).toBe(true);
     expect(entryReady('capture', s)).toBe(false);
     expect(entryReady('capture', { ...s, cameraReady: true })).toBe(true);
     // Camera off: run now so the screen can say why nothing was captured.

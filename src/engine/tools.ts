@@ -15,6 +15,7 @@ import {
   readCalendar,
   scheduleDraft,
 } from './actions';
+import { STATUS_PARTS, type StatusPart } from './app-status-logic';
 import { feedbackIntent, supportEmail } from './feedback';
 import { memoryTab } from './app-guide';
 import { offerNewChat } from './new-chat';
@@ -696,6 +697,13 @@ async function toolOutcome(
     case 'repeat':
       return command({ type: 'repeat' });
     case 'help':
+      // Its own state (version, resources, permissions): read now, and the model answers from
+      // the readings (app-status.ts).
+      if ((STATUS_PARTS as readonly string[]).includes(str(a.about))) {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { appStatusData } = require('./app-status') as typeof import('./app-status');
+        return { kind: 'answer', data: await appStatusData(str(a.about) as StatusPart) };
+      }
       return {
         kind: 'answer',
         // A setting named: a settings question, whatever else was filled.
