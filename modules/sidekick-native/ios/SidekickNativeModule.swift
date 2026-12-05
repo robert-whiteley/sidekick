@@ -308,6 +308,25 @@ public class SidekickNativeModule: Module {
       ]
     }
 
+    // The Music app (Music.swift): play from the music library, control it, say what it plays.
+    Function("musicStatus") { () -> String in Music.status() }
+    AsyncFunction("musicRequest") { (promise: Promise) in
+      Music.request { promise.resolve($0) }
+    }
+    AsyncFunction("musicPlay") { (query: String, promise: Promise) in
+      DispatchQueue.main.async { Music.play(query) { promise.resolve($0) } }
+    }
+    Function("musicCommand") { (cmd: String, seconds: Double) -> Bool in
+      var ok = false
+      DispatchQueue.main.sync { ok = Music.command(cmd, seconds) }
+      return ok
+    }
+    Function("musicNow") { () -> String? in
+      var r: String?
+      DispatchQueue.main.sync { r = Music.now() }
+      return r
+    }
+
     // HealthKit, read-only (Health.swift): one permission per kind of data, asked on first use.
     Function("healthStatus") { () -> String in Health.status() }
     AsyncFunction("healthAllowed") { (type: String, promise: Promise) in

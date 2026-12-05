@@ -17,6 +17,17 @@
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "NSAppleMusicUsageDescription": "Only when you ask Sidekick to play or control music: it plays songs from your music library on this iPhone and says what the Music app is playing. Nothing is sent anywhere.",
+        "LSApplicationQueriesSchemes": [
+          "spotify",
+          "youtube",
+          "youtubemusic",
+          "nflx",
+          "twitch",
+          "deezer",
+          "soundcloud",
+          "tidal"
+        ],
         "NSHealthShareUsageDescription": "Sidekick reads your steps, distance, sleep, heart rate and workouts from Health only when you ask about them. They are read on this iPhone and are not stored or sent anywhere.",
         "NSHealthUpdateUsageDescription": "Sidekick never writes to Health. It only reads your steps, sleep, heart rate and workouts when you ask about them, on this iPhone.",
         "NSLocalNetworkUsageDescription": "Only if you set up Smart home: Sidekick sends your commands to your own Home Assistant box on your Wi-Fi.",

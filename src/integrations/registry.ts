@@ -73,6 +73,9 @@ export const INTEGRATIONS: Integration[] = [
     name: 'Phone controls',
     description:
       'Open apps, torch, volume, Do Not Disturb, brightness, and "play X on Spotify". Wi-Fi, Bluetooth, mobile data and airplane mode open their switch: Android doesn’t let apps flip them.',
+    descriptionIphone:
+      'Say "play X on Spotify" or "on YouTube": the app opens at the search, and a song from your music library plays at once.',
+    needsIphone: 'Media & Apple Music, for songs in your music library (asked the first time)',
     switches: [
       { id: 'apps', label: 'Open apps by name', default: true },
       { id: 'torch', label: 'Torch', default: true },
@@ -80,7 +83,12 @@ export const INTEGRATIONS: Integration[] = [
       { id: 'dnd', label: 'Do Not Disturb', default: true },
       { id: 'brightness', label: 'Screen brightness', default: true },
       { id: 'panels', label: 'Open Wi-Fi, Bluetooth, data and airplane switches', default: true },
-      { id: 'play', label: 'Play songs, albums and podcasts by name', default: true },
+      {
+        id: 'play',
+        label: 'Play songs, albums and podcasts by name',
+        default: true,
+        iphone: true,
+      },
     ],
     androidOnly: true,
     needs: 'Do Not Disturb access and "Modify system settings" (asked the first time)',
@@ -170,13 +178,16 @@ export const INTEGRATIONS: Integration[] = [
   {
     id: 'media',
     name: 'Music and media',
-    description: "Play, pause, skip, and tell you what's playing.",
+    description: "Play, pause, skip, jump ahead or back, and tell you what's playing.",
+    descriptionIphone:
+      "Play from your music library, and play, pause, skip and say what's playing in Apple's Music app. Other apps can't be controlled on iPhone.",
     switches: [
-      { id: 'control', label: 'Control playback', default: true },
-      { id: 'nowPlaying', label: "Say what's playing", default: true },
+      { id: 'control', label: 'Control playback', default: true, iphone: true },
+      { id: 'nowPlaying', label: "Say what's playing", default: true, iphone: true },
     ],
     androidOnly: true,
     needs: 'Notification access',
+    needsIphone: 'Media & Apple Music (asked the first time)',
     access: ['notifications'],
   },
   {

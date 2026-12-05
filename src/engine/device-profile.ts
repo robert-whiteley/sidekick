@@ -333,9 +333,10 @@ function allPhoneFeatures(p: DeviceProfile): PhoneFeature[] {
     },
     {
       id: 'playFromSearch',
-      name: '“Play X on Spotify”',
-      available: android,
-      why: notIphone('apps can’t start music in other apps'),
+      name: android
+        ? '“Play X on Spotify” (asks the app to play it)'
+        : '“Play X on Spotify” (opens the app at the search; songs in your music library play at once)',
+      available: true,
     },
     {
       id: 'quickAnswers',

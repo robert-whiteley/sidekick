@@ -534,13 +534,14 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'media',
-    desc: 'control what is playing (play, pause, skip a song, go back, stop), or say what it is',
+    desc: 'control what is playing (play, pause, skip, go back, stop), or say what it is',
     kind: 'action',
     args: {
       command: {
-        ...oneOf(['play', 'pause', 'skip', 'previous', 'stop', 'what'], true),
-        desc: 'skip goes to the next song; what says what is playing',
+        ...oneOf(['play', 'pause', 'skip', 'previous', 'stop', 'forward', 'back', 'what'], true),
+        desc: 'skip goes to the next song; forward, back jump in it',
       },
+      seconds: { type: 'number' },
     },
   },
   {

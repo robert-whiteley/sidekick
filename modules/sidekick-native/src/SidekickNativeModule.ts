@@ -396,6 +396,12 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   healthAllowed?(kind: string): Promise<boolean>;
   healthRequest?(kind: string): Promise<boolean>;
   healthRead?(kind: string, from: number, to: number): Promise<string>;
+  // iPhone only: the Music app (ios/Music.swift; src/integrations/media-apps.ts).
+  musicStatus?(): string;
+  musicRequest?(): Promise<boolean>;
+  musicPlay?(query: string): Promise<string | null>;
+  musicCommand?(cmd: string, seconds: number): boolean;
+  musicNow?(): string | null;
   /** Android: pin an input/output by key (null = recommended). */
   audioSetOverride(input: string | null, output: string | null): void;
   /** Android: a button-press ask started/ended (allows the Bluetooth headset mic meanwhile). */

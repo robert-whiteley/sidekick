@@ -23,6 +23,10 @@ export type NowPlaying = {
   title: string | null;
   artist: string | null;
   playing: boolean;
+  album?: string | null;
+  /** Where it is and how long it is, in ms; -1 when unknown. */
+  positionMs?: number;
+  durationMs?: number;
 };
 
 export type RecordingStatus = {
@@ -34,7 +38,8 @@ export type RecordingStatus = {
   running: boolean;
 };
 
-export type MediaCommand = 'play' | 'pause' | 'toggle' | 'next' | 'previous' | 'stop';
+export type MediaCommand =
+  'play' | 'pause' | 'toggle' | 'next' | 'previous' | 'stop' | 'forward' | 'back';
 
 export type OpenMessageApp = 'whatsapp' | 'sms' | 'telegram' | 'signal';
 
@@ -97,7 +102,10 @@ type IntegrationsNative = {
   shareTargets?(): string;
   /** Hands a note to the notes app [pkg]; false when it can't take it. */
   sendNote?(pkg: string, title: string, text: string): boolean;
-  playFromSearch?(query: string, pkg: string): boolean;
+  /** [focus]: 'audio' or 'video' (what the app plays); [pkg] empty = the default player. */
+  playFromSearch?(query: string, pkg: string, focus?: string): boolean;
+  /** Seeks the playing media by [deltaMs] (negative: back); false when nothing can seek. */
+  mediaSeek?(deltaMs: number): boolean;
   // Phone extras (PhoneExtras.kt); optional so older builds degrade to "not on this phone".
   /** Milliseconds until full while charging, else -1. */
   chargeTimeRemaining?(): number;

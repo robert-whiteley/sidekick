@@ -245,13 +245,13 @@ object PhoneControls {
   }
 
   /** "Play X on Spotify": the standard play-from-search hand-off; pkg empty = the default player. */
-  fun playFromSearch(ctx: Context, activity: Activity?, query: String, pkg: String): Boolean {
+  fun playFromSearch(ctx: Context, activity: Activity?, query: String, pkg: String, focus: String): Boolean {
     val i = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
       .putExtra(SearchManager.QUERY, query)
-      .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+      .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, MediaLogic.focusType(focus))
     if (pkg.isNotEmpty()) i.setPackage(pkg)
     if (start(ctx, activity, i)) return true
-    // Apps without play-from-search (YouTube): their search screen.
+    // Apps without play-from-search: their own search screen.
     if (pkg.isNotEmpty()) {
       val s = Intent(Intent.ACTION_SEARCH).setPackage(pkg).putExtra(SearchManager.QUERY, query).putExtra("query", query)
       if (start(ctx, activity, s)) return true

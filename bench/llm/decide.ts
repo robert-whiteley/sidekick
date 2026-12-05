@@ -80,6 +80,8 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['bug-yesterday', 'What did I do yesterday?', ['answer', 'do:recap']],
   ['bug-plumber', 'What did Tom say about the plumber?', ['answer', 'do:recap']],
   ['bug-skip', 'Skip this song', ['do:media']],
+  ['int-jump', 'Jump forward 30 seconds', ['do:media']],
+  ['int-yt', 'Play Despacito on YouTube', ['do:play']],
   ['bug-cancel-timer', 'Cancel the timer', ['do:timer']],
   ['bug-keep', 'What is the keep period for recordings?', ['do:app_setting']],
   // From a real phone (Pixel 5, 1.0.3, 30 Nov). The model's own date sums were wrong (a day that
@@ -318,6 +320,7 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
   ['dev-delete', 'Delete it from my phone', ['do:file_action'], { prev: FOUND, device: found }],
   ['dev-rename', 'Rename it to Acme November', ['do:file_action'], { prev: FOUND, device: found }],
   ['dev-move', 'Move it to my Bills folder', ['do:file_action'], { prev: FOUND, device: found }],
+  ['dev-album', 'Put it in my Holiday album', ['do:file_action'], { prev: FOUND, device: found }],
   [
     'dev-send',
     'Send that invoice to my accountant',

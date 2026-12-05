@@ -11,6 +11,7 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
@@ -190,8 +191,32 @@ object NotificationHub {
       .put("app", label(ctx, c.packageName))
       .put("title", md?.getString(MediaMetadata.METADATA_KEY_TITLE))
       .put("artist", md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST))
+      .put("album", md?.getString(MediaMetadata.METADATA_KEY_ALBUM))
       .put("playing", c.playbackState?.state == PlaybackState.STATE_PLAYING)
+      .put("positionMs", positionMs(c))
+      .put("durationMs", md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: -1L)
       .toString()
+  }
+
+  /** Where the playing item is now, in ms: the last reported position moved on by the time since; -1 unknown. */
+  private fun positionMs(c: MediaController): Long {
+    val st = c.playbackState ?: return -1L
+    if (st.position == PlaybackState.PLAYBACK_POSITION_UNKNOWN) return -1L
+    if (st.state != PlaybackState.STATE_PLAYING) return st.position
+    val gone = SystemClock.elapsedRealtime() - st.lastPositionUpdateTime
+    return st.position + (gone * st.playbackSpeed).toLong()
+  }
+
+  /** Jumps the playing item by [deltaMs]; false when the app doesn't allow seeking or nothing is playing. */
+  fun seek(ctx: Context, deltaMs: Long): Boolean {
+    val c = current(ctx) ?: return false
+    val st = c.playbackState ?: return false
+    if (st.actions and PlaybackState.ACTION_SEEK_TO == 0L) return false
+    val pos = positionMs(c)
+    if (pos < 0) return false
+    val dur = c.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: -1L
+    c.transportControls.seekTo(MediaLogic.seekTarget(pos, deltaMs, dur))
+    return true
   }
 
   fun media(ctx: Context, cmd: String): Boolean {

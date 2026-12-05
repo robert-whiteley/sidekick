@@ -64,7 +64,7 @@ class IntegrationsModule : Module() {
     Function("sendNote") { pkg: String, title: String, text: String ->
       PhoneControls.sendNote(context, activity, pkg, title, text)
     }
-    Function("playFromSearch") { query: String, pkg: String -> PhoneControls.playFromSearch(context, activity, query, pkg) }
+    Function("playFromSearch") { query: String, pkg: String, focus: String -> PhoneControls.playFromSearch(context, activity, query, pkg, focus) }
     Function("isLocked") { PhoneControls.isLocked(context) }
     AsyncFunction("requestUnlock") { promise: Promise ->
       PhoneControls.requestUnlock(activity) { promise.resolve(it) }
@@ -116,6 +116,7 @@ class IntegrationsModule : Module() {
     Function("messageThreads") { onlyMessages: Boolean -> NotificationHub.threads(context, onlyMessages) }
     Function("replyToMessage") { key: String, text: String -> NotificationHub.reply(context, key, text) }
     Function("nowPlaying") { NotificationHub.nowPlaying(context) }
+    Function("mediaSeek") { deltaMs: Double -> NotificationHub.seek(context, deltaMs.toLong()) }
     Function("mediaCommand") { cmd: String -> NotificationHub.media(context, cmd) }
     // Do Not Disturb: 1 = all allowed, 2 priority only, 3 none, 4 alarms only (0 = unknown).
     Function("interruptionFilter") {
