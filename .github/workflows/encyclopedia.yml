@@ -1,0 +1,91 @@
+name: Offline encyclopedia
+# Builds the optional offline encyclopedia the app can download (src/web/encyclopedia.ts): the
+# opening of every Simple English Wikipedia article in one SQLite file with a full-text index
+# (scripts/build-encyclopedia.py). Manual only. The text is Wikipedia's, under CC BY-SA 4.0, and
+# so is the file.
+#   gh workflow run encyclopedia.yml [-f snapshot=20231101] [-f publish=true]
+# Without publish the file is only kept with the run for 14 days. With publish it becomes a
+# pre-release of this repository named encyclopedia-simple-<snapshot> (free hosting for a public
+# repository; nothing is paid for), whose address and SHA-256 are then pinned in
+# src/engine/models.ts. A release that already exists is left as it is.
+on:
+  # A branch named encyclopedia/<anything> builds it too (never publishes).
+  push:
+    branches: ['encyclopedia/**']
+  workflow_dispatch:
+    inputs:
+      snapshot:
+        description: 'Snapshot of the wikimedia/wikipedia dataset on Hugging Face (its folder is <snapshot>.simple)'
+        default: '20231101'
+      publish:
+        description: 'Publish the file as a pre-release of this repository'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: encyclopedia
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # only used by the publish step
+    env:
+      SNAPSHOT: ${{ inputs.snapshot || '20231101' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the articles (plain text, CC BY-SA 4.0)
+        run: |
+          case "$SNAPSHOT" in *[!0-9]*|'') echo "snapshot must be a date like 20231101"; exit 1;; esac
+          curl -fsSL --retry 3 -o articles.parquet \
+            "https://huggingface.co/datasets/wikimedia/wikipedia/resolve/main/$SNAPSHOT.simple/train-00000-of-00001.parquet"
+          ls -l articles.parquet
+      - name: Build
+        run: |
+          python3 -m pip install --quiet pyarrow==18.1.0
+          python3 scripts/build-encyclopedia.py articles.parquet "encyclopedia-simple-$SNAPSHOT.sqlite" "$SNAPSHOT" | tee built.txt
+          sha256sum "encyclopedia-simple-$SNAPSHOT.sqlite" | tee -a built.txt
+          python3 - "encyclopedia-simple-$SNAPSHOT.sqlite" <<'EOF' | tee -a built.txt
+          import sqlite3, sys
+          db = sqlite3.connect(sys.argv[1])
+          for q in ("photosynthesis", "capital france", "who was marie curie", "volcano"):
+              words = " OR ".join(w for w in q.split())
+              got = db.execute(
+                  "SELECT a.title FROM find JOIN article a ON a.id = find.rowid WHERE find MATCH ? "
+                  "ORDER BY bm25(find, 10, 1) LIMIT 4", (words,)).fetchall()
+              print(q, "->", [t for (t,) in got])
+          EOF
+          cat built.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: encyclopedia
+          path: |
+            encyclopedia-simple-*.sqlite
+            built.txt
+          retention-days: 14
+          compression-level: 0
+      - name: Publish as a pre-release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="encyclopedia-simple-$SNAPSHOT"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" >/dev/null 2>&1; then
+            echo "$tag is already published: left as it is" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "Data file for Sidekick's optional offline encyclopedia: not an app release."
+            echo
+            echo "The opening of each article of Simple English Wikipedia (https://simple.wikipedia.org), snapshot $SNAPSHOT, with a full-text index, built by scripts/build-encyclopedia.py."
+            echo
+            echo "Text by Wikipedia's contributors, licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). This file is under the same licence. Changes: only the opening of each article is kept; pages that list the meanings of a name and very short pages are left out."
+            echo
+            echo '```'
+            cat built.txt
+            echo '```'
+          } > notes.md
+          gh release create "$tag" "$tag.sqlite" --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "Offline encyclopedia data ($SNAPSHOT)" --notes-file notes.md
