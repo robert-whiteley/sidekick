@@ -95,10 +95,10 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog with every tool offered and online lookup on',
     text: catalogSystem(ALL_OFFERED, true),
-    chars: 11100,
-    date: '2026-12-02',
+    chars: 11140,
+    date: '2026-12-05',
     why:
-      '11,076 characters (10,983 before the card line, 2 Dec; 10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
+      '11,117 characters (11,086 before the listening line took in live captions, 5 Dec; 11,076 on 2 Dec; 10,983 before the card line, 2 Dec; 10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
       'that it does not exist, with an example of a weekday question; 10,685 before date and timer said what they do, add days and cancel, ' +
       'and look took in what a sign in view says): ' +
       'one line per tool and the worked examples, with all of wave 2 ' +
@@ -109,19 +109,19 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter kept prompt (read in at load, the same in every state of the chat)',
     text: sorterSystem(false),
-    chars: 10430,
-    date: '2026-12-02',
+    chars: 10470,
+    date: '2026-12-05',
     why:
-      '10,408 characters (10,315 before the card line: a yes or no to a confirmation card, which can act only while one waits, 2 Dec; 10,259 before the routine and delete_event lines, 2 Dec; 10,148 before the word-from-the-list line, the date line and its example, 1 Dec): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
+      '10,449 characters (10,418 before the listening line took in live captions, 5 Dec; 10,408 on 2 Dec; 10,315 before the card line: a yes or no to a confirmation card, which can act only while one waits, 2 Dec; 10,259 before the routine and delete_event lines, 2 Dec; 10,148 before the word-from-the-list line, the date line and its example, 1 Dec): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
       'draft, edit_photo) and ' +
       'without smart_home. What the phone reads in after each load, ahead of the first question.',
   },
   {
     name: 'sorter kept prompt with Smart home on',
     text: sorterSystem(true),
-    chars: 10670,
-    date: '2026-12-02',
-    why: '10,643 characters: the same and the smart_home line and example.',
+    chars: 10705,
+    date: '2026-12-05',
+    why: '10,684 characters (10,653 before live captions): the same and the smart_home line and example.',
   },
   {
     name: 'sorter lines read with a request, every rare state at once',
@@ -142,9 +142,9 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog without online lookup',
     text: catalogSystem(ALL_OFFERED, false),
-    chars: 10860,
-    date: '2026-12-02',
-    why: '10,833 characters: the same without the lookup and news lines and their examples.',
+    chars: 10895,
+    date: '2026-12-05',
+    why: '10,874 characters (10,843 before live captions): the same without the lookup and news lines and their examples.',
   },
   {
     name: 'reply pass (is this a reply to the last exchange?)',
@@ -170,11 +170,12 @@ const BUDGETS: Budget[] = [
   {
     name: 'app guide, both parts (only for a question about the app)',
     text: aboutAppPart(guide),
-    chars: 6420,
-    date: '2026-11-30',
+    chars: 6470,
+    date: '2026-12-05',
     why:
-      '6,411 characters with everything switched off (its longest), all of wave 2 merged for ' +
-      '1.0.3; also limited in app-guide-test.ts.',
+      '6,446 characters with everything switched off (its longest): 6,411 with all of wave 2 ' +
+      'merged for 1.0.3, and the menu line now names Live captions; also limited in ' +
+      'app-guide-test.ts.',
   },
   {
     name: 'app guide, what it can do',
@@ -186,9 +187,9 @@ const BUDGETS: Budget[] = [
   {
     name: 'app guide, buttons and screens',
     text: aboutAppPart(guide, 'controls'),
-    chars: 3050,
-    date: '2026-11-30',
-    why: '3,041 characters (1.0.3); also limited in app-guide-test.ts.',
+    chars: 3100,
+    date: '2026-12-05',
+    why: '3,082 characters (3,041 in 1.0.3; the menu line now names Live captions); also limited in app-guide-test.ts.',
   },
 ];
 

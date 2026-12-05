@@ -96,6 +96,15 @@ export type DeviceInfo = {
   externalFilesDir: string | null;
 };
 
+export type CaptionEvent = {
+  at: number;
+  durationMs: number;
+  text: string;
+  voice: number[] | null;
+  question: boolean;
+  kept: boolean;
+};
+
 export type SidekickNativeModuleEvents = {
   /** Live camera: started/stopped, slowed down (heat/battery/memory), storage short, camera lost. */
   onCamera: (event: CameraEvent) => void;
@@ -107,7 +116,17 @@ export type SidekickNativeModuleEvents = {
   onWake: (event: Record<string, never>) => void;
   onTranscript: (event: { kind: 'speech' | 'question'; text: string; at: number }) => void;
   /** Words said so far while the user is still talking (replaced by the final text). */
-  onPartialTranscript: (event: { text: string; source: 'ptt' | 'question' }) => void;
+  onPartialTranscript: (event: {
+    text: string;
+    /** captions: the line being said while the captions screen is open ([at]: when it began). */
+    source: 'ptt' | 'question' | 'captions';
+    at?: number;
+  }) => void;
+  /**
+   * Android, while the captions screen is open: every line heard, with its voiceprint (to tell
+   * speakers apart on screen), whether it was a question to Sidekick and whether Listen kept it.
+   */
+  onCaption: (event: CaptionEvent) => void;
   /** followUp: said during or right after an answer (no wake word), so the chat continues. */
   /**
    * [heard]: the whole line as heard; [called]: it named Sidekick (the wake word); [voice]: whose

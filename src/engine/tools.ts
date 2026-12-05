@@ -604,6 +604,12 @@ async function toolOutcome(
       return rate === null ? null : command({ type: 'speed', rate });
     }
     case 'listening':
+      // Live captions: the captions screen opens; Listen itself is left as it is.
+      if (a.captions === true) {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { openCaptions } = require('./captions') as typeof import('./captions');
+        return { kind: 'reply', text: openCaptions(), done: true };
+      }
       return command({ type: 'listening', on: a.on === true });
     case 'camera':
       return command({ type: 'camera', on: a.on === true });

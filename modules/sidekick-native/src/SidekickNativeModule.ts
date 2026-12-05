@@ -144,6 +144,13 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * opens as after a spoken answer, so the next line is heard as the reply. Optional: older builds.
    */
   listenForReply?(): void;
+  /**
+   * Android: the captions screen opened or closed. While open, every line heard arrives as
+   * `onCaption` and the line being said as `onPartialTranscript` (source "captions"), with
+   * Listen on or off; nothing more is kept than Listen keeps. Optional: older builds.
+   */
+  captionsStart?(): void;
+  captionsStop?(): void;
   /** Android: which voice is in use: "pocket" or "system". */
   voiceEngine(): 'pocket' | 'system';
   /** Android: the voice decided for this phone, its measured speed and the owner's override. */
