@@ -1,0 +1,46 @@
+name: Prune branches
+# Leftover branches are cleaned up (scripts/prune-branches.mjs has the rules). GitHub's
+# "Automatically delete head branches" takes a pull request's branch when it merges; this takes
+# the rest (closed without merging, merged before that setting, wholly in main).
+# Weekly, and by hand: every branch with no open pull request that is the head of a closed or
+# merged pull request, or is wholly in main. Never main, never a branch with an open pull
+# request, never a young branch with no pull request.
+#   By hand, to see the list first:
+#     gh api -X POST repos/<owner>/<repo>/actions/workflows/prune-branches.yml/dispatches -f ref=main -f 'inputs[dry_run]=true'
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only print what would be deleted
+        type: boolean
+        default: false
+  schedule:
+    - cron: '41 3 * * 1'
+permissions:
+  contents: write
+  pull-requests: read
+concurrency: prune-branches
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # The default branch's script, whatever ref the run was started on: this job can delete
+      # branches.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: scripts/prune-branches.mjs
+          sparse-checkout-cone-mode: false
+      - name: Every finished branch
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = true ]; then
+            node scripts/prune-branches.mjs --dry-run
+          else
+            node scripts/prune-branches.mjs
+          fi
