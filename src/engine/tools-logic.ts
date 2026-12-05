@@ -158,6 +158,10 @@ export const SHEET_TOOL: ToolSpec = {
         'result, or only the groups in groups',
     },
     groups: s('with show named: the groups asked about, comma-separated'),
+    chart: {
+      ...oneOf(['bar', 'line', 'pie', 'scatter']),
+      desc: 'only when a chart or graph is asked for: its kind',
+    },
     label: s('what the result is, a few words'),
     new_column: s(
       'when asked to add a column: its name; the formula is then written for one row and ' +

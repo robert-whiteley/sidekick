@@ -31,7 +31,7 @@ export const TURN_TOOLS = new Set(['draft', 'edit_photo']);
 /**
  * The tools in the sorter's kept prompt: everything but TURN_TOOLS, and smart_home only with
  * Smart home switched on (a setting, not a state of the chat: switching it reads the prompt once
- * more). Tools of a common state (save_as needs an answer in the chat; look,
+ * more). Tools of a common state (file_action needs a found file; look,
  * last_photo and the camera and phone tools are not for a photo or file sent with the request)
  * stay in it; a pick of one that can't act now is answered instead (decide.ts).
  */
@@ -119,10 +119,6 @@ export const sorterSystem = (smartHome = false) => catalogSystem(keptTools(smart
  * screenshot of the screen): the request is about the picture (decide.ts).
  */
 export const NOT_WITH_FILE = new Set([
-  // Saves the chat's last answer, not the attached file: "Add a column …" to an attached
-  // spreadsheet opened the folder picker (file-fixes); the file's own answer changes it
-  // (query_sheet) and offers the changed copy to save.
-  'save_as',
   'scan',
   'camera_app',
   'watch',
@@ -459,7 +455,7 @@ const COLD_GLOSS: Record<string, string> = {
   camera_app: "open the phone's Camera app",
   activity: 'did you do it: what you already added, sent, set or deleted for me',
   file_action: 'share, rename, move, delete or open the file just found',
-  save_as: 'save the last answer as a file',
+  save_as: 'save or make a file (PDF, spreadsheet, slides…)',
   screen_text: 'read the screenshot of my screen',
   smart_home: 'my smart home: lights, locks, heating, devices, scenes',
 };

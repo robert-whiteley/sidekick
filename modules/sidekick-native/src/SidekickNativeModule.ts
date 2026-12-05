@@ -308,6 +308,30 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     segModelPath: string | null,
   ): Promise<{ path: string; width: number; height: number; ms: number; segMs: number }>;
   photoEditUnload?(): Promise<void>;
+  /**
+   * A photo upright, small and grey (one byte a pixel, base64), for finding a page's corners in
+   * JS (src/files/doc-edges.ts).
+   */
+  pageGray?(
+    path: string,
+    maxEdge: number,
+  ): Promise<{ width: number; height: number; pixels: string }>;
+  /**
+   * The page in a photo pulled straight into a JPEG at [outPath]. [numbers]: its four corners
+   * as fractions of the photo (x, y, clockwise from the top left), then the page's width and
+   * height in pixels, the brightness that becomes black and the one that becomes white (0–255),
+   * and the largest edge to write.
+   */
+  pageStraighten?(
+    path: string,
+    numbers: number[],
+    outPath: string,
+  ): Promise<{ path: string; width: number; height: number }>;
+  /**
+   * Paints plain shapes (src/files/draw-ops.ts, as JSON) on white into a PNG at [outPath], with
+   * the phone's own fonts. What to draw is decided in JS (a chart: src/files/chart.ts).
+   */
+  drawPicture?(ops: string, width: number, height: number, outPath: string): Promise<string>;
   /** Android: whether this phone's CPU can make pictures (64-bit ARM with dot product, FP16). */
   pictureSupported?(): boolean;
   /**
