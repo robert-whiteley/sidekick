@@ -1722,12 +1722,12 @@ sorter then gave that line two words ("answer, weather": the name sorted as a th
 a heard line that is not ignored and got a word for more than one thing is now sorted again as
 the typed request it holds (`decide.ts`).
 
-| Run                                                        | Decide (211) | Own life and bugs | Card cases | Heard with its name |
-| ---------------------------------------------------------- | ------------ | ----------------- | ---------- | ------------------- |
-| main (3–4 Dec)                                             | 202          | 117/133           | 15/16      | 9/10                |
-| Delete pass with 7 kinds, voice words left out (2 runs)    | 202, 202     | 123/138           | 16/16      | 12/12               |
-| …and the kind "what you saved" (`app_setting`), asked once | 202          | 125/138           | 15/16      | 11/12               |
-| RESULT_ROW                                                 |
+| Run                                                             | Decide (211)  | Own life and bugs | Card cases | Heard with its name |
+| --------------------------------------------------------------- | ------------- | ----------------- | ---------- | ------------------- |
+| main (3–4 Dec)                                                  | 202           | 117/133           | 15/16      | 9/10                |
+| Delete pass with 7 kinds, voice words left out (2 runs)         | 202, 202      | 123/138           | 16/16      | 12/12               |
+| …and the kind "what you saved" (`app_setting`), asked once      | 202           | 125/138           | 15/16      | 11/12               |
+| …classes and sessions named, a heard line sorted again (3 runs) | 202, 202, 202 | 124/138           | 16/16      | 12/12               |
 
 - Cases added (made up): five deletes in the own-life group (the bank reminder with no card, a
   reminder cancelled, a to-do removed, two calendar events), two heard lines in a voice not known
@@ -1740,6 +1740,11 @@ the typed request it holds (`decide.ts`).
   calendar card waiting went on to `todo_list` (the pass said a reminder), and the weather line
   got two words. The first kind's words now name classes and sessions, with a swimming lesson
   as a worked case; the second is the re-sort above.
+- Last run (the code as shipped): every new case right, decide 202/211 as on main, no case
+  changed. Its three runs gave the same reply to every prompt, so they are one measure, not
+  three; the run before it, on nearly the same code, had 15/16 and 11/12.
+- The own-life group read 123, 125 and 124 of 138 over the runs (14 misses in the last one, none
+  of them a delete); which cases moved between runs was not looked into.
 - Fill with the bank case: 268/273 (main 268/272; the bank case right).
 - Nothing here was tried on a phone (docs/retest/feat-trust-routing.md).
 
