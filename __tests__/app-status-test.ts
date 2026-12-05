@@ -203,6 +203,16 @@ describe('the lines the model answers from', () => {
 
 describe('the help tool', () => {
   const spec = toolByName('help')!;
+  it('reads the part written as the key', () => {
+    expect(validateCall({ tool: 'help', args: { permissions: 'permissions' } })).toEqual({
+      ok: true,
+      args: { about: 'permissions' },
+    });
+    expect(validateCall({ tool: 'help', args: { version: true } })).toEqual({
+      ok: true,
+      args: { about: 'version' },
+    });
+  });
   it('takes the three status parts as what the question is about', () => {
     for (const about of ['version', 'resources', 'permissions']) {
       expect(spec.args.about.values).toContain(about);

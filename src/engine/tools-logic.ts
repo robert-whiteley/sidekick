@@ -1105,6 +1105,11 @@ function helpArgs(args: Record<string, unknown>, spec: ToolSpec): Record<string,
   const id = listed(args.setting) || (keys.length === 1 ? keys[0] : '');
   if (id && (!part || part === 'settings')) return { about: id };
   if (part) return { about: part };
+  // The part as the key ({"permissions": "permissions"}, cloud bench, 5 Dec).
+  const named = Object.keys(args)
+    .map(listed)
+    .filter((k) => HELP_PARTS.includes(k));
+  if (named.length === 1) return { about: named[0] };
   return typeof args.about === 'string' && args.about.trim() ? { about: 'features' } : {};
 }
 
