@@ -7,7 +7,8 @@
  *
  * Ways compared, each on every photo:
  *   now      the app before this bench: 768 px, 140 image tokens, one look
- *   t280     1024 px, 280 tokens       t560   1536 px, 560 tokens
+ *   t280     1024 px, 280 tokens (the most this model file reads from one picture: its
+ *            vision encoder was exported for 280; 560 is refused when the engine loads)
  *   tiles    the whole photo and its four quarters, five pictures at 140 tokens each
  *   closer   the app's closer look (src/engine/closer-look.ts, the real loop): the model may
  *            reply with a box and gets that part cut from the original, up to three times
@@ -46,7 +47,6 @@ type Case = {
 const FIRST = {
   now: { edge: 768, visual_tokens: 140 },
   t280: { edge: 1024, visual_tokens: 280 },
-  t560: { edge: 1536, visual_tokens: 560 },
 } as const;
 const APP = FIRST.now;
 /** A fixed moment for the prompt's date line, so every run asks the same words. */
@@ -160,11 +160,8 @@ test('vision', async () => {
         ask: async (prompt, image) => {
           const said = way === 'grid' ? prompt.replace(LOOK_OFFER, GRID_OFFER) : prompt;
           const before = rp.spent(item).secs;
-          let text = await rp.ask(item)(said, SYSTEM_PROMPT, 0, [...turns], {
-            ...(image ? { image } : {}),
-            ...APP,
-          });
-          turns.push(image ? [said, text, image] : [said, text]);
+          let text = await rp.ask(item)(said, SYSTEM_PROMPT, 0, [...turns], { image, ...APP });
+          turns.push([said, text, image]);
           asked.push(text);
           if (way === 'grid') text = gridBox(text) ?? text;
           return { text, stats: { totalMs: (rp.spent(item).secs - before) * 1000, ttftMs: 0 } };
