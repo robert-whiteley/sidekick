@@ -14,6 +14,7 @@ import {
   Platform,
   ScrollView,
   type ScrollViewInstance,
+  Share,
   StyleSheet,
   View,
 } from 'react-native';
@@ -147,6 +148,8 @@ import {
 import { loadChatHistory } from './chat-history';
 import {
   HISTORY_EXCHANGES,
+  chatAsText,
+  sharedCount,
   type ChatMedia,
   type ChatMessage,
   type Dictation,
@@ -207,6 +210,8 @@ import { cardSince, setRerunner } from '@/engine/continue-request';
 import { type PartOutcome, skippedText } from '@/engine/multi-run';
 import { Icon } from './Icon';
 import { type MessageAction, MessageBubble } from './MessageBubble';
+import { shareAsPdf } from './share-chat';
+import { showDialog } from '@/ui/Dialog';
 import { NoticeItem, useNotices } from './NoticeLines';
 import { QueuedMessages } from './QueuedMessages';
 import { ScreenGrabBar } from './ScreenGrabBar';
@@ -1968,6 +1973,24 @@ export function AskScreen({
   };
   // Long-press on a message: Edit, Try again (last exchange only) or Read aloud.
   const onMessageAction = (m: ChatMessage, action: MessageAction) => {
+    if (action === 'shareFrom') {
+      // The chat from this message to its end, as it stands now: as text or as a PDF.
+      const all = messagesRef.current;
+      const n = sharedCount(all, m.id);
+      if (!n) return;
+      showDialog('Share chat from here', `${n} message${n === 1 ? '' : 's'}, up to the latest.`, [
+        {
+          text: 'As text',
+          onPress: () => void Share.share({ message: chatAsText(all, m.id) }).catch(() => {}),
+        },
+        {
+          text: 'As a PDF',
+          onPress: () => void shareAsPdf(chatAsText(all, m.id, true), 'Sidekick chat'),
+        },
+        { text: 'Cancel', style: 'cancel' },
+      ]);
+      return;
+    }
     if (busyRef.current) return;
     if (action === 'read') {
       speaker.current?.stop();
