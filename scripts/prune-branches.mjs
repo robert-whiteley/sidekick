@@ -3,7 +3,7 @@
 // Run by .github/workflows/prune-branches.yml; through `gh api` (REST) only.
 //
 //   node scripts/prune-branches.mjs [--dry-run]            every branch
-//   node scripts/prune-branches.mjs --branch <name> [...]  only this one (a pull request closed)
+//   node scripts/prune-branches.mjs --branch <name> [...]  only this one
 //   node scripts/prune-branches.mjs --decide < state.json  the decisions for a made-up state, as
 //                                                          JSON (__tests__/prune-branches-test.ts)
 //
@@ -153,8 +153,7 @@ function run() {
   console.log(
     `${dry ? 'Would delete' : 'Deleted'} ${deleted}, kept ${kept}${failed ? `, ${failed} could not be deleted` : ''}.`,
   );
-  // One branch after its pull request closed: a token that may not delete (Dependabot's pull
-  // requests get a read-only one) is not a failure; the weekly run takes the branch.
+  // One branch by hand: a branch that could not be deleted is said, not failed on.
   if (failed && !only) process.exit(1);
 }
 

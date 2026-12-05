@@ -2,6 +2,6 @@
 
 Nothing to do on the phone: this is a GitHub workflow (`prune-branches.yml`).
 
-Pass: after a pull request is merged or closed, its branch is gone from the repository within a
-minute or two (the "Prune branches" run prints `deleted <branch> …`). The weekly run's log lists
-every branch it deleted and why each kept branch was kept.
+Pass: the weekly "Prune branches" run (or one started by hand) lists every branch it deleted and
+why each kept branch was kept. A merged pull request's branch is deleted by GitHub's own
+"Automatically delete head branches" setting, not by this workflow.

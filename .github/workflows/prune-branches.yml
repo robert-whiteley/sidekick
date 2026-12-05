@@ -1,14 +1,13 @@
 name: Prune branches
-# Merged branches delete themselves (scripts/prune-branches.mjs has the rules).
-# - A pull request closes (merged or not): its head branch goes, if it is in this repository.
-# - Weekly, and by hand: every branch with no open pull request that is the head of a closed or
-#   merged pull request, or is wholly in main. Never main, never a branch with an open pull
-#   request, never a young branch with no pull request.
+# Leftover branches are cleaned up (scripts/prune-branches.mjs has the rules). GitHub's
+# "Automatically delete head branches" takes a pull request's branch when it merges; this takes
+# the rest (closed without merging, merged before that setting, wholly in main).
+# Weekly, and by hand: every branch with no open pull request that is the head of a closed or
+# merged pull request, or is wholly in main. Never main, never a branch with an open pull
+# request, never a young branch with no pull request.
 #   By hand, to see the list first:
 #     gh api -X POST repos/<owner>/<repo>/actions/workflows/prune-branches.yml/dispatches -f ref=main -f 'inputs[dry_run]=true'
 on:
-  pull_request:
-    types: [closed]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -20,31 +19,23 @@ on:
 permissions:
   contents: write
   pull-requests: read
-concurrency:
-  group: prune-branches-${{ github.event.pull_request.number || 'all' }}
+concurrency: prune-branches
 jobs:
   prune:
-    # A fork's branch is not ours to delete.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      # The default branch's script, never the pull request's: this job can delete branches.
+      # The default branch's script, whatever ref the run was started on: this job can delete
+      # branches.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
           sparse-checkout: scripts/prune-branches.mjs
           sparse-checkout-cone-mode: false
-      - name: The closed pull request's branch
-        if: github.event_name == 'pull_request'
-        env:
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
-        run: node scripts/prune-branches.mjs --branch "$HEAD_REF"
       - name: Every finished branch
-        if: github.event_name != 'pull_request'
         env:
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
