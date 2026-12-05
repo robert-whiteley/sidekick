@@ -23,6 +23,7 @@ import { llmCandidates } from './llm-candidates';
 import { modelsDir } from './paths';
 import { SYSTEM_PROMPT } from './prompts';
 import { errorLabel } from './log';
+import { startTimes } from './start-times';
 
 const SAVED_KEY = 'llm.backend.v1';
 
@@ -129,6 +130,7 @@ function keptSteps(): Step[] {
       try {
         const ok = await aside.call(SidekickNative, system);
         if (ok && load === loads) keptHere.add(system);
+        if (ok && i === 0) startTimes.mark('sorter prompt ready');
         if (before !== 'kept')
           console.log(
             `[llm] prefill side prompt ${i + 1} ${ok ? 'done' : 'skipped'} in ${Date.now() - t0} ms`,
@@ -187,7 +189,11 @@ export function prepareKept() {
 function warmUp() {
   const chat: Step = {
     side: false,
-    run: () => SidekickNative.llmPrepare(chatStartNow.system, chatStartNow.turns),
+    run: async () => {
+      const ok = await SidekickNative.llmPrepare(chatStartNow.system, chatStartNow.turns);
+      if (ok) startTimes.mark('chat prompt ready');
+      return ok;
+    },
   };
   const [sorter, ...rest] = keptSteps();
   void readInBackground([...(sorter ? [sorter] : []), chat, ...rest]);
@@ -259,6 +265,7 @@ export function ensureLlm(onStatus?: (s: string) => void): Promise<LlmLoadResult
         }
         loaded = r;
         loading = null;
+        startTimes.mark('model ready');
         console.log(
           `[llm] loaded for the JS (${r.backend}, load ${r.initMs} ms); reading prompts in`,
         );
