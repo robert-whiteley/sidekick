@@ -324,6 +324,14 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
     ['do:file_action', 'do:email', 'do:message'],
     { prev: FOUND, device: found },
   ],
+  ['dev-send-photo', 'Send this to Chloe on WhatsApp', ['do:message'], { photo: true }],
+  ['dev-send-photo-mail', 'Email this picture to Tom', ['do:email'], { photo: true }],
+  [
+    'dev-send-found-mail',
+    'Email that invoice to tom@acme.com',
+    ['do:email', 'do:file_action'],
+    { prev: FOUND, device: found },
+  ],
   ['dev-found-timer', 'Set a timer for 5 minutes', ['do:timer'], { prev: FOUND, device: found }],
   [
     'dev-found-find',

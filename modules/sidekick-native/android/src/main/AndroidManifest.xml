@@ -85,6 +85,16 @@
     </intent>
   </queries>
   <application>
+    <!-- Photos and files handed to another app to send (Share.kt): the share folder only. -->
+    <provider
+      android:name="dev.sidekick.engine.integrations.ShareProvider"
+      android:authorities="${applicationId}.sidekick.share"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/sidekick_share_paths" />
+    </provider>
     <!-- GPU backend: vendor OpenCL, optional so phones without it still install. -->
     <uses-native-library android:name="libOpenCL.so" android:required="false" />
     <!-- Pixels expose OpenCL only under this name (see /vendor/etc/public.libraries.txt). -->

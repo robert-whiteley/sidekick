@@ -11,6 +11,7 @@
  * read-back, and the same prompt works on every backend and on the iPhone.
  */
 
+import { ATTACH_CHOICES } from '@/integrations/share-logic';
 import { HEALTH_KINDS } from '@/integrations/health-logic';
 import { HOME_ACTIONS } from '@/integrations/home-assistant-logic';
 
@@ -52,6 +53,11 @@ const oneOf = (values: string[], required = false): ArgSpec => ({
   values,
   required,
 });
+/** What a message or email carries (share-logic.ts): only these four, never a path. */
+const ATTACH: ArgSpec = {
+  ...oneOf([...ATTACH_CHOICES]),
+  desc: 'only when a photo or file goes too: this = the one I gave you, found = the one you just found, last = my last photo, pick = I choose',
+};
 const bool = (required = true): ArgSpec => ({ type: 'boolean', required });
 const num = (min: number, max: number, required = false, desc?: string): ArgSpec => ({
   type: 'number',
@@ -300,6 +306,7 @@ export const TOOLS: ToolSpec[] = [
       to: req('person'),
       text: req('message, written as me'),
       app: oneOf(['whatsapp', 'sms', 'telegram', 'signal', 'auto']),
+      attach: ATTACH,
       at: s('time words, only if I said when to send it'),
     },
   },
@@ -311,6 +318,7 @@ export const TOOLS: ToolSpec[] = [
       to: req('person or address'),
       subject: s(),
       body: req('email text'),
+      attach: ATTACH,
       at: s('time words, only if I said when to send it'),
     },
   },

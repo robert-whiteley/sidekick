@@ -34,6 +34,14 @@ class IntegrationsModule : Module() {
       Intents.openMessage(context, activity, app, number, text)
     }
 
+    // Photos and files handed to another app (Share.kt); the person finishes in that app.
+    Function("shareFiles") { paths: List<String>, mimes: List<String>, app: String, text: String, number: String? ->
+      Share.shareFiles(context, activity, paths, mimes, app, text, number)
+    }
+    Function("emailFiles") { to: String, subject: String, body: String, paths: List<String>, mimes: List<String> ->
+      Share.emailFiles(context, activity, to, subject, body, paths, mimes)
+    }
+
     // Texts and call history, only while Sidekick is the default assistant (Telephony.kt).
     Function("telephonyStatus") { Telephony.status(context) }
     Function("readSms") { fromMs: Double, toMs: Double, max: Int, address: String ->

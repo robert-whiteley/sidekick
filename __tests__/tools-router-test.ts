@@ -1,5 +1,6 @@
 /** Tool calls: how the model's arguments are checked, and what each tool does with them. */
 import { planIntent, planTelephony } from '@/engine/actions';
+import { resolveAttach } from '@/integrations/share';
 import { fillTool, locationPhrase, resolveTimeWithModel, runTool } from '@/engine/tools';
 import { NEW_CHAT_CARD, onNewChatRequest } from '@/engine/new-chat';
 import { notices } from '@/engine/notices';
@@ -25,6 +26,7 @@ jest.mock('@/engine/actions', () => ({
   scheduleDraft: (plan: { kind: string; draft?: object } | null, at: number) =>
     plan?.kind === 'draft' ? { kind: 'draft', draft: { ...plan.draft, scheduledAt: at } } : plan,
 }));
+jest.mock('@/integrations/share', () => ({ resolveAttach: jest.fn() }));
 jest.mock('@/engine/quick-commands', () => ({ runParsedCommand: jest.fn() }));
 jest.mock('@/engine/app-settings', () => ({
   appSettingTool: jest.fn(async () => 'Tap Approve to turn on online lookup.'),
@@ -319,6 +321,74 @@ describe('running a tool', () => {
     );
     expect(out?.kind).toBe('reply');
     expect(planIntent).not.toHaveBeenCalled();
+  });
+  describe('a photo or file with a message or email', () => {
+    beforeEach(() => jest.clearAllMocks());
+    const item = {
+      kind: 'photo',
+      name: 'a.jpg',
+      path: '/c/share-out/1-1/a.jpg',
+      mime: 'image/jpeg',
+      bytes: 9,
+      source: 'sent',
+    };
+    const ctx = { ...quiet, attach: { photo: '/c/a.jpg' } };
+    it('adds exactly what the word stands for, taken from this request', async () => {
+      jest.mocked(resolveAttach).mockResolvedValue({ items: [item] } as never);
+      jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
+      await runTool(
+        'message',
+        { to: 'Chloe', text: 'look', app: 'whatsapp', attach: 'this' },
+        'q',
+        ctx,
+        NOW,
+      );
+      await runTool(
+        'email',
+        { to: 'Tom', subject: 's', body: 'b', attach: 'found' },
+        'q',
+        ctx,
+        NOW,
+      );
+      expect(resolveAttach).toHaveBeenNthCalledWith(1, 'this', { photo: '/c/a.jpg' });
+      expect(resolveAttach).toHaveBeenNthCalledWith(2, 'found', { photo: '/c/a.jpg' });
+      expect(jest.mocked(planIntent).mock.calls.map((c) => c[0])).toEqual([
+        { type: 'message', name: 'Chloe', text: 'look', app: 'whatsapp', attachments: [item] },
+        { type: 'email', name: 'Tom', subject: 's', body: 'b', attachments: [item] },
+      ]);
+    });
+    it('with nothing to attach says so and drafts nothing', async () => {
+      jest.mocked(resolveAttach).mockResolvedValue({ refusal: 'Which photo or file?' });
+      const out = await runTool(
+        'message',
+        { to: 'Chloe', text: 'look', attach: 'found' },
+        'q',
+        ctx,
+        NOW,
+      );
+      expect(out).toEqual({ kind: 'reply', text: 'Which photo or file?', done: false });
+      expect(planIntent).not.toHaveBeenCalled();
+    });
+    it('is not scheduled for later: the files would be gone', async () => {
+      const out = await runTool(
+        'message',
+        { to: 'Chloe', text: 'look', attach: 'this', at: 'today at 6pm' },
+        'q',
+        ctx,
+        NOW,
+      );
+      expect(out?.kind).toBe('reply');
+      expect(resolveAttach).not.toHaveBeenCalled();
+      expect(planIntent).not.toHaveBeenCalled();
+    });
+    it('accepts only the four words: a path or anything else is dropped, never followed', () => {
+      const args = (attach: string) => {
+        const v = validateCall({ tool: 'message', args: { to: 'S', text: 't', attach } });
+        return v.ok ? v.args : null;
+      };
+      expect(args('This')).toEqual({ to: 'S', text: 't', attach: 'this' });
+      expect(args('/sdcard/DCIM/a.jpg')).toEqual({ to: 'S', text: 't' });
+    });
   });
   it('the open draft: send or cancel', async () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
