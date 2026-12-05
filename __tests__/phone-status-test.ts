@@ -215,4 +215,18 @@ describe('the phone_info tool', () => {
     }
     expect(what.values).toEqual(expect.arrayContaining(['storage', 'screen_time', 'clipboard']));
   });
+
+  it('reads the part from the shapes the model writes', () => {
+    const got = (args: Record<string, unknown>) => {
+      const r = validateCall({ tool: 'phone_info', args });
+      return r.ok ? r.args : r.error;
+    };
+    expect(got({ connections: 'Bluetooth' })).toEqual({ what: 'connections' });
+    expect(got({ what: 'Bluetooth' })).toEqual({ what: 'connections' });
+    expect(got({ what: 'dark mode' })).toEqual({ what: 'display' });
+    expect(got({ what: 'Do Not Disturb' })).toEqual({ what: 'sound' });
+    expect(got({ app: 'WhatsApp' })).toEqual({ what: 'apps', app: 'WhatsApp' });
+    expect(got({ what: 'screen time', app: 'Maps' })).toEqual({ what: 'screen_time', app: 'Maps' });
+    expect(typeof got({ what: 'the weather' })).toBe('string');
+  });
 });
