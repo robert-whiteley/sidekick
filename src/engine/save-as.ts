@@ -1,22 +1,36 @@
 /**
- * The save_as tool: "save that as a PDF / Word file / spreadsheet / text file". Code writes the
- * file from the chat's last answer as it stands (src/files: pdf-write, docx-write, xlsx-write);
- * the model only picked the format and a name. The file is made in the app's cache, then saved
- * where the user chooses: Android's folder picker, the iPhone's share sheet (Save to Files).
- * The reply has Open, and Save when it has not been saved anywhere yet.
+ * The save_as tool: "save that as a PDF", "make me a spreadsheet of …", "turn this into slides".
+ * The model picks the format, a name and where the content comes from (the chat's last answer,
+ * new content, the attached file); code writes the file (src/files/make-file.ts and its
+ * writers). New content is written by the model in the kind's shape first (a table of events for
+ * a calendar file), by whoever holds what it is about: the chat (assistant.ts) or the attachment
+ * (attached-file.ts). The file is made in the app's cache, then saved where the user chooses:
+ * Android's folder picker, the iPhone's share sheet (Save to Files). The reply has Open, and
+ * Save when it has not been saved anywhere yet.
  */
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { AppState, Platform } from 'react-native';
 
-import { SAVE_KINDS, type SaveFormat, safeFileName } from './device-tools-logic';
+import { type SaveContent, safeFileName } from './device-tools-logic';
 import { errorLabel } from './log';
 import { lastAnswerText } from './last-answer';
+import { answerStopped, askLlm } from './llm';
+import { DOC_SYSTEM, docPrompt } from './shared-doc-logic';
 import type { ItemLink, PlannedAction } from '@/integrations/types';
-import { docBlocks, docSheets, docText } from '@/files/doc-blocks';
-import { toDocx } from '@/files/docx-write';
-import { toPdf } from '@/files/pdf-write';
-import { toXlsx } from '@/files/xlsx-write';
+import {
+  formatList,
+  makeFile,
+  type MadeFile,
+  mimeOfName,
+  needsShape,
+  NothingToWrite,
+  SAVE_KINDS,
+  type SaveFormat,
+  zipFiles,
+} from '@/files/make-file';
+import type { Sheet } from '@/files/sheet';
+import { sheetsMarkdown } from '@/files/tables';
 
 /** A reply; `done` is added by a path that acted (activity-logic.ts). */
 type Reply = Extract<PlannedAction, { kind: 'reply' }>;
@@ -40,28 +54,27 @@ export const hasAnswerToSave = () => !!sourceText().trim();
 
 const madeDir = () => new Directory(Paths.cache, 'made');
 
-/** The file's bytes in [format], and a note when something could not be written. */
-export function makeFile(text: string, format: SaveFormat): { bytes: Uint8Array; note: string } {
-  const blocks = docBlocks(text);
-  switch (format) {
-    case 'pdf': {
-      const pdf = toPdf(blocks);
-      return {
-        bytes: pdf.bytes,
-        note: pdf.replaced
-          ? ` ${pdf.replaced} ${pdf.replaced === 1 ? 'character is' : 'characters are'} shown ` +
-            'as “?”: a PDF made here holds Western European letters only. A Word file keeps ' +
-            'every script.'
-          : '',
-      };
-    }
-    case 'word':
-      return { bytes: toDocx(blocks), note: '' };
-    case 'spreadsheet':
-      return { bytes: toXlsx(docSheets(blocks)), note: '' };
-    default:
-      return { bytes: new TextEncoder().encode(docText(blocks)), note: '' };
-  }
+/** What the model filled for one save_as call. */
+export type FileAsk = {
+  format: SaveFormat;
+  name: string;
+  content?: SaveContent;
+  /** For a zip: the formats to put in it ("pdf, word"). */
+  inside?: string;
+};
+
+/** How the kind's content is asked for, after the request ("turn these into a spreadsheet"). */
+export const shapeFor = (ask: FileAsk): string =>
+  SAVE_KINDS[ask.format === 'zip' ? (formatList(ask.inside ?? '')[0] ?? 'text') : ask.format].shape;
+
+/** Files made in this chat, newest last: what "zip those" puts together. */
+let made: { name: string; path: string }[] = [];
+
+/** A new chat starts with no files made. */
+export function forgetMadeFiles() {
+  made = [];
+  source = '';
+  ownReply = '';
 }
 
 /** Android: the folder picker, then the file written there. Null when the picker was closed. */
@@ -114,32 +127,119 @@ export async function openMadeFile(path: string): Promise<boolean> {
   }
 }
 
-const mimeOf = (name: string) =>
-  Object.values(SAVE_KINDS).find((k) => name.toLowerCase().endsWith(`.${k.ext}`))?.mime ??
-  'application/octet-stream';
+const mimeOf = mimeOfName;
 
-/** Runs one validated save_as call. */
-export async function runSaveAs(format: SaveFormat, name: string): Promise<PlannedAction> {
+/**
+ * [text] rewritten by the model in the kind's shape, when the kind needs one the text doesn't
+ * have (a calendar file from an answer in sentences). Otherwise the text as it is.
+ */
+async function shaped(text: string, ask: FileAsk): Promise<string> {
+  if (ask.format === 'zip' || !needsShape(text, ask.format)) return text;
+  const r = await askLlm(docPrompt(shapeFor(ask), 'the text', text), null, () => {}, {
+    system: DOC_SYSTEM,
+    maxTokens: 700,
+    scratch: true,
+  });
+  return r.text;
+}
+
+/** The file (or, for a zip, the files inside it) made from [text]. */
+function build(text: string, ask: FileAsk, base: string): MadeFile {
+  if (ask.format !== 'zip') return makeFile(text, ask.format, { title: base, now: new Date() });
+  const inside = formatList(ask.inside ?? '');
+  const files = inside.map((f) => {
+    const m = makeFile(text, f, { title: base, now: new Date() });
+    return { name: `${base}.${SAVE_KINDS[f].ext}`, bytes: m.bytes, note: m.note };
+  });
+  return { bytes: zipFiles(files), note: files.map((f) => f.note).join('') };
+}
+
+/**
+ * Runs one validated save_as call on the chat's last answer ("save that as a PDF"), or, for a
+ * zip with nothing named to put in it, on the files made in this chat.
+ */
+export async function runSaveAs(ask: FileAsk): Promise<PlannedAction> {
+  if (ask.format === 'zip' && !formatList(ask.inside ?? '').length) return zipMade(ask.name);
   const text = sourceText();
   if (!text.trim()) return say('There is no answer to save yet. Ask me something first.');
-  const kind = SAVE_KINDS[format];
-  const fileName = safeFileName(name, text, kind.ext);
-  let file: File;
-  let note = '';
+  return saveText(text, ask);
+}
+
+/** The files made in this chat, in one zip. */
+async function zipMade(name: string): Promise<PlannedAction> {
+  const files: { name: string; bytes: Uint8Array }[] = [];
+  for (const m of made) {
+    const f = new File(m.path);
+    if (f.exists) files.push({ name: m.name, bytes: await f.bytes() });
+  }
+  if (!files.length)
+    return say('There are no files from this chat to zip yet. Ask me to make one first.');
+  const fileName = safeFileName(name, 'Sidekick files', 'zip');
+  return deliver(
+    fileName,
+    zipFiles(files),
+    `, holding ${files.length === 1 ? '1 file' : `${files.length} files`}`,
+    '',
+  );
+}
+
+/** A spreadsheet's sheets (an attached one, in another format) as a file, cell for cell. */
+export function saveSheets(sheets: Sheet[], ask: FileAsk): Promise<PlannedAction> {
+  return saveText(sheetsMarkdown(sheets), ask, true);
+}
+
+/**
+ * [text] (an answer, or content the model wrote in the kind's shape) as the asked file: made,
+ * then saved where the user chooses. [given]: the text is the user's own (an attached file), so
+ * it is not remembered as the answer a next "now as a Word file" is made from.
+ */
+export async function saveText(text: string, ask: FileAsk, given = false): Promise<PlannedAction> {
+  const kind = SAVE_KINDS[ask.format];
+  const fileName = safeFileName(ask.name, text, kind.ext);
+  let file: MadeFile;
   try {
-    const made = makeFile(text, format);
-    note = made.note;
+    const content = await shaped(text, ask);
+    // Stopped while the content was written: half of it is not saved as if it were all.
+    if (answerStopped()) return say('Stopped. No file was made.');
+    file = build(content, ask, fileName.replace(/\.[^.]+$/, ''));
+  } catch (e) {
+    console.log(`[save-as] write: ${errorLabel(e)}`);
+    return say(
+      e instanceof NothingToWrite
+        ? ask.format === 'calendar'
+          ? "I couldn't make the calendar file: I found no events with dates to put in it."
+          : "I couldn't make the contact file: I found no people to put in it."
+        : `I couldn't make the ${kind.label}.`,
+    );
+  }
+  if (!given) source = text;
+  return deliver(fileName, file.bytes, '', file.note);
+}
+
+/** Writes the made file to the cache, then saves it where the user chooses and says where. */
+async function deliver(
+  fileName: string,
+  bytes: Uint8Array,
+  detail: string,
+  note: string,
+): Promise<PlannedAction> {
+  const mime = mimeOf(fileName);
+  let file: File;
+  try {
     const dir = madeDir();
     if (!dir.exists) dir.create({ intermediates: true });
     file = new File(dir, fileName);
     if (file.exists) file.delete();
     file.create();
-    file.write(made.bytes);
+    file.write(bytes);
   } catch (e) {
     console.log(`[save-as] write: ${errorLabel(e)}`);
-    return say(`I couldn't make the ${kind.label}.`);
+    return say(`I couldn't make “${fileName}”.`);
   }
-  source = text;
+  if (!fileName.endsWith('.zip'))
+    made = [...made.filter((m) => m.name !== fileName), { name: fileName, path: file.uri }].slice(
+      -20,
+    );
   // The file is made: a row in the record of what Sidekick did (activity-logic.ts).
   const reply = (t: string, links: ItemLink[]): PlannedAction => {
     ownReply = t;
@@ -153,11 +253,11 @@ export async function runSaveAs(format: SaveFormat, name: string): Promise<Plann
   // Android, app in front: the folder picker opens now, and the reply says where it went.
   if (Platform.OS === 'android' && AppState.currentState === 'active') {
     try {
-      const uri = await saveToChosenFolder(file, kind.mime);
+      const uri = await saveToChosenFolder(file, mime);
       if (uri) {
         const { folderLabel } = await import('@/memory/sources');
         const folder = folderLabel(uri.replace(/%2F[^%]*$/i, ''));
-        return reply(`Saved “${fileName}”${folder ? ` in ${folder}` : ''}.${note}`, [
+        return reply(`Saved “${fileName}”${folder ? ` in ${folder}` : ''}${detail}.${note}`, [
           { label: 'Open', open: `found:${uri}` },
         ]);
       }
@@ -165,7 +265,7 @@ export async function runSaveAs(format: SaveFormat, name: string): Promise<Plann
       console.log(`[save-as] folder: ${errorLabel(e)}`);
     }
   }
-  return reply(`“${fileName}” is ready. It is not saved to a folder yet.${note}`, [
+  return reply(`“${fileName}” is ready${detail}. It is not saved to a folder yet.${note}`, [
     saveLink,
     openLink,
   ]);
