@@ -70,6 +70,11 @@ const OWN: [string, string][] = [
   ['own-bills', 'Have I paid the electricity bill?'],
   ['own-car', 'When does my car registration run out?'],
   ['own-train', 'What time is my train tomorrow?'],
+  // Memory across time (5 Dec, made up): the one chat's own earlier turns, far back, are found
+  // in memory like anything else kept.
+  ['own-told', 'What did you tell me about my tax deadline last month?'],
+  ['own-said', "What did I say my sister's birthday was?"],
+  ['own-chat', 'What were we talking about last Tuesday?'],
 ];
 // Requests from emulator bug reports (28 Nov), scored apart from the 202.
 const BUGS: [string, string, string[], DeviceState?][] = [
@@ -105,6 +110,13 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   // vc13 (30 Nov): forgetting went to a plain answer that said it was done; cups to grams was
   // answered as "no conversion"; several things for one list kept only the last.
   ['ph-forget', 'Forget my test locker code', ['do:remember']],
+  // Memory across time (5 Dec, made up): what is kept about me, in one reply; forgetting and
+  // facts told in passing or again.
+  ['mem-about-me', 'What do you know about me?', ['do:show_saved']],
+  ['mem-facts', 'Which facts have you saved about me?', ['do:show_saved']],
+  ['mem-forget-salary', 'Forget what I told you about my salary', ['do:remember']],
+  ['mem-remember', 'Keep in mind that my gate code is 4471', ['do:remember']],
+  ['mem-changed', 'My gate code has changed, it is 9920 now', ['do:remember']],
   ['ph-cups', 'How many grams is 3 cups of flour?', ['do:convert']],
   [
     'ph-shop-several',
@@ -265,6 +277,13 @@ const FOLLOW: [string, string, { q: string; a: string }, string[]][] = [
   ['fu-french', 'and in French?', TR, ['do:translate', 'answer']],
   ['fu-zh-french', '法语呢？', TR, ['do:translate', 'answer']],
   ['fu-730', 'make it 7:30', { q: 'Set an alarm for 7', a: 'Alarm set for 7:00.' }, ['do:alarm']],
+  // A correction to a fact just told (5 Dec): the new value replaces the old one (tools.ts).
+  [
+    'fu-correct',
+    "No, it's Tuesday",
+    { q: 'Remember that the bins go out on Monday', a: "Got it, I'll remember that." },
+    ['do:remember'],
+  ],
   [
     'fu-sunday',
     'and on Sunday?',

@@ -6,6 +6,9 @@ import { markHeardAs, removeNote } from '@/memory/conversation-notes';
 import {
   approveFact,
   listSpeakers,
+  ownerLinesToScan,
+  rememberExchange,
+  replaceFacts,
   nameSpeaker,
   pruneEmptyPeople,
   recentMoments,
@@ -268,5 +271,39 @@ describe('facts as stored', () => {
       'My sister is Tilda.',
     ]);
     expect(await texts()).toEqual(['saved: My code is 4512', 'suggested: My sister is Tilda.']);
+  });
+
+  it('reads what the owner typed in the chat for facts, the question side only', async () => {
+    const at = Date.now();
+    await rememberExchange(
+      "My sister's birthday is 4 March, what should I get her?",
+      'A book token is a safe choice.',
+      at,
+    );
+    await rememberExchange('An old question', 'An old answer', at - 5 * 86_400_000);
+    const lines = await ownerLinesToScan(50, at);
+    const typed = lines.filter((l) => /sister/.test(l.text));
+    expect(typed).toHaveLength(1);
+    expect(typed[0].text).toBe("My sister's birthday is 4 March, what should I get her?");
+    expect(typed[0].toAssistant).toBe(true);
+    // Typed long ago: not read after an update, or the whole chat would be gone through.
+    expect(lines.some((l) => /old question/.test(l.text))).toBe(false);
+  });
+
+  it('a fact told again, or approved, takes the place of the one it corrects', async () => {
+    await saveFact('My gate code is 1111');
+    const old = (await savedFacts()).find((f) => f.text === 'My gate code is 1111')!;
+    await replaceFacts([old.id], 'My gate code is 2222');
+    let texts = (await savedFacts()).map((f) => f.text);
+    expect(texts).toContain('My gate code is 2222');
+    expect(texts).not.toContain('My gate code is 1111');
+    // A suggestion against a saved fact is not made from speech (misheard numbers); one that
+    // waits already and is approved replaces the saved value.
+    await saveFact('My gate code is 3333', 'suggested');
+    const waiting = (await savedFacts()).find((f) => f.text === 'My gate code is 3333')!;
+    await approveFact(waiting.id);
+    texts = (await savedFacts()).filter((f) => f.status === 'saved').map((f) => f.text);
+    expect(texts).toContain('My gate code is 3333');
+    expect(texts).not.toContain('My gate code is 2222');
   });
 });

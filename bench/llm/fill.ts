@@ -204,6 +204,17 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['remember', 'My bike lock combination is 2580, remember that', { do: 'remember' }],
   ['remember', "Don't forget that my gym locker is number 12", { do: 'remember' }],
   ['remember', 'Forget my test locker code.', { do: 'forget', fact: /locker/i }],
+  // Memory across time (5 Dec, made up): a fact told in other words, a changed one, and a
+  // correction to the fact just told (read with that exchange: the whole new fact is written).
+  ['remember', 'Keep in mind that my gate code is 4471', { do: 'remember', fact: /4471/ }],
+  ['remember', 'My gate code has changed, it is 9920 now', { do: 'remember', fact: /9920/ }],
+  ['remember', 'Forget what I told you about my salary', { do: 'forget', fact: /salary/i }],
+  [
+    'remember',
+    "No, it's Tuesday",
+    { do: 'remember', fact: /bins.*Tuesday/i },
+    { q: 'Remember that the bins go out on Monday', a: "Got it, I'll remember that." },
+  ],
   [
     'remember',
     'Forget my test locker code.',
