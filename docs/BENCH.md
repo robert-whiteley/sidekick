@@ -1696,6 +1696,35 @@ answers to a card (yes, no, cancel, another language) and 4 other requests asked
   mention in my voice (weather ignored again). Heard with its name was 9/10 every time, one case
   trading places, so the examples stay as on main.
 
+### A line heard in the reply window: is it for Sidekick? (5 Dec 2026, cloud model benches)
+
+After anything Sidekick answers or shows, the owner's next line is taken without the wake word
+(`reply-window.ts`). Such a line now reaches the sorter as a heard line (`Heard.reply`): the
+reply pass (A or B) runs first, as for every request; A (a reply to the last exchange) is sorted
+as a reply with no `ignore` offered; B is sorted with `REPLY_IGNORE_LINE` read with the request
+(its own line and two made-up examples, 399 characters, read only with such a line; the kept
+prompt is unchanged). No extra model pass.
+
+Twelve made-up cases, each after a real-looking exchange (the decide bench's "heard in the reply
+window" group): five lines for someone else ("Mum, dinner's nearly ready, come down.", "Kids,
+shoes on, we're leaving in two minutes."), and seven for Sidekick (a follow-up "And on
+Saturday?", new requests for a timer, a reminder and a fact, the reply "Sam Lee." to "Which
+Sam…?", "Thanks.", "And Chile?"). Gemma 4 E2B on the cloud runner, asked once, on
+`feat/listen-followups`:
+
+| Group                          | Main (5db3c2e) | This branch |
+| ------------------------------ | -------------- | ----------- |
+| Decide (211)                   | 202            | 202         |
+| Own life and bugs (133)        | 117–118        | 118         |
+| Follow-ups (12)                | 11             | 11          |
+| State tools (20)               | 19             | 19          |
+| With a card waiting (16)       | 15             | 15          |
+| Heard with its name (10)       | 9              | 9           |
+| Heard in the reply window (12) | not there      | 12          |
+
+The misses are main's (the same ids). Not measured: real overheard talk on a phone; a line the
+model wrongly answers is a bench case to add, not a word rule.
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is
