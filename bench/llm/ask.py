@@ -16,6 +16,14 @@ was reloaded, a compaction or Try again (the turns the app hands back: GenerateO
 (replies become lists); --greedy uses top_k=1 instead of the model's own sampler (the app's).
 Prints progress every 100 prompts, then how many were asked and the median seconds per prompt.
 
+An item with "image" (a file under BENCH_DIR, or a list of them; the vision bench) is asked with
+its photos: each is shrunk to the item's "edge" px (the app's ModelImage.kt; "#x,y,w,h" after a
+name first cuts that part from the file's own pixels, the app's imageRegion) and read at the
+item's "visual_tokens" image tokens (LlmEngine.kt's visual token budget). A history turn may
+carry the photo it was asked with as a third entry. Needs Pillow; the engine then loads its
+vision encoder too. BENCH_DIR/times.json gets, per prompt, the seconds it took and the tokens
+read and written.
+
 Reading the system prompt once: the package's Conversation has no way to read its system prompt
 before the first message (the app's Kotlin API has: prefillPrefaceOnInit), so a copy of an unread
 conversation reads the whole system prompt again with every prompt (about 1,900 tokens for the
@@ -45,8 +53,12 @@ path = f'{d}/replies.json'
 replies = json.load(open(path)) if os.path.exists(path) else {}
 
 litert_lm.set_min_log_severity(litert_lm.LogSeverity.ERROR)
-eng = litert_lm.Engine(model, backend=litert_lm.interfaces.CPU(thread_count=os.cpu_count() or 4),
-                       max_num_tokens=4096)
+cpu = litert_lm.interfaces.CPU(thread_count=os.cpu_count() or 4)
+photos = any(it.get('image') or any(len(t) > 2 for t in it.get('history') or []) for it in items)
+eng = (litert_lm.Engine(model, backend=cpu, vision_backend=cpu, max_num_tokens=4096) if photos else
+       litert_lm.Engine(model, backend=cpu, max_num_tokens=4096))
+times_path = f'{d}/times.json'
+timings = json.load(open(times_path)) if os.path.exists(times_path) else {}
 sampler = litert_lm.SamplerConfig(top_k=1, top_p=1.0, temperature=1.0) if greedy else None
 bases = {}
 times = []
@@ -141,6 +153,54 @@ def ask_conversation(it):
     return ''.join(p.get('text', '') for p in m['content']) if isinstance(m, dict) else str(m)
 
 
+def shrunk(spec, edge, n):
+    """The photo the model is handed: the part asked for (if any), no larger than edge px."""
+    from PIL import Image  # pylint: disable=import-outside-toplevel
+    name, _, part = spec.partition('#')
+    img = Image.open(os.path.join(d, name)).convert('RGB')
+    if part:
+        x, y, w, h = (float(v) for v in part.split(','))
+        img = img.crop((int(x * img.width), int(y * img.height),
+                        max(int(x * img.width) + 1, int((x + w) * img.width)),
+                        max(int(y * img.height) + 1, int((y + h) * img.height))))
+    img.thumbnail((edge, edge), Image.BILINEAR)
+    out = os.path.join(d, 'model-input', f'{n}.jpg')
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    img.save(out, quality=90)
+    return out
+
+
+def with_photos(text, image, edge, tag):
+    """A user message: its photos first, then the words (the app's order)."""
+    specs = [image] if isinstance(image, str) else list(image or [])
+    if not specs:
+        return text
+    return [{'type': 'image', 'path': shrunk(s, edge, f'{tag}-{i}')} for i, s in enumerate(specs)] + [
+        {'type': 'text', 'text': text}]
+
+
+def ask_photo(it, n):
+    """An item with photos, through the Conversation: (reply, tokens read, tokens written)."""
+    edge = it.get('edge') or 768
+    msgs = [{'role': 'system', 'content': it['system']}] if it['system'] else []
+    for k, turn in enumerate(it.get('history') or []):
+        msgs += [{'role': 'user', 'content': with_photos(turn[0], turn[2] if len(turn) > 2 else None, edge, f'{n}-h{k}')},
+                 {'role': 'assistant', 'content': turn[1]}]
+    c = eng.create_conversation(messages=msgs or None, max_output_tokens=it['max_tokens'] or 256,
+                                sampler_config=sampler, visual_token_budget=it.get('visual_tokens'))
+    try:
+        m = c.send_message({'role': 'user', 'content': with_photos(it['prompt'], it.get('image'), edge, f'{n}-q')})
+        try:
+            b = c.get_benchmark_info()
+            read, written = b.last_prefill_token_count, b.last_decode_token_count
+        except Exception:  # pylint: disable=broad-exception-caught
+            read = written = 0
+        text = ''.join(p.get('text', '') for p in m['content']) if isinstance(m, dict) else str(m)
+        return text, read, written
+    finally:
+        c.close()
+
+
 def let_go(key):
     """Closes what was kept for an earlier system prompt (only one is held at a time)."""
     b = bases.pop(key, None)
@@ -161,12 +221,19 @@ for n, it in enumerate(items):
     out = []
     for _ in range(runs):
         t0 = time.time()
-        reply = ask_fast(it) if prefill else None
-        fast += reply is not None
-        out.append(ask_conversation(it) if reply is None else reply)
+        if photos:
+            reply, read, written = ask_photo(it, n)
+            timings[it['id']] = {'secs': round(time.time() - t0, 2), 'prefill': read, 'decode': written}
+            out.append(reply)
+        else:
+            reply = ask_fast(it) if prefill else None
+            fast += reply is not None
+            out.append(ask_conversation(it) if reply is None else reply)
         times.append(time.time() - t0)
     replies[it['id']] = out if runs > 1 else out[0]
     json.dump(replies, open(path, 'w'), ensure_ascii=False)
+    if photos:
+        json.dump(timings, open(times_path, 'w'))
     if (n + 1) % 100 == 0:
         print(f'  {n + 1}/{len(items)} after {time.time() - t_start:.0f} s', flush=True)
 print(f'asked {len(items)} x {runs}, median {statistics.median(times) if times else 0:.2f} s'
