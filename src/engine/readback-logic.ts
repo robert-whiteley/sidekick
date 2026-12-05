@@ -15,9 +15,8 @@ export const READ_BACK_TTL_MS = 60_000;
 
 export function readBackWanted(
   mode: ReadBackMode | null | undefined,
-  o: { spoken: boolean; handsFree: boolean; speechAllowed: boolean },
+  o: { spoken: boolean; handsFree: boolean },
 ): boolean {
-  if (!o.speechAllowed) return false;
   switch (mode ?? READ_BACK_RECOMMENDED) {
     case 'always':
       return true;
