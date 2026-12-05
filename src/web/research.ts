@@ -10,10 +10,10 @@ import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
 
 import { fetchJson, fetchText, isOnline, netCounts, searchWeb, type SearchOptions } from './lookup';
-import { mergeSources, USER_AGENT, type WebSource } from './lookup-logic';
+import { mergeSources, type WebSource } from './lookup-logic';
 import { topicWords } from './news-logic';
+import { type Fetch, type PrivateInit, privateFetch } from './net';
 import { isWikimedia, politeFetch, WIKIMEDIA_PER_MIN, wikimedia } from './rate-limit';
-import { noteFailed, noteReached } from './reachability';
 import {
   chooseReads,
   cleanArticle,
@@ -54,26 +54,18 @@ import {
 export async function fetchPage(
   url: string,
   timeoutMs = PAGE_TIMEOUT_MS,
-  doFetch: typeof fetch = fetch,
+  doFetch?: Fetch,
 ): Promise<string | null> {
   if (!fetchablePage(url)) return null;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const res = await politeFetch(
-      doFetch,
+      (u, init: PrivateInit) => privateFetch(u, init, doFetch),
       url,
-      {
-        signal: ctl.signal,
-        headers: { Accept: 'text/html,application/xhtml+xml', 'User-Agent': USER_AGENT },
-        credentials: 'omit',
-      },
+      { signal: ctl.signal, headers: { Accept: 'text/html,application/xhtml+xml' } },
       { deadline: Date.now() + timeoutMs - 1000 },
-    ).catch((e: unknown) => {
-      noteFailed();
-      throw e;
-    });
-    if (res) noteReached();
+    );
     if (!res || !res.ok || (res.url && !res.url.startsWith('https://'))) return null;
     const type = res.headers?.get?.('content-type') ?? '';
     if (type && !/html|xml/i.test(type)) return null;

@@ -17,6 +17,7 @@ import {
   normaliseAddress,
   type ServiceCall,
 } from './home-assistant-logic';
+import { type Fetch as WebFetch, signedInFetch } from '@/web/net';
 
 const KEY = 'sidekick.home-assistant';
 const TIMEOUT_MS = 8000;
@@ -92,12 +93,17 @@ async function call(cfg: HaConfig, method: 'GET' | 'POST', path: string, body?: 
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
   let res: Awaited<ReturnType<Fetch>>;
   try {
-    res = await (send ?? (fetch as unknown as Fetch))(apiUrl(cfg.url, path), {
-      method,
-      headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: abort.signal,
-    });
+    res = await signedInFetch(
+      apiUrl(cfg.url, path),
+      cfg.token,
+      {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal: abort.signal,
+      },
+      (send ?? undefined) as WebFetch | undefined,
+    );
   } catch {
     throw new HaError('unreachable');
   } finally {

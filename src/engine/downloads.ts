@@ -10,6 +10,7 @@ import { getSettings } from './settings';
 import { spaceNeeded } from './storage';
 import { currentSpace, guardDownload, spaceMessage, StorageFullError } from './storage-guard';
 import { errorLabel } from './log';
+import { USER_AGENT } from '@/web/lookup-logic';
 
 /** Wi-Fi (or cable) vs mobile data, online at all, and charging. Safe defaults on error. */
 export async function connection(): Promise<{ wifi: boolean; online: boolean; charging: boolean }> {
@@ -168,6 +169,8 @@ async function downloadFileIos(
       onProgress(formatProgress(bytes, total), Math.min(1, bytes / total), waiting);
     const task = File.createDownloadTask(f.url, part, {
       sessionType: 'background',
+      // The app's name only, and no language list (iOS would add the phone's own to both).
+      headers: { 'User-Agent': USER_AGENT, 'Accept-Language': '*' },
       onProgress: (p) => {
         bytes = p.bytesWritten;
         if (p.totalBytes > 0) total = p.totalBytes;

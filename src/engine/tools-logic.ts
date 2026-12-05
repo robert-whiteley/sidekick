@@ -754,12 +754,12 @@ export const TOOLS: ToolSpec[] = [
     name: 'convert',
     // Cooking (cups of flour to grams) is a conversion too: without "cooking" the model answered
     // "How many grams is 3 cups of flour?" itself, that there is no conversion (phone, vc13).
-    desc: 'convert units (length, weight, volume, cooking, speed, area, data, time, temperature)',
+    desc: 'convert units or money (length, weight, volume, cooking, speed, area, data, time, temperature)',
     kind: 'info',
     args: {
       amount: num(-1e12, 1e12, true),
       from: req('unit, with the ingredient if one is named (e.g. cups of flour)'),
-      to: req('unit'),
+      to: req('unit or currency'),
     },
   },
   {

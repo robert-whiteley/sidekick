@@ -106,6 +106,9 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   // answered as "no conversion"; several things for one list kept only the last.
   ['ph-forget', 'Forget my test locker code', ['do:remember']],
   ['ph-cups', 'How many grams is 3 cups of flour?', ['do:convert']],
+  // Money is a conversion too: the day's rates are kept on the phone, the sum is code.
+  ['cur-usd-eur', 'How much is 100 dollars in euros?', ['do:convert']],
+  ['cur-gbp-jpy', 'Convert 50 pounds to yen', ['do:convert']],
   [
     'ph-shop-several',
     'Add test apples, test bread and test cheese to my shopping list',
