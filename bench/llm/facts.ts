@@ -86,32 +86,46 @@ const AGAIN: Again[] = [
 /** A fixed date for the replace guard (a fact with a date in it is a new plan). */
 const REF = new Date(2026, 11, 5, 10, 0);
 
+/**
+ * How a typed line is given to the fact pass, side by side: marked "(to my assistant)" as a
+ * wake-word line is (as shipped first), or plain, as a line said in the owner's voice.
+ */
+const DESIGNS = ['marked', 'plain'] as const;
+
+type Row = { design: string; set: string; line: string; want: string; got: string };
+
 test('facts', async () => {
   const rp = new Replay();
-  const rows: { set: string; line: string; want: string; got: string }[] = [];
-  for (const [i, [set, line]] of TYPED.entries()) {
-    const id = `ft${i}`;
-    const ask = rp.ask(id);
-    const said = [{ text: line, toAssistant: true }];
-    // As fact-inference.ts: the fact prompt, then the not-a-fact check, then the private one.
-    const reply = await ask(factPrompt(said, false), '', 120);
-    let facts = parseFacts(reply, [line]);
-    if (facts.length) {
-      const nf = await ask(notFactCheckPrompt(facts, said), '', 20);
-      facts = unmarked(facts, parseSensitive(nf, facts.length));
+  const rows: Row[] = [];
+  for (const design of DESIGNS)
+    for (const [i, [set, line]] of TYPED.entries()) {
+      const id = design === 'marked' ? `ft${i}` : `ft-${design}-${i}`;
+      const ask = rp.ask(id);
+      const said = [{ text: line, toAssistant: design === 'marked' }];
+      // As fact-inference.ts: the fact prompt, then the not-a-fact check, then the private one.
+      // Where a fact was dropped is kept with the row.
+      const reply = await ask(factPrompt(said, false), '', 120);
+      let facts = parseFacts(reply, [line]);
+      let stage = facts.length ? '' : ' (prompt: none)';
+      if (facts.length) {
+        const nf = await ask(notFactCheckPrompt(facts, said), '', 20);
+        facts = unmarked(facts, parseSensitive(nf, facts.length));
+        if (!facts.length) stage = ` (not-a-fact check: ${nf.trim().slice(0, 20)})`;
+      }
+      if (facts.length) {
+        const pr = await ask(sensitiveCheckPrompt(facts), '', 20);
+        facts = unmarked(facts, parseSensitive(pr, facts.length));
+        if (!facts.length) stage = ' (private check)';
+      }
+      if (!rp.done(id)) continue;
+      rows.push({
+        design,
+        set,
+        line,
+        want: set === 'found' ? 'a fact' : 'none',
+        got: (facts.join(' | ') || 'none') + stage,
+      });
     }
-    if (facts.length) {
-      const pr = await ask(sensitiveCheckPrompt(facts), '', 20);
-      facts = unmarked(facts, parseSensitive(pr, facts.length));
-    }
-    if (!rp.done(id)) continue;
-    rows.push({
-      set,
-      line,
-      want: set === 'found' ? 'a fact' : 'none',
-      got: facts.join(' | ') || 'none',
-    });
-  }
   for (const [i, [fact, saved, want]] of AGAIN.entries()) {
     const id = `fa${i}`;
     const ask = rp.ask(id);
@@ -125,6 +139,7 @@ test('facts', async () => {
     if (!rp.done(id)) continue;
     const got = replacedBy(fact, candidates, picked, REF);
     rows.push({
+      design: '',
       set: 'replace',
       line: fact,
       want: want.join(' | ') || 'none',
@@ -132,14 +147,15 @@ test('facts', async () => {
     });
   }
   rp.finish(() => {
-    const right = (r: (typeof rows)[number]) =>
-      r.want === 'a fact' ? r.got !== 'none' : r.got === r.want;
-    const part = (s: string) => {
-      const xs = rows.filter((r) => r.set === s);
+    const right = (r: Row) =>
+      r.want === 'a fact' ? !r.got.startsWith('none') : r.got.replace(/ \(.*$/, '') === r.want;
+    const part = (s: string, d = '') => {
+      const xs = rows.filter((r) => r.set === s && r.design === d);
       return `${s} ${frac(xs.filter(right).length, xs.length)}`;
     };
+    const typed = DESIGNS.map((d) => `${d}: ${part('found', d)}, ${part('quiet', d)}`);
     return {
-      line: `facts: ${part('found')}, ${part('quiet')}, ${part('replace')}`,
+      line: `facts: ${typed.join('; ')}; ${part('replace')}`,
       result: { misses: rows.filter((r) => !right(r)), rows },
     };
   });
