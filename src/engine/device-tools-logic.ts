@@ -9,6 +9,7 @@
  * The handlers are file-actions.ts, save-as.ts and screen-read.ts. Tested in
  * __tests__/device-tools-test.ts.
  */
+import { CHART_KINDS } from '@/files/chart';
 import { SAVE_EXTS, SAVE_FORMATS, SAVE_KINDS, type SaveFormat } from '@/files/make-file';
 
 import type { ToolSpec } from './tools-logic';
@@ -58,6 +59,7 @@ export const SAVE_TOOL: ToolSpec = {
     },
     name: { type: 'string', desc: 'a short name for the file, a few words, no ending' },
     inside: { type: 'string', desc: 'for zip: the formats to put in it, comma-separated' },
+    chart: { type: 'string', values: [...CHART_KINDS], desc: 'for chart: its kind' },
   },
 };
 
