@@ -244,7 +244,11 @@ export const MessageBubble = memo(function MessageBubble({
   return (
     <View style={[styles.row, user && styles.rowUser]}>
       {m.media?.map((media) => (
-        <MediaMoment key={`${media.kind}${media.momentAt}${media.path ?? ''}`} media={media} />
+        <MediaMoment
+          key={`${media.kind}${media.momentAt}${media.path ?? ''}${media.link?.url ?? ''}`}
+          media={media}
+          plain={user}
+        />
       ))}
       {user && m.file ? (
         <View

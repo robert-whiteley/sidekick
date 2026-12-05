@@ -2,12 +2,13 @@
  * The chat screen's pure logic: messages, history rows, when to speak, mic tap vs hold.
  * Tested in __tests__/chat-logic-test.ts.
  */
+import type { ChatMedia } from '@/features/media/answer-media';
 import type { WebSource } from '@/web/lookup';
 
 import type { SentFile } from './composer-attachments';
 
-/** A stored moment shown in the chat (D2's MomentPlayer opens it at `momentAt`). */
-export type ChatMedia = { momentAt: number; kind: 'video' | 'photo' | 'audio'; path?: string };
+/** A stored moment shown in the chat (the card opens it at `momentAt`); see answer-media.ts. */
+export type { ChatMedia };
 
 export type ChatMessage = {
   id: string;
