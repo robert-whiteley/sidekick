@@ -4,7 +4,7 @@ import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { type Draft, setScheduledSendNotifier } from './actions';
-import { briefingText } from './hands-free-logic';
+import { dayBriefing } from './hands-free-logic';
 import { eventsBetween } from '@/integrations/calendar';
 import { digestText, type Followup } from '@/memory/followup-logic';
 import { listFollowups, onFollowupsChange, rollRepeats } from '@/memory/followups';
@@ -142,14 +142,35 @@ async function cancelSend(id: string) {
   await Notifications.cancelScheduledNotificationAsync(`send-${id}`);
 }
 
-/** The briefing text for today (calendar, due to-dos, follow-ups), or null. */
+/**
+ * The briefing text (hands-free-logic.ts dayBriefing): today's calendar, due to-dos and
+ * follow-ups, birthdays in the next week, suggestions waiting, and from the afternoon on
+ * tomorrow as well. Every row is read by code; null when there is nothing.
+ */
 export async function todaysBriefing(now = new Date()): Promise<string | null> {
   const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const [items, events] = await Promise.all([
+  const tomorrow = new Date(dayStart + 36 * 3_600_000); // noon tomorrow: the day, whatever the clocks do
+  const [items, events, birthdays] = await Promise.all([
     listFollowups(),
-    eventsBetween(dayStart, dayStart + 86_400_000).catch(() => []),
+    eventsBetween(dayStart, dayStart + 2 * 86_400_000).catch(() => []),
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    (require('@/integrations/extras') as typeof import('@/integrations/extras'))
+      .birthdaysSoon(now)
+      .catch(() => []),
   ]);
-  return briefingText(events, digestText(items, now), now);
+  const sameDay = (at: number, d: Date) => new Date(at).toDateString() === d.toDateString();
+  return dayBriefing(
+    {
+      events,
+      digest: digestText(items, now),
+      dueTomorrow: items
+        .filter((f) => f.status === 'approved' && f.dueAt != null && sameDay(f.dueAt, tomorrow))
+        .map((f) => f.title),
+      birthdays,
+      waiting: items.filter((f) => f.status === 'suggested').length,
+    },
+    now,
+  );
 }
 
 let started = false;

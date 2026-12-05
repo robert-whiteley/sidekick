@@ -51,7 +51,7 @@ export async function linesForFollowups(
   const r = await db.execute(
     `SELECT m.id, m.at, m.text, m.kind, s.name, s.is_owner, s.heard_as FROM moments m
      LEFT JOIN speakers s ON s.id = m.speaker_id
-     WHERE m.followups_scanned = 0 AND m.kind IN ('speech', 'photo')
+     WHERE m.followups_scanned = 0 AND m.kind IN ('speech', 'photo', 'answer')
        AND length(m.text) > 0 AND m.at > ? ORDER BY m.at LIMIT ?`,
     [now - SCAN_WINDOW_MS, limit],
   );
@@ -72,9 +72,11 @@ export async function linesForFollowups(
       who:
         x.kind === 'photo'
           ? 'Photo I took'
-          : x.is_owner
-            ? 'Me'
-            : ((x.name as string | null) ?? 'Someone'),
+          : x.kind === 'answer'
+            ? 'Me, typed to my assistant'
+            : x.is_owner
+              ? 'Me'
+              : ((x.name as string | null) ?? 'Someone'),
     }));
 }
 
@@ -116,6 +118,11 @@ export async function suggestFollowups(proposed: ProposedFollowup[], now = Date.
   }
   if (fresh.length) changed();
   return fresh.length;
+}
+
+/** The suggestions made since [since] (ms), for the offer in the chat (followup-offer.ts). */
+export async function suggestedSince(since: number): Promise<Followup[]> {
+  return (await listFollowups()).filter((f) => f.status === 'suggested' && f.createdAt >= since);
 }
 
 /** Adds one the user typed (already approved). */

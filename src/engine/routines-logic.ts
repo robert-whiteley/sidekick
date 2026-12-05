@@ -631,6 +631,9 @@ export function briefingRoutine(hour: number): { when: Schedule; action: string;
 export const TEMPLATES: { said: string }[] = [
   { said: 'Every weekday at 8am brief me' },
   { said: 'Every evening at 6pm give me a recap of my day' },
+  // An evening briefing looks ahead: what is left of today, and tomorrow (hands-free-logic.ts).
+  { said: 'Every evening at 8pm brief me' },
+  { said: '60 minutes before each meeting, tell me what it is and what I need for it' },
   { said: 'Every Monday at 8am summarise last week and what is on my calendar this week' },
   { said: 'Whenever anyone messages me, read it out' },
   { said: '10 minutes before each meeting, tell me what it is and who I last talked to about it' },

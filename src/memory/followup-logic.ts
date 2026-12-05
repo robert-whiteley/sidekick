@@ -3,6 +3,7 @@
  * captured. Pure logic (prompt, parsing, dates, dedup, digest) so it can be tested off the phone.
  * Nothing here acts: proposals are saved as "suggested" and wait for the user.
  */
+import { askedPart } from './search-logic';
 import { nextOccurrence, parseRepeat, type Repeat } from './repeat-logic';
 
 export type FollowupKind = 'todo' | 'event' | 'reminder';
@@ -41,14 +42,24 @@ const DAY = 86_400_000;
 
 // --- Prompt and reply parsing ---
 
+/** How a typed line carries the start of the assistant's reply (followupLineText). */
+const REPLIED = '(my assistant replied:';
+
 export function followupPrompt(lines: { text: string; who: string }[]): string {
+  // Only with a line typed to the assistant: what it already did or was only asked is no follow-up.
+  const typed = lines.some((l) => l.text.includes(REPLIED));
   return (
     'Below are numbered things said or noted around me. List only clear follow-ups for me: a ' +
     'todo (something I should do), an event (something happening at a time, like an ' +
     'appointment or meeting) or a reminder (something I asked to be reminded about). Write one ' +
     'per line exactly as: line number | todo, event or reminder | short title | when, using the ' +
     'exact words said for when (like "next Tuesday at 3"), or - if no time was said. Do not ' +
-    'guess or add anything that was not said. If there are none, write exactly NONE.\n\n' +
+    'guess or add anything that was not said. ' +
+    (typed
+      ? 'A question I asked my assistant, or something it replied it has already saved, set ' +
+        'or done, is not a follow-up. '
+      : '') +
+    'If there are none, write exactly NONE.\n\n' +
     lines.map((l, i) => `${i + 1}. ${l.who}: ${l.text}`).join('\n')
   );
 }
@@ -65,6 +76,18 @@ const KIND_WORDS: [RegExp, FollowupKind][] = [
  * ("Look at the black keyboard"), so only what the photo showed is kept. Null: nothing to read.
  */
 export function followupLineText(kind: string, text: string): string | null {
+  // What the owner typed in the chat (a saved exchange), with the start of the reply, so the
+  // model sees what the assistant already did about it ("Reminder set for 9:00").
+  if (kind === 'answer') {
+    const asked = askedPart(text);
+    if (!asked) return null;
+    const reply =
+      text
+        .match(/\nA:\s*([\s\S]*)$/)?.[1]
+        ?.replace(/\s+/g, ' ')
+        .trim() ?? '';
+    return reply ? `${asked} ${REPLIED} ${reply.slice(0, 100)})` : asked;
+  }
   if (kind !== 'photo' || !/^Q:/.test(text)) return text.trim() || null;
   const a = text.match(/\nA:\s*([\s\S]*)$/)?.[1]?.trim();
   return a || null;
@@ -607,4 +630,41 @@ export function parseReminderRequest(
   }
   if (!when) return { kind: 'todo', title, dueAt: null, allDay: false, whenText: '' };
   return { kind: 'reminder', title, dueAt: when.at, allDay: when.allDay, whenText };
+}
+
+// --- Offered in the chat (engine/followup-offer.ts) ---
+
+/** At most this many follow-ups are offered in the chat in a day; the rest wait in Memory. */
+export const OFFERS_PER_DAY = 3;
+
+/**
+ * The card that offers a follow-up the model found in what was said or typed: what, when, and
+ * what the tap does. Code writes it from the row; the model chose what is worth offering.
+ */
+export function offerText(f: Pick<Followup, 'kind' | 'title' | 'dueAt' | 'allDay'>, now: Date) {
+  const due = formatDue(f, now);
+  const what =
+    f.kind === 'event'
+      ? 'an event'
+      : f.kind === 'reminder' || f.dueAt != null
+        ? 'a reminder'
+        : 'a to-do';
+  return `From what you said: “${f.title}”${due ? ` (${due})` : ''}. Keep it as ${what}?`;
+}
+
+/**
+ * Which new suggestion to offer now, if any: the one due soonest (one with a time before one
+ * without), and none when the day's offers are used up. [offered]: when each earlier offer was
+ * made (ms).
+ */
+export function nextOffer<T extends Pick<Followup, 'dueAt' | 'status'>>(
+  fresh: T[],
+  offered: number[],
+  now: number,
+): T | null {
+  const today = offered.filter((at) => now - at < 86_400_000).length;
+  if (today >= OFFERS_PER_DAY) return null;
+  const open = fresh.filter((f) => f.status === 'suggested');
+  open.sort((a, b) => (a.dueAt ?? Infinity) - (b.dueAt ?? Infinity));
+  return open[0] ?? null;
 }

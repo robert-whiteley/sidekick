@@ -4,6 +4,7 @@ import { askLlmInBackground, cancelLlm } from './llm';
 import { getSettings } from './settings';
 import { followupPrompt, MAX_FOLLOWUP_LINES, parseFollowups } from '@/memory/followup-logic';
 import { linesForFollowups, markFollowupsScanned, suggestFollowups } from '@/memory/followups';
+import { offerNewFollowup } from './followup-offer';
 import { errorLabel } from './log';
 
 let running: Promise<void> | null = null;
@@ -35,8 +36,11 @@ export function inferFollowupsIfIdle(): Promise<void> {
       'followups',
     );
     if (cancelled) return; // partial output: try these lines again later
-    await suggestFollowups(parseFollowups(text, lines));
+    const t0 = Date.now();
+    const added = await suggestFollowups(parseFollowups(text, lines), t0);
     await markFollowupsScanned(lines.map((l) => l.id));
+    // Found something: one is offered in the chat now, the rest wait in Memory (followup-offer.ts).
+    if (added) await offerNewFollowup(t0).catch(() => false);
   })()
     .catch((e) => {
       if (!cancelled && !heldBack(e)) console.log(`[followups] inference failed: ${errorLabel(e)}`);
