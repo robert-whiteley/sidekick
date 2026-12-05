@@ -2283,3 +2283,17 @@ largest ocean), word problems to `calculate`, routines to `reminder`, camera vs 
 reminders and alarms deleted through `delete_event` (a confirm card comes first), Sidekick's own
 settings vs `help`. Used only until the kept prompt is in: usually the first request after a
 start.
+
+## Photos and files with a message or email (feat/int-send, 5 Dec 2026)
+
+`message` and `email` gained one optional argument, `attach` (`this`, `found`, `last`, `pick`); the
+sorter catalog is unchanged (no description line was added, so the prompt budgets stand), only the
+filling step for those two tools is a line longer. Cases added: 5 in `bench/llm/fill.ts` (photo to
+WhatsApp, "the picture I just took", an invoice just found by email, a PDF sent with a request, a
+photo "I will choose") and 3 in `bench/llm/decide.ts` (send, with a photo, to a person; email a
+picture; email what was just found). Run on the branch with the model-benches workflow
+(`decide,fill`, one run): decide 201/211 (main 202/211: own life and bugs 119/139, follow-ups 10/12,
+state tools 22/23), fill 273/282 right after the retry, 258 on the first try (main 266 to 268/272
+before other branches' cases). The per-case misses could not be read in that session (the
+artefact download is blocked there), so which of the nine fill misses are the new cases is not
+known; read them in the run's artefact "bench-fill" before relying on `attach` being filled right.
