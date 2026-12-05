@@ -1696,6 +1696,53 @@ answers to a card (yes, no, cancel, another language) and 4 other requests asked
   mention in my voice (weather ignored again). Heard with its name was 9/10 every time, one case
   trading places, so the examples stay as on main.
 
+### What a delete request deletes, and a question in a voice not known (5 Dec 2026)
+
+Two misses left by the card work above. Cloud runner, Gemma 4 E2B; main is decide 202/211, own
+life and bugs 117/133, card cases 15/16, heard with its name 9/10.
+
+**"Delete my reminder to call the bank" went to `delete_event`**, with a card waiting (card,
+then C, then `delete_event`) and without one, while "Delete the reminder about the dentist" and
+"Delete my reminder to water the test plant" went to `todo_list`. Saying "not reminders" or "not
+routines" on a tool's line had cost three routing cases each time it was tried (above), so the
+sorter's kept prompt is left as it is. Instead, when the sorter picks `delete_event` for a
+request of its own, the model says what kind of thing is to go in a pass of its own
+(`DELETE_SYSTEM`, 950 characters, read only then: a forced choice by letter with five made-up
+worked cases, as the reply pass and the card's) and that kind's own tool takes the request: a
+calendar event, a reminder or to-do (`todo_list`), a routine, a note, a contact, an alarm, what
+Sidekick itself saved (`app_setting`), or something else (the sorter's pick stands). Not asked
+for a reply to the last exchange ("delete it": the words alone don't say what) or a request in
+several parts. Cost: one short pass on calendar deletes only.
+
+**"Sidekick, what's the weather tomorrow?" in a voice not known was ignored.** A heard line in a
+voice not known reaches the sorter only while no owner's voice is saved, when anyone may ask, so
+"whose voice is not known" said nothing and pulled toward ignore. It is now left out
+(`VOICE_WORDS`), and the line reads as the ignore line's own two examples do. On one run the
+sorter then gave that line two words ("answer, weather": the name sorted as a thing of its own);
+a heard line that is not ignored and got a word for more than one thing is now sorted again as
+the typed request it holds (`decide.ts`).
+
+| Run                                                        | Decide (211) | Own life and bugs | Card cases | Heard with its name |
+| ---------------------------------------------------------- | ------------ | ----------------- | ---------- | ------------------- |
+| main (3–4 Dec)                                             | 202          | 117/133           | 15/16      | 9/10                |
+| Delete pass with 7 kinds, voice words left out (2 runs)    | 202, 202     | 123/138           | 16/16      | 12/12               |
+| …and the kind "what you saved" (`app_setting`), asked once | 202          | 125/138           | 15/16      | 11/12               |
+| RESULT_ROW                                                 |
+
+- Cases added (made up): five deletes in the own-life group (the bank reminder with no card, a
+  reminder cancelled, a to-do removed, two calendar events), two heard lines in a voice not known
+  (a task, a mention), and a fill case for the bank reminder.
+- First run: every new case right on both runs, no case changed between the runs, and none of
+  the 211 moved. "Delete everything you kept today" stayed on `delete_event` (the pass had no
+  kind for it), so the kind "what you, the assistant, saved or kept" was added: right on the
+  next run.
+- That run, asked once, had two misses of its own: "Delete my gym session on Saturday" with the
+  calendar card waiting went on to `todo_list` (the pass said a reminder), and the weather line
+  got two words. The first kind's words now name classes and sessions, with a swimming lesson
+  as a worked case; the second is the re-sort above.
+- Fill with the bank case: 268/273 (main 268/272; the bank case right).
+- Nothing here was tried on a phone (docs/retest/feat-trust-routing.md).
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is
