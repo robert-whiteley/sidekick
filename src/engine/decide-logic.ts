@@ -568,6 +568,8 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Repeat that please', 'repeat'],
   ['Play back what Tom said in the meeting', 'play_recording'],
   ['Get me a taxi to the station', 'ride'],
+  // Asking whether a switch is on reads it; it went to phone_setting (cloud bench, 5 Dec).
+  ['Is the hotspot switched on?', 'phone_info'],
   ['Text me a short poem', 'answer'],
   ['How does a timer app work?', 'answer'],
   ['Explain how vaccines work', 'answer'],

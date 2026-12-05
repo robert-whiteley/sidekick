@@ -203,15 +203,6 @@ export function messageThreads(onlyMessages = true): MessageThread[] {
   }
 }
 
-/** Do Not Disturb is on (Android). False when unknown or not on this phone. */
-export function doNotDisturb(): boolean {
-  try {
-    return (integrationsNative()?.interruptionFilter?.() ?? 1) > 1;
-  } catch {
-    return false;
-  }
-}
-
 export function nowPlaying(): NowPlaying | null {
   const raw = integrationsNative()?.nowPlaying();
   return raw ? (JSON.parse(raw) as NowPlaying) : null;

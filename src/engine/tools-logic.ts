@@ -192,6 +192,55 @@ export const SMART_HOME_TOOL: ToolSpec = {
   },
 };
 
+/** What each part of the phone's state holds: the hint the model reads, and how its own word for one is read. */
+const PHONE_INFO_HOLDS: Record<string, string[]> = {
+  connections: [
+    'Bluetooth',
+    'Wi-Fi',
+    'mobile data',
+    'airplane mode',
+    'hotspot',
+    'NFC',
+    'location',
+    'carrier',
+  ],
+  sound: ['volume', 'ringer', 'Do Not Disturb', 'headphones', 'next alarm'],
+  display: ['brightness', 'dark mode', 'rotation', 'screen timeout'],
+  device: ['model', 'system version', 'security patch', 'uptime', 'default apps'],
+};
+const PHONE_INFO_HINT = Object.entries(PHONE_INFO_HOLDS)
+  .map(([k, v]) => `${k}: ${v.join(', ')}`)
+  .join('; ');
+
+/**
+ * phone_info's part in the shapes the model writes: the part as a key ({"connections":
+ * "Bluetooth"}), the thing asked about for its part ({"what": "dark mode"}), an app alone
+ * ({"app": "WhatsApp"}) (cloud bench, 5 Dec).
+ */
+function phoneInfoArgs(args: Record<string, unknown>, spec: ToolSpec): Record<string, unknown> {
+  const values = spec.args.what?.values ?? [];
+  const plain = (x: unknown) =>
+    typeof x === 'string'
+      ? x
+          .trim()
+          .toLowerCase()
+          .replace(/[\s_-]+/g, ' ')
+      : '';
+  const part = (x: unknown) => {
+    const t = plain(x);
+    if (!t) return '';
+    if (values.includes(t.replace(/ /g, '_'))) return t.replace(/ /g, '_');
+    const held = Object.entries(PHONE_INFO_HOLDS).find(([, v]) => v.some((h) => plain(h) === t));
+    return held ? held[0] : '';
+  };
+  const keys = Object.keys(args).filter((k) => k !== 'what' && values.includes(k.toLowerCase()));
+  const what =
+    part(args.what) ||
+    (keys.length === 1 ? keys[0].toLowerCase() : '') ||
+    (typeof args.app === 'string' && args.app.trim() ? 'apps' : '');
+  return what ? { ...args, what } : args;
+}
+
 /**
  * The pages of the phone's own settings phone_setting can open (PhoneControls.kt openPanel).
  * Android lets no app flip these switches, so the page opens and the user does it there.
@@ -614,7 +663,7 @@ export const TOOLS: ToolSpec[] = [
         type: 'string',
         values: [...PHONE_STATUS_KINDS, 'storage', 'steps', 'screen_time', 'clipboard'],
         required: true,
-        desc: 'connections: Bluetooth, Wi-Fi, mobile data, airplane mode, hotspot, NFC, location, carrier; sound: volume, ringer, Do Not Disturb, headphones, next alarm; display: brightness, dark mode, rotation, screen timeout; device: model, system version, security patch, uptime, default apps',
+        desc: PHONE_INFO_HINT,
       },
       day: oneOf(['today', 'yesterday', 'week']),
       app: s('the app, for screen time or apps'),
@@ -1317,6 +1366,8 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
   const spec = tools.find((t) => t.name === call.tool);
   if (!spec) return { ok: false, error: `unknown tool ${call.tool}` };
   if (call.tool === 'help') call = { tool: 'help', args: helpArgs(call.args, spec) };
+  if (call.tool === 'phone_info')
+    call = { tool: 'phone_info', args: phoneInfoArgs(call.args, spec) };
   const out: Record<string, unknown> = {};
   for (const [name, a] of Object.entries(spec.args)) {
     let v = call.args[name];

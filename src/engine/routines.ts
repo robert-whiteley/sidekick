@@ -115,8 +115,8 @@ function defaultDeps(): Deps {
     canSpeakAloud: () => {
       const hf = require('./hands-free');
       const { headphonesOn } = require('./devices');
-      // Only into the user's ears or the car, and not in quiet hours / Do Not Disturb.
-      return (headphonesOn() || hf.carConnected()) && hf.canSpeakNow();
+      // Only into the user's ears or the car.
+      return headphonesOn() || hf.carConnected();
     },
     battery: batteryState,
     remember: async (q, a) => {
