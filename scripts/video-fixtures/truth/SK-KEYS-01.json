@@ -1,0 +1,123 @@
+{
+  "id": "SK-KEYS-01",
+  "about": "A walk through a house with a bunch of keys. The keys are put in the fruit bowl in the kitchen (30 s), taken out again (93 s) and left on the study desk beside the laptop (108 s). Sunglasses and a TV remote are left on the sofa. No text appears anywhere.",
+  "duration": 120,
+  "fps": 30,
+  "speech": [
+    {
+      "t": 24.0,
+      "t1": 26.4,
+      "speaker": "owner",
+      "text": "Right, time for a cup of tea."
+    },
+    {
+      "t": 31.0,
+      "t1": 33.2,
+      "speaker": "owner",
+      "text": "I'll just pop these down here."
+    },
+    {
+      "t": 90.0,
+      "t1": 91.9,
+      "speaker": "owner",
+      "text": "Better take these with me."
+    },
+    {
+      "t": 106.0,
+      "t1": 108.2,
+      "speaker": "owner",
+      "text": "Ah, this will do for now."
+    }
+  ],
+  "events": [
+    {
+      "id": "room-hall",
+      "kind": "place",
+      "place": "hallway with a front door and coats",
+      "t0": 0,
+      "t1": 18
+    },
+    {
+      "id": "room-kitchen-1",
+      "kind": "place",
+      "place": "kitchen with a kettle, fruit bowl and fridge",
+      "t0": 22,
+      "t1": 40
+    },
+    {
+      "id": "room-living",
+      "kind": "place",
+      "place": "living room with a sofa and a TV",
+      "t0": 44,
+      "t1": 70
+    },
+    {
+      "id": "room-study",
+      "kind": "place",
+      "place": "study with a bookshelf, desk and laptop",
+      "t0": 74,
+      "t1": 84
+    },
+    {
+      "id": "room-kitchen-2",
+      "kind": "place",
+      "place": "kitchen with a kettle, fruit bowl and fridge",
+      "t0": 88,
+      "t1": 100
+    },
+    {
+      "id": "room-study-2",
+      "kind": "place",
+      "place": "study with a bookshelf, desk and laptop",
+      "t0": 104,
+      "t1": 120
+    },
+    {
+      "id": "keys-in-hand",
+      "kind": "object",
+      "what": "keys",
+      "t0": 0,
+      "t1": 28,
+      "where": "in a hand, hallway then kitchen"
+    },
+    {
+      "id": "keys-in-bowl",
+      "kind": "object",
+      "what": "keys",
+      "t0": 31.5,
+      "t1": 92,
+      "where": "in the fruit bowl on the kitchen counter"
+    },
+    {
+      "id": "keys-on-desk",
+      "kind": "object",
+      "what": "keys",
+      "t0": 109.2,
+      "t1": 120,
+      "where": "on the study desk, beside the laptop"
+    },
+    {
+      "id": "sunglasses-on-sofa",
+      "kind": "object",
+      "what": "sunglasses",
+      "t0": 52,
+      "t1": 70,
+      "where": "on the sofa seat"
+    },
+    {
+      "id": "remote-on-sofa",
+      "kind": "object",
+      "what": "TV remote",
+      "t0": 60,
+      "t1": 70,
+      "where": "on the arm of the sofa"
+    }
+  ],
+  "answers": {
+    "where are my keys now": "on the study desk beside the laptop (placed at 108 s)",
+    "where did I first leave my keys": "in the fruit bowl in the kitchen (31 s)",
+    "where are my sunglasses": "on the sofa in the living room",
+    "where is the remote": "on the arm of the sofa"
+  },
+  "checkpoints": [10, 30, 36, 60, 80, 90, 98, 115]
+}
