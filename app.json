@@ -164,7 +164,13 @@
     },
     "updates": {
       "url": "https://u.expo.dev/9e5e57c2-26e2-4ca4-9191-3606924369f5",
-      "checkAutomatically": "NEVER"
+      "checkAutomatically": "NEVER",
+      "requestHeaders": {
+        "EAS-Client-ID": "00000000-0000-0000-0000-000000000000",
+        "Expo-Fatal-Error": "",
+        "User-Agent": "SidekickApp/1.0 (on-device assistant app)",
+        "Accept-Language": "*"
+      }
     }
   }
 }

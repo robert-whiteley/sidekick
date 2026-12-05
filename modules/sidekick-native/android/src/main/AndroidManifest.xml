@@ -85,6 +85,11 @@
     </intent>
   </queries>
   <application>
+    <!-- The browser engine is used only to read a page the user gave that needs JavaScript
+         (PageRender.kt). It must not report usage to Google or look addresses up with Google
+         Safe Browsing: nothing but the page's own site hears of the page. -->
+    <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+    <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
     <!-- GPU backend: vendor OpenCL, optional so phones without it still install. -->
     <uses-native-library android:name="libOpenCL.so" android:required="false" />
     <!-- Pixels expose OpenCL only under this name (see /vendor/etc/public.libraries.txt). -->

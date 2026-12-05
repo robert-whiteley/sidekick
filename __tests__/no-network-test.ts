@@ -16,8 +16,9 @@ const ALLOWED = [
   'src/engine/downloads.ts', // model downloads (Wi-Fi only by default)
   'src/engine/quick-fixes.ts', // "Get quick fixes" switch
   'src/web/lookup.ts', // Online lookup (off by default)
-  'src/web/page.ts', // Reads a web link the user shared or pasted (that page only)
-  'src/web/rate-limit.ts', // Online lookup: the request wrapper (Wikimedia budget, one retry)
+  'src/web/net.ts', // The one request wrapper: no cookies, no referrer, the app-only User-Agent
+  'src/web/page.ts', // Reads the links the user shared or pasted (those addresses only)
+  'src/web/render.ts', // A page the user gave that needs JavaScript, shown off screen on the phone
   'src/web/research.ts', // Online lookup (off by default): research reads result pages
   'src/web/weather.ts', // Online lookup (off by default)
   'src/integrations/home-assistant.ts', // Smart home (off by default): the user's own box, see USER_HOST
@@ -26,6 +27,8 @@ const ALLOWED = [
   'src/integrations/google-tasks.ts',
   'src/integrations/drive-backup.ts',
   'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Downloads.kt', // model downloads
+  'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/PageRender.kt', // render.ts, Android
+  'modules/sidekick-native/ios/PageRender.swift', // render.ts, iPhone
 ].sort();
 
 /**
@@ -34,12 +37,11 @@ const ALLOWED = [
  * address of its own, and its one network call must be built from the saved address.
  */
 const USER_HOST: Record<string, RegExp> = {
-  'src/integrations/home-assistant.ts':
-    /\(send \?\? \(fetch as unknown as Fetch\)\)\(apiUrl\(cfg\.url, path\),/,
+  'src/integrations/home-assistant.ts': /\bsignedInFetch\(\s*apiUrl\(cfg\.url, path\),/,
 };
 
 const NETWORK =
-  /\bfetch\s*\(|[=:,(]\s*fetch\b|typeof fetch\b|XMLHttpRequest|new WebSocket|EventSource|createDownloadResumable|createDownloadTask|downloadFileAsync|uploadAsync|checkForUpdateAsync|fetchUpdateAsync|java\.net\.URL\b|HttpURLConnection|URLSession|OkHttp|\bSocket\(/;
+  /\bfetch\s*\(|[=:,(]\s*fetch\b|typeof fetch\b|XMLHttpRequest|new WebSocket|EventSource|privateFetch\s*\(|signedInFetch\s*\(|googleFetch\s*\(|\)\.upload\(|createDownloadResumable|createDownloadTask|downloadFileAsync|uploadAsync|checkForUpdateAsync|fetchUpdateAsync|java\.net\.URL\b|HttpURLConnection|URLSession|OkHttp|\bSocket\(|\bWebView\s*\(|WKWebView\s*\(|\.loadUrl\s*\(|SidekickNative\.renderPage\b/;
 
 function files(dir: string): string[] {
   return fs.readdirSync(`${root}/${dir}`, { withFileTypes: true }).flatMap((e) => {
@@ -62,13 +64,26 @@ describe('no network by default', () => {
     expect(using).toEqual(ALLOWED);
   });
 
+  it('every web request goes through the one wrapper', () => {
+    // The platform's own request functions appear in src/web/net.ts and nowhere else, so no
+    // request can leave without what the wrapper strips (cookies, referrer, the phone's own
+    // User-Agent and language list, headers not on its list).
+    const RAW =
+      /\bfetch\s*\(|[=:,(]\s*fetch\b|typeof fetch\b|XMLHttpRequest|new WebSocket|EventSource/;
+    const raw = files('src').filter((p) => RAW.test(code(p)));
+    expect(raw).toEqual(['src/web/net.ts']);
+    // The two ways a file leaves or arrives outside the wrapper name the app the same way.
+    for (const p of ['src/engine/downloads.ts', 'src/integrations/drive-backup.ts'])
+      expect(code(p)).toMatch(/'User-Agent': USER_AGENT\b/);
+  });
+
   it('a user-entered host is the only place its file can reach', () => {
     for (const [file, call] of Object.entries(USER_HOST)) {
       const src = code(file);
       // No address written in the code: not a host, not a wildcard.
       expect(src).not.toMatch(/['"`][a-z][a-z0-9+.-]*:\/\//i);
       // One network call, to the saved address.
-      expect(src.match(/\bfetch\b/g)).toHaveLength(1);
+      expect(src.match(/\b\w*[fF]etch\(/g)).toEqual(['signedInFetch(']);
       expect(src).toMatch(call);
       expect(ALLOWED).toContain(file);
     }

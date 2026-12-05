@@ -240,6 +240,15 @@ public class SidekickNativeModule: Module {
       }
     }
 
+    // A page that needs JavaScript: loaded in a browser view nobody sees, with nothing kept and
+    // no way into the app, and its text handed back (PageRender.swift). Nil when it can't be shown.
+    AsyncFunction("renderPage") {
+      (url: String, userAgent: String, timeoutMs: Int, maxChars: Int, promise: Promise) in
+      Task { @MainActor in
+        promise.resolve(await PageRender.render(url, userAgent, timeoutMs, maxChars))
+      }
+    }
+
     Function("pdfCanReadText") { () -> Bool in true }
 
     AsyncFunction("pdfPageText") { (uri: String, index: Int) -> [String: Any] in

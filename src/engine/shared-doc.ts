@@ -20,8 +20,10 @@ import { DESCRIBE_PROMPT, parseDescription } from '@/memory/photo-text';
 import { addSharedFile, readPdf } from '@/memory/sources';
 import { clipText, type WebSource } from '@/web/lookup-logic';
 import { isOnline } from '@/web/lookup';
-import { fetchPage } from '@/web/page';
+import { joinLinks, linkProblem, urlCount, urlsIn } from '@/web/link-logic';
+import { fetchLink } from '@/web/page';
 import { siteOf } from '@/web/page-logic';
+import { renderInBrowser } from '@/web/render';
 import { answerStopped, askLlm } from './llm';
 import { queueOnline } from './online-queue';
 import { getSettings } from './settings';
@@ -442,37 +444,224 @@ const pageSource = (url: string, title: string, text: string): WebSource => ({
   text: clipText(text),
 });
 
-/** Reads one page now and answers; throws while still offline (the online queue retries). */
-export async function answerPageNow(url: string, question: string): Promise<string> {
-  if (!getSettings().webLookup || !(await isOnline())) throw new Error('offline');
-  const r = await fetchPage(url);
-  if (!r.ok) {
-    if (r.reason === 'offline') throw new Error('offline');
-    return pageError(r.reason);
-  }
-  const a = await answerFromText(`the web page "${r.page.title}"`, r.page.text, question, () => {});
-  return `${a.text}\n\nSource: ${r.page.url}`;
-}
+// --- Links: any kind of page or file behind a web address ---
 
-function pageError(reason: 'unreadable' | 'not-html' | 'empty' | 'offline'): string {
-  if (reason === 'not-html')
-    return "That link isn't a web page I can read (try sharing the file itself).";
-  if (reason === 'empty') return "I couldn't find any text on that page.";
-  return "I couldn't read that page.";
+/** What one link gave: text to answer from, or (a file) an attachment for the file readers. */
+type LinkRead =
+  | {
+      ok: true;
+      url: string;
+      title: string;
+      text: string;
+      /** Said under the answer (a paywall, no captions, only the first pages). */
+      note?: string;
+      /** A file behind the link, read like an attached one (a single link in the chat). */
+      attachment?: Attachment;
+    }
+  | { ok: false; url: string; offline?: boolean; why: string };
+
+/** A picture behind a link: the text in it (OCR) and what it shows (the vision model). */
+async function pictureText(path: string): Promise<string> {
+  // Loaded when a picture link is read (it brings the model files' paths with it).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { photoTextOrNull } = require('./photo-ocr') as typeof import('./photo-ocr');
+  const read = await photoTextOrNull(path);
+  let seen: string | null = null;
+  try {
+    const r = await askLlm(DESCRIBE_PROMPT, path, () => {}, { maxTokens: 120, scratch: true });
+    seen = parseDescription(r.text);
+  } catch (e) {
+    console.log(`[link] picture: ${errorLabel(e)}`);
+  }
+  return [seen ? `What the picture shows: ${seen}` : '', read ? `Text in the picture: ${read}` : '']
+    .filter(Boolean)
+    .join('\n');
 }
 
 /**
- * A question about a web page (shared, or a link pasted in the question). Online off or no
- * internet: says so and keeps it for later (not off the record).
+ * Reads one link, whatever is behind it. [inChat]: a recording or video is started as the chat's
+ * attachment (read in the background); otherwise (several links, or answered while the app is
+ * closed) it is named and left.
  */
-export async function answerAboutPage(
+async function readLink(
   url: string,
+  onStatus: (line: string) => void,
+  inChat: boolean,
+): Promise<LinkRead> {
+  const r = await fetchLink(url, { render: renderInBrowser });
+  if (!r.ok)
+    return {
+      ok: false,
+      url,
+      offline: r.reason === 'offline',
+      why: linkProblem(r.reason, r.megabytes),
+    };
+  if (r.kind === 'page') {
+    console.log(`[link] page, ${r.page.text.length} chars${r.rendered ? ', rendered' : ''}`);
+    return { ok: true, url: r.page.url, title: r.page.title, text: r.page.text, note: r.note };
+  }
+  console.log(`[link] file: ${logLabel(r.type)}`);
+  if ((r.type === 'audio' || r.type === 'video') && !inChat) {
+    SidekickNative.deleteFile(r.path);
+    return {
+      ok: false,
+      url,
+      why: `"${r.name}" is a ${r.type === 'audio' ? 'recording' : 'video'}: send that link on its own with Sidekick open and I'll listen to it.`,
+    };
+  }
+  onStatus(`Reading "${r.name}"…`);
+  const a = await fileAttachment(r.path, r.name, r.mime || undefined, Date.now());
+  if (a.error) return { ok: false, url, why: a.error };
+  if (a.kind === 'image' && a.path) {
+    onStatus('Looking at the picture…');
+    const text = await pictureText(a.path);
+    SidekickNative.deleteFile(a.path);
+    return text
+      ? { ok: true, url: r.url, title: r.name, text }
+      : { ok: false, url, why: `I couldn't make out the picture "${r.name}".` };
+  }
+  const note =
+    (a.kind === 'pdf' ? pdfPartLine(a) : null) ??
+    (a.partial ? '(The file was too long to read all of it.)' : undefined);
+  return { ok: true, url: r.url, title: a.name, text: a.text ?? '', note, attachment: a };
+}
+
+/** The question without the addresses in it (each named "link N"); nothing left: a summary. */
+function questionAbout(question: string, urls: string[]): string {
+  let q = question;
+  urls.forEach((u, i) => {
+    q = q.split(u).join(urls.length > 1 ? `link ${i + 1}` : '');
+  });
+  q = q.replace(/\s+/g, ' ').trim();
+  const words = urls.length > 1 ? q.replace(/link \d+/g, '').trim() : q;
+  return /[\p{L}\p{N}]/u.test(words) ? q : 'Summarise this.';
+}
+
+export type LinksAnswer = SharedAnswer & {
+  /** A single page's text, kept for the next question about it. */
+  page?: { title: string; text: string };
+  /** A file behind a single link: it becomes the chat's attachment for the next questions. */
+  attach?: Attachment;
+  /** The exchange was saved to memory here (a file's answer saves itself). */
+  saved?: boolean;
+  /** No link could be reached at all (no internet): the caller keeps the request for later. */
+  offline?: boolean;
+};
+
+/**
+ * Reads every link in [urls] (up to LINK_LIMITS.maxLinks) and answers [question] from them. One
+ * link that is a file is answered like an attached file (a spreadsheet's sums worked out in
+ * code, a recording read in the background). Several links are read one after the other and
+ * answered as one text, each under its own heading; links that could not be read are named.
+ */
+async function answerLinks(
+  urls: string[],
+  question: string,
+  onText: (full: string) => void,
+  onStatus: (line: string) => void,
+  offRecord: boolean,
+  inChat: boolean,
+): Promise<LinksAnswer> {
+  const t0 = Date.now();
+  const q = questionAbout(question, urls);
+  const reads: LinkRead[] = [];
+  for (let i = 0; i < urls.length; i++) {
+    onStatus(urls.length > 1 ? `Reading link ${i + 1} of ${urls.length}…` : 'Reading the page…');
+    reads.push(await readLink(urls[i], onStatus, inChat && urls.length === 1));
+    if (answerStopped()) break;
+  }
+  const good = reads.filter((r): r is LinkRead & { ok: true } => r.ok);
+  const bad = reads.filter((r): r is LinkRead & { ok: false } => !r.ok);
+  if (!good.length) {
+    if (bad.length && bad.every((r) => r.offline)) return { text: '', ms: 0, offline: true };
+    const text =
+      bad.length === 1
+        ? bad[0].why
+        : bad.map((r) => `${siteOf(r.url)}: ${r.why}`).join('\n') || "I couldn't read that page.";
+    onText(text);
+    return { text, ms: Date.now() - t0 };
+  }
+  const tail: string[] = [];
+  const more = urlCount(question) - urls.length;
+  if (more > 0)
+    tail.push(
+      `(I read the first ${urls.length} links; send the other${more === 1 ? '' : 's'} separately.)`,
+    );
+  if (good.length === 1 && urls.length === 1) {
+    const one = good[0];
+    const a = one.attachment;
+    if (a && (a.kind === 'sheet' || a.kind === 'audio' || a.kind === 'video') && inChat) {
+      // Answered like the same file attached: exact sums, or a recording read in the background.
+      const r = await answerShared(a, q, onText, onStatus, offRecord);
+      return {
+        ...r,
+        web: [pageSource(one.url, one.title, a.text ?? '')],
+        attach: { ...a, ...r.update },
+        saved: true,
+      };
+    }
+    const label = a ? docLabel(a) : `the web page "${one.title}"`;
+    const r = await answerFromText(label, one.text, q, onText, onStatus);
+    const notes = [one.note, ...tail].filter(Boolean);
+    if (notes.length) {
+      r.text = `${r.text}\n\n${notes.join('\n')}`;
+      onText(r.text);
+    }
+    return {
+      ...r,
+      web: [pageSource(one.url, one.title, one.text)],
+      page: a ? undefined : { title: one.title, text: one.text },
+    };
+  }
+  const joined = joinLinks(good.map((g) => ({ url: g.url, title: g.title, text: g.text })));
+  const label = good.length === 1 ? `the web page "${good[0].title}"` : `${good.length} web links`;
+  const r = await answerFromText(label, joined.text, q, onText, onStatus);
+  for (const g of good) if (g.note) tail.push(`${g.title}: ${g.note}`);
+  for (const c of joined.clipped)
+    tail.push(`(Only the first part of "${c}" was read: it is long.)`);
+  for (const b of bad) tail.push(`I couldn't read ${siteOf(b.url)}: ${b.why}`);
+  if (tail.length) {
+    r.text = `${r.text}\n\n${tail.join('\n')}`;
+    onText(r.text);
+  }
+  return { ...r, web: good.map((g) => pageSource(g.url, g.title, g.text)) };
+}
+
+/** The links a queued or shared request is about: those in its words, else the one kept with it. */
+const linksOf = (question: string, url?: string) => {
+  const urls = urlsIn(question);
+  return urls.length ? urls : url ? [url] : [];
+};
+
+/** Reads the link(s) now and answers; throws while still offline (the online queue retries). */
+export async function answerPageNow(url: string, question: string): Promise<string> {
+  if (!getSettings().webLookup || !(await isOnline())) throw new Error('offline');
+  const urls = linksOf(question, url);
+  const a = await answerLinks(
+    urls,
+    question,
+    () => {},
+    () => {},
+    false,
+    false,
+  );
+  if (a.offline) throw new Error('offline');
+  const sources = (a.web ?? []).map((w) => w.url);
+  return sources.length ? `${a.text}\n\nSource: ${sources.join(', ')}` : a.text;
+}
+
+/**
+ * A question about what is behind one or more web links (shared, or pasted in the question).
+ * Online off or no internet: says so and keeps it for later (not off the record).
+ */
+export async function answerAboutLinks(
+  urls: string[],
   question: string,
   onText: (full: string) => void,
   onStatus: (line: string) => void,
   offRecord: boolean,
   page?: { title: string; text: string },
-): Promise<SharedAnswer & { page?: { title: string; text: string } }> {
+): Promise<LinksAnswer> {
   const say = (text: string, extra: Partial<SharedAnswer> = {}) => {
     onText(text);
     return { text, ms: 0, ...extra };
@@ -480,29 +669,37 @@ export async function answerAboutPage(
   const later = (why: string) =>
     offRecord
       ? say(`${why} You're off the record, so I won't keep it for later.`)
-      : say(`${why} ${queueOnline('page', question, Date.now(), url)}`, { waitingOnline: true });
-  if (!page) {
-    if (!getSettings().webLookup)
-      return later('Reading a web page needs Online (the button at the top).');
-    onStatus('Reading the page…');
-    if (!(await isOnline())) return later("There's no internet right now.");
-    const r = await fetchPage(url);
-    if (!r.ok)
-      return r.reason === 'offline'
-        ? later("I couldn't reach the page.")
-        : say(pageError(r.reason));
-    page = { title: r.page.title, text: r.page.text };
-    url = r.page.url;
+      : say(`${why} ${queueOnline('page', question, Date.now(), urls[0])}`, {
+          waitingOnline: true,
+        });
+  if (page) {
+    // A page already read (the chat's attachment): answered from the text kept.
+    const a = await answerFromText(
+      `the web page "${page.title}"`,
+      page.text,
+      questionAbout(question, urls),
+      onText,
+      onStatus,
+    );
+    return { ...a, web: [pageSource(urls[0], page.title, page.text)], page };
   }
-  const a = await answerFromText(
-    `the web page "${page.title}"`,
-    page.text,
-    question,
-    onText,
-    onStatus,
-  );
-  return { ...a, web: [pageSource(url, page.title, page.text)], page };
+  if (!getSettings().webLookup)
+    return later('Reading a web page needs Online (the button at the top).');
+  onStatus('Reading the page…');
+  if (!(await isOnline())) return later("There's no internet right now.");
+  const a = await answerLinks(urls, question, onText, onStatus, offRecord, true);
+  return a.offline ? later("I couldn't reach the page.") : a;
 }
+
+/** A question about one web page (the chat's page attachment). */
+export const answerAboutPage = (
+  url: string,
+  question: string,
+  onText: (full: string) => void,
+  onStatus: (line: string) => void,
+  offRecord: boolean,
+  page?: { title: string; text: string },
+) => answerAboutLinks([url], question, onText, onStatus, offRecord, page);
 
 /**
  * The answer about an attachment. Saves the exchange in memory like a chat turn (not off the
@@ -514,7 +711,7 @@ export async function answerShared(
   onText: (full: string) => void,
   onStatus: (line: string) => void,
   offRecord: boolean,
-): Promise<SharedAnswer & { page?: { title: string; text: string } }> {
+): Promise<LinksAnswer> {
   const q = question.trim() || 'Summarise this.';
   if (a.error) {
     onText(a.error);
@@ -534,7 +731,7 @@ export async function answerShared(
     onText(a.text!);
     return { text: a.text!, ms: 0 };
   }
-  const r =
+  const r: LinksAnswer =
     a.kind === 'page' && a.url
       ? await answerAboutPage(
           a.url,
@@ -551,7 +748,7 @@ export async function answerShared(
     r.text = `${r.text}\n\n${part}`;
     onText(r.text);
   }
-  if (!offRecord && a.kind !== 'selection' && !('waitingOnline' in r && r.waitingOnline))
+  if (!offRecord && a.kind !== 'selection' && !r.waitingOnline && !r.saved)
     await rememberExchange(`${q} (about ${docLabel(a)})`, r.text).catch(() => {});
   return r;
 }
