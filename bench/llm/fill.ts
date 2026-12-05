@@ -168,6 +168,12 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
     { setting: 'read_back' },
   ],
   ['help', 'Which setting should I change to make the battery last longer?', { about: 'settings' }],
+  // Sidekick's own state: which of the three parts is read.
+  ['help', 'Is my app up to date?', { about: 'version' }],
+  ['help', 'What’s new in this version of the app?', { about: 'version' }],
+  ['help', 'How much memory is Sidekick using?', { about: 'resources' }],
+  ['help', 'Which models do you have installed and how big are they?', { about: 'resources' }],
+  ['help', 'Which permissions do you have?', { about: 'permissions' }],
   ['app_setting', 'Make yourself the assistant app on this phone', { setting: 'phone_assistant' }],
   ['new_chat', 'Delete the chat'],
   // Wave 2: automations, the reminders list, health and smart home.

@@ -170,8 +170,8 @@ export async function answerMeetingNotes(
 }
 
 /** "Person 2 is Sam": the name_voice tool (offered while voicesToName() has any). */
-export async function nameVoice(said: string, name: string): Promise<string> {
-  const voices = voicesToName();
+export async function nameVoice(said: string, name: string, now = Date.now()): Promise<string> {
+  const voices = voicesToName(now);
   const clean = name.trim().slice(0, 60);
   if (!voices.length) return 'There is no unnamed voice from a meeting to name right now.';
   const v = pickVoice(said, voices);
