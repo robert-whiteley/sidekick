@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
 import { continueAfter, resetContinue } from '@/engine/continue-request';
@@ -1145,5 +1145,63 @@ describe('a spoken request that leaves a card waiting for a yes or no', () => {
     expect(await screen.findByText('It is 3 pm.')).toBeTruthy();
     expect(mockSpeakerFinish).toHaveBeenLastCalledWith('It is 3 pm.');
     expect(mockReplyWindow).not.toHaveBeenCalled();
+  });
+
+  describe('any answer, not only a card', () => {
+    const plain = () =>
+      mockAnswer.mockImplementation(
+        async (_q: string, _p: unknown, onText: (t: string) => void) => {
+          onText('It is 3 pm.');
+          return { text: 'It is 3 pm.', usedPhoto: null, sources: [], ms: 1, ttftMs: 1 };
+        },
+      );
+    afterEach(() => {
+      mockListening.on = false;
+    });
+
+    test('asked aloud and only shown: the reply window opens now', async () => {
+      updateSettings({ speakAnswers: false });
+      plain();
+      await render(<AskScreen />);
+      await screen.findByText('Level 2, by the lift.');
+      await act(async () => mockListeners.onQuestion({ text: 'what time is it', followUp: false }));
+      expect(await screen.findByText('It is 3 pm.')).toBeTruthy();
+      expect(mockReplyWindow).toHaveBeenCalledTimes(1);
+    });
+
+    test('typed with Listen on: the reply window opens; with Listen off the mic stays off', async () => {
+      updateSettings({ speakAnswers: false });
+      plain();
+      await render(<AskScreen />);
+      await screen.findByText('Level 2, by the lift.');
+      await fireEvent.changeText(screen.getByPlaceholderText('Ask Sidekick'), 'what time is it');
+      await fireEvent.press(screen.getByLabelText('Send'));
+      expect(await screen.findByText('It is 3 pm.')).toBeTruthy();
+      expect(mockReplyWindow).not.toHaveBeenCalled();
+      mockListening.on = true;
+      await fireEvent.changeText(screen.getByPlaceholderText('Ask Sidekick'), 'and now?');
+      await fireEvent.press(screen.getByLabelText('Send'));
+      await waitFor(() => expect(mockReplyWindow).toHaveBeenCalledTimes(1));
+    });
+
+    test('a line in the window with no name reaches the sorter as a heard line', async () => {
+      plain();
+      await render(<AskScreen />);
+      await screen.findByText('Level 2, by the lift.');
+      mockAnswer.mockClear();
+      await act(async () =>
+        mockListeners.onQuestion({
+          text: 'and tomorrow',
+          heard: 'and tomorrow',
+          followUp: true,
+          called: false,
+          voice: 'owner',
+        }),
+      );
+      await waitFor(() => expect(mockAnswer).toHaveBeenCalled());
+      expect(mockAnswer.mock.calls[0][3]).toMatchObject({
+        heard: { line: 'and tomorrow', voice: 'owner', reply: true },
+      });
+    });
   });
 });

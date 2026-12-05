@@ -217,7 +217,15 @@ export type Decision =
  * was in (MicLoop, OwnerAsk.speaker): the owner's, not known (no owner's voice saved yet), or let
  * through below the owner's floor.
  */
-export type Heard = { line: string; voice: 'owner' | 'unknown' | 'unsure' };
+export type Heard = {
+  line: string;
+  voice: 'owner' | 'unknown' | 'unsure';
+  /**
+   * Heard without the name, in the reply window after Sidekick answered or asked (the native
+   * follow-up window): the line is taken as said to Sidekick unless the model says otherwise.
+   */
+  reply?: boolean;
+};
 
 /**
  * The sorter's way to decline a heard line that only names Sidekick: "Hey sidekicks are really
@@ -234,18 +242,35 @@ export const IGNORE_LINE =
   'Request (heard by the microphone): Hey Sidekick, how far away is the moon?\nanswer\n';
 
 /**
- * The heard line of a spoken question (the native onQuestion event), when it named Sidekick:
- * a reply in the follow-up window is not given the ignore choice.
+ * The same choice for a line heard with no name in the reply window (after an answer, a card or
+ * a question of Sidekick's): the owner may have turned to someone else. Offered only when the
+ * model has not already called the line a reply to the last exchange (decide.ts). Made-up
+ * examples (not bench lines).
+ */
+export const REPLY_IGNORE_LINE =
+  'ignore: the microphone heard this just after you answered, with no name said. It is ignore ' +
+  'only when it is plainly said to another person or is talk that is not for you. A question, ' +
+  'a task or a reply to you is never ignore.\n' +
+  'Request (heard by the microphone just after your answer): Tell your sister her tea is ' +
+  'getting cold\nignore\n' +
+  'Request (heard by the microphone just after your answer): How tall is the Eiffel Tower?\n' +
+  'answer\n';
+
+/**
+ * The heard line of a spoken question (the native onQuestion event): one that named Sidekick,
+ * or (no name) one heard in the reply window after Sidekick answered or asked. Both are given
+ * the ignore choice; a line the app itself took (push-to-talk) has no heard line.
  */
 export function heardLine(e: {
   heard?: string;
   called?: boolean;
+  followUp?: boolean;
   voice?: string;
 }): Heard | undefined {
   const line = e.heard?.trim();
-  if (!e.called || !line) return undefined;
+  if (!line || (!e.called && !e.followUp)) return undefined;
   const voice = e.voice === 'owner' || e.voice === 'unsure' ? e.voice : 'unknown';
-  return { line, voice };
+  return e.called ? { line, voice } : { line, voice, reply: true };
 }
 
 const VOICE_WORDS: Record<Heard['voice'], string> = {
@@ -643,19 +668,26 @@ export function decidePrompt(
    */
   camera = false,
   /**
-   * The microphone heard it with Sidekick's name (the wake word): the whole line is sorted, said
-   * with whose voice it was in, and ignore is offered (IGNORE_LINE).
+   * The microphone heard it with Sidekick's name (the wake word), or with no name in the reply
+   * window: the whole line is sorted, said with whose voice it was in, and ignore is offered
+   * (IGNORE_LINE, REPLY_IGNORE_LINE).
    */
   heard?: Heard,
   /** A confirmation card waits for the user's OK (CARD_STATE). */
   card = false,
 ): string {
-  const lines = [...extra.map((t) => `${t.name}: ${t.desc}\n`), ...(heard ? [IGNORE_LINE] : [])];
+  const lines = [
+    ...extra.map((t) => `${t.name}: ${t.desc}\n`),
+    ...(heard ? [heard.reply ? REPLY_IGNORE_LINE : IGNORE_LINE] : []),
+  ];
+  const how = heard?.reply
+    ? 'heard by the microphone just after your answer'
+    : 'heard by the microphone';
   const also = lines.length ? `Also for this request:\n${lines.join('')}` : '';
   const line =
     also +
     (heard
-      ? `Request (heard by the microphone, ${VOICE_WORDS[heard.voice]}${card ? `, ${CARD_STATE}` : ''}): ${heard.line}`
+      ? `Request (${how}, ${VOICE_WORDS[heard.voice]}${card ? `, ${CARD_STATE}` : ''}): ${heard.line}`
       : card
         ? `Request (${CARD_STATE}): ${question}`
         : screen

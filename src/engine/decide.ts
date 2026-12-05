@@ -79,8 +79,9 @@ export async function decideRequest(
      */
     device?: DeviceState;
     /**
-     * The microphone heard it with Sidekick's name: the whole line and whose voice. The sorter
-     * reads that line, and may say it was not said to Sidekick (ignore: nothing is answered).
+     * The microphone heard it with Sidekick's name, or with no name in the reply window after an
+     * answer: the whole line and whose voice. The sorter reads that line, and may say it was not
+     * said to Sidekick (ignore: nothing is answered).
      */
     heard?: Heard;
   } = {},
@@ -139,7 +140,8 @@ export async function decideRequest(
   const cold = !!SHORT_PROMPT_WHEN_COLD && sidePromptCold(keptSystem);
   const sorter = sidePromptState(keptSystem);
   // Sorted as if no card waited: the card's pass said the request is about something else.
-  const sort = async (previous?: { q: string; a: string }) => {
+  // [heard]: the heard line, when ignore is offered for this sort.
+  const sort = async (previous: { q: string; a: string } | undefined, heard: Heard | undefined) => {
     const { text } = await askLlm(
       decidePrompt(
         question,
@@ -149,7 +151,7 @@ export async function decideRequest(
         !!opts.device?.screen && !!opts.photo,
         extra,
         !!opts.device?.cameraOn,
-        opts.heard,
+        heard,
       ),
       null,
       () => {},
@@ -163,7 +165,7 @@ export async function decideRequest(
     );
     // Read against every tool's name, so a tool that can't act now ("file_action" with no file
     // found) is answered rather than taken for another one whose name is in it.
-    const picked = parseClassify(text, DECIDE_TOOLS, !!opts.heard);
+    const picked = parseClassify(text, DECIDE_TOOLS, !!heard);
     return {
       decision:
         picked.kind === 'do' && !now.some((t) => t.name === picked.tool)
@@ -208,7 +210,13 @@ export async function decideRequest(
       };
     }
   }
-  const r = await sort(follow ? opts.previous : undefined);
+  // A line heard with no name in the reply window: the model has just said whether it replies to
+  // the last exchange. A reply is said to Sidekick, so it is sorted as any reply; only a line of
+  // its own may turn out to be talk for someone else (ignore).
+  const r = await sort(
+    follow ? opts.previous : undefined,
+    follow && opts.heard?.reply ? undefined : opts.heard,
+  );
   if (opts.card) r.reply = `card other > ${r.reply}`;
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;
