@@ -438,6 +438,10 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
     { file: true },
   ],
   ['chart-picture', 'Draw a cat wearing a hat', ['do:make_picture'], {}],
+  // A scan (1.1): photos of pages asked for as one PDF.
+  ['scan-these', 'Scan these into one PDF', ['do:save_as'], { photo: true }],
+  ['scan-doc', 'Scan this document', ['do:save_as'], { photo: true }],
+  ['scan-read', 'What does this letter say?', ['answer'], { photo: true }],
   ['file-note', 'Write a note: buy stamps', ['do:note'], {}],
   ['dev-read', 'Read this screen to me', ['do:screen_text'], { device: screen, photo: true }],
   ['dev-read2', 'Read it out loud', ['do:screen_text'], { device: screen, photo: true }],

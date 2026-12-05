@@ -113,6 +113,7 @@ export async function readInputs(
     text: sections.map((s) => `[${s.label}]\n${s.text}`).join('\n\n'),
     partial,
     skipped: skipped.length ? skipped : undefined,
+    photos: inputs.flatMap((i) => (i.kind === 'photo' ? [i.path] : [])),
     ...(sections.length ? {} : { error: `I couldn't read any of the ${name}.` }),
   };
 }
