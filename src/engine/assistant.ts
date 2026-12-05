@@ -37,7 +37,14 @@ import {
 import { getSettings, onSettingsChange } from './settings';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
 import { IPHONE, onIphone, platformText } from './platform-text';
-import { lengthPart, questionPart, SYSTEM_PROMPT, withAnswerStyle } from './prompts';
+import {
+  lengthPart,
+  NOTES_MAY_MISS,
+  NOTHING_KEPT,
+  questionPart,
+  SYSTEM_PROMPT,
+  withAnswerStyle,
+} from './prompts';
 import type { ChatTurn } from '../../modules/sidekick-native';
 import { keptFile } from '@/memory/media-files';
 import { clipCheckWanted, speechClipFor, usedSpeechClip } from './speech-clip';
@@ -234,20 +241,9 @@ function chatBudget(): number {
   }
 }
 
-/** The chat's instructions: the usual ones plus the user's "How Sidekick answers" text. */
-/** The answer's prompt when memory was wanted and holds nothing about the question. */
-export const NOTHING_KEPT =
-  "Nothing kept on this phone is about this. If it asks about the user's own life, say you " +
-  "don't have that saved, in one sentence.\n";
-/**
- * After the notes, when memory was wanted: notes were found, but maybe none about this (a fact
- * forgotten, never said). With unrelated notes in, the model answered "I do not have access to
- * your personal information" (phone, vc17), as NOTHING_KEPT went in only with no notes at all.
- */
-export const NOTES_MAY_MISS =
-  "If none of these notes answers a question about the user's own life, say you don't have " +
-  'that saved, in one sentence.\n';
+export { NOTHING_KEPT, NOTES_MAY_MISS };
 
+/** The chat's instructions: the usual ones plus the user's "How Sidekick answers" text. */
 export const answerSystem = () => withAnswerStyle(SYSTEM_PROMPT, getSettings().answerStyle);
 /**
  * What a fresh model chat starts with: the chat's instructions (the summary of what came before
