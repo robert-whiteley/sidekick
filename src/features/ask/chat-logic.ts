@@ -434,3 +434,49 @@ export function nextMemoryTickMs(lastMs: number, didWork: boolean): number {
   if (didWork) return MEMORY_TICK_MS;
   return Math.min(Math.max(lastMs, MEMORY_TICK_MS) * 2, MEMORY_TICK_IDLE_MAX_MS);
 }
+
+/**
+ * A stretch of the chat as text, for Share: from the message [fromId] (or the start) to the end,
+ * who said what in order, with a line for each new day. Answers still being written, failed ones
+ * and what was said Off the record are left out. [rich]: headings and bold names, for a PDF made
+ * from it (files/doc-blocks.ts); plain otherwise.
+ */
+export function chatAsText(msgs: ChatMessage[], fromId?: string, rich = false): string {
+  const start = fromId
+    ? Math.max(
+        0,
+        msgs.findIndex((m) => m.id === fromId),
+      )
+    : 0;
+  const out: string[] = [];
+  let day = '';
+  for (const m of msgs.slice(start)) {
+    const text = m.text.trim();
+    if (!text || m.pending || m.failed || m.offRecord) continue;
+    const d = new Date(m.at).toLocaleDateString(undefined, {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+    if (d !== day) {
+      day = d;
+      out.push(rich ? `## ${d}` : d);
+    }
+    const who = m.role === 'user' ? 'You' : 'Sidekick';
+    out.push(rich ? `**${who}:** ${text}` : `${who}: ${text}`);
+  }
+  return out.join('\n\n');
+}
+
+/** How many messages [chatAsText] would share from [fromId]. */
+export function sharedCount(msgs: ChatMessage[], fromId?: string): number {
+  const start = fromId
+    ? Math.max(
+        0,
+        msgs.findIndex((m) => m.id === fromId),
+      )
+    : 0;
+  return msgs.slice(start).filter((m) => m.text.trim() && !m.pending && !m.failed && !m.offRecord)
+    .length;
+}
