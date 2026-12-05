@@ -4,6 +4,7 @@ test('settings become the camera config', () => {
   expect(cameraConfigFor({ fps: 2, imageDetail: 'medium', videoKeepHours: 48 })).toEqual({
     source: 'auto',
     lens: 'back',
+    zoom: 1,
     sampleFps: 2,
     videoHeight: 720,
     keepVideoHours: 48,
@@ -13,6 +14,10 @@ test('settings become the camera config', () => {
   expect(
     cameraConfigFor({ fps: 1, imageDetail: 'low', videoKeepHours: 24 }, true, 'front').lens,
   ).toBe('front');
+  // A lens on the back and the zoom on top of it, as chosen in Sidekick's camera.
+  expect(
+    cameraConfigFor({ fps: 1, imageDetail: 'low', videoKeepHours: 24 }, true, 'wide', 2),
+  ).toMatchObject({ lens: 'wide', zoom: 2 });
 });
 
 test('throttle and lost events in plain words', () => {

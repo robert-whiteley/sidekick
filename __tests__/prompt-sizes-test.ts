@@ -95,10 +95,10 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog with every tool offered and online lookup on',
     text: catalogSystem(ALL_OFFERED, true),
-    chars: 11200,
+    chars: 11300,
     date: '2026-12-05',
     why:
-      '11,176 characters (11,086 before the help line named Sidekick’s own state: version, updates, what’s new, models, storage and memory use, permissions, 5 Dec; 10,983 before the card line, 2 Dec; 10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
+      '11,279 characters (11,176 before the camera took photos and videos and camera_setting took lens, zoom, flash, brightness and self-timer, 5 Dec; 11,086 before the help line named Sidekick’s own state: version, updates, what’s new, models, storage and memory use, permissions, 5 Dec; 10,983 before the card line, 2 Dec; 10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
       'that it does not exist, with an example of a weekday question; 10,685 before date and timer said what they do, add days and cancel, ' +
       'and look took in what a sign in view says): ' +
       'one line per tool and the worked examples, with all of wave 2 ' +
@@ -109,19 +109,19 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter kept prompt (read in at load, the same in every state of the chat)',
     text: sorterSystem(false),
-    chars: 10530,
+    chars: 10630,
     date: '2026-12-05',
     why:
-      '10,508 characters (10,418 before the help line named Sidekick’s own state, 5 Dec; 10,315 before the card line: a yes or no to a confirmation card, which can act only while one waits, 2 Dec; 10,259 before the routine and delete_event lines, 2 Dec; 10,148 before the word-from-the-list line, the date line and its example, 1 Dec): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
+      '10,611 characters (10,508 before the camera took photos and videos and camera_setting took lens, zoom, flash, brightness and self-timer, 5 Dec; 10,418 before the help line named Sidekick’s own state, 5 Dec; 10,315 before the card line: a yes or no to a confirmation card, which can act only while one waits, 2 Dec; 10,259 before the routine and delete_event lines, 2 Dec; 10,148 before the word-from-the-list line, the date line and its example, 1 Dec): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
       'draft, edit_photo) and ' +
       'without smart_home. What the phone reads in after each load, ahead of the first question.',
   },
   {
     name: 'sorter kept prompt with Smart home on',
     text: sorterSystem(true),
-    chars: 10770,
+    chars: 10870,
     date: '2026-12-05',
-    why: '10,743 characters: the same and the smart_home line and example.',
+    why: '10,846 characters (10,743 before the new camera lines, 5 Dec): the same and the smart_home line and example.',
   },
   {
     name: 'sorter lines read with a request, every rare state at once',
@@ -142,9 +142,9 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog without online lookup',
     text: catalogSystem(ALL_OFFERED, false),
-    chars: 10960,
+    chars: 11060,
     date: '2026-12-05',
-    why: '10,933 characters: the same without the lookup and news lines and their examples.',
+    why: '11,036 characters (10,933 before the new camera lines, 5 Dec): the same without the lookup and news lines and their examples.',
   },
   {
     name: 'reply pass (is this a reply to the last exchange?)',
@@ -170,25 +170,25 @@ const BUDGETS: Budget[] = [
   {
     name: 'app guide, both parts (only for a question about the app)',
     text: aboutAppPart(guide),
-    chars: 6420,
-    date: '2026-11-30',
+    chars: 6620,
+    date: '2026-12-05',
     why:
-      '6,411 characters with everything switched off (its longest), all of wave 2 merged for ' +
+      '6,609 characters (6,411 before the camera’s own controls and taking photos and videos by asking, 5 Dec); was 6,411 characters with everything switched off (its longest), all of wave 2 merged for ' +
       '1.0.3; also limited in app-guide-test.ts.',
   },
   {
     name: 'app guide, what it can do',
     text: aboutAppPart(guide, 'abilities'),
-    chars: 4040,
-    date: '2026-11-30',
-    why: '4,035 characters with everything switched off (1.0.3); also limited in app-guide-test.ts.',
+    chars: 4130,
+    date: '2026-12-05',
+    why: '4,118 characters (4,035 before the camera capability line, 5 Dec) with everything switched off (1.0.3); also limited in app-guide-test.ts.',
   },
   {
     name: 'app guide, buttons and screens',
     text: aboutAppPart(guide, 'controls'),
-    chars: 3050,
-    date: '2026-11-30',
-    why: '3,041 characters (1.0.3); also limited in app-guide-test.ts.',
+    chars: 3170,
+    date: '2026-12-05',
+    why: '3,158 characters (3,041 before the camera view’s buttons, 5 Dec); also limited in app-guide-test.ts.',
   },
 ];
 

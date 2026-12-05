@@ -35,6 +35,7 @@ export type GuideControl = {
 
 const CHAT = 'src/features/ask/AskScreen.tsx';
 const COMPOSER = 'src/features/ask/Composer.tsx';
+const CAMERA_VIEW = 'src/features/ask/AskCameraView.tsx';
 const HEADER = 'src/features/ask/ChatHeader.tsx';
 
 export const CONTROLS: GuideControl[] = [
@@ -83,11 +84,19 @@ export const CONTROLS: GuideControl[] = [
     detail: 'Video and frames stay on the phone. Filming uses battery and storage while it is on.',
     file: CHAT,
     marks: [
-      'accessibilityLabel="Take photo"',
+      "'Take photo'",
       'accessibilityLabel="Close camera"',
       'accessibilityLabel="Live camera memory"',
     ],
     androidOnly: true,
+  },
+  {
+    id: 'camera-controls',
+    says:
+      'In the camera view, buttons flip the camera and set the light, flash, self-timer and ' +
+      'video; pinch to zoom, tap to focus.',
+    file: CAMERA_VIEW,
+    marks: ['accessibilityLabel="Light"', 'accessibilityLabel="Film a short video"'],
   },
   {
     id: 'attach',
@@ -235,10 +244,16 @@ export const CAN_DO: GuideAbility[] = [
   {
     says:
       'with the live camera on: say what it sees now, watch for something and say when it ' +
-      'appears, and change the camera: front or back, frame rate, detail',
-    tools: ['look', 'watch', 'stop_watching', 'list_watches', 'camera', 'camera_setting'],
+      'appears, and change its frame rate and detail',
+    tools: ['look', 'watch', 'stop_watching', 'list_watches'],
     ios: false,
     needs: (s) => (s.liveCamera ? null : 'the live camera is off now'),
+  },
+  {
+    says:
+      'take a photo or short video, and set the camera’s lens (front, wide, telephoto), ' +
+      'zoom, flash, self-timer',
+    tools: ['camera', 'camera_setting'],
   },
   {
     says: 'Listen: listen in the background and keep notes of conversations',

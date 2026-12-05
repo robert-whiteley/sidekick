@@ -132,6 +132,12 @@ export type Settings = {
   /** Which phone camera films (a USB camera, when used, has no lens choice). */
   cameraLens: 'back' | 'front';
   /**
+   * The lens on the back and the zoom on top of it, for Sidekick's camera on the Ask screen and
+   * the live camera alike. Chosen with the camera's own buttons or by asking (ask-camera.ts).
+   */
+  cameraBackLens: 'main' | 'wide' | 'tele';
+  cameraZoom: number;
+  /**
    * When Gemma writes a rich caption (objects, counts, text, movement) for each stored camera
    * frame while idle, so later questions can be answered from memory: never, on the charger, or
    * on battery too (above 30%). Older versions stored a boolean. On the phone only.
@@ -235,6 +241,8 @@ export const DEFAULTS: Settings = {
   videoKeepHours: null,
   cameraWhileLocked: true,
   cameraLens: 'back',
+  cameraBackLens: 'main',
+  cameraZoom: 1,
   captionFrames: 'charging',
   audioKeepDays: null,
   storageReserveGB: null,

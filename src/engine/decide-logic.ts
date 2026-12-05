@@ -432,8 +432,9 @@ const COLD_GLOSS: Record<string, string> = {
   find_phone: 'ring this phone',
   speech_speed: 'how fast you speak (speech speed)',
   listening: 'start or stop listening around me',
-  camera: 'live camera on or off',
-  camera_setting: 'how the live camera works: front or back (selfie), fewer pictures, detail',
+  camera: 'live camera on or off, or take a photo or video with it',
+  camera_setting:
+    'how the live camera works: front or back (selfie), wide or tele lens, zoom, flash, brightness, self-timer, fewer pictures, detail',
   app_setting:
     "Sidekick's own settings and permissions (online lookup, listening, privacy, voices, models, being the phone's assistant), or delete what Sidekick saved (the last hour, today, everything)",
   missed: 'my unread notifications',

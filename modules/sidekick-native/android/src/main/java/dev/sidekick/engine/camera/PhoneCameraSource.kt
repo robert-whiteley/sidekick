@@ -137,6 +137,17 @@ class PhoneCameraSource(private val ctx: Context, private val cfg: CaptureConfig
         null
       }
     focusCentre(camera)
+    zoomTo(camera)
+  }
+
+  /** The lens and zoom asked for ([CaptureConfig.lens], [CaptureConfig.zoom]): a place in the camera's zoom range. */
+  private fun zoomTo(camera: Camera) {
+    if (cfg.lens == "front" || (cfg.lens == "back" && cfg.zoom == 1f)) return
+    try {
+      camera.cameraControl.setZoomRatio(CameraReach.lenses(ctx, camera.cameraInfo).ratio(cfg.lens, cfg.zoom))
+    } catch (e: Exception) {
+      Log.w(TAG, "zoom not set", e)
+    }
   }
 
   /**
