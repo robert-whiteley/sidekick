@@ -167,6 +167,22 @@ object PhoneStatus {
       }
       names
     }
+    // Other connected devices (watches, trackers): only with the Nearby devices permission, which
+    // is asked the first time the user says "turn Bluetooth on" (Android 12+).
+    o.reading("bluetoothDevices") {
+      val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+        ctx.checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == android.content.pm.PackageManager.PERMISSION_GRANTED
+      if (!allowed) null
+      else {
+        val names = JSONArray()
+        val bt = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+        for (d in bt.getConnectedDevices(android.bluetooth.BluetoothProfile.GATT)) {
+          val name = d.name?.trim().orEmpty()
+          if (name.isNotEmpty()) names.put(name)
+        }
+        names
+      }
+    }
     val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
     o.reading("wifi") { wm.isWifiEnabled }
     val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
