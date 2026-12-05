@@ -66,6 +66,7 @@ import type { TelephonyAsk } from '@/integrations/sms-logic';
 import type * as Sources from '@/memory/sources';
 import { needAccess, needContacts } from './access';
 import { notices } from './notices';
+import { confirmedMode } from './approval-logic';
 import { continueAfter } from './continue-request';
 import {
   confirmFromModel,
@@ -876,6 +877,8 @@ export function readBackDone(id: string, now = Date.now()) {
   if (awaiting?.id !== id) return;
   const mode = getSettings().actionSend ?? 'countdown';
   if (mode === 'ask') return;
+  // Nothing is sent because the user stayed quiet: autoSend leaves messages, emails and calls
+  // for a tap or a yes.
   autoSend(id, 'countdown', now, READ_BACK_REPLY_MS + (mode === 'instant' ? 0 : AUTO_SEND_MS));
 }
 
@@ -953,12 +956,16 @@ function stopAutoSend(id: string) {
  */
 export function autoSend(
   id: string,
-  mode: 'countdown' | 'instant' | 'ask' = getSettings().actionSend ?? 'countdown',
+  wanted: 'countdown' | 'instant' | 'ask' = getSettings().actionSend ?? 'countdown',
   now = Date.now(),
   delayMs = AUTO_SEND_MS,
 ): void {
   const d = drafts.get(id);
-  if (!d || d.status !== 'draft' || mode === 'ask') return;
+  if (!d) return;
+  // A message, email or call is never sent by a timer: only the user's tap or yes sends it. An
+  // event waits for a tap too while "Ask before using other apps" is on (approval-logic.ts).
+  const mode = confirmedMode(d.kind, wanted, getSettings().askBeforeApps !== false);
+  if (d.status !== 'draft' || mode === 'ask') return;
   // Without a resolved recipient it can't go anywhere: leave it for the user to fix.
   const replying = d.kind === 'message' && !!d.fields.replyKey;
   if (

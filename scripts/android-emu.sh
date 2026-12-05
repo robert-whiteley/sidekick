@@ -193,6 +193,9 @@ flow_first_run() {
   until has '^Ask Sidekick$'; do
     grep -q 'could not be downloaded' "$DUMP" && { note "download failed: $(grep -o '[^"]*could not be downloaded[^"]*' "$DUMP" | head -1)"; return 1; }
     [ $SECONDS -ge $end ] && { note 'first-run downloads not done after 10 minutes'; return 1; }
+    # The picker of what Sidekick may use holds the chat until it is answered: Not now asks the
+    # phone for nothing (a ticked item is asked only when Allow is tapped).
+    has '^Not now$' && { note 'integration picker: Not now'; tap '^Not now$'; }
     not_responding
     sleep 5
   done

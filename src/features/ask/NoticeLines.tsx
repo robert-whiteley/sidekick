@@ -1,7 +1,8 @@
 import { type Href, router } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
 
+import { type ApprovalRequest } from '@/engine/approval-logic';
 import { actionable, type Notice, notices } from '@/engine/notices';
 import { openItem } from '@/integrations/open-item';
 import type { ChatTheme } from './theme';
@@ -38,6 +39,7 @@ export function NoticeItem({ n, theme }: { n: Notice; theme: ChatTheme }) {
       </Tappable>
     );
   }
+  if (n.approval) return <ToolApprovalCard n={n} req={n.approval} theme={theme} />;
   if (n.armAt !== undefined || n.expiresAt !== undefined)
     return <ApprovalCard n={n} theme={theme} />;
   return (
@@ -55,6 +57,87 @@ export function NoticeItem({ n, theme }: { n: Notice; theme: ChatTheme }) {
           />
         ))}
         <Button variant="text" title="Not now" onPress={() => notices.dismiss(n.key)} />
+      </View>
+    </View>
+  );
+}
+
+/**
+ * A tool call waiting for the user's tap (approvals.ts): the app it reaches, who it goes to, the
+ * exact words, and a thumbnail of every attachment. Only these buttons decide it; for a send or
+ * a delete they work after a short delay, and "this request" is not offered.
+ */
+function ToolApprovalCard({
+  n,
+  req,
+  theme,
+}: {
+  n: Notice;
+  req: ApprovalRequest;
+  theme: ChatTheme;
+}) {
+  const [ready, setReady] = useState(() => actionable(n, Date.now()));
+  useEffect(() => {
+    const wait = (n.armAt ?? 0) - Date.now();
+    if (wait <= 0) return;
+    const t = setTimeout(() => setReady(actionable(n, Date.now())), wait + 20);
+    return () => clearTimeout(t);
+  }, [n]);
+  const actions = n.actions ?? [];
+  return (
+    <View
+      accessibilityRole="alert"
+      style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}
+    >
+      <AppText variant="bodyStrong" style={{ color: theme.text }}>
+        {req.action} in {req.app}
+      </AppText>
+      {req.recipients.length ? (
+        <AppText variant="bodySmall" style={{ color: theme.text }}>
+          To: {req.recipients.join(', ')}
+        </AppText>
+      ) : null}
+      {req.content ? (
+        <AppText variant="bodySmall" style={{ color: theme.text }}>
+          {req.content}
+        </AppText>
+      ) : null}
+      {req.attachments.length ? (
+        <ScrollView horizontal contentContainerStyle={styles.thumbs}>
+          {req.attachments.map((a) =>
+            a.kind === 'image' ? (
+              <Image
+                key={a.uri}
+                source={{ uri: a.uri }}
+                accessibilityLabel={a.name}
+                style={styles.thumb}
+              />
+            ) : (
+              <View
+                key={a.uri}
+                style={[styles.thumb, styles.fileThumb, { borderColor: theme.border }]}
+              >
+                <AppText variant="caption" numberOfLines={3} style={{ color: theme.faint }}>
+                  {a.name}
+                </AppText>
+              </View>
+            ),
+          )}
+        </ScrollView>
+      ) : null}
+      <View style={styles.actions}>
+        {actions.map((a, i) => (
+          <Button
+            key={a.id}
+            variant={i === 0 ? 'filled' : a.id === 'deny' ? 'text' : 'outlined'}
+            title={a.label}
+            disabled={a.id !== 'deny' && !ready}
+            accessibilityLabel={
+              a.id !== 'deny' && !ready ? `${a.label}, available in a moment` : a.label
+            }
+            onPress={() => notices.act(n.key, a.id)}
+          />
+        ))}
       </View>
     </View>
   );
@@ -106,4 +189,7 @@ const styles = StyleSheet.create({
   infoText: { textAlign: 'center' },
   card: { borderWidth: 1, borderRadius: radius.lg, padding: space.md, gap: space.sm },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  thumbs: { gap: space.sm },
+  thumb: { width: 72, height: 72, borderRadius: radius.md },
+  fileThumb: { borderWidth: 1, padding: space.xs, justifyContent: 'center' },
 });

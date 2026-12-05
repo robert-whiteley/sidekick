@@ -1,3 +1,4 @@
+import { beginApprovalRequest, endApprovalRequest } from '@/engine/approvals';
 import { answerReadBack, autoSend, beginReadBack, draftSummary, drafts } from '@/engine/actions';
 import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
@@ -420,10 +421,13 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   const [question, photoNow, , opts] = args;
   if (opts?.routed) return answerRequest(...args);
   beginRequest(question, !photoNow && !opts?.routine && !opts?.attached && !opts?.callerSaves);
+  // What the user allows for this request ends with it; a photo sent with it is theirs to share.
+  beginApprovalRequest([photoNow]);
   try {
     return await answerRequest(...args);
   } finally {
     endRequest();
+    endApprovalRequest();
   }
 }
 
