@@ -10,15 +10,13 @@
  *          not saved as an exchange, so these never reach the pass; scored apart);
  *   said   lines said aloud (no forced choice): the pass as it was before typed lines were read.
  */
+import { parseSensitive, unmarked } from '@/memory/fact-extraction';
 import {
   followupPrompt,
+  notFollowupCheckPrompt,
   parseFollowups,
-  parseTyped,
-  TYPED_SYSTEM,
-  typedExchange,
-  typedPrompt,
+  TYPED_WHO,
 } from '@/memory/followup-logic';
-import { exchangeText } from '@/memory/search-logic';
 
 import { frac, Replay } from './replay';
 
@@ -129,14 +127,14 @@ const NOW = new Date(2026, 11, 5, 10, 0).getTime();
 
 /**
  * Ways to keep a typed line from becoming a follow-up when it holds nothing to do, measured side
- * by side (only the shipped one is in the app): none (the follow-up prompt alone), letters (the
- * forced choice TYPED_SYSTEM), yesno (one plain yes/no question with both sides).
+ * by side. Tried before and dropped (5 Dec, one run): a forced choice by letter first (found
+ * 4/10, quiet 7/8) and a plain yes/no question first (found 0/10, quiet 8/8). Here:
+ *   none        the follow-up prompt alone, the line as "Me: …";
+ *   label       the same, the line as "Me (typed to my assistant): …";
+ *   check       none, then a second look at what it proposed (NOT_FOLLOWUP_CHECK);
+ *   labelcheck  label, then the second look.
  */
-const YESNO = (asked: string, reply: string) =>
-  `I typed this to my assistant: "${asked}"\nIt answered: "${reply}"\nDoes my line say that I ` +
-  'myself still have to do something or be somewhere later? A question I asked is not. Answer ' +
-  'yes or no.';
-const DESIGNS = ['none', 'letters', 'yesno'] as const;
+const DESIGNS = ['none', 'label', 'check', 'labelcheck'] as const;
 
 test('followups', async () => {
   const rp = new Replay();
@@ -151,34 +149,28 @@ test('followups', async () => {
   const rows: Row[] = [];
   for (const design of DESIGNS)
     for (const [i, [set, asked, reply, want]] of CASES.entries()) {
-      // The shipped design keeps its case ids, so earlier replies are used again.
-      const id = design === 'letters' ? `fu${i}` : `fu-${design}-${i}`;
+      const id = `fu-${design}-${i}`;
       const ask = rp.ask(id);
-      let read = true;
-      if (reply != null && design === 'letters') {
-        const gate = await ask(
-          typedPrompt(typedExchange(exchangeText(asked, reply))),
-          TYPED_SYSTEM,
-          3,
+      const typed = reply != null;
+      const who = typed && design.startsWith('label') ? TYPED_WHO : 'Me';
+      const lines = [{ id: i + 1, at: NOW, text: asked, who }];
+      const out = await ask(followupPrompt(lines), '', 160);
+      let found = parseFollowups(out, lines);
+      let note = '';
+      if (typed && design.endsWith('check') && found.length) {
+        const c = await ask(
+          notFollowupCheckPrompt(
+            found.map((f) => f.title),
+            asked,
+          ),
+          '',
+          20,
         );
-        if (!rp.done(id)) continue;
-        read = parseTyped(gate);
-      } else if (reply != null && design === 'yesno') {
-        const gate = await ask(YESNO(asked, reply), '', 3);
-        if (!rp.done(id)) continue;
-        read = /^\W*yes\b/i.test(gate.trim());
+        found = unmarked(found, parseSensitive(c, found.length));
+        note = ` [check: ${c.trim().slice(0, 20)}]`;
       }
-      const lines = [{ id: i + 1, at: NOW, text: asked, who: 'Me' }];
-      const out = read ? await ask(followupPrompt(lines), '', 160) : 'NONE';
       if (!rp.done(id)) continue; // no reply yet
-      rows.push({
-        design,
-        set,
-        asked,
-        want,
-        got: parseFollowups(out, lines).length,
-        reply: `${read ? '' : '(not read) '}${out.slice(0, 120)}`,
-      });
+      rows.push({ design, set, asked, want, got: found.length, reply: out.slice(0, 120) + note });
     }
   rp.finish(() => {
     const ok = (r: Row) => Math.min(r.got, 1) === r.want;

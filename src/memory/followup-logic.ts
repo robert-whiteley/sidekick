@@ -100,6 +100,24 @@ export const TYPED_SYSTEM =
   'Line: Remember that the spare key is with the neighbours\n' +
   'Reply: Saved.\nB';
 
+/** How a line the owner typed to the assistant is named in followupPrompt. */
+export const TYPED_WHO = 'Me (typed to my assistant)';
+
+/**
+ * A second look at what the follow-up prompt proposed from a typed line, as its own question
+ * (the shape of the facts' not-a-fact check): which proposals are only the question asked. Read
+ * with parseSensitive / unmarked; an unclear reply drops them all.
+ */
+export function notFollowupCheckPrompt(titles: string[], typed: string): string {
+  return (
+    'The numbered lines were suggested as things I still have to do, from what I typed to my ' +
+    'assistant (below). Which of them did I not say I have to do or go to: I only asked a ' +
+    'question about it? Reply with their numbers separated by commas, or NONE.\n\n' +
+    titles.map((t, i) => `${i + 1}. ${t}`).join('\n') +
+    `\n\nWhat I typed: ${typed.replace(/\s+/g, ' ').slice(0, 400)}`
+  );
+}
+
 /** The two sides of a saved chat exchange, the reply clipped, for the pass above. */
 export function typedExchange(text: string): { asked: string; reply: string } {
   const reply =
