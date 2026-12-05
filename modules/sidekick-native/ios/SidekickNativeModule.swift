@@ -15,6 +15,7 @@ public class SidekickNativeModule: Module {
     Events("onLlmText", "onPartialTranscript")
 
     OnCreate {
+      _ = SidekickNativeModule.startedAt
       DispatchQueue.main.async { UIDevice.current.isBatteryMonitoringEnabled = true }
       PushToTalk.shared.onPartial = { [weak self] text in
         self?.sendEvent("onPartialTranscript", ["text": text, "source": "ptt"])
@@ -326,6 +327,27 @@ public class SidekickNativeModule: Module {
       Health.read(type, from, to) { promise.resolve($0) }
     }
 
+    // Sidekick's own memory now and its peak (the system's footprint counters for this app),
+    // processor time and how long it has run: read when the user asks, and by the light sampler.
+    Function("appStatus") { () -> [String: Any] in
+      var info = task_vm_info_data_t()
+      var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+      let kr = withUnsafeMutablePointer(to: &info) { ptr -> kern_return_t in
+        ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+          task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+        }
+      }
+      let ok = kr == KERN_SUCCESS
+      return [
+        "rssBytes": ok ? Double(info.phys_footprint) : -1.0,
+        "peakRssBytes": ok ? Double(info.ledger_phys_footprint_peak) : -1.0,
+        "cpuMs": Double(clock()) * 1000.0 / Double(CLOCKS_PER_SEC),
+        "upMs": (ProcessInfo.processInfo.systemUptime - SidekickNativeModule.startedAt) * 1000.0,
+        "permissions": "[]",
+        "installer": "",
+      ]
+    }
+
     Function("headphonesOn") { () -> Bool in
       let worn: [AVAudioSession.Port] = [
         .headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .usbAudio, .carAudio,
@@ -333,6 +355,9 @@ public class SidekickNativeModule: Module {
       return AVAudioSession.sharedInstance().currentRoute.outputs.contains { worn.contains($0.portType) }
     }
   }
+
+  /// When the module was created (about when the app started), on the system's uptime clock.
+  static let startedAt = ProcessInfo.processInfo.systemUptime
 
   /// "iPhone14,4" (iPhone 13 mini).
   static func machine() -> String {

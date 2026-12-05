@@ -195,6 +195,8 @@ import {
   withoutQueued,
   withOwed,
 } from './send-queue';
+import { keepDraft, keepWaiting, keptWaiting, takeDraft } from './waiting-kept';
+import { startTimes } from '@/engine/start-times';
 import { ChatHeader } from './ChatHeader';
 import { chatBridge, chatTail } from './chat-bridge';
 import { LiveFrame } from './LiveFrame';
@@ -321,11 +323,12 @@ export function AskScreen({
   );
   const [live, setLive] = useState(liveCameraOn);
   const [useCamera, setUseCamera] = useState(false);
-  const [question, setQuestionState] = useState('');
+  // Words typed and not sent before a short absence are back in the box (waiting-kept.ts).
+  const [question, setQuestionState] = useState(takeDraft);
   // The words in the box right now. Send reads them here and empties the box in the same step, so
   // a second press handled before the screen has drawn again (a fast double tap) finds nothing
   // left to send. Read from the drawn `question`, it sent the same words again as a second turn.
-  const questionRef = useRef('');
+  const questionRef = useRef(question);
   const setQuestion = useCallback((next: string | ((cur: string) => string)) => {
     questionRef.current = typeof next === 'function' ? next(questionRef.current) : next;
     setQuestionState(questionRef.current);
@@ -396,11 +399,14 @@ export function AskScreen({
   // Spoken back-and-forth: follow-ups keep the chat; one heard mid-answer waits for it to stop.
   const conversation = useRef(new Conversation());
   // Sent while answering (typed, said or from the wake word): waits its turn (send-queue.ts).
-  const [queue, setQueueState] = useState<QueuedMessage[]>([]);
-  const queueRef = useRef<QueuedMessage[]>([]);
+  // Those the last open never started on are back, asked in turn once the model is ready
+  // (waiting-kept.ts); each change is kept, so one that has started is never asked twice.
+  const [queue, setQueueState] = useState<QueuedMessage[]>(keptWaiting);
+  const queueRef = useRef<QueuedMessage[]>(queue);
   const setQueue = (f: (q: QueuedMessage[]) => QueuedMessage[]) => {
     queueRef.current = f(queueRef.current);
     setQueueState(queueRef.current);
+    keepWaiting(queueRef.current);
   };
   /** The queued message whose text is in the box: it doesn't start until the edit ends. */
   const [editingQueued, setEditingQueuedState] = useState<string | null>(null);
@@ -581,6 +587,16 @@ export function AskScreen({
     }
   };
 
+  // Going behind another app: the words typed and not sent are kept for a short absence.
+  useEffect(() => {
+    startTimes.mark('chat on screen');
+    const sub = AppState.addEventListener('change', (st) => {
+      // Back in front, they are in the box itself again (kept ones would outlive their send).
+      keepDraft(st === 'active' || editingQueuedRef.current ? '' : questionRef.current);
+    });
+    return () => sub.remove();
+  }, []);
+
   // Warm the model up in the background so the first question is quicker.
   useEffect(() => {
     ensureLlm(setStatus)
@@ -723,6 +739,7 @@ export function AskScreen({
       .catch((e) => console.log(`[chat] history failed: ${errorLabel(e)}`))
       .finally(() => {
         setHistoryReady(true);
+        startTimes.mark('chat history shown');
         // Android, once: "Make Sidekick your phone's assistant" (the only thing offered after
         // install; other permissions are asked when first needed).
         offerAssistant(Platform.OS, SidekickNative);
@@ -753,6 +770,7 @@ export function AskScreen({
       SidekickNative.addListener('onWake', () => setStatus('Listening…')),
       // The words so far, live while the user talks; the final text replaces them.
       SidekickNative.addListener('onPartialTranscript', (e) => {
+        if (e.source === 'ptt') startTimes.mark('first words heard');
         if (e.source === 'ptt' && e.text !== heardRef.current.text)
           heardRef.current = { ...heardRef.current, lastWordAt: Date.now(), text: e.text };
         // Dictating: the words so far go straight into the field (the final text replaces them).
@@ -1171,7 +1189,7 @@ export function AskScreen({
 
   // Several photos and files can wait: what waits already (a photo, or a file not sent yet)
   // moves over, and the new one takes its place. False when the message is full.
-  const keepWaiting = useCallback((): boolean => {
+  const keepAttachmentsWaiting = useCallback((): boolean => {
     const pending = filePendingRef.current ? attachmentRef.current : null;
     const now = waitingNow(photoRef.current, pending);
     if (!now) return true;
@@ -1209,13 +1227,13 @@ export function AskScreen({
 
   const attachPhoto = useCallback(
     (p: ComposerPhoto) => {
-      if (photoRef.current?.path !== p.path && !keepWaiting()) {
+      if (photoRef.current?.path !== p.path && !keepAttachmentsWaiting()) {
         if (p.from === 'camera') SidekickNative.deleteFile(p.path);
         return;
       }
       setPhoto(p);
     },
-    [keepWaiting, setPhoto],
+    [keepAttachmentsWaiting, setPhoto],
   );
 
   // Shared into Sidekick from another app, or attached with the paperclip: a picture or a file,
@@ -1244,7 +1262,7 @@ export function AskScreen({
           // A photo or an unsent file waiting: this one joins it. A file already sent (the
           // chat's attachment) is replaced, as before.
           if (photoRef.current || filePendingRef.current) {
-            if (!keepWaiting()) return;
+            if (!keepAttachmentsWaiting()) return;
           } else if (attachmentRef.current && attachmentRef.current.at !== a.at) closeAttachment();
           attachmentRef.current = a;
           setAttachment(a);
@@ -1253,7 +1271,7 @@ export function AskScreen({
         .catch((e) => console.log(`[share] ${errorLabel(e)}`))
         .finally(() => setStatus(''));
     },
-    [attachPhoto, closeAttachment, keepWaiting, setFilePending, setQuestion],
+    [attachPhoto, closeAttachment, keepAttachmentsWaiting, setFilePending, setQuestion],
   );
   useEffect(() => watchShares(openShared), [openShared]);
   const attachFile = () => {
@@ -1367,6 +1385,7 @@ export function AskScreen({
     heardNow?: Heard,
   ) => {
     const typed = spoken === undefined && !again && !from;
+    if (!from) startTimes.mark('first message sent');
     // Something was asked after a barge-in: no "didn't catch that" for it.
     clearBargeWait();
     // The first-run hello (three things to try) goes once anything is sent; it is posted once.
@@ -1939,6 +1958,7 @@ export function AskScreen({
         `[ask] ${imagePath ? 'photo' : 'text'} ${r.ms} ms ttft ${r.ttftMs} ms${src}` +
           (voiceMs != null ? ` · voice after ${voiceMs} ms` : ''),
       );
+      startTimes.mark('first answer');
     } catch (e) {
       setSpeakingId(null);
       setProgress('');
@@ -2233,7 +2253,7 @@ export function AskScreen({
 
   useEntry(
     entry,
-    (kind) => entryReady(kind, { idle: !busy && !busyRef.current, cameraOn, cameraReady }),
+    (kind) => entryReady(kind, { cameraOn, cameraReady }),
     (e) => {
       // App icon shortcuts: live camera, Listen on.
       if (e.kind === 'camera') return void (live ? undefined : toggleLive());
@@ -2587,6 +2607,7 @@ export function AskScreen({
                 queue={queue}
                 theme={theme}
                 editingId={editingQueued}
+                gettingReady={phase === 'loading'}
                 onSendNow={sendQueuedNow}
                 onEdit={editQueuedMessage}
                 onRemove={removeQueued}
