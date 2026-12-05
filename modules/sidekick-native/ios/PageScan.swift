@@ -1,4 +1,5 @@
 import CoreImage
+import ImageIO
 import UIKit
 import UniformTypeIdentifiers
 
