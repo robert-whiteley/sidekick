@@ -101,9 +101,16 @@ export const CONTROLS: GuideControl[] = [
     id: 'menu',
     says:
       'Menu button (top left): New chat (clears the conversation on screen; memories stay), ' +
-      'Memory, and Off the record (a chat that is not saved).',
+      'Memory, Live captions (what people say, as large text) and Off the record (a chat that ' +
+      'is not saved).',
     file: HEADER,
-    marks: ['accessibilityLabel="Menu"', "item('New chat'", "item('Memory'", "'Off the record'"],
+    marks: [
+      'accessibilityLabel="Menu"',
+      "item('New chat'",
+      "item('Memory'",
+      "item('Live captions'",
+      "'Off the record'",
+    ],
   },
   {
     id: 'listen',
@@ -241,8 +248,10 @@ export const CAN_DO: GuideAbility[] = [
     needs: (s) => (s.liveCamera ? null : 'the live camera is off now'),
   },
   {
-    says: 'Listen: listen in the background and keep notes of conversations',
-    tools: ['listening'],
+    says:
+      'Listen: listen in the background, keep notes of conversations, and give meeting notes ' +
+      'with action items when asked',
+    tools: ['listening', 'name_voice'],
     ios: false,
     needs: (s) => (s.listening ? null : 'Listen is off now'),
   },

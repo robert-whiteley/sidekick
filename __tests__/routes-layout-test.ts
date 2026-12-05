@@ -28,8 +28,9 @@ describe('src/app holds only routes', () => {
 /**
  * The Ask Sidekick bar (features/ask/AskBar.tsx, the main chat) is docked on every page that is
  * not the chat itself: a page is built on features/settings/Page, which carries it, or renders
- * the bar itself. The chat, the speed test (a development screen) and the erase brush (the whole
- * screen is the photo and its two buttons) have none.
+ * the bar itself. The chat, the speed test (a development screen), the erase brush (the whole
+ * screen is the photo and its two buttons) and live captions (the whole screen is the large
+ * text, and the microphone is hearing for it) have none.
  */
 describe('the Ask Sidekick bar is on every page', () => {
   const NO_BAR = [
@@ -37,6 +38,7 @@ describe('the Ask Sidekick bar is on every page', () => {
     'src/app/index.tsx',
     'src/app/bench.tsx',
     'src/app/erase.tsx',
+    'src/app/captions.tsx',
   ];
   const read = (p: string) => fs.readFileSync(`${root}/${p}`, 'utf8');
   /** The route's own source and that of the screen component it renders from src/features. */

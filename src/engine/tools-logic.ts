@@ -279,9 +279,17 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'recap',
-    desc: 'summary of a time span or of a topic from memory',
+    desc: 'summary of a time span or of a topic from memory, or notes of a meeting heard',
     kind: 'answer',
-    args: { from: when('start'), to: when('end'), topic: s('topic, if any') },
+    args: {
+      from: when('start'),
+      to: when('end'),
+      topic: s('topic, if any'),
+      meeting: {
+        type: 'boolean',
+        desc: 'true for the notes, decisions or action items of a meeting or conversation',
+      },
+    },
   },
   {
     name: 'research',
@@ -682,9 +690,16 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'listening',
-    desc: 'start or stop listening to the conversations around me',
+    desc: 'start or stop listening to the conversations around me, or show them as live captions',
     kind: 'action',
-    args: { on: bool() },
+    args: {
+      on: bool(),
+      // The captions screen (captions.ts): large text of what is heard; Listen is left as it is.
+      captions: {
+        type: 'boolean',
+        desc: 'true to show what is said as large text on the screen (live captions, subtitles for people talking)',
+      },
+    },
   },
   {
     name: 'camera',
@@ -1041,6 +1056,8 @@ export const NOT_IN_ROUTINES = new Set([
   'file_action',
   'save_as',
   'screen_text',
+  // Voices heard are named by the user in the chat, never by a routine's text.
+  'name_voice',
 ]);
 const norm = (q: string) =>
   ` ${q

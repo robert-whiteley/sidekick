@@ -152,6 +152,16 @@ const CAN = {
 // Made up, after feedback from the phone (1.0.1): the app's own chat, data, controls and camera
 // against the phone's, and feedback about the app.
 const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = [
+  // Live captions (made up): the captions screen is the listening tool's.
+  ['cap-live', 'Show live captions', ['do:listening']],
+  ['cap-subs', 'Put up subtitles of what the people around me are saying', ['do:listening']],
+  ['cap-hear', "I'm hard of hearing, show what my friend says as big text", ['do:listening']],
+  ['cap-open', 'Open captions', ['do:listening']],
+  // Meeting notes (made up): the recap tool's, as a time span's or a topic's summary is.
+  ['meet-notes', 'Give me the notes from that meeting', ['do:recap']],
+  ['meet-actions', 'What were the action items from the conversation I just had?', ['do:recap']],
+  ['meet-decide', 'What did we decide in the meeting this morning?', ['do:recap', 'answer']],
+  ['meet-sofar', 'Summarise the meeting so far', ['do:recap']],
   ['app-clear-chat', 'Delete the chat', ['do:new_chat']],
   ['app-clear-chat2', 'Clear this conversation', ['do:new_chat']],
   ['app-wipe-all', 'Delete everything Sidekick has saved', ['do:app_setting']],
@@ -313,7 +323,28 @@ const TRIP = {
 const found: DeviceState = { found: true, answer: true };
 const answered: DeviceState = { answer: true };
 const screen: DeviceState = { screen: true, answer: true };
+// Meeting notes just shown with a voice that has no name (name_voice), and near requests in
+// that state that are not about who spoke.
+const NOTES = {
+  q: 'Give me the notes from that meeting',
+  a: '**Conversation with Person 2, Person 3 and me** (14:10–14:42)\nWe set the launch date.\n**Action items**\n- Person 2 will send the deck by Friday',
+};
+const voices: DeviceState = { voices: true, answer: true };
 const DEVICE: [string, string, string[], Partial<Item>][] = [
+  ['dev-voice', 'Person 2 is Sam', ['do:name_voice'], { prev: NOTES, device: voices }],
+  [
+    'dev-voice-was',
+    'The second person was my manager, Dana',
+    ['do:name_voice'],
+    { prev: NOTES, device: voices },
+  ],
+  ['dev-voice-call', 'Call Sam', ['do:call'], { prev: NOTES, device: voices }],
+  [
+    'dev-voice-remind',
+    'Remind me to chase the deck on Monday',
+    ['do:reminder'],
+    { prev: NOTES, device: voices },
+  ],
   ['dev-share', 'Share that file', ['do:file_action'], { prev: FOUND, device: found }],
   ['dev-delete', 'Delete it from my phone', ['do:file_action'], { prev: FOUND, device: found }],
   ['dev-rename', 'Rename it to Acme November', ['do:file_action'], { prev: FOUND, device: found }],

@@ -281,6 +281,11 @@ async function toolOutcome(
       });
       return { kind: 'plan', plan };
     }
+    case 'name_voice': {
+      if (ctx.routine) return null;
+      const { nameVoice } = await import('./meeting-notes');
+      return { kind: 'reply', text: await nameVoice(str(a.voice), str(a.name)), done: true };
+    }
     case 'save_as': {
       if (ctx.routine) return null;
       const { runSaveAs } = await import('./save-as');
@@ -305,7 +310,16 @@ async function toolOutcome(
           ? { from, to, label: spanLabel(from, to, now.getTime()) }
           : null;
       // A topic with no span: the latest stretch about it ("recap what we've been working on").
-      return { kind: 'recap', req: { range, topic, stretch: !range && !!topic } };
+      return {
+        kind: 'recap',
+        req: {
+          range,
+          topic,
+          stretch: !range && !!topic,
+          // Notes of what Listen heard are the chat's: never from a routine's text.
+          ...(a.meeting === true && !ctx.routine ? { meeting: true } : {}),
+        },
+      };
     }
     case 'message':
     case 'email': {
@@ -605,6 +619,12 @@ async function toolOutcome(
       return rate === null ? null : command({ type: 'speed', rate });
     }
     case 'listening':
+      // Live captions: the captions screen opens; Listen itself is left as it is.
+      if (a.captions === true) {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { openCaptions } = require('./captions') as typeof import('./captions');
+        return { kind: 'reply', text: openCaptions(), done: true };
+      }
       return command({ type: 'listening', on: a.on === true });
     case 'camera':
       return command({ type: 'camera', on: a.on === true });
