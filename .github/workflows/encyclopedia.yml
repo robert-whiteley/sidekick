@@ -5,9 +5,10 @@ name: Offline encyclopedia
 # so is the file.
 #   gh workflow run encyclopedia.yml [-f snapshot=20231101] [-f publish=true]
 # Without publish the file is only kept with the run for 14 days. With publish it becomes a
-# pre-release of this repository named encyclopedia-simple-<snapshot> (free hosting for a public
-# repository; nothing is paid for), whose address and SHA-256 are then pinned in
-# src/engine/models.ts. A release that already exists is left as it is.
+# pre-release of this repository named encyclopedia-simple-<snapshot> (free for a public
+# repository; nothing is paid for). Publishing is the owner's choice: the app does not download
+# from this repository, because that address would put the developer's account in the app
+# (ARCHITECTURE.md, "Offline encyclopedia data"). A release that already exists is left as it is.
 on:
   # A branch named encyclopedia/<anything> builds it too (never publishes).
   push:
