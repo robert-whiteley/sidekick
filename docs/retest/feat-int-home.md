@@ -15,3 +15,12 @@ HomeKit capability (the build's entitlement `com.apple.developer.homekit`; EAS s
 6. Deny the permission (Settings -> Privacy & Security -> HomeKit), ask again. Pass: the reply says to allow Sidekick under HomeKit.
 7. Save a Home Assistant address and token. Pass: requests now go to the box (reply says "your Home Assistant box").
    Log lines: `[home] request failed` only on a failure; no names or addresses are logged.
+
+## Siri and Shortcuts intents (iPhone)
+
+Needs a build that includes `app-intents/SidekickKeepIntents.swift` (a store build or dev client; not a JS update).
+
+1. Say "Add a note in Sidekick" (or run the Add a note action in Shortcuts). Give some words. Pass: Sidekick opens, a line "Saved to your notes in Sidekick." appears, and the note is in Notes (Memory).
+2. "Remember this in Sidekick", say "my locker code is 2468". Pass: "Got it, I'll remember that."; asking "what is my locker code" later answers it. With Off the record on: it says it won't keep it.
+3. In Shortcuts make: Ask Sidekick and get the answer (Question: "What is 12 times 12?") then Show Result. Pass: Sidekick opens, answers, and Shortcuts shows the same answer. If the model takes more than two minutes Shortcuts shows "Sidekick was still working on it."
+4. Both of these also work while the model is still loading for note and remember (no model involved); the ask waits its turn.

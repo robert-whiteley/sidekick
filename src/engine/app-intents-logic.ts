@@ -20,14 +20,39 @@ export const INTENT_MAX_AGE_MS = 2 * 60_000;
 /** A question longer than this is cut (Siri dictation or a Shortcuts text can be anything). */
 export const MAX_INTENT_TEXT = 2000;
 
+/** The text a Siri or Shortcuts parameter carried, tidied and capped; '' when it carried none. */
+function textParam(v: unknown, keepLines = false): string {
+  if (typeof v !== 'string') return '';
+  const t = keepLines ? v.replace(/[ \t]+/g, ' ').trim() : v.replace(/\s+/g, ' ').trim();
+  return t.slice(0, MAX_INTENT_TEXT);
+}
+
+/** The key the app stores an answer under for the Shortcut waiting on [token] (native kv). */
+export const answerKey = (token: string) => `intent.answer.${token}`;
+
+/** A reply token is the UUID the Swift intent made: anything else is ignored. */
+const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const replyToken = (v: unknown): string | undefined =>
+  typeof v === 'string' && TOKEN.test(v) ? v : undefined;
+
+/** The most characters of an answer handed back to a Shortcut. */
+export const MAX_ANSWER_CHARS = 8000;
+
 /** One invocation → an entry request, or null if it is unknown or has no question. */
 export function entryFromIntent(inv: Invocation): EntryRequest | null {
   switch (inv.name) {
-    case 'ask': {
-      const q = inv.params?.question;
-      const text =
-        typeof q === 'string' ? q.replace(/\s+/g, ' ').trim().slice(0, MAX_INTENT_TEXT) : '';
-      return text ? { kind: 'ask', nonce: inv.id, text } : null;
+    case 'ask':
+    case 'askForText': {
+      const text = textParam(inv.params?.question);
+      if (!text) return null;
+      const reply = inv.name === 'askForText' ? replyToken(inv.params?.reply) : undefined;
+      if (inv.name === 'askForText' && !reply) return null;
+      return { kind: 'ask', nonce: inv.id, text, ...(reply ? { reply } : {}) };
+    }
+    case 'note':
+    case 'remember': {
+      const text = textParam(inv.params?.text, true);
+      return text ? { kind: inv.name, nonce: inv.id, text } : null;
     }
     case 'listen':
       return { kind: 'listen', nonce: inv.id };

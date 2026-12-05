@@ -218,6 +218,8 @@ import { watchCalls } from '@/engine/call-voice';
 import type { Box } from './screen-crop-logic';
 import { NO_WORDS, screenWords, setScreenNow } from '@/engine/screen-read';
 import { DARK, LIGHT } from './theme';
+import { answerKey, MAX_ANSWER_CHARS } from '@/engine/app-intents-logic';
+import { keepFromIntent } from '@/engine/intent-keep';
 import { useEntry } from './useEntry';
 import { type SharedItem, sharedComposerText, sharedKind, watchShares } from '@/engine/share-in';
 import {
@@ -383,6 +385,8 @@ export function AskScreen({
   /** A spoken answer is still being said: background passes are held until the voice is idle. */
   const awaitingVoiceRef = useRef(false);
   const busyRef = useRef(true);
+  /** A Shortcut waiting for the answer to this question (app-intents-logic.ts answerKey). */
+  const intentReplyRef = useRef<{ token: string; q: string } | null>(null);
   const askRef = useRef<(q: string, followUp?: boolean, heard?: Heard) => void>(() => {});
   // A routine run shown like a question (routines.ts): its label and "routine" mode for ask().
   const routineRef = useRef<{ label: string } | null>(null);
@@ -1459,6 +1463,9 @@ export function AskScreen({
     bargedRef.current = false;
     stopReasonRef.current = null;
     answerOver();
+    // This is the question a Shortcut is waiting on: its answer is handed back when it ends.
+    const replyTo = intentReplyRef.current?.q === q ? intentReplyRef.current : null;
+    if (replyTo) intentReplyRef.current = null;
     // Questions a Send now stopped before their answer began: answered together with this one.
     const owed = owedRef.current;
     owedRef.current = [];
@@ -1845,6 +1852,11 @@ export function AskScreen({
       });
       stopReasonRef.current = null;
       answerOver();
+      if (replyTo)
+        SidekickNative.kvSet(
+          answerKey(replyTo.token),
+          (written || FAILED_TEXT).slice(0, MAX_ANSWER_CHARS),
+        );
       busyRef.current = false;
       // Nothing is being written now: no bubble keeps its "writing" dot (chat-logic.ts).
       setMessages(settlePending);
@@ -2124,7 +2136,20 @@ export function AskScreen({
       }
       // iPhone App Intents: a question from Siri or Shortcuts, or "What am I looking at?" (on
       // iPhone that opens the camera; the next send takes the photo).
-      if (e.kind === 'ask') return void (e.text ? ask(e.text) : undefined);
+      if (e.kind === 'ask') {
+        // From the Shortcuts action that hands the answer back: remembered until it is asked.
+        if (e.text && e.reply) intentReplyRef.current = { token: e.reply, q: e.text };
+        return void (e.text ? ask(e.text) : undefined);
+      }
+      // "Add a note" / "Remember this": kept as given, no model (intent-keep.ts).
+      if (e.kind === 'note' || e.kind === 'remember') {
+        const kind = e.kind;
+        void keepFromIntent(kind, e.text ?? '', offRecordRef.current).then((text) => {
+          const at = Date.now();
+          setMessages((m) => [...m, { id: `k${at}`, role: 'assistant', text, at }]);
+        });
+        return;
+      }
       if (e.kind === 'look') return void ask(DEFAULT_PHOTO_QUESTION);
       if (e.kind === 'capture') {
         // Stays open (the entry is cleared next) until the photo is saved.
