@@ -223,6 +223,8 @@ object MicLoop {
     pttPartials.reset()
     // Speech-to-text may have been let go while it was quiet: load it while the user talks.
     SpeechEngine.warmAsr()
+    // A question is starting: the camera keeps what is in view and holds background work.
+    runCatching { dev.sidekick.engine.camera.LiveCapture.markWake() }
     ensureRunning(ctx)
   }
 
@@ -613,12 +615,15 @@ object MicLoop {
             awaitingQuestionUntil = System.currentTimeMillis() + QUESTION_WINDOW_MS
             wakeAt = heard.total + samples.size
             engine.warmAsr()
+            // The camera keeps what was in view now and stops background work for the answer.
+            runCatching { dev.sidekick.engine.camera.LiveCapture.markWake() }
             emit("onWake", emptyMap())
           } else if (!bargedIn && !turns.hasSaid(WakeCut.normalize(wakePhrase).split(" ").last())) {
             // The wake word always interrupts (short clips can't be told apart by voice), unless
             // Sidekick itself just said it.
             awaitingQuestionUntil = System.currentTimeMillis() + QUESTION_WINDOW_MS
             wakeAt = heard.total + samples.size
+            runCatching { dev.sidekick.engine.camera.LiveCapture.markWake() }
             bargeIn("wake word")
           }
         }
