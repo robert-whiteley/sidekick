@@ -10,7 +10,16 @@ import {
   readingLine,
   type ChatMedia,
 } from '@/features/media/answer-media';
-import { AppText, Card, ProgressBar, radius, space, TextButton, useCopied } from '@/ui';
+import {
+  AppText,
+  Card,
+  DARK_COLORS,
+  ProgressBar,
+  radius,
+  space,
+  TextButton,
+  useCopied,
+} from '@/ui';
 
 const uri = (p: string) => (p.includes('://') ? p : `file://${p}`);
 
@@ -102,7 +111,7 @@ export function VideoSourceCard({
 const styles = StyleSheet.create({
   card: { width: 320, maxWidth: '100%', gap: space.xs },
   top: { flexDirection: 'row', gap: space.sm },
-  thumb: { width: 96, height: 72, borderRadius: radius.sm, backgroundColor: '#000' },
+  thumb: { width: 96, height: 72, borderRadius: radius.sm, backgroundColor: DARK_COLORS.media },
   text: { flex: 1, gap: 2 },
   at: { fontVariant: ['tabular-nums'] },
   progress: { gap: space.xs },

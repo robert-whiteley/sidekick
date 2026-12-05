@@ -4,7 +4,7 @@ import { FlatList, Image, StyleSheet, View } from 'react-native';
 import { clock } from '@/features/media/media-logic';
 import { mediaLabel, stripCaption, type ChatMedia } from '@/features/media/answer-media';
 import { MomentPlayer } from '@/features/media/MomentPlayer';
-import { AppText, radius, space, Tappable, useColors } from '@/ui';
+import { AppText, DARK_COLORS, radius, space, Tappable, useColors } from '@/ui';
 
 const THUMB = 96;
 const uri = (p: string) => (p.includes('://') ? p : `file://${p}`);
@@ -66,6 +66,11 @@ const styles = StyleSheet.create({
   label: { paddingHorizontal: space.xs },
   list: { gap: space.xs, paddingHorizontal: space.xs },
   item: { width: THUMB, gap: 2 },
-  thumb: { width: THUMB, height: THUMB * 0.75, borderRadius: radius.sm, backgroundColor: '#000' },
+  thumb: {
+    width: THUMB,
+    height: THUMB * 0.75,
+    borderRadius: radius.sm,
+    backgroundColor: DARK_COLORS.media,
+  },
   time: { textAlign: 'center', fontVariant: ['tabular-nums'] },
 });
