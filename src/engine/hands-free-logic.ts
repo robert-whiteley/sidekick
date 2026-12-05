@@ -1,6 +1,6 @@
 /**
- * Hands-free (driving / walking) mode, quiet hours, reading incoming messages aloud, the daily
- * briefing. Pure; tested in __tests__/hands-free-logic-test.ts.
+ * Hands-free (driving / walking) mode, reading incoming messages aloud, the daily briefing.
+ * Speech is never silenced by the clock or by Do Not Disturb. Pure; tested in __tests__/hands-free-logic-test.ts.
  * Runtime wiring: engine/hands-free.ts.
  */
 import type { MessageThread } from '@/integrations/native';
@@ -35,30 +35,6 @@ export function handsFreeActive(
     default:
       return o.car || o.walkMode;
   }
-}
-
-/** Minutes since midnight in [start, end), wrapping past midnight (22:00–07:00). */
-export function inQuietWindow(now: Date, start: number, end: number): boolean {
-  const m = now.getHours() * 60 + now.getMinutes();
-  if (start === end) return false;
-  return start < end ? m >= start && m < end : m >= start || m < end;
-}
-
-/**
- * May Sidekick speak out loud now? Not during quiet hours or Do Not Disturb, unless it is going
- * into headphones (or the car, where the driver asked for it).
- */
-export function speechAllowed(o: {
-  quiet: boolean;
-  now: Date;
-  start: number;
-  end: number;
-  dnd: boolean;
-  private: boolean;
-}): boolean {
-  if (o.private) return true;
-  if (o.dnd) return false;
-  return !(o.quiet && inQuietWindow(o.now, o.start, o.end));
 }
 
 export function readIncomingWanted(

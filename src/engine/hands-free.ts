@@ -1,5 +1,5 @@
 /**
- * Runtime side of hands-free mode, quiet hours, read-back, reading incoming messages aloud, the
+ * Runtime side of hands-free mode, read-back, reading incoming messages aloud, the
  * daily briefing and haptics. Logic lives in hands-free-logic.ts / readback-logic.ts (tested).
  */
 import { drafts, noteThreadRead } from './actions';
@@ -10,11 +10,10 @@ import {
   isCarDevice,
   newIncoming,
   readIncomingWanted,
-  speechAllowed,
 } from './hands-free-logic';
 import { readBackWanted } from './readback-logic';
 import { getSettings } from './settings';
-import { doNotDisturb, messageThreads } from '@/integrations/native';
+import { messageThreads } from '@/integrations/native';
 import type { Draft } from '@/integrations/types';
 
 /** The headset button counts as "walking" for this long after its last press. */
@@ -47,25 +46,11 @@ function privateAudio(): boolean {
   return headphonesOn() || carConnected();
 }
 
-/** May Sidekick speak out loud now (quiet hours, Do Not Disturb)? */
-export function canSpeakNow(now = new Date()): boolean {
-  const s = getSettings();
-  return speechAllowed({
-    quiet: s.quietSpeech ?? true,
-    now,
-    start: s.quietStart,
-    end: s.quietEnd,
-    dnd: doNotDisturb(),
-    private: privateAudio(),
-  });
-}
-
 /** Should this draft be read back before it sends? */
 export function readBackOn(spoken: boolean): boolean {
   return readBackWanted(getSettings().readBack, {
     spoken,
     handsFree: handsFreeOn(),
-    speechAllowed: canSpeakNow(),
   });
 }
 
@@ -103,7 +88,7 @@ const POLL_MS = 5000;
 
 /**
  * Watches for new messages while the app runs and calls [say] with the text to speak (when the
- * setting, headphones and quiet hours allow). Returns a stop function.
+ * setting and headphones allow). Returns a stop function.
  */
 export function watchIncoming(say: (text: string) => void): () => void {
   let since = Date.now();
@@ -117,7 +102,6 @@ export function watchIncoming(say: (text: string) => void): () => void {
       !readIncomingWanted(s.readIncoming, { headphones: privateAudio(), handsFree: handsFreeOn() })
     )
       return;
-    if (!canSpeakNow()) return;
     const fresh = newIncoming(messageThreads(true), since);
     if (!fresh.length) return;
     since = Math.max(since, ...fresh.map((f) => f.at));
