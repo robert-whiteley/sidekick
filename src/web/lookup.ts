@@ -43,6 +43,7 @@ import {
   parseGdelt,
   topicWords,
 } from './news-logic';
+import { offlineContext } from './encyclopedia-logic';
 import { type Fetch, type PrivateInit, privateFetch } from './net';
 import { politeFetch } from './rate-limit';
 import { netCounts, onServerReachedAgain } from './reachability';
@@ -283,6 +284,15 @@ export type LookupDeps = {
    */
   unreachable?: () => boolean;
   /**
+   * The optional encyclopedia kept on the phone (encyclopedia.ts): searched there, with the same
+   * search words, when the internet is off or cannot be reached. Nothing is sent.
+   */
+  offlineCopy?: {
+    ready: () => boolean;
+    search: (words: string) => Promise<WebSource[]>;
+    snapshot: () => string;
+  };
+  /**
    * Gemma's search words (names already stripped) and whether it reads the question as news, or
    * null to use the rule-based query. [previous]: the exchange just before, for a follow-up
    * that leans on it.
@@ -303,6 +313,11 @@ async function knownNames(): Promise<string[]> {
 
 let lastUnreachable = false;
 
+// Loaded when first needed: it opens a database file.
+const encyclopedia = () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('./encyclopedia') as typeof import('./encyclopedia');
+
 const defaultDeps: LookupDeps = {
   enabled: () => getSettings().webLookup,
   searxUrl: () => getSettings().searxngUrl,
@@ -318,6 +333,11 @@ const defaultDeps: LookupDeps = {
     return found;
   },
   unreachable: () => lastUnreachable,
+  offlineCopy: {
+    ready: () => encyclopedia().encyclopediaReady(),
+    search: (words) => encyclopedia().searchEncyclopedia(words),
+    snapshot: () => encyclopedia().encyclopediaSnapshot(),
+  },
   // Loading the model isn't counted in the budget: the answer needs it next anyway.
   writeQuery: async (question, names, previous) => {
     await ensureLlm();
@@ -360,7 +380,10 @@ export async function askWithLookup<T extends Asked>(
    */
   opts: { force?: boolean; news?: boolean; follows?: boolean } = {},
 ): Promise<T & { web: WebSource[]; webQuery?: string; offline?: boolean }> {
-  if (!deps.enabled() || photo || !opts.force)
+  // The encyclopedia kept on the phone (an optional download) stands in when the internet is
+  // off or out of reach. It has no news.
+  const copy = deps.offlineCopy?.ready() ? deps.offlineCopy : null;
+  if (photo || !opts.force || (!deps.enabled() && !copy))
     return { ...(await ask(build(''), onText)), web: [] };
   const names = await deps.knownNames().catch(() => [] as string[]);
   const wantNews = !!opts.news;
@@ -369,12 +392,15 @@ export async function askWithLookup<T extends Asked>(
   let webQuery: string | undefined;
   /** A lookup was wanted but there was no internet (the question can wait for it). */
   let offline = false;
+  /** The sources are entries of the copy on the phone, not from an online search. */
+  let fromCopy = false;
   const lookup = async (): Promise<WebSource[]> => {
-    if (!(await deps.online())) {
+    const net = deps.enabled() && (await deps.online());
+    if (!net && !copy) {
       offline = true;
       return [];
     }
-    onStatus?.('Looking it up online…');
+    onStatus?.(net ? 'Looking it up online…' : 'Looking it up in the offline encyclopedia…');
     const t0 = Date.now();
     const fromModel = await deps.writeQuery(question, names, previous).catch(() => null);
     const q =
@@ -391,12 +417,20 @@ export async function askWithLookup<T extends Asked>(
       feeds: deps.feeds(),
       now: deps.now(),
     };
-    const found = await deps.search(q, searchOpts).catch(() => [] as WebSource[]);
-    if (!found.length && deps.unreachable?.()) offline = true;
+    let found = net ? await deps.search(q, searchOpts).catch(() => [] as WebSource[]) : [];
+    const noNet = !net || (!found.length && !!deps.unreachable?.());
+    if (noNet && copy && !searchOpts.news) {
+      found = await copy.search(q).catch(() => [] as WebSource[]);
+      fromCopy = found.length > 0;
+    }
+    // Nothing from anywhere and Online is on: the question can wait for the internet.
+    if (noNet && !found.length && deps.enabled()) offline = true;
     onStatus?.(
       found.length
         ? `Reading ${found.length} ${found.length === 1 ? 'source' : 'sources'}…`
-        : 'Nothing found online',
+        : net
+          ? 'Nothing found online'
+          : 'Nothing found in the offline encyclopedia',
     );
     // Timings only (no question text) for checking budgets on a phone.
     console.log(
@@ -408,11 +442,13 @@ export async function askWithLookup<T extends Asked>(
   const web = await lookup();
   // Three different things to tell the model: what was found, that the search found nothing, or
   // that no search could run. Only the last may be answered as "could not get online".
-  const webPart = web.length
-    ? webContext(web, deps.now())
-    : offline
-      ? LOOKUP_OFFLINE_NOTE
-      : lookupFailedNote(webQuery);
+  const webPart = fromCopy
+    ? offlineContext(web, copy?.snapshot() ?? '')
+    : web.length
+      ? webContext(web, deps.now())
+      : offline || !deps.enabled()
+        ? LOOKUP_OFFLINE_NOTE
+        : lookupFailedNote(webQuery);
   return {
     ...(await ask(build(webPart), onText)),
     web,

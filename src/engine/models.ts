@@ -208,6 +208,18 @@ export const PICTURE_FILES = {
   },
 } satisfies Record<string, ModelFile>;
 
+/**
+ * The offline encyclopedia (optional download): the opening of each Simple English Wikipedia
+ * article with a search index, built by scripts/build-encyclopedia.py and published as a
+ * pre-release of this app's repository. Text by Wikipedia's contributors, CC BY-SA 4.0.
+ */
+export const ENCYCLOPEDIA_FILE: ModelFile = {
+  name: 'encyclopedia-simple-20231101.sqlite',
+  url: 'https://github.com/robert-whiteley/sidekick/releases/download/encyclopedia-simple-20231101/encyclopedia-simple-20231101.sqlite',
+  sha256: 'PENDING',
+  bytes: 0,
+};
+
 /** "1.2 / 2.6 GB (46%)" */
 export function formatProgress(bytes: number, total: number): string {
   const gb = (n: number) => (n / 1e9).toFixed(1);
