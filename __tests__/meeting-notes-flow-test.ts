@@ -211,11 +211,11 @@ it('a no to the card adds nothing', async () => {
 });
 
 it('names an unnamed voice afterwards, and only one from the notes shown', async () => {
-  expect(await nameVoice('Person 2', 'Sam')).toMatch(/no unnamed voice/);
+  expect(await nameVoice('Person 2', 'Sam', NOW)).toMatch(/no unnamed voice/);
   const r = await answerMeetingNotes(null, () => {}, NOW);
   expect(r.text).toMatch(/Tell me who Person 2 is/);
   expect(voicesToName(NOW)).toEqual([{ id: 7, label: 'Person 2' }]);
-  expect(await nameVoice('Person 2', 'Sam')).toMatch(/^Person 2 is Sam from now on/);
+  expect(await nameVoice('Person 2', 'Sam', NOW)).toMatch(/^Person 2 is Sam from now on/);
   expect(mockNamed).toEqual([[7, 'Sam']]);
   expect(voicesToName(NOW)).toEqual([]);
 });

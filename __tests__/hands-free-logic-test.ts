@@ -2,12 +2,10 @@ import {
   briefingDue,
   briefingText,
   handsFreeActive,
-  inQuietWindow,
   incomingSpeech,
   isCarDevice,
   newIncoming,
   readIncomingWanted,
-  speechAllowed,
 } from '@/engine/hands-free-logic';
 import type { MessageThread } from '@/integrations/native';
 
@@ -30,28 +28,6 @@ test('hands-free: auto follows car or walk mode; on/off force it', () => {
   expect(handsFreeActive('auto', { car: false, walkMode: true })).toBe(true);
   expect(handsFreeActive('on', { car: false, walkMode: false })).toBe(true);
   expect(handsFreeActive('off', { car: true, walkMode: true })).toBe(false);
-});
-
-test('quiet window wraps past midnight', () => {
-  const at = (h: number, m = 0) => new Date(2026, 10, 25, h, m);
-  expect(inQuietWindow(at(23), 22 * 60, 7 * 60)).toBe(true);
-  expect(inQuietWindow(at(3), 22 * 60, 7 * 60)).toBe(true);
-  expect(inQuietWindow(at(7), 22 * 60, 7 * 60)).toBe(false);
-  expect(inQuietWindow(at(12), 22 * 60, 7 * 60)).toBe(false);
-  expect(inQuietWindow(at(13), 12 * 60, 14 * 60)).toBe(true);
-  expect(inQuietWindow(at(13), 600, 600)).toBe(false);
-});
-
-test('speech allowed: quiet hours and Do Not Disturb, headphones exempt', () => {
-  const base = { quiet: true, now: new Date(2026, 10, 25, 23), start: 22 * 60, end: 7 * 60 };
-  expect(speechAllowed({ ...base, dnd: false, private: false })).toBe(false);
-  expect(speechAllowed({ ...base, dnd: false, private: true })).toBe(true);
-  expect(speechAllowed({ ...base, quiet: false, dnd: false, private: false })).toBe(true);
-  expect(speechAllowed({ ...base, quiet: false, dnd: true, private: false })).toBe(false);
-  expect(speechAllowed({ ...base, quiet: false, dnd: true, private: true })).toBe(true);
-  expect(
-    speechAllowed({ ...base, now: new Date(2026, 10, 25, 12), dnd: false, private: false }),
-  ).toBe(true);
 });
 
 const thread = (o: Partial<MessageThread>): MessageThread => ({

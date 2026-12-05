@@ -157,9 +157,6 @@ export type Settings = {
   readIncoming: ReadIncomingMode | null;
   /** Hands-free only: say who is calling and answer or decline by voice (null = off). */
   answerCallsByVoice: boolean | null;
-  /** No speaking out loud between quietStart and quietEnd or in Do Not Disturb, except into
-   *  headphones (null = on). */
-  quietSpeech: boolean | null;
   /** A light tick on send, cancel and when listening starts (null = on). */
   haptics: boolean | null;
   /** When the daily briefing was last spoken (ms), so it is said once a day. */
@@ -249,7 +246,6 @@ export const DEFAULTS: Settings = {
   handsFree: null,
   readIncoming: null,
   answerCallsByVoice: null,
-  quietSpeech: null,
   haptics: null,
   lastBriefingAt: null,
   mobileDataDownloads: 'ask',
@@ -262,6 +258,9 @@ export const DEFAULTS: Settings = {
   measuredTokPerSec: null,
   measuredVoiceFirstSoundMs: null,
 };
+
+/** Settings that no longer exist; an old install's saved copy is dropped on load. */
+const REMOVED = ['quietSpeech'];
 
 const KEY = 'settings.v1';
 let cache: Settings | null = null;
@@ -276,6 +275,7 @@ export function getSettings(): Settings {
     saved = {};
   }
   for (const k of NOT_SAVED) delete saved[k];
+  for (const k of REMOVED) delete (saved as Record<string, unknown>)[k];
   cache = { ...DEFAULTS, ...saved };
   return cache;
 }
