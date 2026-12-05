@@ -50,7 +50,7 @@ jobs:
           echo "$files"
           has() { echo "$files" | grep -qE "$1" && echo true || echo false; }
           echo "android=$(has "$shared|^modules/sidekick-native/android/")" >> "$GITHUB_OUTPUT"
-          echo "ios=$(has "$shared|^modules/sidekick-native/ios/|^app-intents/")" >> "$GITHUB_OUTPUT"
+          echo "ios=$(has "$shared|^modules/sidekick-native/ios/|^app-intents/|^targets/")" >> "$GITHUB_OUTPUT"
 
   android-build:
     timeout-minutes: 45
@@ -80,8 +80,8 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
 
-  # Compile check for the iPhone app (Swift in modules/sidekick-native/ios and app-intents/, the
-  # pods, App Intents metadata), like android-build, when native files change. Simulator build, no signing, Debug (no JS
+  # Compile check for the iPhone app (Swift in modules/sidekick-native/ios, app-intents/ and the
+  # widget extension in targets/, the pods, App Intents metadata), like android-build, when native files change. Simulator build, no signing, Debug (no JS
   # bundle). Free: standard GitHub-hosted runners cost nothing in public repositories
   # (macos-26 is a standard arm64 runner; the -large / -xlarge labels would be billed).
   ios-build:
@@ -128,12 +128,28 @@ jobs:
         run: |
           meta=$(find build/Build/Products -path '*Sidekick.app/Metadata.appintents' -type d | head -1)
           test -n "$meta" || { echo "no Metadata.appintents in the app"; exit 1; }
-          for name in AskSidekickIntent VoiceQuestionIntent LookIntent; do
+          for name in AskSidekickIntent VoiceQuestionIntent LookIntent OpenSidekickIntent; do
             grep -rq "$name" "$meta" || { echo "$name missing from $meta"; exit 1; }
           done
           # The shortcuts provider is stored under a mangled Swift name, so check its phrases' key.
           grep -rq autoShortcut "$meta" || { echo "no App Shortcuts in $meta"; ls -R "$meta"; exit 1; }
           echo "found in $meta"
+      # The widget extension (targets/widgets) is built with the app, sits inside it under the
+      # bundle id EAS signs it with, and carries the intents its Control Center controls run.
+      - name: The app holds the widget extension
+        working-directory: ios
+        run: |
+          appex=$(find build/Build/Products -path '*Sidekick.app/PlugIns/SidekickWidgets.appex' -type d | head -1)
+          test -n "$appex" || { echo "no SidekickWidgets.appex in the app"; exit 1; }
+          id=$(plutil -extract CFBundleIdentifier raw "$appex/Info.plist")
+          [ "$id" = app.ondevice.sidekick.widgets ] || { echo "the extension's bundle id is $id"; exit 1; }
+          point=$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$appex/Info.plist")
+          [ "$point" = com.apple.widgetkit-extension ] || { echo "the extension point is $point"; exit 1; }
+          [ "$(plutil -extract MinimumOSVersion raw "$appex/Info.plist")" = 16.4 ] || { echo "the extension's minimum iOS is not the app's"; exit 1; }
+          for name in OpenSidekickIntent VoiceQuestionIntent LookIntent; do
+            grep -rq "$name" "$appex/Metadata.appintents" || { echo "$name missing from the extension"; ls -R "$appex"; exit 1; }
+          done
+          echo "found $appex ($id)"
 
   # Every merge to main ships the JS as an over-the-air update to the "preview" channel (my phone).
   # Promote to everyone later with: eas update:republish --channel production
