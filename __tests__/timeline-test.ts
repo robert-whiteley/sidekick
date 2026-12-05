@@ -20,6 +20,12 @@ import {
   videoPassages,
   videoSourceByUrl,
 } from '@/memory/timeline';
+import {
+  applySmallPictureRetention,
+  pruneMissingThumbs,
+  thumbsToDelete,
+  type ThumbRow,
+} from '@/memory/retention';
 import { forgetVideo, deleteRange, deleteEverything } from '@/memory/store';
 import { MIGRATIONS, SCHEMA } from '@/memory/db';
 
@@ -421,5 +427,105 @@ describe('forgetting', () => {
     await deleteEverything();
     for (const t of ['moments', 'frame_meta', 'scenes', 'video_sources', 'frames_vec2'])
       expect(count(t)).toBe(0);
+  });
+});
+
+describe('small pictures', () => {
+  const DAYMS = 86_400_000;
+  const now = T0;
+  const row = (
+    secAgoDays: number,
+    extraMs = 0,
+    over: Partial<ThumbRow> = {},
+    id = 0,
+  ): ThumbRow => ({
+    id,
+    at: now - secAgoDays * DAYMS + extraMs,
+    hasText: false,
+    isKey: false,
+    ...over,
+  });
+
+  it('thins to one in 30 s once the keyframe is gone, keeping text and scene keys', () => {
+    const rows = Array.from({ length: 10 }, (_, i) => row(40, i * 10_000, {}, i + 1));
+    rows[4].hasText = true;
+    rows[6].isKey = true;
+    // 0 kept; 10 s, 20 s dropped; 30 s kept; 40 s (text) kept; 50 s dropped; 60 s (key) kept;
+    // 70 s, 80 s dropped; 90 s kept.
+    expect(thumbsToDelete(rows, now, 30, 36500)).toEqual([2, 3, 6, 8, 9]);
+  });
+
+  it('leaves the ones whose keyframe is still kept, and everything when stills are forever', () => {
+    const rows = [row(5, 0, {}, 1), row(5, 1000, {}, 2)];
+    expect(thumbsToDelete(rows, now, 30, 36500)).toEqual([]);
+    expect(thumbsToDelete([row(400, 0, {}, 1), row(400, 1000, {}, 2)], now, 36500, 36500)).toEqual(
+      [],
+    );
+  });
+
+  it('deletes them all after the small-picture period, text or not', () => {
+    const rows = [row(100, 0, { hasText: true }, 1), row(10, 0, { isKey: true }, 2)];
+    expect(thumbsToDelete(rows, now, 30, 90)).toEqual([1]);
+  });
+
+  it('running it again on what is left deletes nothing more', () => {
+    const rows = Array.from({ length: 40 }, (_, i) => row(60, i * 7_000, {}, i + 1));
+    const gone = new Set(thumbsToDelete(rows, now, 30, 36500));
+    expect(gone.size).toBeGreaterThan(0);
+    expect(
+      thumbsToDelete(
+        rows.filter((r) => !gone.has(r.id)),
+        now,
+        30,
+        36500,
+      ),
+    ).toEqual([]);
+  });
+
+  it('goes on across pages through the carried time', () => {
+    const a = [row(60, 0, {}, 1), row(60, 10_000, {}, 2)];
+    const b = [row(60, 20_000, {}, 3), row(60, 30_000, {}, 4)];
+    const carry = { lastKept: -Infinity };
+    const dropped = [
+      ...thumbsToDelete(a, now, 30, 36500, 30_000, carry),
+      ...thumbsToDelete(b, now, 30, 36500, 30_000, carry),
+    ];
+    expect(dropped).toEqual(thumbsToDelete([...a, ...b], now, 30, 36500));
+  });
+
+  it('on the database: files go, words and vectors stay', async () => {
+    const at = (days: number, ms = 0) => now - days * DAYMS + ms;
+    const ids = await insertFrames([
+      frame(at(60, 0), { ocrText: 'EXIT' }),
+      frame(at(60, 10_000)),
+      frame(at(60, 40_000)),
+      frame(at(5)),
+    ]);
+    for (const i of ids)
+      mockExists.add(`/t/${rows('SELECT at FROM moments WHERE id = ?', i)[0].at}.jpg`);
+    expect(await applySmallPictureRetention(30, 36500, now)).toBe(1);
+    const left = rows('SELECT moment_id, thumb_path FROM frame_meta ORDER BY moment_id');
+    expect(left.map((r) => r.thumb_path === null)).toEqual([false, true, false, false]);
+    expect(mockDeleted).toEqual([`/t/${at(60, 10_000)}.jpg`]);
+    expect(count('moments')).toBe(4);
+    expect(await applySmallPictureRetention(30, 36500, now)).toBe(0);
+    // The small-picture period then takes the rest of the old ones.
+    expect(await applySmallPictureRetention(30, 30, now)).toBe(2);
+    expect(rows('SELECT thumb_path FROM frame_meta WHERE thumb_path IS NOT NULL')).toHaveLength(1);
+  });
+
+  it('nothing to do when both are forever', async () => {
+    await insertFrames([frame(now - 400 * DAYMS)]);
+    expect(await applySmallPictureRetention(36500, 0, now)).toBe(0);
+  });
+
+  it('a thumbnail whose file is gone stops being pointed at', async () => {
+    await insertFrames([frame(T0), frame(T0 + 1000)]);
+    mockExists.add(`/t/${T0 + 1000}.jpg`);
+    expect(await pruneMissingThumbs()).toBe(1);
+    expect(
+      rows('SELECT thumb_path FROM frame_meta ORDER BY moment_id').map((r) => r.thumb_path),
+    ).toEqual([null, `/t/${T0 + 1000}.jpg`]);
+    expect(await pruneMissingThumbs()).toBe(0);
   });
 });
