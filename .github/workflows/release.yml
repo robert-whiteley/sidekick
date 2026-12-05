@@ -356,6 +356,10 @@ jobs:
           unzip -o -q "$IPA" 'Payload/*.app/Info.plist' -d "$RUNNER_TEMP/ipa"
           build=$(plutil -extract CFBundleVersion raw "$RUNNER_TEMP"/ipa/Payload/*.app/Info.plist)
           [ "$build" = "$N" ] || { echo "::error::the IPA's CFBundleVersion is $build, not $N"; exit 1; }
+          # The widget extension must carry the same number (Apple refuses an upload when they differ).
+          unzip -o -q "$IPA" 'Payload/*.app/PlugIns/SidekickWidgets.appex/Info.plist' -d "$RUNNER_TEMP/ipa"
+          widgets=$(plutil -extract CFBundleVersion raw "$RUNNER_TEMP"/ipa/Payload/*.app/PlugIns/SidekickWidgets.appex/Info.plist)
+          [ "$widgets" = "$N" ] || { echo "::error::the widget extension's CFBundleVersion is $widgets, not $N"; exit 1; }
           runtime=$(npx expo-updates runtimeversion:resolve --platform ios | node -p 'JSON.parse(require("fs").readFileSync(0)).runtimeVersion')
           echo "iOS: built here in $(( ($(date +%s) - start) / 60 )) min, build $build, $(du -h "$IPA" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "build=$build" >> "$GITHUB_OUTPUT"
