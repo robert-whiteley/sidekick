@@ -223,6 +223,9 @@ object MicLoop {
     pttPartials.reset()
     // Speech-to-text may have been let go while it was quiet: load it while the user talks.
     SpeechEngine.warmAsr()
+    // Not loaded at all yet (the first press of a start): the load begins with the press, not
+    // with the first live words. Not for the interpreter's other languages (another model).
+    if (partials) SpeechAtStart.onMicPressed(ctx)
     ensureRunning(ctx)
   }
 
