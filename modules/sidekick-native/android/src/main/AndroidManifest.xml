@@ -203,6 +203,16 @@
         <action android:name="android.service.quicksettings.action.QS_TILE" />
       </intent-filter>
     </service>
+    <!-- Ask from the watch (WearRelay.kt): Play services starts this for a message from the
+         Sidekick watch app (same package and signing key only). -->
+    <service
+      android:name="dev.sidekick.engine.WearRelayService"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+        <data android:scheme="wear" android:host="*" android:pathPrefix="/sidekick/" />
+      </intent-filter>
+    </service>
     <receiver
       android:name="dev.sidekick.engine.AskWidgetProvider"
       android:exported="true"

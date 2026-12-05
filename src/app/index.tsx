@@ -15,6 +15,7 @@ import { onLlmLoaded } from '@/engine/llm';
 import { noteLlmLoaded, startModelUpdates } from '@/engine/model-updates';
 import { startQuickFixes } from '@/engine/quick-fixes';
 import { startWave2 } from '@/engine/wave2-start';
+import { startWearRelay } from '@/features/ask/wear-relay';
 import { startStorageMonitor } from '@/engine/storage-monitor';
 import { startMemoryPressure } from '@/engine/memory-pressure';
 import { FirstRun } from '@/features/onboarding/FirstRun';
@@ -65,6 +66,7 @@ export default function HomeScreen() {
       startOnlineQueue(),
       startLocationMemory(),
       startWave2(),
+      startWearRelay(),
     ];
     return () => stops.forEach((s) => s());
   }, [ready]);
