@@ -1,18 +1,19 @@
 /**
- * A closer look at a photo (closer-look-logic.ts, closer-look.ts): the model replies with a box
- * instead of an answer, the part is cut from the original, and the answer comes from the cut.
+ * A closer look at a photo (closer-look-logic.ts, closer-look.ts): the model replies LOOK
+ * instead of an answer, the photo's four parts are cut from the original, and the answer comes
+ * from them; it may name a part to follow further.
  */
 import { askWithCloserLooks, type LookDeps, NOT_SEEN } from '@/engine/closer-look';
 import {
   canLookCloser,
   LOOK_BUDGET_MS,
   LOOK_OFFER,
-  lookRegion,
   MAX_LOOKS,
   mayBeLook,
   mayLookAgain,
-  minFraction,
   parseLook,
+  PARTS,
+  partsOf,
   type Region,
   severalPhotosLine,
   within,
@@ -21,22 +22,24 @@ import {
 jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
 jest.mock('@/engine/photo-ocr', () => ({ photoTextOrNull: async () => null }));
 
-/** The box a reply asks for, rounded (fractions of the photo). */
-const box = (reply: string) => {
-  const r = parseLook(reply);
-  return r && [r.x, r.y, r.w, r.h].map((n) => Math.round(n * 1000) / 1000);
-};
-
 describe('the request for a closer look', () => {
-  test('a reply that is only LOOK and a box is one; the box is ymin xmin ymax xmax on 0–1000', () => {
-    expect(box('LOOK 200 400 300 600')).toEqual([0.4, 0.2, 0.2, 0.1]);
-    expect(box(' LOOK [200, 400, 300, 600]\n')).toEqual([0.4, 0.2, 0.2, 0.1]);
-    expect(box('LOOK: 0.2 0.4 0.3 0.6')).toEqual([0.4, 0.2, 0.2, 0.1]);
+  test('a reply whose first line is LOOK is one, with the part it names if any', () => {
+    expect(parseLook('LOOK')).toEqual({ part: null });
+    expect(parseLook(' LOOK.\n')).toEqual({ part: null });
+    expect(parseLook('LOOK 2')).toEqual({ part: 2 });
+    expect(parseLook('LOOK: picture 4')).toEqual({ part: 4 });
+    expect(parseLook('LOOK part 3.')).toEqual({ part: 3 });
+    // A number that is no part, or a box of numbers: a look, with no part named.
+    expect(parseLook('LOOK 7')).toEqual({ part: null });
+    expect(parseLook('LOOK 650 650 680 680')).toEqual({ part: null });
   });
 
-  test('corners given the other way round, or past the edge, still give a box in the photo', () => {
-    expect(box('LOOK 300 600 200 400')).toEqual([0.4, 0.2, 0.2, 0.1]);
-    expect(box('LOOK 900 900 1200 1500')).toEqual([0.9, 0.9, 0.1, 0.1]);
+  test('a sentence under the request, or the request after "I cannot see it", still asks', () => {
+    // Both seen from the model on the bench.
+    expect(parseLook('LOOK 2\n\nI cannot see any white sign in the photo.')).toEqual({ part: 2 });
+    expect(parseLook('I cannot see a white sign in the photo you provided. LOOK')).toEqual({
+      part: null,
+    });
   });
 
   test('an answer is never taken for one, whatever its words', () => {
@@ -44,54 +47,49 @@ describe('the request for a closer look', () => {
       'The sign says 47.',
       'LOOK at the top left: it is a robin.',
       'Look closely and you will see 3 dots.',
-      'LOOK 200 400',
-      'I would LOOK 200 400 300 600',
-      'LOOK 200 400 300 600 and then tell me',
+      'Look',
+      'I would LOOK 2 if I could',
+      'The sign says LOOK',
+      'LOOKS like a robin',
       '',
     ])
       expect(parseLook(reply)).toBeNull();
   });
 
   test('while it could still become one, the words are held back; an answer shows at once', () => {
-    for (const held of [
-      '',
-      'L',
-      'LOO',
-      'LOOK',
-      'LOOK ',
-      'LOOK 2',
-      'LOOK [200, 4',
-      'LOOK 200 400 300 600',
-    ])
+    for (const held of ['', 'L', 'LOO', 'LOOK', 'LOOK ', 'LOOK 2', 'LOOK pic', 'LOOK part 3.'])
       expect(mayBeLook(held)).toBe(true);
+    // Once the first line is a request, what follows is never shown.
+    expect(mayBeLook('LOOK 2\n\nI cannot see')).toBe(true);
     for (const shown of ['T', 'Lo', 'Look', 'LOOK a', 'The sign', 'LOOKS like a robin'])
       expect(mayBeLook(shown)).toBe(false);
   });
 });
 
-describe('the part that is cut', () => {
-  const inside = (r: Region) =>
-    r.x >= 0 && r.y >= 0 && r.x + r.w <= 1 + 1e-9 && r.y + r.h <= 1 + 1e-9;
-
-  test('the box gets a margin, and a small box is not cut smaller than is worth it', () => {
-    const r = lookRegion({ x: 0.4, y: 0.2, w: 0.2, h: 0.2 });
-    expect(r.w).toBeCloseTo(0.3);
-    expect(r.x).toBeCloseTo(0.35);
-    const tiny = lookRegion({ x: 0.5, y: 0.5, w: 0.01, h: 0.01 }, 0.2);
-    expect(tiny.w).toBeCloseTo(0.2);
-    expect(tiny.x + tiny.w / 2).toBeCloseTo(0.505);
+describe('the parts that are cut', () => {
+  test('four parts, numbered across then down, each a little over half so nothing is split', () => {
+    expect(PARTS).toHaveLength(4);
+    expect(PARTS.map((p) => [p.x > 0, p.y > 0])).toEqual([
+      [false, false],
+      [true, false],
+      [false, true],
+      [true, true],
+    ]);
+    for (const p of PARTS) {
+      expect(p.w).toBeGreaterThan(0.5);
+      expect(p.x + p.w).toBeLessThanOrEqual(1 + 1e-9);
+      expect(p.y + p.h).toBeLessThanOrEqual(1 + 1e-9);
+    }
+    // A thing on the middle line (48–52 %) is whole in a part.
+    expect(PARTS[0].x + PARTS[0].w).toBeGreaterThan(0.52);
+    expect(PARTS[1].x).toBeLessThan(0.48);
   });
 
-  test('a box at the edge stays inside the photo; a thin one is widened', () => {
-    expect(inside(lookRegion({ x: 0.95, y: 0, w: 0.05, h: 0.05 }))).toBe(true);
-    const thin = lookRegion({ x: 0.1, y: 0.1, w: 0.02, h: 0.6 });
-    expect(thin.w).toBeGreaterThanOrEqual(thin.h / 2 - 1e-9);
-    expect(inside(lookRegion({ x: 0, y: 0, w: 1, h: 1 }))).toBe(true);
-  });
-
-  test('a box inside a part is that part of the whole photo', () => {
-    const part = { x: 0.5, y: 0.5, w: 0.5, h: 0.25 };
-    expect(within(part, { x: 0.5, y: 0, w: 0.5, h: 1 })).toEqual({
+  test('the parts of a part are parts of the whole photo', () => {
+    const inner = partsOf(PARTS[3]);
+    expect(inner[0].x).toBeCloseTo(PARTS[3].x);
+    expect(inner[0].w).toBeCloseTo(PARTS[3].w * PARTS[3].w);
+    expect(within({ x: 0.5, y: 0, w: 0.5, h: 1 }, { x: 0.5, y: 0.5, w: 0.5, h: 0.25 })).toEqual({
       x: 0.75,
       y: 0.5,
       w: 0.25,
@@ -99,11 +97,11 @@ describe('the part that is cut', () => {
     });
   });
 
-  test('offered only when the original holds more than the model is shown', () => {
+  test('offered only when a part holds clearly more than the model was shown of it', () => {
     expect(canLookCloser(4000, 3000)).toBe(true);
     expect(canLookCloser(768, 576)).toBe(false);
-    expect(minFraction(4000)).toBeCloseTo(0.096);
-    expect(minFraction(300)).toBe(1);
+    expect(canLookCloser(900, 700)).toBe(false);
+    expect(canLookCloser(0, 0)).toBe(false);
   });
 
   test('the first look is always given; later ones only inside the time budget, three at most', () => {
@@ -115,7 +113,7 @@ describe('the part that is cut', () => {
 });
 
 describe('asking with closer looks', () => {
-  type Call = { prompt: string; image: string | null };
+  type Call = { prompt: string; images: string[] };
   const run = async (
     replies: string[],
     o: { size?: { width: number; height: number } | null; passMs?: number; cut?: boolean } = {},
@@ -132,7 +130,7 @@ describe('asking with closer looks', () => {
         cuts.push(r);
         return `/cut/${n}.jpg`;
       },
-      readText: async (p) => (p === '/cut/1.jpg' ? 'PLUM' : null),
+      readText: async (p) => (p === '/cut/2.jpg' ? 'PLUM' : null),
       done: (p) => done.push(p),
       now: () => clock,
     };
@@ -142,8 +140,8 @@ describe('asking with closer looks', () => {
       question: 'Question: what is on the label?',
       onText: (t) => shown.push(t),
       deps,
-      ask: async (prompt, image, onText) => {
-        calls.push({ prompt, image });
+      ask: async (prompt, images, onText) => {
+        calls.push({ prompt, images });
         const text = replies[calls.length - 1] ?? '';
         // Streamed a few characters at a time, as the model writes.
         for (let i = 3; i < text.length; i += 3) onText(text.slice(0, i));
@@ -160,7 +158,7 @@ describe('asking with closer looks', () => {
     expect(r.text).toBe('It is a robin.');
     expect(r.looks).toBe(0);
     expect(calls).toEqual([
-      { prompt: `${LOOK_OFFER}Question: what is on the label?`, image: '/photo.jpg' },
+      { prompt: `${LOOK_OFFER}Question: what is on the label?`, images: ['/photo.jpg'] },
     ]);
     expect(shown.at(-1)).toBe('It is a robin.');
   });
@@ -171,71 +169,68 @@ describe('asking with closer looks', () => {
     expect((await run(['A cat.'], { size: null })).calls[0].prompt).not.toContain('LOOK');
   });
 
-  test('a box: that part is cut from the original and the answer comes from it; the request is never shown', async () => {
-    const { r, calls, shown, cuts, done } = await run([
-      'LOOK 400 600 500 700',
-      'The label says PLUM.',
-    ]);
+  test('LOOK: the four parts are cut from the original and the answer comes from them; the request is never shown', async () => {
+    const { r, calls, shown, cuts, done } = await run(['LOOK', 'The label says PLUM.']);
     expect(r.text).toBe('The label says PLUM.');
     expect(r.looks).toBe(1);
-    expect(cuts).toHaveLength(1);
-    // The box (x 0.6–0.7, y 0.4–0.5) is inside the cut.
-    expect(cuts[0].x).toBeLessThanOrEqual(0.6);
-    expect(cuts[0].x + cuts[0].w).toBeGreaterThanOrEqual(0.7);
-    expect(calls[1].image).toBe('/cut/1.jpg');
+    expect(cuts).toEqual([...PARTS]);
+    expect(calls[1].images).toEqual(['/cut/1.jpg', '/cut/2.jpg', '/cut/3.jpg', '/cut/4.jpg']);
     expect(calls[1].prompt).toContain('enlarged');
     expect(calls[1].prompt).toContain('Question: what is on the label?');
-    // The cut's own text (OCR) goes with it.
-    expect(calls[1].prompt).toContain('PLUM');
+    // Each part's own text (OCR) goes with it, under its number.
+    expect(calls[1].prompt).toContain('picture 2 by OCR (exact): "PLUM"');
     expect(shown.some((t) => t.includes('LOOK'))).toBe(false);
-    expect(done).toEqual(['/cut/1.jpg']);
+    expect(done).toEqual(calls[1].images);
     // Both passes' time.
     expect(r.stats.totalMs).toBe(10_000);
   });
 
-  test('a second box is inside the first cut, so it is a smaller part of the photo', async () => {
-    const { r, cuts } = await run(['LOOK 0 0 500 500', 'LOOK 0 0 500 500', 'A wren.']);
+  test('a part named after that: its own four parts, a smaller piece of the photo', async () => {
+    const { r, cuts, calls } = await run(['LOOK', 'LOOK 4', 'A wren.']);
     expect(r.looks).toBe(2);
-    expect(cuts[1].w).toBeLessThan(cuts[0].w);
-    expect(cuts[1].x + cuts[1].w).toBeLessThanOrEqual(cuts[0].x + cuts[0].w + 1e-9);
+    expect(cuts).toHaveLength(8);
+    expect(cuts.slice(4)).toEqual(partsOf(PARTS[3]));
+    expect(calls[2].images).toHaveLength(4);
+  });
+
+  test('asked again without saying which part: told to answer from the photo', async () => {
+    const { r, calls } = await run(['LOOK', 'LOOK', 'Too small to read.']);
+    expect(r.looks).toBe(1);
+    expect(calls[2].images).toEqual(['/photo.jpg']);
+    expect(calls[2].prompt).toContain('No closer look is possible');
+    expect(r.text).toBe('Too small to read.');
   });
 
   test('slow passes: the first look is given and it is told to answer; no second look starts', async () => {
-    const { r, calls } = await run(
-      ['LOOK 0 0 500 500', 'LOOK 0 0 500 500', 'Too blurred to say.'],
-      {
-        passMs: 50_000,
-      },
-    );
+    const { r, calls } = await run(['LOOK', 'LOOK 1', 'Too blurred to say.'], { passMs: 50_000 });
     expect(r.looks).toBe(1);
     expect(calls[1].prompt).toContain('Answer now');
-    // It still asked: one plain answer from the whole photo, with no offer.
-    expect(calls[2].image).toBe('/photo.jpg');
     expect(calls[2].prompt).toContain('No closer look is possible');
     expect(r.text).toBe('Too blurred to say.');
   });
 
-  test('never more than three looks', async () => {
-    const { r, calls } = await run(
-      [
-        'LOOK 0 0 900 900',
-        'LOOK 0 0 900 900',
-        'LOOK 0 0 900 900',
-        'LOOK 0 0 900 900',
-        'LOOK 1 1 2 2',
-      ],
-      { passMs: 1_000 },
-    );
-    expect(r.looks).toBe(MAX_LOOKS);
-    expect(calls).toHaveLength(5);
+  test('never more than three looks, and never past the photo’s own pixels', async () => {
+    const big = await run(['LOOK', 'LOOK 1', 'LOOK 1', 'LOOK 1', 'LOOK 1'], {
+      passMs: 1_000,
+      size: { width: 12000, height: 9000 },
+    });
+    expect(big.r.looks).toBe(MAX_LOOKS);
+    expect(big.calls).toHaveLength(5);
     // It never answered: said plainly.
-    expect(r.text).toBe(NOT_SEEN);
+    expect(big.r.text).toBe(NOT_SEEN);
+    // A 1600 px photo has one look in it: its parts' parts would only be blur.
+    const small = await run(['LOOK', 'LOOK 1', 'A tag.'], {
+      passMs: 1_000,
+      size: { width: 1600, height: 1200 },
+    });
+    expect(small.r.looks).toBe(1);
+    expect(small.calls[1].prompt).toContain('Answer now');
   });
 
-  test('the part cannot be cut: answered from the whole photo', async () => {
-    const { r, calls } = await run(['LOOK 0 0 500 500', 'A bird, I think.'], { cut: false });
+  test('the parts cannot be cut: answered from the whole photo', async () => {
+    const { r, calls } = await run(['LOOK', 'A bird, I think.'], { cut: false });
     expect(r.looks).toBe(0);
-    expect(calls[1].image).toBe('/photo.jpg');
+    expect(calls[1].images).toEqual(['/photo.jpg']);
     expect(r.text).toBe('A bird, I think.');
   });
 });

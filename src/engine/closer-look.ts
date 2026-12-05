@@ -1,29 +1,27 @@
 /**
  * Asks a photo question and gives the model the closer looks it asks for (closer-look-logic.ts):
- * the first pass may reply with a box instead of an answer; that part is cut from the original
- * photo at full detail and handed back in the same chat, until it answers or the looks or the
- * time run out. Used wherever the model is given a photo to answer from: one sent with the
- * question, the last photo, the live camera's frame, a remembered photo, one found on the phone.
+ * a pass may reply LOOK instead of an answer; the photo's four parts (then the four parts of the
+ * part it names) are cut from the original at full detail and handed back in the same chat,
+ * until it answers or the looks or the time run out. Used wherever the model is given a photo to
+ * answer from: one sent with the question, the last photo, the live camera's frame, a
+ * remembered photo, one found on the phone.
  */
 import { Directory, Paths } from 'expo-file-system';
 
 import SidekickNative from '../../modules/sidekick-native';
-import { ocrPromptLine } from '@/memory/photo-text';
 import {
   answerNowPrompt,
   canLookCloser,
   closerPrompt,
   LOOK_OFFER,
-  lookRegion,
   mayBeLook,
   mayLookAgain,
-  minFraction,
   MODEL_EDGE,
   parseLook,
+  partsOf,
   type Region,
   regionLabel,
   WHOLE,
-  within,
 } from './closer-look-logic';
 import { errorLabel } from './log';
 import { photoTextOrNull } from './photo-ocr';
@@ -67,9 +65,10 @@ const phoneDeps: LookDeps = {
   now: Date.now,
 };
 
+/** One pass: the prompt with its pictures (the photo, or the parts of a closer look). */
 export type CloserAsk<T extends Pass> = (
   prompt: string,
-  image: string,
+  images: string[],
   onText: (full: string) => void,
 ) => Promise<T>;
 
@@ -100,55 +99,65 @@ export async function askWithCloserLooks<T extends Pass>(o: {
   }
   // Nothing more in the original than the model is shown: asked as before, no offer.
   if (!size || !canLookCloser(size.width, size.height))
-    return { ...(await o.ask(o.prompt, o.image, o.onText)), looks: 0 };
+    return { ...(await o.ask(o.prompt, [o.image], o.onText)), looks: 0 };
+  const { width, height } = size;
 
   const shown = (full: string) => {
     if (!mayBeLook(full)) o.onText(full);
   };
   const t0 = deps.now();
   let spentMs = 0;
-  let region = WHOLE;
+  // The part whose four parts the model was last given (the whole photo before any look).
+  let parts: Region[] = [WHOLE];
   let looks = 0;
-  const parts: string[] = [];
-  let r = await o.ask(LOOK_OFFER + o.prompt, o.image, shown);
+  const followed: string[] = [];
+  let r = await o.ask(LOOK_OFFER + o.prompt, [o.image], shown);
   for (;;) {
-    const box = parseLook(r.text);
-    if (!box) break;
+    const look = parseLook(r.text);
+    if (!look) break;
     spentMs += r.stats.totalMs;
-    const edge = Math.max(region.w * size.width, region.h * size.height);
-    const next = within(region, lookRegion(box, minFraction(edge)));
-    let cut: string | null = null;
-    if (mayLookAgain(looks, deps.now() - t0, r.stats.totalMs)) {
+    // The first look is of the whole photo; a later one of the part it names.
+    const region = looks === 0 ? WHOLE : look.part ? parts[look.part - 1] : null;
+    let cuts: string[] | null = null;
+    if (
+      region &&
+      canLookCloser(region.w * width, region.h * height) &&
+      mayLookAgain(looks, deps.now() - t0, r.stats.totalMs)
+    ) {
       o.onStatus?.('Looking closer…');
-      cut = await deps.cut(o.image, next, looks + 1).catch((e) => {
-        console.log(`[look] cut failed: ${errorLabel(e)}`);
-        return null;
-      });
+      const next = partsOf(region);
+      cuts = await cutAll(deps, o.image, next, looks + 1);
+      if (cuts) {
+        parts = next;
+        followed.push(regionLabel(region));
+      }
     }
-    if (!cut) {
-      // No look left (or the part can't be cut): one plain answer, from the whole photo again
-      // (a throwaway chat holds nothing of the passes before).
-      r = await o.ask(answerNowPrompt(o.question), o.image, shown);
+    if (!cuts) {
+      // No look left (or the parts can't be cut): one plain answer, from the whole photo again.
+      r = await o.ask(answerNowPrompt(o.question), [o.image], shown);
       if (parseLook(r.text)) {
         r = { ...r, text: NOT_SEEN };
         o.onText(NOT_SEEN);
       }
       break;
     }
-    region = next;
     looks++;
-    parts.push(regionLabel(region));
-    const read = ocrPromptLine(await deps.readText(cut).catch(() => null));
-    const more = mayLookAgain(looks, deps.now() - t0, r.stats.totalMs);
+    const read = await Promise.all(cuts.map((c) => deps.readText(c).catch(() => null)));
+    const text = read
+      .map((t, i) => (t ? `Text read from picture ${i + 1} by OCR (exact): "${t}"\n` : ''))
+      .join('');
+    const more =
+      canLookCloser(parts[0].w * width, parts[0].h * height) &&
+      mayLookAgain(looks, deps.now() - t0, r.stats.totalMs);
     try {
-      r = await o.ask(read + closerPrompt(o.question, more), cut, shown);
+      r = await o.ask(text + closerPrompt(o.question, more), cuts, shown);
     } finally {
-      deps.done(cut);
+      cuts.forEach((c) => deps.done(c));
     }
   }
   if (looks || spentMs) {
     const ms = Math.round(spentMs + r.stats.totalMs);
-    const sizes = parts.join('; ') || 'none given';
+    const sizes = followed.join('; ') || 'none given';
     console.log(`[look] closer looks: ${looks} in ${ms} ms (${sizes})`);
   }
   return {
@@ -156,4 +165,26 @@ export async function askWithCloserLooks<T extends Pass>(o: {
     stats: { ...r.stats, totalMs: spentMs + r.stats.totalMs, ttftMs: spentMs + r.stats.ttftMs },
     looks,
   };
+}
+
+/** Every part cut from the original, or null (and nothing left behind) when one can't be. */
+async function cutAll(
+  deps: LookDeps,
+  image: string,
+  parts: Region[],
+  look: number,
+): Promise<string[] | null> {
+  const cuts: string[] = [];
+  for (const [i, part] of parts.entries()) {
+    const cut = await deps.cut(image, part, (look - 1) * parts.length + i + 1).catch((e) => {
+      console.log(`[look] cut failed: ${errorLabel(e)}`);
+      return null;
+    });
+    if (!cut) {
+      cuts.forEach((c) => deps.done(c));
+      return null;
+    }
+    cuts.push(cut);
+  }
+  return cuts;
 }

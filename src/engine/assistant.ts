@@ -1263,14 +1263,14 @@ async function answerRequest(
       `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionLine}`,
     // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
     // another turn of the same chat.
-    // Several photos: no closer look (a box would not say which photo it is in).
+    // Several photos: no closer look (its four parts would be of one photo only).
     async (prompt, t, o) =>
       image && !morePhotos.length
         ? askWithCloserLooks({
             image,
             prompt,
             question: questionLine,
-            ask: (p, picture, shown) => askChat(p, picture, shown, o),
+            ask: (p, pictures, shown) => askChat(p, pictures[0], shown, o, pictures.slice(1)),
             onText: t,
             onStatus: status,
           })
@@ -1287,6 +1287,8 @@ async function answerRequest(
     picture: string | null,
     t: (full: string) => void,
     o?: { undoable?: boolean },
+    /** More pictures for the same turn: the other parts of a closer look. */
+    parts: string[] = [],
   ) {
     {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
@@ -1305,7 +1307,11 @@ async function answerRequest(
           keepHistory: keep,
           undoable: o?.undoable,
           offRecord,
-          ...(picture && picture === photoNow && morePhotos.length ? { images: morePhotos } : {}),
+          ...(parts.length
+            ? { images: parts }
+            : picture && picture === photoNow && morePhotos.length
+              ? { images: morePhotos }
+              : {}),
         });
       let r: Awaited<ReturnType<typeof ask>>;
       try {
