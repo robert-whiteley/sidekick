@@ -114,7 +114,9 @@ test('the workflow pins its actions, runs main’s script and has a dry run', ()
   expect(uses.length).toBeGreaterThan(0);
   for (const u of uses) expect(u).toMatch(/@[0-9a-f]{40}$/);
   expect(yml).toMatch(/permissions:\n {2}contents: write\n/);
-  expect(yml).toMatch(/types: \[closed\]/);
+  // GitHub's own setting deletes a merged pull request's branch; this is only the sweep.
+  expect(yml).not.toMatch(/pull_request:/);
+  expect(yml).toMatch(/workflow_dispatch:/);
   expect(yml).toMatch(/dry_run:/);
   expect(yml).toMatch(/schedule:/);
   expect(yml).toContain('ref: ${{ github.event.repository.default_branch }}');
