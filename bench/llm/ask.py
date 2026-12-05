@@ -55,7 +55,10 @@ replies = json.load(open(path)) if os.path.exists(path) else {}
 litert_lm.set_min_log_severity(litert_lm.LogSeverity.ERROR)
 cpu = litert_lm.interfaces.CPU(thread_count=os.cpu_count() or 4)
 photos = any(it.get('image') or any(len(t) > 2 for t in it.get('history') or []) for it in items)
-eng = (litert_lm.Engine(model, backend=cpu, vision_backend=cpu, max_num_tokens=4096) if photos else
+# The engine loads the vision encoder up to 280 image tokens a photo unless told more.
+most = max([it.get('visual_tokens') or 0 for it in items] + [0])
+eng = (litert_lm.Engine(model, backend=cpu, vision_backend=cpu, max_num_tokens=4096,
+                        **({'max_vision_tokens_per_image': most} if most > 280 else {})) if photos else
        litert_lm.Engine(model, backend=cpu, max_num_tokens=4096))
 times_path = f'{d}/times.json'
 timings = json.load(open(times_path)) if os.path.exists(times_path) else {}
@@ -222,7 +225,10 @@ for n, it in enumerate(items):
     for _ in range(runs):
         t0 = time.time()
         if photos:
-            reply, read, written = ask_photo(it, n)
+            try:
+                reply, read, written = ask_photo(it, n)
+            except RuntimeError as e:  # a size the model file cannot do: kept as the reply, the bench goes on
+                reply, read, written = f'[error: {str(e)[-160:]}]', 0, 0
             timings[it['id']] = {'secs': round(time.time() - t0, 2), 'prefill': read, 'decode': written}
             out.append(reply)
         else:
