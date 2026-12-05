@@ -53,57 +53,106 @@ export function keptTools(smartHome = false): ToolSpec[] {
 export const CARD_STATE = 'with a card waiting for my OK';
 
 /**
- * Whether a request answers the confirmation card waiting (continue-request.ts), asked first while
- * one waits: yes to it (A), no to it (B), or a request about something else (C), which is then
- * sorted as if no card waited. As the card tool's argument (yes, no or other) the
- * model wrote yes for "Delete my reminder to call the bank" while the card was about the plants
- * one, and for "Set a timer for 5 minutes" (fill bench, 2 Dec). A forced choice with worked cases,
- * as the reply pass (REPLY_SYSTEM). Made up, not bench lines.
+ * The card waiting, as the card pass reads it: its words, the request that made it, and its two
+ * buttons as shown (the action's label, then Cancel; NoticeLines). Without the labels (an older
+ * caller) the buttons read as Yes and No.
  */
-const CARD_QUESTION =
-  'Is the new request yes to this card (A), no to it (B), or a request about something else (C)? ' +
-  'Answer A, B or C.';
+export type WaitingCard = {
+  text: string;
+  question?: string | null;
+  yes?: string;
+  no?: string;
+};
 
-const cardCase = (card: string, asked: string, request: string) =>
-  `A card waits for my OK: "${card}" (I had asked "${asked}")\nNew request: "${request}"\n${CARD_QUESTION}`;
+/**
+ * Which of the waiting card's own two buttons a request chooses (A the action, B Cancel), or
+ * neither (C: a request about something else, then sorted as if no card waited). Asked as "yes
+ * or no to this card", the pass said yes to "Cancel." on a card about deleting two to-dos, which
+ * deleted them (phone, 5 Dec: for a to-do, cancel also reads as "cancel the reminder"). Choosing
+ * between the card's visible labels, "Cancel" is the Cancel button itself. As the card tool's
+ * argument (yes, no or other) the model wrote yes for "Delete my reminder to call the bank" while
+ * the card was about another one (fill bench, 2 Dec), hence a forced choice with worked cases.
+ * Made up, not bench lines. Kept short: read fresh each time a card waits (7.6–8.2 s on a Pixel
+ * 5 at 1,977 characters).
+ */
+const cardCase = (c: WaitingCard, request: string) =>
+  `Card: "${c.text}" (I had asked "${c.question ?? ''}")\n` +
+  `Buttons: A "${c.yes ?? 'Yes'}", B "${c.no ?? 'No'}"\n` +
+  `Reply: "${request}"`;
 
-const NOTES_CARD = 'Delete 2 of your notes: “shopping”, “ideas”? This can’t be undone.';
-const JO_CARD = 'Delete Jo Park from your contacts? This can’t be undone.';
-const YOGA_CARD =
-  'Delete this event from your calendar? • Yoga, Tue 1 Dec, 6:00 PM. This can’t be undone.';
+const NOTES_CARD = {
+  text: 'Delete 2 of your notes: “shopping”, “ideas”?',
+  question: 'delete my shopping and ideas notes',
+  yes: 'Delete 2',
+  no: 'Cancel',
+};
+const YOGA_CARD = {
+  text: 'Delete this event? • Yoga, Tue 1 Dec, 6:00 PM',
+  question: 'delete my yoga class on Tuesday',
+  yes: 'Delete',
+  no: 'Cancel',
+};
+const JO_CARD = {
+  text: 'Delete Jo Park from your contacts?',
+  question: 'delete Jo Park',
+  yes: 'Delete',
+  no: 'Cancel',
+};
 
 export const CARD_SYSTEM =
-  'You do not answer requests. You only say whether a new request to a phone assistant answers ' +
-  'the card on screen that waits for its OK, with one letter.\n\n' +
-  [
-    [cardCase(NOTES_CARD, 'delete my shopping and ideas notes', 'go on then'), 'A'],
+  'A card on a phone waits for a tap on one of its two buttons. Say which button the reply ' +
+  'chooses, in any language: A or B. C if it chooses neither and asks for something else. ' +
+  'One letter.\n\n' +
+  (
     [
-      cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', 'Delete my lunch with Ana on Friday'),
-      'C',
-    ],
-    [cardCase(NOTES_CARD, 'delete my shopping and ideas notes', 'no wait, keep them'), 'B'],
-    [cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', "What's the weather tomorrow?"), 'C'],
-    // A yes in another language: the sorter sent "Ja, lösch es" to delete_event (decide bench).
-    [cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', 'oui, supprime-le'), 'A'],
-    // The same kind of thing, another one: once the pass said yes to "Delete Sam Lee from
-    // my contacts" with the card about another contact (decide bench, 2 Dec).
-    [cardCase(JO_CARD, 'delete Jo Park from my contacts', 'Delete Max Wu from my contacts'), 'C'],
-  ]
-    .map(([c, x]) => `${c}\n${x}`)
+      [NOTES_CARD, 'go on then', 'A'],
+      [YOGA_CARD, 'Delete my lunch with Ana on Friday', 'C'],
+      [NOTES_CARD, 'no wait, keep them', 'B'],
+      // A yes in another language: the sorter sent "Ja, lösch es" to delete_event (decide bench).
+      [YOGA_CARD, 'oui, supprime-le', 'A'],
+      // The card's own Cancel, said: never the action (phone, 5 Dec).
+      [JO_CARD, 'cancel, leave him', 'B'],
+      // Another of the same kind: once the pass said yes to "Delete Sam Lee from my contacts"
+      // with the card about another contact (decide bench, 2 Dec).
+      [JO_CARD, 'Delete Max Wu from my contacts', 'C'],
+    ] as const
+  )
+    .map(([c, r, x]) => `${cardCase(c, r)}\n${x}`)
     .join('\n\n');
 
-export function cardPrompt(request: string, card: { text: string; question?: string | null }) {
+export function cardPrompt(request: string, card: WaitingCard) {
   const clip = (t: string, n: number) => {
     const s = t.replace(/\s+/g, ' ').trim();
     return s.length > n ? `${s.slice(0, n)}…` : s;
   };
-  return cardCase(clip(card.text, 240), clip(card.question ?? '', 200), request);
+  return cardCase(
+    { ...card, text: clip(card.text, 240), question: clip(card.question ?? '', 200) },
+    request,
+  );
 }
 
-/** The card pass's letter: A yes, B no, anything else (C, or unreadable) not an answer to it. */
+/**
+ * The card pass's letter: A yes, B no; C, or anything not one clear letter, null (the card stays
+ * and the request is sorted as if none waited: an unclear reply never confirms a delete).
+ */
 export function parseCardAnswer(text: string): 'yes' | 'no' | null {
-  const m = /^\W*([ABC])\b/.exec(text.trim());
+  const m = /^[\W_]*([ABC])[\W_]*$/.exec(text.trim());
   return m?.[1] === 'A' ? 'yes' : m?.[1] === 'B' ? 'no' : null;
+}
+
+/**
+ * The request is the card's own Cancel label, as said or typed ("Cancel."): that button, as a tap
+ * on it, with no model pass. The label compared whole, in any case, without punctuation; never a
+ * word list. Only the Cancel side: the action's label still goes through the pass, so nothing is
+ * deleted without it.
+ */
+export function cardCancelSaid(request: string, card: WaitingCard): boolean {
+  const bare = (t: string) =>
+    t
+      .toLocaleLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
+  return !!card.no && !!bare(request) && bare(card.no) === bare(request);
 }
 
 /** The sorter's kept system prompt: the same in every state of the chat. */

@@ -26,7 +26,7 @@
  *
  * Tested in __tests__/continue-request-test.ts.
  */
-import { actionable, APPROVE_ARM_MS, APPROVE_EXPIRES_MS, notices } from './notices';
+import { actionable, APPROVE_ARM_MS, APPROVE_EXPIRES_MS, dismissLabel, notices } from './notices';
 import { pendingRequests } from './pending-request';
 
 /** The record of what Sidekick did (activity.ts), loaded on use: logic tests have no settings store. */
@@ -86,6 +86,8 @@ type Confirm = {
   key: string;
   group: string;
   text: string;
+  /** Its action's button ("Delete 2"). */
+  label: string;
   /** The request it confirms, as asked (null: none was running). */
   question: string | null;
   /** When it was posted. */
@@ -228,6 +230,7 @@ export function continueAfter(c: Continue, now = Date.now()): boolean {
       key,
       group,
       text: c.text,
+      label: c.label,
       question: running?.question ?? null,
       at: now,
       tap,
@@ -248,17 +251,21 @@ export function continueAfter(c: Continue, now = Date.now()): boolean {
 
 /**
  * The confirmation card waiting on screen now (the latest, while its button still works), or
- * null. Its text goes to the sorter with the `card` tool (decide.ts).
+ * null. Its words and its two buttons as shown (`yes` the action, `no` the one that closes it)
+ * go to the card's pass (decide.ts cardAnswer).
  */
 export function waitingCard(
   now = Date.now(),
-): { text: string; question: string | null; at: number } | null {
+): { text: string; question: string | null; yes: string; no: string; at: number } | null {
   for (const k of [...confirms.keys()]) {
     const n = notices.all.find((x) => x.key === k);
     if (!n || (n.expiresAt !== undefined && now >= n.expiresAt)) confirms.delete(k);
   }
   const c = [...confirms.values()].at(-1);
-  return c ? { text: c.text, question: c.question, at: c.at } : null;
+  const n = c && notices.all.find((x) => x.key === c.key);
+  return c && n
+    ? { text: c.text, question: c.question, yes: c.label, no: dismissLabel(n), at: c.at }
+    : null;
 }
 
 /**
