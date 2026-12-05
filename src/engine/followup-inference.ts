@@ -2,7 +2,15 @@ import SidekickNative from '../../modules/sidekick-native';
 import { backgroundPassAllowed, heldBack } from './background-budget';
 import { askLlmInBackground, cancelLlm } from './llm';
 import { getSettings } from './settings';
-import { followupPrompt, MAX_FOLLOWUP_LINES, parseFollowups } from '@/memory/followup-logic';
+import {
+  followupPrompt,
+  MAX_FOLLOWUP_LINES,
+  MAX_TYPED_LINES,
+  parseFollowups,
+  parseTyped,
+  TYPED_SYSTEM,
+  typedPrompt,
+} from '@/memory/followup-logic';
 import { linesForFollowups, markFollowupsScanned, suggestFollowups } from '@/memory/followups';
 import { offerNewFollowup } from './followup-offer';
 import { errorLabel } from './log';
@@ -27,7 +35,28 @@ export function inferFollowupsIfIdle(): Promise<void> {
   }
   cancelled = false;
   running = (async () => {
-    const lines = await linesForFollowups(MAX_FOLLOWUP_LINES);
+    const all = await linesForFollowups(MAX_FOLLOWUP_LINES);
+    // A typed line is read only when the model says it holds something still to do (a forced
+    // choice, one short pass each, a few per go; the rest of this batch waits for the next).
+    const lines: typeof all = [];
+    let asked = 0;
+    for (const l of all) {
+      if (!l.typed) {
+        lines.push(l);
+        continue;
+      }
+      if (asked >= MAX_TYPED_LINES) break;
+      asked++;
+      const said = await askLlmInBackground(
+        typedPrompt(l.typed),
+        null,
+        { system: TYPED_SYSTEM, maxTokens: 3 },
+        'followups',
+      );
+      if (cancelled) return;
+      if (parseTyped(said.text)) lines.push(l);
+      else await markFollowupsScanned([l.id]);
+    }
     if (!lines.length) return;
     const { text } = await askLlmInBackground(
       followupPrompt(lines),

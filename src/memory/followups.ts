@@ -5,6 +5,7 @@ import {
   type FollowupKind,
   type FollowupStatus,
   newProposals,
+  typedExchange,
   type ProposedFollowup,
 } from './followup-logic';
 import { isRepeat, nextOccurrence } from './repeat-logic';
@@ -40,13 +41,17 @@ const changed = () => listeners.forEach((l) => l());
 export const notifyFollowupsChanged = changed;
 
 /**
- * Lines said or noted on a photo that haven't been read for follow-ups (oldest first). Questions to
- * Sidekick are not: they are requests to it, not to-dos ("remind me …" is handled directly).
+ * Lines said, typed to the assistant or noted on a photo that haven't been read for follow-ups
+ * (oldest first). A typed line comes with both sides of its exchange ([typed]): mostly it is a
+ * question or a request already carried out, so the model says first whether it is read at all
+ * (followup-inference.ts).
  */
 export async function linesForFollowups(
   limit: number,
   now = Date.now(),
-): Promise<{ id: number; at: number; text: string; who: string }[]> {
+): Promise<
+  { id: number; at: number; text: string; who: string; typed?: { asked: string; reply: string } }[]
+> {
   const db = await getDb();
   const r = await db.execute(
     `SELECT m.id, m.at, m.text, m.kind, s.name, s.is_owner, s.heard_as FROM moments m
@@ -72,11 +77,11 @@ export async function linesForFollowups(
       who:
         x.kind === 'photo'
           ? 'Photo I took'
-          : x.kind === 'answer'
-            ? 'Me, typed to my assistant'
-            : x.is_owner
-              ? 'Me'
-              : ((x.name as string | null) ?? 'Someone'),
+          : x.kind === 'answer' || x.is_owner
+            ? 'Me'
+            : ((x.name as string | null) ?? 'Someone'),
+      // Typed to the assistant: the model first says whether it is read at all (typedPrompt).
+      ...(x.kind === 'answer' ? { typed: typedExchange(x.text as string) } : {}),
     }));
 }
 

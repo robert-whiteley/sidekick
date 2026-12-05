@@ -2,12 +2,20 @@
  * Follow-up bench: does the follow-up pass (src/memory/followup-logic.ts) find what the owner
  * should do in what they typed to the assistant, and leave alone what is only a question or what
  * the assistant already did? Made-up exchanges, each read alone with the app's own prompt and
- * parser, as the app reads a line (followupLineText → followupPrompt → parseFollowups). Scored:
+ * parser, as the app reads a line: a typed one first through the forced choice (TYPED_SYSTEM),
+ * then followupPrompt → parseFollowups as a line said by the owner. Scored:
  *   found  the lines that hold a follow-up: one proposed;
  *   quiet  the lines that hold none: nothing proposed (a card offered for nothing is noise);
- *   said   lines said aloud (no reply attached), the prompt as it was before typed lines were read.
+ *   said   lines said aloud (no forced choice): the pass as it was before typed lines were read.
  */
-import { followupLineText, followupPrompt, parseFollowups } from '@/memory/followup-logic';
+import {
+  followupPrompt,
+  parseFollowups,
+  parseTyped,
+  TYPED_SYSTEM,
+  typedExchange,
+  typedPrompt,
+} from '@/memory/followup-logic';
 import { exchangeText } from '@/memory/search-logic';
 
 import { frac, Replay } from './replay';
@@ -115,18 +123,27 @@ test('followups', async () => {
   const rp = new Replay();
   const rows: { set: string; asked: string; want: number; got: number; reply: string }[] = [];
   for (const [i, [set, asked, reply, want]] of CASES.entries()) {
-    const text = reply == null ? asked : followupLineText('answer', exchangeText(asked, reply))!;
-    const lines = [
-      { id: i + 1, at: NOW, text, who: reply == null ? 'Me' : 'Me, typed to my assistant' },
-    ];
-    const out = await rp.ask(`fu${i}`)(followupPrompt(lines), '', 160);
+    const ask = rp.ask(`fu${i}`);
+    let read = true;
+    if (reply != null) {
+      // Typed: the model first says whether the line is read at all (TYPED_SYSTEM).
+      const gate = await ask(
+        typedPrompt(typedExchange(exchangeText(asked, reply))),
+        TYPED_SYSTEM,
+        3,
+      );
+      if (!rp.done(`fu${i}`)) continue;
+      read = parseTyped(gate);
+    }
+    const lines = [{ id: i + 1, at: NOW, text: asked, who: 'Me' }];
+    const out = read ? await ask(followupPrompt(lines), '', 160) : 'NONE';
     if (!rp.done(`fu${i}`)) continue; // no reply yet
     rows.push({
       set,
       asked,
       want,
       got: parseFollowups(out, lines).length,
-      reply: out.slice(0, 120),
+      reply: `${read ? '' : '(not read) '}${out.slice(0, 120)}`,
     });
   }
   rp.finish(() => {

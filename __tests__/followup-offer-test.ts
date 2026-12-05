@@ -5,6 +5,10 @@ import {
   offerText,
   OFFERS_PER_DAY,
   parseFollowups,
+  parseTyped,
+  TYPED_SYSTEM,
+  typedExchange,
+  typedPrompt,
   type Followup,
   type FollowupKind,
 } from '@/memory/followup-logic';
@@ -41,33 +45,34 @@ const row = (
 });
 
 describe('typed lines read for follow-ups', () => {
-  it('a chat exchange gives what was typed, with the start of the reply', () => {
-    const t = followupLineText(
-      'answer',
-      exchangeText('I must send the tax form by Friday', 'Good luck with it.'),
-    );
-    expect(t).toBe('I must send the tax form by Friday (my assistant replied: Good luck with it.)');
+  const ex = exchangeText('I must send the tax form by Friday', 'Good   luck\nwith it.');
+
+  it('a chat exchange gives what was typed; both sides go to the forced choice', () => {
+    expect(followupLineText('answer', ex)).toBe('I must send the tax form by Friday');
     expect(followupLineText('answer', 'Q: \nA: x')).toBeNull();
+    expect(typedExchange(ex)).toEqual({
+      asked: 'I must send the tax form by Friday',
+      reply: 'Good luck with it.',
+    });
+    expect(typedPrompt(typedExchange(ex))).toBe(
+      'Line: I must send the tax form by Friday\nReply: Good luck with it.',
+    );
   });
 
-  it('the prompt says what is no follow-up only when a typed line is read', () => {
-    const typed = followupLineText(
-      'answer',
-      exchangeText('Remind me to call Sam', 'Reminder set.'),
-    )!;
-    expect(followupPrompt([{ who: 'Me, typed to my assistant', text: typed }])).toContain(
-      'already saved, set or done',
-    );
-    expect(followupPrompt([{ who: 'Me', text: 'I need to call Sam' }])).not.toContain(
-      'already saved',
+  it('only a clear A is read; the prompt for said lines is as it was', () => {
+    expect(parseTyped('A')).toBe(true);
+    expect(parseTyped(' A.')).toBe(true);
+    expect(parseTyped('B')).toBe(false);
+    expect(parseTyped('')).toBe(false);
+    expect(parseTyped('Answer')).toBe(false);
+    expect(TYPED_SYSTEM.length).toBeLessThanOrEqual(1100);
+    expect(followupPrompt([{ who: 'Me', text: 'I need to call Sam' }])).toContain(
+      'Do not guess or add anything that was not said. If there are none, write exactly NONE.',
     );
   });
 
   it('a proposal from a typed line is read like any other', () => {
-    const text = followupLineText(
-      'answer',
-      exchangeText('I have to send the tax form by Friday', 'OK.'),
-    )!;
+    const text = followupLineText('answer', ex)!;
     const got = parseFollowups('1 | todo | Send the tax form | Friday', [{ at: NOW, id: 7, text }]);
     expect(got).toHaveLength(1);
     expect(got[0]).toMatchObject({ kind: 'todo', sourceMomentId: 7 });

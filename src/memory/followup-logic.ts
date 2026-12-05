@@ -42,24 +42,14 @@ const DAY = 86_400_000;
 
 // --- Prompt and reply parsing ---
 
-/** How a typed line carries the start of the assistant's reply (followupLineText). */
-const REPLIED = '(my assistant replied:';
-
 export function followupPrompt(lines: { text: string; who: string }[]): string {
-  // Only with a line typed to the assistant: what it already did or was only asked is no follow-up.
-  const typed = lines.some((l) => l.text.includes(REPLIED));
   return (
     'Below are numbered things said or noted around me. List only clear follow-ups for me: a ' +
     'todo (something I should do), an event (something happening at a time, like an ' +
     'appointment or meeting) or a reminder (something I asked to be reminded about). Write one ' +
     'per line exactly as: line number | todo, event or reminder | short title | when, using the ' +
     'exact words said for when (like "next Tuesday at 3"), or - if no time was said. Do not ' +
-    'guess or add anything that was not said. ' +
-    (typed
-      ? 'A question I asked my assistant, or something it replied it has already saved, set ' +
-        'or done, is not a follow-up. '
-      : '') +
-    'If there are none, write exactly NONE.\n\n' +
+    'guess or add anything that was not said. If there are none, write exactly NONE.\n\n' +
     lines.map((l, i) => `${i + 1}. ${l.who}: ${l.text}`).join('\n')
   );
 }
@@ -76,22 +66,58 @@ const KIND_WORDS: [RegExp, FollowupKind][] = [
  * ("Look at the black keyboard"), so only what the photo showed is kept. Null: nothing to read.
  */
 export function followupLineText(kind: string, text: string): string | null {
-  // What the owner typed in the chat (a saved exchange), with the start of the reply, so the
-  // model sees what the assistant already did about it ("Reminder set for 9:00").
-  if (kind === 'answer') {
-    const asked = askedPart(text);
-    if (!asked) return null;
-    const reply =
-      text
-        .match(/\nA:\s*([\s\S]*)$/)?.[1]
-        ?.replace(/\s+/g, ' ')
-        .trim() ?? '';
-    return reply ? `${asked} ${REPLIED} ${reply.slice(0, 100)})` : asked;
-  }
+  // What the owner typed in the chat (a saved exchange): their side only. Whether it is read at
+  // all is the model's choice first (typedPrompt).
+  if (kind === 'answer') return askedPart(text) || null;
   if (kind !== 'photo' || !/^Q:/.test(text)) return text.trim() || null;
   const a = text.match(/\nA:\s*([\s\S]*)$/)?.[1]?.trim();
   return a || null;
 }
+
+/**
+ * A line typed to the assistant is mostly a question or a request it carried out, and the
+ * follow-up prompt alone took those for to-dos ("How long do I boil an egg?" → "boil an egg";
+ * followups bench, 5 Dec: 7 of 14 such lines). So the model first says, as a forced choice with
+ * made-up worked cases (like the sorter's reply pass), whether the line holds something the owner
+ * still has to do; only then is it read for follow-ups, as a line said by the owner.
+ */
+export const TYPED_SYSTEM =
+  'I typed a line to my assistant and it replied. Which is it? Reply with one letter only.\n' +
+  'A: the line tells of something I myself still have to do or go to later, and the reply did ' +
+  'not already set, save or do it.\n' +
+  'B: anything else: a question, a request my assistant carried out, something it saved, a ' +
+  'message it drafted, small talk.\n\n' +
+  'Line: I have to hand in the report by Monday, which font should I use?\n' +
+  'Reply: A plain font like Arial is a safe choice.\nA\n\n' +
+  'Line: Remind me to water the plants tonight\n' +
+  'Reply: Reminder set for tonight at 20:00: water the plants.\nB\n\n' +
+  'Line: How do I change a tyre?\n' +
+  'Reply: Loosen the nuts, jack the car up, swap the wheel and tighten the nuts.\nB\n\n' +
+  'Line: I promised to bring a cake to the office on Friday\n' +
+  'Reply: That is kind of you.\nA\n\n' +
+  'Line: Add eggs to the shopping list\n' +
+  'Reply: Added eggs to your shopping list.\nB\n\n' +
+  'Line: Remember that the spare key is with the neighbours\n' +
+  'Reply: Saved.\nB';
+
+/** The two sides of a saved chat exchange, the reply clipped, for the pass above. */
+export function typedExchange(text: string): { asked: string; reply: string } {
+  const reply =
+    text
+      .match(/\nA:\s*([\s\S]*)$/)?.[1]
+      ?.replace(/\s+/g, ' ')
+      .trim() ?? '';
+  return { asked: askedPart(text), reply: reply.slice(0, 160) };
+}
+
+export const typedPrompt = (x: { asked: string; reply: string }) =>
+  `Line: ${x.asked.replace(/\s+/g, ' ').slice(0, 400)}\nReply: ${x.reply}`;
+
+/** True only for a clear A: an unreadable reply offers nothing. */
+export const parseTyped = (reply: string) => /^\W*A\b/.test(reply.trim());
+
+/** At most this many typed lines get the pass above in one go (each is one short pass). */
+export const MAX_TYPED_LINES = 4;
 
 /** A title that is a command or question to an assistant, not something to do or attend. */
 const ASSISTANT_REQUEST =
