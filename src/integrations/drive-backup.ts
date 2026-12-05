@@ -4,6 +4,7 @@
  * two backups: each new one replaces the older of the two (same file id) instead of piling up.
  */
 import { googleConfigured, googleFetch } from './google';
+import { type Fetch, USER_AGENT } from '@/web/net';
 import { isOn } from './prefs';
 
 // gitleaks:allow (storage key names, not secrets)
@@ -52,7 +53,7 @@ export function backupName(now = new Date()): string {
 export async function backupToDrive(
   filePath: string,
   name = backupName(),
-  f: typeof fetch = fetch,
+  f: Fetch | undefined = undefined,
   store: Kv = kv(),
 ): Promise<string> {
   if (!googleConfigured() || !isOn('driveBackup', 'backup'))
@@ -91,7 +92,8 @@ export async function backupToDrive(
   const { File } = await import('expo-file-system');
   const up = await new File(filePath).upload(session, {
     httpMethod: 'PUT',
-    headers: { 'Content-Type': 'application/zip' },
+    // The app's own name instead of the phone's default (which names the app version and OS).
+    headers: { 'Content-Type': 'application/zip', 'User-Agent': USER_AGENT },
   });
   if (up.status < 200 || up.status >= 300)
     throw new Error(`Google Drive upload failed (${up.status})`);

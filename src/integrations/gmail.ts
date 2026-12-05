@@ -5,6 +5,7 @@
  * set up and `expo.extra.google.androidClientId` is filled in app.json (ADR 0008).
  */
 import { googleConfigured, googleFetch } from './google';
+import type { Fetch } from '@/web/net';
 import { integrationsNative } from './native';
 import type { EmailFields } from './types';
 
@@ -67,7 +68,7 @@ export function rawEmail(to: string, subject: string, body: string): string {
 }
 
 /** Sends; throws OfflineError when there is no connection (the caller queues it). */
-export async function sendGmail(f: EmailFields, fetchImpl: typeof fetch = fetch): Promise<void> {
+export async function sendGmail(f: EmailFields, fetchImpl?: Fetch): Promise<void> {
   if (!integrationsNative() || !gmailConfigured())
     throw new Error('Gmail sending is not set up on this phone');
   if (!f.to) throw new Error('No email address');

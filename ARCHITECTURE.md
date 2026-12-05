@@ -259,3 +259,5 @@ never fails a session: it fast-forwards main, installs the packages in a cloud c
 ## Security
 
 See [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).
+
+**One way out** (`src/web/net.ts`): all web code calls `privateFetch` (or `signedInFetch` for the user's Google account and smart-home box); nothing else may call the platform's `fetch`. The wrapper omits cookies and the referrer, sets one fixed app-only User-Agent and `Accept-Language: *`, and throws on a header that is not on its list. Requests made by native code are held to the same: model downloads set the same User-Agent (`Downloads.kt`, `downloads.ts`), and `app.json` `updates.requestHeaders` blanks the install id and crash text Expo's update library would add. Enforced by `__tests__/no-network-test.ts` and `net-test.ts`. The table of what leaves the phone and when is in PRIVACY.md.

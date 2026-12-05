@@ -337,7 +337,7 @@ async function renderedPage(url: string, deps: LinkDeps): Promise<LinkResult | n
 }
 
 /** One web page's text (a file behind the link is not read here: see fetchLink). */
-export async function fetchPage(url: string, doFetch?: typeof fetch): Promise<PageResult> {
+export async function fetchPage(url: string, doFetch?: Fetch): Promise<PageResult> {
   const r = await fetchLink(url, {
     doFetch: doFetch as unknown as Fetch | undefined,
     // Nothing is saved: a file reply is dropped as it starts.
