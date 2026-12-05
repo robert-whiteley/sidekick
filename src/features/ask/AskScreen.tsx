@@ -2,7 +2,7 @@ import { onListeningByVoice } from '@/engine/quick-commands';
 import { onNewChatRequest } from '@/engine/new-chat';
 import { pendingRequests } from '@/engine/pending-request';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -217,6 +217,7 @@ import { NO_WORDS, screenWords, setScreenNow } from '@/engine/screen-read';
 import { DARK, LIGHT } from './theme';
 import { useEntry } from './useEntry';
 import { type SharedItem, sharedComposerText, sharedKind, watchShares } from '@/engine/share-in';
+import { isSharedBackup } from '@/backup/backup-logic';
 import {
   answerShared,
   attachmentFor,
@@ -1173,6 +1174,14 @@ export function AskScreen({
         return;
       }
       if (!kind) return;
+      // A Sidekick backup is restored on its own page, not asked about.
+      if (kind === 'file' && isSharedBackup(item)) {
+        router.push({
+          pathname: '/settings/backup',
+          params: { file: item.filePath, name: item.fileName ?? '' },
+        });
+        return;
+      }
       setStatus('Opening the file…');
       void attachmentFor(item)
         .then((a) => {
