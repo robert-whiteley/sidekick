@@ -49,7 +49,8 @@ before Play accepts it. Three of them close the two routes that would work techn
    search (`onPlayFromSearch`) carrying the question. It fails PC-1: the media kind is for
    browsing and playing audio content, and Google requires media apps to handle "play …" voice
    commands for that content (VC-1). An assistant dressed as a music player is a feature outside
-   the kind, and a rejection here can put the phone app's listing at risk too.
+   the kind. Play reviews the car part with the app's release, so a rejection would also
+   hold up the phone update.
 
 The templated routes (Car App Library) are open only to navigation, point of interest, internet of
 things and weather apps, or to messaging and calling in testing tracks. None fits.
