@@ -186,6 +186,23 @@ describe('what a delete request deletes (asked after the sorter picks delete_eve
   });
 });
 
+test('a heard request given a word for several things is sorted again without its name', async () => {
+  const heard = { line: "Sidekick, what's the weather tomorrow?", voice: 'unknown' as const };
+  mockAsk.mockClear();
+  mockAsk
+    .mockResolvedValueOnce({ text: 'answer, weather' })
+    .mockResolvedValueOnce({ text: 'weather' });
+  const r = await decideRequest("what's the weather tomorrow?", { heard });
+  expect(r.decision).toEqual({ kind: 'do', tool: 'weather' });
+  expect(r.several).toBe(false);
+  expect(mockAsk.mock.calls[1][0]).toBe("Request: what's the weather tomorrow?");
+  // One word, or ignore: sorted once.
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'ignore' });
+  expect((await decideRequest('x', { heard })).decision).toEqual({ kind: 'ignore' });
+  expect(mockAsk).toHaveBeenCalledTimes(1);
+});
+
 test('make_picture is always offered, so a drawing request never becomes a web search', async () => {
   expect(await systemFor({})).toMatch(/^make_picture: /m);
   expect(await systemFor({ photo: true })).toMatch(/^make_picture: /m);

@@ -117,7 +117,7 @@ export function parseCardAnswer(text: string): 'yes' | 'no' | null {
  * deletes that kind of thing. Read only then, not kept. The worked cases are made up.
  */
 export const DELETE_KINDS: [string, string | null, string][] = [
-  ['A', 'delete_event', 'an appointment, a meeting or another event in my calendar'],
+  ['A', 'delete_event', 'an appointment, meeting, class, session or other event in my calendar'],
   ['B', 'todo_list', 'a reminder or a to-do on my list'],
   ['C', 'routine', 'a routine you carry out for me'],
   ['D', 'note', 'a note of mine'],
@@ -140,7 +140,7 @@ export const DELETE_SYSTEM =
     ['Cancel my haircut on Thursday', 'A'],
     ['Delete the reminder to pay the rent', 'B'],
     ['Get rid of my bedtime headlines routine', 'C'],
-    ['Remove lunch with Ana from Friday', 'A'],
+    ['Delete my swimming lesson on Sunday', 'A'],
     ['Delete my to-do about the passport', 'B'],
   ]
     .map(([q, x]) => `${deleteCase(q)}\n${x}`)

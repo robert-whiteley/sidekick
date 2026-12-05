@@ -156,7 +156,8 @@ export async function decideRequest(
   const cold = !!SHORT_PROMPT_WHEN_COLD && sidePromptCold(keptSystem);
   const sorter = sidePromptState(keptSystem);
   // Sorted as if no card waited: the card's pass said the request is about something else.
-  const sort = async (previous?: { q: string; a: string }) => {
+  const sort = async (previous?: { q: string; a: string }, asHeard = true) => {
+    const heard = asHeard ? opts.heard : undefined;
     const { text } = await askLlm(
       decidePrompt(
         question,
@@ -166,7 +167,7 @@ export async function decideRequest(
         !!opts.device?.screen && !!opts.photo,
         extra,
         !!opts.device?.cameraOn,
-        opts.heard,
+        heard,
       ),
       null,
       () => {},
@@ -180,7 +181,7 @@ export async function decideRequest(
     );
     // Read against every tool's name, so a tool that can't act now ("file_action" with no file
     // found) is answered rather than taken for another one whose name is in it.
-    const picked = parseClassify(text, DECIDE_TOOLS, !!opts.heard);
+    const picked = parseClassify(text, DECIDE_TOOLS, !!heard);
     return {
       decision:
         picked.kind === 'do' && !now.some((t) => t.name === picked.tool)
@@ -225,7 +226,16 @@ export async function decideRequest(
       };
     }
   }
-  const r = await sort(follow ? opts.previous : undefined);
+  let r = await sort(follow ? opts.previous : undefined);
+  // A heard line said to Sidekick that got a word for more than one thing: the name before the
+  // request was sorted as a thing of its own ("Sidekick, what's the weather tomorrow?" came back
+  // "answer, weather" and was answered without the weather; decide bench, 5 Dec). It is not
+  // ignored, so the request, the words after the name, is sorted again as a typed one is.
+  if (opts.heard && r.several && r.decision.kind !== 'ignore') {
+    const first = r.reply;
+    r = await sort(follow ? opts.previous : undefined, false);
+    r.reply = `${first} > ${r.reply}`;
+  }
   // "Delete my …" pulls to delete_event whatever the thing is: the model then says what kind of
   // thing is to go, and that kind's own tool takes it (a reminder: todo_list). Not for a reply to
   // the last exchange ("delete it": the words alone don't say what) or a request in several parts
