@@ -15,6 +15,7 @@ const root = `${__dirname}/..`;
 const ALLOWED = [
   'src/engine/downloads.ts', // model downloads (Wi-Fi only by default)
   'src/engine/quick-fixes.ts', // "Get quick fixes" switch
+  'src/web/currency.ts', // Daily exchange rates from the European Central Bank (Online on only)
   'src/web/lookup.ts', // Online lookup (off by default)
   'src/web/net.ts', // The one request wrapper: no cookies, no referrer, the app-only User-Agent
   'src/web/page.ts', // Reads the links the user shared or pasted (those addresses only)
