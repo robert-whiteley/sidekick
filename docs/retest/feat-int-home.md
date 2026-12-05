@@ -24,3 +24,15 @@ Needs a build that includes `app-intents/SidekickKeepIntents.swift` (a store bui
 2. "Remember this in Sidekick", say "my locker code is 2468". Pass: "Got it, I'll remember that."; asking "what is my locker code" later answers it. With Off the record on: it says it won't keep it.
 3. In Shortcuts make: Ask Sidekick and get the answer (Question: "What is 12 times 12?") then Show Result. Pass: Sidekick opens, answers, and Shortcuts shows the same answer. If the model takes more than two minutes Shortcuts shows "Sidekick was still working on it."
 4. Both of these also work while the model is still loading for note and remember (no model involved); the ask waits its turn.
+
+## Share to Sidekick (iPhone share sheet)
+
+Needs a store or TestFlight build of this branch (a new app extension and the App Group
+`group.app.ondevice.sidekick`; EAS creates both on the Apple account).
+
+1. In Safari open a page, tap Share. "Sidekick" is among the apps. Tap it. Pass: a panel says "Saved. Open Sidekick to use it." and closes by itself.
+2. Open Sidekick. Pass: the link is in the message box (not sent). Send it as usual.
+3. Repeat with a photo from Photos (Pass: it is attached as a picture, asked about when sent), a PDF from Files (Pass: attached as a file), and selected text from Notes.
+4. A file over 40 MB. Pass: Sidekick says it couldn't open the file by name, nothing hangs.
+5. Share, then wait over a day without opening Sidekick. Pass: that share is gone.
+   The extension cannot open Sidekick for you; iOS does not allow it.

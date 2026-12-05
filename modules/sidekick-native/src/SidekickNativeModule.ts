@@ -396,6 +396,8 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   healthAllowed?(kind: string): Promise<boolean>;
   healthRequest?(kind: string): Promise<boolean>;
   healthRead?(kind: string, from: number, to: number): Promise<string>;
+  /** iPhone only: the next share left by the Share sheet's Sidekick (ios/ShareInbox.swift): JSON SharedItem. */
+  shareTake?(): string | null;
   // iPhone only: Apple Home (ios/HomeKit.swift; src/integrations/homekit.ts).
   homeKitStatus?(): string;
   homeKitList?(): Promise<string>;

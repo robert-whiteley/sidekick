@@ -14,7 +14,8 @@
         "com.apple.developer.kernel.extended-virtual-addressing": true,
         "com.apple.developer.healthkit": true,
         "com.apple.developer.healthkit.access": [],
-        "com.apple.developer.homekit": true
+        "com.apple.developer.homekit": true,
+        "com.apple.security.application-groups": ["group.app.ondevice.sidekick"]
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,

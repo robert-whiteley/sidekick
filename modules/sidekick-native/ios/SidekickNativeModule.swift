@@ -320,6 +320,9 @@ public class SidekickNativeModule: Module {
       Health.read(type, from, to) { promise.resolve($0) }
     }
 
+    // What the Share sheet's "Sidekick" left in the App Group folder (ShareInbox.swift).
+    Function("shareTake") { () -> String? in ShareInbox.take() }
+
     // Apple Home (HomeKit.swift): the accessories, one write, a scene. Apple's permission sheet
     // shows on the first call that needs the homes.
     Function("homeKitStatus") { () -> String in HomeKit.shared.status() }
