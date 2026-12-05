@@ -820,3 +820,57 @@ class SileroWindow(private val context: Int = CONTEXT) {
     const val CONTEXT = 64
   }
 }
+
+/**
+ * Audio read while the speech models load (MicLoop.loadEngine), heard by the mic loop before
+ * anything newer: the last [maxSamples] of it, in the loop's chunks (pure logic, tested).
+ */
+class Backlog(private val maxSamples: Int = (MAX_SEC * SAMPLE_RATE).toInt()) {
+  private val chunks = ArrayDeque<FloatArray>()
+  /** Samples held now. */
+  var samples = 0
+    private set
+
+  fun add(chunk: FloatArray) {
+    chunks.addLast(chunk)
+    samples += chunk.size
+    while (samples > maxSamples && chunks.size > 1) samples -= chunks.removeFirst().size
+  }
+
+  /**
+   * Adds what [read] gives without waiting (a non-blocking read into the array it is handed;
+   * 0 or an error code: nothing more now), at most [max] chunks.
+   */
+  fun pull(max: Int = 8, chunkSize: Int = CHUNK, read: (FloatArray) -> Int) {
+    repeat(max) {
+      val buf = FloatArray(chunkSize)
+      val n = read(buf)
+      if (n <= 0) return
+      add(if (n == buf.size) buf else buf.copyOf(n))
+    }
+  }
+
+  /** Copies the oldest chunk held into [into] and returns its length, or null when empty. */
+  fun take(into: FloatArray): Int? {
+    val c = chunks.removeFirstOrNull() ?: return null
+    samples -= c.size
+    val n = minOf(c.size, into.size)
+    c.copyInto(into, 0, 0, n)
+    return n
+  }
+
+  fun clear() {
+    chunks.clear()
+    samples = 0
+  }
+
+  companion object {
+    /**
+     * At most this much is kept (the oldest goes first). The loop hears it faster than it is
+     * spoken (the VAD and the wake word take a few ms per 32 ms chunk), so it catches up within
+     * a second or two; newer audio joins it meanwhile ([pull]).
+     */
+    const val MAX_SEC = 10f
+    const val CHUNK = 512
+  }
+}

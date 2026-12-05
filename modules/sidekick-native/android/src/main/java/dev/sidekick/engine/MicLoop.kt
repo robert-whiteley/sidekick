@@ -299,8 +299,13 @@ object MicLoop {
    * while the mic thread keeps reading, so a push-to-talk started meanwhile loses none of its
    * audio. It used to wait behind the load with the microphone unread: the first words of a
    * message spoken right after switching Listen on were dropped.
+   *
+   * What was heard meanwhile (the last [Backlog.MAX_SEC]) goes into [backlog]: the loop hears it
+   * first, wake word and all, so "Hey Sidekick, …" said while the app starts (and the chat model
+   * reads its first prompt, ~35 s on a Pixel 5) is still a question (vc23: it was never heard).
    */
-  private fun loadEngine(ctx: Context, rec: AudioRecord): SpeechEngine? {
+  private fun loadEngine(ctx: Context, rec: AudioRecord, backlog: Backlog): SpeechEngine? {
+    val t0 = System.currentTimeMillis()
     val loaded = java.util.concurrent.atomic.AtomicReference<Result<SpeechEngine>?>(null)
     val loader =
       Thread({ loaded.set(runCatching { Speech.engine(ctx, wakeKeywords) }) }, "sidekick-speech-load").apply { start() }
@@ -311,9 +316,18 @@ object MicLoop {
         Thread.sleep(10)
         continue
       }
-      ptt?.let { feedPtt(ctx, it, chunk.copyOf(n), System.currentTimeMillis()) }
+      val samples = chunk.copyOf(n)
+      val inPtt = ptt
+      // Push-to-talk keeps its own audio; anything else waits for the wake word and the VAD.
+      if (inPtt != null) feedPtt(ctx, inPtt, samples, System.currentTimeMillis()) else backlog.add(samples)
     }
-    return loaded.get()?.onFailure { emitError(it) }?.getOrNull()
+    val engine = loaded.get()?.onFailure { emitError(it) }?.getOrNull()
+    if (engine != null) {
+      Log.i(TAG, "speech models ready for the mic in ${System.currentTimeMillis() - t0} ms; ${backlog.samples * 1000L / SAMPLE_RATE} ms heard meanwhile is listened to now")
+    } else {
+      backlog.clear()
+    }
+    return engine
   }
 
   /** Mute processing while Sidekick itself is talking, so it doesn't transcribe its own voice. */
@@ -385,7 +399,9 @@ object MicLoop {
     var (rec, aec) = openRecorder(conversation)
     // Push-to-talk alone needs no models here (its text is worked out when it ends).
     val wantedEngine = ambient || conversation
-    val engine = if (wantedEngine) loadEngine(ctx, rec) else null
+    // Heard while the speech models loaded: listened to first (see loadEngine).
+    val backlog = Backlog()
+    val engine = if (wantedEngine) loadEngine(ctx, rec, backlog) else null
     // Listen (or a spoken conversation) began while a push-to-talk-only loop was running: that
     // loop has no models, so it hands over to a fresh one once the push-to-talk is done.
     var restart = false
@@ -429,7 +445,10 @@ object MicLoop {
     val wakeWindow = QUESTION_WINDOW_MS * SAMPLE_RATE / 1000
     try {
       while (running) {
-        val n = rec.read(chunk, 0, chunk.size, AudioRecord.READ_BLOCKING)
+        // Catching up on the backlog: the recorder (about 1 s of buffer) is emptied into it as it
+        // goes, so nothing newer overflows while the older audio is heard.
+        if (backlog.samples > 0) backlog.pull { rec.read(it, 0, it.size, AudioRecord.READ_NON_BLOCKING) }
+        val n = backlog.take(chunk) ?: rec.read(chunk, 0, chunk.size, AudioRecord.READ_BLOCKING)
         if (n <= 0) {
           // An error code (the recorder was taken or died) returns at once: without a wait this
           // loop would spin a core until Listen stops.
