@@ -2350,3 +2350,14 @@ largest ocean), word problems to `calculate`, routines to `reminder`, camera vs 
 reminders and alarms deleted through `delete_event` (a confirm card comes first), Sidekick's own
 settings vs `help`. Used only until the kept prompt is in: usually the first request after a
 start.
+
+## Video bench (`bench/video`, built 5 Dec 2026, not yet run)
+
+The answer pass on frames cut from the generated test videos (`scripts/video-fixtures`): 40 questions
+(live reads of signs, keys and objects in a house and on a desk, trees, counting by looking, with the
+frames recall should have found handed over), scored by `score.ts` against the truth files. Run it with
+`model-benches.yml` and `bench=video`, or `bash bench/video/run.sh MODEL VIDEO_DIR OUT --runs 5`.
+`VIDEO_PROMPTS=<module>` swaps the prompt builder (the default is the current camera answer's short
+system prompt), so the live-video recall work can be scored with the same table. No score is recorded
+here yet: the bench was written in a session with no model and no network to fetch one; the first
+run's baseline goes in this section.
