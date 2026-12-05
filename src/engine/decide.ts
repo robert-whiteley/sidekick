@@ -14,10 +14,13 @@ import {
   coldSorterSystem,
   decidePrompt,
   DECIDE_TOOLS,
+  DELETE_SYSTEM,
+  deletePrompt,
   keptTools,
   NOT_WITH_FILE,
   parseCardAnswer,
   parseClassify,
+  parseDeleteKind,
   parseReply,
   REPLY_SYSTEM,
   replyPrompt,
@@ -45,6 +48,20 @@ export async function cardAnswer(
     // the reply pass's and the chat's; LlmEngine MAX_BASES).
   });
   return parseCardAnswer(text);
+}
+
+/**
+ * What a delete request deletes, asked after the sorter picked delete_event (DELETE_SYSTEM): the
+ * tool that deletes that kind of thing, or null to stay with the sorter's pick.
+ */
+export async function deletedKind(question: string): Promise<string | null> {
+  const { text } = await askLlm(deletePrompt(question), null, () => {}, {
+    system: DELETE_SYSTEM,
+    maxTokens: 3,
+    scratch: true,
+    // Not kept read in: deleting is rare, and the phone keeps three prompts (LlmEngine MAX_BASES).
+  });
+  return parseDeleteKind(text);
 }
 
 /**
@@ -209,6 +226,17 @@ export async function decideRequest(
     }
   }
   const r = await sort(follow ? opts.previous : undefined);
+  // "Delete my …" pulls to delete_event whatever the thing is: the model then says what kind of
+  // thing is to go, and that kind's own tool takes it (a reminder: todo_list). Not for a reply to
+  // the last exchange ("delete it": the words alone don't say what) or a request in several parts
+  // (each part is sorted again alone).
+  if (!follow && !r.several && r.decision.kind === 'do' && r.decision.tool === 'delete_event') {
+    const tool = await deletedKind(question).catch(() => null);
+    if (tool && tool !== 'delete_event' && now.some((t) => t.name === tool)) {
+      r.decision = { kind: 'do', tool };
+      r.reply = `${r.reply} > ${tool}`;
+    }
+  }
   if (opts.card) r.reply = `card other > ${r.reply}`;
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;

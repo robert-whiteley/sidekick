@@ -6,7 +6,16 @@
  * with the request, and a pick of a tool that can't act now is answered.
  */
 import { decideRequest } from '@/engine/decide';
-import { coldSorterSystem, keptTools, sorterLabel, sorterSystem } from '@/engine/decide-logic';
+import {
+  coldSorterSystem,
+  DELETE_KINDS,
+  DELETE_SYSTEM,
+  keptTools,
+  parseDeleteKind,
+  sorterLabel,
+  sorterSystem,
+} from '@/engine/decide-logic';
+import { TOOLS } from '@/engine/tools-logic';
 
 const mockAsk = jest.fn(async (..._a: unknown[]) => ({ text: 'answer' }));
 /** The kept sorter prompt isn't read in yet (llm.ts sidePromptCold). */
@@ -115,6 +124,65 @@ test('a request about something else, with a card waiting, is sorted as if none 
   expect((await decideRequest('Set a timer for 5 minutes', { card })).decision).toEqual({
     kind: 'do',
     tool: 'timer',
+  });
+});
+
+describe('what a delete request deletes (asked after the sorter picks delete_event)', () => {
+  test('the kind the model names goes to that kind’s own tool', async () => {
+    mockAsk.mockClear();
+    mockAsk.mockResolvedValueOnce({ text: 'delete_event' }).mockResolvedValueOnce({ text: 'B' });
+    const r = await decideRequest('Delete my reminder to call the bank');
+    expect(r.decision).toEqual({ kind: 'do', tool: 'todo_list' });
+    expect(r.reply).toBe('delete_event > todo_list');
+    const [prompt, , , o] = mockAsk.mock.calls[1] as [string, null, unknown, { system: string }];
+    expect(prompt).toContain('Request: "Delete my reminder to call the bank"');
+    expect(o.system).toBe(DELETE_SYSTEM);
+  });
+
+  test('a calendar event, something else or an unread reply stays with delete_event', async () => {
+    for (const said of ['A', 'G', 'hmm', '']) {
+      mockAsk.mockClear();
+      mockAsk.mockResolvedValueOnce({ text: 'delete_event' }).mockResolvedValueOnce({ text: said });
+      const r = await decideRequest('Delete my dentist appointment on Friday');
+      expect(r.decision).toEqual({ kind: 'do', tool: 'delete_event' });
+    }
+  });
+
+  test('with a card waiting and the request about something else, it is asked too', async () => {
+    const card = { text: 'Delete 1 reminder: “water the test plants”?', question: 'Delete it' };
+    mockAsk.mockClear();
+    mockAsk
+      .mockResolvedValueOnce({ text: 'C' })
+      .mockResolvedValueOnce({ text: 'delete_event' })
+      .mockResolvedValueOnce({ text: 'B' });
+    const r = await decideRequest('Delete my reminder to call the bank', { card });
+    expect(r.decision).toEqual({ kind: 'do', tool: 'todo_list' });
+  });
+
+  test('not asked for another tool, a reply to the last exchange or several things', async () => {
+    mockAsk.mockClear();
+    mockAsk.mockResolvedValueOnce({ text: 'todo_list' });
+    await decideRequest('Delete the reminder about the dentist');
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+    mockAsk.mockClear();
+    mockAsk.mockResolvedValueOnce({ text: 'A' }).mockResolvedValueOnce({ text: 'delete_event' });
+    const r = await decideRequest('delete it', { previous: { q: 'When is yoga?', a: 'At 6.' } });
+    expect(mockAsk).toHaveBeenCalledTimes(2);
+    expect(r.decision).toMatchObject({ tool: 'delete_event' });
+    mockAsk.mockClear();
+    mockAsk.mockResolvedValueOnce({ text: 'delete_event, timer' });
+    await decideRequest('Cancel my 3pm meeting and set a timer for 5 minutes');
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+  });
+
+  test('every kind is a catalog tool, said once in a short prompt', () => {
+    for (const [letter, tool] of DELETE_KINDS) {
+      if (tool) expect(TOOLS.some((t) => t.name === tool)).toBe(true);
+      expect(parseDeleteKind(` ${letter}.`)).toBe(tool);
+    }
+    expect(parseDeleteKind('B: a reminder')).toBe('todo_list');
+    expect(parseDeleteKind('Bank')).toBeNull();
+    expect(DELETE_SYSTEM.length).toBeLessThanOrEqual(900);
   });
 });
 

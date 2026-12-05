@@ -106,6 +106,54 @@ export function parseCardAnswer(text: string): 'yes' | 'no' | null {
   return m?.[1] === 'A' ? 'yes' : m?.[1] === 'B' ? 'no' : null;
 }
 
+/**
+ * What a delete request deletes, asked only after the sorter picked delete_event: "Delete my
+ * reminder to call the bank" went to the calendar, with a card waiting and without (decide bench,
+ * 2–5 Dec), while other reminder deletes went to the list. "Delete my …" pulls toward the tool
+ * named for deleting, and saying "not reminders" or "not routines" on a tool's line cost three
+ * other cases each time (docs/BENCH.md, "A card answered in words"). So the sorter's kept prompt
+ * stays as it is and the model judges this one thing in a short pass of its own, a forced choice
+ * as the reply pass (REPLY_SYSTEM) and the card's (CARD_SYSTEM): each letter is the tool that
+ * deletes that kind of thing. Read only then, not kept. The worked cases are made up.
+ */
+export const DELETE_KINDS: [string, string | null, string][] = [
+  ['A', 'delete_event', 'an appointment, a meeting or another event in my calendar'],
+  ['B', 'todo_list', 'a reminder or a to-do on my list'],
+  ['C', 'routine', 'a routine you carry out for me'],
+  ['D', 'note', 'a note of mine'],
+  ['E', 'delete_contact', 'a contact'],
+  ['F', 'alarm', 'an alarm'],
+  ['G', null, 'something else'],
+];
+
+const DELETE_QUESTION = 'What kind of thing is to go? Answer with one letter, A to G.';
+
+const deleteCase = (request: string) => `Request: "${request}"\n${DELETE_QUESTION}`;
+
+export const DELETE_SYSTEM =
+  'You do not answer requests. You only say what kind of thing a request to a phone assistant ' +
+  'wants deleted or cancelled, with one letter.\n' +
+  DELETE_KINDS.map(([letter, , words]) => `${letter}: ${words}`).join('\n') +
+  '\n\n' +
+  [
+    ['Cancel my haircut on Thursday', 'A'],
+    ['Delete the reminder to pay the rent', 'B'],
+    ['Get rid of my bedtime headlines routine', 'C'],
+    ['Remove lunch with Ana from Friday', 'A'],
+    ['Delete my to-do about the passport', 'B'],
+  ]
+    .map(([q, x]) => `${deleteCase(q)}\n${x}`)
+    .join('\n\n');
+
+export const deletePrompt = (request: string) =>
+  deleteCase(request.length > 300 ? `${request.slice(0, 300)}…` : request);
+
+/** The delete pass's letter as the tool that deletes that kind; null: something else, or unread. */
+export function parseDeleteKind(text: string): string | null {
+  const m = /^\W*([A-G])\b/.exec(text.trim());
+  return DELETE_KINDS.find(([letter]) => letter === m?.[1])?.[1] ?? null;
+}
+
 /** The sorter's kept system prompt: the same in every state of the chat. */
 export const sorterSystem = (smartHome = false) => catalogSystem(keptTools(smartHome));
 
@@ -248,10 +296,17 @@ export function heardLine(e: {
   return { line, voice };
 }
 
+/**
+ * Whose voice, said with a heard line. A voice not known says nothing: such a line reaches the
+ * sorter only while no owner's voice is saved, when anyone may ask (once one is saved, other
+ * voices are turned away natively, OwnerAsk). Said as "whose voice is not known", "Sidekick,
+ * what's the weather tomorrow?" was ignored (decide bench, heard with its name 9/10, 2–4 Dec),
+ * so it is left out and the line reads as the ignore line's own examples do.
+ */
 const VOICE_WORDS: Record<Heard['voice'], string> = {
-  owner: 'in my voice',
-  unknown: 'whose voice is not known',
-  unsure: 'perhaps not in my voice',
+  owner: ', in my voice',
+  unknown: '',
+  unsure: ', perhaps not in my voice',
 };
 
 const DO = /^\W*DO\W+([a-z_]+)\b/i;
@@ -655,7 +710,7 @@ export function decidePrompt(
   const line =
     also +
     (heard
-      ? `Request (heard by the microphone, ${VOICE_WORDS[heard.voice]}${card ? `, ${CARD_STATE}` : ''}): ${heard.line}`
+      ? `Request (heard by the microphone${VOICE_WORDS[heard.voice]}${card ? `, ${CARD_STATE}` : ''}): ${heard.line}`
       : card
         ? `Request (${CARD_STATE}): ${question}`
         : screen

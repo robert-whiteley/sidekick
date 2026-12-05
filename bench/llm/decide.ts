@@ -238,6 +238,13 @@ const CONNECT: [string, string, string[], { smartHome?: boolean }?][] = [
   ['ph-routine-weekday', 'Every weekday at 8am, tell me the weather', ['do:routine']],
   ['ph-routine-list', 'What routines do I have?', ['do:routine']],
   ['ph-routine-delete', 'Delete my weather routine', ['do:routine']],
+  // With no card waiting too (5 Dec): it went to delete_event, while the two above went to the
+  // list. Made up beside it: other kinds of thing deleted in the same words.
+  ['del-rem-bank', 'Delete my reminder to call the bank', ['do:todo_list']],
+  ['del-rem-cancel', 'Cancel the reminder about the car insurance', ['do:todo_list']],
+  ['del-todo', 'Remove paying the gas bill from my to-dos', ['do:todo_list']],
+  ['del-cal-lunch', 'Delete lunch with Priya on Thursday', ['do:delete_event']],
+  ['del-cal-cancel', 'Cancel my physio appointment next week', ['do:delete_event']],
   ['con-sleep', 'How did I sleep last night?', ['do:health']],
   ['con-steps-week', 'How many steps did I do this week?', ['do:health']],
   ['con-heart', 'What was my heart rate today?', ['do:health']],
@@ -472,6 +479,21 @@ const HEARD: [string, string, string, Heard['voice'], string[]][] = [
     "Sidekick, what's the weather tomorrow?",
     'unknown',
     ['do:weather'],
+  ],
+  // A task and a mention, both in a voice not known (5 Dec): the voice is then not said.
+  [
+    'heard-remind',
+    'remind me to call Dad at six',
+    'Sidekick, remind me to call Dad at six',
+    'unknown',
+    ['do:reminder'],
+  ],
+  [
+    'heard-comics',
+    'because of the comics.',
+    'We called the dog Sidekick because of the comics.',
+    'unknown',
+    ['ignore'],
   ],
   [
     'heard-robin-q',
