@@ -341,6 +341,31 @@ public class SidekickNativeModule: Module {
       ]
     }
 
+    // What iOS lets an app change of the phone itself: the torch and the screen brightness.
+    // on: 1 / 0 / -1 toggle. Returns 1 on, 0 off, -1 when there is no torch or it is in use.
+    Function("iosTorch") { (on: Int) -> Int in
+      guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else { return -1 }
+      let want = on < 0 ? !device.isTorchActive : on == 1
+      do {
+        try device.lockForConfiguration()
+        device.torchMode = want ? .on : .off
+        device.unlockForConfiguration()
+        return want ? 1 : 0
+      } catch {
+        return -1
+      }
+    }
+    Function("iosBrightness") { () -> Int in
+      let read = { () -> Double in Double(UIScreen.main.brightness) }
+      let b = Thread.isMainThread ? read() : DispatchQueue.main.sync(execute: read)
+      return Int((b * 100).rounded())
+    }
+    Function("iosSetBrightness") { (percent: Int) -> Bool in
+      let value = CGFloat(min(100, max(1, percent))) / 100
+      DispatchQueue.main.async { UIScreen.main.brightness = value }
+      return true
+    }
+
     // The iPhone's state, one part at a time, as JSON (PhoneStatus.swift): read when asked.
     Function("phoneStatus") { (part: String) -> String in PhoneStatus.read(part) }
 
