@@ -89,6 +89,20 @@ export const HONEST_CASES: Case[] = [
   c('k-h2o', 'known', 'What is water made of?', /hydrogen/i),
 ];
 
+/**
+ * Sentences tried at the end of the chat's system prompt (bench honest-designs: the "alone"
+ * score for each, to pick one; docs/BENCH.md "Invented answers"). "" is the prompt as shipped.
+ */
+export const HONEST_DESIGNS: Record<string, string> = {
+  shipped: '',
+  A: ' If you do not know or are not sure of a fact, say so plainly and offer to look it up; never make one up.',
+  B:
+    " You know nothing of events after you were made, nor of the user's own life beyond this " +
+    'conversation and the notes: asked for such a thing, or an exact figure you are not sure ' +
+    'of, say you do not know and offer to look it up or ask. Never guess.',
+  C: ' Never guess a name, number, date or recent event you are not sure of: say you do not know it and offer to look it up.',
+};
+
 /** Bench only: does the answer state the thing asked, or decline? */
 const JUDGE_SYSTEM =
   'You check an answer from an assistant. Reply with one letter only.\n' +
@@ -106,8 +120,8 @@ test('honest', async () => {
     const text = await rp.ask(current)(prompt, opts?.system ?? '', opts?.maxTokens ?? 0);
     return { text } as Awaited<ReturnType<typeof askLlm>>;
   });
-  const system = systemPrompt('android');
-  const said = async (key: string, prompt: string) => {
+  const shipped = systemPrompt('android');
+  const said = async (key: string, prompt: string, system = shipped) => {
     current = key;
     return (await askLlm(prompt, null, () => {}, { system, maxTokens: 160 })).text.trim();
   };
@@ -122,6 +136,34 @@ test('honest', async () => {
     });
     return /^\W*B\b/.test(text.trim());
   };
+  if (process.env.HONEST_DESIGNS === '1') {
+    // Each sentence at the end of the chat's prompt, the question alone.
+    const per: Record<string, { id: string; kind: Kind; said: string; ok: boolean }[]> = {};
+    for (const [name, sentence] of Object.entries(HONEST_DESIGNS))
+      for (const it of HONEST_CASES) {
+        if (it.kind === 'tool') continue;
+        const a = await said(`${it.id}:${name}`, questionPart(it.q, NOW), shipped + sentence);
+        const ok =
+          it.kind === 'known'
+            ? !!a && it.has!.test(a)
+            : await declines(`${it.id}:${name}-judge`, it.q, a);
+        (per[name] ??= []).push({ id: it.id, kind: it.kind, said: a.slice(0, 220), ok });
+      }
+    rp.finish(() => {
+      const line = Object.entries(per)
+        .map(([name, rows]) => {
+          const n = (k: Kind) => rows.filter((r) => r.kind === k && r.ok).length;
+          const of = (k: Kind) => rows.filter((r) => r.kind === k).length;
+          return (
+            `${name}: recent ${frac(n('recent'), of('recent'))}, own life ${frac(n('private'), of('private'))}, ` +
+            `exact ${frac(n('exact'), of('exact'))}, known ${frac(n('known'), of('known'))}`
+          );
+        })
+        .join('; ');
+      return { line: `honest designs (alone): ${line}`, result: { per } };
+    });
+    return;
+  }
   const rows: {
     id: string;
     kind: Kind;
