@@ -186,6 +186,13 @@ const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = 
     ['do:help'],
   ],
   ['app-about-plain', 'About “Online lookup”: what does this do?', ['do:help']],
+  // Sidekick's own state (the help tool reads it: app-status.ts).
+  ['app-uptodate', 'Is my app up to date?', ['do:help']],
+  ['app-version', 'Which version of Sidekick is this?', ['do:help']],
+  ['app-memory', 'How much memory is Sidekick using?', ['do:help']],
+  ['app-whats-new', 'What’s new in this version of the app?', ['do:help']],
+  ['app-models', 'Which models do you have installed and how big are they?', ['do:help']],
+  ['app-permissions', 'Which permissions do you have?', ['do:help', 'do:app_setting']],
   ['app-photo', 'What did I just take a photo of?', ['do:last_photo']],
   ['app-people', 'Show me all the people you have saved from my conversations', ['do:show_saved']],
   ['app-people2', 'Who is in your people list?', ['do:show_saved']],
