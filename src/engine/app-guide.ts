@@ -379,7 +379,11 @@ export const CAN_DO: GuideAbility[] = [
     tools: ['calculate', 'convert', 'date', 'time_in'],
   },
   {
-    says: 'translate text, and interpret a spoken conversation both ways',
+    says:
+      'translate text, interpret a spoken conversation both ways, and subtitle what the ' +
+      'phone is playing',
+    // An iPhone gives no app the sound of another app.
+    ios: 'translate text, and interpret a spoken conversation both ways',
     tools: ['translate', 'interpreter'],
   },
   {
