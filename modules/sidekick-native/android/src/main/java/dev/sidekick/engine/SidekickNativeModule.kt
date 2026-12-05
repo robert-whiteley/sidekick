@@ -472,6 +472,12 @@ class SidekickNativeModule : Module() {
 
     AsyncFunction("photoEditUnload") { PhotoEdit.unload() }
 
+    // A picture from plain shapes (Draw.kt): a chart drawn from numbers worked out in JS.
+    AsyncFunction("drawPicture") { ops: String, width: Int, height: Int, outPath: String ->
+      Draw.png(ops, width, height, outPath)
+      outPath
+    }
+
     // --- Pictures made on the phone (ImageGen.kt; which picture is decided in JS) ---
     // True on 64-bit ARM phones with dot product and FP16 (the library is built for those).
     Function("pictureSupported") { ImageGen.supported }

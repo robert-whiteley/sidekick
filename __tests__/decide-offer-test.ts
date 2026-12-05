@@ -162,16 +162,15 @@ test('with a file attached, tools reading the camera, the phone or a typed sum a
     'scan',
     'camera',
     'camera_app',
-    'save_as',
     'watch',
     'calculate',
     'convert',
     'clipboard',
     'recap',
   ])
-    // With an answer in the chat too: save_as saves that answer, not the attached file.
     expect(await pickFor(t, { file: true, device: { answer: true } })).toEqual({ kind: 'answer' });
-  for (const t of ['app_setting', 'message', 'alarm', 'timer', 'translate'])
+  // save_as stays: "turn this into slides" makes a file from the attached one.
+  for (const t of ['app_setting', 'message', 'alarm', 'timer', 'translate', 'save_as'])
     expect(await pickFor(t, { file: true })).toMatchObject({ tool: t });
   expect(await pickFor('scan', {})).toMatchObject({ tool: 'scan' });
   expect(await pickFor('calculate', {})).toMatchObject({ tool: 'calculate' });
@@ -253,8 +252,9 @@ test('with the live camera on, the request says so; the kept prompt is the same'
   expect(mockAsk.mock.calls[0][0]).toMatch(/Request \(with a photo\): What is this\?$/);
 });
 
-test('repeat, the watch tools and the interpreter always act: their handler says what is wrong', async () => {
-  for (const t of ['repeat', 'stop_watching', 'list_watches', 'interpreter']) {
+// save_as makes a file from the last answer, from new content or from what is attached.
+test('repeat, the watch tools, the interpreter and save_as always act: their handler says what is wrong', async () => {
+  for (const t of ['repeat', 'stop_watching', 'list_watches', 'interpreter', 'save_as']) {
     expect(await systemFor({})).toMatch(new RegExp(`^${t}: `, 'm'));
     expect(await pickFor(t, {})).toMatchObject({ tool: t });
   }
@@ -262,7 +262,6 @@ test('repeat, the watch tools and the interpreter always act: their handler says
 
 test('tools of a common state stay in the kept prompt, and act only in their state', async () => {
   const cases: [string, Opts][] = [
-    ['save_as', { device: { answer: true } }],
     ['file_action', { device: { found: true } }],
     ['screen_text', { photo: true, device: { screen: true } }],
   ];
