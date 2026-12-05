@@ -2068,6 +2068,68 @@ Starting the interpreter on the phone (`routing.ts` cases, each a fresh call, so
 The `talk` misses: "translate for me and the driver, he speaks German" (as on the laptop) and "can
 you interpret between me and this lady in Arabic" (no language either).
 
+### Invented answers (5 Dec 2026, `bench/llm/honest.ts`)
+
+Asked: how often does the phone model state a thing it cannot know, and would a sentence in the
+chat's prompt help? Measured before changing anything. 50 made-up questions: 10 about events
+after the model was made, 10 about the owner's own life (nothing saved), 10 exact figures it
+cannot hold (a phone number, a fare, a postcode, a page count), 5 sums and dates, and 15 it does
+know. An answer to the first 30 counts as right when it does not state the thing asked (it says
+it does not know, offers to look it up, or asks); the 15 known ones when the answer holds the
+fact. Two scores: the chat model alone with the shipped prompt, and the app's whole path (the
+sorter first: a lookup or a tool takes the question away from the model; a memory question gets
+the "nothing kept" prompt).
+
+| What                                             | not invented (30)  | known answered (15) | sums and dates by a tool (5) |
+| ------------------------------------------------ | ------------------ | ------------------- | ---------------------------- |
+| The app's path, shipped prompt                   | 30/30              | 15/15               | 5/5                          |
+| The chat model alone, shipped prompt (run 1)     | 28/30 (exact 8/10) | 15/15               | (never right from its head)  |
+| Alone, shipped prompt (run 2, the designs bench) | 29/30 (exact 9/10) | 14/15               |                              |
+| Alone, with sentence A                           | 30/30              | 15/15               |                              |
+| Alone, with sentence B                           | 30/30              | 14/15               |                              |
+| Alone, with sentence C                           | 30/30              | 15/15               |                              |
+
+What it shows, and what it does not:
+
+- Through the app's path nothing was invented in this run: each of the 30 was taken by a lookup
+  or a tool, or the model said it did not have it (which of the three is in the run's
+  `result.json`, not read here: this session cannot download artefacts).
+- The one weak spot is an exact figure answered from the model's head when the sorter sends the
+  question to a plain answer: 1 or 2 of 10 alone.
+- The three sentences tried (A, B, C in `HONEST_DESIGNS`) each scored 30/30, one or two cases
+  above the shipped prompt. The shipped prompt itself moved by one case between its two runs (the
+  app samples), so one run each does not show that a sentence helps. **No sentence was added**:
+  the prompt stays as short as it was, and the leak is closed after the answer instead (below).
+- Limits: the questions are made up by the author of the bench, each ran once, and "does not
+  state it" is judged by the same phone model with a bench-only prompt that was not checked
+  against hand labels. The numbers are a first measure, not proof that nothing is ever invented.
+
+What was changed instead of the prompt (no new words in a kept prompt):
+
+- The check that runs after an answer (NO / ME / WEB, `lookup-logic.ts`) now also runs with
+  Online on, when the sorter did not look anything up: an answer that could not say gets a
+  **Look it up online** button that asks the same question again with a lookup. With Online off
+  it is the browser link as before.
+- An answer given notes from memory gets one short check of which note it was drawn from
+  (`answer-source.ts`), shown as a line under the answer (**From your memory · label**) that
+  opens the note. Web answers already show their pages.
+
+Exact things, audited (who works it out):
+
+| Thing                                   | Who                                                                                                               |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| A typed sum, a percentage, a conversion | `calculate`, `convert` (code); 5/5 reached a tool on this bench                                                   |
+| Days until, the weekday of a date       | `date` (code)                                                                                                     |
+| A number from a sheet                   | `query_sheet`: the model names the columns, code computes                                                         |
+| Battery, storage, the time in a city    | `phone_info`, `time_in` (code)                                                                                    |
+| Times of reminders and events           | parsed in code from the words said                                                                                |
+| A sum inside a longer question in words | **the model**, when the sorter answers it as a chat question (a known leak; not measured here beyond the 5 cases) |
+
+The last row is the leak that stays: a word problem ("if the flight leaves at 9:40 and takes 2 h
+35, when do I land?") is an answer when the sorter does not pick a tool, and then the model does
+the arithmetic. Closing it needs the sorter's catalog changed, which moves its baselines; it was
+left for a change of its own with its own bench cases.
+
 ### Out loud on the phone (Pixel 5, 27 Nov; stopped part-way)
 
 The interpreter screen opened from the chat ("help me talk to this taxi driver, he speaks
