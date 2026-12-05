@@ -52,3 +52,44 @@ export function missedFallback(groups: MissedGroup[]): string {
     .replace(/^/, 'You have ')
     .concat('.');
 }
+
+/** Snooze for this long when no time is said. */
+export const SNOOZE_DEFAULT_MIN = 60;
+
+const norm = (x: string | undefined | null) =>
+  (x ?? '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+/**
+ * The notifications that are from [who]: an app ("WhatsApp") or a person or chat ("Sam"), as
+ * said; all of them only when nothing is named. A name matches whole words only, so "Al" is not
+ * "Alan" and "Mail" is not "Gmail". A name with no letters or digits matches nothing (it must
+ * never turn into "everything").
+ */
+export function matchNotifications(threads: MessageThread[], who: string | null): MessageThread[] {
+  if (!who?.trim()) return threads;
+  const w = norm(who);
+  if (!w) return [];
+  const has = (f: string | undefined) => ` ${norm(f)} `.includes(` ${w} `);
+  return threads.filter((t) => [t.app, t.sender, t.conversation].some(has));
+}
+
+/** What a clear or snooze did, said plainly ("Cleared 3 notifications from Sam."). */
+export function doneText(
+  action: 'clear' | 'snooze',
+  done: number,
+  who: string | null,
+  minutes: number,
+): string {
+  const what = `${done} notification${done === 1 ? '' : 's'}`;
+  const from = who?.trim() ? ` from ${who.trim()}` : '';
+  if (action === 'clear')
+    return `Cleared ${what}${from}. Nothing was deleted in the apps themselves.`;
+  const h =
+    minutes % 60 === 0 && minutes >= 60
+      ? `${minutes / 60} hour${minutes === 60 ? '' : 's'}`
+      : `${minutes} minutes`;
+  return `Snoozed ${what}${from} for ${h}: they come back then.`;
+}

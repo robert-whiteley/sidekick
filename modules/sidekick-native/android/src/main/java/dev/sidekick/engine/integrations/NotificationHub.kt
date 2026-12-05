@@ -57,12 +57,73 @@ object NotificationHub {
         (a.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY || a.semanticAction == Notification.Action.SEMANTIC_ACTION_NONE)
     }
 
+  /** What Sidekick may read now: the notifications that pass NotificationRules. */
+  fun readableNotifications(ctx: Context): List<StatusBarNotification> {
+    val blocked = NotificationRules.blocked(ctx)
+    return active().filter { sbn ->
+      val n = sbn.notification ?: return@filter false
+      NotificationFilter.readable(
+        sbn.packageName,
+        ctx.packageName,
+        blocked,
+        n.visibility,
+        sbn.isOngoing,
+        n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
+      )
+    }
+  }
+
+  /** Apps for the settings list: JSON [{pkg, app, blocked}], by name. */
+  fun apps(ctx: Context): String {
+    val blocked = NotificationRules.blocked(ctx)
+    val out = JSONArray()
+    // Apps on the default list that are not installed would only show a package name.
+    val pm = ctx.packageManager
+    val installed = { pkg: String -> try { pm.getApplicationInfo(pkg, 0); true } catch (e: Exception) { false } }
+    NotificationRules.knownApps(ctx)
+      .filter { it != ctx.packageName && installed(it) }
+      .map { it to label(ctx, it) }
+      .sortedBy { it.second.lowercase() }
+      .forEach { (pkg, name) -> out.put(JSONObject().put("pkg", pkg).put("app", name).put("blocked", pkg in blocked)) }
+    return out.toString()
+  }
+
+  /**
+   * Clears the notifications with these [keys] from the shade, as swiping them away would; only
+   * ones Sidekick may read and that their app allows to be cleared. Returns how many.
+   */
+  fun dismiss(ctx: Context, keys: List<String>): Int {
+    val l = listener ?: return 0
+    val ok = readableNotifications(ctx).filter { it.key in keys && it.isClearable }.map { it.key }
+    if (ok.isEmpty()) return 0
+    return try {
+      l.cancelNotifications(ok.toTypedArray())
+      ok.size
+    } catch (e: Exception) {
+      0
+    }
+  }
+
+  /** Hides these notifications for [minutes] minutes; they come back then. Returns how many. */
+  fun snooze(ctx: Context, keys: List<String>, minutes: Int): Int {
+    val l = listener ?: return 0
+    val ms = minutes.coerceIn(1, 24 * 60) * 60_000L
+    var n = 0
+    for (key in readableNotifications(ctx).filter { it.key in keys && it.isClearable }.map { it.key }) {
+      try {
+        l.snoozeNotification(key, ms)
+        n++
+      } catch (e: Exception) {
+        // Gone meanwhile.
+      }
+    }
+    return n
+  }
+
   fun threads(ctx: Context, onlyMessages: Boolean): String {
     val out = JSONArray()
-    for (sbn in active()) {
-      if (sbn.packageName == ctx.packageName || sbn.isOngoing) continue
-      val n = sbn.notification ?: continue
-      if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) continue
+    for (sbn in readableNotifications(ctx)) {
+      val n = sbn.notification
       val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
       val isMessage = style != null || n.category == Notification.CATEGORY_MESSAGE || sbn.packageName in MESSENGERS
       if (onlyMessages && !isMessage) continue
@@ -97,7 +158,7 @@ object NotificationHub {
 
   /** Sends [text] through the notification's own reply action (as if typed in the shade). */
   fun reply(ctx: Context, key: String, text: String): Boolean {
-    val sbn = active().firstOrNull { it.key == key } ?: return false
+    val sbn = readableNotifications(ctx).firstOrNull { it.key == key } ?: return false
     val action = replyAction(sbn.notification) ?: return false
     val inputs = action.remoteInputs ?: return false
     val results = Bundle()

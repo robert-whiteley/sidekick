@@ -2,6 +2,61 @@
 
 Checked 25 Nov 2026 against Play Console Help. Sources are listed at the end.
 
+## Declarations the owner submits (texts, calls, notifications; checked 5 Dec 2026)
+
+**Today's build needs none of the forms below.** It keeps READ_SMS, SEND_SMS, READ_CALL_LOG,
+READ_PHONE_STATE and ANSWER_PHONE_CALLS in `app.json` `blockedPermissions`, and texts, call history
+and answering calls fall back to notifications and "open Messages ready to send". Nothing in this
+area adds a Play form to the release that is in review. The forms matter when the owner decides to
+turn those features on. `__tests__/play-policy-test.ts` keeps the three SMS and Call Log
+permissions together (all blocked or all declared) and fails if the build ever asks for one the
+form below says is not used.
+
+| #   | Where (Play Console)                                                                                   | What                                                                                                                                                                                                                                                                                                                    | Submit before                                                                       | Text                   |
+| --- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ---------------------- |
+| 1   | Policy → App content → **Sensitive app permissions** (SMS and Call Log) → Permissions Declaration Form | READ_SMS, SEND_SMS, READ_CALL_LOG under **Default Assistant handler**, plus a short video                                                                                                                                                                                                                               | the release that removes these three from `blockedPermissions` (review takes weeks) | section 1 below        |
+| 2   | Same page, only if Play Console lists them when the build declares them                                | READ_PHONE_STATE and ANSWER_PHONE_CALLS (answer calls by voice)                                                                                                                                                                                                                                                         | the release that removes these two from `blockedPermissions`                        | section 2 below        |
+| 3   | Policy → App content → **Foreground service permissions** → Data sync                                  | `dataSync` for turning a shared recording into text (the one box still open in RELEASE-OWNER-STEPS §3)                                                                                                                                                                                                                  | the next upload (already in the manifest)                                           | RELEASE-OWNER-STEPS §3 |
+| 4   | Policy → App content → **Data safety** → check, change only if row 1 goes live                         | "No data collected" stays true while texts and notifications stay on the phone. When SEND_SMS goes live, edit the "Messages and calls" line in `docs/store/data-safety.md` (a text the user approves is now sent by Sidekick through the phone's SMS service, to the number on the card; nothing reaches the developer) | with row 1                                                                          | section 2c below       |
+| 5   | Store listing (full description) and the privacy policy                                                | One sentence that Sidekick can read your notifications and texts, only when asked, on the phone                                                                                                                                                                                                                         | the next listing update                                                             | section 2b below       |
+
+Not forms, so nothing to submit (and why):
+
+- **Notification access** (`BIND_NOTIFICATION_LISTENER_SERVICE`, the user allows it in system
+  settings): Play has no declaration form for it that I could find (the Play Console Help pages
+  were not reachable from the build machine, only search results of them). It falls under the User
+  Data policy's prominent-disclosure rule: say before the system screen what is read, why and where
+  it goes. The Allow card now does (`src/engine/access.ts`), and the user can switch single apps off
+  (Settings → Connections → Notifications → Apps Sidekick may read). Owner: add row 5.
+- **Call screening and caller ID** (`ROLE_CALL_SCREENING`): not built, so no declaration. Decision
+  record: `docs/decisions/0012-call-screening-role.md`.
+- **Dismissing and snoozing notifications**: the same listener access, no extra permission.
+- **MMS and photos in a text**: handed to the user's messaging app through a share intent, no
+  permission and no form (the sharing itself belongs to the share-sheet work).
+- **WRITE_CALL_LOG, RECEIVE_SMS, RECEIVE_MMS, WRITE_SMS, PROCESS_OUTGOING_CALLS**: never requested.
+- **AccessibilityService** ("press Send for me"): not used. Play bans using it to let an app
+  decide and act on its own, and the old `sidekick_autosend_*` strings that suggested it were
+  removed.
+- **CALL_PHONE, SET_ALARM, ACCESS_NOTIFICATION_POLICY, WRITE_SETTINGS**: not restricted groups.
+
+Also due, but not from this area (reported by third-party sites on Play's 2026 announcements; I could
+not open Play's own pages, so confirm on the Console before relying on it): from **27 Jan 2027** an
+app that targets Android 17 (API 37) or higher may request READ_CONTACTS only with a Play Console
+declaration that the Contact Picker cannot do the job, and ACCESS_FINE_LOCATION gets a declaration
+too. Check the `targetSdkVersion` the next Expo SDK sets before then. Sidekick reads contacts by
+name for "text Sam", so it would need the declaration, not the picker.
+
+Other changes seen in Play's July and October 2026 announcements (search results only): phone-call
+account verification stops being a READ_CALL_LOG use on 27 Jan 2027, and a Government or mobile-
+operator exception was added. Neither touches Sidekick's use (an assistant answering "who called me").
+
+## What changed in the declaration texts (5 Dec 2026)
+
+- Section 1: SEND_SMS is used only after the user taps Send on a card that names the recipient and
+  the exact words (the approval gate, same for every message). The reviewer steps now say so.
+- Section 2b is new: the listing and privacy-policy sentence for notification access.
+- Section 2c is new: the Data safety edit to make when SEND_SMS goes live.
+
 ## 1. SMS and Call Log: Permissions Declaration Form (needed before the release that has them)
 
 The build asks for `READ_SMS`, `SEND_SMS` and `READ_CALL_LOG`. Google allows them for the
@@ -24,7 +79,8 @@ them to `blockedPermissions` in `app.json`; the features then fall back to notif
   > it answers spoken and typed requests about the user's texts and calls ("read my last text
   > from Mum", "any new texts?", "who called me?", "any missed calls?", "call them back") and
   > sends texts the user dictated and approved ("text Sam I'm running late": the text is read
-  > back and shown as a card with Send / Edit / Cancel). Sidekick asks for these permissions only
+  > back and shown as a card that names the recipient and the exact words, with Send / Edit /
+  > Cancel; nothing is sent until the user taps Send or says yes, never from a routine) Sidekick asks for these permissions only
   > after the user has made it the default assistant, and stops using them when it is no longer
   > the default. Texts and call history are read on the phone only when the user asks (or a
   > routine the user created asks), are not stored by Sidekick, and are never sent to any server;
@@ -33,7 +89,7 @@ them to `blockedPermissions` in `app.json`; the features then fall back to notif
   > No account or sign-in is needed. 1) Install and open Sidekick; wait for the model download
   > (about 3 GB, Wi-Fi). 2) Settings → Phone features → Digital assistant → choose Sidekick. 3) In Sidekick type "any new texts?" and allow the SMS permission when asked. 4) Type "who
   > called me?" and allow the Call log permission. 5) Type "text <a test number> hello", check
-  > the card, tap Send. 6) Choose another digital assistant; ask again: Sidekick no longer reads
+  > the card (it shows the number and the words), tap Send. 6) Choose another digital assistant; ask again: Sidekick no longer reads
   > texts and explains how to turn it back on.
 - Video: required (YouTube unlisted preferred, or a cloud MP4 link). Script below.
 
@@ -91,6 +147,44 @@ Sources: [Use of SMS or Call Log permission groups](https://support.google.com/g
 (group list seen through search results only), [TelecomManager.acceptRingingCall / endCall](https://developer.android.com/reference/android/telecom/TelecomManager)
 (need `ANSWER_PHONE_CALLS`; deprecated for wearable companions and call screening, which
 should use the dialer APIs, but still the call for an app that is neither).
+
+## 2b. Notification access: listing and privacy-policy sentence (no form)
+
+Play's User Data policy asks for a disclosure before the access is requested; the in-app card
+(`src/engine/access.ts`) is that. Add this to the full description
+(`fastlane/metadata/android/en-GB/full_description.txt`) and to the privacy policy's "reads, if you
+allow it" paragraph:
+
+> Notifications and texts (optional, Android). If you allow Notification access, Sidekick can read
+> out, summarise, reply to or clear your notifications, including messages from other apps, when
+> you ask. You choose which apps it may read; notifications an app marks private on the lock
+> screen, and authenticator and password apps, are left alone. They are read on the phone and never
+> leave it, and are kept only if you turn on the Notifications memory source. If you make Sidekick
+> your phone's digital assistant, it can also read and send texts and read your call history, only
+> when you ask.
+
+Reviewer note if Play asks how notification access is used (paste):
+
+> Sidekick is an on-device assistant. With Notification access the user can ask "what did I miss?",
+> "read my messages" or "reply to Ana", and Sidekick reads the notifications on screen at that
+> moment, answers on the phone, and sends a reply through the notification's own reply button only
+> after the user approves a card showing the words and the chat. Notifications are not stored
+> unless the user turns on a memory source, are never sent to any server, and the user can exclude
+> any app. No sign-in is needed: install, open Settings → Connections → Notifications, tap Allow,
+> choose Sidekick, post a test message from another app, ask "what did I miss?".
+
+## 2c. Data safety when SEND_SMS goes live (edit, not a new form)
+
+`docs/store/data-safety.md` says messages and calls are only handed to the phone's own apps. Once
+SEND_SMS is live that is no longer the whole story: a text the user approved is sent by Sidekick
+through the phone's SMS service to the number on the card. It goes from the phone to the recipient
+through the user's carrier, not to the developer or a third-party service. Change that line to: "Texts
+the user approves on a card are sent by Sidekick through the phone's own SMS service to the person
+named on the card; texts and call history are read on the phone only when asked and are not stored."
+The answer to "collects or shares any data" stays **No** (nothing is sent off the device to the
+developer or a service; a message the user sends to its recipient is the user's own action). If the
+reviewer disagrees, the fallback is Messages → SMS or MMS, **Shared**, user-initiated, purpose App
+functionality, not collected.
 
 ## 3. Other declarations
 

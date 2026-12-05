@@ -43,6 +43,7 @@ import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { answerCard } from './continue-request';
+import { SNOOZE_DEFAULT_MIN } from './missed-logic';
 import type { Control, PanelKind } from '@/integrations/phone-controls-logic';
 import { integrationsNative, type MediaCommand } from '@/integrations/native';
 import type { Intent } from '@/integrations/parse';
@@ -569,7 +570,15 @@ async function toolOutcome(
     case 'find_phone':
       return extra(a.stop === true ? { type: 'stopRing' } : { type: 'findPhone' });
     case 'missed':
-      return intent({ type: 'missed' });
+      // Clearing or snoozing acts on the shade; a summary only reads it (actions.ts).
+      return a.do === 'clear' || a.do === 'snooze'
+        ? intent({
+            type: 'notificationsDo',
+            do: a.do,
+            who: str(a.from) || null,
+            minutes: typeof a.minutes === 'number' ? a.minutes : SNOOZE_DEFAULT_MIN,
+          })
+        : intent({ type: 'missed' });
     case 'weather': {
       const place = str(a.place);
       return rules(`what's the weather${place ? ` in ${place}` : ''} ${str(a.day)}`);

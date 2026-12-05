@@ -56,6 +56,8 @@ const native = {
     ]),
   ),
   replyToMessage: jest.fn(() => true),
+  dismissNotifications: jest.fn((keys: string[]) => keys.length),
+  snoozeNotifications: jest.fn((keys: string[]) => keys.length),
   nowPlaying: jest.fn(() =>
     JSON.stringify({ app: 'Spotify', title: 'Song', artist: 'Band', playing: true }),
   ),
@@ -233,5 +235,39 @@ describe('stop the timer (phone check, 30 Nov: the Firing notification stayed)',
     await jest.advanceTimersByTimeAsync(1000);
     expect(await p).toMatchObject({ kind: 'reply', done: true });
     expect(n.dismissAlarm).not.toHaveBeenCalled();
+  });
+});
+
+describe('clear and snooze notifications', () => {
+  it('clears only the notifications of the app or person named', async () => {
+    const r = await planIntent(
+      { type: 'notificationsDo', do: 'clear', who: 'WhatsApp', minutes: 60 },
+      now,
+    );
+    expect(native.dismissNotifications).toHaveBeenCalledWith(['k1']);
+    expect(r).toMatchObject({
+      kind: 'reply',
+      text: expect.stringContaining('Cleared 1 notification from WhatsApp'),
+    });
+  });
+  it('snoozes for the time said', async () => {
+    await planIntent({ type: 'notificationsDo', do: 'snooze', who: null, minutes: 15 }, now);
+    expect(native.snoozeNotifications).toHaveBeenCalledWith(['k1'], 15);
+  });
+  it('touches nothing when nobody matches, and says so', async () => {
+    const r = await planIntent(
+      { type: 'notificationsDo', do: 'clear', who: 'Nobody', minutes: 60 },
+      now,
+    );
+    expect(native.dismissNotifications).toHaveBeenCalledWith([]);
+    expect(r).toMatchObject({ kind: 'reply', text: 'No notifications from Nobody to clear.' });
+  });
+  it('needs Notification access and the switch', async () => {
+    native.notificationAccess.mockReturnValueOnce(false);
+    await planIntent({ type: 'notificationsDo', do: 'clear', who: null, minutes: 60 }, now);
+    expect(native.dismissNotifications).not.toHaveBeenCalled();
+    setSwitch('notifications', 'read', false);
+    await planIntent({ type: 'notificationsDo', do: 'clear', who: null, minutes: 60 }, now);
+    expect(native.dismissNotifications).not.toHaveBeenCalled();
   });
 });
