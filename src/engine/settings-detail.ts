@@ -24,7 +24,7 @@ export const SETTING_DETAIL: Record<string, string> = {
   speak_answers:
     'On: answers are read aloud with the chosen voice, on the phone. Off: answers are only ' +
     'shown. A question asked by voice is still answered aloud. Speaking uses a little more ' +
-    'battery. See also Quiet at night, which keeps answers silent at night.',
+    'battery.',
   mic_stops_on_pause:
     'On: after you tap the mic, listening stops by itself when you pause for a few seconds, ' +
     'and what you said waits in the box for you to send. Off: it listens until you tap the mic ' +
@@ -55,10 +55,6 @@ export const SETTING_DETAIL: Record<string, string> = {
     'bigger. Automatic: it turns on when the car’s Bluetooth connects or you ask with the ' +
     'headset button. On an iPhone an app cannot tell that you are driving, so choose Always on ' +
     'for the car. Costs nothing extra.',
-  quiet_at_night:
-    'On: nothing is spoken out loud during Quiet hours or while the phone is in Do Not ' +
-    'Disturb; headphones and the car still get spoken answers. The times are set under ' +
-    'Settings → Privacy → Quiet hours. Off: answers are spoken at any hour.',
   vibrate:
     'A light tick when something is sent or cancelled and when Sidekick starts listening, so ' +
     'you know without looking. Off for no vibration. Uses almost no battery.',
@@ -141,11 +137,11 @@ export const SETTING_DETAIL: Record<string, string> = {
     'advice. Suggest Automatic. Android only.',
   quiet_hours:
     'On: listening pauses every day between the start and end times. While paused Sidekick ' +
-    'does not listen for the wake word or keep anything; holding the mic still works. The same ' +
-    'times are used by Quiet at night to keep answers silent. Saves battery at night.',
+    'does not listen for the wake word or keep anything; holding the mic still works. Answers ' +
+    'are still spoken. Saves battery at night.',
   quiet_hours_start:
     'The time of day quiet hours begin, in 24-hour time such as 22:00. Used by Quiet hours ' +
-    '(listening pauses) and by Quiet at night (no speaking out loud).',
+    '(listening pauses).',
   quiet_hours_end:
     'The time of day quiet hours end, in 24-hour time such as 07:00. Listening starts again ' +
     'then, and answers may be spoken again.',
@@ -408,7 +404,6 @@ export const SETTING_IOS: Record<string, { name?: string; desc?: string }> = {
     desc: 'after a 5 s countdown, at once, or ask first',
   },
   quick_fixes: { desc: 'small app fixes on Wi-Fi, without an App Store update' },
-  quiet_at_night: { desc: 'no speaking out loud during quiet hours' },
   driving_walking_mode: { desc: 'spoken answers, read-back and bigger buttons' },
   read_back: { desc: 'say what is about to be added and wait for yes' },
   location_memory: { desc: 'where the phone was while Sidekick was open, kept on the phone' },
