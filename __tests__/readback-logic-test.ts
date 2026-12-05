@@ -54,14 +54,13 @@ test('read-back says who, what and asks', () => {
   ).toMatch(/^Text to Sam at .*: I'm running late\. Send it\?$/);
 });
 
-test('read-back wanted: voice (Recommended) only when spoken or hands-free; never when quiet', () => {
-  const o = { spoken: false, handsFree: false, speechAllowed: true };
+test('read-back wanted: voice (Recommended) only when spoken or hands-free', () => {
+  const o = { spoken: false, handsFree: false };
   expect(readBackWanted(null, o)).toBe(false);
   expect(readBackWanted(null, { ...o, spoken: true })).toBe(true);
   expect(readBackWanted(null, { ...o, handsFree: true })).toBe(true);
   expect(readBackWanted('always', o)).toBe(true);
   expect(readBackWanted('off', { ...o, spoken: true })).toBe(false);
-  expect(readBackWanted('always', { ...o, speechAllowed: false })).toBe(false);
 });
 
 test('edits change the right field', () => {

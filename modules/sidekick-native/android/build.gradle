@@ -65,6 +65,9 @@ dependencies {
   implementation "com.google.android.gms:play-services-auth:22.0.0"
   // Wearable Data Layer: a question from the Sidekick watch app and its answer back (WearRelay.kt).
   implementation "com.google.android.gms:play-services-wearable:19.0.0"
+  // Play in-app update API (Play Core SDK terms, free for commercial use): only to ask the Play
+  // Store app whether a newer Sidekick is there, when the user asks "is my app up to date".
+  implementation "com.google.android.play:app-update:2.1.0"
   // CameraX (Apache-2.0), same version as expo-camera: the phone camera for live memory, no screen needed.
   implementation "androidx.camera:camera-core:1.6.0"
   implementation "androidx.camera:camera-camera2:1.6.0"

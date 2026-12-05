@@ -13,6 +13,7 @@ import { AskScreen } from '@/features/ask/AskScreen';
 import { startIntegrations } from '@/engine/actions';
 import { onLlmLoaded } from '@/engine/llm';
 import { noteLlmLoaded, startModelUpdates } from '@/engine/model-updates';
+import { startMemorySampler } from '@/engine/app-status';
 import { startQuickFixes } from '@/engine/quick-fixes';
 import { startWave2 } from '@/engine/wave2-start';
 import { startWearRelay } from '@/features/ask/wear-relay';
@@ -59,6 +60,7 @@ export default function HomeScreen() {
       startModelUpdates(),
       startQuickFixes(),
       startStorageMonitor(),
+      startMemorySampler(),
       startMemoryPressure(),
       startIntegrations(),
       startStepSampler(),
