@@ -24,8 +24,23 @@ export type Pending = {
    * a chat that starts again is given (the app's `turns`, LiteRT-LM's initial messages). ask.py
    * reads them in as the chat's own messages after the system prompt.
    */
-  history?: [string, string][];
+  history?: Turn[];
+  /**
+   * The photo (or photos) that go with this prompt, as files under BENCH_DIR. "#x,y,w,h" after
+   * a name is a part of it (fractions from the top left), cut from the file's own pixels as the
+   * app's imageRegion does. ask.py shrinks each to [edge] px and asks with [visual_tokens]
+   * image tokens a photo (the app: ModelImage.kt, LlmEngine.kt).
+   */
+  image?: string | string[];
+  edge?: number;
+  visual_tokens?: number;
 };
+
+/** One earlier exchange: what was asked, the reply, and the photo that went with it (if any). */
+export type Turn = [user: string, model: string, image?: string | string[]];
+
+/** What ask.py measured for one prompt (times.json): seconds and the tokens read and written. */
+export type Timing = { secs: number; prefill: number; decode: number };
 
 export const benchDir = () => {
   const d = process.env.BENCH_DIR ?? 'bench-out';
@@ -38,6 +53,8 @@ const readJson = <T>(file: string, empty: T): T =>
 
 export class Replay {
   readonly replies: Record<string, string | string[]>;
+  /** Per prompt id, when ask.py wrote them (the vision bench). */
+  readonly times: Record<string, Timing>;
   readonly pending: Pending[] = [];
   private waiting = new Set<string>();
   private counts = new Map<string, number>();
@@ -48,6 +65,7 @@ export class Replay {
 
   constructor(dir = benchDir(), part = process.env.PART || undefined) {
     this.replies = readJson(`${dir}/replies.json`, {});
+    this.times = readJson(`${dir}/times.json`, {});
     if (part && !/^[1-9]\d*\/[1-9]\d*$/.test(part)) throw new Error(`PART ${part}: use k/n`);
     this.part = part;
   }
@@ -71,7 +89,8 @@ export class Replay {
       prompt: string,
       system: string,
       maxTokens: number,
-      history?: [string, string][],
+      history?: Turn[],
+      photo?: Pick<Pending, 'image' | 'edge' | 'visual_tokens'>,
     ): Promise<string> => {
       const n = this.counts.get(item) ?? 0;
       this.counts.set(item, n + 1);
@@ -88,10 +107,24 @@ export class Replay {
           system,
           max_tokens: maxTokens,
           ...(history ? { history } : {}),
+          ...photo,
         });
       }
       return '';
     };
+  }
+
+  /** What the item's calls so far took, added up (zero where ask.py kept no times). */
+  spent(item: string): Timing {
+    const sum = { secs: 0, prefill: 0, decode: 0 };
+    for (let n = 0; n < (this.counts.get(item) ?? 0); n++) {
+      const t = this.times[`${item}#${n}`];
+      if (!t) continue;
+      sum.secs += t.secs;
+      sum.prefill += t.prefill;
+      sum.decode += t.decode;
+    }
+    return sum;
   }
 
   /** The case had a reply for every call it made. */

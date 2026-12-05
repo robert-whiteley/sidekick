@@ -288,6 +288,28 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   } | null>;
   /** Android: opens a found photo or file in the phone's own app; false if none can. */
   openDocument?(ref: string, mime: string | null): boolean;
+  /** A photo's size in px as it is seen upright; null if it can't be read. */
+  imageSize(path: string): { width: number; height: number } | null;
+  /**
+   * A part of a photo ([x], [y], [w], [h]: fractions of the upright photo, from the top left)
+   * cut from the original's own pixels into a JPEG at [outPath], at most [maxEdge] px: a closer
+   * look at something small. width / height: the cut's size; fullWidth / fullHeight: the photo's.
+   */
+  imageRegion(
+    path: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    maxEdge: number,
+    outPath: string,
+  ): Promise<{
+    path: string;
+    width: number;
+    height: number;
+    fullWidth: number;
+    fullHeight: number;
+  } | null>;
   /** Text lines read from a photo (PP-OCRv6 small, Android), top to bottom, with confidences. */
   ocrPhoto(
     detPath: string,

@@ -686,6 +686,25 @@ export async function shownCopy(ref: string): Promise<string | null> {
   return null;
 }
 
+/**
+ * A large copy of a found photo for the model's closer looks (deleted by the caller after the
+ * answer); null when the phone can't make one (the chat copy is used then).
+ */
+export async function detailCopy(ref: string): Promise<string | null> {
+  if (!SidekickNative.galleryPrepare) return null;
+  try {
+    const p = await SidekickNative.galleryPrepare(
+      ref,
+      GALLERY_LIMITS.detailEdge,
+      `${shownDir()}/detail-${shownName(ref)}`,
+    );
+    return p?.path ?? null;
+  } catch (e) {
+    console.log(`[gallery] detail: ${errorLabel(e)}`);
+    return null;
+  }
+}
+
 /** Deletes chat copies of found photos older than 2 days. */
 export function cleanShownCopies(now = Date.now()) {
   try {

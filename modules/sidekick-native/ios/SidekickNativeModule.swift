@@ -214,6 +214,17 @@ public class SidekickNativeModule: Module {
     }
 
     // --- Photo text, codes, PDFs (Vision / PDFKit; the model paths are not needed here) ---
+    // --- A photo's size and a part of it at full detail (closer-look.ts) ---
+    Function("imageSize") { (path: String) -> [String: Any]? in
+      VisionText.size(path).map { ["width": $0.0, "height": $0.1] }
+    }
+
+    AsyncFunction("imageRegion") {
+      (path: String, x: Double, y: Double, w: Double, h: Double, maxEdge: Int, outPath: String)
+        -> [String: Any]? in
+      VisionText.region(path, x: x, y: y, w: w, h: h, maxEdge: maxEdge, outPath: outPath)
+    }
+
     AsyncFunction("ocrPhoto") {
       (_: String, _: String, _: String, photoPath: String) throws -> [String: Any] in
       let t0 = Date()

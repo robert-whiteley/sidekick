@@ -62,7 +62,7 @@ import {
   searchMemory,
 } from '@/memory/store';
 import { asksAboutSomethingSeen, exchangeText, withoutHeld } from '@/memory/search-logic';
-import { ocrPromptLine } from '@/memory/photo-text';
+import { ocrPromptLine, ocrPromptLines } from '@/memory/photo-text';
 import { photoTextOrNull } from './photo-ocr';
 import { GETTING_READY, memoryStatus } from './progress';
 import { forgottenNote } from '@/integrations/forget-logic';
@@ -90,6 +90,8 @@ import { liveCameraOn } from './live-camera';
 import { aboutAppNow, feedbackNow } from './about-app';
 import { latestFramePaths } from '@/memory/frames';
 import { previewFrame, previewOpen } from './camera-preview';
+import { askWithCloserLooks } from './closer-look';
+import { severalPhotosLine } from './closer-look-logic';
 import { recallPrompt } from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
@@ -500,6 +502,11 @@ async function answerRequest(
      * it gets the same way): not saved here, so it isn't kept twice.
      */
     callerSaves?: boolean;
+    /**
+     * Several photos sent with one question: the photos after [photoNow], in the order added.
+     * The model is given them all in the one message, with each one's text (OCR).
+     */
+    morePhotos?: string[];
     /** Dev answers bench: a routed action is reported, never done (no draft, timer or reminder). */
     dryActions?: boolean;
     /** The answer will be read out: plain sentences, no lists or tables. */
@@ -1173,10 +1180,16 @@ async function answerRequest(
       `[recall] ${recall.intent}: ${recall.refs.length} matches, ${recall.images.length} images, media ${recall.media?.kind ?? 'none'}`,
     );
   // The photo's exact text (OCR, ~1 s) helps the model read numbers and names right.
-  if (image) status('Reading the text in the picture…');
-  const [ocrText, codes] = await Promise.all([
+  // Several photos sent together: the ones after the first go in the same message.
+  const morePhotos = photoNow && image === photoNow ? (opts?.morePhotos ?? []) : [];
+  if (image)
+    status(
+      morePhotos.length ? 'Reading the text in the pictures…' : 'Reading the text in the picture…',
+    );
+  const [ocrText, codes, moreText] = await Promise.all([
     photoTextOrNull(image),
     photoNow ? scanCodes(photoNow) : Promise.resolve([]),
+    Promise.all(morePhotos.map((p) => photoTextOrNull(p))),
   ]);
   // The slow steps get their own lines (the chat counts their seconds): loading the model again,
   // and the model looking at the picture (on the iPhone's CPU, tens of seconds).
@@ -1184,10 +1197,18 @@ async function answerRequest(
     status('Loading the model…');
     await ensureLlm().catch(() => {}); // a failure is reported by the question itself
   }
-  if (image) status('Looking at the picture…');
+  if (image)
+    status(
+      morePhotos.length
+        ? `Looking at the ${morePhotos.length + 1} pictures…`
+        : 'Looking at the picture…',
+    );
   // A QR code or barcode in the photo: its content for the model, and a card with its buttons.
   if (codes.length) postCodeCards(codes);
-  const seenText = ocrPromptLine(ocrText) + codePromptLine(codes);
+  const seenText =
+    (morePhotos.length
+      ? severalPhotosLine(morePhotos.length + 1) + ocrPromptLines([ocrText, ...moreText])
+      : ocrPromptLine(ocrText)) + codePromptLine(codes);
   const recallPart = lastPhotoPath
     ? `The attached image is the last photo taken in this app, at ${new Date(lastShot!.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}. Answer from it.\n`
     : liveFrame
@@ -1234,13 +1255,49 @@ async function answerRequest(
   /** The question reached the model's chat (Stop before that leaves the chat untouched). */
   let reachedModel = false;
   const recent = conv.idleFor(Date.now()) < IDLE_COMPACT_MS;
+  const questionLine = questionPart(
+    fitQuestion(
+      recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question,
+    ),
+    new Date(),
+    !!opts?.voiceAnswer,
+  );
   // Online lookup (when on) sends only the question text; the prompt itself stays on the phone.
   const looked = await askWithLookup(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question), new Date(), !!opts?.voiceAnswer)}`,
-    async (prompt, t, o) => {
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionLine}`,
+    // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
+    // another turn of the same chat.
+    // Several photos: no closer look (its four parts would be of one photo only).
+    async (prompt, t, o) =>
+      image && !morePhotos.length
+        ? askWithCloserLooks({
+            image,
+            prompt,
+            question: questionLine,
+            ask: (p, pictures, shown) => askChat(p, pictures[0], shown, o, pictures.slice(1)),
+            onText: t,
+            onStatus: status,
+          })
+        : askChat(prompt, image, t, o),
+    onText,
+    undefined,
+    opts?.part ? opts.part.previous : recent ? lastExchange : undefined,
+    status,
+    { force: lookupWanted, news: newsWanted, follows: continuesChat },
+  );
+  /** One turn of the model's chat: the prompt, with a picture or none. */
+  async function askChat(
+    prompt: string,
+    picture: string | null,
+    t: (full: string) => void,
+    o?: { undoable?: boolean },
+    /** More pictures for the same turn: the other parts of a closer look. */
+    parts: string[] = [],
+  ) {
+    {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.
       if (keep && !offRecord && conv.fitOrRestart(prompt.length)) {
@@ -1249,7 +1306,7 @@ async function answerRequest(
       }
       if (!answerStopped()) reachedModel = true;
       const ask = () =>
-        askLlm(prompt, image, t, {
+        askLlm(prompt, picture, t, {
           system: start.system,
           // Only a chat that starts again takes them; a kept one already holds its turns. Off
           // the record, its own exchanges so far follow the main chat's.
@@ -1257,6 +1314,11 @@ async function answerRequest(
           keepHistory: keep,
           undoable: o?.undoable,
           offRecord,
+          ...(parts.length
+            ? { images: parts }
+            : picture && picture === photoNow && morePhotos.length
+              ? { images: morePhotos }
+              : {}),
         });
       let r: Awaited<ReturnType<typeof ask>>;
       try {
@@ -1280,13 +1342,8 @@ async function answerRequest(
       }
       promptChars += prompt.length;
       return r;
-    },
-    onText,
-    undefined,
-    opts?.part ? opts.part.previous : recent ? lastExchange : undefined,
-    status,
-    { force: lookupWanted, news: newsWanted, follows: continuesChat },
-  );
+    }
+  }
   const { stats, web, webQuery } = looked;
   let { text } = looked;
   // Stopped before a word of the answer: nothing is kept, so the question can be asked again
@@ -1342,7 +1399,7 @@ async function answerRequest(
       momentId =
         (await (
           photoNow
-            ? rememberPhotoQuestion(photoNow, question, text)
+            ? rememberPhotoQuestion(photoNow, question, text, morePhotos)
             : rememberExchange(question, text)
         ).catch(() => undefined)) ?? undefined;
   }

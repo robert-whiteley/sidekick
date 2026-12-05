@@ -816,6 +816,8 @@ export async function rememberPhotoQuestion(
   tmpPhoto: string,
   question: string,
   answer: string,
+  /** Photos sent with the same question, after the first: each kept as a photo of its own. */
+  more: string[] = [],
 ): Promise<number | undefined> {
   // Phone storage full: not remembered (the answer was still given).
   if (!mayGrowMemory()) return undefined;
@@ -831,6 +833,22 @@ export async function rememberPhotoQuestion(
     ['photo', at, exchangeText(question, answer), photoPath],
   );
   await tagPlace(r.insertId!, here());
+  // The others, a millisecond apart (photos are filed by their time), each with what was asked.
+  if (getSettings().rememberPhotos)
+    for (const [i, p] of more.entries()) {
+      const path = `${dataDir()}/photos/${at + i + 1}.jpg`;
+      SidekickNative.copyFile(p, path);
+      const x = await db.execute(
+        'INSERT INTO moments (kind, at, text, photo_path) VALUES (?, ?, ?, ?)',
+        [
+          'photo',
+          at + i + 1,
+          `Photo ${i + 2} of ${more.length + 1}, sent with the question: ${question}`,
+          path,
+        ],
+      );
+      await tagPlace(x.insertId!, here());
+    }
   return r.insertId!;
 }
 
