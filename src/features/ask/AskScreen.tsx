@@ -273,6 +273,8 @@ const MIC_HINT = {
 const SCREEN_TTL_MS = 2 * 60_000;
 
 const stripFile = (uri?: string) => uri?.replace(/^file:\/\//, '') ?? null;
+/** The preview needs about this long to change between photos and filming. */
+const MODE_SETTLE_MS = 1000;
 
 /**
  * Try again on [x]: the words it was asked with, shown as before (Ask about this keeps its label),
@@ -1116,7 +1118,8 @@ export function AskScreen({
         if (!sound) setClipMute(true);
         if (setup.shot !== 'video') setAskShot('video');
         // The preview takes a moment to change to filming.
-        if (!sound || setup.shot !== 'video') await new Promise((r) => setTimeout(r, 500));
+        if (!sound || setup.shot !== 'video')
+          await new Promise((r) => setTimeout(r, MODE_SETTLE_MS));
         setFilming(true);
         const clip = stripFile(
           (await camera.current?.recordClip(clipSeconds(ask?.seconds))) ?? undefined,
@@ -1131,7 +1134,7 @@ export function AskScreen({
       } else {
         if (setup.shot !== 'photo') {
           setAskShot('photo');
-          await new Promise((r) => setTimeout(r, 500));
+          await new Promise((r) => setTimeout(r, MODE_SETTLE_MS));
         }
         // Full detail: a closer look is cut from this file (closer-look.ts).
         const pic = await camera.current?.takePictureAsync({ quality: 0.9, shutterSound: false });
