@@ -140,7 +140,7 @@ describe('what a delete request deletes (asked after the sorter picks delete_eve
   });
 
   test('a calendar event, something else or an unread reply stays with delete_event', async () => {
-    for (const said of ['A', 'G', 'hmm', '']) {
+    for (const said of ['A', 'H', 'hmm', '']) {
       mockAsk.mockClear();
       mockAsk.mockResolvedValueOnce({ text: 'delete_event' }).mockResolvedValueOnce({ text: said });
       const r = await decideRequest('Delete my dentist appointment on Friday');
@@ -182,7 +182,7 @@ describe('what a delete request deletes (asked after the sorter picks delete_eve
     }
     expect(parseDeleteKind('B: a reminder')).toBe('todo_list');
     expect(parseDeleteKind('Bank')).toBeNull();
-    expect(DELETE_SYSTEM.length).toBeLessThanOrEqual(900);
+    expect(DELETE_SYSTEM.length).toBeLessThanOrEqual(1000);
   });
 });
 

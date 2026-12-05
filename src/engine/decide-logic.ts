@@ -123,10 +123,11 @@ export const DELETE_KINDS: [string, string | null, string][] = [
   ['D', 'note', 'a note of mine'],
   ['E', 'delete_contact', 'a contact'],
   ['F', 'alarm', 'an alarm'],
-  ['G', null, 'something else'],
+  ['G', 'app_setting', 'what you, the assistant, saved or kept (from some time, or all of it)'],
+  ['H', null, 'something else'],
 ];
 
-const DELETE_QUESTION = 'What kind of thing is to go? Answer with one letter, A to G.';
+const DELETE_QUESTION = 'What kind of thing is to go? Answer with one letter, A to H.';
 
 const deleteCase = (request: string) => `Request: "${request}"\n${DELETE_QUESTION}`;
 
@@ -150,7 +151,7 @@ export const deletePrompt = (request: string) =>
 
 /** The delete pass's letter as the tool that deletes that kind; null: something else, or unread. */
 export function parseDeleteKind(text: string): string | null {
-  const m = /^\W*([A-G])\b/.exec(text.trim());
+  const m = /^\W*([A-H])\b/.exec(text.trim());
   return DELETE_KINDS.find(([letter]) => letter === m?.[1])?.[1] ?? null;
 }
 

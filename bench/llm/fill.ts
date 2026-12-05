@@ -166,6 +166,7 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['todo_list', 'Delete the reminder about the dentist', { do: 'delete' }],
   ['todo_list', 'Change my reminder to call Sam to tomorrow at 9', { do: 'change' }],
   ['todo_list', 'Delete my reminder to water the test plant', { do: 'delete' }],
+  ['todo_list', 'Delete my reminder to call the bank', { do: 'delete' }],
   ['routine', 'Every weekday at 8am, tell me the weather', { do: 'add' }],
   ['routine', 'What routines do I have?', { do: 'show' }],
   ['routine', 'Delete my weather routine', { do: 'delete' }],
