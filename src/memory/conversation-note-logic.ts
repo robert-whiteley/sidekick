@@ -40,6 +40,8 @@ export type HeardLine = {
   speakerId?: number | null;
   /** The voice is known to be a TV, radio or video playing, not a person. */
   broadcast?: boolean;
+  /** The voice has a name (the user's, or one the app heard); else its label is a number. */
+  named?: boolean;
 };
 
 export type Conversation<T extends { at: number } = HeardLine> = {
@@ -402,4 +404,103 @@ export function actionFollowups(
     if (!out.some((x) => isDuplicate(p, x))) out.push(p);
   }
   return out.slice(0, 5);
+}
+
+// --- Meeting notes when asked (engine/meeting-notes.ts) ---
+
+/**
+ * A stored note's text read back (the inverse of noteText), so a note already written is
+ * answered from without another model pass. Null when the text is not a note's.
+ */
+export function parseNoteText(text: string): ConversationNote | null {
+  const lines = text.split('\n');
+  const head = /^Conversation with (.+)$/.exec(lines[0] ?? '');
+  if (!head) return null;
+  const list = (label: string) => {
+    const l = lines.find((x) => x.startsWith(`${label}: `));
+    return l
+      ? l
+          .slice(label.length + 2)
+          .split('; ')
+          .filter((x) => x.length > 0)
+      : [];
+  };
+  const labelled = /^(Topics|Decisions|Action items|Done|Details): /;
+  const people = head[1]
+    .split(/, | and /)
+    .map((x) => x.trim())
+    .filter((x) => x && x !== 'someone');
+  const details = list('Details');
+  return {
+    people,
+    topics: list('Topics'),
+    decisions: list('Decisions'),
+    actions: list('Action items'),
+    done: list('Done'),
+    summary: lines.slice(1).find((l) => !labelled.test(l)) ?? '',
+    ...(details.length ? { details } : {}),
+  };
+}
+
+/** The voices in [c] that are people without a name yet, by their label ("Person 2"). */
+export function unnamedVoices(c: Conversation): { id: number; label: string }[] {
+  const out: { id: number; label: string }[] = [];
+  for (const l of c.lines) {
+    if (l.isOwner || l.broadcast || l.named || l.speakerId == null) continue;
+    if (!out.some((x) => x.id === l.speakerId)) out.push({ id: l.speakerId, label: l.who });
+  }
+  return out;
+}
+
+const clock = (at: number) => {
+  const d = new Date(at);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+/**
+ * Meeting notes as the chat shows them: who and when, the summary, then decisions and action
+ * items as lists (Markdown, so save_as makes a document of them). Written by code from the
+ * note's parts; the model only wrote the parts.
+ */
+export function meetingText(n: ConversationNote, c: { from: number; to: number }): string {
+  const section = (title: string, xs: string[]) =>
+    xs.length ? [`**${title}**`, ...xs.map((x) => `- ${x}`)] : [];
+  return [
+    `**Conversation with ${joinNames([...n.people, 'me'])}** (${clock(c.from)}–${clock(c.to)})`,
+    ...(n.summary ? [n.summary] : []),
+    ...section('Topics', n.topics),
+    ...section('Decisions', n.decisions),
+    ...section('Action items', n.actions),
+    ...section('Done', n.done),
+    ...section('Details', n.details ?? []),
+  ].join('\n');
+}
+
+/** The reminders card for a note's open action items: exactly what would be added. */
+export function remindersCard(actions: string[]): string {
+  return (
+    `Add ${actions.length === 1 ? 'this action item' : `these ${actions.length} action items`} ` +
+    `to your reminders?\n${actions.map((a) => `• ${a}`).join('\n')}`
+  );
+}
+
+/**
+ * Which unnamed voice the model's words mean: the label itself, its number, or the only one
+ * there is. Null when it can't be told (the reply then lists them).
+ */
+export function pickVoice<T extends { label: string }>(said: string, voices: T[]): T | null {
+  const norm = (x: string) =>
+    x
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
+  const want = norm(said);
+  const exact = voices.filter((v) => norm(v.label) === want);
+  if (exact.length === 1) return exact[0];
+  const no = /\d+/.exec(want)?.[0];
+  if (no) {
+    const byNo = voices.filter((v) => /\d+/.exec(v.label)?.[0] === no);
+    if (byNo.length === 1) return byNo[0];
+  }
+  return voices.length === 1 ? voices[0] : null;
 }

@@ -133,6 +133,7 @@ export const TOOL_NET: Record<string, NetNeed> = {
   contact_number: 'offline',
   play_recording: 'offline',
   file_action: 'offline',
+  name_voice: 'offline',
   save_as: 'offline',
   screen_text: 'offline',
 };

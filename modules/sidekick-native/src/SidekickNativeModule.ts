@@ -157,6 +157,22 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * opens as after a spoken answer, so the next line is heard as the reply. Optional: older builds.
    */
   listenForReply?(): void;
+  /**
+   * Android: the captions screen opened or closed. While open, every line heard arrives as
+   * `onCaption` and the line being said as `onPartialTranscript` (source "captions"), with
+   * Listen on or off; nothing more is kept than Listen keeps. Optional: older builds.
+   */
+  captionsStart?(): void;
+  captionsStop?(): void;
+  /**
+   * Android 10+: subtitles for what the phone is playing. Start shows Android's own capture
+   * prompt (every time) and resolves "started", "denied", "unsupported", "no_mic_permission" or
+   * "failed"; lines then come as `onPlaybackLine`. [kind], [dir] and [language] choose the
+   * speech-to-text as for the interpreter (interpretHeard). Optional: older builds, iPhone.
+   */
+  playbackCaptureSupported?(): boolean;
+  playbackCaptureStart?(kind: string, dir: string, language: string): Promise<string>;
+  playbackCaptureStop?(): void;
   /** Android: which voice is in use: "pocket" or "system". */
   voiceEngine(): 'pocket' | 'system';
   /** Android: the voice decided for this phone, its measured speed and the owner's override. */

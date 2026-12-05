@@ -133,6 +133,36 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['help', 'What does the online lookup setting do?', { setting: 'online_lookup' }],
   ['help', 'Which setting should I change so answers are read out loud?', { about: 'settings' }],
   ['app_setting', 'Delete everything Sidekick has saved', { setting: 'delete_everything' }],
+  // Live captions (made up): the listening tool with captions set; Listen itself without it.
+  ['listening', 'Show live captions', { captions: true }],
+  ['listening', 'Turn on subtitles for what people are saying', { captions: true }],
+  ['listening', "I can't hear well, show me what they are saying as text", { captions: true }],
+  ['listening', 'Stop listening to the room', { on: false, captions: /^(false)?$/ }],
+  ['listening', 'Listen in the background again', { on: true, captions: /^(false)?$/ }],
+  // Subtitles for what the phone plays (made up): translate with playing set; text without it.
+  [
+    'translate',
+    'Subtitle this video in English, it is in German',
+    { playing: true, to: /german/i },
+  ],
+  [
+    'translate',
+    'Show English subtitles for this Spanish podcast',
+    { playing: true, to: /spanish/i },
+  ],
+  ['translate', 'Translate what my phone is playing from French', { playing: true, to: /french/i }],
+  [
+    'translate',
+    'Translate good morning into Spanish',
+    { playing: /^(false)?$/, talk: /^(false)?$/ },
+  ],
+  // Meeting notes (made up): recap with meeting set; a plain recap without it.
+  ['recap', 'Give me the notes from that meeting', { meeting: true }],
+  ['recap', 'What are the action items from the conversation I just had?', { meeting: true }],
+  ['recap', 'Summarise the meeting so far', { meeting: true }],
+  ['recap', 'Recap what I did yesterday', { meeting: /^(false)?$/ }],
+  ['name_voice', 'Person 2 is Sam', { voice: /2/, name: 'Sam' }],
+  ['name_voice', 'The third speaker was Dana Whitfield', { voice: /3|third/i, name: /Dana/ }],
   ['weather', 'When will it next rain?'],
   ['app_setting', 'Set Sidekick as my default assistant', { setting: 'phone_assistant' }],
   ['help', 'Tell me what you can do', { about: 'features' }],
