@@ -257,6 +257,8 @@ GPU and NPU backends, and store-signed builds. The SessionStart hook (`scripts/s
 never fails a session: it fast-forwards main, installs the packages in a cloud container, says
 "Disk low" under 15 GB free, and runs the silent store check when something is outstanding.
 
+**Offline encyclopedia data** (`scripts/build-encyclopedia.py`, `.github/workflows/encyclopedia.yml`, manual): the opening of every Simple English Wikipedia article (CC BY-SA 4.0) in one SQLite file with an FTS5 index (`article`, `find`, and `about` holding source, licence and snapshot). Published, when asked, as a pre-release of this repository: free hosting, nothing paid. The app side (an optional download searched on the phone) is a later change.
+
 ## Security
 
 See [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).
