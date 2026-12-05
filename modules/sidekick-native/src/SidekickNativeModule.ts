@@ -182,6 +182,16 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     outDir: string,
     maxEdge: number,
   ): Promise<{ durationMs: number; frames: { path: string; atMs: number }[] }>;
+  /**
+   * Stills of a video at the given times (ms, at most 64): JPEGs in [outDir] no larger than
+   * [maxEdge] px. A time past the end gives no still.
+   */
+  videoFramesAt?(
+    path: string,
+    timesMs: number[],
+    outDir: string,
+    maxEdge: number,
+  ): Promise<{ durationMs: number; frames: { path: string; atMs: number }[] }>;
   /** Android 11+: the system "Save this network?" sheet for a Wi-Fi QR code; false if not shown. */
   wifiAddNetwork?(ssid: string, password: string | null, security: string): boolean;
   /** Android: long-press app icon shortcuts (Ask, Listen, Camera, Remember this). */
