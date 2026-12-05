@@ -83,11 +83,11 @@ describe('the save_as tool', () => {
       expect(validateCall({ tool: 'save_as', args: { format: f, content: 'new' } }).ok).toBe(true);
     }
     expect(validateCall({ tool: 'save_as', args: { format: 'exe' } }).ok).toBe(false);
-    // A choice that is not one of the three is left out: the handler then decides.
-    expect(validateCall({ tool: 'save_as', args: { format: 'pdf', content: 'old' } })).toEqual({
-      ok: true,
-      args: { format: 'pdf' },
-    });
+    // Where the content comes from is required: one that is not one of the three is refused,
+    // so the model is asked again.
+    expect(validateCall({ tool: 'save_as', args: { format: 'pdf', content: 'old' } }).ok).toBe(
+      false,
+    );
   });
 
   it('a zip names the formats inside it, by word or ending', () => {

@@ -81,10 +81,17 @@ describe('the tools of an app state', () => {
       args: { do: 'delete' },
     });
     expect(validateCall({ tool: 'file_action', args: { do: 'burn' } }).ok).toBe(false);
-    expect(validateCall({ tool: 'save_as', args: { format: 'pdf', name: 'Trip costs' } })).toEqual({
+    expect(
+      validateCall({
+        tool: 'save_as',
+        args: { format: 'pdf', content: 'last_answer', name: 'Trip costs' },
+      }),
+    ).toEqual({
       ok: true,
-      args: { format: 'pdf', name: 'Trip costs' },
+      args: { format: 'pdf', content: 'last_answer', name: 'Trip costs' },
     });
+    // Where the content comes from is the model's to say, never guessed.
+    expect(validateCall({ tool: 'save_as', args: { format: 'pdf' } }).ok).toBe(false);
     expect(validateCall({ tool: 'save_as', args: { name: 'x' } }).ok).toBe(false);
     expect(validateCall({ tool: 'screen_text', args: { do: 'read_aloud' } }).ok).toBe(true);
   });
