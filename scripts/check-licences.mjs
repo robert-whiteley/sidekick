@@ -37,6 +37,7 @@ const ALIASES = {
   core: 'ZXing',
   'work-runtime-ktx': 'WorkManager',
   'play-services-auth': 'play-services-auth',
+  'app-update': 'app-update',
 };
 
 const read = (p) => readFileSync(p, 'utf8');
