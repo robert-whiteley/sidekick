@@ -9,6 +9,7 @@ import type {
   FrameRef,
   VideoSlice,
   AudioDevices,
+  BackupStep,
   ChatTurn,
   SplitAudioProbe,
   AppStatus,
@@ -68,6 +69,16 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * JSON [{name, granted}] and the store that installed it. Builds after 1.0.5 only.
    */
   appStatus?(): AppStatus;
+  /**
+   * iPhone: one part of the phone's state as JSON (memory, battery, connections, sound, display,
+   * device), with the keys of Android's reading (integrations native.ts phoneStatus).
+   */
+  phoneStatus?(part: string): string;
+  /** iPhone: the torch. on: 1 / 0 / -1 toggle. Returns 1 on, 0 off, -1 not available. */
+  iosTorch?(on: number): number;
+  /** iPhone: the screen brightness, 0-100. */
+  iosBrightness?(): number;
+  iosSetBrightness?(percent: number): boolean;
   /** Android: asks Google Play whether a newer version is there. Builds after 1.0.5 only. */
   storeUpdate?(): Promise<{
     state: 'newer' | 'current' | 'unknown';
@@ -107,6 +118,18 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    */
   wipeAllData?(): boolean;
   exportZip(json: string, files: string[], destPath: string): Promise<string>;
+  /**
+   * The encrypted backup file (src/backup): writes the files at [paths] under [names] into
+   * [destPath], sealed with the passphrase. Builds after 1.0.5 only.
+   */
+  backupWrite?(
+    destPath: string,
+    passphrase: string,
+    names: string[],
+    paths: string[],
+  ): Promise<BackupStep>;
+  /** Opens a backup file into [destDir]; every part is verified before anything is used. */
+  backupRead?(srcPath: string, passphrase: string, destDir: string): Promise<BackupStep>;
   readBase64(path: string): string | null;
   /** Unpacks a verified .tar.bz2 into destDir and deletes the archive. */
   extractTarBz2(archive: string, destDir: string): Promise<boolean>;
@@ -177,6 +200,16 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     outDir: string,
     maxEdge: number,
   ): Promise<{ durationMs: number; frames: { path: string; atMs: number }[] }>;
+  /**
+   * Stills of a video at the given times (ms, at most 64): JPEGs in [outDir] no larger than
+   * [maxEdge] px. A time past the end gives no still.
+   */
+  videoFramesAt?(
+    path: string,
+    timesMs: number[],
+    outDir: string,
+    maxEdge: number,
+  ): Promise<{ durationMs: number; frames: { path: string; atMs: number }[] }>;
   /** Android 11+: the system "Save this network?" sheet for a Wi-Fi QR code; false if not shown. */
   wifiAddNetwork?(ssid: string, password: string | null, security: string): boolean;
   /** Android: long-press app icon shortcuts (Ask, Listen, Camera, Remember this). */
@@ -195,6 +228,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * language (arguments ignored).
    */
   interpretHeard?(kind: string, dir: string, language: string): Promise<string>;
+  /**
+   * Android: loads the speech models [interpretHeard] will use (same arguments), on a thread of
+   * its own, as the interpreter opens. Returns at once.
+   */
+  interpretWarm?(kind: string, dir: string, language: string): void;
   /** Android bench: the same on a 16 kHz WAV, with the time it took. */
   interpretHeardWav?(
     wav: string,
@@ -308,6 +346,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     segModelPath: string | null,
   ): Promise<{ path: string; width: number; height: number; ms: number; segMs: number }>;
   photoEditUnload?(): Promise<void>;
+  /**
+   * Paints plain shapes (src/files/draw-ops.ts, as JSON) on white into a PNG at [outPath], with
+   * the phone's own fonts. What to draw is decided in JS (a chart: src/files/chart.ts).
+   */
+  drawPicture?(ops: string, width: number, height: number, outPath: string): Promise<string>;
   /** Android: whether this phone's CPU can make pictures (64-bit ARM with dot product, FP16). */
   pictureSupported?(): boolean;
   /**
