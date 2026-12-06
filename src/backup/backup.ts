@@ -14,6 +14,7 @@ import { Platform } from 'react-native';
 import SidekickNative from '../../modules/sidekick-native';
 import { errorLabel } from '@/engine/log';
 import { getDb } from '@/memory/db';
+import { framesVec2Shape } from '@/memory/timeline';
 import {
   type BackupFailure,
   backupFileName,
@@ -325,6 +326,8 @@ export async function restoreBackup(
       // Search vectors are made again from the restored text and photos.
       await tx.execute('DELETE FROM moments_vec');
       await tx.execute('DELETE FROM photos_vec');
+      // The fast frame vectors too (their table exists once that model is set up).
+      if (await framesVec2Shape(tx)) await tx.execute('DELETE FROM frames_vec2');
       for (const table of TABLES) {
         const columns = new Set(
           (await tx.execute(`PRAGMA table_info(${table})`)).rows.map((r) => String(r.name)),
