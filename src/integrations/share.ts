@@ -14,6 +14,7 @@ import { Linking, Platform } from 'react-native';
 
 import { foundItem } from '@/engine/found-item';
 
+import { nameAttachment } from '@/engine/approvals';
 import { gmailAvailable } from './gmail';
 import { integrationsNative } from './native';
 import { isOn } from './prefs';
@@ -210,7 +211,10 @@ export async function resolveAttach(choice: AttachChoice, ctx: AttachContext): P
   if (!got.length || got.length !== items.length)
     return { refusal: "I couldn't read that to send it." };
   const why = attachRefusal(got);
-  return why ? { refusal: why } : { items: got };
+  if (why) return { refusal: why };
+  // Only what the person's words stood for gets here (approvals.ts: the files a request named).
+  for (const i of got) nameAttachment(i.path);
+  return { items: got };
 }
 
 export type HandOver = {

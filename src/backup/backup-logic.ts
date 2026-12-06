@@ -101,6 +101,7 @@ export const KV_THIS_PHONE: Record<string, string> = {
   'settings.helpHint.v1': 'a hint already shown',
   'onboarding.intro.v1': 'first-run state',
   'onboarding.speed.v1': 'speed measured on this phone',
+  'onboarding.picker.v1': 'first-run choice of what Sidekick may use',
   'onboarding.assistantOffer.v1': 'first-run state',
   'whatsNew.lastSeenVersion': 'a notice already shown',
   'telephony.assistantCard.v1': 'a notice already shown',

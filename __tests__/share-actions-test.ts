@@ -10,6 +10,7 @@ import {
 import { rememberFound } from '../src/engine/found-item';
 import { setIntegrationsNative } from '../src/integrations/native';
 import { setPrefsStore, setSwitch } from '../src/integrations/prefs';
+import { requestForDraft } from '../src/engine/approval-logic';
 import { resolveAttach } from '../src/integrations/share';
 
 jest.mock('../src/engine/llm', () => ({ askLlm: jest.fn() }));
@@ -214,6 +215,22 @@ describe('a message with a photo', () => {
     expect(said).toMatch(/Opens WhatsApp with 1 photo\. You choose who gets it there/);
     expect(said).toMatch(/Tap Send/);
     expect(said).not.toMatch(/in 5 seconds/);
+  });
+
+  it('the approval request names the recipient, the words and every file that will go', async () => {
+    const d = await msg('whatsapp');
+    const r = requestForDraft(d);
+    expect(r).toMatchObject({
+      risk: 'send',
+      action: 'Send a message with 1 file',
+      recipients: ['Sam Taylor (+441234)'],
+      content: 'Look',
+      attachments: [{ uri: item.path, name: 'IMG_7.jpg', kind: 'image' }],
+    });
+    await runAction(d.id);
+    expect((native.shareFiles.mock.calls as unknown as string[][][])[0][0]).toEqual(
+      r.attachments.map((a) => a.uri),
+    );
   });
 
   it('is never counted down, sent at once or read back, whatever the sending setting', async () => {
