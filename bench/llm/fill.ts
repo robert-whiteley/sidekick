@@ -194,6 +194,9 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   // Sidekick's own state: which of the three parts is read.
   ['help', 'Is my app up to date?', { about: 'version' }],
   ['help', 'What’s new in this version of the app?', { about: 'version' }],
+  ['help', 'What did that card say?', { about: 'recent' }],
+  ['help', 'Why did that fail?', { about: 'recent' }],
+  ['help', 'What was that notice about updating?', { about: 'recent' }],
   ['help', 'How much memory is Sidekick using?', { about: 'resources' }],
   ['help', 'Which models do you have installed and how big are they?', { about: 'resources' }],
   ['help', 'Which permissions do you have?', { about: 'permissions' }],

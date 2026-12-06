@@ -104,6 +104,7 @@ export const KV_THIS_PHONE: Record<string, string> = {
   'onboarding.picker.v1': 'first-run choice of what Sidekick may use',
   'onboarding.assistantOffer.v1': 'first-run state',
   'whatsNew.lastSeenVersion': 'a notice already shown',
+  'app.shown.v1': 'notes the app showed in the chat, on this phone only',
   'telephony.assistantCard.v1': 'a notice already shown',
   'integrations.v1': 'connections need their sign-in or permission again on a new phone',
   'steps.samples.v1': 'this phone’s step counter',
