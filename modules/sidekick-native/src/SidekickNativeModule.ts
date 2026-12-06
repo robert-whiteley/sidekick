@@ -439,6 +439,18 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   cameraVideoBetween(fromMs: number, toMs: number): Promise<VideoSlice[]>;
   /** Up to [n] keyframes [spacingMs] apart around [atMs], oldest first. */
   cameraFramesAround(atMs: number, n: number, spacingMs: number): Promise<FrameRef[]>;
+  /**
+   * Android: the wake word was heard (or push-to-talk began) at atMs (null = now). The listening
+   * loop calls this itself; it keeps a frame from that moment and holds background work.
+   */
+  cameraMarkWake(atMs?: number | null): void;
+  /**
+   * Android: about n frames from around a question's wake time (0 = the last wake), as files,
+   * oldest first. From the last 30 s of frames while the camera runs, else the nearest keyframes.
+   */
+  cameraFramesAt(atMs: number, n: number): FrameRef[];
+  /** Android: up to n of the last 30 s of frames between two times, spread, as files, oldest first. */
+  cameraRingFrames(fromMs: number, toMs: number, n: number): FrameRef[];
   /** Camera storage per kind, plus free / total / reserve bytes. */
   cameraStorageUsage(): Promise<CameraStorage>;
   /** Heat, battery and memory right now. */

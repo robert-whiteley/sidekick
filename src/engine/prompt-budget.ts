@@ -93,6 +93,12 @@ function who(m: Moment): string {
   return m.speakerName ?? 'someone';
 }
 
+/** A note's kind or speaker and its time, as the source line under an answer says it. */
+export function noteLabel(m: Moment): string {
+  const w = who(m);
+  return `${w.charAt(0).toUpperCase()}${w.slice(1)}, ${when(m.at)}`;
+}
+
 /**
  * Said above the notes. They were searched for because the model said memory answers the
  * question, but the nearest notes can still be about something else, and under a bare "Notes
