@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { Platform } from 'react-native';
 
 import SidekickNative from '../../../modules/sidekick-native';
-import { settingDesc } from './registry-text';
+import { iphoneNote, settingDesc } from './registry-text';
 import { Button, Section } from './ui';
 import { AppText } from '@/ui';
 
@@ -11,7 +11,13 @@ import { AppText } from '@/ui';
 const ASSISTANT_DESC = settingDesc('phone_assistant');
 const KEYBOARD_DESC = settingDesc('voice_typing_keyboard');
 
-/** Android only: phone assistant ("ask about my screen"), Quick Settings tile, widget. */
+/** The registry's words for adding the iPhone widgets (iOS has no "add it for me"). */
+const IPHONE_WIDGETS = iphoneNote('home_screen_widget');
+
+/**
+ * Android: phone assistant ("ask about my screen"), Quick Settings tile, widget. iPhone: how to
+ * add the widgets and controls (targets/widgets); only the user can add them.
+ */
 export function EntryPointsSection() {
   const android =
     Platform.OS === 'android' && typeof SidekickNative.assistantIsDefault === 'function';
@@ -28,6 +34,14 @@ export function EntryPointsSection() {
     }, [android]),
   );
 
+  if (Platform.OS === 'ios')
+    return (
+      <Section title="Quick ways to ask">
+        <AppText variant="bodySmall" tone="muted">
+          {IPHONE_WIDGETS}
+        </AppText>
+      </Section>
+    );
   if (!android) return null;
   return (
     <Section title="Quick ways to ask">

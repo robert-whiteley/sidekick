@@ -8,21 +8,34 @@ import { backupDue, backupToDrive } from '@/integrations/drive-backup';
 import { googleConfigured, OfflineError } from '@/integrations/google';
 import { isOn } from '@/integrations/prefs';
 import { exportEverything } from '@/memory/store';
+import { backupAvailable, BackupError, makeBackup, savedPassphrase } from '@/backup/backup';
+import { BACKUP_MIME, FAILURE_TEXT } from '@/backup/backup-logic';
 
 let running: Promise<boolean> | null = null;
 let lastTryAt: number | null = null;
 
 export const driveBackupOn = () => googleConfigured() && isOn('driveBackup', 'backup');
 
-/** Exports everything and uploads it to Drive (keeping the last two); a notice says how it went. */
+/**
+ * Backs everything up to Drive (keeping the last two); a notice says how it went. With a backup
+ * passphrase saved on the phone it is the encrypted backup file, which Settings → Backup can
+ * restore; without one, the plain export zip as before.
+ */
 export function backupNow(): Promise<boolean> {
   if (running) return running;
   running = (async () => {
     lastTryAt = Date.now();
     let zip: string | null = null;
     try {
-      zip = await exportEverything();
-      await backupToDrive(zip);
+      const passphrase = backupAvailable() ? await savedPassphrase() : null;
+      if (passphrase) {
+        const made = await makeBackup(passphrase);
+        zip = made.path;
+        await backupToDrive(zip, made.name, undefined, undefined, BACKUP_MIME);
+      } else {
+        zip = await exportEverything();
+        await backupToDrive(zip);
+      }
       updateSettings({ lastDriveBackupAt: Date.now() });
       notices.post({
         key: 'drive-backup',
@@ -40,7 +53,9 @@ export function backupNow(): Promise<boolean> {
         text:
           e instanceof OfflineError
             ? 'Google Drive backup waits for a connection'
-            : `Google Drive backup failed: ${e instanceof Error ? e.message : String(e)}`,
+            : e instanceof BackupError
+              ? `Google Drive backup failed: ${FAILURE_TEXT[e.code]}`
+              : `Google Drive backup failed: ${e instanceof Error ? e.message : String(e)}`,
         href: '/settings/privacy',
       });
       return false;

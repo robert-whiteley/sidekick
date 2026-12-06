@@ -15,6 +15,7 @@ import {
 
 import { IPHONE, onIphone } from '@/engine/platform-text';
 import { framesNear, videoSegments } from '@/memory/frames';
+import { clipMode, clipWindow, framesForWindow, NOTES } from './answer-media';
 import {
   awayFromMoment,
   cleanAlbum,
@@ -55,6 +56,9 @@ export type MomentPlayerProps = {
   kind: 'video' | 'photo' | 'audio';
   /** The stored still for the moment (shown when no video is kept). */
   path?: string;
+  /** A clip: the video opens here (a few seconds before the moment) and pauses at `endAt`. */
+  startAt?: number;
+  endAt?: number;
   /** What the user asked about ("red car"): picks the Save folder. */
   topic?: string;
 };
@@ -139,21 +143,85 @@ function VideoMoment(props: Inner) {
   if (!segs) {
     return path ? <ZoomImage path={path} full={full} onTap={onExpand} /> : null;
   }
-  return <VideoTimeline {...props} segs={segs} />;
+  const win = clipWindow(momentAt);
+  const from = props.startAt ?? win.from;
+  const to = props.endAt ?? win.to;
+  const mode = clipMode(segs, from, to);
+  // The video has expired: the pictures saved from then, and a plain sentence saying so.
+  if (mode === 'frames') return <ExpiredClip {...props} from={from} to={to} />;
+  return <VideoTimeline {...props} segs={segs} partial={mode === 'partial'} />;
 }
 
-function VideoTimeline({
+/** The video of a moment is gone: its stored pictures in a swipe, and the reason in words. */
+function ExpiredClip({
   momentAt,
   path,
   topic,
   full,
   onExpand,
+  from,
+  to,
+}: Inner & { from: number; to: number }) {
+  const [pics, setPics] = useState<{ at: number; path: string }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    framesNear(momentAt, 12)
+      .then((f) => live && setPics(framesForWindow(f, from, to)))
+      .catch(() => live && setPics([]));
+    return () => {
+      live = false;
+    };
+  }, [momentAt, from, to]);
+  const still = keptFile(path);
+  if (!pics) return null;
+  if (!pics.length && !still)
+    return (
+      <AppText variant="bodySmall" tone="muted" style={styles.note}>
+        {NOTES.expiredNoPictures}
+      </AppText>
+    );
+  return (
+    <View>
+      {pics.length ? (
+        <PhotoMoment
+          momentAt={momentAt}
+          kind="photo"
+          path={still ?? pics[0].path}
+          topic={topic}
+          full={full}
+          onExpand={onExpand}
+        />
+      ) : (
+        <>
+          <ZoomImage path={still!} full={full} onTap={onExpand} />
+          <SaveShare file={still!} kind="photo" topic={topic} />
+        </>
+      )}
+      <AppText variant="bodySmall" tone="muted" style={styles.note}>
+        {onIphone() ? NOTES.noVideoOnIphone : NOTES.expired}
+      </AppText>
+    </View>
+  );
+}
+
+function VideoTimeline({
+  momentAt,
+  startAt,
+  endAt,
+  path,
+  topic,
+  full,
+  onExpand,
   segs,
-}: Inner & { segs: Segment[] }) {
-  const [spot, setSpot] = useState<Spot | null>(() => spotAt(segs, momentAt));
+  partial,
+}: Inner & { segs: Segment[]; partial: boolean }) {
+  const openAt = startAt ?? momentAt;
+  const [spot, setSpot] = useState<Spot | null>(() => spotAt(segs, openAt));
   const [playing, setPlaying] = useState(false);
   const player = useVideoPlayer(null);
   const ctl = useMemo(() => new Timeline(player, segs), [player, segs]);
+  // A clip pauses once at its end; playing on from there is the viewer's choice.
+  const pastEnd = useRef(false);
 
   const moveTo = (s: Spot, play: boolean) => {
     setSpot(s);
@@ -161,12 +229,19 @@ function VideoTimeline({
   };
 
   useEffect(() => {
-    const s = spotAt(segs, momentAt);
+    pastEnd.current = false;
+    const s = spotAt(segs, openAt);
     if (s) void ctl.go(s);
-  }, [ctl, segs, momentAt]);
+  }, [ctl, segs, openAt]);
 
   useEventListener(player, 'timeUpdate', ({ currentTime }) => {
-    if (ctl.loaded >= 0) setSpot({ index: ctl.loaded, offsetSec: currentTime });
+    if (ctl.loaded < 0) return;
+    const now = { index: ctl.loaded, offsetSec: currentTime };
+    setSpot(now);
+    if (endAt != null && !pastEnd.current && timeOf(segs, now) >= endAt) {
+      pastEnd.current = true;
+      player.pause();
+    }
   });
   // One segment ends: carry on with the next, so the timeline plays as one video.
   useEventListener(player, 'playToEnd', () => {
@@ -180,7 +255,7 @@ function VideoTimeline({
       <View>
         {path ? <ZoomImage path={path} full={full} onTap={onExpand} /> : null}
         <AppText variant="bodySmall" tone="muted" style={styles.note}>
-          No clip: found the moment but its video isn&apos;t kept.
+          {NOTES.expired}
         </AppText>
         {path ? <SaveShare file={path} kind="photo" topic={topic} /> : null}
       </View>
@@ -246,11 +321,16 @@ function VideoTimeline({
         {awayFromMoment(segs, spot, momentAt) && (
           <TextButton
             title="Back to moment"
-            onPress={() => moveTo(spotAt(segs, momentAt)!, playing)}
+            onPress={() => moveTo(spotAt(segs, openAt)!, playing)}
           />
         )}
         {!full && <TextButton title="Full screen" onPress={onExpand} />}
       </View>
+      {partial && (
+        <AppText variant="bodySmall" tone="muted" style={styles.note}>
+          {NOTES.partial}
+        </AppText>
+      )}
       <SaveShare file={segs[spot.index].path} kind="video" topic={topic} />
     </View>
   );
