@@ -732,6 +732,8 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['What can you see at the moment?', 'look'],
   ['Where did I put my wallet?', 'look_back'],
   ['How many cyclists did I pass?', 'look_back'],
+  ['Did I see a fox earlier?', 'look_back'],
+  ['What was I looking at an hour ago?', 'look_back'],
   ['What else are you able to do?', 'help'],
   ['Your replies sound scripted', 'feedback'],
   // Its own settings for a goal, and itself as the phone's assistant (sorter misses, wave 1).
