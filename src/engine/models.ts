@@ -168,14 +168,14 @@ export const FAST_EMBED_FILES = {
   vision: {
     name: 'tinyclip-39m-vision-int8.onnx',
     url: `${FRAMES_RELEASE}/tinyclip-39m-vision-int8.onnx`,
-    sha256: '512fce85f5835b31e717967b508ed3c962f9b0f52cbc299c6d272408f8027a30',
-    bytes: 39393077,
+    sha256: 'f557d1b380438cbef2ebe30730ac8b191782332ba800d6067234fac946dbeac3',
+    bytes: 154449117,
   },
   text: {
     name: 'tinyclip-39m-text-int8.onnx',
     url: `${FRAMES_RELEASE}/tinyclip-39m-text-int8.onnx`,
-    sha256: 'bc9de76586c7d9bd361c3ba65c34eeedd3f86f71c9b79062d698c0e179d0ab9f',
-    bytes: 45017312,
+    sha256: '794b3052ed0e6aa295179674f028ebb5b7dac2e88fcd48657af357c65a718824',
+    bytes: 178249707,
   },
   merges: {
     name: 'clip-bpe-merges.txt',
