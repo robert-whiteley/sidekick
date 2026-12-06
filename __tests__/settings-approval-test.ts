@@ -286,6 +286,30 @@ describe('deleting', () => {
     expect(deleteAllData).toHaveBeenCalled();
   });
 
+  it('the last N minutes, or a stretch between two times, goes through the sheet to deleteRange', async () => {
+    const { deleteRange } = jest.requireMock('@/memory/store') as { deleteRange: jest.Mock };
+    const before = Date.now();
+    const said = await appSettingTool({ do: 'set', setting: 'delete_range', minutes: 10 });
+    expect(said).toMatch(/last 10 minutes/);
+    const r = pendingDelete()!;
+    expect(r.title).toBe('Delete the last 10 minutes?');
+    expect(r.lines.join(' ')).toMatch(/42 memories/);
+    expect(deleteRange).not.toHaveBeenCalled();
+    expect(await confirmDelete('DELETE')).toBe(true);
+    const [from, to] = deleteRange.mock.calls[0];
+    expect(to - from).toBe(11 * 60_000);
+    expect(from).toBeGreaterThanOrEqual(before - 10 * 60_000);
+    deleteRange.mockClear();
+    const a = Date.parse('2026-12-05T14:00:00');
+    const b = Date.parse('2026-12-05T15:00:00');
+    await appSettingTool({ do: 'set', setting: 'delete_range', from: a, to: b });
+    await confirmDelete('DELETE');
+    expect(deleteRange).toHaveBeenCalledWith(a, b);
+    deleteRange.mockClear();
+    expect(await appSettingTool({ do: 'set', setting: 'delete_range' })).toMatch(/how far back/);
+    expect(pendingDelete()).toBeNull();
+  });
+
   it('a shorter keep period is a deletion too', async () => {
     updateSettings({ videoKeepHours: null });
     await appSettingTool({ do: 'set', setting: 'keep_video', value: '2 hours' });

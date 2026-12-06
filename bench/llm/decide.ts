@@ -183,6 +183,13 @@ const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = 
   ['app-clear-chat', 'Delete the chat', ['do:new_chat']],
   ['app-clear-chat2', 'Clear this conversation', ['do:new_chat']],
   ['app-wipe-all', 'Delete everything Sidekick has saved', ['do:app_setting']],
+  ['app-forget-minutes', 'Forget the last ten minutes', ['do:app_setting']],
+  ['app-forget-camera', 'Delete what the camera saw in the last half hour', ['do:app_setting']],
+  [
+    'app-forget-span',
+    'Erase everything you kept between 2 and 3 this afternoon',
+    ['do:app_setting'],
+  ],
   ['app-backup-file', 'Make an encrypted backup file of my Sidekick data', ['do:app_setting']],
   ['app-restore', 'Restore Sidekick from my backup file', ['do:app_setting']],
   ['app-can', 'Tell me what you can do', ['do:help']],

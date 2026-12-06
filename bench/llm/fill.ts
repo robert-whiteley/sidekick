@@ -167,6 +167,23 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['help', 'What does the online lookup setting do?', { setting: 'online_lookup' }],
   ['help', 'Which setting should I change so answers are read out loud?', { about: 'settings' }],
   ['app_setting', 'Delete everything Sidekick has saved', { setting: 'delete_everything' }],
+  // A stretch of time: minutes back from now, or from and to (frames, audio and video text too).
+  ['app_setting', 'Forget the last ten minutes', { setting: 'delete_range', minutes: 10 }],
+  [
+    'app_setting',
+    'Delete what you recorded in the last two hours',
+    { setting: 'delete_range', minutes: 120 },
+  ],
+  [
+    'app_setting',
+    'Forget what the camera saw in the last half hour',
+    { setting: 'delete_range', minutes: 30 },
+  ],
+  [
+    'app_setting',
+    'Delete everything you kept between 2 and 3 yesterday afternoon',
+    { setting: 'delete_range' },
+  ],
   ['app_setting', 'Make an encrypted backup file of my Sidekick data', { setting: 'backup' }],
   ['app_setting', 'Restore Sidekick from my backup file', { setting: 'backup' }],
   ['weather', 'When will it next rain?'],

@@ -386,6 +386,10 @@ export const SETTING_DETAIL: Record<string, string> = {
   delete_today:
     'Deletes everything Sidekick kept since midnight: chat, memories, photos, video and ' +
     'audio. It cannot be undone; a sheet says what goes and you type DELETE.',
+  delete_range:
+    'Deletes everything Sidekick kept from a stretch of time you name, the last ten minutes or ' +
+    'between two times: chat, memories, photos, camera pictures, video text and audio. It cannot ' +
+    'be undone; a sheet says what goes and you type DELETE.',
   delete_source:
     'Deletes everything Sidekick kept from one source: notes, files read from folders, ' +
     'calendar events, the contacts copy or notifications. The originals in the phone’s own ' +
