@@ -198,7 +198,7 @@ function ExpiredClip({
         </>
       )}
       <AppText variant="bodySmall" tone="muted" style={styles.note}>
-        {NOTES.expired}
+        {onIphone() ? NOTES.noVideoOnIphone : NOTES.expired}
       </AppText>
     </View>
   );

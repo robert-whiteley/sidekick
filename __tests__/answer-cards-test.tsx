@@ -92,6 +92,25 @@ test('a strip lists its pictures with their times and opens one on tap', async (
 });
 type ClipStripMedia = ChatMedia;
 
+test('many pictures are a grid, newest first, a page at a time', async () => {
+  const frames = Array.from({ length: 30 }, (_, i) => ({
+    at: new Date(2026, 11, 5, 9, i).getTime(),
+    path: `/f/${i}.jpg`,
+  }));
+  await render(<ClipStrip media={{ momentAt: 0, kind: 'strip', frames }} />);
+  expect(screen.getByTestId('clip-grid')).toBeTruthy();
+  expect(screen.getByText('30 pictures, 09:00 to 09:29')).toBeTruthy();
+  // The newest is first and the oldest is not on the first page.
+  expect(screen.getByLabelText('Picture from 09:29:00')).toBeTruthy();
+  expect(screen.queryByLabelText('Picture from 09:00:00')).toBeNull();
+  expect(screen.getAllByLabelText(/^Picture from/)).toHaveLength(12);
+  await fireEvent.press(screen.getByText('Show 12 more'));
+  expect(screen.getAllByLabelText(/^Picture from/)).toHaveLength(24);
+  await fireEvent.press(screen.getByText('Show 6 more'));
+  expect(screen.getAllByLabelText(/^Picture from/)).toHaveLength(30);
+  expect(screen.queryByText(/more$/)).toBeNull();
+});
+
 const link = (over: Partial<NonNullable<ChatMedia['link']>> = {}): ChatMedia => ({
   momentAt: 0,
   kind: 'link',
