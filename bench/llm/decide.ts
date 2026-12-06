@@ -426,6 +426,18 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
     ['do:save_as'],
     { file: true },
   ],
+  // Charts (1.1): a picture drawn from numbers, by save_as; with a spreadsheet attached the
+  // sheet's own answer path draws it too (query_sheet's chart argument), so both are right.
+  ['chart-that', 'Make a bar chart of that', ['do:save_as'], { prev: TRIP, device: answered }],
+  ['chart-pie', 'Show that as a pie chart', ['do:save_as'], { prev: TRIP, device: answered }],
+  ['chart-new', 'Draw a line graph of the temperature in Oslo for each month', ['do:save_as'], {}],
+  [
+    'chart-sheet',
+    'Draw a bar chart of the cost per team',
+    ['do:save_as', 'answer'],
+    { file: true },
+  ],
+  ['chart-picture', 'Draw a cat wearing a hat', ['do:make_picture'], {}],
   ['file-note', 'Write a note: buy stamps', ['do:note'], {}],
   ['dev-read', 'Read this screen to me', ['do:screen_text'], { device: screen, photo: true }],
   ['dev-read2', 'Read it out loud', ['do:screen_text'], { device: screen, photo: true }],

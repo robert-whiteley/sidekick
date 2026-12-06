@@ -200,6 +200,16 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     outDir: string,
     maxEdge: number,
   ): Promise<{ durationMs: number; frames: { path: string; atMs: number }[] }>;
+  /**
+   * Stills of a video at the given times (ms, at most 64): JPEGs in [outDir] no larger than
+   * [maxEdge] px. A time past the end gives no still.
+   */
+  videoFramesAt?(
+    path: string,
+    timesMs: number[],
+    outDir: string,
+    maxEdge: number,
+  ): Promise<{ durationMs: number; frames: { path: string; atMs: number }[] }>;
   /** Android 11+: the system "Save this network?" sheet for a Wi-Fi QR code; false if not shown. */
   wifiAddNetwork?(ssid: string, password: string | null, security: string): boolean;
   /** Android: long-press app icon shortcuts (Ask, Listen, Camera, Remember this). */
@@ -336,6 +346,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     segModelPath: string | null,
   ): Promise<{ path: string; width: number; height: number; ms: number; segMs: number }>;
   photoEditUnload?(): Promise<void>;
+  /**
+   * Paints plain shapes (src/files/draw-ops.ts, as JSON) on white into a PNG at [outPath], with
+   * the phone's own fonts. What to draw is decided in JS (a chart: src/files/chart.ts).
+   */
+  drawPicture?(ops: string, width: number, height: number, outPath: string): Promise<string>;
   /** Android: whether this phone's CPU can make pictures (64-bit ARM with dot product, FP16). */
   pictureSupported?(): boolean;
   /**

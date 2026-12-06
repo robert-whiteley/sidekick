@@ -17,7 +17,11 @@ jest.mock('@/engine/llm', () => ({
 }));
 let mockLast = '';
 jest.mock('@/engine/last-answer', () => ({ lastAnswerText: () => mockLast }));
-jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
+const mockDraw = jest.fn(async (..._a: unknown[]) => '');
+jest.mock('../modules/sidekick-native', () => ({
+  __esModule: true,
+  default: { drawPicture: (...a: unknown[]) => mockDraw(...a) },
+}));
 jest.mock('@/integrations/native', () => ({ integrationsNative: () => null }));
 const mockRemember = jest.fn(async (..._a: unknown[]) => {});
 jest.mock('@/memory/store', () => ({ rememberExchange: (...a: unknown[]) => mockRemember(...a) }));
@@ -29,6 +33,8 @@ jest.mock('@/web/page', () => ({}));
 jest.mock('./../src/engine/online-queue', () => ({}));
 jest.mock('./../src/engine/activity', () => ({ record: () => {} }));
 jest.mock('expo-sharing', () => ({}));
+const mockPrint = jest.fn();
+jest.mock('expo-print', () => ({ printToFileAsync: (o: unknown) => mockPrint(o) }));
 jest.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   AppState: { currentState: 'active' },
@@ -75,6 +81,8 @@ const textOf = (name: string) => new TextDecoder().decode(made(name));
 beforeEach(() => {
   mockAsk.mockReset();
   mockRemember.mockClear();
+  mockDraw.mockClear();
+  mockPrint.mockReset();
   mockFiles.clear();
   mockStopped = false;
   mockLast = '';
@@ -130,6 +138,108 @@ describe('from the last answer', () => {
   });
 });
 
+describe('a PDF in every script', () => {
+  const GREETING = '# Γειά σου\n\nПривет, 你好, مرحبا.';
+
+  it('letters the built-in font lacks: printed by the phone with its own fonts', async () => {
+    mockLast = GREETING;
+    mockPrint.mockImplementation(async () => {
+      mockFiles.set('cache/print/1.pdf', new TextEncoder().encode('%PDF-printed'));
+      return { uri: 'cache/print/1.pdf' };
+    });
+    const r = await runSaveAs({ format: 'pdf', name: 'Greetings' });
+    const o = mockPrint.mock.calls[0][0] as { html: string; width: number; height: number };
+    expect(o.html).toContain('<h1>Γειά σου</h1>');
+    expect(o.html).toContain('你好');
+    expect(o.html).not.toMatch(/https?:|src=|href=/);
+    expect([o.width, o.height]).toEqual([595, 842]);
+    expect(textOf('Greetings.pdf')).toBe('%PDF-printed');
+    expect(r.kind === 'reply' && r.text).toBe(
+      '“Greetings.pdf” is ready. It is not saved to a folder yet.',
+    );
+    // The printer's own file is not left behind.
+    expect(mockFiles.has('cache/print/1.pdf')).toBe(false);
+  });
+
+  it('Western European text is written here, with no printing', async () => {
+    mockLast = 'Crème brûlée für alle.';
+    await runSaveAs({ format: 'pdf', name: 'Menu' });
+    expect(mockPrint).not.toHaveBeenCalled();
+    expect(textOf('Menu.pdf').startsWith('%PDF-1.')).toBe(true);
+  });
+
+  it('the phone cannot print: the PDF written here is kept, and what it lacks is said', async () => {
+    mockLast = GREETING;
+    mockPrint.mockRejectedValue(new Error('no printer'));
+    const r = await runSaveAs({ format: 'pdf', name: 'Greetings' });
+    expect(textOf('Greetings.pdf').startsWith('%PDF-1.')).toBe(true);
+    expect(r.kind === 'reply' && r.text).toContain('shown as “?”');
+  });
+});
+
+describe('a chart', () => {
+  const drawn = () => {
+    const [ops, w, h, path] = mockDraw.mock.calls[0] as [string, number, number, string];
+    return { ops: JSON.parse(ops) as { t: string; text?: string; h: number }[], w, h, path };
+  };
+
+  it('from the answer’s table: drawn by the phone, shown in the chat, with Save', async () => {
+    mockLast = TABLE;
+    const r = await runSaveAs({ format: 'chart', name: 'Spend by shop', chart: 'bar' });
+    expect(mockAsk).not.toHaveBeenCalled();
+    const d = drawn();
+    expect([d.w, d.h, d.path]).toEqual([1200, 800, 'cache/made/Spend by shop.png']);
+    expect(d.ops.filter((o) => o.t === 'rect' && o.h > 30)).toHaveLength(2);
+    expect(d.ops.map((o) => o.text)).toEqual(
+      expect.arrayContaining(['Spend by shop', 'Café', 'Books', '12.5', '8']),
+    );
+    expect(r).toMatchObject({
+      kind: 'reply',
+      text: 'Here is the chart, “Spend by shop.png”.',
+      done: true,
+      picture: 'cache/made/Spend by shop.png',
+      links: [
+        { label: 'Save or share', open: 'savedoc:cache/made/Spend by shop.png' },
+        { label: 'Open', open: 'doc:cache/made/Spend by shop.png' },
+      ],
+    });
+  });
+
+  it('the kind asked for is the kind drawn; bars when none was said', async () => {
+    mockLast = TABLE;
+    await runSaveAs({ format: 'chart', name: 'Spend', chart: 'pie' });
+    expect(drawn().ops.filter((o) => o.t === 'arc')).toHaveLength(2);
+    mockDraw.mockClear();
+    await runSaveAs({ format: 'chart', name: 'Spend' });
+    expect(drawn().ops.filter((o) => o.t === 'rect' && o.h > 30)).toHaveLength(2);
+  });
+
+  it('an answer in sentences: the model writes the table of numbers first', async () => {
+    mockLast = 'The café came to 12.50 and the bookshop to 8.';
+    mockAsk.mockResolvedValue({ text: TABLE });
+    const r = await runSaveAs({ format: 'chart', name: 'Spend', chart: 'bar' });
+    expect(String(mockAsk.mock.calls[0][0])).toContain('The first column holds the labels');
+    expect(r.kind === 'reply' && r.picture).toBe('cache/made/Spend.png');
+  });
+
+  it('no numbers to draw: said, nothing drawn', async () => {
+    mockLast = 'Hello there.';
+    mockAsk.mockResolvedValue({ text: 'There are no numbers.' });
+    const r = await runSaveAs({ format: 'chart', name: 'x' });
+    expect(r).toEqual({
+      kind: 'reply',
+      text: "I couldn't make the chart: I found no numbers to draw.",
+    });
+    expect(mockDraw).not.toHaveBeenCalled();
+  });
+
+  it('a chart cannot go in a zip of formats', async () => {
+    mockLast = TABLE;
+    await runSaveAs({ format: 'zip', name: 'All', inside: 'chart, csv' });
+    expect(Object.keys(unzipSync(made('All.zip')!))).toEqual(['All.csv']);
+  });
+});
+
 describe('zip', () => {
   it('several formats of one answer in one zip', async () => {
     mockLast = TABLE;
@@ -174,6 +284,38 @@ describe('from what is attached', () => {
       'Shop,Total,When\r\nCafé,12.5,2026-11-30\r\nBooks,8,2026-12-01\r\n',
     );
     expect(r.kind === 'reply' && r.text).toContain('spend.csv');
+  });
+
+  it('a chart or a table file from a spreadsheet: the numbers are worked out on the cells', async () => {
+    const teams: Attachment = {
+      kind: 'sheet',
+      name: 'costs.csv',
+      at: 2,
+      sheets: [csvSheet('Team,Cost\nRed,10\nBlue,4\nRed,2.5\n', 'Costs')],
+    };
+    // The one model pass names the columns; code adds them up.
+    mockAsk.mockResolvedValue({
+      text: '{"group_by": "Team", "aggregate": "sum", "of": "Cost", "show": "each"}',
+    });
+    const { plan: r } = await fileFromAttachment(
+      teams,
+      'Chart the cost per team',
+      { format: 'chart', name: 'Cost per team', content: 'new', chart: 'bar' },
+      () => {},
+      true,
+    );
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+    const ops = JSON.parse(mockDraw.mock.calls[0][0] as string) as { text?: string }[];
+    expect(ops.map((o) => o.text)).toEqual(expect.arrayContaining(['Red', 'Blue', '12.5', '4']));
+    expect(r.kind === 'reply' && r.picture).toBe('cache/made/Cost per team.png');
+    await fileFromAttachment(
+      teams,
+      'Totals per team as a CSV',
+      { format: 'csv', name: 'Totals', content: 'new' },
+      () => {},
+      true,
+    );
+    expect(textOf('Totals.csv')).toBe('Team,SUM of Cost\r\nRed,12.5\r\nBlue,4\r\n');
   });
 
   it('new content about a document: asked in the kind’s shape, then written', async () => {
