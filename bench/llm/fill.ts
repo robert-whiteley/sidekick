@@ -331,7 +331,7 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['look', 'Where did I leave my keys?', { thing: /keys/i, earlier: true }],
   ['look', 'Where did I put my glasses?', { thing: /glasses/i, earlier: true }],
   ['look', 'When did I last see a red car?', { thing: /red car/i, earlier: true }],
-  ['look', 'When did I last pass a gate?', { thing: /gate/i, earlier: true, order: 'newest' }],
+  ['look', 'When did I last pass a gate?', { thing: /gate/i, earlier: true }],
   [
     'look',
     "What's the first thing I saw today?",

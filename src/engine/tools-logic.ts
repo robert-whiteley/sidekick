@@ -771,9 +771,11 @@ export const TOOLS: ToolSpec[] = [
       thing: s('what to find or read, in a few words'),
       earlier: bool(
         true,
-        'true if it was in the past (did, left, passed, ago), false if in view now',
+        'true when it asks about the past: where I left or put something, when I saw it, how many I passed; false only for what is in view now',
       ),
-      when: s('the time words of the request, like "five minutes ago" or "this morning"'),
+      when: s(
+        'the time words the request says (five minutes ago, this morning); leave out if none',
+      ),
       during: s('what was being said then, if said'),
       count: bool(false, 'how many'),
       show: oneOf(['photo', 'clip'], false, 'clip when asked for the video'),
