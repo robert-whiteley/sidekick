@@ -3,6 +3,7 @@
  * show (what happened, in plain words) and never throws.
  */
 import { Directory, File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 
 import SidekickNative from '../../modules/sidekick-native';
 import { record } from '@/engine/activity';
@@ -13,7 +14,15 @@ import {
   listDriveBackups,
 } from '@/integrations/drive-backup';
 import { BackupError, makeBackup, type Progress, type Restored, restoreBackup } from './backup';
-import { BACKUP_EXT, FAILURE_TEXT, isBackupName, sizeText } from './backup-logic';
+import {
+  BACKUP_EXT,
+  BACKUP_MIME,
+  FAILURE_TEXT,
+  insideDir,
+  isBackupName,
+  sizeText,
+  staleBackups,
+} from './backup-logic';
 
 export type Outcome = { ok: boolean; text: string };
 
@@ -131,3 +140,71 @@ export async function restoreFrom(
 }
 
 export const discardPicked = (file: PickedBackup) => SidekickNative.deleteFile(file.path);
+
+const madeDir = () =>
+  new Directory(
+    `file://${encodeURI(`${SidekickNative.getDeviceInfo().filesDir.replace(/\/+$/, '')}/exports`)}`,
+  );
+
+/** Removes backups made for sending more than a day ago (they wait for the receiving app). */
+export function removeOldMadeBackups(now = Date.now()): number {
+  try {
+    const dir = madeDir();
+    if (!dir.exists) return 0;
+    const files = dir.list().filter((e): e is File => e instanceof File);
+    const stale = new Set(
+      staleBackups(
+        files.map((f) => ({ name: f.name, modifiedAt: f.modificationTime })),
+        now,
+      ),
+    );
+    for (const f of files) if (stale.has(f.name)) f.delete();
+    return stale.size;
+  } catch (e) {
+    console.log(`[backup] tidy: ${errorLabel(e)}`);
+    return 0;
+  }
+}
+
+/**
+ * Moving to a new phone: makes the backup and hands it to the phone's share sheet (Quick Share,
+ * AirDrop, a cable, a memory stick: whatever the phone offers). Nothing is uploaded by Sidekick.
+ * The file stays in the app's own folder for a day, because the receiving app reads it after
+ * the share sheet has closed.
+ */
+export async function sendBackup(passphrase: string, onStep: Progress): Promise<Outcome> {
+  try {
+    if (!(await Sharing.isAvailableAsync()))
+      return { ok: false, text: 'This phone has no share sheet. Use “Save a backup file”.' };
+    removeOldMadeBackups();
+    const made = await makeBackup(passphrase, onStep);
+    record({
+      tool: 'backup',
+      kind: 'file',
+      app: 'Share',
+      item: made.name,
+      open: null,
+      status: 'done',
+      note: 'Made an encrypted backup to send to another phone.',
+      by: 'you',
+    });
+    await Sharing.shareAsync(`file://${encodeURI(made.path)}`, {
+      mimeType: BACKUP_MIME,
+      UTI: 'public.data',
+      dialogTitle: 'Send the backup to your new phone',
+    });
+    return {
+      ok: true,
+      text: `“${made.name}” (${sizeText(made.bytes)}) is ready. On the new phone, open Sidekick, go to Settings, Privacy, Backup and restore, and restore it with your passphrase.`,
+    };
+  } catch (e) {
+    return failed(e, 'send');
+  }
+}
+
+/** The file a share handed to the Backup page, if it is one the share target copied in. */
+export function sharedBackup(file: unknown, name: unknown): PickedBackup | null {
+  const dir = decodeURI(new Directory(Paths.cache, 'shared').uri.replace(/^file:\/\//, ''));
+  if (!insideDir(file, dir)) return null;
+  return { path: file, name: typeof name === 'string' && name ? name : 'Shared backup' };
+}
