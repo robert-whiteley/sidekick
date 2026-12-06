@@ -196,7 +196,8 @@ const table: Record<string, string> = {
   'Phone controls: Torch': 'Controles do telefone: Lanterna',
   'Phone controls: Volume': 'Controles do telefone: Volume',
   'Phone features': 'Recursos do telefone',
-  'Phone info: Battery and storage': 'Informações do telefone: Bateria e armazenamento',
+  'Phone info: Battery, storage and phone status':
+    'Informações do telefone: Bateria, armazenamento e estado do telefone',
   'Phone info: Find my phone (rings for 30 s)':
     'Informações do telefone: Encontrar meu telefone (toca por 30 s)',
   'Phone info: Read and copy the clipboard':

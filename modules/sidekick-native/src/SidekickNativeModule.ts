@@ -12,6 +12,7 @@ import type {
   BackupStep,
   ChatTurn,
   SplitAudioProbe,
+  AppStatus,
   DeviceInfo,
   DeviceLocation,
   DownloadStatus,
@@ -62,6 +63,23 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * "hot" from severe. Android builds after vc18 only; absent before, and on iPhone.
    */
   thermalLevel?(): 'cool' | 'warm' | 'hot';
+  /**
+   * Sidekick's own use of the phone: memory now and the most since it started (bytes, -1 when
+   * unreadable), processor time used and time running (ms), and on Android its permissions as
+   * JSON [{name, granted}] and the store that installed it. Builds after 1.0.5 only.
+   */
+  appStatus?(): AppStatus;
+  /**
+   * iPhone: one part of the phone's state as JSON (memory, battery, connections, sound, display,
+   * device), with the keys of Android's reading (integrations native.ts phoneStatus).
+   */
+  phoneStatus?(part: string): string;
+  /** Android: asks Google Play whether a newer version is there. Builds after 1.0.5 only. */
+  storeUpdate?(): Promise<{
+    state: 'newer' | 'current' | 'unknown';
+    versionCode?: number;
+    why?: string;
+  }>;
   /** Small persistent settings (not for secrets). */
   kvGet(key: string): string | null;
   listenWanted(): boolean;
@@ -195,6 +213,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * language (arguments ignored).
    */
   interpretHeard?(kind: string, dir: string, language: string): Promise<string>;
+  /**
+   * Android: loads the speech models [interpretHeard] will use (same arguments), on a thread of
+   * its own, as the interpreter opens. Returns at once.
+   */
+  interpretWarm?(kind: string, dir: string, language: string): void;
   /** Android bench: the same on a 16 kHz WAV, with the time it took. */
   interpretHeardWav?(
     wav: string,

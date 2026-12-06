@@ -194,7 +194,8 @@ const table: Record<string, string> = {
   'Phone controls: Torch': 'スマホの操作: ライト',
   'Phone controls: Volume': 'スマホの操作: 音量',
   'Phone features': 'スマホの機能',
-  'Phone info: Battery and storage': 'スマホの情報: バッテリーとストレージ',
+  'Phone info: Battery, storage and phone status':
+    'スマホの情報: バッテリー、ストレージ、スマホの状態',
   'Phone info: Find my phone (rings for 30 s)': 'スマホの情報: スマホを探す（30 秒鳴ります）',
   'Phone info: Read and copy the clipboard': 'スマホの情報: クリップボードの読み取りとコピー',
   'Phone info: Screen time per app': 'スマホの情報: アプリごとの利用時間',

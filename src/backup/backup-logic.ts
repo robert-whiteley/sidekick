@@ -114,6 +114,9 @@ export const KV_THIS_PHONE: Record<string, string> = {
   'online-queue.v1': 'requests waiting on this phone',
   'online-queue.net': 'this phone’s connection state',
   'shared-recordings.v1': 'jobs running on this phone',
+  'app.memory.days': 'this phone’s memory readings',
+  'ask.waiting.v1': 'messages waiting on this phone',
+  'ask.draft.v1': 'words typed on this phone',
 };
 
 /**

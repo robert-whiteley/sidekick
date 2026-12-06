@@ -413,6 +413,13 @@ class SidekickNativeModule : Module() {
       InterpretAsr.hear(context, kind, dir, language, audio)
     }
 
+    // The interpreter is opening: loads the speech models the first turn will use, on a thread
+    // of its own (not the one every async call shares: the load takes seconds).
+    Function("interpretWarm") { kind: String, dir: String, language: String ->
+      val app = context.applicationContext
+      Thread({ InterpretAsr.warm(app, kind, dir, language) }, "sidekick-interpret-warm").apply { isDaemon = true }.start()
+    }
+
     // Transcribes a WAV file the same way (bench: made-up test clips).
     AsyncFunction("interpretHeardWav") { wavPath: String, kind: String, dir: String, language: String ->
       val audio = Wav.read16kMono(java.io.File(wavPath))
@@ -660,7 +667,7 @@ class SidekickNativeModule : Module() {
     Function("cameraStop") { ListenService.stopCamera(context) }
     Function("cameraPause") { paused: Boolean -> ListenService.setCameraPaused(paused) }
     Function("cameraStatus") { dev.sidekick.engine.camera.LiveCapture.status() }
-    Function("cameraHold") { hold: Boolean -> dev.sidekick.engine.camera.LiveCapture.hold = hold }
+    Function("cameraHold") { hold: Boolean -> dev.sidekick.engine.camera.LiveCapture.holdForAnswer(hold) }
     Function("cameraFramesDrain") { max: Int? -> dev.sidekick.engine.camera.FrameJournal.drain(context, max ?: Int.MAX_VALUE) }
     Function("cameraLatestFrames") { n: Int -> dev.sidekick.engine.camera.LiveCapture.latestFrames(context, n) }
     AsyncFunction("cameraVideoBetween") { fromMs: Double, toMs: Double ->
@@ -688,6 +695,11 @@ class SidekickNativeModule : Module() {
     Function("notificationsDrain") { NotificationCapture.drain(context) }
 
     Function("llmIsLoaded") { llm.loaded != null }
+
+    // Sidekick's own memory, processor time, uptime and permissions (AppStatus.kt), and whether
+    // Google Play has a newer version (StoreUpdate.kt): read when the user asks.
+    Function("appStatus") { AppStatus.read(context) }
+    AsyncFunction("storeUpdate") { promise: Promise -> StoreUpdate.check(context) { promise.resolve(it) } }
 
     // How hot the phone is (Thermal.kt): "cool", "warm" or "hot"; background model passes slow
     // down when warm and stop when hot (background-budget.ts).

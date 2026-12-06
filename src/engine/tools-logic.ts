@@ -12,9 +12,11 @@
  */
 
 import { HEALTH_KINDS } from '@/integrations/health-logic';
+import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-logic';
 import { HOME_ACTIONS } from '@/integrations/home-assistant-logic';
 
 import { ACTIVITY_KINDS } from './activity-logic';
+import { STATUS_PARTS } from './app-status-logic';
 import { DEVICE_TOOLS } from './device-tools-logic';
 import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS } from './settings-registry';
 
@@ -189,6 +191,55 @@ export const SMART_HOME_TOOL: ToolSpec = {
   },
 };
 
+/** What each part of the phone's state holds: the hint the model reads, and how its own word for one is read. */
+const PHONE_INFO_HOLDS: Record<string, string[]> = {
+  connections: [
+    'Bluetooth',
+    'Wi-Fi',
+    'mobile data',
+    'airplane mode',
+    'hotspot',
+    'NFC',
+    'location',
+    'carrier',
+  ],
+  sound: ['volume', 'ringer', 'Do Not Disturb', 'headphones', 'next alarm'],
+  display: ['brightness', 'dark mode', 'rotation', 'screen timeout'],
+  device: ['model', 'system version', 'security patch', 'uptime', 'default apps'],
+};
+const PHONE_INFO_HINT = Object.entries(PHONE_INFO_HOLDS)
+  .map(([k, v]) => `${k}: ${v.join(', ')}`)
+  .join('; ');
+
+/**
+ * phone_info's part in the shapes the model writes: the part as a key ({"connections":
+ * "Bluetooth"}), the thing asked about for its part ({"what": "dark mode"}), an app alone
+ * ({"app": "WhatsApp"}) (cloud bench, 5 Dec).
+ */
+function phoneInfoArgs(args: Record<string, unknown>, spec: ToolSpec): Record<string, unknown> {
+  const values = spec.args.what?.values ?? [];
+  const plain = (x: unknown) =>
+    typeof x === 'string'
+      ? x
+          .trim()
+          .toLowerCase()
+          .replace(/[\s_-]+/g, ' ')
+      : '';
+  const part = (x: unknown) => {
+    const t = plain(x);
+    if (!t) return '';
+    if (values.includes(t.replace(/ /g, '_'))) return t.replace(/ /g, '_');
+    const held = Object.entries(PHONE_INFO_HOLDS).find(([, v]) => v.some((h) => plain(h) === t));
+    return held ? held[0] : '';
+  };
+  const keys = Object.keys(args).filter((k) => k !== 'what' && values.includes(k.toLowerCase()));
+  const what =
+    part(args.what) ||
+    (keys.length === 1 ? keys[0].toLowerCase() : '') ||
+    (typeof args.app === 'string' && args.app.trim() ? 'apps' : '');
+  return what ? { ...args, what } : args;
+}
+
 /**
  * The pages of the phone's own settings phone_setting can open (PhoneControls.kt openPanel).
  * Android lets no app flip these switches, so the page opens and the user does it there.
@@ -225,7 +276,7 @@ export const MEMORY_PAGES = ['people', 'facts', 'todos', 'notes', 'timeline', 's
 export type MemoryPage = (typeof MEMORY_PAGES)[number];
 
 /** What a question about the app is about, when not one setting (the help tool). */
-const HELP_PARTS = ['features', 'settings'];
+const HELP_PARTS: string[] = ['features', 'settings', ...STATUS_PARTS];
 
 export const TOOLS: ToolSpec[] = [
   EDIT_TOOL,
@@ -562,7 +613,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'phone_setting',
     desc:
-      'torch, volume, do not disturb, brightness, or open a page of the phone’s own settings ' +
+      'change a phone setting: torch, volume, do not disturb, brightness, or open a page of the phone’s own settings ' +
       '(wifi, bluetooth, airplane mode, hotspot, battery saver, location, display, sound and ' +
       'others; not the camera or listening)',
     kind: 'action',
@@ -576,12 +627,17 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'phone_info',
     // Steps moved to the health tool's line; asked here they are still answered (tools.ts).
-    desc: 'battery, storage, screen time, or what I copied',
+    desc: 'read the phone’s state, changing nothing: battery, storage, memory, is Bluetooth, Wi-Fi, dark mode or another switch on, volume and brightness levels, phone model and Android version, which apps are installed, screen time, or what I copied',
     kind: 'info',
     args: {
-      what: oneOf(['battery', 'storage', 'steps', 'screen_time', 'clipboard'], true),
+      what: {
+        type: 'string',
+        values: [...PHONE_STATUS_KINDS, 'storage', 'steps', 'screen_time', 'clipboard'],
+        required: true,
+        desc: PHONE_INFO_HINT,
+      },
       day: oneOf(['today', 'yesterday', 'week']),
-      app: s('app, for screen time'),
+      app: s('the app, for screen time or apps'),
     },
   },
   {
@@ -850,7 +906,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, or what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy)',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy), or its own state: its version, is the app up to date, what’s new, models, storage and memory use, permissions',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
@@ -867,7 +923,7 @@ export const TOOLS: ToolSpec[] = [
         // {about: 'settings', setting: id}.
         values: [...HELP_PARTS, ...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
         required: true,
-        desc: 'features: what it can do and how its buttons and screens work; settings: which of its settings to change; or the one setting asked about, by its id',
+        desc: 'features: what it can do and how its buttons and screens work; settings: which of its settings to change; version: its version, updates, what’s new; resources: its models, storage, memory, battery use; permissions: allowed, switched on; or the one setting asked about, by its id',
       },
     },
   },
@@ -1098,6 +1154,11 @@ function helpArgs(args: Record<string, unknown>, spec: ToolSpec): Record<string,
   const id = listed(args.setting) || (keys.length === 1 ? keys[0] : '');
   if (id && (!part || part === 'settings')) return { about: id };
   if (part) return { about: part };
+  // The part as the key ({"permissions": "permissions"}, cloud bench, 5 Dec).
+  const named = Object.keys(args)
+    .map(listed)
+    .filter((k) => HELP_PARTS.includes(k));
+  if (named.length === 1) return { about: named[0] };
   return typeof args.about === 'string' && args.about.trim() ? { about: 'features' } : {};
 }
 
@@ -1276,6 +1337,8 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
   const spec = tools.find((t) => t.name === call.tool);
   if (!spec) return { ok: false, error: `unknown tool ${call.tool}` };
   if (call.tool === 'help') call = { tool: 'help', args: helpArgs(call.args, spec) };
+  if (call.tool === 'phone_info')
+    call = { tool: 'phone_info', args: phoneInfoArgs(call.args, spec) };
   const out: Record<string, unknown> = {};
   for (const [name, a] of Object.entries(spec.args)) {
     let v = call.args[name];

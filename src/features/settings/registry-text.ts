@@ -33,6 +33,9 @@ export function st(id: string, os: Os = currentOs()): RowText {
 /** The registry's one-line description of a setting or action, by its id, as a sentence. */
 export const settingDesc = (id: string, os: Os = currentOs()) => st(id, os).hint;
 
+/** What the registry says on an iPhone about an Android-only action (what there is instead). */
+export const iphoneNote = (id: string) => settingById(id)?.ios ?? '';
+
 /** A row that opens a page: the page's name and one line. */
 export function pageText(id: PageId, os: Os = currentOs()): { label: string; hint: string } {
   const p = PAGES[id];

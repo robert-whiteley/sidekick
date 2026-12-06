@@ -180,6 +180,8 @@ const SAFE: RegExp[] = [
  * src/engine/log.ts, or is added here after the same look.
  */
 const REVIEWED: Record<string, string[]> = {
+  'src/engine/store-update.ts': ['state.state'], // newer | current | unknown
+  'src/engine/long-read.ts': ['read'], // parts read: a count
   'src/engine/assistant.ts': [
     'reason', // why the chat is being shortened: 'idle' | 'full' | …
     'c.usedTokens()',
