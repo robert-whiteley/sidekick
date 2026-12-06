@@ -46,6 +46,7 @@ import {
   TextField,
   useColors,
   useInsets,
+  useOnScreen,
 } from '@/ui';
 
 const MEDIA = DARK_COLORS;
@@ -80,6 +81,10 @@ export function MomentPlayer(props: MomentPlayerProps) {
 
 function VisualMoment(props: MomentPlayerProps & { kind: 'video' | 'photo' }) {
   const [full, setFull] = useState(false);
+  useOnScreen(
+    'modal:moment',
+    full && 'Full-screen viewer of a saved moment (video or pictures) is open',
+  );
   const inset = useInsets();
   const body = (isFull: boolean) =>
     props.kind === 'video' ? (

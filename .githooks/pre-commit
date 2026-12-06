@@ -3,12 +3,9 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-# Use the Node from .nvmrc when the shell's default is older (nvm installs).
-want=$(tr -d 'v \n' <.nvmrc | cut -d. -f1)
-have=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
-if [ "$have" -lt "$want" ]; then
-  for d in "$HOME"/.nvm/versions/node/v"$want".*/bin; do [ -x "$d/node" ] && PATH="$d:$PATH"; done
-fi
+# Use the Node pinned in .nvmrc when installed (nvm folder); quietly the default otherwise.
+# shellcheck source=../scripts/use-nvmrc-node.sh
+. scripts/use-nvmrc-node.sh
 
 # Public repo: GitHub noreply addresses only.
 scripts/check-commit-emails.sh
@@ -33,7 +30,13 @@ if [ -n "$code" ]; then
   quiet npx --no-install tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/precommit.tsbuildinfo
   # Tests touching the changed files; two workers, so many agents on one machine do not starve each
   # other (the full suite runs in CI).
-  quiet npx --no-install jest --silent --maxWorkers=2 --findRelatedTests --passWithNoTests $code
+  # Suites listed in scripts/precommit-slow-suites.txt (over ~20 s, time out under load) are skipped
+  # here; CI runs everything.
+  skip=()
+  while read -r s _; do
+    case "$s" in '' | '#'*) ;; *) skip+=(--testPathIgnorePatterns "$s") ;; esac
+  done <scripts/precommit-slow-suites.txt
+  quiet npx --no-install jest --silent --maxWorkers=2 "${skip[@]}" --findRelatedTests --passWithNoTests $code
 fi
 fmt=$(echo "$files" | grep -E '\.(js|jsx|ts|tsx|mjs|json|md|yml|yaml)$' || true)
 if [ -n "$fmt" ]; then
