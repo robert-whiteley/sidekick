@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 
 import { Button } from './Button';
+import { useInsets } from './insets';
 import { AppText } from './Text';
 import { makeStyles } from './theme';
 import { radius, space } from './tokens';
@@ -95,6 +96,7 @@ export function DialogHost() {
     () => current,
   );
   const s = useStyles();
+  const inset = useInsets();
   if (!req) return null;
   const close = (b?: AlertButton) => {
     set(null);
@@ -104,7 +106,17 @@ export function DialogHost() {
   const cancel = req.buttons.find((b) => b.style === 'cancel');
   return (
     <Modal visible transparent animationType="fade" onRequestClose={() => close(cancel)}>
-      <View style={styles.center}>
+      <View
+        style={[
+          styles.center,
+          {
+            paddingTop: space.xl + inset.top,
+            paddingBottom: space.xl + inset.bottom,
+            paddingLeft: space.xl + inset.left,
+            paddingRight: space.xl + inset.right,
+          },
+        ]}
+      >
         <Pressable
           style={[StyleSheet.absoluteFill, s.scrim]}
           onPress={() => close(cancel)}
@@ -152,7 +164,7 @@ const useStyles = makeStyles((c) => ({
 }));
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   body: { flexGrow: 0 },
   actions: {
     flexDirection: 'row',

@@ -21,8 +21,10 @@ class FrameDedupe(var threshold: Float = 0.04f, var maxGapMs: Long = 60_000) {
   private var lastAt = Long.MIN_VALUE
 
   /** [luma]: grid of 0..255 brightness values, same size every call. */
-  fun keep(luma: IntArray, at: Long): Boolean {
-    val sig = signature(luma)
+  fun keep(luma: IntArray, at: Long): Boolean = keepSignature(signature(luma), at)
+
+  /** As [keep], from a signature already made ([signature]). */
+  fun keepSignature(sig: FloatArray, at: Long): Boolean {
     val prev = last
     val keep = prev == null || prev.size != sig.size || at - lastAt >= maxGapMs || difference(prev, sig) >= threshold
     if (keep) {
@@ -30,6 +32,12 @@ class FrameDedupe(var threshold: Float = 0.04f, var maxGapMs: Long = 60_000) {
       lastAt = at
     }
     return keep
+  }
+
+  /** Records [sig] as the last kept frame (a frame kept for another reason, e.g. the wake word). */
+  fun remember(sig: FloatArray, at: Long) {
+    last = sig
+    lastAt = at
   }
 
   fun reset() {
@@ -399,4 +407,18 @@ object UsbStall {
 
   fun stalled(startedAt: Long, lastFrameAt: Long?, now: Long, limitMs: Long = LIMIT_MS): Boolean =
     now - (lastFrameAt ?: startedAt) >= limitMs
+}
+
+/** How long frame embedding rests after a run, so it does not use the phone flat out. Pure. */
+object EmbedPace {
+  /**
+   * Seconds to wait after [tookMs] of embedding [embedded] frames: none when charging (and not
+   * slowed); else as long as the work took (a duty cycle of half), twice as long when the phone
+   * is already slowed for heat or battery. Nothing embedded (no model yet): no rest.
+   */
+  fun restSec(tookMs: Long, embedded: Int, charging: Boolean, throttled: Boolean): Long {
+    if (embedded <= 0 || tookMs <= 0) return 0
+    val factor = if (throttled) 2 else if (charging) 0 else 1
+    return (tookMs * factor + 999) / 1000
+  }
 }
