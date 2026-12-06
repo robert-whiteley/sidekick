@@ -6,7 +6,6 @@
 //     and reported, except that markdown (docs, ARCHITECTURE.md, retest notes) keeps both sides
 //   - planTrain: finds the branch that turns a train red by bisecting, drops it, ships the rest
 //   - squashMessage / trainTitle: the text of the one squash commit and of the train's pull request
-//   - CODEQL_PATHS: the files CodeQL looks at on a pull request (kept equal to codeql.yml's paths)
 //
 // By hand, for the tests: node scripts/train-plan.mjs call <plan|merge|message> '<json>'
 import { execFileSync } from 'node:child_process';
@@ -14,20 +13,6 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-
-/** What `.github/workflows/codeql.yml` lists under pull_request.paths (a test keeps them equal). */
-export const CODEQL_PATHS = [
-  '**.js',
-  '**.jsx',
-  '**.ts',
-  '**.tsx',
-  '**.mjs',
-  '**.cjs',
-  '.github/workflows/codeql.yml',
-];
-const CODEQL_RE = /(\.(jsx?|tsx?|mjs|cjs)$)|^\.github\/workflows\/codeql\.yml$/;
-/** Whether CodeQL starts on a pull request that changes these paths (null = unknown: yes). */
-export const codeqlRuns = (paths) => !paths || paths.some((p) => CODEQL_RE.test(p));
 
 /** Two different people's words in one markdown file are both kept: nothing is lost or decided. */
 const isDoc = (file) => /\.md$/i.test(file);
@@ -194,7 +179,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href && process.arg
     } else if (fn === 'merge') result = mergeInto(a.dir, a.entries, a.identity);
     else if (fn === 'message') result = squashMessage(a.number, a.prs, a.trailer);
     else if (fn === 'branches') result = trainBranches(a.argv);
-    else if (fn === 'codeql') result = codeqlRuns(a.paths);
     else throw new Error(`unknown function ${fn}`);
   } catch (e) {
     result = { error: e.message };

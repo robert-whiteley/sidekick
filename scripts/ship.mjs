@@ -5,17 +5,20 @@
 //
 //   node scripts/ship.mjs <branch or PR number> [options]
 //
-//   1. Opens a pull request for the branch if it has none (that starts CI and CodeQL).
-//   2. From the changed paths (scripts/what-to-check.mjs) starts the emulator checks and the
-//      model benches the change can affect, all at once. A run already there for this commit
-//      is used again, so the command can be run again after a session was cut off.
+//   1. Opens a pull request for the branch if it has none (that starts CI).
+//   2. Waits for the quick checks: CI (check, gitleaks, the native builds when native files change).
+//      The heavy ones (emulator flows, model benches, CodeQL) run on main after the merge
+//      (.github/workflows/main-heavy.yml); --heavy runs them on the branch first. They are
+//      chosen from the changed paths (scripts/what-to-check.mjs). A run already there for
+//      this commit is used again, so the command can be run again after a session was cut off.
 //   3. Waits, printing only what changes: a run starting or ending, a job ending. A failed job
 //      prints its failing lines (a bench's `miss:` lines, a failed flow's log and screen).
 //   4. Green: prints the benches' score lines and squash-merges the pull request.
 //
 //   --no-merge       stop when the checks are done (to read the scores first)
 //   --retry-failed   run a failed run's failed jobs once more before giving up
-//   --all            every check, whatever the paths say
+//   --heavy          also run the heavy checks on the branch before merging (a pre-merge signal)
+//   --all            every heavy check, whatever the paths say (implies --heavy)
 //   --dry-run        say what would be started, start nothing
 //   --release        after the merge: wait for CI on main, start release.yml there, wait for it
 //                    and print the stores' state (store-status.yml). Never started without this
@@ -30,7 +33,7 @@
 // SHIP_POLL_SECONDS sets the time between looks (default 30).
 import { execFileSync } from 'node:child_process';
 
-import { codeqlRuns } from './train-plan.mjs';
+import { heavyGate } from './heavy.mjs';
 import { BENCHES, checksFor, describe } from './what-to-check.mjs';
 
 const argv = process.argv.slice(2);
@@ -45,7 +48,7 @@ const target = argv.find(
 );
 const usage = (msg) => {
   console.error(
-    `${msg}\nusage: node scripts/ship.mjs <branch or PR number> [--no-merge] [--retry-failed] [--all] [--dry-run] [--release [--track <name>]] [--timeout <min>]`,
+    `${msg}\nusage: node scripts/ship.mjs <branch or PR number> [--no-merge] [--retry-failed] [--heavy] [--all] [--dry-run] [--release [--track <name>]] [--timeout <min>]`,
   );
   process.exit(2);
 };
@@ -137,7 +140,6 @@ function changedPaths(t) {
 
 const FILES = {
   CI: 'ci.yml',
-  CodeQL: 'codeql.yml',
   'emulator checks': 'android-emu.yml',
   benches: 'model-benches.yml',
 };
@@ -301,10 +303,12 @@ if (t.pr && t.pr.state !== 'open' && !t.pr.merged_at)
 let merged = t.pr?.merged_at ? t.pr.merge_commit_sha : null;
 
 if (!merged) {
+  const heavy = has('--heavy') || has('--all');
   const paths = has('--all') ? null : changedPaths(t);
-  const plan = paths ? checksFor(paths) : { emulator: true, benches: BENCHES, why: [] };
+  const full = paths ? checksFor(paths) : { emulator: true, benches: BENCHES, why: [] };
+  const plan = heavy ? full : { emulator: false, benches: [], why: [] };
   say(
-    `${t.branch} ${t.sha.slice(0, 7)}${t.pr ? ` (PR ${t.pr.number} into ${t.base})` : ''}: ${paths ? `${paths.length} changed paths` : 'every check'}: ${describe(plan)}`,
+    `${t.branch} ${t.sha.slice(0, 7)}${t.pr ? ` (PR ${t.pr.number} into ${t.base})` : ''}: ${paths ? `${paths.length} changed paths` : 'every check'}: ${heavy ? describe(full) : `CI; the heavy checks (${describe(full)}) run on main after the merge`}`,
   );
   if (has('--dry-run')) process.exit(0);
 
@@ -321,11 +325,9 @@ if (!merged) {
 
   const now = runsOn(t.sha);
   const tracked = [];
-  // CI and CodeQL start by themselves on a pull request; without one there is nothing to wait for.
-  // CodeQL runs on a pull request only for JavaScript/TypeScript changes (codeql.yml's paths).
-  if (t.pr)
-    for (const name of codeqlRuns(paths) ? ['CI', 'CodeQL'] : ['CI'])
-      tracked.push({ name, find: () => runsOn(t.sha)[pathOf(FILES[name])] });
+  // CI starts by itself on a pull request; without one there is nothing to wait for. CodeQL runs
+  // on main, not here.
+  if (t.pr) tracked.push({ name: 'CI', find: () => runsOn(t.sha)[pathOf(FILES.CI)] });
   if (plan.emulator) {
     const r = now[pathOf(FILES['emulator checks'])];
     // A run of chosen flows only is not the whole check.
@@ -405,6 +407,21 @@ if (
 ) {
   say('not released: CI on main failed');
   process.exit(1);
+}
+// The heavy checks run on main after the merge; a release waits for them (release.yml checks too).
+for (;;) {
+  const g = heavyGate(get, merged);
+  for (const r of g.reasons) say(r);
+  if (g.ok) break;
+  if (!g.pending) {
+    say('not released: a heavy check is red on main; fix it forward first');
+    process.exit(1);
+  }
+  if (Date.now() - started > TIMEOUT) {
+    say('not released: the heavy checks have not finished on main');
+    process.exit(3);
+  }
+  sleep(POLL);
 }
 const release = dispatch('release.yml', 'main', null, track ? { track } : {});
 say(`release${track ? ` (${track})` : ''}: started ${release.html_url}`);

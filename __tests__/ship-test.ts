@@ -138,8 +138,33 @@ const benchRun = (scripts = [['in_progress', 'success']], results = ['success'])
   ],
 });
 
+// The heavy checks that run on main after the merge (main-heavy.yml, codeql.yml).
+const mainHeavy = (script = ['success'], id = 8): Run => ({
+  id,
+  path: wf('main-heavy.yml'),
+  event: 'push',
+  script,
+  after: 'merge',
+  jobs: [{ id: id * 10, name: 'benches', results: script.slice(-1) }],
+});
+const mainCodeql = (script = ['success']): Run => ({
+  id: 9,
+  path: wf('codeql.yml'),
+  event: 'push',
+  script,
+  after: 'merge',
+});
+
 let n = 0;
-function ship(scenario: Scenario, ...args: string[]) {
+// These tests are about the heavy checks too, so they run with --heavy unless --light is given
+// (the default: CI only, the heavy checks wait for main) and, with --release, main's heavy runs
+// are made to exist unless the scenario has its own.
+function ship(scenario: Scenario, ...given: string[]) {
+  const args = given.includes('--light')
+    ? given.filter((a) => a !== '--light')
+    : ['--heavy', ...given];
+  if (args.includes('--release') && !scenario.runs.some((r) => r.path === wf('main-heavy.yml')))
+    scenario = { ...scenario, runs: [...scenario.runs, mainHeavy(), mainCodeql()] };
   const dir = fs.mkdtempSync(`${os.tmpdir()}/ship-`);
   fs.mkdirSync(`${dir}/bin`);
   fs.writeFileSync(
@@ -175,6 +200,26 @@ function ship(scenario: Scenario, ...args: string[]) {
     reruns: changes.filter((c) => /\/rerun(-failed-jobs)?$/.test(c.path)),
   };
 }
+
+describe('ship, the default: CI only before the merge', () => {
+  it('starts no emulator or bench, waits for CI alone, merges', () => {
+    const r = ship(
+      {
+        sha: SHA,
+        pr: prOf(),
+        files: ['src/engine/decide.ts', 'src/web/page.ts'],
+        runs: [ci(), codeql(), emu(), benchRun()],
+      },
+      'my-change',
+      '--light',
+    );
+    expect(r.status).toBe(0);
+    expect(r.started).toEqual([]);
+    expect(r.out).toContain('run on main after the merge');
+    expect(r.out).not.toContain('CodeQL');
+    expect(r.merges).toHaveLength(1);
+  });
+});
 
 describe('ship', () => {
   it('a change to the docs waits for CI alone and squash-merges', () => {
@@ -398,6 +443,38 @@ describe('ship', () => {
     event: 'push',
     script,
     after: 'merge',
+  });
+
+  it('--release refuses while a heavy check is red on main, naming it, and goes ahead when they are green', () => {
+    const red = ship(
+      {
+        sha: SHA,
+        pr: prOf(),
+        files: ['README.md'],
+        runs: [ci(), mainCi(), mainHeavy(['failure']), mainCodeql(), release, stores],
+      },
+      'my-change',
+      '--light',
+      '--release',
+    );
+    expect(red.merges).toHaveLength(1);
+    expect(red.started).toEqual([]);
+    expect(red.status).toBe(1);
+    expect(red.out).toContain('is red (benches)');
+    expect(red.out).toContain('a heavy check is red on main');
+    const ok = ship(
+      {
+        sha: SHA,
+        pr: prOf(),
+        files: ['README.md'],
+        runs: [ci(), mainCi(), mainHeavy(['success']), mainCodeql(), release, stores],
+      },
+      'my-change',
+      '--light',
+      '--release',
+    );
+    expect(ok.status).toBe(0);
+    expect(ok.started).toContain('release.yml');
   });
 
   it('never starts a release without --release', () => {

@@ -5,8 +5,8 @@
 //   1. Branches with no open, non-draft pull request, or whose own ship is running, are left out.
 //      train/<time> is made from origin/main and each branch is merged in, in order; one that
 //      conflicts (other than in markdown, which keeps both sides) is skipped and reported.
-//   2. The train is pushed with a pull request, and `ship.mjs train/<time> --no-merge` runs the
-//      checks the union of the changes needs, once.
+//   2. The train is pushed with a pull request, and `ship.mjs train/<time> --no-merge` waits for the
+//      quick checks (CI) once; the heavy ones run on main after the merge (or here with --heavy).
 //   3. Green: the train pull request is squash-merged as one commit that lists every included
 //      pull request, and each of those is closed with "Merged in train #N".
 //   4. Red: trains of the first half, quarter, ... of the branches find the one that turns it red;
@@ -14,6 +14,7 @@
 //      that was green already was exactly them).
 //
 //   --dry-run   merge in a scratch checkout and say what would run; push and start nothing
+//   --heavy     run the heavy checks on the train before merging (default: they run on main after)
 //   --no-merge  stop when the train is green, merge nothing
 //   --timeout <min>  per wait for the checks (default 150; a wait that ends undecided is resumed)
 //
@@ -27,7 +28,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  codeqlRuns,
   mergedComment,
   mergeInto,
   planTrain,
@@ -195,7 +195,15 @@ export function main(argv) {
     for (let tries = 0; status === 3 && tries < MAX_UNDECIDED; tries++) {
       status = spawnSync(
         process.execPath,
-        [join(here, 'ship.mjs'), name, '--no-merge', '--retry-failed', '--timeout', timeout],
+        [
+          join(here, 'ship.mjs'),
+          name,
+          '--no-merge',
+          '--retry-failed',
+          '--timeout',
+          timeout,
+          ...(flag('--heavy') ? ['--heavy'] : []),
+        ],
         { cwd: dir, stdio: 'inherit', env: process.env },
       ).status;
     }
@@ -228,9 +236,7 @@ export function main(argv) {
     );
     for (const s of result.skipped) say(`would skip ${s.name}: ${s.why}`);
     for (const d of result.docs) say(`docs kept both sides (${d.name}): ${d.files.join(', ')}`);
-    say(
-      `${paths.length} changed paths: ${describe(checksFor(paths))}${codeqlRuns(paths) ? ', CodeQL' : ''}`,
-    );
+    say(`${paths.length} changed paths: ${describe(checksFor(paths))}`);
     drop(dir);
     try {
       git('branch', '-D', `train/${stamp}-dry`);

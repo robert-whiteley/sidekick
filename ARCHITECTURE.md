@@ -278,7 +278,8 @@ there).
 | Workflow               | What it checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | When                                                                              |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `ci.yml`               | privacy, licences, lint, types, format, tests, expo-doctor; native builds when native files change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | every PR and push to main                                                         |
-| `codeql.yml`           | CodeQL (JavaScript/TypeScript)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | a train's PR with JS/TS changes, push to main, weekly                             |
+| `codeql.yml`           | CodeQL (JavaScript/TypeScript)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | push to main, weekly, by hand                                                     |
+| `main-heavy.yml`       | after a merge: the emulator flows, then the benches, what the changes since the last green run need; red opens an issue (`scripts/main-heavy.mjs`, `scripts/heavy.mjs`)                                                                                                                                                                                                                                                                                                                                                                                                                         | push to main                                                                      |
 | `ios-sim.yml`          | iPhone Simulator: fresh install, first run, `run=flows`, upgrade over an older build (`scripts/ios-sim.sh`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | manual, or a branch `ios-sim/*`                                                   |
 | `android-emu.yml`      | Android emulator (x86_64 build, Gemma on the emulator's CPU): first run, interpreter-not-open reply, pasted table, every file type, a recording's play button, settings by voice with Approve, the WEB/NO check with Online off, offline queue with Cancel (airplane mode), folder search through the system picker, send queue with Stop, the DELETE sheet, a screenshot of every settings page, the decide bench (`scripts/android-emu.sh`); the APK is built by Gradle once per native change, and a JavaScript-only change swaps the bundle in the cached APK (`scripts/android-repack.sh`) | manual, `scripts/ship.mjs` when the app changed, or a branch `android-emu/*`      |
 | `model-benches.yml`    | the app's prompts on Gemma 4 E2B through LiteRT-LM for Python (`bench/llm`): sorter, argument step, chat context, sheet questions, browser-link check, several requests in one; the long benches in parts side by side, one score line per bench                                                                                                                                                                                                                                                                                                                                                | manual (`--ref <branch> -f bench=…`), `scripts/ship.mjs` when the prompts changed |
@@ -303,19 +304,38 @@ without that flag, and with it the session hook asks the owner before the comman
 (`scripts/claude-guard.py`). A run already there for the commit is used again, so the command can
 be given again after a session was cut off.
 
+**Quick checks before a merge, heavy checks after it.** Merging waits only for CI (check,
+gitleaks, the native builds when native files or config change; main always builds both). The heavy
+checks (emulator flows, model benches, CodeQL) run on main after the merge
+(`main-heavy.yml`, `codeql.yml`): the emulator flows, then the benches, only what the changes since
+the last green run need (`scripts/what-to-check.mjs`), at most one run at a time; merges that
+arrive meanwhile queue as one run on the newest main. A red one opens (or adds to) the issue "Heavy
+checks are red on main": fix it forward. `release.yml` (its first job) and
+`ship.mjs --release` refuse, naming the failing check, while a heavy check is red or unfinished for
+the commit (`scripts/heavy.mjs gate`). `ship.mjs <branch> --heavy` runs the heavy checks on the
+branch first when a pre-merge signal is wanted (benches by hand: `model-benches.yml --ref <branch>`).
+The preview channel's over-the-air update (`ci.yml`, every push to main) is not gated.
+
+**A phone test APK from a branch, without merging:** `gh workflow run replay-apk.yml --ref <branch>`
+(or `gh api -X POST repos/<owner>/<repo>/actions/workflows/replay-apk.yml/dispatches -f ref=<branch>`),
+then download the run's `sidekick-replay-apk` artefact (7 days). It is a debug build with the
+JavaScript bundled, signed with the debug key: uninstall the Play build first
+(`adb uninstall app.ondevice.sidekick`, which removes its data). `play-apk.yml` only fetches an
+APK already uploaded to Play. A pull request that changes native files also leaves
+`sidekick-android-apk` (release variant, debug-signed) on its CI run.
+
 **Many branches at once: the train.** `node scripts/ship.mjs --train <branch> <branch>...` merges
 the branches, in order, into `train/<time>` made from main (a branch that conflicts is skipped and
-reported; markdown keeps both sides), opens one pull request for it and runs the checks the union
-of the changes needs once (`ship.mjs train/<time> --no-merge`). Green: one squash commit whose
+reported; markdown keeps both sides), opens one pull request for it and waits for CI once
+(`ship.mjs train/<time> --no-merge`; `--heavy` also runs the emulator checks and benches the union of the
+changes needs). Green: one squash commit whose
 message lists every included pull request (title and number), and each of those is closed with
 "Merged in train #N". Red: trains of the first half, quarter, ... find the branch that turns it red
 (`planTrain` in `scripts/train-plan.mjs`); it is dropped and reported and the rest ship. Branches
 with no open non-draft pull request, or whose own `ship.mjs` is running, are left out. `--dry-run`
 only merges in a scratch checkout and says what would run. An undecided wait (a queue timeout, a run
 that never showed up) exits 3 and is waited for again; it never counts as red. A pull request alone
-gets CI and gitleaks (and the native builds when native files or config change); CodeQL on a pull
-request runs for a train's JavaScript/TypeScript changes only (`codeql.yml`); main's pushes run every
-check.
+gets CI and gitleaks (and the native builds when native files or config change) and nothing else.
 
 Which checks a change needs comes from its paths (`scripts/what-to-check.mjs`, also by hand:
 `node scripts/what-to-check.mjs`): the sorter, argument and context benches for

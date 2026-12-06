@@ -167,28 +167,16 @@ describe('mergeInto', () => {
 describe('workflows', () => {
   const read = (f: string) => fs.readFileSync(`${root}/.github/workflows/${f}`, 'utf8');
 
-  it('CodeQL on a pull request: changed JavaScript/TypeScript only, and only a train; always elsewhere', () => {
-    const y = read('codeql.yml');
-    const listed = [
-      ...y
-        .slice(y.indexOf('paths:'), y.indexOf('push:') > 0 ? undefined : 0)
-        .matchAll(/- '([^']+)'/g),
-    ].map((m) => m[1]);
-    const src = fs.readFileSync(`${root}/scripts/train-plan.mjs`, 'utf8');
-    const exported = [
-      ...src.slice(src.indexOf('CODEQL_PATHS = ['), src.indexOf('];')).matchAll(/'([^']+)'/g),
-    ].map((m) => m[1]);
-    expect(listed).toEqual(exported);
-    expect(y).toMatch(/branches: \[main\]/);
-    expect(y).toContain('cron:');
-    expect(y).toContain("startsWith(github.head_ref, 'train/')");
-  });
-
-  it('knows which changes start CodeQL', () => {
-    expect(call('codeql', { paths: ['README.md', 'ios/x.swift'] })).toBe(false);
-    expect(call('codeql', { paths: ['README.md', 'src/a.tsx'] })).toBe(true);
-    expect(call('codeql', { paths: ['scripts/ship.mjs'] })).toBe(true);
-    expect(call('codeql', { paths: null })).toBe(true);
+  it('the heavy checks run on main after a merge, one after the other, not on a pull request', () => {
+    const c = read('codeql.yml');
+    expect(c).not.toMatch(/pull_request/);
+    expect(c).toMatch(/branches: \[main\]/);
+    expect(c).toContain('cron:');
+    const h = read('main-heavy.yml');
+    expect(h).toMatch(/branches: \[main\]/);
+    expect(h).toMatch(/cancel-in-progress: false/);
+    expect(h).toMatch(/needs: \[plan, emulator\]/);
+    expect(read('release.yml')).toContain('node scripts/heavy.mjs gate');
   });
 
   it('CI builds both apps on every push to main and only for native changes on a pull request', () => {
