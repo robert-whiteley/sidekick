@@ -17,6 +17,7 @@ import { extOf, fileType, TYPE_LABEL } from '@/files/kinds';
 import { csvSheet, type Sheet, sheetSummary, sheetText, toCsv } from '@/files/sheet';
 import { toXlsx } from '@/files/xlsx-write';
 import { DESCRIBE_PROMPT, parseDescription } from '@/memory/photo-text';
+import { sampleTimes, screenTextLines, TIMELINE } from '@/video/timeline';
 import { addSharedFile, readPdf } from '@/memory/sources';
 import { clipText, type WebSource } from '@/web/lookup-logic';
 import { isOnline } from '@/web/lookup';
@@ -221,20 +222,42 @@ export async function pickAttachment(): Promise<SharedItem | null> {
 const VIDEO_FRAMES = 4;
 const FRAME_EDGE = 768;
 
+const frameDir = (at: number, kind: string) =>
+  new Directory(Paths.cache, 'video-frames', `v${at}${kind}`).uri.replace(/^file:\/\//, '');
+
 async function startVideo(path: string, name: string, at: number): Promise<Attachment> {
   let frames: { path: string; atMs: number }[] = [];
+  let durationMs = 0;
   try {
-    const dir = new Directory(Paths.cache, 'video-frames', `v${at}`).uri.replace(/^file:\/\//, '');
-    frames =
-      (await SidekickNative.videoFrames?.(path, VIDEO_FRAMES, dir, FRAME_EDGE))?.frames ?? [];
+    const got = await SidekickNative.videoFrames?.(
+      path,
+      VIDEO_FRAMES,
+      frameDir(at, ''),
+      FRAME_EDGE,
+    );
+    frames = got?.frames ?? [];
+    durationMs = got?.durationMs ?? 0;
   } catch (e) {
     console.log(`[share] video frames failed: ${errorLabel(e)}`);
+  }
+  // Pictures through the whole video, read for their text at the first question (each takes a
+  // second): cut now, while the file is still here.
+  let screenFrames: { path: string; atMs: number }[] = [];
+  try {
+    const times = sampleTimes(durationMs);
+    if (times.length)
+      screenFrames =
+        (await SidekickNative.videoFramesAt?.(path, times, frameDir(at, 'screen'), TIMELINE.edge))
+          ?.frames ?? [];
+  } catch (e) {
+    console.log(`[video] pictures failed: ${errorLabel(e)}`);
   }
   const speech = startRecording(path, name, at);
   // Another recording still being read: try again after it.
   if (speech.error && integrationsNative()?.recordingStart) {
     SidekickNative.deleteFile(path);
     frames.forEach((f) => SidekickNative.deleteFile(f.path));
+    screenFrames.forEach((f) => SidekickNative.deleteFile(f.path));
     return { ...speech, kind: 'video' };
   }
   const noSpeech = !speech.recordingId;
@@ -247,10 +270,39 @@ async function startVideo(path: string, name: string, at: number): Promise<Attac
     at,
     typeLabel: 'Video',
     frames,
+    screenFrames: screenFrames.length ? screenFrames : undefined,
     recordingId: speech.recordingId,
     progress: noSpeech ? 1 : 0,
     noSpeech: noSpeech || undefined,
   };
+}
+
+/** The text on screen through a video: each picture read once, then deleted. */
+async function readScreenText(
+  frames: { path: string; atMs: number }[],
+  onStatus: (line: string) => void,
+): Promise<string> {
+  // Loaded when a video is asked about (it brings the model files' paths with it).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { photoTextOrNull } = require('./photo-ocr') as typeof import('./photo-ocr');
+  const t0 = Date.now();
+  const reads: { atMs: number; text: string | null }[] = [];
+  for (let i = 0; i < frames.length; i++) {
+    onStatus(`Reading the text on screen (${i + 1} of ${frames.length})…`);
+    try {
+      if (!answerStopped())
+        reads.push({ atMs: frames[i].atMs, text: await photoTextOrNull(frames[i].path) });
+    } catch (e) {
+      console.log(`[video] ocr failed: ${errorLabel(e)}`);
+    }
+    SidekickNative.deleteFile(frames[i].path);
+  }
+  const text = screenTextLines(reads);
+  const lines = text ? text.split('\n') : [];
+  console.log(
+    `[video] screen text pictures=${frames.length} lines=${lines.length} in ${Date.now() - t0} ms`,
+  );
+  return text;
 }
 
 /** What a video's still pictures show (the chat model looks at each; once per video). */
@@ -754,16 +806,27 @@ async function answerVideo(
   let frameNotes = a.frameNotes;
   if (frameNotes === undefined && a.frames?.length)
     frameNotes = await describeFrames(a.frames, onStatus);
-  const body = videoText({ ...a, frameNotes });
+  let screenText = a.screenText;
+  if (screenText === undefined && a.screenFrames?.length)
+    screenText = await readScreenText(a.screenFrames, onStatus);
+  const body = videoText({ ...a, frameNotes, screenText });
   if (!body.trim()) {
     const text =
       "I couldn't find anything to go on in this video: no speech, and the pictures couldn't be read.";
     onText(text);
-    return { text, ms: 0, update: { frameNotes: frameNotes ?? '' } };
+    return {
+      text,
+      ms: 0,
+      update: { frameNotes: frameNotes ?? '', screenText: screenText ?? '', screenFrames: [] },
+    };
   }
   const r = await answerFromText(docLabel(a), body, q, onText, onStatus);
   await remember(a, q, r.text, offRecord);
-  return { ...r, update: frameNotes !== a.frameNotes ? { frameNotes, frames: [] } : undefined };
+  const read = frameNotes !== a.frameNotes || screenText !== a.screenText;
+  return {
+    ...r,
+    update: read ? { frameNotes, frames: [], screenText, screenFrames: [] } : undefined,
+  };
 }
 
 /**
