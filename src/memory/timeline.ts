@@ -519,3 +519,15 @@ export async function videoMomentIds(sourceId: number): Promise<number[]> {
   );
   return r.rows.map((x) => x.id as number);
 }
+
+/** What is kept of one video, for "Forget this video": text chunks and frames. */
+export async function countVideo(sourceId: number): Promise<{ text: number; frames: number }> {
+  const db = await getDb();
+  const t = await db.execute('SELECT COUNT(*) AS n FROM video_segments WHERE source_id = ?', [
+    sourceId,
+  ]);
+  const f = await db.execute('SELECT COUNT(*) AS n FROM frame_meta WHERE video_source = ?', [
+    sourceId,
+  ]);
+  return { text: (t.rows[0]?.n as number) ?? 0, frames: (f.rows[0]?.n as number) ?? 0 };
+}

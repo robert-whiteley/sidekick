@@ -34,6 +34,7 @@ import {
 } from './storage';
 import { pruneMissingMedia } from '@/memory/media-files';
 import { applySmallPictureRetention, pruneMissingThumbs } from '@/memory/retention';
+import { consolidateWhenCharging } from '@/memory/scenes';
 import { liveCameraOn, onLiveCamera } from './live-camera';
 import { forgetSpaceLevel, spaceLevel, spaceStateMessage } from './storage-guard';
 import { errorLabel } from './log';
@@ -414,6 +415,8 @@ export function startStorageMonitor(): () => void {
     applySmallPictureRetention(keepPeriods().stillsKeepDays, smallPicturesKeepDays())
       .then(() => pruneMissingThumbs())
       .catch((e) => console.log(`[retention] small pictures failed: ${errorLabel(e)}`));
+    // Scenes of the frames seen so far (on the charger; no model, so no wait for a question).
+    consolidateWhenCharging().catch((e) => console.log(`[scenes] failed: ${errorLabel(e)}`));
   };
   run2();
   const t = setInterval(run2, 60 * 60_000);
