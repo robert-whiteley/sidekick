@@ -759,19 +759,22 @@ export const TOOLS: ToolSpec[] = [
     args: { name: req() },
   },
   {
-    // The camera: its view now (assistant.ts answers from its last frames; camera off: it says
-    // so), or what it saw earlier (memory/recall.ts searches the kept frames). The model says
-    // which through the arguments; no word list does ("What am I looking at right now?" was
-    // taken as a watch, camera on or off).
+    // The camera now: assistant.ts answers from its last frames (camera off: it says so). What it
+    // saw earlier is look_back. "What am I looking at right now?" was taken as a watch.
     name: 'look',
-    desc: 'say what the camera sees now (what I am looking at, what a sign in view says), or saw earlier (where I left something, when I last saw it, how many, show me the video)',
+    desc: 'say what the camera sees now, or its last view (what I am looking at, what a sign in view says)',
+    kind: 'info',
+    args: {},
+  },
+  {
+    // What the camera kept (memory/recall.ts searches the stored frames), with the camera on or
+    // off. The sorter's pick carries the tense: the argument step cannot be trusted with it
+    // (bench: `earlier` was left out or false for half the past-tense questions).
+    name: 'look_back',
+    desc: 'find what the camera saw earlier, from its kept pictures (where I left something, when I last saw it, how many I passed, show me the video)',
     kind: 'info',
     args: {
       thing: s('what to find or read, in a few words'),
-      earlier: bool(
-        true,
-        'true if it was in the past (did, left, passed, ago), false if in view now',
-      ),
       when: s('time words, if said'),
       during: s('what was being said then, if said'),
       count: bool(false, 'how many'),
@@ -1158,6 +1161,7 @@ export const NOT_IN_ROUTINES = new Set([
   // The chat screen's own: a routine has no chat to clear, no camera view and no feedback to give.
   'new_chat',
   'look',
+  'look_back',
   'last_photo',
   'show_saved',
   'feedback',

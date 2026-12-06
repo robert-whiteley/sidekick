@@ -253,21 +253,10 @@ describe('running a tool', () => {
       about: 'settings',
       setting: 'online_lookup',
     });
-    expect(await runTool('look', {}, 'q', quiet, NOW)).toEqual({
-      kind: 'answer',
-      look: {
-        thing: '',
-        when: '',
-        earlier: false,
-        during: '',
-        count: false,
-        show: 'photo',
-        order: 'newest',
-      },
-    });
-    // What the model asked of the camera goes on as it was written.
+    expect(await runTool('look', {}, 'q', quiet, NOW)).toEqual({ kind: 'answer', look: true });
+    // What the model asked of the camera's kept pictures goes on as it was written, as earlier.
     expect(
-      await runTool('look', { thing: 'keys', earlier: true, order: 'oldest' }, 'q', quiet, NOW),
+      await runTool('look_back', { thing: 'keys', order: 'oldest' }, 'q', quiet, NOW),
     ).toMatchObject({ kind: 'answer', look: { thing: 'keys', earlier: true, order: 'oldest' } });
     expect(await runTool('last_photo', {}, 'q', quiet, NOW)).toEqual({
       kind: 'answer',
@@ -562,23 +551,23 @@ describe('location phrases', () => {
 });
 
 test('the retry keeps the arguments the first reply had right', () => {
-  const look = TOOLS.find((t) => t.name === 'look')!;
-  expect(withFirstArgs(look, { thing: 'gates', count: true, junk: 1 }, { earlier: true })).toEqual({
+  const back = TOOLS.find((t) => t.name === 'look_back')!;
+  expect(withFirstArgs(back, { thing: 'gates', count: true, junk: 1 }, { show: 'clip' })).toEqual({
     thing: 'gates',
     count: true,
-    earlier: true,
+    show: 'clip',
   });
-  expect(withFirstArgs(look, { thing: 'keys', earlier: false }, { earlier: true })).toEqual({
+  expect(withFirstArgs(back, { thing: 'keys', show: 'movie' }, { show: 'clip' })).toEqual({
     thing: 'keys',
-    earlier: true,
+    show: 'clip',
   });
 });
 
-test('fillTool: a look whose first reply left out `earlier` keeps `thing` after the retry', async () => {
-  const replies = ['{"thing": "gates", "count": true}', '{"earlier": true}'];
-  const r = await fillTool('How many gates did I pass?', 'look', {
+test('fillTool: the retry for a missing argument keeps what the first reply had', async () => {
+  const replies = ['{"every": true}', '{"thing": "a dog"}'];
+  const r = await fillTool('Tell me every time the camera sees a dog', 'watch', {
     ask: async () => replies.shift() ?? '',
   });
-  expect(r?.args).toEqual({ thing: 'gates', count: true, earlier: true });
+  expect(r?.args).toEqual({ thing: 'a dog', every: true });
   expect(r?.error).toBeUndefined();
 });

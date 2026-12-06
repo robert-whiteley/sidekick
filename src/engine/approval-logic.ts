@@ -84,6 +84,7 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   reminder: t('device', null),
   name_place: t('device', null),
   look: t('device', null),
+  look_back: t('device', null),
   watch: t('device', null),
   stop_watching: t('device', null),
   camera: t('device', null),
