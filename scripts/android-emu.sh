@@ -117,6 +117,9 @@ wait_answers() {
   local end=$((SECONDS + ${2:-$SLOW}))
   until [ "$(answers)" -ge "$1" ]; do
     [ $SECONDS -ge $end ] && { note "timed out waiting for answer $1"; return 1; }
+    # An approval card (Ask before using other apps) waits for a tap: the flows allow it, as a
+    # person would. Only the card with "Allow for this request" (never a send or a delete).
+    has '^Allow for this request$' && tap '^Allow$' >/dev/null
     sleep 3
   done
 }
