@@ -43,6 +43,31 @@ test('a question in parts: each formula worked out and shown with its result', a
   });
 });
 
+test('a chart asked for: the kind, and the table it is drawn from', async () => {
+  const costs = [csvSheet('Team,Cost\nRed,10\nBlue,4\nRed,2.5', 'Costs', false)];
+  const { ask } = stub('{"group_by": "Team", "aggregate": "sum", "of": "Cost", "chart": "pie"}');
+  const r = await answerSheetQuestion('Pie chart of cost by team', costs, 0, ask);
+  expect(r).toMatchObject({
+    kind: 'answer',
+    chart: 'pie',
+    table: [
+      ['Team', 'SUM of Cost'],
+      ['Red', 12.5],
+      ['Blue', 4],
+    ],
+  });
+  // One number is not a table; a kind that is not a chart's is dropped.
+  const one = await answerSheetQuestion(
+    'Total?',
+    costs,
+    0,
+    stub('{"formula": "=SUM([Cost])", "chart": "donut"}').ask,
+  );
+  expect(one).toMatchObject({ kind: 'answer', text: expect.stringContaining('16.5') });
+  expect('table' in one && one.table).toBeUndefined();
+  expect('chart' in one && one.chart).toBeUndefined();
+});
+
 test('the tool shows the sheet and its columns', () => {
   const t = sheetTool(sheets);
   expect(t.name).toBe('query_sheet');

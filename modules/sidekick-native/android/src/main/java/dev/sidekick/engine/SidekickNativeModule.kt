@@ -372,6 +372,10 @@ class SidekickNativeModule : Module() {
     AsyncFunction("videoFrames") { path: String, count: Int, outDir: String, maxEdge: Int ->
       VideoFrames.extract(context, path, count, outDir, maxEdge)
     }
+    // Stills at the given times of a video (the whole-video pass reads the text on screen).
+    AsyncFunction("videoFramesAt") { path: String, timesMs: List<Double>, outDir: String, maxEdge: Int ->
+      VideoFrames.extractAt(context, path, timesMs, outDir, maxEdge)
+    }
 
     // A page that needs JavaScript: loaded in a browser view nobody sees, with nothing kept and
     // no way into the app, and its text handed back (PageRender.kt). Null when it can't be shown.
@@ -506,6 +510,12 @@ class SidekickNativeModule : Module() {
     }
 
     AsyncFunction("photoEditUnload") { PhotoEdit.unload() }
+
+    // A picture from plain shapes (Draw.kt): a chart drawn from numbers worked out in JS.
+    AsyncFunction("drawPicture") { ops: String, width: Int, height: Int, outPath: String ->
+      Draw.png(ops, width, height, outPath)
+      outPath
+    }
 
     // --- Pictures made on the phone (ImageGen.kt; which picture is decided in JS) ---
     // True on 64-bit ARM phones with dot product and FP16 (the library is built for those).
