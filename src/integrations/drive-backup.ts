@@ -1,9 +1,11 @@
 /**
- * "Back up to Google Drive": uploads the export file (made by the Storage/Privacy export) to the
- * user's Drive with the drive.file scope, so Sidekick sees only files it created. Keeps the last
- * two backups: each new one replaces the older of the two (same file id) instead of piling up.
+ * "Back up to Google Drive": uploads a backup to the user's Drive with the drive.file scope, so
+ * Sidekick sees only files it created. Keeps the last two backups: each new one replaces the
+ * older of the two (same file id) instead of piling up. With a backup passphrase set it is the
+ * encrypted backup file (src/backup), which the app can restore from here; without one it is
+ * the plain export zip as before, which can be read by hand but not restored.
  */
-import { googleConfigured, googleFetch } from './google';
+import { googleConfigured, googleFetch, googleToken } from './google';
 import { type Fetch, USER_AGENT } from '@/web/net';
 import { isOn } from './prefs';
 
@@ -24,6 +26,7 @@ function kv(): Kv {
 export function sessionRequest(
   name: string,
   fileId: string | null,
+  mime = 'application/zip',
 ): { url: string; method: 'POST' | 'PATCH'; body: string } {
   return fileId
     ? {
@@ -34,7 +37,7 @@ export function sessionRequest(
     : {
         url: `${UPLOAD}?uploadType=resumable`,
         method: 'POST',
-        body: JSON.stringify({ name, mimeType: 'application/zip' }),
+        body: JSON.stringify({ name, mimeType: mime }),
       };
 }
 
@@ -49,18 +52,19 @@ export function backupName(now = new Date()): string {
   return `Sidekick backup ${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}.zip`;
 }
 
-/** Uploads [filePath] (a local zip) over the older of the two backups. Returns the Drive file id. */
+/** Uploads [filePath] over the older of the two backups. Returns the Drive file id. */
 export async function backupToDrive(
   filePath: string,
   name = backupName(),
   f: Fetch | undefined = undefined,
   store: Kv = kv(),
+  mime = 'application/zip',
 ): Promise<string> {
   if (!googleConfigured() || !isOn('driveBackup', 'backup'))
     throw new Error('Google Drive backup is off');
   const slot = nextSlot(store);
   let fileId = store.get(SLOT_KEYS[slot]);
-  let req = sessionRequest(name, fileId);
+  let req = sessionRequest(name, fileId, mime);
   let res = await googleFetch(
     'drive',
     req.url,
@@ -74,7 +78,7 @@ export async function backupToDrive(
   if (res.status === 404 && fileId) {
     // The earlier backup was deleted in Drive: start a new file.
     fileId = null;
-    req = sessionRequest(name, null);
+    req = sessionRequest(name, null, mime);
     res = await googleFetch(
       'drive',
       req.url,
@@ -93,7 +97,7 @@ export async function backupToDrive(
   const up = await new File(filePath).upload(session, {
     httpMethod: 'PUT',
     // The app's own name instead of the phone's default (which names the app version and OS).
-    headers: { 'Content-Type': 'application/zip', 'User-Agent': USER_AGENT },
+    headers: { 'Content-Type': mime, 'User-Agent': USER_AGENT },
   });
   if (up.status < 200 || up.status >= 300)
     throw new Error(`Google Drive upload failed (${up.status})`);
@@ -118,4 +122,58 @@ export function backupDue(o: {
   if (!o.wifi || !o.charging) return false;
   if (o.lastTryAt != null && o.now - o.lastTryAt < RETRY_AFTER_MS) return false;
   return o.lastAt == null || o.now - o.lastAt >= BACKUP_EVERY_MS;
+}
+
+const FILES = 'https://www.googleapis.com/drive/v3/files';
+
+export type DriveBackup = { id: string; name: string; at: number; bytes: number };
+
+/** The list request for the backups in Drive that the app can restore, newest first. */
+export function listRequest(ext: string): string {
+  const q = `name contains '.${ext}' and trashed = false`;
+  return `${FILES}?q=${encodeURIComponent(q)}&orderBy=modifiedTime%20desc&pageSize=20&fields=${encodeURIComponent('files(id,name,modifiedTime,size)')}`;
+}
+
+/** Reads Drive's reply to listRequest; anything that is not a backup file by name is left out. */
+export function parseList(body: unknown, ext: string): DriveBackup[] {
+  const files = (body as { files?: unknown } | null)?.files;
+  if (!Array.isArray(files)) return [];
+  return files
+    .map((x) => x as { id?: unknown; name?: unknown; modifiedTime?: unknown; size?: unknown })
+    .filter(
+      (x): x is { id: string; name: string; modifiedTime?: unknown; size?: unknown } =>
+        typeof x.id === 'string' &&
+        /^[A-Za-z0-9_-]+$/.test(x.id) &&
+        typeof x.name === 'string' &&
+        x.name.toLowerCase().endsWith(`.${ext}`),
+    )
+    .map((x) => ({
+      id: x.id,
+      name: x.name,
+      at: Date.parse(String(x.modifiedTime ?? '')) || 0,
+      bytes: Number(x.size) || 0,
+    }))
+    .sort((a, b) => b.at - a.at);
+}
+
+/** The encrypted backups Sidekick put in this Google account's Drive (also from another phone). */
+export async function listDriveBackups(
+  ext: string,
+  f: Fetch | undefined = undefined,
+): Promise<DriveBackup[]> {
+  if (!googleConfigured()) throw new Error('Google Drive is not set up on this phone');
+  const res = await googleFetch('drive', listRequest(ext), {}, f);
+  if (!res.ok) throw new Error(`Google Drive error ${res.status}`);
+  return parseList(await res.json(), ext);
+}
+
+/** Downloads one backup file from Drive to [destPath] (a file:// address) on the phone. */
+export async function downloadDriveBackup(id: string, destUri: string): Promise<void> {
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error('Not a Drive file');
+  const token = await googleToken('drive');
+  const { File } = await import('expo-file-system');
+  await File.downloadFileAsync(`${FILES}/${id}?alt=media`, new File(destUri), {
+    headers: { Authorization: `Bearer ${token}`, 'User-Agent': USER_AGENT },
+    idempotent: true,
+  });
 }

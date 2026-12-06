@@ -4,8 +4,11 @@ import android.app.Activity
 import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.app.SearchManager
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
@@ -13,6 +16,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -89,6 +93,117 @@ object PhoneControls {
       // Changing volume while Do Not Disturb is on can be refused.
     }
     return am.getStreamVolume(s) * 100 / max
+  }
+
+  private fun streamOf(name: String): Int? =
+    when (name) {
+      "media" -> AudioManager.STREAM_MUSIC
+      "ring" -> AudioManager.STREAM_RING
+      "notification" -> AudioManager.STREAM_NOTIFICATION
+      "alarm" -> AudioManager.STREAM_ALARM
+      "call" -> AudioManager.STREAM_VOICE_CALL
+      else -> null
+    }
+
+  /**
+   * One of Android's volume sliders (ring, notification, alarm, call, media), with the system
+   * slider shown. Returns its new level 0-100, or -1 when Android refused (ring and notification
+   * are locked while Do Not Disturb is on) or the stream is unknown.
+   */
+  fun streamVolume(ctx: Context, stream: String, dir: String, percent: Int): Int {
+    val s = streamOf(stream) ?: return -1
+    val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    val flags = AudioManager.FLAG_SHOW_UI
+    val max = am.getStreamMaxVolume(s).coerceAtLeast(1)
+    val min = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) am.getStreamMinVolume(s) else 0
+    return try {
+      when (dir) {
+        "up" -> repeat(2) { am.adjustStreamVolume(s, AudioManager.ADJUST_RAISE, flags) }
+        "down" -> repeat(2) { am.adjustStreamVolume(s, AudioManager.ADJUST_LOWER, flags) }
+        "mute" -> am.adjustStreamVolume(s, AudioManager.ADJUST_MUTE, flags)
+        "unmute" -> am.adjustStreamVolume(s, AudioManager.ADJUST_UNMUTE, flags)
+        "max" -> am.setStreamVolume(s, max, flags)
+        "set" -> am.setStreamVolume(s, ((percent.coerceIn(0, 100) * max + 50) / 100).coerceAtLeast(min), flags)
+      }
+      am.getStreamVolume(s) * 100 / max
+    } catch (e: SecurityException) {
+      -1
+    }
+  }
+
+  /** ring | vibrate | silent. Silent needs Do Not Disturb access; false when Android refused. */
+  fun setRinger(ctx: Context, mode: String): Boolean {
+    val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    val want = when (mode) {
+      "silent" -> AudioManager.RINGER_MODE_SILENT
+      "vibrate" -> AudioManager.RINGER_MODE_VIBRATE
+      "ring" -> AudioManager.RINGER_MODE_NORMAL
+      else -> return false
+    }
+    return try {
+      am.ringerMode = want
+      am.ringerMode == want
+    } catch (e: SecurityException) {
+      false
+    }
+  }
+
+  /** Auto-rotate on or off. False without the "Modify system settings" permission. */
+  fun setAutoRotate(ctx: Context, on: Boolean): Boolean {
+    if (!Settings.System.canWrite(ctx)) return false
+    return try {
+      Settings.System.putInt(ctx.contentResolver, Settings.System.ACCELEROMETER_ROTATION, if (on) 1 else 0)
+    } catch (e: Exception) {
+      false
+    }
+  }
+
+  /** How long until the screen turns off. False without the "Modify system settings" permission. */
+  fun setScreenTimeout(ctx: Context, seconds: Int): Boolean {
+    if (!Settings.System.canWrite(ctx)) return false
+    return try {
+      Settings.System.putInt(ctx.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, seconds.coerceIn(5, 3600) * 1000)
+    } catch (e: Exception) {
+      false
+    }
+  }
+
+  /**
+   * Android's own "An app wants to turn on Bluetooth" box (apps may not switch it themselves
+   * since Android 13): 2 already on, 1 the box is shown, 0 the Nearby devices permission is
+   * needed first (Android 12+), -1 no Bluetooth or the box could not be shown.
+   */
+  fun requestBluetoothOn(ctx: Context, activity: Activity?): Int {
+    val found: BluetoothAdapter? = try {
+      (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
+    } catch (e: Exception) {
+      null
+    }
+    val adapter = found ?: return -1
+    return try {
+      if (adapter.isEnabled) return 2
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        ContextCompat.checkSelfPermission(ctx, "android.permission.BLUETOOTH_CONNECT") != PackageManager.PERMISSION_GRANTED
+      ) return 0
+      if (start(ctx, activity, Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))) 1 else -1
+    } catch (e: SecurityException) {
+      0
+    }
+  }
+
+  /** The system's "where sound plays" chooser (Android 14+), or the older media output panel. */
+  private fun mediaOutput(ctx: Context, activity: Activity?): Boolean {
+    if (Build.VERSION.SDK_INT >= 34) {
+      val shown = try {
+        android.media.MediaRouter2.getInstance(ctx).showSystemOutputSwitcher()
+      } catch (e: Exception) {
+        false
+      }
+      if (shown) return true
+    }
+    val panel = Intent("com.android.settings.panel.action.MEDIA_OUTPUT")
+      .putExtra("com.android.settings.panel.extra.PACKAGE_NAME", ctx.packageName)
+    return start(ctx, activity, panel)
   }
 
   private fun nm(ctx: Context) = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -175,6 +290,19 @@ object PhoneControls {
       "data_usage" -> listOf(Intent("android.settings.DATA_USAGE_SETTINGS"), Intent(Settings.ACTION_WIRELESS_SETTINGS))
       "vpn" -> listOf(Intent("android.settings.VPN_SETTINGS"), Intent(Settings.ACTION_WIRELESS_SETTINGS))
       "about_phone" -> listOf(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
+      "media_output" -> if (mediaOutput(ctx, activity)) return true else listOf(Intent(Settings.ACTION_SOUND_SETTINGS))
+      "battery" -> listOf(Intent(Intent.ACTION_POWER_USAGE_SUMMARY), Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
+      "do_not_disturb" -> listOf(Intent("android.settings.ZEN_MODE_SETTINGS"), Intent(Settings.ACTION_SOUND_SETTINGS))
+      "default_apps" -> listOf(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS), Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS))
+      "privacy" -> listOf(Intent(Settings.ACTION_PRIVACY_SETTINGS), Intent(Settings.ACTION_SECURITY_SETTINGS))
+      "accounts" -> listOf(Intent(Settings.ACTION_SYNC_SETTINGS))
+      "developer" -> listOf(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS), Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
+      "system_update" -> listOf(Intent("android.settings.SYSTEM_UPDATE_SETTINGS"), Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
+      "cast" -> listOf(Intent(Settings.ACTION_CAST_SETTINGS))
+      "wallpaper" -> listOf(Intent(Intent.ACTION_SET_WALLPAPER), Intent(Settings.ACTION_DISPLAY_SETTINGS))
+      "night_light" -> listOf(Intent(Settings.ACTION_NIGHT_DISPLAY_SETTINGS), Intent(Settings.ACTION_DISPLAY_SETTINGS))
+      "printing" -> listOf(Intent(Settings.ACTION_PRINT_SETTINGS))
+      "home_screen" -> listOf(Intent(Settings.ACTION_HOME_SETTINGS), Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
       "sidekick_app" -> listOf(
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null)),
       )
