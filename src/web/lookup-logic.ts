@@ -387,10 +387,12 @@ export const WEB_OFFER_SYSTEM =
 export const WEB_OFFER_MAX_TOKENS = 3;
 
 /**
- * Whether the check runs after an offline answer: lookup off, the sorter didn't already want a
- * lookup (that answer shows the link anyway) or say the answer is in the owner's memories (no
- * web search knows their life), no photo, nothing queued for later, not a routine, not stopped,
- * and some answer to check.
+ * Whether the check runs after an answer written without the web: the sorter didn't already want
+ * a lookup (that answer shows the link, or was looked up) or say the answer is in the owner's
+ * memories (no web search knows their life), no photo, nothing queued for later, not a routine,
+ * not stopped, and some answer to check. With lookup off the browser link is offered; with it on
+ * (the sorter saw no need to look, and the answer then couldn't say), "Look it up online" under
+ * the answer, which asks again with a web search: the model's "I don't know" is never the end.
  */
 export function webOfferCheckWanted(s: {
   lookupOn: boolean;
@@ -403,7 +405,6 @@ export function webOfferCheckWanted(s: {
   text: string;
 }): boolean {
   return (
-    !s.lookupOn &&
     !s.lookupWanted &&
     !s.memoryWanted &&
     !s.photo &&
