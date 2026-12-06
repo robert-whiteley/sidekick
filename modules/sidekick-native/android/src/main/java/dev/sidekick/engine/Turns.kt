@@ -77,6 +77,24 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
       else -> segmentStartMs in since..followUpUntil
     }
 
+  /**
+   * Why speech that started at [segmentStartMs] just missed the follow-up window, for the log:
+   * it began shortly before the window opened or after it closed (null otherwise). vc23: the
+   * owner's "Yes." to a card left no log line, so a reply heard too late could not be told from
+   * one never heard.
+   */
+  @Synchronized
+  fun missedWindow(segmentStartMs: Long): String? {
+    if (since == Long.MAX_VALUE || followUpUntil <= 0) return null
+    return when {
+      segmentStartMs > followUpUntil && segmentStartMs - followUpUntil <= NEAR_MS ->
+        "began ${segmentStartMs - followUpUntil} ms after the reply window closed"
+      segmentStartMs < since && since - segmentStartMs <= NEAR_MS ->
+        "began ${since - segmentStartMs} ms before the reply window opened"
+      else -> null
+    }
+  }
+
   /** True while the mic must stay on for a reply (even with background listening off). */
   fun active(now: Long): Boolean = state(now) != State.IDLE
 
@@ -99,6 +117,8 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
   companion object {
     const val FOLLOW_UP_MS = 8000L
     private const val MAX_SAID = 6
+    /** How near the follow-up window a line must begin for [missedWindow] to say so. */
+    const val NEAR_MS = 30_000L
 
     private fun words(s: String) =
       s.lowercase().replace(Regex("[^a-z0-9' ]"), " ").split(Regex("\\s+")).filter { it.isNotBlank() }
@@ -818,5 +838,83 @@ class SileroWindow(private val context: Int = CONTEXT) {
 
   companion object {
     const val CONTEXT = 64
+  }
+}
+
+/**
+ * Whether the microphone is still giving audio (pure logic, mic thread), and when to open the
+ * recorder again.
+ *
+ * vc23, card with spoken answers off: `AudioRecord: restoreRecord_l: dead IAudioRecord, creating
+ * a new one` was logged as the question was taken (the mic moves to the call input then), and the
+ * owner's "Yes." 1.5 s and 2.5 s after the reply window opened left no log line at all: the VAD
+ * never got a line. A recorder that can't be restored returns an error code on every read; the
+ * loop only slept 10 ms and read again, so the mic stayed deaf, silently, until Listen stopped.
+ * A recorder that is silenced (another app took the input) gives exact zeros instead.
+ *
+ * [read] is told each read's result: an error code, or reads that give nothing or only exact
+ * zeros for [STALL_MS], ask for the recorder to be opened again: at once the first time, then
+ * [REOPEN_GAP_MS] apart, doubling up to [MAX_GAP_MS] while it stays bad (a mic switched off in
+ * the phone's privacy settings gives zeros for as long as it is off).
+ */
+class MicHealth(
+  private val stallMs: Long = STALL_MS,
+  private val reopenGapMs: Long = REOPEN_GAP_MS,
+) {
+  enum class Step { OK, WAIT, REOPEN }
+
+  /** When the mic last gave real audio (anything but exact zeros). */
+  @Volatile var lastAudioAt = -1L
+    private set
+  @Volatile private var openedAt = -1L
+  private var badSince = -1L
+  private var lastReopen = Long.MIN_VALUE / 2
+  private var gap = 0L
+  /** The reason for the last [Step.REOPEN], for the log. */
+  var why = ""
+    private set
+
+  /** The recorder was opened (or opened again) at [now]. */
+  fun opened(now: Long) {
+    badSince = -1L
+    openedAt = now
+  }
+
+  /** One read at [now]: [n] samples (an AudioRecord error code when negative) of [samples]. */
+  fun read(n: Int, samples: FloatArray, now: Long): Step {
+    if (n > 0 && !allZero(samples, n)) {
+      lastAudioAt = now
+      badSince = -1L
+      gap = 0L
+      return Step.OK
+    }
+    if (badSince < 0) badSince = now
+    val bad = now - badSince
+    // An error code at once (a dead recorder keeps returning it); nothing or silence after a while.
+    val reopen = n < 0 || bad >= stallMs
+    if (!reopen || now - lastReopen < gap) return if (n > 0) Step.OK else Step.WAIT
+    lastReopen = now
+    gap = if (gap == 0L) reopenGapMs else minOf(gap * 2, MAX_GAP_MS)
+    why = when {
+      n < 0 -> "read error $n"
+      n == 0 -> "no audio for $bad ms"
+      else -> "only silence (zeros) for $bad ms"
+    }
+    badSince = -1L
+    return Step.REOPEN
+  }
+
+  /** Whether the mic has given no real audio for [stallMs] (seen from another thread). */
+  fun stalled(now: Long): Boolean = openedAt >= 0 && now - maxOf(lastAudioAt, openedAt) >= stallMs
+
+  companion object {
+    const val STALL_MS = 2000L
+    const val REOPEN_GAP_MS = 3000L
+    const val MAX_GAP_MS = 60_000L
+
+    fun allZero(samples: FloatArray, n: Int): Boolean {
+      for (i in 0 until minOf(n, samples.size)) if (samples[i] != 0f) return false
+      return true
+    }
   }
 }
