@@ -74,6 +74,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * device), with the keys of Android's reading (integrations native.ts phoneStatus).
    */
   phoneStatus?(part: string): string;
+  /** iPhone: the torch. on: 1 / 0 / -1 toggle. Returns 1 on, 0 off, -1 not available. */
+  iosTorch?(on: number): number;
+  /** iPhone: the screen brightness, 0-100. */
+  iosBrightness?(): number;
+  iosSetBrightness?(percent: number): boolean;
   /** Android: asks Google Play whether a newer version is there. Builds after 1.0.5 only. */
   storeUpdate?(): Promise<{
     state: 'newer' | 'current' | 'unknown';
