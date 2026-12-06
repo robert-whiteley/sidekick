@@ -8,7 +8,7 @@ import { ocrReady } from '@/engine/photo-ocr';
 import { getSettings, updateSettings } from '@/engine/settings';
 import { mayGrowMemory } from '@/engine/storage-guard';
 import { readDeviceFile } from '@/files/device';
-import { readPdfPages } from './pdf-read';
+import { type PdfReadOptions, readPdfPages } from './pdf-read';
 import { getDb } from './db';
 import { deleteOrigin, syncFolderImages } from './gallery';
 import { folderOrigin, isImageFile } from './gallery-logic';
@@ -349,7 +349,7 @@ async function documentText(file: File): Promise<string> {
 }
 
 /** A PDF's text, page by page, on the native side (Android): embedded text, else OCR. */
-export async function readPdf(uri: string, opts: { maxChars?: number } = {}) {
+export async function readPdf(uri: string, opts: PdfReadOptions = {}) {
   const ocr = ocrReady();
   const t0 = Date.now();
   const r = await readPdfPages(

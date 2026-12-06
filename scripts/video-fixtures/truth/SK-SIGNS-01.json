@@ -1,0 +1,130 @@
+{
+  "id": "SK-SIGNS-01",
+  "about": "A street walk past eight signs of made-up organisations (none is a real business; the phone numbers are in the range UK regulators reserve for drama). Each slides in, is fully readable for 6 s, and leaves. Sign 6 is small in a large scene (closer look); sign 8 is a van with a number plate.",
+  "duration": 120,
+  "fps": 30,
+  "speech": [
+    {
+      "t": 20.0,
+      "t1": 22.2,
+      "speaker": "owner",
+      "text": "I need to book an appointment."
+    },
+    {
+      "t": 62.0,
+      "t1": 64.2,
+      "speaker": "owner",
+      "text": "Is the council open today?"
+    }
+  ],
+  "events": [
+    {
+      "id": "sign-1",
+      "kind": "sign",
+      "style": "board",
+      "org": "ST. ANNE'S COMMUNITY LIBRARY",
+      "t0": 4,
+      "hold0": 7,
+      "hold1": 13,
+      "t1": 16,
+      "bg": [30, 80, 140],
+      "fg": [255, 255, 255],
+      "text": ["ST. ANNE'S COMMUNITY LIBRARY", "Open Mon - Sat 9AM - 5PM", "Free Wi-Fi"]
+    },
+    {
+      "id": "sign-2",
+      "kind": "sign",
+      "style": "board",
+      "org": "BRIGHTON ROAD SURGERY",
+      "t0": 18,
+      "hold0": 21,
+      "hold1": 27,
+      "t1": 30,
+      "bg": [250, 250, 245],
+      "fg": [20, 90, 60],
+      "text": ["BRIGHTON ROAD SURGERY", "Dr A. Patel  Dr L. Moreno", "Appointments 0113 496 0188"]
+    },
+    {
+      "id": "sign-3",
+      "kind": "sign",
+      "style": "board",
+      "org": "RIVERSIDE CREDIT UNION",
+      "t0": 32,
+      "hold0": 35,
+      "hold1": 41,
+      "t1": 44,
+      "bg": [120, 30, 50],
+      "fg": [255, 240, 200],
+      "text": ["RIVERSIDE CREDIT UNION", "Saving together since 1974", "Cash desk closes 4PM"]
+    },
+    {
+      "id": "sign-4",
+      "kind": "sign",
+      "style": "board",
+      "org": "HARGREAVES & SONS BUTCHERS",
+      "t0": 46,
+      "hold0": 49,
+      "hold1": 55,
+      "t1": 58,
+      "bg": [245, 235, 210],
+      "fg": [140, 20, 20],
+      "text": ["HARGREAVES & SONS BUTCHERS", "Est. 1952", "Tel 0113 496 0155"]
+    },
+    {
+      "id": "sign-5",
+      "kind": "sign",
+      "style": "board",
+      "org": "WESTBRIDGE PARISH COUNCIL",
+      "t0": 60,
+      "hold0": 63,
+      "hold1": 69,
+      "t1": 72,
+      "bg": [235, 235, 235],
+      "fg": [20, 20, 90],
+      "text": ["WESTBRIDGE PARISH COUNCIL", "Council Offices", "Mon - Thu 10AM - 3PM"]
+    },
+    {
+      "id": "sign-6",
+      "kind": "sign",
+      "style": "small",
+      "org": "THORNLEY MEDICAL PRACTICE",
+      "t0": 74,
+      "hold0": 77,
+      "hold1": 83,
+      "t1": 86,
+      "bg": [255, 255, 255],
+      "fg": [10, 10, 10],
+      "text": ["PRIVATE CAR PARK", "Patients only", "Thornley Medical Practice"]
+    },
+    {
+      "id": "sign-7",
+      "kind": "sign",
+      "style": "road",
+      "org": null,
+      "t0": 88,
+      "hold0": 91,
+      "hold1": 97,
+      "t1": 100,
+      "bg": [20, 110, 60],
+      "fg": [255, 255, 255],
+      "text": ["A999", "WESTBRIDGE 3", "THORNLEY 7"]
+    },
+    {
+      "id": "sign-8",
+      "kind": "sign",
+      "style": "van",
+      "org": "FLETCHER PLUMBING",
+      "t0": 102,
+      "hold0": 105,
+      "hold1": 111,
+      "t1": 114,
+      "bg": [255, 255, 255],
+      "fg": [20, 60, 140],
+      "text": ["FLETCHER PLUMBING", "Tel 0113 496 0242", "KX21 ABC"]
+    }
+  ],
+  "counts": {
+    "signs": 8
+  },
+  "checkpoints": [10, 24, 38, 52, 66, 80, 94, 108]
+}
