@@ -15,6 +15,7 @@ export { firstSentence, hasMore } from './text-logic';
 export { Markdown } from './Markdown';
 export { plainText } from './markdown-logic';
 export { OptionItem } from './OptionItem';
+export { onScreen, useOnScreen } from './on-screen';
 export { Sheet } from './Sheet';
 export { Toggle } from './Toggle';
 export { Segmented } from './Segmented';

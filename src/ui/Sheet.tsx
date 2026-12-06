@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useBottomInset, useInsets } from './insets';
+import { useOnScreen } from './on-screen';
 import { AppText } from './Text';
 import { makeStyles } from './theme';
 import { radius, space } from './tokens';
@@ -16,8 +17,14 @@ export function Sheet(props: {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** What it holds, in words, for the model's "what is on screen" (a picker: its choices). */
+  summary?: string;
 }) {
   const s = useStyles();
+  useOnScreen(
+    `sheet:${props.title}`,
+    props.visible && `Sheet open: "${props.title}"${props.summary ? ` — ${props.summary}` : ''}`,
+  );
   // No room kept for the home indicator while the keyboard is up (it covers it).
   const bottom = useBottomInset();
   const side = useInsets();

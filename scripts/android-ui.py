@@ -5,6 +5,7 @@
                                            content-desc matches (whole, case-insensitive)
   android-ui.py has <dump.xml> <regex>     exit 0 when any node's text or desc contains a match
   android-ui.py texts <dump.xml>           every text and desc on the screen, one per line
+  android-ui.py fulltexts <dump.xml>       the same without cutting long texts (an answer's whole text)
 """
 import re
 import sys
@@ -37,6 +38,11 @@ def main(argv):
         return 2
     cmd, path = argv[1], argv[2]
     all_nodes = nodes(path)
+    if cmd == 'fulltexts':
+        for n in all_nodes:
+            for v in labels(n):
+                print(v.replace('\n', ' '))
+        return 0
     if cmd == 'texts':
         for n in all_nodes:
             for v in labels(n):

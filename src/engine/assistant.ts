@@ -107,16 +107,18 @@ import { answerLocation } from './location';
 import { liveCameraOn } from './live-camera';
 import { aboutAppNow, feedbackNow } from './about-app';
 import { askFramePath } from './live-context';
+import { latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { previewFrame, previewOpen } from './camera-preview';
-import { lookArgs, type LookArgs } from '@/memory/recall-logic';
+import { bundlePrompt, lookArgs, type LookArgs } from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
 import { decideRequest } from './decide';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
-import { findOnPhone } from './phone-search';
+import { findOnPhone, phoneSearchOn } from './phone-search';
+import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { foundItem, rememberFound } from './found-item';
 import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
 import { NO_SCREEN, NO_WORDS, screenNow, screenWords, withScreenText } from './screen-read';
@@ -820,6 +822,13 @@ async function answerRequest(
         });
       }
       case 'find': {
+        // Phone search is off, but the camera's last view is kept (the app's own pictures need no
+        // permission or setting): the request is about that, not the phone's gallery.
+        if (!phoneSearchOn() && !photoNow && recentViewImage(offRecord)) {
+          console.log('[view] phone search is off: answered from the camera’s last view');
+          lookNow = true;
+          return null;
+        }
         // A photo or file the user allowed for phone search, found and read on the phone.
         const r = await findOnPhone(question, o.req, onText, status);
         return {
@@ -1040,7 +1049,8 @@ async function answerRequest(
         found: !opts?.routine && !!foundItem(),
         answer: !opts?.routine && hasAnswerToSave(),
         screen: !opts?.routine && !!screenNow(),
-        cameraOn: !opts?.routine && (liveCameraOn() || previewOpen()),
+        cameraOn:
+          !opts?.routine && (liveCameraOn() || previewOpen() || !!recentViewImage(offRecord)),
       },
       smartHome: !!getSettings().smartHome,
       heard: opts?.part || opts?.routine ? undefined : opts?.heard,
@@ -1216,12 +1226,20 @@ async function answerRequest(
         `[look] plan ${recall.mode} frames=${recall.images.length} verify=${recall.verified ?? 0} in ${Date.now() - t0} ms`,
       );
   }
-  // The live camera's view now: its newest frame. Live off but the camera preview open on the
-  // Ask screen: a picture from it (camera-preview.ts).
+  // The feed stopped (or its preview is open) and its last view is kept: a follow-up about it
+  // ("no, it's next to a train track, try again") looks at those pictures again (recent-view.ts).
+  // The same when the last photo asked for was not kept (Remember photos is off): its copy is here.
+  const lastMissing = lastPhotoWanted && !lastPhotoPath;
+  const kept =
+    !image && recall?.mode !== 'recall' && (lastMissing || (lookNow && !liveNow()))
+      ? recentViewImage(offRecord)
+      : null;
   const liveFrame =
-    !image && lookNow && recall?.mode !== 'recall'
-      ? ((await askFramePath()) ??
+    !image && (lookNow || lastMissing) && recall?.mode !== 'recall'
+      ? (kept?.path ??
+        (await askFramePath()) ??
         recall?.images.at(-1) ??
+        latestFramePaths(1).at(-1) ??
         (liveNow() ? null : await previewFrame()))
       : null;
   // Asked what the camera sees with nothing to look at: said, never answered blind.
@@ -1284,7 +1302,10 @@ async function answerRequest(
   const seenText = ocrPromptLine(ocrText) + codePromptLine(codes);
   const recallPart = lastPhotoPath
     ? `The attached image is the last photo taken in this app, at ${new Date(lastShot!.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}. Answer from it.\n`
-    : (recall?.promptPart ?? '');
+    : kept
+      ? kept.line
+      : recall?.promptPart ||
+        (liveFrame ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now()) : '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
   // Where it was asked from (a setting's page) and Off the record go with it too.
@@ -1428,6 +1449,9 @@ async function answerRequest(
       { role: 'user' as const, text: questionPart(question, new Date()) },
       { role: 'model' as const, text },
     ].slice(-OFF_TURNS_KEPT * 2);
+  // The picture this answer was about stays in the app's own storage for a follow-up.
+  if (!offRecord && image && !opts?.routine && !answerStopped())
+    noteAnswerPicture(image, offRecord);
   if (!offRecord) {
     conv.record(question, text, promptChars, Date.now(), appNotes || undefined);
     saveChatState(conv.state);

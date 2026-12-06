@@ -129,6 +129,8 @@ object LiveCapture {
   private var monitor: ScheduledFuture<*>? = null
   private var retention: ScheduledFuture<*>? = null
   @Volatile private var embedScheduled = false
+  private val budget = EmbedBudget()
+  @Volatile private var avgEmbedMs = 3_000L
   private val sizeCache = HashMap<String, Long>()
 
   fun root(ctx: Context) = File(ctx.filesDir, "camera")
@@ -512,12 +514,20 @@ object LiveCapture {
     for (f in files.take(EMBED_RUN)) {
       // Held again since the last one: leave the rest for after the answer.
       if (model != null && done > 0 && !canEmbed(ctx)) break
+      // CPU budget (EmbedBudget): busy time and frames a minute are capped; the rest wait.
+      if (model != null && !budget.mayStart(System.currentTimeMillis(), avgEmbedMs)) break
       val e = runCatching { JSONObject(f.readText()) }.getOrNull()
       if (e == null || !File(e.optString("path")).exists()) {
         f.delete()
         continue
       }
+      val t1 = System.currentTimeMillis()
       val v = if (model == null) null else Embedder.embedImages(ctx, model, listOf(e.getString("path")), cfg.dims).firstOrNull()
+      if (v != null) {
+        val took1 = System.currentTimeMillis() - t1
+        budget.record(System.currentTimeMillis(), took1)
+        avgEmbedMs = (avgEmbedMs * 3 + took1) / 4
+      }
       e.put("vector", v?.let { JSONArray().apply { it.forEach { x -> put(x.toDouble()) } } } ?: JSONObject.NULL)
       FrameJournal.append(ctx, e)
       f.delete()
@@ -529,6 +539,10 @@ object LiveCapture {
     // Pace the work: a phone filming and embedding flat out was at 5 cores and hot within 5 minutes.
     // Idle for as long again (twice when already slowed for heat or battery) unless charging.
     val rest = EmbedPace.restSec(tookMs, embedded, charging = deviceState(ctx).charging, throttled = rates?.reason != null)
+    if (model != null && files.size > done && !budget.mayStart(System.currentTimeMillis(), avgEmbedMs)) {
+      Log.i(TAG, "[frame] embed budget full: cores=${"%.1f".format(budget.coresUsed(System.currentTimeMillis()))}, $done waiting")
+      return maxOf(rest, budget.waitMs(System.currentTimeMillis()) / 1000).coerceAtMost(30L)
+    }
     return if (files.size > done && done > 0) rest else if (done == 0 && model != null) 5 else -1
   }
 

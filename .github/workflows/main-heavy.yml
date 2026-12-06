@@ -1,0 +1,73 @@
+name: Main checks
+# The heavy checks (Android emulator flows, model benches) run here, after a merge to main, one
+# after the other, instead of on every pull request. CodeQL runs on main too (codeql.yml). Only
+# what the changes since the last green run need is run (scripts/what-to-check.mjs). While a run
+# is going, further merges queue as one run, which then covers all of them. A red check opens an
+# issue; release.yml and `ship.mjs --release` refuse while one is red (scripts/heavy.mjs).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write # starts android-emu.yml and model-benches.yml
+  issues: write
+concurrency:
+  group: main-heavy
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      emulator: ${{ steps.p.outputs.emulator }}
+      benches: ${{ steps.p.outputs.benches }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - id: p
+        run: node scripts/main-heavy.mjs plan
+  emulator:
+    needs: plan
+    if: needs.plan.outputs.emulator == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/main-heavy.mjs emulator
+  benches:
+    needs: [plan, emulator]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.benches != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BENCHES: ${{ needs.plan.outputs.benches }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/main-heavy.mjs benches
+  report:
+    needs: [plan, emulator, benches]
+    if: ${{ !cancelled() && (needs.plan.result == 'failure' || needs.emulator.result == 'failure' || needs.benches.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/main-heavy.mjs issue

@@ -8,9 +8,9 @@ median), and the latency table in 5.5 of the live video plan. Nothing here was t
 Set-up: Pixel 5, Listen on, Live camera on (back camera, a sign in view), the phone on a stand, screen on.
 Adb log: `adb logcat -s SidekickCamera:I SidekickMemory:I SidekickLlm:I ReactNativeJS:I`.
 
-1. Leave it filming for 5 minutes so frames are waiting or being embedded.
-2. Say "Hey Sidekick, what does this sign say?" (repeat 5 times, 2 minutes apart).
-3. Also ask the same question typed, 5 times.
+1. **[DEVICE: Pixel latency with Listen and camera]** Leave it filming for 5 minutes so frames are waiting or being embedded.
+2. **[DEVICE: Pixel latency with Listen and camera]** Say "Hey Sidekick, what does this sign say?" (repeat 5 times, 2 minutes apart).
+3. **[DEVICE: Pixel latency with Listen and camera]** Also ask the same question typed, 5 times.
 
 Pass:
 

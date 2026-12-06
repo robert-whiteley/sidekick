@@ -1,0 +1,73 @@
+/**
+ * The camera's last view, kept for a follow-up: "no, it's next to a train track, try again" after
+ * the feed was stopped. Pure; the files and the clock are in recent-view.ts, the tests in
+ * __tests__/recent-view-test.ts. The code picks by time and by what the last answer used, never
+ * by what the words say.
+ */
+
+/** One kept picture: a copy in the app's own storage, so camera clean-up can't take it away. */
+export type ViewFrame = {
+  /** When it was taken (ms). */
+  at: number;
+  /** The copy (app-private storage). */
+  path: string;
+  /** 'answer': the picture the last answer was about; 'feed': the last seconds of the live feed. */
+  role: 'answer' | 'feed';
+};
+
+/** The last seconds of the feed that are kept when it stops. */
+export const FEED_TAIL_MS = 10_000;
+/** At most this many feed frames are kept at a stop (the model reads one picture at a time). */
+export const FEED_TAIL_FRAMES = 4;
+/** A kept view is forgotten after this long (the camera's own stills are kept longer than this). */
+export const VIEW_LIFE_MS = 2 * 3_600_000;
+/** Newest pictures kept in all (the answer's and the feed's tail). */
+export const VIEW_MAX = 6;
+
+/**
+ * What stays: the frames not older than [lifeMs] (and than the retention setting when one is set;
+ * 0 = no limit), newest [VIEW_MAX]. Oldest first.
+ */
+export function keptView(
+  frames: ViewFrame[],
+  now: number,
+  retentionDays = 0,
+  lifeMs = VIEW_LIFE_MS,
+): ViewFrame[] {
+  const life = retentionDays > 0 ? Math.min(lifeMs, retentionDays * 86_400_000) : lifeMs;
+  const seen = new Set<string>();
+  return frames
+    .filter((f) => now - f.at <= life && (seen.has(f.path) ? false : (seen.add(f.path), true)))
+    .sort((a, b) => a.at - b.at)
+    .slice(-VIEW_MAX);
+}
+
+/** The last [FEED_TAIL_FRAMES] frames from the last [FEED_TAIL_MS] before [stoppedAt], oldest first. */
+export function feedTail(
+  frames: { at: number; path: string }[],
+  stoppedAt: number,
+): { at: number; path: string }[] {
+  return frames
+    .filter((f) => stoppedAt - f.at <= FEED_TAIL_MS)
+    .sort((a, b) => a.at - b.at)
+    .slice(-FEED_TAIL_FRAMES);
+}
+
+/**
+ * The picture a follow-up is about: the one the last answer used (it is what the owner means
+ * with "it"), else the newest of the feed's last seconds. Null when nothing is kept.
+ */
+export function pickViewImage(frames: ViewFrame[]): ViewFrame | null {
+  const answered = frames.filter((f) => f.role === 'answer').at(-1);
+  return answered ?? frames.at(-1) ?? null;
+}
+
+const hhmm = (at: number) =>
+  new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+/** The prompt line for the picture a follow-up looks at again. */
+export function viewLine(f: ViewFrame): string {
+  return `The attached image is the camera's last view, from ${hhmm(f.at)}${
+    f.role === 'answer' ? ', the one you answered about before' : ''
+  }. Look at it again with what I say now.\n`;
+}
