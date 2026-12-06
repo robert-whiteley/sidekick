@@ -87,6 +87,8 @@ export type Attachment = {
   sections?: { label: string; text: string }[];
   /** Of a set: the ones that could not be read (said under each answer). */
   skipped?: string[];
+  /** Of a set: its photos' files, in the order sent (a PDF of them is made from these). */
+  photos?: string[];
   /** A video's still pictures, and what is in them once looked at. */
   frames?: { path: string; atMs: number }[];
   frameNotes?: string;

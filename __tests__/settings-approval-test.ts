@@ -71,6 +71,7 @@ jest.mock('@/engine/routines-store', () => ({
   openExactRoutineSettings: jest.fn(),
   updateRoutine: jest.fn(),
 }));
+const mockKeepEstimates = jest.fn((..._a: unknown[]): Record<number, string> => ({}));
 jest.mock('@/engine/storage-monitor', () => ({
   diskSpace: () => ({ free: 1e10, total: 1e11 }),
   keepPeriods: () => ({ videoKeepHours: 24, audioKeepDays: 30, stillsKeepDays: 90 }),
@@ -83,6 +84,9 @@ jest.mock('@/engine/storage-monitor', () => ({
     models: 0,
   }),
   setStillsKeepDays: jest.fn(),
+  setThumbsKeepDays: jest.fn(),
+  smallPicturesKeepDays: () => 36500,
+  keepEstimates: (...a: unknown[]) => mockKeepEstimates(...a),
   stillsKeepDays: () => null,
 }));
 jest.mock('@/engine/data-export', () => ({ deleteAllData: jest.fn(), exportAllData: jest.fn() }));
@@ -97,6 +101,7 @@ jest.mock('@/memory/gallery', () => ({
   removePhotoIndex: jest.fn(),
   setPhotoSearch: jest.fn(async () => 'none'),
 }));
+jest.mock('@/memory/timeline', () => ({ countVideo: jest.fn() }));
 jest.mock('@/memory/places-store', () => ({ clearTrack: jest.fn(), trackSize: async () => 12 }));
 jest.mock('@/memory/store', () => ({
   applyRetention: jest.fn(),
@@ -289,6 +294,29 @@ describe('deleting', () => {
     expect(getSettings().videoKeepHours).toBeNull();
     await confirmDelete('DELETE');
     expect(getSettings().videoKeepHours).toBe(2);
+  });
+});
+
+describe('keep periods say what they cost', () => {
+  it('the confirmation carries what the new period would use and whether it fits', async () => {
+    updateSettings({ videoKeepHours: null });
+    mockKeepEstimates.mockReturnValueOnce({ 2: '≈ 1.0 GB · fits' });
+    await appSettingTool({ do: 'set', setting: 'keep_video', value: '2 hours' });
+    expect(mockKeepEstimates).toHaveBeenLastCalledWith('video', [2]);
+    expect(pendingDelete()!.lines[0]).toBe(
+      'Video older than 2 hours is deleted for good. It would use ≈ 1.0 GB · fits.',
+    );
+    cancelDelete();
+  });
+
+  it('a failing estimate leaves the confirmation as it was', async () => {
+    updateSettings({ videoKeepHours: null });
+    mockKeepEstimates.mockImplementationOnce(() => {
+      throw new Error('no space reading');
+    });
+    await appSettingTool({ do: 'set', setting: 'keep_video', value: '2 hours' });
+    expect(pendingDelete()!.lines[0]).toBe('Video older than 2 hours is deleted for good.');
+    cancelDelete();
   });
 });
 
@@ -506,5 +534,20 @@ describe('"set Sidekick as my default assistant"', () => {
     expect(part).toMatch(/assist gesture/);
     expect(part).toMatch(/texts \(SMS\) and the call history/);
     expect(part).toMatch(/only while Sidekick holds the role/);
+  });
+});
+
+describe('the settings on the open page, for the help tool’s screen part', () => {
+  it('lists each setting of the page with its value, and nothing for another screen', () => {
+    const { pageSettingLines } =
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require('@/engine/app-settings') as typeof import('@/engine/app-settings');
+    const lines = pageSettingLines('/settings/assistant');
+    expect(lines.length).toBeGreaterThan(3);
+    for (const l of lines) expect(l).toMatch(/^[^:]+: .+/);
+    expect(lines.join('\n')).toMatch(/Speak answers/);
+    expect(pageSettingLines('/settings/assistant?x=1/')).toEqual(lines);
+    expect(pageSettingLines('/')).toEqual([]);
+    expect(pageSettingLines(null)).toEqual([]);
   });
 });
