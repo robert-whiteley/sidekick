@@ -1,3 +1,4 @@
+import { beginApprovalRequest, endApprovalRequest } from '@/engine/approvals';
 import { answerReadBack, autoSend, beginReadBack, draftSummary, drafts } from '@/engine/actions';
 import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
@@ -35,8 +36,9 @@ import {
   verbatimTokens,
 } from './conversation';
 import { getSettings, onSettingsChange } from './settings';
+import { forgetShown, recordReply, shown } from './shown-state';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
-import { IPHONE, onIphone, platformText } from './platform-text';
+import { platformText } from './platform-text';
 import {
   lengthPart,
   NOTES_MAY_MISS,
@@ -336,6 +338,7 @@ export function leaveOffTheRecord() {
 export function forgetConversation() {
   conversation().reset();
   clearChatState();
+  forgetShown();
   prepareChat({ system: answerSystem(), turns: [] });
   lastExchange = undefined;
 }
@@ -349,6 +352,7 @@ export function forgetConversation() {
 export function startNewChat(now = Date.now()) {
   const c = conversation();
   c.reset();
+  shown.markAllTold();
   saveChatState(c.state);
   saveChatStart(now);
   prepareChat(chatPrompt(c.state));
@@ -418,10 +422,13 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   const [question, photoNow, , opts] = args;
   if (opts?.routed) return answerRequest(...args);
   beginRequest(question, !photoNow && !opts?.routine && !opts?.attached && !opts?.callerSaves);
+  // What the user allows for this request ends with it; a photo sent with it is theirs to share.
+  beginApprovalRequest([photoNow]);
   try {
     return await answerRequest(...args);
   } finally {
     endRequest();
+    endApprovalRequest();
   }
 }
 
@@ -561,6 +568,7 @@ async function answerRequest(
   onText = trackAnswer(onText); // "repeat that"
   const status = opts?.onStatus ?? (() => {});
   const done = (text: string, link?: AnswerResult['link']): AnswerResult => {
+    if (!opts?.routine && !opts?.part) recordReply(question, text);
     onText(text);
     return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true, link };
   };
@@ -586,6 +594,7 @@ async function answerRequest(
       if (said) [text, readBackId] = [said, draftId];
     }
     if (draftId && !readBackId && !opts?.routine) autoSend(draftId);
+    if (!opts?.routine && !opts?.part) recordReply(question, text);
     onText(text);
     return {
       text,
@@ -660,6 +669,11 @@ async function answerRequest(
             notTool: true,
             makeFile: o.ask,
           };
+        // A photo sent with it, asked for as a PDF of itself: a scanned page (scan.ts).
+        if (photoNow && o.ask.format === 'pdf' && o.ask.content === 'attached') {
+          const { scanToPdf } = await import('./scan');
+          return finishPlan(await scanToPdf([photoNow], o.ask.name, status));
+        }
         const { saveText, shapeFor } = await import('./save-as');
         // The content is written like any answer (the chat so far, memory, a photo sent with
         // it), in the kind's shape and not for the ear; code then makes the file from it.
@@ -1062,9 +1076,6 @@ async function answerRequest(
       if (fill && fill.tool === decision.tool && !fill.error) {
         if (locked && !lockSafe(fill.tool, fill.args)) return done(UNLOCK_FIRST);
         if (opts?.dryActions) return done(`[dry] ${fill.tool} ${JSON.stringify(fill.args)}`);
-        // iPhone: no live camera (ADR 0006); a photo is taken on the Ask screen instead.
-        if (onIphone() && fill.tool === 'camera' && fill.args.on === true)
-          return done(IPHONE.takePhotoFirst);
         const outcome = await runTool(fill.tool, fill.args, question, {
           routine: opts?.routine,
           offRecord,
@@ -1177,11 +1188,9 @@ async function answerRequest(
   // Asked what the camera sees with nothing to look at: said, never answered blind.
   if (lookNow && !image && !liveFrame)
     return done(
-      onIphone()
-        ? IPHONE.takePhotoFirst
-        : liveNow()
-          ? 'The live camera has no picture yet. Try again in a moment.'
-          : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
+      liveNow()
+        ? 'The live camera has no picture yet. Try again in a moment.'
+        : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
     );
   if (lastPhotoPath) image = lastPhotoPath;
   else if (liveFrame) image = liveFrame;
@@ -1252,7 +1261,11 @@ async function answerRequest(
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
   // Where it was asked from (a setting's page) and Off the record go with it too.
+  // What the app itself showed since the last question ("[app] Updated to 1.1.0"): a few
+  // compact lines, kept with the turn (shown.ts). Not in a routine's run or a part of a request.
+  const appNotes = offRecord || opts?.routine || opts?.part ? '' : shown.takeContext();
   const aboutPart =
+    appNotes +
     (aboutApp ? aboutAppNow(aboutTopic, undefined, aboutSetting) : '') +
     (opts?.where ? `${opts.where}\n` : '') +
     (offRecord ? OFF_RECORD_NOTE : '');
@@ -1389,7 +1402,7 @@ async function answerRequest(
       { role: 'model' as const, text },
     ].slice(-OFF_TURNS_KEPT * 2);
   if (!offRecord) {
-    conv.record(question, text, promptChars, Date.now());
+    conv.record(question, text, promptChars, Date.now(), appNotes || undefined);
     saveChatState(conv.state);
     const reason = idleBefore ? 'idle' : conv.compactReason(Date.now(), question);
     if (reason) compactChat(reason);

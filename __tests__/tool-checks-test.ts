@@ -18,6 +18,8 @@ jest.mock('react-native', () => ({
 jest.mock('expo', () => ({ requireOptionalNativeModule: () => null }));
 jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
 jest.mock('@/engine/interpreter', () => ({ openInterpreter: jest.fn(() => 'interpreting') }));
+// The approval gate is tested in approval-test.ts; here every call passes it.
+jest.mock('@/engine/approvals', () => ({ gateTool: async () => ({ ok: true, request: null }) }));
 jest.mock('@/engine/quick-commands', () => ({ runParsedCommand: jest.fn() }));
 jest.mock('@/engine/app-settings', () => ({}));
 jest.mock('@/engine/actions', () => ({ planIntent: jest.fn(async () => null) }));

@@ -30,6 +30,7 @@ import {
   Tappable,
   TextButton,
   Toggle,
+  useKeyboardUp,
   useScheme,
 } from '@/ui';
 
@@ -63,6 +64,7 @@ import {
 } from '@/engine/live-camera';
 import { setPreviewGrab } from '@/engine/camera-preview';
 import { notices } from '@/engine/notices';
+import { recordFailure } from '@/engine/shown-state';
 import { errorDetailsFor } from '@/engine/error-details';
 import {
   AnswerWatch,
@@ -136,7 +138,7 @@ import { opensReplyWindow, replyWindowLabel } from '@/engine/reply-window';
 import { getSettings } from '@/engine/settings';
 import { StreamingSpeaker } from '@/engine/speaker';
 import { Conversation } from '@/engine/conversation';
-import { IPHONE, onIphone } from '@/engine/platform-text';
+import { IPHONE, onIphone, platformText } from '@/engine/platform-text';
 import { wantsCameraNow } from '@/memory/search-logic';
 import { embedWhenIdle } from '@/memory/embed-idle';
 import { indexPhotosWhenIdle } from '@/memory/gallery';
@@ -556,6 +558,8 @@ export function AskScreen({
   const [listenIntro, setListenIntro] = useState(false);
   const noticeList = useNotices();
   const dark = useScheme() === 'dark' || offRecord;
+  // The keyboard covers the home indicator / navigation bar, so no room is kept for it then.
+  const keyboardUp = useKeyboardUp();
   const theme = dark ? DARK : LIGHT;
   // A theme switch redraws every message: the chat stays where it was (at the latest message
   // when it was following), not wherever the redraw leaves it (owner's phone, 30 Nov).
@@ -1568,10 +1572,19 @@ export function AskScreen({
         ? target
         : null;
     if (editingRef.current) setEditing(null);
-    // iPhone: no live camera to look through (ADR 0006). "What am I looking at?" with no photo
+    // iPhone with Live off: nothing to look through. "What am I looking at?" with no photo
     // opens the camera instead of asking the model blind; the shutter puts the photo in the
     // composer with the question, and Send asks.
-    if (onIphone() && !grab && !photoNow && !att && !manyNow && wantsCameraNow(q)) {
+    // With Live on there is something to look through: the question is asked as it is.
+    if (
+      onIphone() &&
+      !liveCameraOn() &&
+      !grab &&
+      !photoNow &&
+      !att &&
+      !manyNow &&
+      wantsCameraNow(q)
+    ) {
       // The words stay in the box here (the photo goes with them), so a second press handled
       // before the screen has drawn again is told apart by this flag, not by an empty box.
       if (openingCameraRef.current) return;
@@ -1939,6 +1952,9 @@ export function AskScreen({
           code: 'answer-timeout',
         });
         const message = imagePath ? STALLED_PHOTO_TEXT : STALLED_TEXT;
+        recordFailure('it stalled: no progress for a while', () =>
+          errorDetailsFor(imagePath ? 'photo answer' : 'answer', stall),
+        );
         // What was written so far stays; the plain line and Retry follow it in the bubble.
         const id = bubbleId;
         setMessages((m) =>
@@ -2058,6 +2074,7 @@ export function AskScreen({
         }),
       );
       console.log(`[ask] ${stopped ? 'stopped' : 'failed'}: ${errorLabel(e)}`);
+      if (!stopped) recordFailure(errorLabel(e), () => errorDetailsFor('answer', e));
       if (!stopped) announce(FAILED_TEXT);
     } finally {
       if (tick) clearInterval(tick);
@@ -2534,7 +2551,10 @@ export function AskScreen({
 
   return (
     <ForceScheme scheme={dark ? 'dark' : 'light'}>
-      <SafeAreaView style={[styles.flex, { backgroundColor: theme.bg }]}>
+      <SafeAreaView
+        edges={keyboardUp ? ['top', 'left', 'right'] : ['top', 'bottom', 'left', 'right']}
+        style={[styles.flex, { backgroundColor: theme.bg }]}
+      >
         {focused ? <StatusBar style={dark ? 'light' : 'dark'} /> : null}
         <KeyboardAvoidingView style={styles.flex} behavior="padding">
           <ChatHeader
@@ -2569,29 +2589,28 @@ export function AskScreen({
                 />
               )}
               {live ? <LiveStatus visible={focused} /> : null}
-              {/* Live camera memory films in the background: Android only (ADR 0006). */}
-              {Platform.OS !== 'ios' && (
-                // A labelled switch, not a badge: it was taken for a status (phone check, 30 Nov).
-                <View style={styles.liveToggle}>
-                  <View style={styles.liveText}>
-                    <View style={styles.liveTitle}>
-                      {live ? <View style={styles.liveDot} /> : null}
-                      <AppText variant="label" tone="onMedia">
-                        Live memory
-                      </AppText>
-                    </View>
-                    <AppText variant="caption" tone="onMedia">
-                      Remembers what the camera sees.
+              {/* Android: live camera memory (it films in the background and remembers). iPhone:
+                  the live camera sees only while the app is open and keeps nothing (ADR 0006). */}
+              {/* A labelled switch, not a badge: it was taken for a status (phone check, 30 Nov). */}
+              <View style={styles.liveToggle}>
+                <View style={styles.liveText}>
+                  <View style={styles.liveTitle}>
+                    {live ? <View style={styles.liveDot} /> : null}
+                    <AppText variant="label" tone="onMedia">
+                      {platformText('liveSwitch')}
                     </AppText>
                   </View>
-                  <Toggle
-                    value={live}
-                    onChange={() => void toggleLive()}
-                    accessibilityLabel="Live camera memory"
-                    accessibilityHint="Remembers what the camera sees."
-                  />
+                  <AppText variant="caption" tone="onMedia">
+                    {platformText('liveSwitchHint')}
+                  </AppText>
                 </View>
-              )}
+                <Toggle
+                  value={live}
+                  onChange={() => void toggleLive()}
+                  accessibilityLabel={onIphone() ? 'Live camera' : 'Live camera memory'}
+                  accessibilityHint={platformText('liveSwitchHint')}
+                />
+              </View>
               <IconButton
                 name="close"
                 size={22}
