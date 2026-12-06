@@ -45,8 +45,11 @@ export function readTextOf(momentId: number): Promise<void> {
         OCR_FOUND,
         momentId,
       ]);
+      // A camera frame also keeps the words in its own row (no row for an ordinary photo).
+      await db.execute('UPDATE frame_meta SET ocr_text = ? WHERE moment_id = ?', [read, momentId]);
     } else {
       await db.execute('UPDATE moments SET photo_ocr = ? WHERE id = ?', [OCR_NO_TEXT, momentId]);
+      await db.execute('UPDATE frame_meta SET ocr_text = ? WHERE moment_id = ?', ['', momentId]);
     }
   });
 }

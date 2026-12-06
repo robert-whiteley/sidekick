@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import dev.sidekick.engine.camera.cameraFrameFunctions
+import dev.sidekick.engine.frames.frameFastFunctions
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
@@ -691,6 +692,7 @@ class SidekickNativeModule : Module() {
     Function("cameraStatus") { dev.sidekick.engine.camera.LiveCapture.status() }
     Function("cameraHold") { hold: Boolean -> dev.sidekick.engine.camera.LiveCapture.holdForAnswer(hold) }
     cameraFrameFunctions { context }
+    frameFastFunctions()
     Function("cameraFramesDrain") { max: Int? -> dev.sidekick.engine.camera.FrameJournal.drain(context, max ?: Int.MAX_VALUE) }
     Function("cameraLatestFrames") { n: Int -> dev.sidekick.engine.camera.LiveCapture.latestFrames(context, n) }
     AsyncFunction("cameraVideoBetween") { fromMs: Double, toMs: Double ->

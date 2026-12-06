@@ -308,6 +308,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   embed(modelPath: string, texts: string[], dims: number): Promise<number[][]>;
   /** Normalised photo embeddings in the same space as [embed] (needs the text+vision model). */
   embedImages(modelPath: string, photoPaths: string[], dims: number): Promise<number[][]>;
+  /**
+   * Android: the unit vector (512 numbers) of a question's 77 CLIP token ids from the fast text
+   * model, in the space of the live frames' fast vectors (FastEmbedder.kt).
+   */
+  embedTextFast(modelPath: string, ids: number[]): Promise<number[]>;
   embedUnload(): Promise<void>;
   /**
    * Phone search: a small upright JPEG copy of an allowed photo (Android: content:// or file://;

@@ -15,6 +15,7 @@ import dev.sidekick.engine.Embedder
 import dev.sidekick.engine.Engines
 import dev.sidekick.engine.Ocr
 import dev.sidekick.engine.Places
+import dev.sidekick.engine.frames.FastEmbedder
 import dev.sidekick.engine.usb.UsbCameras
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,6 +43,8 @@ object LiveCapture {
   private const val WAKE_MS = 10 * 60_000L
   /** Frames embedded in one go before the queue is looked at again. */
   private const val EMBED_RUN = 4
+  /** CPU threads for the fast embedder: its frames are cheap, so two keep a burst short without a spike. */
+  private const val FAST_THREADS = 2
   private const val THUMB_EDGE = 320
   private const val SHARP_EDGE = 160
   /** The frames a question is shown: 768 px (what the answer pass reads), the last 30 s, at most 8 MB. */
@@ -244,6 +247,7 @@ object LiveCapture {
       ring.clear()
       prevSignature = null
     }
+    embedExec.execute { FastEmbedder.unload() }
     releaseWake()
     lockPaused = false
     emit(mapOf("kind" to "status", "running" to false))
@@ -507,22 +511,36 @@ object LiveCapture {
     if (files.isEmpty()) return -1
     val cfg = config
     val model = cfg.embedModelPath?.takeIf { File(it).exists() }
-    if (model != null && !canEmbed(ctx)) return 5
+    // The fast model (small, a fraction of a second a frame) makes every frame searchable at once,
+    // even while EmbeddingGemma waits for its CPU budget or for the chat model's memory.
+    val fast = cfg.fastVisionPath?.takeIf { File(it).exists() }
+    if (fast != null && EmbedGate.held(hold, holdUntil, System.currentTimeMillis())) return 5
+    if (fast == null && model != null && !canEmbed(ctx)) return 5
     val started = System.currentTimeMillis()
     var done = 0
     var embedded = 0
+    var fastDone = 0
     for (f in files.take(EMBED_RUN)) {
-      // Held again since the last one: leave the rest for after the answer.
-      if (model != null && done > 0 && !canEmbed(ctx)) break
-      // CPU budget (EmbedBudget): busy time and frames a minute are capped; the rest wait.
-      if (model != null && !budget.mayStart(System.currentTimeMillis(), avgEmbedMs)) break
+      val gemmaOk = model != null && canEmbed(ctx) && budget.mayStart(System.currentTimeMillis(), avgEmbedMs)
+      // Without the fast model, behave as before: wait for the big model's turn.
+      if (fast == null && model != null && !gemmaOk) break
+      if (fast != null && EmbedGate.held(hold, holdUntil, System.currentTimeMillis())) break
       val e = runCatching { JSONObject(f.readText()) }.getOrNull()
       if (e == null || !File(e.optString("path")).exists()) {
         f.delete()
         continue
       }
+      if (fast != null) {
+        val tf = System.currentTimeMillis()
+        val v2 = runCatching { FastEmbedder.embedImageFile(fast, FAST_THREADS, e.getString("path")) }.getOrNull()
+        e.put("vec2", v2?.let { JSONArray().apply { it.forEach { x -> put(x) } } } ?: JSONObject.NULL)
+        if (v2 != null) {
+          fastDone++
+          Log.i(TAG, "[frame] embedded in ${System.currentTimeMillis() - tf} ms (fast)")
+        }
+      }
       val t1 = System.currentTimeMillis()
-      val v = if (model == null) null else Embedder.embedImages(ctx, model, listOf(e.getString("path")), cfg.dims).firstOrNull()
+      val v = if (!gemmaOk) null else Embedder.embedImages(ctx, model!!, listOf(e.getString("path")), cfg.dims).firstOrNull()
       if (v != null) {
         val took1 = System.currentTimeMillis() - t1
         budget.record(System.currentTimeMillis(), took1)
@@ -535,10 +553,11 @@ object LiveCapture {
       if (v != null) embedded++
     }
     val tookMs = System.currentTimeMillis() - started
-    Log.i(TAG, "journaled $done frames ($embedded embedded) in $tookMs ms")
+    Log.i(TAG, "journaled $done frames ($embedded embedded, $fastDone fast) in $tookMs ms")
     // Pace the work: a phone filming and embedding flat out was at 5 cores and hot within 5 minutes.
     // Idle for as long again (twice when already slowed for heat or battery) unless charging.
     val rest = EmbedPace.restSec(tookMs, embedded, charging = deviceState(ctx).charging, throttled = rates?.reason != null)
+    if (fast != null) return if (files.size > done) maxOf(rest, 1L) else -1
     if (model != null && files.size > done && !budget.mayStart(System.currentTimeMillis(), avgEmbedMs)) {
       Log.i(TAG, "[frame] embed budget full: cores=${"%.1f".format(budget.coresUsed(System.currentTimeMillis()))}, $done waiting")
       return maxOf(rest, budget.waitMs(System.currentTimeMillis()) / 1000).coerceAtMost(30L)

@@ -2492,3 +2492,35 @@ context 96/102 (main 95–96). The decide and fill score lines were not read fro
 decide cases (Google search, opening hours, an unknown term) and `LENS_CASES` (phone bench, not run).
 Prompt budgets raised for the lookup line (+76 characters) and `lens_search` (a turn tool, read only
 with a photo): sorter rows 11,810 / 10,950 / 11,185 / 11,495, rare-state lines 660.
+
+## Fast frame embedder, spike S1 (6 Dec 2026, cloud CPU)
+
+Candidates for the live-frame vector, measured with ONNX Runtime on a cloud Xeon core (2.1 GHz,
+1 thread, int8 dynamic quantisation), on the generated SK videos (`scripts/video-fixtures`): one
+frame a second, 640 px JPEG as the app keeps them (630 frames, six videos), 55 text questions made
+from the truth files (places, objects, signs, trees, cars, gates...). A question counts as found
+when a top-k frame of the same video lies in the event's time window. Scripts: `bench/frames`.
+
+| Model                         | recall@1 | recall@5 | ms a frame (p50 / p95) | ms a question | download     |
+| ----------------------------- | -------- | -------- | ---------------------- | ------------- | ------------ |
+| TinyCLIP 39M/16 int8 (chosen) | 0.473    | 0.909    | 51 / 58                | 9             | 39 + 45 MB   |
+| TinyCLIP 39M/16 fp32          | 0.491    | 0.927    | 148 / 170              | 26            | 154 + 178 MB |
+| SigLIP 2 B/16 224 int8        | 0.509    | 0.873    | 85 / 100               | 28            | 94 + 283 MB  |
+
+The ms a frame include decoding the JPEG and resizing it. Int8 costs 2 recall points and is 3 times
+faster. The fp32 and int8 TinyCLIP text models agree (cosine 1.0000 for a test question), and the
+int64 token ids were swapped for float ids in the app's text model (`OrtShim` runs float tensors only).
+The tokenizer in `src/memory/clip-bpe.ts` gives the same ids as OpenAI CLIP's for 11 test strings
+(`__tests__/clip-bpe-test.ts`).
+
+Decision by the plan's rule (4.2): 3 frames a second cool, 0.3 s a frame, 0.8 s hot p95 are all met by
+a wide margin on this CPU (a phone core is typically 3 to 6 times slower: the DEVICE row below
+settles it). The rule's last line, recall@5 no more than 10 points under EmbeddingGemma's, could not
+be run here: the EmbeddingGemma file sits on a host the cloud session cannot reach. The absolute
+recall@5 of 0.91 is recorded instead; run the same questions through EmbeddingGemma on the phone
+(or any machine with the file) to close it. Not run: the TinyCLIP 8M and 40M/32 and CLIP B/32 ONNX
+files (their host is blocked from the cloud session).
+
+| ID     | What                                                                                          | Pass                                          |
+| ------ | --------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| DEVICE | Pixel 5, cool then hot (after 20 min of live camera): `[frame] embedded in N ms (fast)` lines | median at most 300 ms, p95 hot at most 800 ms |
