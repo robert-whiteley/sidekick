@@ -64,6 +64,7 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   list_watches: t('read', null),
   make_picture: t('device', null),
   edit_photo: t('device', null),
+  lens_search: t('send', 'Google Lens'),
   save_as: t('device', null),
   remember: {
     risk: 'device',
@@ -349,6 +350,16 @@ export function auditNote(
  */
 export function requestForDraft(d: Draft, app?: string): ApprovalRequest {
   switch (d.kind) {
+    case 'lens':
+      return {
+        tool: 'lens_search',
+        risk: 'send',
+        app: 'Google Lens',
+        action: 'Send this photo to Google Lens',
+        recipients: ['Google Lens'],
+        content: '',
+        attachments: [{ uri: d.fields.photo, name: 'photo', kind: 'image' }],
+      };
     case 'message':
       return {
         tool: d.fields.replyKey ? 'reply_message' : 'message',

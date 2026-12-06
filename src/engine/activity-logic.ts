@@ -113,6 +113,8 @@ export const RECORDED_ELSEWHERE: Record<string, string> = {
   routine: 'assistant.ts: when the routine is made; routines.ts: each run',
   name_place: 'location.ts: when the place is saved',
   edit_photo: 'assistant.ts: the edited copy, as a saved file',
+  lens_search:
+    'actions.ts: the Google Lens card records itself when the photo is sent or the card cancelled',
 };
 
 /** Action tools that are not recorded, and why (they change nothing outside the chat screen). */
@@ -235,6 +237,15 @@ export function entryForDraft(
         kind: 'call',
         app: 'Phone',
         item: clip(d.fields.name, ITEM_MAX),
+        note,
+      };
+    case 'lens':
+      return {
+        ...base,
+        tool: 'lens_search',
+        kind: 'phone',
+        app: 'Google Lens',
+        item: 'A photo, searched with Google Lens',
         note,
       };
     case 'event':

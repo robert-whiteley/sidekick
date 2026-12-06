@@ -1,5 +1,12 @@
 import { beginApprovalRequest, endApprovalRequest } from '@/engine/approvals';
-import { answerReadBack, autoSend, beginReadBack, draftSummary, drafts } from '@/engine/actions';
+import {
+  answerReadBack,
+  autoSend,
+  beginReadBack,
+  draftSummary,
+  drafts,
+  planLens,
+} from '@/engine/actions';
 import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
@@ -589,7 +596,8 @@ async function answerRequest(
       plan.kind === 'reply'
         ? plan.text
         : draftSummary(plan.draft, opts?.routine ? 'ask' : undefined);
-    if (draftId && !opts?.routine && readBackOn(!!opts?.spoken)) {
+    const photoCard = plan.kind === 'draft' && plan.draft.kind === 'lens';
+    if (draftId && !photoCard && !opts?.routine && readBackOn(!!opts?.spoken)) {
       const said = beginReadBack(draftId);
       if (said) [text, readBackId] = [said, draftId];
     }
@@ -748,6 +756,10 @@ async function answerRequest(
           ...(r.local ? { local: true } : {}),
         };
       }
+      case 'lens_search':
+        // A card showing the photo: it goes to Google Lens only when the card's button is tapped.
+        if (!photoNow) return null;
+        return finishPlan(planLens(photoNow, new Date()));
       case 'edit_photo': {
         // "Make the background white", "turn it the right way up": a new, edited copy.
         if (!photoNow) return null;

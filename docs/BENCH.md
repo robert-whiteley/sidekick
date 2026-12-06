@@ -2477,3 +2477,11 @@ frames recall should have found handed over), scored by `score.ts` against the t
 system prompt), so the live-video recall work can be scored with the same table. No score is recorded
 here yet: the bench was written in a session with no model and no network to fetch one; the first
 run's baseline goes in this section.
+
+### Google lookups: lookup line and lens_search (6 Dec 2026)
+
+Model benches on the cloud runner on the branch (run 47679652078): all parts and score jobs passed;
+context 96/102 (main 95–96). The decide and fill score lines were not read from the logs. Added 4
+decide cases (Google search, opening hours, an unknown term) and `LENS_CASES` (phone bench, not run).
+Prompt budgets raised for the lookup line (+76 characters) and `lens_search` (a turn tool, read only
+with a photo): sorter rows 11,810 / 10,950 / 11,185 / 11,495, rare-state lines 660.

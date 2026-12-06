@@ -5,7 +5,7 @@
  * says "send it". See docs/decisions/0008-integrations.md.
  */
 
-export type DraftKind = 'message' | 'email' | 'event' | 'call';
+export type DraftKind = 'message' | 'email' | 'event' | 'call' | 'lens';
 
 /** Where a message goes. 'auto' = the app the person was last messaged in, else SMS. */
 export type MessageApp = 'whatsapp' | 'sms' | 'telegram' | 'signal' | 'auto';
@@ -43,11 +43,15 @@ export type EventFields = {
 
 export type CallFields = { name: string; to: string | null };
 
+/** A photo to hand to Google Lens (a reverse image search); it leaves the phone only on the tap. */
+export type LensFields = { photo: string };
+
 export type DraftFieldsByKind = {
   message: MessageFields;
   email: EmailFields;
   event: EventFields;
   call: CallFields;
+  lens: LensFields;
 };
 
 export type Draft<K extends DraftKind = DraftKind> = {
