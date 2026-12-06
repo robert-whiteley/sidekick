@@ -41,6 +41,18 @@ const lines = (s) => s.split('\n').filter(Boolean);
 export function mergeInto(dir, entries, identity = {}) {
   const attrs = join(mkdtempSync(join(tmpdir(), 'train-attrs-')), 'attributes');
   writeFileSync(attrs, '*.md merge=union\n*.MD merge=union\n');
+  const has = (k) => {
+    try {
+      return git(dir, ['config', k]).trim() !== '';
+    } catch {
+      return false;
+    }
+  };
+  // A runner or a fresh checkout has no git identity; a merge commit needs one.
+  identity = {
+    email: identity.email ?? (has('user.email') ? undefined : 'train@users.noreply.github.com'),
+    name: identity.name ?? (has('user.name') ? undefined : 'train'),
+  };
   const cfg = [
     '-c',
     `core.attributesFile=${attrs}`,
