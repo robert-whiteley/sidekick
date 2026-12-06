@@ -4,6 +4,7 @@
  * answer and puts the message first. Pure logic; tested in __tests__/send-queue-test.ts.
  */
 import type { Heard } from '@/engine/decide-logic';
+import type { ChatInput } from '@/engine/many-inputs-logic';
 
 import type { ComposerPhoto, SentFile } from './composer-attachments';
 
@@ -21,6 +22,8 @@ export type QueuedMessage = {
   photo?: ComposerPhoto;
   /** A file sent with it from the composer (it is the chat's attachment by then): its chip. */
   file?: SentFile;
+  /** Several photos and files sent with it from the composer: read as one when its turn comes. */
+  inputs?: ChatInput[];
   /** Shown in the chat instead of [text] (chat-bridge.ts Outgoing). */
   label?: string;
   /** Where it was asked from, for the answer only. */
@@ -33,7 +36,9 @@ export type QueuedMessage = {
 
 /** Adds a message at the end; empty text is not queued, unless a photo goes with it. */
 export function enqueue(queue: QueuedMessage[], m: QueuedMessage): QueuedMessage[] {
-  return m.text.trim() || m.photo ? [...queue, { ...m, text: m.text.trim() }] : queue;
+  return m.text.trim() || m.photo || m.inputs?.length
+    ? [...queue, { ...m, text: m.text.trim() }]
+    : queue;
 }
 
 /** Takes a queued message out (Remove, or it started). */
