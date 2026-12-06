@@ -6,7 +6,16 @@
  * with the request, and a pick of a tool that can't act now is answered.
  */
 import { decideRequest } from '@/engine/decide';
-import { coldSorterSystem, keptTools, sorterLabel, sorterSystem } from '@/engine/decide-logic';
+import {
+  coldSorterSystem,
+  DELETE_KINDS,
+  DELETE_SYSTEM,
+  keptTools,
+  parseDeleteKind,
+  sorterLabel,
+  sorterSystem,
+} from '@/engine/decide-logic';
+import { TOOLS } from '@/engine/tools-logic';
 
 const mockAsk = jest.fn(async (..._a: unknown[]) => ({ text: 'answer' }));
 /** The kept sorter prompt isn't read in yet (llm.ts sidePromptCold). */
@@ -118,6 +127,82 @@ test('a request about something else, with a card waiting, is sorted as if none 
   });
 });
 
+describe('what a delete request deletes (asked after the sorter picks delete_event)', () => {
+  test('the kind the model names goes to that kind’s own tool', async () => {
+    mockAsk.mockClear();
+    mockAsk.mockResolvedValueOnce({ text: 'delete_event' }).mockResolvedValueOnce({ text: 'B' });
+    const r = await decideRequest('Delete my reminder to call the bank');
+    expect(r.decision).toEqual({ kind: 'do', tool: 'todo_list' });
+    expect(r.reply).toBe('delete_event > todo_list');
+    const [prompt, , , o] = mockAsk.mock.calls[1] as [string, null, unknown, { system: string }];
+    expect(prompt).toContain('Request: "Delete my reminder to call the bank"');
+    expect(o.system).toBe(DELETE_SYSTEM);
+  });
+
+  test('a calendar event, something else or an unread reply stays with delete_event', async () => {
+    for (const said of ['A', 'H', 'hmm', '']) {
+      mockAsk.mockClear();
+      mockAsk.mockResolvedValueOnce({ text: 'delete_event' }).mockResolvedValueOnce({ text: said });
+      const r = await decideRequest('Delete my dentist appointment on Friday');
+      expect(r.decision).toEqual({ kind: 'do', tool: 'delete_event' });
+    }
+  });
+
+  test('with a card waiting and the request about something else, it is asked too', async () => {
+    const card = { text: 'Delete 1 reminder: “water the test plants”?', question: 'Delete it' };
+    mockAsk.mockClear();
+    mockAsk
+      .mockResolvedValueOnce({ text: 'C' })
+      .mockResolvedValueOnce({ text: 'delete_event' })
+      .mockResolvedValueOnce({ text: 'B' });
+    const r = await decideRequest('Delete my reminder to call the bank', { card });
+    expect(r.decision).toEqual({ kind: 'do', tool: 'todo_list' });
+  });
+
+  test('not asked for another tool, a reply to the last exchange or several things', async () => {
+    mockAsk.mockClear();
+    mockAsk.mockResolvedValueOnce({ text: 'todo_list' });
+    await decideRequest('Delete the reminder about the dentist');
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+    mockAsk.mockClear();
+    mockAsk.mockResolvedValueOnce({ text: 'A' }).mockResolvedValueOnce({ text: 'delete_event' });
+    const r = await decideRequest('delete it', { previous: { q: 'When is yoga?', a: 'At 6.' } });
+    expect(mockAsk).toHaveBeenCalledTimes(2);
+    expect(r.decision).toMatchObject({ tool: 'delete_event' });
+    mockAsk.mockClear();
+    mockAsk.mockResolvedValueOnce({ text: 'delete_event, timer' });
+    await decideRequest('Cancel my 3pm meeting and set a timer for 5 minutes');
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+  });
+
+  test('every kind is a catalog tool, said once in a short prompt', () => {
+    for (const [letter, tool] of DELETE_KINDS) {
+      if (tool) expect(TOOLS.some((t) => t.name === tool)).toBe(true);
+      expect(parseDeleteKind(` ${letter}.`)).toBe(tool);
+    }
+    expect(parseDeleteKind('B: a reminder')).toBe('todo_list');
+    expect(parseDeleteKind('Bank')).toBeNull();
+    expect(DELETE_SYSTEM.length).toBeLessThanOrEqual(1000);
+  });
+});
+
+test('a heard request given a word for several things is sorted again without its name', async () => {
+  const heard = { line: "Sidekick, what's the weather tomorrow?", voice: 'unknown' as const };
+  mockAsk.mockClear();
+  mockAsk
+    .mockResolvedValueOnce({ text: 'answer, weather' })
+    .mockResolvedValueOnce({ text: 'weather' });
+  const r = await decideRequest("what's the weather tomorrow?", { heard });
+  expect(r.decision).toEqual({ kind: 'do', tool: 'weather' });
+  expect(r.several).toBe(false);
+  expect(mockAsk.mock.calls[1][0]).toBe("Request: what's the weather tomorrow?");
+  // One word, or ignore: sorted once.
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'ignore' });
+  expect((await decideRequest('x', { heard })).decision).toEqual({ kind: 'ignore' });
+  expect(mockAsk).toHaveBeenCalledTimes(1);
+});
+
 test('make_picture is always offered, so a drawing request never becomes a web search', async () => {
   expect(await systemFor({})).toMatch(/^make_picture: /m);
   expect(await systemFor({ photo: true })).toMatch(/^make_picture: /m);
@@ -162,16 +247,15 @@ test('with a file attached, tools reading the camera, the phone or a typed sum a
     'scan',
     'camera',
     'camera_app',
-    'save_as',
     'watch',
     'calculate',
     'convert',
     'clipboard',
     'recap',
   ])
-    // With an answer in the chat too: save_as saves that answer, not the attached file.
     expect(await pickFor(t, { file: true, device: { answer: true } })).toEqual({ kind: 'answer' });
-  for (const t of ['app_setting', 'message', 'alarm', 'timer', 'translate'])
+  // save_as stays: "turn this into slides" makes a file from the attached one.
+  for (const t of ['app_setting', 'message', 'alarm', 'timer', 'translate', 'save_as'])
     expect(await pickFor(t, { file: true })).toMatchObject({ tool: t });
   expect(await pickFor('scan', {})).toMatchObject({ tool: 'scan' });
   expect(await pickFor('calculate', {})).toMatchObject({ tool: 'calculate' });
@@ -253,8 +337,9 @@ test('with the live camera on, the request says so; the kept prompt is the same'
   expect(mockAsk.mock.calls[0][0]).toMatch(/Request \(with a photo\): What is this\?$/);
 });
 
-test('repeat, the watch tools and the interpreter always act: their handler says what is wrong', async () => {
-  for (const t of ['repeat', 'stop_watching', 'list_watches', 'interpreter']) {
+// save_as makes a file from the last answer, from new content or from what is attached.
+test('repeat, the watch tools, the interpreter and save_as always act: their handler says what is wrong', async () => {
+  for (const t of ['repeat', 'stop_watching', 'list_watches', 'interpreter', 'save_as']) {
     expect(await systemFor({})).toMatch(new RegExp(`^${t}: `, 'm'));
     expect(await pickFor(t, {})).toMatchObject({ tool: t });
   }
@@ -262,7 +347,6 @@ test('repeat, the watch tools and the interpreter always act: their handler says
 
 test('tools of a common state stay in the kept prompt, and act only in their state', async () => {
   const cases: [string, Opts][] = [
-    ['save_as', { device: { answer: true } }],
     ['file_action', { device: { found: true } }],
     ['screen_text', { photo: true, device: { screen: true } }],
   ];

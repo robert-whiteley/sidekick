@@ -1,8 +1,8 @@
 import AppIntents
 internal import ExpoAppIntents
 
-// iPhone quick access (Siri, the Shortcuts app, the Action Button, a Shortcut control in Control
-// Center). Each intent opens Sidekick and hands the request to JavaScript
+// iPhone quick access (Siri, the Shortcuts app, the Action Button, Sidekick's own controls in
+// Control Center on iOS 18 and later, a Shortcut control before that). Each intent opens Sidekick and hands the request to JavaScript
 // (src/engine/app-intents.ts); the answer is shown and spoken in the app, since iOS doesn't let
 // an app keep listening or run the model in the background. Compiled into the app target by
 // expo-app-intents (Apple only reads App Shortcuts from the app target, not from pods).
@@ -56,6 +56,22 @@ struct LookIntent: AppIntent {
   @MainActor
   func perform() async throws -> some IntentResult {
     await AppIntentDispatcher.shared.dispatch(name: "look")
+    return .result()
+  }
+}
+
+/// Only brings Sidekick to the front (the "Ask Sidekick" control in Control Center; a question
+/// needs typing, which a control can't do). The widget extension has intents with the same
+/// names (targets/widgets/Controls.swift): iOS draws the control from those and runs these.
+struct OpenSidekickIntent: AppIntent {
+  static let title: LocalizedStringResource = "Open Sidekick"
+  static var description: IntentDescription {
+    IntentDescription("Opens Sidekick, ready for your question.")
+  }
+  static let openAppWhenRun: Bool = true
+
+  @MainActor
+  func perform() async throws -> some IntentResult {
     return .result()
   }
 }
