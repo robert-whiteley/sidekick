@@ -588,7 +588,8 @@ replay() {
   A shell am start -a dev.sidekick.debug.REPLAY "${args[@]}" >/dev/null
 }
 replay_stop() { A shell am start -a dev.sidekick.debug.REPLAY --ez stop true >/dev/null 2>&1; }
-frames_seen() { grep -ac '\[replay\] frame' "$VLOG" 2>/dev/null || echo 0; }
+# grep -c prints 0 and exits 1 when nothing matches, so `|| echo 0` would print two lines.
+frames_seen() { local n; n=$(grep -ac '\[replay\] frame' "$VLOG" 2>/dev/null) || true; echo "${n:-0}"; }
 # wait_frames <n more than now> [seconds]: until the replay camera has handed that many more frames on.
 wait_frames() {
   local want=$(( $(frames_seen) + $1 )) end=$((SECONDS + ${2:-120}))
