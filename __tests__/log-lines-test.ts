@@ -260,6 +260,7 @@ const REVIEWED: Record<string, string[]> = {
     'id',
     'lists.map((l) => l.length)',
   ],
+  'src/video/player.ts': ['d.now() - t0', 'd.now() - f0', 'd.now() - a0'], // times, from an injected clock
   'src/web/lookup.ts': [
     'tWords',
     "[...new Set(found.map((w) => w.name))].join(', ')", // Wikipedia, DuckDuckGo …: the app's sources

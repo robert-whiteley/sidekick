@@ -387,6 +387,15 @@ class SidekickNativeModule : Module() {
       }
     }
 
+    // A video the user gave a link to, read in a player nobody sees (VideoPlayer.kt): captions and
+    // pictures, nothing downloaded. The app asks (step) and reads back (poll); the page never calls.
+    AsyncFunction("videoPlayerStart") { url: String, userAgent: String, script: String, timeoutMs: Int, promise: Promise ->
+      VideoPlayer.start(context, appContext.currentActivity, url, userAgent, script, timeoutMs) { promise.resolve(it) }
+    }
+    Function("videoPlayerStep") { name: String, args: String -> VideoPlayer.step(name, args) }
+    AsyncFunction("videoPlayerPoll") { promise: Promise -> VideoPlayer.poll { promise.resolve(it) } }
+    Function("videoPlayerStop") { VideoPlayer.stop() }
+
     // Wi-Fi from a QR code: the system "Save this network?" sheet (Android 11+); false if not shown.
     Function("wifiAddNetwork") { ssid: String, password: String?, security: String -> Codes.addWifi(context, ssid, password, security) }
 

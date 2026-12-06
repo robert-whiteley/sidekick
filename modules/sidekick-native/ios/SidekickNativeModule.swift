@@ -314,6 +314,26 @@ public class SidekickNativeModule: Module {
       }
     }
 
+    // A video the user gave a link to, read in a player nobody sees (VideoPlayer.swift): captions
+    // and pictures, nothing downloaded. The app asks (step) and reads back (poll); the page never calls.
+    AsyncFunction("videoPlayerStart") {
+      (url: String, userAgent: String, script: String, timeoutMs: Int, promise: Promise) in
+      Task { @MainActor in
+        promise.resolve(await VideoPlayer.start(url, userAgent, script, timeoutMs))
+      }
+    }
+    Function("videoPlayerStep") { (name: String, args: String) -> Bool in
+      let ok = VideoPlayer.stepAllowed(name, args)
+      if ok { Task { @MainActor in VideoPlayer.step(name, args) } }
+      return ok
+    }
+    AsyncFunction("videoPlayerPoll") { (promise: Promise) in
+      Task { @MainActor in promise.resolve(await VideoPlayer.poll()) }
+    }
+    Function("videoPlayerStop") { () -> Void in
+      Task { @MainActor in VideoPlayer.stop() }
+    }
+
     Function("pdfCanReadText") { () -> Bool in true }
 
     AsyncFunction("pdfPageText") { (uri: String, index: Int) -> [String: Any] in

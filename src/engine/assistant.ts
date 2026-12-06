@@ -980,6 +980,7 @@ async function answerRequest(
       waitingOnline: r.waitingOnline,
       local: !r.web,
       attach: r.attach,
+      link: r.link,
     };
   }
 

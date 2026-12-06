@@ -223,6 +223,21 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     timeoutMs: number,
     maxChars: number,
   ): Promise<{ url: string; title: string; html: string; text: string } | null>;
+  /**
+   * A video link read in a player nobody sees (Android WebView, iPhone WKWebView): nothing
+   * downloaded or kept, the page can't call the app. [videoPlayerStep] asks the page to run one
+   * of a fixed list of steps, [videoPlayerPoll] reads back what it queued as a JSON list. Called
+   * only by src/video/player.ts. Start resolves false when the view could not be shown.
+   */
+  videoPlayerStart?(
+    url: string,
+    userAgent: string,
+    script: string,
+    timeoutMs: number,
+  ): Promise<boolean>;
+  videoPlayerStep?(name: string, argsJson: string): boolean;
+  videoPlayerPoll?(): Promise<string>;
+  videoPlayerStop?(): void;
   /** Android 11+: the system "Save this network?" sheet for a Wi-Fi QR code; false if not shown. */
   wifiAddNetwork?(ssid: string, password: string | null, security: string): boolean;
   /** Android: long-press app icon shortcuts (Ask, Listen, Camera, Remember this). */
