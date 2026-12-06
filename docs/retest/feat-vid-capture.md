@@ -71,6 +71,15 @@ reason=repeat:R,blurred:B` (one line a minute). Pass: `blurred` is more than 0 w
     Pass: after 8 s of no picture the log says `no picture yet: trying the next mode` and the
     picture comes back at 720p, not the phone camera. [S2]
 
+11. Phone on a stand facing the laptop, Live on. Compare a frame in the Timeline with the Camera
+    app at 1x. Pass: the same whole scene (4:3, nothing cut off top and bottom). A "what does this
+    sign say" look uses the sharpest frame of the last 5 s, not the newest. Moire from a screen is the
+    camera's, not fixable here. [L1, L8]
+12. Film for 10 minutes with video playing, off the charger. Pass: `adb logcat -s SidekickCapture`
+    shows `journaled N frames (N embedded) in T ms` with gaps of about T between runs, and the
+    embed threads use well under a core on average (was 4 threads at 47 to 58 s a minute each);
+    the "phone is hot" notice comes later than 5 minutes.
+
 ## Not done in this branch (see the PR)
 
 - iPhone ring buffer and foreground keyframes: needs #224 merged and an iPhone [P1, P2, P3].
