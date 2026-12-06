@@ -45,6 +45,7 @@ import {
   TextButton,
   TextField,
   useColors,
+  useInsets,
 } from '@/ui';
 
 const MEDIA = DARK_COLORS;
@@ -79,6 +80,7 @@ export function MomentPlayer(props: MomentPlayerProps) {
 
 function VisualMoment(props: MomentPlayerProps & { kind: 'video' | 'photo' }) {
   const [full, setFull] = useState(false);
+  const inset = useInsets();
   const body = (isFull: boolean) =>
     props.kind === 'video' ? (
       <VideoMoment {...props} full={isFull} onExpand={() => setFull(true)} />
@@ -89,12 +91,18 @@ function VisualMoment(props: MomentPlayerProps & { kind: 'video' | 'photo' }) {
     <>
       {body(false)}
       <Modal visible={full} animationType="fade" onRequestClose={() => setFull(false)}>
-        <View style={styles.fullScreen}>
+        <View
+          style={[
+            styles.fullScreen,
+            { paddingBottom: inset.bottom, paddingLeft: inset.left, paddingRight: inset.right },
+          ]}
+        >
           {full && body(true)}
           <IconButton
             name="close"
             color={MEDIA.onMedia}
-            style={styles.close}
+            // Below the status bar / notch / Dynamic Island, not at a fixed 40.
+            style={[styles.close, { top: inset.top + space.sm, right: inset.right + space.lg }]}
             onPress={() => setFull(false)}
             accessibilityLabel="Close"
           />
@@ -619,8 +627,6 @@ const styles = StyleSheet.create({
   note: { padding: space.xs },
   close: {
     position: 'absolute',
-    top: 40,
-    right: space.lg,
     borderRadius: radius.full,
     backgroundColor: MEDIA.mediaScrim,
   },

@@ -237,4 +237,12 @@ class CaptureLogicTest {
     assertEquals(first, EmbedGate.holdFrom(first, 500))
     assertEquals(1, EmbedGate.FRAMES_PER_CALL)
   }
+
+  @Test fun embeddingRestsAsLongAsItWorkedUnlessCharging() {
+    assertEquals(0L, EmbedPace.restSec(6_000, 1, charging = true, throttled = false))
+    assertEquals(6L, EmbedPace.restSec(6_000, 1, charging = false, throttled = false))
+    assertEquals(12L, EmbedPace.restSec(6_000, 1, charging = true, throttled = true))
+    assertEquals(0L, EmbedPace.restSec(6_000, 0, charging = false, throttled = false))
+    assertEquals(7L, EmbedPace.restSec(6_100, 1, charging = false, throttled = false))
+  }
 }

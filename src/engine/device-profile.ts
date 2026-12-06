@@ -194,9 +194,11 @@ function allPhoneFeatures(p: DeviceProfile): PhoneFeature[] {
     },
     {
       id: 'camera',
-      name: 'Live camera memory',
-      available: !ios,
-      why: notIphone('apps can’t film in the background; take a photo to ask about it'),
+      name: ios ? 'Live camera (while Sidekick is open)' : 'Live camera memory',
+      available: true,
+      why: ios
+        ? 'iPhone apps can’t film in the background: nothing is recorded or kept'
+        : undefined,
     },
     {
       id: 'usbCamera',

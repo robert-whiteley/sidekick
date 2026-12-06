@@ -14,7 +14,11 @@ export type AccessId =
   | 'dnd'
   | 'writeSettings'
   | 'assistant'
-  | 'reminders';
+  | 'reminders'
+  | 'photos'
+  | 'location'
+  | 'phoneCalls'
+  | 'alerts';
 
 export type IntegrationSwitch = {
   id: string;
@@ -74,9 +78,9 @@ export const INTEGRATIONS: Integration[] = [
     description:
       'Open apps, torch, each volume, the ringer, Do Not Disturb, brightness, auto-rotate, the screen timeout, and "play X on Spotify". Wi-Fi, Bluetooth, mobile data and airplane mode open their switch: Android doesn’t let apps flip them.',
     descriptionIphone:
-      'The torch and the screen brightness. iPhone lets apps change nothing else of the phone; asked for another switch, Sidekick says where it is.',
+      'Open the common apps by name, the torch and the screen brightness. iPhone lets apps change nothing else of the phone or see which apps are installed; asked for another switch, Sidekick says where it is.',
     switches: [
-      { id: 'apps', label: 'Open apps by name', default: true },
+      { id: 'apps', label: 'Open apps by name', default: true, iphone: true },
       { id: 'torch', label: 'Torch', default: true, iphone: true },
       { id: 'volume', label: 'Volume and ringer', default: true },
       { id: 'dnd', label: 'Do Not Disturb', default: true },
@@ -116,9 +120,11 @@ export const INTEGRATIONS: Integration[] = [
     name: 'Other apps',
     description:
       'Order a ride (Uber with the destination set; Bolt, Lyft, FREENOW open ready), navigate with Waze, and search YouTube, Spotify, Amazon, the Play Store, Maps or the web. You finish in that app.',
+    descriptionIphone:
+      'Order a ride (Uber with the destination set; Lyft opens ready), navigate with Waze, and search YouTube, Spotify, Amazon, Maps or the web. You finish in that app.',
     switches: [
-      { id: 'rides', label: 'Rides', default: true },
-      { id: 'search', label: 'Search and Waze', default: true },
+      { id: 'rides', label: 'Rides', default: true, iphone: true },
+      { id: 'search', label: 'Search and Waze', default: true, iphone: true },
     ],
     androidOnly: true,
   },

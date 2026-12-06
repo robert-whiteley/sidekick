@@ -15,7 +15,8 @@ jest.mock('@/integrations/messages', () => ({
   sendMessage: jest.fn(async () => ({ note: 'Sent' })),
 }));
 jest.mock('@/memory/outbox', () => ({ enqueue: jest.fn(), remove: jest.fn(async () => {}) }));
-jest.mock('@/engine/settings', () => ({ getSettings: () => ({ actionSend: 'countdown' }) }));
+const mockSettings = { actionSend: 'countdown', askBeforeApps: true };
+jest.mock('@/engine/settings', () => ({ getSettings: () => mockSettings }));
 
 const msg = (id: string, to: string | null = '+440000'): Draft =>
   ({
@@ -34,15 +35,39 @@ beforeEach(() => {
 });
 afterEach(() => jest.useRealTimers());
 
-test('countdown sends after 5 s unless cancelled', async () => {
+// The owner's rule: a message, email or call is never sent because time passed. Whatever the
+// Sending setting says (countdown, at once), it waits for the user's tap or yes.
+test('a message is never sent by a countdown or "at once": it waits for a tap', async () => {
   drafts.put(msg('a'));
   drafts.put(msg('b'));
   autoSend('a');
-  autoSend('b');
-  drafts.cancel('b');
+  autoSend('b', 'instant');
   await jest.advanceTimersByTimeAsync(AUTO_SEND_MS + 10);
-  expect(drafts.get('a')?.status).toBe('sent');
-  expect(drafts.get('b')?.status).toBe('cancelled');
+  expect(drafts.get('a')?.status).toBe('draft');
+  expect(drafts.get('b')?.status).toBe('draft');
+  expect(drafts.get('a')?.sendAt).toBeUndefined();
+});
+
+test('an event counts down only when "Ask before using other apps" is off', async () => {
+  const ev = (id: string): Draft =>
+    ({
+      id,
+      kind: 'event',
+      title: 'Dentist',
+      fields: { title: 'Dentist', start: 1, end: 2, allDay: false, location: '' },
+      integration: 'calendar',
+      status: 'draft',
+      at: 0,
+    }) as Draft;
+  drafts.put(ev('e1'));
+  autoSend('e1');
+  expect(drafts.get('e1')?.sendAt).toBeUndefined();
+  mockSettings.askBeforeApps = false;
+  drafts.put(ev('e2'));
+  autoSend('e2');
+  expect(drafts.get('e2')?.sendAt).toBeDefined();
+  drafts.cancel('e2');
+  mockSettings.askBeforeApps = true;
 });
 
 test('editing stops the countdown; no recipient never auto-sends; ask waits', async () => {

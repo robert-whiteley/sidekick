@@ -24,9 +24,11 @@ import {
   ITEM_MAX,
   NOTE_MAX,
   planResult,
+  RECORDED_TOOLS,
   ROWS_FOR_MODEL,
   type ToolResult,
 } from './activity-logic';
+import { type ApprovalRequest, auditNote } from './approval-logic';
 import { getSettings, setSettingsChangeHook, type Settings } from './settings';
 import { formatValue, REGISTRY, type SettingValue, SWITCH_OF } from './settings-registry';
 import { setSwitchHook } from '@/integrations/prefs';
@@ -144,6 +146,29 @@ export function notePermission(name: string, status: 'asked' | 'done' | 'failed'
     note:
       status === 'asked' ? 'Sidekick asked for it.' : status === 'done' ? 'Allowed.' : 'Not given.',
     by: 'sidekick',
+  });
+}
+
+/**
+ * An approval card was answered (approvals.ts): what was shown (the app, who it goes to, how
+ * many attachments) and what the user chose. Written for every card, so the record shows what
+ * was allowed and what was refused.
+ */
+export function noteApproval(
+  r: ApprovalRequest,
+  decision: 'allowed' | 'allowed-request' | 'denied' | 'expired',
+  by: ActivityBy = 'sidekick',
+): void {
+  const ok = decision === 'allowed' || decision === 'allowed-request';
+  record({
+    tool: 'approval',
+    kind: RECORDED_TOOLS[r.tool]?.kind ?? 'phone',
+    app: r.app,
+    item: [r.action, r.recipients.join(', ')].filter(Boolean).join(': '),
+    open: null,
+    status: ok ? 'done' : 'cancelled',
+    note: auditNote(r, decision),
+    by,
   });
 }
 

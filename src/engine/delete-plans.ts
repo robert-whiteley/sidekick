@@ -11,6 +11,7 @@ import { measureUsageNow } from './storage-monitor';
 import { galleryStats } from '@/memory/gallery';
 import { BYTES_PER_PHOTO } from '@/memory/gallery-logic';
 import { countMoments } from '@/memory/store';
+import { countVideo } from '@/memory/timeline';
 import { trackSize } from '@/memory/places-store';
 import { countKind } from '@/memory/sources';
 
@@ -25,6 +26,8 @@ export type DeleteWhat =
   | { kind: 'folder'; label: string }
   | { kind: 'keep'; media: StorageKind | 'memories'; line: string; before?: number }
   | { kind: 'routine'; label: string }
+  /** One video read from a link or file: its text and frames (memory/timeline.ts). */
+  | { kind: 'video'; sourceId: number; title: string }
   | { kind: 'locationHistory' }
   /** The owner's learned voice (Forget my voice). */
   | { kind: 'ownerVoice' }
@@ -231,6 +234,19 @@ export async function deleteLines(
             ? `${plural(n, 'passage')} read from your folders and files are deleted, and the picked folders and files are forgotten.`
             : 'Everything read from your folders and files is deleted, and the picks are forgotten.',
           'Your files are not touched.',
+        ],
+        exportFirst: false,
+      };
+    }
+    case 'video': {
+      const n = await safe(() => countVideo(w.sourceId), null);
+      return {
+        title: 'Forget this video?',
+        lines: [
+          n
+            ? `What Sidekick kept of “${w.title}” is deleted: ${plural(n.text, 'passage')} of what is said and ${plural(n.frames, 'picture')}.`
+            : `What Sidekick kept of “${w.title}” is deleted.`,
+          'The video itself is not touched, and nothing about it stays in memory.',
         ],
         exportFirst: false,
       };

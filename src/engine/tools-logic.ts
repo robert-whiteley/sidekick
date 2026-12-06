@@ -17,6 +17,7 @@ import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-
 import { HOME_ACTIONS } from '@/integrations/home-assistant-logic';
 
 import { ACTIVITY_KINDS } from './activity-logic';
+import type { ToolRisk } from './approval-logic';
 import { STATUS_PARTS } from './app-status-logic';
 import { DEVICE_TOOLS } from './device-tools-logic';
 import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS } from './settings-registry';
@@ -45,6 +46,11 @@ export type ToolSpec = {
   desc: string;
   kind: ToolKind;
   args: Record<string, ArgSpec>;
+  /**
+   * The tool's declared risk (approval-logic.ts), for a tool that is not in TOOL_RISK there. A
+   * test fails for a catalog tool with neither.
+   */
+  risk?: ToolRisk;
 };
 
 const s = (desc?: string, required = false): ArgSpec => ({ type: 'string', desc, required });
@@ -99,6 +105,21 @@ export const EDIT_TOOL: ToolSpec = {
     mode: { type: 'string', values: ['remove', 'white', 'color', 'blur'] },
     color: { type: 'string', desc: 'colour name, for mode color' },
   },
+};
+
+/**
+ * Offered only while a photo comes with the request (decide.ts). The model picks it when what the
+ * photo shows is a particular real thing it cannot be sure of (which train, which plant, which
+ * product), instead of guessing; the app shows a card with the photo and nothing leaves the phone
+ * until its button is tapped (actions.ts planLens, integrations/lens.ts).
+ */
+export const LENS_TOOL: ToolSpec = {
+  name: 'lens_search',
+  desc:
+    'search Google Lens with the photo to name a particular thing in it (which train, plant, ' +
+    'product, landmark) that cannot be told for sure; not for describing or reading it',
+  kind: 'action',
+  args: {},
 };
 
 /**
@@ -298,6 +319,7 @@ const HELP_PARTS: string[] = ['features', 'settings', ...STATUS_PARTS];
 
 export const TOOLS: ToolSpec[] = [
   EDIT_TOOL,
+  LENS_TOOL,
   PICTURE_TOOL,
   {
     name: 'memory_search',
@@ -939,7 +961,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy), or its own state: its version, is the app up to date, what’s new, models, storage and memory use, permissions',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy), or its own state: version, updates, what’s new, models, storage and memory use, permissions, what it just showed',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
@@ -956,7 +978,7 @@ export const TOOLS: ToolSpec[] = [
         // {about: 'settings', setting: id}.
         values: [...HELP_PARTS, ...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
         required: true,
-        desc: 'features: what it can do and how its buttons and screens work; settings: which of its settings to change; version: its version, updates, what’s new; resources: its models, storage, memory, battery use; permissions: allowed, switched on; or the one setting asked about, by its id',
+        desc: 'features: what it can do, how its buttons and screens work; settings: which setting to change; version: its version, updates, what’s new; resources: models, storage, memory, battery; permissions: allowed, switched on; recent: notes, cards, errors just shown; or the one setting asked about, by its id',
       },
     },
   },
@@ -1081,6 +1103,7 @@ export const toolByName = (name: string) => TOOLS.find((t) => t.name === name);
  */
 export const NOT_IN_ROUTINES = new Set([
   'edit_photo',
+  'lens_search',
   'make_picture',
   'routine',
   'alarm',
