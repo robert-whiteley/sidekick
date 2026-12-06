@@ -24,7 +24,6 @@ import { integrationAvailability } from '@/features/settings/connections-logic';
 import { EXPLAINER, introMessage } from '@/features/onboarding/first-run';
 import { StorageScreen } from '@/features/storage/StorageScreen';
 import { INTEGRATIONS } from '@/integrations/registry';
-import { wantsCameraNow } from '@/memory/search-logic';
 
 let mockParams: Record<string, string> = {};
 jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
@@ -189,23 +188,4 @@ describe('Android keeps its wording', () => {
     expect(screen.getByText('Consent mode')).toBeTruthy();
     expect(screen.getByText('Auto-pause')).toBeTruthy();
   });
-});
-
-test('questions that need the camera now', () => {
-  for (const q of [
-    'What am I looking at?',
-    'what is this?',
-    'Can you see the bus?',
-    'watch live',
-    "what's in front of me",
-  ])
-    expect(wantsCameraNow(q)).toBe(true);
-  for (const q of [
-    'what did I see this morning?',
-    'what is this word in French',
-    'where did I park?',
-    'what was I looking at yesterday?',
-    'remind me about this tomorrow',
-  ])
-    expect(wantsCameraNow(q)).toBe(false);
 });

@@ -753,6 +753,29 @@ function withEstimate(id: string, next: SettingValue, consequence: string): stri
 // --- What the settings are, for a question about the app (app-guide.ts) ---
 
 /**
+ * The settings on the page open now, each with the value the screen shows ("Speak answers: On"),
+ * for the help tool's screen part. Empty when [path] is not a settings page.
+ */
+export function pageSettingLines(path: string | null | undefined, max = 40): string[] {
+  const p = (path ?? '').replace(/\?.*$/, '').replace(/\/+$/, '');
+  const sections = (Object.keys(SECTION_HREF) as SectionId[]).filter(
+    (s) => SECTION_HREF[s] === p && !(s === 'data' && p === SECTION_HREF.privacy),
+  );
+  const platform = iphone() ? 'ios' : 'android';
+  const out: string[] = [];
+  for (const s of sections)
+    for (const d of REGISTRY.filter((x) => x.section === s))
+      if (!(d.android && platform === 'ios') && d.type !== 'action') {
+        try {
+          out.push(`${d.name}: ${formatValue(d, currentValue(d), runtimeChoices(d))}`);
+        } catch {
+          // a value that cannot be read just now is left out
+        }
+      }
+  return out.slice(0, max);
+}
+
+/**
  * Every setting on this platform with its current value, from the registry, for the model to
  * answer from ("what does X do", "what should I change so that …"). The least that answers
  * is loaded: with [setting] (a registry id or group, the help tool's argument): that setting

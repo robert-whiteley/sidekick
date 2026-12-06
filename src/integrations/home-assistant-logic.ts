@@ -276,19 +276,25 @@ export function actionWords(action: HomeAction, entities: HaState[], value = '')
 export function confirmCard(
   action: HomeAction,
   entities: HaState[],
+  /** Where the command goes: said on the card. */
+  where = 'your Home Assistant box',
 ): { card: string; button: string } {
   const words = actionWords(action, entities);
   const n = entities.length;
   return {
-    card: `${words.charAt(0).toUpperCase()}${words.slice(1)}${n > 1 ? ` (${n} devices)` : ''}? This is sent to your Home Assistant box and happens at once.`,
+    card: `${words.charAt(0).toUpperCase()}${words.slice(1)}${n > 1 ? ` (${n} devices)` : ''}? This is sent to ${where} and happens at once.`,
     button: VERB[action].replace(/^./, (c) => c.toUpperCase()),
   };
 }
 
 /** What went wrong, said plainly (home-assistant.ts HaError.kind). */
-export type HaProblem = 'unreachable' | 'token' | 'refused' | 'not_ha';
+export type HaProblem = 'unreachable' | 'token' | 'refused' | 'not_ha' | 'no_home';
 
-export function problemText(p: HaProblem): string {
+export function problemText(p: HaProblem, appleHome = false): string {
+  if (appleHome && (p === 'unreachable' || p === 'refused'))
+    return p === 'refused'
+      ? 'Apple Home refused that.'
+      : 'I couldn’t reach Apple Home. Open the Home app and check the home and its hub (Apple TV or HomePod) are online.';
   switch (p) {
     case 'unreachable':
       return 'I couldn’t reach your Home Assistant box. Check that the phone is on your home Wi-Fi and the address in Settings → Connections → Smart home is right.';
@@ -296,6 +302,8 @@ export function problemText(p: HaProblem): string {
       return 'Your Home Assistant box refused the access token. Make a new long-lived access token there and enter it in Settings → Connections → Smart home.';
     case 'refused':
       return 'Your Home Assistant box refused that.';
+    case 'no_home':
+      return 'Apple Home didn’t give me your home. Allow Sidekick under Settings → Privacy & Security → HomeKit, and check the home is set up in the Home app.';
     case 'not_ha':
       return 'That address answered, but not as Home Assistant. Check the address in Settings → Connections → Smart home.';
   }

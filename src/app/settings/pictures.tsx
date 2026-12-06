@@ -15,7 +15,7 @@ import {
   pictureFilesReady,
   type PictureDownload,
 } from '@/engine/picture';
-import { AppText, Button, ProgressBar, Section } from '@/ui';
+import { AppText, Button, ProgressBar, Section, useOnScreen } from '@/ui';
 
 const SIZE_GB = ((PICTURE_FILES.model.bytes + PICTURE_FILES.decoder.bytes) / 1e9).toFixed(1);
 
@@ -34,6 +34,10 @@ export default function PicturesScreen() {
         if (!x.busy) setReady(pictureFilesReady());
       }),
     [],
+  );
+  useOnScreen(
+    'status:pictures',
+    d.busy ? `Download progress: ${d.text}` : d.error && `Error: ${d.error}`,
   );
 
   return (
