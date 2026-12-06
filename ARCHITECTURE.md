@@ -325,6 +325,11 @@ without that flag, and with it the session hook asks the owner before the comman
 (`scripts/claude-guard.py`). A run already there for the commit is used again, so the command can
 be given again after a session was cut off.
 
+The commit hook (`.githooks/pre-commit`) checks only the staged files: eslint, an incremental `tsc`
+(build info in `node_modules/.cache`), prettier, and jest on the related tests with two workers; the
+full suite runs in CI (jest `testTimeout` is 30 s so loaded machines do not flake). The session hook
+refuses `--no-verify`, `-n`, `core.hooksPath` overrides and `HUSKY=0`-style bypasses.
+
 **Auto-merge.** `scripts/ship.mjs` turns on GitHub's auto-merge (squash) for the pull request as soon
 as it has one (`PUT pulls/N/ccr/auto_merge`; a refusal is said once and the command goes on), so the
 pull request lands when the repository's required checks pass even when the session that owns it has
