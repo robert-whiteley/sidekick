@@ -330,6 +330,9 @@ The commit hook (`.githooks/pre-commit`) checks only the staged files: eslint, a
 (build info in `node_modules/.cache`), prettier, and jest on the related tests with two workers; the
 full suite runs in CI (jest `testTimeout` is 30 s so loaded machines do not flake). The session hook
 refuses `--no-verify`, `-n`, `core.hooksPath` overrides and `HUSKY=0`-style bypasses.
+Suites over about 20 s or that time out under load are listed in `scripts/precommit-slow-suites.txt`;
+the hook skips them (CI runs all). The hook and `scripts/release.sh` put the `.nvmrc` Node first on
+PATH when installed (`scripts/use-nvmrc-node.sh`), since fake-timer tests hang on older Node.
 
 **Auto-merge.** `scripts/ship.mjs` turns on GitHub's auto-merge (squash) for the pull request as soon
 as it has one (`PUT pulls/N/ccr/auto_merge`; a refusal is said once and the command goes on), so the
