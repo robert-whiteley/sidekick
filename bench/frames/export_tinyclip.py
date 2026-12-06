@@ -15,6 +15,8 @@ sd = torch.load(sys.argv[1], map_location="cpu", weights_only=False)["state_dict
 m = open_clip.model.CLIP(**CFG)
 m.load_state_dict({k.split("module.", 1)[1] if ".module." in k else k: v for k, v in sd.items() if "logit_scale" not in k}, strict=False)
 m.eval()
+for p in m.parameters():
+    p.requires_grad_(False)
 
 class V(torch.nn.Module):
     def forward(self, x): return torch.nn.functional.normalize(m.encode_image(x), dim=-1)
