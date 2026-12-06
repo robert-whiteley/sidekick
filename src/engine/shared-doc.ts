@@ -14,9 +14,13 @@ import * as Sharing from 'expo-sharing';
 
 import { readDeviceFile } from '@/files/device';
 import { extOf, fileType, TYPE_LABEL } from '@/files/kinds';
-import { csvSheet, type Sheet, sheetSummary, sheetText, toCsv } from '@/files/sheet';
+import { chartFromRows, drawable } from '@/files/chart';
+import { csvSheet, type Scalar, type Sheet, sheetSummary, sheetText, toCsv } from '@/files/sheet';
+import { sheetsMarkdown } from '@/files/tables';
+import type { ItemLink } from '@/integrations/types';
 import { toXlsx } from '@/files/xlsx-write';
 import { DESCRIBE_PROMPT, parseDescription } from '@/memory/photo-text';
+import { sampleTimes, screenTextLines, TIMELINE } from '@/video/timeline';
 import { addSharedFile, readPdf } from '@/memory/sources';
 import { clipText, type WebSource } from '@/web/lookup-logic';
 import { isOnline } from '@/web/lookup';
@@ -48,6 +52,7 @@ import {
 import { answerSheetQuestion, SHEET_SYSTEM } from './sheet-query';
 import { type ReadAsk, readAndAnswer } from './long-read';
 import { errorLabel, logLabel } from './log';
+import { safeFileName } from './device-tools-logic';
 
 export type SharedAnswer = {
   text: string;
@@ -56,6 +61,9 @@ export type SharedAnswer = {
   waitingOnline?: boolean;
   /** Changes to keep on the attachment (a page read, a video looked at, a column added). */
   update?: Partial<Attachment>;
+  /** A chart drawn for the answer (a sheet's numbers): its file, shown in the chat, and Save. */
+  chart?: string;
+  links?: ItemLink[];
 };
 
 /** What the chat attaches for a share (a picture or plain text are handled by the Ask screen). */
@@ -221,20 +229,42 @@ export async function pickAttachment(): Promise<SharedItem | null> {
 const VIDEO_FRAMES = 4;
 const FRAME_EDGE = 768;
 
+const frameDir = (at: number, kind: string) =>
+  new Directory(Paths.cache, 'video-frames', `v${at}${kind}`).uri.replace(/^file:\/\//, '');
+
 async function startVideo(path: string, name: string, at: number): Promise<Attachment> {
   let frames: { path: string; atMs: number }[] = [];
+  let durationMs = 0;
   try {
-    const dir = new Directory(Paths.cache, 'video-frames', `v${at}`).uri.replace(/^file:\/\//, '');
-    frames =
-      (await SidekickNative.videoFrames?.(path, VIDEO_FRAMES, dir, FRAME_EDGE))?.frames ?? [];
+    const got = await SidekickNative.videoFrames?.(
+      path,
+      VIDEO_FRAMES,
+      frameDir(at, ''),
+      FRAME_EDGE,
+    );
+    frames = got?.frames ?? [];
+    durationMs = got?.durationMs ?? 0;
   } catch (e) {
     console.log(`[share] video frames failed: ${errorLabel(e)}`);
+  }
+  // Pictures through the whole video, read for their text at the first question (each takes a
+  // second): cut now, while the file is still here.
+  let screenFrames: { path: string; atMs: number }[] = [];
+  try {
+    const times = sampleTimes(durationMs);
+    if (times.length)
+      screenFrames =
+        (await SidekickNative.videoFramesAt?.(path, times, frameDir(at, 'screen'), TIMELINE.edge))
+          ?.frames ?? [];
+  } catch (e) {
+    console.log(`[video] pictures failed: ${errorLabel(e)}`);
   }
   const speech = startRecording(path, name, at);
   // Another recording still being read: try again after it.
   if (speech.error && integrationsNative()?.recordingStart) {
     SidekickNative.deleteFile(path);
     frames.forEach((f) => SidekickNative.deleteFile(f.path));
+    screenFrames.forEach((f) => SidekickNative.deleteFile(f.path));
     return { ...speech, kind: 'video' };
   }
   const noSpeech = !speech.recordingId;
@@ -247,10 +277,39 @@ async function startVideo(path: string, name: string, at: number): Promise<Attac
     at,
     typeLabel: 'Video',
     frames,
+    screenFrames: screenFrames.length ? screenFrames : undefined,
     recordingId: speech.recordingId,
     progress: noSpeech ? 1 : 0,
     noSpeech: noSpeech || undefined,
   };
+}
+
+/** The text on screen through a video: each picture read once, then deleted. */
+async function readScreenText(
+  frames: { path: string; atMs: number }[],
+  onStatus: (line: string) => void,
+): Promise<string> {
+  // Loaded when a video is asked about (it brings the model files' paths with it).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { photoTextOrNull } = require('./photo-ocr') as typeof import('./photo-ocr');
+  const t0 = Date.now();
+  const reads: { atMs: number; text: string | null }[] = [];
+  for (let i = 0; i < frames.length; i++) {
+    onStatus(`Reading the text on screen (${i + 1} of ${frames.length})…`);
+    try {
+      if (!answerStopped())
+        reads.push({ atMs: frames[i].atMs, text: await photoTextOrNull(frames[i].path) });
+    } catch (e) {
+      console.log(`[video] ocr failed: ${errorLabel(e)}`);
+    }
+    SidekickNative.deleteFile(frames[i].path);
+  }
+  const text = screenTextLines(reads);
+  const lines = text ? text.split('\n') : [];
+  console.log(
+    `[video] screen text pictures=${frames.length} lines=${lines.length} in ${Date.now() - t0} ms`,
+  );
+  return text;
 }
 
 /** What a video's still pictures show (the chat model looks at each; once per video). */
@@ -600,6 +659,9 @@ export async function contentFromAttachment(
     );
     const room = Math.max(1000, DOC_LIMITS.singleChars - summary.length - 2);
     const rows = (a.text ?? sheetText(a.sheets)).slice(0, room);
+    // A table worked out on the cells is the file's content as it is: no model writes it again.
+    if (worked?.kind === 'answer' && worked.table && shape.rows)
+      return { text: sheetsMarkdown([{ ...a.sheets[0], name: '', rows: worked.table }]) };
     const body =
       worked?.kind === 'answer' && !worked.sheets
         ? `${summary}\n\nWorked out exactly for this request:\n${worked.text}`
@@ -729,8 +791,31 @@ async function answerSheet(
       summary: sheetSummary(r.sheets),
       text: sheetText(r.sheets),
     });
+  // A chart asked for: drawn from the worked-out table, shown with the numbers.
+  if (r.kind === 'answer' && r.chart && r.table) {
+    const title = chartTitleOf(r.table);
+    const spec = chartFromRows(r.table, r.chart, title);
+    if (spec && drawable(spec)) {
+      const { drawChart } = await import('./save-as');
+      const drawn = await drawChart(spec, safeFileName(title, 'Chart', 'png'));
+      if (drawn.kind === 'reply' && drawn.picture)
+        return {
+          text: r.text,
+          ms: Date.now() - t0,
+          update,
+          chart: drawn.picture,
+          links: drawn.links,
+        };
+    }
+  }
   return { text: r.text, ms: Date.now() - t0, update };
 }
+
+/** "sum of Cost by Team": a chart's title from its table's header (values, then groups). */
+const chartTitleOf = (table: Scalar[][]) => {
+  const [groups, values] = (table[0] ?? []).map((c) => (typeof c === 'string' ? c.trim() : ''));
+  return groups && values ? `${values} by ${groups}` : '';
+};
 
 /** A question about a video: its pictures looked at once, then answered with its speech. */
 async function answerVideo(
@@ -754,16 +839,27 @@ async function answerVideo(
   let frameNotes = a.frameNotes;
   if (frameNotes === undefined && a.frames?.length)
     frameNotes = await describeFrames(a.frames, onStatus);
-  const body = videoText({ ...a, frameNotes });
+  let screenText = a.screenText;
+  if (screenText === undefined && a.screenFrames?.length)
+    screenText = await readScreenText(a.screenFrames, onStatus);
+  const body = videoText({ ...a, frameNotes, screenText });
   if (!body.trim()) {
     const text =
       "I couldn't find anything to go on in this video: no speech, and the pictures couldn't be read.";
     onText(text);
-    return { text, ms: 0, update: { frameNotes: frameNotes ?? '' } };
+    return {
+      text,
+      ms: 0,
+      update: { frameNotes: frameNotes ?? '', screenText: screenText ?? '', screenFrames: [] },
+    };
   }
   const r = await answerFromText(docLabel(a), body, q, onText, onStatus);
   await remember(a, q, r.text, offRecord);
-  return { ...r, update: frameNotes !== a.frameNotes ? { frameNotes, frames: [] } : undefined };
+  const read = frameNotes !== a.frameNotes || screenText !== a.screenText;
+  return {
+    ...r,
+    update: read ? { frameNotes, frames: [], screenText, screenFrames: [] } : undefined,
+  };
 }
 
 /**

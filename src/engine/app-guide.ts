@@ -347,11 +347,14 @@ export const CAN_DO: GuideAbility[] = [
   },
   {
     says:
-      'phone controls: torch, volume, do not disturb, brightness, opening a page of the ' +
-      'phone’s settings (Wi-Fi, hotspot, battery saver and others); battery, storage, ' +
-      'screen time; make the phone ring to find it',
+      'phone controls: torch, volumes, ringer, do not disturb, brightness, auto-rotate, ' +
+      'screen timeout, Bluetooth and Wi-Fi switches, the phone’s settings pages; the ' +
+      'phone’s state (battery, memory, what is on or connected, Android version, apps, ' +
+      'screen time); ring the phone to find it',
     tools: ['phone_setting', 'phone_info', 'find_phone'],
-    ios: false,
+    ios:
+      'the torch and screen brightness (iPhone lets apps change nothing else of the phone; ' +
+      'Sidekick says where each switch is); say the battery, memory, brightness, iOS version',
   },
   {
     says: 'run one of the user’s own Tasker tasks by its name',
@@ -409,8 +412,9 @@ export const CAN_DO: GuideAbility[] = [
   {
     says:
       'say what any of your settings does and its value now, change it when asked, start ' +
-      'a new chat, explain yourself, and say what you did for the user earlier from your ' +
-      'own record (Memory → Activity)',
+      'a new chat, explain yourself, say your own version, whether the app is up to date ' +
+      'and the memory and storage you use, and say what you did for the user earlier from ' +
+      'your own record (Memory → Activity)',
     tools: ['app_setting', 'new_chat', 'help', 'feedback', 'activity'],
   },
 ];

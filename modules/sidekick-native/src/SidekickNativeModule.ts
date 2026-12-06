@@ -74,6 +74,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * device), with the keys of Android's reading (integrations native.ts phoneStatus).
    */
   phoneStatus?(part: string): string;
+  /** iPhone: the torch. on: 1 / 0 / -1 toggle. Returns 1 on, 0 off, -1 not available. */
+  iosTorch?(on: number): number;
+  /** iPhone: the screen brightness, 0-100. */
+  iosBrightness?(): number;
+  iosSetBrightness?(percent: number): boolean;
   /** Android: asks Google Play whether a newer version is there. Builds after 1.0.5 only. */
   storeUpdate?(): Promise<{
     state: 'newer' | 'current' | 'unknown';
@@ -192,6 +197,16 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   videoFrames?(
     path: string,
     count: number,
+    outDir: string,
+    maxEdge: number,
+  ): Promise<{ durationMs: number; frames: { path: string; atMs: number }[] }>;
+  /**
+   * Stills of a video at the given times (ms, at most 64): JPEGs in [outDir] no larger than
+   * [maxEdge] px. A time past the end gives no still.
+   */
+  videoFramesAt?(
+    path: string,
+    timesMs: number[],
     outDir: string,
     maxEdge: number,
   ): Promise<{ durationMs: number; frames: { path: string; atMs: number }[] }>;
@@ -378,6 +393,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     segModelPath: string | null,
   ): Promise<{ path: string; width: number; height: number; ms: number; segMs: number }>;
   photoEditUnload?(): Promise<void>;
+  /**
+   * Paints plain shapes (src/files/draw-ops.ts, as JSON) on white into a PNG at [outPath], with
+   * the phone's own fonts. What to draw is decided in JS (a chart: src/files/chart.ts).
+   */
+  drawPicture?(ops: string, width: number, height: number, outPath: string): Promise<string>;
   /** Android: whether this phone's CPU can make pictures (64-bit ARM with dot product, FP16). */
   pictureSupported?(): boolean;
   /**
