@@ -278,8 +278,9 @@ object Voice {
   }
 
   /**
-   * Opens the follow-up window with nothing said (a card waits for a spoken yes or no): the mic
-   * hears the next line as a reply, as after a spoken answer ([Turns.awaitReply]).
+   * Opens the follow-up window with nothing said (an answer, a card or a question of Sidekick's
+   * was only shown): the mic hears the next line as a reply, as after a spoken answer
+   * ([Turns.awaitReply]).
    */
   fun listenForReply(ctx: Context) {
     turns.awaitReply(System.currentTimeMillis())

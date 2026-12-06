@@ -6,7 +6,7 @@ package dev.sidekick.engine.camera
  * embed worker) four model threads ran flat out, 4 to 5 cores a minute, and the phone throttled
  * within 5 minutes. The budget caps how much of each minute the embedder may be busy, and how many
  * frames, so a long scene gets a few spread-out vectors instead of a vector for every frame.
- * Frames the budget skips are still saved, with no vector, and the idle embedder takes them later.
+ * Frames over budget wait in the camera's queue.
  */
 class EmbedBudget(
   /** Average cores the embedder may use (busy wall time share times [modelThreads]). */

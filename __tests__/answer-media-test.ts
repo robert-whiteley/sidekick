@@ -10,6 +10,7 @@ import {
   passageLine,
   readingLine,
   stripCaption,
+  stripLayout,
   timeLabel,
   toChatMedia,
   videoCoverage,
@@ -194,4 +195,19 @@ test('expired video: the pictures inside the window, else the nearest, thinned e
   expect(thin).toHaveLength(8);
   expect(thin[0].at).toBe(0);
   expect(thin[7].at).toBe(39);
+});
+
+test('a few pictures are a row oldest first; many are a grid newest first, a page at a time', () => {
+  const mk = (n: number) => Array.from({ length: n }, (_, i) => ({ at: i * 10, path: `${i}` }));
+  const few = stripLayout([...mk(5)].reverse());
+  expect(few.layout).toBe('row');
+  expect(few.shown.map((f) => f.at)).toEqual([0, 10, 20, 30, 40]);
+  expect(stripLayout(mk(8)).layout).toBe('row');
+  const many = stripLayout(mk(30));
+  expect(many.layout).toBe('grid');
+  expect(many.shown).toHaveLength(12);
+  expect(many.shown[0].at).toBe(290);
+  expect(many.more).toBe(18);
+  expect(stripLayout(mk(30), 3)).toMatchObject({ more: 0 });
+  expect(stripLayout(mk(30), 3).shown).toHaveLength(30);
 });

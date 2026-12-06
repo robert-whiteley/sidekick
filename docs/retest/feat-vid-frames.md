@@ -18,5 +18,4 @@ or blurred frame). Pass rule for the later wiring: a covered phone camera logs a
 Live camera memory on, phone pointed at a laptop playing video, off the charger, 10 minutes.
 Pass: `[frame] embed budget: N saved without a vector, cores=C` lines appear and C stays at or below
 1.1; `adb shell top -H` shows the `sidekick-embed*` threads well under the 4 cores of the baseline
-(vc23: 47 to 58 s a minute each); no "Phone is hot" slowdown within the first 10 minutes. Frames
-saved without a vector are embedded later on the charger.
+(vc23: 47 to 58 s a minute each); no "Phone is hot" slowdown within the first 10 minutes. The log says `[frame] embed budget full` when frames wait.
