@@ -29,7 +29,7 @@ export type GuideControl = {
   marks: string[];
   /** Not on the iPhone app (ADR 0006). */
   androidOnly?: boolean;
-  /** The iPhone's wording, when it differs. */
+  /** The iPhone’s wording, when it differs: the whole line, in place of says and detail. */
   ios?: string;
 };
 
@@ -85,9 +85,13 @@ export const CONTROLS: GuideControl[] = [
     marks: [
       'accessibilityLabel="Take photo"',
       'accessibilityLabel="Close camera"',
-      'accessibilityLabel="Live camera memory"',
+      "'Live camera memory'",
     ],
-    androidOnly: true,
+    ios:
+      'In the camera view, the Live switch turns the live camera on: while Sidekick is open ' +
+      'it sees what the camera sees, can answer about it and can watch for things. Nothing ' +
+      'is recorded or kept, and it stops seeing when the app leaves the screen. Switch it ' +
+      'off to stop.',
   },
   {
     id: 'attach',
@@ -223,7 +227,7 @@ export const CAN_DO: GuideAbility[] = [
       'look at a photo taken or attached here and answer about it, read its text, scan QR ' +
       'codes and barcodes, and edit it (rotate, crop, black and white, change or remove the ' +
       'background, erase something, make it sharper)',
-    tools: ['last_photo', 'scan', 'edit_photo'],
+    tools: ['last_photo', 'scan', 'edit_photo', 'lens_search'],
     ios: 'look at a photo taken or attached here and answer about it, read its text, and scan QR codes and barcodes',
   },
   {
@@ -237,7 +241,9 @@ export const CAN_DO: GuideAbility[] = [
       'with the live camera on: say what it sees now, watch for something and say when it ' +
       'appears, and change the camera: front or back, frame rate, detail',
     tools: ['look', 'watch', 'stop_watching', 'list_watches', 'camera', 'camera_setting'],
-    ios: false,
+    ios:
+      'with the live camera on and Sidekick open: say what it sees now, and watch for ' +
+      'something and say when it appears',
     needs: (s) => (s.liveCamera ? null : 'the live camera is off now'),
   },
   {
@@ -419,7 +425,8 @@ export function abilityLines(s: GuideState): string[] {
 
 /** What the iPhone app leaves out, said so the model doesn't offer it. */
 const IOS_LIMITS =
-  'This is the iPhone app: no live camera, no listening in the background, no routines, ' +
+  'This is the iPhone app: the live camera sees only while the app is open and records ' +
+  'nothing, no listening in the background, no routines, ' +
   'alarms or timers, no photo editing and no picture drawing.';
 
 const onOff = (b: boolean) => (b ? 'on' : 'off');
@@ -439,13 +446,14 @@ export type GuideTopic = (typeof GUIDE_TOPICS)[number];
  */
 export function aboutAppPart(s: GuideState, topic: GuideTopic = 'both', settings = ''): string {
   const ios = s.os === 'ios';
-  const controls = CONTROLS.filter((c) => c.says && !(ios && c.androidOnly)).map(
-    (c) => `- ${ios && c.ios ? c.ios : c.says}${c.detail ? ` ${c.detail}` : ''}`,
+  const controls = CONTROLS.filter((c) => c.says && !(ios && c.androidOnly)).map((c) =>
+    ios && c.ios ? `- ${c.ios}` : `- ${c.says}${c.detail ? ` ${c.detail}` : ''}`,
   );
   const memory = MEMORY_TABS.map((t) => `${t.label} (${t.says})`).join(', ');
   const state = [
     `Online lookup ${onOff(s.online)}`,
-    ...(ios ? [] : [`Listen ${onOff(s.listening)}`, `live camera ${onOff(s.liveCamera)}`]),
+    ...(ios ? [] : [`Listen ${onOff(s.listening)}`]),
+    `live camera ${onOff(s.liveCamera)}`,
     `spoken answers ${onOff(s.speakAnswers)}`,
   ].join(', ');
   const screens = `Chat screen:

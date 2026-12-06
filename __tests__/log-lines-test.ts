@@ -183,6 +183,8 @@ const REVIEWED: Record<string, string[]> = {
   'src/engine/store-update.ts': ['state.state'], // newer | current | unknown
   'src/engine/long-read.ts': ['read'], // parts read: a count
   'src/engine/save-as.ts': ['spec.kind'], // bar | line | pie | scatter
+  // Counts: pages in the PDF, pages straightened, lines of words read.
+  'src/engine/scan.ts': ['pdf.pages', 'photos.length - asTaken', 'words'],
   'src/engine/assistant.ts': [
     'reason', // why the chat is being shortened: 'idle' | 'full' | …
     'c.usedTokens()',
@@ -241,6 +243,8 @@ const REVIEWED: Record<string, string[]> = {
   'src/files/read.ts': ['type', 'extOf(e.name)'], // file kind, file ending
   'src/memory/db.ts': ["suffix || 'the file'", "moved.join(', ') || 'nothing'"], // -wal, -shm, db
   'src/memory/photo-ocr.ts': ['momentId'],
+  'src/memory/retention.ts': ['deleted'], // a count of small pictures
+  'src/memory/scenes.ts': ['made'], // a count of scenes
   'src/memory/reclaim.ts': ["rebuilt.join(', ') || 'none'"], // index names
   'src/memory/sources.ts': ['kind', 'r.ocrPages', 'r.pages', 'r.pagesRead', 'source'], // file | event | contact …
   'src/memory/store.ts': [
