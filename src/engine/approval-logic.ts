@@ -17,6 +17,9 @@
  * __tests__/approval-test.ts.
  */
 
+import { Platform } from 'react-native';
+
+import { extraLines } from '@/integrations/calendar-logic';
 import type { Draft } from '@/integrations/types';
 
 export const RISKS = ['read', 'device', 'app', 'send', 'delete'] as const;
@@ -210,8 +213,9 @@ export function confirmedMode(
   kind: 'message' | 'email' | 'event' | 'call',
   wanted: SendMode,
   askBeforeApps: boolean,
+  invites = false,
 ): SendMode {
-  if (kind !== 'event') return 'ask';
+  if (kind !== 'event' || invites) return 'ask';
   return askBeforeApps ? 'ask' : wanted;
 }
 
@@ -392,15 +396,25 @@ export function requestForDraft(d: Draft, app?: string): ApprovalRequest {
         content: '',
         attachments: [],
       };
-    case 'event':
+    case 'event': {
+      // Inviting people sends them an invitation: a send, whatever the setting says.
+      const invite = d.fields.invite ?? [];
+      const iphone = Platform.OS === 'ios';
       return {
         tool: d.fields.eventId ? 'move_event' : 'event',
-        risk: 'app',
+        risk: invite.length ? 'send' : 'app',
         app: 'Calendar',
-        action: d.fields.eventId ? 'Change an event' : 'Add an event',
-        recipients: [],
-        content: d.fields.title,
+        action: invite.length
+          ? iphone
+            ? 'Open the event screen to invite people'
+            : 'Add an event and invite people'
+          : d.fields.eventId
+            ? 'Change an event'
+            : 'Add an event',
+        recipients: invite.map((p) => (p.name === p.email ? p.email : `${p.name} (${p.email})`)),
+        content: [d.fields.title, ...extraLines(d.fields, !iphone)].join('\n'),
         attachments: [],
       };
+    }
   }
 }

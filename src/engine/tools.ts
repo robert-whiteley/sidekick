@@ -58,7 +58,14 @@ import {
 } from '@/integrations/phone-status-logic';
 import { integrationsNative, type MediaCommand } from '@/integrations/native';
 import type { Intent } from '@/integrations/parse';
-import { eventMinutes } from '@/integrations/calendar-logic';
+import {
+  eventMinutes,
+  eventRemind,
+  eventRepeat,
+  resolveInvitees,
+} from '@/integrations/calendar-logic';
+import { parseDays } from '@/integrations/alarm-logic';
+import { findContact } from '@/integrations/contacts';
 import { isOn } from '@/integrations/prefs';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
@@ -478,6 +485,8 @@ async function toolOutcome(
       const w = parseWhen(str(a.when), now);
       if (!w)
         return { kind: 'reply', text: `When should "${str(a.title)}" be? Say a day and time.` };
+      const who = str(a.invite) ? await resolveInvitees(str(a.invite), findContact) : null;
+      if (who && !who.ok) return { kind: 'reply', text: who.ask };
       return intent({
         type: 'event',
         title: str(a.title),
@@ -485,6 +494,10 @@ async function toolOutcome(
         end: w.allDay ? w.at : w.at + eventMinutes(a.minutes, str(a.when)) * 60_000,
         allDay: w.allDay,
         location: str(a.place),
+        repeat: eventRepeat(a.repeat),
+        remind: eventRemind(a.remind),
+        calendar: str(a.calendar),
+        invite: who?.ok ? who.invite : [],
       });
     }
     case 'alarm': {
@@ -500,7 +513,13 @@ async function toolOutcome(
           minute: bad ? null : +m[2],
         });
       if (bad) return null;
-      return intent({ type: 'alarm', hour: +m[1], minute: +m[2], label: str(a.label) });
+      return intent({
+        type: 'alarm',
+        hour: +m[1],
+        minute: +m[2],
+        label: str(a.label),
+        days: parseDays(str(a.days)),
+      });
     }
     case 'timer': {
       if (a.do === 'cancel') return intent({ type: 'cancelTimer' });
@@ -823,7 +842,13 @@ async function toolOutcome(
       return command({ type: 'watchList' });
     case 'add_contact':
       if (ctx.routine) return null;
-      return { kind: 'plan', plan: await addContact(str(a.name), str(a.phone), str(a.email)) };
+      return {
+        kind: 'plan',
+        plan: await addContact(str(a.name), str(a.phone), str(a.email), {
+          address: str(a.address),
+          birthday: str(a.birthday),
+        }),
+      };
     case 'contact_number':
       return { kind: 'plan', plan: await contactNumber(str(a.name)) };
     case 'change_contact':
@@ -843,6 +868,8 @@ async function toolOutcome(
               email: str(a.email),
               newName: str(a.new_name),
               company: str(a.company),
+              address: str(a.address),
+              birthday: str(a.birthday),
             });
       return { kind: 'plan', plan };
     }
