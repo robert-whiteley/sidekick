@@ -147,6 +147,7 @@ export async function decideRequest(
       // The card's yes or no comes from its own pass (cardAnswer), never the sorter's pick.
       t.name !== 'card' &&
       (t.name !== 'edit_photo' || opts.photo) &&
+      (t.name !== 'lens_search' || opts.photo) &&
       // With a photo sent, a question is about that photo, not the camera or an earlier photo.
       (t.name !== 'look' || !opts.photo) &&
       (t.name !== 'last_photo' || !opts.photo) &&

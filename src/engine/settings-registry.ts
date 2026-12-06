@@ -674,7 +674,8 @@ const STATIC: SettingDef[] = [
     detail:
       'Off by default. When on, a question that needs the web sends only a few search words, ' +
       'written on the phone, to Wikipedia and DuckDuckGo (and to your own search server or ' +
-      'news feeds if set); memories, photos and voice are never sent. The weather also needs ' +
+      'news feeds if set); memories, photos and voice are never sent. A link you paste or ' +
+      'share is fetched from its own site, nothing else sent. The weather also needs ' +
       'it: the location, rounded to about 1 km, goes to MET Norway. Suggest it for current ' +
       'facts, news, research and the weather. Without the internet such a question waits and ' +
       'is answered once back online.',
@@ -683,6 +684,24 @@ const STATIC: SettingDef[] = [
     risk: 'critical',
     riskOf: whenOn('critical'),
     consequence: 'Your questions that need the internet are sent to Wikipedia and DuckDuckGo.',
+  }),
+  s('searchEngine', {
+    id: 'search_engine',
+    name: 'Search engine for opened searches',
+    desc: 'Google, DuckDuckGo or Bing, for searches Sidekick opens in your browser',
+    detail:
+      'The site that opens when you ask to search the web or tap "Search the web in your ' +
+      'browser": Google (the default), DuckDuckGo or Bing. Only the search words go in the ' +
+      'link, and only when you ask or tap. It does not change Online lookup, which uses its own ' +
+      'free sources. A photo is only ever sent to Google Lens when you ask and tap its card.',
+    section: 'privacy',
+    type: 'choice',
+    choices: [
+      { value: 'google', label: 'Google' },
+      { value: 'duckduckgo', label: 'DuckDuckGo' },
+      { value: 'bing', label: 'Bing' },
+    ],
+    risk: 'normal',
   }),
   s('searxngUrl', {
     id: 'searxng_server',

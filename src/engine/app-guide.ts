@@ -227,7 +227,7 @@ export const CAN_DO: GuideAbility[] = [
       'look at a photo taken or attached here and answer about it, read its text, scan QR ' +
       'codes and barcodes, and edit it (rotate, crop, black and white, change or remove the ' +
       'background, erase something, make it sharper)',
-    tools: ['last_photo', 'scan', 'edit_photo'],
+    tools: ['last_photo', 'scan', 'edit_photo', 'lens_search'],
     ios: 'look at a photo taken or attached here and answer about it, read its text, and scan QR codes and barcodes',
   },
   {
