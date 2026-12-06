@@ -18,3 +18,5 @@ Setup: Listen on, the owner's voice known. Force-stop Sidekick so the next start
 4. Speak ordinary talk (no wake word) during the start. Pass: those lines show in the live
    conversation after the start, and none is taken as a question.
 5. A normal wake ask 60 s after the start. Pass: answered as before, with no new delay.
+
+Note (after merging perf/instant-stt): `SidekickSpeech: speech models at start: loaded in N ms` now times only the wake word, voice detector and voiceprints; speech-to-text's own load is the `speech-to-text loaded in N ms` line that follows. Both should still come before `SidekickLlm: sorter prompt at start: prefill done`.
