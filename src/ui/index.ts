@@ -7,6 +7,7 @@ export { askOrGiveUp, DialogHost, showDialog } from './Dialog';
 export { ErrorDetailsButton } from './ErrorDetailsButton';
 export { Icon, type IconName } from './Icon';
 export { IconButton } from './IconButton';
+export { useBottomInset, useInsets, useKeyboardUp } from './insets';
 export { Card, Divider, Page, Paragraph, Section, TextField } from './Layout';
 export { ListRow } from './ListRow';
 export { RowHelpContext, type RowHelpRequest } from './RowHelp';
