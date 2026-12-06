@@ -129,7 +129,8 @@ describe('iPhone texts', () => {
     const p = systemPrompt('ios');
     expect(p).not.toMatch(ANDROID_ONLY_WORDS);
     expect(p).toMatch(/camera button/);
-    expect(p).toMatch(/cannot watch live video/);
+    expect(p).toMatch(/live camera only while Sidekick is open/);
+    expect(p).toMatch(/cannot film or listen in the background/);
   });
 
   test('"what can you do?", first run and phone features', () => {
@@ -148,7 +149,9 @@ describe('iPhone texts', () => {
       email: false,
     });
     expect(help).toMatch(/Camera button/);
-    expect(help).not.toMatch(/Listen|live camera on|alarms and timers,/);
+    expect(help).not.toMatch(/Listen|Live memory|alarms and timers,/);
+    expect(help).toMatch(/live camera off/);
+    expect(help).toMatch(/sees only while the app is open and records nothing/);
     const first = [introMessage().text, ...introMessage().tries, ...EXPLAINER.map((e) => e.body)];
     const features = phoneFeatures(readDeviceProfile()).flatMap((f) => [f.name, f.why ?? '']);
     expect(androidOnly([help, ...first, ...features])).toEqual([]);

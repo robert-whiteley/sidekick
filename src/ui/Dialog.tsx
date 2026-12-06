@@ -30,6 +30,14 @@ const set = (r: Req | null) => {
   listeners.forEach((l) => l());
 };
 
+const shownListeners = new Set<(title: string, message?: string) => void>();
+
+/** Called with the words of every dialog the app opens (the chat's record of what was shown). */
+export function onDialogShown(l: (title: string, message?: string) => void): () => void {
+  shownListeners.add(l);
+  return () => void shownListeners.delete(l);
+}
+
 /**
  * The app's alert dialog, drawn the same on Android and iOS (the system Alert looks different on
  * each). Same arguments as Alert.alert; falls back to it when no DialogHost is mounted.
@@ -40,6 +48,7 @@ export function showDialog(
   buttons: AlertButton[] = [{ text: 'OK' }],
   opts?: { onDismiss?: () => void },
 ) {
+  shownListeners.forEach((l) => l(title, message));
   if (!hosted) return Alert.alert(title, message, buttons, { cancelable: true, ...opts });
   set({ title, message, buttons, onDismiss: opts?.onDismiss });
 }

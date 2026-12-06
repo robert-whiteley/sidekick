@@ -958,7 +958,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy), or its own state: its version, is the app up to date, what’s new, models, storage and memory use, permissions',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy), or its own state: version, updates, what’s new, models, storage and memory use, permissions, what it just showed',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
@@ -975,7 +975,7 @@ export const TOOLS: ToolSpec[] = [
         // {about: 'settings', setting: id}.
         values: [...HELP_PARTS, ...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
         required: true,
-        desc: 'features: what it can do and how its buttons and screens work; settings: which of its settings to change; version: its version, updates, what’s new; resources: its models, storage, memory, battery use; permissions: allowed, switched on; or the one setting asked about, by its id',
+        desc: 'features: what it can do, how its buttons and screens work; settings: which setting to change; version: its version, updates, what’s new; resources: models, storage, memory, battery; permissions: allowed, switched on; recent: notes, cards, errors just shown; or the one setting asked about, by its id',
       },
     },
   },

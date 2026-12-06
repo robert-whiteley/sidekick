@@ -64,6 +64,7 @@ import {
 } from '@/engine/live-camera';
 import { setPreviewGrab } from '@/engine/camera-preview';
 import { notices } from '@/engine/notices';
+import { recordFailure, recordOffers } from '@/engine/shown-state';
 import { errorDetailsFor } from '@/engine/error-details';
 import {
   AnswerWatch,
@@ -137,7 +138,7 @@ import { opensReplyWindow, replyWindowLabel } from '@/engine/reply-window';
 import { getSettings } from '@/engine/settings';
 import { StreamingSpeaker } from '@/engine/speaker';
 import { Conversation } from '@/engine/conversation';
-import { IPHONE } from '@/engine/platform-text';
+import { IPHONE, onIphone, platformText } from '@/engine/platform-text';
 import { embedWhenIdle } from '@/memory/embed-idle';
 import { indexPhotosWhenIdle } from '@/memory/gallery';
 import { syncSourcesIfDue } from '@/memory/sources';
@@ -1730,14 +1731,13 @@ export function AskScreen({
         // With lookup on (the sorter saw no need for one): "Look it up online", one tap.
         onWebOffer: () => {
           webOffered = true;
-          if (shownFinal && !imagePath && !grab)
-            setMessages((m) =>
-              patchMessage(
-                m,
-                replyId,
-                getSettings().webLookup ? { lookupOffer: true } : { webAsk: { question: q } },
-              ),
-            );
+          if (shownFinal && !imagePath && !grab) {
+            const patch: Partial<ChatMessage> = getSettings().webLookup
+              ? { lookupOffer: true }
+              : { webAsk: { question: q } };
+            recordOffers(patch);
+            setMessages((m) => patchMessage(m, replyId, patch));
+          }
         },
         onPart: (i: number, of: number, question: string) => {
           inParts = true;
@@ -1768,15 +1768,19 @@ export function AskScreen({
           if (!o.result) return;
           const done = o.result;
           if (done.text) saidBefore += `${done.text}\n`;
+          const patch = resultPatch(done, o.question);
+          recordOffers(patch);
           setMessages((m) =>
             patchMessage(m, partId(i), {
-              ...resultPatch(done, o.question),
+              ...patch,
               stopped: o.state === 'stopped' || undefined,
             }),
           );
         },
-        onPartWebOffer: (i: number, question: string) =>
-          setMessages((m) => patchMessage(m, partId(i), { webAsk: { question } })),
+        onPartWebOffer: (i: number, question: string) => {
+          recordOffers({ webAsk: { question } });
+          setMessages((m) => patchMessage(m, partId(i), { webAsk: { question } }));
+        },
       } as Parameters<typeof answerQuestion>[3];
       // What a finished answer puts in its bubble.
       const resultPatch = (x: Answer, asked: string): Partial<ChatMessage> => ({
@@ -1911,6 +1915,9 @@ export function AskScreen({
           code: 'answer-timeout',
         });
         const message = imagePath ? STALLED_PHOTO_TEXT : STALLED_TEXT;
+        recordFailure('it stalled: no progress for a while', () =>
+          errorDetailsFor(imagePath ? 'photo answer' : 'answer', stall),
+        );
         // What was written so far stays; the plain line and Retry follow it in the bubble.
         const id = bubbleId;
         setMessages((m) =>
@@ -1989,15 +1996,18 @@ export function AskScreen({
             ? [{ id: `${replyId}s`, role: 'assistant' as const, text: skipped, at: Date.now() }]
             : []),
         ]);
-      else
+      else {
+        const patch = resultPatch(r, q);
+        recordOffers(patch);
         setMessages((m) =>
           patchMessage(m, replyId, {
-            ...resultPatch(r, q),
+            ...patch,
             stopped,
             // A picture is saved with its drawing, so it is not a version of a written answer.
             ...(r.picture ? { versions: undefined, version: undefined } : {}),
           }),
         );
+      }
       shownFinal = true;
       // iPhone: the model chose the camera (look) and there is no live camera to look through
       // (ADR 0006): the chat opens its camera; the shutter puts the photo in the composer with the
@@ -2042,6 +2052,7 @@ export function AskScreen({
         }),
       );
       console.log(`[ask] ${stopped ? 'stopped' : 'failed'}: ${errorLabel(e)}`);
+      if (!stopped) recordFailure(errorLabel(e), () => errorDetailsFor('answer', e));
       if (!stopped) announce(FAILED_TEXT);
     } finally {
       if (tick) clearInterval(tick);
@@ -2556,29 +2567,28 @@ export function AskScreen({
                 />
               )}
               {live ? <LiveStatus visible={focused} /> : null}
-              {/* Live camera memory films in the background: Android only (ADR 0006). */}
-              {Platform.OS !== 'ios' && (
-                // A labelled switch, not a badge: it was taken for a status (phone check, 30 Nov).
-                <View style={styles.liveToggle}>
-                  <View style={styles.liveText}>
-                    <View style={styles.liveTitle}>
-                      {live ? <View style={styles.liveDot} /> : null}
-                      <AppText variant="label" tone="onMedia">
-                        Live memory
-                      </AppText>
-                    </View>
-                    <AppText variant="caption" tone="onMedia">
-                      Remembers what the camera sees.
+              {/* Android: live camera memory (it films in the background and remembers). iPhone:
+                  the live camera sees only while the app is open and keeps nothing (ADR 0006). */}
+              {/* A labelled switch, not a badge: it was taken for a status (phone check, 30 Nov). */}
+              <View style={styles.liveToggle}>
+                <View style={styles.liveText}>
+                  <View style={styles.liveTitle}>
+                    {live ? <View style={styles.liveDot} /> : null}
+                    <AppText variant="label" tone="onMedia">
+                      {platformText('liveSwitch')}
                     </AppText>
                   </View>
-                  <Toggle
-                    value={live}
-                    onChange={() => void toggleLive()}
-                    accessibilityLabel="Live camera memory"
-                    accessibilityHint="Remembers what the camera sees."
-                  />
+                  <AppText variant="caption" tone="onMedia">
+                    {platformText('liveSwitchHint')}
+                  </AppText>
                 </View>
-              )}
+                <Toggle
+                  value={live}
+                  onChange={() => void toggleLive()}
+                  accessibilityLabel={onIphone() ? 'Live camera' : 'Live camera memory'}
+                  accessibilityHint={platformText('liveSwitchHint')}
+                />
+              </View>
               <IconButton
                 name="close"
                 size={22}

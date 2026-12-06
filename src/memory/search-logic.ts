@@ -4,6 +4,13 @@ import { parseTimeRange } from './time-range';
 /** How a question and its answer are saved as one memory (store.ts rememberExchange). */
 export const exchangeText = (question: string, answer: string) => `Q: ${question}\nA: ${answer}`;
 
+/** The question side of a saved exchange (exchangeText): what the owner asked or told. */
+export function askedPart(exchange: string): string {
+  const end = exchange.indexOf('\nA: ');
+  const q = end >= 0 ? exchange.slice(0, end) : exchange;
+  return q.replace(/^Q: /, '').trim();
+}
+
 /**
  * Memory notes without the chat's own exchanges that the model's chat already holds word for
  * word ([held]: their saved text). Such a note is a clipped copy of what the model has in full,
