@@ -746,7 +746,10 @@ export const TOOLS: ToolSpec[] = [
     kind: 'info',
     args: {
       thing: s('what to find or read, in a few words'),
-      earlier: bool(false, 'not in view now'),
+      earlier: bool(
+        true,
+        'true if it was in the past (did, left, passed, ago), false if in view now',
+      ),
       when: s('time words, if said'),
       during: s('what was being said then, if said'),
       count: bool(false, 'how many'),
