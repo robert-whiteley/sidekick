@@ -111,8 +111,13 @@ test('each budgeted pass is checked as it reaches the model, not only when it wa
   // vc23: a names pass and a follow-ups pass were queued together after one check each; the
   // follow-ups pass then started at once after the names pass had used the budget (101 of 90 s).
   budget.resetBackgroundBudget();
+  // The pass's time is the smaller of the model's own and the wall clock's, so the clock is
+  // moved on too: on a fast runner the mock took 0 ms and the pass wasn't counted at all.
+  let clock = Date.now() + 60 * 60_000;
+  const now = jest.spyOn(Date, 'now').mockImplementation(() => clock);
   mockNative.llmGenerate.mockImplementationOnce(async () => {
     await flush();
+    clock += 17_700;
     return { ...STATS, totalMs: 17_700 };
   });
   const names = llm.askLlmInBackground('names?', null, undefined, 'names');
@@ -120,6 +125,7 @@ test('each budgeted pass is checked as it reaches the model, not only when it wa
   await expect(names).resolves.toMatchObject({ text: '' });
   await expect(followups).rejects.toBeInstanceOf(llm.BackgroundDeferred);
   expect(mockNative.llmGenerate).toHaveBeenCalledTimes(1);
+  now.mockRestore();
   budget.resetBackgroundBudget();
 });
 
