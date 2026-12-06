@@ -647,7 +647,7 @@ class SidekickNativeModule : Module() {
     Function("cameraStop") { ListenService.stopCamera(context) }
     Function("cameraPause") { paused: Boolean -> ListenService.setCameraPaused(paused) }
     Function("cameraStatus") { dev.sidekick.engine.camera.LiveCapture.status() }
-    Function("cameraHold") { hold: Boolean -> dev.sidekick.engine.camera.LiveCapture.hold = hold }
+    Function("cameraHold") { hold: Boolean -> dev.sidekick.engine.camera.LiveCapture.holdForAnswer(hold) }
     Function("cameraFramesDrain") { max: Int? -> dev.sidekick.engine.camera.FrameJournal.drain(context, max ?: Int.MAX_VALUE) }
     Function("cameraLatestFrames") { n: Int -> dev.sidekick.engine.camera.LiveCapture.latestFrames(context, n) }
     AsyncFunction("cameraVideoBetween") { fromMs: Double, toMs: Double ->
