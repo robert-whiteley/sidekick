@@ -233,7 +233,14 @@ const REVIEWED: Record<string, string[]> = {
   'src/engine/picture.ts': ['r.width', 'r.height', 'r.ms'],
   'src/engine/routines.ts': ['r.id'], // "r" + time + random, not what was said
   // src: " · N memories"; voiceMs: a time; why: a fixed reason (notSpokenWhy).
-  'src/features/ask/AskScreen.tsx': ['r.ms', 'r.ttftMs', 'src', 'voiceMs', 'why'],
+  'src/features/ask/AskScreen.tsx': [
+    'r.ms',
+    'r.ttftMs',
+    'src',
+    'voiceMs',
+    'why',
+    'replyWindowLabel(windowState)', // one of four fixed labels (reply-window.ts)
+  ],
   'src/files/read.ts': ['type', 'extOf(e.name)'], // file kind, file ending
   'src/memory/db.ts': ["suffix || 'the file'", "moved.join(', ') || 'nothing'"], // -wal, -shm, db
   'src/memory/photo-ocr.ts': ['momentId'],

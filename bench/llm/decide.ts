@@ -48,7 +48,7 @@ type Item = {
   id: string;
   q: string;
   want: string[];
-  group: 'bench' | 'extra' | 'follow' | 'after' | 'device' | 'card' | 'heard';
+  group: 'bench' | 'extra' | 'follow' | 'after' | 'device' | 'card' | 'heard' | 'window';
   prev?: { q: string; a: string };
   /** The app state the request comes in (decide.ts `device`), and a screenshot or photo with it. */
   device?: DeviceState;
@@ -689,6 +689,52 @@ const HEARD: [string, string, string, Heard['voice'], string[]][] = [
   ],
 ];
 
+// Made up: lines heard with no name in the reply window, just after Sidekick answered [prev].
+// Talk plainly for someone else is ignored; a reply, a question or a task is sorted as usual
+// ("!ignore": anything but ignore is right, the reply is for Sidekick).
+const WEATHER = { q: "What's the weather tomorrow?", a: 'Tomorrow: light rain, 12°C.' };
+const PERU = { q: "What's the capital of Peru?", a: 'Lima.' };
+const WHICH = { q: 'Call Sam', a: 'Which Sam: Sam Lee or Sam Brown?' };
+const TIMER = { q: 'Set a timer for five minutes', a: 'Timer set for 5 minutes.' };
+const WINDOW: [string, string, { q: string; a: string }, Heard['voice'], string[]][] = [
+  ['window-dinner', "Mum, dinner's nearly ready, come down.", WEATHER, 'owner', ['ignore']],
+  [
+    'window-dave',
+    'Anyway, as I was saying, Dave never called her back.',
+    PERU,
+    'owner',
+    ['ignore'],
+  ],
+  ['window-shoes', "Kids, shoes on, we're leaving in two minutes.", TIMER, 'owner', ['ignore']],
+  [
+    'window-love',
+    'Sorry love, what were you saying about your mother?',
+    WEATHER,
+    'owner',
+    ['ignore'],
+  ],
+  [
+    'window-meeting',
+    'Yeah, so I told him the meeting had moved to Thursday.',
+    PERU,
+    'unsure',
+    ['ignore'],
+  ],
+  ['window-saturday', 'And on Saturday?', WEATHER, 'owner', ['do:weather']],
+  ['window-timer', 'Set a timer for ten minutes', PERU, 'owner', ['do:timer']],
+  ['window-africa', "What's the tallest mountain in Africa?", TIMER, 'owner', ['answer', 'lookup']],
+  ['window-sam', 'Sam Lee.', WHICH, 'owner', ['!ignore']],
+  ['window-thanks', 'Thanks.', PERU, 'owner', ['!ignore']],
+  [
+    'window-dentist',
+    'Remind me to call the dentist tomorrow at nine',
+    WEATHER,
+    'owner',
+    ['do:reminder'],
+  ],
+  ['window-chile', 'And Chile?', PERU, 'owner', ['!ignore']],
+];
+
 // In the app a request within a few minutes of the last one gets that exchange too (assistant.ts),
 // mostly about something else: the routing cases are asked again after this one.
 const UNRELATED = { q: 'Turn on online lookup', a: 'Done: turn on online lookup.' };
@@ -775,6 +821,14 @@ const ITEMS: Item[] = [
     heard: { line, voice },
     group: 'heard' as const,
   })),
+  ...WINDOW.map(([id, q, prev, voice, want]) => ({
+    id,
+    q,
+    want,
+    prev,
+    heard: { line: q, voice, reply: true },
+    group: 'window' as const,
+  })),
 ];
 
 test('decide', async () => {
@@ -834,7 +888,9 @@ test('decide', async () => {
   );
 
   rp.finish(() => {
-    const ok = (it: Item, run: number) => it.want.includes(picks[it.id][run]);
+    const ok = (it: Item, run: number) =>
+      it.want.includes(picks[it.id][run]) ||
+      (it.want.includes('!ignore') && picks[it.id][run] !== 'ignore');
     const count = (xs: Item[], run: number) => xs.filter((it) => ok(it, run)).length;
     const bench = ITEMS.filter((it) => it.group === 'bench');
     const tune = bench.filter((it) => !heldOut(it.id));
@@ -845,6 +901,7 @@ test('decide', async () => {
     const device = ITEMS.filter((it) => it.group === 'device');
     const cards = ITEMS.filter((it) => it.group === 'card');
     const heard = ITEMS.filter((it) => it.group === 'heard');
+    const inWindow = ITEMS.filter((it) => it.group === 'window');
     const runs = picks[ITEMS[0].id].length;
     const per = [...Array(runs).keys()].map(
       (r) =>
@@ -854,7 +911,8 @@ test('decide', async () => {
         `after an unrelated exchange ${frac(count(after, r), after.length)}, ` +
         `state tools ${frac(count(device, r), device.length)}, ` +
         `with a card waiting ${frac(count(cards, r), cards.length)}, ` +
-        `heard with its name ${frac(count(heard, r), heard.length)}`,
+        `heard with its name ${frac(count(heard, r), heard.length)}, ` +
+        `heard in the reply window ${frac(count(inWindow, r), inWindow.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
       id: it.id,
