@@ -64,3 +64,7 @@ modules/sidekick-native/ios/Resources/
 
 # store-status marker: what is waiting on the stores (scripts/store-status.mjs)
 /.claude/store-pending.json
+
+# generated test videos (scripts/video-fixtures/make-all.sh)
+/scripts/video-fixtures/out/
+__pycache__/

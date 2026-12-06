@@ -278,13 +278,16 @@ object Voice {
   }
 
   /**
-   * Opens the follow-up window with nothing said (a card waits for a spoken yes or no): the mic
-   * hears the next line as a reply, as after a spoken answer ([Turns.awaitReply]).
+   * Opens the follow-up window with nothing said (an answer, a card or a question of Sidekick's
+   * was only shown): the mic hears the next line as a reply, as after a spoken answer
+   * ([Turns.awaitReply]).
    */
   fun listenForReply(ctx: Context) {
     turns.awaitReply(System.currentTimeMillis())
-    Log.i(TAG, "reply window open: a card waits for a yes or no")
+    // A mic that gives no audio is opened again here (MicLoop.kickIfStalled); its state is logged,
+    // so a reply that leaves no line can be told from a mic that heard nothing (vc23).
     MicLoop.startConversation(ctx.applicationContext)
+    Log.i(TAG, "reply window open: a card waits for a yes or no (${MicLoop.describe()})")
   }
 
   /** Turns the voice down while the user might be starting to talk over it. */

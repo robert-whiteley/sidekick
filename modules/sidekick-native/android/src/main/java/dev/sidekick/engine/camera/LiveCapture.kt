@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
+import android.os.Process
 import android.os.StatFs
 import android.util.Log
 import dev.sidekick.engine.Embedder
@@ -17,6 +18,7 @@ import dev.sidekick.engine.Places
 import dev.sidekick.engine.usb.UsbCameras
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.Executors
@@ -26,10 +28,11 @@ import java.util.concurrent.TimeUnit
 /**
  * Live camera memory, run by the foreground service while the camera is on:
  * - video in short closed segments (SegmentRecorder), deleted on a rolling basis;
- * - frames sampled at [CaptureConfig.sampleFps], near-repeats skipped, kept ones saved as small
- *   keyframes and embedded with EmbeddingGemma 2 (never while the chat model holds the RAM on a
- *   small phone, nor while JS holds background work during an answer); text in view triggers a
- *   full-resolution still for OCR;
+ * - frames sampled at [CaptureConfig.sampleFps]; every sample goes into a ring of the last 30 s
+ *   (what a question is shown, [framesAt]); [FrameSampler] keeps the sharpest frame of each
+ *   2 s window and skips repeats; kept ones are saved as small keyframes and embedded with
+ *   EmbeddingGemma 2 (never while the chat model holds the RAM on a small phone, nor from the
+ *   wake word until the answer is done); text in view triggers a full-resolution still for OCR;
  * - slows down for heat, low battery and low memory, telling JS why (a notice).
  * Embedded frames go to [FrameJournal] for JS to drain into memory (kind "frame").
  */
@@ -37,6 +40,14 @@ object LiveCapture {
   private const val TAG = "SidekickCapture"
   private const val MB = 1024L * 1024
   private const val WAKE_MS = 10 * 60_000L
+  /** Frames embedded in one go before the queue is looked at again. */
+  private const val EMBED_RUN = 4
+  private const val THUMB_EDGE = 320
+  private const val SHARP_EDGE = 160
+  /** The frames a question is shown: 768 px (what the answer pass reads), the last 30 s, at most 8 MB. */
+  private const val RING_EDGE = 768
+  private const val RING_MS = 30_000L
+  private const val RING_BYTES = 8L * 1024 * 1024
 
   /** Events for JS ("onCamera"): {kind: "status" | "throttle" | "storage" | "lost", ...}. */
   @Volatile var listener: ((Map<String, Any?>) -> Unit)? = null
@@ -56,6 +67,24 @@ object LiveCapture {
     private set
   /** JS holds background work while it answers (frames still get saved, just not embedded). */
   @Volatile var hold = false
+    private set
+  /** When the wake word was last heard (0 = never): [framesAt] with no time uses it. */
+  @Volatile var lastWakeAt = 0L
+    private set
+
+  /** The wake word or push-to-talk began: no frame is embedded until the answer ends (see [EmbedGate]). */
+  @Volatile private var holdUntil = 0L
+
+  /** JS holds (an answer begins) or lets go: its own hold takes over from the wake word's. */
+  fun holdForAnswer(on: Boolean) {
+    hold = on
+    if (on) holdUntil = 0L
+  }
+
+  /** A question is coming (wake word heard, push-to-talk begun): stop starting frame embeddings now. */
+  fun questionComing() {
+    holdUntil = EmbedGate.holdFrom(holdUntil, System.currentTimeMillis())
+  }
 
   /** Paused from the notification (or by voice): the camera is released until resumed. */
   @Volatile var userPaused = false
@@ -78,15 +107,30 @@ object LiveCapture {
   @Volatile private var framesSeen = 0
   @Volatile private var startedAt = 0L
   private val dedupe = FrameDedupe()
+  private val sampler = FrameSampler<Bitmap>(dedupe)
+  /** The last [RING_MS] of samples as 768 px JPEGs in RAM. */
+  private val ring = FrameRing<ByteArray>(RING_MS, RING_BYTES)
+  @Volatile private var prevSignature: FloatArray? = null
+  /** Kept frames are written one at a time, whether the source's thread or the window timer closes them. */
+  private val commitLock = Any()
+  private var flusher: ScheduledFuture<*>? = null
   /** The USB camera opened but sent no picture: use the phone camera until it is re-plugged. */
   @Volatile private var usbNoPicture = false
-  private val live = ArrayDeque<Pair<Long, String>>()
 
   private val work = Executors.newSingleThreadScheduledExecutor { Thread(it, "sidekick-capture") }
-  private val embedExec = Executors.newSingleThreadScheduledExecutor { Thread(it, "sidekick-embed-frames") }
+  // Background priority: an answer's model must win the CPU when the two meet.
+  private val embedExec =
+    Executors.newSingleThreadScheduledExecutor { task ->
+      Thread({
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }
+        task.run()
+      }, "sidekick-embed-frames")
+    }
   private var monitor: ScheduledFuture<*>? = null
   private var retention: ScheduledFuture<*>? = null
   @Volatile private var embedScheduled = false
+  private val budget = EmbedBudget()
+  @Volatile private var avgEmbedMs = 3_000L
   private val sizeCache = HashMap<String, Long>()
 
   fun root(ctx: Context) = File(ctx.filesDir, "camera")
@@ -94,6 +138,7 @@ object LiveCapture {
   private fun framesDir(ctx: Context) = File(root(ctx), "frames")
   private fun stillsDir(ctx: Context) = File(root(ctx), "stills")
   private fun pendingDir(ctx: Context) = File(root(ctx), "pending").apply { mkdirs() }
+  private fun thumbsDir(ctx: Context) = File(root(ctx), "thumbs")
   private fun liveDir(ctx: Context) = File(ctx.cacheDir, "camera-live").apply { mkdirs() }
 
   /** New settings; applied now if the camera is running (the camera restarts briefly). */
@@ -122,7 +167,10 @@ object LiveCapture {
     startedAt = System.currentTimeMillis()
     framesKept = 0
     framesSeen = 0
-    dedupe.reset()
+    sampler.reset()
+    ring.clear()
+    prevSignature = null
+    lastSamplerLogAt = 0L
     governor.reset()
     rates = null
     // USB camera plugged in or out while filming: switch camera (USB first, else the phone's).
@@ -141,6 +189,8 @@ object LiveCapture {
     }
     monitor = work.scheduleWithFixedDelay({ safely { checkDevice() } }, 15, 15, TimeUnit.SECONDS)
     retention = work.scheduleWithFixedDelay({ safely { enforceRetention() } }, 5, 60, TimeUnit.SECONDS)
+    // A window closes by time even when no newer frame comes to close it.
+    flusher = work.scheduleWithFixedDelay({ safely { flushWindow(c) } }, 500, 500, TimeUnit.MILLISECONDS)
     scheduleEmbed(0)
     acquireWake(c)
     emit(mapOf("kind" to "status", "running" to true))
@@ -185,10 +235,14 @@ object LiveCapture {
     running = false
     monitor?.cancel(false)
     retention?.cancel(false)
+    flusher?.cancel(false)
     UsbCameras.onSource = null
     work.execute {
       stopSource()
       activeSource = null
+      safely { app?.let { flushWindow(it, all = true) } }
+      ring.clear()
+      prevSignature = null
     }
     releaseWake()
     lockPaused = false
@@ -280,50 +334,99 @@ object LiveCapture {
   private fun onFrame(ctx: Context, frame: Frame) {
     if (!running) return
     framesSeen++
-    val cfg = config
     val bmp = frame.bitmap
-    saveLive(ctx, bmp, frame.atMs, cfg.liveFrames)
-    if (!dedupe.keep(lumaGrid(bmp), frame.atMs)) return
-    // Phone storage full: frames are still seen live (questions, watches) but none is stored.
-    val space = dev.sidekick.engine.StorageGuard.now(ctx)
-    if (space == dev.sidekick.engine.StorageGuard.Level.FULL) {
-      noteStorageFull()
-      return
-    }
-    framesKept++
-    if (framesKept == 1 || framesKept % 50 == 0) Log.i(TAG, "frames kept $framesKept of $framesSeen")
     val at = frame.atMs
-    val bucket = HourBuckets.name(at)
-    val key = File(File(framesDir(ctx), bucket).apply { mkdirs() }, "$at.jpg")
-    writeJpeg(scaled(bmp, cfg.keyframeEdge), key, 75)
+    val grid = lumaGrid(bmp)
+    val sig = FrameDedupe.signature(grid)
+    val (small, sw, sh) = lumaSmall(bmp)
+    val sharp = Quality.sharpness(small, sw, sh)
+    val motion = Quality.motion(prevSignature, sig)
+    prevSignature = sig
+    // Every sample is in the ring, kept as a memory or not: a question is shown what was in view
+    // when the wake word was heard, which is rarely a kept frame.
+    addToRing(bmp, at, sharp)
+    val step = sampler.offer(Sample(at, sharp, Quality.dark(grid), motion, sig, bmp))
+    step.dropped.forEach { runCatching { it.payload.recycle() } }
+    step.keep?.let { commit(ctx, it) }
+    logSampler()
+  }
 
-    var stillPath: String? = null
-    val r = rates
-    // Under the reserve: no full-size stills (keyframes carry on).
-    val stillsAllowed = space == dev.sidekick.engine.StorageGuard.Level.OK
-    if (stillsAllowed && cfg.ocrDetPath != null && cfg.ocrRecPath != null && cfg.ocrDictPath != null && r?.reason == null && at - lastOcrAt >= cfg.ocrEveryMs) {
-      lastOcrAt = at
-      val text = runCatching { Ocr.hasText(cfg.ocrDetPath, cfg.ocrRecPath, cfg.ocrDictPath, bmp) }.getOrDefault(false)
-      if (text) {
-        val still = File(File(stillsDir(ctx), bucket).apply { mkdirs() }, "$at.jpg")
-        stillPath = still.absolutePath
-        val src = source
-        if (src == null) writeJpeg(bmp, still, 92)
-        else src.takeStill(still) { ok -> if (!ok) safely { writeJpeg(bmp, still, 92) } }
+  /** Closes the sampler's window when its time is up (timer), or at once with [all] (stopping). */
+  private fun flushWindow(ctx: Context, all: Boolean = false) {
+    val s = (if (all) sampler.flushAll() else sampler.flushDue(System.currentTimeMillis())) ?: return
+    commit(ctx, s)
+  }
+
+  /** Saves a kept frame (keyframe, small picture, maybe a full-size still) and queues it for embedding. */
+  private fun commit(ctx: Context, kept: Sample<Bitmap>) {
+    synchronized(commitLock) {
+      val cfg = config
+      val bmp = kept.payload
+      // Phone storage full: frames are still seen live (questions, watches) but none is stored.
+      val space = dev.sidekick.engine.StorageGuard.now(ctx)
+      if (space == dev.sidekick.engine.StorageGuard.Level.FULL) {
+        noteStorageFull()
+        return
       }
+      framesKept++
+      val at = kept.at
+      val bucket = HourBuckets.name(at)
+      val key = File(File(framesDir(ctx), bucket).apply { mkdirs() }, "$at.jpg")
+      writeJpeg(scaled(bmp, cfg.keyframeEdge), key, 75)
+      val thumb = File(File(thumbsDir(ctx), bucket).apply { mkdirs() }, "$at.jpg")
+      writeJpeg(scaled(bmp, THUMB_EDGE), thumb, 70)
+
+      var stillPath: String? = null
+      val r = rates
+      // Under the reserve: no full-size stills (keyframes carry on). Not while an answer runs: reading
+      // text takes seconds of CPU the model needs; the text is read from the still afterwards.
+      val stillsAllowed = space == dev.sidekick.engine.StorageGuard.Level.OK
+      if (stillsAllowed && !held() && cfg.ocrDetPath != null && cfg.ocrRecPath != null && cfg.ocrDictPath != null && r?.reason == null && at - lastOcrAt >= cfg.ocrEveryMs) {
+        lastOcrAt = at
+        val text = runCatching { Ocr.hasText(cfg.ocrDetPath, cfg.ocrRecPath, cfg.ocrDictPath, bmp) }.getOrDefault(false)
+        if (text) {
+          val still = File(File(stillsDir(ctx), bucket).apply { mkdirs() }, "$at.jpg")
+          stillPath = still.absolutePath
+          val src = source
+          if (src == null) writeJpeg(bmp, still, 92)
+          else src.takeStill(still) { ok -> if (!ok) safely { writeJpeg(bmp, still, 92) } }
+        }
+      }
+      val usb = activeSource == "usb"
+      val entry =
+        Places.tag(
+          JSONObject()
+            .put("kind", "frame")
+            // Version 2 adds the small picture, the sampler's quality numbers and where it came from.
+            // Version 1 readers ignore what they don't know.
+            .put("v", 2)
+            .put("at", at)
+            .put("path", key.absolutePath)
+            .put("thumb", thumb.absolutePath)
+            .put("ocrNeeded", stillPath != null)
+            .put("stillPath", stillPath ?: JSONObject.NULL)
+            .put("source", activeSource ?: cfg.source)
+            .put("src", if (usb) "usb" else "phone")
+            .put("lens", if (usb) "usb" else cfg.lens)
+            .put("sharp", kept.sharp.toDouble())
+            .put("dark", kept.dark.toDouble())
+            .put("motion", kept.motion.toDouble())
+            .put("wake", kept.pinned)
+        )
+      File(pendingDir(ctx), "$at.json").writeText(entry.toString())
+      scheduleEmbed(0)
     }
-    val entry =
-      Places.tag(
-        JSONObject()
-          .put("kind", "frame")
-          .put("at", at)
-          .put("path", key.absolutePath)
-          .put("ocrNeeded", stillPath != null)
-          .put("stillPath", stillPath ?: JSONObject.NULL)
-          .put("source", activeSource ?: cfg.source)
-      )
-    File(pendingDir(ctx), "$at.json").writeText(entry.toString())
-    scheduleEmbed(0)
+  }
+
+  @Volatile private var lastSamplerLogAt = 0L
+
+  /** `[sampler] kept=K dropped=D reason=…` about once a minute (and at the first kept frame). */
+  private fun logSampler() {
+    val now = System.currentTimeMillis()
+    if (sampler.kept == 0 || now - lastSamplerLogAt < 60_000) return
+    lastSamplerLogAt = now
+    val dropped = sampler.droppedRepeat + sampler.droppedBlurred
+    Log.i(TAG, "[sampler] kept=${sampler.kept} dropped=$dropped reason=repeat:${sampler.droppedRepeat},blurred:${sampler.droppedBlurred} of $framesSeen")
   }
 
   @Volatile private var lastFullEventAt = 0L
@@ -337,13 +440,13 @@ object LiveCapture {
     emit(mapOf("kind" to "storage", "reason" to "full", "shortBytes" to 0L, "video" to false))
   }
 
-  private fun saveLive(ctx: Context, bmp: Bitmap, at: Long, keep: Int) {
-    val f = File(liveDir(ctx), "live_$at.jpg")
-    writeJpeg(bmp, f, 85)
-    synchronized(live) {
-      live.addLast(at to f.absolutePath)
-      while (live.size > keep) File(live.removeFirst().second).delete()
-    }
+  private fun addToRing(bmp: Bitmap, at: Long, sharp: Float) {
+    val small = scaled(bmp, RING_EDGE)
+    val out = ByteArrayOutputStream(64 * 1024)
+    small.compress(Bitmap.CompressFormat.JPEG, 80, out)
+    if (small !== bmp) small.recycle()
+    val bytes = out.toByteArray()
+    ring.add(at, bytes.size, sharp, bytes)
   }
 
   /** 32×18 brightness grid for [FrameDedupe]. */
@@ -356,6 +459,26 @@ object LiveCapture {
       val p = px[it]
       ((p shr 16 and 0xff) * 299 + (p shr 8 and 0xff) * 587 + (p and 0xff) * 114) / 1000
     }
+  }
+
+  /** A [SHARP_EDGE] px brightness image (for sharpness), keeping the picture's shape. */
+  private fun lumaSmall(bmp: Bitmap): Triple<IntArray, Int, Int> {
+    val long = maxOf(bmp.width, bmp.height).coerceAtLeast(1)
+    val k = SHARP_EDGE.toFloat() / long
+    val w = (bmp.width * k).toInt().coerceAtLeast(3)
+    val h = (bmp.height * k).toInt().coerceAtLeast(3)
+    val small = Bitmap.createScaledBitmap(bmp, w, h, true)
+    val px = IntArray(w * h)
+    small.getPixels(px, 0, w, 0, 0, w, h)
+    if (small !== bmp) small.recycle()
+    return Triple(
+      IntArray(px.size) {
+        val p = px[it]
+        ((p shr 16 and 0xff) * 299 + (p shr 8 and 0xff) * 587 + (p and 0xff) * 114) / 1000
+      },
+      w,
+      h,
+    )
   }
 
   // --- embedding ------------------------------------------------------------------------------
@@ -372,7 +495,12 @@ object LiveCapture {
     }, delaySec, TimeUnit.SECONDS)
   }
 
-  /** Embeds up to a batch of waiting frames; returns seconds until the next try, or -1 if none wait. */
+  /**
+   * Embeds waiting frames one at a time (a photo takes 6 s on a cool Pixel 5, 70 s or more when it
+   * is hot), stopping as soon as an answer or the wake word holds the CPU: a batch of four started
+   * just before a question kept the answering model waiting for minutes (router 42 s instead of 11 s,
+   * phone check 26 Nov). Returns seconds until the next try, or -1 if none wait.
+   */
   private fun embedPending(): Long {
     val ctx = app ?: return -1
     val files = pendingDir(ctx).listFiles { f -> f.name.endsWith(".json") }?.sortedBy { it.name } ?: return -1
@@ -380,25 +508,109 @@ object LiveCapture {
     val cfg = config
     val model = cfg.embedModelPath?.takeIf { File(it).exists() }
     if (model != null && !canEmbed(ctx)) return 5
-    val batch = files.take(4)
-    val entries = batch.mapNotNull { f -> runCatching { JSONObject(f.readText()) }.getOrNull()?.let { f to it } }
-    val usable = entries.filter { File(it.second.optString("path")).exists() }
-    val vectors =
-      if (model == null || usable.isEmpty()) null
-      else Embedder.embedImages(ctx, model, usable.map { it.second.getString("path") }, cfg.dims)
-    usable.forEachIndexed { i, (_, e) ->
-      e.put("vector", vectors?.get(i)?.let { v -> JSONArray().apply { v.forEach { put(it.toDouble()) } } } ?: JSONObject.NULL)
+    val started = System.currentTimeMillis()
+    var done = 0
+    var embedded = 0
+    for (f in files.take(EMBED_RUN)) {
+      // Held again since the last one: leave the rest for after the answer.
+      if (model != null && done > 0 && !canEmbed(ctx)) break
+      // CPU budget (EmbedBudget): busy time and frames a minute are capped; the rest wait.
+      if (model != null && !budget.mayStart(System.currentTimeMillis(), avgEmbedMs)) break
+      val e = runCatching { JSONObject(f.readText()) }.getOrNull()
+      if (e == null || !File(e.optString("path")).exists()) {
+        f.delete()
+        continue
+      }
+      val t1 = System.currentTimeMillis()
+      val v = if (model == null) null else Embedder.embedImages(ctx, model, listOf(e.getString("path")), cfg.dims).firstOrNull()
+      if (v != null) {
+        val took1 = System.currentTimeMillis() - t1
+        budget.record(System.currentTimeMillis(), took1)
+        avgEmbedMs = (avgEmbedMs * 3 + took1) / 4
+      }
+      e.put("vector", v?.let { JSONArray().apply { it.forEach { x -> put(x.toDouble()) } } } ?: JSONObject.NULL)
       FrameJournal.append(ctx, e)
+      f.delete()
+      done++
+      if (v != null) embedded++
     }
-    batch.forEach { it.delete() }
-    Log.i(TAG, "journaled ${usable.size} frames (${if (vectors == null) "no vectors" else "embedded"})")
-    return if (files.size > batch.size) 0 else -1
+    val tookMs = System.currentTimeMillis() - started
+    Log.i(TAG, "journaled $done frames ($embedded embedded) in $tookMs ms")
+    // Pace the work: a phone filming and embedding flat out was at 5 cores and hot within 5 minutes.
+    // Idle for as long again (twice when already slowed for heat or battery) unless charging.
+    val rest = EmbedPace.restSec(tookMs, embedded, charging = deviceState(ctx).charging, throttled = rates?.reason != null)
+    if (model != null && files.size > done && !budget.mayStart(System.currentTimeMillis(), avgEmbedMs)) {
+      Log.i(TAG, "[frame] embed budget full: cores=${"%.1f".format(budget.coresUsed(System.currentTimeMillis()))}, $done waiting")
+      return maxOf(rest, budget.waitMs(System.currentTimeMillis()) / 1000).coerceAtMost(30L)
+    }
+    return if (files.size > done && done > 0) rest else if (done == 0 && model != null) 5 else -1
   }
 
-  /** Never the embedder beside the chat model on a small phone, and never during an answer. */
+  /** Never the embedder beside the chat model on a small phone, and never while a question comes or is answered. */
   private fun canEmbed(ctx: Context): Boolean {
-    if (hold) return false
-    return !(Embedder.mustBeAlone(ctx) && Engines.llm(ctx).loaded != null)
+    val now = System.currentTimeMillis()
+    if (EmbedGate.held(hold, holdUntil, now)) return false
+    return EmbedGate.mayEmbed(hold, holdUntil, now, Embedder.mustBeAlone(ctx), Engines.llm(ctx).loaded != null)
+  }
+
+  private fun held() = EmbedGate.held(hold, holdUntil, System.currentTimeMillis())
+
+  // --- wake-time frames -----------------------------------------------------------------------
+
+  /**
+   * The wake word was heard at [atMs]: the frame at that time is kept as a memory, background
+   * work (embedding, reading text) stops so the question's model has the CPU, and [framesAt]
+   * knows what to show. Called by the listening loop the moment the word is heard.
+   */
+  fun markWake(atMs: Long = System.currentTimeMillis()) {
+    lastWakeAt = atMs
+    questionComing()
+    if (!running) {
+      Log.i(TAG, "[wake] mark at $atMs, frames=0")
+      return
+    }
+    sampler.pin(atMs)
+    Log.i(TAG, "[wake] mark at $atMs, frames=${ring.between(atMs - 3_000, atMs).size}")
+  }
+
+  /**
+   * About [n] frames for a question whose wake word was heard at [atMs] (0 = the last wake): from
+   * just before it to a few seconds after, so they show what the person was looking at while they
+   * asked, not what the camera sees when the answer starts. From the ring while the camera runs;
+   * else the nearest keyframes. Written to files for the model; oldest first.
+   */
+  fun framesAt(ctx: Context, atMs: Long, n: Int): List<Map<String, Any>> {
+    val at = if (atMs > 0) atMs else lastWakeAt.takeIf { it > 0 } ?: System.currentTimeMillis()
+    val fromRing = if (running) ring.around(at, n) else emptyList()
+    val out =
+      if (fromRing.isNotEmpty()) fromRing.map { mapOf("at" to it.at, "path" to materialize(ctx, it.at, it.payload)) }
+      else framesAround(ctx, at, n, 1_000)
+    Log.i(TAG, "[wake] frames at $at n=${out.size} from=${if (fromRing.isNotEmpty()) "ring" else "keyframes"}")
+    return out
+  }
+
+  /** The ring's frames between [fromMs] and [toMs] (at most [n], spread), written to files, oldest first. */
+  fun ringFrames(ctx: Context, fromMs: Long, toMs: Long, n: Int): List<Map<String, Any>> {
+    val inside = ring.between(fromMs, toMs)
+    val picked =
+      if (n <= 0) emptyList()
+      else if (inside.size <= n) inside
+      else List(n) { i -> inside[(i * (inside.size - 1).toDouble() / (n - 1).coerceAtLeast(1)).toInt().coerceIn(0, inside.size - 1)] }.distinct()
+    return picked.map { mapOf("at" to it.at, "path" to materialize(ctx, it.at, it.payload)) }
+  }
+
+  /** Writes a ring frame to a file the model can read (once; old ones are removed after 5 minutes). */
+  private fun materialize(ctx: Context, at: Long, jpeg: ByteArray): String {
+    val dir = liveDir(ctx)
+    val f = File(dir, "ring_$at.jpg")
+    if (!f.exists()) {
+      val tmp = File(dir, "ring_$at.jpg.tmp")
+      tmp.writeBytes(jpeg)
+      tmp.renameTo(f)
+    }
+    val old = System.currentTimeMillis() - 5 * 60_000L
+    dir.listFiles()?.forEach { x -> if ((x.name.startsWith("ring_") || x.name.startsWith("live_")) && x.lastModified() < old) x.delete() }
+    return f.absolutePath
   }
 
   // --- device state ---------------------------------------------------------------------------
@@ -503,6 +715,12 @@ object LiveCapture {
     } ?: emptyList()
   }
 
+  /** Total length of the closed segments under [dir] (from their names), in ms. */
+  private fun recordedMs(dir: File): Long =
+    dir.listFiles()?.sumOf { hour ->
+      hour.listFiles()?.sumOf { f -> SegmentIndex.parse(f.name)?.let { it.second - it.first } ?: 0L } ?: 0L
+    } ?: 0L
+
   private fun dirBytes(d: File): Long = d.listFiles()?.sumOf { if (it.isDirectory) dirBytes(it) else it.length() } ?: 0L
 
   /** Bytes per kind (video, stills, keyframes, waiting) plus free / total / reserve. */
@@ -511,8 +729,14 @@ object LiveCapture {
     val cfg = config
     return mapOf(
       "videoBytes" to dirBytes(videoDir(ctx)),
+      // Hours of video on disk (closed segments), so JS can work out bytes per hour of filming
+      // from this phone's own recording for the "keep video for" estimates.
+      "videoRecordedMs" to recordedMs(videoDir(ctx)),
+      // This phone can record HEVC (about half the size of AVC).
+      "hevcEncoder" to runCatching { SegmentRecorder.canEncode("video/hevc") }.getOrDefault(false),
       "stillsBytes" to dirBytes(stillsDir(ctx)),
       "framesBytes" to dirBytes(framesDir(ctx)),
+      "thumbsBytes" to dirBytes(thumbsDir(ctx)),
       "pendingBytes" to dirBytes(pendingDir(ctx)),
       "freeBytes" to stat.availableBytes,
       "totalBytes" to stat.totalBytes,
@@ -523,17 +747,44 @@ object LiveCapture {
 
   // --- queries --------------------------------------------------------------------------------
 
-  /** Closed video segments overlapping [fromMs, toMs], each with where to start and how long. */
-  fun videoSegmentsBetween(ctx: Context, fromMs: Long, toMs: Long): List<Map<String, Any>> {
+  /** Closed video segments between [fromMs] and [toMs] (a segment may start up to 10 min earlier than its folder's hour). */
+  private fun segmentsBetween(ctx: Context, fromMs: Long, toMs: Long): List<Segment> {
     val root = videoDir(ctx)
-    val segs =
-      HourBuckets.covering(fromMs, toMs, slackMs = 10 * 60_000).flatMap { b ->
-        File(root, b).listFiles()?.mapNotNull { f -> SegmentIndex.parse(f.name)?.let { Segment(f.absolutePath, it.first, it.second) } }
-          ?: emptyList()
-      }
-    return SegmentIndex.between(segs, fromMs, toMs).map {
+    return HourBuckets.covering(fromMs, toMs, slackMs = 10 * 60_000).flatMap { b ->
+      File(root, b).listFiles()?.mapNotNull { f -> SegmentIndex.parse(f.name)?.let { Segment(f.absolutePath, it.first, it.second) } }
+        ?: emptyList()
+    }
+  }
+
+  /** Closed video segments overlapping [fromMs, toMs], each with where to start and how long. */
+  fun videoSegmentsBetween(ctx: Context, fromMs: Long, toMs: Long): List<Map<String, Any>> =
+    SegmentIndex.between(segmentsBetween(ctx, fromMs, toMs), fromMs, toMs).map {
       mapOf("path" to it.path, "startMs" to it.startMs, "endMs" to it.endMs, "offsetMs" to it.offsetMs, "durationMs" to it.durationMs)
     }
+
+  /**
+   * One file of what happened between [fromMs] and [toMs], from [padBeforeMs] before it to a
+   * couple of seconds after (segments joined without re-encoding). Play [path] from [offsetMs]
+   * for [playMs]; [coveredFromMs] and [coveredToMs] are the part of the wanted time the video
+   * really has, [partial] says it is less than asked (video deleted by the keep period, or the
+   * camera off). Null when no video covers any of it: use the keyframes. Heavy: off the main thread.
+   */
+  fun clipBetween(ctx: Context, fromMs: Long, toMs: Long, padBeforeMs: Long): Map<String, Any>? {
+    val plan = Clips.plan(segmentsBetween(ctx, fromMs - padBeforeMs, toMs + 2_000), fromMs, toMs, padBeforeMs) ?: return null
+    val dir = File(ctx.cacheDir, "camera-clips")
+    ClipStitcher.cleanOld(dir)
+    val out = File(dir, "clip_${plan.coveredFromMs}_${plan.coveredToMs}.mp4")
+    if (!out.exists() && ClipStitcher.stitch(plan, out) == 0) return null
+    Log.i(TAG, "[clip] ${plan.segments.size} segments, play ${plan.playMs} ms from ${plan.offsetMs} partial=${plan.partial}")
+    return mapOf(
+      "path" to out.absolutePath,
+      "fileStartMs" to plan.fileStartMs,
+      "offsetMs" to plan.offsetMs,
+      "playMs" to plan.playMs,
+      "coveredFromMs" to plan.coveredFromMs,
+      "coveredToMs" to plan.coveredToMs,
+      "partial" to plan.partial,
+    )
   }
 
   /** Up to [n] keyframes [spacingMs] apart around [atMs] (paths with times, oldest first). */
@@ -545,9 +796,9 @@ object LiveCapture {
 
   /** The newest [n] frames for a live question (oldest first); from keyframes if the camera is off. */
   fun latestFrames(ctx: Context, n: Int): List<Map<String, Any>> {
-    val fromLive =
-      synchronized(live) { live.toList() }.filter { File(it.second).exists() }.takeLast(n)
-    if (fromLive.isNotEmpty() && running) return fromLive.map { mapOf("at" to it.first, "path" to it.second) }
+    // The sharpest of the last few seconds (a blurred frame made the model say "too blurry" every time).
+    val fromRing = if (running) ring.sharpest(n, System.currentTimeMillis()) else emptyList()
+    if (fromRing.isNotEmpty()) return fromRing.map { mapOf("at" to it.at, "path" to materialize(ctx, it.at, it.payload)) }
     val now = System.currentTimeMillis()
     val files = keyframes(ctx, now - 2 * HourBuckets.HOUR_MS, now)
     return FrameIndex.latest(files.keys.toList(), n).map { mapOf("at" to it, "path" to files.getValue(it)) }

@@ -5,7 +5,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { Icon } from './Icon';
 import type { ChatTheme } from './theme';
 import { OnlineBadge } from './WebLookupUi';
-import { AppText, IconButton, radius, space, Tappable } from '@/ui';
+import { AppText, IconButton, radius, space, Tappable, useOnScreen } from '@/ui';
 
 /** Top bar: menu (New chat, Memory, Live captions, Off the record), online state, background listening, Settings. */
 export function ChatHeader({
@@ -46,61 +46,71 @@ export function ChatHeader({
       <AppText style={{ color: theme.text }}>{label}</AppText>
     </Tappable>
   );
+  useOnScreen(
+    'banner:off-the-record',
+    offRecord &&
+      'Banner at the top: "Off the record: this chat won’t be saved · Leave" (tap to leave)',
+  );
   return (
     <View style={styles.wrap}>
-      <View style={styles.bar}>
-        <IconButton
-          name="menu"
-          color={theme.icon}
-          onPress={() => setMenu((v) => !v)}
-          accessibilityLabel="Menu"
-        />
-        <OnlineBadge used={webUsed} />
-        {live ? (
-          <Tappable
-            onPress={onStopLive}
-            feedback="dim"
-            style={[styles.live, { backgroundColor: theme.danger }]}
-            accessibilityRole="button"
-            accessibilityLabel="Live camera on. Tap to stop."
-          >
-            <View style={[styles.dot, { backgroundColor: theme.bg }]} />
-            <AppText variant="badge" style={{ color: theme.bg }}>
-              Live
-            </AppText>
-          </Tappable>
-        ) : null}
-        <View style={styles.right}>
-          {/* iPhone apps can't listen in the background (ADR 0006): hold the mic instead. */}
-          {Platform.OS !== 'ios' && (
-            <IconButton
-              name="listen"
-              size={20}
-              color={theme.icon}
-              selected={listening}
-              role="switch"
-              onPress={onListen}
-              accessibilityLabel="Listen in the background"
-            />
-          )}
+      <View style={styles.barBox}>
+        <View style={styles.bar}>
           <IconButton
-            name="settings"
+            name="menu"
             color={theme.icon}
-            onPress={() => router.push('/settings')}
-            accessibilityLabel="Settings"
+            onPress={() => setMenu((v) => !v)}
+            accessibilityLabel="Menu"
           />
+          <OnlineBadge used={webUsed} />
+          {live ? (
+            <Tappable
+              onPress={onStopLive}
+              feedback="dim"
+              style={[styles.live, { backgroundColor: theme.danger }]}
+              accessibilityRole="button"
+              accessibilityLabel="Live camera on. Tap to stop."
+            >
+              <View style={[styles.dot, { backgroundColor: theme.bg }]} />
+              <AppText variant="badge" style={{ color: theme.bg }}>
+                Live
+              </AppText>
+            </Tappable>
+          ) : null}
+          <View style={styles.right}>
+            {/* iPhone apps can't listen in the background (ADR 0006): hold the mic instead. */}
+            {Platform.OS !== 'ios' && (
+              <IconButton
+                name="listen"
+                size={20}
+                color={theme.icon}
+                selected={listening}
+                role="switch"
+                onPress={onListen}
+                accessibilityLabel="Listen in the background"
+              />
+            )}
+            <IconButton
+              name="settings"
+              color={theme.icon}
+              onPress={() => router.push('/settings')}
+              accessibilityLabel="Settings"
+            />
+          </View>
         </View>
+        {menu ? (
+          <View
+            testID="header-menu"
+            style={[styles.menu, { backgroundColor: theme.card, borderColor: theme.border }]}
+          >
+            {onNewChat ? item('New chat', onNewChat) : null}
+            {item('Memory', () => router.push('/memory'))}
+            {item('Live captions', () => router.push('/captions'))}
+            {item(offRecord ? 'Leave Off the record' : 'Off the record', () =>
+              onOffRecord(!offRecord),
+            )}
+          </View>
+        ) : null}
       </View>
-      {menu ? (
-        <View style={[styles.menu, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          {onNewChat ? item('New chat', onNewChat) : null}
-          {item('Memory', () => router.push('/memory'))}
-          {item('Live captions', () => router.push('/captions'))}
-          {item(offRecord ? 'Leave Off the record' : 'Off the record', () =>
-            onOffRecord(!offRecord),
-          )}
-        </View>
-      ) : null}
       {offRecord ? (
         <Tappable
           hitSlop={0}
@@ -110,7 +120,7 @@ export function ChatHeader({
           accessibilityLabel="Off the record. Tap to leave."
         >
           <Icon name="offRecord" size={16} color={theme.faint} />
-          <AppText variant="bodySmall" style={{ color: theme.faint }}>
+          <AppText variant="bodySmall" style={[styles.bannerText, { color: theme.faint }]}>
             Off the record: this chat won&apos;t be saved · Leave
           </AppText>
         </Tappable>
@@ -137,10 +147,13 @@ const styles = StyleSheet.create({
     paddingVertical: space.xxs,
   },
   dot: { width: 8, height: 8, borderRadius: 4 },
+  // The bar's own height, which grows with the text size (a fixed offset hid the first items).
+  barBox: { position: 'relative' },
   menu: {
     position: 'absolute',
-    top: 48,
+    top: '100%',
     left: 12,
+    maxWidth: '90%',
     borderWidth: 1,
     borderRadius: radius.md,
     paddingVertical: space.xs,
@@ -154,6 +167,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: space.sm,
     minHeight: 40,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.xs,
     borderBottomWidth: 1,
   },
+  // Wraps to a second line at large text sizes instead of running off the screen.
+  bannerText: { flexShrink: 1, textAlign: 'center' },
 });

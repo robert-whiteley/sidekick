@@ -15,6 +15,7 @@ const DOCS = ['https://docs', 'example', 'org'].join('.');
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('@/features/ask/share-chat', () => ({ shareAsPdf: jest.fn() }));
 jest.mock('@/memory/gallery', () => ({ openOriginal: jest.fn() }));
 jest.mock('@/features/ask/MediaMoment', () => ({ MediaMoment: () => null }));
 jest.mock('@/features/ask/picture-report', () => ({ reportPicture: jest.fn() }));
@@ -132,6 +133,7 @@ describe('answer actions', () => {
       'Try again',
       'Read aloud',
       'Share',
+      'Share as PDF',
     ]);
     await fireEvent(bubble, 'accessibilityAction', { nativeEvent: { actionName: 'retry' } });
     expect(onAction).toHaveBeenLastCalledWith(answer, 'retry');

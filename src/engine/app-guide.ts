@@ -29,7 +29,7 @@ export type GuideControl = {
   marks: string[];
   /** Not on the iPhone app (ADR 0006). */
   androidOnly?: boolean;
-  /** The iPhone's wording, when it differs. */
+  /** The iPhone’s wording, when it differs: the whole line, in place of says and detail. */
   ios?: string;
 };
 
@@ -85,9 +85,13 @@ export const CONTROLS: GuideControl[] = [
     marks: [
       'accessibilityLabel="Take photo"',
       'accessibilityLabel="Close camera"',
-      'accessibilityLabel="Live camera memory"',
+      "'Live camera memory'",
     ],
-    androidOnly: true,
+    ios:
+      'In the camera view, the Live switch turns the live camera on: while Sidekick is open ' +
+      'it sees what the camera sees, can answer about it and can watch for things. Nothing ' +
+      'is recorded or kept, and it stops seeing when the app leaves the screen. Switch it ' +
+      'off to stop.',
   },
   {
     id: 'attach',
@@ -230,7 +234,7 @@ export const CAN_DO: GuideAbility[] = [
       'look at a photo taken or attached here and answer about it, read its text, scan QR ' +
       'codes and barcodes, and edit it (rotate, crop, black and white, change or remove the ' +
       'background, erase something, make it sharper)',
-    tools: ['last_photo', 'scan', 'edit_photo'],
+    tools: ['last_photo', 'scan', 'edit_photo', 'lens_search'],
     ios: 'look at a photo taken or attached here and answer about it, read its text, and scan QR codes and barcodes',
   },
   {
@@ -244,7 +248,9 @@ export const CAN_DO: GuideAbility[] = [
       'with the live camera on: say what it sees now, watch for something and say when it ' +
       'appears, and change the camera: front or back, frame rate, detail',
     tools: ['look', 'watch', 'stop_watching', 'list_watches', 'camera', 'camera_setting'],
-    ios: false,
+    ios:
+      'with the live camera on and Sidekick open: say what it sees now, and watch for ' +
+      'something and say when it appears',
     needs: (s) => (s.liveCamera ? null : 'the live camera is off now'),
   },
   {
@@ -270,7 +276,7 @@ export const CAN_DO: GuideAbility[] = [
     needs: (s) => (s.phoneSearch ? null : 'Phone search is off: Settings → Phone search'),
   },
   {
-    says: 'save the last answer as a PDF, Word file, spreadsheet or text file',
+    says: 'make files (PDF, Word, spreadsheet, slides, calendar, CSV and more)',
     tools: ['save_as'],
   },
   {
@@ -341,11 +347,14 @@ export const CAN_DO: GuideAbility[] = [
   },
   {
     says:
-      'phone controls: torch, volume, do not disturb, brightness, opening a page of the ' +
-      'phone’s settings (Wi-Fi, hotspot, battery saver and others); battery, storage, ' +
-      'screen time; make the phone ring to find it',
+      'phone controls: torch, volumes, ringer, do not disturb, brightness, auto-rotate, ' +
+      'screen timeout, Bluetooth and Wi-Fi switches, the phone’s settings pages; the ' +
+      'phone’s state (battery, memory, what is on or connected, Android version, apps, ' +
+      'screen time); ring the phone to find it',
     tools: ['phone_setting', 'phone_info', 'find_phone'],
-    ios: false,
+    ios:
+      'the torch and screen brightness (iPhone lets apps change nothing else of the phone; ' +
+      'Sidekick says where each switch is); say the battery, memory, brightness, iOS version',
   },
   {
     says: 'run one of the user’s own Tasker tasks by its name',
@@ -407,8 +416,9 @@ export const CAN_DO: GuideAbility[] = [
   {
     says:
       'say what any of your settings does and its value now, change it when asked, start ' +
-      'a new chat, explain yourself, and say what you did for the user earlier from your ' +
-      'own record (Memory → Activity)',
+      'a new chat, explain yourself, say your own version, whether the app is up to date ' +
+      'and the memory and storage you use, and say what you did for the user earlier from ' +
+      'your own record (Memory → Activity)',
     tools: ['app_setting', 'new_chat', 'help', 'feedback', 'activity'],
   },
 ];
@@ -428,7 +438,8 @@ export function abilityLines(s: GuideState): string[] {
 
 /** What the iPhone app leaves out, said so the model doesn't offer it. */
 const IOS_LIMITS =
-  'This is the iPhone app: no live camera, no listening in the background, no routines, ' +
+  'This is the iPhone app: the live camera sees only while the app is open and records ' +
+  'nothing, no listening in the background, no routines, ' +
   'alarms or timers, no photo editing and no picture drawing.';
 
 const onOff = (b: boolean) => (b ? 'on' : 'off');
@@ -448,13 +459,14 @@ export type GuideTopic = (typeof GUIDE_TOPICS)[number];
  */
 export function aboutAppPart(s: GuideState, topic: GuideTopic = 'both', settings = ''): string {
   const ios = s.os === 'ios';
-  const controls = CONTROLS.filter((c) => c.says && !(ios && c.androidOnly)).map(
-    (c) => `- ${ios && c.ios ? c.ios : c.says}${c.detail ? ` ${c.detail}` : ''}`,
+  const controls = CONTROLS.filter((c) => c.says && !(ios && c.androidOnly)).map((c) =>
+    ios && c.ios ? `- ${c.ios}` : `- ${c.says}${c.detail ? ` ${c.detail}` : ''}`,
   );
   const memory = MEMORY_TABS.map((t) => `${t.label} (${t.says})`).join(', ');
   const state = [
     `Online lookup ${onOff(s.online)}`,
-    ...(ios ? [] : [`Listen ${onOff(s.listening)}`, `live camera ${onOff(s.liveCamera)}`]),
+    ...(ios ? [] : [`Listen ${onOff(s.listening)}`]),
+    `live camera ${onOff(s.liveCamera)}`,
     `spoken answers ${onOff(s.speakAnswers)}`,
   ].join(', ');
   const screens = `Chat screen:

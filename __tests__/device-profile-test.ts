@@ -79,12 +79,17 @@ test('overrides win, null follows Recommended', () => {
 
 test('phone features say why something is unavailable', () => {
   const ios = phoneFeatures(phone({ platform: 'ios', usbHost: false }));
-  for (const id of ['listen', 'camera', 'pocketVoice', 'directSms'])
+  for (const id of ['listen', 'pocketVoice', 'directSms'])
     expect(ios.find((f) => f.id === id)).toMatchObject({ available: false });
+  // The live camera works on iPhone while the app is open, and says what it can't do.
+  const cam = ios.find((f) => f.id === 'camera')!;
+  expect(cam).toMatchObject({ available: true, name: 'Live camera (while Sidekick is open)' });
+  expect(cam.why).toMatch(/can’t film in the background/);
   expect(ios.find((f) => f.id === 'listen')!.why).toMatch(/iPhone/);
   // Android-only ways in and hardware aren't listed on iPhone at all.
-  for (const id of ['usbCamera', 'tile', 'widget', 'assistant', 'splitAudio', 'heat'])
+  for (const id of ['usbCamera', 'tile', 'assistant', 'splitAudio', 'heat'])
     expect(ios.find((f) => f.id === id)).toBeUndefined();
+  expect(ios.find((f) => f.id === 'widget')).toMatchObject({ available: true });
   expect(ios.find((f) => f.id === 'appLock')!.name).toBe('App lock (Face ID or passcode)');
   const android = phoneFeatures(phone({}));
   expect(android.find((f) => f.id === 'listen')!.available).toBe(true);

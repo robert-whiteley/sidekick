@@ -64,7 +64,16 @@ import {
   REGISTRY,
   type SectionId,
 } from './settings-registry';
-import { diskSpace, keepPeriods, setStillsKeepDays, stillsKeepDays } from './storage-monitor';
+import type { KeepKind } from './storage';
+import {
+  diskSpace,
+  keepEstimates,
+  keepPeriods,
+  setStillsKeepDays,
+  setThumbsKeepDays,
+  smallPicturesKeepDays,
+  stillsKeepDays,
+} from './storage-monitor';
 import { connectGoogle } from '@/integrations/google';
 import {
   addPhotoFolder,
@@ -168,6 +177,8 @@ function currentValue(d: SettingDef): SettingValue {
       return listRoutines().map((r) => `${r.action}${r.paused ? ' (paused)' : ''}`);
     case 'keep_stills':
       return stillsKeepDays() ?? keepPeriods(diskSpace().total).stillsKeepDays;
+    case 'keep_thumbs':
+      return smallPicturesKeepDays();
     case 'ai_model':
       return chatChoice();
     case 'camera_device':
@@ -380,6 +391,9 @@ async function applyRuntime(
     case 'keep_stills':
       setStillsKeepDays(typeof next === 'number' ? next : null);
       return null;
+    case 'keep_thumbs':
+      setThumbsKeepDays(typeof next === 'number' ? next : null);
+      return null;
     case 'ai_model':
       setChatChoice(String(next) as ChatChoice);
       return null;
@@ -413,12 +427,20 @@ async function runAction(d: SettingDef, value: SettingValue): Promise<string | n
     case 'calendar_access':
     case 'contacts_access':
     case 'contacts_write_access':
+    case 'photos_access':
+    case 'location_access':
+    case 'phone_calls_access':
+    case 'alerts_access':
     case 'notification_access': {
       const access = (
         {
           calendar_access: 'calendar',
           contacts_access: 'contacts',
           contacts_write_access: 'contactsWrite',
+          photos_access: 'photos',
+          location_access: 'location',
+          phone_calls_access: 'phoneCalls',
+          alerts_access: 'alerts',
         } as const
       )[d.id as 'calendar_access'];
       const r = await requestAccess(access ?? 'notifications');
@@ -427,6 +449,11 @@ async function runAction(d: SettingDef, value: SettingValue): Promise<string | n
     case 'reminders_access': {
       const r = await requestAccess('reminders');
       return r === false ? `${d.name} was not given.` : null;
+    }
+    case 'backup': {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require('expo-router').router.push('/settings/backup');
+      return null;
     }
     case 'smart_home_connection': {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -703,7 +730,50 @@ export function offerBlockedSetting(id: string, question: string, now = Date.now
   return 'Tap Approve below to turn it on, and I’ll carry on with what you asked.';
 }
 
+/** The keep periods and what each is about (storage.ts retentionEstimate). */
+const KEEP_KIND: Record<string, KeepKind> = {
+  keep_video: 'video',
+  keep_stills: 'stills',
+  keep_thumbs: 'thumbs',
+  keep_audio: 'audio',
+};
+
+/** A keep period's confirmation also says what the new period would use and whether it fits. */
+function withEstimate(id: string, next: SettingValue, consequence: string): string {
+  const kind = KEEP_KIND[id];
+  if (!kind || typeof next !== 'number') return consequence;
+  try {
+    const line = keepEstimates(kind, [next])[next];
+    return line ? `${consequence} It would use ${line}.` : consequence;
+  } catch {
+    return consequence;
+  }
+}
+
 // --- What the settings are, for a question about the app (app-guide.ts) ---
+
+/**
+ * The settings on the page open now, each with the value the screen shows ("Speak answers: On"),
+ * for the help tool's screen part. Empty when [path] is not a settings page.
+ */
+export function pageSettingLines(path: string | null | undefined, max = 40): string[] {
+  const p = (path ?? '').replace(/\?.*$/, '').replace(/\/+$/, '');
+  const sections = (Object.keys(SECTION_HREF) as SectionId[]).filter(
+    (s) => SECTION_HREF[s] === p && !(s === 'data' && p === SECTION_HREF.privacy),
+  );
+  const platform = iphone() ? 'ios' : 'android';
+  const out: string[] = [];
+  for (const s of sections)
+    for (const d of REGISTRY.filter((x) => x.section === s))
+      if (!(d.android && platform === 'ios') && d.type !== 'action') {
+        try {
+          out.push(`${d.name}: ${formatValue(d, currentValue(d), runtimeChoices(d))}`);
+        } catch {
+          // a value that cannot be read just now is left out
+        }
+      }
+  return out.slice(0, max);
+}
 
 /**
  * Every setting on this platform with its current value, from the registry, for the model to
@@ -829,6 +899,7 @@ export async function appSettingTool(a: Record<string, unknown>): Promise<string
 
   const plan = planSetting(d, op, a.value, currentValue(d), ctx(), choices);
   if (plan.kind === 'say') return plan.text;
+  plan.consequence = withEstimate(d.id, plan.next, plan.consequence);
   switch (plan.risk) {
     case 'normal': {
       const why = await apply(d, plan.next, plan.item);

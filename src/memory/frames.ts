@@ -9,6 +9,10 @@ import { keptFile } from './media-files';
 import { OCR_NO_TEXT, OCR_PENDING, readTextOf } from './photo-ocr';
 import type { Segment } from '@/features/media/media-logic';
 import { errorLabel } from '@/engine/log';
+import { nextWatchFrame } from '@/engine/camera-logic';
+import { isDownloaded, modelPath } from '@/engine/downloads';
+import { EMBEDDER_FILE } from '@/engine/models';
+import { embedderEvictsChat } from '@/engine/residency';
 
 /**
  * Live camera frames in memory. The native pipeline embeds each kept frame (EmbeddingGemma 2,
@@ -63,6 +67,45 @@ export function onNewFrames(
 ): () => void {
   frameListeners.add(l);
   return () => frameListeners.delete(l);
+}
+
+let lastFedAt = 0;
+let feeding = false;
+
+/**
+ * iPhone: hands the live camera's newest frame to the camera watches, with its vector (the same
+ * model photos are searched with). One frame at a time, and none while that model would push the
+ * chat model out of memory (small iPhones) or is not downloaded. Nothing is stored. Returns
+ * whether a frame was handed over.
+ */
+export async function feedLiveFrame(): Promise<boolean> {
+  if (Platform.OS !== 'ios' || feeding || !frameListeners.size) return false;
+  if (!isDownloaded(EMBEDDER_FILE) || embedderEvictsChat()) return false;
+  let latest: { at: number; path: string }[] = [];
+  try {
+    latest = SidekickNative.cameraLatestFrames(1);
+  } catch {
+    return false;
+  }
+  const f = nextWatchFrame(latest, lastFedAt);
+  if (!f) return false;
+  feeding = true;
+  try {
+    lastFedAt = f.at;
+    const [vector] = await SidekickNative.embedImages(
+      modelPath(EMBEDDER_FILE),
+      [f.path],
+      EMBED_DIMS,
+    );
+    if (!vector) return false;
+    frameListeners.forEach((l) => l([{ at: f.at, path: f.path, vector }]));
+    return true;
+  } catch (e) {
+    console.log(`[camera] watch frame not read: ${errorLabel(e)}`);
+    return false;
+  } finally {
+    feeding = false;
+  }
 }
 
 /** Moves new frames from the native journal into memory; returns how many were added. */
@@ -224,7 +267,7 @@ export async function framePathsAround(
 
 /** The camera's last `n` frames, oldest first (empty when the camera is off). */
 export function latestFramePaths(n: number): string[] {
-  if (!android) return [];
+  if (Platform.OS === 'web') return [];
   try {
     return SidekickNative.cameraLatestFrames(n).map((f) => f.path);
   } catch {

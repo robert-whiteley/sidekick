@@ -1,0 +1,8 @@
+# Jest suites the commit hook skips (.githooks/pre-commit); CI runs every suite.
+# One path per line, sorted. Measured over ~20 s (Node 26, load average ~20), or timing out under
+# load on shared machines. __tests__/precommit-slow-suites-test.ts keeps this list in sync.
+__tests__/ask-chat-behaviour-test.tsx   # timed out under load (6 s measured)
+__tests__/ask-screen-test.tsx           # 29 s
+__tests__/claude-guard-test.ts          # 42 s
+__tests__/setting-help-test.tsx         # timed out under load (1.5 s measured)
+__tests__/ship-test.ts                  # 100 s

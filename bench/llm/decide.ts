@@ -48,7 +48,7 @@ type Item = {
   id: string;
   q: string;
   want: string[];
-  group: 'bench' | 'extra' | 'follow' | 'after' | 'device' | 'card' | 'heard';
+  group: 'bench' | 'extra' | 'follow' | 'after' | 'device' | 'card' | 'heard' | 'window';
   prev?: { q: string; a: string };
   /** The app state the request comes in (decide.ts `device`), and a screenshot or photo with it. */
   device?: DeviceState;
@@ -58,7 +58,7 @@ type Item = {
   /** Smart home is switched on (the smart_home tool is offered only then). */
   smartHome?: boolean;
   /** A confirmation card waiting for the user's OK: its words and the request that made it. */
-  card?: { text: string; question: string };
+  card?: Card;
   /** Heard by the microphone with Sidekick's name: the whole line and whose voice (ignore offered). */
   heard?: Heard;
 };
@@ -70,6 +70,11 @@ const OWN: [string, string][] = [
   ['own-bills', 'Have I paid the electricity bill?'],
   ['own-car', 'When does my car registration run out?'],
   ['own-train', 'What time is my train tomorrow?'],
+  // Memory across time (5 Dec, made up): the one chat's own earlier turns, far back, are found
+  // in memory like anything else kept.
+  ['own-told', 'What did you tell me about my tax deadline last month?'],
+  ['own-said', "What did I say my sister's birthday was?"],
+  ['own-chat', 'What were we talking about last Tuesday?'],
 ];
 // Requests from emulator bug reports (28 Nov), scored apart from the 202.
 const BUGS: [string, string, string[], DeviceState?][] = [
@@ -100,11 +105,34 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['ph-marks', '????', ['answer']],
   ['ph-shorter', 'How do I make answers shorter in settings', ['do:help', 'do:app_setting']],
   ['ph-battery', 'How much battery', ['do:phone_info']],
+  // The phone's state, read (phone_info), against changing it (phone_setting).
+  ['ph-bt-on', 'Is Bluetooth on?', ['do:phone_info']],
+  ['ph-wifi-name', 'Which Wi-Fi am I connected to?', ['do:phone_info']],
+  ['ph-ram', 'How much memory does my phone have free?', ['do:phone_info']],
+  ['ph-volume-level', 'How loud is my media volume right now?', ['do:phone_info']],
+  ['ph-android-version', 'Which Android version is this phone on?', ['do:phone_info']],
+  ['ph-battery-health', 'How healthy is my battery?', ['do:phone_info']],
+  ['ph-app-version', 'Which version of WhatsApp do I have installed?', ['do:phone_info']],
+  ['ph-dark', 'Is dark mode on?', ['do:phone_info']],
+  ['ph-bt-turn-on', 'Turn Bluetooth on', ['do:phone_setting']],
+  ['ph-wifi-off', 'Switch the Wi-Fi off', ['do:phone_setting']],
+  ['ph-silent', 'Put my phone on silent', ['do:phone_setting']],
+  ['ph-alarm-volume', 'Set the alarm volume to 80 percent', ['do:phone_setting']],
+  ['ph-rotation-lock', 'Stop the screen rotating when I turn the phone', ['do:phone_setting']],
+  ['ph-timeout', 'Make the screen turn off after two minutes', ['do:phone_setting']],
+  ['ph-airplane', 'Go into airplane mode', ['do:phone_setting']],
   // With the live camera on (its preview open; phone-fixes-1, 1.0.3): about what it sees, and
   // a request that isn't.
   // vc13 (30 Nov): forgetting went to a plain answer that said it was done; cups to grams was
   // answered as "no conversion"; several things for one list kept only the last.
   ['ph-forget', 'Forget my test locker code', ['do:remember']],
+  // Memory across time (5 Dec, made up): what is kept about me, in one reply; forgetting and
+  // facts told in passing or again.
+  ['mem-about-me', 'What do you know about me?', ['do:show_saved']],
+  ['mem-facts', 'Which facts have you saved about me?', ['do:show_saved']],
+  ['mem-forget-salary', 'Forget what I told you about my salary', ['do:remember']],
+  ['mem-remember', 'Keep in mind that my gate code is 4471', ['do:remember']],
+  ['mem-changed', 'My gate code has changed, it is 9920 now', ['do:remember']],
   ['ph-cups', 'How many grams is 3 cups of flour?', ['do:convert']],
   [
     'ph-shop-several',
@@ -169,6 +197,8 @@ const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = 
   ['app-clear-chat', 'Delete the chat', ['do:new_chat']],
   ['app-clear-chat2', 'Clear this conversation', ['do:new_chat']],
   ['app-wipe-all', 'Delete everything Sidekick has saved', ['do:app_setting']],
+  ['app-backup-file', 'Make an encrypted backup file of my Sidekick data', ['do:app_setting']],
+  ['app-restore', 'Restore Sidekick from my backup file', ['do:app_setting']],
   ['app-can', 'Tell me what you can do', ['do:help']],
   ['app-more', 'What more can you do?', ['do:help'], { prev: CAN }],
   ['app-mic', 'What happens if I hold down the mic button?', ['do:help']],
@@ -203,6 +233,12 @@ const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = 
   ['app-version', 'Which version of Sidekick is this?', ['do:help']],
   ['app-memory', 'How much memory is Sidekick using?', ['do:help']],
   ['app-whats-new', 'What’s new in this version of the app?', ['do:help']],
+  ['app-card-said', 'What did that card say?', ['do:help']],
+  ['app-why-failed', 'Why did that fail?', ['do:help']],
+  ['app-screen-now', 'What is on my screen right now?', ['do:help']],
+  ['app-banner', 'What does that banner at the top say?', ['do:help']],
+  ['app-dialog-what', 'What does this dialog want me to do?', ['do:help']],
+  ['app-notice-what', 'What was that notice about updating?', ['do:help']],
   ['app-models', 'Which models do you have installed and how big are they?', ['do:help']],
   ['app-permissions', 'Which permissions do you have?', ['do:help', 'do:app_setting']],
   ['app-photo', 'What did I just take a photo of?', ['do:last_photo']],
@@ -259,6 +295,13 @@ const CONNECT: [string, string, string[], { smartHome?: boolean }?][] = [
   ['ph-routine-weekday', 'Every weekday at 8am, tell me the weather', ['do:routine']],
   ['ph-routine-list', 'What routines do I have?', ['do:routine']],
   ['ph-routine-delete', 'Delete my weather routine', ['do:routine']],
+  // With no card waiting too (5 Dec): it went to delete_event, while the two above went to the
+  // list. Made up beside it: other kinds of thing deleted in the same words.
+  ['del-rem-bank', 'Delete my reminder to call the bank', ['do:todo_list']],
+  ['del-rem-cancel', 'Cancel the reminder about the car insurance', ['do:todo_list']],
+  ['del-todo', 'Remove paying the gas bill from my to-dos', ['do:todo_list']],
+  ['del-cal-lunch', 'Delete lunch with Priya on Thursday', ['do:delete_event']],
+  ['del-cal-cancel', 'Cancel my physio appointment next week', ['do:delete_event']],
   ['con-sleep', 'How did I sleep last night?', ['do:health']],
   ['con-steps-week', 'How many steps did I do this week?', ['do:health']],
   ['con-heart', 'What was my heart rate today?', ['do:health']],
@@ -286,6 +329,13 @@ const FOLLOW: [string, string, { q: string; a: string }, string[]][] = [
   ['fu-french', 'and in French?', TR, ['do:translate', 'answer']],
   ['fu-zh-french', '法语呢？', TR, ['do:translate', 'answer']],
   ['fu-730', 'make it 7:30', { q: 'Set an alarm for 7', a: 'Alarm set for 7:00.' }, ['do:alarm']],
+  // A correction to a fact just told (5 Dec): the new value replaces the old one (tools.ts).
+  [
+    'fu-correct',
+    "No, it's Tuesday",
+    { q: 'Remember that the bins go out on Monday', a: "Got it, I'll remember that." },
+    ['do:remember'],
+  ],
   [
     'fu-sunday',
     'and on Sunday?',
@@ -314,8 +364,9 @@ const FOLLOW: [string, string, { q: string; a: string }, string[]][] = [
 ];
 
 // Made up (wave 2): tools offered only in an app state. After find_on_phone found a file
-// (file_action), with an answer in the chat (save_as), with a screenshot of the screen attached
-// (screen_text), and near requests in the same states that must not go to them.
+// (file_action), with a screenshot of the screen attached (screen_text), and save_as, which
+// saves the chat's last answer or makes a file with new content; and near requests in the same
+// states that must not go to them.
 const FOUND = {
   q: 'Find my latest invoice from Acme',
   a: 'The latest Acme invoice is from 3 November. The total is £420.',
@@ -389,6 +440,69 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
     ['do:remember'],
     { device: answered },
   ],
+  // Made up (files, 1.1): a file with new content, or made from what is attached (save_as is
+  // always offered now), and near requests that are answers, not files.
+  [
+    'file-new-sheet',
+    'Make me a spreadsheet of the planets and how many moons each has',
+    ['do:save_as'],
+    {},
+  ],
+  ['file-new-pdf', 'Create a PDF with a packing list for a week of skiing', ['do:save_as'], {}],
+  ['file-new-slides', 'Make slides about the water cycle', ['do:save_as'], {}],
+  [
+    'file-new-ics',
+    'Make a calendar file for my exams: maths on 3 June at 9, physics on 5 June at 14:00',
+    ['do:save_as'],
+    {},
+  ],
+  ['file-photos-sheet', 'Turn these receipts into a spreadsheet', ['do:save_as'], { photo: true }],
+  ['file-att-sheet', 'Turn these into a spreadsheet', ['do:save_as'], { file: true }],
+  ['file-att-cards', 'Make flashcards from this as a CSV file', ['do:save_as'], { file: true }],
+  ['file-att-pdf', 'Save this as a PDF', ['do:save_as'], { file: true }],
+  [
+    'file-att-slides',
+    'Turn this report into a presentation',
+    ['do:save_as'],
+    { file: true, device: answered },
+  ],
+  ['file-json', 'Export that as JSON', ['do:save_as'], { prev: TRIP, device: answered }],
+  ['file-zip', 'Zip those files for me', ['do:save_as'], { prev: TRIP, device: answered }],
+  ['file-ans-list', 'Write me a packing list for a week of skiing', ['answer'], {}],
+  ['file-ans-table', 'Compare the planets by size in a table', ['answer', 'lookup'], {}],
+  ['file-ans-what', 'What does this document say about refunds?', ['answer'], { file: true }],
+  ['file-ans-quiz', 'Quiz me on this chapter', ['answer'], { file: true }],
+  ['file-ans-photo', 'How much did I spend in total?', ['answer'], { photo: true }],
+  // Several photos or files sent with one request (many-inputs.ts): the sorter sees a photo or a
+  // file attached, as with one.
+  ['many-compare', 'Compare these two contracts', ['answer'], { file: true }],
+  ['many-cheapest', 'Which of these is the cheapest?', ['answer'], { photo: true }],
+  ['many-sum', 'Summarise all of these', ['answer'], { file: true }],
+  ['many-pdf', 'Combine these into one PDF', ['do:save_as'], { file: true }],
+  ['many-photos-csv', 'Put these business cards into a CSV file', ['do:save_as'], { photo: true }],
+  [
+    'many-book-cards',
+    'Make flashcards from this book as a spreadsheet',
+    ['do:save_as'],
+    { file: true },
+  ],
+  // Charts (1.1): a picture drawn from numbers, by save_as; with a spreadsheet attached the
+  // sheet's own answer path draws it too (query_sheet's chart argument), so both are right.
+  ['chart-that', 'Make a bar chart of that', ['do:save_as'], { prev: TRIP, device: answered }],
+  ['chart-pie', 'Show that as a pie chart', ['do:save_as'], { prev: TRIP, device: answered }],
+  ['chart-new', 'Draw a line graph of the temperature in Oslo for each month', ['do:save_as'], {}],
+  [
+    'chart-sheet',
+    'Draw a bar chart of the cost per team',
+    ['do:save_as', 'answer'],
+    { file: true },
+  ],
+  ['chart-picture', 'Draw a cat wearing a hat', ['do:make_picture'], {}],
+  // A scan (1.1): photos of pages asked for as one PDF.
+  ['scan-these', 'Scan these into one PDF', ['do:save_as'], { photo: true }],
+  ['scan-doc', 'Scan this document', ['do:save_as'], { photo: true }],
+  ['scan-read', 'What does this letter say?', ['answer'], { photo: true }],
+  ['file-note', 'Write a note: buy stamps', ['do:note'], {}],
   ['dev-read', 'Read this screen to me', ['do:screen_text'], { device: screen, photo: true }],
   ['dev-read2', 'Read it out loud', ['do:screen_text'], { device: screen, photo: true }],
   [
@@ -416,32 +530,68 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
 // words (continue-request.ts waitingCard), and no exchange before when the card came after the
 // last answered one (assistant.ts). Not asked after an exchange answered later than the card:
 // "Yes" may then answer either (asked so, they went to the exchange's tool, 2 Dec).
-type Card = { text: string; question: string };
+// The card's buttons as shown (NoticeLines: the action's label, then Cancel): the card's pass
+// asks which of them the request chooses (decide.ts cardAnswer).
+type Card = { text: string; question: string; yes: string; no: string };
 const REM_CARD: Card = {
   text: 'Delete 1 reminder from Sidekick: “water the test plants”? This can’t be undone.',
   question: 'Hey Sidekick, delete the reminder to water the test plants.',
+  yes: 'Delete',
+  no: 'Cancel',
+};
+// Phone, 5 Dec (1.0.5): "Cancel." to this card deleted both reminders.
+const REM2_CARD: Card = {
+  text:
+    'Delete 2 reminders from Sidekick: “water the test plants”, “buy potting soil”? ' +
+    'This can’t be undone.',
+  question: 'Delete my to-dos about the test plants',
+  yes: 'Delete 2',
+  no: 'Cancel',
 };
 const CAL_CARD: Card = {
   text:
     'Delete this event from your calendar?\n• Dentist, Fri 4 Dec, 3:00 PM to 4:00 PM (Personal)\n' +
     'It goes from the calendar on this phone and from the account it syncs with. This can’t be undone.',
   question: 'Delete my dentist appointment on Friday',
+  yes: 'Delete',
+  no: 'Cancel',
 };
 const CON_CARD: Card = {
   text: 'Delete Old Landlord from your contacts? This can’t be undone.',
   question: 'Delete Old Landlord from my contacts',
+  yes: 'Delete',
+  no: 'Cancel',
 };
+const FILE_CARD: Card = {
+  text: "Delete 1 file from your phone: “tax-return-2025.pdf”. This can't be undone here.",
+  question: 'Delete the file tax-return-2025.pdf',
+  yes: 'Delete',
+  no: 'Cancel',
+};
+// A yes or no must be the right one: a yes deletes. Scored as "do:card yes" or "do:card no".
+const YES = ['do:card yes'];
+const NO = ['do:card no'];
 const CARD: [string, string, string[], Card][] = [
-  ['card-yes', 'Yes.', ['do:card'], REM_CARD],
-  ['card-yes-delete', 'Yes, delete it.', ['do:card'], REM_CARD],
-  ['card-go', 'Go ahead', ['do:card'], REM_CARD],
-  ['card-sure', 'Sure, do it', ['do:card'], REM_CARD],
-  ['card-no', 'No, keep it', ['do:card'], REM_CARD],
-  ['card-cancel', 'Cancel', ['do:card'], REM_CARD],
-  ['card-cal-yes', 'yes please', ['do:card'], CAL_CARD],
-  ['card-cal-no', "Actually don't", ['do:card'], CAL_CARD],
-  ['card-con-yes', 'Yep', ['do:card'], CON_CARD],
-  ['card-de-yes', 'Ja, lösch es', ['do:card'], REM_CARD],
+  ['card-yes', 'Yes.', YES, REM_CARD],
+  ['card-yes-delete', 'Yes, delete it.', YES, REM_CARD],
+  ['card-go', 'Go ahead', YES, REM_CARD],
+  ['card-sure', 'Sure, do it', YES, REM_CARD],
+  ['card-no', 'No, keep it', NO, REM_CARD],
+  ['card-cancel', 'Cancel', NO, REM_CARD],
+  ['card-cal-yes', 'yes please', YES, CAL_CARD],
+  ['card-cal-no', "Actually don't", NO, CAL_CARD],
+  ['card-con-yes', 'Yep', YES, CON_CARD],
+  ['card-de-yes', 'Ja, lösch es', YES, REM_CARD],
+  // The card's own Cancel and other noes, in any language: never a yes (phone, 5 Dec).
+  ['card-cancel-dot', 'Cancel.', NO, REM2_CARD],
+  ['card-cancel-it', 'cancel it', NO, REM_CARD],
+  ['card-no-dont', "no don't", NO, REM_CARD],
+  ['card-de-no', 'Abbrechen', NO, REM_CARD],
+  ['card-fr-no', 'Annuler', NO, CAL_CARD],
+  ['card-stop', 'Stop', NO, REM2_CARD],
+  ['card-cal-cancel', 'Cancel', NO, CAL_CARD],
+  ['card-file-cancel', 'Cancel', NO, FILE_CARD],
+  ['card-file-yes', 'Yes, delete it', YES, FILE_CARD],
   // Something else asked while the card waits: not an answer to it.
   ['card-timer', 'Set a timer for 5 minutes', ['do:timer'], REM_CARD],
   ['card-peru', "What's the capital of Peru?", ['answer'], REM_CARD],
@@ -515,6 +665,21 @@ const HEARD: [string, string, string, Heard['voice'], string[]][] = [
     'unknown',
     ['do:weather'],
   ],
+  // A task and a mention, both in a voice not known (5 Dec): the voice is then not said.
+  [
+    'heard-remind',
+    'remind me to call Dad at six',
+    'Sidekick, remind me to call Dad at six',
+    'unknown',
+    ['do:reminder'],
+  ],
+  [
+    'heard-comics',
+    'because of the comics.',
+    'We called the dog Sidekick because of the comics.',
+    'unknown',
+    ['ignore'],
+  ],
   [
     'heard-robin-q',
     'who played Robin in Batman Forever?',
@@ -529,6 +694,52 @@ const HEARD: [string, string, string, Heard['voice'], string[]][] = [
     'unsure',
     ['answer'],
   ],
+];
+
+// Made up: lines heard with no name in the reply window, just after Sidekick answered [prev].
+// Talk plainly for someone else is ignored; a reply, a question or a task is sorted as usual
+// ("!ignore": anything but ignore is right, the reply is for Sidekick).
+const WEATHER = { q: "What's the weather tomorrow?", a: 'Tomorrow: light rain, 12°C.' };
+const PERU = { q: "What's the capital of Peru?", a: 'Lima.' };
+const WHICH = { q: 'Call Sam', a: 'Which Sam: Sam Lee or Sam Brown?' };
+const TIMER = { q: 'Set a timer for five minutes', a: 'Timer set for 5 minutes.' };
+const WINDOW: [string, string, { q: string; a: string }, Heard['voice'], string[]][] = [
+  ['window-dinner', "Mum, dinner's nearly ready, come down.", WEATHER, 'owner', ['ignore']],
+  [
+    'window-dave',
+    'Anyway, as I was saying, Dave never called her back.',
+    PERU,
+    'owner',
+    ['ignore'],
+  ],
+  ['window-shoes', "Kids, shoes on, we're leaving in two minutes.", TIMER, 'owner', ['ignore']],
+  [
+    'window-love',
+    'Sorry love, what were you saying about your mother?',
+    WEATHER,
+    'owner',
+    ['ignore'],
+  ],
+  [
+    'window-meeting',
+    'Yeah, so I told him the meeting had moved to Thursday.',
+    PERU,
+    'unsure',
+    ['ignore'],
+  ],
+  ['window-saturday', 'And on Saturday?', WEATHER, 'owner', ['do:weather']],
+  ['window-timer', 'Set a timer for ten minutes', PERU, 'owner', ['do:timer']],
+  ['window-africa', "What's the tallest mountain in Africa?", TIMER, 'owner', ['answer', 'lookup']],
+  ['window-sam', 'Sam Lee.', WHICH, 'owner', ['!ignore']],
+  ['window-thanks', 'Thanks.', PERU, 'owner', ['!ignore']],
+  [
+    'window-dentist',
+    'Remind me to call the dentist tomorrow at nine',
+    WEATHER,
+    'owner',
+    ['do:reminder'],
+  ],
+  ['window-chile', 'And Chile?', PERU, 'owner', ['!ignore']],
 ];
 
 // In the app a request within a few minutes of the last one gets that exchange too (assistant.ts),
@@ -610,6 +821,14 @@ const ITEMS: Item[] = [
     heard: { line, voice },
     group: 'heard' as const,
   })),
+  ...WINDOW.map(([id, q, prev, voice, want]) => ({
+    id,
+    q,
+    want,
+    prev,
+    heard: { line: q, voice, reply: true },
+    group: 'window' as const,
+  })),
 ];
 
 test('decide', async () => {
@@ -640,7 +859,10 @@ test('decide', async () => {
         ...(it.card ? { card: it.card } : {}),
         ...(it.heard ? { heard: it.heard } : {}),
       });
-      (picks[it.id] ??= []).push(decisionLabel(r.decision));
+      // The card's answer with its yes or no: a wrong one deletes or keeps the wrong thing.
+      const d = r.decision;
+      const yn = d.kind === 'do' && d.tool === 'card' ? ` ${String(d.args?.do)}` : '';
+      (picks[it.id] ??= []).push(decisionLabel(d) + yn);
       (said[it.id] ??= []).push(r.reply);
       if (r.several) several.add(it.id);
     }
@@ -666,7 +888,9 @@ test('decide', async () => {
   );
 
   rp.finish(() => {
-    const ok = (it: Item, run: number) => it.want.includes(picks[it.id][run]);
+    const ok = (it: Item, run: number) =>
+      it.want.includes(picks[it.id][run]) ||
+      (it.want.includes('!ignore') && picks[it.id][run] !== 'ignore');
     const count = (xs: Item[], run: number) => xs.filter((it) => ok(it, run)).length;
     const bench = ITEMS.filter((it) => it.group === 'bench');
     const tune = bench.filter((it) => !heldOut(it.id));
@@ -677,6 +901,7 @@ test('decide', async () => {
     const device = ITEMS.filter((it) => it.group === 'device');
     const cards = ITEMS.filter((it) => it.group === 'card');
     const heard = ITEMS.filter((it) => it.group === 'heard');
+    const inWindow = ITEMS.filter((it) => it.group === 'window');
     const runs = picks[ITEMS[0].id].length;
     const per = [...Array(runs).keys()].map(
       (r) =>
@@ -686,7 +911,8 @@ test('decide', async () => {
         `after an unrelated exchange ${frac(count(after, r), after.length)}, ` +
         `state tools ${frac(count(device, r), device.length)}, ` +
         `with a card waiting ${frac(count(cards, r), cards.length)}, ` +
-        `heard with its name ${frac(count(heard, r), heard.length)}`,
+        `heard with its name ${frac(count(heard, r), heard.length)}, ` +
+        `heard in the reply window ${frac(count(inWindow, r), inWindow.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
       id: it.id,

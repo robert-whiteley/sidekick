@@ -21,11 +21,18 @@ import {
   parseMemoryDays,
   permissionLines,
   resourceLines,
+  screenLines,
   type StatusPart,
   statusPart,
   versionLines,
 } from './app-status-logic';
 import { isDownloaded } from './downloads';
+import { pageSettingLines } from './app-settings';
+import { noticeEntry } from './shown';
+import { screenWhere } from './shown-watch';
+import { shown } from './shown-state';
+import { notices } from './notices';
+import { onScreen } from '@/ui/on-screen';
 import { catalogModel } from './model-catalog';
 import {
   EMBEDDER_FILE,
@@ -133,6 +140,7 @@ async function versionPart(): Promise<string> {
           ...fix,
         },
         changelog: CHANGELOG.find((c) => c.version === version) ?? null,
+        latest: CHANGELOG[0] ?? null,
       },
       Date.now(),
     ),
@@ -164,8 +172,30 @@ async function resourcesPart(): Promise<string> {
       phoneRam: ramMb > 0 ? ramMb * 1024 * 1024 : null,
       cpuMs: s && s.cpuMs >= 0 ? s.cpuMs : null,
       upMs: s && s.upMs > 0 ? s.upMs : null,
+      update: attempt(updateLine, null),
     }),
   );
+}
+
+/** A model download in progress, waiting or failed, as the Models page shows it; null when none. */
+function updateLine(): string | null {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { updateState } = require('./model-updates') as typeof import('./model-updates');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  const u = updateState();
+  const name = (id: string) => catalogModel(id as never).label;
+  switch (u.phase) {
+    case 'downloading':
+      return `downloading ${name(u.target)}: ${Math.round(u.fraction * 100)}% (${u.text})`;
+    case 'waiting':
+      return `${name(u.target)} is waiting: ${u.why}`;
+    case 'switching':
+      return `switching to ${name(u.target)}`;
+    case 'failed':
+      return `${name(u.target)} failed: ${u.error}`;
+    default:
+      return null;
+  }
 }
 
 const ACCESS_IDS: AccessId[] = [
@@ -217,11 +247,31 @@ async function permissionsPart(): Promise<string> {
   return statusPart('permissions', permissionLines({ permissions, features }));
 }
 
+function recentLines(): string[] {
+  const lines = shown.recentLines();
+  return lines.length ? lines : ['nothing: the app has shown no notes, cards or errors lately'];
+}
+
+function screenPart(): string {
+  const path = onScreen.route;
+  return statusPart(
+    'screen',
+    screenLines({
+      where: screenWhere(path),
+      values: pageSettingLines(path),
+      pieces: onScreen.lines(),
+      notes: notices.all.map((n) => `In the chat now: ${noticeEntry(n).text}`),
+    }),
+  );
+}
+
 /** The answer prompt's part for a question about Sidekick's own status. Never throws. */
 export async function appStatusData(part: StatusPart): Promise<string> {
   try {
     if (part === 'version') return await versionPart();
     if (part === 'resources') return await resourcesPart();
+    if (part === 'recent') return statusPart('recent', recentLines());
+    if (part === 'screen') return screenPart();
     return await permissionsPart();
   } catch {
     return statusPart(part, ['Could not be read just now']);

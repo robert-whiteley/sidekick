@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Debug builds only (this file is in the debug source set; a release build never merges it):
+       the replay camera, which feeds a video file to Live camera as if it were filmed. See
+       docs/retest/feat-vid-rig.md. -->
+  <application>
+    <activity
+      android:name="dev.sidekick.engine.camera.replay.ReplayActivity"
+      android:exported="true"
+      android:excludeFromRecents="true"
+      android:noHistory="true"
+      android:theme="@android:style/Theme.Translucent.NoTitleBar">
+      <intent-filter>
+        <action android:name="dev.sidekick.debug.REPLAY" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>
