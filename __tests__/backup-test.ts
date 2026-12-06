@@ -172,6 +172,9 @@ import {
   backupFileName,
   DATA_VERSION,
   insertFor,
+  insideDir,
+  isSharedBackup,
+  KEEP_MADE_MS,
   KV_BACKED_UP,
   KV_THIS_PHONE,
   passphraseProblem,
@@ -180,6 +183,7 @@ import {
   relativePath,
   restoredPath,
   restoredSettings,
+  staleBackups,
   TABLES,
 } from '@/backup/backup-logic';
 // eslint-disable-next-line import/first
@@ -584,6 +588,51 @@ describe('the rules of a backup', () => {
     // A composed and a decomposed "é" are one passphrase.
     expect(normalisePassphrase('café au lait')).toBe(normalisePassphrase('café au lait'));
     expect(backupFileName(new Date(2026, 11, 5))).toBe('Sidekick backup 2026-12-05.sidekick');
+  });
+});
+
+describe('moving to a new phone', () => {
+  test('a backup shared into Sidekick goes to the Backup page; other files stay attachments', () => {
+    expect(
+      isSharedBackup({
+        filePath: '/cache/shared/1.bin',
+        fileName: 'Sidekick backup 2026-12-05.sidekick',
+      }),
+    ).toBe(true);
+    expect(isSharedBackup({ filePath: '/cache/shared/Backup.SIDEKICK' })).toBe(true);
+    expect(isSharedBackup({ filePath: '/cache/shared/1.pdf', fileName: 'Letter.pdf' })).toBe(false);
+    expect(isSharedBackup({ fileName: 'x.sidekick' })).toBe(false);
+  });
+
+  test('only a file in the app’s share folder is taken from the page’s address', () => {
+    const dir = '/data/user/0/app/cache/shared/';
+    expect(insideDir('/data/user/0/app/cache/shared/17/backup.sidekick', dir)).toBe(true);
+    for (const bad of [
+      '/data/user/0/app/files/data/photos/1.jpg',
+      '/data/user/0/app/cache/shared/../../databases/memory.db',
+      '/data/user/0/app/cache/sharedX/a',
+      '/data/user/0/app/cache/shared/',
+      'cache/shared/a',
+      undefined,
+      ['a'],
+    ])
+      expect(insideDir(bad, dir)).toBe(false);
+    expect(insideDir('/a', '')).toBe(false);
+  });
+
+  test('a made backup waits a day for the receiving app, then goes', () => {
+    const now = 10 * KEEP_MADE_MS;
+    expect(
+      staleBackups(
+        [
+          { name: 'Sidekick backup 2026-12-03.sidekick', modifiedAt: now - KEEP_MADE_MS - 1 },
+          { name: 'Sidekick backup 2026-12-05.sidekick', modifiedAt: now - 60_000 },
+          { name: 'sidekick-export-1.zip', modifiedAt: 0 },
+          { name: 'old.sidekick', modifiedAt: null },
+        ],
+        now,
+      ),
+    ).toEqual(['Sidekick backup 2026-12-03.sidekick', 'old.sidekick']);
   });
 });
 
