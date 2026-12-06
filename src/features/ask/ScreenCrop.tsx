@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 
 import { fitRect, toPhoto } from '@/features/erase/erase-logic';
-import { AppText, Button, ButtonRow, space, useColors, useInsets } from '@/ui';
+import { AppText, Button, ButtonRow, space, useColors, useInsets, useOnScreen } from '@/ui';
 import { type Box, boxOf, usableBox } from './screen-crop-logic';
 
 const fileUri = (p: string) => (p.includes('://') ? p : `file://${p}`);
@@ -26,6 +26,7 @@ export function ScreenCrop(props: {
 }) {
   const c = useColors();
   const inset = useInsets();
+  useOnScreen('modal:crop', 'Full-screen editor open: crop the screenshot before asking about it');
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [area, setArea] = useState({ w: 0, h: 0 });
   const [box, setBox] = useState<Box | null>(null);
