@@ -937,7 +937,9 @@ async function answerRequest(
           ? last
           : undefined,
       draftOpen,
-      ...(card ? { card: { text: card.text, question: card.question } } : {}),
+      ...(card
+        ? { card: { text: card.text, question: card.question, yes: card.yes, no: card.no } }
+        : {}),
       photo: !!photoNow,
       file: !!opts?.attached,
       device: {
