@@ -1296,6 +1296,24 @@ A reply was refused (${error}). Reply with one JSON object of this tool's argume
 }
 
 /**
+ * The retry's arguments with what the refused first reply already had right: the retry asked
+ * for the missing or wrong argument and often returned only that one, dropping the rest
+ * (`earlier` came back without `thing`, vc23 bench). The retry wins where both have a value.
+ */
+export function withFirstArgs(
+  spec: ToolSpec,
+  first: Record<string, unknown> | undefined,
+  retry: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(spec.args)) {
+    const v = retry?.[k] ?? first?.[k];
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+/**
  * A one-key example of the reply's shape, from the tool's first argument. Without it the model
  * wrote edit_photo's choice as the key ({"crop":"square"}) instead of {"op":"crop"}, and every
  * call was refused (phone bench, 27 Nov).

@@ -26,6 +26,7 @@ import {
   parseRangeReply,
   fillPrompt,
   fillRetryPrompt,
+  withFirstArgs,
   parseFillReply,
   rangePrompt,
   ROUTER_SYSTEM,
@@ -982,10 +983,20 @@ export async function fillTool(
   let r = await tryOnce(prompt);
   // A call the schema refuses (a made-up argument name, a value outside the list) is asked once
   // more with the reason, so the model corrects it. A message to the user is refused on purpose.
-  if (r.error && r.error !== TO_USER)
+  if (r.error && r.error !== TO_USER) {
+    const first = r.args;
     r = await tryOnce(
       fillRetryPrompt(question, ctx.now ?? new Date(), spec, r.error, ctx.previous),
     );
+    // The retry may answer only the argument it was asked about: the first reply's others stay.
+    if (r.error === 'unparsed' || r.none) {
+      // nothing to merge
+    } else if (first) {
+      const merged = withFirstArgs(spec, first, r.args);
+      const v = validateCall({ tool, args: merged }, [spec]);
+      r = v.ok ? { reply: r.reply, args: v.args } : { ...r, args: merged };
+    }
+  }
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);
   if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms };
