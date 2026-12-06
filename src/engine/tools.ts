@@ -307,6 +307,7 @@ async function toolOutcome(
         name: str(a.name),
         content: (str(a.content) || undefined) as SaveContent | undefined,
         inside: str(a.inside),
+        chart: (str(a.chart) || undefined) as FileAsk['chart'],
       };
       const { hasAnswerToSave, runSaveAs } = await import('./save-as');
       // The answer just given, as it is: written by code alone. Anything else (new content,

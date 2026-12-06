@@ -25,6 +25,8 @@ import {
   confidenceThreshold,
   confidentMatches,
   imageQuestion,
+  alternatesOf,
+  chatMedia,
   lookPlan,
   mergeSpaces,
   needsVerify,
@@ -38,6 +40,7 @@ import {
   type LookArgs,
   type SortMode,
 } from './recall-logic';
+import type { ChatMedia } from '@/features/media/answer-media';
 import { embedQuery, timeWindow } from './search-logic';
 
 /**
@@ -59,6 +62,8 @@ export type RecallResult = {
   images: string[];
   /** The stored moment to show in the chat (player opens here). */
   media?: RecallMedia;
+  /** The shown moment, with its place and the next candidates ("Not this one"). */
+  chat?: ChatMedia[];
   /** A count's evidence: one frame per sighting, oldest first, to show beside the answer. */
   evidence: RecallMedia[];
   /** The confident matches, in the chosen sort (for a results list). */
@@ -302,6 +307,14 @@ export async function recallContext(
       at: top.at,
       path: top.path ?? undefined,
     },
+    chat: chatMedia({
+      top: { id: top.id, at: top.at, path: top.path ?? null, place },
+      clip: look.show === 'clip' && video,
+      alternates: alternatesOf(
+        ranked.map((m) => ({ id: m.id, at: m.at, path: m.path ?? null, place: m.place ?? null })),
+      ),
+      evidence,
+    }),
     evidence,
     refs: ranked.map((m) => ({ id: m.id, at: m.at, path: m.path, sim: m.sim })),
     mode: 'recall',

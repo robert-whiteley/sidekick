@@ -54,3 +54,12 @@ Per question, find these in `adb logcat -s ReactNativeJS:I`:
 Not covered: several pictures to the model at once (one picture reaches it until the closer-look
 change lands), the fast frame model's search (it joins when `frames_vec2` and `embedTextFast` exist;
 until then the log shows one space), and the dark or covered picture notice (needs the quality tags).
+
+## 3. The answer shows the moment, and "Not this one"
+
+1. With the camera on, leave keys on a table, walk to another room, then ask "Where did I leave my keys?".
+2. Pass: the answer card shows the photo with its time and place (for example "14:32, Kitchen"). Tap "Not this
+   one": the next place the keys were seen replaces it, and so on until none are left.
+3. "How many gates did I pass?" shows one picture per sighting beside the count.
+4. Ask a camera question while a picture is slow to read: the chat gives up the text read after 15 s
+   (`[ocr] gave up after 15 s`) and answers; it no longer stays on "Reading the text in the picture…".

@@ -6,6 +6,8 @@
  * arguments (tools-logic.ts) and the plan follows from them and from what was found.
  */
 
+import { toChatMedia, type ChatMedia } from '@/features/media/answer-media';
+
 /** One stored frame or photo that the question's vector was compared with. */
 export type Candidate = {
   id: number;
@@ -325,4 +327,51 @@ export function bundlePrompt(b: Bundle, now: number = Date.now()): string {
   if (b.clip?.wanted && !b.clip.kept)
     lines.push('The video from then is no longer kept; only pictures are shown. Say so.');
   return `${lines.join('\n')}\n${heard}`;
+}
+
+/** A stored moment the answer can show. */
+export type ShownMoment = { id: number; at: number; path: string | null; place: string | null };
+
+/** Other places the thing was seen, best first, one per sighting, never the top one ("Not this one"). */
+export function alternatesOf(ranked: ShownMoment[], max = 4): ShownMoment[] {
+  const kept: ShownMoment[] = [];
+  for (const m of ranked) {
+    if (kept.every((k) => Math.abs(k.at - m.at) > SIGHTING_GAP_MS)) kept.push(m);
+  }
+  return kept.slice(1, max + 1);
+}
+
+/**
+ * What the chat keeps of a recall (ChatMedia, features/media/answer-media.ts): the moment as a
+ * photo or a clip with its time and place, the next candidates for "Not this one", and one
+ * picture per sighting after a count.
+ */
+export function chatMedia(r: {
+  top: ShownMoment;
+  clip: boolean;
+  alternates: ShownMoment[];
+  evidence: { at: number; path?: string }[];
+}): ChatMedia[] {
+  const one = (m: ShownMoment, clip: boolean): ChatMedia =>
+    toChatMedia(
+      {
+        kind: clip ? 'clip' : 'photo',
+        at: m.at,
+        frames: [{ momentId: m.id, at: m.at, path: m.path, thumb: null, source: 'live' }],
+      },
+      { place: m.place },
+    );
+  const alternates = r.alternates.map((m) => one(m, false));
+  const main = toChatMedia(
+    {
+      kind: r.clip ? 'clip' : 'photo',
+      at: r.top.at,
+      frames: [{ momentId: r.top.id, at: r.top.at, path: r.top.path, thumb: null, source: 'live' }],
+    },
+    { place: r.top.place, alternates },
+  );
+  return [
+    main,
+    ...r.evidence.map((e) => ({ momentAt: e.at, kind: 'photo' as const, path: e.path })),
+  ];
 }

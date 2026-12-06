@@ -88,7 +88,8 @@ import { makePicture } from './picture';
 import { answerLocation } from './location';
 import { liveCameraOn } from './live-camera';
 import { aboutAppNow, feedbackNow } from './about-app';
-
+import { askFramePath } from './live-context';
+import type { ChatMedia } from '@/features/media/answer-media';
 import { previewFrame, previewOpen } from './camera-preview';
 import { lookArgs, type LookArgs } from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
@@ -153,7 +154,7 @@ export type AnswerResult = {
   /** The camera was asked for on an iPhone with nothing to look at: the chat opens its camera. */
   openCamera?: boolean;
   /** Stored moments the answer is about (video clip or still), shown in the chat player. */
-  media?: { momentAt: number; kind: 'video' | 'photo' | 'audio'; path?: string }[];
+  media?: ChatMedia[];
   /** Offline search hand-off: show the browser link with these words (opened only on tap). */
   browserQuery?: string;
   /**
@@ -494,7 +495,7 @@ async function answerRequest(
     /** Progress lines as each step starts: searching memory, looking at frames, online. */
     onStatus?: (line: string) => void;
     /** The recalled clip or photo, shown as soon as it is found (before the answer). */
-    onFound?: (media: NonNullable<AnswerResult['media']>) => void;
+    onFound?: (media: ChatMedia[]) => void;
     /** Run by a routine (routines.ts): no new routines from it, and drafts wait for a tap. */
     routine?: boolean;
     /** Re-run of a request the tool router rewrote: rules only, no second routing pass. */
@@ -597,6 +598,10 @@ async function answerRequest(
       readBackId,
       browserQuery: plan.kind === 'reply' ? plan.browserQuery : undefined,
       links: plan.kind === 'reply' ? plan.links : undefined,
+      media:
+        plan.kind === 'reply' && plan.picture
+          ? [{ momentAt: 0, kind: 'photo', path: plan.picture }]
+          : undefined,
     };
   };
   // Translation of [given] (or, from the camera, the text in view read exactly by OCR).
@@ -988,7 +993,9 @@ async function answerRequest(
           ? last
           : undefined,
       draftOpen,
-      ...(card ? { card: { text: card.text, question: card.question } } : {}),
+      ...(card
+        ? { card: { text: card.text, question: card.question, yes: card.yes, no: card.no } }
+        : {}),
       photo: !!photoNow,
       file: !!opts?.attached,
       device: {
@@ -1178,7 +1185,9 @@ async function answerRequest(
   // Ask screen: a picture from it (camera-preview.ts).
   const liveFrame =
     !image && lookNow && recall?.mode !== 'recall'
-      ? (recall?.images.at(-1) ?? (liveNow() ? null : await previewFrame()))
+      ? ((await askFramePath()) ??
+        recall?.images.at(-1) ??
+        (liveNow() ? null : await previewFrame()))
       : null;
   // Asked what the camera sees with nothing to look at: said, never answered blind.
   if (lookNow && !image && recall?.mode !== 'recall' && !liveFrame)
@@ -1216,11 +1225,7 @@ async function answerRequest(
   const person = useMemory ? await personPromptContext(question).catch(() => '') : '';
   // A camera frame answers the question: unrelated notes would only pull the model away from it.
   const chosenImage = !!lastPhotoPath || !!liveFrame;
-  if (recall?.media)
-    opts?.onFound?.([
-      { momentAt: recall.media.at, kind: recall.media.kind, path: recall.media.path },
-      ...recall.evidence.map((e) => ({ momentAt: e.at, kind: e.kind, path: e.path })),
-    ]);
+  if (recall?.media) opts?.onFound?.(recall.chat ?? []);
   status(memoryStatus(sources.length, recall?.images.length ?? 0, recall?.refs.length ?? 0));
   if (recall?.mode === 'recall')
     console.log(
@@ -1458,14 +1463,7 @@ async function answerRequest(
       (getSettings().webLookup ? !!webQuery && !web.length : lookupWanted),
     waitingOnline: (looked.offline && !offRecord) || undefined,
     momentId,
-    media: recall?.media
-      ? [
-          { momentAt: recall.media.at, kind: recall.media.kind, path: recall.media.path },
-          ...recall.evidence.map((e) => ({ momentAt: e.at, kind: e.kind, path: e.path })),
-        ]
-      : wantsRecording
-        ? speechClipFor(sources)
-        : undefined,
+    media: recall?.chat?.length ? recall.chat : wantsRecording ? speechClipFor(sources) : undefined,
   };
 }
 

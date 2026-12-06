@@ -58,7 +58,7 @@ type Item = {
   /** Smart home is switched on (the smart_home tool is offered only then). */
   smartHome?: boolean;
   /** A confirmation card waiting for the user's OK: its words and the request that made it. */
-  card?: { text: string; question: string };
+  card?: Card;
   /** Heard by the microphone with Sidekick's name: the whole line and whose voice (ignore offered). */
   heard?: Heard;
 };
@@ -483,6 +483,18 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
     ['do:save_as'],
     { file: true },
   ],
+  // Charts (1.1): a picture drawn from numbers, by save_as; with a spreadsheet attached the
+  // sheet's own answer path draws it too (query_sheet's chart argument), so both are right.
+  ['chart-that', 'Make a bar chart of that', ['do:save_as'], { prev: TRIP, device: answered }],
+  ['chart-pie', 'Show that as a pie chart', ['do:save_as'], { prev: TRIP, device: answered }],
+  ['chart-new', 'Draw a line graph of the temperature in Oslo for each month', ['do:save_as'], {}],
+  [
+    'chart-sheet',
+    'Draw a bar chart of the cost per team',
+    ['do:save_as', 'answer'],
+    { file: true },
+  ],
+  ['chart-picture', 'Draw a cat wearing a hat', ['do:make_picture'], {}],
   ['file-note', 'Write a note: buy stamps', ['do:note'], {}],
   ['dev-read', 'Read this screen to me', ['do:screen_text'], { device: screen, photo: true }],
   ['dev-read2', 'Read it out loud', ['do:screen_text'], { device: screen, photo: true }],
@@ -511,32 +523,68 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
 // words (continue-request.ts waitingCard), and no exchange before when the card came after the
 // last answered one (assistant.ts). Not asked after an exchange answered later than the card:
 // "Yes" may then answer either (asked so, they went to the exchange's tool, 2 Dec).
-type Card = { text: string; question: string };
+// The card's buttons as shown (NoticeLines: the action's label, then Cancel): the card's pass
+// asks which of them the request chooses (decide.ts cardAnswer).
+type Card = { text: string; question: string; yes: string; no: string };
 const REM_CARD: Card = {
   text: 'Delete 1 reminder from Sidekick: “water the test plants”? This can’t be undone.',
   question: 'Hey Sidekick, delete the reminder to water the test plants.',
+  yes: 'Delete',
+  no: 'Cancel',
+};
+// Phone, 5 Dec (1.0.5): "Cancel." to this card deleted both reminders.
+const REM2_CARD: Card = {
+  text:
+    'Delete 2 reminders from Sidekick: “water the test plants”, “buy potting soil”? ' +
+    'This can’t be undone.',
+  question: 'Delete my to-dos about the test plants',
+  yes: 'Delete 2',
+  no: 'Cancel',
 };
 const CAL_CARD: Card = {
   text:
     'Delete this event from your calendar?\n• Dentist, Fri 4 Dec, 3:00 PM to 4:00 PM (Personal)\n' +
     'It goes from the calendar on this phone and from the account it syncs with. This can’t be undone.',
   question: 'Delete my dentist appointment on Friday',
+  yes: 'Delete',
+  no: 'Cancel',
 };
 const CON_CARD: Card = {
   text: 'Delete Old Landlord from your contacts? This can’t be undone.',
   question: 'Delete Old Landlord from my contacts',
+  yes: 'Delete',
+  no: 'Cancel',
 };
+const FILE_CARD: Card = {
+  text: "Delete 1 file from your phone: “tax-return-2025.pdf”. This can't be undone here.",
+  question: 'Delete the file tax-return-2025.pdf',
+  yes: 'Delete',
+  no: 'Cancel',
+};
+// A yes or no must be the right one: a yes deletes. Scored as "do:card yes" or "do:card no".
+const YES = ['do:card yes'];
+const NO = ['do:card no'];
 const CARD: [string, string, string[], Card][] = [
-  ['card-yes', 'Yes.', ['do:card'], REM_CARD],
-  ['card-yes-delete', 'Yes, delete it.', ['do:card'], REM_CARD],
-  ['card-go', 'Go ahead', ['do:card'], REM_CARD],
-  ['card-sure', 'Sure, do it', ['do:card'], REM_CARD],
-  ['card-no', 'No, keep it', ['do:card'], REM_CARD],
-  ['card-cancel', 'Cancel', ['do:card'], REM_CARD],
-  ['card-cal-yes', 'yes please', ['do:card'], CAL_CARD],
-  ['card-cal-no', "Actually don't", ['do:card'], CAL_CARD],
-  ['card-con-yes', 'Yep', ['do:card'], CON_CARD],
-  ['card-de-yes', 'Ja, lösch es', ['do:card'], REM_CARD],
+  ['card-yes', 'Yes.', YES, REM_CARD],
+  ['card-yes-delete', 'Yes, delete it.', YES, REM_CARD],
+  ['card-go', 'Go ahead', YES, REM_CARD],
+  ['card-sure', 'Sure, do it', YES, REM_CARD],
+  ['card-no', 'No, keep it', NO, REM_CARD],
+  ['card-cancel', 'Cancel', NO, REM_CARD],
+  ['card-cal-yes', 'yes please', YES, CAL_CARD],
+  ['card-cal-no', "Actually don't", NO, CAL_CARD],
+  ['card-con-yes', 'Yep', YES, CON_CARD],
+  ['card-de-yes', 'Ja, lösch es', YES, REM_CARD],
+  // The card's own Cancel and other noes, in any language: never a yes (phone, 5 Dec).
+  ['card-cancel-dot', 'Cancel.', NO, REM2_CARD],
+  ['card-cancel-it', 'cancel it', NO, REM_CARD],
+  ['card-no-dont', "no don't", NO, REM_CARD],
+  ['card-de-no', 'Abbrechen', NO, REM_CARD],
+  ['card-fr-no', 'Annuler', NO, CAL_CARD],
+  ['card-stop', 'Stop', NO, REM2_CARD],
+  ['card-cal-cancel', 'Cancel', NO, CAL_CARD],
+  ['card-file-cancel', 'Cancel', NO, FILE_CARD],
+  ['card-file-yes', 'Yes, delete it', YES, FILE_CARD],
   // Something else asked while the card waits: not an answer to it.
   ['card-timer', 'Set a timer for 5 minutes', ['do:timer'], REM_CARD],
   ['card-peru', "What's the capital of Peru?", ['answer'], REM_CARD],
@@ -757,7 +805,10 @@ test('decide', async () => {
         ...(it.card ? { card: it.card } : {}),
         ...(it.heard ? { heard: it.heard } : {}),
       });
-      (picks[it.id] ??= []).push(decisionLabel(r.decision));
+      // The card's answer with its yes or no: a wrong one deletes or keeps the wrong thing.
+      const d = r.decision;
+      const yn = d.kind === 'do' && d.tool === 'card' ? ` ${String(d.args?.do)}` : '';
+      (picks[it.id] ??= []).push(decisionLabel(d) + yn);
       (said[it.id] ??= []).push(r.reply);
       if (r.several) several.add(it.id);
     }

@@ -1,4 +1,6 @@
 import {
+  alternatesOf,
+  chatMedia,
   aroundTimes,
   confidenceThreshold,
   confidentMatches,
@@ -334,6 +336,7 @@ test('recall: the bundle carries the lines heard around the moment and the place
   expect(heard).toHaveBeenCalledWith(1000 - 30_000, 1000 + 30_000);
   expect(r.lines).toHaveLength(1);
   expect(r.place).toBe('Leeds');
+  expect(r.chat?.[0]).toMatchObject({ kind: 'photo', momentId: 1, place: 'Leeds' });
   expect(r.promptPart).toMatch(/You: "Buy oat milk"/);
   expect(r.promptPart).toMatch(/in Leeds/);
 });
@@ -435,4 +438,37 @@ test('recall: "when I said …" finds the line, then the frames nearest it', asy
     deps({ lineAt: async () => null }),
   );
   expect(none.none).toBe('matched');
+});
+
+test('the answer card gets the moment with its place and the next places for "Not this one"', () => {
+  const m = (id: number, at: number, place: string | null) => ({
+    id,
+    at,
+    path: `/f/${id}.jpg`,
+    place,
+  });
+  const ranked = [
+    m(1, 100_000, 'Kitchen'),
+    m(2, 103_000, 'Kitchen'),
+    m(3, 400_000, 'Hall'),
+    m(4, 900_000, null),
+  ];
+  const alt = alternatesOf(ranked);
+  // Frame 2 is the same sighting as frame 1, so only the hall and the later one are offered.
+  expect(alt.map((a) => a.id)).toEqual([3, 4]);
+  const [main, ...rest] = chatMedia({ top: ranked[0], clip: false, alternates: alt, evidence: [] });
+  expect(main).toMatchObject({ kind: 'photo', momentAt: 100_000, momentId: 1, place: 'Kitchen' });
+  expect(main.alternates?.map((a) => [a.momentId, a.place])).toEqual([
+    [3, 'Hall'],
+    [4, null],
+  ]);
+  expect(rest).toEqual([]);
+  const clip = chatMedia({
+    top: ranked[0],
+    clip: true,
+    alternates: [],
+    evidence: [{ at: 5, path: '/e.jpg' }],
+  });
+  expect(clip[0]).toMatchObject({ kind: 'video', startAt: 97_000 });
+  expect(clip[1]).toMatchObject({ kind: 'photo', momentAt: 5 });
 });

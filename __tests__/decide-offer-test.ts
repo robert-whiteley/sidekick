@@ -432,3 +432,45 @@ test('the [decide] log says whether the kept sorter prompt was a hit, a wait or 
   expect(sorterLabel('none')).toBe(' (sorter prompt: miss, prefilled for this request)');
   expect(sorterLabel(null)).toBe('');
 });
+
+describe('a card waiting: which of its own two buttons the reply chooses (decide.ts cardAnswer)', () => {
+  const card = {
+    text: 'Delete 2 reminders from Sidekick: “water the test plants”, “buy soil”?',
+    question: 'Delete my to-dos about the test plants',
+    yes: 'Delete 2',
+    no: 'Cancel',
+  };
+  const cardFor = async (request: string, ...words: string[]) => {
+    mockAsk.mockReset();
+    mockAsk.mockImplementation(async () => ({ text: 'answer' }));
+    for (const w of words) mockAsk.mockResolvedValueOnce({ text: w });
+    return (await decideRequest(request, { card })).decision;
+  };
+
+  it('offers the card’s two buttons by their labels', async () => {
+    await cardFor('no don’t', 'B');
+    const [prompt, , , opts] = mockAsk.mock.calls[0] as [string, unknown, unknown, never];
+    expect(prompt).toContain('Buttons: A "Delete 2", B "Cancel"');
+    expect(prompt).toContain('Reply: "no don’t"');
+    expect(opts).toMatchObject({ maxTokens: 2 });
+  });
+
+  it('the card’s own Cancel, said or typed, is Cancel without a pass, whatever the model says', async () => {
+    // Phone, 5 Dec (1.0.5): "Cancel." and "Cancel" gave yes and deleted two to-dos.
+    for (const said of ['Cancel.', 'Cancel', ' cancel! ', 'CANCEL'])
+      expect(await cardFor(said, 'A')).toEqual({
+        kind: 'do',
+        tool: 'card',
+        args: { do: 'no' },
+      });
+    expect(mockAsk).not.toHaveBeenCalled();
+  });
+
+  it('A yes, B no; anything but one clear letter never confirms, and the card stays', async () => {
+    expect(await cardFor('go on', 'A')).toMatchObject({ args: { do: 'yes' } });
+    expect(await cardFor('nah', ' B.')).toMatchObject({ args: { do: 'no' } });
+    // Unclear: sorted as if no card waited (the card tool is never the sorter's pick).
+    for (const unclear of ['A or B', 'AB', 'Answer: A', '', 'Yes'])
+      expect(await cardFor('hmm', unclear, 'card')).not.toMatchObject({ tool: 'card' });
+  });
+});

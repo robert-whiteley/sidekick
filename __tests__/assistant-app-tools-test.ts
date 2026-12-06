@@ -285,6 +285,7 @@ describe('the live camera now (look)', () => {
       place: null,
       mode: 'recall',
       media: { kind: 'photo', at: 1, path: '/frames/keys.jpg' },
+      chat: [{ momentAt: 1, kind: 'photo', path: '/frames/keys.jpg', place: 'Kitchen' }],
     });
     mockLive = false;
     const r = await answer('Where did I leave my keys?', null, () => {});
@@ -295,7 +296,9 @@ describe('the live camera now (look)', () => {
     );
     // Not "the live camera is off": it was asked about what it saw earlier.
     expect(r.text).not.toMatch(/live camera is off/);
-    expect(r.media).toEqual([{ momentAt: 1, kind: 'photo', path: '/frames/keys.jpg' }]);
+    expect(r.media).toEqual([
+      { momentAt: 1, kind: 'photo', path: '/frames/keys.jpg', place: 'Kitchen' },
+    ]);
   });
 
   it('a look with nothing found is answered from the prompt, with no picture', async () => {
@@ -653,7 +656,13 @@ it('a confirmation card waiting: the sorter reads its words and the yes goes to 
   mockRunTool.mockResolvedValue({ kind: 'reply', text: 'Deleted 1 reminder.' });
   const r = await answer('Yes.', null, () => {});
   expect(mockDecide.mock.calls[0][1]).toMatchObject({
-    card: { text: words, question: 'Delete the reminder to water the test plants' },
+    card: {
+      text: words,
+      question: 'Delete the reminder to water the test plants',
+      // Its buttons as shown: the card pass asks which one the reply chooses.
+      yes: 'Delete',
+      no: 'Cancel',
+    },
   });
   expect(mockRunTool.mock.calls[0].slice(0, 2)).toEqual(['card', { do: 'yes' }]);
   expect(r.text).toBe('Deleted 1 reminder.');
