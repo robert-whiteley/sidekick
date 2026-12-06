@@ -140,7 +140,6 @@ import { getSettings } from '@/engine/settings';
 import { StreamingSpeaker } from '@/engine/speaker';
 import { Conversation } from '@/engine/conversation';
 import { IPHONE, onIphone, platformText } from '@/engine/platform-text';
-import { wantsCameraNow } from '@/memory/search-logic';
 import { embedWhenIdle } from '@/memory/embed-idle';
 import { indexPhotosWhenIdle } from '@/memory/gallery';
 import { syncSourcesIfDue } from '@/memory/sources';
@@ -347,11 +346,6 @@ export function AskScreen({
     questionRef.current = typeof next === 'function' ? next(questionRef.current) : next;
     setQuestionState(questionRef.current);
   }, []);
-  /** The iPhone camera was opened for a question in this drawing of the screen (see ask). */
-  const openingCameraRef = useRef(false);
-  useEffect(() => {
-    openingCameraRef.current = false;
-  });
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const messagesRef = useRef(messages);
   // Flipping an answer's versions saves the one shown (chooseAnswerVersion), one flip at a time;
@@ -1594,40 +1588,6 @@ export function AskScreen({
         ? target
         : null;
     if (editingRef.current) setEditing(null);
-    // iPhone with Live off: nothing to look through. "What am I looking at?" with no photo
-    // opens the camera instead of asking the model blind; the shutter puts the photo in the
-    // composer with the question, and Send asks.
-    // With Live on there is something to look through: the question is asked as it is.
-    if (
-      onIphone() &&
-      !liveCameraOn() &&
-      !grab &&
-      !photoNow &&
-      !att &&
-      !manyNow &&
-      wantsCameraNow(q)
-    ) {
-      // The words stay in the box here (the photo goes with them), so a second press handled
-      // before the screen has drawn again is told apart by this flag, not by an empty box.
-      if (openingCameraRef.current) return;
-      openingCameraRef.current = true;
-      const at = Date.now();
-      const allowed = permission?.granted || (await requestPermission()).granted;
-      if (allowed) setUseCamera(true);
-      setQuestion(q === DEFAULT_PHOTO_QUESTION ? '' : q);
-      setMessages((m) => [
-        ...m,
-        { id: `u${at}`, role: 'user', text: q, at, spoken: voiced },
-        {
-          id: `a${at}`,
-          role: 'assistant',
-          text: allowed ? IPHONE.cameraOpened : IPHONE.takePhotoFirst,
-          at,
-        },
-      ]);
-      if (!allowed) setStatus('Camera permission is needed.');
-      return;
-    }
     if (typed) setQuestion('');
     takeComposer();
     // Asking brings the chat to its end, to follow the answer.
@@ -2081,6 +2041,18 @@ export function AskScreen({
         );
       }
       shownFinal = true;
+      // iPhone: the model chose the camera (look) and there is no live camera to look through
+      // (ADR 0006): the chat opens its camera; the shutter puts the photo in the composer with the
+      // question, and Send asks.
+      if (r.openCamera) {
+        const allowed = permission?.granted || (await requestPermission()).granted;
+        if (allowed) setUseCamera(true);
+        setQuestion(q === DEFAULT_PHOTO_QUESTION ? '' : q);
+        setMessages((m) =>
+          patchMessage(m, replyId, { text: allowed ? IPHONE.cameraOpened : IPHONE.takePhotoFirst }),
+        );
+        if (!allowed) setStatus('Camera permission is needed.');
+      }
       if (r.momentId != null) setMessages((m) => patchMessage(m, userId, { momentId: r.momentId }));
       if (!speak) conversation.current.answered(Date.now());
       setStatus('');

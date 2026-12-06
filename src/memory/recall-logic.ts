@@ -1,10 +1,12 @@
-import { withoutTimeWords } from './recap-logic';
-import { AGO } from './search-logic';
-
 /**
- * Pure pieces of camera recall (what was seen): ranking, confidence, counting and the tool plan.
+ * Pure pieces of camera recall (what was seen): ranking, confidence, counting and the plan.
  * Tested in __tests__/recall-logic-test.ts. The DB / model side is in recall.ts and frames.ts.
+ *
+ * What a question needs is not read from its words here: the model fills the `look` tool's
+ * arguments (tools-logic.ts) and the plan follows from them and from what was found.
  */
+
+import { toChatMedia, type ChatMedia } from '@/features/media/answer-media';
 
 /** One stored frame or photo that the question's vector was compared with. */
 export type Candidate = {
@@ -18,57 +20,61 @@ export type Candidate = {
 
 export type SortMode = 'best' | 'newest' | 'oldest';
 
-/** What kind of recall the question needs. */
-export type RecallIntent =
-  /** "What am I looking at", "is that car moving": the camera's last frames, no search. */
-  | 'live'
-  /** "How many trees did I see": count separate sightings. */
-  | 'count'
-  /** "What did that sign say", "that car's number plate": look closer (OCR) at the best match. */
-  | 'read'
-  /** "Was the car moving", "did I pick up my keys": frames around the moment. */
-  | 'movement'
-  /** "Where did I leave my keys", "when did I last see Sam": the newest confident match. */
-  | 'where'
-  /** Anything else about what was seen. */
-  | 'seen'
-  /** Not about what the camera saw. */
-  | 'none';
+/** The `look` tool's arguments, as the model filled them (every one may be empty). */
+export type LookArgs = {
+  /** What to find or read ("keys", "the sign", "gates"). */
+  thing: string;
+  /** Time words ("this morning", "5 minutes ago"); parsed by search-logic timeWindow. */
+  when: string;
+  /** It is not in view now: look in what the camera kept. */
+  earlier: boolean;
+  /** What was being said at the time ("when I said I needed oat milk"): the pictures from then. */
+  during: string;
+  /** A "how many" question: count separate sightings. */
+  count: boolean;
+  /** Attach a clip rather than a picture. */
+  show: 'photo' | 'clip';
+  /** Which match first when there are several (default: the newest). */
+  order: 'newest' | 'oldest';
+};
 
-const LIVE =
-  /\b(right now|in front of me|looking at|can you see|do you see|what do you see|what am i|what('s| is) (this|that|it)\b(?! i saw)|is (this|that|it)( \w+)? (moving|coming))/i;
-const COUNT = /\bhow many\b|\bcount(ed)?\b|\bnumber of\b(?! ?plate)/i;
-const READ =
-  /\b(say|said on|says|written|read|sign|plate|registration|label|menu|board|price|text|number on|what was the (name|number))\b/i;
-const MOVEMENT =
-  /\b(moving|move|moved|movement|walk(ed|ing)?|going|went|came|coming|turn(ed)?|pick(ed)? up|put (it )?down|left (it|them)|drove|driving|direction|towards|away)\b/i;
-const WHERE = /\b(where|last (seen|saw|time)|when did i (last )?(see|saw|have))\b/i;
-const SEEN =
-  /\b(see|saw|seen|look(ed)?|noticed|spotted|camera|photo|picture|frame|video|clip|show me)\b/i;
-
-/** Classifies a question; "none" means the camera memory isn't needed (fast path). */
-export function recallIntent(question: string): RecallIntent {
-  const q = question.trim();
-  if (LIVE.test(q) && !/\b(saw|seen|earlier|yesterday|ago|this morning|last)\b/i.test(q))
-    return 'live';
-  const seen = SEEN.test(q);
-  if (COUNT.test(q) && seen) return 'count';
-  if (READ.test(q) && (seen || /\b(that|the) (sign|plate|label|menu|board)\b/i.test(q)))
-    return 'read';
-  if (
-    WHERE.test(q) &&
-    (seen || /\b(keys|wallet|phone|glasses|car|bag|parked|leave|left)\b/i.test(q))
-  )
-    return 'where';
-  if (MOVEMENT.test(q) && seen) return 'movement';
-  return seen ? 'seen' : 'none';
+/** The tool's arguments as the model wrote them → a complete LookArgs (nothing is guessed from words). */
+export function lookArgs(raw: unknown): LookArgs {
+  const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const flag = (v: unknown) => v === true || v === 'true';
+  return {
+    thing: text(o.thing),
+    when: text(o.when),
+    earlier: flag(o.earlier),
+    during: text(o.during),
+    count: flag(o.count),
+    show: o.show === 'clip' ? 'clip' : 'photo',
+    order: o.order === 'oldest' ? 'oldest' : 'newest',
+  };
 }
 
-/** Sort used when the user hasn't picked one: "where / last seen" → newest, else best match. */
-export function defaultSort(intent: RecallIntent, question = ''): SortMode {
-  if (/\b(first time|earliest|first (saw|see|seen))\b/i.test(question)) return 'oldest';
-  return intent === 'where' ? 'newest' : 'best';
+/** What a look does, from its arguments and from the time window the words parsed to. */
+export type RecallStep = 'live' | 'lines' | 'search' | 'browse' | 'verify' | 'count';
+
+/** The tool steps a look runs, in order (bounded: at most MAX_HOPS). */
+export const MAX_HOPS = 5;
+export function lookPlan(a: LookArgs, hasTimeWindow: boolean): RecallStep[] {
+  // In view now unless the model said it was earlier or gave a time.
+  if (!a.earlier && !hasTimeWindow && !a.during) return ['live'];
+  const plan: RecallStep[] = [];
+  // What was said then fixes the moment first (a line heard), then the pictures around it.
+  if (a.during) plan.push('lines');
+  // A time and nothing to find: what was there (browse). Else a search for the thing.
+  if (a.thing) plan.push('search');
+  if (a.thing && a.count) plan.push('count');
+  if (!a.thing && (hasTimeWindow || a.during)) plan.push('browse');
+  if (a.thing) plan.push('verify');
+  return plan.slice(0, MAX_HOPS);
 }
+
+/** The sort for a look: the model's order, else the newest (where I left it, when I last saw it). */
+export const sortOf = (a: LookArgs): SortMode => a.order;
 
 /**
  * Similarities of the closest few hundred stored items to a question: the gate is measured on
@@ -177,31 +183,6 @@ export function spread<T>(items: T[], n: number): T[] {
   return Array.from({ length: n }, (_, i) => items[Math.round(i * step)]);
 }
 
-/** The tool steps a question runs, in order (bounded: at most MAX_HOPS). */
-export type RecallStep = 'live' | 'search' | 'browse' | 'around' | 'closer' | 'verify' | 'count';
-export const MAX_HOPS = 5;
-export function recallPlan(intent: RecallIntent, hasTimeWindow: boolean): RecallStep[] {
-  const plan: RecallStep[] = (() => {
-    switch (intent) {
-      case 'none':
-        return [];
-      case 'live':
-        return ['live'];
-      case 'count':
-        return ['search', 'count', 'verify'];
-      case 'read':
-        return ['search', 'verify', 'closer'];
-      case 'movement':
-        return ['search', 'verify', 'around'];
-      case 'where':
-        return ['search', 'verify'];
-      default:
-        return hasTimeWindow ? ['search', 'browse', 'verify'] : ['search', 'verify'];
-    }
-  })();
-  return plan.slice(0, MAX_HOPS);
-}
-
 /**
  * Gemma looking at a match only pays when the search was unsure: the best match is close to the
  * threshold, or the runner-up is about as good (which one is it?).
@@ -217,63 +198,180 @@ export function verifyKeeps(reply: string): boolean {
   return !/^\W*no\b/i.test(reply.trim());
 }
 
-/** The words of the question naming what to look for ("red car" from "where did I see a red car"); empty for a pure time question ("what did I see 5 minutes ago"). */
-export function lookFor(question: string): string {
-  return withoutTimeWords(question.toLowerCase().replace(/[?!.]/g, ''))
-    .replace(new RegExp(AGO.source, 'g'), ' ')
-    .replace(
-      /\b(how many|did i|do i|have i|i|you|me|my|see|saw|seen|look(ed)?|at|when|where|what|was|were|the|a|an|is|it|that|last|time|today|yesterday|this|morning|afternoon|evening|earlier|show|say|said|on|of|there|any|number)\b/g,
-      ' ',
-    )
-    .replace(/\s+/g, ' ')
-    .trim();
+/**
+ * The matches of two embedding spaces (EmbeddingGemma's, and the fast frame model's when the
+ * phone has it) as one list. Each list was gated on its own crowd of similarities (a match must
+ * stand out in its own space: the two spaces' numbers are not comparable); a frame found by both
+ * ranks higher. Order: reciprocal rank fusion; `sim` is the better of the two.
+ */
+export function mergeSpaces<T extends Candidate>(lists: T[][], k = 60): T[] {
+  const score = new Map<number, number>();
+  const best = new Map<number, T>();
+  for (const list of lists)
+    [...list]
+      .sort((a, b) => b.sim - a.sim)
+      .forEach((c, rank) => {
+        score.set(c.id, (score.get(c.id) ?? 0) + 1 / (k + rank + 1));
+        const seen = best.get(c.id);
+        if (!seen || c.sim > seen.sim)
+          best.set(c.id, { ...(seen ?? c), ...c, sim: Math.max(c.sim, seen?.sim ?? -1) });
+      });
+  return [...score.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => best.get(id)!);
 }
 
-const hhmm = (at: number) => {
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** "14:32", or "5 Dec 14:32" for another day: when the picture was taken, for the model. */
+export function whenText(at: number, now: number = Date.now()): string {
   const d = new Date(at);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
+  const hm = `${two(d.getHours())}:${two(d.getMinutes())}`;
+  const n = new Date(now);
+  if (d.toDateString() === n.toDateString()) return hm;
+  return `${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' })} ${hm}`;
+}
 
 /** A time-only question ("what did I see 5 minutes ago?") asked about the frame itself. */
-export function imageQuestion(at: number): string {
-  return `What does the attached image show? It is what my camera saw at ${hhmm(at)}. Answer as "You saw …".`;
+export function imageQuestion(at: number, now: number = Date.now()): string {
+  return `What does the attached image show? It is what my camera saw at ${whenText(at, now)}. Answer as "You saw …".`;
 }
 
+/** A line heard around the moment (Listen), for the answer. */
+export type HeardLine = { at: number; speaker: string | null; text: string };
+
+/** The most lines, and the most characters of each, that go into a prompt. */
+export const HEARD_MAX_LINES = 6;
+const HEARD_MAX_CHARS = 140;
+
+/** "14:32 You: …" lines, the ones nearest `around` first when there are too many, then in time order. */
+export function heardLines(lines: HeardLine[], around: number, now: number = Date.now()): string[] {
+  return [...lines]
+    .sort((a, b) => Math.abs(a.at - around) - Math.abs(b.at - around))
+    .slice(0, HEARD_MAX_LINES)
+    .sort((a, b) => a.at - b.at)
+    .map(
+      (l) =>
+        `${whenText(l.at, now)} ${l.speaker ?? 'Someone'}: "${l.text.trim().slice(0, HEARD_MAX_CHARS)}"`,
+    );
+}
+
+/** What a look found, as the facts the answer is written from (prompt part; recall.ts builds it). */
+export type Bundle = {
+  mode: 'live' | 'recall';
+  /** Times of the matches, best first. */
+  at: number[];
+  /** Pictures attached to the model, and whether they are consecutive frames about one moment. */
+  frames: number;
+  consecutive?: boolean;
+  what?: string;
+  /** Separate sightings, for a count. */
+  count?: number;
+  /** The text read in the best frame (exact characters). */
+  read?: string | null;
+  place?: string | null;
+  lines?: HeardLine[];
+  /** Nothing to show: "matched" (nothing confident; `closest` is the best weak one) or "kept" (the camera kept nothing then). */
+  none?: 'matched' | 'kept';
+  closest?: number;
+  /** A clip was asked for, and whether video from then is still kept. */
+  clip?: { wanted: boolean; kept: boolean };
+};
+
 /** The camera part of the prompt: short, factual, with times (each prompt token delays the answer). */
-export function recallPrompt(
-  intent: RecallIntent,
-  found: { at: number; text?: string }[],
-  extra: { count?: number; frames?: number; read?: string | null; what?: string },
-): string {
-  if (intent === 'live')
-    return extra.frames
-      ? `Camera now: the last ${extra.frames} frame${extra.frames > 1 ? 's' : ''}, about 1 s apart, oldest first.\n`
+export function bundlePrompt(b: Bundle, now: number = Date.now()): string {
+  const heard = b.lines?.length
+    ? `Heard then:\n${heardLines(b.lines, b.at[0] ?? now, now)
+        .map((l) => `- ${l}`)
+        .join('\n')}\n`
+    : '';
+  if (b.mode === 'live') {
+    const n = b.frames;
+    const frames = n
+      ? `Camera now: the last ${n} frame${n > 1 ? 's' : ''}${n > 1 ? ', about 1 s apart, oldest first' : ''}.\n`
       : '';
-  if (!found.length)
-    return intent === 'none'
-      ? ''
-      : 'Camera memory: nothing seen matches this confidently. Say so; do not guess.\n';
+    return frames + heard.replace('Heard then', 'Heard just now');
+  }
+  if (b.none === 'kept')
+    return 'Camera memory: the camera kept nothing from then (it was off, paused or not saving). Say so; do not guess.\n';
+  if (b.none)
+    return `Camera memory: nothing seen matches this confidently${
+      b.closest != null ? ` (the closest, a weak match, was at ${whenText(b.closest, now)})` : ''
+    }. Say so; do not guess.\n`;
   const lines: string[] = [];
-  if (intent === 'count' && extra.count != null)
+  const first = b.at[0];
+  if (b.count != null)
     lines.push(
-      `Camera memory: ${extra.count} separate sighting${extra.count === 1 ? '' : 's'} of ${extra.what ?? 'it'} (frames within a few seconds count once). Check the images; answer with the count.`,
+      `Camera memory: ${b.count} separate sighting${b.count === 1 ? '' : 's'} of ${b.what ?? 'it'}, at ${b.at
+        .slice(0, 12)
+        .map((t) => whenText(t, now))
+        .join(
+          ', ',
+        )}${b.at.length > 12 ? ', …' : ''} (frames within a few seconds count once). Check the images; answer with the count, say "about" if unsure.`,
     );
   else
     lines.push(
-      `Camera memory: the attached image is what the camera saw at ${hhmm(found[0].at)}${
-        found.length > 1
-          ? ` (other matches: ${found
+      `Camera memory: the attached image${b.frames > 1 ? 's are' : ' is'} what the camera saw at ${whenText(first, now)}${
+        b.place ? ` in ${b.place}` : ''
+      }${
+        b.at.length > 1
+          ? ` (other matches: ${b.at
               .slice(1)
-              .map((f) => hhmm(f.at))
+              .map((t) => whenText(t, now))
               .join(', ')})`
           : ''
-      }. Answer from it: say what it shows.`,
+      }. Answer from ${b.frames > 1 ? 'them' : 'it'}: say what ${b.frames > 1 ? 'they show' : 'it shows'}.`,
     );
-  if (extra.frames && extra.frames > 1)
-    lines.push(
-      `Images: ${extra.frames} frames around ${hhmm(found[0].at)}, ~1 s apart, oldest first.`,
+  if (b.frames > 1 && b.consecutive)
+    lines.push(`Images: ${b.frames} frames, ~1 s apart, oldest first.`);
+  if (b.count != null && b.place) lines.push(`Place: ${b.place}.`);
+  if (b.read) lines.push(`Text read in that frame: "${b.read}". Quote it exactly.`);
+  if (b.clip?.wanted && !b.clip.kept)
+    lines.push('The video from then is no longer kept; only pictures are shown. Say so.');
+  return `${lines.join('\n')}\n${heard}`;
+}
+
+/** A stored moment the answer can show. */
+export type ShownMoment = { id: number; at: number; path: string | null; place: string | null };
+
+/** Other places the thing was seen, best first, one per sighting, never the top one ("Not this one"). */
+export function alternatesOf(ranked: ShownMoment[], max = 4): ShownMoment[] {
+  const kept: ShownMoment[] = [];
+  for (const m of ranked) {
+    if (kept.every((k) => Math.abs(k.at - m.at) > SIGHTING_GAP_MS)) kept.push(m);
+  }
+  return kept.slice(1, max + 1);
+}
+
+/**
+ * What the chat keeps of a recall (ChatMedia, features/media/answer-media.ts): the moment as a
+ * photo or a clip with its time and place, the next candidates for "Not this one", and one
+ * picture per sighting after a count.
+ */
+export function chatMedia(r: {
+  top: ShownMoment;
+  clip: boolean;
+  alternates: ShownMoment[];
+  evidence: { at: number; path?: string }[];
+}): ChatMedia[] {
+  const one = (m: ShownMoment, clip: boolean): ChatMedia =>
+    toChatMedia(
+      {
+        kind: clip ? 'clip' : 'photo',
+        at: m.at,
+        frames: [{ momentId: m.id, at: m.at, path: m.path, thumb: null, source: 'live' }],
+      },
+      { place: m.place },
     );
-  if (extra.read) lines.push(`Text read in that frame: "${extra.read}".`);
-  for (const f of found) if (f.text) lines.push(`- ${hhmm(f.at)}: ${f.text}`);
-  return `${lines.join('\n')}\n`;
+  const alternates = r.alternates.map((m) => one(m, false));
+  const main = toChatMedia(
+    {
+      kind: r.clip ? 'clip' : 'photo',
+      at: r.top.at,
+      frames: [{ momentId: r.top.id, at: r.top.at, path: r.top.path, thumb: null, source: 'live' }],
+    },
+    { place: r.top.place, alternates },
+  );
+  return [
+    main,
+    ...r.evidence.map((e) => ({ momentAt: e.at, kind: 'photo' as const, path: e.path })),
+  ];
 }

@@ -495,7 +495,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'answer: a question, a chat, advice, or a request to write, explain or plan something, also ' +
     'about what a tool below does (what it is or how it works); also questions about a photo or ' +
     'file that comes with the request.\n' +
-    'memory: a question about my own life that my saved memories answer: what I saw, heard, said, ' +
+    'memory: a question about my own life that my saved memories answer: what I heard, said, ' +
     'did or noted, people I know, where I left things, and recaps.\n' +
     (lookup
       ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know).\n' +
@@ -630,7 +630,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
     '\n' +
     'answer: a question, a chat, advice, or something to write, explain or plan, also about what ' +
     'a tool below is; also about a photo or file sent with the request.\n' +
-    'memory: about my own life from my saved memories (what I saw, said, did or noted, people I ' +
+    'memory: about my own life from my saved memories (what I said, did or noted, people I ' +
     'know, where I left things).\n' +
     (lookup
       ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not facts that stay the same.\n' +
