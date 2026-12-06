@@ -42,6 +42,20 @@ export function sttEngine(l: { code: string; stt: InterpretStt }): { kind: strin
   return { kind, dir: STT_DIRS[l.stt] };
 }
 
+/**
+ * What to load as the interpreter opens, so the first turn doesn't wait for its speech models
+ * (Pixel 5, 4 Dec: the first line heard took 7.1 s, later ones 1.6–2.1 s): the other language's
+ * engine, with the owner's own speech-to-text beside it. Null when there is nothing to load yet
+ * (the model still to download) or nothing of ours to load (iPhone: Apple's recogniser).
+ */
+export function sttWarmUp(
+  l: { code: string; stt: InterpretStt },
+  s: { android: boolean; downloaded: boolean },
+): { kind: string; dir: string; language: string } | null {
+  if (!s.android || !s.downloaded) return null;
+  return { ...sttEngine(l), language: l.code };
+}
+
 export type InterpretLanguage = {
   /** ISO 639-1. */
   code: string;

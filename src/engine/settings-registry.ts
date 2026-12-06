@@ -1008,7 +1008,8 @@ const STATIC: SettingDef[] = [
     done: 'The phone’s assistant screen is open. Tap “Digital assistant app” (or “Default digital assistant app”) and choose Sidekick.',
     ios:
       'An iPhone has no such setting: only Siri can be its assistant. You can still reach ' +
-      'Sidekick quickly through Siri, the Shortcuts app, the Action Button or Control Centre.',
+      'Sidekick quickly through Siri, the Shortcuts app, the Action Button, Control Centre or ' +
+      'a widget.',
     android: true,
   },
   {
@@ -1055,6 +1056,12 @@ const STATIC: SettingDef[] = [
     store: 'runtime',
     risk: 'normal',
     verb: 'add the home-screen widget',
+    ios:
+      'An iPhone only lets you add a widget yourself: press and hold the Home Screen, tap ' +
+      'Edit, then Add Widget, and pick Sidekick. The Lock Screen (press and hold it, then ' +
+      'Customise) and, from iOS 18, Control Centre (press and hold it, then Add a Control) ' +
+      'offer Sidekick the same way. Each one opens Sidekick ready to ask, with the ' +
+      'microphone on, or on the camera.',
     android: true,
   },
   // Permissions for other apps' data (access.ts): asked in the chat the first time a request
@@ -1292,9 +1299,21 @@ const STATIC: SettingDef[] = [
     consequence: 'A full unencrypted copy of your memories, photos and audio leaves the app.',
   },
   {
+    id: 'backup',
+    name: 'Backup and restore',
+    desc: 'an encrypted backup file to keep, and restoring from one',
+    section: 'data',
+    type: 'action',
+    store: 'runtime',
+    // Only opens the page; the passphrase is typed and each step is tapped there.
+    risk: 'normal',
+    verb: 'open the Backup page',
+    done: 'The Backup page is open. Set a passphrase and save a backup file, or tap Restore to bring a backup back.',
+  },
+  {
     id: 'back_up_now',
     name: 'Back up to Google Drive now',
-    desc: 'the same zip as Export everything, to your Google Drive',
+    desc: 'a backup of everything, to your Google Drive',
     section: 'data',
     type: 'action',
     store: 'runtime',

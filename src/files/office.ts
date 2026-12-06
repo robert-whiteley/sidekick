@@ -11,8 +11,11 @@ import { findEntry, readZipEntry, resolvePath, type ZipEntry, ZipEntryError } fr
 export const OFFICE_LIMITS = {
   /** Unpacked bytes read from one XML part. */
   partBytes: 40_000_000,
-  /** Characters kept from a whole document (the chat reads ~190,000 at most). */
-  maxChars: 400_000,
+  /**
+   * Characters kept from a whole document: what the chat reads at most, part by part
+   * (engine/long-read-logic.ts READ_LIMITS: 400 parts of 8,000), about six long novels.
+   */
+  maxChars: 3_200_000,
   /** E-book chapters / slides read. */
   maxParts: 400,
 };

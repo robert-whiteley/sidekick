@@ -132,6 +132,7 @@ describe('answer actions', () => {
       'Try again',
       'Read aloud',
       'Share',
+      'Share as PDF',
     ]);
     await fireEvent(bubble, 'accessibilityAction', { nativeEvent: { actionName: 'retry' } });
     expect(onAction).toHaveBeenLastCalledWith(answer, 'retry');
