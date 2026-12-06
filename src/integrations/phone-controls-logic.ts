@@ -28,12 +28,43 @@ export type PanelKind =
   | 'data_usage'
   | 'vpn'
   | 'about_phone'
-  | 'sidekick_app';
+  | 'sidekick_app'
+  | 'media_output'
+  | 'battery'
+  | 'do_not_disturb'
+  | 'default_apps'
+  | 'privacy'
+  | 'accounts'
+  | 'developer'
+  | 'system_update'
+  | 'cast'
+  | 'wallpaper'
+  | 'night_light'
+  | 'printing'
+  | 'home_screen';
+
+/** The volume sliders Android has (phone_setting's stream argument). */
+export const VOLUME_STREAMS = ['media', 'ring', 'notification', 'alarm', 'call'] as const;
+export type VolumeStream = (typeof VOLUME_STREAMS)[number];
+export const RINGER_MODES = ['ring', 'vibrate', 'silent'] as const;
+export type RingerMode = (typeof RINGER_MODES)[number];
 
 export type Control =
   | { type: 'openApp'; name: string }
   | { type: 'torch'; on: boolean | null }
-  | { type: 'volume'; dir: 'up' | 'down' | 'mute' | 'unmute' | 'max' | 'set'; percent?: number }
+  | {
+      type: 'volume';
+      dir: 'up' | 'down' | 'mute' | 'unmute' | 'max' | 'set';
+      percent?: number;
+      /** Which slider; none: media. */
+      stream?: VolumeStream;
+    }
+  | { type: 'ringer'; mode: RingerMode }
+  /** Auto-rotate on, or off (the screen stays as it is held now). */
+  | { type: 'rotation'; auto: boolean }
+  /** How long until the screen turns off. */
+  | { type: 'timeout'; seconds: number }
+  | { type: 'bluetooth'; on: boolean | null }
   | { type: 'dnd'; on: boolean }
   | { type: 'brightness'; percent: number | 'auto' | 'up' | 'down' }
   | { type: 'panel'; kind: PanelKind; on: boolean | null }
@@ -103,4 +134,90 @@ export const PANEL_NAMES: Record<PanelKind, string> = {
   vpn: 'VPN',
   about_phone: 'About phone',
   sidekick_app: 'Sidekick’s own page (permissions, storage)',
+  media_output: 'where sound plays',
+  battery: 'the battery',
+  do_not_disturb: 'Do Not Disturb',
+  default_apps: 'default apps',
+  privacy: 'privacy',
+  accounts: 'accounts',
+  developer: 'developer options',
+  system_update: 'system updates',
+  cast: 'casting',
+  wallpaper: 'the wallpaper',
+  night_light: 'Night Light',
+  printing: 'printing',
+  home_screen: 'the home screen app',
 };
+
+/** The phone_setting pages that are a switch, and where phone-status reads each one's state. */
+export const PANEL_STATE: Partial<
+  Record<PanelKind, { part: 'connections' | 'display'; key: string }>
+> = {
+  wifi: { part: 'connections', key: 'wifi' },
+  bluetooth: { part: 'connections', key: 'bluetooth' },
+  airplane: { part: 'connections', key: 'airplane' },
+  internet: { part: 'connections', key: 'mobileData' },
+  nfc: { part: 'connections', key: 'nfc' },
+  location: { part: 'connections', key: 'location' },
+  battery_saver: { part: 'connections', key: 'saver' },
+  dark_mode: { part: 'display', key: 'dark' },
+};
+
+/** A switch's reading (true, false, "on", "off") as on or off; null when it was not read. */
+export function switchState(v: unknown): boolean | null {
+  if (typeof v === 'boolean') return v;
+  return v === 'on' ? true : v === 'off' ? false : null;
+}
+
+/** The screen timeouts Android's own settings offer, in seconds: the nearest to what was asked. */
+export const TIMEOUTS = [15, 30, 60, 120, 300, 600, 1800];
+export function nearestTimeout(seconds: number): number {
+  return TIMEOUTS.reduce((best, t) =>
+    Math.abs(t - seconds) < Math.abs(best - seconds) ? t : best,
+  );
+}
+
+export function timeoutText(seconds: number): string {
+  if (seconds < 60) return `${seconds} seconds`;
+  const m = Math.round(seconds / 60);
+  return `${m} minute${m === 1 ? '' : 's'}`;
+}
+
+export const STREAM_NAMES: Record<VolumeStream, string> = {
+  media: 'Media volume',
+  ring: 'Ring volume',
+  notification: 'Notification volume',
+  alarm: 'Alarm volume',
+  call: 'Call volume',
+};
+
+/**
+ * iPhone: where the user changes what no app may change there. iOS gives apps the torch and the
+ * screen brightness, and nothing else of these; an app also cannot open a page of the Settings
+ * app other than its own. A shortcut of the user's own can flip most of them (run_automation).
+ */
+const CONTROL_CENTRE = 'Control Centre (swipe down from the top-right corner)';
+export const IPHONE_WHERE: Partial<
+  Record<PanelKind | 'volume' | 'ringer' | 'dnd' | 'rotation' | 'timeout', string>
+> = {
+  wifi: `${CONTROL_CENTRE}, or Settings → Wi-Fi`,
+  bluetooth: `${CONTROL_CENTRE}, or Settings → Bluetooth`,
+  airplane: CONTROL_CENTRE,
+  internet: `${CONTROL_CENTRE}, or Settings → Mobile Service`,
+  hotspot: 'Settings → Personal Hotspot',
+  nfc: 'nowhere: iPhone has no NFC switch',
+  location: 'Settings → Privacy & Security → Location Services',
+  battery_saver: `${CONTROL_CENTRE}, or Settings → Battery → Low Power Mode`,
+  dark_mode: `${CONTROL_CENTRE} (hold the brightness slider), or Settings → Display & Brightness`,
+  volume: 'the buttons on the side of the phone',
+  ringer: 'the switch or Action button on the side of the phone',
+  dnd: `${CONTROL_CENTRE} → Focus`,
+  rotation: `${CONTROL_CENTRE} (the lock with an arrow)`,
+  timeout: 'Settings → Display & Brightness → Auto-Lock',
+  media_output: `${CONTROL_CENTRE} (the AirPlay symbol on the music tile)`,
+};
+
+/** What Sidekick says on iPhone for a setting it may not change. */
+export function iphoneCannot(what: string, where: string | undefined): string {
+  return `iPhone doesn’t let apps change ${what}. You can: ${where ?? 'in the Settings app'}. A shortcut of your own from the Shortcuts app can do it too: ask me to run it by name.`;
+}

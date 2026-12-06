@@ -7,6 +7,7 @@
  */
 import { zipSync } from 'fflate';
 
+import { type ChartKind, chartFromRows, type ChartSpec, drawable } from './chart';
 import { docBlocks, type DocBlock, docText } from './doc-blocks';
 import { toDocx } from './docx-write';
 import { contactColumns, contactsOf, eventColumns, eventsOf, toIcs, toVcf } from './ics-write';
@@ -31,6 +32,7 @@ export const SAVE_FORMATS = [
   'contact',
   'slides',
   'rtf',
+  'chart',
   'zip',
 ] as const;
 export type SaveFormat = (typeof SAVE_FORMATS)[number];
@@ -54,6 +56,7 @@ const SHAPES = {
     'Reply with only a Markdown table with the columns Name | Phone | Email | Company | ' +
     'Address | Notes, one row for each person.',
   slides: `${ONLY} A Markdown heading for each slide, then a few short bullet points under it.`,
+  chart: `${TABLE} The first column holds the labels, the others the numbers to draw.`,
 } as const;
 
 export type SaveKind = {
@@ -69,9 +72,9 @@ export type SaveKind = {
  * then joined by code (engine/long-read.ts), so no row is lost in a summary.
  */
 export const shapeIsRows = (format: SaveFormat) =>
-  ([SHAPES.table, SHAPES.sheet, SHAPES.calendar, SHAPES.contact] as string[]).includes(
-    SAVE_KINDS[format].shape,
-  );
+  (
+    [SHAPES.table, SHAPES.sheet, SHAPES.calendar, SHAPES.contact, SHAPES.chart] as string[]
+  ).includes(SAVE_KINDS[format].shape);
 
 const OOXML = 'application/vnd.openxmlformats-officedocument';
 export const SAVE_KINDS: Record<SaveFormat, SaveKind> = {
@@ -104,6 +107,8 @@ export const SAVE_KINDS: Record<SaveFormat, SaveKind> = {
     shape: SHAPES.slides,
   },
   rtf: { ext: 'rtf', mime: 'application/rtf', label: 'rich text file', shape: SHAPES.doc },
+  // A picture: drawn by the phone from the table's numbers (chart.ts), not written as bytes here.
+  chart: { ext: 'png', mime: 'image/png', label: 'chart', shape: SHAPES.chart },
   zip: { ext: 'zip', mime: 'application/zip', label: 'zip file', shape: SHAPES.doc },
 };
 
@@ -115,18 +120,22 @@ export const mimeOfName = (name: string) =>
   Object.values(SAVE_KINDS).find((k) => name.toLowerCase().endsWith(`.${k.ext}`))?.mime ??
   'application/octet-stream';
 
+/** The kinds written as bytes here: all but a zip (of these) and a chart (a picture, drawn). */
+export type WrittenFormat = Exclude<SaveFormat, 'zip' | 'chart'>;
+
 /**
  * "pdf, word and csv" → the formats named (for a zip's `inside`); unknown words are left out,
- * a zip can't go in itself.
+ * a zip or a chart can't go in one.
  */
-export function formatList(given: string): Exclude<SaveFormat, 'zip'>[] {
-  const out: Exclude<SaveFormat, 'zip'>[] = [];
+export function formatList(given: string): WrittenFormat[] {
+  const out: WrittenFormat[] = [];
   for (const w of given.toLowerCase().split(/[^a-z]+/)) {
     const f =
-      (SAVE_FORMATS as readonly string[]).includes(w) && w !== 'zip'
-        ? (w as Exclude<SaveFormat, 'zip'>)
-        : (Object.entries(SAVE_KINDS).find(([k, v]) => v.ext === w && k !== 'zip')?.[0] as
-            Exclude<SaveFormat, 'zip'> | undefined);
+      (SAVE_FORMATS as readonly string[]).includes(w) && w !== 'zip' && w !== 'chart'
+        ? (w as WrittenFormat)
+        : (Object.entries(SAVE_KINDS).find(
+            ([k, v]) => v.ext === w && k !== 'zip' && k !== 'chart',
+          )?.[0] as WrittenFormat | undefined);
     if (f && !out.includes(f)) out.push(f);
   }
   return out;
@@ -137,12 +146,28 @@ const firstTable = (blocks: DocBlock[], fits: (head: string[]) => boolean) =>
 
 /**
  * Whether [text] must first be written in the kind's shape by the model: a calendar file needs
- * a table of events with their dates, a contact file a table of people. Every other kind is
+ * a table of events with their dates, a contact file a table of people, a chart a table with
+ * numbers. Every other kind is
  * written from any text as it stands.
  */
 export function needsShape(text: string, format: SaveFormat): boolean {
+  if (format === 'chart') return !chartOf(text, 'bar');
   if (format !== 'calendar' && format !== 'contact') return false;
   return !firstTable(docBlocks(text), format === 'calendar' ? eventColumns : contactColumns);
+}
+
+/**
+ * The chart of [text]: its first table that holds numbers, read as typed cells (money, per cent
+ * and formulas as their numbers). Null when there is nothing to draw.
+ */
+export function chartOf(text: string, kind: ChartKind, title?: string): ChartSpec | null {
+  const blocks = docBlocks(unfenced(text));
+  if (!blocks.some((b) => b.type === 'table')) return null;
+  for (const sheet of plainSheets(docWorkbook(blocks))) {
+    const spec = chartFromRows(sheet.rows, kind, title);
+    if (spec && drawable(spec)) return spec;
+  }
+  return null;
 }
 
 export type MadeFile = {
@@ -162,7 +187,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
  */
 export function makeFile(
   text: string,
-  format: Exclude<SaveFormat, 'zip'>,
+  format: WrittenFormat,
   opts: { title?: string; now?: Date } = {},
 ): MadeFile {
   const blocks = docBlocks(unfenced(text));

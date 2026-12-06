@@ -595,6 +595,10 @@ async function answerRequest(
       readBackId,
       browserQuery: plan.kind === 'reply' ? plan.browserQuery : undefined,
       links: plan.kind === 'reply' ? plan.links : undefined,
+      media:
+        plan.kind === 'reply' && plan.picture
+          ? [{ momentAt: 0, kind: 'photo', path: plan.picture }]
+          : undefined,
     };
   };
   // Translation of [given] (or, from the camera, the text in view read exactly by OCR).

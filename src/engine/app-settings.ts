@@ -428,6 +428,11 @@ async function runAction(d: SettingDef, value: SettingValue): Promise<string | n
       const r = await requestAccess('reminders');
       return r === false ? `${d.name} was not given.` : null;
     }
+    case 'backup': {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require('expo-router').router.push('/settings/backup');
+      return null;
+    }
     case 'smart_home_connection': {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       require('expo-router').router.push('/settings/connections/smart-home');

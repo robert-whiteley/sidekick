@@ -44,6 +44,16 @@ class LlmTuningRecord : Record {
   @Field val maxImageEdge: Int? = null
 }
 
+/** A backup step's outcome for JS: { ok, files } or { ok: false, code }. */
+private fun backupResult(work: () -> Int): Map<String, Any> =
+  try {
+    mapOf("ok" to true, "files" to work())
+  } catch (e: BackupFile.BackupError) {
+    mapOf("ok" to false, "code" to e.code)
+  } catch (e: Throwable) {
+    mapOf("ok" to false, "code" to "io")
+  }
+
 class SidekickNativeModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw IllegalStateException("No React context")
@@ -239,6 +249,16 @@ class SidekickNativeModule : Module() {
       destPath
     }
 
+    // The encrypted backup file (BackupFile.kt): sealing and opening run off the JS thread. What
+    // went wrong comes back as a code, never as an exception with a path in it.
+    AsyncFunction("backupWrite") { destPath: String, passphrase: String, names: List<String>, paths: List<String> ->
+      backupResult { BackupFile.write(java.io.File(destPath), passphrase, names.zip(paths.map { java.io.File(it) })) }
+    }
+
+    AsyncFunction("backupRead") { srcPath: String, passphrase: String, destDir: String ->
+      backupResult { BackupFile.read(java.io.File(srcPath), passphrase, java.io.File(destDir)) }
+    }
+
     Function("readText") { path: String -> java.io.File(path).takeIf { it.isFile }?.readText() }
 
     // Speech model archives (.tar.bz2) are unpacked once after their SHA-256 check.
@@ -351,6 +371,10 @@ class SidekickNativeModule : Module() {
     // A few still pictures from a video, evenly spread, for the chat model to describe.
     AsyncFunction("videoFrames") { path: String, count: Int, outDir: String, maxEdge: Int ->
       VideoFrames.extract(context, path, count, outDir, maxEdge)
+    }
+    // Stills at the given times of a video (the whole-video pass reads the text on screen).
+    AsyncFunction("videoFramesAt") { path: String, timesMs: List<Double>, outDir: String, maxEdge: Int ->
+      VideoFrames.extractAt(context, path, timesMs, outDir, maxEdge)
     }
 
     // Wi-Fi from a QR code: the system "Save this network?" sheet (Android 11+); false if not shown.
@@ -478,6 +502,12 @@ class SidekickNativeModule : Module() {
     }
 
     AsyncFunction("photoEditUnload") { PhotoEdit.unload() }
+
+    // A picture from plain shapes (Draw.kt): a chart drawn from numbers worked out in JS.
+    AsyncFunction("drawPicture") { ops: String, width: Int, height: Int, outPath: String ->
+      Draw.png(ops, width, height, outPath)
+      outPath
+    }
 
     // --- Pictures made on the phone (ImageGen.kt; which picture is decided in JS) ---
     // True on 64-bit ARM phones with dot product and FP16 (the library is built for those).
