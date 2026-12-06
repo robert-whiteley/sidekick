@@ -105,6 +105,15 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['ph-marks', '????', ['answer']],
   ['ph-shorter', 'How do I make answers shorter in settings', ['do:help', 'do:app_setting']],
   ['ph-battery', 'How much battery', ['do:phone_info']],
+  // The phone's state, read (phone_info), against changing it (phone_setting).
+  ['ph-bt-on', 'Is Bluetooth on?', ['do:phone_info']],
+  ['ph-wifi-name', 'Which Wi-Fi am I connected to?', ['do:phone_info']],
+  ['ph-ram', 'How much memory does my phone have free?', ['do:phone_info']],
+  ['ph-volume-level', 'How loud is my media volume right now?', ['do:phone_info']],
+  ['ph-android-version', 'Which Android version is this phone on?', ['do:phone_info']],
+  ['ph-battery-health', 'How healthy is my battery?', ['do:phone_info']],
+  ['ph-app-version', 'Which version of WhatsApp do I have installed?', ['do:phone_info']],
+  ['ph-dark', 'Is dark mode on?', ['do:phone_info']],
   // With the live camera on (its preview open; phone-fixes-1, 1.0.3): about what it sees, and
   // a request that isn't.
   // vc13 (30 Nov): forgetting went to a plain answer that said it was done; cups to grams was
@@ -257,6 +266,13 @@ const CONNECT: [string, string, string[], { smartHome?: boolean }?][] = [
   ['ph-routine-weekday', 'Every weekday at 8am, tell me the weather', ['do:routine']],
   ['ph-routine-list', 'What routines do I have?', ['do:routine']],
   ['ph-routine-delete', 'Delete my weather routine', ['do:routine']],
+  // With no card waiting too (5 Dec): it went to delete_event, while the two above went to the
+  // list. Made up beside it: other kinds of thing deleted in the same words.
+  ['del-rem-bank', 'Delete my reminder to call the bank', ['do:todo_list']],
+  ['del-rem-cancel', 'Cancel the reminder about the car insurance', ['do:todo_list']],
+  ['del-todo', 'Remove paying the gas bill from my to-dos', ['do:todo_list']],
+  ['del-cal-lunch', 'Delete lunch with Priya on Thursday', ['do:delete_event']],
+  ['del-cal-cancel', 'Cancel my physio appointment next week', ['do:delete_event']],
   ['con-sleep', 'How did I sleep last night?', ['do:health']],
   ['con-steps-week', 'How many steps did I do this week?', ['do:health']],
   ['con-heart', 'What was my heart rate today?', ['do:health']],
@@ -319,8 +335,9 @@ const FOLLOW: [string, string, { q: string; a: string }, string[]][] = [
 ];
 
 // Made up (wave 2): tools offered only in an app state. After find_on_phone found a file
-// (file_action), with an answer in the chat (save_as), with a screenshot of the screen attached
-// (screen_text), and near requests in the same states that must not go to them.
+// (file_action), with a screenshot of the screen attached (screen_text), and save_as, which
+// saves the chat's last answer or makes a file with new content; and near requests in the same
+// states that must not go to them.
 const FOUND = {
   q: 'Find my latest invoice from Acme',
   a: 'The latest Acme invoice is from 3 November. The total is £420.',
@@ -373,6 +390,53 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
     ['do:remember'],
     { device: answered },
   ],
+  // Made up (files, 1.1): a file with new content, or made from what is attached (save_as is
+  // always offered now), and near requests that are answers, not files.
+  [
+    'file-new-sheet',
+    'Make me a spreadsheet of the planets and how many moons each has',
+    ['do:save_as'],
+    {},
+  ],
+  ['file-new-pdf', 'Create a PDF with a packing list for a week of skiing', ['do:save_as'], {}],
+  ['file-new-slides', 'Make slides about the water cycle', ['do:save_as'], {}],
+  [
+    'file-new-ics',
+    'Make a calendar file for my exams: maths on 3 June at 9, physics on 5 June at 14:00',
+    ['do:save_as'],
+    {},
+  ],
+  ['file-photos-sheet', 'Turn these receipts into a spreadsheet', ['do:save_as'], { photo: true }],
+  ['file-att-sheet', 'Turn these into a spreadsheet', ['do:save_as'], { file: true }],
+  ['file-att-cards', 'Make flashcards from this as a CSV file', ['do:save_as'], { file: true }],
+  ['file-att-pdf', 'Save this as a PDF', ['do:save_as'], { file: true }],
+  [
+    'file-att-slides',
+    'Turn this report into a presentation',
+    ['do:save_as'],
+    { file: true, device: answered },
+  ],
+  ['file-json', 'Export that as JSON', ['do:save_as'], { prev: TRIP, device: answered }],
+  ['file-zip', 'Zip those files for me', ['do:save_as'], { prev: TRIP, device: answered }],
+  ['file-ans-list', 'Write me a packing list for a week of skiing', ['answer'], {}],
+  ['file-ans-table', 'Compare the planets by size in a table', ['answer', 'lookup'], {}],
+  ['file-ans-what', 'What does this document say about refunds?', ['answer'], { file: true }],
+  ['file-ans-quiz', 'Quiz me on this chapter', ['answer'], { file: true }],
+  ['file-ans-photo', 'How much did I spend in total?', ['answer'], { photo: true }],
+  // Several photos or files sent with one request (many-inputs.ts): the sorter sees a photo or a
+  // file attached, as with one.
+  ['many-compare', 'Compare these two contracts', ['answer'], { file: true }],
+  ['many-cheapest', 'Which of these is the cheapest?', ['answer'], { photo: true }],
+  ['many-sum', 'Summarise all of these', ['answer'], { file: true }],
+  ['many-pdf', 'Combine these into one PDF', ['do:save_as'], { file: true }],
+  ['many-photos-csv', 'Put these business cards into a CSV file', ['do:save_as'], { photo: true }],
+  [
+    'many-book-cards',
+    'Make flashcards from this book as a spreadsheet',
+    ['do:save_as'],
+    { file: true },
+  ],
+  ['file-note', 'Write a note: buy stamps', ['do:note'], {}],
   ['dev-read', 'Read this screen to me', ['do:screen_text'], { device: screen, photo: true }],
   ['dev-read2', 'Read it out loud', ['do:screen_text'], { device: screen, photo: true }],
   [
@@ -498,6 +562,21 @@ const HEARD: [string, string, string, Heard['voice'], string[]][] = [
     "Sidekick, what's the weather tomorrow?",
     'unknown',
     ['do:weather'],
+  ],
+  // A task and a mention, both in a voice not known (5 Dec): the voice is then not said.
+  [
+    'heard-remind',
+    'remind me to call Dad at six',
+    'Sidekick, remind me to call Dad at six',
+    'unknown',
+    ['do:reminder'],
+  ],
+  [
+    'heard-comics',
+    'because of the comics.',
+    'We called the dog Sidekick because of the comics.',
+    'unknown',
+    ['ignore'],
   ],
   [
     'heard-robin-q',

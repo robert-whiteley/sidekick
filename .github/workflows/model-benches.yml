@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       bench:
-        description: 'Benches: all, or any of decide, webno, sheet, fill, context, multi, facts (designs tried: decide-cold, multi-sorter, multi-shared, multi-designs, gate; commas or spaces between)'
+        description: 'Benches: all, or any of decide, webno, sheet, fill, context, multi, facts (designs tried: decide-cold, multi-sorter, multi-shared, multi-designs, gate; commas or spaces between). video: the answer pass on frames of the generated test videos (bench/video), only by name'
         default: all
       ref:
         description: 'Branch, tag or commit to bench (default: the one the run is on)'
@@ -52,8 +52,10 @@ jobs:
                    'multi-sorter': 1, 'multi-shared': 1, 'multi-designs': 1, 'gate': 1}
           # "all": the benches of the app as built; the multi designs tried run only by name.
           every = ['decide', 'context', 'webno', 'fill', 'sheet', 'multi', 'facts']
-          asked = [b for b in re.split(r'[,\s]+', os.environ['BENCH'].strip()) if b]
-          benches = every if 'all' in asked or not asked else list(dict.fromkeys(asked))
+          raw = [b for b in re.split(r'[,\s]+', os.environ['BENCH'].strip()) if b]
+          # video has its own job (below), by name only.
+          asked = [b for b in raw if b != 'video']
+          benches = [] if 'video' in raw and not asked else every if 'all' in asked or not asked else list(dict.fromkeys(asked))
           unknown = [b for b in benches if b not in parts]
           if unknown:
               sys.exit(f'::error::unknown bench {" ".join(unknown)}')
@@ -69,6 +71,7 @@ jobs:
           EOF
   bench:
     needs: plan
+    if: needs.plan.outputs.jobs != '[]'
     name: bench (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -107,6 +110,51 @@ jobs:
           name: ${{ matrix.artefact }}
           path: ${{ runner.temp }}/out/${{ matrix.bench }}
           retention-days: ${{ matrix.part && 3 || 30 }}
+          if-no-files-found: ignore
+  # The video bench (bench/video): the generated test videos (scripts/video-fixtures) are built here,
+  # and the model answers the question table on frames cut from them. Only when asked by name.
+  video:
+    needs: plan
+    if: contains(inputs.bench, 'video')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Tools for the videos
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core
+          python3 -m pip install --quiet pillow numpy
+      - name: The videos, checked against their truth files
+        run: |
+          OUT="$RUNNER_TEMP/videos" scripts/video-fixtures/make-all.sh SK-WALK-01 SK-DESK-01 SK-KEYS-01 SK-SIGNS-01 SK-TREES-01 SK-COUNT-01
+          python3 scripts/video-fixtures/verify.py "$RUNNER_TEMP/videos"
+      - name: The model, from the app's own list, and LiteRT-LM for Python
+        run: |
+          FILES=llm MANIFEST="$RUNNER_TEMP/manifest.json" npx jest --ci --silent --testMatch '<rootDir>/bench/llm/files.ts'
+          python3 -I bench/llm/fetch.py "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/models"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet litert-lm-api==0.20.0
+      - name: Bench
+        env:
+          RUNS: ${{ inputs.runs || '1' }}
+        run: |
+          PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/video/run.sh \
+            "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/videos" "$RUNNER_TEMP/out/video" --runs "${RUNS:-1}"
+          echo "$(git rev-parse --short HEAD): $(cat "$RUNNER_TEMP/out/video/score.txt")" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-video
+          path: ${{ runner.temp }}/out/video
+          retention-days: 30
           if-no-files-found: ignore
   # The parts of a long bench, put together and scored by the app's code as one run: the same
   # score line and miss lines as a bench asked in one job (no model here, about a minute).
