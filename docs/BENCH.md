@@ -2500,4 +2500,6 @@ description reads "or clear, snooze them"), with the argument `do` (summary, cle
 and `minutes` filled by the argument step. Without those words the model had no way to choose
 clear or snooze. The added characters fit inside the existing prompt budgets, so no budget was
 raised. Cases added: `p-missed-clear` and `p-missed-snooze` (decide), and a clear and a snooze case
-with expected arguments (fill). Scores of the run are in the PR (#248).
+with expected arguments (fill). Scores, one run each on the runner (the app samples, so a point or two is noise): main before the
+change decide 197/217, fill 293/328 (278 on the first try); with it decide 195/217 (tune 158/173,
+held out 37/44), fill 296/330 (280 on the first try). Decide and fill hold at baseline.
