@@ -253,12 +253,31 @@ public class SidekickNativeModule: Module {
 
     AsyncFunction("scanCodes") { (path: String) throws -> String in try VisionText.scanCodes(path) }
 
+    // A picture from plain shapes (Draw.swift): a chart drawn from numbers worked out in JS.
+    AsyncFunction("drawPicture") {
+      (ops: String, width: Int, height: Int, outPath: String) throws -> String in
+      try Draw.png(ops, width: width, height: height, outPath: outPath)
+      return outPath
+    }
+
     // A few still pictures from a video, evenly spread, for the chat model to describe.
     AsyncFunction("videoFrames") {
       (path: String, count: Int, outDir: String, maxEdge: Int, promise: Promise) in
       Task {
         do {
           promise.resolve(try await VideoFrames.extract(path, count, outDir, maxEdge))
+        } catch {
+          promise.reject("ERR_VIDEO", error.localizedDescription)
+        }
+      }
+    }
+
+    // Stills at the given times of a video (the whole-video pass reads the text on screen).
+    AsyncFunction("videoFramesAt") {
+      (path: String, timesMs: [Double], outDir: String, maxEdge: Int, promise: Promise) in
+      Task {
+        do {
+          promise.resolve(try await VideoFrames.extractAt(path, timesMs, outDir, maxEdge))
         } catch {
           promise.reject("ERR_VIDEO", error.localizedDescription)
         }
@@ -363,6 +382,31 @@ public class SidekickNativeModule: Module {
         "permissions": "[]",
         "installer": "",
       ]
+    }
+
+    // What iOS lets an app change of the phone itself: the torch and the screen brightness.
+    // on: 1 / 0 / -1 toggle. Returns 1 on, 0 off, -1 when there is no torch or it is in use.
+    Function("iosTorch") { (on: Int) -> Int in
+      guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else { return -1 }
+      let want = on < 0 ? !device.isTorchActive : on == 1
+      do {
+        try device.lockForConfiguration()
+        device.torchMode = want ? .on : .off
+        device.unlockForConfiguration()
+        return want ? 1 : 0
+      } catch {
+        return -1
+      }
+    }
+    Function("iosBrightness") { () -> Int in
+      let read = { () -> Double in Double(UIScreen.main.brightness) }
+      let b = Thread.isMainThread ? read() : DispatchQueue.main.sync(execute: read)
+      return Int((b * 100).rounded())
+    }
+    Function("iosSetBrightness") { (percent: Int) -> Bool in
+      let value = CGFloat(min(100, max(1, percent))) / 100
+      DispatchQueue.main.async { UIScreen.main.brightness = value }
+      return true
     }
 
     // The iPhone's state, one part at a time, as JSON (PhoneStatus.swift): read when asked.
