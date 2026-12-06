@@ -5,7 +5,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { Icon } from './Icon';
 import type { ChatTheme } from './theme';
 import { OnlineBadge } from './WebLookupUi';
-import { AppText, IconButton, radius, space, Tappable } from '@/ui';
+import { AppText, IconButton, radius, space, Tappable, useOnScreen } from '@/ui';
 
 /** Top bar: menu (New chat, Memory, Live captions, Off the record), online state, background listening, Settings. */
 export function ChatHeader({
@@ -45,6 +45,11 @@ export function ChatHeader({
     >
       <AppText style={{ color: theme.text }}>{label}</AppText>
     </Tappable>
+  );
+  useOnScreen(
+    'banner:off-the-record',
+    offRecord &&
+      'Banner at the top: "Off the record: this chat won’t be saved · Leave" (tap to leave)',
   );
   return (
     <View style={styles.wrap}>

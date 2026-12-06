@@ -5,7 +5,7 @@
  */
 import type { ChangelogEntry } from '@/content/changelog';
 
-export const STATUS_PARTS = ['version', 'resources', 'permissions', 'recent'] as const;
+export const STATUS_PARTS = ['version', 'resources', 'permissions', 'recent', 'screen'] as const;
 export type StatusPart = (typeof STATUS_PARTS)[number];
 
 /** What the store said about a newer version (store-update.ts). */
@@ -234,7 +234,35 @@ const HEAD: Record<StatusPart, string> = {
   resources: 'What Sidekick uses on this phone',
   permissions: 'What Sidekick is allowed and what is switched on',
   recent: 'What the app itself showed in the chat lately',
+  screen: 'What is on the user’s screen right now',
 };
+
+export type ScreenReadings = {
+  /** "The user is on the Settings › Camera & audio screen." or empty (the chat). */
+  where: string;
+  /** The open settings page's settings with their values. */
+  values: string[];
+  /** Status line, banners, error text, open sheets and dialogs (ui/on-screen.ts). */
+  pieces: string[];
+  /** Cards and notes still showing in the chat. */
+  notes: string[];
+};
+
+export const SCREEN_VALUES_MAX = 30;
+
+/** The screen part's lines: where the user is, what is open, what is showing. */
+export function screenLines(r: ScreenReadings): string[] {
+  const lines: string[] = [];
+  lines.push(r.where || 'The user is on the chat screen.');
+  if (r.values.length)
+    lines.push(
+      `Settings on this page, as shown: ${r.values.slice(0, SCREEN_VALUES_MAX).join('; ')}${r.values.length > SCREEN_VALUES_MAX ? '; …' : ''}`,
+    );
+  lines.push(...r.pieces, ...r.notes);
+  if (!r.pieces.length && !r.notes.length)
+    lines.push('No banner, status line, error, sheet or dialog is showing.');
+  return lines;
+}
 
 /** The part of the answer prompt: the lines read just now, and how to answer from them. */
 export function statusPart(part: StatusPart, lines: string[]): string {

@@ -32,6 +32,7 @@ import {
   Toggle,
   useKeyboardUp,
   useScheme,
+  useOnScreen,
 } from '@/ui';
 
 import { type Heard, heardLine } from '@/engine/decide-logic';
@@ -499,6 +500,27 @@ export function AskScreen({
     setFilePendingState(on);
   }, []);
   const [cameraReady, setCameraReady] = useState(false);
+  // What the screen shows besides the messages, for the help tool's "screen" part.
+  useOnScreen('chat:status', status && `Status line under the messages: ${status}`);
+  useOnScreen(
+    'chat:progress',
+    progress && `Step shown inside the answer being written: ${progress}`,
+  );
+  useOnScreen(
+    'chat:editing',
+    editingQueued
+      ? 'Banner above the field [Cancel]: Editing a queued message: it waits until you send.'
+      : editing &&
+          'Banner above the field [Cancel]: Editing your last question: sending replaces it and its answer.',
+  );
+  useOnScreen(
+    'chat:attachment',
+    attachment && !filePending
+      ? `Bar above the field: ${attachment.kind} "${attachment.name}" attached to the next message`
+      : screen && 'Bar above the field: a screenshot of another screen waits for a question',
+  );
+  useOnScreen('chat:listening', listening && 'Listen is on (the ear button at the top)');
+  useOnScreen('chat:live', live && 'The live camera is on above the chat');
   // Opened hands-free (tile, widget, assistant) or the mic was tapped: a tap, or a timeout, ends it.
   const handsFree = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdEndRef = useRef<() => void>(() => {});

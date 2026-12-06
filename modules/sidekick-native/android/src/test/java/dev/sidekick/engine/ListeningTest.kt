@@ -360,6 +360,59 @@ class OwnerBargeTest {
     assertTrue(t.hasSaid("sidekick"))
     assertFalse(t.hasSaid("computer"))
   }
+
+  @Test
+  fun aLoneShortWordThatIsNotSidekicksOwnVoiceStopsItFromContext() {
+    // vc23: a lone "Stop." can't be told apart by voice (owner 0.01-0.14, bystander -0.07-0.14).
+    val g = OwnerBarge()
+    assertEquals(OwnerBarge.Step.VERIFY, g.shortStop(8))
+    assertTrue(g.isShort())
+    assertTrue(g.verified(isOwner = false, notSidekick = true))
+    assertTrue(g.byContext) // not the owner's: what follows is checked as usual
+    assertFalse(g.holding())
+    assertEquals(OwnerBarge.Step.NONE, g.feed(BargeIn.Action.STOP, false, true, chunk, true)) // once
+    g.reset()
+    assertFalse(g.byContext)
+  }
+
+  @Test
+  fun aShortWordThatMayBeSidekicksOwnVoiceIsStillOnlyPooled() {
+    val g = OwnerBarge()
+    g.shortStop(8)
+    assertFalse(g.verified(isOwner = false, notSidekick = false))
+    assertFalse(g.byContext)
+    assertTrue(g.holding())
+  }
+
+  @Test
+  fun theOwnersShortWordIsStillTheOwnersNotContext() {
+    val g = OwnerBarge()
+    g.shortStop(8)
+    assertTrue(g.verified(isOwner = true, notSidekick = true))
+    assertFalse(g.byContext)
+  }
+
+  @Test
+  fun someoneElseTalkingAtLengthIsStillJudgedByVoiceAlone() {
+    val g = OwnerBarge()
+    g.feed(BargeIn.Action.STOP, false, true, chunk, true)
+    var step = OwnerBarge.Step.NONE
+    while (step == OwnerBarge.Step.NONE) step = g.feed(BargeIn.Action.NONE, false, true, chunk, true)
+    assertEquals(OwnerBarge.Step.VERIFY, step)
+    assertFalse(g.isShort())
+    assertFalse(g.verified(isOwner = false, notSidekick = true))
+    assertFalse(g.byContext)
+  }
+
+  @Test
+  fun notOwnVoiceNeedsSidekicksVoiceprintAndAVoiceUnlikeIt() {
+    val echo = floatArrayOf(1f, 0f, 0f)
+    assertTrue(OwnerBarge.notOwnVoice(floatArrayOf(0f, 1f, 0f), echo))
+    assertFalse(OwnerBarge.notOwnVoice(floatArrayOf(1f, 0.2f, 0f), echo)) // Sidekick's own, past the canceller
+    assertFalse(OwnerBarge.notOwnVoice(floatArrayOf(0f, 1f, 0f), null)) // its voice not taken yet
+    assertFalse(OwnerBarge.notOwnVoice(null, echo))
+    assertFalse(OwnerBarge.notOwnVoice(floatArrayOf(0f, 1f), echo))
+  }
 }
 
 class AudioRingTest {

@@ -123,8 +123,8 @@ object MicLoop {
     )
   /** (pause id, probability the turn is complete) from Smart Turn. */
   @Volatile private var turnVerdict: Pair<Int, Float>? = null
-  /** (check id, is the owner) from the barge-in voice check. */
-  @Volatile private var ownerVerdict: Pair<Int, Boolean>? = null
+  /** The barge-in check's answer: (check id, the owner's voice, not Sidekick's own voice). */
+  @Volatile private var ownerVerdict: Triple<Int, Boolean, Boolean>? = null
   @Volatile private var smartTurnFailed = false
 
   /** Shorter segments are skipped (the VAD's own minimum is ~0.41 s, so this only drops blips). */
@@ -606,15 +606,21 @@ object MicLoop {
               val before = echoWin.latest(clipStart)?.let { heard.range(it.first, it.last + 1) }
               val pooled = ownerGate.pooledMs()
               val pre = ownerGate.preMs()
-              quick.execute { checkOwner(engine, clip, id, before, pooled, pre) }
+              val short = ownerGate.isShort()
+              quick.execute { checkOwner(engine, clip, id, before, pooled, pre, short) }
             }
             OwnerBarge.Step.REJECT -> barge.reset()
             OwnerBarge.Step.NONE -> {}
           }
-          ownerVerdict?.let { (id, isOwner) ->
+          ownerVerdict?.let { (id, isOwner, notSidekick) ->
             ownerVerdict = null
             if (id == ownerCheck) {
-              if (ownerGate.verified(isOwner)) bargeIn("owner's voice", byOwner = true) else barge.reset()
+              // A lone short word that isn't Sidekick's own voice stops its output from context
+              // (OwnerBarge.verified); not as the owner's, so what follows is checked as usual.
+              if (ownerGate.verified(isOwner, notSidekick)) {
+                if (ownerGate.byContext) bargeIn("short word over Sidekick, taken from context", byOwner = false)
+                else bargeIn("owner's voice", byOwner = true)
+              } else barge.reset()
             }
           }
           // Someone is talking over Sidekick now: a line closed meanwhile is checked, not dropped.
@@ -1181,8 +1187,9 @@ object MicLoop {
    * voice is taken out with its voiceprint from [before] (the mic just before the clip, Sidekick
    * alone), else the one from earlier in this stretch.
    */
-  private fun checkOwner(engine: SpeechEngine, clip: FloatArray, id: Int, before: FloatArray?, pooledMs: Int = 0, preMs: Int = 0) {
+  private fun checkOwner(engine: SpeechEngine, clip: FloatArray, id: Int, before: FloatArray?, pooledMs: Int = 0, preMs: Int = 0, short: Boolean = false) {
     val owner = OwnerVoice.centroid
+    var notSidekick = false
     val ok =
       if (owner == null) true
       else
@@ -1198,20 +1205,25 @@ object MicLoop {
               echo != null -> "its voice from earlier in the answer"
               else -> "its voice not taken"
             }
+          notSidekick = OwnerBarge.notOwnVoice(v, echo)
+          // How like Sidekick's own voice the clip is: a lone short word is taken from context
+          // only under OwnerBarge.SAME_VOICE (OwnerBarge.notOwnVoice).
+          val likeSidekick = v?.let { a -> echo?.takeIf { it.size == a.size }?.let { "%.2f".format(Turns.cosine(a, it)) } }
           Log.i(
             TAG,
             "barge-in voice check: similarity $plain, without Sidekick's voice ${without ?: "-"} " +
               "(${clip.size * 1000L / SAMPLE_RATE} ms" +
               (if (pooledMs > 0) ", $pooledMs ms of it said just before" else "") +
               (if (preMs > 0) ", $preMs ms of speech from before the clip" else "") +
-              ", $from; owner from ${OwnerBarge.BARGE_IN_VOICE})",
+              ", $from; owner from ${OwnerBarge.BARGE_IN_VOICE})" +
+              (if (short) "; short, like Sidekick's own voice ${likeSidekick ?: "-"} (another voice under ${OwnerBarge.SAME_VOICE})" else ""),
           )
           OwnerBarge.isOwner(v, owner, echo)
         } catch (t: Throwable) {
           Log.w(TAG, "barge-in voice check failed", t)
           false
         }
-    ownerVerdict = id to ok
+    ownerVerdict = Triple(id, ok, notSidekick)
   }
 
   /** Why [audio] is not worth transcribing (too short or near-silent), or null if it is. */

@@ -116,7 +116,8 @@ import { record } from './activity';
 import { decideRequest } from './decide';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
-import { findOnPhone } from './phone-search';
+import { findOnPhone, phoneSearchOn } from './phone-search';
+import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { foundItem, rememberFound } from './found-item';
 import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
 import { NO_SCREEN, NO_WORDS, screenNow, screenWords, withScreenText } from './screen-read';
@@ -815,6 +816,13 @@ async function answerRequest(
         });
       }
       case 'find': {
+        // Phone search is off, but the camera's last view is kept (the app's own pictures need no
+        // permission or setting): the request is about that, not the phone's gallery.
+        if (!phoneSearchOn() && !photoNow && recentViewImage(offRecord)) {
+          console.log('[view] phone search is off: answered from the camera’s last view');
+          lookNow = true;
+          return null;
+        }
         // A photo or file the user allowed for phone search, found and read on the phone.
         const r = await findOnPhone(question, o.req, onText, status);
         return {
@@ -1035,7 +1043,8 @@ async function answerRequest(
         found: !opts?.routine && !!foundItem(),
         answer: !opts?.routine && hasAnswerToSave(),
         screen: !opts?.routine && !!screenNow(),
-        cameraOn: !opts?.routine && (liveCameraOn() || previewOpen()),
+        cameraOn:
+          !opts?.routine && (liveCameraOn() || previewOpen() || !!recentViewImage(offRecord)),
       },
       smartHome: !!getSettings().smartHome,
       heard: opts?.part || opts?.routine ? undefined : opts?.heard,
@@ -1201,9 +1210,16 @@ async function answerRequest(
   let image = photoNow;
   // The live camera's view now: its newest frame.
   // Live off but the camera preview open on the Ask screen: a picture from it (camera-preview.ts).
+  // The feed stopped (or its preview is open) and its last view is kept: a follow-up about it
+  // ("no, it's next to a train track, try again") looks at those pictures again (recent-view.ts).
+  // The same when the last photo asked for was not kept (Remember photos is off): its copy is here.
+  const lastMissing = lastPhotoWanted && !lastPhotoPath;
+  const kept =
+    !image && (lastMissing || (lookNow && !liveNow())) ? recentViewImage(offRecord) : null;
   const liveFrame =
-    !image && lookNow
-      ? ((await askFramePath()) ??
+    !image && (lookNow || lastMissing)
+      ? (kept?.path ??
+        (await askFramePath()) ??
         latestFramePaths(1).at(-1) ??
         (liveNow() ? null : await previewFrame()))
       : null;
@@ -1277,9 +1293,11 @@ async function answerRequest(
   const seenText = ocrPromptLine(ocrText) + codePromptLine(codes);
   const recallPart = lastPhotoPath
     ? `The attached image is the last photo taken in this app, at ${new Date(lastShot!.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}. Answer from it.\n`
-    : liveFrame
-      ? recallPrompt('live', [], { frames: 1 })
-      : (recall?.promptPart ?? '');
+    : kept
+      ? kept.line
+      : liveFrame
+        ? recallPrompt('live', [], { frames: 1 })
+        : (recall?.promptPart ?? '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
   // Where it was asked from (a setting's page) and Off the record go with it too.
@@ -1423,6 +1441,9 @@ async function answerRequest(
       { role: 'user' as const, text: questionPart(question, new Date()) },
       { role: 'model' as const, text },
     ].slice(-OFF_TURNS_KEPT * 2);
+  // The picture this answer was about stays in the app's own storage for a follow-up.
+  if (!offRecord && image && !opts?.routine && !answerStopped())
+    noteAnswerPicture(image, offRecord);
   if (!offRecord) {
     conv.record(question, text, promptChars, Date.now(), appNotes || undefined);
     saveChatState(conv.state);

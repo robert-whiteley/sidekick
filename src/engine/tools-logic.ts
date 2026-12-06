@@ -762,7 +762,7 @@ export const TOOLS: ToolSpec[] = [
     // The live camera's view now (assistant.ts answers from its last frames; camera off: it
     // says so). "What am I looking at right now?" was taken as a watch, camera on or off.
     name: 'look',
-    desc: 'say what the live camera sees right now (what I am looking at, what is in front of me or the camera, what a sign or label in view says)',
+    desc: 'say what the live camera sees right now, or its last view (what I am looking at, what is in front of me, what a sign or label in view says)',
     kind: 'info',
     args: {},
   },
@@ -968,7 +968,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy), or its own state: version, updates, what’s new, models, storage and memory use, permissions, what it just showed',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what a setting does or which to change for a goal (longer battery, speed, privacy), or its own state: version, updates, what’s new, models, storage and memory use, permissions, what it just showed',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
@@ -985,7 +985,7 @@ export const TOOLS: ToolSpec[] = [
         // {about: 'settings', setting: id}.
         values: [...HELP_PARTS, ...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
         required: true,
-        desc: 'features: what it can do, how its buttons and screens work; settings: which setting to change; version: its version, updates, what’s new; resources: models, storage, memory, battery; permissions: allowed, switched on; recent: notes, cards, errors just shown; or the one setting asked about, by its id',
+        desc: 'features: what it can do, how its buttons and screens work; settings: which setting to change; version: its version, updates, what’s new; resources: models, storage, memory, battery; permissions: allowed, switched on; recent: notes, cards, errors just shown; screen: what is on screen now; or one setting’s id',
       },
     },
   },
