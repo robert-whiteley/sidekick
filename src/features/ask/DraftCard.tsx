@@ -1,7 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { type Draft, drafts, holdDraft, runAction } from '@/engine/actions';
+import { requestForDraft } from '@/engine/approval-logic';
 import { goneSnapshot, isGone, onGone, openItem } from '@/integrations/open-item';
 import { sendsAtText } from '@/integrations/schedule-logic';
 import type { ChatTheme as Theme } from './theme';
@@ -17,6 +18,7 @@ function mainText(d: Draft): string {
     case 'event':
       return d.fields.title;
     case 'call':
+    case 'lens':
       return '';
   }
 }
@@ -41,6 +43,7 @@ const ACTION: Record<Draft['kind'], string> = {
   email: 'Send',
   event: 'Add',
   call: 'Call',
+  lens: 'Search with Google Lens',
 };
 
 const STATUS: Record<Draft['status'], string> = {
@@ -95,12 +98,27 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
       <AppText variant="bodyStrong" style={{ color: theme.text }}>
         {d.title}
       </AppText>
+      {open && d.kind !== 'event' ? (
+        // Who it really goes to: the number or address, not only the name said (approval-logic.ts).
+        <AppText variant="bodySmall" style={{ color: theme.faint }}>
+          To: {requestForDraft(d).recipients.join(', ')}
+        </AppText>
+      ) : null}
       {detail(d) ? (
         <AppText variant="bodySmall" style={{ color: theme.faint }}>
           {detail(d)}
         </AppText>
       ) : null}
+      {d.kind === 'lens' ? (
+        <Image
+          source={{ uri: d.fields.photo }}
+          style={styles.photo}
+          resizeMode="cover"
+          accessibilityLabel="The photo that would be sent to Google Lens"
+        />
+      ) : null}
       {d.kind !== 'call' &&
+        d.kind !== 'lens' &&
         (editing ? (
           <TextField
             value={text}
@@ -144,7 +162,7 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
                 onPress={() => void runAction(id)}
                 theme={theme}
               />
-              {d.kind !== 'call' && (
+              {d.kind !== 'call' && d.kind !== 'lens' && (
                 <Btn
                   label="Edit"
                   onPress={() => {
@@ -175,5 +193,6 @@ const styles = StyleSheet.create({
     gap: space.xs,
     marginVertical: space.xs,
   },
+  photo: { width: '100%', height: 180, borderRadius: radius.md, marginVertical: space.xs },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.xs },
 });

@@ -72,6 +72,11 @@ const openAppSettings = async (): Promise<'later'> => {
   return 'later';
 };
 
+const LOCATION_PERMISSIONS = [
+  'android.permission.ACCESS_COARSE_LOCATION',
+  'android.permission.ACCESS_FINE_LOCATION',
+] as const;
+
 const CONTACT_PERMISSIONS = [
   'android.permission.READ_CONTACTS',
   'android.permission.WRITE_CONTACTS',
@@ -79,7 +84,105 @@ const CONTACT_PERMISSIONS = [
 /** Android said "don't ask again": only the phone's settings can allow it now. */
 let contactsRefused = false;
 
+/** Android said "don't ask again" for these this session (the phone's settings are the way now). */
+const neverAsk = new Set<string>();
+
+/** An Android runtime permission asked on its own: "never ask again" sends to the phone's settings. */
+function androidPermission(setting: string, perms: readonly string[], why?: string): Access {
+  const list =
+    perms as readonly (typeof PermissionsAndroid.PERMISSIONS)[keyof typeof PermissionsAndroid.PERMISSIONS][];
+  return {
+    setting,
+    why,
+    state: async () => {
+      if (Platform.OS !== 'android') return 'unavailable';
+      const ok = await Promise.all(list.map((p) => PermissionsAndroid.check(p)));
+      // Any one of the group is enough for location; the rest need all.
+      const allowed = setting === 'location_access' ? ok.some(Boolean) : ok.every(Boolean);
+      return allowed ? 'allowed' : neverAsk.has(setting) ? 'settings' : 'ask';
+    },
+    request: async () => {
+      if (neverAsk.has(setting)) return openAppSettings();
+      const r = await PermissionsAndroid.requestMultiple([...list]);
+      if (list.some((p) => r[p] === 'never_ask_again')) neverAsk.add(setting);
+      return setting === 'location_access'
+        ? list.some((p) => r[p] === 'granted')
+        : list.every((p) => r[p] === 'granted');
+    },
+  };
+}
+
+const PHONE_CALLS = androidPermission('phone_calls_access', ['android.permission.CALL_PHONE']);
+
 const ACCESS: Record<AccessId, Access> = {
+  // Photos: the iPhone's Photos library (all, or the ones the user picks); Android reads the
+  // photo folders the user chooses in Phone search, so there the picker opens that page.
+  photos: {
+    setting: 'photos_access',
+    state: async () => {
+      if (Platform.OS === 'android') return 'ask';
+      const { photoAccess } = await import('@/memory/gallery');
+      return (await photoAccess()) === 'none'
+        ? neverAsk.has('photos_access')
+          ? 'settings'
+          : 'ask'
+        : 'allowed';
+    },
+    request: async () => {
+      if (Platform.OS === 'android') {
+        const { router } = await import('expo-router');
+        router.push('/settings/phone-search');
+        return 'later';
+      }
+      if (neverAsk.has('photos_access')) return openAppSettings();
+      const { askPhotoAccess } = await import('@/memory/gallery');
+      const ok = (await askPhotoAccess()) !== 'none';
+      // The iPhone asks once; after a "Don't Allow" only its settings can change it.
+      if (!ok) neverAsk.add('photos_access');
+      return ok;
+    },
+  },
+  location: {
+    setting: 'location_access',
+    state: async () => {
+      if (Platform.OS === 'android')
+        return androidPermission('location_access', LOCATION_PERMISSIONS).state();
+      const { hasLocationPermission } = await import('./location-track');
+      return hasLocationPermission()
+        ? 'allowed'
+        : neverAsk.has('location_access')
+          ? 'settings'
+          : 'ask';
+    },
+    request: async () => {
+      if (Platform.OS === 'android')
+        return androidPermission('location_access', LOCATION_PERMISSIONS).request();
+      if (neverAsk.has('location_access')) return openAppSettings();
+      const { askLocationPermission } = await import('./places');
+      const ok = await askLocationPermission();
+      if (!ok) neverAsk.add('location_access');
+      return ok;
+    },
+  },
+  // Phone calls started by Sidekick itself (Android; the iPhone's dialler asks for nothing).
+  phoneCalls: {
+    setting: 'phone_calls_access',
+    state: async () => (Platform.OS === 'android' ? PHONE_CALLS.state() : 'unavailable'),
+    request: async () => (Platform.OS === 'android' ? PHONE_CALLS.request() : false),
+  },
+  // Notifications Sidekick shows (reminders, answers that were waiting).
+  alerts: {
+    setting: 'alerts_access',
+    state: async () => {
+      const N = await import('expo-notifications');
+      return stateOf(await N.getPermissionsAsync());
+    },
+    request: async () => {
+      const N = await import('expo-notifications');
+      if (stateOf(await N.getPermissionsAsync()) === 'settings') return openAppSettings();
+      return (await N.requestPermissionsAsync()).granted;
+    },
+  },
   calendar: {
     setting: 'calendar_access',
     state: async () => stateOf(await calendarApi().getCalendarPermissions()),

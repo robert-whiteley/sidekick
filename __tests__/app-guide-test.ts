@@ -121,7 +121,9 @@ describe('what it can do', () => {
     const part = aboutAppPart({ ...android, os: 'ios' });
     expect(part).not.toMatch(ANDROID_ONLY_WORDS);
     expect(part).not.toMatch(/Ear button|routines:|draw a new picture|phone controls/);
-    expect(part).toMatch(/This is the iPhone app: no live camera/);
+    expect(part).toMatch(/This is the iPhone app: the live camera sees only while the app is open/);
+    expect(part).toMatch(/Live switch/);
+    expect(part).not.toMatch(/Live memory|storage while it is on/);
     expect(part).toMatch(/Microphone button/);
   });
 });

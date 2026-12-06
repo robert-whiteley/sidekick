@@ -58,6 +58,7 @@ export const NAV_AUTO_START_MS = 15 * 60_000;
 export type NetNeed = 'offline' | 'app' | 'partly' | 'queue';
 export const TOOL_NET: Record<string, NetNeed> = {
   edit_photo: 'offline',
+  lens_search: 'app', // the photo goes to Google's own app or page, which needs the internet
   make_picture: 'offline',
   memory_search: 'offline',
   find_on_phone: 'offline',
