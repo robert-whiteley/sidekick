@@ -322,6 +322,22 @@ without that flag, and with it the session hook asks the owner before the comman
 (`scripts/claude-guard.py`). A run already there for the commit is used again, so the command can
 be given again after a session was cut off.
 
+**Auto-merge.** `scripts/ship.mjs` turns on GitHub's auto-merge (squash) for the pull request as soon
+as it has one (`PUT pulls/N/ccr/auto_merge`; a refusal is said once and the command goes on), so the
+pull request lands when the repository's required checks pass even when the session that owns it has
+stopped. It needs two settings in the repository, which are the owner's to switch on: "Allow
+auto-merge", and a rule on `main` that requires the quick checks (CI's `check` and `gitleaks`).
+Heavy checks run on main. A pull request that auto-merge landed while `ship.mjs` was still waiting
+is reported as merged, not merged again.
+
+**Worktrees and the disk.** `scripts/new-worktree.sh <path> <branch>` makes a worktree from
+`origin/main` and gives it a hardlinked copy (`cp -al`) of the main checkout's `node_modules` when
+`package-lock.json` is the installed one (seconds, almost no disk); otherwise it runs `npm ci`.
+`scripts/disk-guard.sh` (PostToolUse on Bash, silent) is the rare backstop: always repairs
+`core.bare` on the main checkout (true breaks every worktree); under 5 GB free, once at a time and
+detached, it hardlinks identical files across all worktrees' `node_modules`
+(`scripts/dedupe-node-modules.py`) and clears jest and npm cache files older than 10 minutes.
+
 Which checks a change needs comes from its paths (`scripts/what-to-check.mjs`, also by hand:
 `node scripts/what-to-check.mjs`): the sorter, argument and context benches for
 `src/engine/decide*.ts`, `tools*.ts`, `prompts.ts`, `assistant.ts`, `conversation.ts`,
