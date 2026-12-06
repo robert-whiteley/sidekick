@@ -1297,9 +1297,21 @@ const STATIC: SettingDef[] = [
     consequence: 'A full unencrypted copy of your memories, photos and audio leaves the app.',
   },
   {
+    id: 'backup',
+    name: 'Backup and restore',
+    desc: 'an encrypted backup file to keep, and restoring from one',
+    section: 'data',
+    type: 'action',
+    store: 'runtime',
+    // Only opens the page; the passphrase is typed and each step is tapped there.
+    risk: 'normal',
+    verb: 'open the Backup page',
+    done: 'The Backup page is open. Set a passphrase and save a backup file, or tap Restore to bring a backup back.',
+  },
+  {
     id: 'back_up_now',
     name: 'Back up to Google Drive now',
-    desc: 'the same zip as Export everything, to your Google Drive',
+    desc: 'a backup of everything, to your Google Drive',
     section: 'data',
     type: 'action',
     store: 'runtime',
