@@ -43,6 +43,27 @@ describe('the iPhone share, JS side', () => {
   });
 });
 
+describe('the share extension settings', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const target = require('../targets/share/expo-target.config.js');
+  const app = JSON.parse(read('app.json')).expo;
+  it('is a share target under the app’s bundle id, for the same iOS versions', () => {
+    expect(target).toMatchObject({
+      type: 'share',
+      name: 'SidekickShare',
+      bundleIdentifier: '.share',
+    });
+    expect(target.deploymentTarget).toBe(app.ios.deploymentTarget);
+  });
+  it('CI and the release check it by these names', () => {
+    for (const f of ['.github/workflows/ci.yml', '.github/workflows/release.yml'])
+      expect(read(f)).toContain(`PlugIns/${target.name}.appex`);
+    expect(read('.github/workflows/ci.yml')).toContain(
+      `${app.ios.bundleIdentifier}${target.bundleIdentifier}`,
+    );
+  });
+});
+
 describe('the extension and the app agree', () => {
   const group = 'group.app.ondevice.sidekick';
   it('use one App Group', () => {
