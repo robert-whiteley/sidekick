@@ -179,6 +179,7 @@ function ship(scenario: Scenario, ...given: string[]) {
     env: {
       ...process.env,
       PATH: `${dir}/bin:${process.env.PATH}`,
+      SHIP_ALLOW_BRANCH_HEAVY: '1',
       GITHUB_REPOSITORY: 'someone/app',
       SHIP_POLL_SECONDS: '0',
       FAKE_GH_SCENARIO: `${dir}/scenario.json`,
@@ -202,6 +203,15 @@ function ship(scenario: Scenario, ...given: string[]) {
 }
 
 describe('ship, the default: CI only before the merge', () => {
+  it('refuses --heavy on a branch unless it is allowed explicitly', () => {
+    const r = cp.spawnSync(process.execPath, [`${root}/scripts/ship.mjs`, 'x', '--heavy'], {
+      encoding: 'utf8',
+      env: { ...process.env, SHIP_ALLOW_BRANCH_HEAVY: '' },
+    });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('run on main after the merge');
+  });
+
   it('starts no emulator or bench, waits for CI alone, merges', () => {
     const r = ship(
       {

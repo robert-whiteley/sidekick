@@ -17,7 +17,8 @@
 //
 //   --no-merge       stop when the checks are done (to read the scores first)
 //   --retry-failed   run a failed run's failed jobs once more before giving up
-//   --heavy          also run the heavy checks on the branch before merging (a pre-merge signal)
+//   --heavy          also run the heavy checks on the branch before merging. Refused unless
+//                    SHIP_ALLOW_BRANCH_HEAVY=1: branch runs of them jammed the runners; they run on main
 //   --all            every heavy check, whatever the paths say (implies --heavy)
 //   --dry-run        say what would be started, start nothing
 //   --release        after the merge: wait for CI on main, start release.yml there, wait for it
@@ -59,6 +60,10 @@ if (track && !['store', 'alpha', 'internal', 'beta'].includes(track))
   usage(`unknown track ${track}`);
 if (track && !has('--release')) usage('--track goes with --release');
 
+if ((has('--heavy') || has('--all')) && !process.env.SHIP_ALLOW_BRANCH_HEAVY)
+  usage(
+    'the emulator checks and benches run on main after the merge, not on branches (set SHIP_ALLOW_BRANCH_HEAVY=1 to start them on this branch anyway)',
+  );
 const POLL = Number(process.env.SHIP_POLL_SECONDS ?? 30);
 const TIMEOUT = Number(value('--timeout') ?? 150) * 60_000;
 const started = Date.now();
