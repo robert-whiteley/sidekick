@@ -19,6 +19,7 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSHealthShareUsageDescription": "Sidekick reads your steps, distance, sleep, heart rate and workouts from Health only when you ask about them. They are read on this iPhone and are not stored or sent anywhere.",
         "NSHealthUpdateUsageDescription": "Sidekick never writes to Health. It only reads your steps, sleep, heart rate and workouts when you ask about them, on this iPhone.",
+        "LSApplicationQueriesSchemes": ["comgooglemaps", "waze", "uber", "lyft", "spotify"],
         "NSLocalNetworkUsageDescription": "Only if you set up Smart home: Sidekick sends your commands to your own Home Assistant box on your Wi-Fi.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
@@ -28,7 +29,8 @@
         "NSPhotoLibraryAddUsageDescription": "Sidekick saves a moment you choose into Photos.",
         "NSPhotoLibraryUsageDescription": "Only if you turn on Phone search: Sidekick reads the photos you allow (all or only the ones you choose) on this phone so you can ask for them. Sidekick also saves a moment you choose into Photos. Nothing is sent anywhere."
       },
-      "deploymentTarget": "16.4"
+      "deploymentTarget": "16.4",
+      "appleTeamId": "8PBS672H8Y"
     },
     "android": {
       "adaptiveIcon": {
@@ -133,7 +135,8 @@
       ],
       "expo-asset",
       "expo-font",
-      "expo-app-intents"
+      "expo-app-intents",
+      "@bacons/apple-targets"
     ],
     "scheme": "sidekick",
     "experiments": {

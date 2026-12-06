@@ -36,6 +36,8 @@ export const READ_LIMITS = {
   zipFileBytes: 20_000_000,
   /** Characters of text kept from a whole file. */
   maxChars: OFFICE_LIMITS.maxChars,
+  /** Characters of a spreadsheet's cells kept as text (questions are worked out on the cells). */
+  sheetChars: 400_000,
 };
 
 export type FileRead =
@@ -235,7 +237,7 @@ function sheetRead(type: FileType, sheets: Sheet[], name: string): FileRead {
     label: TYPE_LABEL[type],
     sheets: filled,
     summary: sheetSummary(filled),
-    text: sheetText(filled, READ_LIMITS.maxChars),
+    text: sheetText(filled, READ_LIMITS.sheetChars),
     truncated: filled.some((s) => s.truncated),
   };
 }

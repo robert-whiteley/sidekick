@@ -1,6 +1,6 @@
 import { reclaimSpace, scheduleReclaim } from './reclaim';
 import { oneRunAtATime } from './one-run';
-import { isStaleSuggestion, newFacts } from './fact-extraction';
+import { contradicts, isStaleSuggestion, newFacts } from './fact-extraction';
 import { withRealDates } from './followup-logic';
 import SidekickNative, { type JournalEntry } from '../../modules/sidekick-native';
 import { isDownloaded, modelPath } from '@/engine/downloads';
@@ -13,6 +13,7 @@ import { guardWrite, mayGrowMemory } from '@/engine/storage-guard';
 import { isAgreement, isConsentQuestion, CONSENT_WINDOW_MS, lineFate } from './consent';
 import { EMBED_DIMS, getDb, vecParam } from './db';
 import { deleteActivity } from './activity';
+import { afterMomentsDeleted, beforeMomentsDeleted, clearTimeline } from './timeline';
 import { appendSeen, captureText } from './photo-text';
 import { OCR_FOUND, OCR_NO_TEXT, readPendingPhotoText, readTextOf } from './photo-ocr';
 import {
@@ -27,6 +28,7 @@ import {
   PHOTO_EMBED_BATCH,
   mentionedName,
   timeWindow,
+  askedPart,
 } from './search-logic';
 import {
   addEvidence,
@@ -767,19 +769,29 @@ export async function setSpeakerDescription(
  * The owner's own lines not yet read for facts (oldest first). [toAssistant]: said to Sidekick
  * after the wake word (a request or question to it, which the fact prompt is told about).
  */
+/** Typed questions older than this are not read for facts (the first pass after an update). */
+const TYPED_FACTS_MS = 2 * 86_400_000;
+
+/**
+ * The owner's lines not yet read for facts: what they said aloud (in their voice), and what
+ * they typed to Sidekick in the chat (the question side of a saved exchange, last two days). A
+ * fact typed in passing ("my sister's birthday is 4 March, what should I get her?") was never
+ * suggested: only heard lines were read.
+ */
 export async function ownerLinesToScan(
   limit: number,
+  now = Date.now(),
 ): Promise<{ id: number; text: string; at: number; toAssistant: boolean }[]> {
   const db = await getDb();
   const r = await db.execute(
-    "SELECT m.id, m.text, m.at, m.kind FROM moments m JOIN speakers s ON s.id = m.speaker_id WHERE s.is_owner = 1 AND m.facts_scanned = 0 AND m.kind IN ('speech', 'question') AND length(m.text) > 0 ORDER BY m.at LIMIT ?",
-    [limit],
+    "SELECT m.id, m.text, m.at, m.kind FROM moments m LEFT JOIN speakers s ON s.id = m.speaker_id WHERE m.facts_scanned = 0 AND length(m.text) > 0 AND ((s.is_owner = 1 AND m.kind IN ('speech', 'question')) OR (m.kind = 'answer' AND m.at >= ?)) ORDER BY m.at LIMIT ?",
+    [now - TYPED_FACTS_MS, limit],
   );
   return r.rows.map((x) => ({
     id: x.id as number,
-    text: x.text as string,
+    text: x.kind === 'answer' ? askedPart(x.text as string) : (x.text as string),
     at: x.at as number,
-    toAssistant: x.kind === 'question',
+    toAssistant: x.kind !== 'speech',
   }));
 }
 
@@ -1007,16 +1019,32 @@ export async function saveFact(
   ]);
 }
 
+/**
+ * A fact told again with another value takes the place of the saved facts it replaces
+ * ([replaced]: their ids; fact-extraction.ts replacedBy), in one step.
+ */
+export async function replaceFacts(replaced: number[], text: string, saidAt = Date.now()) {
+  const db = await getDb();
+  for (const id of replaced) await db.execute('DELETE FROM facts WHERE id = ?', [id]);
+  await saveFact(text, 'saved', saidAt);
+}
+
 /** A suggested fact the owner approved; dated from when it was suggested, if it wasn't yet. */
 export async function approveFact(id: number) {
   const db = await getDb();
   const r = await db.execute('SELECT text, at FROM facts WHERE id = ?', [id]);
   const row = r.rows[0];
   if (!row) return;
-  await db.execute("UPDATE facts SET text = ?, status = 'saved' WHERE id = ?", [
-    withRealDates(row.text as string, new Date(row.at as number)),
-    id,
-  ]);
+  const text = withRealDates(row.text as string, new Date(row.at as number));
+  // Approved against a saved fact about exactly the same thing: the new value takes its place.
+  const old = await db.execute(
+    "SELECT id, text FROM facts WHERE status = 'saved' AND speaker_id IS NULL AND id != ?",
+    [id],
+  );
+  for (const o of old.rows)
+    if (contradicts(text, o.text as string, new Date(row.at as number)))
+      await db.execute('DELETE FROM facts WHERE id = ?', [o.id as number]);
+  await db.execute("UPDATE facts SET text = ?, status = 'saved' WHERE id = ?", [text, id]);
 }
 
 /** A new embedder file may place text slightly differently: re-embed every memory once. */
@@ -1379,6 +1407,9 @@ async function deletePhotos(where: string, params: (number | string)[]) {
 async function deleteMoments(where: string, params: (number | string)[]) {
   const db = await getDb();
   await deletePhotos(where, params);
+  // Thumbnails and fast vectors of camera and video frames (frame_meta, video_segments and the
+  // moments' other rows go with the moments by their foreign keys).
+  await beforeMomentsDeleted(where, params);
   for (const table of ['moments_vec', 'photos_vec']) {
     await db.execute(
       `DELETE FROM ${table} WHERE id IN (SELECT id FROM moments WHERE ${where})`,
@@ -1386,7 +1417,17 @@ async function deleteMoments(where: string, params: (number | string)[]) {
     );
   }
   await db.execute(`DELETE FROM moments WHERE ${where}`, params);
+  await afterMomentsDeleted();
   scheduleReclaim();
+}
+
+/** One video read from a link or file: its text, its frames and its listing, all of it. */
+export async function forgetVideo(sourceId: number) {
+  const ids =
+    '(SELECT moment_id FROM video_segments WHERE source_id = ? UNION SELECT moment_id FROM frame_meta WHERE video_source = ?)';
+  await deleteMoments(`id IN ${ids}`, [sourceId, sourceId]);
+  const db = await getDb();
+  await db.execute('DELETE FROM video_sources WHERE id = ?', [sourceId]);
 }
 
 export const deleteMoment = (id: number) => deleteMoments('id = ?', [id]);
@@ -1435,6 +1476,8 @@ export async function deleteEverything() {
   // Phone search's photo index (the photos themselves are not touched).
   await db.execute('DELETE FROM gallery_vec');
   await db.execute('DELETE FROM gallery');
+  // Scenes, the videos read from links, and the fast frame vectors.
+  await clearTimeline();
   liveTranscript.clear();
   await reclaimSpace({ force: true });
 }
@@ -1468,11 +1511,36 @@ export async function exportEverything(): Promise<string> {
   const activity = (
     await db.execute('SELECT at, tool, kind, app, item, status, note, by FROM activity ORDER BY at')
   ).rows;
+  // What the camera and link videos added beyond the moments: frame details, scenes, videos.
+  const frames = (
+    await db.execute(
+      'SELECT moment_id, src, lens, w, h, sharp, dark, motion, ocr_text, caption, scene_id, video_source, video_ms FROM frame_meta ORDER BY moment_id',
+    )
+  ).rows;
+  const scenes = (
+    await db.execute(
+      'SELECT id, start_at, end_at, place, lat, lon, key_moment_id, n_frames, caption, kind FROM scenes ORDER BY start_at',
+    )
+  ).rows;
+  const videos = (
+    await db.execute(
+      'SELECT id, kind, url, title, channel, duration_ms, ingested_at, captions, state FROM video_sources ORDER BY id',
+    )
+  ).rows;
+  const videoSegments = (
+    await db.execute(
+      'SELECT moment_id, source_id, t_start_ms, t_end_ms FROM video_segments ORDER BY source_id, t_start_ms',
+    )
+  ).rows;
   const json = JSON.stringify(
     {
       exportedAt: new Date().toISOString(),
       // What Sidekick did for you (Memory → Activity).
       activity,
+      frames,
+      scenes,
+      videos,
+      videoSegments,
       moments: moments.map((m) => ({
         ...m,
         photo_path: m.photo_path ? `photos/${String(m.photo_path).split('/').pop()}` : null,

@@ -16,11 +16,17 @@ export const onIphone = (): boolean => Platform.OS === 'ios';
 
 /** Words that mean nothing (or the wrong thing) to someone using the iPhone app. */
 export const ANDROID_ONLY_WORDS =
-  /\b(android|google play|play store|pixel|quick settings|tiles?|widgets?|notification shade|notification access|google assistant|fingerprint|PIN|foreground service|wake word|hey sidekick|home button|usb)\b|pictures\/|downloads\/|movies\//i;
+  /\b(android|google play|play store|pixel|quick settings|tiles?|notification shade|notification access|google assistant|fingerprint|PIN|foreground service|wake word|hey sidekick|home button|usb)\b|pictures\/|downloads\/|movies\//i;
 
 type Pair = { android: string; ios: string };
 
 const TEXTS = {
+  // The camera view's Live switch (AskScreen). iPhone: it sees only while the app is open.
+  liveSwitch: { android: 'Live memory', ios: 'Live' },
+  liveSwitchHint: {
+    android: 'Remembers what the camera sees.',
+    ios: 'Sees while Sidekick is open. Nothing is kept.',
+  },
   // Privacy → App lock
   appLockUnavailable: {
     android:
@@ -110,10 +116,12 @@ export function platformText(
 
 /** Replies only the iPhone gives: what it can't do there, and what to do instead. */
 export const IPHONE = {
-  liveCamera:
-    'iPhone apps can’t film in the background, so there is no live camera. Tap the camera button to take a photo, then ask about it.',
   liveCameraSettings:
-    'iPhone apps can’t film in the background, so there is no live camera memory. Tap the camera button on the Ask screen to take a photo and ask about it; it is kept if Remember photos is on.',
+    'On iPhone the live camera works while Sidekick is open: tap the camera button on the Ask screen and switch Live on, then ask what it sees or ask it to watch for something. iPhone apps can’t film in the background, so nothing is recorded and what the camera saw is not kept. A photo you take is kept if Remember photos is on.',
+  liveCameraOn: 'Camera on. It sees while Sidekick is open; nothing is recorded.',
+  watchWhileOpen: 'On iPhone I can only watch while Sidekick is open on the screen.',
+  watchNeedsMemory:
+    'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Live on.',
   cameraSettings:
     'There are no camera settings to change on iPhone. Tap the camera button to take a photo instead.',
   listen: 'iPhone apps can’t listen in the background. Hold the mic button to ask.',

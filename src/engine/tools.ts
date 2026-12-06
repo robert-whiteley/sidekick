@@ -42,8 +42,20 @@ import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
+import { gateTool } from './approvals';
 import { answerCard } from './continue-request';
-import type { Control, PanelKind } from '@/integrations/phone-controls-logic';
+import {
+  type Control,
+  type PanelKind,
+  RINGER_MODES,
+  type RingerMode,
+  VOLUME_STREAMS,
+  type VolumeStream,
+} from '@/integrations/phone-controls-logic';
+import {
+  STATUS_KINDS as PHONE_STATUS_KINDS,
+  type StatusKind as PhoneStatusKind,
+} from '@/integrations/phone-status-logic';
 import { integrationsNative, type MediaCommand } from '@/integrations/native';
 import type { Intent } from '@/integrations/parse';
 import { eventMinutes } from '@/integrations/calendar-logic';
@@ -52,7 +64,15 @@ import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
 import { currencyCode } from '@/web/currency-logic';
-import { listSpeakers, savedFacts, saveFact } from '@/memory/store';
+import { aboutYou } from '@/memory/about-you';
+import {
+  addsNothing,
+  parseSensitive,
+  replaceCandidates,
+  replacedBy,
+  replacePrompt,
+} from '@/memory/fact-extraction';
+import { countMoments, listSpeakers, replaceFacts, savedFacts, saveFact } from '@/memory/store';
 import {
   calculateTool,
   convertTool,
@@ -65,7 +85,8 @@ import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/int
 import { translateRefusal } from '@/integrations/translate';
 import { addedThings, namedList, withListMark } from '@/integrations/reminders-logic';
 import type { FindRequest } from './phone-search';
-import type { FileDo, SaveFormat, ScreenDo } from './device-tools-logic';
+import type { FileDo, SaveContent, SaveFormat, ScreenDo } from './device-tools-logic';
+import type { FileAsk } from './save-as';
 import type { HealthKind } from '@/integrations/health-logic';
 import type { HomeAction } from '@/integrations/home-assistant-logic';
 import { parseTimeRangeRules, rememberRange, type TimeRange } from '@/memory/time-range';
@@ -109,10 +130,17 @@ export type RouteOutcome =
        */
       data?: string;
     }
+  /**
+   * A file with content still to be written (save_as with new content, or the attached file in
+   * another format): the caller writes the content, then save-as.ts makes the file.
+   */
+  | { kind: 'make_file'; ask: FileAsk }
   /** Several web searches and a short report with sources (src/web/research.ts). */
   | { kind: 'research'; topic: string; news?: boolean }
   /** An edited copy of the photo sent with the request (photo-edit.ts). */
   | { kind: 'edit_photo'; edit: EditCall }
+  /** A card to hand the photo sent with the request to Google Lens (actions.ts planLens). */
+  | { kind: 'lens_search' }
   /** A new picture drawn on the phone from [prompt] (picture.ts). */
   | { kind: 'picture'; prompt: string }
   /** Translate [text] (empty: the text in the photo) into [to]: the assistant runs the model. */
@@ -141,6 +169,8 @@ const lazy = {
   reminders: () => require('./reminders-tool') as typeof import('./reminders-tool'),
   forget: () => require('./forget-tool') as typeof import('./forget-tool'),
   notes: () => require('./notes-tool') as typeof import('./notes-tool'),
+  notesStore: () => require('@/memory/notes') as typeof import('@/memory/notes'),
+  followups: () => require('@/memory/followups') as typeof import('@/memory/followups'),
   routines: () => require('./routines-tool') as typeof import('./routines-tool'),
   automations: () =>
     require('@/integrations/automations') as typeof import('@/integrations/automations'),
@@ -175,19 +205,76 @@ async function showSaved(page: string): Promise<RouteOutcome> {
     };
   }
   if (page === 'facts') {
-    const facts = (await savedFacts().catch(() => [])).filter((f) => f.status === 'saved');
+    // "What do you know about me?": every saved fact (not the first ten), what waits for a yes,
+    // what else is kept and where, and how to take something out.
+    const all = await savedFacts().catch(() => []);
+    // A part that can't be read counts as none; the rest is still said.
+    const or = async <T>(read: () => Promise<T>, none: T) => {
+      try {
+        return await read();
+      } catch {
+        return none;
+      }
+    };
+    const [people, todos, notes, moments] = await Promise.all([
+      or(() => listSpeakers(), []),
+      or(() => lazy.followups().listFollowups(), []),
+      or(() => lazy.notesStore().listNotes(), []),
+      or(() => countMoments(0, Date.now()), 0),
+    ]);
     return {
       kind: 'reply',
-      text: facts.length
-        ? `Facts saved about you (${facts.length}): ${facts
-            .slice(0, 10)
-            .map((f) => f.text)
-            .join('; ')}${facts.length > 10 ? '; …' : ''}.`
-        : 'No facts about you are saved yet.',
+      text: aboutYou({
+        saved: all.filter((f) => f.status === 'saved').map((f) => f.text),
+        suggested: all.filter((f) => f.status === 'suggested').length,
+        people: people.filter((p) => !p.isOwner).length,
+        todos: todos.filter((f) => f.status === 'approved').length,
+        notes: notes.length,
+        moments,
+      }),
       link,
     };
   }
   return { kind: 'reply', text: `${label} is a page of Memory.`, link };
+}
+
+/**
+ * "Remember that …": the fact is saved; told again with another value ("the bins go out on
+ * Tuesday" when Monday is saved, "no, my code is 9921"), it takes the place of the saved fact it
+ * corrects and the reply says what it was. Which saved facts those are: the model's pick among
+ * the ones sharing words with it, checked in code (fact-extraction.ts replacedBy).
+ */
+async function rememberFact(fact: string, ask: typeof defaultAsk): Promise<RouteOutcome> {
+  const link = { label: 'Open saved facts', href: '/memory?tab=you' };
+  if (!fact.trim()) return { kind: 'reply', text: 'What should I remember?' };
+  const saved = (await savedFacts().catch(() => [])).filter((f) => f.status === 'saved');
+  if (saved.some((f) => addsNothing(fact, f.text)))
+    return { kind: 'reply', text: 'I already have that saved.', link };
+  const candidates = replaceCandidates(
+    fact,
+    saved.map((f) => f.text),
+  );
+  let picked: Set<number> | null = null;
+  if (candidates.length) {
+    const reply = await ask(replacePrompt(fact, candidates), '', 20).catch(() => '');
+    picked = parseSensitive(reply, candidates.length);
+  }
+  const old = replacedBy(fact, candidates, picked);
+  if (!old.length) {
+    await saveFact(fact);
+    return { kind: 'reply', text: "Got it, I'll remember that.", done: true, link };
+  }
+  await replaceFacts(
+    saved.filter((f) => old.includes(f.text)).map((f) => f.id),
+    fact,
+  );
+  console.log(`[facts] a fact told again replaced ${old.length} saved`);
+  return {
+    kind: 'reply',
+    text: `Updated. I had “${old.join('”, “')}” saved; now it is “${fact}”.`,
+    done: true,
+    link,
+  };
 }
 
 async function runFeedback(text: string): Promise<RouteOutcome> {
@@ -224,6 +311,9 @@ export async function runTool(
   ctx: RouteContext,
   now: Date = new Date(),
 ): Promise<RouteOutcome | null> {
+  // The one approval gate: every tool call passes it before its handler runs (approvals.ts).
+  const gate = await gateTool(name, a, ctx, toolByName(name)?.risk);
+  if (!gate.ok) return { kind: 'reply', text: gate.text };
   const outcome = await toolOutcome(name, a, question, ctx, now);
   noteToolResult(name, a, outcome, ctx, now.getTime());
   return outcome;
@@ -284,8 +374,21 @@ async function toolOutcome(
     }
     case 'save_as': {
       if (ctx.routine) return null;
-      const { runSaveAs } = await import('./save-as');
-      return { kind: 'plan', plan: await runSaveAs(str(a.format) as SaveFormat, str(a.name)) };
+      const ask: FileAsk = {
+        format: str(a.format) as SaveFormat,
+        name: str(a.name),
+        content: (str(a.content) || undefined) as SaveContent | undefined,
+        inside: str(a.inside),
+        chart: (str(a.chart) || undefined) as FileAsk['chart'],
+      };
+      const { hasAnswerToSave, runSaveAs } = await import('./save-as');
+      // The answer just given, as it is: written by code alone. Anything else (new content,
+      // the attached file, or no answer to save yet) is written by whoever holds what the file
+      // is about: the chat or the attachment (assistant.ts).
+      const fromAnswer = ask.content === 'last_answer' || (!ask.content && hasAnswerToSave());
+      if (fromAnswer || (ask.format === 'zip' && !ask.inside?.trim()))
+        return { kind: 'plan', plan: await runSaveAs(ask) };
+      return { kind: 'make_file', ask };
     }
     case 'screen_text':
       return { kind: 'screen', do: str(a.do) as ScreenDo };
@@ -295,6 +398,8 @@ async function toolOutcome(
       const edit = editCall(a);
       return edit ? { kind: 'edit_photo', edit } : null;
     }
+    case 'lens_search':
+      return { kind: 'lens_search' };
     case 'make_picture':
       return { kind: 'picture', prompt: str(a.prompt) };
     case 'recap': {
@@ -538,6 +643,25 @@ async function toolOutcome(
     case 'phone_info': {
       const day = str(a.day);
       const what = str(a.what);
+      // The phone's state: read now, and the model answers from the readings
+      // (phone-status.ts). The battery with the phone locked, or on a build that cannot read
+      // the rest, keeps its one-line reply.
+      if ((PHONE_STATUS_KINDS as readonly string[]).includes(what)) {
+        /* eslint-disable @typescript-eslint/no-require-imports */
+        const status =
+          require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
+        const { phoneLocked } =
+          require('@/integrations/phone-controls') as typeof import('@/integrations/phone-controls');
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        if (what !== 'battery' || (status.canReadPhoneStatus() && !phoneLocked())) {
+          const r = await status.phoneStatusData(
+            what as PhoneStatusKind,
+            str(a.app),
+            now.getTime(),
+          );
+          return 'data' in r ? { kind: 'answer', data: r.data } : { kind: 'reply', text: r.text };
+        }
+      }
       if (what === 'battery') return extra({ type: 'battery' });
       if (what === 'storage') return extra({ type: 'storage' });
       if (what === 'clipboard') return extra({ type: 'clipboardRead' });
@@ -674,8 +798,7 @@ async function toolOutcome(
           kind: 'reply',
           text: "You're off the record, so I won't keep that. Leave Off the record and say it again.",
         };
-      await saveFact(str(a.fact).replace(/[.!]+$/, ''));
-      return { kind: 'reply', text: "Got it, I'll remember that.", done: true };
+      return rememberFact(str(a.fact).replace(/[.!]+$/, ''), ctx.ask ?? defaultAsk);
     case 'translate': {
       if (a.talk === true && !ctx.routine)
         return { kind: 'reply', text: openInterpreter(str(a.to)) };
@@ -775,12 +898,39 @@ function settingControl(a: Record<string, unknown>): Control {
               ? change
               : 'up',
       };
-    case 'volume':
-      if (level !== undefined) return { type: 'volume', dir: 'set', percent: Math.round(level) };
+    case 'volume': {
+      const stream = (VOLUME_STREAMS as readonly string[]).includes(str(a.stream))
+        ? (str(a.stream) as VolumeStream)
+        : undefined;
+      // "Put the phone on silent" said as a volume change.
+      if ((RINGER_MODES as readonly string[]).includes(change))
+        return { type: 'ringer', mode: change as RingerMode };
+      if (level !== undefined)
+        return { type: 'volume', dir: 'set', percent: Math.round(level), stream };
       return {
         type: 'volume',
         dir: (['up', 'down', 'mute', 'unmute', 'max'].includes(change) ? change : 'up') as 'up',
+        stream,
       };
+    }
+    case 'ringer':
+      return {
+        type: 'ringer',
+        mode: (RINGER_MODES as readonly string[]).includes(change)
+          ? (change as RingerMode)
+          : change === 'mute' || on === false
+            ? 'silent'
+            : 'ring',
+      };
+    case 'auto_rotate':
+      // "Lock the rotation" is auto-rotate off.
+      return { type: 'rotation', auto: on ?? true };
+    case 'screen_timeout':
+      return typeof a.seconds === 'number'
+        ? { type: 'timeout', seconds: a.seconds }
+        : { type: 'panel', kind: 'display', on: null };
+    case 'bluetooth':
+      return { type: 'bluetooth', on };
     default:
       return { type: 'panel', kind: setting as PanelKind, on };
   }

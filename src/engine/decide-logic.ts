@@ -26,12 +26,12 @@ export const DECIDE_TOOLS: ToolSpec[] = TOOLS.filter(
  * that the phone read afresh (30–35 s on a Pixel 5, 1.0.3) and that pushed the others out of the
  * three it keeps (LlmEngine MAX_BASES). docs/BENCH.md, "Fewer tool lines".
  */
-export const TURN_TOOLS = new Set(['draft', 'edit_photo']);
+export const TURN_TOOLS = new Set(['draft', 'edit_photo', 'lens_search']);
 
 /**
  * The tools in the sorter's kept prompt: everything but TURN_TOOLS, and smart_home only with
  * Smart home switched on (a setting, not a state of the chat: switching it reads the prompt once
- * more). Tools of a common state (save_as needs an answer in the chat; look,
+ * more). Tools of a common state (file_action needs a found file; look,
  * last_photo and the camera and phone tools are not for a photo or file sent with the request)
  * stay in it; a pick of one that can't act now is answered instead (decide.ts).
  */
@@ -53,57 +53,155 @@ export function keptTools(smartHome = false): ToolSpec[] {
 export const CARD_STATE = 'with a card waiting for my OK';
 
 /**
- * Whether a request answers the confirmation card waiting (continue-request.ts), asked first while
- * one waits: yes to it (A), no to it (B), or a request about something else (C), which is then
- * sorted as if no card waited. As the card tool's argument (yes, no or other) the
- * model wrote yes for "Delete my reminder to call the bank" while the card was about the plants
- * one, and for "Set a timer for 5 minutes" (fill bench, 2 Dec). A forced choice with worked cases,
- * as the reply pass (REPLY_SYSTEM). Made up, not bench lines.
+ * The card waiting, as the card pass reads it: its words, the request that made it, and its two
+ * buttons as shown (the action's label, then Cancel; NoticeLines). Without the labels (an older
+ * caller) the buttons read as Yes and No.
  */
-const CARD_QUESTION =
-  'Is the new request yes to this card (A), no to it (B), or a request about something else (C)? ' +
-  'Answer A, B or C.';
+export type WaitingCard = {
+  text: string;
+  question?: string | null;
+  yes?: string;
+  no?: string;
+};
 
-const cardCase = (card: string, asked: string, request: string) =>
-  `A card waits for my OK: "${card}" (I had asked "${asked}")\nNew request: "${request}"\n${CARD_QUESTION}`;
+/**
+ * Which of the waiting card's own two buttons a request chooses (A the action, B Cancel), or
+ * neither (C: a request about something else, then sorted as if no card waited). Asked as "yes
+ * or no to this card", the pass said yes to "Cancel." on a card about deleting two to-dos, which
+ * deleted them (phone, 5 Dec: for a to-do, cancel also reads as "cancel the reminder"). Choosing
+ * between the card's visible labels, "Cancel" is the Cancel button itself. As the card tool's
+ * argument (yes, no or other) the model wrote yes for "Delete my reminder to call the bank" while
+ * the card was about another one (fill bench, 2 Dec), hence a forced choice with worked cases.
+ * Made up, not bench lines. Kept short: read fresh each time a card waits (7.6–8.2 s on a Pixel
+ * 5 at 1,977 characters).
+ */
+const cardCase = (c: WaitingCard, request: string) =>
+  `Card: "${c.text}" (I had asked "${c.question ?? ''}")\n` +
+  `Buttons: A "${c.yes ?? 'Yes'}", B "${c.no ?? 'No'}"\n` +
+  `Reply: "${request}"`;
 
-const NOTES_CARD = 'Delete 2 of your notes: “shopping”, “ideas”? This can’t be undone.';
-const JO_CARD = 'Delete Jo Park from your contacts? This can’t be undone.';
-const YOGA_CARD =
-  'Delete this event from your calendar? • Yoga, Tue 1 Dec, 6:00 PM. This can’t be undone.';
+const NOTES_CARD = {
+  text: 'Delete 2 of your notes: “shopping”, “ideas”?',
+  question: 'delete my shopping and ideas notes',
+  yes: 'Delete 2',
+  no: 'Cancel',
+};
+const YOGA_CARD = {
+  text: 'Delete this event? • Yoga, Tue 1 Dec, 6:00 PM',
+  question: 'delete my yoga class on Tuesday',
+  yes: 'Delete',
+  no: 'Cancel',
+};
+const JO_CARD = {
+  text: 'Delete Jo Park from your contacts?',
+  question: 'delete Jo Park',
+  yes: 'Delete',
+  no: 'Cancel',
+};
 
 export const CARD_SYSTEM =
-  'You do not answer requests. You only say whether a new request to a phone assistant answers ' +
-  'the card on screen that waits for its OK, with one letter.\n\n' +
-  [
-    [cardCase(NOTES_CARD, 'delete my shopping and ideas notes', 'go on then'), 'A'],
+  'A card on a phone waits for a tap on one of its two buttons. Say which button the reply ' +
+  'chooses, in any language: A or B. C if it chooses neither and asks for something else. ' +
+  'One letter.\n\n' +
+  (
     [
-      cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', 'Delete my lunch with Ana on Friday'),
-      'C',
-    ],
-    [cardCase(NOTES_CARD, 'delete my shopping and ideas notes', 'no wait, keep them'), 'B'],
-    [cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', "What's the weather tomorrow?"), 'C'],
-    // A yes in another language: the sorter sent "Ja, lösch es" to delete_event (decide bench).
-    [cardCase(YOGA_CARD, 'delete my yoga class on Tuesday', 'oui, supprime-le'), 'A'],
-    // The same kind of thing, another one: once the pass said yes to "Delete Sam Lee from
-    // my contacts" with the card about another contact (decide bench, 2 Dec).
-    [cardCase(JO_CARD, 'delete Jo Park from my contacts', 'Delete Max Wu from my contacts'), 'C'],
-  ]
-    .map(([c, x]) => `${c}\n${x}`)
+      [NOTES_CARD, 'go on then', 'A'],
+      [YOGA_CARD, 'Delete my lunch with Ana on Friday', 'C'],
+      [NOTES_CARD, 'no wait, keep them', 'B'],
+      // A yes in another language: the sorter sent "Ja, lösch es" to delete_event (decide bench).
+      [YOGA_CARD, 'oui, supprime-le', 'A'],
+      // The card's own Cancel, said: never the action (phone, 5 Dec).
+      [JO_CARD, 'cancel, leave him', 'B'],
+      // Another of the same kind: once the pass said yes to "Delete Sam Lee from my contacts"
+      // with the card about another contact (decide bench, 2 Dec).
+      [JO_CARD, 'Delete Max Wu from my contacts', 'C'],
+    ] as const
+  )
+    .map(([c, r, x]) => `${cardCase(c, r)}\n${x}`)
     .join('\n\n');
 
-export function cardPrompt(request: string, card: { text: string; question?: string | null }) {
+export function cardPrompt(request: string, card: WaitingCard) {
   const clip = (t: string, n: number) => {
     const s = t.replace(/\s+/g, ' ').trim();
     return s.length > n ? `${s.slice(0, n)}…` : s;
   };
-  return cardCase(clip(card.text, 240), clip(card.question ?? '', 200), request);
+  return cardCase(
+    { ...card, text: clip(card.text, 240), question: clip(card.question ?? '', 200) },
+    request,
+  );
 }
 
-/** The card pass's letter: A yes, B no, anything else (C, or unreadable) not an answer to it. */
+/**
+ * The card pass's letter: A yes, B no; C, or anything not one clear letter, null (the card stays
+ * and the request is sorted as if none waited: an unclear reply never confirms a delete).
+ */
 export function parseCardAnswer(text: string): 'yes' | 'no' | null {
-  const m = /^\W*([ABC])\b/.exec(text.trim());
+  const m = /^[\W_]*([ABC])[\W_]*$/.exec(text.trim());
   return m?.[1] === 'A' ? 'yes' : m?.[1] === 'B' ? 'no' : null;
+}
+
+/**
+ * The request is the card's own Cancel label, as said or typed ("Cancel."): that button, as a tap
+ * on it, with no model pass. The label compared whole, in any case, without punctuation; never a
+ * word list. Only the Cancel side: the action's label still goes through the pass, so nothing is
+ * deleted without it.
+ */
+export function cardCancelSaid(request: string, card: WaitingCard): boolean {
+  const bare = (t: string) =>
+    t
+      .toLocaleLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
+  return !!card.no && !!bare(request) && bare(card.no) === bare(request);
+}
+
+/**
+ * What a delete request deletes, asked only after the sorter picked delete_event: "Delete my
+ * reminder to call the bank" went to the calendar, with a card waiting and without (decide bench,
+ * 2–5 Dec), while other reminder deletes went to the list. "Delete my …" pulls toward the tool
+ * named for deleting, and saying "not reminders" or "not routines" on a tool's line cost three
+ * other cases each time (docs/BENCH.md, "A card answered in words"). So the sorter's kept prompt
+ * stays as it is and the model judges this one thing in a short pass of its own, a forced choice
+ * as the reply pass (REPLY_SYSTEM) and the card's (CARD_SYSTEM): each letter is the tool that
+ * deletes that kind of thing. Read only then, not kept. The worked cases are made up.
+ */
+export const DELETE_KINDS: [string, string | null, string][] = [
+  ['A', 'delete_event', 'an appointment, meeting, class, session or other event in my calendar'],
+  ['B', 'todo_list', 'a reminder or a to-do on my list'],
+  ['C', 'routine', 'a routine you carry out for me'],
+  ['D', 'note', 'a note of mine'],
+  ['E', 'delete_contact', 'a contact'],
+  ['F', 'alarm', 'an alarm'],
+  ['G', 'app_setting', 'what you, the assistant, saved or kept (from some time, or all of it)'],
+  ['H', null, 'something else'],
+];
+
+const DELETE_QUESTION = 'What kind of thing is to go? Answer with one letter, A to H.';
+
+const deleteCase = (request: string) => `Request: "${request}"\n${DELETE_QUESTION}`;
+
+export const DELETE_SYSTEM =
+  'You do not answer requests. You only say what kind of thing a request to a phone assistant ' +
+  'wants deleted or cancelled, with one letter.\n' +
+  DELETE_KINDS.map(([letter, , words]) => `${letter}: ${words}`).join('\n') +
+  '\n\n' +
+  [
+    ['Cancel my haircut on Thursday', 'A'],
+    ['Delete the reminder to pay the rent', 'B'],
+    ['Get rid of my bedtime headlines routine', 'C'],
+    ['Delete my swimming lesson on Sunday', 'A'],
+    ['Delete my to-do about the passport', 'B'],
+  ]
+    .map(([q, x]) => `${deleteCase(q)}\n${x}`)
+    .join('\n\n');
+
+export const deletePrompt = (request: string) =>
+  deleteCase(request.length > 300 ? `${request.slice(0, 300)}…` : request);
+
+/** The delete pass's letter as the tool that deletes that kind; null: something else, or unread. */
+export function parseDeleteKind(text: string): string | null {
+  const m = /^\W*([A-H])\b/.exec(text.trim());
+  return DELETE_KINDS.find(([letter]) => letter === m?.[1])?.[1] ?? null;
 }
 
 /** The sorter's kept system prompt: the same in every state of the chat. */
@@ -119,10 +217,6 @@ export const sorterSystem = (smartHome = false) => catalogSystem(keptTools(smart
  * screenshot of the screen): the request is about the picture (decide.ts).
  */
 export const NOT_WITH_FILE = new Set([
-  // Saves the chat's last answer, not the attached file: "Add a column …" to an attached
-  // spreadsheet opened the folder picker (file-fixes); the file's own answer changes it
-  // (query_sheet) and offers the changed copy to save.
-  'save_as',
   'scan',
   'camera_app',
   'watch',
@@ -217,7 +311,15 @@ export type Decision =
  * was in (MicLoop, OwnerAsk.speaker): the owner's, not known (no owner's voice saved yet), or let
  * through below the owner's floor.
  */
-export type Heard = { line: string; voice: 'owner' | 'unknown' | 'unsure' };
+export type Heard = {
+  line: string;
+  voice: 'owner' | 'unknown' | 'unsure';
+  /**
+   * Heard without the name, in the reply window after Sidekick answered or asked (the native
+   * follow-up window): the line is taken as said to Sidekick unless the model says otherwise.
+   */
+  reply?: boolean;
+};
 
 /**
  * The sorter's way to decline a heard line that only names Sidekick: "Hey sidekicks are really
@@ -234,24 +336,48 @@ export const IGNORE_LINE =
   'Request (heard by the microphone): Hey Sidekick, how far away is the moon?\nanswer\n';
 
 /**
- * The heard line of a spoken question (the native onQuestion event), when it named Sidekick:
- * a reply in the follow-up window is not given the ignore choice.
+ * The same choice for a line heard with no name in the reply window (after an answer, a card or
+ * a question of Sidekick's): the owner may have turned to someone else. Offered only when the
+ * model has not already called the line a reply to the last exchange (decide.ts). Made-up
+ * examples (not bench lines).
+ */
+export const REPLY_IGNORE_LINE =
+  'ignore: the microphone heard this just after you answered, with no name said. It is ignore ' +
+  'only when it is plainly said to another person or is talk that is not for you. A question, ' +
+  'a task or a reply to you is never ignore.\n' +
+  'Request (heard by the microphone just after your answer): Tell your sister her tea is ' +
+  'getting cold\nignore\n' +
+  'Request (heard by the microphone just after your answer): How tall is the Eiffel Tower?\n' +
+  'answer\n';
+
+/**
+ * The heard line of a spoken question (the native onQuestion event): one that named Sidekick,
+ * or (no name) one heard in the reply window after Sidekick answered or asked. Both are given
+ * the ignore choice; a line the app itself took (push-to-talk) has no heard line.
  */
 export function heardLine(e: {
   heard?: string;
   called?: boolean;
+  followUp?: boolean;
   voice?: string;
 }): Heard | undefined {
   const line = e.heard?.trim();
-  if (!e.called || !line) return undefined;
+  if (!line || (!e.called && !e.followUp)) return undefined;
   const voice = e.voice === 'owner' || e.voice === 'unsure' ? e.voice : 'unknown';
-  return { line, voice };
+  return e.called ? { line, voice } : { line, voice, reply: true };
 }
 
+/**
+ * Whose voice, said with a heard line. A voice not known says nothing: such a line reaches the
+ * sorter only while no owner's voice is saved, when anyone may ask (once one is saved, other
+ * voices are turned away natively, OwnerAsk). Said as "whose voice is not known", "Sidekick,
+ * what's the weather tomorrow?" was ignored (decide bench, heard with its name 9/10, 2–4 Dec),
+ * so it is left out and the line reads as the ignore line's own examples do.
+ */
 const VOICE_WORDS: Record<Heard['voice'], string> = {
-  owner: 'in my voice',
-  unknown: 'whose voice is not known',
-  unsure: 'perhaps not in my voice',
+  owner: ', in my voice',
+  unknown: '',
+  unsure: ', perhaps not in my voice',
 };
 
 const DO = /^\W*DO\W+([a-z_]+)\b/i;
@@ -372,7 +498,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'memory: a question about my own life that my saved memories answer: what I saw, heard, said, ' +
     'did or noted, people I know, where I left things, and recaps.\n' +
     (lookup
-      ? 'lookup: needs current facts from the internet (prices, scores, recent events).\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know).\n' +
         'news: the latest news or headlines, in general or on a topic.\n'
       : '') +
     'Or the phone tool that does what I ask (only when I want the phone to do that now):\n' +
@@ -423,7 +549,8 @@ const COLD_GLOSS: Record<string, string> = {
   media: "pause, skip, stop, what's playing",
   run_automation: 'run my Shortcuts shortcut or Tasker task',
   phone_setting: "torch, volume, do not disturb, brightness, the phone's settings pages",
-  phone_info: 'battery, storage, screen time',
+  phone_info:
+    'battery, storage, memory, screen time; is Bluetooth, Wi-Fi or another phone setting on',
   health: 'my sleep, steps, heart rate, workouts',
   location: 'where I am, was or parked; places near here',
   name_place: 'name the place I am at',
@@ -459,7 +586,7 @@ const COLD_GLOSS: Record<string, string> = {
   camera_app: "open the phone's Camera app",
   activity: 'did you do it: what you already added, sent, set or deleted for me',
   file_action: 'share, rename, move, delete or open the file just found',
-  save_as: 'save the last answer as a file',
+  save_as: 'save or make a file (PDF, spreadsheet, slides…)',
   screen_text: 'read the screenshot of my screen',
   smart_home: 'my smart home: lights, locks, heating, devices, scenes',
 };
@@ -506,7 +633,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
     'memory: about my own life from my saved memories (what I saw, said, did or noted, people I ' +
     'know, where I left things).\n' +
     (lookup
-      ? 'lookup: needs current facts from the internet (prices, scores, recent events), not facts that stay the same.\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not facts that stay the same.\n' +
         'news: the latest news or headlines.\n'
       : '') +
     'Or the phone tool that does what I ask now:\n' +
@@ -567,6 +694,8 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Repeat that please', 'repeat'],
   ['Play back what Tom said in the meeting', 'play_recording'],
   ['Get me a taxi to the station', 'ride'],
+  // Asking whether a switch is on reads it; it went to phone_setting (cloud bench, 5 Dec).
+  ['Is the hotspot switched on?', 'phone_info'],
   ['Text me a short poem', 'answer'],
   ['How does a timer app work?', 'answer'],
   ['Explain how vaccines work', 'answer'],
@@ -643,19 +772,26 @@ export function decidePrompt(
    */
   camera = false,
   /**
-   * The microphone heard it with Sidekick's name (the wake word): the whole line is sorted, said
-   * with whose voice it was in, and ignore is offered (IGNORE_LINE).
+   * The microphone heard it with Sidekick's name (the wake word), or with no name in the reply
+   * window: the whole line is sorted, said with whose voice it was in, and ignore is offered
+   * (IGNORE_LINE, REPLY_IGNORE_LINE).
    */
   heard?: Heard,
   /** A confirmation card waits for the user's OK (CARD_STATE). */
   card = false,
 ): string {
-  const lines = [...extra.map((t) => `${t.name}: ${t.desc}\n`), ...(heard ? [IGNORE_LINE] : [])];
+  const lines = [
+    ...extra.map((t) => `${t.name}: ${t.desc}\n`),
+    ...(heard ? [heard.reply ? REPLY_IGNORE_LINE : IGNORE_LINE] : []),
+  ];
+  const how = heard?.reply
+    ? 'heard by the microphone just after your answer'
+    : 'heard by the microphone';
   const also = lines.length ? `Also for this request:\n${lines.join('')}` : '';
   const line =
     also +
     (heard
-      ? `Request (heard by the microphone, ${VOICE_WORDS[heard.voice]}${card ? `, ${CARD_STATE}` : ''}): ${heard.line}`
+      ? `Request (${how}${VOICE_WORDS[heard.voice]}${card ? `, ${CARD_STATE}` : ''}): ${heard.line}`
       : card
         ? `Request (${CARD_STATE}): ${question}`
         : screen

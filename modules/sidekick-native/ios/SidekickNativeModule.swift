@@ -6,19 +6,22 @@ import os
 /// The iPhone side of the native module. It covers what the iPhone can do: the chat model and
 /// memory search (LiteRT-LM, CPU), push-to-talk (Apple's on-device speech recognizer), photo text
 /// and QR codes (Vision), PDFs (PDFKit), files, downloads' checks and device state. Android-only
-/// calls (background listening, live camera, USB, notifications, Pocket voice...) are not defined
+/// calls (background listening, camera memory and video, USB, notifications, Pocket voice...) are not defined
 /// here; the JS wrapper (src/ios-fallbacks.ts) answers those with a plain "not on iPhone" value.
 public class SidekickNativeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("SidekickNative")
 
-    Events("onLlmText", "onPartialTranscript")
+    Events("onLlmText", "onPartialTranscript", "onCamera")
 
     OnCreate {
       _ = SidekickNativeModule.startedAt
       DispatchQueue.main.async { UIDevice.current.isBatteryMonitoringEnabled = true }
       PushToTalk.shared.onPartial = { [weak self] text in
         self?.sendEvent("onPartialTranscript", ["text": text, "source": "ptt"])
+      }
+      LiveCamera.shared.onStatus = { [weak self] running in
+        self?.sendEvent("onCamera", ["kind": "status", "running": running])
       }
     }
 
@@ -86,6 +89,19 @@ public class SidekickNativeModule: Module {
 
     AsyncFunction("exportZip") { (json: String, files: [String], destPath: String) throws -> String in
       try Files.exportZip(json: json, files: files, destPath: destPath)
+    }
+
+    // The encrypted backup file (Backup.swift): sealing and opening run off the JS thread.
+    AsyncFunction("backupWrite") {
+      (destPath: String, passphrase: String, names: [String], paths: [String]) -> [String: Any] in
+      Backup.result {
+        try Backup.write(dest: destPath, passphrase: passphrase, entries: Array(zip(names, paths)))
+      }
+    }
+
+    AsyncFunction("backupRead") {
+      (srcPath: String, passphrase: String, destDir: String) -> [String: Any] in
+      Backup.result { try Backup.read(src: srcPath, passphrase: passphrase, destDir: destDir) }
     }
 
     // The offline place-name pack bundled with the app (see geo-pack.ts).
@@ -229,6 +245,42 @@ public class SidekickNativeModule: Module {
 
     AsyncFunction("scanCodes") { (path: String) throws -> String in try VisionText.scanCodes(path) }
 
+    // The live camera while Sidekick is in front (LiveCamera.swift): its newest frames answer
+    // "what do you see?" and feed camera watches. No video and nothing in the background.
+    Function("cameraStart") { (config: [String: Any]?) -> Bool in LiveCamera.shared.start(config) }
+    Function("cameraConfigure") { (config: [String: Any]?) in LiveCamera.shared.configure(config) }
+    Function("cameraStop") { LiveCamera.shared.stop() }
+    Function("cameraPause") { (paused: Bool) in LiveCamera.shared.pause(paused) }
+    Function("cameraStatus") { () -> [String: Any] in LiveCamera.shared.status() }
+    Function("cameraLatestFrames") { (n: Int) -> [[String: Any]] in LiveCamera.shared.latest(n) }
+
+    // A photo of a page as a scanned page (PageScan.swift; the corners are found in JS).
+    AsyncFunction("pageGray") { (path: String, maxEdge: Int) throws -> [String: Any] in
+      try PageScan.gray(path, maxEdge: maxEdge)
+    }
+
+    // `numbers`: the four corners (x, y as fractions, clockwise from the top left), then the
+    // page's width and height, the black and white brightness, and the largest edge.
+    AsyncFunction("pageStraighten") {
+      (path: String, numbers: [Double], outPath: String) throws -> [String: Any] in
+      guard numbers.count == 13 else {
+        throw NSError(
+          domain: "PageScan", code: 2,
+          userInfo: [NSLocalizedDescriptionKey: "thirteen numbers needed"])
+      }
+      return try PageScan.straighten(
+        path, quad: Array(numbers[0..<8]), outWidth: Int(numbers[8]), outHeight: Int(numbers[9]),
+        black: Int(numbers[10]), white: Int(numbers[11]), maxEdge: Int(numbers[12]),
+        outPath: outPath)
+    }
+
+    // A picture from plain shapes (Draw.swift): a chart drawn from numbers worked out in JS.
+    AsyncFunction("drawPicture") {
+      (ops: String, width: Int, height: Int, outPath: String) throws -> String in
+      try Draw.png(ops, width: width, height: height, outPath: outPath)
+      return outPath
+    }
+
     // A few still pictures from a video, evenly spread, for the chat model to describe.
     AsyncFunction("videoFrames") {
       (path: String, count: Int, outDir: String, maxEdge: Int, promise: Promise) in
@@ -247,6 +299,18 @@ public class SidekickNativeModule: Module {
       (url: String, userAgent: String, timeoutMs: Int, maxChars: Int, promise: Promise) in
       Task { @MainActor in
         promise.resolve(await PageRender.render(url, userAgent, timeoutMs, maxChars))
+      }
+    }
+
+    // Stills at the given times of a video (the whole-video pass reads the text on screen).
+    AsyncFunction("videoFramesAt") {
+      (path: String, timesMs: [Double], outDir: String, maxEdge: Int, promise: Promise) in
+      Task {
+        do {
+          promise.resolve(try await VideoFrames.extractAt(path, timesMs, outDir, maxEdge))
+        } catch {
+          promise.reject("ERR_VIDEO", error.localizedDescription)
+        }
       }
     }
 
@@ -349,6 +413,34 @@ public class SidekickNativeModule: Module {
         "installer": "",
       ]
     }
+
+    // What iOS lets an app change of the phone itself: the torch and the screen brightness.
+    // on: 1 / 0 / -1 toggle. Returns 1 on, 0 off, -1 when there is no torch or it is in use.
+    Function("iosTorch") { (on: Int) -> Int in
+      guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else { return -1 }
+      let want = on < 0 ? !device.isTorchActive : on == 1
+      do {
+        try device.lockForConfiguration()
+        device.torchMode = want ? .on : .off
+        device.unlockForConfiguration()
+        return want ? 1 : 0
+      } catch {
+        return -1
+      }
+    }
+    Function("iosBrightness") { () -> Int in
+      let read = { () -> Double in Double(UIScreen.main.brightness) }
+      let b = Thread.isMainThread ? read() : DispatchQueue.main.sync(execute: read)
+      return Int((b * 100).rounded())
+    }
+    Function("iosSetBrightness") { (percent: Int) -> Bool in
+      let value = CGFloat(min(100, max(1, percent))) / 100
+      DispatchQueue.main.async { UIScreen.main.brightness = value }
+      return true
+    }
+
+    // The iPhone's state, one part at a time, as JSON (PhoneStatus.swift): read when asked.
+    Function("phoneStatus") { (part: String) -> String in PhoneStatus.read(part) }
 
     Function("headphonesOn") { () -> Bool in
       let worn: [AVAudioSession.Port] = [
