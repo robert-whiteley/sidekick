@@ -37,8 +37,8 @@ it('no part has anything on the question: says so, not a bare NONE from the mode
     () => {},
   );
   expect(r.text).toBe(DOC_NOTHING_FOUND);
-  // Only the parts were read: no answer pass with nothing to answer from.
-  expect(mockAsk.mock.calls.every(([p]) => String(p).startsWith('Part '))).toBe(true);
+  // Only the scope pass and the parts: no answer pass with nothing to answer from.
+  expect(mockAsk.mock.calls.every(([p]) => /^(Part |Request: )/.test(String(p)))).toBe(true);
 });
 
 it('a part with notes: the answer is written from them', async () => {
