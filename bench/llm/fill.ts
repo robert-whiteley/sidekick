@@ -135,6 +135,27 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
     'Which version of WhatsApp do I have installed?',
     { what: 'apps', app: 'WhatsApp' },
   ],
+  // Changing the phone: the switch, slider or page meant.
+  ['phone_setting', 'Turn Bluetooth on', { setting: 'bluetooth', on: true }],
+  ['phone_setting', 'Switch the Wi-Fi off', { setting: 'wifi', on: false }],
+  ['phone_setting', 'Put my phone on silent', { setting: 'ringer', change: 'silent' }],
+  [
+    'phone_setting',
+    'Set the alarm volume to 80 percent',
+    { setting: 'volume', stream: 'alarm', level: 80 },
+  ],
+  [
+    'phone_setting',
+    'Stop the screen rotating when I turn the phone',
+    { setting: 'auto_rotate', on: false },
+  ],
+  [
+    'phone_setting',
+    'Make the screen turn off after two minutes',
+    { setting: 'screen_timeout', seconds: 120 },
+  ],
+  ['phone_setting', 'Open the developer options', { setting: 'developer' }],
+  ['phone_setting', 'Change which speaker the music plays on', { setting: 'media_output' }],
   ['phone_setting', 'Turn on my hotspot', { setting: 'hotspot' }],
   ['phone_setting', 'Open battery saver settings', { setting: 'battery_saver' }],
   ['phone_setting', 'Show me the display settings', { setting: 'display' }],
