@@ -5,7 +5,7 @@
  */
 import SidekickNative from '../../modules/sidekick-native';
 import { getSettings } from './settings';
-import { errorEntry, replyEntry, ShownLog } from './shown';
+import { errorEntry, type OfferFields, offersEntry, replyEntry, ShownLog } from './shown';
 
 export const SHOWN_KEY = 'app.shown.v1';
 
@@ -44,6 +44,13 @@ export function recordFailure(reason: string, details?: () => string): void {
 export function recordReply(question: string, reply: string): void {
   if (offRecord() || !reply.trim()) return;
   shown.record(replyEntry(question, reply));
+}
+
+/** What the screen drew under an answer (buttons, links, source line; shown.ts offersEntry). */
+export function recordOffers(m: OfferFields): void {
+  if (offRecord()) return;
+  const e = offersEntry(m);
+  if (e) shown.record(e);
 }
 
 /** Forget it all (Delete all data). */

@@ -64,7 +64,7 @@ import {
 } from '@/engine/live-camera';
 import { setPreviewGrab } from '@/engine/camera-preview';
 import { notices } from '@/engine/notices';
-import { recordFailure } from '@/engine/shown-state';
+import { recordFailure, recordOffers } from '@/engine/shown-state';
 import { errorDetailsFor } from '@/engine/error-details';
 import {
   AnswerWatch,
@@ -1771,14 +1771,13 @@ export function AskScreen({
         // With lookup on (the sorter saw no need for one): "Look it up online", one tap.
         onWebOffer: () => {
           webOffered = true;
-          if (shownFinal && !imagePath && !grab)
-            setMessages((m) =>
-              patchMessage(
-                m,
-                replyId,
-                getSettings().webLookup ? { lookupOffer: true } : { webAsk: { question: q } },
-              ),
-            );
+          if (shownFinal && !imagePath && !grab) {
+            const patch: Partial<ChatMessage> = getSettings().webLookup
+              ? { lookupOffer: true }
+              : { webAsk: { question: q } };
+            recordOffers(patch);
+            setMessages((m) => patchMessage(m, replyId, patch));
+          }
         },
         onPart: (i: number, of: number, question: string) => {
           inParts = true;
@@ -1809,15 +1808,19 @@ export function AskScreen({
           if (!o.result) return;
           const done = o.result;
           if (done.text) saidBefore += `${done.text}\n`;
+          const patch = resultPatch(done, o.question);
+          recordOffers(patch);
           setMessages((m) =>
             patchMessage(m, partId(i), {
-              ...resultPatch(done, o.question),
+              ...patch,
               stopped: o.state === 'stopped' || undefined,
             }),
           );
         },
-        onPartWebOffer: (i: number, question: string) =>
-          setMessages((m) => patchMessage(m, partId(i), { webAsk: { question } })),
+        onPartWebOffer: (i: number, question: string) => {
+          recordOffers({ webAsk: { question } });
+          setMessages((m) => patchMessage(m, partId(i), { webAsk: { question } }));
+        },
       } as Parameters<typeof answerQuestion>[3];
       // What a finished answer puts in its bubble.
       const resultPatch = (x: Answer, asked: string): Partial<ChatMessage> => ({
@@ -2033,15 +2036,18 @@ export function AskScreen({
             ? [{ id: `${replyId}s`, role: 'assistant' as const, text: skipped, at: Date.now() }]
             : []),
         ]);
-      else
+      else {
+        const patch = resultPatch(r, q);
+        recordOffers(patch);
         setMessages((m) =>
           patchMessage(m, replyId, {
-            ...resultPatch(r, q),
+            ...patch,
             stopped,
             // A picture is saved with its drawing, so it is not a version of a written answer.
             ...(r.picture ? { versions: undefined, version: undefined } : {}),
           }),
         );
+      }
       shownFinal = true;
       if (r.momentId != null) setMessages((m) => patchMessage(m, userId, { momentId: r.momentId }));
       if (!speak) conversation.current.answered(Date.now());
