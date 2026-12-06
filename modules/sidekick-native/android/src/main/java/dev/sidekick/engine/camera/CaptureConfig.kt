@@ -38,6 +38,8 @@ data class CaptureConfig(
   val ocrDetPath: String? = null,
   val ocrRecPath: String? = null,
   val ocrDictPath: String? = null,
+  /** The fast live-frame embedder's vision model (TinyCLIP int8 ONNX); null: no fast vectors. */
+  val fastVisionPath: String? = null,
   /** Text check at most this often (ms). */
   val ocrEveryMs: Long = 2_000,
   /** Keep filming with the screen off / locked (Recommended); false pauses it until unlocked. */
@@ -72,6 +74,7 @@ data class CaptureConfig(
         ocrDetPath = str("ocrDetPath"),
         ocrRecPath = str("ocrRecPath"),
         ocrDictPath = str("ocrDictPath"),
+        fastVisionPath = str("fastVisionPath"),
         ocrEveryMs = num("ocrEveryMs")?.toLong()?.coerceAtLeast(200) ?: d.ocrEveryMs,
         whileLocked = m["whileLocked"] as? Boolean ?: d.whileLocked,
       )

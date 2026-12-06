@@ -377,6 +377,8 @@ export type FrameJournalEntry = JournalPlace & {
    * phone lens or USB camera, whether the wake word was heard then. Absent on version 1 lines.
    */
   v?: 1 | 2;
+  /** The fast model's vector: 512 int8 numbers (x127), null/absent when it was not made. */
+  vec2?: number[] | null;
   thumb?: string;
   sharp?: number;
   dark?: number;

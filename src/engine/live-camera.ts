@@ -8,7 +8,8 @@ import SidekickNative, {
 import { cameraConfigFor, cameraNotice, cameraStartTook, iphoneCameraConfig } from './camera-logic';
 import { currentTuning } from './device-profile';
 import { isDownloaded, modelPath } from './downloads';
-import { EMBEDDER_FILE, OCR_FILES } from './models';
+import { fastVisionReady, fetchFastEmbedderInBackground } from './fast-embed';
+import { EMBEDDER_FILE, FAST_EMBED_FILES, OCR_FILES } from './models';
 import { notices } from './notices';
 import { getSettings, onSettingsChange } from './settings';
 import { EMBED_DIMS } from '@/memory/db';
@@ -103,6 +104,7 @@ function config() {
     ),
     embedModelPath: isDownloaded(EMBEDDER_FILE) ? modelPath(EMBEDDER_FILE) : null,
     dims: EMBED_DIMS,
+    fastVisionPath: fastVisionReady() ? modelPath(FAST_EMBED_FILES.vision) : null,
     ocrDetPath: ocr ? modelPath(OCR_FILES.det) : null,
     ocrRecPath: ocr ? modelPath(OCR_FILES.rec) : null,
     ocrDictPath: ocr ? modelPath(OCR_FILES.dict) : null,
@@ -112,6 +114,7 @@ function config() {
 /** Starts live camera memory. Needs the camera permission already granted; false if it can't. */
 export function startLiveCamera(): boolean {
   if (!supported) return false;
+  fetchFastEmbedderInBackground();
   try {
     const accepted = SidekickNative.cameraStart(config());
     let running = false;

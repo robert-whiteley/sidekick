@@ -233,7 +233,7 @@ test('journal lines: only well-formed frames with the right vector size', () => 
     ocrNeeded: true,
     stillPath: '/full.jpg',
   });
-  expect(parseFrameLine(ok)).toEqual({
+  expect(parseFrameLine(ok)).toMatchObject({
     kind: 'frame',
     at: 1,
     path: '/f.jpg',

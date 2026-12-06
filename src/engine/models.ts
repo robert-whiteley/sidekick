@@ -155,6 +155,37 @@ export const OCR_FILES = {
 } satisfies Record<string, ModelFile>;
 
 /**
+ * The fast live-frame embedder (Android): TinyCLIP ViT-39M/16 + Text-19M (MIT, © Microsoft;
+ * Wu et al., ICCV 2023), trained on YFCC-15M. int8 ONNX exports of the authors' checkpoint
+ * (the text model takes its token ids as numbers and casts them), and OpenAI CLIP's unpacked
+ * byte-pair merge list for the tokenizer (MIT). Hosted as assets of this repo's `models-frames-1`
+ * release. Optional: without them frames only get the slower EmbeddingGemma vector.
+ * Must match FastEmbedder.kt (vision) and src/memory/clip-bpe.ts (merges).
+ */
+const FRAMES_RELEASE =
+  'https://github.com/robert-whiteley/sidekick/releases/download/models-frames-1';
+export const FAST_EMBED_FILES = {
+  vision: {
+    name: 'tinyclip-39m-vision-int8.onnx',
+    url: `${FRAMES_RELEASE}/tinyclip-39m-vision-int8.onnx`,
+    sha256: '512fce85f5835b31e717967b508ed3c962f9b0f52cbc299c6d272408f8027a30',
+    bytes: 39393077,
+  },
+  text: {
+    name: 'tinyclip-39m-text-int8.onnx',
+    url: `${FRAMES_RELEASE}/tinyclip-39m-text-int8.onnx`,
+    sha256: 'bc9de76586c7d9bd361c3ba65c34eeedd3f86f71c9b79062d698c0e179d0ab9f',
+    bytes: 45017312,
+  },
+  merges: {
+    name: 'clip-bpe-merges.txt',
+    url: `${FRAMES_RELEASE}/clip-bpe-merges.txt`,
+    sha256: '67603cfda2e032ad77b5f8808af37789d590db664b26df8705d2bf8b3c553fc8',
+    bytes: 3194984,
+  },
+} satisfies Record<string, ModelFile>;
+
+/**
  * Photo background edits: U²-Netp (Apache-2.0, Qin et al.), the 4.6 MB ONNX export rembg (MIT)
  * publishes. Downloaded the first time a background edit is asked for. Must match PhotoEdit.kt.
  */
