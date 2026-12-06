@@ -1,6 +1,7 @@
 /**
- * Ways into Sidekick from outside the app (Android): the phone's assistant gesture ("ask about my
- * screen"), the Quick Settings tile and the home-screen widget. Native code opens
+ * Ways into Sidekick from outside the app. Android: the phone's assistant gesture ("ask about my
+ * screen"), the Quick Settings tile, the home-screen widget and the app icon's shortcuts. iPhone:
+ * the home-screen and lock-screen widgets (targets/widgets). Native code opens
  * `sidekick://?entry=<kind>&t=<time>`; Expo Router hands the query to the home screen.
  *
  * The screenshot itself never travels in the link (any app can open a link): the assistant
@@ -9,9 +10,9 @@
 
 /**
  * listen: ask by voice; capture: Remember this; camera: live camera; listenmode: Listen on;
- * interpret: the interpreter (the app icon's shortcut).
- * From iPhone App Intents only (app-intents.ts, never from a link): ask: a typed or spoken
- * question; look: "What am I looking at?".
+ * interpret: the interpreter (the app icon's shortcut); look: "What am I looking at?" (iPhone
+ * App Intents and widgets). From iPhone App Intents only (app-intents.ts, never from a link):
+ * ask: a typed or spoken question.
  */
 export type EntryKind =
   'listen' | 'capture' | 'screen' | 'camera' | 'listenmode' | 'interpret' | 'ask' | 'look';
@@ -49,6 +50,7 @@ const KINDS: readonly EntryKind[] = [
   'camera',
   'listenmode',
   'interpret',
+  'look',
 ];
 
 type Params = Record<string, string | string[] | undefined>;

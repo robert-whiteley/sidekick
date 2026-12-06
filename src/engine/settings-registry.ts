@@ -1008,7 +1008,8 @@ const STATIC: SettingDef[] = [
     done: 'The phone’s assistant screen is open. Tap “Digital assistant app” (or “Default digital assistant app”) and choose Sidekick.',
     ios:
       'An iPhone has no such setting: only Siri can be its assistant. You can still reach ' +
-      'Sidekick quickly through Siri, the Shortcuts app, the Action Button or Control Centre.',
+      'Sidekick quickly through Siri, the Shortcuts app, the Action Button, Control Centre or ' +
+      'a widget.',
     android: true,
   },
   {
@@ -1055,6 +1056,12 @@ const STATIC: SettingDef[] = [
     store: 'runtime',
     risk: 'normal',
     verb: 'add the home-screen widget',
+    ios:
+      'An iPhone only lets you add a widget yourself: press and hold the Home Screen, tap ' +
+      'Edit, then Add Widget, and pick Sidekick. The Lock Screen (press and hold it, then ' +
+      'Customise) and, from iOS 18, Control Centre (press and hold it, then Add a Control) ' +
+      'offer Sidekick the same way. Each one opens Sidekick ready to ask, with the ' +
+      'microphone on, or on the camera.',
     android: true,
   },
   // Permissions for other apps' data (access.ts): asked in the chat the first time a request
