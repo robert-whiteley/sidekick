@@ -2524,3 +2524,12 @@ files (their host is blocked from the cloud session).
 | ID     | What                                                                                          | Pass                                          |
 | ------ | --------------------------------------------------------------------------------------------- | --------------------------------------------- |
 | DEVICE | Pixel 5, cool then hot (after 20 min of live camera): `[frame] embedded in N ms (fast)` lines | median at most 300 ms, p95 hot at most 800 ms |
+
+### Notifications: clear and snooze named in the `missed` lines (feat/int-notify, 6 Dec)
+
+The sorter line for `missed` and the tool's description now say "clear or snooze them" (the
+description reads "or clear, snooze them"), with the argument `do` (summary, clear, snooze), `from`
+and `minutes` filled by the argument step. Without those words the model had no way to choose
+clear or snooze. The added characters fit inside the existing prompt budgets, so no budget was
+raised. Cases added: `p-missed-clear` and `p-missed-snooze` (decide), and a clear and a snooze case
+with expected arguments (fill). Scores of the run are in the PR (#248).

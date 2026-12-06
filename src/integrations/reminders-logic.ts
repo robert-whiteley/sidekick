@@ -83,6 +83,9 @@ export const repeatWords = (r: Repeat | null | undefined): string | undefined =>
   if (!r) return undefined;
   if (r === 'daily') return 'every day';
   if (r === 'weekdays') return 'every weekday';
+  if (r === 'monthly') return 'every month';
+  if (r === 'yearly') return 'every year';
+  if (r.startsWith('monthly:')) return `on day ${r.slice(8)} of every month`;
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   return `every ${days[Number(r.slice(7))] ?? 'week'}`;
 };
@@ -92,12 +95,17 @@ export const repeatWords = (r: Repeat | null | undefined): string | undefined =>
  * 1 = Sunday … 7 = Saturday).
  */
 export function appleRecurrence(r: Repeat | null | undefined): {
-  frequency: 'daily' | 'weekly';
+  frequency: 'daily' | 'weekly' | 'monthly' | 'yearly';
   interval: number;
   daysOfTheWeek?: { dayOfTheWeek: number }[];
+  daysOfTheMonth?: number[];
 } | null {
   if (!r) return null;
   if (r === 'daily') return { frequency: 'daily', interval: 1 };
+  if (r === 'yearly') return { frequency: 'yearly', interval: 1 };
+  if (r === 'monthly') return { frequency: 'monthly', interval: 1 };
+  if (r.startsWith('monthly:'))
+    return { frequency: 'monthly', interval: 1, daysOfTheMonth: [Number(r.slice(8))] };
   const days = r === 'weekdays' ? [1, 2, 3, 4, 5] : [Number(r.slice(7))];
   return {
     frequency: 'weekly',

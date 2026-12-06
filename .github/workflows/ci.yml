@@ -175,6 +175,19 @@ jobs:
             grep -rq "$name" "$appex/Metadata.appintents" || { echo "$name missing from the extension"; ls -R "$appex"; exit 1; }
           done
           echo "found $appex ($id)"
+      # The share extension (targets/share, "Sidekick" in the Share sheet) the same way, and the
+      # App Group it hands shares to the app through.
+      - name: The app holds the share extension
+        working-directory: ios
+        run: |
+          appex=$(find build/Build/Products -path '*Sidekick.app/PlugIns/SidekickShare.appex' -type d | head -1)
+          test -n "$appex" || { echo "no SidekickShare.appex in the app"; exit 1; }
+          id=$(plutil -extract CFBundleIdentifier raw "$appex/Info.plist")
+          [ "$id" = app.ondevice.sidekick.share ] || { echo "the extension's bundle id is $id"; exit 1; }
+          point=$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$appex/Info.plist")
+          [ "$point" = com.apple.share-services ] || { echo "the extension point is $point"; exit 1; }
+          [ "$(plutil -extract MinimumOSVersion raw "$appex/Info.plist")" = 16.4 ] || { echo "the extension's minimum iOS is not the app's"; exit 1; }
+          echo "found $appex ($id)"
 
   # Every merge to main ships the JS as an over-the-air update to the "preview" channel (my phone).
   # Promote to everyone later with: eas update:republish --channel production

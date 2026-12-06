@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="sidekick_autosend_label">Sidekick: send for me</string>
-  <string name="sidekick_autosend_summary">Presses Send in WhatsApp after you approve a message in Sidekick.</string>
-  <string name="sidekick_autosend_description">When you approve a message in Sidekick, it opens WhatsApp with your text and presses Send for you. It only acts in WhatsApp, only for a few seconds after you tap Send in Sidekick, and only looks for the Send button. It never reads or keeps your chats.</string>
+  <!-- Intentionally empty. Sidekick has no accessibility service and never presses buttons in
+       other apps (Google Play bans that for assistants); keep it that way: __tests__/play-policy-test.ts. -->
 </resources>

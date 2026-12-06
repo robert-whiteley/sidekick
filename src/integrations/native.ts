@@ -40,7 +40,8 @@ export type OpenMessageApp = 'whatsapp' | 'sms' | 'telegram' | 'signal';
 
 type IntegrationsNative = {
   isInstalled(pkg: string): boolean;
-  setAlarm(hour: number, minute: number, label: string): boolean;
+  /** [days]: weekdays it repeats on, 0 = Sunday to 6 = Saturday; empty for a single alarm. */
+  setAlarm(hour: number, minute: number, label: string, days: number[]): boolean;
   setTimer(seconds: number, label: string): boolean;
   /** Stops ringing timers and opens the Clock's timers (no app can cancel a running one). */
   cancelTimer?(): boolean;
@@ -63,6 +64,13 @@ type IntegrationsNative = {
   openNotificationAccess(): void;
   messageThreads(onlyMessages: boolean): string;
   replyToMessage(key: string, text: string): boolean;
+  /** JSON [{pkg, app, blocked}]: apps seen posting plus the ones Sidekick never reads (NotificationRules.kt). */
+  notificationApps?(): string;
+  setNotificationAppBlocked?(pkg: string, blocked: boolean): void;
+  /** Clears these notifications (keys from messageThreads) from the shade: how many. */
+  dismissNotifications?(keys: string[]): number;
+  /** Hides these notifications for [minutes]; they come back then: how many. */
+  snoozeNotifications?(keys: string[], minutes: number): number;
   nowPlaying(): string | null;
   mediaCommand(cmd: MediaCommand): boolean;
   /** NotificationManager.getCurrentInterruptionFilter: 1 = all, 2/3/4 = Do Not Disturb. */
@@ -198,6 +206,19 @@ export function messageThreads(onlyMessages = true): MessageThread[] {
   if (!n || !n.notificationAccess()) return [];
   try {
     return JSON.parse(n.messageThreads(onlyMessages)) as MessageThread[];
+  } catch {
+    return [];
+  }
+}
+
+export type NotificationApp = { pkg: string; app: string; blocked: boolean };
+
+/** Apps Sidekick has seen post notifications, with whether it may read them (the user's list). */
+export function notificationApps(): NotificationApp[] {
+  const raw = integrationsNative()?.notificationApps?.();
+  if (!raw) return [];
+  try {
+    return JSON.parse(raw) as NotificationApp[];
   } catch {
     return [];
   }

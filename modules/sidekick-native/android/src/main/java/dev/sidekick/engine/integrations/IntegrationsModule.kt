@@ -19,7 +19,7 @@ class IntegrationsModule : Module() {
     Name("SidekickIntegrations")
 
     Function("isInstalled") { pkg: String -> Intents.isInstalled(context, pkg) }
-    Function("setAlarm") { hour: Int, minute: Int, label: String -> Intents.setAlarm(context, activity, hour, minute, label) }
+    Function("setAlarm") { hour: Int, minute: Int, label: String, days: List<Int> -> Intents.setAlarm(context, activity, hour, minute, label, days) }
     Function("setTimer") { seconds: Int, label: String -> Intents.setTimer(context, activity, seconds, label) }
     Function("cancelTimer") { Intents.cancelTimer(context, activity) }
     Function("dismissTimer") { Intents.dismissTimer(context, activity) }
@@ -123,6 +123,14 @@ class IntegrationsModule : Module() {
     Function("notificationAccess") { NotificationCapture.accessGranted(context) }
     Function("openNotificationAccess") { NotificationCapture.openAccessSettings(context) }
     Function("messageThreads") { onlyMessages: Boolean -> NotificationHub.threads(context, onlyMessages) }
+    // Which apps' notifications Sidekick may read (NotificationRules.kt), and clearing or
+    // snoozing the ones it read out (NotificationHub.kt). Keys come from messageThreads.
+    Function("notificationApps") { NotificationHub.apps(context) }
+    Function("setNotificationAppBlocked") { pkg: String, blocked: Boolean ->
+      NotificationRules.setBlocked(context, pkg, blocked)
+    }
+    Function("dismissNotifications") { keys: List<String> -> NotificationHub.dismiss(context, keys) }
+    Function("snoozeNotifications") { keys: List<String>, minutes: Int -> NotificationHub.snooze(context, keys, minutes) }
     Function("replyToMessage") { key: String, text: String -> NotificationHub.reply(context, key, text) }
     Function("nowPlaying") { NotificationHub.nowPlaying(context) }
     Function("mediaCommand") { cmd: String -> NotificationHub.media(context, cmd) }

@@ -3,7 +3,15 @@
  * the follow-up as a short rule ('daily', 'weekdays', 'weekly:1' with 0 = Sunday … 6 = Saturday).
  * Pure; tested in __tests__/repeat-logic-test.ts.
  */
-export type Repeat = 'daily' | 'weekdays' | `weekly:${number}`;
+export type Repeat =
+  | 'daily'
+  | 'weekdays'
+  | `weekly:${number}`
+  /** Every month on that day (1 to 31; a short month uses its last day). */
+  | `monthly:${number}`
+  /** Every month on the day of the first time, every year on its date. */
+  | 'monthly'
+  | 'yearly';
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
@@ -25,12 +33,32 @@ export function parseRepeat(q: string): { repeat: Repeat; words: string } | null
     (m = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)s\b/i.exec(q))
   )
     return { repeat: `weekly:${DAYS.indexOf(m[1].toLowerCase())}`, words: m[0] };
+  if (
+    (m = /\bon the (\d{1,2})(?:st|nd|rd|th)? of (?:every|each) month\b/i.exec(q)) ||
+    (m = /\b(?:every|each) month(?: on)?(?: the)? (\d{1,2})(?:st|nd|rd|th)?\b/i.exec(q)) ||
+    (m = /\bmonthly(?: on)?(?: the)? (\d{1,2})(?:st|nd|rd|th)?\b/i.exec(q))
+  ) {
+    const day = +m[1];
+    if (day >= 1 && day <= 31) return { repeat: `monthly:${day}`, words: m[0] };
+  }
+  if ((m = /\b(every month|each month|monthly)\b/i.exec(q)))
+    return { repeat: 'monthly', words: m[0] };
+  if ((m = /\b(every year|each year|yearly|annually)\b/i.exec(q)))
+    return { repeat: 'yearly', words: m[0] };
   if ((m = /\b(every week|weekly)\b/i.exec(q))) return null; // needs a day: handled as a one-off
   return null;
 }
 
 export function isRepeat(s: unknown): s is Repeat {
-  return s === 'daily' || s === 'weekdays' || (typeof s === 'string' && /^weekly:[0-6]$/.test(s));
+  return (
+    s === 'daily' ||
+    s === 'weekdays' ||
+    s === 'monthly' ||
+    s === 'yearly' ||
+    (typeof s === 'string' &&
+      (/^weekly:[0-6]$/.test(s) ||
+        (/^monthly:\d{1,2}$/.test(s) && +s.slice(8) >= 1 && +s.slice(8) <= 31)))
+  );
 }
 
 /** The first time after [after] that matches [repeat], at [first]'s time of day. */
@@ -39,6 +67,22 @@ export function nextOccurrence(repeat: Repeat, first: number, after: number): nu
   const h = base.getHours();
   const min = base.getMinutes();
   const a = new Date(after);
+  if (repeat === 'yearly') {
+    for (let y = a.getFullYear(); y <= a.getFullYear() + 8; y++) {
+      // 29 Feb falls on 28 Feb in other years.
+      const last = new Date(y, base.getMonth() + 1, 0).getDate();
+      const d = new Date(y, base.getMonth(), Math.min(base.getDate(), last), h, min);
+      if (d.getTime() > after) return d.getTime();
+    }
+  }
+  if (repeat === 'monthly' || repeat.startsWith('monthly:')) {
+    const want = repeat === 'monthly' ? base.getDate() : Number(repeat.slice(8));
+    for (let i = 0; i <= 14; i++) {
+      const last = new Date(a.getFullYear(), a.getMonth() + i + 1, 0).getDate();
+      const d = new Date(a.getFullYear(), a.getMonth() + i, Math.min(want, last), h, min);
+      if (d.getTime() > after) return d.getTime();
+    }
+  }
   for (let i = 0; i <= 8; i++) {
     const d = new Date(a.getFullYear(), a.getMonth(), a.getDate() + i, h, min);
     if (d.getTime() <= after) continue;
@@ -54,6 +98,9 @@ export function nextOccurrence(repeat: Repeat, first: number, after: number): nu
 export function repeatLabel(r: Repeat): string {
   if (r === 'daily') return 'every day';
   if (r === 'weekdays') return 'every weekday';
+  if (r === 'monthly') return 'every month';
+  if (r === 'yearly') return 'every year';
+  if (r.startsWith('monthly:')) return `on day ${r.slice(8)} of every month`;
   const d = DAYS[Number(r.slice(7))];
   return `every ${d.charAt(0).toUpperCase()}${d.slice(1)}`;
 }
@@ -68,10 +115,24 @@ export function repeatTriggers(
 ): (
   | { type: 'daily'; hour: number; minute: number }
   | { type: 'weekly'; weekday: number; hour: number; minute: number }
+  | { type: 'monthly'; day: number; hour: number; minute: number }
+  | { type: 'yearly'; day: number; month: number; hour: number; minute: number }
+  | { type: 'date'; at: number }
 )[] {
   const d = new Date(at);
   const hour = d.getHours();
   const minute = d.getMinutes();
+  if (r === 'yearly') {
+    // 29 Feb: only a leap year has it, so the next one is scheduled once.
+    if (d.getMonth() === 1 && d.getDate() === 29) return [{ type: 'date', at }];
+    return [{ type: 'yearly', day: d.getDate(), month: d.getMonth(), hour, minute }];
+  }
+  if (r === 'monthly' || r.startsWith('monthly:')) {
+    const day = r === 'monthly' ? d.getDate() : Number(r.slice(8));
+    // The 29th to 31st are missing in some months: one dated alert, renewed when it has gone.
+    if (day > 28) return [{ type: 'date', at }];
+    return [{ type: 'monthly', day, hour, minute }];
+  }
   if (r === 'daily') return [{ type: 'daily', hour, minute }];
   const days = r === 'weekdays' ? [1, 2, 3, 4, 5] : [Number(r.slice(7))];
   return days.map((wd) => ({ type: 'weekly', weekday: wd + 1, hour, minute }));

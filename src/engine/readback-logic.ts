@@ -49,7 +49,7 @@ export function readBackText(d: Draft): string {
       return `Email to ${d.fields.name}${sched}${subj}: ${end(d.fields.body)} Send it?`;
     }
     case 'event':
-      return `${d.fields.eventId ? (d.fields.was ? 'Change' : 'Move') : 'Add'} ${d.fields.title}, ${spokenTime(d.fields.start, d.fields.allDay)}${d.fields.location ? `, at ${d.fields.location}` : ''}, ${d.fields.eventId ? 'in' : 'to'} your calendar?`;
+      return `${d.fields.eventId ? (d.fields.was ? 'Change' : 'Move') : 'Add'} ${d.fields.title}, ${spokenTime(d.fields.start, d.fields.allDay)}${d.fields.location ? `, at ${d.fields.location}` : ''}${d.fields.invite?.length ? `, inviting ${d.fields.invite.map((p) => p.name || p.email).join(' and ')}` : ''}, ${d.fields.eventId ? 'in' : 'to'} your calendar?`;
     case 'call':
       return `Call ${d.fields.name}?`;
     case 'lens':
