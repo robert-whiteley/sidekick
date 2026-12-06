@@ -34,6 +34,9 @@ jobs:
           mv tinyclip39_txtf_int8.onnx out/tinyclip-39m-text-int8.onnx
           mv clip-bpe-merges.txt out/clip-bpe-merges.txt
           ls -l out
+          # The weights must have been quantised to int8 (about 40 MB each), not left as float32.
+          test "$(stat -c %s out/tinyclip-39m-vision-int8.onnx)" -lt 60000000
+          test "$(stat -c %s out/tinyclip-39m-text-int8.onnx)" -lt 60000000
       - name: Compare with models.ts
         id: cmp
         run: |
@@ -82,5 +85,6 @@ jobs:
           git checkout -b "$B"
           git commit -am "models: SHA-256 and sizes of the frames release files as built"
           git push origin "$B"
+          # Actions may not be allowed to open pull requests in this repository: then the branch stays.
           gh api -X POST "repos/$GITHUB_REPOSITORY/pulls" -f title="models: hashes of the models-frames-1 files" -f head="$B" -f base=main \
-            -f body="The Models frames workflow built the files it published and their SHA-256 values differ from src/engine/models.ts (the export is not byte-reproducible). This updates FAST_EMBED_FILES to the published files."
+            -f body="The Models frames workflow built the files it published and their SHA-256 values differ from src/engine/models.ts (the export is not byte-reproducible). This updates FAST_EMBED_FILES to the published files." || echo "::warning::Could not open the pull request; open one from branch $B."
