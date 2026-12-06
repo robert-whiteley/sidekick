@@ -123,6 +123,14 @@ class IntegrationsModule : Module() {
     Function("notificationAccess") { NotificationCapture.accessGranted(context) }
     Function("openNotificationAccess") { NotificationCapture.openAccessSettings(context) }
     Function("messageThreads") { onlyMessages: Boolean -> NotificationHub.threads(context, onlyMessages) }
+    // Which apps' notifications Sidekick may read (NotificationRules.kt), and clearing or
+    // snoozing the ones it read out (NotificationHub.kt). Keys come from messageThreads.
+    Function("notificationApps") { NotificationHub.apps(context) }
+    Function("setNotificationAppBlocked") { pkg: String, blocked: Boolean ->
+      NotificationRules.setBlocked(context, pkg, blocked)
+    }
+    Function("dismissNotifications") { keys: List<String> -> NotificationHub.dismiss(context, keys) }
+    Function("snoozeNotifications") { keys: List<String>, minutes: Int -> NotificationHub.snooze(context, keys, minutes) }
     Function("replyToMessage") { key: String, text: String -> NotificationHub.reply(context, key, text) }
     Function("nowPlaying") { NotificationHub.nowPlaying(context) }
     Function("mediaCommand") { cmd: String -> NotificationHub.media(context, cmd) }

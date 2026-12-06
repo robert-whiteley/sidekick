@@ -25,6 +25,8 @@ export type Intent =
   | { type: 'readNotifications' }
   /** "What did I miss?": a short summary of unread notifications. */
   | { type: 'missed' }
+  /** Clear or snooze unread notifications (all, or those of one app or person). */
+  | { type: 'notificationsDo'; do: 'clear' | 'snooze'; who: string | null; minutes: number }
   | {
       type: 'event';
       title: string;

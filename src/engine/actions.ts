@@ -50,6 +50,7 @@ import {
 } from '@/integrations/messages';
 import { iosCall, iosNavigate } from '@/integrations/ios-links';
 import { integrationsNative, messageThreads, nowPlaying } from '@/integrations/native';
+import { doneText, matchNotifications } from './missed-logic';
 import type { Intent } from '@/integrations/parse';
 import { isOn } from '@/integrations/prefs';
 import { type Launch, launchOutcome } from './launch-logic';
@@ -486,6 +487,28 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       // Loaded when asked: the model module needs the native engine.
       const { summariseMissed } = await import('./missed');
       return { kind: 'reply', text: await summariseMissed(messageThreads(false)) };
+    }
+    case 'notificationsDo': {
+      if (!native) return notOnPhone();
+      if (!isOn('notifications', 'read')) return off('Reading notifications');
+      if (!native.notificationAccess()) return needNotificationAccess('clear your notifications');
+      if (!native.dismissNotifications || !native.snoozeNotifications) return notOnPhone();
+      // Only what Sidekick may read (the user's list of apps) can be cleared: the same
+      // notifications it would have read out, matched to the app or person named.
+      const hit = matchNotifications(messageThreads(false), intent.who);
+      const keys = hit.map((t) => t.key);
+      const done =
+        intent.do === 'clear'
+          ? native.dismissNotifications(keys)
+          : native.snoozeNotifications(keys, intent.minutes);
+      if (!done)
+        return {
+          kind: 'reply',
+          text: intent.who
+            ? `No notifications from ${intent.who} to ${intent.do}.`
+            : 'No notifications to clear.',
+        };
+      return { kind: 'reply', text: doneText(intent.do, done, intent.who, intent.minutes) };
     }
     case 'readMessages': {
       if (!native) return notOnPhone();

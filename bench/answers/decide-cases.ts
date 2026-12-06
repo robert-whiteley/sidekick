@@ -58,6 +58,8 @@ export const DECIDE_CASES: DecideCase[] = [
     'do:message|do:email',
   ),
   c('p-call-ring', 'paraphrase', 'Give Ottilie a ring', 'do:call'),
+  c('p-missed-clear', 'paraphrase', 'Get rid of all the Slack notifications', 'do:missed'),
+  c('p-missed-snooze', 'paraphrase', 'Hide my notifications till after lunch', 'do:missed'),
   c(
     'p-email-shoot',
     'paraphrase',

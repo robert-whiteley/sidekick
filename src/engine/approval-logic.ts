@@ -110,7 +110,13 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   birthdays: t('read', 'Contacts'),
   contact_number: t('read', 'Contacts'),
   location: t('read', 'Location'),
-  missed: t('read', 'Notifications'),
+  // Reading is a read; clearing or snoozing changes what other apps show, so it asks (with the
+  // setting on) like any other use of another app.
+  missed: {
+    risk: 'read',
+    app: 'Notifications',
+    by: { arg: 'do', values: { clear: { risk: 'device' }, snooze: { risk: 'device' } } },
+  },
   // Reaches another app
   event: t('app', 'Calendar', true),
   move_event: t('app', 'Calendar', true),
