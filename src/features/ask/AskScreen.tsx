@@ -215,6 +215,7 @@ import { DraftCard } from './DraftCard';
 import { cardSince, setRerunner } from '@/engine/continue-request';
 import { type PartOutcome, skippedText } from '@/engine/multi-run';
 import { Icon } from './Icon';
+import type { AnswerSource } from '@/engine/answer-source';
 import { type MessageAction, MessageBubble } from './MessageBubble';
 import { shareAsPdf } from './share-chat';
 import { showDialog } from '@/ui/Dialog';
@@ -1432,6 +1433,8 @@ export function AskScreen({
       where?: string;
       setting?: string;
       photo?: ComposerPhoto | null;
+      /** "Look it up online" under an answer that couldn't say: asked again with a web search. */
+      lookup?: boolean;
     },
     /** A message sent while busy, now answered in turn. */
     from?: QueuedMessage,
@@ -1751,16 +1754,27 @@ export function AskScreen({
         // Progress as it happens, until the first words of the answer replace it.
         onStatus: showStep,
         onFound: (media: ChatMedia[]) => setMessages((m) => patchMessage(m, replyId, { media })),
+        // The note from memory the answer was drawn from: a source line under it.
+        onSource: (source: AnswerSource) =>
+          setMessages((m) => patchMessage(m, replyId, { source })),
+        ...(again?.lookup ? { forceLookup: true } : {}),
         routine: !!routine,
         voiceAnswer: speak,
         where,
         setting,
         heard,
         // Lookup off and the answer couldn't give the facts: the browser link, under it.
+        // With lookup on (the sorter saw no need for one): "Look it up online", one tap.
         onWebOffer: () => {
           webOffered = true;
           if (shownFinal && !imagePath && !grab)
-            setMessages((m) => patchMessage(m, replyId, { webAsk: { question: q } }));
+            setMessages((m) =>
+              patchMessage(
+                m,
+                replyId,
+                getSettings().webLookup ? { lookupOffer: true } : { webAsk: { question: q } },
+              ),
+            );
         },
         onPart: (i: number, of: number, question: string) => {
           inParts = true;
@@ -1808,9 +1822,14 @@ export function AskScreen({
         web: x.web ?? [],
         webAsk: x.browserQuery
           ? { question: asked, query: x.browserQuery }
-          : (x.webLink || (webOffered && asked === q)) && !imagePath && !grab
+          : (x.webLink || (webOffered && asked === q && !getSettings().webLookup)) &&
+              !imagePath &&
+              !grab
             ? { question: asked, query: x.webQuery }
             : { question: '' },
+        lookupOffer:
+          (webOffered && asked === q && getSettings().webLookup && !imagePath && !grab) ||
+          undefined,
         media: mediaForAnswer(x as Answer & { media?: ChatMedia[] }),
         draftId: x.draftId,
         textResult: att?.kind === 'selection' || undefined,
@@ -2245,7 +2264,10 @@ export function AskScreen({
       return;
     }
     const spokenText = x.question.spoken ? x.question.text : undefined;
-    void ask(spokenText, false, offRecordRef.current, againOf(x));
+    void ask(spokenText, false, offRecordRef.current, {
+      ...againOf(x),
+      ...(action === 'lookup' ? { lookup: true } : {}),
+    });
   };
   const actionRef = useRef(onMessageAction);
   const messageAction = useCallback(

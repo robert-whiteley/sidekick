@@ -48,6 +48,19 @@ export function withAnswerStyle(base: string, style: string | null | undefined):
   return own ? `${base}\nHow the user wants you to answer: ${own}` : base;
 }
 
+/** The answer's prompt when memory was wanted and holds nothing about the question. */
+export const NOTHING_KEPT =
+  "Nothing kept on this phone is about this. If it asks about the user's own life, say you " +
+  "don't have that saved, in one sentence.\n";
+/**
+ * After the notes, when memory was wanted: notes were found, but maybe none about this (a fact
+ * forgotten, never said). With unrelated notes in, the model answered "I do not have access to
+ * your personal information" (phone, vc17), as NOTHING_KEPT went in only with no notes at all.
+ */
+export const NOTES_MAY_MISS =
+  "If none of these notes answers a question about the user's own life, say you don't have " +
+  'that saved, in one sentence.\n';
+
 /** For the background listener's own answers (app closed): every question there is spoken. */
 export const ALL_SPOKEN = ' Every question here is spoken: plain spoken sentences only.';
 
