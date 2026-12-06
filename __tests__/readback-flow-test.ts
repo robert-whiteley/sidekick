@@ -70,17 +70,16 @@ afterEach(() => jest.useRealTimers());
 const modelSays = (o: object) =>
   (askLlm as jest.Mock).mockResolvedValueOnce({ text: JSON.stringify(o) });
 
-test('read-back: countdown starts only after the voice, then sends', async () => {
+test('read-back: staying quiet never sends; only a yes or a tap does', async () => {
   drafts.put(msg('a'));
   expect(beginReadBack('a')).toBe('Text to Sam: Running late. Send it?');
   expect(awaitingReadBack()).toBe('a');
   await jest.advanceTimersByTimeAsync(3000); // still speaking: nothing sent
   expect(drafts.get('a')?.status).toBe('draft');
   readBackDone('a');
-  await jest.advanceTimersByTimeAsync(READ_BACK_REPLY_MS + AUTO_SEND_MS - 100);
+  await jest.advanceTimersByTimeAsync(READ_BACK_REPLY_MS + AUTO_SEND_MS + 1000);
   expect(drafts.get('a')?.status).toBe('draft');
-  await jest.advanceTimersByTimeAsync(200);
-  expect(drafts.get('a')?.status).toBe('sent');
+  expect(sendMessage).not.toHaveBeenCalled();
 });
 
 test('voice answers: the model reads yes, no and changes in any wording', async () => {

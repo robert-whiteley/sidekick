@@ -149,6 +149,8 @@ export type Settings = {
   quickFixes: boolean;
   /** Messages, emails, events and calls: send after a 5 s countdown, at once, or ask first. */
   actionSend: 'countdown' | 'instant' | 'ask';
+  /** Ask before using other apps (approvals.ts). Sending, sharing and deleting always ask. */
+  askBeforeApps: boolean;
   /** Read a draft aloud before it sends and listen for yes / no / changes (null = 'voice'). */
   readBack: ReadBackMode | null;
   /** Driving / walking: spoken answers, read-back, bigger buttons (null = 'auto': car or walk mode). */
@@ -242,6 +244,7 @@ export const DEFAULTS: Settings = {
   modelUpdates: 'auto',
   quickFixes: true,
   actionSend: 'countdown',
+  askBeforeApps: true,
   readBack: null,
   handsFree: null,
   readIncoming: null,

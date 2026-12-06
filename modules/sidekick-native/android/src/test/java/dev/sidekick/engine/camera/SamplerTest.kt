@@ -251,4 +251,19 @@ class SamplerTest {
     assertEquals(emptyList<String>(), FrameRing<String>().around(0, 3).map { it.payload })
     assertTrue(r.around(0, 0).isEmpty())
   }
+
+  @Test fun aLiveLookGetsTheSharpestRecentFramesNotJustTheNewest() {
+    val r = FrameRing<String>()
+    // Frames each second; the newest two are blurred (a moving hand), f6 is sharp.
+    for (i in 0..9) r.add(i * 1_000L, 10, if (i == 6) 100f else if (i >= 8) 2f else 10f, "f$i")
+    assertEquals(listOf("f6"), r.sharpest(1, 9_000).map { it.payload })
+    val two = r.sharpest(2, 9_000).map { it.payload }
+    assertTrue("f6" in two && "f8" !in two && "f9" !in two)
+    // Older than the window is not considered; too few recent frames are filled with the newest.
+    val few = FrameRing<String>()
+    few.add(0, 10, 50f, "old")
+    few.add(20_000, 10, 1f, "new")
+    assertEquals(listOf("old", "new"), few.sharpest(2, 20_000).map { it.payload })
+    assertTrue(few.sharpest(0, 0).isEmpty())
+  }
 }
