@@ -1871,7 +1871,11 @@ export function AskScreen({
           // A web page read once is kept for the next question about it; so are a video's
           // pictures once looked at, and a column added to a sheet.
           const page = x.page && a.kind === 'page' ? { text: x.page.text, name: x.page.title } : {};
-          if (x.page || x.update)
+          // A shared link that led to a file (a spreadsheet, a recording): that file, read, takes
+          // the link's place.
+          const linked = x.attach;
+          if (linked) setAttachment((c) => (c?.at === a.at ? { ...linked, at: a.at } : c));
+          else if (x.page || x.update)
             setAttachment((c) => (c?.at === a.at ? { ...c, ...page, ...x.update } : c));
           // A chart drawn from a sheet's numbers shows with the answer.
           const media = x.chart
@@ -1987,6 +1991,12 @@ export function AskScreen({
         return;
       }
       written = r.text;
+      // A file behind a pasted link (a spreadsheet, a recording, a video) carries on as the
+      // chat's attachment, like the same file attached.
+      if (r.attach && !att) {
+        attachmentRef.current = r.attach;
+        setAttachment(r.attach);
+      }
       const card = r.parts ? null : cardNow();
       const stopped = stopReasonRef.current ? true : undefined;
       // Android's voice says when it has finished (onVoiceIdle); background passes wait for that.
