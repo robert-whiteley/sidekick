@@ -118,6 +118,7 @@ class Page {
   constructor(
     private d: PlayerDeps,
     private deadline: number,
+    private cancelled: () => boolean = () => false,
   ) {}
 
   step(name: PlayerStep, args = ''): boolean {
@@ -143,7 +144,7 @@ class Page {
     for (;;) {
       const i = this.events.findIndex((e) => want.includes(e.k));
       if (i >= 0) return this.events.splice(i, 1)[0] as Extract<PlayerEvent, { k: K }>;
-      if (this.d.now() >= until) return null;
+      if (this.d.now() >= until || this.cancelled()) return null;
       await this.pump();
       if (!this.events.some((e) => want.includes(e.k))) await this.d.sleep(400);
     }
@@ -158,12 +159,21 @@ export async function readInPlayer(
   url: string,
   onStatus: (line: string) => void,
   d: PlayerDeps,
-  want: { captions: boolean; frames: boolean; audio: boolean } = {
+  want: {
+    captions: boolean;
+    frames: boolean;
+    audio: boolean;
+    /** True once the person pressed Stop on the row: every wait ends and the read gives up. */
+    cancelled?: () => boolean;
+    /** How far along the read is, 0 to 1, for the row under the camera. */
+    onProgress?: (fraction: number) => void;
+  } = {
     captions: true,
     frames: true,
     audio: true,
   },
 ): Promise<VideoRead> {
+  const stopped = () => want.cancelled?.() ?? false;
   const t0 = d.now();
   const n = d.native;
   if (!canPlay(n)) return { ok: false, why: 'no-player' };
@@ -177,12 +187,12 @@ export async function readInPlayer(
     );
     console.log(`[video] player ${started ? 'open' : 'refused'} in ${d.now() - t0} ms`);
     if (!started) return { ok: false, why: 'no-player' };
-    const page = new Page(d, t0 + PLAYER_LIMITS.totalMs);
+    const page = new Page(d, t0 + PLAYER_LIMITS.totalMs, stopped);
 
     // Ready: the page's own details are in and the player exists (a consent page answered once).
     let meta: Extract<PlayerEvent, { k: 'meta' }> | null = null;
     let answered = false;
-    while (d.now() - t0 < PLAYER_LIMITS.readyMs) {
+    while (d.now() - t0 < PLAYER_LIMITS.readyMs && !stopped()) {
       page.step('meta');
       const m = await page.next('meta', 2500);
       if (m?.consent && !answered) {
@@ -199,6 +209,7 @@ export async function readInPlayer(
       await d.sleep(600);
     }
     if (!meta) return { ok: false, why: 'timeout' };
+    want.onProgress?.(0.1);
     if (meta.live) return { ok: false, why: 'live' };
     if (meta.status === 'LOGIN_REQUIRED') return { ok: false, why: 'signin' };
     if (meta.status && meta.status !== 'OK') return { ok: false, why: 'unavailable' };
@@ -227,6 +238,8 @@ export async function readInPlayer(
           ],
     );
 
+    want.onProgress?.(0.3);
+    if (stopped()) return { ok: false, why: 'timeout' };
     const frames: { t: number; path: string }[] = [];
     if (want.frames && meta.seconds > 0 && meta.seconds <= PLAYER_LIMITS.framesMaxSeconds) {
       const times = sampleTimes(
@@ -243,7 +256,8 @@ export async function readInPlayer(
         const saved = d.save(`v${d.now()}-${f.t}.jpg`, b64(f.jpg));
         if (saved) frames.push({ t: f.t, path: saved });
         onStatus(`Looking at the video (${frames.length} of ${times.length})…`);
-        if (frames.length >= times.length) break;
+        want.onProgress?.(0.3 + 0.5 * Math.min(1, frames.length / times.length));
+        if (frames.length >= times.length || stopped()) break;
         // A picture the page could not draw ends the pass: the rest would fail the same way.
         if (page.events.some((e) => e.k === 'frameError')) break;
       }
@@ -251,6 +265,8 @@ export async function readInPlayer(
     }
 
     let audio: { path: string; seconds: number } | undefined;
+    if (stopped()) return { ok: false, why: 'timeout' };
+    want.onProgress?.(0.8);
     if (
       want.audio &&
       want.captions &&

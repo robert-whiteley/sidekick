@@ -30,6 +30,7 @@ import { siteOf } from '@/web/page-logic';
 import { renderInBrowser } from '@/web/render';
 import { openAtLink, youtubeId } from '@/video/links';
 import { canReadVideo, readVideoLink, rememberVideo } from './video-link';
+import { videoReading } from './video-reading';
 import { answerStopped, askLlm } from './llm';
 import { queueOnline } from './online-queue';
 import { getSettings } from './settings';
@@ -597,6 +598,8 @@ async function readLink(
   return { ok: true, url: r.url, title: a.name, text: a.text ?? '', note, attachment: a };
 }
 
+let videoRowId = 0;
+
 /** A video page read through the hidden player too (captions with times, pictures, sound). */
 async function readVideoPage(
   id: string,
@@ -606,11 +609,32 @@ async function readVideoPage(
   inChat: boolean,
   offRecord: boolean,
 ): Promise<LinkRead> {
-  const v = await readVideoLink(
-    url,
-    { text: r.page.text, hadCaptions: r.note !== NO_CAPTIONS_NOTE },
-    { onStatus, wantAudio: inChat },
-  );
+  // The same row under the camera that phone videos use (LiveStatus), with a Stop that ends the read.
+  const row = ++videoRowId;
+  let stopped = false;
+  videoReading.put({ id: row, title: r.page.title }, () => {
+    stopped = true;
+    try {
+      SidekickNative.videoPlayerStop?.();
+    } catch {
+      // Already gone.
+    }
+  });
+  let v: Awaited<ReturnType<typeof readVideoLink>>;
+  try {
+    v = await readVideoLink(
+      url,
+      { text: r.page.text, hadCaptions: r.note !== NO_CAPTIONS_NOTE },
+      {
+        onStatus,
+        wantAudio: inChat,
+        cancelled: () => stopped,
+        onProgress: (progress) => videoReading.put({ id: row, progress }),
+      },
+    );
+  } finally {
+    videoReading.done(row);
+  }
   if (!offRecord) await rememberVideo(id, url, r.page.title, v.kept);
   let attachment: Attachment | undefined;
   if (v.audio) {

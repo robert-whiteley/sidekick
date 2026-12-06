@@ -161,6 +161,45 @@ describe('reading a video link in the player', () => {
     expect(d.native.videoPlayerStop).toHaveBeenCalled();
   });
 
+  it('reports how far along it is, rising, for the row under the camera', async () => {
+    quiet();
+    const { d } = fake({
+      meta: [meta()],
+      captions: [{ k: 'captions', ok: true, lang: 'en', body: JSON3 }],
+      frames: [
+        { k: 'frame', t: 7, jpg: btoa('x') },
+        { k: 'framesDone', n: 1 },
+      ],
+    });
+    const seen: number[] = [];
+    const r = await readInPlayer('https://youtu.be/dQw4w9WgXcQ', () => {}, d, {
+      captions: true,
+      frames: true,
+      audio: false,
+      onProgress: (f) => seen.push(f),
+    });
+    expect(r.ok).toBe(true);
+    expect(seen.length).toBeGreaterThan(2);
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(Math.max(...seen)).toBeLessThanOrEqual(1);
+  });
+
+  it('gives up at once when Stop was pressed, and still stops the player', async () => {
+    quiet();
+    const { d } = fake({
+      meta: [meta()],
+      captions: [{ k: 'captions', ok: true, lang: 'en', body: JSON3 }],
+    });
+    const r = await readInPlayer('https://youtu.be/dQw4w9WgXcQ', () => {}, d, {
+      captions: true,
+      frames: true,
+      audio: false,
+      cancelled: () => true,
+    });
+    expect(r.ok).toBe(false);
+    expect(d.native.videoPlayerStop).toHaveBeenCalled();
+  });
+
   it('falls to the transcript panel when the player gives no captions', async () => {
     quiet();
     const { d } = fake({

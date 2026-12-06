@@ -37,7 +37,12 @@ export const canReadVideo = () => canPlay();
 export async function readVideoLink(
   url: string,
   page: { text: string; hadCaptions: boolean },
-  io: { onStatus: (line: string) => void; wantAudio: boolean },
+  io: {
+    onStatus: (line: string) => void;
+    wantAudio: boolean;
+    cancelled?: () => boolean;
+    onProgress?: (fraction: number) => void;
+  },
 ): Promise<VideoLinkRead> {
   const base = (note?: string): VideoLinkRead => ({
     text: page.text,
@@ -52,6 +57,8 @@ export async function readVideoLink(
       captions: !page.hadCaptions,
       frames: true,
       audio: io.wantAudio,
+      cancelled: io.cancelled,
+      onProgress: io.onProgress,
     });
     if (!v.ok) return base(page.hadCaptions ? undefined : videoProblem(v.why));
     // Eager: each picture is read once, then deleted.
