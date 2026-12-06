@@ -40,8 +40,8 @@ export function Segmented<T extends string | number>(props: {
           >
             <AppText
               variant="label"
-              numberOfLines={1}
-              style={{ color: on ? c.onPrimaryContainer : c.text }}
+              // Wraps at large text sizes (one line clipped, or ran off the screen).
+              style={[styles.label, { color: on ? c.onPrimaryContainer : c.text }]}
             >
               {o.label}
             </AppText>
@@ -59,8 +59,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     overflow: 'hidden',
     alignSelf: 'flex-start',
+    maxWidth: '100%',
   },
+  label: { flexShrink: 1, textAlign: 'center' },
   seg: {
+    flexShrink: 1,
     minHeight: TOUCH - space.sm,
     paddingHorizontal: space.lg,
     flexDirection: 'row',

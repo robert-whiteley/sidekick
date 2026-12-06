@@ -42,6 +42,7 @@ import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
+import { gateTool } from './approvals';
 import { answerCard } from './continue-request';
 import {
   type Control,
@@ -240,6 +241,9 @@ export async function runTool(
   ctx: RouteContext,
   now: Date = new Date(),
 ): Promise<RouteOutcome | null> {
+  // The one approval gate: every tool call passes it before its handler runs (approvals.ts).
+  const gate = await gateTool(name, a, ctx, toolByName(name)?.risk);
+  if (!gate.ok) return { kind: 'reply', text: gate.text };
   const outcome = await toolOutcome(name, a, question, ctx, now);
   noteToolResult(name, a, outcome, ctx, now.getTime());
   return outcome;

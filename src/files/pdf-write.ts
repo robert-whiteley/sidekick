@@ -255,7 +255,7 @@ export function toPdf(blocks: DocBlock[]): PdfFile {
   if (ops.length || !pages.length) newPage();
 
   // Objects: 1 catalog, 2 pages, 3 and 4 fonts, then a page and its content for each page.
-  const objects: (string | { dict: string; stream: Uint8Array })[] = [];
+  const objects: PdfObject[] = [];
   const kids = pages.map((_, i) => `${5 + 2 * i} 0 R`).join(' ');
   objects.push('<< /Type /Catalog /Pages 2 0 R >>');
   objects.push(`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
@@ -272,6 +272,14 @@ export function toPdf(blocks: DocBlock[]): PdfFile {
     objects.push({ dict: `<< /Length ${data.length} /Filter /FlateDecode >>`, stream: data });
   });
 
+  const bytes = pdfBytes(objects);
+  return { bytes, pages: pages.length, replaced };
+}
+
+type PdfObject = string | { dict: string; stream: Uint8Array };
+
+/** The file from its objects (object 1 is the catalog): header, objects, cross-reference table. */
+function pdfBytes(objects: PdfObject[]): Uint8Array {
   const parts: Uint8Array[] = [];
   let length = 0;
   const put = (x: string | Uint8Array) => {
@@ -304,11 +312,109 @@ export function toPdf(blocks: DocBlock[]): PdfFile {
     bytes.set(p, at);
     at += p.length;
   }
-  return { bytes, pages: pages.length, replaced };
+  return bytes;
 }
 
 function ascii(s: string): Uint8Array {
   const u = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 0xff;
   return u;
+}
+
+/** What a JPEG says of itself: its size and whether it is grey (1) or colour (3 or 4 parts). */
+export function jpegInfo(b: Uint8Array): { width: number; height: number; parts: number } | null {
+  if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 9 < b.length) {
+    if (b[i] !== 0xff) return null;
+    const marker = b[i + 1];
+    if (marker === 0xff) {
+      i++;
+      continue;
+    }
+    const length = (b[i + 2] << 8) | b[i + 3];
+    // Start of frame (baseline, progressive…), not the tables that share the 0xC0 range.
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc)
+      return {
+        height: (b[i + 5] << 8) | b[i + 6],
+        width: (b[i + 7] << 8) | b[i + 8],
+        parts: b[i + 9],
+      };
+    if (length < 2) return null;
+    i += 2 + length;
+  }
+  return null;
+}
+
+export type ScanPage = {
+  jpeg: Uint8Array;
+  /** The words read on the page (OCR), in reading order: written unseen, so the PDF can be searched. */
+  lines?: string[];
+};
+
+/**
+ * A PDF of pictures, one a page (a scanned document): each JPEG is put in as it is, the page
+ * takes its shape (595 points wide), and the page's words lie over it unseen (text mode 3), so
+ * a reader can search and copy them. They are spread down the page in reading order, not placed
+ * on their words. `unwritten`: characters of the words the built-in font cannot write (left as
+ * "?", so text in other scripts is not searchable); `skipped`: pictures that were not JPEGs.
+ */
+export function imagesPdf(pages: ScanPage[]): {
+  bytes: Uint8Array;
+  pages: number;
+  unwritten: number;
+  skipped: number;
+} {
+  const objects: PdfObject[] = [];
+  const good = pages.flatMap((p) => {
+    const info = jpegInfo(p.jpeg);
+    return info && info.width > 0 && info.height > 0 ? [{ ...p, info }] : [];
+  });
+  let unwritten = 0;
+  // Objects: 1 catalog, 2 pages, 3 font, then a page, its content and its picture for each.
+  const kids = good.map((_, i) => `${4 + 3 * i} 0 R`).join(' ');
+  objects.push('<< /Type /Catalog /Pages 2 0 R >>');
+  objects.push(`<< /Type /Pages /Kids [${kids}] /Count ${good.length} >>`);
+  objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  good.forEach((p, i) => {
+    const w = PAGE.w;
+    const h = Math.round(Math.min(Math.max((w * p.info.height) / p.info.width, 60), 14400));
+    const at = 4 + 3 * i;
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /Font << /F1 3 0 R >> ` +
+        `/XObject << /Im ${at + 2} 0 R >> >> /Contents ${at + 1} 0 R >>`,
+    );
+    const ops = [`q ${w} 0 0 ${h} 0 0 cm /Im Do Q`];
+    const lines = (p.lines ?? []).flatMap((l) => {
+      const e = encode(l);
+      unwritten += e.replaced;
+      // A line of nothing but unwritable characters adds nothing to search for.
+      return e.bytes.some((b) => b !== 63 && b !== 32) ? wrap(e.bytes, 8, w - 40) : [];
+    });
+    if (lines.length) {
+      const step = Math.min(12, (h - 40) / lines.length);
+      const size = Math.max(1, Math.min(8, step * 0.8));
+      ops.push(`BT 3 Tr /F1 ${n2(size)} Tf`);
+      lines.forEach((l, k) =>
+        ops.push(`1 0 0 1 20 ${n2(h - 20 - (k + 1) * step)} Tm <${hex(l)}> Tj`),
+      );
+      ops.push('ET');
+    }
+    const data = zlibSync(ascii(ops.join('\n')), { level: 6 });
+    objects.push({ dict: `<< /Length ${data.length} /Filter /FlateDecode >>`, stream: data });
+    const space =
+      p.info.parts === 1 ? '/DeviceGray' : p.info.parts === 4 ? '/DeviceCMYK' : '/DeviceRGB';
+    objects.push({
+      dict:
+        `<< /Type /XObject /Subtype /Image /Width ${p.info.width} /Height ${p.info.height} ` +
+        `/ColorSpace ${space} /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpeg.length} >>`,
+      stream: p.jpeg,
+    });
+  });
+  return {
+    bytes: pdfBytes(objects),
+    pages: good.length,
+    unwritten,
+    skipped: pages.length - good.length,
+  };
 }

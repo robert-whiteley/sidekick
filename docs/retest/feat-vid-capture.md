@@ -53,8 +53,36 @@ reason=repeat:R,blurred:B` (one line a minute). Pass: `blurred` is more than 0 w
 - Frames missing in the Timeline after a question: the hold ends with the answer or after 90 s;
   if frames stay `pending`, `adb logcat -s SidekickCapture` shows why embedding did not resume.
 
+## Clips, lenses and USB (second PR)
+
+7. With the soak or walk video playing in front of the camera for two minutes, then from a
+   debug console or the answer code call `clipBetween(from, to)` for the permit sign's seconds.
+   [R2, F]
+   Pass: a file that starts at most 3 s (one segment) before `from - 4 s`, plays from `offsetMs`
+   through `to + 2 s`, and plays in the gallery. Log: `[clip] N segments, play ... partial=false`.
+   For a span older than the keep period it returns `partial=true` or null, not a broken file.
+8. Call `cameraLenses()` (it is in `src/engine/live-camera.ts`). [S1]
+   Pass: back and front; wide where the phone shows it to apps (a Pixel 5 reports its ultra-wide);
+   a lens the phone keeps to itself is not listed, which is the designed result.
+9. Settings, Storage: the camera numbers now include `videoRecordedMs` and `hevcEncoder`.
+   After an hour of filming `videoBytes / videoRecordedMs` is this phone's bytes per hour; it
+   should be near 0.5 GB per hour at the default 720p. [T4]
+10. USB camera, asked for 1080p (`usbCameraMode`), on a cable or camera that cannot carry it.
+    Pass: after 8 s of no picture the log says `no picture yet: trying the next mode` and the
+    picture comes back at 720p, not the phone camera. [S2]
+
+11. Phone on a stand facing the laptop, Live on. Compare a frame in the Timeline with the Camera
+    app at 1x. Pass: the same whole scene (4:3, nothing cut off top and bottom). A "what does this
+    sign say" look uses the sharpest frame of the last 5 s, not the newest. Moire from a screen is the
+    camera's, not fixable here. [L1, L8]
+12. Film for 10 minutes with video playing, off the charger. Pass: `adb logcat -s SidekickCapture`
+    shows `journaled N frames (N embedded) in T ms` with gaps of about T between runs, and the
+    embed threads use well under a core on average (was 4 threads at 47 to 58 s a minute each);
+    the "phone is hot" notice comes later than 5 minutes.
+
 ## Not done in this branch (see the PR)
 
-- iPhone ring buffer and foreground keyframes (needs #224 merged and an iPhone) [P1, P2, P3].
-- USB format fallbacks beyond MJPEG/YUYV, 1080p, a second USB camera [S2].
-- Lens list in Settings and choosing a physical lens [S1, S3] and clip stitching.
+- iPhone ring buffer and foreground keyframes: needs #224 merged and an iPhone [P1, P2, P3].
+- Choosing a lens in Settings and the lens in force at the wake time [S1, S3]: PR 227 owns the
+  lens setting; this branch lists the lenses and writes the lens on each frame.
+- A second USB camera, H.264 UVC payloads (the camera library cannot hand them over).

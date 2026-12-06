@@ -1,5 +1,6 @@
 // ui-exception-file: developer speed-test screen (Advanced › Speed test), not part of the product UI
 import { runFactsBench } from '@/engine/facts-bench';
+import { useInsets } from '@/ui';
 import { Asset } from 'expo-asset';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -94,6 +95,7 @@ const EMBED_SAMPLES = [
 
 /** Developer screen: loads Gemma on each backend and reports real speeds on this phone. */
 export default function BenchScreen() {
+  const inset = useInsets();
   const device = SidekickNative.getDeviceInfo();
   const modelsDir = modelsDirFn();
   const [log, setLog] = useState<string[]>([]);
@@ -481,7 +483,17 @@ export default function BenchScreen() {
     });
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={[
+        styles.container,
+        {
+          paddingBottom: 16 + inset.bottom,
+          paddingLeft: 16 + inset.left,
+          paddingRight: 16 + inset.right,
+        },
+      ]}
+    >
       <Text style={styles.title}>Engine benchmark</Text>
       <Text>
         {device.manufacturer} {device.model} · {device.soc} · {Math.round(device.totalRamMb / 1024)}{' '}
@@ -547,7 +559,7 @@ export default function BenchScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, paddingTop: 56, gap: 12 },
+  container: { padding: 16, gap: 12 },
   title: { fontSize: 22, fontWeight: '600' },
   row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   answer: { fontSize: 16 },
