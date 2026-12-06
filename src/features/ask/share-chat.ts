@@ -1,6 +1,6 @@
 /**
  * Share an answer or a stretch of the chat as a file: code writes the PDF (or Word file) from
- * the text as it stands (engine/save-as.ts makeFile, the save_as tool's writer) into the app's
+ * the text as it stands (files/make-file.ts makeFile, the save_as tool's writer) into the app's
  * cache and hands it to the phone's share sheet. Nothing leaves the phone unless the user picks
  * an app there. The same on Android and iPhone.
  */

@@ -12,10 +12,12 @@
  */
 
 import { HEALTH_KINDS } from '@/integrations/health-logic';
+import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logic';
 import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-logic';
 import { HOME_ACTIONS } from '@/integrations/home-assistant-logic';
 
 import { ACTIVITY_KINDS } from './activity-logic';
+import type { ToolRisk } from './approval-logic';
 import { STATUS_PARTS } from './app-status-logic';
 import { DEVICE_TOOLS } from './device-tools-logic';
 import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS } from './settings-registry';
@@ -44,6 +46,11 @@ export type ToolSpec = {
   desc: string;
   kind: ToolKind;
   args: Record<string, ArgSpec>;
+  /**
+   * The tool's declared risk (approval-logic.ts), for a tool that is not in TOOL_RISK there. A
+   * test fails for a catalog tool with neither.
+   */
+  risk?: ToolRisk;
 };
 
 const s = (desc?: string, required = false): ArgSpec => ({ type: 'string', desc, required });
@@ -159,6 +166,10 @@ export const SHEET_TOOL: ToolSpec = {
         'result, or only the groups in groups',
     },
     groups: s('with show named: the groups asked about, comma-separated'),
+    chart: {
+      ...oneOf(['bar', 'line', 'pie', 'scatter']),
+      desc: 'only when a chart or graph is asked for: its kind',
+    },
     label: s('what the result is, a few words'),
     new_column: s(
       'when asked to add a column: its name; the formula is then written for one row and ' +
@@ -268,6 +279,19 @@ export const PHONE_PAGES = [
   'vpn',
   'about_phone',
   'sidekick_app',
+  'media_output',
+  'battery',
+  'do_not_disturb',
+  'default_apps',
+  'privacy',
+  'accounts',
+  'developer',
+  'system_update',
+  'cast',
+  'wallpaper',
+  'night_light',
+  'printing',
+  'home_screen',
 ] as const;
 export type PhonePage = (typeof PHONE_PAGES)[number];
 
@@ -613,15 +637,30 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'phone_setting',
     desc:
-      'change a phone setting: torch, volume, do not disturb, brightness, or open a page of the phone’s own settings ' +
-      '(wifi, bluetooth, airplane mode, hotspot, battery saver, location, display, sound and ' +
-      'others; not the camera or listening)',
+      'change a phone setting: torch, volume, ringer (silent, vibrate), do not disturb, ' +
+      'brightness, auto-rotate, screen timeout, turn Bluetooth or Wi-Fi on or off; or open a ' +
+      'page of the phone’s own settings (airplane mode, hotspot, battery saver, location, ' +
+      'display, sound and others; not the camera or listening)',
     kind: 'action',
     args: {
-      setting: oneOf(['torch', 'volume', 'dnd', 'brightness', ...PHONE_PAGES], true),
+      setting: oneOf(
+        [
+          'torch',
+          'volume',
+          'ringer',
+          'dnd',
+          'brightness',
+          'auto_rotate',
+          'screen_timeout',
+          ...PHONE_PAGES,
+        ],
+        true,
+      ),
       on: bool(false),
       level: num(0, 100, false, 'percent'),
-      change: oneOf(['up', 'down', 'mute', 'unmute', 'max', 'auto']),
+      change: oneOf(['up', 'down', 'mute', 'unmute', 'max', 'auto', ...RINGER_MODES]),
+      stream: oneOf([...VOLUME_STREAMS]),
+      seconds: num(5, 3600, false, 'for screen_timeout'),
     },
   },
   {

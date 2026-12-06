@@ -42,8 +42,16 @@ import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
+import { gateTool } from './approvals';
 import { answerCard } from './continue-request';
-import type { Control, PanelKind } from '@/integrations/phone-controls-logic';
+import {
+  type Control,
+  type PanelKind,
+  RINGER_MODES,
+  type RingerMode,
+  VOLUME_STREAMS,
+  type VolumeStream,
+} from '@/integrations/phone-controls-logic';
 import {
   STATUS_KINDS as PHONE_STATUS_KINDS,
   type StatusKind as PhoneStatusKind,
@@ -233,6 +241,9 @@ export async function runTool(
   ctx: RouteContext,
   now: Date = new Date(),
 ): Promise<RouteOutcome | null> {
+  // The one approval gate: every tool call passes it before its handler runs (approvals.ts).
+  const gate = await gateTool(name, a, ctx, toolByName(name)?.risk);
+  if (!gate.ok) return { kind: 'reply', text: gate.text };
   const outcome = await toolOutcome(name, a, question, ctx, now);
   noteToolResult(name, a, outcome, ctx, now.getTime());
   return outcome;
@@ -298,6 +309,7 @@ async function toolOutcome(
         name: str(a.name),
         content: (str(a.content) || undefined) as SaveContent | undefined,
         inside: str(a.inside),
+        chart: (str(a.chart) || undefined) as FileAsk['chart'],
       };
       const { hasAnswerToSave, runSaveAs } = await import('./save-as');
       // The answer just given, as it is: written by code alone. Anything else (new content,
@@ -806,12 +818,39 @@ function settingControl(a: Record<string, unknown>): Control {
               ? change
               : 'up',
       };
-    case 'volume':
-      if (level !== undefined) return { type: 'volume', dir: 'set', percent: Math.round(level) };
+    case 'volume': {
+      const stream = (VOLUME_STREAMS as readonly string[]).includes(str(a.stream))
+        ? (str(a.stream) as VolumeStream)
+        : undefined;
+      // "Put the phone on silent" said as a volume change.
+      if ((RINGER_MODES as readonly string[]).includes(change))
+        return { type: 'ringer', mode: change as RingerMode };
+      if (level !== undefined)
+        return { type: 'volume', dir: 'set', percent: Math.round(level), stream };
       return {
         type: 'volume',
         dir: (['up', 'down', 'mute', 'unmute', 'max'].includes(change) ? change : 'up') as 'up',
+        stream,
       };
+    }
+    case 'ringer':
+      return {
+        type: 'ringer',
+        mode: (RINGER_MODES as readonly string[]).includes(change)
+          ? (change as RingerMode)
+          : change === 'mute' || on === false
+            ? 'silent'
+            : 'ring',
+      };
+    case 'auto_rotate':
+      // "Lock the rotation" is auto-rotate off.
+      return { type: 'rotation', auto: on ?? true };
+    case 'screen_timeout':
+      return typeof a.seconds === 'number'
+        ? { type: 'timeout', seconds: a.seconds }
+        : { type: 'panel', kind: 'display', on: null };
+    case 'bluetooth':
+      return { type: 'bluetooth', on };
     default:
       return { type: 'panel', kind: setting as PanelKind, on };
   }
