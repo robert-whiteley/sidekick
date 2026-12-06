@@ -14,7 +14,10 @@ import * as Sharing from 'expo-sharing';
 
 import { readDeviceFile } from '@/files/device';
 import { extOf, fileType, TYPE_LABEL } from '@/files/kinds';
-import { csvSheet, type Sheet, sheetSummary, sheetText, toCsv } from '@/files/sheet';
+import { chartFromRows, drawable } from '@/files/chart';
+import { csvSheet, type Scalar, type Sheet, sheetSummary, sheetText, toCsv } from '@/files/sheet';
+import { sheetsMarkdown } from '@/files/tables';
+import type { ItemLink } from '@/integrations/types';
 import { toXlsx } from '@/files/xlsx-write';
 import { DESCRIBE_PROMPT, parseDescription } from '@/memory/photo-text';
 import { sampleTimes, screenTextLines, TIMELINE } from '@/video/timeline';
@@ -49,6 +52,7 @@ import {
 import { answerSheetQuestion, SHEET_SYSTEM } from './sheet-query';
 import { type ReadAsk, readAndAnswer } from './long-read';
 import { errorLabel, logLabel } from './log';
+import { safeFileName } from './device-tools-logic';
 
 export type SharedAnswer = {
   text: string;
@@ -57,6 +61,9 @@ export type SharedAnswer = {
   waitingOnline?: boolean;
   /** Changes to keep on the attachment (a page read, a video looked at, a column added). */
   update?: Partial<Attachment>;
+  /** A chart drawn for the answer (a sheet's numbers): its file, shown in the chat, and Save. */
+  chart?: string;
+  links?: ItemLink[];
 };
 
 /** What the chat attaches for a share (a picture or plain text are handled by the Ask screen). */
@@ -652,6 +659,9 @@ export async function contentFromAttachment(
     );
     const room = Math.max(1000, DOC_LIMITS.singleChars - summary.length - 2);
     const rows = (a.text ?? sheetText(a.sheets)).slice(0, room);
+    // A table worked out on the cells is the file's content as it is: no model writes it again.
+    if (worked?.kind === 'answer' && worked.table && shape.rows)
+      return { text: sheetsMarkdown([{ ...a.sheets[0], name: '', rows: worked.table }]) };
     const body =
       worked?.kind === 'answer' && !worked.sheets
         ? `${summary}\n\nWorked out exactly for this request:\n${worked.text}`
@@ -781,8 +791,31 @@ async function answerSheet(
       summary: sheetSummary(r.sheets),
       text: sheetText(r.sheets),
     });
+  // A chart asked for: drawn from the worked-out table, shown with the numbers.
+  if (r.kind === 'answer' && r.chart && r.table) {
+    const title = chartTitleOf(r.table);
+    const spec = chartFromRows(r.table, r.chart, title);
+    if (spec && drawable(spec)) {
+      const { drawChart } = await import('./save-as');
+      const drawn = await drawChart(spec, safeFileName(title, 'Chart', 'png'));
+      if (drawn.kind === 'reply' && drawn.picture)
+        return {
+          text: r.text,
+          ms: Date.now() - t0,
+          update,
+          chart: drawn.picture,
+          links: drawn.links,
+        };
+    }
+  }
   return { text: r.text, ms: Date.now() - t0, update };
 }
+
+/** "sum of Cost by Team": a chart's title from its table's header (values, then groups). */
+const chartTitleOf = (table: Scalar[][]) => {
+  const [groups, values] = (table[0] ?? []).map((c) => (typeof c === 'string' ? c.trim() : ''));
+  return groups && values ? `${values} by ${groups}` : '';
+};
 
 /** A question about a video: its pictures looked at once, then answered with its speech. */
 async function answerVideo(
