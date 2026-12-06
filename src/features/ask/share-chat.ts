@@ -9,7 +9,7 @@ import * as Sharing from 'expo-sharing';
 
 import { safeFileName, SAVE_KINDS } from '@/engine/device-tools-logic';
 import { errorLabel } from '@/engine/log';
-import { makeFile } from '@/engine/save-as';
+import { makeFile } from '@/files/make-file';
 import { showDialog } from '@/ui/Dialog';
 
 async function shareFile(text: string, name: string, format: 'pdf' | 'word'): Promise<boolean> {
