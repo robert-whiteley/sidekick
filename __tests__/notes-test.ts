@@ -29,6 +29,8 @@ import {
 
 const mockOs = { OS: 'android' };
 const mockShare = jest.fn(async (_c: { message: string; title?: string }) => ({}));
+// The approval gate is tested in approval-test.ts; here every call passes it.
+jest.mock('@/engine/approvals', () => ({ gateTool: async () => ({ ok: true, request: null }) }));
 jest.mock('react-native', () => ({
   get Platform() {
     return mockOs;

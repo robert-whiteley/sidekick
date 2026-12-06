@@ -1,0 +1,213 @@
+/**
+ * The one approval gate. Every tool call passes `gateTool` (tools.ts runTool) before its handler
+ * runs; the decision is made by code from the tool's declared risk (approval-logic.ts), never by
+ * the model, and a card's buttons are decided by the user's tap only (a said "yes" never reaches
+ * these cards: they are not the `card` tool's cards, continue-request.ts).
+ *
+ * - read, device and app calls with a target app ask while "Ask before using other apps" is on
+ *   (default); "Allow for this request" lets the rest of that one request through.
+ * - send and delete calls ask every time, whatever the setting; a routine's are refused.
+ * - a tool that shows its own confirmation card (a draft with Send, a delete card) is not asked
+ *   twice; its handler may never send without that tap (actions.ts autoSend).
+ * - every card answered is one row in the record of what Sidekick did (activity.ts).
+ *
+ * For code that sends, shares or deletes by itself (an integration with no card of its own):
+ * `withApproval(request, send)` shows the card, and `send` gets exactly the recipients, text and
+ * attachments the card showed. Attachments must be ones the user named in this request
+ * (`userNamed`), never found by the model.
+ *
+ * State only (the card is a notice, notices.ts). Tested in __tests__/approval-test.ts.
+ */
+import {
+  type ApprovalRequest,
+  cardActions,
+  cardLines,
+  alwaysConfirm,
+  gateFor,
+  type Payload,
+  requestFor,
+  riskOf,
+  sameAsApproved,
+  type ToolRisk,
+} from './approval-logic';
+import { foundItem } from './found-item';
+import { APPROVE_ARM_MS, APPROVE_EXPIRES_MS, notices } from './notices';
+
+export type Decision = 'allowed' | 'allowed-request' | 'denied' | 'expired';
+
+/** Loaded on use: logic tests have no settings store or database. */
+/* eslint-disable @typescript-eslint/no-require-imports */
+const askSetting = (): boolean => {
+  try {
+    const v = (require('./settings') as typeof import('./settings')).getSettings().askBeforeApps;
+    return v !== false;
+  } catch {
+    return true;
+  }
+};
+const audit = (r: ApprovalRequest, d: Decision, routine: boolean) => {
+  try {
+    (require('./activity') as typeof import('./activity')).noteApproval(
+      r,
+      d,
+      routine ? 'routine' : 'sidekick',
+    );
+  } catch {
+    // Never in the way of the request.
+  }
+};
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+let seq = 0;
+let grantedForRequest = false;
+const userNamed = new Set<string>();
+
+/** A request starts: nothing is allowed yet, and these attachments are the ones the user gave. */
+export function beginApprovalRequest(attached: (string | null | undefined)[] = []) {
+  grantedForRequest = false;
+  userNamed.clear();
+  for (const a of attached) if (a) userNamed.add(a);
+}
+export function endApprovalRequest() {
+  grantedForRequest = false;
+  userNamed.clear();
+}
+/** The user named this file in the request (attached it, or asked for the one just found). */
+export const nameAttachment = (uri: string) => void userNamed.add(uri);
+export const isUserNamed = (uri: string) => userNamed.has(uri);
+
+/** Shows the card and waits for the user's tap. Nothing but a tap allows; time or leaving does not. */
+export function requestApproval(
+  req: ApprovalRequest,
+  routine = false,
+  now = Date.now(),
+): Promise<Decision> {
+  const key = `approval:${++seq}`;
+  const always = alwaysConfirm(req.risk);
+  return new Promise<Decision>((resolve) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stop: (() => void) | null = null;
+    const done = (d: Decision) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      stop?.();
+      if (d === 'allowed-request') grantedForRequest = true;
+      audit(req, d, routine);
+      resolve(d);
+    };
+    notices.post(
+      {
+        key,
+        kind: 'decision',
+        text: cardLines(req).join('\n'),
+        approval: req,
+        actions: cardActions(req),
+        armAt: always ? now + APPROVE_ARM_MS : undefined,
+        expiresAt: now + APPROVE_EXPIRES_MS,
+      },
+      (id) =>
+        done(
+          id === 'allow' ? 'allowed' : id === 'request' && !always ? 'allowed-request' : 'denied',
+        ),
+    );
+    // Taken off the screen without a tap (it expired, a new chat): not allowed.
+    stop = notices.subscribe((all) => {
+      if (!all.some((x) => x.key === key)) setTimeout(() => done('expired'), 0);
+    });
+    timer = setTimeout(() => notices.expire(), APPROVE_EXPIRES_MS + 20);
+  });
+}
+
+/** What a tool's handler will use that the arguments alone don't show: the found file to share. */
+function extraFor(tool: string, args: Record<string, unknown>) {
+  if (tool === 'file_action' && args.do === 'share') {
+    const item = foundItem();
+    if (!item) return {};
+    return {
+      action: `Share the ${item.kind === 'photo' ? 'photo' : 'file'} “${item.name}”`,
+      content: 'You choose who gets it in the share sheet.',
+      attachments: [
+        {
+          uri: item.ref,
+          name: item.name,
+          kind: (item.kind === 'photo' ? 'image' : 'file') as 'image' | 'file',
+        },
+      ],
+    };
+  }
+  return {};
+}
+
+export type GateResult =
+  { ok: true; request: ApprovalRequest | null } | { ok: false; text: string };
+
+/**
+ * The gate every tool call passes. [declared]: the spec's own risk, for a tool not in the table.
+ * Never throws; a call that can't be asked about is refused.
+ */
+export async function gateTool(
+  tool: string,
+  args: Record<string, unknown>,
+  ctx: { routine?: boolean },
+  declared?: ToolRisk,
+): Promise<GateResult> {
+  const r = riskOf(tool, args, declared);
+  const routine = !!ctx.routine;
+  const g = gateFor(r, { askBeforeApps: askSetting(), grantedForRequest, routine });
+  if (g === 'run') return { ok: true, request: null };
+  if (g === 'refuse')
+    return {
+      ok: false,
+      text: 'A routine can’t do that: it needs your tap on a card, so ask me in the chat.',
+    };
+  const extra = extraFor(tool, args);
+  for (const a of extra.attachments ?? []) nameAttachment(a.uri);
+  const req = requestFor(tool, args, extra, declared);
+  const d = await requestApproval(req, routine);
+  if (d === 'allowed' || d === 'allowed-request') return { ok: true, request: req };
+  return {
+    ok: false,
+    text: d === 'denied' ? 'Okay, I didn’t do that.' : 'No answer, so I didn’t do that.',
+  };
+}
+
+/**
+ * For an integration that sends, shares or deletes with no card of its own: asks, then runs
+ * `send` with exactly what the card showed. A payload the user did not name, or one that differs
+ * from the card, is never sent.
+ */
+export async function withApproval<T>(
+  req: ApprovalRequest,
+  send: (approved: Readonly<Payload>) => Promise<T>,
+  o: { routine?: boolean } = {},
+): Promise<
+  { ok: true; value: T } | { ok: false; reason: 'denied' | 'expired' | 'not-named' | 'routine' }
+> {
+  if (o.routine && alwaysConfirm(req.risk)) return { ok: false, reason: 'routine' };
+  if (req.attachments.some((a) => !userNamed.has(a.uri))) return { ok: false, reason: 'not-named' };
+  const shown: ApprovalRequest = JSON.parse(JSON.stringify(req));
+  const g = gateFor(
+    { risk: shown.risk, app: shown.app },
+    {
+      askBeforeApps: askSetting(),
+      grantedForRequest,
+      routine: !!o.routine,
+    },
+  );
+  if (g === 'ask') {
+    const d = await requestApproval(shown, !!o.routine);
+    if (d !== 'allowed' && d !== 'allowed-request')
+      return { ok: false, reason: d === 'expired' ? 'expired' : 'denied' };
+  }
+  const payload: Payload = Object.freeze({
+    recipients: Object.freeze([...shown.recipients]) as string[],
+    content: shown.content,
+    attachments: Object.freeze(
+      shown.attachments.map((a) => Object.freeze({ ...a })),
+    ) as Payload['attachments'],
+  });
+  if (!sameAsApproved(shown, payload)) return { ok: false, reason: 'denied' };
+  return { ok: true, value: await send(payload) };
+}
