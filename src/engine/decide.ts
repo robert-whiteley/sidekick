@@ -102,8 +102,9 @@ export async function decideRequest(
      */
     device?: DeviceState;
     /**
-     * The microphone heard it with Sidekick's name: the whole line and whose voice. The sorter
-     * reads that line, and may say it was not said to Sidekick (ignore: nothing is answered).
+     * The microphone heard it with Sidekick's name, or with no name in the reply window after an
+     * answer: the whole line and whose voice. The sorter reads that line, and may say it was not
+     * said to Sidekick (ignore: nothing is answered).
      */
     heard?: Heard;
     /** Called when the request first waits for the sorter's prompt to be read in (after a start). */
@@ -167,8 +168,8 @@ export async function decideRequest(
   // Pixel 5, once per start), and the chat says so instead of a bare "Thinking…".
   if (!cold && (sorter === 'reading' || sorter === 'none')) opts.onGettingReady?.();
   // Sorted as if no card waited: the card's pass said the request is about something else.
-  const sort = async (previous?: { q: string; a: string }, asHeard = true) => {
-    const heard = asHeard ? opts.heard : undefined;
+  // [heard]: the heard line, when ignore is offered for this sort.
+  const sort = async (previous: { q: string; a: string } | undefined, heard: Heard | undefined) => {
     const { text } = await askLlm(
       decidePrompt(
         question,
@@ -237,14 +238,20 @@ export async function decideRequest(
       };
     }
   }
-  let r = await sort(follow ? opts.previous : undefined);
+  // A line heard with no name in the reply window: the model has just said whether it replies to
+  // the last exchange. A reply is said to Sidekick, so it is sorted as any reply; only a line of
+  // its own may turn out to be talk for someone else (ignore).
+  let r = await sort(
+    follow ? opts.previous : undefined,
+    follow && opts.heard?.reply ? undefined : opts.heard,
+  );
   // A heard line said to Sidekick that got a word for more than one thing: the name before the
   // request was sorted as a thing of its own ("Sidekick, what's the weather tomorrow?" came back
   // "answer, weather" and was answered without the weather; decide bench, 5 Dec). It is not
   // ignored, so the request, the words after the name, is sorted again as a typed one is.
   if (opts.heard && r.several && r.decision.kind !== 'ignore') {
     const first = r.reply;
-    r = await sort(follow ? opts.previous : undefined, false);
+    r = await sort(follow ? opts.previous : undefined, undefined);
     r.reply = `${first} > ${r.reply}`;
   }
   // "Delete my …" pulls to delete_event whatever the thing is: the model then says what kind of
