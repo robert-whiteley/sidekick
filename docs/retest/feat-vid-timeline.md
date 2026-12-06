@@ -30,3 +30,12 @@ Settings → Storage (and Settings → Camera & audio → Keep) on an Android ph
 | Film 1 hour at the default profile and compare the video folder's growth with the shown per-hour estimate (T4) | Within 15%. (Does the 480p/HEVC profile row exist yet? It needs the camera area's profiles; the estimate already knows their sizes.)   |
 | Keep camera stills 30 days, small pictures forever, set the phone's clock 40 days forward on a test build (T6) | 640 px stills older than 30 days are gone, thumbnails remain and are thinned; log `[retention] N small pictures deleted`.              |
 | Fill the phone to under the reserve (T7)                                                                       | Oldest video goes first; a notice; no text or vectors are deleted.                                                                     |
+
+## Part 3: scenes and forgetting a video
+
+| Do                                                                                                  | Pass                                                                                                                                    |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Film a desk, then walk to another room for a few minutes, on the charger, wait for the hourly check | `[scenes] N made from M frames` in the log; the scenes' spans follow where you were (two scenes for two places, or a gap of 5 minutes). |
+| Run the check again straight away                                                                   | No second `[scenes]` line for the same frames.                                                                                          |
+| "Forget this video" on a link video (after the video work lands)                                    | A sheet says how many passages and pictures; after DELETE nothing of the video is found by a question, and the storage screen shrinks.  |
+| Delete the last hour, then ask what the camera saw in it (T8)                                       | Says nothing was seen; no scene of that hour is left.                                                                                   |
