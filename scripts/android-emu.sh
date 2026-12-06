@@ -195,7 +195,11 @@ flow_first_run() {
     [ $SECONDS -ge $end ] && { note 'first-run downloads not done after 10 minutes'; return 1; }
     # The picker of what Sidekick may use holds the chat until it is answered: Not now asks the
     # phone for nothing (a ticked item is asked only when Allow is tapped).
-    has '^Not now$' && { note 'integration picker: Not now'; tap '^Not now$'; }
+    # The buttons sit under the list, below the screen's edge: scroll down to them.
+    if has 'What should Sidekick be able to use'; then
+      has '^Not now$' || A shell input swipe 540 1700 540 400 300
+      has '^Not now$' && { note 'integration picker: Not now'; tap '^Not now$'; }
+    fi
     not_responding
     sleep 5
   done
