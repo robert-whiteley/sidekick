@@ -12,3 +12,11 @@ journal-v2 writer. The model licences could not be checked against the model car
 Plan tests this slice will later feed: S6 (covered lens says so), L4/L6 (no invented scene on a dark
 or blurred frame). Pass rule for the later wiring: a covered phone camera logs a frame with
 `dark` above 0.86 and the answer says the picture was dark.
+
+## CPU budget (added)
+
+Live camera memory on, phone pointed at a laptop playing video, off the charger, 10 minutes.
+Pass: `[frame] embed budget: N saved without a vector, cores=C` lines appear and C stays at or below
+1.1; `adb shell top -H` shows the `sidekick-embed*` threads well under the 4 cores of the baseline
+(vc23: 47 to 58 s a minute each); no "Phone is hot" slowdown within the first 10 minutes. Frames
+saved without a vector are embedded later on the charger.

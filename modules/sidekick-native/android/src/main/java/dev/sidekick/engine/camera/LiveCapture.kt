@@ -101,6 +101,8 @@ object LiveCapture {
   private var monitor: ScheduledFuture<*>? = null
   private var retention: ScheduledFuture<*>? = null
   @Volatile private var embedScheduled = false
+  private val budget = EmbedBudget()
+  @Volatile private var avgEmbedMs = 3_000L
   private val sizeCache = HashMap<String, Long>()
 
   fun root(ctx: Context) = File(ctx.filesDir, "camera")
@@ -394,6 +396,26 @@ object LiveCapture {
     val cfg = config
     val model = cfg.embedModelPath?.takeIf { File(it).exists() }
     if (model != null && !canEmbed(ctx)) return 5
+    // CPU budget: a long backlog keeps its newest frames' vectors; the rest are saved with none and
+    // the idle embedder takes them later. Over the minute's budget, one waiting frame is saved
+    // without a vector per pass and the model waits.
+    val now0 = System.currentTimeMillis()
+    val overBacklog = files.size > EmbedBudget.MAX_BACKLOG
+    val stale = if (overBacklog) files.dropLast(EmbedBudget.MAX_BACKLOG) else emptyList()
+    val overBudget = model != null && !budget.mayStart(now0, avgEmbedMs)
+    val skip = if (overBudget) files.take(maxOf(1, stale.size)) else stale
+    if (skip.isNotEmpty()) {
+      skip.forEach { f ->
+        runCatching { JSONObject(f.readText()) }.getOrNull()?.takeIf { File(it.optString("path")).exists() }?.let {
+          it.put("vector", JSONObject.NULL)
+          FrameJournal.append(ctx, it)
+        }
+        f.delete()
+      }
+      Log.i(TAG, "[frame] embed budget: ${skip.size} saved without a vector, cores=${"%.1f".format(budget.coresUsed(now0))}")
+      if (overBudget) return maxOf(1L, budget.waitMs(now0) / 1000).coerceAtMost(15L)
+      return 0
+    }
     val batch = files.take(EmbedGate.FRAMES_PER_CALL)
     val entries = batch.mapNotNull { f -> runCatching { JSONObject(f.readText()) }.getOrNull()?.let { f to it } }
     val usable = entries.filter { File(it.second.optString("path")).exists() }
@@ -406,7 +428,12 @@ object LiveCapture {
       FrameJournal.append(ctx, e)
     }
     batch.forEach { it.delete() }
-    Log.i(TAG, "journaled ${usable.size} frames (${if (vectors == null) "no vectors" else "embedded in ${System.currentTimeMillis() - t0} ms"})")
+    val took = System.currentTimeMillis() - t0
+    if (vectors != null) {
+      budget.record(System.currentTimeMillis(), took)
+      avgEmbedMs = (avgEmbedMs * 3 + took) / 4
+    }
+    Log.i(TAG, "journaled ${usable.size} frames (${if (vectors == null) "no vectors" else "embedded in $took ms"})")
     return if (files.size > batch.size) 0 else -1
   }
 
