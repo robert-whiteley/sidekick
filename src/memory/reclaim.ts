@@ -10,10 +10,12 @@
  * Freed pages are zeroed (secure_delete, set in db.ts), so deleted text doesn't linger either.
  */
 import type { DB } from '@op-engineering/op-sqlite';
-import { getDb, vecTableSql } from './db';
+import { getDb, vecTableSql, type VecType } from './db';
 import { errorLabel } from '../engine/log';
 
 export const VEC_TABLES = ['moments_vec', 'photos_vec', 'gallery_vec'] as const;
+/** The fast live-frame vectors: made when their model is known, with that model's size (timeline.ts). */
+const FRAMES_VEC2 = 'frames_vec2';
 /** vec0's default chunk size. */
 export const CHUNK_SLOTS = 1024;
 
@@ -32,13 +34,23 @@ export function vacuumWorthIt(freeBytes: number, fileBytes: number, force = fals
 const num = (r: { rows: Record<string, unknown>[] }) =>
   Number(Object.values(r.rows[0] ?? {})[0] ?? 0);
 
-async function rebuildVectors(d: DB, table: string) {
+/** The `type:dims` frames_vec2 was made with, or null when it does not exist. */
+async function framesVec2Shape(d: DB): Promise<string | null> {
+  const made = await d.execute('SELECT COUNT(*) FROM sqlite_master WHERE name = ?', [FRAMES_VEC2]);
+  if (!num(made)) return null;
+  const r = await d.execute('SELECT value FROM meta WHERE key = ?', ['frames_vec2_shape']);
+  return (r.rows[0]?.value as string | undefined) ?? null;
+}
+
+async function rebuildVectors(d: DB, table: string, shape?: string) {
+  const [type, dims] = shape ? shape.split(':') : [undefined, undefined];
+  const create = shape ? vecTableSql(table, Number(dims), type as VecType) : vecTableSql(table);
   await d.transaction(async (tx) => {
     await tx.execute(`CREATE TEMP TABLE IF NOT EXISTS reclaim_keep (id INTEGER, embedding BLOB)`);
     await tx.execute('DELETE FROM temp.reclaim_keep');
     await tx.execute(`INSERT INTO temp.reclaim_keep SELECT id, embedding FROM ${table}`);
     await tx.execute(`DROP TABLE ${table}`);
-    await tx.execute(vecTableSql(table));
+    await tx.execute(create);
     await tx.execute(
       `INSERT INTO ${table} (id, embedding) SELECT id, embedding FROM temp.reclaim_keep`,
     );
@@ -71,6 +83,17 @@ export function reclaimSpace(opts: { force?: boolean } = {}): Promise<ReclaimRes
         if (needsRebuild(capacity, live, opts.force)) {
           await rebuildVectors(d, t);
           rebuilt.push(t);
+        }
+      }
+      const shape2 = await framesVec2Shape(d);
+      if (shape2) {
+        const capacity = num(
+          await d.execute(`SELECT COALESCE(SUM(size), 0) FROM ${FRAMES_VEC2}_chunks`),
+        );
+        const live = num(await d.execute(`SELECT COUNT(*) FROM ${FRAMES_VEC2}_rowids`));
+        if (needsRebuild(capacity, live, opts.force)) {
+          await rebuildVectors(d, FRAMES_VEC2, shape2);
+          rebuilt.push(FRAMES_VEC2);
         }
       }
       // Merges the word index's segments, dropping deleted words.

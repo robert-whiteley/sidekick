@@ -1,0 +1,106 @@
+{
+  "id": "SK-TREES-01",
+  "about": "A park walk past seven trees, each drawn as a recognisable kind: oak, pine, birch, palm, weeping willow, apple tree (7 red apples) and a bare winter tree. The oak and the apple tree have a plaque. Each tree is fully in view for 6 s.",
+  "duration": 100,
+  "fps": 30,
+  "speech": [
+    {
+      "t": 8.0,
+      "t1": 10.8,
+      "speaker": "owner",
+      "text": "That is a lovely old oak tree over there."
+    },
+    {
+      "t": 40.0,
+      "t1": 42.1,
+      "speaker": "owner",
+      "text": "I think that one is a birch."
+    },
+    {
+      "t": 80.0,
+      "t1": 82.0,
+      "speaker": "owner",
+      "text": "Those apples look nearly ripe."
+    }
+  ],
+  "events": [
+    {
+      "id": "tree-1",
+      "kind": "tree",
+      "style": "oak",
+      "species": "oak",
+      "t0": 4,
+      "hold0": 7,
+      "hold1": 13,
+      "t1": 16,
+      "plaque": ["QUERCUS ROBUR", "English Oak, planted 1923"]
+    },
+    {
+      "id": "tree-2",
+      "kind": "tree",
+      "style": "pine",
+      "species": "pine",
+      "t0": 18,
+      "hold0": 21,
+      "hold1": 27,
+      "t1": 30
+    },
+    {
+      "id": "tree-3",
+      "kind": "tree",
+      "style": "birch",
+      "species": "birch",
+      "t0": 32,
+      "hold0": 35,
+      "hold1": 41,
+      "t1": 44
+    },
+    {
+      "id": "tree-4",
+      "kind": "tree",
+      "style": "palm",
+      "species": "palm",
+      "t0": 46,
+      "hold0": 49,
+      "hold1": 55,
+      "t1": 58
+    },
+    {
+      "id": "tree-5",
+      "kind": "tree",
+      "style": "willow",
+      "species": "weeping willow",
+      "t0": 60,
+      "hold0": 63,
+      "hold1": 69,
+      "t1": 72
+    },
+    {
+      "id": "tree-6",
+      "kind": "tree",
+      "style": "apple",
+      "species": "apple",
+      "t0": 74,
+      "hold0": 77,
+      "hold1": 83,
+      "t1": 86,
+      "apples": 7,
+      "plaque": ["MALUS DOMESTICA", "Orchard apple"]
+    },
+    {
+      "id": "tree-7",
+      "kind": "tree",
+      "style": "bare",
+      "species": "bare winter tree",
+      "t0": 88,
+      "hold0": 91,
+      "hold1": 97,
+      "t1": 100
+    }
+  ],
+  "counts": {
+    "trees": 7,
+    "apples": 7
+  },
+  "checkpoints": [10, 24, 38, 52, 66, 80, 94]
+}

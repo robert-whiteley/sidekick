@@ -88,6 +88,19 @@ public class SidekickNativeModule: Module {
       try Files.exportZip(json: json, files: files, destPath: destPath)
     }
 
+    // The encrypted backup file (Backup.swift): sealing and opening run off the JS thread.
+    AsyncFunction("backupWrite") {
+      (destPath: String, passphrase: String, names: [String], paths: [String]) -> [String: Any] in
+      Backup.result {
+        try Backup.write(dest: destPath, passphrase: passphrase, entries: Array(zip(names, paths)))
+      }
+    }
+
+    AsyncFunction("backupRead") {
+      (srcPath: String, passphrase: String, destDir: String) -> [String: Any] in
+      Backup.result { try Backup.read(src: srcPath, passphrase: passphrase, destDir: destDir) }
+    }
+
     // The offline place-name pack bundled with the app (see geo-pack.ts).
     Function("geoPack") { () -> Data? in
       let bundles = [Bundle.main, Bundle(for: SidekickNativeModule.self)]
@@ -355,6 +368,9 @@ public class SidekickNativeModule: Module {
         "installer": "",
       ]
     }
+
+    // The iPhone's state, one part at a time, as JSON (PhoneStatus.swift): read when asked.
+    Function("phoneStatus") { (part: String) -> String in PhoneStatus.read(part) }
 
     Function("headphonesOn") { () -> Bool in
       let worn: [AVAudioSession.Port] = [
