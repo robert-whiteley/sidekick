@@ -50,6 +50,8 @@ Sidekick works offline. It connects to the internet only in these cases:
 
 8. **"Is my app up to date?" — only when you ask.** When you ask Sidekick whether it is up to date, it asks the store once. On Android the Google Play Store app on your phone answers (Google Play's own update check; Play already knows which apps it installed). On iPhone Sidekick asks Apple's public App Store lookup (`itunes.apple.com`) for Sidekick's current version; the request names the app only, with no cookies, identifiers or anything about you, and like any internet request Apple sees your phone's IP address. Sidekick never checks the store on its own and never starts an update.
 
+9. **Links you send — only when you send one, with Online on.** The page is requested with no cookies, no referrer and no identifier (some pages are shown in a browser view nobody sees, which keeps nothing and cannot reach the app). A YouTube link is opened in a player nobody sees, on your phone, to read its captions and take a few pictures at set times; the player loads only YouTube's own hosts, plays muted, keeps cookies only for that one read, and cannot call the app. Only what is read from the video (its words and the text in the pictures) is kept, in your memory on the phone, with the link. For a video with no captions its sound is caught muted and turned into text on the phone. YouTube sees your IP address and the video's address, under its own policy; nothing else about you is sent. YouTube can stop this working, and the app then says it could not read the video.
+
 Full app updates come through Google Play or the App Store.
 
 ## Camera, microphone and other permissions

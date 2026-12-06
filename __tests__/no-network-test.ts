@@ -32,6 +32,9 @@ const ALLOWED = [
   'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/StoreUpdate.kt', // "Is my app up to date?": asks the Play Store app, only when asked
   'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/PageRender.kt', // render.ts, Android
   'modules/sidekick-native/ios/PageRender.swift', // render.ts, iPhone
+  'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/VideoPlayer.kt', // src/video/player.ts: a video link the user sent, read in a hidden player, video site hosts only
+  'modules/sidekick-native/ios/VideoPlayer.swift', // src/video/player.ts, iPhone
+  'src/video/player-script.ts', // runs inside the video's own page: reads again the caption request the player just made, same site
 ].sort();
 
 /**

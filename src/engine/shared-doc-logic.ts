@@ -91,6 +91,8 @@ export type Attachment = {
   screenFrames?: { path: string; atMs: number }[];
   /** The text read from them, "[0:38] PERMIT HOLDERS ONLY" (empty: none found). */
   screenText?: string;
+  /** A video link's own details (title, description), said before the rest. */
+  about?: string;
   /** A video's speech can't be read on this phone (only its pictures are). */
   noSpeech?: boolean;
 };
@@ -358,9 +360,10 @@ export function clockOf(ms: number): string {
 
 /** A video as text: what its still pictures show, then what is said. */
 export function videoText(
-  a: Pick<Attachment, 'frameNotes' | 'text' | 'noSpeech' | 'screenText'>,
+  a: Pick<Attachment, 'frameNotes' | 'text' | 'noSpeech' | 'screenText' | 'about'>,
 ): string {
   const parts: string[] = [];
+  if (a.about) parts.push(a.about);
   if (a.frameNotes) parts.push(`What is seen (still pictures through the video):\n${a.frameNotes}`);
   if (a.screenText) parts.push(`Text on screen, with the time it is seen:\n${a.screenText}`);
   if (a.text) parts.push(`What is said:\n${a.text}`);
