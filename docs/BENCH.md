@@ -1511,7 +1511,7 @@ change), through the sorter 14/14 and 15/15 (11/12, 15/15 and 14/15).
   (`ph-file-*`, scored with "own life and bugs").
 - With the live camera's preview open, "What does the sign say?" was answered without `look`
   (phone-fixes-1). The request line now says "(with the camera on)" in that state (the kept
-  prompt stays the same), `look`'s line includes "what is in front of me or the camera, what a
+  prompt stays the same), `look`'s line includes "what is in front of me, what a
   sign or label in view says", and five decide cases (`cam-*`: three for `look`, a timer and a
   word meaning with the camera on) are scored with "own life and bugs". All five right in three runs
   of three; the two file cases too. "What date is 90 days after …" went back to answer in all three
@@ -2477,6 +2477,13 @@ frames recall should have found handed over), scored by `score.ts` against the t
 system prompt), so the live-video recall work can be scored with the same table. No score is recorded
 here yet: the bench was written in a session with no model and no network to fetch one; the first
 run's baseline goes in this section.
+
+### Camera follow-up after the feed stops (fix/camera-follow-up)
+
+- `look`'s line and its cold gloss now also cover looking again at the last view ("or its last
+  view", "or look again at its last view"); "or the camera" left the line to pay for it (the sorter
+  budgets stay as they were). Two decide cases (`p-look-again`, `p-look-hint`) are added. Model
+  bench: run by `scripts/ship.mjs` on the branch; scores to be recorded here from that run.
 
 ### Google lookups: lookup line and lens_search (6 Dec 2026)
 
