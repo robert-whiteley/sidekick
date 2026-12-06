@@ -74,6 +74,23 @@ jobs:
       # arm64 only: every supported phone (incl. Pixel 5, all 2017+ flagships) is arm64; cuts build time.
       - run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
         working-directory: android
+      # The replay camera (a video file played as if filmed; modules/.../src/debug) must not be in
+      # the release build: neither its classes nor its manifest entry.
+      - name: The release APK has no replay camera
+        run: |
+          python3 - <<'PY'
+          import re, sys, zipfile
+          z = zipfile.ZipFile('android/app/build/outputs/apk/release/app-release.apk')
+          bad = []
+          for n in z.namelist():
+              if re.fullmatch(r'classes\d*\.dex', n) and b'camera/replay' in z.read(n):
+                  bad.append(n)
+          if 'dev.sidekick.debug.REPLAY'.encode('utf-16le') in z.read('AndroidManifest.xml'):
+              bad.append('AndroidManifest.xml')
+          if bad:
+              sys.exit('::error::the replay camera is in the release APK: ' + ', '.join(bad))
+          print('no replay camera in the release APK')
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sidekick-android-apk
