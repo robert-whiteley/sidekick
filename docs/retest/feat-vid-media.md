@@ -38,3 +38,33 @@ Setup: Live camera on, Listen on, the SK-WALK-01 video on the laptop in front of
 10. Turn TalkBack on and swipe through the cards.
     Pass: the time line is read as "Photo from 14:32, Kitchen" / "Clip from ..." / "Pictures from
     5 pictures, ...", every button is read by name, and the card is usable in light and dark theme.
+
+## Wake-time frames (plan F4, L6)
+
+Setup: Listen on, Live camera on, SK-WALK-01 playing in front of the phone (M2).
+
+11. While the permit sign (38 to 44 s) is up, say "Hey Sidekick, what does the sign say?" and
+    keep the video playing so a gate passes before you finish the question.
+    Pass: the log has `[wake] ask context frames=N lines=M` with N at least 1 about when you said
+    the name, and the answer is about PERMIT HOLDERS ONLY, not the scene after it [L6, 8 of 10].
+12. Same with the camera off.
+    Pass: `frames=0`, and the answer says the camera is off; it does not describe an old frame.
+13. Type a question a few seconds after a wake word that did not lead to a question.
+    Pass: the typed question uses the camera's newest picture (no `[wake] ask context` line).
+14. Say "Hey Sidekick, what was I saying a moment ago, and what is this?" after speaking a line.
+    Pass: `lines` is 1 or more; a line said by someone who has not agreed to be remembered (consent
+    mode, greyed "not saved" in the live conversation) is never quoted.
+
+## Live view and grid (plan F6, F7)
+
+15. Turn Live memory on with the camera open.
+    Pass: a small pill on the view says "Watching. Back camera" (the lens you chose; "USB camera"
+    with one plugged in). Pause from the notification: it says "Paused. Back camera is not
+    filming" within about 2 s. Warm the phone until the camera slows: "Slowed down: the phone is
+    warm. Back camera".
+16. Paste a video link.
+    Pass: a row under the camera area says "Reading “title”… N%" with Stop; Stop ends the read and
+    the row goes. When the read finishes the row goes by itself.
+17. Ask "Show me everything with a red door this week" with more than 8 matches.
+    Pass: a grid, newest first, 12 pictures with a time under each and "Show N more"; tapping one
+    opens it below the grid and swiping there moves to the pictures stored just before and after.

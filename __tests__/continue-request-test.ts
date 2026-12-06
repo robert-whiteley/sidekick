@@ -204,7 +204,14 @@ describe('a confirmation card answered in words (the card tool)', () => {
   it('is offered with its words and the request it confirms, while it is on screen', () => {
     expect(waitingCard(1000)).toBeNull();
     confirm(async () => true);
-    expect(waitingCard(2000)).toEqual({ text: words, question: ask, at: 1000 });
+    expect(waitingCard(2000)).toEqual({
+      text: words,
+      question: ask,
+      // Its buttons as shown (NoticeLines): the card pass asks which one the reply chooses.
+      yes: 'Delete',
+      no: 'Cancel',
+      at: 1000,
+    });
     // Nor a card left tap-only (opening a door, smart-home.ts), nor a permission card (the tap
     // asks the phone, not the user's OK).
     continueAfter({
