@@ -496,6 +496,7 @@ object LiveCapture {
     val cfg = config
     val model = cfg.embedModelPath?.takeIf { File(it).exists() }
     if (model != null && !canEmbed(ctx)) return 5
+    val started = System.currentTimeMillis()
     var done = 0
     var embedded = 0
     for (f in files.take(EMBED_RUN)) {
@@ -513,8 +514,12 @@ object LiveCapture {
       done++
       if (v != null) embedded++
     }
-    Log.i(TAG, "journaled $done frames ($embedded embedded)")
-    return if (files.size > done && done > 0) 0 else if (done == 0 && model != null) 5 else -1
+    val tookMs = System.currentTimeMillis() - started
+    Log.i(TAG, "journaled $done frames ($embedded embedded) in $tookMs ms")
+    // Pace the work: a phone filming and embedding flat out was at 5 cores and hot within 5 minutes.
+    // Idle for as long again (twice when already slowed for heat or battery) unless charging.
+    val rest = EmbedPace.restSec(tookMs, embedded, charging = deviceState(ctx).charging, throttled = rates?.reason != null)
+    return if (files.size > done && done > 0) rest else if (done == 0 && model != null) 5 else -1
   }
 
   /** Never the embedder beside the chat model on a small phone, and never during an answer. */
@@ -774,7 +779,8 @@ object LiveCapture {
 
   /** The newest [n] frames for a live question (oldest first); from keyframes if the camera is off. */
   fun latestFrames(ctx: Context, n: Int): List<Map<String, Any>> {
-    val fromRing = if (running) ring.latest(n) else emptyList()
+    // The sharpest of the last few seconds (a blurred frame made the model say "too blurry" every time).
+    val fromRing = if (running) ring.sharpest(n, System.currentTimeMillis()) else emptyList()
     if (fromRing.isNotEmpty()) return fromRing.map { mapOf("at" to it.at, "path" to materialize(ctx, it.at, it.payload)) }
     val now = System.currentTimeMillis()
     val files = keyframes(ctx, now - 2 * HourBuckets.HOUR_MS, now)

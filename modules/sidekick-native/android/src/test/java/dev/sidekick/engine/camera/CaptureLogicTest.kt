@@ -213,4 +213,12 @@ class CaptureLogicTest {
     assertFalse(UsbStall.stalled(startedAt = 0, lastFrameAt = 5_000, now = 12_000))
     assertTrue(UsbStall.stalled(startedAt = 0, lastFrameAt = 5_000, now = 13_000))
   }
+
+  @Test fun embeddingRestsAsLongAsItWorkedUnlessCharging() {
+    assertEquals(0L, EmbedPace.restSec(6_000, 1, charging = true, throttled = false))
+    assertEquals(6L, EmbedPace.restSec(6_000, 1, charging = false, throttled = false))
+    assertEquals(12L, EmbedPace.restSec(6_000, 1, charging = true, throttled = true))
+    assertEquals(0L, EmbedPace.restSec(6_000, 0, charging = false, throttled = false))
+    assertEquals(7L, EmbedPace.restSec(6_100, 1, charging = false, throttled = false))
+  }
 }
