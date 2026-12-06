@@ -310,11 +310,40 @@ export type VideoSlice = {
 
 export type FrameRef = { at: number; path: string };
 
+/** A lens the phone hands to apps (cameraLenses): the choices for the live camera's lens. */
+export type CameraLensInfo = {
+  name: 'back' | 'front' | 'wide' | 'tele';
+  id: string;
+  /** Focal length as on a 35 mm camera (0 = unknown). */
+  equivMm: number;
+  facing: 'back' | 'front';
+};
+
+/** A clip made from video segments (cameraClipBetween): play [path] from offsetMs for playMs. */
+export type ClipFile = {
+  path: string;
+  /** Wall-clock time of the file's start. */
+  fileStartMs: number;
+  offsetMs: number;
+  playMs: number;
+  /** The part of the wanted time the video really has. */
+  coveredFromMs: number;
+  coveredToMs: number;
+  /** Less than asked (video deleted by the keep period, or the camera was off). */
+  partial: boolean;
+};
+
 export type CameraStorage = {
   videoBytes: number;
   stillsBytes: number;
   framesBytes: number;
+  /** 320 px pictures, kept longer than the 640 px keyframes. */
+  thumbsBytes?: number;
   pendingBytes: number;
+  /** Length of the video on disk (closed segments): with videoBytes, this phone's bytes per hour of filming. */
+  videoRecordedMs?: number;
+  /** This phone can record HEVC (about half the size of AVC). */
+  hevcEncoder?: boolean;
   freeBytes: number;
   totalBytes: number;
   reserveBytes: number;
@@ -342,6 +371,19 @@ export type FrameJournalEntry = JournalPlace & {
   ocrNeeded: boolean;
   stillPath: string | null;
   source: 'usb' | 'phone' | string;
+  /**
+   * Version 2 lines (live camera, Android) also carry: the 320 px picture, how sharp, dark and
+   * moving the frame was (0..1 except sharp, which only compares frames of one camera), which
+   * phone lens or USB camera, whether the wake word was heard then. Absent on version 1 lines.
+   */
+  v?: 1 | 2;
+  thumb?: string;
+  sharp?: number;
+  dark?: number;
+  motion?: number;
+  src?: 'phone' | 'usb' | 'ios';
+  lens?: string;
+  wake?: boolean;
 };
 
 /** not-a-backup, newer, wrong-passphrase, damaged, or io (the phone could not read or write). */

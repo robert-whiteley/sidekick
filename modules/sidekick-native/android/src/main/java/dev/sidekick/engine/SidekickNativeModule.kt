@@ -3,6 +3,7 @@ package dev.sidekick.engine
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
+import dev.sidekick.engine.camera.cameraFrameFunctions
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
@@ -503,6 +504,17 @@ class SidekickNativeModule : Module() {
 
     AsyncFunction("photoEditUnload") { PhotoEdit.unload() }
 
+    // A photo of a page as a scanned page (PageScan.kt; the corners are found in JS).
+    AsyncFunction("pageGray") { path: String, maxEdge: Int -> PageScan.gray(path, maxEdge) }
+
+    // [numbers]: the four corners (x, y as fractions, clockwise from the top left), then the
+    // page's width and height, the black and white brightness, and the largest edge.
+    AsyncFunction("pageStraighten") { path: String, numbers: List<Double>, outPath: String ->
+      if (numbers.size != 13) error("thirteen numbers needed")
+      fun n(i: Int) = numbers[i].toInt()
+      PageScan.straighten(path, numbers.subList(0, 8), n(8), n(9), n(10), n(11), n(12), outPath)
+    }
+
     // A picture from plain shapes (Draw.kt): a chart drawn from numbers worked out in JS.
     AsyncFunction("drawPicture") { ops: String, width: Int, height: Int, outPath: String ->
       Draw.png(ops, width, height, outPath)
@@ -678,6 +690,7 @@ class SidekickNativeModule : Module() {
     Function("cameraPause") { paused: Boolean -> ListenService.setCameraPaused(paused) }
     Function("cameraStatus") { dev.sidekick.engine.camera.LiveCapture.status() }
     Function("cameraHold") { hold: Boolean -> dev.sidekick.engine.camera.LiveCapture.holdForAnswer(hold) }
+    cameraFrameFunctions { context }
     Function("cameraFramesDrain") { max: Int? -> dev.sidekick.engine.camera.FrameJournal.drain(context, max ?: Int.MAX_VALUE) }
     Function("cameraLatestFrames") { n: Int -> dev.sidekick.engine.camera.LiveCapture.latestFrames(context, n) }
     AsyncFunction("cameraVideoBetween") { fromMs: Double, toMs: Double ->
