@@ -185,7 +185,7 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
       - run: npm ci
-      - run: eas update --channel preview --environment preview --non-interactive --message "$MSG"
+      - run: for p in android ios; do eas update --channel preview --environment preview --platform $p --non-interactive --message "$MSG"; done
         env:
           MSG: ${{ github.event.head_commit.message }}
 
@@ -204,4 +204,5 @@ jobs:
           curl -sSLo gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           echo "$GITLEAKS_SHA256  gitleaks.tgz" | sha256sum -c -
           tar xzf gitleaks.tgz gitleaks
-          ./gitleaks git --no-banner --redact
+          # Only the history being tested: other branches' work-in-progress is scanned on their own runs.
+          ./gitleaks git --no-banner --redact --log-opts=HEAD
