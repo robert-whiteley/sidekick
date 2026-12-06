@@ -5,6 +5,7 @@ import {
   heldBack,
   levelFromStatus,
   MIN_GAP_MS,
+  RECENT_PASSES,
 } from '@/engine/background-budget';
 
 jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
@@ -70,18 +71,51 @@ describe('background pass budget', () => {
     expect(b.refusal(t, 'cool')).toMatch(/^budget used/);
   });
 
-  it('follows the measured times with a running average', () => {
+  it('plans for the longest of the recent passes, not their average (vc23: 4.6–17.8 s)', () => {
     const b = new BackgroundBudget();
-    b.record(0, 10 * S, 'facts');
-    expect(b.estimate('facts')).toBe(10 * S);
-    b.record(60 * S, 80 * S, 'facts'); // 20 s
-    expect(b.estimate('facts')).toBeGreaterThan(10 * S);
-    expect(b.estimate('facts')).toBeLessThan(20 * S);
-    for (let i = 0; i < 20; i++)
-      b.record(100 * S + i * 10 * S, 100 * S + i * 10 * S + 5 * S, 'facts');
-    expect(Math.round(b.estimate('facts'))).toBe(5 * S);
+    b.record(0, 10 * S, 'names');
+    expect(b.estimate('names')).toBe(10 * S);
+    b.record(60 * S, 60 * S + 17_800, 'names');
+    b.record(120 * S, 120 * S + 4_600, 'names');
+    expect(b.estimate('names')).toBe(17_800);
+    // The long one is forgotten once RECENT_PASSES shorter ones have been measured after it.
+    for (let i = 0; i < RECENT_PASSES - 2; i++)
+      b.record(200 * S + i * 30 * S, 200 * S + i * 30 * S + 5 * S, 'names');
+    expect(b.estimate('names')).toBe(17_800);
+    b.record(400 * S, 405 * S, 'names');
+    expect(b.estimate('names')).toBe(5 * S);
     b.reset();
-    expect(b.estimate('facts')).toBe(DEFAULT_ESTIMATE_MS);
+    expect(b.estimate('names')).toBe(DEFAULT_ESTIMATE_MS);
+  });
+
+  it('holds back the vc23 names pass: started at 73 s used, it took 17.7 s (ended at 91)', () => {
+    const b = new BackgroundBudget();
+    // Earlier names passes: 11 s on average, 17.8 s at the most.
+    b.record(0, 6 * S, 'names');
+    b.record(30 * S, 30 * S + 17_800, 'names');
+    b.record(60 * S, 60 * S + 9_200, 'names');
+    b.record(100 * S, 100 * S + 40 * S); // 73 s used in all
+    const t = 4 * MIN;
+    expect(Math.round(b.used(t) / S)).toBe(73);
+    expect(b.refusal(t, 'cool', 'names')).toBe(
+      'budget used (73 of 90 s in 10 min; names needs ~17.8 s)',
+    );
+  });
+
+  it('a pass queued behind another is checked again once that one has ended', () => {
+    const b = new BackgroundBudget(BUDGET_WINDOW_MS, undefined, 0);
+    b.record(0, 6 * S, 'names');
+    b.record(20 * S, 28 * S, 'followups');
+    b.record(40 * S, 40 * S + 61 * S); // 75 s used in all
+    const t = 3 * MIN;
+    // Both fit when they are queued together: 75 + 6 and 75 + 8.
+    expect(b.refusal(t, 'cool', 'names')).toBeNull();
+    expect(b.refusal(t, 'cool', 'followups')).toBeNull();
+    // The names pass runs long (9 s); as follow-ups reaches the model, 84 + 8 no longer fits.
+    b.record(t, t + 9 * S, 'names');
+    expect(b.refusal(t + 9 * S, 'cool', 'followups')).toBe(
+      'budget used (84 of 90 s in 10 min; followups needs ~8.0 s)',
+    );
   });
 
   it('still rolls the window: a held-back pass starts once old passes leave it', () => {

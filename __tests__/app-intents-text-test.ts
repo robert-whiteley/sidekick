@@ -2,16 +2,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const DIR = path.join(__dirname, '..', 'app-intents');
+const DIRS = ['app-intents', path.join('targets', 'widgets')].map((d) =>
+  path.join(__dirname, '..', d),
+);
 const BANNED = /\b(iphone|ipad|ipod|apple|siri|mac|ios|watchos|airpods)\b/i;
 
 describe('App Intents text', () => {
-  const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.swift'));
-  it('has intent files', () => expect(files.length).toBeGreaterThan(0));
+  // The widget extension's names and descriptions are shown by iOS in the same places.
+  const files = DIRS.flatMap((d) =>
+    fs
+      .readdirSync(d)
+      .filter((f) => f.endsWith('.swift'))
+      .map((f) => path.join(d, f)),
+  );
+  it('has intent files', () => expect(files.length).toBeGreaterThan(1));
   for (const f of files) {
-    it(`${f} names no Apple product in user-facing strings`, () => {
+    it(`${path.basename(f)} names no Apple product in user-facing strings`, () => {
       const lines = fs
-        .readFileSync(path.join(DIR, f), 'utf8')
+        .readFileSync(f, 'utf8')
         .split('\n')
         .filter((l) => !l.trim().startsWith('//'));
       const strings = lines.flatMap((l) => l.match(/"(?:[^"\\]|\\.)*"/g) ?? []);

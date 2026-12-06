@@ -16,7 +16,7 @@ export const onIphone = (): boolean => Platform.OS === 'ios';
 
 /** Words that mean nothing (or the wrong thing) to someone using the iPhone app. */
 export const ANDROID_ONLY_WORDS =
-  /\b(android|google play|play store|pixel|quick settings|tiles?|widgets?|notification shade|notification access|google assistant|fingerprint|PIN|foreground service|wake word|hey sidekick|home button|usb)\b|pictures\/|downloads\/|movies\//i;
+  /\b(android|google play|play store|pixel|quick settings|tiles?|notification shade|notification access|google assistant|fingerprint|PIN|foreground service|wake word|hey sidekick|home button|usb)\b|pictures\/|downloads\/|movies\//i;
 
 type Pair = { android: string; ios: string };
 

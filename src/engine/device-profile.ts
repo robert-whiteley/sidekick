@@ -170,14 +170,7 @@ export type PhoneFeature = {
  * Android ways in and hardware that an iPhone has no equivalent of: not listed there at all
  * ("Quick Settings tile: not possible" means nothing to an iPhone user).
  */
-const NOT_LISTED_ON_IPHONE = new Set([
-  'usbCamera',
-  'heat',
-  'assistant',
-  'tile',
-  'widget',
-  'splitAudio',
-]);
+const NOT_LISTED_ON_IPHONE = new Set(['usbCamera', 'heat', 'assistant', 'tile', 'splitAudio']);
 
 /** Pure: every feature, with whether this phone can do it and why not (tested). */
 export function phoneFeatures(p: DeviceProfile): PhoneFeature[] {
@@ -271,9 +264,10 @@ function allPhoneFeatures(p: DeviceProfile): PhoneFeature[] {
     },
     {
       id: 'widget',
-      name: 'Home-screen widget',
-      available: android,
-      why: ios ? 'Not built for iPhone yet' : 'Android only',
+      name: ios
+        ? 'Widgets for the Home Screen and Lock Screen, and Control Centre buttons'
+        : 'Home-screen widget',
+      available: true,
     },
     {
       id: 'splitAudio',
