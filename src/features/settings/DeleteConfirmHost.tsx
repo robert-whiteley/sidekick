@@ -32,6 +32,7 @@ function DeleteSheet({ req }: { req: DeleteRequest }) {
     <Sheet
       visible
       title={req.title}
+      summary={`${req.lines.join(' ')} This can’t be undone.`}
       onClose={cancelDelete}
       footer={
         <View style={styles.row}>

@@ -5,7 +5,7 @@ Tools and how to rerun: [bench/README.md](../bench/README.md).
 
 ## What the app showed, in the model's context (6 Dec 2026)
 
-**What is measured.** Cases added to `bench/llm/`: decide (`app-card-said`, `app-why-failed`, `app-notice-what`: the `help` tool is chosen), fill (the same three: `about: 'recent'`) and context (`app-note-update`, `app-note-failed`: a given turn carries an `[app] …` line and the question after it is answered from that line, kept and after a reload). Not yet run: the scores come from the checks `scripts/ship.mjs` starts on the pull request and are added here when they are in.
+**What is measured.** Cases added to `bench/llm/`: decide (`app-card-said`, `app-why-failed`, `app-notice-what`: the `help` tool is chosen), fill (the same three: `about: 'recent'`) and context (`app-note-update`, `app-note-failed`: a given turn carries an `[app] …` line and the question after it is answered from that line, kept and after a reload). Three more cases per bench ask what is on the screen (`app-screen-now`, `app-banner`, `app-dialog-what`: `help` with `about: 'screen'`). Not yet run: the scores come from the checks `scripts/ship.mjs` starts on the pull request and are added here when they are in.
 
 ## Voices and transcription (26 Nov 2026)
 
