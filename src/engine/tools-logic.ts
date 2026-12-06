@@ -771,7 +771,7 @@ export const TOOLS: ToolSpec[] = [
     // off. The sorter's pick carries the tense: the argument step cannot be trusted with it
     // (bench: `earlier` was left out or false for half the past-tense questions).
     name: 'look_back',
-    desc: 'find what the camera saw earlier, from its kept pictures (where I left something, when I last saw it, how many I passed, show me the video)',
+    desc: 'a question in the past tense about what the camera saw before, answered from its kept pictures (where did I leave something, when did I last see it, how many did I pass, show me the video)',
     kind: 'info',
     args: {
       thing: s('what to find or read, in a few words'),
