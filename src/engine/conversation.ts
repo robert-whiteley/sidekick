@@ -102,7 +102,13 @@ export function isContextFull(e: unknown): boolean {
 }
 
 /** One question and answer, as shown in the chat (not the memory notes sent with it). */
-export type Turn = { q: string; a: string; at: number };
+export type Turn = {
+  q: string;
+  a: string;
+  at: number;
+  /** The app's own notes that came with the question ("[app] …" lines, shown.ts), kept with it. */
+  notes?: string;
+};
 
 export type ChatState = {
   /** Running summary of everything before [turns]. */
@@ -167,7 +173,7 @@ export function chatTurns(
   for (const t of n ? state.turns.slice(-n) : []) {
     if (!t.q.trim() || !t.a.trim()) continue;
     out.push(
-      { role: 'user', text: questionPart(t.q, new Date(t.at)) },
+      { role: 'user', text: `${t.notes ?? ''}${questionPart(t.q, new Date(t.at))}` },
       { role: 'model', text: t.a },
     );
   }
@@ -255,8 +261,8 @@ export class Conversation {
   }
 
   /** A question was answered: [promptChars] is everything sent for it (notes included). */
-  record(q: string, a: string, promptChars: number, now: number) {
-    this.state.turns.push({ q, a, at: now });
+  record(q: string, a: string, promptChars: number, now: number, notes?: string) {
+    this.state.turns.push(notes ? { q, a, at: now, notes } : { q, a, at: now });
     this.used += tokensOf(promptChars + a.length);
     this.lastAt = now;
     this.lastSpokeAt = now;

@@ -10,6 +10,7 @@ import type { PlannedAction } from '@/integrations/types';
 
 import { answerStopped } from './llm';
 import { type FileAsk, saveSheets, saveText, shapeOf } from './save-as';
+import { scanToPdf } from './scan';
 import { contentFromAttachment } from './shared-doc';
 import { type Attachment, docLabel, unreadLine } from './shared-doc-logic';
 
@@ -25,7 +26,16 @@ export async function fileFromAttachment(
   if (a.error) return { plan: say(a.error) };
   let plan: PlannedAction;
   let update: Partial<Attachment> | undefined;
-  if (ask.content === 'attached' && a.kind === 'sheet' && a.sheets?.length) {
+  if (ask.content === 'attached' && ask.format === 'pdf' && a.photos?.length) {
+    // The photos themselves as a PDF: each one a page, straightened and readable (scan.ts).
+    plan = await scanToPdf(a.photos, ask.name, onStatus);
+    const files = (a.sections?.length ?? 0) + (a.skipped?.length ?? 0) - a.photos.length;
+    if (files > 0 && plan.kind === 'reply')
+      plan = {
+        ...plan,
+        text: `${plan.text} It holds the photos; the files sent with them are not in it.`,
+      };
+  } else if (ask.content === 'attached' && a.kind === 'sheet' && a.sheets?.length) {
     // The spreadsheet itself in another format: its cells, written by code alone.
     onStatus('Making the file…');
     plan = await saveSheets(a.sheets, namedAfter(ask, a));

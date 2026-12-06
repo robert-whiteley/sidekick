@@ -42,7 +42,6 @@ import {
   firstUrl,
   labelSpeakers,
   parseRecordingLines,
-  pdfPartLine,
   unreadLine,
   recordingReadyLine,
   SHEET_SUMMARY_QUESTION,
@@ -56,6 +55,7 @@ import { answerSheetQuestion, SHEET_SYSTEM } from './sheet-query';
 import { type ReadAsk, readAndAnswer } from './long-read';
 import { errorLabel, logLabel } from './log';
 import { safeFileName } from './device-tools-logic';
+import { drawChart } from './save-as';
 
 export type SharedAnswer = {
   text: string;
@@ -586,8 +586,7 @@ async function readLink(
       : { ok: false, url, why: `I couldn't make out the picture "${r.name}".` };
   }
   const note =
-    (a.kind === 'pdf' ? pdfPartLine(a) : null) ??
-    (a.partial ? '(The file was too long to read all of it.)' : undefined);
+    unreadLine(a) ?? (a.partial ? '(The file was too long to read all of it.)' : undefined);
   return { ok: true, url: r.url, title: a.name, text: a.text ?? '', note, attachment: a };
 }
 
@@ -994,7 +993,6 @@ async function answerSheet(
     const title = chartTitleOf(r.table);
     const spec = chartFromRows(r.table, r.chart, title);
     if (spec && drawable(spec)) {
-      const { drawChart } = await import('./save-as');
       const drawn = await drawChart(spec, safeFileName(title, 'Chart', 'png'));
       if (drawn.kind === 'reply' && drawn.picture)
         return {
