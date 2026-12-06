@@ -379,6 +379,14 @@ class SidekickNativeModule : Module() {
       VideoFrames.extractAt(context, path, timesMs, outDir, maxEdge)
     }
 
+    // A page that needs JavaScript: loaded in a browser view nobody sees, with nothing kept and
+    // no way into the app, and its text handed back (PageRender.kt). Null when it can't be shown.
+    AsyncFunction("renderPage") { url: String, userAgent: String, timeoutMs: Int, maxChars: Int, promise: Promise ->
+      PageRender.render(context, appContext.currentActivity, url, userAgent, timeoutMs, maxChars) {
+        promise.resolve(it)
+      }
+    }
+
     // Wi-Fi from a QR code: the system "Save this network?" sheet (Android 11+); false if not shown.
     Function("wifiAddNetwork") { ssid: String, password: String?, security: String -> Codes.addWifi(context, ssid, password, security) }
 
