@@ -1748,6 +1748,37 @@ the typed request it holds (`decide.ts`).
 - Fill with the bank case: 268/273 (main 268/272; the bank case right).
 - Nothing here was tried on a phone (docs/retest/feat-trust-routing.md).
 
+### A line heard in the reply window: is it for Sidekick? (5 Dec 2026, cloud model benches)
+
+After anything Sidekick answers or shows, the owner's next line is taken without the wake word
+(`reply-window.ts`). Such a line now reaches the sorter as a heard line (`Heard.reply`): the
+reply pass (A or B) runs first, as for every request; A (a reply to the last exchange) is sorted
+as a reply with no `ignore` offered; B is sorted with `REPLY_IGNORE_LINE` read with the request
+(its own line and two made-up examples, 425 characters, read only with such a line; the kept
+prompt is unchanged). No extra model pass.
+
+Twelve made-up cases, each after a real-looking exchange (the decide bench's "heard in the reply
+window" group): five lines for someone else ("Mum, dinner's nearly ready, come down.", "Kids,
+shoes on, we're leaving in two minutes."), and seven for Sidekick (a follow-up "And on
+Saturday?", new requests for a timer, a reminder and a fact, the reply "Sam Lee." to "Which
+Sam…?", "Thanks.", "And Chile?"). Gemma 4 E2B on the cloud runner, asked once, on
+`feat/listen-followups`:
+
+| Group                          | This branch |
+| ------------------------------ | ----------- |
+| Decide (211)                   | 202         |
+| Own life and bugs (133)        | 118         |
+| Follow-ups (12)                | 11          |
+| State tools (20)               | 19          |
+| With a card waiting (16)       | 15          |
+| Heard with its name (10)       | 9           |
+| Heard in the reply window (12) | 12          |
+
+Main was not run again beside it: its last recorded scores are decide 202, own life and bugs
+117–118, card cases 15/16 and heard with its name 9/10 ("A card answered in words", above), so
+nothing moved. The decide misses are the ones listed there. Not measured: real overheard talk on a phone; a line the
+model wrongly answers is a bench case to add, not a word rule.
+
 ### Sidekick's own state, the phone's state and phone control (5 Dec 2026, cloud model benches)
 
 Three existing tools took on more, with no new tool. Each row is one run of `model-benches.yml`

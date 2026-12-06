@@ -41,16 +41,12 @@ export const notifyFollowupsChanged = changed;
 
 /**
  * Lines said, typed to the assistant or noted on a photo that haven't been read for follow-ups
- * (oldest first). A typed line comes with both sides of its exchange ([typed]): mostly it is a
- * question or a request already carried out, so the model says first whether it is read at all
- * (followup-inference.ts).
+ * (oldest first). A typed line is the owner's side of a saved exchange, read like a said one.
  */
 export async function linesForFollowups(
   limit: number,
   now = Date.now(),
-): Promise<
-  { id: number; at: number; text: string; who: string; typed?: { asked: string; reply: string } }[]
-> {
+): Promise<{ id: number; at: number; text: string; who: string }[]> {
   const db = await getDb();
   const r = await db.execute(
     `SELECT m.id, m.at, m.text, m.kind, s.name, s.is_owner, s.heard_as FROM moments m

@@ -88,6 +88,7 @@ import { makePicture } from './picture';
 import { answerLocation } from './location';
 import { liveCameraOn } from './live-camera';
 import { aboutAppNow, feedbackNow } from './about-app';
+import { askFramePath } from './live-context';
 import { latestFramePaths } from '@/memory/frames';
 import { previewFrame, previewOpen } from './camera-preview';
 import { recallPrompt } from '@/memory/recall-logic';
@@ -595,6 +596,10 @@ async function answerRequest(
       readBackId,
       browserQuery: plan.kind === 'reply' ? plan.browserQuery : undefined,
       links: plan.kind === 'reply' ? plan.links : undefined,
+      media:
+        plan.kind === 'reply' && plan.picture
+          ? [{ momentAt: 0, kind: 'photo', path: plan.picture }]
+          : undefined,
     };
   };
   // Translation of [given] (or, from the camera, the text in view read exactly by OCR).
@@ -983,7 +988,9 @@ async function answerRequest(
           ? last
           : undefined,
       draftOpen,
-      ...(card ? { card: { text: card.text, question: card.question } } : {}),
+      ...(card
+        ? { card: { text: card.text, question: card.question, yes: card.yes, no: card.no } }
+        : {}),
       photo: !!photoNow,
       file: !!opts?.attached,
       device: {
@@ -1161,7 +1168,9 @@ async function answerRequest(
   // Live off but the camera preview open on the Ask screen: a picture from it (camera-preview.ts).
   const liveFrame =
     !image && lookNow
-      ? (latestFramePaths(1).at(-1) ?? (liveNow() ? null : await previewFrame()))
+      ? ((await askFramePath()) ??
+        latestFramePaths(1).at(-1) ??
+        (liveNow() ? null : await previewFrame()))
       : null;
   // Asked what the camera sees with nothing to look at: said, never answered blind.
   if (lookNow && !image && !liveFrame)

@@ -6,8 +6,10 @@
  * reason. "Add a column" returns the changed sheet, which can be saved as CSV. The model call is
  * passed in, so this is tested without one (__tests__/sheet-query-test.ts).
  */
+import { CHART_KINDS, type ChartKind } from '@/files/chart';
 import {
   addColumn,
+  Arr,
   findColumn,
   FormulaError,
   type FormulaContext,
@@ -16,6 +18,7 @@ import {
   runFormula,
   splitFormulas,
   splitTop,
+  type Value,
 } from '@/files/formula';
 import {
   colName,
@@ -24,6 +27,7 @@ import {
   formatValue,
   fullestColumn,
   onlyNumberColumn,
+  type Scalar,
   type Sheet,
   sheetSummary,
   tableOf,
@@ -48,7 +52,16 @@ const FILL_TOKENS = 260;
 
 export type SheetAnswer =
   /** Worked out: the answer text (result + formula), and the changed sheets after a new column. */
-  | { kind: 'answer'; text: string; formula: string; sheets?: Sheet[] }
+  | {
+      kind: 'answer';
+      text: string;
+      formula: string;
+      sheets?: Sheet[];
+      /** The result when it is a table (a value for each group, matching rows), header first. */
+      table?: Scalar[][];
+      /** A chart of the table was asked for: its kind. */
+      chart?: ChartKind;
+    }
   /** The model said the tool doesn't fit (a question about the sheet's words): read it instead. */
   | { kind: 'read' }
   /** No formula worked, after one retry: the reason, for the reply. */
@@ -340,6 +353,20 @@ function overallLine(formula: string, aggregate: string, ctx: FormulaContext): s
   }
 }
 
+/**
+ * A result as rows, header first, when it is a table of at least two rows: what a chart or a
+ * file is made from, cell for cell. [head]: the columns' names when the result has none.
+ */
+export function resultRows(v: Value, head: string[] = []): Scalar[][] | undefined {
+  if (!(v instanceof Arr) || v.rows < 2 || !v.cols) return undefined;
+  const names = v.headers?.some(Boolean) ? v.headers : head;
+  const rows: Scalar[][] = names.some(Boolean)
+    ? [Array.from({ length: v.cols }, (_, c) => names[c] ?? '')]
+    : [];
+  for (let r = 0; r < v.rows; r++) rows.push(Array.from({ length: v.cols }, (_, c) => v.at(r, c)));
+  return rows;
+}
+
 /** The answer text: what it is, the result, and the formula used. */
 export function sheetAnswerText(result: string, formula: string, label?: string): string {
   const multi = result.includes('\n');
@@ -407,6 +434,7 @@ export async function answerSheetQuestion(
         if (group && v.args.show == null) v.args.show = 'named';
       }
       let formula = typeof v.args.formula === 'string' ? v.args.formula : '';
+      const chart = CHART_KINDS.find((k) => k === v.args.chart);
       try {
         let aggregate = String(v.args.aggregate ?? '').trim();
         // A follow-up with no column: the earlier answer's, and its aggregate. "the least" written
@@ -436,8 +464,10 @@ export async function answerSheetQuestion(
         // aggregate and of alone, with no formula, are one result over all rows ("add up the net
         // prices" filled {"aggregate": "sum", "of": "B"}: cloud emulator, 28 Nov).
         if ((group || (aggregate && !formula.trim())) && !column) {
+          // A chart of groups shows each of them, whatever "show" was left at.
           const asked = group
-            ? inColumn(readShow(v.args.show, v.args.groups), sheets[sheet], group)
+            ? (inColumn(readShow(v.args.show, v.args.groups), sheets[sheet], group) ??
+              (chart ? { each: true as const } : null))
             : null;
           // The model's formula is kept unless it asked for each value or the top one, or gave none.
           if ((asked && ('each' in asked || 'top' in asked)) || !formula.trim())
@@ -510,6 +540,8 @@ export async function answerSheetQuestion(
                 label,
               ),
               formula: asFormula(formula),
+              table: resultRows(value, group ? [group, of ? `${agg} of ${of}` : agg] : []),
+              chart,
             };
           }
         }
