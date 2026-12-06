@@ -111,16 +111,25 @@ test('each budgeted pass is checked as it reaches the model, not only when it wa
   // vc23: a names pass and a follow-ups pass were queued together after one check each; the
   // follow-ups pass then started at once after the names pass had used the budget (101 of 90 s).
   budget.resetBackgroundBudget();
+  // The clock moves on by the pass's own time: on the real clock a mocked pass could end in the
+  // millisecond it started, and a pass of no length is not counted (it failed now and then).
+  let clock = Date.now();
+  const now = jest.spyOn(Date, 'now').mockImplementation(() => clock);
   mockNative.llmGenerate.mockImplementationOnce(async () => {
     await flush();
+    clock += 17_700;
     return { ...STATS, totalMs: 17_700 };
   });
-  const names = llm.askLlmInBackground('names?', null, undefined, 'names');
-  const followups = llm.askLlmInBackground('followups?', null, undefined, 'followups');
-  await expect(names).resolves.toMatchObject({ text: '' });
-  await expect(followups).rejects.toBeInstanceOf(llm.BackgroundDeferred);
-  expect(mockNative.llmGenerate).toHaveBeenCalledTimes(1);
-  budget.resetBackgroundBudget();
+  try {
+    const names = llm.askLlmInBackground('names?', null, undefined, 'names');
+    const followups = llm.askLlmInBackground('followups?', null, undefined, 'followups');
+    await expect(names).resolves.toMatchObject({ text: '' });
+    await expect(followups).rejects.toBeInstanceOf(llm.BackgroundDeferred);
+    expect(mockNative.llmGenerate).toHaveBeenCalledTimes(1);
+  } finally {
+    now.mockRestore();
+    budget.resetBackgroundBudget();
+  }
 });
 
 test('a pass without a kind (a chat summary) is counted but never held back', async () => {
