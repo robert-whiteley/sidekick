@@ -181,6 +181,8 @@ const SAFE: RegExp[] = [
  */
 const REVIEWED: Record<string, string[]> = {
   'src/engine/store-update.ts': ['state.state'], // newer | current | unknown
+  'src/engine/long-read.ts': ['read'], // parts read: a count
+  'src/engine/save-as.ts': ['spec.kind'], // bar | line | pie | scatter
   'src/engine/assistant.ts': [
     'reason', // why the chat is being shortened: 'idle' | 'full' | …
     'c.usedTokens()',
@@ -198,6 +200,9 @@ const REVIEWED: Record<string, string[]> = {
   ],
   // A pass kind (facts | names | …), why it waits (phone hot | budget used (N of N s …)), token
   // counts, seconds and the thermal level (cool | warm | hot).
+  // what: which step (save, pick, restore); counts of rows and files; the backup layout's number.
+  'src/backup/backup-ui.ts': ['what'],
+  'src/backup/backup.ts': ['total', 'opened.files', 'manifest.dataVersion', 'rows', 'files'],
   'src/engine/background-budget.ts': [
     'kind',
     'why',
@@ -225,7 +230,14 @@ const REVIEWED: Record<string, string[]> = {
   'src/engine/picture.ts': ['r.width', 'r.height', 'r.ms'],
   'src/engine/routines.ts': ['r.id'], // "r" + time + random, not what was said
   // src: " · N memories"; voiceMs: a time; why: a fixed reason (notSpokenWhy).
-  'src/features/ask/AskScreen.tsx': ['r.ms', 'r.ttftMs', 'src', 'voiceMs', 'why'],
+  'src/features/ask/AskScreen.tsx': [
+    'r.ms',
+    'r.ttftMs',
+    'src',
+    'voiceMs',
+    'why',
+    'replyWindowLabel(windowState)', // one of four fixed labels (reply-window.ts)
+  ],
   'src/files/read.ts': ['type', 'extOf(e.name)'], // file kind, file ending
   'src/memory/db.ts': ["suffix || 'the file'", "moved.join(', ') || 'nothing'"], // -wal, -shm, db
   'src/memory/photo-ocr.ts': ['momentId'],

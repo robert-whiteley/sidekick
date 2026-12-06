@@ -8,6 +8,8 @@
  * Pure state + listeners; the chat screen renders them. Tested.
  */
 
+import type { ApprovalRequest } from './approval-logic';
+
 export type NoticeAction = { label: string; id: string };
 
 export type Notice = {
@@ -33,6 +35,11 @@ export type Notice = {
    * line) belongs to the chat it came in and leaves with it.
    */
   app?: boolean;
+  /**
+   * A tool call waiting for the user's tap (approvals.ts): what it reaches, who it goes to, the
+   * exact text and the attachments, drawn with a thumbnail each.
+   */
+  approval?: ApprovalRequest;
   /** One card per group: posting another of the same group replaces it (an Approve card per setting). */
   group?: string;
   at: number;
@@ -47,6 +54,14 @@ export function actionable(n: Pick<Notice, 'armAt' | 'expiresAt'>, now: number):
   if (n.armAt !== undefined && now < n.armAt) return false;
   if (n.expiresAt !== undefined && now >= n.expiresAt) return false;
   return true;
+}
+
+/**
+ * The label of the button that closes a decision card without acting (NoticeLines): Cancel on an
+ * approval card, Not now on another. Also what the card pass offers as the card's B (decide.ts).
+ */
+export function dismissLabel(n: Pick<Notice, 'armAt' | 'expiresAt'>): string {
+  return n.armAt !== undefined || n.expiresAt !== undefined ? 'Cancel' : 'Not now';
 }
 
 const DECISION_REPEAT_MS = 24 * 60 * 60_000;

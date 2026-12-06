@@ -107,4 +107,6 @@ export type PlannedAction =
       browserQuery?: string;
       /** The items the reply is about, each opened in its own app on tap. */
       links?: ItemLink[];
+      /** A picture made for the reply (a chart), shown with it in the chat: its file's path. */
+      picture?: string;
     };

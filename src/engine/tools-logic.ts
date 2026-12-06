@@ -12,9 +12,12 @@
  */
 
 import { HEALTH_KINDS } from '@/integrations/health-logic';
+import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logic';
+import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-logic';
 import { HOME_ACTIONS } from '@/integrations/home-assistant-logic';
 
 import { ACTIVITY_KINDS } from './activity-logic';
+import type { ToolRisk } from './approval-logic';
 import { STATUS_PARTS } from './app-status-logic';
 import { DEVICE_TOOLS } from './device-tools-logic';
 import { SETTING_GROUPS, SETTING_IDS, SETTING_OPS } from './settings-registry';
@@ -43,6 +46,11 @@ export type ToolSpec = {
   desc: string;
   kind: ToolKind;
   args: Record<string, ArgSpec>;
+  /**
+   * The tool's declared risk (approval-logic.ts), for a tool that is not in TOOL_RISK there. A
+   * test fails for a catalog tool with neither.
+   */
+  risk?: ToolRisk;
 };
 
 const s = (desc?: string, required = false): ArgSpec => ({ type: 'string', desc, required });
@@ -158,6 +166,10 @@ export const SHEET_TOOL: ToolSpec = {
         'result, or only the groups in groups',
     },
     groups: s('with show named: the groups asked about, comma-separated'),
+    chart: {
+      ...oneOf(['bar', 'line', 'pie', 'scatter']),
+      desc: 'only when a chart or graph is asked for: its kind',
+    },
     label: s('what the result is, a few words'),
     new_column: s(
       'when asked to add a column: its name; the formula is then written for one row and ' +
@@ -190,6 +202,55 @@ export const SMART_HOME_TOOL: ToolSpec = {
   },
 };
 
+/** What each part of the phone's state holds: the hint the model reads, and how its own word for one is read. */
+const PHONE_INFO_HOLDS: Record<string, string[]> = {
+  connections: [
+    'Bluetooth',
+    'Wi-Fi',
+    'mobile data',
+    'airplane mode',
+    'hotspot',
+    'NFC',
+    'location',
+    'carrier',
+  ],
+  sound: ['volume', 'ringer', 'Do Not Disturb', 'headphones', 'next alarm'],
+  display: ['brightness', 'dark mode', 'rotation', 'screen timeout'],
+  device: ['model', 'system version', 'security patch', 'uptime', 'default apps'],
+};
+const PHONE_INFO_HINT = Object.entries(PHONE_INFO_HOLDS)
+  .map(([k, v]) => `${k}: ${v.join(', ')}`)
+  .join('; ');
+
+/**
+ * phone_info's part in the shapes the model writes: the part as a key ({"connections":
+ * "Bluetooth"}), the thing asked about for its part ({"what": "dark mode"}), an app alone
+ * ({"app": "WhatsApp"}) (cloud bench, 5 Dec).
+ */
+function phoneInfoArgs(args: Record<string, unknown>, spec: ToolSpec): Record<string, unknown> {
+  const values = spec.args.what?.values ?? [];
+  const plain = (x: unknown) =>
+    typeof x === 'string'
+      ? x
+          .trim()
+          .toLowerCase()
+          .replace(/[\s_-]+/g, ' ')
+      : '';
+  const part = (x: unknown) => {
+    const t = plain(x);
+    if (!t) return '';
+    if (values.includes(t.replace(/ /g, '_'))) return t.replace(/ /g, '_');
+    const held = Object.entries(PHONE_INFO_HOLDS).find(([, v]) => v.some((h) => plain(h) === t));
+    return held ? held[0] : '';
+  };
+  const keys = Object.keys(args).filter((k) => k !== 'what' && values.includes(k.toLowerCase()));
+  const what =
+    part(args.what) ||
+    (keys.length === 1 ? keys[0].toLowerCase() : '') ||
+    (typeof args.app === 'string' && args.app.trim() ? 'apps' : '');
+  return what ? { ...args, what } : args;
+}
+
 /**
  * The pages of the phone's own settings phone_setting can open (PhoneControls.kt openPanel).
  * Android lets no app flip these switches, so the page opens and the user does it there.
@@ -218,6 +279,19 @@ export const PHONE_PAGES = [
   'vpn',
   'about_phone',
   'sidekick_app',
+  'media_output',
+  'battery',
+  'do_not_disturb',
+  'default_apps',
+  'privacy',
+  'accounts',
+  'developer',
+  'system_update',
+  'cast',
+  'wallpaper',
+  'night_light',
+  'printing',
+  'home_screen',
 ] as const;
 export type PhonePage = (typeof PHONE_PAGES)[number];
 
@@ -434,9 +508,9 @@ export const TOOLS: ToolSpec[] = [
       minutes: num(1, 10080, false, 'how long it lasts, if said, e.g. 30 or 90'),
       place: s(),
       repeat: oneOf(['daily', 'weekly', 'monthly', 'yearly']),
-      remind: num(0, 40320, false, 'minutes before it to remind me, if said'),
-      calendar: s('which of my calendars, if named'),
-      invite: s('who to invite, if said: names or emails'),
+      remind: num(0, 40320, false, 'reminder minutes before, if said'),
+      calendar: s('which calendar, if named'),
+      invite: s('who to invite, if said'),
     },
   },
   {
@@ -568,26 +642,46 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'phone_setting',
     desc:
-      'torch, volume, do not disturb, brightness, or open a page of the phone’s own settings ' +
-      '(wifi, bluetooth, airplane mode, hotspot, battery saver, location, display, sound and ' +
-      'others; not the camera or listening)',
+      'change a phone setting: torch, volume, ringer (silent, vibrate), do not disturb, ' +
+      'brightness, auto-rotate, screen timeout, turn Bluetooth or Wi-Fi on or off; or open a ' +
+      'page of the phone’s own settings (airplane mode, hotspot, battery saver, location, ' +
+      'display, sound and others; not the camera or listening)',
     kind: 'action',
     args: {
-      setting: oneOf(['torch', 'volume', 'dnd', 'brightness', ...PHONE_PAGES], true),
+      setting: oneOf(
+        [
+          'torch',
+          'volume',
+          'ringer',
+          'dnd',
+          'brightness',
+          'auto_rotate',
+          'screen_timeout',
+          ...PHONE_PAGES,
+        ],
+        true,
+      ),
       on: bool(false),
       level: num(0, 100, false, 'percent'),
-      change: oneOf(['up', 'down', 'mute', 'unmute', 'max', 'auto']),
+      change: oneOf(['up', 'down', 'mute', 'unmute', 'max', 'auto', ...RINGER_MODES]),
+      stream: oneOf([...VOLUME_STREAMS]),
+      seconds: num(5, 3600, false, 'for screen_timeout'),
     },
   },
   {
     name: 'phone_info',
     // Steps moved to the health tool's line; asked here they are still answered (tools.ts).
-    desc: 'battery, storage, screen time, or what I copied',
+    desc: 'read the phone’s state, changing nothing: battery, storage, memory, is Bluetooth, Wi-Fi, dark mode or another switch on, volume and brightness levels, phone model and Android version, which apps are installed, screen time, or what I copied',
     kind: 'info',
     args: {
-      what: oneOf(['battery', 'storage', 'steps', 'screen_time', 'clipboard'], true),
+      what: {
+        type: 'string',
+        values: [...PHONE_STATUS_KINDS, 'storage', 'steps', 'screen_time', 'clipboard'],
+        required: true,
+        desc: PHONE_INFO_HINT,
+      },
       day: oneOf(['today', 'yesterday', 'week']),
-      app: s('app, for screen time'),
+      app: s('the app, for screen time or apps'),
     },
   },
   {
@@ -856,7 +950,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy), or its own state: version, updates, what’s new, models, storage and memory use, permissions',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy), or its own state: its version, is the app up to date, what’s new, models, storage and memory use, permissions',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
@@ -918,7 +1012,7 @@ export const TOOLS: ToolSpec[] = [
     // The phone's own contacts are changed, after a card that states each field before and
     // after (contact-edit.ts).
     name: 'change_contact',
-    desc: 'change a person already in my contacts: their phone number, email, name, company, address or birthday (I confirm on a card first)',
+    desc: 'change a person already in my contacts: number, email, name, company, address or birthday (I confirm on a card first)',
     kind: 'action',
     args: {
       name: req('the contact, as they are called now'),
@@ -1295,6 +1389,8 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
   const spec = tools.find((t) => t.name === call.tool);
   if (!spec) return { ok: false, error: `unknown tool ${call.tool}` };
   if (call.tool === 'help') call = { tool: 'help', args: helpArgs(call.args, spec) };
+  if (call.tool === 'phone_info')
+    call = { tool: 'phone_info', args: phoneInfoArgs(call.args, spec) };
   const out: Record<string, unknown> = {};
   for (const [name, a] of Object.entries(spec.args)) {
     let v = call.args[name];

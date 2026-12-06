@@ -8,6 +8,9 @@ const heard = (m: HeardLine) => !!m.audioPath && (m.kind === 'speech' || m.kind 
 const clip = (m: HeardLine | undefined): Clip | undefined =>
   m?.audioPath ? [{ momentAt: m.at, kind: 'audio', path: m.audioPath }] : undefined;
 
+/** The recording of a heard line, when one is kept (the line an answer was drawn from). */
+export const clipOf = (m: HeardLine): Clip | undefined => (heard(m) ? clip(m) : undefined);
+
 /**
  * "Play me what Sam said about the rent": the best-matching heard line's recording, so it can be
  * played back. Only when the model picked play_recording (tools-logic.ts).

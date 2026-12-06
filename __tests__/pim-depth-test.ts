@@ -167,3 +167,23 @@ describe('contact birthday and address', () => {
     ]);
   });
 });
+
+describe('approval of an invitation', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { requestForDraft, confirmedMode } = require('@/engine/approval-logic');
+  const draft = (invite: { name: string; email: string }[]) =>
+    ({
+      kind: 'event',
+      fields: { title: 'Dinner', start: 0, end: 1, allDay: false, location: '', invite },
+    }) as never;
+  test('inviting people is a send naming each address, always asked', () => {
+    const r = requestForDraft(draft([{ name: 'Sam', email: 'sam@x.com' }]));
+    expect(r.risk).toBe('send');
+    expect(r.recipients).toEqual(['Sam (sam@x.com)']);
+    expect(confirmedMode('event', 'instant', false, true)).toBe('ask');
+    expect(confirmedMode('event', 'instant', false, false)).toBe('instant');
+  });
+  test('an event with nobody invited stays an app action', () => {
+    expect(requestForDraft(draft([])).risk).toBe('app');
+  });
+});

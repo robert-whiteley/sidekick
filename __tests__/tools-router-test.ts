@@ -2,6 +2,7 @@
 import { planIntent, planTelephony } from '@/engine/actions';
 import { fillTool, locationPhrase, resolveTimeWithModel, runTool } from '@/engine/tools';
 import { NEW_CHAT_CARD, onNewChatRequest } from '@/engine/new-chat';
+import { gateTool } from '@/engine/approvals';
 import { notices } from '@/engine/notices';
 import { listSpeakers } from '@/memory/store';
 import {
@@ -24,6 +25,10 @@ jest.mock('@/engine/actions', () => ({
   // The real one also stores the draft; here it only marks the send time.
   scheduleDraft: (plan: { kind: string; draft?: object } | null, at: number) =>
     plan?.kind === 'draft' ? { kind: 'draft', draft: { ...plan.draft, scheduledAt: at } } : plan,
+}));
+// The approval gate is tested in approval-test.ts; here it lets every call through unless asked.
+jest.mock('@/engine/approvals', () => ({
+  gateTool: jest.fn(async () => ({ ok: true, request: null })),
 }));
 jest.mock('@/engine/quick-commands', () => ({ runParsedCommand: jest.fn() }));
 jest.mock('@/engine/app-settings', () => ({
@@ -106,6 +111,24 @@ describe('checking a call', () => {
     });
     expect(v).toEqual({ ok: true, args: { to: 'Sam', text: 'hi' } });
     expect(validateCall({ tool: 'launch_rocket', args: {} }).ok).toBe(false);
+  });
+});
+
+describe('every tool call passes the approval gate', () => {
+  it('the gate is asked first, with the call, and a no stops the handler', async () => {
+    jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
+    jest.mocked(gateTool).mockResolvedValueOnce({ ok: false, text: 'Okay, I didn’t do that.' });
+    const out = await runTool('alarm', { time: '07:00' }, 'wake me', {});
+    expect(gateTool).toHaveBeenLastCalledWith('alarm', { time: '07:00' }, {}, undefined);
+    expect(out).toEqual({ kind: 'reply', text: 'Okay, I didn’t do that.' });
+    expect(planIntent).not.toHaveBeenCalled();
+    await runTool('alarm', { time: '07:00' }, 'wake me', { routine: true });
+    expect(gateTool).toHaveBeenLastCalledWith(
+      'alarm',
+      { time: '07:00' },
+      { routine: true },
+      undefined,
+    );
   });
 });
 
