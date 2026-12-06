@@ -236,6 +236,13 @@ const ACCESS: Record<AccessId, Access> = {
     'notification_access',
     (n) => n.notificationAccess(),
     (n) => n.openNotificationAccess(),
+    // The disclosure before Android's own screen (Play's User Data policy): what is read, why,
+    // where it goes, and how to limit it.
+    'It lets Sidekick read the text of your notifications, including messages, to read them out, ' +
+      'summarise them, reply or clear them only when you ask. They are read on this phone and ' +
+      'never leave it, and are kept only if you turn on the notifications memory source. You ' +
+      'choose which apps it may read in Settings → Connections → Notifications. On the next ' +
+      'screen, choose Sidekick and allow it.',
   ),
   usage: special(
     'usage_access',

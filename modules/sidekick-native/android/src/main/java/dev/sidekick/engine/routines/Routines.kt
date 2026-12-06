@@ -140,9 +140,17 @@ object Routines {
     try {
       val rules = plan(ctx).optJSONArray("messages") ?: return
       if (rules.length() == 0) return
-      if (sbn.packageName == ctx.packageName || sbn.isOngoing) return
       val n = sbn.notification ?: return
-      if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+      // The user's list of apps Sidekick never reads applies to routines too.
+      if (!dev.sidekick.engine.integrations.NotificationFilter.readable(
+          sbn.packageName,
+          ctx.packageName,
+          dev.sidekick.engine.integrations.NotificationRules.blocked(ctx),
+          n.visibility,
+          sbn.isOngoing,
+          n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
+        )
+      ) return
       val extras = n.extras ?: return
       val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
       val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
