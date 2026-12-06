@@ -164,8 +164,11 @@ jobs:
       - name: EAS update (JavaScript only)
         if: steps.kind.outputs.kind == 'update'
         run: |
-          eas update --channel production --environment production --non-interactive \
-            --message "$(node -p 'require("./app.json").expo.version') $(git rev-parse --short HEAD)" | tee update.log
+          # Per platform: "all" also bundles the web, which this app does not ship (no react-native-web).
+          for platform in android ios; do
+            eas update --channel production --environment production --platform $platform --non-interactive \
+              --message "$(node -p 'require("./app.json").expo.version') $(git rev-parse --short HEAD)" | tee update-$platform.log
+          done
           echo "EAS update published to the production channel" >> "$GITHUB_STEP_SUMMARY"
 
   android:
