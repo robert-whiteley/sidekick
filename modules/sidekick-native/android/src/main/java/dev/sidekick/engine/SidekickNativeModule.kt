@@ -45,6 +45,16 @@ class LlmTuningRecord : Record {
   @Field val maxImageEdge: Int? = null
 }
 
+/** A backup step's outcome for JS: { ok, files } or { ok: false, code }. */
+private fun backupResult(work: () -> Int): Map<String, Any> =
+  try {
+    mapOf("ok" to true, "files" to work())
+  } catch (e: BackupFile.BackupError) {
+    mapOf("ok" to false, "code" to e.code)
+  } catch (e: Throwable) {
+    mapOf("ok" to false, "code" to "io")
+  }
+
 class SidekickNativeModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw IllegalStateException("No React context")
@@ -238,6 +248,16 @@ class SidekickNativeModule : Module() {
         }
       }
       destPath
+    }
+
+    // The encrypted backup file (BackupFile.kt): sealing and opening run off the JS thread. What
+    // went wrong comes back as a code, never as an exception with a path in it.
+    AsyncFunction("backupWrite") { destPath: String, passphrase: String, names: List<String>, paths: List<String> ->
+      backupResult { BackupFile.write(java.io.File(destPath), passphrase, names.zip(paths.map { java.io.File(it) })) }
+    }
+
+    AsyncFunction("backupRead") { srcPath: String, passphrase: String, destDir: String ->
+      backupResult { BackupFile.read(java.io.File(srcPath), passphrase, java.io.File(destDir)) }
     }
 
     Function("readText") { path: String -> java.io.File(path).takeIf { it.isFile }?.readText() }
@@ -648,7 +668,7 @@ class SidekickNativeModule : Module() {
     Function("cameraStop") { ListenService.stopCamera(context) }
     Function("cameraPause") { paused: Boolean -> ListenService.setCameraPaused(paused) }
     Function("cameraStatus") { dev.sidekick.engine.camera.LiveCapture.status() }
-    Function("cameraHold") { hold: Boolean -> dev.sidekick.engine.camera.LiveCapture.setHold(hold) }
+    Function("cameraHold") { hold: Boolean -> dev.sidekick.engine.camera.LiveCapture.holdForAnswer(hold) }
     cameraFrameFunctions { context }
     Function("cameraFramesDrain") { max: Int? -> dev.sidekick.engine.camera.FrameJournal.drain(context, max ?: Int.MAX_VALUE) }
     Function("cameraLatestFrames") { n: Int -> dev.sidekick.engine.camera.LiveCapture.latestFrames(context, n) }

@@ -316,6 +316,33 @@ object CaptureLogicLock {
   fun shouldFilm(userPaused: Boolean, lockPaused: Boolean) = !userPaused && !lockPaused
 }
 
+/**
+ * When waiting frames may be embedded (pure, for tests). The cause found for the 55 s question with
+ * Listen and the camera on (router 42 s, against 22 s with the camera alone; LIMITS.md round 6),
+ * from the code, not yet measured on a phone: Listen's speech models take over a GB, so Android
+ * reports low memory and the embedder and the chat model can't be loaded together. The camera
+ * embedded frames four at a time (6.5 s each cool, up to 79 s hot) holding the embedder's lock, so
+ * a question's chat-model load waited for the batch, then read its prompts in again (~35 s). So: one frame at a time (a waiting question gets the embedder after one, not four), and
+ * never while a question is coming ([holdUntil], set when the wake word or push-to-talk starts,
+ * before the question is even sent) or being answered ([hold]).
+ */
+object EmbedGate {
+  /** A hold set by the wake word or push-to-talk lasts this long unless the answer ends it first. */
+  const val QUESTION_HOLD_MS = 90_000L
+
+  /** Frames embedded per native call. */
+  const val FRAMES_PER_CALL = 1
+
+  fun held(hold: Boolean, holdUntil: Long, now: Long) = hold || now < holdUntil
+
+  /** [mustBeAlone]: Android says the two big models can't stay together; [llmLoaded]: the chat model is in memory. */
+  fun mayEmbed(hold: Boolean, holdUntil: Long, now: Long, mustBeAlone: Boolean, llmLoaded: Boolean) =
+    !held(hold, holdUntil, now) && !(mustBeAlone && llmLoaded)
+
+  /** The hold a wake word or push-to-talk sets at [now], never shortening one already running. */
+  fun holdFrom(current: Long, now: Long) = maxOf(current, now + QUESTION_HOLD_MS)
+}
+
 /** The listening service's notification wording and buttons (pure, for tests). */
 object ServiceNotice {
   data class Text(val title: String, val body: String, val actions: List<String>)

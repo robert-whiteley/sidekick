@@ -27,6 +27,7 @@ import {
   NothingToWrite,
   SAVE_KINDS,
   type SaveFormat,
+  shapeIsRows,
   zipFiles,
 } from '@/files/make-file';
 import type { Sheet } from '@/files/sheet';
@@ -66,6 +67,12 @@ export type FileAsk = {
 /** How the kind's content is asked for, after the request ("turn these into a spreadsheet"). */
 export const shapeFor = (ask: FileAsk): string =>
   SAVE_KINDS[ask.format === 'zip' ? (formatList(ask.inside ?? '')[0] ?? 'text') : ask.format].shape;
+
+/** [shapeFor], and whether it is a table whose rows code can join part by part. */
+export function shapeOf(ask: FileAsk): { shape: string; rows: boolean } {
+  const format = ask.format === 'zip' ? (formatList(ask.inside ?? '')[0] ?? 'text') : ask.format;
+  return { shape: SAVE_KINDS[format].shape, rows: shapeIsRows(format) };
+}
 
 /** Files made in this chat, newest last: what "zip those" puts together. */
 let made: { name: string; path: string }[] = [];
@@ -270,3 +277,5 @@ async function deliver(
     openLink,
   ]);
 }
+
+export { makeFile };

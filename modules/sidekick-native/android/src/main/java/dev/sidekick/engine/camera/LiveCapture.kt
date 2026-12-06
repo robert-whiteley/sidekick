@@ -48,8 +48,6 @@ object LiveCapture {
   private const val RING_EDGE = 768
   private const val RING_MS = 30_000L
   private const val RING_BYTES = 8L * 1024 * 1024
-  /** From the wake word until JS says the answer is done; ends by itself if no question comes. */
-  private const val WAKE_HOLD_MS = 90_000L
 
   /** Events for JS ("onCamera"): {kind: "status" | "throttle" | "storage" | "lost", ...}. */
   @Volatile var listener: ((Map<String, Any?>) -> Unit)? = null
@@ -70,11 +68,23 @@ object LiveCapture {
   /** JS holds background work while it answers (frames still get saved, just not embedded). */
   @Volatile var hold = false
     private set
-  /** The wake word was heard: no embedding or text reading until the answer is done (or this runs out). */
-  @Volatile private var wakeHoldUntil = 0L
   /** When the wake word was last heard (0 = never): [framesAt] with no time uses it. */
   @Volatile var lastWakeAt = 0L
     private set
+
+  /** The wake word or push-to-talk began: no frame is embedded until the answer ends (see [EmbedGate]). */
+  @Volatile private var holdUntil = 0L
+
+  /** JS holds (an answer begins) or lets go: its own hold takes over from the wake word's. */
+  fun holdForAnswer(on: Boolean) {
+    hold = on
+    if (on) holdUntil = 0L
+  }
+
+  /** A question is coming (wake word heard, push-to-talk begun): stop starting frame embeddings now. */
+  fun questionComing() {
+    holdUntil = EmbedGate.holdFrom(holdUntil, System.currentTimeMillis())
+  }
 
   /** Paused from the notification (or by voice): the camera is released until resumed. */
   @Volatile var userPaused = false
@@ -517,21 +527,14 @@ object LiveCapture {
     return if (files.size > done && done > 0) 0 else if (done == 0 && model != null) 5 else -1
   }
 
-  /** Never the embedder beside the chat model on a small phone, and never during an answer. */
+  /** Never the embedder beside the chat model on a small phone, and never while a question comes or is answered. */
   private fun canEmbed(ctx: Context): Boolean {
-    if (held()) return false
-    return !(Embedder.mustBeAlone(ctx) && Engines.llm(ctx).loaded != null)
+    val now = System.currentTimeMillis()
+    if (EmbedGate.held(hold, holdUntil, now)) return false
+    return EmbedGate.mayEmbed(hold, holdUntil, now, Embedder.mustBeAlone(ctx), Engines.llm(ctx).loaded != null)
   }
 
-  /** An answer is running (JS), or the wake word was just heard and a question is coming. */
-  private fun held() = hold || System.currentTimeMillis() < wakeHoldUntil
-
-  /** JS: an answer starts ([h] true) or is done (false, which also ends a wake hold). */
-  fun setHold(h: Boolean) {
-    hold = h
-    if (!h) wakeHoldUntil = 0L
-    if (!h && running) scheduleEmbed(0)
-  }
+  private fun held() = EmbedGate.held(hold, holdUntil, System.currentTimeMillis())
 
   // --- wake-time frames -----------------------------------------------------------------------
 
@@ -542,7 +545,7 @@ object LiveCapture {
    */
   fun markWake(atMs: Long = System.currentTimeMillis()) {
     lastWakeAt = atMs
-    wakeHoldUntil = atMs + WAKE_HOLD_MS
+    questionComing()
     if (!running) {
       Log.i(TAG, "[wake] mark at $atMs, frames=0")
       return

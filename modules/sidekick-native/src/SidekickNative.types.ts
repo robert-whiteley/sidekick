@@ -358,3 +358,6 @@ export type FrameJournalEntry = JournalPlace & {
   lens?: string;
   wake?: boolean;
 };
+
+/** not-a-backup, newer, wrong-passphrase, damaged, or io (the phone could not read or write). */
+export type BackupStep = { ok: true; files: number } | { ok: false; code: string };
