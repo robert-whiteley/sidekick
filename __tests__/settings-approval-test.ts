@@ -101,6 +101,7 @@ jest.mock('@/memory/gallery', () => ({
   removePhotoIndex: jest.fn(),
   setPhotoSearch: jest.fn(async () => 'none'),
 }));
+jest.mock('@/memory/timeline', () => ({ countVideo: jest.fn() }));
 jest.mock('@/memory/places-store', () => ({ clearTrack: jest.fn(), trackSize: async () => 12 }));
 jest.mock('@/memory/store', () => ({
   applyRetention: jest.fn(),

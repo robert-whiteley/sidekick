@@ -10,8 +10,10 @@ import {
   CONTEXT_WINDOW_MS,
   dialogEntry,
   errorEntry,
+  LINE_MAX,
   LOG_MAX,
   noticeEntry,
+  offersEntry,
   outcomeEntry,
   replyEntry,
   screenLine,
@@ -147,6 +149,25 @@ describe('every kind of note the chat shows becomes an entry', () => {
     );
   });
 
+  it('what is drawn under an answer is one offer line, in the words on screen', () => {
+    expect(offersEntry({})).toBeNull();
+    expect(offersEntry({ webAsk: { question: '' } })).toBeNull();
+    expect(offersEntry({ lookupOffer: true })?.text).toBe(
+      'Under the last answer: button "Look it up online"',
+    );
+    const e = offersEntry({
+      webAsk: { question: 'q' },
+      source: { label: 'Saved fact' },
+      links: [{ label: 'Open the note' }],
+      textResult: true,
+      picture: {},
+    })!;
+    expect(e.type).toBe('offer');
+    expect(e.text).toContain('Search the web in your browser');
+    expect(e.text).toContain('From your memory · Saved fact');
+    expect(e.text.length).toBeLessThanOrEqual(LINE_MAX + 40);
+  });
+
   it('every entry type is told in context and listed by the tool', () => {
     const samples: Record<ShownType, { type: ShownType; text: string }> = {
       notice: noticeEntry(info),
@@ -155,6 +176,7 @@ describe('every kind of note the chat shows becomes an entry', () => {
       dialog: dialogEntry('Title', 'Message'),
       error: errorEntry('boom'),
       reply: replyEntry('q', 'a'),
+      offer: offersEntry({ lookupOffer: true })!,
     };
     for (const type of SHOWN_TYPES) {
       const log = new ShownLog();
@@ -323,12 +345,11 @@ describe('every source of user-visible words reaches the model', () => {
       at: 'layout',
       spoken: 'layout',
       web: 'tool',
-      webAsk: 'layout',
+      webAsk: 'recent',
       media: 'tool',
-      // The memory note an answer was drawn from: the model had that note in its prompt already.
-      source: 'layout',
-      // A "Look it up online" button under an answer: not recorded (see the PR), only layout here.
-      lookupOffer: 'layout',
+      // What is drawn under an answer: recorded as an 'offer' line (offersEntry).
+      source: 'recent',
+      lookupOffer: 'recent',
       file: 'tool',
       asked: 'text-in-chat',
       where: 'text-in-chat',
@@ -337,11 +358,11 @@ describe('every source of user-visible words reaches the model', () => {
       offRecord: 'layout',
       pending: 'layout',
       stopped: 'layout',
-      textResult: 'layout',
+      textResult: 'recent',
       momentId: 'layout',
       picture: 'tool',
-      link: 'layout',
-      links: 'layout',
+      link: 'recent',
+      links: 'recent',
       failed: 'recent',
       versions: 'text-in-chat',
       version: 'layout',

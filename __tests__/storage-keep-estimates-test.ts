@@ -70,6 +70,7 @@ jest.mock('@/memory/retention', () => ({
   applySmallPictureRetention: jest.fn(async () => 0),
   pruneMissingThumbs: jest.fn(async () => 0),
 }));
+jest.mock('@/memory/scenes', () => ({ consolidateWhenCharging: jest.fn(async () => 0) }));
 jest.mock('@/engine/live-camera', () => ({
   liveCameraOn: () => mockLive,
   onLiveCamera: (l: (live: boolean) => void) => {

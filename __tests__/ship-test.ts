@@ -94,6 +94,7 @@ type Scenario = {
   sha: string;
   pr?: { number: number; head: { ref: string; sha: string }; base: { ref: string } };
   noPrYet?: boolean;
+  noAutoMerge?: boolean;
   files: string[];
   runs: Run[];
 };
@@ -245,6 +246,23 @@ describe('ship', () => {
       { method: 'PUT', path: 'pulls/7/merge', body: { merge_method: 'squash', sha: SHA } },
     ]);
     expect(r.out).toContain('merged pull request 7 into main');
+    // GitHub's auto-merge is on first, so the pull request lands even if this command is cut off.
+    expect(r.changes[0]).toEqual({
+      method: 'PUT',
+      path: 'pulls/7/ccr/auto_merge',
+      body: { merge_method: 'squash' },
+    });
+    expect(r.out).toContain('auto-merge on for pull request 7');
+  });
+
+  it('a repository that has not allowed auto-merge is said once, and the merge goes on', () => {
+    const r = ship(
+      { sha: SHA, pr: prOf(), files: ['README.md'], runs: [ci(), codeql()], noAutoMerge: true },
+      'my-change',
+    );
+    expect(r.out).toContain('auto-merge not on for pull request 7: Auto merge is not allowed');
+    expect(r.status).toBe(0);
+    expect(r.merges).toHaveLength(1);
   });
 
   it('a change to the sorter and the web starts the emulator and those benches at once', () => {
@@ -512,11 +530,12 @@ describe('ship', () => {
     expect(r.status).toBe(0);
     const order = r.changes.map((c) => c.path);
     expect(order).toEqual([
+      'pulls/7/ccr/auto_merge',
       'pulls/7/merge',
       'actions/workflows/release.yml/dispatches',
       'actions/workflows/store-status.yml/dispatches',
     ]);
-    expect(r.changes[1].body).toEqual({ ref: 'main', inputs: { track: 'alpha' } });
+    expect(r.changes[2].body).toEqual({ ref: 'main', inputs: { track: 'alpha' } });
     expect(r.out).toContain('Google Play alpha: 1.0.2 (12) completed');
     expect(r.out).not.toContain('unrelated');
   });

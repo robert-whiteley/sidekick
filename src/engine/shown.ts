@@ -26,7 +26,9 @@ export type ShownType =
   /** An answer that failed: the plain reason, details behind it. */
   | 'error'
   /** A reply a tool or rule wrote (not the model): the model's chat never held it. */
-  | 'reply';
+  | 'reply'
+  /** What sits under an answer besides its words: buttons, links, a source line. */
+  | 'offer';
 
 export const SHOWN_TYPES: readonly ShownType[] = [
   'notice',
@@ -35,6 +37,7 @@ export const SHOWN_TYPES: readonly ShownType[] = [
   'dialog',
   'error',
   'reply',
+  'offer',
 ];
 
 export type ShownEntry = {
@@ -107,6 +110,36 @@ export const replyEntry = (question: string, reply: string) => ({
   type: 'reply' as const,
   text: `Replied to "${cut(question, 50)}" without the model: ${cut(reply, 90)}`,
 });
+
+/** The parts of a chat message that draw something under its words (a subset of ChatMessage). */
+export type OfferFields = {
+  lookupOffer?: boolean;
+  webAsk?: { question: string };
+  source?: { label: string };
+  link?: { label: string };
+  links?: { label: string }[];
+  textResult?: boolean;
+  picture?: unknown;
+  draftId?: string;
+};
+
+/**
+ * What the screen draws under an answer, in the words on screen: "Look it up online", the
+ * browser link, the "From your memory" line, link buttons, the selection's buttons, a picture's
+ * Report button. Nothing when there is none. (An action card is a notice, recorded by itself.)
+ */
+export function offersEntry(m: OfferFields): { type: ShownType; text: string } | null {
+  const parts: string[] = [];
+  if (m.lookupOffer) parts.push('button "Look it up online"');
+  if (m.webAsk?.question) parts.push('link "Search the web in your browser"');
+  if (m.source) parts.push(`line "From your memory · ${cut(m.source.label, 40)}" (opens the note)`);
+  if (m.link) parts.push(`button "${cut(m.link.label, 40)}"`);
+  for (const l of m.links ?? []) parts.push(`button "${cut(l.label, 40)}"`);
+  if (m.textResult) parts.push('buttons "Replace in the app", Copy, Share');
+  if (m.picture) parts.push('button "Report this picture"');
+  if (!parts.length) return null;
+  return { type: 'offer', text: `Under the last answer: ${cut(parts.join('; '), 120)}` };
+}
 
 export type ShownStore = { load: () => string | null; save: (raw: string) => void };
 
