@@ -43,7 +43,7 @@ object Share {
     }
   }
 
-  /** One type for the lot: the same type, else its kind ("image/*"), else any. */
+  /** One type for the lot: the same type, else its kind (image slash star), else any. */
   fun commonType(mimes: List<String>): String {
     val distinct = mimes.map { it.lowercase() }.distinct()
     if (distinct.size == 1) return distinct[0]
