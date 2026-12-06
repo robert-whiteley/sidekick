@@ -12,6 +12,7 @@
  */
 
 import { HEALTH_KINDS } from '@/integrations/health-logic';
+import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logic';
 import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-logic';
 import { HOME_ACTIONS } from '@/integrations/home-assistant-logic';
 
@@ -268,6 +269,19 @@ export const PHONE_PAGES = [
   'vpn',
   'about_phone',
   'sidekick_app',
+  'media_output',
+  'battery',
+  'do_not_disturb',
+  'default_apps',
+  'privacy',
+  'accounts',
+  'developer',
+  'system_update',
+  'cast',
+  'wallpaper',
+  'night_light',
+  'printing',
+  'home_screen',
 ] as const;
 export type PhonePage = (typeof PHONE_PAGES)[number];
 
@@ -613,15 +627,30 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'phone_setting',
     desc:
-      'change a phone setting: torch, volume, do not disturb, brightness, or open a page of the phone’s own settings ' +
-      '(wifi, bluetooth, airplane mode, hotspot, battery saver, location, display, sound and ' +
-      'others; not the camera or listening)',
+      'change a phone setting: torch, volume, ringer (silent, vibrate), do not disturb, ' +
+      'brightness, auto-rotate, screen timeout, turn Bluetooth or Wi-Fi on or off; or open a ' +
+      'page of the phone’s own settings (airplane mode, hotspot, battery saver, location, ' +
+      'display, sound and others; not the camera or listening)',
     kind: 'action',
     args: {
-      setting: oneOf(['torch', 'volume', 'dnd', 'brightness', ...PHONE_PAGES], true),
+      setting: oneOf(
+        [
+          'torch',
+          'volume',
+          'ringer',
+          'dnd',
+          'brightness',
+          'auto_rotate',
+          'screen_timeout',
+          ...PHONE_PAGES,
+        ],
+        true,
+      ),
       on: bool(false),
       level: num(0, 100, false, 'percent'),
-      change: oneOf(['up', 'down', 'mute', 'unmute', 'max', 'auto']),
+      change: oneOf(['up', 'down', 'mute', 'unmute', 'max', 'auto', ...RINGER_MODES]),
+      stream: oneOf([...VOLUME_STREAMS]),
+      seconds: num(5, 3600, false, 'for screen_timeout'),
     },
   },
   {
