@@ -29,17 +29,20 @@ import { Icon } from './Icon';
 import { MediaMoment } from './MediaMoment';
 import { reportPicture } from './picture-report';
 import { ReplyError, ReplyProgress } from './ReplyState';
+import { shareAsPdf } from './share-chat';
 import type { ChatTheme } from './theme';
 import { LookupOffer, SourceLine } from './SourceLine';
 import { WebSearchLink, WebSources } from './WebLookupUi';
 
 /** What a long-press can ask the chat to do with a message. */
-export type MessageAction = 'edit' | 'retry' | 'read' | 'previous' | 'next' | 'lookup';
+export type MessageAction =
+  'edit' | 'retry' | 'read' | 'previous' | 'next' | 'lookup' | 'shareFrom';
 
 const share = (text: string) => void Share.share({ message: text }).catch(() => {});
 
 /**
- * Long-press a message: copy or share it; an answer can be read aloud or its text selected. On
+ * Long-press a message: copy or share it (an answer also as a PDF; the chat from that message on
+ * as text or a PDF); an answer can be read aloud or its text selected. On
  * the last exchange, your question can be edited and the answer tried again (chat-logic.ts
  * lastExchange).
  */
@@ -59,6 +62,11 @@ export function messageActions(
     { text: 'Copy', onPress: () => copyText(m.text) },
     ...(!user && onSelect ? [{ text: 'Select text', onPress: onSelect }] : []),
     { text: 'Share', onPress: () => share(m.text) },
+    ...(!user
+      ? [{ text: 'Share as PDF', onPress: () => void shareAsPdf(m.text, 'Sidekick answer') }]
+      : []),
+    // From this message to the end of the chat, as text or a PDF (AskScreen asks which).
+    ...(onAction ? [{ text: 'Share chat from here…', onPress: act('shareFrom') }] : []),
     { text: 'Cancel', style: 'cancel' as const },
   ]);
 }
@@ -232,6 +240,7 @@ export const MessageBubble = memo(function MessageBubble({
         ...(redo && onAction ? [{ name: 'retry', label: 'Try again' }] : []),
         ...(onAction ? [{ name: 'read', label: 'Read aloud' }] : []),
         { name: 'share', label: 'Share' },
+        { name: 'sharePdf', label: 'Share as PDF' },
       ]
     : undefined;
   const onA11yAction = (e: AccessibilityActionEvent) => {
@@ -240,12 +249,17 @@ export const MessageBubble = memo(function MessageBubble({
       copyText(m.text);
       AccessibilityInfo.announceForAccessibility?.('Copied');
     } else if (a === 'share') share(m.text);
+    else if (a === 'sharePdf') void shareAsPdf(m.text, 'Sidekick answer');
     else if (a === 'retry' || a === 'read' || a === 'previous' || a === 'next') onAction?.(m, a);
   };
   return (
     <View style={[styles.row, user && styles.rowUser]}>
       {m.media?.map((media) => (
-        <MediaMoment key={`${media.kind}${media.momentAt}${media.path ?? ''}`} media={media} />
+        <MediaMoment
+          key={`${media.kind}${media.momentAt}${media.path ?? ''}${media.link?.url ?? ''}`}
+          media={media}
+          plain={user}
+        />
       ))}
       {user && m.file ? (
         <View
