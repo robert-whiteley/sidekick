@@ -1,0 +1,649 @@
+/**
+ * Backup and restore, end to end on a real SQLite database (Node's own) and real files in a
+ * temporary folder, with the encrypted file written and opened by the Node reference of the
+ * format. A backup made on one "phone" is restored onto another whose app has a different
+ * version of the tables.
+ */
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+
+import { openBackup, sealBackup } from '../scripts/backup-file-reference';
+
+type Db = {
+  exec(sql: string): void;
+  prepare(sql: string): {
+    all(...p: unknown[]): Record<string, unknown>[];
+    run(...p: unknown[]): { changes: number | bigint; lastInsertRowid: number | bigint };
+  };
+};
+const { DatabaseSync } = (
+  process as unknown as { getBuiltinModule(id: string): { DatabaseSync: new (p: string) => Db } }
+).getBuiltinModule('node:sqlite');
+
+const mockState: { db: Db; root: string; kv: Map<string, string>; free: number } = {
+  db: new DatabaseSync(':memory:'),
+  root: '',
+  kv: new Map(),
+  free: 1e12,
+};
+
+jest.mock('expo-application', () => ({ nativeApplicationVersion: '1.1.0' }));
+jest.mock('expo-secure-store', () => ({}));
+jest.mock('expo-file-system', () => {
+  const nodeFs = jest.requireActual<typeof import('fs')>('fs');
+  const nodePath = jest.requireActual<typeof import('path')>('path');
+  const local = (u: string) => decodeURI(u.replace(/^file:\/\//, ''));
+  class Directory {
+    uri: string;
+    constructor(u: string) {
+      this.uri = u;
+    }
+    create() {
+      nodeFs.mkdirSync(local(this.uri), { recursive: true });
+    }
+  }
+  class File {
+    uri: string;
+    constructor(u: string) {
+      this.uri = u;
+    }
+    get exists() {
+      return nodeFs.existsSync(local(this.uri));
+    }
+    get size() {
+      return nodeFs.statSync(local(this.uri)).size;
+    }
+    get parentDirectory() {
+      return new Directory(`file://${encodeURI(nodePath.dirname(local(this.uri)))}`);
+    }
+    create() {
+      nodeFs.mkdirSync(nodePath.dirname(local(this.uri)), { recursive: true });
+      nodeFs.writeFileSync(local(this.uri), '');
+    }
+    delete() {
+      nodeFs.rmSync(local(this.uri));
+    }
+    write(data: string | Uint8Array) {
+      nodeFs.writeFileSync(local(this.uri), data);
+    }
+    // Like the native module: done only when the promise settles.
+    move(to: File) {
+      return new Promise<void>((done) =>
+        setTimeout(() => {
+          nodeFs.renameSync(local(this.uri), local(to.uri));
+          done();
+        }, 1),
+      );
+    }
+  }
+  return {
+    File,
+    Directory,
+    Paths: {
+      get availableDiskSpace() {
+        return mockState.free;
+      },
+    },
+  };
+});
+jest.mock('../modules/sidekick-native', () => {
+  const nodeFs = jest.requireActual<typeof import('fs')>('fs');
+  const nodePath = jest.requireActual<typeof import('path')>('path');
+  const ref = jest.requireActual<typeof import('../scripts/backup-file-reference')>(
+    '../scripts/backup-file-reference',
+  );
+  return {
+    __esModule: true,
+    default: {
+      getDeviceInfo: () => ({ filesDir: mockState.root }),
+      kvGet: (k: string) => mockState.kv.get(k) ?? null,
+      kvSet: (k: string, v: string | null) =>
+        v === null ? mockState.kv.delete(k) : mockState.kv.set(k, v),
+      fileExists: (p: string) => nodeFs.existsSync(p) && nodeFs.statSync(p).isFile(),
+      readText: (p: string) => (nodeFs.existsSync(p) ? nodeFs.readFileSync(p, 'utf8') : null),
+      deleteFile: (p: string) => {
+        nodeFs.rmSync(p, { recursive: true, force: true });
+        return true;
+      },
+      listenStop: () => {},
+      backupWrite: async (dest: string, pass: string, names: string[], paths: string[]) => {
+        const entries = names
+          .map((name, i) => ({ name, p: paths[i] }))
+          .filter((e) => nodeFs.existsSync(e.p))
+          .map((e) => ({ name: e.name, data: nodeFs.readFileSync(e.p) }));
+        nodeFs.mkdirSync(nodePath.dirname(dest), { recursive: true });
+        nodeFs.writeFileSync(
+          dest,
+          ref.sealBackup(pass, entries, {
+            iterations: 10,
+            chunk: 4096,
+            salt: Buffer.alloc(16, 7),
+            prefix: Buffer.alloc(7, 9),
+          }),
+        );
+        return { ok: true, files: entries.length };
+      },
+      backupRead: async (src: string, pass: string, destDir: string) => {
+        try {
+          const entries = ref.openBackup(pass, nodeFs.readFileSync(src));
+          for (const e of entries) {
+            const to = nodePath.join(destDir, e.name);
+            nodeFs.mkdirSync(nodePath.dirname(to), { recursive: true });
+            nodeFs.writeFileSync(to, e.data);
+          }
+          return { ok: true, files: entries.length };
+        } catch (e) {
+          return { ok: false, code: (e as Error).message };
+        }
+      },
+    },
+  };
+});
+jest.mock('@/memory/db', () => {
+  const run = async (sql: string, params: unknown[] = []) => {
+    const st = mockState.db.prepare(sql);
+    if (/^\s*(SELECT|PRAGMA)/i.test(sql)) return { rows: st.all(...params) };
+    st.run(...params);
+    return { rows: [] };
+  };
+  return {
+    getDb: async () => ({
+      execute: run,
+      transaction: async (work: (tx: { execute: typeof run }) => Promise<void>) => {
+        mockState.db.exec('BEGIN');
+        try {
+          await work({ execute: run });
+          mockState.db.exec('COMMIT');
+        } catch (e) {
+          mockState.db.exec('ROLLBACK');
+          throw e;
+        }
+      },
+    }),
+  };
+});
+jest.mock('@/backup/self-check', () => ({ formatWorks: async () => true }));
+
+// eslint-disable-next-line import/first
+import { BackupError, makeBackup, restoreBackup } from '@/backup/backup';
+// eslint-disable-next-line import/first
+import {
+  backupFileName,
+  DATA_VERSION,
+  insertFor,
+  KV_BACKED_UP,
+  KV_THIS_PHONE,
+  passphraseProblem,
+  normalisePassphrase,
+  readManifest,
+  relativePath,
+  restoredPath,
+  restoredSettings,
+  TABLES,
+} from '@/backup/backup-logic';
+// eslint-disable-next-line import/first
+import { listRequest, parseList, sessionRequest } from '@/integrations/drive-backup';
+
+const SCHEMA = (extra = '') => `
+  CREATE TABLE speakers (id INTEGER PRIMARY KEY, name TEXT, is_owner INTEGER NOT NULL DEFAULT 0,
+    centroid TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1, notes TEXT NOT NULL DEFAULT '');
+  CREATE TABLE moments (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, at INTEGER NOT NULL,
+    text TEXT NOT NULL DEFAULT '', speaker_id INTEGER REFERENCES speakers(id) ON DELETE SET NULL,
+    photo_path TEXT, audio_path TEXT, embedded INTEGER NOT NULL DEFAULT 0,
+    image_embedded INTEGER NOT NULL DEFAULT 0 ${extra});
+  CREATE TABLE moments_vec (id INTEGER PRIMARY KEY, embedding BLOB);
+  CREATE TABLE photos_vec (id INTEGER PRIMARY KEY, embedding BLOB);
+  CREATE TABLE facts (id INTEGER PRIMARY KEY, text TEXT NOT NULL, status TEXT NOT NULL,
+    at INTEGER NOT NULL, speaker_id INTEGER REFERENCES speakers(id) ON DELETE CASCADE);
+  CREATE TABLE followups (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL,
+    due_at INTEGER, status TEXT NOT NULL, created_at INTEGER NOT NULL, repeat TEXT);
+  CREATE TABLE moment_people (moment_id INTEGER NOT NULL REFERENCES moments(id) ON DELETE CASCADE,
+    speaker_id INTEGER NOT NULL REFERENCES speakers(id) ON DELETE CASCADE,
+    PRIMARY KEY (moment_id, speaker_id));
+  CREATE TABLE photo_descriptions (moment_id INTEGER PRIMARY KEY, at INTEGER NOT NULL);
+  CREATE TABLE activity (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, tool TEXT NOT NULL,
+    kind TEXT NOT NULL, status TEXT NOT NULL);
+  CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`;
+
+function phone(extraColumn = ''): typeof mockState {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  db.exec(SCHEMA(extraColumn));
+  return {
+    db,
+    root: fs.mkdtempSync(path.join(os.tmpdir(), 'sk phone ')),
+    kv: new Map(),
+    free: 1e12,
+  };
+}
+const use = (p: typeof mockState) => Object.assign(mockState, p);
+const all = (p: typeof mockState, sql: string) => p.db.prepare(sql).all();
+
+function fillOld(p: typeof mockState) {
+  fs.mkdirSync(`${p.root}/data/photos`, { recursive: true });
+  fs.mkdirSync(`${p.root}/data/audio`, { recursive: true });
+  fs.writeFileSync(`${p.root}/data/photos/100.jpg`, Buffer.alloc(9000, 3));
+  fs.writeFileSync(`${p.root}/data/audio/200.opus`, 'opus-bytes');
+  p.db.exec(`
+    INSERT INTO speakers (id, name, is_owner, centroid, count) VALUES (1, NULL, 1, '[0.6,0.8]', 12),
+      (2, 'Sam', 0, '[0.1,0.9]', 4);
+    INSERT INTO moments (id, kind, at, text, speaker_id, photo_path, audio_path, embedded, image_embedded) VALUES
+      (10, 'question', 1000, 'When is the dentist?', 1, NULL, NULL, 1, 0),
+      (11, 'photo', 2000, 'A parking sign', NULL, '${p.root}/data/photos/100.jpg', NULL, 1, 1),
+      (12, 'speech', 3000, 'See you Friday', 2, NULL, '${p.root}/data/audio/200.opus', 1, 0),
+      (13, 'photo', 4000, 'Gone photo', NULL, '${p.root}/data/photos/missing.jpg', NULL, 0, 0),
+      (14, 'photo', 5000, 'Kept elsewhere', NULL, '/sdcard/Pictures/x.jpg', NULL, 0, 0);
+    INSERT INTO moments_vec (id, embedding) VALUES (10, x'00');
+    INSERT INTO facts (id, text, status, at, speaker_id) VALUES (1, 'My dentist is Dr Wu', 'saved', 1, NULL),
+      (2, 'Lives in Leeds', 'suggested', 2, 2);
+    INSERT INTO followups (id, kind, title, due_at, status, created_at, repeat) VALUES
+      (1, 'reminder', 'Call the bank', 9000, 'approved', 1, NULL);
+    INSERT INTO moment_people (moment_id, speaker_id) VALUES (11, 2);
+    INSERT INTO photo_descriptions (moment_id, at) VALUES (11, 2500);
+    INSERT INTO activity (id, at, tool, kind, status) VALUES (1, 5, 'alarm', 'alarm', 'done');
+    INSERT INTO meta (key, value) VALUES ('conversationNotes.until', '2900'), ('embedder', 'old.bin');
+  `);
+  p.kv.set(
+    'settings.v1',
+    JSON.stringify({
+      answerStyle: 'Call me Rob',
+      speakAnswers: false,
+      folderUris: ['content://old-phone/tree'],
+      appLock: true,
+      measuredTokPerSec: 5,
+    }),
+  );
+  p.kv.set('chat.state.v1', JSON.stringify({ summary: 'Talked about the dentist', turns: [] }));
+  p.kv.set('routines.v1', '[{"id":"r1"}]');
+  p.kv.set('llm.backend.v1', 'cpu');
+}
+
+beforeEach(() => jest.spyOn(console, 'log').mockImplementation(() => {}));
+afterEach(() => jest.restoreAllMocks());
+
+describe('a backup restored on another phone', () => {
+  test('brings back the chat, memories, people, facts, reminders, settings and files', async () => {
+    const old = phone();
+    fillOld(old);
+    use(old);
+    const made = await makeBackup(' horse battery ');
+    expect(made.name).toMatch(/^Sidekick backup \d{4}-\d\d-\d\d\.sidekick$/);
+    expect(made.rows).toBe(13);
+    expect(made.files).toBe(2);
+    const bytes = fs.readFileSync(made.path);
+    // Nothing readable in the file.
+    expect(bytes.includes(Buffer.from('dentist'))).toBe(false);
+    expect(bytes.includes(Buffer.from('Call me Rob'))).toBe(false);
+    // The work folder is gone.
+    expect(fs.existsSync(`${old.root}/backup-work/make`)).toBe(false);
+
+    // The new phone: a newer app (one more column), some data of its own, another files folder.
+    const fresh = phone(', lang TEXT');
+    fs.mkdirSync(`${fresh.root}/data/photos`, { recursive: true });
+    fs.writeFileSync(`${fresh.root}/data/photos/1.jpg`, 'old photo of the new phone');
+    fresh.db.exec(`
+      INSERT INTO moments (id, kind, at, text, photo_path) VALUES (10, 'question', 1, 'Hello', NULL),
+        (99, 'photo', 2, 'Old', '${fresh.root}/data/photos/1.jpg');
+      INSERT INTO moments_vec (id, embedding) VALUES (99, x'01');
+      INSERT INTO meta (key, value) VALUES ('embedder', 'new.bin');`);
+    fresh.kv.set('settings.v1', JSON.stringify({ folderUris: ['content://new-phone/tree'] }));
+    fresh.kv.set('llm.backend.v1', 'gpu');
+    fresh.kv.set('chat.start.v1', '777');
+    const copy = `${fresh.root}/in.sidekick`;
+    fs.writeFileSync(copy, bytes);
+    use(fresh);
+    const steps: string[] = [];
+    const r = await restoreBackup(copy, 'horse battery', (s) => steps.push(s));
+    expect(r).toMatchObject({ rows: 13, files: 2, platform: 'ios' });
+    expect(steps[0]).toBe('opening');
+    expect(steps).toContain('restoring');
+
+    expect(all(fresh, 'SELECT id, text, speaker_id, lang FROM moments ORDER BY id')).toEqual([
+      { id: 10, text: 'When is the dentist?', speaker_id: 1, lang: null },
+      { id: 11, text: 'A parking sign', speaker_id: null, lang: null },
+      { id: 12, text: 'See you Friday', speaker_id: 2, lang: null },
+      { id: 13, text: 'Gone photo', speaker_id: null, lang: null },
+      { id: 14, text: 'Kept elsewhere', speaker_id: null, lang: null },
+    ]);
+    // Files are where this phone keeps them, and the rows point there.
+    const m = all(fresh, 'SELECT id, photo_path, audio_path FROM moments ORDER BY id');
+    expect(m[1].photo_path).toBe(`${fresh.root}/data/photos/100.jpg`);
+    expect(fs.readFileSync(m[1].photo_path as string).equals(Buffer.alloc(9000, 3))).toBe(true);
+    expect(fs.readFileSync(m[2].audio_path as string, 'utf8')).toBe('opus-bytes');
+    // A file that was already gone, or kept outside the app, comes back without a path.
+    expect(m[3].photo_path).toBeNull();
+    expect(m[4].photo_path).toBeNull();
+    // What the phone had before is gone, with its file.
+    expect(fs.existsSync(`${fresh.root}/data/photos/1.jpg`)).toBe(false);
+    // Voiceprints, people, facts, reminders, links between them.
+    expect(all(fresh, 'SELECT id, name, is_owner, centroid, count FROM speakers')).toEqual([
+      { id: 1, name: null, is_owner: 1, centroid: '[0.6,0.8]', count: 12 },
+      { id: 2, name: 'Sam', is_owner: 0, centroid: '[0.1,0.9]', count: 4 },
+    ]);
+    expect(all(fresh, 'SELECT text, speaker_id FROM facts ORDER BY id')).toEqual([
+      { text: 'My dentist is Dr Wu', speaker_id: null },
+      { text: 'Lives in Leeds', speaker_id: 2 },
+    ]);
+    expect(all(fresh, 'SELECT title, due_at FROM followups')).toEqual([
+      { title: 'Call the bank', due_at: 9000 },
+    ]);
+    expect(all(fresh, 'SELECT * FROM moment_people')).toEqual([{ moment_id: 11, speaker_id: 2 }]);
+    expect(all(fresh, 'SELECT count(*) AS n FROM activity')[0].n).toBe(1);
+    // Search vectors are made again on this phone, with this phone's embedder.
+    expect(all(fresh, 'SELECT count(*) AS n FROM moments_vec')[0].n).toBe(0);
+    expect(all(fresh, 'SELECT DISTINCT embedded, image_embedded FROM moments')).toEqual([
+      { embedded: 0, image_embedded: 0 },
+    ]);
+    expect(all(fresh, 'SELECT key, value FROM meta ORDER BY key')).toEqual([
+      { key: 'conversationNotes.until', value: '2900' },
+      { key: 'embedder', value: 'new.bin' },
+    ]);
+    // Settings and the chat come back; what belongs to this phone stays this phone's.
+    expect(JSON.parse(fresh.kv.get('settings.v1')!)).toEqual({
+      answerStyle: 'Call me Rob',
+      speakAnswers: false,
+      folderUris: ['content://new-phone/tree'],
+    });
+    expect(JSON.parse(fresh.kv.get('chat.state.v1')!).summary).toBe('Talked about the dentist');
+    expect(fresh.kv.get('routines.v1')).toBe('[{"id":"r1"}]');
+    expect(fresh.kv.get('llm.backend.v1')).toBe('gpu');
+    // The backup had no "chat started at": the new phone's own is not kept.
+    expect(fresh.kv.has('chat.start.v1')).toBe(false);
+    expect(fs.existsSync(`${fresh.root}/backup-work/restore`)).toBe(false);
+  });
+
+  test('a backup from a newer app with a column this app lacks still restores', async () => {
+    const newer = phone(', mood TEXT');
+    newer.db.exec(`INSERT INTO speakers (id, centroid) VALUES (1, '[]');
+      INSERT INTO moments (id, kind, at, text, mood) VALUES (1, 'note', 1, 'Buy milk', 'calm')`);
+    use(newer);
+    const made = await makeBackup('passphrase one');
+    const older = phone();
+    fs.copyFileSync(made.path, `${older.root}/in.sidekick`);
+    use(older);
+    await restoreBackup(`${older.root}/in.sidekick`, 'passphrase one');
+    expect(all(older, 'SELECT text FROM moments')).toEqual([{ text: 'Buy milk' }]);
+  });
+
+  test('a wrong passphrase, a damaged file or another file changes nothing', async () => {
+    const old = phone();
+    fillOld(old);
+    use(old);
+    const made = await makeBackup('right passphrase');
+    const bytes = fs.readFileSync(made.path);
+    const fresh = phone();
+    fresh.db.exec(`INSERT INTO moments (id, kind, at, text) VALUES (5, 'note', 1, 'Mine')`);
+    fresh.kv.set('settings.v1', '{"answerStyle":"mine"}');
+    use(fresh);
+    const tryWith = async (data: Buffer, pass: string) => {
+      const p = `${fresh.root}/in.sidekick`;
+      fs.writeFileSync(p, data);
+      return restoreBackup(p, pass).then(
+        () => 'restored',
+        (e: unknown) => (e instanceof BackupError ? e.code : 'threw'),
+      );
+    };
+    expect(await tryWith(bytes, 'wrong passphrase')).toBe('wrong-passphrase');
+    const flipped = Buffer.from(bytes);
+    flipped[bytes.length - 20] ^= 1;
+    expect(await tryWith(flipped, 'right passphrase')).toBe('damaged');
+    expect(await tryWith(bytes.subarray(0, bytes.length - 4096 - 16), 'right passphrase')).toBe(
+      'damaged',
+    );
+    expect(await tryWith(Buffer.from('%PDF-1.7 a letter'), 'right passphrase')).toBe(
+      'not-a-backup',
+    );
+    expect(all(fresh, 'SELECT id, text FROM moments')).toEqual([{ id: 5, text: 'Mine' }]);
+    expect(fresh.kv.get('settings.v1')).toBe('{"answerStyle":"mine"}');
+    expect(fs.existsSync(`${fresh.root}/backup-work/restore`)).toBe(false);
+  });
+
+  test('a backup whose layout is newer than this app is refused before anything changes', async () => {
+    const fresh = phone();
+    fresh.db.exec(`INSERT INTO moments (id, kind, at, text) VALUES (5, 'note', 1, 'Mine')`);
+    use(fresh);
+    const file = sealBackup(
+      'right passphrase',
+      [
+        {
+          name: 'manifest.json',
+          data: Buffer.from(JSON.stringify({ app: 'sidekick', dataVersion: DATA_VERSION + 1 })),
+        },
+      ],
+      { iterations: 10, chunk: 64, salt: Buffer.alloc(16), prefix: Buffer.alloc(7) },
+    );
+    fs.writeFileSync(`${fresh.root}/in.sidekick`, file);
+    await expect(restoreBackup(`${fresh.root}/in.sidekick`, 'right passphrase')).rejects.toThrow(
+      'newer',
+    );
+    expect(all(fresh, 'SELECT text FROM moments')).toEqual([{ text: 'Mine' }]);
+  });
+
+  test('a row that fails half-way rolls everything back', async () => {
+    const fresh = phone();
+    fresh.db.exec(`INSERT INTO moments (id, kind, at, text) VALUES (5, 'note', 1, 'Mine')`);
+    use(fresh);
+    const entry = (name: string, v: unknown) => ({ name, data: Buffer.from(JSON.stringify(v)) });
+    const file = sealBackup(
+      'right passphrase',
+      [
+        entry('manifest.json', {
+          app: 'sidekick',
+          dataVersion: 1,
+          parts: { moments: 2 },
+          rows: {},
+        }),
+        entry('db/moments.0.json', [{ id: 1, kind: 'note', at: 1, text: 'One' }]),
+        // The second part is missing: the file is not complete.
+      ],
+      { iterations: 10, chunk: 64, salt: Buffer.alloc(16), prefix: Buffer.alloc(7) },
+    );
+    fs.writeFileSync(`${fresh.root}/in.sidekick`, file);
+    await expect(restoreBackup(`${fresh.root}/in.sidekick`, 'right passphrase')).rejects.toThrow(
+      'damaged',
+    );
+    expect(all(fresh, 'SELECT text FROM moments')).toEqual([{ text: 'Mine' }]);
+  });
+
+  test('no room on the phone: nothing is started', async () => {
+    const old = phone();
+    fillOld(old);
+    use({ ...old, free: 1000 });
+    await expect(makeBackup('right passphrase')).rejects.toThrow('no-space');
+    expect(fs.existsSync(`${old.root}/exports`)).toBe(false);
+  });
+
+  test('the file opens with the reference reader and lists what a backup holds', async () => {
+    const old = phone();
+    fillOld(old);
+    use(old);
+    const made = await makeBackup('right passphrase');
+    const names = openBackup('right passphrase', fs.readFileSync(made.path)).map((e) => e.name);
+    expect(names[0]).toBe('manifest.json');
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'kv.json',
+        'meta.json',
+        'db/files.json',
+        'db/moments.0.json',
+        'f/0',
+        'f/1',
+      ]),
+    );
+    for (const t of TABLES) expect(names).toContain(`db/${t}.0.json`);
+  });
+});
+
+describe('the rules of a backup', () => {
+  test('every storage key in the code is either backed up or listed as this phone’s', () => {
+    const root = path.join(__dirname, '..', 'src');
+    const found = new Set<string>();
+    const walk = (dir: string) => {
+      for (const f of fs.readdirSync(dir)) {
+        const p = path.join(dir, f);
+        if (fs.statSync(p).isDirectory()) walk(p);
+        else if (/\.tsx?$/.test(f) && !p.includes(`${path.sep}backup${path.sep}`)) {
+          const src = fs.readFileSync(p, 'utf8');
+          // Constants that name a key ("const CHAT_STATE_KEY = 'chat.state.v1'"), and key lists.
+          for (const m of src.matchAll(
+            /const\s+[A-Z_]*(?:KEY|KV)[A-Z_]*\s*=\s*(\[[^\]]*\]|'[^']*')/g,
+          ))
+            for (const k of m[1].matchAll(/'([A-Za-z-]+\.[A-Za-z0-9.-]+)'/g)) found.add(k[1]);
+        }
+      }
+    };
+    walk(root);
+    // Not in the key-value store: the keystore's own names, and rows of the `meta` table.
+    const elsewhere = new Set([
+      'sidekick.db.key',
+      'sidekick.home-assistant',
+      'sidekick.backup.passphrase',
+      'conversationNotes.until',
+      'conversationNotes.live',
+    ]);
+    const known = new Set<string>([...KV_BACKED_UP, ...Object.keys(KV_THIS_PHONE)]);
+    expect([...found].filter((k) => !known.has(k) && !elsewhere.has(k)).sort()).toEqual([]);
+    expect(found.size).toBeGreaterThan(20);
+    for (const k of KV_BACKED_UP) expect(KV_THIS_PHONE[k]).toBeUndefined();
+    for (const k of KV_BACKED_UP) expect(found.has(k)).toBe(true);
+  });
+
+  test('settings of this phone are kept, the rest comes from the backup', () => {
+    expect(
+      JSON.parse(
+        restoredSettings(
+          '{"speakAnswers":false,"folderUris":["a"],"appLock":true,"interpreterLanguages":["de"]}',
+          '{"speakAnswers":true,"interpreterLanguages":["fr"]}',
+        ),
+      ),
+    ).toEqual({ speakAnswers: false, interpreterLanguages: ['fr'] });
+    expect(restoredSettings('not json', null)).toBe('{}');
+    expect(restoredSettings('[1]', '"x"')).toBe('{}');
+  });
+
+  test('paths stay inside the app’s folder', () => {
+    expect(relativePath('/data/app/files/data/photos/1.jpg', '/data/app/files')).toBe(
+      'data/photos/1.jpg',
+    );
+    expect(relativePath('/data/app/files/data/photos/1.jpg', '/data/app/files/')).toBe(
+      'data/photos/1.jpg',
+    );
+    expect(relativePath('/sdcard/x.jpg', '/data/app/files')).toBeNull();
+    expect(relativePath('/data/app/files/../x', '/data/app/files')).toBeNull();
+    expect(relativePath('/data/app/filesX/1.jpg', '/data/app/files')).toBeNull();
+    expect(restoredPath('data/photos/1.jpg', '/new/files')).toBe('/new/files/data/photos/1.jpg');
+    for (const bad of ['../x', '/etc/passwd', 'a/../../b', 'a\\b', '', 'a//b', 7, null])
+      expect(restoredPath(bad, '/new/files')).toBeNull();
+  });
+
+  test('an insert takes only columns this app has, and never a made-up column name', () => {
+    const cols = new Set(['id', 'kind', 'at', 'text', 'photo_path', 'embedded']);
+    const ins = insertFor(
+      'moments',
+      { id: 1, kind: 'photo', at: 5, text: 'x', photo_path: 'files:0', embedded: 1, mood: 'calm' },
+      cols,
+      (n) => (n === 0 ? '/new/files/p.jpg' : null),
+    );
+    expect(ins).toEqual({
+      sql: 'INSERT OR REPLACE INTO moments (id, kind, at, text, photo_path, embedded) VALUES (?, ?, ?, ?, ?, ?)',
+      params: [1, 'photo', 5, 'x', '/new/files/p.jpg', 0],
+    });
+    // A path that is not one of the backup's own files is never written as a path.
+    expect(
+      insertFor('moments', { id: 1, photo_path: '/etc/passwd' }, cols, () => '/x')?.params,
+    ).toEqual([1, null, 0]);
+    const odd = 'id) VALUES (1); --';
+    expect(insertFor('moments', { [odd]: 1, id: 2 }, new Set([odd, 'id']), () => null)?.sql).toBe(
+      'INSERT OR REPLACE INTO moments (id) VALUES (?)',
+    );
+    expect(insertFor('moments', 'text', cols, () => null)).toBeNull();
+    expect(insertFor('facts', { nothing: 1 }, cols, () => null)).toBeNull();
+  });
+
+  test('the manifest: newer layouts are refused, older and odd ones are read safely', () => {
+    expect(readManifest('{"app":"sidekick","dataVersion":1,"parts":{"moments":2,"x":-1}}')).toEqual(
+      {
+        ok: true,
+        manifest: expect.objectContaining({ dataVersion: 1, parts: { moments: 2 }, files: 0 }),
+      },
+    );
+    expect(readManifest(`{"app":"sidekick","dataVersion":${DATA_VERSION + 1}}`)).toEqual({
+      ok: false,
+      code: 'newer',
+    });
+    for (const bad of [null, '', '{', '{"app":"other","dataVersion":1}', '{"app":"sidekick"}', '7'])
+      expect(readManifest(bad)).toEqual({ ok: false, code: 'damaged' });
+  });
+
+  test('the passphrase: long enough, typed twice, the same from any keyboard', () => {
+    expect(passphraseProblem('short', 'short')).toBe('short');
+    expect(passphraseProblem('long enough', 'long enouhg')).toBe('different');
+    expect(passphraseProblem('long enough ', ' long enough')).toBeNull();
+    // A composed and a decomposed "é" are one passphrase.
+    expect(normalisePassphrase('café au lait')).toBe(normalisePassphrase('café au lait'));
+    expect(backupFileName(new Date(2026, 11, 5))).toBe('Sidekick backup 2026-12-05.sidekick');
+  });
+});
+
+describe('backups in Google Drive', () => {
+  test('the upload names its kind; the list asks only for backup files', () => {
+    expect(JSON.parse(sessionRequest('b.sidekick', null, 'application/octet-stream').body)).toEqual(
+      {
+        name: 'b.sidekick',
+        mimeType: 'application/octet-stream',
+      },
+    );
+    expect(JSON.parse(sessionRequest('b.zip', null).body).mimeType).toBe('application/zip');
+    const url = listRequest('sidekick');
+    expect(url.startsWith('https://www.googleapis.com/drive/v3/files?q=')).toBe(true);
+    expect(decodeURIComponent(url)).toContain("name contains '.sidekick' and trashed = false");
+  });
+
+  test('the list keeps restorable backups, newest first', () => {
+    expect(
+      parseList(
+        {
+          files: [
+            {
+              id: 'a1',
+              name: 'Sidekick backup 2026-11-20.sidekick',
+              modifiedTime: '2026-11-20T10:00:00Z',
+              size: '1200',
+            },
+            {
+              id: 'b2',
+              name: 'Sidekick backup 2026-12-01.sidekick',
+              modifiedTime: '2026-12-01T10:00:00Z',
+              size: '3400',
+            },
+            {
+              id: 'c3',
+              name: 'Sidekick backup 2026-11-25.zip',
+              modifiedTime: '2026-11-25T10:00:00Z',
+            },
+            { id: '../x', name: 'evil.sidekick' },
+            { name: 'no id.sidekick' },
+          ],
+        },
+        'sidekick',
+      ),
+    ).toEqual([
+      {
+        id: 'b2',
+        name: 'Sidekick backup 2026-12-01.sidekick',
+        at: Date.parse('2026-12-01T10:00:00Z'),
+        bytes: 3400,
+      },
+      {
+        id: 'a1',
+        name: 'Sidekick backup 2026-11-20.sidekick',
+        at: Date.parse('2026-11-20T10:00:00Z'),
+        bytes: 1200,
+      },
+    ]);
+    expect(parseList(null, 'sidekick')).toEqual([]);
+    expect(parseList({ files: 'x' }, 'sidekick')).toEqual([]);
+  });
+});
