@@ -64,7 +64,16 @@ import {
   REGISTRY,
   type SectionId,
 } from './settings-registry';
-import { diskSpace, keepPeriods, setStillsKeepDays, stillsKeepDays } from './storage-monitor';
+import type { KeepKind } from './storage';
+import {
+  diskSpace,
+  keepEstimates,
+  keepPeriods,
+  setStillsKeepDays,
+  setThumbsKeepDays,
+  smallPicturesKeepDays,
+  stillsKeepDays,
+} from './storage-monitor';
 import { connectGoogle } from '@/integrations/google';
 import {
   addPhotoFolder,
@@ -168,6 +177,8 @@ function currentValue(d: SettingDef): SettingValue {
       return listRoutines().map((r) => `${r.action}${r.paused ? ' (paused)' : ''}`);
     case 'keep_stills':
       return stillsKeepDays() ?? keepPeriods(diskSpace().total).stillsKeepDays;
+    case 'keep_thumbs':
+      return smallPicturesKeepDays();
     case 'ai_model':
       return chatChoice();
     case 'camera_device':
@@ -379,6 +390,9 @@ async function applyRuntime(
     }
     case 'keep_stills':
       setStillsKeepDays(typeof next === 'number' ? next : null);
+      return null;
+    case 'keep_thumbs':
+      setThumbsKeepDays(typeof next === 'number' ? next : null);
       return null;
     case 'ai_model':
       setChatChoice(String(next) as ChatChoice);
@@ -716,6 +730,26 @@ export function offerBlockedSetting(id: string, question: string, now = Date.now
   return 'Tap Approve below to turn it on, and I’ll carry on with what you asked.';
 }
 
+/** The keep periods and what each is about (storage.ts retentionEstimate). */
+const KEEP_KIND: Record<string, KeepKind> = {
+  keep_video: 'video',
+  keep_stills: 'stills',
+  keep_thumbs: 'thumbs',
+  keep_audio: 'audio',
+};
+
+/** A keep period's confirmation also says what the new period would use and whether it fits. */
+function withEstimate(id: string, next: SettingValue, consequence: string): string {
+  const kind = KEEP_KIND[id];
+  if (!kind || typeof next !== 'number') return consequence;
+  try {
+    const line = keepEstimates(kind, [next])[next];
+    return line ? `${consequence} It would use ${line}.` : consequence;
+  } catch {
+    return consequence;
+  }
+}
+
 // --- What the settings are, for a question about the app (app-guide.ts) ---
 
 /**
@@ -842,6 +876,7 @@ export async function appSettingTool(a: Record<string, unknown>): Promise<string
 
   const plan = planSetting(d, op, a.value, currentValue(d), ctx(), choices);
   if (plan.kind === 'say') return plan.text;
+  plan.consequence = withEstimate(d.id, plan.next, plan.consequence);
   switch (plan.risk) {
     case 'normal': {
       const why = await apply(d, plan.next, plan.item);

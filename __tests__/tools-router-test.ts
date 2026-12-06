@@ -44,6 +44,9 @@ jest.mock('@/memory/store', () => ({
     { id: 1, text: 'likes tea', status: 'saved' },
     { id: 2, text: 'maybe a cat', status: 'suggested' },
   ]),
+  saveFact: jest.fn(async () => {}),
+  replaceFacts: jest.fn(async () => {}),
+  countMoments: jest.fn(async () => 0),
 }));
 const mockKv: Record<string, string | null> = {};
 jest.mock('../modules/sidekick-native', () => ({
@@ -268,6 +271,51 @@ describe('running a tool', () => {
     expect(cleared).toHaveBeenCalledTimes(1);
     stop();
   });
+
+  it('remember: a fact told again replaces the one it corrects, and says what it was', async () => {
+    const store = jest.requireMock('@/memory/store') as {
+      savedFacts: jest.Mock;
+      saveFact: jest.Mock;
+      replaceFacts: jest.Mock;
+    };
+    store.savedFacts.mockResolvedValueOnce([
+      { id: 7, text: 'The bins go out on Monday', status: 'saved' },
+      { id: 8, text: 'I like oat milk', status: 'saved' },
+    ]);
+    const ask = replies('1');
+    const said = await runTool(
+      'remember',
+      { do: 'remember', fact: 'The bins go out on Tuesday.' },
+      'q',
+      { ...quiet, ask },
+      NOW,
+    );
+    expect(store.replaceFacts).toHaveBeenCalledWith([7], 'The bins go out on Tuesday');
+    expect(said).toMatchObject({
+      text: 'Updated. I had “The bins go out on Monday” saved; now it is “The bins go out on Tuesday”.',
+    });
+    // Nothing saved is about it: kept as a new fact, with no model pass.
+    store.saveFact.mockClear();
+    const none = replies();
+    expect(
+      await runTool(
+        'remember',
+        { do: 'remember', fact: 'My dentist is Dr Shah' },
+        'q',
+        {
+          ...quiet,
+          ask: none,
+        },
+        NOW,
+      ),
+    ).toMatchObject({ text: "Got it, I'll remember that." });
+    expect(store.saveFact).toHaveBeenCalledWith('My dentist is Dr Shah');
+    expect(none).not.toHaveBeenCalled();
+    // Said already: not saved twice.
+    expect(
+      await runTool('remember', { do: 'remember', fact: 'likes tea' }, 'q', quiet, NOW),
+    ).toMatchObject({ text: 'I already have that saved.' });
+  });
   it("shows Sidekick's own saved people with a button to the Memory page", async () => {
     jest.mocked(listSpeakers).mockResolvedValue([
       { name: 'Ana', isOwner: false },
@@ -284,7 +332,10 @@ describe('running a tool', () => {
       text: 'No people are saved yet.',
     });
     expect(await runTool('show_saved', { page: 'facts' }, 'q', quiet, NOW)).toMatchObject({
-      text: 'Facts saved about you (1): likes tea.',
+      // Everything kept, in full, with how to take something out (about-you.ts).
+      text: expect.stringMatching(
+        /^Facts I have saved about you \(1\):\n- likes tea\n[^]*say “forget …”/,
+      ),
       link: { href: '/memory?tab=you' },
     });
     expect(await runTool('show_saved', { page: 'todos' }, 'q', quiet, NOW)).toMatchObject({

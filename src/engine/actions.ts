@@ -18,6 +18,7 @@ import { Linking, PermissionsAndroid, Platform } from 'react-native';
 import { parseWhen } from '@/memory/followup-logic';
 import { onFollowupsChange } from '@/memory/followups';
 import * as outbox from '@/memory/outbox';
+import { sendToLens } from '@/integrations/lens';
 import { syncGoogleTasks } from '@/integrations/google-tasks';
 import {
   calendarAllowed,
@@ -165,6 +166,8 @@ export function titleFor(d: Draft): string {
       return `${d.fields.eventId ? (d.fields.was ? 'Change' : 'Move') : 'Add'} "${d.fields.was ?? d.fields.title}", ${when(d.fields.start, d.fields.allDay)}`;
     case 'call':
       return `Call ${d.fields.name}`;
+    case 'lens':
+      return 'Send this photo to Google Lens?';
   }
 }
 
@@ -176,6 +179,9 @@ export function draftSummary(
   d: Draft,
   mode: 'countdown' | 'instant' | 'ask' = getSettings().actionSend ?? 'countdown',
 ): string {
+  // A photo leaves the phone only on the tap: no countdown, no read-back, no "send it" by voice.
+  if (d.kind === 'lens')
+    return 'This sends the photo to Google Lens, outside your phone, to find out what it shows. Tap Search with Google Lens to go ahead, or Cancel.';
   const noRecipient =
     (d.kind === 'message' && !d.fields.to && !d.fields.replyKey) ||
     (d.kind !== 'event' && d.kind !== 'message' && !d.fields.to);
@@ -584,6 +590,16 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
   }
 }
 
+/**
+ * "What train is this?" with a photo: a card that shows the photo and waits. Nothing leaves the
+ * phone until Search with Google Lens is tapped (runAction → lens.ts).
+ */
+export function planLens(photo: string, now: Date): PlannedAction {
+  const draft = makeDraft('lens', 'lens', { photo }, now.getTime());
+  drafts.put(draft);
+  return { kind: 'draft', draft };
+}
+
 /** Texts and call history (sms.ts, calllog.ts); needs Sidekick as the default assistant. */
 export async function planTelephony(tel: TelephonyAsk, now: Date): Promise<PlannedAction | null> {
   if (!integrationsNative()) return null;
@@ -962,6 +978,8 @@ export function autoSend(
 ): void {
   const d = drafts.get(id);
   if (!d) return;
+  // A photo never leaves on a timer (Google Lens card).
+  if (d.kind === 'lens') return;
   // A message, email or call is never sent by a timer: only the user's tap or yes sends it. An
   // event waits for a tap too while "Ask before using other apps" is on (approval-logic.ts).
   const mode = confirmedMode(d.kind, wanted, getSettings().askBeforeApps !== false);
@@ -1049,6 +1067,10 @@ export async function runAction(id: string): Promise<Draft> {
           savedLine(d.fields, saved.calendar, !!d.fields.eventId),
           eventLink(saved.id),
         );
+      }
+      case 'lens': {
+        const r = await sendToLens(d.fields.photo);
+        return finish(d, r.ok ? 'sent' : 'failed', r.note);
       }
       case 'call': {
         const native = integrationsNative();

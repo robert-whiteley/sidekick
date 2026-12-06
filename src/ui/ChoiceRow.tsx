@@ -59,6 +59,7 @@ export function ChoiceRow<T extends string | number>(props: {
           <OptionItem
             key={String(c.value)}
             label={c.label}
+            supporting={c.supporting}
             selected={c.selected}
             onPress={() => {
               setOpen(false);
