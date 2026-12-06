@@ -44,6 +44,7 @@ import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { gateTool } from './approvals';
 import { answerCard } from './continue-request';
+import { SNOOZE_DEFAULT_MIN } from './missed-logic';
 import {
   type Control,
   type PanelKind,
@@ -714,7 +715,15 @@ async function toolOutcome(
     case 'find_phone':
       return extra(a.stop === true ? { type: 'stopRing' } : { type: 'findPhone' });
     case 'missed':
-      return intent({ type: 'missed' });
+      // Clearing or snoozing acts on the shade; a summary only reads it (actions.ts).
+      return a.do === 'clear' || a.do === 'snooze'
+        ? intent({
+            type: 'notificationsDo',
+            do: a.do,
+            who: str(a.from) || null,
+            minutes: typeof a.minutes === 'number' ? a.minutes : SNOOZE_DEFAULT_MIN,
+          })
+        : intent({ type: 'missed' });
     case 'weather': {
       const place = str(a.place);
       return rules(`what's the weather${place ? ` in ${place}` : ''} ${str(a.day)}`);

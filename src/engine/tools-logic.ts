@@ -852,9 +852,13 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'missed',
-    desc: 'short summary of my unread notifications (what I missed), by person and app',
+    desc: 'short summary of my unread notifications (what I missed), by person and app; or clear, snooze them',
     kind: 'info',
-    args: {},
+    args: {
+      do: oneOf(['summary', 'clear', 'snooze']),
+      from: s('app or person; left out for all'),
+      minutes: num(1, 1440),
+    },
   },
   {
     // Typed into the chat, feedback was answered as a task with promises ("I will strive to…").

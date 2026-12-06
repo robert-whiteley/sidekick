@@ -72,6 +72,8 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['app_setting', 'Turn off online lookup in Sidekick'],
   ['app_setting', 'What is the keep period for recordings?'],
   ['missed', 'What did I miss?'],
+  ['missed', 'Clear my WhatsApp notifications', { do: 'clear', from: /whatsapp/i }],
+  ['missed', 'Snooze my notifications for two hours', { do: 'snooze', minutes: 120 }],
   ['feedback', 'Tell the makers the voice is too quiet'],
   ['convert', 'How many kilometres is 26 miles?'],
   ['date', 'How many days until 3 March?'],

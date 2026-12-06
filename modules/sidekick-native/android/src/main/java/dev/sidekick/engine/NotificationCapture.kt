@@ -9,6 +9,8 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
+import dev.sidekick.engine.integrations.NotificationFilter
+import dev.sidekick.engine.integrations.NotificationRules
 import org.json.JSONObject
 import java.io.File
 
@@ -88,10 +90,18 @@ class SidekickNotificationListener : NotificationListenerService() {
     val ctx = applicationContext
     // Routines ("whenever Sam messages me, …"): checked even when memory capture is off.
     dev.sidekick.engine.routines.Routines.onNotification(ctx, sbn)
+    if (sbn.packageName != ctx.packageName) NotificationRules.noteSeen(ctx, sbn.packageName)
     if (!NotificationCapture.capturing(ctx)) return
-    if (sbn.packageName == ctx.packageName || sbn.isOngoing) return
     val n = sbn.notification ?: return
-    if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+    if (!NotificationFilter.readable(
+        sbn.packageName,
+        ctx.packageName,
+        NotificationRules.blocked(ctx),
+        n.visibility,
+        sbn.isOngoing,
+        n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
+      )
+    ) return
     val extras = n.extras ?: return
     val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
     val text =
