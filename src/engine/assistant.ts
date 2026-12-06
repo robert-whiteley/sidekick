@@ -62,7 +62,7 @@ import {
   searchMemory,
 } from '@/memory/store';
 import { asksAboutSomethingSeen, exchangeText, withoutHeld } from '@/memory/search-logic';
-import { ocrPromptLine, ocrPromptLines } from '@/memory/photo-text';
+import { ocrPromptLine } from '@/memory/photo-text';
 import { photoTextOrNull } from './photo-ocr';
 import { GETTING_READY, memoryStatus } from './progress';
 import { forgottenNote } from '@/integrations/forget-logic';
@@ -91,7 +91,6 @@ import { aboutAppNow, feedbackNow } from './about-app';
 import { latestFramePaths } from '@/memory/frames';
 import { previewFrame, previewOpen } from './camera-preview';
 import { askWithCloserLooks } from './closer-look';
-import { severalPhotosLine } from './closer-look-logic';
 import { recallPrompt } from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
@@ -101,7 +100,7 @@ import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone } from './phone-search';
 import { foundItem, rememberFound } from './found-item';
-import { hasAnswerToSave } from './save-as';
+import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
 import { NO_SCREEN, NO_WORDS, screenNow, screenWords, withScreenText } from './screen-read';
 import {
   decisionLabel,
@@ -182,6 +181,11 @@ export type AnswerResult = {
    * answers about the attached file itself (shared-doc.ts answerShared).
    */
   notTool?: boolean;
+  /**
+   * With [notTool]: the model asked for a file made from the attachment (save_as): the caller
+   * writes its content from the attached file and makes it (attached-file.ts).
+   */
+  makeFile?: FileAsk;
   /**
    * Asked with [heard]: the sorter said the line only named Sidekick and was not said to it
    * (ignore). Nothing was answered, saved or done; the caller takes the question off the chat.
@@ -355,6 +359,7 @@ export function startNewChat(now = Date.now()) {
   offRecordStarted = false;
   offTurns = [];
   rememberFound(null);
+  forgetMadeFiles();
   pendingQuestions.clear();
   // The old chat's cards and lines (an Allow card, "Deleted 1 reminder", Listen notes) and the
   // request waiting on a card go with it; the app's own notices stay (notices.ts `app`).
@@ -495,6 +500,12 @@ async function answerRequest(
     routed?: boolean;
     /** With routed: the request as the user asked it (kept when a setting it needs is off). */
     asked?: string;
+    /**
+     * With routed: the answer is the content of a file being made (save_as with new content).
+     * The shape the file's kind needs is said after the request, to the model only; no rule
+     * reads the request (it was the user's own words, already sorted to save_as).
+     */
+    fileShape?: string;
     /** A question kept until back online (online-queue.ts): look it up whatever the rules say. */
     forceLookup?: boolean;
     /**
@@ -502,11 +513,6 @@ async function answerRequest(
      * it gets the same way): not saved here, so it isn't kept twice.
      */
     callerSaves?: boolean;
-    /**
-     * Several photos sent with one question: the photos after [photoNow], in the order added.
-     * The model is given them all in the one message, with each one's text (OCR).
-     */
-    morePhotos?: string[];
     /** Dev answers bench: a routed action is reported, never done (no draft, timer or reminder). */
     dryActions?: boolean;
     /** The answer will be read out: plain sentences, no lists or tables. */
@@ -636,6 +642,33 @@ async function answerRequest(
         return done(o.text, o.link);
       case 'plan':
         return finishPlan(o.plan);
+      case 'make_file': {
+        // With a file attached, the caller holds what the new file is about (attached-file.ts).
+        if (opts?.attached)
+          return {
+            text: '',
+            usedPhoto: null,
+            sources: [],
+            ms: 0,
+            ttftMs: 0,
+            notTool: true,
+            makeFile: o.ask,
+          };
+        const { saveText, shapeFor } = await import('./save-as');
+        // The content is written like any answer (the chat so far, memory, a photo sent with
+        // it), in the kind's shape and not for the ear; code then makes the file from it.
+        status('Writing what goes in the file…');
+        const written = await answer(question, photoNow, () => {}, {
+          ...opts,
+          onStatus: undefined,
+          routed: true,
+          fileShape: shapeFor(o.ask),
+          voiceAnswer: false,
+        });
+        if (answerStopped() || !written.text.trim()) return done('Stopped. No file was made.');
+        status('Making the file…');
+        return finishPlan(await saveText(written.text, o.ask));
+      }
       case 'rules':
         return answer(o.text, null, onText, {
           ...opts,
@@ -785,7 +818,7 @@ async function answerRequest(
   // A tool's own handler, given the words tools.ts wrote for it ("remind me to call Jo at 17:00",
   // "what's the weather in Leeds tomorrow"): never the user's words, which the model read.
   let noPlace: string | null = null;
-  if (opts?.routed) {
+  if (opts?.routed && !opts.fileShape) {
     const loc = await answerLocation(question, { offRecord }).catch(() => null);
     noPlace = loc?.empty ? loc.text : null;
     if (loc && !noPlace) {
@@ -873,7 +906,13 @@ async function answerRequest(
   // answer comes from it, with the page shown as the source; offline it waits (shared-doc.ts).
   const pageUrl = photoNow || opts?.attached ? null : firstUrl(question);
   if (pageUrl) {
-    const r = await answerAboutPage(pageUrl, question, onText, status, offRecord);
+    const r = await answerAboutPage(
+      pageUrl,
+      opts?.fileShape ? `${question}\n${opts.fileShape}` : question,
+      onText,
+      status,
+      offRecord,
+    );
     if (saveHere && !r.waitingOnline && !answerStopped())
       await rememberExchange(question, r.text).catch(() => {});
     return {
@@ -1180,16 +1219,10 @@ async function answerRequest(
       `[recall] ${recall.intent}: ${recall.refs.length} matches, ${recall.images.length} images, media ${recall.media?.kind ?? 'none'}`,
     );
   // The photo's exact text (OCR, ~1 s) helps the model read numbers and names right.
-  // Several photos sent together: the ones after the first go in the same message.
-  const morePhotos = photoNow && image === photoNow ? (opts?.morePhotos ?? []) : [];
-  if (image)
-    status(
-      morePhotos.length ? 'Reading the text in the pictures…' : 'Reading the text in the picture…',
-    );
-  const [ocrText, codes, moreText] = await Promise.all([
+  if (image) status('Reading the text in the picture…');
+  const [ocrText, codes] = await Promise.all([
     photoTextOrNull(image),
     photoNow ? scanCodes(photoNow) : Promise.resolve([]),
-    Promise.all(morePhotos.map((p) => photoTextOrNull(p))),
   ]);
   // The slow steps get their own lines (the chat counts their seconds): loading the model again,
   // and the model looking at the picture (on the iPhone's CPU, tens of seconds).
@@ -1197,18 +1230,10 @@ async function answerRequest(
     status('Loading the model…');
     await ensureLlm().catch(() => {}); // a failure is reported by the question itself
   }
-  if (image)
-    status(
-      morePhotos.length
-        ? `Looking at the ${morePhotos.length + 1} pictures…`
-        : 'Looking at the picture…',
-    );
+  if (image) status('Looking at the picture…');
   // A QR code or barcode in the photo: its content for the model, and a card with its buttons.
   if (codes.length) postCodeCards(codes);
-  const seenText =
-    (morePhotos.length
-      ? severalPhotosLine(morePhotos.length + 1) + ocrPromptLines([ocrText, ...moreText])
-      : ocrPromptLine(ocrText)) + codePromptLine(codes);
+  const seenText = ocrPromptLine(ocrText) + codePromptLine(codes);
   const recallPart = lastPhotoPath
     ? `The attached image is the last photo taken in this app, at ${new Date(lastShot!.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}. Answer from it.\n`
     : liveFrame
@@ -1258,7 +1283,7 @@ async function answerRequest(
   const questionLine = questionPart(
     fitQuestion(
       recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question,
-    ),
+    ) + (opts?.fileShape ? `\n${opts.fileShape}` : ''),
     new Date(),
     !!opts?.voiceAnswer,
   );
@@ -1270,9 +1295,8 @@ async function answerRequest(
       `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionLine}`,
     // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
     // another turn of the same chat.
-    // Several photos: no closer look (its four parts would be of one photo only).
     async (prompt, t, o) =>
-      image && !morePhotos.length
+      image
         ? askWithCloserLooks({
             image,
             prompt,
@@ -1314,11 +1338,7 @@ async function answerRequest(
           keepHistory: keep,
           undoable: o?.undoable,
           offRecord,
-          ...(parts.length
-            ? { images: parts }
-            : picture && picture === photoNow && morePhotos.length
-              ? { images: morePhotos }
-              : {}),
+          ...(parts.length ? { images: parts } : {}),
         });
       let r: Awaited<ReturnType<typeof ask>>;
       try {
@@ -1399,7 +1419,7 @@ async function answerRequest(
       momentId =
         (await (
           photoNow
-            ? rememberPhotoQuestion(photoNow, question, text, morePhotos)
+            ? rememberPhotoQuestion(photoNow, question, text)
             : rememberExchange(question, text)
         ).catch(() => undefined)) ?? undefined;
   }

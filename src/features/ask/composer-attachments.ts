@@ -2,66 +2,15 @@
  * What waits in the composer before Send, like ChatGPT / Claude / Gemini: a photo taken with the
  * shutter or picked with the paperclip (or shared in), or a file. Nothing is looked at or asked
  * until Send; then the photo or file goes with the typed words (or none) as one message, and the
- * message bubble shows it. Photos add up (several photos, one question, MAX_PHOTOS at most); a
- * file replaces what was waiting. Pure logic; tested in __tests__/composer-attachments-test.ts.
+ * message bubble shows it. Several can wait: a new one joins what was waiting (up to
+ * MAX_INPUTS), and they go together as one message, read as one (engine/many-inputs.ts).
+ * Pure logic; tested in __tests__/composer-attachments-test.ts.
  */
+import { type ChatInput, MAX_INPUTS, setName } from '@/engine/many-inputs-logic';
 import type { Attachment } from '@/engine/shared-doc-logic';
 
-/**
- * The photo waiting in the composer. `from`: the camera on the Ask screen, or a picked picture.
- * `more`: the photos added after it; they all go with the one message (several photos, one
- * question), in the order they were added.
- */
-export type ComposerPhoto = {
-  path: string;
-  at: number;
-  from: 'camera' | 'picked';
-  more?: { path: string; from: 'camera' | 'picked' }[];
-};
-
-/** At most this many photos go with one message: each takes the model seconds to look at. */
-export const MAX_PHOTOS = 6;
-
-/** Every photo waiting, in order. */
-export const photoPaths = (p: ComposerPhoto | null): string[] =>
-  p ? [p.path, ...(p.more ?? []).map((x) => x.path)] : [];
-
-/**
- * [p] added to what waits: the first photo, or one more after it. Full: it takes the last
- * one's place (whose file, when it came from the shutter, is `dropped`).
- */
-export function addPhoto(
-  waiting: ComposerPhoto | null,
-  p: ComposerPhoto,
-): { photo: ComposerPhoto; dropped: string | null } {
-  if (!waiting) return { photo: p, dropped: null };
-  if (photoPaths(waiting).includes(p.path)) return { photo: waiting, dropped: null };
-  const more = [...(waiting.more ?? [])];
-  let dropped: string | null = null;
-  if (more.length + 1 >= MAX_PHOTOS) {
-    const last = more.pop();
-    if (last?.from === 'camera') dropped = last.path;
-  }
-  return { photo: { ...waiting, more: [...more, { path: p.path, from: p.from }] }, dropped };
-}
-
-/** The photo at [index] taken out; `dropped`: its file, when it came from the shutter. */
-export function removePhoto(
-  waiting: ComposerPhoto,
-  index: number,
-): { photo: ComposerPhoto | null; dropped: string | null } {
-  const all = [{ path: waiting.path, from: waiting.from }, ...(waiting.more ?? [])];
-  const gone = all[index];
-  if (!gone) return { photo: waiting, dropped: null };
-  const rest = all.filter((_, i) => i !== index);
-  const dropped = gone.from === 'camera' ? gone.path : null;
-  if (!rest.length) return { photo: null, dropped };
-  const [first, ...more] = rest;
-  return {
-    photo: { path: first.path, from: first.from, at: waiting.at, ...(more.length ? { more } : {}) },
-    dropped,
-  };
-}
+/** A photo waiting in the composer. `from`: the camera on the Ask screen, or a picked picture. */
+export type ComposerPhoto = { path: string; at: number; from: 'camera' | 'picked' };
 
 /**
  * The photo a sent question went with (its bubble's photo), for Try again and the re-run after
@@ -73,10 +22,8 @@ export function sentPhoto(
   media: { kind: string; path?: string; momentAt: number }[] | undefined,
   exists: (path: string) => boolean,
 ): ComposerPhoto | null {
-  const [m, ...rest] = (media ?? []).filter((x) => x.kind === 'photo' && x.path && exists(x.path));
-  if (!m?.path) return null;
-  const more = rest.map((x) => ({ path: x.path!, from: 'picked' as const }));
-  return { path: m.path, at: m.momentAt, from: 'picked', ...(more.length ? { more } : {}) };
+  const m = media?.find((x) => x.kind === 'photo' && x.path);
+  return m?.path && exists(m.path) ? { path: m.path, at: m.momentAt, from: 'picked' } : null;
 }
 
 /** One chip above the composer's field: a thumbnail (photo) or a file's name, with a remove ×. */
@@ -107,6 +54,8 @@ export function attachmentTitle(a: Attachment): string {
       return `Selected text · ${(a.text ?? '').replace(/\s+/g, ' ').trim()}`;
     case 'video':
       return `Video · ${a.name}`;
+    case 'set':
+      return a.name.charAt(0).toUpperCase() + a.name.slice(1);
     default:
       return `${a.typeLabel ?? 'Document'} · ${a.name}`;
   }
@@ -116,27 +65,67 @@ export function attachmentTitle(a: Attachment): string {
 export const stillReading = (a: Attachment) =>
   !!a.recordingId && !a.text && !a.error && (a.progress ?? 0) < 1;
 
-/** A photo chip's key, and which photo a key is (null: not a photo's). */
-const photoChipKey = (at: number, index: number) => (index ? `p${at}-${index}` : `p${at}`);
-export function photoChipIndex(key: string): number | null {
-  const m = /^p\d+(?:-(\d+))?$/.exec(key);
-  return m ? Number(m[1] ?? 0) : null;
+/**
+ * One more thing waiting in the composer beside the newest photo or file: attached before it,
+ * sent with it. `camera`: a shutter photo (deleted when removed unsent).
+ */
+export type Waiting = { key: string; input: ChatInput; camera?: boolean };
+
+/** What waits now (a photo, or a file not sent yet) as one of several, when another is added. */
+export function waitingNow(photo: ComposerPhoto | null, file: Attachment | null): Waiting | null {
+  if (photo)
+    return {
+      key: `x${photo.at}`,
+      input: { kind: 'photo', path: photo.path },
+      camera: photo.from === 'camera',
+    };
+  return file ? { key: `x${file.at}`, input: { kind: 'file', attachment: file } } : null;
 }
 
-/** The chips above the composer: the waiting photos, or the waiting file. */
+/** Whether one more can wait (a message carries MAX_INPUTS things at most). */
+export const roomForMore = (more: Waiting[]) => more.length + 1 < MAX_INPUTS;
+
+/** Everything a message goes with, oldest first: the earlier ones, then the newest. */
+export function inputsToSend(
+  more: Waiting[],
+  photo: ComposerPhoto | null,
+  file: Attachment | null,
+): ChatInput[] | null {
+  if (!more.length) return null;
+  const last = waitingNow(photo, file);
+  return [...more.map((w) => w.input), ...(last ? [last.input] : [])];
+}
+
+/** The chip a message sent with several things keeps in its bubble ("3 photos and 1 file"). */
+export function sentSet(inputs: ChatInput[]): SentFile {
+  const name = setName(inputs);
+  return { kind: 'set', name, label: name.charAt(0).toUpperCase() + name.slice(1) };
+}
+
+/** The chips above the composer: everything waiting, the newest photo or file last. */
 export function composerChips(
   photo: ComposerPhoto | null,
   file: Attachment | null,
+  more: Waiting[] = [],
 ): ComposerChip[] {
-  if (photo) {
-    const all = [{ path: photo.path, from: photo.from }, ...(photo.more ?? [])];
-    return all.map((x, i) => ({
-      key: photoChipKey(photo.at, i),
-      kind: 'photo' as const,
-      label: (x.from === 'camera' ? 'Photo' : 'Picture') + (all.length > 1 ? ` ${i + 1}` : ''),
-      path: x.path,
-    }));
-  }
+  const earlier = more.map((w): ComposerChip =>
+    w.input.kind === 'photo'
+      ? { key: w.key, kind: 'photo', label: 'Photo', path: w.input.path }
+      : { key: w.key, kind: 'file', label: attachmentTitle(w.input.attachment) },
+  );
+  return [...earlier, ...newestChips(photo, file)];
+}
+
+function newestChips(photo: ComposerPhoto | null, file: Attachment | null): ComposerChip[] {
+  if (photo)
+    return [
+      {
+        key: `p${photo.at}`,
+        kind: 'photo',
+        label: photo.from === 'camera' ? 'Photo' : 'Picture',
+        path: photo.path,
+      },
+    ];
   if (!file) return [];
   return [
     {
@@ -152,6 +141,9 @@ export function composerChips(
   ];
 }
 
+/** Asked when several things are sent with no words. */
+export const SEVERAL_QUESTION = 'What is in these?';
+
 /**
  * The question asked when Send is pressed with an empty field: a photo from the camera is "what am
  * I looking at?", a picked picture "what's in this picture?", a file is summarised.
@@ -160,7 +152,9 @@ export function questionForEmpty(
   photo: ComposerPhoto | null,
   file: Attachment | null,
   q: { camera: string; picked: string; file: string },
+  several = false,
 ): string {
+  if (several) return SEVERAL_QUESTION;
   if (photo) return photo.from === 'camera' ? q.camera : q.picked;
   return file ? q.file : '';
 }

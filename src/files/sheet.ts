@@ -550,7 +550,7 @@ export function parseDate(raw: string, monthFirst = false): XDate | null {
 }
 
 /** Day/month order for slashed dates in one column: the values decide, else [monthFirst]. */
-function columnMonthFirst(values: string[], monthFirst: boolean): boolean {
+export function columnMonthFirst(values: string[], monthFirst: boolean): boolean {
   for (const v of values) {
     const m = DMY.exec(v.trim());
     if (!m) continue;

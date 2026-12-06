@@ -1,0 +1,15 @@
+--------- beginning of main
+1733425100.100  1111  1111 I SidekickReplay: [replay] started file=SK-WALK-01.mp4 startedAt=1733425100000 durationMs=90000 speed=1.0 loop=true
+1733425102.000  1111  2222 I SidekickReplay: [replay] frame at=1733425102000 video=2.0
+1733425104.020  1111  2222 I SidekickReplay: [replay] frame at=1733425104020 video=4.0
+1733425105.050  1111  2222 I ReactNativeJS: [frame] embedded in 210 ms (fast)
+1733425106.050  1111  2222 I ReactNativeJS: [frame] embedded in 260 ms (fast)
+1733425107.050  1111  2222 I ReactNativeJS: [frame] embedded in 900 ms (fast)
+1733425107.200  1111  2222 I ReactNativeJS: [frame] ocr 1400 ms boxes=3
+1733425110.000  1111  2222 I ReactNativeJS: [sampler] kept=7 dropped=13 reason=thermal
+1733425112.000  1111  2222 I ReactNativeJS: [wake] mark at 1733425111900, frames=3
+1733425112.100  1111  2222 I ReactNativeJS: [look] plan live frames=3 verify=0
+1733425121.300  1111  2222 I ReactNativeJS: [look] first word 6200 ms, done 17800 ms
+1733425150.000  1111  2222 I ReactNativeJS: [recall] 4 hits gate=0.31 sightings=2 in 780 ms
+1733425160.000  1111  2222 I ReactNativeJS: [retention] video 120 MB deleted, kept 2 hours
+unrelated line

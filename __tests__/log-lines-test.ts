@@ -181,6 +181,7 @@ const SAFE: RegExp[] = [
  */
 const REVIEWED: Record<string, string[]> = {
   'src/engine/store-update.ts': ['state.state'], // newer | current | unknown
+  'src/engine/long-read.ts': ['read'], // parts read: a count
   'src/engine/assistant.ts': [
     'reason', // why the chat is being shortened: 'idle' | 'full' | …
     'c.usedTokens()',
@@ -198,6 +199,9 @@ const REVIEWED: Record<string, string[]> = {
   ],
   // A pass kind (facts | names | …), why it waits (phone hot | budget used (N of N s …)), token
   // counts, seconds and the thermal level (cool | warm | hot).
+  // what: which step (save, pick, restore); counts of rows and files; the backup layout's number.
+  'src/backup/backup-ui.ts': ['what'],
+  'src/backup/backup.ts': ['total', 'opened.files', 'manifest.dataVersion', 'rows', 'files'],
   'src/engine/background-budget.ts': [
     'kind',
     'why',

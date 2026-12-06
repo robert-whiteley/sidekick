@@ -213,6 +213,7 @@ object MicLoop {
    */
   fun startPtt(ctx: Context, partials: Boolean = true) {
     Partials.next()
+    dev.sidekick.engine.camera.LiveCapture.questionComing()
     pttWantsPartials = partials
     pttSettles = partials
     synchronized(pttLock) {
@@ -223,6 +224,9 @@ object MicLoop {
     pttPartials.reset()
     // Speech-to-text may have been let go while it was quiet: load it while the user talks.
     SpeechEngine.warmAsr()
+    // Not loaded at all yet (the first press of a start): the load begins with the press, not
+    // with the first live words. Not for the interpreter's other languages (another model).
+    if (partials) SpeechAtStart.onMicPressed(ctx)
     ensureRunning(ctx)
   }
 
@@ -322,7 +326,36 @@ object MicLoop {
   }
 
   /** Keeps the mic (and speech models) on for a reply while Sidekick speaks and just after. */
-  fun startConversation(ctx: Context) = ensureRunning(ctx)
+  fun startConversation(ctx: Context) {
+    kickIfStalled()
+    ensureRunning(ctx)
+  }
+
+  /** The mic loop's recorder and its health (set on the mic thread once the models are in). */
+  @Volatile private var recNow: AudioRecord? = null
+  @Volatile private var health: MicHealth? = null
+  @Volatile private var callInputNow = false
+
+  /**
+   * The mic gave no audio for a while (a read blocked on a dead recorder): stopping the recorder
+   * from here ends that read, and the mic loop opens it again (MicHealth).
+   */
+  private fun kickIfStalled() {
+    val h = health ?: return
+    val now = System.currentTimeMillis()
+    if (!busy || !h.stalled(now)) return
+    Log.w(TAG, "mic gave no audio for ${now - h.lastAudioAt} ms: opening it again")
+    runCatching { recNow?.stop() }
+  }
+
+  /** How the mic is now, for the log: on or off, which input, when it last gave audio. */
+  fun describe(now: Long = System.currentTimeMillis()): String {
+    if (!busy) return "mic off"
+    val input = if (callInputNow) "call input" else "speech input"
+    val h = health ?: return "mic on, speech models loading"
+    val last = h.lastAudioAt.takeIf { it >= 0 }?.let { "audio ${now - it} ms ago" } ?: "no audio yet"
+    return "mic on, $input, $last"
+  }
 
   private fun needed(now: Long) = ambient || ptt != null || Voice.turns.active(now)
 
@@ -386,6 +419,12 @@ object MicLoop {
     // Push-to-talk alone needs no models here (its text is worked out when it ends).
     val wantedEngine = ambient || conversation
     val engine = if (wantedEngine) loadEngine(ctx, rec) else null
+    val health = MicHealth().also { it.opened(System.currentTimeMillis()) }
+    this.health = health
+    recNow = rec
+    callInputNow = conversation
+    // The loop ended because nothing needs the mic (not an error): see the end of the loop.
+    var idle = false
     // Listen (or a spoken conversation) began while a push-to-talk-only loop was running: that
     // loop has no models, so it hands over to a fresh one once the push-to-talk is done.
     var restart = false
@@ -428,13 +467,30 @@ object MicLoop {
     var wakeAt = -1L
     val wakeWindow = QUESTION_WINDOW_MS * SAMPLE_RATE / 1000
     try {
+      fun reopen(call: Boolean) {
+        runCatching { rec.stop() }
+        aec?.release()
+        rec.release()
+        openRecorder(call).let { rec = it.first; aec = it.second }
+        recNow = rec
+        callInputNow = call
+        health.opened(System.currentTimeMillis())
+      }
       while (running) {
         val n = rec.read(chunk, 0, chunk.size, AudioRecord.READ_BLOCKING)
-        if (n <= 0) {
-          // An error code (the recorder was taken or died) returns at once: without a wait this
-          // loop would spin a core until Listen stops.
-          Thread.sleep(10)
-          continue
+        when (health.read(n, chunk, System.currentTimeMillis())) {
+          // The recorder died or went silent: opened again, or the reply that follows is lost.
+          MicHealth.Step.REOPEN -> {
+            Log.w(TAG, "mic recorder opened again (${health.why})")
+            runCatching { reopen(conversation) }.onFailure { Log.w(TAG, "mic recorder could not be opened again", it) }
+            continue
+          }
+          // An error code returns at once: without a wait this loop would spin a core.
+          MicHealth.Step.WAIT -> {
+            Thread.sleep(10)
+            continue
+          }
+          MicHealth.Step.OK -> {}
         }
         val samples = if (n == chunk.size) chunk.copyOf() else chunk.copyOf(n)
         samplesSeen += n
@@ -443,17 +499,17 @@ object MicLoop {
         val inConversation = turns.active(nowMs)
         // The call-style input from the question until the answer has been spoken.
         val callInput = inConversation || nowMs < answerPendingUntil
-        if (!needed(nowMs)) break
+        if (!needed(nowMs)) {
+          idle = true
+          break
+        }
         if (!wantedEngine && ptt == null && (ambient || inConversation)) {
           restart = true
           break
         }
         if (callInput != conversation && ptt == null) {
           conversation = callInput
-          runCatching { rec.stop() }
-          aec?.release()
-          rec.release()
-          openRecorder(conversation).let { rec = it.first; aec = it.second }
+          reopen(conversation)
           continue
         }
         val talking = Voice.speaking()
@@ -497,9 +553,14 @@ object MicLoop {
             OwnerBarge.Step.VERIFY -> {
               val clip = ownerGate.clip()
               val id = ownerCheck
-              // Sidekick alone just before the clip: its voice as the clip holds it (EchoWindow).
-              val before = echoWin.latest(heard.total)?.let { heard.range(it.first, it.last + 1) }
-              quick.execute { checkOwner(engine, clip, id, before) }
+              // Sidekick alone just before the clip began (the speech put in front of it
+              // included): its voice as the clip holds it (EchoWindow). [heard] doesn't hold this
+              // chunk yet.
+              val clipStart = heard.total + samples.size - ownerGate.startedAgo()
+              val before = echoWin.latest(clipStart)?.let { heard.range(it.first, it.last + 1) }
+              val pooled = ownerGate.pooledMs()
+              val pre = ownerGate.preMs()
+              quick.execute { checkOwner(engine, clip, id, before, pooled, pre) }
             }
             OwnerBarge.Step.REJECT -> barge.reset()
             OwnerBarge.Step.NONE -> {}
@@ -557,6 +618,8 @@ object MicLoop {
         }
         if (wake != null && engine.wakeHeard(wake, samples)) {
           Log.i(TAG, "wake word heard (talking=$talking)")
+          // A question is coming: no frame starts embedding now (a question waits for the one being made).
+          dev.sidekick.engine.camera.LiveCapture.questionComing()
           if (!talking) {
             awaitingQuestionUntil = System.currentTimeMillis() + QUESTION_WINDOW_MS
             wakeAt = heard.total + samples.size
@@ -668,7 +731,17 @@ object MicLoop {
       probVad?.release()
       wake?.release()
       vad?.release()
+      if (this.health === health) {
+        this.health = null
+        recNow = null
+      }
       running = false
+      // A reply window opened (or Listen started) just as the loop was ending for want of a use:
+      // ensureRunning saw the thread still alive and did nothing, so the mic would stay off.
+      if (idle && !restart && needed(System.currentTimeMillis())) {
+        Log.i(TAG, "mic needed again as it stopped: started again")
+        restart = true
+      }
       if (restart) ensureRunning(ctx)
     }
   }
@@ -852,6 +925,7 @@ object MicLoop {
         return
       }
       val byWake = wake != null || now <= awaitingQuestionUntil || startsWithWake(raw)
+      if (!followUp && !byWake && mayAsk) Voice.turns.missedWindow(atMs)?.let { Log.i(TAG, "line not taken as a reply: $it") }
       val (asks, said) =
         when {
           !mayAsk -> false to raw
@@ -1021,7 +1095,7 @@ object MicLoop {
    * voice is taken out with its voiceprint from [before] (the mic just before the clip, Sidekick
    * alone), else the one from earlier in this stretch.
    */
-  private fun checkOwner(engine: SpeechEngine, clip: FloatArray, id: Int, before: FloatArray?) {
+  private fun checkOwner(engine: SpeechEngine, clip: FloatArray, id: Int, before: FloatArray?, pooledMs: Int = 0, preMs: Int = 0) {
     val owner = OwnerVoice.centroid
     val ok =
       if (owner == null) true
@@ -1041,7 +1115,10 @@ object MicLoop {
           Log.i(
             TAG,
             "barge-in voice check: similarity $plain, without Sidekick's voice ${without ?: "-"} " +
-              "(${clip.size * 1000L / SAMPLE_RATE} ms, $from; owner from ${OwnerBarge.BARGE_IN_VOICE})",
+              "(${clip.size * 1000L / SAMPLE_RATE} ms" +
+              (if (pooledMs > 0) ", $pooledMs ms of it said just before" else "") +
+              (if (preMs > 0) ", $preMs ms of speech from before the clip" else "") +
+              ", $from; owner from ${OwnerBarge.BARGE_IN_VOICE})",
           )
           OwnerBarge.isOwner(v, owner, echo)
         } catch (t: Throwable) {

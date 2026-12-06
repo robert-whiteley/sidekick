@@ -1,4 +1,4 @@
-# Phone retest: a closer look at photos, several photos in one question
+# Phone retest: a closer look at photos
 
 Branch `feat/camera-closer-look`. Nothing here was tried on a real phone: the closer look was
 measured on the cloud bench only (docs/BENCH.md, "A closer look at photos"), and the cut from the
@@ -32,19 +32,8 @@ What to send back: for 1, 3, 4 and 5, whether the answer was right, the time, an
 line. A closer look hands the model four pictures, so on a Pixel 5 expect it to add most of a
 minute; say how long it took, and whether a second look ever started.
 
-## Several photos
-
-1. Attach three photos (three receipts, or three different objects), then one question ("which
-   of these is the most expensive?", "what do these three have in common?"). Expect three chips
-   in the composer, all three photos in the chat bubble, and an answer that uses all three.
-2. Remove the middle chip before sending. Expect two photos sent.
-3. Attach a seventh photo. Expect six chips still: the seventh takes the sixth's place.
-4. After a three-photo question, ask "what was on the second one?". Expect it to know.
-5. Memory use: with three photos on a Pixel 5, watch for the app being closed by the system
-   (`adb logcat | grep -i lowmemory`). Say if it happens and with how many photos.
-
 ## iPhone
 
-The same steps. The cut from the original and the extra photos are written for iPhone too, but
+The same steps. The cut from the original and the four parts in one message are written for iPhone too, but
 were not compiled here: say if the build fails in `VisionText.swift`, `Llm.swift` or
 `SidekickNativeModule.swift`.
