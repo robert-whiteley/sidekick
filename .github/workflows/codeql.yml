@@ -2,9 +2,14 @@ name: CodeQL
 on:
   push:
     branches: [main]
-  pull_request:
+  # Not on pull requests: CodeQL is one of the heavy checks that run on main after a merge
+  # (release.yml and ship.mjs --release wait for it, scripts/heavy.mjs).
+  workflow_dispatch:
   schedule:
     - cron: '17 4 * * 1'
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
   security-events: write

@@ -26,6 +26,7 @@ import {
   makeStyles,
   ProgressBar,
   space,
+  useOnScreen,
 } from '@/ui';
 import { markFirstRunDone, runSpeedCheck } from './after-setup';
 import { IntegrationPicker } from './IntegrationPicker';
@@ -52,6 +53,7 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
   const [step, setStep] = useState<FirstRunStep | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState('');
+  useOnScreen('error:first-run', error && `Error card on the setup page [Try again]: ${error}`);
   // What Sidekick may use is chosen while the models download; the chat opens when both are done.
   const [downloaded, setDownloaded] = useState(false);
   const [picked, setPicked] = useState(() => !!SidekickNative.kvGet(PICKER_KEY));

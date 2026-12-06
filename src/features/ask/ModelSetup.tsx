@@ -5,7 +5,16 @@ import SidekickNative from '../../../modules/sidekick-native';
 import { downloadFile, isDownloaded } from '@/engine/downloads';
 import { allRequiredFiles } from '@/engine/llm-candidates';
 import { errorDetailsFor } from '@/engine/error-details';
-import { AppText, Button, ErrorDetailsButton, makeStyles, ProgressBar, radius, space } from '@/ui';
+import {
+  AppText,
+  Button,
+  ErrorDetailsButton,
+  makeStyles,
+  ProgressBar,
+  radius,
+  space,
+  useOnScreen,
+} from '@/ui';
 
 /** First run: fetch the AI model once. After this Sidekick never needs the internet. */
 export function ModelSetup({ onReady }: { onReady: () => void }) {
@@ -41,6 +50,10 @@ export function ModelSetup({ onReady }: { onReady: () => void }) {
   };
 
   const styles = useStyles();
+  useOnScreen(
+    'setup:model',
+    `Card "One-time setup": downloads the AI once (${size})${busy ? `; ${status || 'starting'}` : ' [Download]'}${error ? `; error: ${error}` : ''}`,
+  );
   return (
     <View style={styles.card}>
       <AppText variant="title">One-time setup</AppText>
