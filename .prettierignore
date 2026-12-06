@@ -7,3 +7,4 @@ package-lock.json
 assets/geonames
 src/content/legal.ts
 .claude/worktrees/
+docs/NEXT-LOCAL-SESSION.md

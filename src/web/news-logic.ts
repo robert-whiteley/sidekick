@@ -321,7 +321,7 @@ function textOf(inner: string): string {
     .trim();
 }
 
-function field(block: string, tags: string[]): string {
+export function field(block: string, tags: string[]): string {
   for (const tag of tags) {
     const m = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'i').exec(block);
     if (m) {
@@ -337,7 +337,7 @@ function attr(tag: string, name: string): string {
   return m ? decode(m[2] ?? m[3] ?? '') : '';
 }
 
-function itemLink(block: string): string {
+export function itemLink(block: string): string {
   // Atom: <link href="…" rel="alternate"/>; RSS: <link>…</link>.
   const tags = block.match(/<link\b[^>]*>/gi) ?? [];
   const alt =
