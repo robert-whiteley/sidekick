@@ -22,6 +22,8 @@ jest.mock('../modules/sidekick-native', () => ({
       externalFilesDir: '/ext',
     }),
     fileExists: () => false,
+    kvGet: () => null,
+    kvSet: () => {},
   },
 }));
 
@@ -30,6 +32,9 @@ test('first run downloads the model by itself', async () => {
   await render(<HomeScreen />);
   expect(screen.getByText('Getting Sidekick ready')).toBeTruthy();
   expect(screen.getByText(/3\.5 GB/)).toBeTruthy();
+  // The picker is there, and asks the phone for nothing until something is ticked and Allow is tapped.
+  expect(screen.getByText('What should Sidekick be able to use?')).toBeTruthy();
+  expect(screen.getByText('Allow ticked')).toBeTruthy();
 });
 
 test('the iPhone downloads less: speech and photo text are built into iOS', async () => {

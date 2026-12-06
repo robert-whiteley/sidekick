@@ -318,6 +318,25 @@ const CHATS: Chat[] = [
     ask: 'which flour?',
     check: { answered: true, has: ['flour', 'rye', 'wholemeal', 'whole'] },
   },
+  // The app's own notes ("[app] …", shown.ts) ride on the question they came with and are in
+  // the model's chat afterwards: "what did that say?" is answered from them.
+  detail(
+    'app-note-update',
+    [
+      [
+        '[app] Notice: “Updated to 1.1.0 · see what’s new”\nWhat time is it in Tokyo?',
+        'It is 9 pm in Tokyo.',
+      ],
+    ],
+    'What did that notice say?',
+    ['1.1.0', 'updated'],
+  ),
+  detail(
+    'app-note-failed',
+    [['[app] Answer failed: the model ran out of memory\nSummarise my day', 'Here is your day.']],
+    'Why did the last answer fail?',
+    ['memory'],
+  ),
   detail('mem-locker', [[STORY_Q, MARA]], 'What is my locker code?', ['4417'], 'memory'),
   detail('mem-train', [], 'When does Hannah’s train get in?', ['18:40', '6:40'], 'memory'),
   detail(

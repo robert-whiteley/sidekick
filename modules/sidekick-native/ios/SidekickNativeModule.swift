@@ -6,19 +6,22 @@ import os
 /// The iPhone side of the native module. It covers what the iPhone can do: the chat model and
 /// memory search (LiteRT-LM, CPU), push-to-talk (Apple's on-device speech recognizer), photo text
 /// and QR codes (Vision), PDFs (PDFKit), files, downloads' checks and device state. Android-only
-/// calls (background listening, live camera, USB, notifications, Pocket voice...) are not defined
+/// calls (background listening, camera memory and video, USB, notifications, Pocket voice...) are not defined
 /// here; the JS wrapper (src/ios-fallbacks.ts) answers those with a plain "not on iPhone" value.
 public class SidekickNativeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("SidekickNative")
 
-    Events("onLlmText", "onPartialTranscript")
+    Events("onLlmText", "onPartialTranscript", "onCamera")
 
     OnCreate {
       _ = SidekickNativeModule.startedAt
       DispatchQueue.main.async { UIDevice.current.isBatteryMonitoringEnabled = true }
       PushToTalk.shared.onPartial = { [weak self] text in
         self?.sendEvent("onPartialTranscript", ["text": text, "source": "ptt"])
+      }
+      LiveCamera.shared.onStatus = { [weak self] running in
+        self?.sendEvent("onCamera", ["kind": "status", "running": running])
       }
     }
 
@@ -252,6 +255,35 @@ public class SidekickNativeModule: Module {
     AsyncFunction("ocrUnload") {}
 
     AsyncFunction("scanCodes") { (path: String) throws -> String in try VisionText.scanCodes(path) }
+
+    // The live camera while Sidekick is in front (LiveCamera.swift): its newest frames answer
+    // "what do you see?" and feed camera watches. No video and nothing in the background.
+    Function("cameraStart") { (config: [String: Any]?) -> Bool in LiveCamera.shared.start(config) }
+    Function("cameraConfigure") { (config: [String: Any]?) in LiveCamera.shared.configure(config) }
+    Function("cameraStop") { LiveCamera.shared.stop() }
+    Function("cameraPause") { (paused: Bool) in LiveCamera.shared.pause(paused) }
+    Function("cameraStatus") { () -> [String: Any] in LiveCamera.shared.status() }
+    Function("cameraLatestFrames") { (n: Int) -> [[String: Any]] in LiveCamera.shared.latest(n) }
+
+    // A photo of a page as a scanned page (PageScan.swift; the corners are found in JS).
+    AsyncFunction("pageGray") { (path: String, maxEdge: Int) throws -> [String: Any] in
+      try PageScan.gray(path, maxEdge: maxEdge)
+    }
+
+    // `numbers`: the four corners (x, y as fractions, clockwise from the top left), then the
+    // page's width and height, the black and white brightness, and the largest edge.
+    AsyncFunction("pageStraighten") {
+      (path: String, numbers: [Double], outPath: String) throws -> [String: Any] in
+      guard numbers.count == 13 else {
+        throw NSError(
+          domain: "PageScan", code: 2,
+          userInfo: [NSLocalizedDescriptionKey: "thirteen numbers needed"])
+      }
+      return try PageScan.straighten(
+        path, quad: Array(numbers[0..<8]), outWidth: Int(numbers[8]), outHeight: Int(numbers[9]),
+        black: Int(numbers[10]), white: Int(numbers[11]), maxEdge: Int(numbers[12]),
+        outPath: outPath)
+    }
 
     // A picture from plain shapes (Draw.swift): a chart drawn from numbers worked out in JS.
     AsyncFunction("drawPicture") {

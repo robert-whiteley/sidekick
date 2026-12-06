@@ -10,9 +10,10 @@ import { errorLabel } from './log';
  * shortcuts (Ask, Listen, Camera, Remember this). Returns a stop function (nothing to stop).
  */
 export function startWave2(): () => void {
-  if (Platform.OS !== 'android') return () => {};
+  if (Platform.OS === 'web') return () => {};
   try {
     startFocusWatches();
+    if (Platform.OS !== 'android') return () => {};
     applySpeechRate();
     SidekickNative.setAppShortcuts?.();
   } catch (e) {

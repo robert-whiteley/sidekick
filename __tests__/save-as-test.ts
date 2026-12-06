@@ -32,6 +32,8 @@ jest.mock('@/web/lookup', () => ({}));
 jest.mock('@/web/page', () => ({}));
 jest.mock('./../src/engine/online-queue', () => ({}));
 jest.mock('./../src/engine/activity', () => ({ record: () => {} }));
+// Photos as a scanned PDF have their own test (scan-test.ts).
+jest.mock('@/engine/scan', () => ({ scanToPdf: jest.fn() }));
 jest.mock('expo-sharing', () => ({}));
 const mockPrint = jest.fn();
 jest.mock('expo-print', () => ({ printToFileAsync: (o: unknown) => mockPrint(o) }));

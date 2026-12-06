@@ -221,6 +221,20 @@ class FrameRing<T>(val windowMs: Long = 30_000, val maxBytes: Long = 8L * 1024 *
   @Synchronized
   fun latest(n: Int): List<Entry<T>> = items.toList().takeLast(max(0, n))
 
+  /**
+   * The [n] sharpest frames of the last [withinMs] before [nowMs] (a live look: a frame blurred
+   * by a moving hand is never shown to the model when a sharp one is a second older), oldest
+   * first. Fewer frames in the window than asked: the newest ones fill up.
+   */
+  @Synchronized
+  fun sharpest(n: Int, nowMs: Long, withinMs: Long = 5_000): List<Entry<T>> {
+    if (n <= 0 || items.isEmpty()) return emptyList()
+    val recent = items.filter { it.at in (nowMs - withinMs)..nowMs }
+    val best = recent.sortedByDescending { it.sharp }.take(n).toMutableList()
+    if (best.size < n) items.reversed().filter { it !in best }.take(n - best.size).forEach { best.add(it) }
+    return best.sortedBy { it.at }
+  }
+
   /** Frames in [fromMs, toMs], oldest first. */
   @Synchronized
   fun between(fromMs: Long, toMs: Long): List<Entry<T>> = items.filter { it.at in fromMs..toMs }

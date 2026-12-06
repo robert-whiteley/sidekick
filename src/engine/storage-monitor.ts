@@ -7,9 +7,21 @@ import { dataDir, modelsDir } from './paths';
 import { currentTuning } from './device-profile';
 import { updateSettings } from './settings';
 import {
+  addFilmed,
   addSample,
+  currentRates,
   dailyRate,
   EMPTY_USAGE,
+  FOREVER_DAYS,
+  type FilmLog,
+  fitChoices,
+  type KeepChoices,
+  type KeepKind,
+  type KeepSpace,
+  keepRoom,
+  keepTotalBytes,
+  retentionEstimate,
+  type Rates,
   type Forecast,
   forecast,
   formatBytes,
@@ -21,6 +33,9 @@ import {
   type Usage,
 } from './storage';
 import { pruneMissingMedia } from '@/memory/media-files';
+import { applySmallPictureRetention, pruneMissingThumbs } from '@/memory/retention';
+import { consolidateWhenCharging } from '@/memory/scenes';
+import { liveCameraOn, onLiveCamera } from './live-camera';
 import { forgetSpaceLevel, spaceLevel, spaceStateMessage } from './storage-guard';
 import { errorLabel } from './log';
 
@@ -49,6 +64,8 @@ export function mediaDirs(): Record<MediaKind, string> {
 
 const SAMPLES_KEY = 'storage.samples.v1';
 const STILLS_KEY = 'storage.stillsKeepDays.v1';
+const THUMBS_KEY = 'storage.thumbsKeepDays.v1';
+const FILM_KEY = 'storage.filmed.v1';
 
 function dirSize(path: string): number {
   try {
@@ -113,7 +130,21 @@ export function setStillsKeepDays(days: number | null) {
   SidekickNative.kvSet(STILLS_KEY, days == null ? null : String(days));
 }
 
-/** Keep periods in force: the user's own, else Recommended for this phone. */
+/** How long the small (320 px) pictures are kept: the user's own, else null (forever). */
+export function thumbsKeepDays(): number | null {
+  const v = SidekickNative.kvGet(THUMBS_KEY);
+  return v ? Number(v) : null;
+}
+
+export function setThumbsKeepDays(days: number | null) {
+  SidekickNative.kvSet(THUMBS_KEY, days == null ? null : String(days));
+}
+
+/** The small-picture period in force: the user's own, else forever. */
+export function smallPicturesKeepDays(): number {
+  return thumbsKeepDays() ?? FOREVER_DAYS;
+}
+
 /** Keep periods in force: the user's own, else Recommended for this phone (as Settings shows). */
 export function keepPeriods(total = diskSpace().total): KeepPeriods {
   const t = currentTuning();
@@ -121,6 +152,48 @@ export function keepPeriods(total = diskSpace().total): KeepPeriods {
     videoKeepHours: t.videoKeepHours,
     audioKeepDays: t.audioKeepDays,
     stillsKeepDays: stillsKeepDays() ?? recommendedKeep(total).stillsKeepDays,
+  };
+}
+
+function filmLog(): FilmLog {
+  try {
+    return JSON.parse(SidekickNative.kvGet(FILM_KEY) ?? '{}') as FilmLog;
+  } catch {
+    return {};
+  }
+}
+
+/** This phone's rates: the defaults, with the hours it really films once a day or more is known. */
+export function keepRates(now = Date.now()): Rates {
+  return currentRates(filmLog(), now);
+}
+
+/**
+ * Counts the hours the live camera films, per day, so the estimates beside the keep periods use
+ * this phone's own use. Returns the part that closes the running stretch (each storage check, and
+ * at the end) and a stop function.
+ */
+function trackFilming(): { tick: (now?: number) => void; stop: () => void } {
+  let since: number | null = liveCameraOn() ? Date.now() : null;
+  const tick = (now = Date.now()) => {
+    if (since == null) return;
+    if (now > since)
+      SidekickNative.kvSet(FILM_KEY, JSON.stringify(addFilmed(filmLog(), since, now)));
+    since = liveCameraOn() ? now : null;
+  };
+  const off = onLiveCamera((live) => {
+    if (live && since == null) since = Date.now();
+    else if (!live) {
+      tick();
+      since = null;
+    }
+  });
+  return {
+    tick,
+    stop: () => {
+      tick();
+      off();
+    },
   };
 }
 
@@ -157,6 +230,8 @@ function listMedia(): MediaFile[] {
   }
   return out;
 }
+
+let lastReport: StorageReport | null = null;
 
 export type StorageReport = {
   usage: Usage;
@@ -235,7 +310,59 @@ export function checkStorage(now = Date.now()): StorageReport {
       },
     );
   }
-  return { usage, free: after, total, reserve, keep, forecast: fc, cleaned };
+  lastReport = { usage, free: after, total, reserve, keep, forecast: fc, cleaned };
+  return lastReport;
+}
+
+/** The space the keep choices can use now: free past the reserve, and what each kind holds. */
+export function keepSpaces(): { free: number; own: Record<KeepKind, number> } {
+  const r = lastReport;
+  const { free } = r ?? { free: diskSpace().free };
+  const reserve = r?.reserve ?? reserveBytes();
+  const u = r?.usage ?? EMPTY_USAGE;
+  return {
+    free: free - reserve,
+    own: { video: u.video, stills: u.stills, thumbs: 0, audio: u.audio },
+  };
+}
+
+/**
+ * The line to show beside each option of a keep period: what it would use and whether it fits
+ * ("≈ 28 GB · does not fit (13 GB free)"). Keyed by option.
+ */
+export function keepEstimates(kind: KeepKind, options: number[]): Record<number, string> {
+  const { free, own } = keepSpaces();
+  const space: KeepSpace = { freeAfterReserve: free, ownUsage: own[kind] };
+  const rates = keepRates();
+  const stills = keepPeriods().stillsKeepDays;
+  return Object.fromEntries(
+    options.map((o) => [o, retentionEstimate(kind, o, rates, space, stills).text]),
+  );
+}
+
+/** What the keep periods in force use together, and a choice that fits when they do not. */
+export function keepFit(options: Record<KeepKind, number[]>): {
+  choices: KeepChoices;
+  /** What the choices use together, and the room they have. */
+  total: number;
+  room: number;
+  fix: KeepChoices | null;
+} {
+  const k = keepPeriods();
+  const choices: KeepChoices = {
+    video: k.videoKeepHours,
+    stills: k.stillsKeepDays,
+    thumbs: smallPicturesKeepDays(),
+    audio: k.audioKeepDays,
+  };
+  const { free, own } = keepSpaces();
+  const rates = keepRates();
+  return {
+    choices,
+    total: keepTotalBytes(choices, rates),
+    room: keepRoom(free, own),
+    fix: fitChoices(choices, options, rates, free, own),
+  };
 }
 
 /** Halves the video and audio keep periods (down to 2 hours / 7 days) and cleans up. */
@@ -280,8 +407,19 @@ export function startStorageMonitor(): () => void {
     // Memories whose photo or audio was cleaned up stop pointing at the missing file.
     pruneMissingMedia().catch((e) => console.log(`[storage] prune failed: ${errorLabel(e)}`));
   };
-  run();
-  const t = setInterval(run, 60 * 60_000);
+  const film = trackFilming();
+  const run2 = () => {
+    film.tick();
+    run();
+    // The small pictures: thinned once their keyframe is gone, deleted after their own period.
+    applySmallPictureRetention(keepPeriods().stillsKeepDays, smallPicturesKeepDays())
+      .then(() => pruneMissingThumbs())
+      .catch((e) => console.log(`[retention] small pictures failed: ${errorLabel(e)}`));
+    // Scenes of the frames seen so far (on the charger; no model, so no wait for a question).
+    consolidateWhenCharging().catch((e) => console.log(`[scenes] failed: ${errorLabel(e)}`));
+  };
+  run2();
+  const t = setInterval(run2, 60 * 60_000);
   const sub =
     Platform.OS === 'android'
       ? SidekickNative.addListener('onCamera', (e) => {
@@ -291,5 +429,6 @@ export function startStorageMonitor(): () => void {
   return () => {
     clearInterval(t);
     sub?.remove();
+    film.stop();
   };
 }

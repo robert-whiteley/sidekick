@@ -3,6 +3,10 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## What the app showed, in the model's context (6 Dec 2026)
+
+**What is measured.** Cases added to `bench/llm/`: decide (`app-card-said`, `app-why-failed`, `app-notice-what`: the `help` tool is chosen), fill (the same three: `about: 'recent'`) and context (`app-note-update`, `app-note-failed`: a given turn carries an `[app] …` line and the question after it is answered from that line, kept and after a reload). Not yet run: the scores come from the checks `scripts/ship.mjs` starts on the pull request and are added here when they are in.
+
 ## Voices and transcription (26 Nov 2026)
 
 **What is measured.** Eight made-up scenes with 2–4 people (book club, flat, meeting, neighbours, café,
@@ -1814,6 +1818,25 @@ so the totals grow; "old cases" is the score on the cases main has.
   part once and was asked again.
 - Prompt budgets: the sorter rows grew by 282 characters, to 11,458 / 10,790 / 11,025 / 11,215.
 
+### Facts told in passing, and told again (5 Dec 2026, `bench/llm/facts.ts`)
+
+The fact pass now also reads what the owner typed in the chat. Made-up lines, read alone with
+the app's prompts and parsers; one run of `model-benches.yml`, cloud runner, Gemma 4 E2B.
+
+| Set                                                                | Score |
+| ------------------------------------------------------------------ | ----- |
+| Typed lines holding a fact beside a question, a fact suggested (8) | 1     |
+| Typed questions and requests, nothing suggested (10)               | 10    |
+| A fact told again with another value, the saved one replaced (9)   | 9     |
+
+- Where the typed facts were lost: the fact prompt found one in 7 of the 8 lines; the not-a-fact
+  check (the second question, as for heard lines) then marked 6 of them, as the line also asks
+  something. Marking the line "(to my assistant)" or not changed nothing (1/8 both).
+- So, as shipped, a fact typed in passing is rarely suggested, and nothing false is. Next to
+  measure: the check given only the fact, or no check for a typed line (the quiet set then
+  shows what it was holding back).
+- Replacing a fact told again works as built: 9/9.
+
 ### A closer look at photos (5 Dec 2026, cloud vision bench)
 
 `bench/llm/vision.ts` (`model-benches.yml`, `bench=vision`; run 47534699462 on 306c1dc): 24 made-up
@@ -2481,3 +2504,11 @@ frames recall should have found handed over), scored by `score.ts` against the t
 system prompt), so the live-video recall work can be scored with the same table. No score is recorded
 here yet: the bench was written in a session with no model and no network to fetch one; the first
 run's baseline goes in this section.
+
+### Google lookups: lookup line and lens_search (6 Dec 2026)
+
+Model benches on the cloud runner on the branch (run 47679652078): all parts and score jobs passed;
+context 96/102 (main 95–96). The decide and fill score lines were not read from the logs. Added 4
+decide cases (Google search, opening hours, an unknown term) and `LENS_CASES` (phone bench, not run).
+Prompt budgets raised for the lookup line (+76 characters) and `lens_search` (a turn tool, read only
+with a photo): sorter rows 11,810 / 10,950 / 11,185 / 11,495, rare-state lines 660.

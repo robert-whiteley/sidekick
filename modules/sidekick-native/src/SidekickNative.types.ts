@@ -312,6 +312,29 @@ export type VideoSlice = {
 
 export type FrameRef = { at: number; path: string };
 
+/** A lens the phone hands to apps (cameraLenses): the choices for the live camera's lens. */
+export type CameraLensInfo = {
+  name: 'back' | 'front' | 'wide' | 'tele';
+  id: string;
+  /** Focal length as on a 35 mm camera (0 = unknown). */
+  equivMm: number;
+  facing: 'back' | 'front';
+};
+
+/** A clip made from video segments (cameraClipBetween): play [path] from offsetMs for playMs. */
+export type ClipFile = {
+  path: string;
+  /** Wall-clock time of the file's start. */
+  fileStartMs: number;
+  offsetMs: number;
+  playMs: number;
+  /** The part of the wanted time the video really has. */
+  coveredFromMs: number;
+  coveredToMs: number;
+  /** Less than asked (video deleted by the keep period, or the camera was off). */
+  partial: boolean;
+};
+
 export type CameraStorage = {
   videoBytes: number;
   stillsBytes: number;
@@ -319,6 +342,10 @@ export type CameraStorage = {
   /** 320 px pictures, kept longer than the 640 px keyframes. */
   thumbsBytes?: number;
   pendingBytes: number;
+  /** Length of the video on disk (closed segments): with videoBytes, this phone's bytes per hour of filming. */
+  videoRecordedMs?: number;
+  /** This phone can record HEVC (about half the size of AVC). */
+  hevcEncoder?: boolean;
   freeBytes: number;
   totalBytes: number;
   reserveBytes: number;

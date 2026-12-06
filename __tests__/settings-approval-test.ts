@@ -71,6 +71,7 @@ jest.mock('@/engine/routines-store', () => ({
   openExactRoutineSettings: jest.fn(),
   updateRoutine: jest.fn(),
 }));
+const mockKeepEstimates = jest.fn((..._a: unknown[]): Record<number, string> => ({}));
 jest.mock('@/engine/storage-monitor', () => ({
   diskSpace: () => ({ free: 1e10, total: 1e11 }),
   keepPeriods: () => ({ videoKeepHours: 24, audioKeepDays: 30, stillsKeepDays: 90 }),
@@ -83,6 +84,9 @@ jest.mock('@/engine/storage-monitor', () => ({
     models: 0,
   }),
   setStillsKeepDays: jest.fn(),
+  setThumbsKeepDays: jest.fn(),
+  smallPicturesKeepDays: () => 36500,
+  keepEstimates: (...a: unknown[]) => mockKeepEstimates(...a),
   stillsKeepDays: () => null,
 }));
 jest.mock('@/engine/data-export', () => ({ deleteAllData: jest.fn(), exportAllData: jest.fn() }));
@@ -97,6 +101,7 @@ jest.mock('@/memory/gallery', () => ({
   removePhotoIndex: jest.fn(),
   setPhotoSearch: jest.fn(async () => 'none'),
 }));
+jest.mock('@/memory/timeline', () => ({ countVideo: jest.fn() }));
 jest.mock('@/memory/places-store', () => ({ clearTrack: jest.fn(), trackSize: async () => 12 }));
 jest.mock('@/memory/store', () => ({
   applyRetention: jest.fn(),
@@ -289,6 +294,29 @@ describe('deleting', () => {
     expect(getSettings().videoKeepHours).toBeNull();
     await confirmDelete('DELETE');
     expect(getSettings().videoKeepHours).toBe(2);
+  });
+});
+
+describe('keep periods say what they cost', () => {
+  it('the confirmation carries what the new period would use and whether it fits', async () => {
+    updateSettings({ videoKeepHours: null });
+    mockKeepEstimates.mockReturnValueOnce({ 2: '≈ 1.0 GB · fits' });
+    await appSettingTool({ do: 'set', setting: 'keep_video', value: '2 hours' });
+    expect(mockKeepEstimates).toHaveBeenLastCalledWith('video', [2]);
+    expect(pendingDelete()!.lines[0]).toBe(
+      'Video older than 2 hours is deleted for good. It would use ≈ 1.0 GB · fits.',
+    );
+    cancelDelete();
+  });
+
+  it('a failing estimate leaves the confirmation as it was', async () => {
+    updateSettings({ videoKeepHours: null });
+    mockKeepEstimates.mockImplementationOnce(() => {
+      throw new Error('no space reading');
+    });
+    await appSettingTool({ do: 'set', setting: 'keep_video', value: '2 hours' });
+    expect(pendingDelete()!.lines[0]).toBe('Video older than 2 hours is deleted for good.');
+    cancelDelete();
   });
 });
 
