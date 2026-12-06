@@ -20,6 +20,7 @@ const ALLOWED = [
   'src/web/net.ts', // The one request wrapper: no cookies, no referrer, the app-only User-Agent
   'src/web/page.ts', // Reads the links the user shared or pasted (those addresses only)
   'src/web/rate-limit.ts', // Online lookup: the request wrapper (Wikimedia budget, one retry)
+  'src/web/render.ts', // A page the user gave that needs JavaScript, shown off screen on the phone
   'src/web/research.ts', // Online lookup (off by default): research reads result pages
   'src/web/weather.ts', // Online lookup (off by default)
   'src/integrations/home-assistant.ts', // Smart home (off by default): the user's own box, see USER_HOST
@@ -29,6 +30,8 @@ const ALLOWED = [
   'src/integrations/drive-backup.ts',
   'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Downloads.kt', // model downloads
   'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/StoreUpdate.kt', // "Is my app up to date?": asks the Play Store app, only when asked
+  'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/PageRender.kt', // render.ts, Android
+  'modules/sidekick-native/ios/PageRender.swift', // render.ts, iPhone
 ].sort();
 
 /**
@@ -42,7 +45,7 @@ const USER_HOST: Record<string, RegExp> = {
 };
 
 const NETWORK =
-  /\bfetch\s*\(|[=:,(]\s*fetch\b|typeof fetch\b|XMLHttpRequest|new WebSocket|EventSource|createDownloadResumable|createDownloadTask|downloadFileAsync|uploadAsync|checkForUpdateAsync|fetchUpdateAsync|java\.net\.URL\b|HttpURLConnection|URLSession|OkHttp|AppUpdateManager|\bSocket\(/;
+  /\bfetch\s*\(|[=:,(]\s*fetch\b|typeof fetch\b|XMLHttpRequest|new WebSocket|EventSource|createDownloadResumable|createDownloadTask|downloadFileAsync|uploadAsync|checkForUpdateAsync|fetchUpdateAsync|java\.net\.URL\b|HttpURLConnection|URLSession|OkHttp|AppUpdateManager|\bSocket\(|\bWebView\s*\(|WKWebView\s*\(|\.loadUrl\s*\(|SidekickNative\.renderPage\b/;
 
 function files(dir: string): string[] {
   return fs.readdirSync(`${root}/${dir}`, { withFileTypes: true }).flatMap((e) => {
