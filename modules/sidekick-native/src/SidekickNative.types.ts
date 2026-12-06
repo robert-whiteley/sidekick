@@ -314,6 +314,8 @@ export type CameraStorage = {
   videoBytes: number;
   stillsBytes: number;
   framesBytes: number;
+  /** 320 px pictures, kept longer than the 640 px keyframes. */
+  thumbsBytes?: number;
   pendingBytes: number;
   freeBytes: number;
   totalBytes: number;
@@ -342,6 +344,19 @@ export type FrameJournalEntry = JournalPlace & {
   ocrNeeded: boolean;
   stillPath: string | null;
   source: 'usb' | 'phone' | string;
+  /**
+   * Version 2 lines (live camera, Android) also carry: the 320 px picture, how sharp, dark and
+   * moving the frame was (0..1 except sharp, which only compares frames of one camera), which
+   * phone lens or USB camera, whether the wake word was heard then. Absent on version 1 lines.
+   */
+  v?: 1 | 2;
+  thumb?: string;
+  sharp?: number;
+  dark?: number;
+  motion?: number;
+  src?: 'phone' | 'usb' | 'ios';
+  lens?: string;
+  wake?: boolean;
 };
 
 /** not-a-backup, newer, wrong-passphrase, damaged, or io (the phone could not read or write). */
