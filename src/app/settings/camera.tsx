@@ -6,6 +6,7 @@ import {
   VIDEO_KEEP_OPTIONS,
 } from '@/engine/device-profile';
 import { IPHONE, onIphone } from '@/engine/platform-text';
+import { keepEstimates } from '@/engine/storage-monitor';
 import type { ImageDetail } from '@/engine/settings';
 import { daysLabel, hoursLabel } from '@/features/settings/choice-logic';
 import { DevicesSection } from '@/features/settings/DevicesSection';
@@ -27,6 +28,9 @@ export default function CameraAudioSettings() {
         <ListeningSection part="listening" />
       </Page>
     );
+  // What each choice would use and whether it fits (storage.ts), from this phone's own use.
+  const videoLines = keepEstimates('video', VIDEO_KEEP_OPTIONS);
+  const audioLines = keepEstimates('audio', AUDIO_KEEP_OPTIONS);
   return (
     <Page title="Camera & audio">
       <DevicesSection />
@@ -86,14 +90,22 @@ export default function CameraAudioSettings() {
       <Section title="Keep">
         <ChoiceRow
           {...st('keep_video')}
-          options={VIDEO_KEEP_OPTIONS.map((h) => ({ value: h, label: hoursLabel(h) }))}
+          options={VIDEO_KEEP_OPTIONS.map((h) => ({
+            value: h,
+            label: hoursLabel(h),
+            supporting: videoLines[h],
+          }))}
           value={s.videoKeepHours}
           recommended={rec.videoKeepHours}
           onChange={(v) => set({ videoKeepHours: v })}
         />
         <ChoiceRow
           {...st('keep_audio')}
-          options={AUDIO_KEEP_OPTIONS.map((d) => ({ value: d, label: daysLabel(d) }))}
+          options={AUDIO_KEEP_OPTIONS.map((d) => ({
+            value: d,
+            label: daysLabel(d),
+            supporting: audioLines[d],
+          }))}
           value={s.audioKeepDays}
           recommended={rec.audioKeepDays}
           onChange={(v) => set({ audioKeepDays: v })}

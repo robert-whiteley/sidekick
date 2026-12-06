@@ -22,6 +22,30 @@ export function cameraConfigFor(
 }
 
 /**
+ * The iPhone's live camera (LiveCamera.swift): two frames a second, about 1,000 px on the long
+ * side (what the chat model reads from a photo), the four newest on hand for "what do you see?".
+ * No video and nothing kept, so the rest of the settings do not apply.
+ */
+export function iphoneCameraConfig(lens: 'back' | 'front' = 'back') {
+  return {
+    source: 'phone',
+    lens,
+    sampleFps: 2,
+    keyframeEdge: 1024,
+    liveFrames: 4,
+  } satisfies CameraConfig;
+}
+
+/**
+ * The frame to hand the camera watches next: the newest one, unless it was handed over already
+ * ([lastAt]) or there is none (Live off, the app was in the background).
+ */
+export function nextWatchFrame<T extends { at: number }>(latest: T[], lastAt: number): T | null {
+  const f = latest.at(-1);
+  return f && f.at > lastAt ? f : null;
+}
+
+/**
  * Whether a start really took: the service can refuse the camera when asked from the background
  * (Android 14+, e.g. by voice with the phone locked), and then shows "Tap to turn it back on".
  */

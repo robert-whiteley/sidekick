@@ -325,7 +325,7 @@ export async function drawChart(spec: ChartSpec, fileName: string): Promise<Plan
 }
 
 /** Writes the made file to the cache, then saves it where the user chooses and says where. */
-async function deliver(
+export async function deliver(
   fileName: string,
   bytes: Uint8Array,
   detail: string,
