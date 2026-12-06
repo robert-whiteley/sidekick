@@ -133,6 +133,10 @@ if (method === 'POST' && (m = /^actions\/runs\/(\d+)\/(rerun|rerun-failed-jobs)$
   state.step[m[1]] = 0;
   done('');
 }
+if (method === 'PUT' && /^pulls\/\d+\/ccr\/auto_merge$/.test(path)) {
+  if (scenario.noAutoMerge) fail('Auto merge is not allowed for this repository (HTTP 422)');
+  done({});
+}
 if (method === 'PUT' && /^pulls\/\d+\/merge$/.test(path)) {
   state.merged = true;
   done({ merged: true, sha: MERGE_SHA });

@@ -283,6 +283,24 @@ function scores(runId) {
   return out;
 }
 
+/**
+ * Turns on GitHub's auto-merge (squash) for the pull request, so it lands the moment the
+ * required checks (the repository's rule on main) are green, whether or not this command is
+ * still running. Best effort: refused when the repository has not allowed auto-merge.
+ */
+function autoMerge(number) {
+  try {
+    send('PUT', `pulls/${number}/ccr/auto_merge`, { merge_method: 'squash' });
+    say(`auto-merge on for pull request ${number}`);
+  } catch (e) {
+    const why = String(e.stderr || e.message)
+      .trim()
+      .split('\n')[0]
+      .slice(0, 160);
+    say(`auto-merge not on for pull request ${number}: ${why}`);
+  }
+}
+
 // ---------- the path ----------
 
 const t = resolve();
@@ -308,6 +326,8 @@ if (!merged) {
     });
     say(`opened pull request ${t.pr.number} ${t.pr.html_url}`);
   }
+  // GitHub merges it as soon as its required checks pass, even when this session has stopped.
+  if (t.pr && !t.pr.draft && !has('--no-merge')) autoMerge(t.pr.number);
 
   const now = runsOn(t.sha);
   const tracked = [];
@@ -365,17 +385,24 @@ if (!merged) {
     );
     process.exit(1);
   }
-  if (pr.draft) {
-    say('not merged: the pull request is a draft');
-    process.exit(1);
+  if (pr.merged_at) {
+    merged = pr.merge_commit_sha;
+    say(
+      `merged pull request ${t.pr.number} into ${t.base} as ${merged.slice(0, 7)} (by auto-merge)`,
+    );
+  } else {
+    if (pr.draft) {
+      say('not merged: the pull request is a draft');
+      process.exit(1);
+    }
+    const m = send('PUT', `pulls/${t.pr.number}/merge`, { merge_method: 'squash', sha: t.sha });
+    if (!m.merged) {
+      say(`not merged: ${m.message ?? 'GitHub refused'}`);
+      process.exit(1);
+    }
+    merged = m.sha;
+    say(`merged pull request ${t.pr.number} into ${t.base} as ${merged.slice(0, 7)}`);
   }
-  const m = send('PUT', `pulls/${t.pr.number}/merge`, { merge_method: 'squash', sha: t.sha });
-  if (!m.merged) {
-    say(`not merged: ${m.message ?? 'GitHub refused'}`);
-    process.exit(1);
-  }
-  merged = m.sha;
-  say(`merged pull request ${t.pr.number} into ${t.base} as ${merged.slice(0, 7)}`);
 } else say(`pull request ${t.pr.number} is already merged (${merged.slice(0, 7)})`);
 
 if (!has('--release')) process.exit(0);
