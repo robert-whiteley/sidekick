@@ -325,6 +325,10 @@ describe('every source of user-visible words reaches the model', () => {
       web: 'tool',
       webAsk: 'layout',
       media: 'tool',
+      // The memory note an answer was drawn from: the model had that note in its prompt already.
+      source: 'layout',
+      // A "Look it up online" button under an answer: not recorded (see the PR), only layout here.
+      lookupOffer: 'layout',
       file: 'tool',
       asked: 'text-in-chat',
       where: 'text-in-chat',
