@@ -85,16 +85,20 @@ class SpeechEngine(private var paths: SpeechPaths, keywordsFile: File) {
   private var asrThreadsInUse = asrThreads
 
   /**
-   * Speech-to-text (see [Reloadable]): loaded with the engine, let go when idle, loaded again by
-   * the next use. Every use is on a worker thread with its audio in hand, never the mic thread,
-   * so what is said while it loads waits in the speech queue and is transcribed after.
+   * Speech-to-text (see [Reloadable]): loaded beside the engine on a thread of its own ([get]),
+   * let go when idle, loaded again by the next use. Every use is on a worker thread with its audio
+   * in hand, never the mic thread, so what is said while it loads waits in the speech queue and is
+   * transcribed after. It used to load inside the engine's constructor: the wake word and the
+   * voice detector, small and quick, waited for its 632 MB as well, and at a cold start that load
+   * shared the CPU with the chat model's ~35 s first prompt read (vc23: a wake ask said then was
+   * never heard, no `wake word heard`).
    */
   private val asr =
     Reloadable(
       load = { newAsr(asrThreadsInUse) },
       free = { it.release() },
-      onLoaded = { ms, again -> if (again) Log.i(TAG, "speech-to-text loaded again in $ms ms") },
-    ).also { it.replace() }
+      onLoaded = { ms, again -> Log.i(TAG, "speech-to-text loaded${if (again) " again" else ""} in $ms ms") },
+    )
 
   /** Whether speech-to-text is in memory now. */
   val asrLoaded: Boolean
@@ -337,7 +341,11 @@ class SpeechEngine(private var paths: SpeechPaths, keywordsFile: File) {
       return true
     }
 
-    /** Loads the models on first use. [keywords] is written to the file sherpa requires. */
+    /**
+     * Loads the models on first use. [keywords] is written to the file sherpa requires. Returns
+     * once the wake word, voice detector and voiceprints are in; speech-to-text loads on a thread
+     * of its own, and its first use waits for it.
+     */
     @Synchronized
     fun get(modelsDir: String, cacheDir: File, keywords: String): SpeechEngine {
       instance?.let { return it }
@@ -348,6 +356,8 @@ class SpeechEngine(private var paths: SpeechPaths, keywordsFile: File) {
       return SpeechEngine(paths, kwFile).also {
         instance = it
         it.setAsrThreads(asrThreads) // in case it changed while loading
+        // The wake word and the voice detector are ready now; speech-to-text follows.
+        it.warmAsr()
       }
     }
   }

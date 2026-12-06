@@ -42,6 +42,20 @@ export function sttEngine(l: { code: string; stt: InterpretStt }): { kind: strin
   return { kind, dir: STT_DIRS[l.stt] };
 }
 
+/**
+ * What to load as the interpreter opens, so the first turn doesn't wait for its speech models
+ * (Pixel 5, 4 Dec: the first line heard took 7.1 s, later ones 1.6–2.1 s): the other language's
+ * engine, with the owner's own speech-to-text beside it. Null when there is nothing to load yet
+ * (the model still to download) or nothing of ours to load (iPhone: Apple's recogniser).
+ */
+export function sttWarmUp(
+  l: { code: string; stt: InterpretStt },
+  s: { android: boolean; downloaded: boolean },
+): { kind: string; dir: string; language: string } | null {
+  if (!s.android || !s.downloaded) return null;
+  return { ...sttEngine(l), language: l.code };
+}
+
 export type InterpretLanguage = {
   /** ISO 639-1. */
   code: string;
@@ -210,6 +224,18 @@ export function namesLanguage(reply: string, mine = 'en'): boolean {
   const l = theirLanguage(reply, mine);
   return !!l && reply.trim().toLowerCase() !== l.code;
 }
+
+/**
+ * The interpreter's kept languages with [code] as the one used last (it goes to the end). The
+ * same array comes back when nothing changes, so nothing is saved for it.
+ */
+export function keptWith(kept: string[], code: string): string[] {
+  if (kept.at(-1) === code) return kept;
+  return [...kept.filter((c) => c !== code), code];
+}
+
+/** The language the interpreter was used with last, or null when it has not been used. */
+export const lastKept = (kept: string[]): string | null => kept.at(-1) ?? null;
 
 export type InterpretSide = 'me' | 'them';
 

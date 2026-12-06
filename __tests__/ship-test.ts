@@ -94,6 +94,7 @@ type Scenario = {
   sha: string;
   pr?: { number: number; head: { ref: string; sha: string }; base: { ref: string } };
   noPrYet?: boolean;
+  noAutoMerge?: boolean;
   files: string[];
   runs: Run[];
 };
@@ -138,8 +139,33 @@ const benchRun = (scripts = [['in_progress', 'success']], results = ['success'])
   ],
 });
 
+// The heavy checks that run on main after the merge (main-heavy.yml, codeql.yml).
+const mainHeavy = (script = ['success'], id = 8): Run => ({
+  id,
+  path: wf('main-heavy.yml'),
+  event: 'push',
+  script,
+  after: 'merge',
+  jobs: [{ id: id * 10, name: 'benches', results: script.slice(-1) }],
+});
+const mainCodeql = (script = ['success']): Run => ({
+  id: 9,
+  path: wf('codeql.yml'),
+  event: 'push',
+  script,
+  after: 'merge',
+});
+
 let n = 0;
-function ship(scenario: Scenario, ...args: string[]) {
+// These tests are about the heavy checks too, so they run with --heavy unless --light is given
+// (the default: CI only, the heavy checks wait for main) and, with --release, main's heavy runs
+// are made to exist unless the scenario has its own.
+function ship(scenario: Scenario, ...given: string[]) {
+  const args = given.includes('--light')
+    ? given.filter((a) => a !== '--light')
+    : ['--heavy', ...given];
+  if (args.includes('--release') && !scenario.runs.some((r) => r.path === wf('main-heavy.yml')))
+    scenario = { ...scenario, runs: [...scenario.runs, mainHeavy(), mainCodeql()] };
   const dir = fs.mkdtempSync(`${os.tmpdir()}/ship-`);
   fs.mkdirSync(`${dir}/bin`);
   fs.writeFileSync(
@@ -154,6 +180,7 @@ function ship(scenario: Scenario, ...args: string[]) {
     env: {
       ...process.env,
       PATH: `${dir}/bin:${process.env.PATH}`,
+      SHIP_ALLOW_BRANCH_HEAVY: '1',
       GITHUB_REPOSITORY: 'someone/app',
       SHIP_POLL_SECONDS: '0',
       FAKE_GH_SCENARIO: `${dir}/scenario.json`,
@@ -176,6 +203,35 @@ function ship(scenario: Scenario, ...args: string[]) {
   };
 }
 
+describe('ship, the default: CI only before the merge', () => {
+  it('refuses --heavy on a branch unless it is allowed explicitly', () => {
+    const r = cp.spawnSync(process.execPath, [`${root}/scripts/ship.mjs`, 'x', '--heavy'], {
+      encoding: 'utf8',
+      env: { ...process.env, SHIP_ALLOW_BRANCH_HEAVY: '' },
+    });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('run on main after the merge');
+  });
+
+  it('starts no emulator or bench, waits for CI alone, merges', () => {
+    const r = ship(
+      {
+        sha: SHA,
+        pr: prOf(),
+        files: ['src/engine/decide.ts', 'src/web/page.ts'],
+        runs: [ci(), codeql(), emu(), benchRun()],
+      },
+      'my-change',
+      '--light',
+    );
+    expect(r.status).toBe(0);
+    expect(r.started).toEqual([]);
+    expect(r.out).toContain('run on main after the merge');
+    expect(r.out).not.toContain('CodeQL');
+    expect(r.merges).toHaveLength(1);
+  });
+});
+
 describe('ship', () => {
   it('a change to the docs waits for CI alone and squash-merges', () => {
     const r = ship(
@@ -190,6 +246,23 @@ describe('ship', () => {
       { method: 'PUT', path: 'pulls/7/merge', body: { merge_method: 'squash', sha: SHA } },
     ]);
     expect(r.out).toContain('merged pull request 7 into main');
+    // GitHub's auto-merge is on first, so the pull request lands even if this command is cut off.
+    expect(r.changes[0]).toEqual({
+      method: 'PUT',
+      path: 'pulls/7/ccr/auto_merge',
+      body: { merge_method: 'squash' },
+    });
+    expect(r.out).toContain('auto-merge on for pull request 7');
+  });
+
+  it('a repository that has not allowed auto-merge is said once, and the merge goes on', () => {
+    const r = ship(
+      { sha: SHA, pr: prOf(), files: ['README.md'], runs: [ci(), codeql()], noAutoMerge: true },
+      'my-change',
+    );
+    expect(r.out).toContain('auto-merge not on for pull request 7: Auto merge is not allowed');
+    expect(r.status).toBe(0);
+    expect(r.merges).toHaveLength(1);
   });
 
   it('a change to the sorter and the web starts the emulator and those benches at once', () => {
@@ -400,6 +473,38 @@ describe('ship', () => {
     after: 'merge',
   });
 
+  it('--release refuses while a heavy check is red on main, naming it, and goes ahead when they are green', () => {
+    const red = ship(
+      {
+        sha: SHA,
+        pr: prOf(),
+        files: ['README.md'],
+        runs: [ci(), mainCi(), mainHeavy(['failure']), mainCodeql(), release, stores],
+      },
+      'my-change',
+      '--light',
+      '--release',
+    );
+    expect(red.merges).toHaveLength(1);
+    expect(red.started).toEqual([]);
+    expect(red.status).toBe(1);
+    expect(red.out).toContain('is red (benches)');
+    expect(red.out).toContain('a heavy check is red on main');
+    const ok = ship(
+      {
+        sha: SHA,
+        pr: prOf(),
+        files: ['README.md'],
+        runs: [ci(), mainCi(), mainHeavy(['success']), mainCodeql(), release, stores],
+      },
+      'my-change',
+      '--light',
+      '--release',
+    );
+    expect(ok.status).toBe(0);
+    expect(ok.started).toContain('release.yml');
+  });
+
   it('never starts a release without --release', () => {
     const runs = [ci(), codeql(), emu(), benchRun(), mainCi(), release, stores];
     for (const args of [[], ['--retry-failed'], ['--no-merge'], ['--all'], ['--dry-run']]) {
@@ -425,11 +530,12 @@ describe('ship', () => {
     expect(r.status).toBe(0);
     const order = r.changes.map((c) => c.path);
     expect(order).toEqual([
+      'pulls/7/ccr/auto_merge',
       'pulls/7/merge',
       'actions/workflows/release.yml/dispatches',
       'actions/workflows/store-status.yml/dispatches',
     ]);
-    expect(r.changes[1].body).toEqual({ ref: 'main', inputs: { track: 'alpha' } });
+    expect(r.changes[2].body).toEqual({ ref: 'main', inputs: { track: 'alpha' } });
     expect(r.out).toContain('Google Play alpha: 1.0.2 (12) completed');
     expect(r.out).not.toContain('unrelated');
   });

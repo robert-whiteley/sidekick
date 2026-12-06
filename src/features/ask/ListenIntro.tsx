@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 
-import { AppText, makeStyles, radius, space, TextButton } from '@/ui';
+import { AppText, makeStyles, radius, space, TextButton, useOnScreen } from '@/ui';
 
 /**
  * Shown above the chat the first time Listen is switched on (listen-intro.ts): what it does, how
@@ -8,6 +8,7 @@ import { AppText, makeStyles, radius, space, TextButton } from '@/ui';
  */
 export function ListenIntro({ text, onDismiss }: { text: string; onDismiss: () => void }) {
   const st = useStyles();
+  useOnScreen('banner:listen-intro', `Notice above the chat [Got it]: ${text}`);
   return (
     <View style={st.box} accessibilityRole="alert">
       <AppText variant="bodySmall">{text}</AppText>

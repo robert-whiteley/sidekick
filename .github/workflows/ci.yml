@@ -40,7 +40,15 @@ jobs:
       - id: f
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
         run: |
+          # Every merge to main builds both apps. A pull request builds an app only when its
+          # native files or the app config change (a train builds what all of its branches need).
+          if [ "$EVENT" = push ]; then
+            echo "android=true" >> "$GITHUB_OUTPUT"
+            echo "ios=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           shared='^(app\.json|package\.json|package-lock\.json|eas\.json|\.fingerprintignore|plugins/|modules/sidekick-native/expo-module\.config\.json|\.github/workflows/ci\.yml)'
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             files=$(git diff --name-only "$BASE" HEAD)
@@ -50,7 +58,7 @@ jobs:
           echo "$files"
           has() { echo "$files" | grep -qE "$1" && echo true || echo false; }
           echo "android=$(has "$shared|^modules/sidekick-native/android/")" >> "$GITHUB_OUTPUT"
-          echo "ios=$(has "$shared|^modules/sidekick-native/ios/|^app-intents/")" >> "$GITHUB_OUTPUT"
+          echo "ios=$(has "$shared|^modules/sidekick-native/ios/|^app-intents/|^targets/")" >> "$GITHUB_OUTPUT"
 
   android-build:
     timeout-minutes: 45
@@ -74,14 +82,31 @@ jobs:
       # arm64 only: every supported phone (incl. Pixel 5, all 2017+ flagships) is arm64; cuts build time.
       - run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
         working-directory: android
+      # The replay camera (a video file played as if filmed; modules/.../src/debug) must not be in
+      # the release build: neither its classes nor its manifest entry.
+      - name: The release APK has no replay camera
+        run: |
+          python3 - <<'PY'
+          import re, sys, zipfile
+          z = zipfile.ZipFile('android/app/build/outputs/apk/release/app-release.apk')
+          bad = []
+          for n in z.namelist():
+              if re.fullmatch(r'classes\d*\.dex', n) and b'camera/replay' in z.read(n):
+                  bad.append(n)
+          if 'dev.sidekick.debug.REPLAY'.encode('utf-16le') in z.read('AndroidManifest.xml'):
+              bad.append('AndroidManifest.xml')
+          if bad:
+              sys.exit('::error::the replay camera is in the release APK: ' + ', '.join(bad))
+          print('no replay camera in the release APK')
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sidekick-android-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
 
-  # Compile check for the iPhone app (Swift in modules/sidekick-native/ios and app-intents/, the
-  # pods, App Intents metadata), like android-build, when native files change. Simulator build, no signing, Debug (no JS
+  # Compile check for the iPhone app (Swift in modules/sidekick-native/ios, app-intents/ and the
+  # widget extension in targets/, the pods, App Intents metadata), like android-build, when native files change. Simulator build, no signing, Debug (no JS
   # bundle). Free: standard GitHub-hosted runners cost nothing in public repositories
   # (macos-26 is a standard arm64 runner; the -large / -xlarge labels would be billed).
   ios-build:
@@ -128,12 +153,28 @@ jobs:
         run: |
           meta=$(find build/Build/Products -path '*Sidekick.app/Metadata.appintents' -type d | head -1)
           test -n "$meta" || { echo "no Metadata.appintents in the app"; exit 1; }
-          for name in AskSidekickIntent VoiceQuestionIntent LookIntent; do
+          for name in AskSidekickIntent VoiceQuestionIntent LookIntent OpenSidekickIntent; do
             grep -rq "$name" "$meta" || { echo "$name missing from $meta"; exit 1; }
           done
           # The shortcuts provider is stored under a mangled Swift name, so check its phrases' key.
           grep -rq autoShortcut "$meta" || { echo "no App Shortcuts in $meta"; ls -R "$meta"; exit 1; }
           echo "found in $meta"
+      # The widget extension (targets/widgets) is built with the app, sits inside it under the
+      # bundle id EAS signs it with, and carries the intents its Control Center controls run.
+      - name: The app holds the widget extension
+        working-directory: ios
+        run: |
+          appex=$(find build/Build/Products -path '*Sidekick.app/PlugIns/SidekickWidgets.appex' -type d | head -1)
+          test -n "$appex" || { echo "no SidekickWidgets.appex in the app"; exit 1; }
+          id=$(plutil -extract CFBundleIdentifier raw "$appex/Info.plist")
+          [ "$id" = app.ondevice.sidekick.widgets ] || { echo "the extension's bundle id is $id"; exit 1; }
+          point=$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$appex/Info.plist")
+          [ "$point" = com.apple.widgetkit-extension ] || { echo "the extension point is $point"; exit 1; }
+          [ "$(plutil -extract MinimumOSVersion raw "$appex/Info.plist")" = 16.4 ] || { echo "the extension's minimum iOS is not the app's"; exit 1; }
+          for name in OpenSidekickIntent VoiceQuestionIntent LookIntent; do
+            grep -rq "$name" "$appex/Metadata.appintents" || { echo "$name missing from the extension"; ls -R "$appex"; exit 1; }
+          done
+          echo "found $appex ($id)"
 
   # Every merge to main ships the JS as an over-the-air update to the "preview" channel (my phone).
   # Promote to everyone later with: eas update:republish --channel production
@@ -152,7 +193,7 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
       - run: npm ci
-      - run: eas update --channel preview --environment preview --non-interactive --message "$MSG"
+      - run: for p in android ios; do eas update --channel preview --environment preview --platform $p --non-interactive --message "$MSG"; done
         env:
           MSG: ${{ github.event.head_commit.message }}
 
@@ -171,4 +212,5 @@ jobs:
           curl -sSLo gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           echo "$GITLEAKS_SHA256  gitleaks.tgz" | sha256sum -c -
           tar xzf gitleaks.tgz gitleaks
-          ./gitleaks git --no-banner --redact
+          # Only the history being tested: other branches' work-in-progress is scanned on their own runs.
+          ./gitleaks git --no-banner --redact --log-opts=HEAD

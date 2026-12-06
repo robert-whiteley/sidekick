@@ -4,6 +4,7 @@
  * answer and puts the message first. Pure logic; tested in __tests__/send-queue-test.ts.
  */
 import type { Heard } from '@/engine/decide-logic';
+import type { ChatInput } from '@/engine/many-inputs-logic';
 
 import type { ComposerPhoto, SentFile } from './composer-attachments';
 
@@ -21,6 +22,8 @@ export type QueuedMessage = {
   photo?: ComposerPhoto;
   /** A file sent with it from the composer (it is the chat's attachment by then): its chip. */
   file?: SentFile;
+  /** Several photos and files sent with it from the composer: read as one when its turn comes. */
+  inputs?: ChatInput[];
   /** Shown in the chat instead of [text] (chat-bridge.ts Outgoing). */
   label?: string;
   /** Where it was asked from, for the answer only. */
@@ -33,7 +36,9 @@ export type QueuedMessage = {
 
 /** Adds a message at the end; empty text is not queued, unless a photo goes with it. */
 export function enqueue(queue: QueuedMessage[], m: QueuedMessage): QueuedMessage[] {
-  return m.text.trim() || m.photo ? [...queue, { ...m, text: m.text.trim() }] : queue;
+  return m.text.trim() || m.photo || m.inputs?.length
+    ? [...queue, { ...m, text: m.text.trim() }]
+    : queue;
 }
 
 /** Takes a queued message out (Remove, or it started). */
@@ -80,3 +85,75 @@ export function unansweredAfter(
 
 /** What the model is asked: the questions still owed an answer, then the new one. */
 export const withOwed = (owed: string[], question: string) => [...owed, question].join('\n\n');
+
+/**
+ * How long a message that never started is kept for a chat that opens again: the app left by
+ * Back, or closed by the phone while behind another app, before the model was ready for it.
+ * Past this it is no longer asked by itself (asked much later it would surprise).
+ */
+export const WAITING_KEPT_MS = 10 * 60_000;
+
+/** What is kept of the composer: words typed and not sent when the app went behind another. */
+export type KeptDraft = { text: string; at: number };
+
+/**
+ * The waiting messages as kept for the next open (JSON), or null when none are. Off the record
+ * is never written anywhere. A message being answered is not in the queue any more, so a tool
+ * never runs twice for it.
+ */
+export function waitingToKeep(queue: QueuedMessage[]): string | null {
+  const keep = queue.filter((m) => !m.offRecord && !m.file);
+  return keep.length ? JSON.stringify(keep) : null;
+}
+
+const isQueued = (m: unknown): m is QueuedMessage =>
+  !!m &&
+  typeof (m as QueuedMessage).id === 'string' &&
+  typeof (m as QueuedMessage).text === 'string' &&
+  typeof (m as QueuedMessage).at === 'number';
+
+/**
+ * The kept messages a chat opens with, in the order they were sent: those sent in the last
+ * [WAITING_KEPT_MS]. A photo that is gone ([exists]) is left out, and its message with it unless
+ * words were sent too. A message about a file is not kept: the file was the chat's attachment,
+ * which a new open doesn't have, and asked without it the answer would be about nothing.
+ */
+export function waitingFromKept(
+  raw: string | null,
+  now: number,
+  exists: (path: string) => boolean = () => true,
+): QueuedMessage[] {
+  let v: unknown;
+  try {
+    v = JSON.parse(raw ?? '');
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(v)) return [];
+  const out: QueuedMessage[] = [];
+  for (const m of v) {
+    if (!isQueued(m) || m.offRecord || m.file) continue;
+    if (now - m.at > WAITING_KEPT_MS || m.at - now > 60_000) continue;
+    const photo = m.photo && exists(m.photo.path) ? m.photo : undefined;
+    if (!m.text.trim() && !photo) continue;
+    out.push({
+      ...m,
+      spoken: !!m.spoken,
+      followUp: !!m.followUp,
+      offRecord: false,
+      photo,
+    });
+  }
+  return out;
+}
+
+/** The kept composer words, if they were left in the last [WAITING_KEPT_MS]. */
+export function draftFromKept(raw: string | null, now: number): string {
+  try {
+    const v = JSON.parse(raw ?? '') as Partial<KeptDraft>;
+    if (typeof v.text !== 'string' || typeof v.at !== 'number') return '';
+    return now - v.at > WAITING_KEPT_MS || v.at - now > 60_000 ? '' : v.text;
+  } catch {
+    return '';
+  }
+}

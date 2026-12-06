@@ -1,7 +1,12 @@
 import { Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
-import { type BackgroundKind, backgroundPassRan, thermalLevel } from './background-budget';
+import {
+  type BackgroundKind,
+  backgroundPassAllowed,
+  backgroundPassRan,
+  thermalLevel,
+} from './background-budget';
 import { ForegroundGate } from './foreground-gate';
 import { LlmQueue } from './llm-queue';
 import type {
@@ -23,6 +28,7 @@ import { llmCandidates } from './llm-candidates';
 import { modelsDir } from './paths';
 import { SYSTEM_PROMPT } from './prompts';
 import { errorLabel } from './log';
+import { startTimes } from './start-times';
 
 const SAVED_KEY = 'llm.backend.v1';
 
@@ -129,6 +135,7 @@ function keptSteps(): Step[] {
       try {
         const ok = await aside.call(SidekickNative, system);
         if (ok && load === loads) keptHere.add(system);
+        if (ok && i === 0) startTimes.mark('sorter prompt ready');
         if (before !== 'kept')
           console.log(
             `[llm] prefill side prompt ${i + 1} ${ok ? 'done' : 'skipped'} in ${Date.now() - t0} ms`,
@@ -187,7 +194,11 @@ export function prepareKept() {
 function warmUp() {
   const chat: Step = {
     side: false,
-    run: () => SidekickNative.llmPrepare(chatStartNow.system, chatStartNow.turns),
+    run: async () => {
+      const ok = await SidekickNative.llmPrepare(chatStartNow.system, chatStartNow.turns);
+      if (ok) startTimes.mark('chat prompt ready');
+      return ok;
+    },
   };
   const [sorter, ...rest] = keptSteps();
   void readInBackground([...(sorter ? [sorter] : []), chat, ...rest]);
@@ -259,6 +270,7 @@ export function ensureLlm(onStatus?: (s: string) => void): Promise<LlmLoadResult
         }
         loaded = r;
         loading = null;
+        startTimes.mark('model ready');
         console.log(
           `[llm] loaded for the JS (${r.backend}, load ${r.initMs} ms); reading prompts in`,
         );
@@ -358,8 +370,11 @@ export async function askLlm(
   onText: (full: string) => void,
   opts?: GenerateOptions,
   background = false,
-  /** A background pass: [backgroundDrops] when it was asked (dropped if it changed since). */
-  drops?: number,
+  /**
+   * A background pass: [drops] is [backgroundDrops] when it was asked (dropped if it changed
+   * since); [kind] a pass that can wait, checked against the budget as it reaches the model.
+   */
+  pass?: { drops: number; kind?: BackgroundKind },
 ): Promise<{ text: string; stats: LlmStats }> {
   // The answer was stopped: the steps it would still take (routing, filling a tool, the lookup's
   // second pass) get nothing, so no action runs and nothing more is written after Stop.
@@ -367,16 +382,46 @@ export async function askLlm(
   await ensureLlm();
   return queue.run(background, async () => {
     // Dropped while it waited in the queue: it gives the model up unread.
-    if (drops != null && drops !== backgroundDrops) throw new BackgroundCancelled();
+    if (pass && pass.drops !== backgroundDrops) throw new BackgroundCancelled();
+    // Checked again right before it starts: its caller asked when it queued, but passes queued
+    // together then ran back to back after that one check (vc23: a names pass ended at 91 of
+    // 90 s, and a follow-ups pass queued behind it started anyway, ending at 101).
+    if (pass?.kind && !backgroundPassAllowed(pass.kind)) throw new BackgroundDeferred();
+    const t0 = Date.now();
     try {
-      return await generate(prompt, imagePath, onText, opts);
+      const r = await generateOrReload(prompt, imagePath, onText, opts);
+      // Counted before the queue lets the next job in, so that job's check sees this one.
+      if (pass) {
+        const end = Date.now();
+        // The model's own time when it gave one (not the wait in the queue behind an answer).
+        const ms = r.stats.totalMs > 0 ? Math.min(r.stats.totalMs, end - t0) : end - t0;
+        backgroundPassRan(pass.kind ?? 'other', end - ms, end, {
+          prefill: r.stats.prefillTokens,
+          decode: r.stats.decodeTokens,
+        });
+      }
+      return r;
     } catch (e) {
-      // Freed for low memory between loading and asking (MemoryWatch): load again, ask once more.
-      if (!/not loaded/i.test(String(e)) || SidekickNative.llmIsLoaded()) throw e;
-      await ensureLlm();
-      return generate(prompt, imagePath, onText, opts);
+      if (pass) backgroundPassRan(pass.kind ?? 'other', t0, Date.now(), undefined, false);
+      throw e;
     }
   });
+}
+
+async function generateOrReload(
+  prompt: string,
+  imagePath: string | null,
+  onText: (full: string) => void,
+  opts?: GenerateOptions,
+): Promise<{ text: string; stats: LlmStats }> {
+  try {
+    return await generate(prompt, imagePath, onText, opts);
+  } catch (e) {
+    // Freed for low memory between loading and asking (MemoryWatch): load again, ask once more.
+    if (!/not loaded/i.test(String(e)) || SidekickNative.llmIsLoaded()) throw e;
+    await ensureLlm();
+    return generate(prompt, imagePath, onText, opts);
+  }
 }
 
 /** A background pass dropped by [cancelLlm] before it reached the model. */
@@ -418,20 +463,22 @@ function dropWaitingBackground() {
 
 /**
  * A background pass that can wait was not started: the phone is hot (thermal status severe or
- * worse). Its caller tries again on a later tick, as after [BackgroundCancelled].
+ * worse), or the budget left doesn't cover it as it reached the model. Its caller tries again on
+ * a later tick, as after [BackgroundCancelled].
  */
 export class BackgroundDeferred extends BackgroundCancelled {
   constructor() {
     super();
-    this.message = 'background pass deferred: phone hot';
+    this.message = 'background pass deferred';
     this.name = 'BackgroundDeferred';
   }
 }
 
 /**
  * A background pass (facts, follow-ups, photo descriptions): waits its turn, yields to questions.
- * [kind]: a pass that can wait (background-budget.ts): not started while the phone is hot. Every
- * pass is counted against the background budget and logged with its time and size.
+ * [kind]: a pass that can wait (background-budget.ts): not started while the phone is hot, and
+ * checked against the budget right before it reaches the model. Every pass is counted against the
+ * background budget and logged with its time and size.
  */
 export async function askLlmInBackground(
   prompt: string,
@@ -444,23 +491,9 @@ export async function askLlmInBackground(
   await backgroundTurn();
   if (drops !== backgroundDrops) throw new BackgroundCancelled();
   if (kind && thermalLevel() === 'hot') throw new BackgroundDeferred();
-  const t0 = Date.now();
-  try {
-    // Its own throwaway chat: a spoken follow-up must never continue a background prompt's chat.
-    const r = await askLlm(prompt, imagePath, () => {}, { ...opts, scratch: true }, true, drops);
-    const end = Date.now();
-    // The model's own time when it gave one (not the wait in the queue behind an answer).
-    const ms = r.stats.totalMs > 0 ? Math.min(r.stats.totalMs, end - t0) : end - t0;
-    backgroundPassRan(kind ?? 'other', end - ms, end, {
-      prefill: r.stats.prefillTokens,
-      decode: r.stats.decodeTokens,
-    });
-    return r;
-  } catch (e) {
-    if (!(e instanceof BackgroundCancelled))
-      backgroundPassRan(kind ?? 'other', t0, Date.now(), undefined, false);
-    throw e;
-  }
+  // Its own throwaway chat: a spoken follow-up must never continue a background prompt's chat.
+  // Counted against the budget and logged as it ends (askLlm), before the next job starts.
+  return askLlm(prompt, imagePath, () => {}, { ...opts, scratch: true }, true, { drops, kind });
 }
 
 async function generate(

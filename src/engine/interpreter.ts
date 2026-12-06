@@ -15,6 +15,8 @@ import {
   endCheckPrompt,
   endConfirmed,
   interpreterControl,
+  keptWith,
+  lastKept,
   parseControlReply,
   type InterpretSide,
   type InterpretTurn,
@@ -23,6 +25,7 @@ import {
   namesLanguage,
   STT_DIRS,
   sttEngine,
+  sttWarmUp,
   theirLanguage,
   TURN_MAX_TOKENS,
   turnPrompt,
@@ -32,6 +35,7 @@ import {
 } from './interpreter-logic';
 import { heardNotTheirs } from './interpreter-heard';
 import { askLlm, cancelLlm, ensureLlm } from './llm';
+import { errorLabel } from './log';
 import { askMicPermission } from './listen';
 import { MODEL_FILES, type ModelFile } from './models';
 import { pendingQuestions } from './pending-question';
@@ -279,6 +283,7 @@ async function prepare() {
     const missing = sttFilesFor(theirs).filter((f) => !isDownloaded(f));
     set({ stt: missing.length ? 'download' : 'ready', sttProgress: null });
     if (!missing.length) keep(theirs);
+    warmStt(theirs, !missing.length);
     if (missing.length) {
       const net = await connection().catch(() => ({ wifi: false, online: false }));
       // On Wi-Fi it just starts; on mobile data or offline the screen says what's needed.
@@ -289,6 +294,20 @@ async function prepare() {
   if (state.theirs.code !== theirs.code) return;
   set({ voices: { me, them } });
   void recheckWhilePending();
+}
+
+/**
+ * Loads both sides' speech models while the screen opens (natively, on a thread of its own), so
+ * the first turn is heard as fast as the later ones (interpreter-logic.ts sttWarmUp).
+ */
+function warmStt(theirs: InterpretLanguage, downloaded: boolean) {
+  const w = sttWarmUp(theirs, { android: Platform.OS === 'android', downloaded });
+  if (!w) return;
+  try {
+    SidekickNative.interpretWarm?.(w.kind, w.dir, w.language);
+  } catch (e) {
+    console.log(`[interpret] speech models not loaded ahead: ${errorLabel(e)}`);
+  }
 }
 
 /** Bumped by each new voice check, so only the latest keeps asking. */
@@ -317,10 +336,33 @@ async function recheckWhilePending() {
   }
 }
 
-/** Remembers that [l]'s speech model belongs to the interpreter, so it isn't deleted. */
+/**
+ * Remembers that [l]'s speech model belongs to the interpreter, so it isn't deleted. The one
+ * used last is kept last (the Interpreter shortcut opens with it).
+ */
 function keep(l: InterpretLanguage) {
   const kept = getSettings().interpreterLanguages ?? [];
-  if (!kept.includes(l.code)) updateSettings({ interpreterLanguages: [...kept, l.code] });
+  const next = keptWith(kept, l.code);
+  if (next !== kept) updateSettings({ interpreterLanguages: next });
+}
+
+/**
+ * The app icon's Interpreter shortcut (no words come with it): opens the interpreter with the
+ * language it was used with last, or asks which language when it has not been used yet.
+ * Returns what Sidekick says in the chat.
+ */
+export function openInterpreterShortcut(): string {
+  const last = lastKept(getSettings().interpreterLanguages ?? []);
+  const l = last ? interpretLanguage(last) : null;
+  if (state.active || !l) return controlOrAsk();
+  return openInterpreter(l.name);
+}
+
+/** A session already open: back to its screen. None and no language known: ask which. */
+function controlOrAsk(): string {
+  if (!state.active) return askTheirLanguage({ tool: 'translate', talk: true });
+  router.push('/interpret');
+  return `Interpreting English and ${state.theirs.name}.`;
 }
 
 /** Downloads the other language's speech model (Wi-Fi only unless the owner allows data). */
@@ -337,7 +379,10 @@ export async function downloadStt(allowMobile = false) {
         allowMobile ? false : wifiOnlyDownloads(),
       );
     keep(theirs);
-    if (state.theirs.code === theirs.code) set({ stt: 'ready', sttProgress: null });
+    if (state.theirs.code === theirs.code) {
+      set({ stt: 'ready', sttProgress: null });
+      warmStt(theirs, true);
+    }
   } catch (e) {
     set({ stt: 'download', sttProgress: null, notice: `Download stopped: ${String(e)}` });
   }

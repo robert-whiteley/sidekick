@@ -75,14 +75,30 @@ on:
         default: false
 permissions:
   contents: read
-  actions: read # scripts/ship-kind.mjs reads the store runtimes earlier releases recorded
+  actions: read # scripts/ship-kind.mjs and scripts/heavy.mjs read the store runtimes earlier releases recorded
 # A dry run never waits for, or displaces, a waiting release.
 concurrency: ${{ inputs.dry_run == true && 'release-dry-run' || 'release' }}
 defaults:
   run:
     shell: bash # with pipefail, so a step piped into tee still fails
 jobs:
+  # Nothing is built, uploaded or updated while a heavy check (emulator flows, model benches,
+  # CodeQL) is red on main, or has not finished for this commit. Fix forward first.
+  gate:
+    if: inputs.dry_run != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/heavy.mjs gate "$GITHUB_SHA" --wait 220
   plan:
+    needs: gate
+    if: ${{ !cancelled() && (needs.gate.result == 'success' || needs.gate.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -176,8 +192,11 @@ jobs:
       - name: EAS update (JavaScript only)
         if: steps.kind.outputs.kind == 'update'
         run: |
-          eas update --channel production --environment production --non-interactive \
-            --message "$(node -p 'require("./app.json").expo.version') $(git rev-parse --short HEAD)" | tee update.log
+          # Per platform: "all" also bundles the web, which this app does not ship (no react-native-web).
+          for platform in android ios; do
+            eas update --channel production --environment production --platform $platform --non-interactive \
+              --message "$(node -p 'require("./app.json").expo.version') $(git rev-parse --short HEAD)" | tee update-$platform.log
+          done
           echo "EAS update published to the production channel" >> "$GITHUB_STEP_SUMMARY"
 
   android:
@@ -351,11 +370,18 @@ jobs:
           fi
           [[ $N =~ ^[1-9][0-9]*$ ]] || { echo "::error::no build number from the plan"; exit 1; }
           start=$(date +%s)
-          SIDEKICK_BUILD_NUMBER=$N eas build --platform ios --profile production --local --non-interactive --output "$IPA"
+          # A new app extension is signed with the app's certificate (scripts/eas-extension-cert.cjs):
+          # without it eas-cli stops there and asks for a keyboard.
+          SIDEKICK_BUILD_NUMBER=$N node --require "$PWD/scripts/eas-extension-cert.cjs" "$(command -v eas)" \
+            build --platform ios --profile production --local --non-interactive --output "$IPA"
           rm -f "$RUNNER_TEMP/asc.p8"
           unzip -o -q "$IPA" 'Payload/*.app/Info.plist' -d "$RUNNER_TEMP/ipa"
           build=$(plutil -extract CFBundleVersion raw "$RUNNER_TEMP"/ipa/Payload/*.app/Info.plist)
           [ "$build" = "$N" ] || { echo "::error::the IPA's CFBundleVersion is $build, not $N"; exit 1; }
+          # The widget extension must carry the same number (Apple refuses an upload when they differ).
+          unzip -o -q "$IPA" 'Payload/*.app/PlugIns/SidekickWidgets.appex/Info.plist' -d "$RUNNER_TEMP/ipa"
+          widgets=$(plutil -extract CFBundleVersion raw "$RUNNER_TEMP"/ipa/Payload/*.app/PlugIns/SidekickWidgets.appex/Info.plist)
+          [ "$widgets" = "$N" ] || { echo "::error::the widget extension's CFBundleVersion is $widgets, not $N"; exit 1; }
           runtime=$(npx expo-updates runtimeversion:resolve --platform ios | node -p 'JSON.parse(require("fs").readFileSync(0)).runtimeVersion')
           echo "iOS: built here in $(( ($(date +%s) - start) / 60 )) min, build $build, $(du -h "$IPA" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "build=$build" >> "$GITHUB_OUTPUT"

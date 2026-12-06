@@ -364,7 +364,8 @@ describe("a line the microphone heard with Sidekick's name", () => {
     );
     expect(p).toContain('ignore: ');
     expect(p).toMatch(
-      /Request \(heard by the microphone, whose voice is not known\): Hey sidekicks are really useful in films\.$/,
+      // A voice not known is not said: the line reads as the ignore line's own examples.
+      /Request \(heard by the microphone\): Hey sidekicks are really useful in films\.$/,
     );
     expect(
       decidePrompt('x', undefined, false, false, false, [], false, {
@@ -382,7 +383,7 @@ describe("a line the microphone heard with Sidekick's name", () => {
     expect(decisionLabel(parseClassify('Ignore.', DECIDE_TOOLS, true))).toBe('ignore');
     expect(parseClassify('ignore')).toEqual({ kind: 'answer' });
   });
-  it('comes from a question that named Sidekick, not a reply', () => {
+  it('comes from a question that named Sidekick; a line the app took itself has none', () => {
     expect(heardLine({ heard: ' Hey Sidekick, hi ', called: true, voice: 'owner' })).toEqual({
       line: 'Hey Sidekick, hi',
       voice: 'owner',

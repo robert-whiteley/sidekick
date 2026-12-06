@@ -121,7 +121,9 @@ describe('what it can do', () => {
     const part = aboutAppPart({ ...android, os: 'ios' });
     expect(part).not.toMatch(ANDROID_ONLY_WORDS);
     expect(part).not.toMatch(/Ear button|routines:|draw a new picture|phone controls/);
-    expect(part).toMatch(/This is the iPhone app: no live camera/);
+    expect(part).toMatch(/This is the iPhone app: the live camera sees only while the app is open/);
+    expect(part).toMatch(/Live switch/);
+    expect(part).not.toMatch(/Live memory|storage while it is on/);
     expect(part).toMatch(/Microphone button/);
   });
 });
@@ -142,7 +144,8 @@ describe('the prompt part', () => {
     // (5600), automations, the reminders list, smart home and health, and the record of what
     // Sidekick did, several requests in one: 6281 with all of wave 2 (1.0.3); see
     // prompt-sizes-test.ts.
-    expect(aboutAppPart(android).length).toBeLessThan(6290);
+    // 6432 with the phone's state and controls and Sidekick's own state (5 Dec).
+    expect(aboutAppPart(android).length).toBeLessThan(6440);
   });
 
   it('brings only the half the model said the question is about', () => {
@@ -155,7 +158,8 @@ describe('the prompt part', () => {
     expect(how).toMatch(/Memory screen pages: You /);
     expect(how).not.toMatch(/You can:/);
     // 3905 with all of wave 2 (1.0.3).
-    expect(can.length).toBeLessThan(3910);
+    // 4064 with the phone's state and controls and Sidekick's own state (5 Dec).
+    expect(can.length).toBeLessThan(4070);
     // 3041 with all of wave 2 (1.0.3).
     expect(how.length).toBeLessThan(3050);
     expect(aboutAppPart(android, 'both')).toBe(aboutAppPart(android));

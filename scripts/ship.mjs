@@ -5,17 +5,21 @@
 //
 //   node scripts/ship.mjs <branch or PR number> [options]
 //
-//   1. Opens a pull request for the branch if it has none (that starts CI and CodeQL).
-//   2. From the changed paths (scripts/what-to-check.mjs) starts the emulator checks and the
-//      model benches the change can affect, all at once. A run already there for this commit
-//      is used again, so the command can be run again after a session was cut off.
+//   1. Opens a pull request for the branch if it has none (that starts CI).
+//   2. Waits for the quick checks: CI (check, gitleaks, the native builds when native files change).
+//      The heavy ones (emulator flows, model benches, CodeQL) run on main after the merge
+//      (.github/workflows/main-heavy.yml); --heavy runs them on the branch first. They are
+//      chosen from the changed paths (scripts/what-to-check.mjs). A run already there for
+//      this commit is used again, so the command can be run again after a session was cut off.
 //   3. Waits, printing only what changes: a run starting or ending, a job ending. A failed job
 //      prints its failing lines (a bench's `miss:` lines, a failed flow's log and screen).
 //   4. Green: prints the benches' score lines and squash-merges the pull request.
 //
 //   --no-merge       stop when the checks are done (to read the scores first)
 //   --retry-failed   run a failed run's failed jobs once more before giving up
-//   --all            every check, whatever the paths say
+//   --heavy          also run the heavy checks on the branch before merging. Refused unless
+//                    SHIP_ALLOW_BRANCH_HEAVY=1: branch runs of them jammed the runners; they run on main
+//   --all            every heavy check, whatever the paths say (implies --heavy)
 //   --dry-run        say what would be started, start nothing
 //   --release        after the merge: wait for CI on main, start release.yml there, wait for it
 //                    and print the stores' state (store-status.yml). Never started without this
@@ -23,13 +27,21 @@
 //   --track <name>   release.yml's track (store, alpha, internal, beta); default: the workflow's
 //   --timeout <min>  give up waiting after this long (default 150)
 //
-// Exit: 0 everything green (and merged unless --no-merge), 1 a check failed, 2 wrong usage.
+//   --train <branch>...  many branches, one run of the checks, one squash merge (scripts/train.mjs)
+//
+// Exit: 0 everything green (and merged unless --no-merge), 1 a check failed, 2 wrong usage,
+// 3 undecided (gave up waiting, or a run never showed up: nothing failed).
 // SHIP_POLL_SECONDS sets the time between looks (default 30).
 import { execFileSync } from 'node:child_process';
 
+import { heavyGate } from './heavy.mjs';
 import { BENCHES, checksFor, describe } from './what-to-check.mjs';
 
 const argv = process.argv.slice(2);
+if (argv.includes('--train')) {
+  const { main } = await import('./train.mjs');
+  process.exit(main(argv));
+}
 const has = (f) => argv.includes(f);
 const value = (f) => (argv.includes(f) ? argv[argv.indexOf(f) + 1] : undefined);
 const target = argv.find(
@@ -37,7 +49,7 @@ const target = argv.find(
 );
 const usage = (msg) => {
   console.error(
-    `${msg}\nusage: node scripts/ship.mjs <branch or PR number> [--no-merge] [--retry-failed] [--all] [--dry-run] [--release [--track <name>]] [--timeout <min>]`,
+    `${msg}\nusage: node scripts/ship.mjs <branch or PR number> [--no-merge] [--retry-failed] [--heavy] [--all] [--dry-run] [--release [--track <name>]] [--timeout <min>]`,
   );
   process.exit(2);
 };
@@ -48,6 +60,10 @@ if (track && !['store', 'alpha', 'internal', 'beta'].includes(track))
   usage(`unknown track ${track}`);
 if (track && !has('--release')) usage('--track goes with --release');
 
+if ((has('--heavy') || has('--all')) && !process.env.SHIP_ALLOW_BRANCH_HEAVY)
+  usage(
+    'the emulator checks and benches run on main after the merge, not on branches (set SHIP_ALLOW_BRANCH_HEAVY=1 to start them on this branch anyway)',
+  );
 const POLL = Number(process.env.SHIP_POLL_SECONDS ?? 30);
 const TIMEOUT = Number(value('--timeout') ?? 150) * 60_000;
 const started = Date.now();
@@ -129,7 +145,6 @@ function changedPaths(t) {
 
 const FILES = {
   CI: 'ci.yml',
-  CodeQL: 'codeql.yml',
   'emulator checks': 'android-emu.yml',
   benches: 'model-benches.yml',
 };
@@ -220,6 +235,7 @@ function wait(tracked, retry) {
               `${t.name}: no run showed up for this commit (a conflict with the base branch stops CI)`,
             );
             t.done = 'failed';
+            t.undecided = true;
           }
           continue;
         }
@@ -263,6 +279,7 @@ function wait(tracked, retry) {
     if (Date.now() - started > TIMEOUT) {
       const left = tracked.filter((t) => !t.done).map((t) => t.name);
       say(`gave up after ${Math.round(TIMEOUT / 60000)} min; still running: ${left.join(', ')}`);
+      for (const x of tracked) if (!x.done) x.undecided = true;
       return false;
     }
     sleep(POLL);
@@ -283,6 +300,24 @@ function scores(runId) {
   return out;
 }
 
+/**
+ * Turns on GitHub's auto-merge (squash) for the pull request, so it lands the moment the
+ * required checks (the repository's rule on main) are green, whether or not this command is
+ * still running. Best effort: refused when the repository has not allowed auto-merge.
+ */
+function autoMerge(number) {
+  try {
+    send('PUT', `pulls/${number}/ccr/auto_merge`, { merge_method: 'squash' });
+    say(`auto-merge on for pull request ${number}`);
+  } catch (e) {
+    const why = String(e.stderr || e.message)
+      .trim()
+      .split('\n')[0]
+      .slice(0, 160);
+    say(`auto-merge not on for pull request ${number}: ${why}`);
+  }
+}
+
 // ---------- the path ----------
 
 const t = resolve();
@@ -291,10 +326,12 @@ if (t.pr && t.pr.state !== 'open' && !t.pr.merged_at)
 let merged = t.pr?.merged_at ? t.pr.merge_commit_sha : null;
 
 if (!merged) {
+  const heavy = has('--heavy') || has('--all');
   const paths = has('--all') ? null : changedPaths(t);
-  const plan = paths ? checksFor(paths) : { emulator: true, benches: BENCHES, why: [] };
+  const full = paths ? checksFor(paths) : { emulator: true, benches: BENCHES, why: [] };
+  const plan = heavy ? full : { emulator: false, benches: [], why: [] };
   say(
-    `${t.branch} ${t.sha.slice(0, 7)}${t.pr ? ` (PR ${t.pr.number} into ${t.base})` : ''}: ${paths ? `${paths.length} changed paths` : 'every check'}: ${describe(plan)}`,
+    `${t.branch} ${t.sha.slice(0, 7)}${t.pr ? ` (PR ${t.pr.number} into ${t.base})` : ''}: ${paths ? `${paths.length} changed paths` : 'every check'}: ${heavy ? describe(full) : `CI; the heavy checks (${describe(full)}) run on main after the merge`}`,
   );
   if (has('--dry-run')) process.exit(0);
 
@@ -308,13 +345,14 @@ if (!merged) {
     });
     say(`opened pull request ${t.pr.number} ${t.pr.html_url}`);
   }
+  // GitHub merges it as soon as its required checks pass, even when this session has stopped.
+  if (t.pr && !t.pr.draft && !has('--no-merge')) autoMerge(t.pr.number);
 
   const now = runsOn(t.sha);
   const tracked = [];
-  // CI and CodeQL start by themselves on a pull request; without one there is nothing to wait for.
-  if (t.pr)
-    for (const name of ['CI', 'CodeQL'])
-      tracked.push({ name, find: () => runsOn(t.sha)[pathOf(FILES[name])] });
+  // CI starts by itself on a pull request; without one there is nothing to wait for. CodeQL runs
+  // on main, not here.
+  if (t.pr) tracked.push({ name: 'CI', find: () => runsOn(t.sha)[pathOf(FILES.CI)] });
   if (plan.emulator) {
     const r = now[pathOf(FILES['emulator checks'])];
     // A run of chosen flows only is not the whole check.
@@ -353,7 +391,9 @@ if (!merged) {
           ', ',
         )} failed${has('--retry-failed') ? '' : ' (--retry-failed runs the failed jobs once more)'}`,
     );
-    process.exit(1);
+    // Only a wait that ended undecided (nothing failed): 3, so a train does not bisect on it.
+    const failed = tracked.some((x) => x.done === 'failed' && !x.undecided);
+    process.exit(failed ? 1 : 3);
   }
   say(`all green after ${Math.round((Date.now() - started) / 60000)} min`);
   if (has('--no-merge') || !t.pr) process.exit(0);
@@ -365,17 +405,24 @@ if (!merged) {
     );
     process.exit(1);
   }
-  if (pr.draft) {
-    say('not merged: the pull request is a draft');
-    process.exit(1);
+  if (pr.merged_at) {
+    merged = pr.merge_commit_sha;
+    say(
+      `merged pull request ${t.pr.number} into ${t.base} as ${merged.slice(0, 7)} (by auto-merge)`,
+    );
+  } else {
+    if (pr.draft) {
+      say('not merged: the pull request is a draft');
+      process.exit(1);
+    }
+    const m = send('PUT', `pulls/${t.pr.number}/merge`, { merge_method: 'squash', sha: t.sha });
+    if (!m.merged) {
+      say(`not merged: ${m.message ?? 'GitHub refused'}`);
+      process.exit(1);
+    }
+    merged = m.sha;
+    say(`merged pull request ${t.pr.number} into ${t.base} as ${merged.slice(0, 7)}`);
   }
-  const m = send('PUT', `pulls/${t.pr.number}/merge`, { merge_method: 'squash', sha: t.sha });
-  if (!m.merged) {
-    say(`not merged: ${m.message ?? 'GitHub refused'}`);
-    process.exit(1);
-  }
-  merged = m.sha;
-  say(`merged pull request ${t.pr.number} into ${t.base} as ${merged.slice(0, 7)}`);
 } else say(`pull request ${t.pr.number} is already merged (${merged.slice(0, 7)})`);
 
 if (!has('--release')) process.exit(0);
@@ -392,6 +439,21 @@ if (
 ) {
   say('not released: CI on main failed');
   process.exit(1);
+}
+// The heavy checks run on main after the merge; a release waits for them (release.yml checks too).
+for (;;) {
+  const g = heavyGate(get, merged);
+  for (const r of g.reasons) say(r);
+  if (g.ok) break;
+  if (!g.pending) {
+    say('not released: a heavy check is red on main; fix it forward first');
+    process.exit(1);
+  }
+  if (Date.now() - started > TIMEOUT) {
+    say('not released: the heavy checks have not finished on main');
+    process.exit(3);
+  }
+  sleep(POLL);
 }
 const release = dispatch('release.yml', 'main', null, track ? { track } : {});
 say(`release${track ? ` (${track})` : ''}: started ${release.html_url}`);
