@@ -14,9 +14,13 @@ import * as Sharing from 'expo-sharing';
 
 import { readDeviceFile } from '@/files/device';
 import { extOf, fileType, TYPE_LABEL } from '@/files/kinds';
-import { csvSheet, type Sheet, sheetSummary, sheetText, toCsv } from '@/files/sheet';
+import { chartFromRows, drawable } from '@/files/chart';
+import { csvSheet, type Scalar, type Sheet, sheetSummary, sheetText, toCsv } from '@/files/sheet';
+import { sheetsMarkdown } from '@/files/tables';
+import type { ItemLink } from '@/integrations/types';
 import { toXlsx } from '@/files/xlsx-write';
 import { DESCRIBE_PROMPT, parseDescription } from '@/memory/photo-text';
+import { sampleTimes, screenTextLines, TIMELINE } from '@/video/timeline';
 import { addSharedFile, readPdf } from '@/memory/sources';
 import { clipText, type WebSource } from '@/web/lookup-logic';
 import { isOnline } from '@/web/lookup';
@@ -31,19 +35,12 @@ import {
   type Attachment,
   attachedName,
   clockOf,
-  combinePrompt,
-  DOC_NOTHING_FOUND,
-  usefulNotes,
   DOC_LIMITS,
-  DOC_SYSTEM,
   docLabel,
-  docParts,
-  docPrompt,
   firstUrl,
   labelSpeakers,
   parseRecordingLines,
-  partPrompt,
-  pdfPartLine,
+  unreadLine,
   recordingReadyLine,
   SHEET_SUMMARY_QUESTION,
   sheetSaveAs,
@@ -53,7 +50,9 @@ import {
   videoText,
 } from './shared-doc-logic';
 import { answerSheetQuestion, SHEET_SYSTEM } from './sheet-query';
+import { type ReadAsk, readAndAnswer } from './long-read';
 import { errorLabel, logLabel } from './log';
+import { safeFileName } from './device-tools-logic';
 
 export type SharedAnswer = {
   text: string;
@@ -62,6 +61,9 @@ export type SharedAnswer = {
   waitingOnline?: boolean;
   /** Changes to keep on the attachment (a page read, a video looked at, a column added). */
   update?: Partial<Attachment>;
+  /** A chart drawn for the answer (a sheet's numbers): its file, shown in the chat, and Save. */
+  chart?: string;
+  links?: ItemLink[];
 };
 
 /** What the chat attaches for a share (a picture or plain text are handled by the Ask screen). */
@@ -123,18 +125,23 @@ export async function fileAttachment(
           return { kind: 'image', name, at, path, typeLabel };
         }
         {
-          // Only the first pages that fit one reading; the page count is the PDF reader's.
+          // Opened with the first pages that fit one reading (the page count is the PDF
+          // reader's); the rest is read when it is first asked about (wholePdf), so the copy
+          // stays until then.
           const pdf = await readPdf(path, { maxChars: ATTACHED_PDF_CHARS });
-          if (!pdf.text.trim())
+          if (!pdf.text.trim() && pdf.pagesRead >= pdf.pages)
             return { kind: 'pdf', name, at, error: "I couldn't find any text in this PDF." };
+          const more = pdf.pagesRead < pdf.pages;
+          keepFile = more;
           return {
             kind: 'pdf',
             name,
             at,
             text: pdf.text,
-            partial: !pdf.complete || pdf.pagesRead < pdf.pages,
+            partial: !pdf.complete || more,
             pages: pdf.pages,
             pagesRead: pdf.pagesRead,
+            ...(more ? { path } : {}),
           };
         }
       case 'text':
@@ -222,20 +229,42 @@ export async function pickAttachment(): Promise<SharedItem | null> {
 const VIDEO_FRAMES = 4;
 const FRAME_EDGE = 768;
 
+const frameDir = (at: number, kind: string) =>
+  new Directory(Paths.cache, 'video-frames', `v${at}${kind}`).uri.replace(/^file:\/\//, '');
+
 async function startVideo(path: string, name: string, at: number): Promise<Attachment> {
   let frames: { path: string; atMs: number }[] = [];
+  let durationMs = 0;
   try {
-    const dir = new Directory(Paths.cache, 'video-frames', `v${at}`).uri.replace(/^file:\/\//, '');
-    frames =
-      (await SidekickNative.videoFrames?.(path, VIDEO_FRAMES, dir, FRAME_EDGE))?.frames ?? [];
+    const got = await SidekickNative.videoFrames?.(
+      path,
+      VIDEO_FRAMES,
+      frameDir(at, ''),
+      FRAME_EDGE,
+    );
+    frames = got?.frames ?? [];
+    durationMs = got?.durationMs ?? 0;
   } catch (e) {
     console.log(`[share] video frames failed: ${errorLabel(e)}`);
+  }
+  // Pictures through the whole video, read for their text at the first question (each takes a
+  // second): cut now, while the file is still here.
+  let screenFrames: { path: string; atMs: number }[] = [];
+  try {
+    const times = sampleTimes(durationMs);
+    if (times.length)
+      screenFrames =
+        (await SidekickNative.videoFramesAt?.(path, times, frameDir(at, 'screen'), TIMELINE.edge))
+          ?.frames ?? [];
+  } catch (e) {
+    console.log(`[video] pictures failed: ${errorLabel(e)}`);
   }
   const speech = startRecording(path, name, at);
   // Another recording still being read: try again after it.
   if (speech.error && integrationsNative()?.recordingStart) {
     SidekickNative.deleteFile(path);
     frames.forEach((f) => SidekickNative.deleteFile(f.path));
+    screenFrames.forEach((f) => SidekickNative.deleteFile(f.path));
     return { ...speech, kind: 'video' };
   }
   const noSpeech = !speech.recordingId;
@@ -248,10 +277,39 @@ async function startVideo(path: string, name: string, at: number): Promise<Attac
     at,
     typeLabel: 'Video',
     frames,
+    screenFrames: screenFrames.length ? screenFrames : undefined,
     recordingId: speech.recordingId,
     progress: noSpeech ? 1 : 0,
     noSpeech: noSpeech || undefined,
   };
+}
+
+/** The text on screen through a video: each picture read once, then deleted. */
+async function readScreenText(
+  frames: { path: string; atMs: number }[],
+  onStatus: (line: string) => void,
+): Promise<string> {
+  // Loaded when a video is asked about (it brings the model files' paths with it).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { photoTextOrNull } = require('./photo-ocr') as typeof import('./photo-ocr');
+  const t0 = Date.now();
+  const reads: { atMs: number; text: string | null }[] = [];
+  for (let i = 0; i < frames.length; i++) {
+    onStatus(`Reading the text on screen (${i + 1} of ${frames.length})…`);
+    try {
+      if (!answerStopped())
+        reads.push({ atMs: frames[i].atMs, text: await photoTextOrNull(frames[i].path) });
+    } catch (e) {
+      console.log(`[video] ocr failed: ${errorLabel(e)}`);
+    }
+    SidekickNative.deleteFile(frames[i].path);
+  }
+  const text = screenTextLines(reads);
+  const lines = text ? text.split('\n') : [];
+  console.log(
+    `[video] screen text pictures=${frames.length} lines=${lines.length} in ${Date.now() - t0} ms`,
+  );
+  return text;
 }
 
 /** What a video's still pictures show (the chat model looks at each; once per video). */
@@ -386,53 +444,59 @@ export function cancelRecording(id: string) {
 
 // --- Answers ---
 
-/** Reads [text] (one pass, or notes from each part, then the answer from the notes). */
+/**
+ * Reads [text] and answers: one pass, or part by part when it is long (long-read.ts: all of it
+ * or a look-up, as the model says the request needs).
+ */
 export async function answerFromText(
   label: string,
   text: string,
   question: string,
   onText: (full: string) => void,
   onStatus: (line: string) => void = () => {},
+  more: Partial<ReadAsk> = {},
 ): Promise<{ text: string; ms: number }> {
-  const t0 = Date.now();
-  const { parts, partial } = docParts(text);
-  const ask = (prompt: string, maxTokens: number, stream: (full: string) => void) =>
-    askLlm(prompt, null, stream, { system: DOC_SYSTEM, maxTokens, scratch: true });
-  let answer: string;
-  if (parts.length <= 1) {
-    onStatus('Reading…');
-    answer = (
-      await ask(docPrompt(question, label, parts[0] ?? ''), DOC_LIMITS.answerTokens, onText)
-    ).text;
-  } else {
-    const notes: string[] = [];
-    for (let i = 0; i < parts.length; i++) {
-      onStatus(`Reading part ${i + 1} of ${parts.length}…`);
-      notes.push(
-        (
-          await ask(
-            partPrompt(question, label, i, parts.length, parts[i]),
-            DOC_LIMITS.noteTokens,
-            () => {},
-          )
-        ).text,
-      );
-    }
-    if (!usefulNotes(notes).length && !answerStopped()) {
-      answer = DOC_NOTHING_FOUND;
-      onText(answer);
-    } else {
-      onStatus('Writing the answer…');
-      answer = (await ask(combinePrompt(question, label, notes), DOC_LIMITS.answerTokens, onText))
-        .text;
-    }
+  const r = await readAndAnswer(
+    { what: label, sections: [{ label, text }], question, ...more },
+    onText,
+    onStatus,
+  );
+  return { text: r.text, ms: r.ms };
+}
+
+/** Pages read of an attached PDF at most (a long book has a few hundred). */
+const ATTACHED_PDF_PAGES = 3000;
+
+/**
+ * An attached PDF opened with only its first pages: the rest is read now, page by page (text in
+ * the page, else OCR), with the page shown as progress; Stop ends it and what was read so far
+ * is kept. Returns what changed on the attachment (nothing when it was whole already).
+ */
+export async function wholePdf(
+  a: Attachment,
+  onStatus: (line: string) => void,
+): Promise<Partial<Attachment>> {
+  if (a.kind !== 'pdf' || !a.path || !a.pages || (a.pagesRead ?? 0) >= a.pages) return {};
+  try {
+    const pdf = await readPdf(a.path, {
+      maxPages: ATTACHED_PDF_PAGES,
+      onPage: (i, of) => onStatus(`Reading page ${i + 1} of ${of}…`),
+      stop: answerStopped,
+    });
+    const whole = pdf.pagesRead >= pdf.pages;
+    // All of it is text in the chat now: the copy in the cache isn't needed.
+    if (whole) SidekickNative.deleteFile(a.path);
+    return {
+      text: pdf.text,
+      pages: pdf.pages,
+      pagesRead: pdf.pagesRead,
+      partial: !pdf.complete || !whole,
+      ...(whole ? { path: undefined } : {}),
+    };
+  } catch (e) {
+    console.log(`[share] pdf read failed: ${errorLabel(e)}`);
+    return {};
   }
-  answer = answer.trim();
-  if (partial) {
-    answer = `${answer}\n\n(It was too long to read all of it: this is from the first part.)`;
-    onText(answer);
-  }
-  return { text: answer, ms: Date.now() - t0 };
 }
 
 const pageSource = (url: string, title: string, text: string): WebSource => ({
@@ -534,7 +598,10 @@ export async function answerShared(
     onText(a.text!);
     return { text: a.text!, ms: 0 };
   }
-  const r =
+  // A long PDF opened with its first pages: the rest is read now, once, and kept.
+  const whole = await wholePdf(a, onStatus);
+  if (Object.keys(whole).length) a = { ...a, ...whole };
+  const r: SharedAnswer & { page?: { title: string; text: string } } =
     a.kind === 'page' && a.url
       ? await answerAboutPage(
           a.url,
@@ -544,17 +611,102 @@ export async function answerShared(
           offRecord,
           a.text ? { title: a.name, text: a.text } : undefined,
         )
-      : await answerFromText(docLabel(a), a.text ?? '', q, onText, onStatus);
-  // A PDF read in part: the answer says which pages it is from.
-  const part = a.kind === 'pdf' ? pdfPartLine(a) : null;
+      : await readAndAnswer(
+          {
+            what: docLabel(a),
+            sections: a.sections ?? [{ label: docLabel(a), text: a.text ?? '' }],
+            question: q,
+          },
+          onText,
+          onStatus,
+        );
+  // Not all of it could be read (a PDF's pages, a file over the limit): the answer says so.
+  const part = unreadLine(a);
   if (part) {
     r.text = `${r.text}\n\n${part}`;
     onText(r.text);
   }
+  if (Object.keys(whole).length) r.update = { ...r.update, ...whole };
   if (!offRecord && a.kind !== 'selection' && !('waitingOnline' in r && r.waitingOnline))
     await rememberExchange(`${q} (about ${docLabel(a)})`, r.text).catch(() => {});
   return r;
 }
+
+/**
+ * The content of a file asked for about an attachment ("turn this into slides", "make a
+ * calendar file of the dates in it"; save-as.ts makes the file): the attachment answered like
+ * any question about it, with the shape the file's kind needs said after the request and more
+ * room to write. A spreadsheet's figures are worked out exactly first (query_sheet) when the
+ * request is a calculation, and written from that result. Empty when there is nothing to go on.
+ */
+export async function contentFromAttachment(
+  a: Attachment,
+  question: string,
+  shape: { shape: string; rows: boolean },
+  onStatus: (line: string) => void,
+  offRecord: boolean,
+): Promise<{ text: string; update?: Partial<Attachment> }> {
+  if (a.error || ((a.kind === 'audio' || a.kind === 'video') && !a.text && !a.frames?.length))
+    return { text: '' };
+  const q = question.trim() || 'Put this in a file.';
+  const more = { ...shape, answerTokens: FILE_TOKENS };
+  const silent = () => {};
+  if (a.kind === 'sheet' && a.sheets?.length) {
+    onStatus('Working it out…');
+    const summary = a.summary ?? sheetSummary(a.sheets);
+    const worked = await answerSheetQuestion(q, a.sheets, 0, sheetAsk, new Date()).catch(
+      () => null,
+    );
+    const room = Math.max(1000, DOC_LIMITS.singleChars - summary.length - 2);
+    const rows = (a.text ?? sheetText(a.sheets)).slice(0, room);
+    // A table worked out on the cells is the file's content as it is: no model writes it again.
+    if (worked?.kind === 'answer' && worked.table && shape.rows)
+      return { text: sheetsMarkdown([{ ...a.sheets[0], name: '', rows: worked.table }]) };
+    const body =
+      worked?.kind === 'answer' && !worked.sheets
+        ? `${summary}\n\nWorked out exactly for this request:\n${worked.text}`
+        : `${summary}\n\n${rows}`;
+    return { text: (await answerFromText(docLabel(a), body, q, silent, onStatus, more)).text };
+  }
+  if (a.kind === 'page' && a.url) {
+    const r = await answerAboutPage(
+      a.url,
+      `${q}\n${shape.shape}`,
+      silent,
+      onStatus,
+      offRecord,
+      a.text ? { title: a.name, text: a.text } : undefined,
+    );
+    return { text: r.waitingOnline ? '' : r.text };
+  }
+  const update: Partial<Attachment> = await wholePdf(a, onStatus);
+  a = { ...a, ...update };
+  let body = a.text ?? '';
+  if (a.kind === 'video') {
+    const frameNotes =
+      a.frameNotes ?? (a.frames?.length ? await describeFrames(a.frames, onStatus) : '');
+    body = videoText({ ...a, frameNotes });
+    if (frameNotes !== a.frameNotes) Object.assign(update, { frameNotes, frames: [] });
+  }
+  if (!body.trim()) return { text: '', update };
+  const r = await readAndAnswer(
+    {
+      what: docLabel(a),
+      sections: a.sections ?? [{ label: docLabel(a), text: body }],
+      question: q,
+      ...more,
+    },
+    silent,
+    onStatus,
+  );
+  return { text: r.stopped ? '' : r.text, update };
+}
+
+/**
+ * Tokens for the content of a file written from an attachment: with the text of one reading
+ * (about 2,300 tokens) it still fits the model's 4,096.
+ */
+const FILE_TOKENS = 1200;
 
 /**
  * A question with a table pasted into it (shared-doc-logic.ts pastedTable): answered like an
@@ -639,8 +791,31 @@ async function answerSheet(
       summary: sheetSummary(r.sheets),
       text: sheetText(r.sheets),
     });
+  // A chart asked for: drawn from the worked-out table, shown with the numbers.
+  if (r.kind === 'answer' && r.chart && r.table) {
+    const title = chartTitleOf(r.table);
+    const spec = chartFromRows(r.table, r.chart, title);
+    if (spec && drawable(spec)) {
+      const { drawChart } = await import('./save-as');
+      const drawn = await drawChart(spec, safeFileName(title, 'Chart', 'png'));
+      if (drawn.kind === 'reply' && drawn.picture)
+        return {
+          text: r.text,
+          ms: Date.now() - t0,
+          update,
+          chart: drawn.picture,
+          links: drawn.links,
+        };
+    }
+  }
   return { text: r.text, ms: Date.now() - t0, update };
 }
+
+/** "sum of Cost by Team": a chart's title from its table's header (values, then groups). */
+const chartTitleOf = (table: Scalar[][]) => {
+  const [groups, values] = (table[0] ?? []).map((c) => (typeof c === 'string' ? c.trim() : ''));
+  return groups && values ? `${values} by ${groups}` : '';
+};
 
 /** A question about a video: its pictures looked at once, then answered with its speech. */
 async function answerVideo(
@@ -664,16 +839,27 @@ async function answerVideo(
   let frameNotes = a.frameNotes;
   if (frameNotes === undefined && a.frames?.length)
     frameNotes = await describeFrames(a.frames, onStatus);
-  const body = videoText({ ...a, frameNotes });
+  let screenText = a.screenText;
+  if (screenText === undefined && a.screenFrames?.length)
+    screenText = await readScreenText(a.screenFrames, onStatus);
+  const body = videoText({ ...a, frameNotes, screenText });
   if (!body.trim()) {
     const text =
       "I couldn't find anything to go on in this video: no speech, and the pictures couldn't be read.";
     onText(text);
-    return { text, ms: 0, update: { frameNotes: frameNotes ?? '' } };
+    return {
+      text,
+      ms: 0,
+      update: { frameNotes: frameNotes ?? '', screenText: screenText ?? '', screenFrames: [] },
+    };
   }
   const r = await answerFromText(docLabel(a), body, q, onText, onStatus);
   await remember(a, q, r.text, offRecord);
-  return { ...r, update: frameNotes !== a.frameNotes ? { frameNotes, frames: [] } : undefined };
+  const read = frameNotes !== a.frameNotes || screenText !== a.screenText;
+  return {
+    ...r,
+    update: read ? { frameNotes, frames: [], screenText, screenFrames: [] } : undefined,
+  };
 }
 
 /**

@@ -16,6 +16,8 @@ import { setPrefsStore } from '@/integrations/prefs';
 declare const __dirname: string;
 
 const mockOs = { OS: 'android' };
+// The approval gate is tested in approval-test.ts; here every call passes it.
+jest.mock('@/engine/approvals', () => ({ gateTool: async () => ({ ok: true, request: null }) }));
 jest.mock('react-native', () => ({
   get Platform() {
     return mockOs;

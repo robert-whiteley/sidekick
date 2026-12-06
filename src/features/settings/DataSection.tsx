@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { deleteAllData, exportAllData } from '@/engine/data-export';
@@ -29,6 +30,7 @@ export function DataSection({ onChanged }: { onChanged: () => void }) {
 
   return (
     <Section title="Your data">
+      <Button title={st('backup').label} onPress={() => router.push('/settings/backup')} />
       <Button title={st('export_data').label} onPress={() => void exportAll()} />
       <Button
         danger

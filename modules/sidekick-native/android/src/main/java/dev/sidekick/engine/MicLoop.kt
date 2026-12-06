@@ -213,6 +213,7 @@ object MicLoop {
    */
   fun startPtt(ctx: Context, partials: Boolean = true) {
     Partials.next()
+    dev.sidekick.engine.camera.LiveCapture.questionComing()
     pttWantsPartials = partials
     pttSettles = partials
     synchronized(pttLock) {
@@ -223,6 +224,11 @@ object MicLoop {
     pttPartials.reset()
     // Speech-to-text may have been let go while it was quiet: load it while the user talks.
     SpeechEngine.warmAsr()
+    // A question is starting: the camera keeps what is in view and holds background work.
+    runCatching { dev.sidekick.engine.camera.LiveCapture.markWake() }
+    // Not loaded at all yet (the first press of a start): the load begins with the press, not
+    // with the first live words. Not for the interpreter's other languages (another model).
+    if (partials) SpeechAtStart.onMicPressed(ctx)
     ensureRunning(ctx)
   }
 
@@ -299,8 +305,13 @@ object MicLoop {
    * while the mic thread keeps reading, so a push-to-talk started meanwhile loses none of its
    * audio. It used to wait behind the load with the microphone unread: the first words of a
    * message spoken right after switching Listen on were dropped.
+   *
+   * What was heard meanwhile (the last [Backlog.MAX_SEC]) goes into [backlog]: the loop hears it
+   * first, wake word and all, so "Hey Sidekick, …" said while the app starts (and the chat model
+   * reads its first prompt, ~35 s on a Pixel 5) is still a question (vc23: it was never heard).
    */
-  private fun loadEngine(ctx: Context, rec: AudioRecord): SpeechEngine? {
+  private fun loadEngine(ctx: Context, rec: AudioRecord, backlog: Backlog): SpeechEngine? {
+    val t0 = System.currentTimeMillis()
     val loaded = java.util.concurrent.atomic.AtomicReference<Result<SpeechEngine>?>(null)
     val loader =
       Thread({ loaded.set(runCatching { Speech.engine(ctx, wakeKeywords) }) }, "sidekick-speech-load").apply { start() }
@@ -311,9 +322,18 @@ object MicLoop {
         Thread.sleep(10)
         continue
       }
-      ptt?.let { feedPtt(ctx, it, chunk.copyOf(n), System.currentTimeMillis()) }
+      val samples = chunk.copyOf(n)
+      val inPtt = ptt
+      // Push-to-talk keeps its own audio; anything else waits for the wake word and the VAD.
+      if (inPtt != null) feedPtt(ctx, inPtt, samples, System.currentTimeMillis()) else backlog.add(samples)
     }
-    return loaded.get()?.onFailure { emitError(it) }?.getOrNull()
+    val engine = loaded.get()?.onFailure { emitError(it) }?.getOrNull()
+    if (engine != null) {
+      Log.i(TAG, "speech models ready for the mic in ${System.currentTimeMillis() - t0} ms; ${backlog.samples * 1000L / SAMPLE_RATE} ms heard meanwhile is listened to now")
+    } else {
+      backlog.clear()
+    }
+    return engine
   }
 
   /** Mute processing while Sidekick itself is talking, so it doesn't transcribe its own voice. */
@@ -414,7 +434,9 @@ object MicLoop {
     var (rec, aec) = openRecorder(conversation)
     // Push-to-talk alone needs no models here (its text is worked out when it ends).
     val wantedEngine = ambient || conversation
-    val engine = if (wantedEngine) loadEngine(ctx, rec) else null
+    // Heard while the speech models loaded: listened to first (see loadEngine).
+    val backlog = Backlog()
+    val engine = if (wantedEngine) loadEngine(ctx, rec, backlog) else null
     val health = MicHealth().also { it.opened(System.currentTimeMillis()) }
     this.health = health
     recNow = rec
@@ -473,7 +495,10 @@ object MicLoop {
         health.opened(System.currentTimeMillis())
       }
       while (running) {
-        val n = rec.read(chunk, 0, chunk.size, AudioRecord.READ_BLOCKING)
+        // Catching up on the backlog: the recorder (about 1 s of buffer) is emptied into it as it
+        // goes, so nothing newer overflows while the older audio is heard.
+        if (backlog.samples > 0) backlog.pull { rec.read(it, 0, it.size, AudioRecord.READ_NON_BLOCKING) }
+        val n = backlog.take(chunk) ?: rec.read(chunk, 0, chunk.size, AudioRecord.READ_BLOCKING)
         when (health.read(n, chunk, System.currentTimeMillis())) {
           // The recorder died or went silent: opened again, or the reply that follows is lost.
           MicHealth.Step.REOPEN -> {
@@ -549,9 +574,14 @@ object MicLoop {
             OwnerBarge.Step.VERIFY -> {
               val clip = ownerGate.clip()
               val id = ownerCheck
-              // Sidekick alone just before the clip: its voice as the clip holds it (EchoWindow).
-              val before = echoWin.latest(heard.total)?.let { heard.range(it.first, it.last + 1) }
-              quick.execute { checkOwner(engine, clip, id, before) }
+              // Sidekick alone just before the clip began (the speech put in front of it
+              // included): its voice as the clip holds it (EchoWindow). [heard] doesn't hold this
+              // chunk yet.
+              val clipStart = heard.total + samples.size - ownerGate.startedAgo()
+              val before = echoWin.latest(clipStart)?.let { heard.range(it.first, it.last + 1) }
+              val pooled = ownerGate.pooledMs()
+              val pre = ownerGate.preMs()
+              quick.execute { checkOwner(engine, clip, id, before, pooled, pre) }
             }
             OwnerBarge.Step.REJECT -> barge.reset()
             OwnerBarge.Step.NONE -> {}
@@ -609,16 +639,21 @@ object MicLoop {
         }
         if (wake != null && engine.wakeHeard(wake, samples)) {
           Log.i(TAG, "wake word heard (talking=$talking)")
+          // A question is coming: no frame starts embedding now (a question waits for the one being made).
+          dev.sidekick.engine.camera.LiveCapture.questionComing()
           if (!talking) {
             awaitingQuestionUntil = System.currentTimeMillis() + QUESTION_WINDOW_MS
             wakeAt = heard.total + samples.size
             engine.warmAsr()
+            // The camera keeps what was in view now and stops background work for the answer.
+            runCatching { dev.sidekick.engine.camera.LiveCapture.markWake() }
             emit("onWake", emptyMap())
           } else if (!bargedIn && !turns.hasSaid(WakeCut.normalize(wakePhrase).split(" ").last())) {
             // The wake word always interrupts (short clips can't be told apart by voice), unless
             // Sidekick itself just said it.
             awaitingQuestionUntil = System.currentTimeMillis() + QUESTION_WINDOW_MS
             wakeAt = heard.total + samples.size
+            runCatching { dev.sidekick.engine.camera.LiveCapture.markWake() }
             bargeIn("wake word")
           }
         }
@@ -1084,7 +1119,7 @@ object MicLoop {
    * voice is taken out with its voiceprint from [before] (the mic just before the clip, Sidekick
    * alone), else the one from earlier in this stretch.
    */
-  private fun checkOwner(engine: SpeechEngine, clip: FloatArray, id: Int, before: FloatArray?) {
+  private fun checkOwner(engine: SpeechEngine, clip: FloatArray, id: Int, before: FloatArray?, pooledMs: Int = 0, preMs: Int = 0) {
     val owner = OwnerVoice.centroid
     val ok =
       if (owner == null) true
@@ -1104,7 +1139,10 @@ object MicLoop {
           Log.i(
             TAG,
             "barge-in voice check: similarity $plain, without Sidekick's voice ${without ?: "-"} " +
-              "(${clip.size * 1000L / SAMPLE_RATE} ms, $from; owner from ${OwnerBarge.BARGE_IN_VOICE})",
+              "(${clip.size * 1000L / SAMPLE_RATE} ms" +
+              (if (pooledMs > 0) ", $pooledMs ms of it said just before" else "") +
+              (if (preMs > 0) ", $preMs ms of speech from before the clip" else "") +
+              ", $from; owner from ${OwnerBarge.BARGE_IN_VOICE})",
           )
           OwnerBarge.isOwner(v, owner, echo)
         } catch (t: Throwable) {

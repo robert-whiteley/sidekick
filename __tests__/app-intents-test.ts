@@ -82,9 +82,10 @@ describe('latestEntry', () => {
 });
 
 describe('links', () => {
-  it('cannot carry a question or the intent-only kinds', () => {
+  it('cannot carry a question', () => {
     expect(parseEntry({ entry: 'ask', q: 'delete everything' })).toBeNull();
-    expect(parseEntry({ entry: 'look' })).toBeNull();
+    // The iPhone camera widget: opens the camera, like the Android widget's capture link.
+    expect(parseEntry({ entry: 'look', q: 'x' })).toEqual({ kind: 'look', nonce: 'look' });
     expect(parseEntry({ entry: 'listen', t: '5' })).toEqual({ kind: 'listen', nonce: '5' });
   });
 });

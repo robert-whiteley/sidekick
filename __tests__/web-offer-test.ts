@@ -41,6 +41,9 @@ test('no check when the sorter said the answer is in the memories, or the link i
   expect(webOfferCheckWanted({ ...base, memoryWanted: false })).toBe(true);
   expect(webOfferCheckWanted({ ...base, memoryWanted: true })).toBe(false);
   expect(webOfferCheckWanted({ ...base, lookupWanted: true })).toBe(false);
-  expect(webOfferCheckWanted({ ...base, lookupOn: true })).toBe(false);
+  // With lookup on and no lookup wanted by the sorter, the check runs too: the chat then
+  // offers "Look it up online" under an answer that couldn't say.
+  expect(webOfferCheckWanted({ ...base, lookupOn: true })).toBe(true);
+  expect(webOfferCheckWanted({ ...base, lookupOn: true, lookupWanted: true })).toBe(false);
   expect(webOfferCheckWanted({ ...base, text: ' ' })).toBe(false);
 });
