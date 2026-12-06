@@ -1783,6 +1783,25 @@ so the totals grow; "old cases" is the score on the cases main has.
   part once and was asked again.
 - Prompt budgets: the sorter rows grew by 282 characters, to 11,458 / 10,790 / 11,025 / 11,215.
 
+### Facts told in passing, and told again (5 Dec 2026, `bench/llm/facts.ts`)
+
+The fact pass now also reads what the owner typed in the chat. Made-up lines, read alone with
+the app's prompts and parsers; one run of `model-benches.yml`, cloud runner, Gemma 4 E2B.
+
+| Set                                                                | Score |
+| ------------------------------------------------------------------ | ----- |
+| Typed lines holding a fact beside a question, a fact suggested (8) | 1     |
+| Typed questions and requests, nothing suggested (10)               | 10    |
+| A fact told again with another value, the saved one replaced (9)   | 9     |
+
+- Where the typed facts were lost: the fact prompt found one in 7 of the 8 lines; the not-a-fact
+  check (the second question, as for heard lines) then marked 6 of them, as the line also asks
+  something. Marking the line "(to my assistant)" or not changed nothing (1/8 both).
+- So, as shipped, a fact typed in passing is rarely suggested, and nothing false is. Next to
+  measure: the check given only the fact, or no check for a typed line (the quiet set then
+  shows what it was holding back).
+- Replacing a fact told again works as built: 9/9.
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is
