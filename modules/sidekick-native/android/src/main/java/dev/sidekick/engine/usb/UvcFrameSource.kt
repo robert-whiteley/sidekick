@@ -46,7 +46,15 @@ class UvcFrameSource(
     }
     val modes =
       cam.supportedSizeList.orEmpty().map {
-        UvcMode(it.type == UVCCamera.UVC_VS_FRAME_MJPEG, it.width, it.height, it.fpsList.orEmpty().ifEmpty { listOf(it.fps) })
+        UvcMode(
+          it.type == UVCCamera.UVC_VS_FRAME_MJPEG,
+          it.width,
+          it.height,
+          it.fpsList.orEmpty().ifEmpty { listOf(it.fps) },
+          // Only MJPEG and uncompressed (YUYV, NV12, ...) come out as pictures; a frame-based
+          // mode (H.264) would need a decoder and is left alone.
+          usable = it.type == UVCCamera.UVC_VS_FRAME_MJPEG || it.type == UVCCamera.UVC_VS_FRAME_UNCOMPRESSED,
+        )
       }
     if (plan == null) {
       plan = UvcLogic.fallbacks(modes, width, height, fps)

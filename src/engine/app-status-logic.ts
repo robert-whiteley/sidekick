@@ -5,7 +5,7 @@
  */
 import type { ChangelogEntry } from '@/content/changelog';
 
-export const STATUS_PARTS = ['version', 'resources', 'permissions'] as const;
+export const STATUS_PARTS = ['version', 'resources', 'permissions', 'recent'] as const;
 export type StatusPart = (typeof STATUS_PARTS)[number];
 
 /** What the store said about a newer version (store-update.ts). */
@@ -102,6 +102,8 @@ export type VersionReadings = {
   store: StoreState;
   fixes: QuickFixState;
   changelog: ChangelogEntry | null;
+  /** The newest entry written, said when this version has none. */
+  latest?: ChangelogEntry | null;
 };
 
 const storeName = (os: 'android' | 'ios') => (os === 'ios' ? 'the App Store' : 'Google Play');
@@ -138,9 +140,12 @@ export function versionLines(r: VersionReadings, now: number): string[] {
     );
     out.push(`Quick fixes (small updates between store versions): ${bits.join('; ')}`);
   }
-  if (r.changelog)
+  const note = (c: ChangelogEntry) =>
+    `New in ${c.version} (${c.date}): ${c.items.map((i) => i.replace(/\.$/, '')).join('; ')}`;
+  if (r.changelog) out.push(note(r.changelog));
+  else if (r.latest)
     out.push(
-      `New in ${r.changelog.version} (${r.changelog.date}): ${r.changelog.items.map((i) => i.replace(/\.$/, '')).join('; ')}`,
+      `No notes are written for this version; the newest notes are for ${r.latest.version}. ${note(r.latest)}`,
     );
   return out;
 }
@@ -158,6 +163,8 @@ export type ResourceReadings = {
   /** Processor time used, and how long Sidekick has been running. */
   cpuMs: number | null;
   upMs: number | null;
+  /** A model download or switch in progress, or waiting, as one plain line (model-updates.ts). */
+  update?: string | null;
 };
 
 export function resourceLines(r: ResourceReadings): string[] {
@@ -198,6 +205,7 @@ export function resourceLines(r: ResourceReadings): string[] {
     out.push(
       `Processor: Sidekick has run for ${spanText(r.upMs)} and used ${spanText(r.cpuMs)} of processor time, ${Math.round((r.cpuMs / r.upMs) * 100)}% of one core on average`,
     );
+  if (r.update) out.push(`Model update: ${r.update}`);
   out.push(
     'Battery used by Sidekick: phones do not tell an app its own share; the phone’s Settings → Battery shows it per app',
   );
@@ -225,6 +233,7 @@ const HEAD: Record<StatusPart, string> = {
   version: 'Sidekick’s version and updates',
   resources: 'What Sidekick uses on this phone',
   permissions: 'What Sidekick is allowed and what is switched on',
+  recent: 'What the app itself showed in the chat lately',
 };
 
 /** The part of the answer prompt: the lines read just now, and how to answer from them. */
