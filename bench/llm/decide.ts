@@ -164,6 +164,8 @@ const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = 
   ['app-clear-chat', 'Delete the chat', ['do:new_chat']],
   ['app-clear-chat2', 'Clear this conversation', ['do:new_chat']],
   ['app-wipe-all', 'Delete everything Sidekick has saved', ['do:app_setting']],
+  ['app-backup-file', 'Make an encrypted backup file of my Sidekick data', ['do:app_setting']],
+  ['app-restore', 'Restore Sidekick from my backup file', ['do:app_setting']],
   ['app-can', 'Tell me what you can do', ['do:help']],
   ['app-more', 'What more can you do?', ['do:help'], { prev: CAN }],
   ['app-mic', 'What happens if I hold down the mic button?', ['do:help']],

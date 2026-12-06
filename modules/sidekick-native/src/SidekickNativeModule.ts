@@ -9,6 +9,7 @@ import type {
   FrameRef,
   VideoSlice,
   AudioDevices,
+  BackupStep,
   ChatTurn,
   SplitAudioProbe,
   AppStatus,
@@ -112,6 +113,18 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    */
   wipeAllData?(): boolean;
   exportZip(json: string, files: string[], destPath: string): Promise<string>;
+  /**
+   * The encrypted backup file (src/backup): writes the files at [paths] under [names] into
+   * [destPath], sealed with the passphrase. Builds after 1.0.5 only.
+   */
+  backupWrite?(
+    destPath: string,
+    passphrase: string,
+    names: string[],
+    paths: string[],
+  ): Promise<BackupStep>;
+  /** Opens a backup file into [destDir]; every part is verified before anything is used. */
+  backupRead?(srcPath: string, passphrase: string, destDir: string): Promise<BackupStep>;
   readBase64(path: string): string | null;
   /** Unpacks a verified .tar.bz2 into destDir and deletes the archive. */
   extractTarBz2(archive: string, destDir: string): Promise<boolean>;

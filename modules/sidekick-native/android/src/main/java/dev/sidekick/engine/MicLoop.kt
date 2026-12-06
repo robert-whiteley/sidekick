@@ -213,6 +213,7 @@ object MicLoop {
    */
   fun startPtt(ctx: Context, partials: Boolean = true) {
     Partials.next()
+    dev.sidekick.engine.camera.LiveCapture.questionComing()
     pttWantsPartials = partials
     pttSettles = partials
     synchronized(pttLock) {
@@ -223,6 +224,9 @@ object MicLoop {
     pttPartials.reset()
     // Speech-to-text may have been let go while it was quiet: load it while the user talks.
     SpeechEngine.warmAsr()
+    // Not loaded at all yet (the first press of a start): the load begins with the press, not
+    // with the first live words. Not for the interpreter's other languages (another model).
+    if (partials) SpeechAtStart.onMicPressed(ctx)
     ensureRunning(ctx)
   }
 
@@ -614,6 +618,8 @@ object MicLoop {
         }
         if (wake != null && engine.wakeHeard(wake, samples)) {
           Log.i(TAG, "wake word heard (talking=$talking)")
+          // A question is coming: no frame starts embedding now (a question waits for the one being made).
+          dev.sidekick.engine.camera.LiveCapture.questionComing()
           if (!talking) {
             awaitingQuestionUntil = System.currentTimeMillis() + QUESTION_WINDOW_MS
             wakeAt = heard.total + samples.size
