@@ -31,6 +31,9 @@ const QS: [string, RegExp[]][] = [
   ['What is the total for Red and the total for Blue?', [/31\.49/, /33\.35/]],
   ['What is the most expensive item?', [/24\.6/]],
   ['How many items cost more than 10?', [/(^|\D)4(\D|$)/]],
+  // Charts (1.1): the same worked-out numbers, and the kind of chart asked for.
+  ['Draw a bar chart of the total cost per team', [...PER_TEAM, /chart:bar/]],
+  ['Show the number of items per team as a pie chart', [/Red\D{0,12}3\b/, /chart:pie/]],
 ];
 const now = new Date(2026, 10, 28, 10, 0);
 const sheets = [csvSheet(TABLE, 'Pasted table', false, '\t')];
@@ -121,7 +124,8 @@ test('sheet', async () => {
     const ask = rp.ask(id);
     let tries = 0;
     const a = await answerSheetQuestion(q, sheets, 0, (p, s, n) => (tries++, ask(p, s, n)), now);
-    const text = 'text' in a ? a.text : '';
+    // A chart's kind is checked with the numbers: "chart:bar" after the answer's text.
+    const text = `${'text' in a ? a.text : ''}${'chart' in a && a.chart ? ` chart:${a.chart}` : ''}`;
     rows.push({
       q,
       ok: a.kind === 'answer' && want.every((w) => w.test(text)),

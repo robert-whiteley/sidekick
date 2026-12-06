@@ -1190,6 +1190,7 @@ export function AskScreen({
     if (a?.recordingId && !a.text && !a.error && (a.progress ?? 0) < 1)
       cancelRecording(a.recordingId);
     a?.frames?.forEach((f) => SidekickNative.deleteFile(f.path));
+    a?.screenFrames?.forEach((f) => SidekickNative.deleteFile(f.path));
     // A long PDF's copy, kept until all of it was read.
     if (a?.kind === 'pdf' && a.path) SidekickNative.deleteFile(a.path);
     // Selected text: the other app gets nothing back, and its waiting step closes.
@@ -1808,7 +1809,11 @@ export function AskScreen({
           const page = x.page && a.kind === 'page' ? { text: x.page.text, name: x.page.title } : {};
           if (x.page || x.update)
             setAttachment((c) => (c?.at === a.at ? { ...c, ...page, ...x.update } : c));
-          return { ...x, usedPhoto: null, sources: [], ttftMs: firstMs, local: true };
+          // A chart drawn from a sheet's numbers shows with the answer.
+          const media = x.chart
+            ? [{ momentAt: 0, kind: 'photo' as const, path: x.chart }]
+            : undefined;
+          return { ...x, media, usedPhoto: null, sources: [], ttftMs: firstMs, local: true };
         });
       };
       // A file asked for about the attachment ("turn this into a spreadsheet"; save_as): its
@@ -1832,6 +1837,10 @@ export function AskScreen({
           ttftMs: 0,
           local: true,
           links: plan.kind === 'reply' ? plan.links : undefined,
+          media:
+            plan.kind === 'reply' && plan.picture
+              ? [{ momentAt: 0, kind: 'photo' as const, path: plan.picture }]
+              : undefined,
         };
       };
       // With a file attached the model still sorts the request first: "turn off spoken answers"

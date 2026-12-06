@@ -242,12 +242,31 @@ public class SidekickNativeModule: Module {
 
     AsyncFunction("scanCodes") { (path: String) throws -> String in try VisionText.scanCodes(path) }
 
+    // A picture from plain shapes (Draw.swift): a chart drawn from numbers worked out in JS.
+    AsyncFunction("drawPicture") {
+      (ops: String, width: Int, height: Int, outPath: String) throws -> String in
+      try Draw.png(ops, width: width, height: height, outPath: outPath)
+      return outPath
+    }
+
     // A few still pictures from a video, evenly spread, for the chat model to describe.
     AsyncFunction("videoFrames") {
       (path: String, count: Int, outDir: String, maxEdge: Int, promise: Promise) in
       Task {
         do {
           promise.resolve(try await VideoFrames.extract(path, count, outDir, maxEdge))
+        } catch {
+          promise.reject("ERR_VIDEO", error.localizedDescription)
+        }
+      }
+    }
+
+    // Stills at the given times of a video (the whole-video pass reads the text on screen).
+    AsyncFunction("videoFramesAt") {
+      (path: String, timesMs: [Double], outDir: String, maxEdge: Int, promise: Promise) in
+      Task {
+        do {
+          promise.resolve(try await VideoFrames.extractAt(path, timesMs, outDir, maxEdge))
         } catch {
           promise.reject("ERR_VIDEO", error.localizedDescription)
         }
