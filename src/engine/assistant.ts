@@ -38,7 +38,7 @@ import {
 import { getSettings, onSettingsChange } from './settings';
 import { forgetShown, recordReply, shown } from './shown-state';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
-import { IPHONE, onIphone, platformText } from './platform-text';
+import { platformText } from './platform-text';
 import {
   lengthPart,
   NOTES_MAY_MISS,
@@ -1076,9 +1076,6 @@ async function answerRequest(
       if (fill && fill.tool === decision.tool && !fill.error) {
         if (locked && !lockSafe(fill.tool, fill.args)) return done(UNLOCK_FIRST);
         if (opts?.dryActions) return done(`[dry] ${fill.tool} ${JSON.stringify(fill.args)}`);
-        // iPhone: no live camera (ADR 0006); a photo is taken on the Ask screen instead.
-        if (onIphone() && fill.tool === 'camera' && fill.args.on === true)
-          return done(IPHONE.takePhotoFirst);
         const outcome = await runTool(fill.tool, fill.args, question, {
           routine: opts?.routine,
           offRecord,
@@ -1191,11 +1188,9 @@ async function answerRequest(
   // Asked what the camera sees with nothing to look at: said, never answered blind.
   if (lookNow && !image && !liveFrame)
     return done(
-      onIphone()
-        ? IPHONE.takePhotoFirst
-        : liveNow()
-          ? 'The live camera has no picture yet. Try again in a moment.'
-          : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
+      liveNow()
+        ? 'The live camera has no picture yet. Try again in a moment.'
+        : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
     );
   if (lastPhotoPath) image = lastPhotoPath;
   else if (liveFrame) image = liveFrame;

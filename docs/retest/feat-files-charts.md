@@ -6,17 +6,17 @@ Logs: `adb logcat -s ReactNativeJS | grep -E "\[decide\]|\[save-as\]"`.
 
 ## 1. A chart from numbers in the chat
 
-1. **[EMU]** Ask "What are the populations of the five biggest countries? Put them in a table."
-2. **[EMU]** Then "Make a bar chart of that".
+1. **[CLOUD: chat_files]** Ask "What are the populations of the five biggest countries? Put them in a table."
+2. **[CLOUD: chat_files]** Then "Make a bar chart of that".
    - Log: `[decide] save_as …`, `save_as args … format=chart … chart=bar`, then
      `[save-as] chart bar points=5`.
    - A picture shows in the chat under "Here is the chart, “….png”.": five bars, names under
      them, an axis with round numbers, a title. Text is sharp, nothing is cut off.
    - "Save to a folder" (Android) / "Save or share" (iPhone) saves a PNG; Open shows it.
-3. **[EMU]** "Now as a pie chart" → slices with a key that gives each value and its share.
-4. **[EMU]** "Make a line chart of the temperature in Oslo for each month" (no table in the chat) → the
+3. **[CLOUD: chat_files]** "Now as a pie chart" → slices with a key that gives each value and its share.
+4. **[CLOUD: chat_files]** "Make a line chart of the temperature in Oslo for each month" (no table in the chat) → the
    model writes the numbers first, then a line with twelve points is drawn.
-5. **[EMU]** Labels in another script: "Bar chart: 東京 14, 大阪 9, 名古屋 5" → the labels show as written.
+5. **[CLOUD: chat_files]** Labels in another script: "Bar chart: 東京 14, 大阪 9, 名古屋 5" → the labels show as written.
 
 ## 2. A chart from a spreadsheet
 
@@ -31,7 +31,7 @@ Logs: `adb logcat -s ReactNativeJS | grep -E "\[decide\]|\[save-as\]"`.
 
 ## 3. A PDF in every script
 
-1. **[EMU]** Ask "Write a short greeting in Greek, Russian, Chinese and Arabic". Then "Save that as a PDF".
+1. **[CLOUD: chat_files]** Ask "Write a short greeting in Greek, Russian, Chinese and Arabic". Then "Save that as a PDF".
    - No `[save-as] print:` line in the log (that line means printing failed).
    - The PDF opens with every script readable, Arabic running right to left; the reply does
      not mention letters shown as "?".

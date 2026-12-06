@@ -17,6 +17,9 @@ name: Android emulator checks
 # one emulator job per video group, which replays the videos as Live camera, asks the questions of the
 # checklist that need no physical camera in the chat and scores the answers against the videos' truth
 # files. `-f flows=video` runs only these; `-f flows="video_walk video_desk"` some of them.
+# The chat groups (chat_phone, chat_control, chat_trust, chat_start, chat_files) ask the chat questions of the
+# retest files that need no phone hardware, on the release build, and score them by the answer, the app's log
+# or what adb reads from the phone (scripts/video-fixtures/emu-score.py).
 # Runners: 8 flow jobs at once (free public runners: about 20 jobs at a time for the whole
 # account, shared with the model benches' 11). Caches: the APKs and the booted emulator only;
 # the models (3 GB) are downloaded in each job, which takes as long as restoring them and leaves
@@ -76,7 +79,7 @@ jobs:
           python3 - >> "$GITHUB_OUTPUT" <<'EOF'
           import json, os
           flows = os.environ.get('FLOWS', '').split()
-          video = ['video_live', 'video_walk', 'video_desk', 'video_keys', 'video_count', 'video_signs', 'video_files']
+          video = ['video_live', 'video_walk', 'video_desk', 'video_keys', 'video_count', 'video_signs', 'video_files', 'video_more']
           if flows:
               vsel = video if 'video' in flows else [f for f in flows if f in video]
               rest = [f for f in flows if f != 'video' and f not in video]
@@ -88,6 +91,9 @@ jobs:
                   ('files', 'file_types'),
                   ('online', 'web_no offline_queue'),
                   ('search', 'folder_search send_queue'),
+                  ('phone', 'chat_phone chat_control'),
+                  ('trust', 'chat_trust chat_start'),
+                  ('chatfiles', 'chat_files'),
                   ('screens', 'screens'),
               ]] + [{'name': f'decide-{k}', 'flows': 'decide', 'part': f'{k}/3'} for k in (1, 2, 3)]
           vgroups = [{'name': f, 'flows': f, 'part': ''} for f in vsel]

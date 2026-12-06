@@ -29,11 +29,19 @@ describe('video emulator flows', () => {
   });
 
   test('the groups of the scorer, the script and the workflow are the same', () => {
-    const groups = py('groups').stdout.trim().split('\n');
+    const all = py('groups').stdout.trim().split('\n');
+    const groups = all.filter((g) => g.startsWith('video_'));
+    const chats = all.filter((g) => g.startsWith('chat_'));
     expect(groups.length).toBeGreaterThan(0);
+    expect(groups.length + chats.length).toBe(all.length);
     const sh = fs.readFileSync(`${root}/scripts/android-emu.sh`, 'utf8');
     const listed = /^VIDEO_FLOWS=\(([^)]*)\)/m.exec(sh)?.[1].trim().split(/\s+/);
     expect(listed).toEqual(groups);
+    const yml0 = fs.readFileSync(`${root}/.github/workflows/android-emu.yml`, 'utf8');
+    for (const g of chats) {
+      expect(sh).toContain(`flow_${g}() {`);
+      expect(yml0).toContain(g);
+    }
     for (const g of groups) expect(sh).toContain(`flow_${g}() {`);
     const yml = fs.readFileSync(`${root}/.github/workflows/android-emu.yml`, 'utf8');
     const named = /video = \[([^\]]*)\]/
@@ -50,11 +58,11 @@ describe('video emulator flows', () => {
       expect(lines.length).toBeGreaterThan(0);
       for (const l of lines) {
         const [id, mode, video, , ask] = l.split('\t');
-        expect(id).toMatch(/^[A-Z][0-9]+[a-z]?$/);
-        expect(['live', 'recall', 'typed', 'file']).toContain(mode);
+        expect(id).toMatch(/^[A-Z]+[0-9]+[a-z]?$/);
+        expect(['live', 'recall', 'typed', 'file', 'chat', 'lock', 'airplane']).toContain(mode);
         expect(sh).toContain(`${mode})`);
-        expect(video).toMatch(/^SK-[A-Z]+-01$/);
-        expect(ask.length).toBeGreaterThan(5);
+        expect(video).toMatch(/^(SK-[A-Z]+-01|-)$/);
+        expect(ask.length).toBeGreaterThan(2);
       }
     }
   });
@@ -62,7 +70,7 @@ describe('video emulator flows', () => {
   test('answers are scored against the truth files, with no answer a miss', () => {
     const r = cp.spawnSync(
       'python3',
-      ['-I', score, 'score', 'video_keys', '/nonexistent', '/nonexistent', '/dev/null'],
+      ['-I', score, 'score', 'video_keys', '/nonexistent-sk-a', '/nonexistent-sk-b', '/dev/null'],
       {
         encoding: 'utf8',
       },

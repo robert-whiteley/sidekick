@@ -921,6 +921,22 @@ const STATIC: SettingDef[] = [
     consequence: keepConsequence('Camera stills', (v) => labelOf(CHOICES.stills)(v).toLowerCase()),
     android: true,
   },
+  {
+    id: 'keep_thumbs',
+    name: 'Keep small pictures for',
+    desc: 'the small pictures that stay after stills are deleted',
+    section: 'storage',
+    type: 'choice',
+    store: 'runtime',
+    choices: CHOICES.stills,
+    format: labelOf(CHOICES.stills),
+    risk: 'destructive',
+    riskOf: (next, cur) => keepRisk(next === 36500 ? 0 : next, cur === 36500 ? 0 : cur),
+    consequence: keepConsequence('Small camera pictures', (v) =>
+      labelOf(CHOICES.stills)(v).toLowerCase(),
+    ),
+    android: true,
+  },
 
   // Models and pictures
   {

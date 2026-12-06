@@ -5,8 +5,8 @@ a delete request deletes").
 
 ## 1. A reminder deleted by name goes to the reminders list
 
-1. **[EMU]** Say or type "Remind me to call the bank tomorrow at 10" and add it.
-2. **[EMU]** Type "Delete my reminder to call the bank".
+1. **[CLOUD: chat_trust]** Say or type "Remind me to call the bank tomorrow at 10" and add it.
+2. **[CLOUD: chat_trust]** Type "Delete my reminder to call the bank".
    - Pass: the card says "Delete 1 reminder … “call the bank”?" (the reminders list), not a
      calendar card or "I found no event".
    - Log: `[decide] todo_list (…)`. When the sorter first said the calendar, the log line holds

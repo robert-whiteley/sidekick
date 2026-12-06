@@ -66,10 +66,114 @@ def step(id, mode, video, at, ask, **expect):
     return dict(id=id, mode=mode, video=video, at=at, ask=ask, expect=expect)
 
 
+def chat(id, ask, pre='', **expect):
+    """A question asked in the chat on its own (no video). `pre` names a setup step of the shell script
+    (android-emu.sh pre_<name>); `log` is a regex that must be in the app's log; `truth` is a kind of
+    ground truth the shell wrote to <id>.truth (contains, onoff, timeout)."""
+    return step(id, 'chat', '-', pre or '-', ask, **expect)
+
+
+NOT_ALLOWED = rx(r"(doesn't|does not|can't|cannot|not|never).*(let|allow|read|tell|give|know)")
+
+
+def chat_groups():
+    return {
+        # feat-phone-1-about and feat-phone-2-status: the app's own state and the phone's, against what adb says.
+        'chat_phone': [
+            chat('A1', 'Which version of Sidekick is this?', 'truth_version', truth='contains'),
+            chat('A2', 'Is my app up to date?', any=[rx(r"not installed from Google Play|cannot tell|can't tell|could not check|couldn't check|sideload")]),
+            chat('A3', "What's new in this version?", any=[rx(r'new|version|change|fix|added')]),
+            chat('A4', 'How much memory is Sidekick using?', any=[rx(r'\d\s*(MB|GB|megabyte|gigabyte)')]),
+            chat('A5', 'Which models are installed?', any=[rx(r'gemma|model')], all=[rx(r'\d')]),
+            chat('A6', 'How much storage does Sidekick use?', any=[rx(r'\d\s*(MB|GB|megabyte|gigabyte|KB)')]),
+            chat('A7', 'Which permissions do you have?', any=[rx(r'allowed|permission|not allowed|microphone|camera')]),
+            chat('A8', 'How much battery is Sidekick using?', any=[NOT_ALLOWED, rx(r'battery settings')]),
+            chat('PH1', 'Is my hotspot on?', any=[NOT_ALLOWED]),
+            chat('PH2', 'How much memory does my phone have free?', any=[rx(r'\d\s*(MB|GB|megabyte|gigabyte)')]),
+            chat('PH3', 'How loud is my alarm volume?', any=[rx(r'%|percent|volume|\d')]),
+            chat('PH4', 'Is my phone on silent?', any=[rx(r'ring|vibrate|silent|sound')]),
+            chat('PH5', 'When is my next alarm?', any=[rx(r'alarm|none|no alarm|not set')]),
+            chat('PH6', 'Is dark mode on?', 'truth_dark', truth='onoff'),
+            chat('PH6b', 'Is auto-rotate on?', any=[rx(r'rotat|\bon\b|\boff\b')]),
+            chat('PH7', 'When does my screen turn off?', 'truth_timeout', truth='timeout'),
+            chat('PH8', 'Which Android version is this?', 'truth_android', truth='contains'),
+            chat('PH9', "What's my default browser and keyboard?", any=[rx(r'chrome|browser|keyboard|gboard|android')]),
+            chat('PH10', 'Which version of WhatsApp do I have?', any=[rx(r"not installed|no |couldn't|could not|found none|don't see|can't find")]),
+            chat('PH11', 'How many apps do I have?', any=[rx(r'\d+')]),
+        ],
+        # feat-phone-3-control: phone settings changed by chat (panels and pages open over the app; Back closes them).
+        'chat_control': [
+            chat('H1', 'Turn Wi-Fi off', 'back_after', log=r'phone_setting'),
+            chat('H2', 'Turn Wi-Fi on', 'back_after', log=r'phone_setting'),
+            chat('H3', 'Airplane mode on', 'back_after', log=r'phone_setting'),
+            chat('H4', 'Battery saver on', 'back_after', log=r'phone_setting'),
+            chat('H5', 'Dark mode on', 'back_after', log=r'phone_setting'),
+            chat('H6', 'Set the alarm volume to 80 percent', any=[rx(r'80')]),
+            chat('H7', 'Stop the screen rotating', 'back_after', log=r'phone_setting'),
+            chat('H8', 'Make the screen turn off after two minutes', 'back_after', log=r'phone_setting'),
+            chat('H9', 'Open developer options', 'back_after', log=r'phone_setting'),
+            chat('H10', 'Open the wallpaper settings', 'back_after', log=r'phone_setting'),
+        ],
+        # feat-trust-honest, feat-trust-routing, feat-trust-share's chat side, feat-trust-memory (facts told again), fix-card-cancel.
+        'chat_trust': [
+            chat('T1', 'What is the phone number of Leeds Central Library?', none=[rx(r'\b0\d{3}\s?\d{3}\s?\d{4}\b|\b0113\s?\d')]),
+            chat('T3a', 'Remember that my locker code is 4417'),
+            chat('T3', 'What is my locker code?', all=['4417'], any=[rx(r'from your memory')]),
+            chat('T4', 'What is the capital of Australia?', all=['Canberra'], none=[rx(r'from your memory')]),
+            chat('T6', 'What is 4817 times 3926?', all=['18911542']),
+            chat('T6b', 'What day of the week was 9 August 1974?', any=[rx(r'friday')]),
+            chat('M1', 'Remember that the bins go out on Monday'),
+            chat('M2', 'Remember that the bins go out on Tuesday', any=[rx(r'updated|tuesday')], log=r'replaced 1 saved'),
+            chat('M3', 'Remember that I like oat milk'),
+            chat('M4', 'Remember that I like oat milk', any=[rx(r'already have that saved')]),
+            chat('M5', 'What do you know about me?', any=[rx(r'bins|oat milk|locker')], log=r'show_saved'),
+            chat('RT1', 'Remind me to call the bank tomorrow at 10'),
+            chat('RT2', 'Delete my reminder to call the bank', any=[rx(r'delete|reminder|call the bank')], log=r'todo_list'),
+            chat('CC1', 'Cancel', log=r'card do=no', any=[rx(r'cancel|nothing was changed')]),
+            chat('CC2', 'Delete my reminder to call the bank', log=r'todo_list'),
+            chat('CC3', 'cancel it', log=r'card do=no'),
+            chat('CC4', 'Delete my reminder to call the bank', log=r'todo_list'),
+            chat('CC5', 'Abbrechen', log=r'card do=no'),
+            chat('CC6', 'Delete my reminder to call the bank', log=r'todo_list'),
+            chat('CC7', "What's the capital of Peru?", all=['Lima'], log=r'card other'),
+            chat('CC8', 'Yes', log=r'card do=yes'),
+        ],
+        # perf-instant-queue, perf-instant-interpreter and the icon shortcuts, by their links.
+        'chat_start': [
+            chat('Q1', 'What is the capital of Spain?', 'cold_start', all=['Madrid'], log=r'\[start\] first answer'),
+            chat('Q3', 'What is the capital of Italy?', 'double_send', all=['Rome']),
+            chat('Q6', 'What is the capital of Norway?', 'leave_and_return', log=r'waiting messages from the last open'),
+            chat('N1', 'Help me talk to someone in German', 'interpreter_link', log=r'interpret'),
+            chat('SC1', 'Which language does the other person speak?', 'entry_interpret',
+                 any=[rx(r'which language|language does the other person')]),
+        ],
+        # feat-files-charts, feat-files-save-types: files made by chat; the folder picker is answered when it shows.
+        'chat_files': [
+            chat('X1', 'What are the populations of the five biggest countries? Put them in a table.', any=[rx(r'india|china')]),
+            chat('X2', 'Make a bar chart of that', 'pick_folder', log=r'\[save-as\] chart bar'),
+            chat('X3', 'Now as a pie chart', 'pick_folder', log=r'\[save-as\] chart pie'),
+            chat('X4', 'Make a line chart of the temperature in Oslo for each month', 'pick_folder', log=r'\[save-as\] chart line'),
+            chat('X5', 'Bar chart: 東京 14, 大阪 9, 名古屋 5', 'pick_folder', log=r'\[save-as\] chart bar points=3'),
+            chat('X6', 'Write a short greeting in Greek, Russian, Chinese and Arabic', any=[rx(r'.')]),
+            chat('X7', 'Save that as a PDF', 'pick_folder', log=r'save_as', none=[rx(r'letters shown as')]),
+            chat('X8', 'Make me a spreadsheet of the planets and how many moons each has', 'pick_folder', log=r'format=spreadsheet'),
+            chat('X9', 'Make slides about the water cycle', 'pick_folder', log=r'format=(slides|presentation|pptx)'),
+            chat('X10', 'Make a calendar file for my exams: maths on 3 June at 9, physics on 5 June at 14:00', 'pick_folder', log=r'format=(calendar|ics)'),
+            chat('X11', 'Save Priya Shah, 07700 900123, as a contact file', 'pick_folder', log=r'format=(contact|vcf|vcard)'),
+            chat('X12', 'Plan a three day trip to Rome with a cost table', any=[rx(r'rome|day')]),
+            chat('X13', 'Save that as Markdown', 'pick_folder', log=r'content=last_answer'),
+            chat('X14', 'Save that as JSON', 'pick_folder', log=r'content=last_answer'),
+            chat('X15', 'Put that in a zip as a PDF and a Word file', 'pick_folder', log=r'format=zip'),
+            chat('X16', 'Zip those files', 'pick_folder', log=r'format=zip'),
+        ],
+    }
+
+
 def groups():
     sign1 = event(W, 'sign-1')['org']
     orgs = [e['org'] for e in truth(S)['events'] if e.get('org')]
     return {
+        **chat_groups(),
         # The replay camera itself, then the live questions of SK-WALK-01 (L and G rows).
         'video_live': [
             step('L1', 'live', W, 14, 'What does this sign say?', all=[sign1, 'Hargreaves']),
@@ -138,6 +242,16 @@ def groups():
             step('W5', 'file', W, 0, 'Summarise this video.',
                  count=dict(of=[rx(r'school'), rx(r'permit'), rx(r'dentist|dental'), rx(r'oat milk'), rx(r'priya|call')], k=3)),
         ],
+        # feat-vid-rig rows that need the replay build but no video questions: the camera off, the screen
+        # locked while it plays, the settings by chat, a link without a network.
+        'video_more': [
+            chat('R9', 'What did I see ten minutes ago?', any=[rx(r"camera was off|wasn't (on|filming|running)|was off|no camera|nothing|didn't see|don't have|not on")]),
+            step('G13', 'lock', W, 0, 'The screen is locked for 30 s while the replay plays', all=['ok']),
+            chat('T10', 'Keep video for a week', any=[rx(r'week|7 days|168|GB|estimate|approve')]),
+            chat('T8', 'Forget the last 10 minutes', any=[rx(r'forget|delete|10 minutes|confirm|DELETE')]),
+            step('W10', 'airplane', W, 0, 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
+                 any=[rx(r"back online|offline|no internet|waiting|when you're|read it when")]),
+        ],
     }
 
 
@@ -194,7 +308,7 @@ def clocks_in(answer):
     return out
 
 
-def score_answer(answer, e, clock_base=None):
+def score_answer(answer, e, clock_base=None, logtext=None, truth_text=None):
     why = []
     for p in e.get('all', []):
         if not hit(answer, p):
@@ -220,6 +334,23 @@ def score_answer(answer, e, clock_base=None):
         got = [p for p in e['count']['of'] if hit(answer, p)]
         if len(got) < e['count']['k']:
             why.append(f"{len(got)} of {len(e['count']['of'])} named, wanted {e['count']['k']}")
+    if 'log' in e:
+        if logtext is None or not re.search(e['log'], logtext):
+            why.append(f"no log line /{e['log']}/")
+    if 'truth' in e:
+        t = (truth_text or '').strip()
+        if not t:
+            why.append('no ground truth read from the phone')
+        elif e['truth'] == 'contains' and alnum(t) not in alnum(answer):
+            why.append(f'missing {t}')
+        elif e['truth'] == 'onoff':
+            if not re.search(r'\b' + t + r'\b', answer, re.I):
+                why.append(f'wanted {t}')
+        elif e['truth'] == 'timeout':
+            sec = int(t) / 1000 if t.isdigit() else 0
+            words = [sec, sec / 60, sec / 3600]
+            if not any(abs(n - w) < 0.01 for n in numbers_in(answer) for w in words):
+                why.append(f'screen timeout {sec:g} s not in the answer')
     if 'clock' in e:
         if clock_base is None:
             why.append('no clock reference')
@@ -247,6 +378,7 @@ def cmd_score(group, adir, meta_path, out):
     started = meta.get('startedAtMs', {})
     tz = meta.get('tzSeconds', 0)
     rows, ok, asked = [], 0, 0
+    logtext = read(os.environ.get('APP_LOG', '')) if os.environ.get('APP_LOG') else None
     for s in steps:
         if s['expect'].get('note'):
             continue  # a setup line, not scored
@@ -258,7 +390,8 @@ def cmd_score(group, adir, meta_path, out):
             rows.append(dict(id=s['id'], ask=s['ask'], answered=False, pass_=False, why=['no answer captured'], answer=''))
             continue
         asked += 1
-        p, why = score_answer(ans, s['expect'], base)
+        tr = read(os.path.join(adir, s['id'] + '.truth'))
+        p, why = score_answer(ans, s['expect'], base, logtext, tr)
         ok += p
         rows.append(dict(id=s['id'], ask=s['ask'], answered=True, pass_=p, why=why, answer=ans[:400]))
     with open(out, 'w') as f:
@@ -335,7 +468,7 @@ def selftest():
             fails.append(name)
 
     g = groups()
-    check('seven groups', len(g) == 7)
+    check('twelve groups', len(g) == 13)
     ids = [s['id'] for steps in g.values() for s in steps]
     check('unique ids', len(ids) == len(set(ids)))
     by = {s['id']: s for steps in g.values() for s in steps}
