@@ -13,6 +13,7 @@ import { Platform, Settings, StyleSheet, View } from 'react-native';
 
 import { errorDetailsFor } from '@/engine/error-details';
 import { screenWhere, startShownWatch } from '@/engine/shown-watch';
+import { onScreen } from '@/ui/on-screen';
 import { chatBridge } from '@/features/ask/chat-bridge';
 import { AppLockGate } from '@/features/lock/AppLockGate';
 import { DeleteConfirmHost } from '@/features/settings/DeleteConfirmHost';
@@ -67,6 +68,7 @@ function useShownWatch() {
   useEffect(() => startShownWatch(), []);
   useEffect(() => {
     chatBridge.setScreen(screenWhere(path));
+    onScreen.setPath(path);
   }, [path]);
 }
 

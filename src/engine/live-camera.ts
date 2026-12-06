@@ -15,6 +15,8 @@ import { getSettings, onSettingsChange } from './settings';
 import { EMBED_DIMS } from '@/memory/db';
 import { feedLiveFrame, ingestFrames } from '@/memory/frames';
 import { errorLabel } from './log';
+import { noteFeedStarted, noteFeedStopped } from './recent-view';
+import { FEED_TAIL_FRAMES } from './recent-view-logic';
 
 /**
  * Live camera memory: the native recorder (in the listening service) samples frames, embeds
@@ -122,6 +124,7 @@ export function startLiveCamera(): boolean {
     }
     const ok = cameraStartTook(accepted, running, AppState.currentState === 'active');
     setIngest(ok);
+    if (ok) noteFeedStarted();
     listeners.forEach((l) => l(ok));
     return ok;
   } catch (e) {
@@ -130,8 +133,18 @@ export function startLiveCamera(): boolean {
   }
 }
 
+/** The feed's last seconds are kept in the app's own storage for a follow-up (recent-view.ts). */
+function keepFeedTail() {
+  try {
+    noteFeedStopped(SidekickNative.cameraLatestFrames(FEED_TAIL_FRAMES * 3));
+  } catch (e) {
+    console.log(`[view] feed tail not kept: ${errorLabel(e)}`);
+  }
+}
+
 export function stopLiveCamera() {
   if (!supported) return;
+  keepFeedTail();
   try {
     SidekickNative.cameraStop();
   } catch {
@@ -240,6 +253,7 @@ export function watchLiveCamera(): () => void {
   });
   const sub = SidekickNative.addListener('onCamera', (e) => {
     if (e.kind === 'status') {
+      if (!e.running) keepFeedTail();
       setIngest(e.running);
       listeners.forEach((l) => l(e.running));
       return;

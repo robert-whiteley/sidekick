@@ -30,11 +30,25 @@ export async function readPhotoText(photoPath: string): Promise<string | null> {
   return formatOcr(r.lines);
 }
 
-/** Same, but never throws: a photo question still works without OCR. */
+/** The longest a question waits for the text: OCR is a help, never a reason to hang (vc23: 10+ min). */
+export const OCR_WAIT_MS = 15_000;
+
+/** Same, but never throws and never waits long: a photo question still works without OCR. */
 export async function photoTextOrNull(photoPath: string | null): Promise<string | null> {
   if (!photoPath) return null;
   try {
-    return await readPhotoText(photoPath);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        console.log(`[ocr] gave up after ${OCR_WAIT_MS / 1000} s`);
+        resolve(null);
+      }, OCR_WAIT_MS);
+    });
+    try {
+      return await Promise.race([readPhotoText(photoPath), late]);
+    } finally {
+      clearTimeout(timer);
+    }
   } catch (e) {
     console.log(`[ocr] failed: ${errorLabel(e)}`);
     return null;

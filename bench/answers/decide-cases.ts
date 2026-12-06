@@ -23,6 +23,20 @@ const c = (id: string, kind: DecideCase['kind'], q: string, want: string): Decid
 
 export const DECIDE_CASES: DecideCase[] = [
   // --- The same tools, other words (the rules mostly miss these) ---
+  // The owner's follow-up after stopping the live feed (camera-follow-up): about the camera's last
+  // view, never a search of the phone's photos.
+  c(
+    'p-look-again',
+    'paraphrase',
+    "No it's next to a train track, can you try and tell me what it is again",
+    'do:look',
+  ),
+  c(
+    'p-look-hint',
+    'paraphrase',
+    'It was by the railway line. What do you think that thing was?',
+    'do:look',
+  ),
   c('p-search-google', 'paraphrase', 'Search Google for cheap flights to Lisbon', 'do:app_search'),
   c(
     'p-search-web',

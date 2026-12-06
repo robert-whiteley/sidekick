@@ -9,6 +9,8 @@ import { keptFile } from './media-files';
 import { OCR_NO_TEXT, OCR_PENDING, readTextOf } from './photo-ocr';
 import type { Segment } from '@/features/media/media-logic';
 import { errorLabel } from '@/engine/log';
+import { ftsQuery } from './search-logic';
+import type { HeardLine } from './recall-logic';
 import { nextWatchFrame } from '@/engine/camera-logic';
 import { isDownloaded, modelPath } from '@/engine/downloads';
 import { EMBEDDER_FILE } from '@/engine/models';
@@ -164,7 +166,15 @@ async function ingestNow(): Promise<number> {
   return frames.length;
 }
 
-export type FrameHit = { id: number; at: number; sim: number; path: string | null; text: string };
+export type FrameHit = {
+  id: number;
+  at: number;
+  sim: number;
+  path: string | null;
+  text: string;
+  /** The place name the frame was tagged with (when location was allowed). */
+  place?: string | null;
+};
 
 /**
  * The stored frames and photos nearest a question vector, with similarities (1 − cosine
@@ -185,7 +195,7 @@ export async function nearestSeen(
   if (!dist.size) return [];
   const ids = [...dist.keys()];
   const rows = await db.execute(
-    `SELECT id, at, photo_path, text FROM moments WHERE id IN (${ids.map(() => '?').join(',')})
+    `SELECT id, at, photo_path, text, place FROM moments WHERE id IN (${ids.map(() => '?').join(',')})
      AND kind IN ('frame', 'photo')${win ? ' AND at >= ? AND at < ?' : ''}`,
     win ? [...ids, win.from, win.to] : ids,
   );
@@ -196,15 +206,146 @@ export async function nearestSeen(
       sim: 1 - (dist.get(x.id as number) ?? 1),
       path: keptFile(x.photo_path as string | null),
       text: (x.text as string) ?? '',
+      place: (x.place as string | null) ?? null,
     }))
     .sort((a, b) => b.sim - a.sim);
+}
+
+/**
+ * The fast frame model's nearest frames (frames_vec2, vectors made at capture; Area B). Empty
+ * where the phone has no such table or model: recall then uses EmbeddingGemma's space alone.
+ */
+export async function nearestSeenFast(
+  qv: number[],
+  k = 200,
+  win?: { from: number; to: number } | null,
+): Promise<FrameHit[]> {
+  try {
+    const db = await getDb();
+    const r = await db.execute(
+      'SELECT id, distance FROM frames_vec2 WHERE embedding MATCH ? AND k = ? ORDER BY distance',
+      [vecParam(qv), k],
+    );
+    const dist = new Map(r.rows.map((x) => [x.id as number, x.distance as number]));
+    if (!dist.size) return [];
+    const ids = [...dist.keys()];
+    const rows = await db.execute(
+      `SELECT id, at, photo_path, text, place FROM moments WHERE id IN (${ids.map(() => '?').join(',')})
+       AND kind = 'frame'${win ? ' AND at >= ? AND at < ?' : ''}`,
+      win ? [...ids, win.from, win.to] : ids,
+    );
+    return rows.rows
+      .map((x) => ({
+        id: x.id as number,
+        at: x.at as number,
+        sim: 1 - (dist.get(x.id as number) ?? 1),
+        path: keptFile(x.photo_path as string | null),
+        text: (x.text as string) ?? '',
+        place: (x.place as string | null) ?? null,
+      }))
+      .sort((a, b) => b.sim - a.sim);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Frames and photos whose own words (the text read in them, a caption) match [query], newest
+ * first, by the word index. Signs and plates that the picture vector misses ("OAKWOOD").
+ */
+export async function wordsSeen(
+  query: string,
+  win?: { from: number; to: number } | null,
+  limit = 20,
+): Promise<FrameHit[]> {
+  const fts = ftsQuery(query);
+  if (!fts) return [];
+  try {
+    const db = await getDb();
+    const r = await db.execute(
+      `SELECT m.id, m.at, m.photo_path, m.text, m.place FROM moments_fts f JOIN moments m ON m.id = f.rowid
+       WHERE moments_fts MATCH ? AND m.kind IN ('frame', 'photo')${win ? ' AND m.at >= ? AND m.at < ?' : ''}
+       ORDER BY rank LIMIT ?`,
+      win ? [fts, win.from, win.to, limit] : [fts, limit],
+    );
+    return r.rows.map((x) => ({
+      id: x.id as number,
+      at: x.at as number,
+      sim: WORD_SIM,
+      path: keptFile(x.photo_path as string | null),
+      text: (x.text as string) ?? '',
+      place: (x.place as string | null) ?? null,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/** What a word match counts as when it is merged with vector matches (above the floor, below a sure one). */
+export const WORD_SIM = 0.5;
+
+/** Lines heard (Listen) between two times, oldest first, with who said them ("You" for the owner). */
+export async function heardBetween(from: number, to: number, limit = 40): Promise<HeardLine[]> {
+  try {
+    const db = await getDb();
+    const r = await db.execute(
+      `SELECT m.at, m.text, s.name AS name, s.is_owner AS owner FROM moments m LEFT JOIN speakers s ON s.id = m.speaker_id
+       WHERE m.kind IN ('speech', 'question') AND m.at >= ? AND m.at < ? ORDER BY m.at LIMIT ?`,
+      [from, to, limit],
+    );
+    return r.rows.map((x) => ({
+      at: x.at as number,
+      speaker: x.owner ? 'You' : ((x.name as string | null) ?? null),
+      text: (x.text as string) ?? '',
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * When a line heard (Listen) matches [query], by the word index: the time of the best match (in
+ * [win] when given), or null. "What was I looking at when I said I needed oat milk" starts here.
+ */
+export async function lineHeard(
+  query: string,
+  win?: { from: number; to: number } | null,
+): Promise<number | null> {
+  const fts = ftsQuery(query);
+  if (!fts) return null;
+  try {
+    const db = await getDb();
+    const r = await db.execute(
+      `SELECT m.at FROM moments_fts f JOIN moments m ON m.id = f.rowid
+       WHERE moments_fts MATCH ? AND m.kind IN ('speech', 'question')${win ? ' AND m.at >= ? AND m.at < ?' : ''}
+       ORDER BY rank LIMIT 1`,
+      win ? [fts, win.from, win.to] : [fts],
+    );
+    return (r.rows[0]?.at as number | undefined) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the camera kept any frame between two times (else: it was off, paused or not saving). */
+export async function anyFramesBetween(from: number, to: number): Promise<boolean> {
+  try {
+    const db = await getDb();
+    const r = await db.execute(
+      "SELECT 1 FROM moments WHERE kind = 'frame' AND at >= ? AND at < ? LIMIT 1",
+      [from, to],
+    );
+    return r.rows.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 /** Frames and photos inside a time window, oldest first (for "what did I see this morning"). */
 export async function seenBetween(from: number, to: number, limit = 2000): Promise<FrameHit[]> {
   const db = await getDb();
   const r = await db.execute(
-    "SELECT id, at, photo_path, text FROM moments WHERE kind IN ('frame', 'photo') AND at >= ? AND at < ? ORDER BY at LIMIT ?",
+    "SELECT id, at, photo_path, text, place FROM moments WHERE kind IN ('frame', 'photo') AND at >= ? AND at < ? ORDER BY at LIMIT ?",
     [from, to, limit],
   );
   return r.rows.map((x) => ({
@@ -213,6 +354,7 @@ export async function seenBetween(from: number, to: number, limit = 2000): Promi
     sim: 0,
     path: keptFile(x.photo_path as string | null),
     text: (x.text as string) ?? '',
+    place: (x.place as string | null) ?? null,
   }));
 }
 

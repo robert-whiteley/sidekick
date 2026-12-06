@@ -60,7 +60,7 @@ const oneOf = (values: string[], required = false): ArgSpec => ({
   values,
   required,
 });
-const bool = (required = true): ArgSpec => ({ type: 'boolean', required });
+const bool = (required = true, desc?: string): ArgSpec => ({ type: 'boolean', required, desc });
 const num = (min: number, max: number, required = false, desc?: string): ArgSpec => ({
   type: 'number',
   min,
@@ -759,12 +759,25 @@ export const TOOLS: ToolSpec[] = [
     args: { name: req() },
   },
   {
-    // The live camera's view now (assistant.ts answers from its last frames; camera off: it
-    // says so). "What am I looking at right now?" was taken as a watch, camera on or off.
+    // The camera: its view now (assistant.ts answers from its last frames; camera off: it says
+    // so), or what it saw earlier (memory/recall.ts searches the kept frames). The model says
+    // which through the arguments; no word list does ("What am I looking at right now?" was
+    // taken as a watch, camera on or off).
     name: 'look',
-    desc: 'say what the live camera sees right now (what I am looking at, what is in front of me or the camera, what a sign or label in view says)',
+    desc: 'say what the camera sees now (what I am looking at, what a sign in view says), or saw earlier (where I left something, when I last saw it, how many, show me the video)',
     kind: 'info',
-    args: {},
+    args: {
+      thing: s('what to find or read, in a few words'),
+      earlier: bool(
+        true,
+        'true if it was in the past (did, left, passed, ago), false if in view now',
+      ),
+      when: s('time words, if said'),
+      during: s('what was being said then, if said'),
+      count: bool(false, 'how many'),
+      show: oneOf(['photo', 'clip']),
+      order: oneOf(['newest', 'oldest']),
+    },
   },
   {
     name: 'watch',
@@ -974,7 +987,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy), or its own state: version, updates, what’s new, models, storage and memory use, permissions, what it just showed',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what a setting does or which to change for a goal (longer battery, speed, privacy), or its own state: version, updates, what’s new, models, storage and memory use, permissions, what it just showed',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
@@ -991,7 +1004,7 @@ export const TOOLS: ToolSpec[] = [
         // {about: 'settings', setting: id}.
         values: [...HELP_PARTS, ...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
         required: true,
-        desc: 'features: what it can do, how its buttons and screens work; settings: which setting to change; version: its version, updates, what’s new; resources: models, storage, memory, battery; permissions: allowed, switched on; recent: notes, cards, errors just shown; or the one setting asked about, by its id',
+        desc: 'features: what it can do, how its buttons and screens work; settings: which setting to change; version: its version, updates, what’s new; resources: models, storage, memory, battery; permissions: allowed, switched on; recent: notes, cards, errors just shown; screen: what is on screen now; or one setting’s id',
       },
     },
   },

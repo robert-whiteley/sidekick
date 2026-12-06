@@ -6,56 +6,79 @@ import { SYSTEM_PROMPT } from '@/engine/prompts';
 import { getSettings } from '@/engine/settings';
 import { EMBED_DIMS } from './db';
 import {
+  anyFramesBetween,
   framePathsAround,
+  heardBetween,
   ingestFrames,
+  lineHeard,
   latestFramePaths,
   nearestSeen,
+  nearestSeenFast,
   seenBetween,
   textOfFrame,
   videoSegments,
+  wordsSeen,
   type FrameHit,
 } from './frames';
 import {
+  bundlePrompt,
   confidenceThreshold,
   confidentMatches,
-  defaultSort,
   imageQuestion,
-  lookFor,
+  alternatesOf,
+  chatMedia,
+  lookPlan,
+  mergeSpaces,
   needsVerify,
   rank,
-  recallIntent,
-  recallPlan,
-  recallPrompt,
   sightings,
+  sortOf,
   spread,
   verifyKeeps,
-  type RecallIntent,
+  type Bundle,
+  type HeardLine,
+  type LookArgs,
   type SortMode,
 } from './recall-logic';
+import type { ChatMedia } from '@/features/media/answer-media';
 import { embedQuery, timeWindow } from './search-logic';
 
 /**
- * Camera recall: what was seen. A short tool loop run on the phone (rules pick the steps; Gemma
- * only looks at images when the search was unsure): search the frames by meaning, browse a time
- * window, take frames around the moment for movement, look closer (OCR) for signs and plates,
- * and return the prompt part, the images for the model, and the stored moment to show.
+ * Camera recall: what the camera saw, now or earlier. The model fills the `look` tool's arguments
+ * (tools-logic.ts); this runs the plan they and the data make (recall-logic.ts lookPlan), all
+ * code and no reading of the question's words: the last frames for what is in view now, or a
+ * search of the kept frames by meaning (two embedding spaces where the phone has both) and by
+ * the words read in them, a time window browsed, sightings counted, Gemma looking at a match
+ * only when the search was unsure. The result is a bundle: the pictures for the model, the text
+ * read in the best frame, the lines heard around then, the place, and what to show in the chat.
  */
 
 export type RecallMedia = { kind: 'video' | 'photo'; at: number; path?: string };
 export type RecallRef = { id: number; at: number; path: string | null; sim: number };
 export type RecallResult = {
-  /** Goes into the prompt before "Question:" ('' when the camera memory isn't needed). */
+  /** Goes into the prompt before "Question:" ('' when there is nothing to add). */
   promptPart: string;
   /** Images for the model to look at, oldest first (live: the last frames). */
   images: string[];
   /** The stored moment to show in the chat (player opens here). */
   media?: RecallMedia;
+  /** The shown moment, with its place and the next candidates ("Not this one"). */
+  chat?: ChatMedia[];
+  /** A count's evidence: one frame per sighting, oldest first, to show beside the answer. */
+  evidence: RecallMedia[];
   /** The confident matches, in the chosen sort (for a results list). */
   refs: RecallRef[];
-  intent: RecallIntent;
+  mode: 'live' | 'recall';
   sort: SortMode;
   /** Separate sightings, for "how many" questions. */
   count?: number;
+  /** Lines heard around the moment (Listen). */
+  lines: HeardLine[];
+  place: string | null;
+  /** How many matches Gemma looked at to check them. */
+  verified?: number;
+  /** Nothing to show: no confident match, or the camera kept nothing then. */
+  none?: 'matched' | 'kept';
   /**
    * The question as the model should see it. "What did I see 5 minutes ago?" makes the small
    * model say it can't know the past even with the frame attached, so a time-only question
@@ -68,80 +91,130 @@ export type RecallResult = {
 export type RecallDeps = {
   embed: (text: string) => Promise<number[] | null>;
   nearest: (qv: number[], win: { from: number; to: number } | null) => Promise<FrameHit[]>;
+  /** The fast frame model (Area B), when the phone has it: the same question in its space. */
+  embedFast?: (text: string) => Promise<number[] | null>;
+  nearestFast?: (qv: number[], win: { from: number; to: number } | null) => Promise<FrameHit[]>;
+  /** Frames whose own text (OCR, caption) holds the words. */
+  words?: (query: string, win: { from: number; to: number } | null) => Promise<FrameHit[]>;
   between: (from: number, to: number) => Promise<FrameHit[]>;
   around: (at: number, n: number, spacingMs: number) => Promise<string[]>;
   latest: (n: number) => string[];
   readText: (id: number) => Promise<string>;
   hasVideo: (at: number) => Promise<boolean>;
+  /** When a line heard matches these words (in the window, when given), or null. */
+  lineAt?: (query: string, win: { from: number; to: number } | null) => Promise<number | null>;
+  /** Lines heard between two times. */
+  heard?: (from: number, to: number) => Promise<HeardLine[]>;
+  /** Whether the camera kept any frame between two times. */
+  anyFrames?: (from: number, to: number) => Promise<boolean>;
   /** Gemma looks at one image: "does it show X?" → its reply. */
   look: (imagePath: string, what: string) => Promise<string>;
   frameWindow: () => number;
+  /** How many pictures the model's call takes (one until several can be attached). */
+  modelImages?: () => number;
   now: () => Date;
 };
 
-const EMPTY = (intent: RecallIntent, sort: SortMode): RecallResult => ({
+const EMPTY = (mode: 'live' | 'recall', sort: SortMode): RecallResult => ({
   promptPart: '',
   images: [],
+  evidence: [],
   refs: [],
-  intent,
+  mode,
   sort,
+  lines: [],
+  place: null,
 });
 
 /** Matches shown/considered per question; the model sees at most frameWindow images. */
 const TOP_K = 6;
 const VERIFY_MAX = 2;
+/** Lines heard this long before and after a moment go with it. */
+const HEARD_MS = 30_000;
+/** A count's evidence shows at most this many frames. */
+const EVIDENCE_MAX = 8;
 
 export async function recallContext(
   question: string,
-  opts?: { sort?: SortMode },
+  look: LookArgs,
   deps: RecallDeps = phoneDeps,
 ): Promise<RecallResult> {
-  const intent = recallIntent(question);
-  const sort = opts?.sort ?? defaultSort(intent, question);
-  const win = timeWindow(question, deps.now());
-  const plan = recallPlan(intent, !!win);
-  if (!plan.length) return EMPTY(intent, sort);
+  const now = deps.now();
+  const sort = sortOf(look);
+  // The time words are the model's `when` (the question's own are read when it left it empty):
+  // date parsing, in code (time-range.ts).
+  let win = timeWindow(look.when || question, now);
+  // What was said then (when I said …): the moment is that line's, the pictures are around it.
+  let anchor: number | null = null;
+  if (look.during && deps.lineAt) {
+    anchor = await deps.lineAt(look.during, win).catch(() => null);
+    if (anchor != null) win = { from: anchor - HEARD_MS, to: anchor + HEARD_MS };
+  }
+  const plan = lookPlan(look, !!win);
   const n = Math.max(1, Math.min(6, deps.frameWindow()));
+  const shown = Math.max(1, Math.min(n, deps.modelImages?.() ?? 1));
 
   if (plan[0] === 'live') {
-    const images = deps.latest(n);
+    const images = deps.latest(shown);
+    const lines =
+      (await deps.heard?.(now.getTime() - HEARD_MS, now.getTime() + 1).catch(() => [])) ?? [];
     return {
-      ...EMPTY(intent, sort),
+      ...EMPTY('live', sort),
       images,
-      promptPart: recallPrompt(intent, [], { frames: images.length }),
+      lines,
+      promptPart: bundlePrompt(
+        { mode: 'live', at: [], frames: images.length, lines },
+        now.getTime(),
+      ),
     };
   }
 
   await ingestFrames().catch(() => 0);
-  const what = lookFor(question);
-  const qv = what ? await deps.embed(what) : null;
-  let hits: FrameHit[] = qv ? await deps.nearest(qv, win) : [];
-  const threshold = confidenceThreshold(hits.map((h) => h.sim));
-  let matches = confidentMatches(
-    hits.slice(0, 60),
-    hits.map((h) => h.sim),
-  );
+  const what = look.thing;
+  const embedded = what ? await deps.embed(what).catch(() => null) : null;
+  const hitsA: FrameHit[] = embedded ? await deps.nearest(embedded, win) : [];
+  const fastVec = what && deps.embedFast ? await deps.embedFast(what).catch(() => null) : null;
+  const hitsB: FrameHit[] = fastVec && deps.nearestFast ? await deps.nearestFast(fastVec, win) : [];
+  const worded: FrameHit[] = what && deps.words ? await deps.words(what, win).catch(() => []) : [];
+  // Each space is gated on its own crowd of similarities (their numbers aren't comparable).
+  const gate = (hits: FrameHit[]) =>
+    confidentMatches(
+      hits.slice(0, 60),
+      hits.map((h) => h.sim),
+    );
+  const spaces = [gate(hitsA), gate(hitsB), worded].filter((l) => l.length);
+  const threshold = confidenceThreshold((hitsA.length ? hitsA : hitsB).map((h) => h.sim));
+  let matches: FrameHit[] = spaces.length > 1 ? mergeSpaces(spaces) : (spaces[0] ?? []);
 
-  // Browse by time: "what did I see this morning" with nothing specific matched.
-  // These are picked by time, not by a match, so there is nothing for Gemma to check.
+  // Browse by time: "what did I see this morning" with nothing to find. These are picked by
+  // time, not by a match, so there is nothing for Gemma to check.
   let browsed = false;
   if (plan.includes('browse') && win && !matches.length) {
-    hits = spread(await deps.between(win.from, win.to), n);
-    matches = hits;
-    browsed = hits.length > 0;
+    const inWindow = await deps.between(win.from, win.to);
+    // Around a line heard: the frames nearest it; else spread through the window.
+    matches =
+      anchor != null
+        ? [...inWindow]
+            .sort((a, b) => Math.abs(a.at - anchor!) - Math.abs(b.at - anchor!))
+            .slice(0, n)
+        : spread(inWindow, n);
+    browsed = matches.length > 0;
   }
 
-  let ranked = rank(matches, sort, TOP_K);
-  let count: number | undefined;
+  // Browsed frames keep their order (nearest the line, or spread through the window).
+  let ranked = browsed ? matches.slice(0, TOP_K) : rank(matches, sort, TOP_K);
+  let groups: FrameHit[] = [];
   if (plan.includes('count')) {
-    const groups = sightings(matches);
-    count = groups.length;
+    groups = sightings(matches);
     ranked = rank(groups, 'best', TOP_K);
   }
 
   // Gemma checks the top matches by looking at them, only when the search was unsure.
+  let looked = 0;
   if (plan.includes('verify') && !browsed && what && needsVerify(ranked, threshold)) {
     const checked: FrameHit[] = [];
+    const rejected = new Set<number>();
+    looked = Math.min(VERIFY_MAX, ranked.filter((m) => m.path).length);
     for (const [i, m] of ranked.entries()) {
       if (i >= VERIFY_MAX || !m.path) {
         checked.push(m);
@@ -152,56 +225,112 @@ export async function recallContext(
         .then(verifyKeeps)
         .catch(() => true);
       if (keep) checked.push(m);
+      else rejected.add(m.id);
     }
-    if (count != null) count -= ranked.length - checked.length;
+    if (groups.length) groups = groups.filter((g) => !rejected.has(g.id));
     ranked = checked;
   }
 
-  if (!ranked.length)
-    return { ...EMPTY(intent, sort), promptPart: recallPrompt(intent, [], {}), count };
+  if (!ranked.length) {
+    // Honest about why: the camera kept nothing then, or nothing it kept matches.
+    const span = win ?? { from: 0, to: now.getTime() + 1 };
+    const kept = (await deps.anyFrames?.(span.from, span.to).catch(() => true)) ?? true;
+    const weak = [...hitsA, ...hitsB].sort((a, b) => b.sim - a.sim)[0];
+    const none = kept ? 'matched' : 'kept';
+    return {
+      ...EMPTY('recall', sort),
+      none,
+      count: plan.includes('count') ? 0 : undefined,
+      promptPart: bundlePrompt(
+        {
+          mode: 'recall',
+          at: [],
+          frames: 0,
+          none,
+          closest: weak && weak.sim >= 0.12 ? weak.at : undefined,
+        },
+        now.getTime(),
+      ),
+    };
+  }
   const top = ranked[0];
+  const counting = plan.includes('count');
+  const count = counting ? groups.length : undefined;
 
-  let images = ranked.slice(0, n).flatMap((m) => (m.path ? [m.path] : []));
-  // Movement: ~n frames ~1 s apart around the best moment (change over time).
-  if (plan.includes('around')) {
-    const frames = await deps.around(top.at, n, 1000).catch(() => []);
-    if (frames.length) images = frames;
+  let images: string[];
+  let consecutive = false;
+  if (counting) {
+    // The sightings, spread through time, one picture each.
+    images = spread(
+      [...groups].sort((a, b) => a.at - b.at),
+      shown,
+    ).flatMap((g) => (g.path ? [g.path] : []));
+  } else if (browsed) {
+    images = ranked.slice(0, shown).flatMap((m) => (m.path ? [m.path] : []));
+  } else {
+    // The moment and the seconds around it: change over time (was it moving, did I pick it up).
+    const around = shown > 1 ? await deps.around(top.at, shown, 1000).catch(() => []) : [];
+    images = around.length ? around : top.path ? [top.path] : [];
+    consecutive = around.length > 1;
   }
-  let read: string | null = null;
-  if (plan.includes('closer')) {
-    read = (await deps.readText(top.id).catch(() => '')).match(/Read: "([^"]+)"/)?.[1] ?? null;
-    images = top.path ? [top.path] : images;
-  }
-
+  const read = counting
+    ? null
+    : ((await deps.readText(top.id).catch(() => '')).match(/Read: "([^"]+)"/)?.[1] ?? null);
+  const lines = (await deps.heard?.(top.at - HEARD_MS, top.at + HEARD_MS).catch(() => [])) ?? [];
   const video = await deps.hasVideo(top.at).catch(() => false);
+  const place = top.place ?? null;
+  const bundle: Bundle = {
+    mode: 'recall',
+    at: counting
+      ? [...groups].sort((a, b) => a.at - b.at).map((g) => g.at)
+      : ranked.slice(0, 3).map((m) => m.at),
+    frames: images.length,
+    consecutive,
+    what,
+    count,
+    read,
+    place,
+    lines,
+    clip: { wanted: look.show === 'clip', kept: video },
+  };
+  const evidence: RecallMedia[] = counting
+    ? [...groups]
+        .sort((a, b) => a.at - b.at)
+        .slice(0, EVIDENCE_MAX)
+        .map((g) => ({ kind: 'photo' as const, at: g.at, path: g.path ?? undefined }))
+    : [];
   return {
-    promptPart: recallPrompt(intent, ranked.slice(0, 3), {
-      count,
-      what,
-      read,
-      frames: plan.includes('around') ? images.length : undefined,
-    }),
+    promptPart: bundlePrompt(bundle, now.getTime()),
     images,
     media: {
-      kind: video || intent === 'movement' ? 'video' : 'photo',
+      kind: look.show === 'clip' && video ? 'video' : 'photo',
       at: top.at,
       path: top.path ?? undefined,
     },
+    chat: chatMedia({
+      top: { id: top.id, at: top.at, path: top.path ?? null, place },
+      clip: look.show === 'clip' && video,
+      alternates: alternatesOf(
+        ranked.map((m) => ({ id: m.id, at: m.at, path: m.path ?? null, place: m.place ?? null })),
+      ),
+      evidence,
+    }),
+    evidence,
     refs: ranked.map((m) => ({ id: m.id, at: m.at, path: m.path, sim: m.sim })),
-    intent,
+    mode: 'recall',
     sort,
     count,
-    modelQuestion: browsed && images.length ? imageQuestion(top.at) : undefined,
+    lines,
+    place,
+    verified: looked,
+    modelQuestion: browsed && images.length ? imageQuestion(top.at, now.getTime()) : undefined,
   };
-}
-
-/** The results list with another sort (Best match / Newest / Oldest), no model calls. */
-export async function recallResults(question: string, sort: SortMode, deps = phoneDeps) {
-  return recallContext(question, { sort }, { ...deps, look: async () => 'yes' });
 }
 
 // The question vector is reused for a few seconds (assistant search embeds the same question).
 let lastEmbed: { text: string; at: number; v: number[] } | null = null;
+
+type FastText = { embedTextFast?: (text: string) => Promise<number[]> | number[] };
 
 const phoneDeps: RecallDeps = {
   async embed(text) {
@@ -217,11 +346,23 @@ const phoneDeps: RecallDeps = {
     return v;
   },
   nearest: (qv, win) => nearestSeen(qv, win ? 400 : 200, win),
+  // The fast frame model (Area B): used only where the phone has it.
+  embedFast: (SidekickNative as unknown as FastText).embedTextFast
+    ? async (text) => {
+        const v = await (SidekickNative as unknown as FastText).embedTextFast!(text);
+        return Array.isArray(v) ? v : null;
+      }
+    : undefined,
+  nearestFast: (qv, win) => nearestSeenFast(qv, win ? 400 : 200, win),
+  words: (query, win) => wordsSeen(query, win),
   between: (from, to) => seenBetween(from, to),
   around: framePathsAround,
   latest: latestFramePaths,
   readText: textOfFrame,
   hasVideo: async (at) => (await videoSegments(at - 2000, at + 2000)).length > 0,
+  lineAt: lineHeard,
+  heard: heardBetween,
+  anyFrames: anyFramesBetween,
   async look(path, what) {
     const { text } = await askLlm(
       `Does this image show ${what}? Answer only yes or no.`,
@@ -232,5 +373,7 @@ const phoneDeps: RecallDeps = {
     return text;
   },
   frameWindow: () => (getSettings() as { frameWindow?: number }).frameWindow ?? 3,
+  // One picture reaches the model until several can be attached to one message.
+  modelImages: () => 1,
   now: () => new Date(),
 };

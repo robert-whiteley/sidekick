@@ -184,6 +184,18 @@ describe('the gate in use', () => {
     expect(rows.map((r) => r.tool)).toContain('approval');
     expect(rows.find((r) => r.tool === 'approval')).toMatchObject({ status: 'done' });
   });
+  it('names Apple Home or the Home Assistant box on the smart home card', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hk = require('@/integrations/homekit') as typeof import('@/integrations/homekit');
+    mockAsk = true;
+    hk.setHomeKitNative({ homeKitList: async () => '{}' });
+    const p = approvals().gateTool('smart_home', { do: 'on', value: '' }, {});
+    await flush();
+    expect(card()!.approval).toMatchObject({ app: 'Apple Home', risk: 'app' });
+    await tap('deny');
+    expect(await p).toMatchObject({ ok: false });
+    hk.setHomeKitNative(null);
+  });
   it('Cancel stops it and is recorded', async () => {
     const p = approvals().gateTool('file_action', { do: 'share' }, {});
     await flush();

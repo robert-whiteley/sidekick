@@ -96,9 +96,9 @@ const BUDGETS: Budget[] = [
     name: 'sorter catalog with every tool offered and online lookup on',
     text: catalogSystem(ALL_OFFERED, true),
     chars: 12000,
-    date: '2026-12-05',
+    date: '2026-12-06',
     why:
-      '11,974 characters (11,793 before the camera’s lines, 5 Dec; 11,458 before phone_setting named the ringer, auto-rotate, the screen timeout and turning Bluetooth or Wi-Fi on or off, 5 Dec; 11,410 before the example of asking whether a switch is on, 5 Dec; 11,320 before phone_info and phone_setting said which reads and which changes, 5 Dec; 11,176 before the phone_info line named the phone’s state it reads: memory, Bluetooth, Wi-Fi and other switches, volume, brightness, model and system version, installed apps, 5 Dec; 11,086 before the help line named Sidekick’s own state: version, updates, what’s new, models, storage and memory use, permissions, 5 Dec; 10,983 before the card line, 2 Dec; 10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
+      '11,975 characters (11,794 before the camera’s lines, 5 Dec; 11,458 before phone_setting named the ringer, auto-rotate, the screen timeout and turning Bluetooth or Wi-Fi on or off, 5 Dec; 11,410 before the example of asking whether a switch is on, 5 Dec; 11,320 before phone_info and phone_setting said which reads and which changes, 5 Dec; 11,176 before the phone_info line named the phone’s state it reads: memory, Bluetooth, Wi-Fi and other switches, volume, brightness, model and system version, installed apps, 5 Dec; 11,086 before the help line named Sidekick’s own state: version, updates, what’s new, models, storage and memory use, permissions, 5 Dec; 10,983 before the card line, 2 Dec; 10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
       'that it does not exist, with an example of a weekday question; 10,685 before date and timer said what they do, add days and cancel, ' +
       'and look took in what a sign in view says): ' +
       'one line per tool and the worked examples, with all of wave 2 ' +
@@ -110,9 +110,9 @@ const BUDGETS: Budget[] = [
     name: 'sorter kept prompt (read in at load, the same in every state of the chat)',
     text: sorterSystem(false),
     chars: 11150,
-    date: '2026-12-05',
+    date: '2026-12-06',
     why:
-      '11,123 characters (10,942 before the camera’s lines, 5 Dec; 10,790 before phone_setting named the ringer, auto-rotate, the screen timeout and turning Bluetooth or Wi-Fi on or off, 5 Dec; 10,742 before the example of asking whether a switch is on, 5 Dec; 10,652 before phone_info and phone_setting said which reads and which changes, 5 Dec; 10,508 before the phone_info line named the phone’s state, 5 Dec; 10,418 before the help line named Sidekick’s own state, 5 Dec; 10,315 before the card line: a yes or no to a confirmation card, which can act only while one waits, 2 Dec; 10,259 before the routine and delete_event lines, 2 Dec; 10,148 before the word-from-the-list line, the date line and its example, 1 Dec): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
+      '11,124 characters (10,943 before the camera’s lines, 5 Dec; 10,790 before phone_setting named the ringer, auto-rotate, the screen timeout and turning Bluetooth or Wi-Fi on or off, 5 Dec; 10,742 before the example of asking whether a switch is on, 5 Dec; 10,652 before phone_info and phone_setting said which reads and which changes, 5 Dec; 10,508 before the phone_info line named the phone’s state, 5 Dec; 10,418 before the help line named Sidekick’s own state, 5 Dec; 10,315 before the card line: a yes or no to a confirmation card, which can act only while one waits, 2 Dec; 10,259 before the routine and delete_event lines, 2 Dec; 10,148 before the word-from-the-list line, the date line and its example, 1 Dec): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
       'draft, edit_photo) and ' +
       'without smart_home. What the phone reads in after each load, ahead of the first question. On 6 Dec the lookup line took in opening hours and terms the model does not know (+76); bench in docs/BENCH.md.',
   },
@@ -120,8 +120,8 @@ const BUDGETS: Budget[] = [
     name: 'sorter kept prompt with Smart home on',
     text: sorterSystem(true),
     chars: 11380,
-    date: '2026-12-05',
-    why: '11,358 characters (11,177 before the camera’s lines, 5 Dec): the same and the smart_home line and example. On 6 Dec as the kept prompt (+76).',
+    date: '2026-12-06',
+    why: '11,359 characters (11,178 before the camera’s lines, 5 Dec): the same and the smart_home line and example. On 6 Dec as the kept prompt (+76).',
   },
   {
     name: 'sorter lines read with a request, every rare state at once',
@@ -143,8 +143,8 @@ const BUDGETS: Budget[] = [
     name: 'sorter catalog without online lookup',
     text: catalogSystem(ALL_OFFERED, false),
     chars: 11690,
-    date: '2026-12-05',
-    why: '11,667 characters (11,486 before the camera’s lines, 5 Dec): the same without the lookup and news lines and their examples. On 6 Dec the lookup line took in opening hours and terms the model does not know, and (all-tools rows) lens_search was added; bench in docs/BENCH.md.',
+    date: '2026-12-06',
+    why: '11,668 characters (11,487 before the camera’s lines, 5 Dec): the same without the lookup and news lines and their examples. On 6 Dec the lookup line took in opening hours and terms the model does not know, and (all-tools rows) lens_search was added; bench in docs/BENCH.md.',
   },
   {
     name: 'reply pass (is this a reply to the last exchange?)',

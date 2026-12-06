@@ -58,37 +58,6 @@ export function timeWindow(q: string, now: Date): { from: number; to: number } |
   return r ? { from: r.from, to: r.to } : null;
 }
 
-/** Does the question ask about a photo/something seen (so we re-read the original image)? */
-export function asksAboutSomethingSeen(q: string): boolean {
-  return /\b(see|saw|seen|look|looked|sign|photo|picture|read|say on|written|label|screen|menu|board)\b/i.test(
-    q,
-  );
-}
-
-/**
- * Is the question about what the camera sees right now? Only then is a photo taken: a photo adds
- * ~25 s on older phones, so "what is my locker code?" must stay text-only.
- */
-export function asksAboutWhatIsInView(q: string): boolean {
-  return /\b(this|these|here|in front|looking at|camera|(can|do) you see|what do you see|read (it|this|that)|what('s| is) (that|it)|what am i)\b/i.test(
-    q,
-  );
-}
-
-/**
- * Does the question only make sense with the camera looking now ("what am I looking at?", "what
- * is this?", "can you see the bus?", "watch live")? Narrower than asksAboutWhatIsInView: with no
- * photo, the iPhone opens its camera instead of asking the model. Questions about the past
- * ("what did I see this morning?") are memory questions, not this.
- */
-export function wantsCameraNow(q: string): boolean {
-  if (/\b(saw|seen|earlier|yesterday|ago|this morning|last|did i|was i|were)\b/i.test(q))
-    return false;
-  return /\b(what am i (looking at|seeing|holding)|in front of me|(can|do) you see|what do you see|look at this|watch (this|live)|live (video|stream|view)|what('s| is) (this|that)( thing)?\??$|read (this|that)\??$)/i.test(
-    q.trim(),
-  );
-}
-
 /** Prompt formats EmbeddingGemma 2 was trained with. */
 export const embedQuery = (q: string) => `task: search result | query: ${q}`;
 export const embedDocument = (t: string) => `title: none | text: ${t}`;

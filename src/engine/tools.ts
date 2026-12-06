@@ -85,6 +85,7 @@ import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/int
 import { translateRefusal } from '@/integrations/translate';
 import { addedThings, namedList, withListMark } from '@/integrations/reminders-logic';
 import type { FindRequest } from './phone-search';
+import { lookArgs, type LookArgs } from '@/memory/recall-logic';
 import type { FileDo, SaveContent, SaveFormat, ScreenDo } from './device-tools-logic';
 import type { FileAsk } from './save-as';
 import type { HealthKind } from '@/integrations/health-logic';
@@ -122,7 +123,8 @@ export type RouteOutcome =
       setting?: string;
       /** Feedback about the app: a truthful reply, nothing kept. */
       feedback?: boolean;
-      look?: boolean;
+      /** The camera, as the model asked it (recall-logic.ts LookArgs); true: what it sees now. */
+      look?: LookArgs | true;
       lastPhoto?: boolean;
       /**
        * Raw rows a tool read for this question (what Sidekick did, the places around here):
@@ -766,7 +768,7 @@ async function toolOutcome(
     case 'last_photo':
       return { kind: 'answer', lastPhoto: true };
     case 'look':
-      return { kind: 'answer', look: true };
+      return { kind: 'answer', look: lookArgs(a) };
     case 'calculate':
       // Cups of flour in grams handed to the sum tool: the request's own amount, units and
       // ingredient (cooking.ts), else the sum.

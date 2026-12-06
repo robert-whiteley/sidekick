@@ -7,6 +7,7 @@ import {
   saveHomeAssistant,
 } from '@/integrations/home-assistant';
 import { normaliseAddress, problemText } from '@/integrations/home-assistant-logic';
+import { homeKitAvailable, homeKitStatus } from '@/integrations/homekit';
 import { Page } from '@/features/settings/Page';
 import { st } from '@/features/settings/registry-text';
 import { useSettings } from '@/features/settings/useSettings';
@@ -32,6 +33,7 @@ export default function SmartHomeSettings() {
       setSaved(true);
     });
   }, []);
+  const apple = homeKitAvailable();
   const url = normaliseAddress(address);
   const bad = address.trim() !== '' && url === null;
 
@@ -68,9 +70,18 @@ export default function SmartHomeSettings() {
     <Page title="Smart home">
       <Section title="Smart home">
         <AppText>
-          Switch lights, heating and other devices by asking, through your own Home Assistant box on
-          your Wi-Fi.
+          Switch lights, heating and other devices by asking
+          {apple
+            ? ', through Apple Home on this iPhone, or through your own Home Assistant box on your Wi-Fi (the box is used when you enter one).'
+            : ', through your own Home Assistant box on your Wi-Fi.'}
         </AppText>
+        {apple ? (
+          <AppText variant="bodySmall" tone="muted">
+            {homeKitStatus() === 'ok'
+              ? 'Apple Home: the first time you ask, iPhone asks whether Sidekick may use your home. Commands go from this iPhone to your accessories through Apple Home and nowhere else.'
+              : 'Apple Home is blocked for Sidekick: allow it under Settings → Privacy & Security → HomeKit.'}
+          </AppText>
+        ) : null}
         <AppText variant="bodySmall" tone="muted">
           What is sent: your command, or a request for your device list, with the access token, to
           the address below and nowhere else. Nothing goes to any cloud. Unlocking a door, disarming
@@ -79,7 +90,7 @@ export default function SmartHomeSettings() {
         <Row
           {...st('smart_home')}
           value={s.smartHome}
-          disabled={!saved}
+          disabled={!saved && !apple}
           onChange={(v) => set({ smartHome: v })}
         />
         <TextField
