@@ -529,7 +529,7 @@ const COLD_GLOSS: Record<string, string> = {
   health: 'my sleep, steps, heart rate, workouts',
   location: 'where I am, was or parked; places near here',
   name_place: 'name the place I am at',
-  look: 'what the live camera sees now',
+  look: 'what the live camera sees now, or look again at its last view',
   watch: 'tell me when the camera sees something',
   find_phone: 'ring this phone',
   speech_speed: 'how fast you speak (speech speed)',
