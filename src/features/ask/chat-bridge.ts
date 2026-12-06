@@ -112,6 +112,8 @@ export class ChatBridge {
   private sender: Sender | null = null;
   private current: ChatTail = EMPTY;
   private about: Subject | null = null;
+  /** The screen the user is on, as a line for the answer only (shown.ts screenLine). */
+  private screen = '';
   /** Sent while the chat screen was not there (a page opened by a link): delivered when it is. */
   private waiting: Outgoing[] = [];
   private listeners = new Set<() => void>();
@@ -161,6 +163,11 @@ export class ChatBridge {
     this.emit();
   }
 
+  /** The line telling the model which screen a message from the bar was sent from. */
+  setScreen(line: string) {
+    this.screen = line;
+  }
+
   publish(tail: ChatTail) {
     this.current = tail;
     this.emit();
@@ -179,7 +186,9 @@ export class ChatBridge {
           where: aboutWhere(this.about),
           ...(this.about.id ? { setting: this.about.id } : {}),
         }
-      : {};
+      : this.screen
+        ? { where: this.screen }
+        : {};
     this.about = null;
     if (this.sender) this.sender(message, extra);
     else this.waiting.push({ text: message, ...extra });

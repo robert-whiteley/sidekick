@@ -3,8 +3,10 @@ import { Platform } from 'react-native';
 
 import type {
   CameraConfig,
+  CameraLensInfo,
   CameraStatus,
   CameraStorage,
+  ClipFile,
   DeviceState,
   FrameRef,
   VideoSlice,
@@ -347,6 +349,25 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   ): Promise<{ path: string; width: number; height: number; ms: number; segMs: number }>;
   photoEditUnload?(): Promise<void>;
   /**
+   * A photo upright, small and grey (one byte a pixel, base64), for finding a page's corners in
+   * JS (src/files/doc-edges.ts).
+   */
+  pageGray?(
+    path: string,
+    maxEdge: number,
+  ): Promise<{ width: number; height: number; pixels: string }>;
+  /**
+   * The page in a photo pulled straight into a JPEG at [outPath]. [numbers]: its four corners
+   * as fractions of the photo (x, y, clockwise from the top left), then the page's width and
+   * height in pixels, the brightness that becomes black and the one that becomes white (0–255),
+   * and the largest edge to write.
+   */
+  pageStraighten?(
+    path: string,
+    numbers: number[],
+    outPath: string,
+  ): Promise<{ path: string; width: number; height: number }>;
+  /**
    * Paints plain shapes (src/files/draw-ops.ts, as JSON) on white into a PNG at [outPath], with
    * the phone's own fonts. What to draw is decided in JS (a chart: src/files/chart.ts).
    */
@@ -417,6 +438,25 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   cameraVideoBetween(fromMs: number, toMs: number): Promise<VideoSlice[]>;
   /** Up to [n] keyframes [spacingMs] apart around [atMs], oldest first. */
   cameraFramesAround(atMs: number, n: number, spacingMs: number): Promise<FrameRef[]>;
+  /**
+   * Android: the wake word was heard (or push-to-talk began) at atMs (null = now). The listening
+   * loop calls this itself; it keeps a frame from that moment and holds background work.
+   */
+  cameraMarkWake(atMs?: number | null): void;
+  /**
+   * Android: about n frames from around a question's wake time (0 = the last wake), as files,
+   * oldest first. From the last 30 s of frames while the camera runs, else the nearest keyframes.
+   */
+  cameraFramesAt(atMs: number, n: number): FrameRef[];
+  /** Android: up to n of the last 30 s of frames between two times, spread, as files, oldest first. */
+  cameraRingFrames(fromMs: number, toMs: number, n: number): FrameRef[];
+  /**
+   * Android: one video file of what happened between two times, from padBeforeMs before it to a
+   * couple of seconds after (segments joined without re-encoding); null when no video covers it.
+   */
+  cameraClipBetween(fromMs: number, toMs: number, padBeforeMs: number): Promise<ClipFile | null>;
+  /** Android: the lenses this phone really offers to apps (a lens it keeps to itself is not listed). */
+  cameraLenses(): CameraLensInfo[];
   /** Camera storage per kind, plus free / total / reserve bytes. */
   cameraStorageUsage(): Promise<CameraStorage>;
   /** Heat, battery and memory right now. */

@@ -413,12 +413,20 @@ async function runAction(d: SettingDef, value: SettingValue): Promise<string | n
     case 'calendar_access':
     case 'contacts_access':
     case 'contacts_write_access':
+    case 'photos_access':
+    case 'location_access':
+    case 'phone_calls_access':
+    case 'alerts_access':
     case 'notification_access': {
       const access = (
         {
           calendar_access: 'calendar',
           contacts_access: 'contacts',
           contacts_write_access: 'contactsWrite',
+          photos_access: 'photos',
+          location_access: 'location',
+          phone_calls_access: 'phoneCalls',
+          alerts_access: 'alerts',
         } as const
       )[d.id as 'calendar_access'];
       const r = await requestAccess(access ?? 'notifications');

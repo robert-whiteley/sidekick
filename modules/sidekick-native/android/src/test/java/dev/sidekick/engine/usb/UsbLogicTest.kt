@@ -149,6 +149,26 @@ class UsbLogicTest {
     assertEquals(1, UvcLogic.fallbacks(listOf(UvcMode(true, 640, 480, listOf(30))), 1280, 720, 10).size)
   }
 
+  @Test fun fullHdThatSendsNothingFallsBackThroughHdBeforeVga() {
+    val modes = listOf(
+      UvcMode(true, 1920, 1080, listOf(30, 15)), UvcMode(true, 1280, 720, listOf(30)),
+      UvcMode(true, 640, 480, listOf(30)), UvcMode(false, 640, 480, listOf(15)),
+    )
+    assertEquals(
+      listOf(UvcChoice(true, 1920, 1080, 15), UvcChoice(true, 1280, 720, 30), UvcChoice(true, 640, 480, 30), UvcChoice(false, 640, 480, 15)),
+      UvcLogic.fallbacks(modes, 1920, 1080, 10),
+    )
+    // 720p wanted: no extra step.
+    assertEquals(3, UvcLogic.fallbacks(modes, 1280, 720, 10).size)
+  }
+
+  @Test fun payloadsThatAreNotPicturesAreNeverChosen() {
+    // A camera that offers H.264 (frame-based) beside MJPEG: H.264 is left alone even if it is bigger.
+    val modes = listOf(UvcMode(false, 1920, 1080, listOf(30), usable = false), UvcMode(true, 1280, 720, listOf(30)))
+    assertEquals(UvcChoice(true, 1280, 720, 30), UvcLogic.pick(modes, 1920, 1080, 10))
+    assertNull(UvcLogic.pick(listOf(UvcMode(false, 1920, 1080, listOf(30), usable = false)), 1280, 720, 10))
+  }
+
   @Test fun aSwappedInCameraReplacesTheHeldOne() {
     assertTrue(UvcLogic.replaceOnOpen(null, "/dev/bus/usb/001/002"))
     assertTrue(UvcLogic.replaceOnOpen("/dev/bus/usb/001/002", "/dev/bus/usb/001/003"))

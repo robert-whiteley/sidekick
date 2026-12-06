@@ -1,6 +1,10 @@
 import { AppState, Platform } from 'react-native';
 
-import SidekickNative from '../../modules/sidekick-native';
+import SidekickNative, {
+  type CameraLensInfo,
+  type ClipFile,
+  type FrameRef,
+} from '../../modules/sidekick-native';
 import { cameraConfigFor, cameraNotice, cameraStartTook } from './camera-logic';
 import { currentTuning } from './device-profile';
 import { isDownloaded, modelPath } from './downloads';
@@ -131,6 +135,58 @@ export function holdLiveCamera(hold: boolean) {
     SidekickNative.cameraHold(hold);
   } catch {
     // Camera module missing: nothing to hold.
+  }
+}
+
+/**
+ * The frames a question is about: about [n] from around when it was asked (the wake word, or
+ * push-to-talk), not from when the answer starts. [atMs] 0 = the last wake. From the last 30 s
+ * of frames while the camera runs, else the nearest stored keyframes; [] when there are none.
+ */
+export function framesForQuestion(n: number, atMs = 0): FrameRef[] {
+  if (!android || n <= 0) return [];
+  try {
+    return SidekickNative.cameraFramesAt(atMs, n);
+  } catch {
+    return [];
+  }
+}
+
+/** Up to [n] frames spread over [fromMs, toMs] of the last 30 s (for a look back a few seconds). */
+export function recentFrames(fromMs: number, toMs: number, n: number): FrameRef[] {
+  if (!android || n <= 0) return [];
+  try {
+    return SidekickNative.cameraRingFrames(fromMs, toMs, n);
+  } catch {
+    return [];
+  }
+}
+
+/** The lenses this phone really offers the live camera ([] on iPhone or when it can't say). */
+export function cameraLenses(): CameraLensInfo[] {
+  if (!android) return [];
+  try {
+    return SidekickNative.cameraLenses();
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * One video file of what happened between two times, from [padBeforeMs] before to a couple of
+ * seconds after; null when no video covers it any more (play the keyframes instead). Check
+ * `partial` before saying the whole span is there.
+ */
+export async function clipBetween(
+  fromMs: number,
+  toMs: number,
+  padBeforeMs = 4_000,
+): Promise<ClipFile | null> {
+  if (!android) return null;
+  try {
+    return await SidekickNative.cameraClipBetween(fromMs, toMs, padBeforeMs);
+  } catch {
+    return null;
   }
 }
 
