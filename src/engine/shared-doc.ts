@@ -32,19 +32,12 @@ import {
   type Attachment,
   attachedName,
   clockOf,
-  combinePrompt,
-  DOC_NOTHING_FOUND,
-  usefulNotes,
   DOC_LIMITS,
-  DOC_SYSTEM,
   docLabel,
-  docParts,
-  docPrompt,
   firstUrl,
   labelSpeakers,
   parseRecordingLines,
-  partPrompt,
-  pdfPartLine,
+  unreadLine,
   recordingReadyLine,
   SHEET_SUMMARY_QUESTION,
   sheetSaveAs,
@@ -54,6 +47,7 @@ import {
   videoText,
 } from './shared-doc-logic';
 import { answerSheetQuestion, SHEET_SYSTEM } from './sheet-query';
+import { type ReadAsk, readAndAnswer } from './long-read';
 import { errorLabel, logLabel } from './log';
 
 export type SharedAnswer = {
@@ -124,18 +118,23 @@ export async function fileAttachment(
           return { kind: 'image', name, at, path, typeLabel };
         }
         {
-          // Only the first pages that fit one reading; the page count is the PDF reader's.
+          // Opened with the first pages that fit one reading (the page count is the PDF
+          // reader's); the rest is read when it is first asked about (wholePdf), so the copy
+          // stays until then.
           const pdf = await readPdf(path, { maxChars: ATTACHED_PDF_CHARS });
-          if (!pdf.text.trim())
+          if (!pdf.text.trim() && pdf.pagesRead >= pdf.pages)
             return { kind: 'pdf', name, at, error: "I couldn't find any text in this PDF." };
+          const more = pdf.pagesRead < pdf.pages;
+          keepFile = more;
           return {
             kind: 'pdf',
             name,
             at,
             text: pdf.text,
-            partial: !pdf.complete || pdf.pagesRead < pdf.pages,
+            partial: !pdf.complete || more,
             pages: pdf.pages,
             pagesRead: pdf.pagesRead,
+            ...(more ? { path } : {}),
           };
         }
       case 'text':
@@ -438,53 +437,59 @@ export function cancelRecording(id: string) {
 
 // --- Answers ---
 
-/** Reads [text] (one pass, or notes from each part, then the answer from the notes). */
+/**
+ * Reads [text] and answers: one pass, or part by part when it is long (long-read.ts: all of it
+ * or a look-up, as the model says the request needs).
+ */
 export async function answerFromText(
   label: string,
   text: string,
   question: string,
   onText: (full: string) => void,
   onStatus: (line: string) => void = () => {},
+  more: Partial<ReadAsk> = {},
 ): Promise<{ text: string; ms: number }> {
-  const t0 = Date.now();
-  const { parts, partial } = docParts(text);
-  const ask = (prompt: string, maxTokens: number, stream: (full: string) => void) =>
-    askLlm(prompt, null, stream, { system: DOC_SYSTEM, maxTokens, scratch: true });
-  let answer: string;
-  if (parts.length <= 1) {
-    onStatus('Reading…');
-    answer = (
-      await ask(docPrompt(question, label, parts[0] ?? ''), DOC_LIMITS.answerTokens, onText)
-    ).text;
-  } else {
-    const notes: string[] = [];
-    for (let i = 0; i < parts.length; i++) {
-      onStatus(`Reading part ${i + 1} of ${parts.length}…`);
-      notes.push(
-        (
-          await ask(
-            partPrompt(question, label, i, parts.length, parts[i]),
-            DOC_LIMITS.noteTokens,
-            () => {},
-          )
-        ).text,
-      );
-    }
-    if (!usefulNotes(notes).length && !answerStopped()) {
-      answer = DOC_NOTHING_FOUND;
-      onText(answer);
-    } else {
-      onStatus('Writing the answer…');
-      answer = (await ask(combinePrompt(question, label, notes), DOC_LIMITS.answerTokens, onText))
-        .text;
-    }
+  const r = await readAndAnswer(
+    { what: label, sections: [{ label, text }], question, ...more },
+    onText,
+    onStatus,
+  );
+  return { text: r.text, ms: r.ms };
+}
+
+/** Pages read of an attached PDF at most (a long book has a few hundred). */
+const ATTACHED_PDF_PAGES = 3000;
+
+/**
+ * An attached PDF opened with only its first pages: the rest is read now, page by page (text in
+ * the page, else OCR), with the page shown as progress; Stop ends it and what was read so far
+ * is kept. Returns what changed on the attachment (nothing when it was whole already).
+ */
+export async function wholePdf(
+  a: Attachment,
+  onStatus: (line: string) => void,
+): Promise<Partial<Attachment>> {
+  if (a.kind !== 'pdf' || !a.path || !a.pages || (a.pagesRead ?? 0) >= a.pages) return {};
+  try {
+    const pdf = await readPdf(a.path, {
+      maxPages: ATTACHED_PDF_PAGES,
+      onPage: (i, of) => onStatus(`Reading page ${i + 1} of ${of}…`),
+      stop: answerStopped,
+    });
+    const whole = pdf.pagesRead >= pdf.pages;
+    // All of it is text in the chat now: the copy in the cache isn't needed.
+    if (whole) SidekickNative.deleteFile(a.path);
+    return {
+      text: pdf.text,
+      pages: pdf.pages,
+      pagesRead: pdf.pagesRead,
+      partial: !pdf.complete || !whole,
+      ...(whole ? { path: undefined } : {}),
+    };
+  } catch (e) {
+    console.log(`[share] pdf read failed: ${errorLabel(e)}`);
+    return {};
   }
-  answer = answer.trim();
-  if (partial) {
-    answer = `${answer}\n\n(It was too long to read all of it: this is from the first part.)`;
-    onText(answer);
-  }
-  return { text: answer, ms: Date.now() - t0 };
 }
 
 const pageSource = (url: string, title: string, text: string): WebSource => ({
@@ -586,7 +591,10 @@ export async function answerShared(
     onText(a.text!);
     return { text: a.text!, ms: 0 };
   }
-  const r =
+  // A long PDF opened with its first pages: the rest is read now, once, and kept.
+  const whole = await wholePdf(a, onStatus);
+  if (Object.keys(whole).length) a = { ...a, ...whole };
+  const r: SharedAnswer & { page?: { title: string; text: string } } =
     a.kind === 'page' && a.url
       ? await answerAboutPage(
           a.url,
@@ -596,17 +604,99 @@ export async function answerShared(
           offRecord,
           a.text ? { title: a.name, text: a.text } : undefined,
         )
-      : await answerFromText(docLabel(a), a.text ?? '', q, onText, onStatus);
-  // A PDF read in part: the answer says which pages it is from.
-  const part = a.kind === 'pdf' ? pdfPartLine(a) : null;
+      : await readAndAnswer(
+          {
+            what: docLabel(a),
+            sections: a.sections ?? [{ label: docLabel(a), text: a.text ?? '' }],
+            question: q,
+          },
+          onText,
+          onStatus,
+        );
+  // Not all of it could be read (a PDF's pages, a file over the limit): the answer says so.
+  const part = unreadLine(a);
   if (part) {
     r.text = `${r.text}\n\n${part}`;
     onText(r.text);
   }
+  if (Object.keys(whole).length) r.update = { ...r.update, ...whole };
   if (!offRecord && a.kind !== 'selection' && !('waitingOnline' in r && r.waitingOnline))
     await rememberExchange(`${q} (about ${docLabel(a)})`, r.text).catch(() => {});
   return r;
 }
+
+/**
+ * The content of a file asked for about an attachment ("turn this into slides", "make a
+ * calendar file of the dates in it"; save-as.ts makes the file): the attachment answered like
+ * any question about it, with the shape the file's kind needs said after the request and more
+ * room to write. A spreadsheet's figures are worked out exactly first (query_sheet) when the
+ * request is a calculation, and written from that result. Empty when there is nothing to go on.
+ */
+export async function contentFromAttachment(
+  a: Attachment,
+  question: string,
+  shape: { shape: string; rows: boolean },
+  onStatus: (line: string) => void,
+  offRecord: boolean,
+): Promise<{ text: string; update?: Partial<Attachment> }> {
+  if (a.error || ((a.kind === 'audio' || a.kind === 'video') && !a.text && !a.frames?.length))
+    return { text: '' };
+  const q = question.trim() || 'Put this in a file.';
+  const more = { ...shape, answerTokens: FILE_TOKENS };
+  const silent = () => {};
+  if (a.kind === 'sheet' && a.sheets?.length) {
+    onStatus('Working it out…');
+    const summary = a.summary ?? sheetSummary(a.sheets);
+    const worked = await answerSheetQuestion(q, a.sheets, 0, sheetAsk, new Date()).catch(
+      () => null,
+    );
+    const room = Math.max(1000, DOC_LIMITS.singleChars - summary.length - 2);
+    const rows = (a.text ?? sheetText(a.sheets)).slice(0, room);
+    const body =
+      worked?.kind === 'answer' && !worked.sheets
+        ? `${summary}\n\nWorked out exactly for this request:\n${worked.text}`
+        : `${summary}\n\n${rows}`;
+    return { text: (await answerFromText(docLabel(a), body, q, silent, onStatus, more)).text };
+  }
+  if (a.kind === 'page' && a.url) {
+    const r = await answerAboutPage(
+      a.url,
+      `${q}\n${shape.shape}`,
+      silent,
+      onStatus,
+      offRecord,
+      a.text ? { title: a.name, text: a.text } : undefined,
+    );
+    return { text: r.waitingOnline ? '' : r.text };
+  }
+  const update: Partial<Attachment> = await wholePdf(a, onStatus);
+  a = { ...a, ...update };
+  let body = a.text ?? '';
+  if (a.kind === 'video') {
+    const frameNotes =
+      a.frameNotes ?? (a.frames?.length ? await describeFrames(a.frames, onStatus) : '');
+    body = videoText({ ...a, frameNotes });
+    if (frameNotes !== a.frameNotes) Object.assign(update, { frameNotes, frames: [] });
+  }
+  if (!body.trim()) return { text: '', update };
+  const r = await readAndAnswer(
+    {
+      what: docLabel(a),
+      sections: a.sections ?? [{ label: docLabel(a), text: body }],
+      question: q,
+      ...more,
+    },
+    silent,
+    onStatus,
+  );
+  return { text: r.stopped ? '' : r.text, update };
+}
+
+/**
+ * Tokens for the content of a file written from an attachment: with the text of one reading
+ * (about 2,300 tokens) it still fits the model's 4,096.
+ */
+const FILE_TOKENS = 1200;
 
 /**
  * A question with a table pasted into it (shared-doc-logic.ts pastedTable): answered like an

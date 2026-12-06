@@ -223,6 +223,9 @@ object MicLoop {
     pttPartials.reset()
     // Speech-to-text may have been let go while it was quiet: load it while the user talks.
     SpeechEngine.warmAsr()
+    // Not loaded at all yet (the first press of a start): the load begins with the press, not
+    // with the first live words. Not for the interpreter's other languages (another model).
+    if (partials) SpeechAtStart.onMicPressed(ctx)
     ensureRunning(ctx)
   }
 
@@ -549,9 +552,14 @@ object MicLoop {
             OwnerBarge.Step.VERIFY -> {
               val clip = ownerGate.clip()
               val id = ownerCheck
-              // Sidekick alone just before the clip: its voice as the clip holds it (EchoWindow).
-              val before = echoWin.latest(heard.total)?.let { heard.range(it.first, it.last + 1) }
-              quick.execute { checkOwner(engine, clip, id, before) }
+              // Sidekick alone just before the clip began (the speech put in front of it
+              // included): its voice as the clip holds it (EchoWindow). [heard] doesn't hold this
+              // chunk yet.
+              val clipStart = heard.total + samples.size - ownerGate.startedAgo()
+              val before = echoWin.latest(clipStart)?.let { heard.range(it.first, it.last + 1) }
+              val pooled = ownerGate.pooledMs()
+              val pre = ownerGate.preMs()
+              quick.execute { checkOwner(engine, clip, id, before, pooled, pre) }
             }
             OwnerBarge.Step.REJECT -> barge.reset()
             OwnerBarge.Step.NONE -> {}
@@ -1084,7 +1092,7 @@ object MicLoop {
    * voice is taken out with its voiceprint from [before] (the mic just before the clip, Sidekick
    * alone), else the one from earlier in this stretch.
    */
-  private fun checkOwner(engine: SpeechEngine, clip: FloatArray, id: Int, before: FloatArray?) {
+  private fun checkOwner(engine: SpeechEngine, clip: FloatArray, id: Int, before: FloatArray?, pooledMs: Int = 0, preMs: Int = 0) {
     val owner = OwnerVoice.centroid
     val ok =
       if (owner == null) true
@@ -1104,7 +1112,10 @@ object MicLoop {
           Log.i(
             TAG,
             "barge-in voice check: similarity $plain, without Sidekick's voice ${without ?: "-"} " +
-              "(${clip.size * 1000L / SAMPLE_RATE} ms, $from; owner from ${OwnerBarge.BARGE_IN_VOICE})",
+              "(${clip.size * 1000L / SAMPLE_RATE} ms" +
+              (if (pooledMs > 0) ", $pooledMs ms of it said just before" else "") +
+              (if (preMs > 0) ", $preMs ms of speech from before the clip" else "") +
+              ", $from; owner from ${OwnerBarge.BARGE_IN_VOICE})",
           )
           OwnerBarge.isOwner(v, owner, echo)
         } catch (t: Throwable) {

@@ -13,6 +13,7 @@ import { guardWrite, mayGrowMemory } from '@/engine/storage-guard';
 import { isAgreement, isConsentQuestion, CONSENT_WINDOW_MS, lineFate } from './consent';
 import { EMBED_DIMS, getDb, vecParam } from './db';
 import { deleteActivity } from './activity';
+import { afterMomentsDeleted, beforeMomentsDeleted, clearTimeline } from './timeline';
 import { appendSeen, captureText } from './photo-text';
 import { OCR_FOUND, OCR_NO_TEXT, readPendingPhotoText, readTextOf } from './photo-ocr';
 import {
@@ -1379,6 +1380,9 @@ async function deletePhotos(where: string, params: (number | string)[]) {
 async function deleteMoments(where: string, params: (number | string)[]) {
   const db = await getDb();
   await deletePhotos(where, params);
+  // Thumbnails and fast vectors of camera and video frames (frame_meta, video_segments and the
+  // moments' other rows go with the moments by their foreign keys).
+  await beforeMomentsDeleted(where, params);
   for (const table of ['moments_vec', 'photos_vec']) {
     await db.execute(
       `DELETE FROM ${table} WHERE id IN (SELECT id FROM moments WHERE ${where})`,
@@ -1386,7 +1390,17 @@ async function deleteMoments(where: string, params: (number | string)[]) {
     );
   }
   await db.execute(`DELETE FROM moments WHERE ${where}`, params);
+  await afterMomentsDeleted();
   scheduleReclaim();
+}
+
+/** One video read from a link or file: its text, its frames and its listing, all of it. */
+export async function forgetVideo(sourceId: number) {
+  const ids =
+    '(SELECT moment_id FROM video_segments WHERE source_id = ? UNION SELECT moment_id FROM frame_meta WHERE video_source = ?)';
+  await deleteMoments(`id IN ${ids}`, [sourceId, sourceId]);
+  const db = await getDb();
+  await db.execute('DELETE FROM video_sources WHERE id = ?', [sourceId]);
 }
 
 export const deleteMoment = (id: number) => deleteMoments('id = ?', [id]);
@@ -1435,6 +1449,8 @@ export async function deleteEverything() {
   // Phone search's photo index (the photos themselves are not touched).
   await db.execute('DELETE FROM gallery_vec');
   await db.execute('DELETE FROM gallery');
+  // Scenes, the videos read from links, and the fast frame vectors.
+  await clearTimeline();
   liveTranscript.clear();
   await reclaimSpace({ force: true });
 }
@@ -1468,11 +1484,36 @@ export async function exportEverything(): Promise<string> {
   const activity = (
     await db.execute('SELECT at, tool, kind, app, item, status, note, by FROM activity ORDER BY at')
   ).rows;
+  // What the camera and link videos added beyond the moments: frame details, scenes, videos.
+  const frames = (
+    await db.execute(
+      'SELECT moment_id, src, lens, w, h, sharp, dark, motion, ocr_text, caption, scene_id, video_source, video_ms FROM frame_meta ORDER BY moment_id',
+    )
+  ).rows;
+  const scenes = (
+    await db.execute(
+      'SELECT id, start_at, end_at, place, lat, lon, key_moment_id, n_frames, caption, kind FROM scenes ORDER BY start_at',
+    )
+  ).rows;
+  const videos = (
+    await db.execute(
+      'SELECT id, kind, url, title, channel, duration_ms, ingested_at, captions, state FROM video_sources ORDER BY id',
+    )
+  ).rows;
+  const videoSegments = (
+    await db.execute(
+      'SELECT moment_id, source_id, t_start_ms, t_end_ms FROM video_segments ORDER BY source_id, t_start_ms',
+    )
+  ).rows;
   const json = JSON.stringify(
     {
       exportedAt: new Date().toISOString(),
       // What Sidekick did for you (Memory → Activity).
       activity,
+      frames,
+      scenes,
+      videos,
+      videoSegments,
       moments: moments.map((m) => ({
         ...m,
         photo_path: m.photo_path ? `photos/${String(m.photo_path).split('/').pop()}` : null,
