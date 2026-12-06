@@ -834,7 +834,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'missed',
-    desc: 'short summary of my unread notifications (what I missed), by person and app',
+    desc: 'short summary of my unread notifications (what I missed), by person and app; or clear, snooze them',
     kind: 'info',
     args: {
       do: oneOf(['summary', 'clear', 'snooze']),

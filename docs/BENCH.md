@@ -2485,3 +2485,12 @@ context 96/102 (main 95–96). The decide and fill score lines were not read fro
 decide cases (Google search, opening hours, an unknown term) and `LENS_CASES` (phone bench, not run).
 Prompt budgets raised for the lookup line (+76 characters) and `lens_search` (a turn tool, read only
 with a photo): sorter rows 11,810 / 10,950 / 11,185 / 11,495, rare-state lines 660.
+
+### Notifications: clear and snooze named in the `missed` lines (feat/int-notify, 6 Dec)
+
+The sorter line for `missed` and the tool's description now say "clear or snooze them" (the
+description reads "or clear, snooze them"), with the argument `do` (summary, clear, snooze), `from`
+and `minutes` filled by the argument step. Without those words the model had no way to choose
+clear or snooze. The added characters fit inside the existing prompt budgets, so no budget was
+raised. Cases added: `p-missed-clear` and `p-missed-snooze` (decide), and a clear and a snooze case
+with expected arguments (fill). Scores of the run are in the PR (#248).
