@@ -322,3 +322,43 @@ export const FAILURE_TEXT: Record<BackupFailure, string> = {
   'needs-update': 'This version of the app can’t do backups yet. Update Sidekick from the store.',
   io: 'The phone couldn’t read or write the file. Nothing was changed.',
 };
+
+/** A made backup waits in the app's own folder for the share sheet's target to read it. */
+export const KEEP_MADE_MS = 24 * 3_600_000;
+
+/** The made backups to remove now: older than a day (the share that wanted them is long over). */
+export function staleBackups(
+  files: { name: string; modifiedAt: number | null }[],
+  now: number,
+): string[] {
+  return files
+    .filter((f) => isBackupName(f.name) && now - (f.modifiedAt ?? 0) > KEEP_MADE_MS)
+    .map((f) => f.name);
+}
+
+/**
+ * A file shared into Sidekick (or opened with it) that is a backup: it goes to the Backup page
+ * to be restored, not into the chat as an attachment. Told by its name; whether it really is
+ * one is checked when it is opened.
+ */
+export function isSharedBackup(item: { filePath?: string; fileName?: string }): boolean {
+  return !!item.filePath && isBackupName(item.fileName ?? item.filePath);
+}
+
+/**
+ * Whether [path] is a file inside [dir]. The Backup page takes a shared file's path from its
+ * route, which a link from outside could also set: only a file in the app's own share folder is
+ * accepted, so no other file can be opened (or removed after a failed restore) that way.
+ */
+export function insideDir(path: unknown, dir: string): path is string {
+  if (typeof path !== 'string') return false;
+  const root = dir.replace(/\/+$/, '');
+  return (
+    !!root &&
+    path.startsWith(`${root}/`) &&
+    !path
+      .slice(root.length + 1)
+      .split('/')
+      .some((p) => p === '..' || p === '.' || p === '')
+  );
+}

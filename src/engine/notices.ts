@@ -56,6 +56,14 @@ export function actionable(n: Pick<Notice, 'armAt' | 'expiresAt'>, now: number):
   return true;
 }
 
+/**
+ * The label of the button that closes a decision card without acting (NoticeLines): Cancel on an
+ * approval card, Not now on another. Also what the card pass offers as the card's B (decide.ts).
+ */
+export function dismissLabel(n: Pick<Notice, 'armAt' | 'expiresAt'>): string {
+  return n.armAt !== undefined || n.expiresAt !== undefined ? 'Cancel' : 'Not now';
+}
+
 const DECISION_REPEAT_MS = 24 * 60 * 60_000;
 
 export class Notices {
