@@ -130,6 +130,12 @@ const BUGS: [string, string, string[], DeviceState?][] = [
 // Live video (Area D): questions about what the camera sees now or saw earlier are `look`, with
 // the camera on or off; questions that only share words with them are not.
 const LOOKS: [string, string, string[], { cameraOn?: boolean }?][] = [
+  ['lk-vc1', 'How many gates did I pass?', ['do:look'], { cameraOn: true }],
+  ['lk-vc2', 'Where did I leave my keys?', ['do:look'], { cameraOn: true }],
+  ['lk-vc3', 'What did the street sign say a few minutes ago?', ['do:look'], { cameraOn: true }],
+  ['lk-vc4', 'Earlier on my walk, where did I see my keys?', ['do:look'], { cameraOn: true }],
+  ['lk-vc5', 'Which trees did I walk past earlier?', ['do:look'], { cameraOn: true }],
+  ['lk-vc6', 'Search my memory for keys I saw today', ['do:look'], { cameraOn: true }],
   ['lk-now1', 'What am I looking at?', ['do:look'], { cameraOn: true }],
   ['lk-now2', 'What does this sign say?', ['do:look'], { cameraOn: true }],
   ['lk-now3', 'What type of tree is this?', ['do:look'], { cameraOn: true }],
