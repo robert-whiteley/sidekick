@@ -54,7 +54,7 @@ Full app updates come through Google Play or the App Store.
 
 ## Camera, microphone and other permissions
 
-Sidekick asks for each permission when you first use the feature that needs it. You can refuse or withdraw it in the app's Settings or in Android settings. The camera and microphone are only used while you have listening or the camera turned on, and Android shows its indicator whenever they are in use. Consent mode, which is on by default where the law requires everyone's agreement to record, keeps nothing of voices that haven't agreed.
+Sidekick asks for each permission when you first use the feature that needs it. Nearby devices (Bluetooth) is asked only if you ask Sidekick to turn Bluetooth on or to say what is connected; Sidekick uses it for that and never scans for or records devices around you. You can refuse or withdraw it in the app's Settings or in Android settings. The camera and microphone are only used while you have listening or the camera turned on, and Android shows its indicator whenever they are in use. Consent mode, which is on by default where the law requires everyone's agreement to record, keeps nothing of voices that haven't agreed.
 
 If you turn the live camera on, it keeps filming while your phone is locked, until you pause or stop it from the notification. You can turn this off in Settings → Camera & audio. Video and frames stay on the phone.
 
