@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+
+import { hasPassphrase } from '@/backup/backup';
 
 import { backupNow, driveBackupOn } from '@/engine/drive-backup-schedule';
 import { googleConfigured } from '@/integrations/google';
@@ -14,7 +17,13 @@ export function DriveBackupSection() {
   const [on, setOn] = useState(driveBackupOn);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [encrypted, setEncrypted] = useState<boolean | null>(null);
   useEffect(() => onPrefsChange(() => setOn(driveBackupOn())), []);
+  useFocusEffect(
+    useCallback(() => {
+      void hasPassphrase().then(setEncrypted);
+    }, []),
+  );
   if (!googleConfigured()) return null;
   return (
     <Section title="Google Drive backup">
@@ -42,6 +51,12 @@ export function DriveBackupSection() {
       ) : (
         <NavRow {...pageText('connections')} href="/settings/connections" />
       )}
+      {on && encrypted === false ? (
+        <AppText variant="bodySmall" tone="muted">
+          These backups are not encrypted and can’t be restored in the app. Set a passphrase under
+          Backup and restore to change that.
+        </AppText>
+      ) : null}
       {msg ? (
         <AppText variant="bodySmall" tone="muted">
           {msg}

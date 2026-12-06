@@ -88,6 +88,38 @@ object InterpretAsr {
   }
 
   /**
+   * The interpreter is opening: loads what the first turn will use, so it is heard as fast as the
+   * later ones (Pixel 5, 4 Dec: 7.1 s for the first line, 1.6–2.1 s after). The usual speech
+   * models (the owner's English and the voice detector [hear] asks first), then [kind]'s own
+   * model unless Listen's copy serves it. A turn that ends meanwhile waits for this load under
+   * the same lock and never loads a second copy. Never throws: [hear] reports what is missing.
+   */
+  @Synchronized
+  fun warm(ctx: Context, kind: String, dir: String, language: String) {
+    val t0 = System.nanoTime()
+    val usual = runCatching { Speech.engine(ctx, MicLoop.wakeKeywords) }.isSuccess
+    // Let go after a quiet while: loaded again now rather than at the first line.
+    if (usual) runCatching { SpeechEngine.warmAsr() }
+    val own =
+      runCatching {
+        val models = Speech.modelsDir(ctx)
+        val k = "$kind|$dir|$language"
+        if (kind == "main" || (kind == "parakeet" && AsrChoice.dir(models) == dir)) return@runCatching "shared"
+        if (key != k) {
+          unload()
+          rec = build(models, kind, dir, language)
+          key = k
+        }
+        "loaded"
+      }.getOrElse { "failed" }
+    Log.i(
+      TAG,
+      "ahead of the first turn: $kind $language $own, usual speech models ${if (usual) "in" else "not loaded"}, " +
+        "${(System.nanoTime() - t0) / 1_000_000} ms",
+    )
+  }
+
+  /**
    * Whisper sometimes adds bracketed sound tags ("[Music]", "(laughs)"); they aren't speech.
    * Canary writes a space before punctuation, sometimes twice ("Orten .", "ist ? ?"); one mark
    * is kept, against the word.

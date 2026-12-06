@@ -1,0 +1,397 @@
+/**
+ * Approval of what reaches other apps and other people: the risk every catalog tool declares,
+ * the one decision "run, ask or refuse" made from it by code (never by the model), and the card's
+ * content (target app, recipients, the exact text, a thumbnail per attachment).
+ *
+ * Risk levels, lowest first:
+ * - read: gives an answer from data kept on the phone (own memory, another app's data, location);
+ * - device: acts on the phone itself (torch, volume, a saved file, the camera);
+ * - app: reaches another app (opens it, adds to its data: calendar, notes, music, maps);
+ * - send: sends or shares something to a person or another app's recipients (message, email,
+ *   call, share sheet);
+ * - delete: deletes something (an event, a contact, a note, a file).
+ *
+ * "Ask before using other apps" (a setting, on by default) decides only read, device and app, and
+ * only for a tool that has a target app. send and delete are always confirmed: the setting never
+ * turns that off. Pure; the state and the card are approvals.ts. Tested in
+ * __tests__/approval-test.ts.
+ */
+
+import type { Draft } from '@/integrations/types';
+
+export const RISKS = ['read', 'device', 'app', 'send', 'delete'] as const;
+export type Risk = (typeof RISKS)[number];
+
+/** Risks that are confirmed every time, whatever the setting says. */
+export const ALWAYS_CONFIRM: readonly Risk[] = ['send', 'delete'];
+export const alwaysConfirm = (r: Risk): boolean => ALWAYS_CONFIRM.includes(r);
+
+/**
+ * What a tool declares. app: the app or function it reaches ("Calendar"), null for Sidekick's
+ * own data and screen (no card for those). own: the tool's handler shows its own confirmation
+ * (a draft card with Send, a delete card with Delete) that names what goes and needs a tap, so
+ * the gate does not ask first as well. `by` makes one argument choose the risk ("do": "delete").
+ */
+export type ToolRisk = {
+  risk: Risk;
+  app: string | null;
+  own?: boolean;
+  by?: { arg: string; values: Record<string, Partial<Omit<ToolRisk, 'by'>>> };
+};
+
+const t = (risk: Risk, app: string | null, own = false): ToolRisk => ({ risk, app, own });
+
+/**
+ * One line per catalog tool (a test fails for a tool with none, and for a line with no tool).
+ * A tool added to the catalog by another change declares its risk here, or on its spec (`risk`).
+ */
+export const TOOL_RISK: Record<string, ToolRisk> = {
+  // Sidekick's own memory, answers and screen
+  memory_search: t('read', null),
+  last_photo: t('read', null),
+  show_saved: t('read', null),
+  recap: t('read', null),
+  research: t('read', null),
+  activity: t('read', null),
+  help: t('read', null),
+  calculate: t('read', null),
+  convert: t('read', null),
+  date: t('read', null),
+  time_in: t('read', null),
+  weather: t('read', null),
+  play_recording: t('read', null),
+  screen_text: t('read', null),
+  list_watches: t('read', null),
+  make_picture: t('device', null),
+  edit_photo: t('device', null),
+  save_as: t('device', null),
+  remember: {
+    risk: 'device',
+    app: null,
+    by: { arg: 'do', values: { forget: { risk: 'delete', own: true } } },
+  },
+  routine: {
+    risk: 'device',
+    app: null,
+    by: { arg: 'do', values: { delete: { risk: 'delete', own: true } } },
+  },
+  todo_list: {
+    risk: 'device',
+    app: null,
+    by: { arg: 'do', values: { delete: { risk: 'delete', own: true } } },
+  },
+  reminder: t('device', null),
+  name_place: t('device', null),
+  look: t('device', null),
+  watch: t('device', null),
+  stop_watching: t('device', null),
+  camera: t('device', null),
+  camera_setting: t('device', null),
+  find_phone: t('device', null),
+  speech_speed: t('device', null),
+  listening: t('device', null),
+  app_setting: t('device', null),
+  feedback: t('send', 'Email', true),
+  translate: t('device', null),
+  interpreter: t('device', null),
+  repeat: t('device', null),
+  new_chat: t('device', null),
+  scan: t('device', null),
+  // Other apps' data, read for the user's own answer
+  find_on_phone: t('read', 'Photos and files'),
+  read_messages: t('read', 'Messages'),
+  texts: t('read', 'Messages'),
+  calls: t('read', 'Phone'),
+  clipboard: t('read', 'Clipboard'),
+  calendar: t('read', 'Calendar'),
+  phone_info: t('read', 'Phone'),
+  health: t('read', 'Health'),
+  birthdays: t('read', 'Contacts'),
+  contact_number: t('read', 'Contacts'),
+  location: t('read', 'Location'),
+  missed: t('read', 'Notifications'),
+  // Reaches another app
+  event: t('app', 'Calendar', true),
+  move_event: t('app', 'Calendar', true),
+  add_contact: t('app', 'Contacts'),
+  change_contact: t('app', 'Contacts', true),
+  alarm: t('app', 'Clock'),
+  timer: t('app', 'Clock'),
+  navigate: t('app', 'Maps'),
+  ride: t('app', 'Ride app'),
+  app_search: t('app', 'Other apps'),
+  play: t('app', 'Music'),
+  media: t('app', 'Music'),
+  open_app: t('app', 'Other apps'),
+  run_automation: t('app', 'Automations'),
+  phone_setting: t('device', 'Phone settings'),
+  camera_app: t('app', 'Camera'),
+  smart_home: {
+    risk: 'app',
+    app: 'Home Assistant',
+    by: { arg: 'do', values: { state: { risk: 'read' } } },
+  },
+  note: {
+    risk: 'app',
+    app: 'Notes',
+    by: { arg: 'do', values: { delete: { risk: 'delete', own: true } } },
+  },
+  // Sends to a person: each makes its own card with the recipient and the words and waits for a tap
+  message: t('send', 'Messages', true),
+  email: t('send', 'Email', true),
+  call: t('send', 'Phone', true),
+  call_back: t('send', 'Phone', true),
+  reply_message: t('send', 'Messages', true),
+  draft: t('send', 'Messages', true),
+  card: t('send', null, true),
+  // Deletes: the card names what goes, the button works after a short delay
+  delete_event: t('delete', 'Calendar', true),
+  delete_contact: t('delete', 'Contacts', true),
+  // Files: sharing and deleting a found file; the share sheet has no card of its own
+  file_action: {
+    risk: 'app',
+    app: 'Files',
+    by: {
+      arg: 'do',
+      values: {
+        share: { risk: 'send', app: 'Share sheet' },
+        delete: { risk: 'delete', own: true },
+        rename: { risk: 'device' },
+        move: { risk: 'device', own: true },
+        favourite: { risk: 'device' },
+        album: { risk: 'device' },
+      },
+    },
+  },
+};
+
+/** What a tool call is, by its declared risk (a spec's own `risk` first, then the table). */
+export function riskOf(
+  tool: string,
+  args: Record<string, unknown> = {},
+  declared?: ToolRisk | Risk,
+): ToolRisk {
+  const base: ToolRisk | undefined =
+    typeof declared === 'string' ? { risk: declared, app: null } : (declared ?? TOOL_RISK[tool]);
+  // Fail closed: a tool with no declared risk is treated as one that sends.
+  if (!base) return { risk: 'send', app: 'Other apps' };
+  const pick = base.by ? base.by.values[String(args[base.by.arg] ?? '')] : undefined;
+  return pick ? { ...base, ...pick, by: undefined } : base;
+}
+
+export type Gate = 'run' | 'ask' | 'refuse';
+
+export type GateInput = {
+  /** The setting "Ask before using other apps". */
+  askBeforeApps: boolean;
+  /** The user chose "Allow for this request" earlier in this request. */
+  grantedForRequest: boolean;
+  /** A routine's run: no one is there to tap a card. */
+  routine: boolean;
+};
+
+/**
+ * The decision for one call, from its risk alone:
+ * - a call that shows its own confirmation runs (the card is the approval);
+ * - send and delete otherwise ask every time (a routine's are refused, nobody is there to tap);
+ * - a tool with no target app is Sidekick's own and runs;
+ * - the rest ask while the setting is on, unless already allowed for this request.
+ */
+export function gateFor(r: ToolRisk, o: GateInput): Gate {
+  if (r.own) return 'run';
+  if (alwaysConfirm(r.risk)) return o.routine ? 'refuse' : 'ask';
+  if (r.app === null) return 'run';
+  if (!o.askBeforeApps || o.grantedForRequest || o.routine) return 'run';
+  return 'ask';
+}
+
+/** The sending mode a draft really gets: sends and calls are never sent by a timer. */
+export type SendMode = 'countdown' | 'instant' | 'ask';
+export function confirmedMode(
+  kind: 'message' | 'email' | 'event' | 'call',
+  wanted: SendMode,
+  askBeforeApps: boolean,
+): SendMode {
+  if (kind !== 'event') return 'ask';
+  return askBeforeApps ? 'ask' : wanted;
+}
+
+// --- The card ---
+
+export type Attachment = { uri: string; name: string; kind: 'image' | 'video' | 'audio' | 'file' };
+
+/** Everything the card says, and everything that is sent. */
+export type ApprovalRequest = {
+  tool: string;
+  risk: Risk;
+  /** The app or function it reaches ("WhatsApp", "Calendar", "Share sheet"). */
+  app: string;
+  /** What is being done, plainly ("Send a message", "Share a photo"). */
+  action: string;
+  recipients: string[];
+  /** The exact text that goes (empty: none). */
+  content: string;
+  attachments: Attachment[];
+};
+
+/** What a payload must equal to be what was approved. */
+export function fingerprint(
+  r: Pick<ApprovalRequest, 'tool' | 'recipients' | 'content' | 'attachments'>,
+): string {
+  return JSON.stringify([
+    r.tool,
+    r.recipients,
+    r.content,
+    r.attachments.map((a) => [a.uri, a.name, a.kind]),
+  ]);
+}
+
+export type Payload = Pick<ApprovalRequest, 'recipients' | 'content' | 'attachments'>;
+
+/** True when what is about to be sent is exactly what the card showed. */
+export function sameAsApproved(approved: ApprovalRequest, actual: Payload): boolean {
+  return fingerprint({ ...approved, ...actual, tool: approved.tool }) === fingerprint(approved);
+}
+
+const clip = (s: string, max: number) => {
+  const x = s.trim();
+  return x.length > max ? `${x.slice(0, max - 1)}…` : x;
+};
+export const CONTENT_MAX = 600;
+
+const SKIP_ARGS = new Set(['do', 'at', 'to', 'name', 'app']);
+
+/**
+ * The card for a tool call, from the call's own arguments only. [extra] carries what the tool's
+ * handler resolved that the arguments do not name (a found file as an attachment, a contact's
+ * number): the card is built from the same values the handler then uses.
+ */
+export function requestFor(
+  tool: string,
+  args: Record<string, unknown>,
+  extra: Partial<
+    Pick<ApprovalRequest, 'recipients' | 'attachments' | 'content' | 'app' | 'action'>
+  > = {},
+  declared?: ToolRisk | Risk,
+): ApprovalRequest {
+  const r = riskOf(tool, args, declared);
+  const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string).trim() : '');
+  const to = str('to') || str('name');
+  const recipients = extra.recipients ?? (r.risk === 'send' && to ? [to] : []);
+  const text =
+    extra.content ??
+    ([str('subject') && `Subject: ${str('subject')}`, str('text') || str('body')]
+      .filter(Boolean)
+      .join('\n') ||
+      Object.entries(args)
+        .filter(([k, v]) => !SKIP_ARGS.has(k) && v !== '' && v !== undefined && v !== null)
+        .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${String(v)}`)
+        .join('\n'));
+  const doing = str('do');
+  return {
+    tool,
+    risk: r.risk,
+    app: extra.app ?? r.app ?? 'Sidekick',
+    action: extra.action ?? `${tool.replace(/_/g, ' ')}${doing ? ` (${doing})` : ''}`,
+    recipients,
+    content: clip(text, CONTENT_MAX),
+    attachments: extra.attachments ?? [],
+  };
+}
+
+/** The lines of the card, in order; the screen draws the same lines plus a thumbnail per attachment. */
+export function cardLines(r: ApprovalRequest): string[] {
+  const out = [`${r.action} in ${r.app}`];
+  if (r.recipients.length) out.push(`To: ${r.recipients.join(', ')}`);
+  if (r.content) out.push(r.content);
+  if (r.attachments.length)
+    out.push(
+      `${r.attachments.length === 1 ? '1 attachment' : `${r.attachments.length} attachments`}: ${r.attachments.map((a) => a.name).join(', ')}`,
+    );
+  return out;
+}
+
+/** The buttons of a card: "this request" is never offered for what always needs a tap. */
+export function cardActions(r: Pick<ApprovalRequest, 'risk'>): { id: string; label: string }[] {
+  const allow = {
+    id: 'allow',
+    label: alwaysConfirm(r.risk) ? (r.risk === 'delete' ? 'Delete' : 'Send') : 'Allow',
+  };
+  return alwaysConfirm(r.risk)
+    ? [allow, { id: 'deny', label: 'Cancel' }]
+    : [
+        allow,
+        { id: 'request', label: 'Allow for this request' },
+        { id: 'deny', label: 'Don’t allow' },
+      ];
+}
+
+/** The line in the record of what Sidekick did. */
+export function auditNote(
+  r: ApprovalRequest,
+  decision: 'allowed' | 'allowed-request' | 'denied' | 'expired',
+): string {
+  const who = r.recipients.length ? ` to ${r.recipients.join(', ')}` : '';
+  const files = r.attachments.length
+    ? ` with ${r.attachments.length} attachment${r.attachments.length === 1 ? '' : 's'}`
+    : '';
+  const verb = {
+    allowed: 'Approved',
+    'allowed-request': 'Approved for this request',
+    denied: 'Not allowed',
+    expired: 'No answer, so not done',
+  }[decision];
+  return `${verb}: ${r.action}${who}${files}`;
+}
+
+/**
+ * What a draft card (message, email, call, event) says, as the same card data: the recipient with
+ * the number or address it will go to, and the exact words. The draft's own fields are what
+ * actions.ts then sends, so the two cannot differ (tested).
+ */
+export function requestForDraft(d: Draft, app?: string): ApprovalRequest {
+  switch (d.kind) {
+    case 'message':
+      return {
+        tool: d.fields.replyKey ? 'reply_message' : 'message',
+        risk: 'send',
+        app: app ?? 'Messages',
+        action: 'Send a message',
+        recipients: [d.fields.to ? `${d.fields.name} (${d.fields.to})` : d.fields.name],
+        content: d.fields.text,
+        attachments: [],
+      };
+    case 'email':
+      return {
+        tool: 'email',
+        risk: 'send',
+        app: 'Email',
+        action: 'Send an email',
+        recipients: [d.fields.to ? `${d.fields.name} (${d.fields.to})` : d.fields.name],
+        content: [d.fields.subject && `Subject: ${d.fields.subject}`, d.fields.body]
+          .filter(Boolean)
+          .join('\n'),
+        attachments: [],
+      };
+    case 'call':
+      return {
+        tool: 'call',
+        risk: 'send',
+        app: 'Phone',
+        action: 'Call',
+        recipients: [d.fields.to ? `${d.fields.name} (${d.fields.to})` : d.fields.name],
+        content: '',
+        attachments: [],
+      };
+    case 'event':
+      return {
+        tool: d.fields.eventId ? 'move_event' : 'event',
+        risk: 'app',
+        app: 'Calendar',
+        action: d.fields.eventId ? 'Change an event' : 'Add an event',
+        recipients: [],
+        content: d.fields.title,
+        attachments: [],
+      };
+  }
+}

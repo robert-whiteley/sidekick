@@ -14,7 +14,11 @@ export type AccessId =
   | 'dnd'
   | 'writeSettings'
   | 'assistant'
-  | 'reminders';
+  | 'reminders'
+  | 'photos'
+  | 'location'
+  | 'phoneCalls'
+  | 'alerts';
 
 export type IntegrationSwitch = {
   id: string;
@@ -72,16 +76,20 @@ export const INTEGRATIONS: Integration[] = [
     id: 'phone',
     name: 'Phone controls',
     description:
-      'Open apps, torch, volume, Do Not Disturb, brightness, and "play X on Spotify". Wi-Fi, Bluetooth, mobile data and airplane mode open their switch: Android doesn’t let apps flip them.',
+      'Open apps, torch, each volume, the ringer, Do Not Disturb, brightness, auto-rotate, the screen timeout, and "play X on Spotify". Wi-Fi, Bluetooth, mobile data and airplane mode open their switch: Android doesn’t let apps flip them.',
     descriptionIphone:
-      'Say "play X on Spotify" or "on YouTube": the app opens at the search, and a song from your music library plays at once.',
-    needsIphone: 'Media & Apple Music, for songs in your music library (asked the first time)',
+      'The torch and the screen brightness, and "play X on Spotify" or "on YouTube": the app opens at the search, and a song from your music library plays at once. iPhone lets apps change nothing else of the phone; asked for another switch, Sidekick says where it is.',
     switches: [
       { id: 'apps', label: 'Open apps by name', default: true },
-      { id: 'torch', label: 'Torch', default: true },
-      { id: 'volume', label: 'Volume', default: true },
+      { id: 'torch', label: 'Torch', default: true, iphone: true },
+      { id: 'volume', label: 'Volume and ringer', default: true },
       { id: 'dnd', label: 'Do Not Disturb', default: true },
-      { id: 'brightness', label: 'Screen brightness', default: true },
+      {
+        id: 'brightness',
+        label: 'Screen brightness, rotation and timeout',
+        default: true,
+        iphone: true,
+      },
       { id: 'panels', label: 'Open Wi-Fi, Bluetooth, data and airplane switches', default: true },
       {
         id: 'play',
@@ -92,15 +100,16 @@ export const INTEGRATIONS: Integration[] = [
     ],
     androidOnly: true,
     needs: 'Do Not Disturb access and "Modify system settings" (asked the first time)',
+    needsIphone: 'Media & Apple Music, for songs in your music library (asked the first time)',
     access: ['dnd', 'writeSettings'],
   },
   {
     id: 'phoneInfo',
     name: 'Phone info',
     description:
-      'Battery, storage, steps and screen time when you ask; read or copy the clipboard; ring the phone when you can’t find it.',
+      'Battery, storage, memory, what is switched on (Bluetooth, Wi-Fi, sound, display), steps and screen time when you ask; read or copy the clipboard; ring the phone when you can’t find it.',
     switches: [
-      { id: 'battery', label: 'Battery and storage', default: true, iphone: true },
+      { id: 'battery', label: 'Battery, storage and phone status', default: true, iphone: true },
       { id: 'steps', label: 'Steps (from the phone’s step counter)', default: true, iphone: true },
       { id: 'screenTime', label: 'Screen time per app', default: true },
       { id: 'clipboard', label: 'Read and copy the clipboard', default: true },
