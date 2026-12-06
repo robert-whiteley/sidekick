@@ -2,7 +2,7 @@ import { type Href, router } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { actionable, type Notice, notices } from '@/engine/notices';
+import { actionable, dismissLabel, type Notice, notices } from '@/engine/notices';
 import { openItem } from '@/integrations/open-item';
 import type { ChatTheme } from './theme';
 import { AppText, Button, radius, space, Tappable } from '@/ui';
@@ -54,7 +54,7 @@ export function NoticeItem({ n, theme }: { n: Notice; theme: ChatTheme }) {
             onPress={() => notices.act(n.key, a.id)}
           />
         ))}
-        <Button variant="text" title="Not now" onPress={() => notices.dismiss(n.key)} />
+        <Button variant="text" title={dismissLabel(n)} onPress={() => notices.dismiss(n.key)} />
       </View>
     </View>
   );
@@ -93,7 +93,7 @@ function ApprovalCard({ n, theme }: { n: Notice; theme: ChatTheme }) {
         ) : null}
       </View>
       <View style={styles.actions}>
-        <Button variant="text" title="Cancel" onPress={() => notices.dismiss(n.key)} />
+        <Button variant="text" title={dismissLabel(n)} onPress={() => notices.dismiss(n.key)} />
       </View>
     </View>
   );

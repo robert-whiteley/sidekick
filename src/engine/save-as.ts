@@ -378,3 +378,5 @@ async function deliver(
     openLink,
   ]);
 }
+
+export { makeFile };
