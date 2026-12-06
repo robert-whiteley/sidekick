@@ -23,13 +23,21 @@
 //   --track <name>   release.yml's track (store, alpha, internal, beta); default: the workflow's
 //   --timeout <min>  give up waiting after this long (default 150)
 //
-// Exit: 0 everything green (and merged unless --no-merge), 1 a check failed, 2 wrong usage.
+//   --train <branch>...  many branches, one run of the checks, one squash merge (scripts/train.mjs)
+//
+// Exit: 0 everything green (and merged unless --no-merge), 1 a check failed, 2 wrong usage,
+// 3 undecided (gave up waiting, or a run never showed up: nothing failed).
 // SHIP_POLL_SECONDS sets the time between looks (default 30).
 import { execFileSync } from 'node:child_process';
 
+import { codeqlRuns } from './train-plan.mjs';
 import { BENCHES, checksFor, describe } from './what-to-check.mjs';
 
 const argv = process.argv.slice(2);
+if (argv.includes('--train')) {
+  const { main } = await import('./train.mjs');
+  process.exit(main(argv));
+}
 const has = (f) => argv.includes(f);
 const value = (f) => (argv.includes(f) ? argv[argv.indexOf(f) + 1] : undefined);
 const target = argv.find(
@@ -220,6 +228,7 @@ function wait(tracked, retry) {
               `${t.name}: no run showed up for this commit (a conflict with the base branch stops CI)`,
             );
             t.done = 'failed';
+            t.undecided = true;
           }
           continue;
         }
@@ -263,6 +272,7 @@ function wait(tracked, retry) {
     if (Date.now() - started > TIMEOUT) {
       const left = tracked.filter((t) => !t.done).map((t) => t.name);
       say(`gave up after ${Math.round(TIMEOUT / 60000)} min; still running: ${left.join(', ')}`);
+      for (const x of tracked) if (!x.done) x.undecided = true;
       return false;
     }
     sleep(POLL);
@@ -312,8 +322,9 @@ if (!merged) {
   const now = runsOn(t.sha);
   const tracked = [];
   // CI and CodeQL start by themselves on a pull request; without one there is nothing to wait for.
+  // CodeQL runs on a pull request only for JavaScript/TypeScript changes (codeql.yml's paths).
   if (t.pr)
-    for (const name of ['CI', 'CodeQL'])
+    for (const name of codeqlRuns(paths) ? ['CI', 'CodeQL'] : ['CI'])
       tracked.push({ name, find: () => runsOn(t.sha)[pathOf(FILES[name])] });
   if (plan.emulator) {
     const r = now[pathOf(FILES['emulator checks'])];
@@ -353,7 +364,9 @@ if (!merged) {
           ', ',
         )} failed${has('--retry-failed') ? '' : ' (--retry-failed runs the failed jobs once more)'}`,
     );
-    process.exit(1);
+    // Only a wait that ended undecided (nothing failed): 3, so a train does not bisect on it.
+    const failed = tracked.some((x) => x.done === 'failed' && !x.undecided);
+    process.exit(failed ? 1 : 3);
   }
   say(`all green after ${Math.round((Date.now() - started) / 60000)} min`);
   if (has('--no-merge') || !t.pr) process.exit(0);

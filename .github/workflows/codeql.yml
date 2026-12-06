@@ -2,7 +2,18 @@ name: CodeQL
 on:
   push:
     branches: [main]
+  # A pull request only when it changes JavaScript/TypeScript (a test keeps this equal to
+  # CODEQL_PATHS in scripts/train-plan.mjs), and only a train's: one analysis of what many
+  # branches bring. Main and the weekly run always analyse everything.
   pull_request:
+    paths:
+      - '**.js'
+      - '**.jsx'
+      - '**.ts'
+      - '**.tsx'
+      - '**.mjs'
+      - '**.cjs'
+      - '.github/workflows/codeql.yml'
   schedule:
     - cron: '17 4 * * 1'
 permissions:
@@ -10,6 +21,7 @@ permissions:
   security-events: write
 jobs:
   analyze:
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
