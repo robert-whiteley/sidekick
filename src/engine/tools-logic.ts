@@ -102,6 +102,21 @@ export const EDIT_TOOL: ToolSpec = {
 };
 
 /**
+ * Offered only while a photo comes with the request (decide.ts). The model picks it when what the
+ * photo shows is a particular real thing it cannot be sure of (which train, which plant, which
+ * product), instead of guessing; the app shows a card with the photo and nothing leaves the phone
+ * until its button is tapped (actions.ts planLens, integrations/lens.ts).
+ */
+export const LENS_TOOL: ToolSpec = {
+  name: 'lens_search',
+  desc:
+    'search Google Lens with the photo to name a particular thing in it (which train, plant, ' +
+    'product, landmark) that cannot be told for sure; not for describing or reading it',
+  kind: 'action',
+  args: {},
+};
+
+/**
  * Always offered (decide.ts); drawn on the phone (picture.ts), which says so plainly and offers the
  * download when the picture model is missing or the phone (iPhone) can't make pictures.
  */
@@ -298,6 +313,7 @@ const HELP_PARTS: string[] = ['features', 'settings', ...STATUS_PARTS];
 
 export const TOOLS: ToolSpec[] = [
   EDIT_TOOL,
+  LENS_TOOL,
   PICTURE_TOOL,
   {
     name: 'memory_search',
@@ -1081,6 +1097,7 @@ export const toolByName = (name: string) => TOOLS.find((t) => t.name === name);
  */
 export const NOT_IN_ROUTINES = new Set([
   'edit_photo',
+  'lens_search',
   'make_picture',
   'routine',
   'alarm',

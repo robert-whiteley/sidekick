@@ -131,6 +131,7 @@ export async function runDecideBench(
     (t) =>
       t.name !== 'draft' &&
       t.name !== 'edit_photo' &&
+      t.name !== 'lens_search' &&
       t.name !== 'make_picture' &&
       offeredNow(t.name, {}),
   );
