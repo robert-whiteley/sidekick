@@ -17,9 +17,13 @@ import SidekickNative from '../../modules/sidekick-native';
  * read" marker, so a pass held back reads the lines it missed next time.
  *
  * A pass starts only if what is left of the share covers how long that kind of pass is expected
- * to take (a running average of its measured times, [DEFAULT_ESTIMATE_MS] until one is measured).
- * Before vc22 a pass could start with a second of budget left and run past it: the vc21 hour
- * (Pixel 5, Listen with talk playing) reached 117 of 90 s and averaged 1.62 cores, not ~1.2.
+ * to take (the longest of its last [RECENT_PASSES] measured times, [DEFAULT_ESTIMATE_MS] until
+ * one is measured). Before vc22 a pass could start with a second of budget left and run past it:
+ * the vc21 hour (Pixel 5, Listen with talk playing) reached 117 of 90 s and averaged 1.62 cores.
+ * In vc23 the estimate was a running average and the check ran only when a pass was queued, so
+ * passes queued together ran back to back and a long names pass ran past its average: 9 windows
+ * over 90 s in an hour, the most 104. Each pass is now checked again as it reaches the model
+ * (llm.ts askLlm), against the time used so far plus its kind's longest recent time.
  */
 
 /** The window the share is measured over. */
@@ -38,9 +42,12 @@ export const BUDGET_SHARE: Record<ThermalLevel, number> = { cool: 0.15, warm: 0.
 /** The least time between the end of one budgeted pass and the start of the next. */
 export const MIN_GAP_MS = 20_000;
 
-/** The kinds of pass that can wait (those Listen sets off, and photo captions). */
+/**
+ * The kinds of pass that can wait (those Listen sets off, and photo captions). 'checks': the short
+ * private-topic and not-a-fact checks that follow a facts pass.
+ */
 export type BackgroundKind =
-  'facts' | 'followups' | 'names' | 'translate' | 'notes' | 'kind' | 'photos';
+  'facts' | 'followups' | 'names' | 'translate' | 'notes' | 'kind' | 'photos' | 'checks';
 
 /**
  * The time a kind of pass is expected to take before one has been measured: on the long side
@@ -48,8 +55,12 @@ export type BackgroundKind =
  */
 export const DEFAULT_ESTIMATE_MS = 15_000;
 
-/** How much each new measured time moves a kind's running estimate (EWMA weight). */
-export const ESTIMATE_WEIGHT = 0.4;
+/**
+ * How many of a kind's latest measured times its estimate looks at; it takes the longest. A
+ * running average ran low: vc23 names passes took 4.6–17.8 s while the average stayed near 11 s,
+ * so a pass started at 73 s used ended at 91 of 90 s.
+ */
+export const RECENT_PASSES = 5;
 
 type Pass = { start: number; end: number };
 
@@ -57,7 +68,7 @@ type Pass = { start: number; end: number };
 export class BackgroundBudget {
   private passes: Pass[] = [];
   private lastEnd = -Infinity;
-  private estimates = new Map<string, number>();
+  private recent = new Map<string, number[]>();
 
   constructor(
     private readonly windowMs = BUDGET_WINDOW_MS,
@@ -67,8 +78,8 @@ export class BackgroundBudget {
   ) {}
 
   /**
-   * A pass kept the model busy from [start] to [end] (ms). With its [kind], the time also updates
-   * that kind's running estimate (a pass cut short by an error is not a fair measure: no kind).
+   * A pass kept the model busy from [start] to [end] (ms). With its [kind], the time is also one
+   * of that kind's recent times (a pass cut short by an error is not a fair measure: no kind).
    */
   record(start: number, end: number, kind?: string) {
     if (!(end > start)) return;
@@ -76,15 +87,18 @@ export class BackgroundBudget {
     this.lastEnd = Math.max(this.lastEnd, end);
     this.prune(end);
     if (kind) {
-      const ms = end - start;
-      const was = this.estimates.get(kind);
-      this.estimates.set(kind, was == null ? ms : was + ESTIMATE_WEIGHT * (ms - was));
+      const times = [...(this.recent.get(kind) ?? []), end - start].slice(-RECENT_PASSES);
+      this.recent.set(kind, times);
     }
   }
 
-  /** How long a pass of [kind] is expected to keep the model busy, ms. */
+  /**
+   * How long a pass of [kind] is expected to keep the model busy, ms: the longest of its recent
+   * times, so a pass that runs long once is planned for until it has stopped doing so.
+   */
   estimate(kind?: string): number {
-    return (kind && this.estimates.get(kind)) || this.defaultEstimateMs;
+    const times = kind ? this.recent.get(kind) : undefined;
+    return times?.length ? Math.max(...times) : this.defaultEstimateMs;
   }
 
   /** Model time used by passes in the window ending at [now], ms. */
@@ -124,7 +138,7 @@ export class BackgroundBudget {
   reset() {
     this.passes = [];
     this.lastEnd = -Infinity;
-    this.estimates.clear();
+    this.recent.clear();
   }
 
   private prune(now: number) {

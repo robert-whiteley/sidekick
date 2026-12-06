@@ -64,6 +64,15 @@ export const SETTING_DETAIL: Record<string, string> = {
     'before downloading; Off keeps the current model. A model is 1 to 4 GB and comes from ' +
     'the model hosts (Hugging Face and GitHub); nothing about you is sent. Suggest Automatic unless storage ' +
     'or data is tight.',
+  ask_before_apps:
+    'On (the default): every time Sidekick reads another app’s data (calendar, contacts, ' +
+    'messages, photos, location) or uses another app (clock, maps, music, notes), a card names ' +
+    'the app and what it will do, and you tap Allow, or Allow for this request to stop the ' +
+    'repeats until the request is done. Off: those go ahead without a card. Whatever the ' +
+    'setting, anything that sends or shares to a person (a message, an email, a call, the ' +
+    'share sheet) or deletes something shows a card with the person and the exact content and ' +
+    'photos, and waits for your tap; a routine can never send or delete. Every answer to a ' +
+    'card is in Memory → What Sidekick did.',
   suggest_follow_ups:
     'From what is said, Sidekick proposes to-dos, calendar events and reminders. Each one ' +
     'waits in Memory → To-dos until you approve, edit or dismiss it; nothing is added before ' +
@@ -223,6 +232,12 @@ export const SETTING_DETAIL: Record<string, string> = {
     'How long still frames from the camera are kept: 30 days, 90 days, 1 year or forever. ' +
     'Stills are small next to video. A shorter time deletes older stills for good. Photos you ' +
     'asked about are not stills and are not deleted by this. Android only.',
+  keep_thumbs:
+    'How long the small pictures of camera frames are kept: 30 days, 90 days, 1 year or ' +
+    'forever (the default). They stay after the larger stills are deleted, so an answer can ' +
+    'still show what was seen; once the stills are gone they are thinned to about one every ' +
+    '30 seconds, keeping the ones with text. The words and search index of a memory are not ' +
+    'deleted by this. A shorter time deletes older small pictures for good. Android only.',
 
   // Models and pictures
   ai_model:
@@ -266,6 +281,23 @@ export const SETTING_DETAIL: Record<string, string> = {
     'Sidekick. Android only.',
 
   // Permissions
+  photos_access:
+    'iPhone: lets Sidekick read the Photos library (all photos, or only the ones you pick in ' +
+    'the phone’s own picker) to find and show a photo you ask for. Android: opens Phone ' +
+    'search, where you choose the photo folders Sidekick may read. Photos stay on this phone; ' +
+    'sharing one anywhere always shows a card with the photo and waits for your tap.',
+  location_access:
+    'Lets Sidekick work out where you are, the nearest town and what is near, and name places ' +
+    'you stay at. Used on this phone only; no map or position is sent anywhere. If the phone ' +
+    'says it will not ask again, Settings → Apps → Sidekick → Permissions is where to allow it.',
+  phone_calls_access:
+    'Android only: lets Sidekick start a call itself instead of opening the dialler. A call ' +
+    'always shows a card with the name and number and starts only after your tap. The iPhone ' +
+    'starts every call itself, so there is nothing to allow there.',
+  alerts_access:
+    'Lets Sidekick show a notification: a reminder at its time, or an answer that was waiting ' +
+    'for you. Made on this phone; nothing comes from a server. Off: reminders are not shown ' +
+    'until you open Sidekick.',
   calendar_access:
     'The phone’s calendar permission. With it Sidekick reads your events on the phone to say ' +
     'what is on, and adds, moves or deletes events after you confirm. It is asked in the chat ' +
@@ -332,11 +364,22 @@ export const SETTING_DETAIL: Record<string, string> = {
     'Copies everything Sidekick holds (text, photos, video and audio) to a folder you choose, ' +
     'as ordinary files. The copy is not encrypted, so it asks for approval and you should ' +
     'keep it somewhere safe. Nothing is sent online.',
+  backup:
+    'Opens the Backup page (Settings, Privacy, Backup and restore). A backup is one file ' +
+    'encrypted with a passphrase the user chooses: the chat, memories, people and their ' +
+    'voiceprints, facts, notes, reminders, routines, settings, photos and speech audio. Not ' +
+    'in it: the AI models (they download again), video, and sign-ins. The file is saved to a ' +
+    'folder the user picks and needs no account; nothing is sent online. Restore replaces ' +
+    'what is on the phone with a backup file, from a folder or, on Android, from Google ' +
+    'Drive, and needs the passphrase. A forgotten passphrase cannot be recovered. The ' +
+    'passphrase is typed on that page only, never in the chat.',
   back_up_now:
-    'Uploads the same zip as Export everything to your own Google Drive now. Needs "Back up ' +
-    'to Google Drive" on under Connections and a Google sign-in. The file goes to Google, ' +
-    'under your account; the last two backups are kept. Otherwise it backs up weekly on Wi-Fi ' +
-    'while charging. To restore, download it from Drive and open it on a computer.',
+    'Uploads a backup to your own Google Drive now. Needs "Back up to Google Drive" on under ' +
+    'Connections and a Google sign-in. With a backup passphrase set (Settings, Privacy, ' +
+    'Backup and restore) it is the encrypted backup file, which Sidekick can restore on this ' +
+    'or a new phone; without one it is the same unencrypted zip as Export everything, which ' +
+    'can only be opened on a computer. The file goes to Google, under your account; the last ' +
+    'two backups are kept. Otherwise it backs up weekly on Wi-Fi while charging.',
   delete_last_hour:
     'Deletes everything Sidekick kept from the last hour: chat, memories, photos, video and ' +
     'audio. It cannot be undone; a sheet says what goes and you type DELETE.',

@@ -3,12 +3,15 @@ import { Platform } from 'react-native';
 
 import type {
   CameraConfig,
+  CameraLensInfo,
   CameraStatus,
   CameraStorage,
+  ClipFile,
   DeviceState,
   FrameRef,
   VideoSlice,
   AudioDevices,
+  BackupStep,
   ChatTurn,
   SplitAudioProbe,
   AppStatus,
@@ -68,6 +71,16 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * JSON [{name, granted}] and the store that installed it. Builds after 1.0.5 only.
    */
   appStatus?(): AppStatus;
+  /**
+   * iPhone: one part of the phone's state as JSON (memory, battery, connections, sound, display,
+   * device), with the keys of Android's reading (integrations native.ts phoneStatus).
+   */
+  phoneStatus?(part: string): string;
+  /** iPhone: the torch. on: 1 / 0 / -1 toggle. Returns 1 on, 0 off, -1 not available. */
+  iosTorch?(on: number): number;
+  /** iPhone: the screen brightness, 0-100. */
+  iosBrightness?(): number;
+  iosSetBrightness?(percent: number): boolean;
   /** Android: asks Google Play whether a newer version is there. Builds after 1.0.5 only. */
   storeUpdate?(): Promise<{
     state: 'newer' | 'current' | 'unknown';
@@ -107,6 +120,18 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    */
   wipeAllData?(): boolean;
   exportZip(json: string, files: string[], destPath: string): Promise<string>;
+  /**
+   * The encrypted backup file (src/backup): writes the files at [paths] under [names] into
+   * [destPath], sealed with the passphrase. Builds after 1.0.5 only.
+   */
+  backupWrite?(
+    destPath: string,
+    passphrase: string,
+    names: string[],
+    paths: string[],
+  ): Promise<BackupStep>;
+  /** Opens a backup file into [destDir]; every part is verified before anything is used. */
+  backupRead?(srcPath: string, passphrase: string, destDir: string): Promise<BackupStep>;
   readBase64(path: string): string | null;
   /** Unpacks a verified .tar.bz2 into destDir and deletes the archive. */
   extractTarBz2(archive: string, destDir: string): Promise<boolean>;
@@ -184,6 +209,16 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     outDir: string,
     maxEdge: number,
   ): Promise<{ durationMs: number; frames: { path: string; atMs: number }[] }>;
+  /**
+   * Stills of a video at the given times (ms, at most 64): JPEGs in [outDir] no larger than
+   * [maxEdge] px. A time past the end gives no still.
+   */
+  videoFramesAt?(
+    path: string,
+    timesMs: number[],
+    outDir: string,
+    maxEdge: number,
+  ): Promise<{ durationMs: number; frames: { path: string; atMs: number }[] }>;
   /** Android 11+: the system "Save this network?" sheet for a Wi-Fi QR code; false if not shown. */
   wifiAddNetwork?(ssid: string, password: string | null, security: string): boolean;
   /** Android: long-press app icon shortcuts (Ask, Listen, Camera, Remember this). */
@@ -202,6 +237,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * language (arguments ignored).
    */
   interpretHeard?(kind: string, dir: string, language: string): Promise<string>;
+  /**
+   * Android: loads the speech models [interpretHeard] will use (same arguments), on a thread of
+   * its own, as the interpreter opens. Returns at once.
+   */
+  interpretWarm?(kind: string, dir: string, language: string): void;
   /** Android bench: the same on a 16 kHz WAV, with the time it took. */
   interpretHeardWav?(
     wav: string,
@@ -315,6 +355,30 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     segModelPath: string | null,
   ): Promise<{ path: string; width: number; height: number; ms: number; segMs: number }>;
   photoEditUnload?(): Promise<void>;
+  /**
+   * A photo upright, small and grey (one byte a pixel, base64), for finding a page's corners in
+   * JS (src/files/doc-edges.ts).
+   */
+  pageGray?(
+    path: string,
+    maxEdge: number,
+  ): Promise<{ width: number; height: number; pixels: string }>;
+  /**
+   * The page in a photo pulled straight into a JPEG at [outPath]. [numbers]: its four corners
+   * as fractions of the photo (x, y, clockwise from the top left), then the page's width and
+   * height in pixels, the brightness that becomes black and the one that becomes white (0–255),
+   * and the largest edge to write.
+   */
+  pageStraighten?(
+    path: string,
+    numbers: number[],
+    outPath: string,
+  ): Promise<{ path: string; width: number; height: number }>;
+  /**
+   * Paints plain shapes (src/files/draw-ops.ts, as JSON) on white into a PNG at [outPath], with
+   * the phone's own fonts. What to draw is decided in JS (a chart: src/files/chart.ts).
+   */
+  drawPicture?(ops: string, width: number, height: number, outPath: string): Promise<string>;
   /** Android: whether this phone's CPU can make pictures (64-bit ARM with dot product, FP16). */
   pictureSupported?(): boolean;
   /**
@@ -381,6 +445,25 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   cameraVideoBetween(fromMs: number, toMs: number): Promise<VideoSlice[]>;
   /** Up to [n] keyframes [spacingMs] apart around [atMs], oldest first. */
   cameraFramesAround(atMs: number, n: number, spacingMs: number): Promise<FrameRef[]>;
+  /**
+   * Android: the wake word was heard (or push-to-talk began) at atMs (null = now). The listening
+   * loop calls this itself; it keeps a frame from that moment and holds background work.
+   */
+  cameraMarkWake(atMs?: number | null): void;
+  /**
+   * Android: about n frames from around a question's wake time (0 = the last wake), as files,
+   * oldest first. From the last 30 s of frames while the camera runs, else the nearest keyframes.
+   */
+  cameraFramesAt(atMs: number, n: number): FrameRef[];
+  /** Android: up to n of the last 30 s of frames between two times, spread, as files, oldest first. */
+  cameraRingFrames(fromMs: number, toMs: number, n: number): FrameRef[];
+  /**
+   * Android: one video file of what happened between two times, from padBeforeMs before it to a
+   * couple of seconds after (segments joined without re-encoding); null when no video covers it.
+   */
+  cameraClipBetween(fromMs: number, toMs: number, padBeforeMs: number): Promise<ClipFile | null>;
+  /** Android: the lenses this phone really offers to apps (a lens it keeps to itself is not listed). */
+  cameraLenses(): CameraLensInfo[];
   /** Camera storage per kind, plus free / total / reserve bytes. */
   cameraStorageUsage(): Promise<CameraStorage>;
   /** Heat, battery and memory right now. */

@@ -228,12 +228,190 @@ class OwnerBargeTest {
     assertTrue(OwnerBarge.BARGE_IN_VOICE < OwnerBarge.SAME_VOICE)
   }
 
+  /** A short "Stop." over Sidekick: [n] turned-down chunks, then quiet until it is checked. */
+  private fun OwnerBarge.shortStop(n: Int = 8, c: FloatArray = chunk): OwnerBarge.Step {
+    var step = OwnerBarge.Step.NONE
+    repeat(n) { step = feed(BargeIn.Action.DUCK, true, true, c, true) }
+    var quiet = 0
+    while (step != OwnerBarge.Step.VERIFY && quiet < 40) {
+      step = feed(BargeIn.Action.NONE, false, false, chunk, true)
+      quiet++
+    }
+    return step
+  }
+
+  @Test
+  fun theStartOfTheWordFromJustBeforeIsPutInFrontOfTheClip() {
+    // vc23: a lone "Stop." gave 256-384 ms clips; the detector (0.7) is sure only partway in.
+    val g = OwnerBarge()
+    val word = FloatArray(512) { 0.3f }
+    repeat(10) { g.feed(BargeIn.Action.NONE, false, false, chunk, true) } // Sidekick alone
+    repeat(3) { g.feed(BargeIn.Action.NONE, false, true, word, true) } // the word's start (0.5-0.7)
+    assertEquals(OwnerBarge.Step.VERIFY, g.shortStop(5))
+    assertEquals(8 * 512, g.clip().size) // the 3 chunks before, then the 5 turned down
+    assertEquals(0.3f, g.clip()[0])
+    assertEquals(3 * 512 * 1000 / 16000, g.preMs())
+  }
+
+  @Test
+  fun speechFromBeforeIsTakenUpToOneSecondAndNeverMakesABlipACheck() {
+    val g = OwnerBarge()
+    repeat(60) { g.feed(BargeIn.Action.NONE, false, true, chunk, true) } // ~2 s of "speech"
+    // A two-chunk blip: still too little of its own to check, whatever came before it.
+    repeat(2) { g.feed(BargeIn.Action.DUCK, true, true, chunk, true) }
+    val steps = (0 until 19).map { g.feed(BargeIn.Action.NONE, false, false, chunk, true) }
+    assertTrue(steps.none { it == OwnerBarge.Step.VERIFY })
+    val h = OwnerBarge()
+    repeat(60) { h.feed(BargeIn.Action.NONE, false, true, chunk, true) }
+    assertEquals(OwnerBarge.Step.VERIFY, h.shortStop(6))
+    val pre = h.clip().size - 6 * 512
+    assertTrue(pre >= OwnerBarge.PRE_MS * 16 && pre < OwnerBarge.PRE_MS * 16 + 512)
+  }
+
+  @Test
+  fun aShortClipThatWasNotTheOwnersIsPooledWithTheNextOne() {
+    // "Stop." (0.01-0.14 alone), then "Stop." again: checked on both, as "Stop, stop." (0.40).
+    val g = OwnerBarge()
+    assertEquals(OwnerBarge.Step.VERIFY, g.shortStop(8))
+    assertEquals(8 * 512, g.clip().size)
+    assertFalse(g.verified(isOwner = false))
+    assertTrue(g.holding()) // the voice stays turned down meanwhile
+    repeat(10) { g.feed(BargeIn.Action.NONE, false, false, chunk, true) }
+    assertEquals(OwnerBarge.Step.VERIFY, g.shortStop(9))
+    assertEquals(17 * 512, g.clip().size)
+    assertEquals(8 * 512 * 1000 / 16000, g.pooledMs())
+    assertTrue(g.verified(isOwner = true))
+    assertFalse(g.holding())
+  }
+
+  @Test
+  fun thePoolIsForgottenAfterAFewSecondsAndTheVoiceComesBackUp() {
+    val g = OwnerBarge()
+    g.shortStop(8)
+    g.verified(isOwner = false)
+    repeat(OwnerBarge.POOL_MS / 32 + 1) { g.feed(BargeIn.Action.NONE, false, false, chunk, true) }
+    assertFalse(g.holding())
+    assertEquals(OwnerBarge.Step.VERIFY, g.shortStop(8))
+    assertEquals(8 * 512, g.clip().size)
+    assertEquals(0, g.pooledMs())
+  }
+
+  @Test
+  fun aFullClipThatWasNotTheOwnersIsNotKept() {
+    val g = OwnerBarge()
+    g.feed(BargeIn.Action.STOP, false, true, chunk, true)
+    repeat(chunksFor1_5s) { g.feed(BargeIn.Action.NONE, false, true, chunk, true) }
+    g.verified(isOwner = false)
+    assertFalse(g.holding())
+    assertEquals(OwnerBarge.Step.VERIFY, g.shortStop(8))
+    assertEquals(0, g.pooledMs())
+  }
+
+  @Test
+  fun pooledClipsReachTheFullCheckSoonerAndAreCapped() {
+    val g = OwnerBarge()
+    assertEquals(OwnerBarge.Step.VERIFY, g.shortStop(20)) // 640 ms
+    g.verified(isOwner = false)
+    // The next clip is checked once both together reach the voiceprint length.
+    g.feed(BargeIn.Action.STOP, false, true, chunk, true)
+    var n = 1
+    var step = OwnerBarge.Step.NONE
+    while (step == OwnerBarge.Step.NONE) {
+      step = g.feed(BargeIn.Action.NONE, false, true, chunk, true)
+      n++
+    }
+    assertEquals(OwnerBarge.Step.VERIFY, step)
+    assertEquals(chunksFor1_5s - 20, n)
+    assertEquals(chunksFor1_5s * 512, g.clip().size)
+    // Not the owner's: this clip was short, so both are kept for the next.
+    g.verified(isOwner = false)
+    assertTrue(g.holding())
+    // A pooled clip already long enough doesn't set off a check on a new clip's first chunk.
+    assertEquals(OwnerBarge.Step.NONE, g.feed(BargeIn.Action.DUCK, true, true, chunk, true))
+    // Several short ones in a row (each checked once it has 160 ms of speech, the pool being
+    // long enough): at most MAX_POOL_SEC is checked.
+    repeat(12) {
+      g.shortStop(10)
+      g.verified(isOwner = false)
+    }
+    g.shortStop(10)
+    assertEquals((OwnerBarge.MAX_POOL_SEC * 16000).toInt(), g.clip().size)
+  }
+
+  @Test
+  fun theClipSaysWhereItBeganSoSidekicksVoiceIsTakenFromBeforeIt() {
+    val g = OwnerBarge()
+    repeat(4) { g.feed(BargeIn.Action.NONE, false, true, chunk, true) }
+    repeat(8) { g.feed(BargeIn.Action.DUCK, true, true, chunk, true) }
+    assertEquals(12 * 512, g.startedAgo())
+    repeat(3) { g.feed(BargeIn.Action.NONE, false, false, chunk, true) }
+    assertEquals(15 * 512, g.startedAgo())
+    // EchoWindow: Sidekick "alone" ran right up to the clip's turn-down; taken up to its start.
+    val w = EchoWindow(1000)
+    w.feed(0, 5000, true)
+    val upTo = 5000L - 4 * 512 // the clip began 4 chunks before the turn-down at 5000
+    assertEquals(upTo - 1000 until upTo, w.latest(upTo))
+  }
+
   @Test
   fun sidekickSayingTheWakeWordIsRemembered() {
     val t = Turns()
     t.speaking("I'm Sidekick's helper.", 0)
     assertTrue(t.hasSaid("sidekick"))
     assertFalse(t.hasSaid("computer"))
+  }
+
+  @Test
+  fun aLoneShortWordThatIsNotSidekicksOwnVoiceStopsItFromContext() {
+    // vc23: a lone "Stop." can't be told apart by voice (owner 0.01-0.14, bystander -0.07-0.14).
+    val g = OwnerBarge()
+    assertEquals(OwnerBarge.Step.VERIFY, g.shortStop(8))
+    assertTrue(g.isShort())
+    assertTrue(g.verified(isOwner = false, notSidekick = true))
+    assertTrue(g.byContext) // not the owner's: what follows is checked as usual
+    assertFalse(g.holding())
+    assertEquals(OwnerBarge.Step.NONE, g.feed(BargeIn.Action.STOP, false, true, chunk, true)) // once
+    g.reset()
+    assertFalse(g.byContext)
+  }
+
+  @Test
+  fun aShortWordThatMayBeSidekicksOwnVoiceIsStillOnlyPooled() {
+    val g = OwnerBarge()
+    g.shortStop(8)
+    assertFalse(g.verified(isOwner = false, notSidekick = false))
+    assertFalse(g.byContext)
+    assertTrue(g.holding())
+  }
+
+  @Test
+  fun theOwnersShortWordIsStillTheOwnersNotContext() {
+    val g = OwnerBarge()
+    g.shortStop(8)
+    assertTrue(g.verified(isOwner = true, notSidekick = true))
+    assertFalse(g.byContext)
+  }
+
+  @Test
+  fun someoneElseTalkingAtLengthIsStillJudgedByVoiceAlone() {
+    val g = OwnerBarge()
+    g.feed(BargeIn.Action.STOP, false, true, chunk, true)
+    var step = OwnerBarge.Step.NONE
+    while (step == OwnerBarge.Step.NONE) step = g.feed(BargeIn.Action.NONE, false, true, chunk, true)
+    assertEquals(OwnerBarge.Step.VERIFY, step)
+    assertFalse(g.isShort())
+    assertFalse(g.verified(isOwner = false, notSidekick = true))
+    assertFalse(g.byContext)
+  }
+
+  @Test
+  fun notOwnVoiceNeedsSidekicksVoiceprintAndAVoiceUnlikeIt() {
+    val echo = floatArrayOf(1f, 0f, 0f)
+    assertTrue(OwnerBarge.notOwnVoice(floatArrayOf(0f, 1f, 0f), echo))
+    assertFalse(OwnerBarge.notOwnVoice(floatArrayOf(1f, 0.2f, 0f), echo)) // Sidekick's own, past the canceller
+    assertFalse(OwnerBarge.notOwnVoice(floatArrayOf(0f, 1f, 0f), null)) // its voice not taken yet
+    assertFalse(OwnerBarge.notOwnVoice(null, echo))
+    assertFalse(OwnerBarge.notOwnVoice(floatArrayOf(0f, 1f), echo))
   }
 }
 
@@ -379,5 +557,158 @@ class AwaitReplyTest {
     t.awaitReply(2000)
     assertTrue(t.isFollowUp(500, 2100)) // the exchange's start still counts
     assertTrue(t.active(2000 + Turns.FOLLOW_UP_MS - 1))
+  }
+}
+
+class MissedWindowTest {
+  @Test
+  fun aLineJustOutsideTheReplyWindowSaysByHowMuch() {
+    val t = Turns()
+    t.awaitReply(10_000)
+    val closes = 10_000 + Turns.FOLLOW_UP_MS
+    assertNull(t.missedWindow(11_500)) // inside: a reply
+    assertEquals("began 500 ms after the reply window closed", t.missedWindow(closes + 500))
+    assertEquals("began 2000 ms before the reply window opened", t.missedWindow(8_000))
+    assertNull(t.missedWindow(closes + Turns.NEAR_MS + 1)) // long after: ordinary talk
+  }
+
+  @Test
+  fun nothingIsSaidOnceTheReplyWasTakenOrBeforeAnyWindow() {
+    val t = Turns()
+    assertNull(t.missedWindow(5_000))
+    t.awaitReply(10_000)
+    t.questionTaken()
+    assertNull(t.missedWindow(10_000 + Turns.FOLLOW_UP_MS + 500))
+  }
+}
+
+class MicHealthTest {
+  private val audio = FloatArray(512) { if (it % 2 == 0) 0.01f else -0.01f }
+  private val zeros = FloatArray(512)
+
+  @Test
+  fun aDeadRecorderIsOpenedAgainAtOnceThenNotInALoop() {
+    // vc23: "dead IAudioRecord" as the question was taken; reads then failed and the mic stayed deaf.
+    val h = MicHealth()
+    h.opened(0)
+    assertEquals(MicHealth.Step.OK, h.read(512, audio, 32))
+    assertEquals(MicHealth.Step.REOPEN, h.read(-6, audio, 64))
+    assertEquals("read error -6", h.why)
+    h.opened(70)
+    // Still dead: waits, and tries again only after the gap (then doubling).
+    assertEquals(MicHealth.Step.WAIT, h.read(-6, audio, 100))
+    assertEquals(MicHealth.Step.WAIT, h.read(-6, audio, 64 + MicHealth.REOPEN_GAP_MS - 1))
+    assertEquals(MicHealth.Step.REOPEN, h.read(-6, audio, 64 + MicHealth.REOPEN_GAP_MS))
+    assertEquals(MicHealth.Step.WAIT, h.read(-6, audio, 64 + 2 * MicHealth.REOPEN_GAP_MS))
+    assertEquals(MicHealth.Step.REOPEN, h.read(-6, audio, 64 + 3 * MicHealth.REOPEN_GAP_MS))
+    // Audio again: the next failure is handled at once.
+    assertEquals(MicHealth.Step.OK, h.read(512, audio, 20_000))
+    assertEquals(MicHealth.Step.REOPEN, h.read(-3, audio, 20_032))
+  }
+
+  @Test
+  fun silenceOrNothingForTooLongIsAStall() {
+    val h = MicHealth()
+    h.opened(0)
+    assertEquals(MicHealth.Step.OK, h.read(512, audio, 0))
+    // Exact zeros (a silenced recorder) are still processed until the stall.
+    assertEquals(MicHealth.Step.OK, h.read(512, zeros, 32))
+    assertEquals(MicHealth.Step.OK, h.read(512, zeros, 32 + MicHealth.STALL_MS - 1))
+    assertEquals(MicHealth.Step.REOPEN, h.read(512, zeros, 32 + MicHealth.STALL_MS))
+    assertEquals("only silence (zeros) for ${MicHealth.STALL_MS} ms", h.why)
+    val g = MicHealth()
+    g.opened(0)
+    assertEquals(MicHealth.Step.WAIT, g.read(0, audio, 10))
+    assertEquals(MicHealth.Step.REOPEN, g.read(0, audio, 10 + MicHealth.STALL_MS))
+  }
+
+  @Test
+  fun aQuietRoomIsNotAStall() {
+    val h = MicHealth()
+    h.opened(0)
+    val faint = FloatArray(512) { 1e-6f }
+    for (t in 0L..10_000L step 32) assertEquals(MicHealth.Step.OK, h.read(512, faint, t))
+    assertFalse(h.stalled(10_000))
+  }
+
+  @Test
+  fun seenFromAnotherThreadAReadThatBlocksIsAStall() {
+    val h = MicHealth()
+    assertFalse(h.stalled(100_000)) // never opened
+    h.opened(1_000)
+    assertFalse(h.stalled(1_000 + MicHealth.STALL_MS - 1))
+    assertTrue(h.stalled(1_000 + MicHealth.STALL_MS))
+    h.read(512, audio, 5_000)
+    assertFalse(h.stalled(5_100))
+    h.opened(9_000) // opened again: counted from then
+    assertFalse(h.stalled(9_000 + MicHealth.STALL_MS - 1))
+  }
+}
+
+class BacklogTest {
+  private fun chunk(v: Float, n: Int = 512) = FloatArray(n) { v }
+
+  @Test
+  fun heardWhileTheModelsLoadedComesBackOldestFirst() {
+    // vc23: "Hey Sidekick, …" said while the app started was never heard.
+    val b = Backlog()
+    b.add(chunk(1f))
+    b.add(chunk(2f))
+    val into = FloatArray(512)
+    assertEquals(512, b.take(into))
+    assertEquals(1f, into[0])
+    assertEquals(2 * 512 - 512, b.samples)
+    assertEquals(512, b.take(into))
+    assertEquals(2f, into[511])
+    assertNull(b.take(into))
+    assertEquals(0, b.samples)
+  }
+
+  @Test
+  fun keepsOnlyTheNewestWhenTheLoadIsLong() {
+    val b = Backlog(maxSamples = 1024)
+    for (i in 1..5) b.add(chunk(i.toFloat()))
+    assertEquals(1024, b.samples)
+    val into = FloatArray(512)
+    b.take(into)
+    assertEquals(4f, into[0])
+  }
+
+  @Test
+  fun aShortChunkKeepsItsLength() {
+    val b = Backlog()
+    b.add(chunk(3f, 100))
+    val into = FloatArray(512)
+    assertEquals(100, b.take(into))
+  }
+
+  @Test
+  fun catchingUpTakesInWhatTheRecorderHoldsWithoutWaiting() {
+    val b = Backlog()
+    b.add(chunk(1f))
+    var reads = 0
+    b.pull { buf ->
+      reads++
+      if (reads <= 2) {
+        buf.fill(9f)
+        buf.size
+      } else 0
+    }
+    assertEquals(3, reads) // stopped at the first read with nothing
+    assertEquals(3 * 512, b.samples)
+    b.pull { -3 } // an error: nothing added
+    assertEquals(3 * 512, b.samples)
+    val into = FloatArray(512)
+    b.take(into)
+    assertEquals(1f, into[0]) // the older audio first
+  }
+
+  @Test
+  fun clearDropsEverything() {
+    val b = Backlog()
+    b.add(chunk(1f))
+    b.clear()
+    assertEquals(0, b.samples)
+    assertNull(b.take(FloatArray(512)))
   }
 }

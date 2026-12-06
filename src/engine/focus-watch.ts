@@ -30,6 +30,8 @@ import { embedQuery } from '@/memory/search-logic';
  * frame (frames are drained every 2 s while a watch runs), said once per sighting: spoken when
  * Sidekick may speak, a chat card always, and a notification when the app isn't on screen.
  * Works while Sidekick runs (app open or in the background); see focus-logic.ts for the gate.
+ * iPhone: only with the app in front and Live on (the camera stops when the app leaves the
+ * screen), and a saved watch waits until Live is on again.
  */
 
 const KEY = 'focus.watches.v1';
@@ -105,7 +107,7 @@ export const currentWatches = () => load().slice();
 
 /** Call once at start-up: picks up watches saved before a restart. */
 export function startFocusWatches() {
-  if (Platform.OS !== 'android') return;
+  if (Platform.OS === 'web') return;
   load();
   follow();
 }

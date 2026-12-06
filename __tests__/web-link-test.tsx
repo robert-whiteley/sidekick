@@ -38,7 +38,7 @@ describe('Search the web in your browser', () => {
     );
     await act(async () => fireEvent.press(screen.getByText('Search the web in your browser')));
     expect(getQuery).not.toHaveBeenCalled();
-    expect(open).toHaveBeenCalledWith('https://duckduckgo.com/?q=COP31%20outcome');
+    expect(open).toHaveBeenCalledWith('https://www.google.com/search?q=COP31%20outcome');
   });
 
   test('no lookup ran: words are worked out on tap', async () => {
@@ -50,7 +50,16 @@ describe('Search the web in your browser', () => {
     expect(getQuery).not.toHaveBeenCalled(); // nothing computed (or sent) before the tap
     await act(async () => fireEvent.press(screen.getByText('Search the web in your browser')));
     expect(getQuery).toHaveBeenCalledWith("Why does Sam's cat purr?");
-    expect(open).toHaveBeenCalledWith('https://duckduckgo.com/?q=cat%20purring%20reasons');
+    expect(open).toHaveBeenCalledWith('https://www.google.com/search?q=cat%20purring%20reasons');
+  });
+
+  test('opens the engine chosen in Settings', async () => {
+    const open = jest.fn(async () => {});
+    await render(
+      <WebSearchLink question="q" query="cat purring" engine="duckduckgo" open={open} />,
+    );
+    await act(async () => fireEvent.press(screen.getByText('Search the web in your browser')));
+    expect(open).toHaveBeenCalledWith('https://duckduckgo.com/?q=cat%20purring');
   });
 
   test('no question: no link', async () => {

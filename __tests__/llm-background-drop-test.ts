@@ -28,6 +28,17 @@ jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: mock
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const llm = require('@/engine/llm') as typeof import('@/engine/llm');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const budget = require('@/engine/background-budget') as typeof import('@/engine/background-budget');
+
+const STATS = {
+  ttftMs: 1,
+  prefillTokens: 1,
+  prefillTokensPerSec: 1,
+  decodeTokens: 1,
+  decodeTokensPerSec: 1,
+  totalMs: 1,
+};
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -94,4 +105,34 @@ test('with nothing being answered a pass runs at once, and a cancel later does n
   await expect(llm.askLlmInBackground('now', null)).resolves.toMatchObject({ text: '' });
   llm.cancelLlm();
   await expect(llm.askLlmInBackground('again', null)).resolves.toMatchObject({ text: '' });
+});
+
+test('each budgeted pass is checked as it reaches the model, not only when it was queued', async () => {
+  // vc23: a names pass and a follow-ups pass were queued together after one check each; the
+  // follow-ups pass then started at once after the names pass had used the budget (101 of 90 s).
+  budget.resetBackgroundBudget();
+  // The pass's time is the smaller of the model's own and the wall clock's, so the clock is
+  // moved on too: on a fast runner the mock took 0 ms and the pass wasn't counted at all.
+  let clock = Date.now() + 60 * 60_000;
+  const now = jest.spyOn(Date, 'now').mockImplementation(() => clock);
+  mockNative.llmGenerate.mockImplementationOnce(async () => {
+    await flush();
+    clock += 17_700;
+    return { ...STATS, totalMs: 17_700 };
+  });
+  const names = llm.askLlmInBackground('names?', null, undefined, 'names');
+  const followups = llm.askLlmInBackground('followups?', null, undefined, 'followups');
+  await expect(names).resolves.toMatchObject({ text: '' });
+  await expect(followups).rejects.toBeInstanceOf(llm.BackgroundDeferred);
+  expect(mockNative.llmGenerate).toHaveBeenCalledTimes(1);
+  now.mockRestore();
+  budget.resetBackgroundBudget();
+});
+
+test('a pass without a kind (a chat summary) is counted but never held back', async () => {
+  budget.resetBackgroundBudget();
+  await llm.askLlmInBackground('names?', null, undefined, 'names');
+  await expect(llm.askLlmInBackground('summary', null)).resolves.toMatchObject({ text: '' });
+  expect(mockNative.llmGenerate).toHaveBeenCalledTimes(2);
+  budget.resetBackgroundBudget();
 });

@@ -26,9 +26,13 @@ import {
   makeStyles,
   ProgressBar,
   space,
+  useOnScreen,
 } from '@/ui';
 import { markFirstRunDone, runSpeedCheck } from './after-setup';
+import { IntegrationPicker } from './IntegrationPicker';
 import { EXPLAINER, firstRunStep, type FirstRunStep } from './first-run';
+
+const PICKER_KEY = 'onboarding.picker.v1';
 
 /** Opens the phone's storage settings (Android), else the app's settings. */
 export function openStorageSettings() {
@@ -49,6 +53,14 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
   const [step, setStep] = useState<FirstRunStep | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState('');
+  useOnScreen('error:first-run', error && `Error card on the setup page [Try again]: ${error}`);
+  // What Sidekick may use is chosen while the models download; the chat opens when both are done.
+  const [downloaded, setDownloaded] = useState(false);
+  const [picked, setPicked] = useState(() => !!SidekickNative.kvGet(PICKER_KEY));
+  useEffect(() => {
+    if (downloaded && picked) onReady();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [downloaded, picked]);
   const errorObj = useRef<unknown>(null);
   const mobileAllowed = useRef(false);
   const waitChosen = useRef(false);
@@ -78,7 +90,7 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
           if (run.stop) return;
           markFirstRunDone();
           void runSpeedCheck();
-          onReady();
+          setDownloaded(true);
         },
         (e) => {
           if (e instanceof DownloadCancelled || run.stop) return;
@@ -197,6 +209,18 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
             details={() => errorDetailsFor('first-run download', errorObj.current)}
           />
         </Card>
+      ) : null}
+
+      {picked ? null : (
+        <IntegrationPicker
+          onDone={() => {
+            SidekickNative.kvSet(PICKER_KEY, String(Date.now()));
+            setPicked(true);
+          }}
+        />
+      )}
+      {downloaded && !picked ? (
+        <AppText tone="muted">Sidekick is ready: choose above, then it opens.</AppText>
       ) : null}
 
       <Explainer brief />

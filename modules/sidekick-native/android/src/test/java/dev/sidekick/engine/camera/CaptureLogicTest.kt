@@ -213,4 +213,36 @@ class CaptureLogicTest {
     assertFalse(UsbStall.stalled(startedAt = 0, lastFrameAt = 5_000, now = 12_000))
     assertTrue(UsbStall.stalled(startedAt = 0, lastFrameAt = 5_000, now = 13_000))
   }
+
+  @Test fun framesAreNotEmbeddedWhileAQuestionComesOrIsAnswered() {
+    // Answer running (JS hold).
+    assertFalse(EmbedGate.mayEmbed(hold = true, holdUntil = 0, now = 1_000, mustBeAlone = false, llmLoaded = false))
+    // Wake word heard 10 s ago: held for QUESTION_HOLD_MS, free after.
+    val until = EmbedGate.holdFrom(0, 0)
+    assertFalse(EmbedGate.mayEmbed(false, until, 10_000, mustBeAlone = false, llmLoaded = false))
+    assertTrue(EmbedGate.mayEmbed(false, until, until, mustBeAlone = false, llmLoaded = false))
+    // Nothing coming: free.
+    assertTrue(EmbedGate.mayEmbed(false, 0, 1_000, mustBeAlone = false, llmLoaded = true))
+  }
+
+  @Test fun framesWaitForTheChatModelOnlyWhereTheTwoCannotStayTogether() {
+    assertFalse(EmbedGate.mayEmbed(false, 0, 0, mustBeAlone = true, llmLoaded = true))
+    assertTrue(EmbedGate.mayEmbed(false, 0, 0, mustBeAlone = true, llmLoaded = false))
+    assertTrue(EmbedGate.mayEmbed(false, 0, 0, mustBeAlone = false, llmLoaded = true))
+  }
+
+  @Test fun aHoldIsNeverShortenedByAnotherWake() {
+    val first = EmbedGate.holdFrom(0, 1_000)
+    assertEquals(1_000 + EmbedGate.QUESTION_HOLD_MS, first)
+    assertEquals(first, EmbedGate.holdFrom(first, 500))
+    assertEquals(1, EmbedGate.FRAMES_PER_CALL)
+  }
+
+  @Test fun embeddingRestsAsLongAsItWorkedUnlessCharging() {
+    assertEquals(0L, EmbedPace.restSec(6_000, 1, charging = true, throttled = false))
+    assertEquals(6L, EmbedPace.restSec(6_000, 1, charging = false, throttled = false))
+    assertEquals(12L, EmbedPace.restSec(6_000, 1, charging = true, throttled = true))
+    assertEquals(0L, EmbedPace.restSec(6_000, 0, charging = false, throttled = false))
+    assertEquals(7L, EmbedPace.restSec(6_100, 1, charging = false, throttled = false))
+  }
 }
