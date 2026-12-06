@@ -27,6 +27,17 @@ Every model and library shipped with or downloaded by Sidekick, with its licence
 | SDXS-512 (make pictures, optional; 8-bit GGUF by concedo)                               | CreativeML Open RAIL++-M, with use restrictions; from DreamShaper and Stable Diffusion 1.5 (CreativeML OpenRAIL-M) |
 | TAESD (picture decoder, madebyollin)                                                    | MIT                                                                                                                |
 
+## Models under evaluation (not shipped, no download entry)
+
+Candidates for the fast live-frame embedder. Nothing here is downloaded by the app. Read from GitHub on 6 Dec 2026; Hugging Face model cards and Kaggle could not be reached, so each row must be checked on its model card before any download is added to `models.ts`.
+
+| Candidate                                                | What was read                                                                                                                                                                                                              | Status                                                                                 |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| SigLIP 2 (google-research/big_vision)                    | Repo README: software Apache-2.0, "all other materials" (which includes the released checkpoints) CC BY 4.0. Both allow commercial use. Official weights are JAX `.npz`; no ONNX or LiteRT export from Google was found.   | Verify on the model card (the plan says Apache-2.0 there); needs a conversion to ONNX. |
+| TinyCLIP ViT-39M/16 Text-19M (microsoft/Cream, TinyCLIP) | Code: MIT (© Microsoft). Weights are `.pt` files in the wkcn/TinyCLIP-model-zoo releases; that repo has no LICENSE file and points to the MIT code. Trained on YFCC-15M. The weights' own licence is not stated on GitHub. | Verify on the model card; needs a conversion to ONNX. Do not ship until stated.        |
+| MobileCLIP / MobileCLIP2 (Apple)                         | Research-only terms per the plan.                                                                                                                                                                                          | Rejected.                                                                              |
+| YOLO family                                              | AGPL-3.0 by default.                                                                                                                                                                                                       | Excluded.                                                                              |
+
 ## Data
 
 | Component                                                                             | Licence                                                                                                                                                                                                                                                             |
