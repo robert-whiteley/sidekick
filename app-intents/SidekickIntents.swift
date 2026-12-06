@@ -107,5 +107,23 @@ struct SidekickShortcuts: AppShortcutsProvider {
       shortTitle: "What am I looking at?",
       systemImageName: "camera"
     )
+    AppShortcut(
+      intent: AddNoteIntent(),
+      phrases: [
+        "Add a note in \(.applicationName)",
+        "Take a note with \(.applicationName)",
+      ],
+      shortTitle: "Add a note",
+      systemImageName: "note.text"
+    )
+    AppShortcut(
+      intent: RememberIntent(),
+      phrases: [
+        "Remember this in \(.applicationName)",
+        "Ask \(.applicationName) to remember something",
+      ],
+      shortTitle: "Remember this",
+      systemImageName: "brain"
+    )
   }
 }

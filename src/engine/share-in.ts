@@ -5,7 +5,7 @@
  * about the shared picture"; a link, file or selection becomes the chat's attachment
  * (shared-doc.ts); other text goes in the composer.
  */
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { integrationsNative } from '@/integrations/native';
 import { isJustLink } from './shared-doc-logic';
@@ -66,24 +66,48 @@ export function sharedComposerText(item: SharedItem): string {
   return text || subject;
 }
 
+type IosShare = { shareTake?(): string | null };
+type CoreModule = typeof import('expo-modules-core');
+let ios: IosShare | null | undefined;
+/** iPhone: the Share sheet's "Sidekick" leaves its share in a shared folder (ios/ShareInbox.swift). */
+function iosShare(): IosShare | null {
+  if (ios === undefined) {
+    // Loaded on use: the logic tests and Android never need it.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const core = Platform.OS === 'ios' ? (require('expo-modules-core') as CoreModule) : null;
+    ios = core?.requireOptionalNativeModule<IosShare>('SidekickNative') ?? null;
+  }
+  return ios ?? null;
+}
+/** Tests only. */
+export function setIosShare(m: IosShare | null | undefined) {
+  ios = m;
+}
+
 function take(): SharedItem | null {
   try {
-    return parseShared(integrationsNative()?.takeShared?.());
+    return parseShared(
+      Platform.OS === 'ios' ? iosShare()?.shareTake?.() : integrationsNative()?.takeShared?.(),
+    );
   } catch {
     return null;
   }
 }
 
-/** Calls [onItem] for the share that opened the app and for each later one. */
+/**
+ * Calls [onItem] for the share that opened the app and for each later one. Android is told when
+ * a share arrives; iPhone can't be (the extension and the app only share a folder), so it looks
+ * each time the app comes to the front.
+ */
 export function watchShares(onItem: (item: SharedItem) => void): () => void {
-  const n = integrationsNative();
-  if (!n?.takeShared) return () => {};
+  const n = Platform.OS === 'ios' ? null : integrationsNative();
+  if (Platform.OS === 'ios' ? !iosShare()?.shareTake : !n?.takeShared) return () => {};
   const check = () => {
     const item = take();
     if (item) onItem(item);
   };
   check();
-  const sub = n.addListener?.('onShared', check);
+  const sub = n?.addListener?.('onShared', check);
   const app = AppState.addEventListener('change', (s) => {
     if (s === 'active') check();
   });

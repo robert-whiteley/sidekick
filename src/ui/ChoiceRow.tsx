@@ -43,6 +43,7 @@ export function ChoiceRow<T extends string | number>(props: {
       <Sheet
         visible={open}
         title={props.label}
+        summary={chips.map((c) => (c.selected ? `${c.label} (selected)` : c.label)).join(', ')}
         onClose={() => setOpen(false)}
         footer={
           <ButtonRow>
@@ -98,6 +99,9 @@ export function PickerRow<T extends string | number>(props: {
       <Sheet
         visible={open}
         title={props.label}
+        summary={props.options
+          .map((o) => (o.value === props.value ? `${o.label} (selected)` : o.label))
+          .join(', ')}
         onClose={() => setOpen(false)}
         footer={
           <ButtonRow>

@@ -12,12 +12,31 @@
  * listen: ask by voice; capture: Remember this; camera: live camera; listenmode: Listen on;
  * interpret: the interpreter (the app icon's shortcut); look: "What am I looking at?" (iPhone
  * App Intents and widgets). From iPhone App Intents only (app-intents.ts, never from a link):
- * ask: a typed or spoken question.
+ * ask: a typed or spoken question; note: "Add a note" (text saved as a note in Sidekick);
+ * remember: "Remember this" (text saved as a fact).
  */
 export type EntryKind =
-  'listen' | 'capture' | 'screen' | 'camera' | 'listenmode' | 'interpret' | 'ask' | 'look';
+  | 'listen'
+  | 'capture'
+  | 'screen'
+  | 'camera'
+  | 'listenmode'
+  | 'interpret'
+  | 'ask'
+  | 'look'
+  | 'note'
+  | 'remember';
 
-export type EntryRequest = { kind: EntryKind; nonce: string; text?: string };
+export type EntryRequest = {
+  kind: EntryKind;
+  nonce: string;
+  text?: string;
+  /**
+   * An ask from the Shortcuts action "Ask Sidekick and get the answer": the token its answer is
+   * handed back under (app-intents-logic.ts answerKey), so the Shortcut can use the text.
+   */
+  reply?: string;
+};
 
 export type ScreenGrab = {
   /** JPEG in the app's cache, or null when the screenshot was blocked (secure app, setting off). */

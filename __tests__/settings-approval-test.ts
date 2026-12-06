@@ -536,3 +536,18 @@ describe('"set Sidekick as my default assistant"', () => {
     expect(part).toMatch(/only while Sidekick holds the role/);
   });
 });
+
+describe('the settings on the open page, for the help tool’s screen part', () => {
+  it('lists each setting of the page with its value, and nothing for another screen', () => {
+    const { pageSettingLines } =
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require('@/engine/app-settings') as typeof import('@/engine/app-settings');
+    const lines = pageSettingLines('/settings/assistant');
+    expect(lines.length).toBeGreaterThan(3);
+    for (const l of lines) expect(l).toMatch(/^[^:]+: .+/);
+    expect(lines.join('\n')).toMatch(/Speak answers/);
+    expect(pageSettingLines('/settings/assistant?x=1/')).toEqual(lines);
+    expect(pageSettingLines('/')).toEqual([]);
+    expect(pageSettingLines(null)).toEqual([]);
+  });
+});

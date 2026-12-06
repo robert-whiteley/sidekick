@@ -11,6 +11,7 @@ import {
 
 import { Button } from './Button';
 import { useInsets } from './insets';
+import { useOnScreen } from './on-screen';
 import { AppText } from './Text';
 import { makeStyles } from './theme';
 import { radius, space } from './tokens';
@@ -106,6 +107,11 @@ export function DialogHost() {
   );
   const s = useStyles();
   const inset = useInsets();
+  useOnScreen(
+    'dialog',
+    req &&
+      `Dialog open: ${req.title}${req.message ? ` — ${req.message}` : ''} [${req.buttons.map((b) => b.text).join(' / ')}]`,
+  );
   if (!req) return null;
   const close = (b?: AlertButton) => {
     set(null);

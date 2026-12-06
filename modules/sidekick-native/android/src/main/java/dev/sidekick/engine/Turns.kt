@@ -698,22 +698,45 @@ class OwnerBarge(
    * owner's is kept for [poolMs], and the voice stays turned down meanwhile: what is said next
    * ("Stop." again) is checked together with it, so the check hears more of that voice. A full
    * clip isn't kept (it was long enough to judge on its own).
+   *
+   * [notSidekick]: the clip's voice was found not to be Sidekick's own ([notOwnVoice]). A short
+   * clip (under [minSamples] of its own) that wasn't found to be the owner's then stops Sidekick
+   * anyway, from context ([byContext]): a lone short word can't be told apart by voice (vc23),
+   * and whoever said it is talking over Sidekick while it speaks. The worst case is a bystander
+   * stopping the voice, which is harmless and easy to resume; it only stops Sidekick's own
+   * output, and what is said next is not taken as the owner's (MicLoop: not ownerHeard). A full
+   * clip is still judged by voice alone, so someone else talking at length doesn't stop it.
    */
-  fun verified(isOwner: Boolean): Boolean {
+  fun verified(isOwner: Boolean, notSidekick: Boolean = false): Boolean {
     if (!verifying) return false
     verifying = false
+    byContext = false
     if (isOwner) {
       done = true
       pending = null
       return true
     }
-    val all = clip()
     val short = size < minSamples
+    if (short && notSidekick) {
+      done = true
+      byContext = true
+      pending = null
+      clear()
+      return true
+    }
+    val all = clip()
     clear()
     pending = if (short) all else null
     poolLeftMs = if (short) poolMs else 0
     return false
   }
+
+  /** Whether the last stop ([verified]) was a short clip taken from context, not the owner's voice. */
+  var byContext = false
+    private set
+
+  /** Whether the clip now being checked is short (a lone word): [verified] may take it from context. */
+  fun isShort(): Boolean = size < minSamples
 
   /** True while the voice should stay turned down (collecting, checking, or a short clip kept). */
   fun holding(): Boolean = !done && (confirmed || verifying || pending != null)
@@ -721,6 +744,7 @@ class OwnerBarge(
   fun reset() {
     clear()
     done = false
+    byContext = false
     pending = null
     poolLeftMs = 0
     before.clear()
@@ -790,6 +814,17 @@ class OwnerBarge(
      * memory keeps SAME_VOICE.
      */
     const val BARGE_IN_VOICE = 0.30f
+
+    /**
+     * Whether [voice] (a clip heard over Sidekick) is someone other than Sidekick itself: its
+     * cosine with [echo] (Sidekick's own voice in the mic, alone, this stretch) under
+     * [SAME_VOICE], the app's same-voice threshold. False with no voiceprint or no echo
+     * voiceprint yet: Sidekick's own voice that got past the echo canceller must never stop it,
+     * and without its voiceprint that can't be ruled out (the short clip is then left to the
+     * owner check, as before).
+     */
+    fun notOwnVoice(voice: FloatArray?, echo: FloatArray?): Boolean =
+      voice != null && echo != null && echo.size == voice.size && Turns.cosine(voice, echo) < SAME_VOICE
 
     /**
      * Whether [voice], heard while Sidekick speaks, is the owner's: its score ([score]) at
