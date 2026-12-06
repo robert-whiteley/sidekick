@@ -506,6 +506,7 @@ object LiveCapture {
     val cfg = config
     val model = cfg.embedModelPath?.takeIf { File(it).exists() }
     if (model != null && !canEmbed(ctx)) return 5
+    val started = System.currentTimeMillis()
     var done = 0
     var embedded = 0
     for (f in files.take(EMBED_RUN)) {
@@ -523,8 +524,12 @@ object LiveCapture {
       done++
       if (v != null) embedded++
     }
-    Log.i(TAG, "journaled $done frames ($embedded embedded)")
-    return if (files.size > done && done > 0) 0 else if (done == 0 && model != null) 5 else -1
+    val tookMs = System.currentTimeMillis() - started
+    Log.i(TAG, "journaled $done frames ($embedded embedded) in $tookMs ms")
+    // Pace the work: a phone filming and embedding flat out was at 5 cores and hot within 5 minutes.
+    // Idle for as long again (twice when already slowed for heat or battery) unless charging.
+    val rest = EmbedPace.restSec(tookMs, embedded, charging = deviceState(ctx).charging, throttled = rates?.reason != null)
+    return if (files.size > done && done > 0) rest else if (done == 0 && model != null) 5 else -1
   }
 
   /** Never the embedder beside the chat model on a small phone, and never while a question comes or is answered. */
@@ -696,6 +701,12 @@ object LiveCapture {
     } ?: emptyList()
   }
 
+  /** Total length of the closed segments under [dir] (from their names), in ms. */
+  private fun recordedMs(dir: File): Long =
+    dir.listFiles()?.sumOf { hour ->
+      hour.listFiles()?.sumOf { f -> SegmentIndex.parse(f.name)?.let { it.second - it.first } ?: 0L } ?: 0L
+    } ?: 0L
+
   private fun dirBytes(d: File): Long = d.listFiles()?.sumOf { if (it.isDirectory) dirBytes(it) else it.length() } ?: 0L
 
   /** Bytes per kind (video, stills, keyframes, waiting) plus free / total / reserve. */
@@ -704,6 +715,11 @@ object LiveCapture {
     val cfg = config
     return mapOf(
       "videoBytes" to dirBytes(videoDir(ctx)),
+      // Hours of video on disk (closed segments), so JS can work out bytes per hour of filming
+      // from this phone's own recording for the "keep video for" estimates.
+      "videoRecordedMs" to recordedMs(videoDir(ctx)),
+      // This phone can record HEVC (about half the size of AVC).
+      "hevcEncoder" to runCatching { SegmentRecorder.canEncode("video/hevc") }.getOrDefault(false),
       "stillsBytes" to dirBytes(stillsDir(ctx)),
       "framesBytes" to dirBytes(framesDir(ctx)),
       "thumbsBytes" to dirBytes(thumbsDir(ctx)),
@@ -717,17 +733,44 @@ object LiveCapture {
 
   // --- queries --------------------------------------------------------------------------------
 
-  /** Closed video segments overlapping [fromMs, toMs], each with where to start and how long. */
-  fun videoSegmentsBetween(ctx: Context, fromMs: Long, toMs: Long): List<Map<String, Any>> {
+  /** Closed video segments between [fromMs] and [toMs] (a segment may start up to 10 min earlier than its folder's hour). */
+  private fun segmentsBetween(ctx: Context, fromMs: Long, toMs: Long): List<Segment> {
     val root = videoDir(ctx)
-    val segs =
-      HourBuckets.covering(fromMs, toMs, slackMs = 10 * 60_000).flatMap { b ->
-        File(root, b).listFiles()?.mapNotNull { f -> SegmentIndex.parse(f.name)?.let { Segment(f.absolutePath, it.first, it.second) } }
-          ?: emptyList()
-      }
-    return SegmentIndex.between(segs, fromMs, toMs).map {
+    return HourBuckets.covering(fromMs, toMs, slackMs = 10 * 60_000).flatMap { b ->
+      File(root, b).listFiles()?.mapNotNull { f -> SegmentIndex.parse(f.name)?.let { Segment(f.absolutePath, it.first, it.second) } }
+        ?: emptyList()
+    }
+  }
+
+  /** Closed video segments overlapping [fromMs, toMs], each with where to start and how long. */
+  fun videoSegmentsBetween(ctx: Context, fromMs: Long, toMs: Long): List<Map<String, Any>> =
+    SegmentIndex.between(segmentsBetween(ctx, fromMs, toMs), fromMs, toMs).map {
       mapOf("path" to it.path, "startMs" to it.startMs, "endMs" to it.endMs, "offsetMs" to it.offsetMs, "durationMs" to it.durationMs)
     }
+
+  /**
+   * One file of what happened between [fromMs] and [toMs], from [padBeforeMs] before it to a
+   * couple of seconds after (segments joined without re-encoding). Play [path] from [offsetMs]
+   * for [playMs]; [coveredFromMs] and [coveredToMs] are the part of the wanted time the video
+   * really has, [partial] says it is less than asked (video deleted by the keep period, or the
+   * camera off). Null when no video covers any of it: use the keyframes. Heavy: off the main thread.
+   */
+  fun clipBetween(ctx: Context, fromMs: Long, toMs: Long, padBeforeMs: Long): Map<String, Any>? {
+    val plan = Clips.plan(segmentsBetween(ctx, fromMs - padBeforeMs, toMs + 2_000), fromMs, toMs, padBeforeMs) ?: return null
+    val dir = File(ctx.cacheDir, "camera-clips")
+    ClipStitcher.cleanOld(dir)
+    val out = File(dir, "clip_${plan.coveredFromMs}_${plan.coveredToMs}.mp4")
+    if (!out.exists() && ClipStitcher.stitch(plan, out) == 0) return null
+    Log.i(TAG, "[clip] ${plan.segments.size} segments, play ${plan.playMs} ms from ${plan.offsetMs} partial=${plan.partial}")
+    return mapOf(
+      "path" to out.absolutePath,
+      "fileStartMs" to plan.fileStartMs,
+      "offsetMs" to plan.offsetMs,
+      "playMs" to plan.playMs,
+      "coveredFromMs" to plan.coveredFromMs,
+      "coveredToMs" to plan.coveredToMs,
+      "partial" to plan.partial,
+    )
   }
 
   /** Up to [n] keyframes [spacingMs] apart around [atMs] (paths with times, oldest first). */
@@ -739,7 +782,8 @@ object LiveCapture {
 
   /** The newest [n] frames for a live question (oldest first); from keyframes if the camera is off. */
   fun latestFrames(ctx: Context, n: Int): List<Map<String, Any>> {
-    val fromRing = if (running) ring.latest(n) else emptyList()
+    // The sharpest of the last few seconds (a blurred frame made the model say "too blurry" every time).
+    val fromRing = if (running) ring.sharpest(n, System.currentTimeMillis()) else emptyList()
     if (fromRing.isNotEmpty()) return fromRing.map { mapOf("at" to it.at, "path" to materialize(ctx, it.at, it.payload)) }
     val now = System.currentTimeMillis()
     val files = keyframes(ctx, now - 2 * HourBuckets.HOUR_MS, now)

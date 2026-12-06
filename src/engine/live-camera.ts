@@ -1,6 +1,10 @@
 import { AppState, Platform } from 'react-native';
 
-import SidekickNative, { type FrameRef } from '../../modules/sidekick-native';
+import SidekickNative, {
+  type CameraLensInfo,
+  type ClipFile,
+  type FrameRef,
+} from '../../modules/sidekick-native';
 import { cameraConfigFor, cameraNotice, cameraStartTook, iphoneCameraConfig } from './camera-logic';
 import { currentTuning } from './device-profile';
 import { isDownloaded, modelPath } from './downloads';
@@ -176,6 +180,34 @@ export function recentFrames(fromMs: number, toMs: number, n: number): FrameRef[
     return SidekickNative.cameraRingFrames(fromMs, toMs, n);
   } catch {
     return [];
+  }
+}
+
+/** The lenses this phone really offers the live camera ([] on iPhone or when it can't say). */
+export function cameraLenses(): CameraLensInfo[] {
+  if (!android) return [];
+  try {
+    return SidekickNative.cameraLenses();
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * One video file of what happened between two times, from [padBeforeMs] before to a couple of
+ * seconds after; null when no video covers it any more (play the keyframes instead). Check
+ * `partial` before saying the whole span is there.
+ */
+export async function clipBetween(
+  fromMs: number,
+  toMs: number,
+  padBeforeMs = 4_000,
+): Promise<ClipFile | null> {
+  if (!android) return null;
+  try {
+    return await SidekickNative.cameraClipBetween(fromMs, toMs, padBeforeMs);
+  } catch {
+    return null;
   }
 }
 

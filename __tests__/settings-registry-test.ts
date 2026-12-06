@@ -101,6 +101,7 @@ describe('every setting is in the registry', () => {
     setCamera: 'camera_device',
     setAudioOverride: 'microphone',
     setStillsKeepDays: 'keep_stills',
+    setThumbsKeepDays: 'keep_thumbs',
     addPausePlaceHere: 'pause_places',
     removePausePlace: 'pause_places',
     pickFolder: 'folders',
@@ -151,6 +152,10 @@ describe('every setting is in the registry', () => {
     refreshPlaces: 'read',
     askNotificationPermission: 'read',
     askToDelete: 'read',
+    requestDelete: 'read',
+    keepEstimates: 'read',
+    keepFit: 'read',
+    smallPicturesKeepDays: 'read',
     splitBroadcast: 'read',
     broadcastSummary: 'read',
     // One item of the user's own data, not a setting (people, facts, follow-ups, notes, places).
@@ -334,6 +339,7 @@ describe('every setting is in the registry', () => {
       'keep_video',
       'keep_audio',
       'keep_stills',
+      'keep_thumbs',
     ]);
     expect(validateCall({ tool: 'app_setting', args: { setting: 'web lookup' } }).ok).toBe(false);
     expect(

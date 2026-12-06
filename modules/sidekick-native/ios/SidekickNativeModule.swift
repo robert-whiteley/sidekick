@@ -254,6 +254,26 @@ public class SidekickNativeModule: Module {
     Function("cameraStatus") { () -> [String: Any] in LiveCamera.shared.status() }
     Function("cameraLatestFrames") { (n: Int) -> [[String: Any]] in LiveCamera.shared.latest(n) }
 
+    // A photo of a page as a scanned page (PageScan.swift; the corners are found in JS).
+    AsyncFunction("pageGray") { (path: String, maxEdge: Int) throws -> [String: Any] in
+      try PageScan.gray(path, maxEdge: maxEdge)
+    }
+
+    // `numbers`: the four corners (x, y as fractions, clockwise from the top left), then the
+    // page's width and height, the black and white brightness, and the largest edge.
+    AsyncFunction("pageStraighten") {
+      (path: String, numbers: [Double], outPath: String) throws -> [String: Any] in
+      guard numbers.count == 13 else {
+        throw NSError(
+          domain: "PageScan", code: 2,
+          userInfo: [NSLocalizedDescriptionKey: "thirteen numbers needed"])
+      }
+      return try PageScan.straighten(
+        path, quad: Array(numbers[0..<8]), outWidth: Int(numbers[8]), outHeight: Int(numbers[9]),
+        black: Int(numbers[10]), white: Int(numbers[11]), maxEdge: Int(numbers[12]),
+        outPath: outPath)
+    }
+
     // A picture from plain shapes (Draw.swift): a chart drawn from numbers worked out in JS.
     AsyncFunction("drawPicture") {
       (ops: String, width: Int, height: Int, outPath: String) throws -> String in

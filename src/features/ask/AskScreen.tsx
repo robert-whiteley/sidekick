@@ -30,6 +30,7 @@ import {
   Tappable,
   TextButton,
   Toggle,
+  useKeyboardUp,
   useScheme,
 } from '@/ui';
 
@@ -63,6 +64,7 @@ import {
 } from '@/engine/live-camera';
 import { setPreviewGrab } from '@/engine/camera-preview';
 import { notices } from '@/engine/notices';
+import { recordFailure } from '@/engine/shown-state';
 import { errorDetailsFor } from '@/engine/error-details';
 import {
   AnswerWatch,
@@ -556,6 +558,8 @@ export function AskScreen({
   const [listenIntro, setListenIntro] = useState(false);
   const noticeList = useNotices();
   const dark = useScheme() === 'dark' || offRecord;
+  // The keyboard covers the home indicator / navigation bar, so no room is kept for it then.
+  const keyboardUp = useKeyboardUp();
   const theme = dark ? DARK : LIGHT;
   // A theme switch redraws every message: the chat stays where it was (at the latest message
   // when it was following), not wherever the redraw leaves it (owner's phone, 30 Nov).
@@ -1948,6 +1952,9 @@ export function AskScreen({
           code: 'answer-timeout',
         });
         const message = imagePath ? STALLED_PHOTO_TEXT : STALLED_TEXT;
+        recordFailure('it stalled: no progress for a while', () =>
+          errorDetailsFor(imagePath ? 'photo answer' : 'answer', stall),
+        );
         // What was written so far stays; the plain line and Retry follow it in the bubble.
         const id = bubbleId;
         setMessages((m) =>
@@ -2067,6 +2074,7 @@ export function AskScreen({
         }),
       );
       console.log(`[ask] ${stopped ? 'stopped' : 'failed'}: ${errorLabel(e)}`);
+      if (!stopped) recordFailure(errorLabel(e), () => errorDetailsFor('answer', e));
       if (!stopped) announce(FAILED_TEXT);
     } finally {
       if (tick) clearInterval(tick);
@@ -2543,7 +2551,10 @@ export function AskScreen({
 
   return (
     <ForceScheme scheme={dark ? 'dark' : 'light'}>
-      <SafeAreaView style={[styles.flex, { backgroundColor: theme.bg }]}>
+      <SafeAreaView
+        edges={keyboardUp ? ['top', 'left', 'right'] : ['top', 'bottom', 'left', 'right']}
+        style={[styles.flex, { backgroundColor: theme.bg }]}
+      >
         {focused ? <StatusBar style={dark ? 'light' : 'dark'} /> : null}
         <KeyboardAvoidingView style={styles.flex} behavior="padding">
           <ChatHeader

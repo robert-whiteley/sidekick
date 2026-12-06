@@ -11,7 +11,7 @@ import { Page } from '@/features/settings/Page';
 import { st } from '@/features/settings/registry-text';
 import { SourcesSection } from '@/features/settings/SourcesSection';
 import { useSettings } from '@/features/settings/useSettings';
-import { ChoiceRow, NavRow, Section } from '@/features/settings/ui';
+import { ChoiceRow, NavRow, Row, Section } from '@/features/settings/ui';
 import { integrationAvailability } from '@/features/settings/connections-logic';
 import { AccessRow } from '@/features/settings/AccessRow';
 
@@ -30,6 +30,11 @@ export default function ConnectionsSettings() {
   return (
     <Page title="Connections">
       <Section title="Sending">
+        <Row
+          {...st('ask_before_apps')}
+          value={settings.askBeforeApps}
+          onChange={(v) => set({ askBeforeApps: v })}
+        />
         <ChoiceRow
           {...st('sending')}
           options={[
