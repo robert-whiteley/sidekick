@@ -185,7 +185,7 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
       - run: npm ci
-      - run: eas update --channel preview --environment preview --non-interactive --message "$MSG"
+      - run: for p in android ios; do eas update --channel preview --environment preview --platform $p --non-interactive --message "$MSG"; done
         env:
           MSG: ${{ github.event.head_commit.message }}
 
