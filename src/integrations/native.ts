@@ -93,6 +93,19 @@ type IntegrationsNative = {
   flashlight?(on: number): number;
   /** Returns the media volume, 0-100. */
   volume?(dir: 'up' | 'down' | 'mute' | 'unmute' | 'max' | 'set', percent: number): number;
+  /** One slider (ring, notification, alarm, call): its new level 0-100, or -1 when refused. */
+  streamVolume?(
+    stream: string,
+    dir: 'up' | 'down' | 'mute' | 'unmute' | 'max' | 'set',
+    percent: number,
+  ): number;
+  /** ring | vibrate | silent; false when Android refused. */
+  setRinger?(mode: string): boolean;
+  /** Needs the "Modify system settings" access, like brightness. */
+  setAutoRotate?(on: boolean): boolean;
+  setScreenTimeout?(seconds: number): boolean;
+  /** Android's "turn on Bluetooth?" box: 2 already on, 1 shown, 0 needs Nearby devices, -1 failed. */
+  requestBluetoothOn?(): number;
   dndAccess?(): boolean;
   openDndAccess?(): boolean;
   setDnd?(on: boolean): boolean;

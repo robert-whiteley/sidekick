@@ -585,7 +585,13 @@ it('a confirmation card waiting: the sorter reads its words and the yes goes to 
   mockRunTool.mockResolvedValue({ kind: 'reply', text: 'Deleted 1 reminder.' });
   const r = await answer('Yes.', null, () => {});
   expect(mockDecide.mock.calls[0][1]).toMatchObject({
-    card: { text: words, question: 'Delete the reminder to water the test plants' },
+    card: {
+      text: words,
+      question: 'Delete the reminder to water the test plants',
+      // Its buttons as shown: the card pass asks which one the reply chooses.
+      yes: 'Delete',
+      no: 'Cancel',
+    },
   });
   expect(mockRunTool.mock.calls[0].slice(0, 2)).toEqual(['card', { do: 'yes' }]);
   expect(r.text).toBe('Deleted 1 reminder.');

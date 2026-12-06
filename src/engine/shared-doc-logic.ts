@@ -90,6 +90,10 @@ export type Attachment = {
   /** A video's still pictures, and what is in them once looked at. */
   frames?: { path: string; atMs: number }[];
   frameNotes?: string;
+  /** Pictures through the whole video, read once for the text on screen (src/video/timeline.ts). */
+  screenFrames?: { path: string; atMs: number }[];
+  /** The text read from them, "[0:38] PERMIT HOLDERS ONLY" (empty: none found). */
+  screenText?: string;
   /** A video's speech can't be read on this phone (only its pictures are). */
   noSpeech?: boolean;
 };
@@ -356,9 +360,12 @@ export function clockOf(ms: number): string {
 }
 
 /** A video as text: what its still pictures show, then what is said. */
-export function videoText(a: Pick<Attachment, 'frameNotes' | 'text' | 'noSpeech'>): string {
+export function videoText(
+  a: Pick<Attachment, 'frameNotes' | 'text' | 'noSpeech' | 'screenText'>,
+): string {
   const parts: string[] = [];
   if (a.frameNotes) parts.push(`What is seen (still pictures through the video):\n${a.frameNotes}`);
+  if (a.screenText) parts.push(`Text on screen, with the time it is seen:\n${a.screenText}`);
   if (a.text) parts.push(`What is said:\n${a.text}`);
   else if (a.noSpeech) parts.push("(The speech in it can't be read on this phone.)");
   return parts.join('\n\n');
