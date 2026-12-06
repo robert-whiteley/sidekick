@@ -1190,6 +1190,7 @@ export function AskScreen({
     if (a?.recordingId && !a.text && !a.error && (a.progress ?? 0) < 1)
       cancelRecording(a.recordingId);
     a?.frames?.forEach((f) => SidekickNative.deleteFile(f.path));
+    a?.screenFrames?.forEach((f) => SidekickNative.deleteFile(f.path));
     // A long PDF's copy, kept until all of it was read.
     if (a?.kind === 'pdf' && a.path) SidekickNative.deleteFile(a.path);
     // Selected text: the other app gets nothing back, and its waiting step closes.
