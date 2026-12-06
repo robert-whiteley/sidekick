@@ -1,9 +1,19 @@
-import { DarkTheme, DefaultTheme, type Href, Stack, ThemeProvider, useRouter } from 'expo-router';
+import {
+  DarkTheme,
+  DefaultTheme,
+  type Href,
+  Stack,
+  ThemeProvider,
+  usePathname,
+  useRouter,
+} from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { Platform, Settings, StyleSheet, View } from 'react-native';
 
 import { errorDetailsFor } from '@/engine/error-details';
+import { screenWhere, startShownWatch } from '@/engine/shown-watch';
+import { chatBridge } from '@/features/ask/chat-bridge';
 import { AppLockGate } from '@/features/lock/AppLockGate';
 import { DeleteConfirmHost } from '@/features/settings/DeleteConfirmHost';
 import {
@@ -51,8 +61,18 @@ function useBenchLaunch() {
   }, [router]);
 }
 
+/** What the app shows is recorded for the model (shown-watch.ts), with the screen the user is on. */
+function useShownWatch() {
+  const path = usePathname();
+  useEffect(() => startShownWatch(), []);
+  useEffect(() => {
+    chatBridge.setScreen(screenWhere(path));
+  }, [path]);
+}
+
 export default function RootLayout() {
   useBenchLaunch();
+  useShownWatch();
   const dark = useScheme() === 'dark';
   const c = useColors();
   return (

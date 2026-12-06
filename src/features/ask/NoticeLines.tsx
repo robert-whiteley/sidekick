@@ -54,7 +54,7 @@ export function NoticeItem({ n, theme }: { n: Notice; theme: ChatTheme }) {
             onPress={() => notices.act(n.key, a.id)}
           />
         ))}
-        <Button variant="text" title={dismissLabel(n)} onPress={() => notices.dismiss(n.key)} />
+        <Button variant="text" title={dismissLabel(n)} onPress={() => notices.decline(n.key)} />
       </View>
     </View>
   );
@@ -93,7 +93,7 @@ function ApprovalCard({ n, theme }: { n: Notice; theme: ChatTheme }) {
         ) : null}
       </View>
       <View style={styles.actions}>
-        <Button variant="text" title={dismissLabel(n)} onPress={() => notices.dismiss(n.key)} />
+        <Button variant="text" title={dismissLabel(n)} onPress={() => notices.decline(n.key)} />
       </View>
     </View>
   );

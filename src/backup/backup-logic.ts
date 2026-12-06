@@ -103,6 +103,7 @@ export const KV_THIS_PHONE: Record<string, string> = {
   'onboarding.speed.v1': 'speed measured on this phone',
   'onboarding.assistantOffer.v1': 'first-run state',
   'whatsNew.lastSeenVersion': 'a notice already shown',
+  'app.shown.v1': 'notes the app showed in the chat, on this phone only',
   'telephony.assistantCard.v1': 'a notice already shown',
   'integrations.v1': 'connections need their sign-in or permission again on a new phone',
   'steps.samples.v1': 'this phone’s step counter',

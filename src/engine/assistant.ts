@@ -35,6 +35,7 @@ import {
   verbatimTokens,
 } from './conversation';
 import { getSettings, onSettingsChange } from './settings';
+import { forgetShown, recordReply, shown } from './shown-state';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
 import { IPHONE, onIphone, platformText } from './platform-text';
 import { lengthPart, questionPart, SYSTEM_PROMPT, withAnswerStyle } from './prompts';
@@ -339,6 +340,7 @@ export function leaveOffTheRecord() {
 export function forgetConversation() {
   conversation().reset();
   clearChatState();
+  forgetShown();
   prepareChat({ system: answerSystem(), turns: [] });
   lastExchange = undefined;
 }
@@ -352,6 +354,7 @@ export function forgetConversation() {
 export function startNewChat(now = Date.now()) {
   const c = conversation();
   c.reset();
+  shown.markAllTold();
   saveChatState(c.state);
   saveChatStart(now);
   prepareChat(chatPrompt(c.state));
@@ -559,6 +562,7 @@ async function answerRequest(
   onText = trackAnswer(onText); // "repeat that"
   const status = opts?.onStatus ?? (() => {});
   const done = (text: string, link?: AnswerResult['link']): AnswerResult => {
+    if (!opts?.routine && !opts?.part) recordReply(question, text);
     onText(text);
     return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true, link };
   };
@@ -584,6 +588,7 @@ async function answerRequest(
       if (said) [text, readBackId] = [said, draftId];
     }
     if (draftId && !readBackId && !opts?.routine) autoSend(draftId);
+    if (!opts?.routine && !opts?.part) recordReply(question, text);
     onText(text);
     return {
       text,
@@ -1250,7 +1255,11 @@ async function answerRequest(
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
   // Where it was asked from (a setting's page) and Off the record go with it too.
+  // What the app itself showed since the last question ("[app] Updated to 1.1.0"): a few
+  // compact lines, kept with the turn (shown.ts). Not in a routine's run or a part of a request.
+  const appNotes = offRecord || opts?.routine || opts?.part ? '' : shown.takeContext();
   const aboutPart =
+    appNotes +
     (aboutApp ? aboutAppNow(aboutTopic, undefined, aboutSetting) : '') +
     (opts?.where ? `${opts.where}\n` : '') +
     (offRecord ? OFF_RECORD_NOTE : '');
@@ -1387,7 +1396,7 @@ async function answerRequest(
       { role: 'model' as const, text },
     ].slice(-OFF_TURNS_KEPT * 2);
   if (!offRecord) {
-    conv.record(question, text, promptChars, Date.now());
+    conv.record(question, text, promptChars, Date.now(), appNotes || undefined);
     saveChatState(conv.state);
     const reason = idleBefore ? 'idle' : conv.compactReason(Date.now(), question);
     if (reason) compactChat(reason);
