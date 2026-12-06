@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Tools
         run: |
-          python3 -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch
+          python3 -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch torchvision
           python3 -m pip install --quiet open_clip_torch onnx onnxruntime onnxscript ftfy numpy
       - name: Weights (the authors' checkpoint, MIT)
         run: curl -fsSL -o "$RUNNER_TEMP/tinyclip39.pt" "$WEIGHTS"
