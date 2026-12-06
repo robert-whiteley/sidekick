@@ -10,6 +10,12 @@
 # Each flow prints PASS or FAIL into $LOGS/results.txt with a screenshot ($LOGS/<flow>.png); the
 # app's log is $LOGS/app.log. Exit 1 if any flow failed or the app crashed. Everything runs on the
 # emulator only (ANDROID_SERIAL, default emulator-5554): never point it at a phone.
+#
+# The video flows (video_*, docs/retest/feat-vid-rig.md) need the debug build with the replay camera
+# (the workflow's video job builds it) and the generated test videos (scripts/video-fixtures, VIDEOS=<dir>
+# for setup): a replay feeds Live camera as if it were filmed, the questions of the checklist that need no
+# physical camera are asked in the chat, and the answers are scored against the videos' truth files
+# (scripts/video-fixtures/emu-score.py). They are not in the default list: they run only by name.
 set -uo pipefail
 
 PKG=app.ondevice.sidekick
@@ -139,6 +145,8 @@ send() {
   fi
   type_text "$1"
   sleep 2
+  # A flow's own step between the typing and the Send tap (the video flows start their replay here).
+  [ -z "${BEFORE_SEND:-}" ] || "$BEFORE_SEND"
   # Return is a new line in the field, so only the Send button sends: read a few times (a
   # streaming answer can hide the screen from uiautomator), else tap where Send was last seen.
   local c='' i
@@ -447,6 +455,170 @@ flow_decide() {
     tee -a "$LOGS/results.txt"
 }
 
+# ---------- the video flows ----------
+VIDEO_FLOWS=(video_live video_walk video_desk video_keys video_count video_signs video_files)
+EMU_SCORE="$HERE/video-fixtures/emu-score.py"
+REPLAY_DIR=$EXT/replay
+VLOG="$LOGS/video.log"
+ANS="$LOGS/answers"
+META="$LOGS/video-meta.json"
+vlog_pid=''
+# Seconds the frames of a played video get to be taken into memory before it is asked about (the app
+# drains the camera's journal every 30 s and makes a vector of each picture on the emulator's CPU).
+SETTLE=${SETTLE:-240}
+
+ftexts() { dump && python3 "$UI" fulltexts "$DUMP"; }
+devms() { echo $(( $(A shell date +%s | tr -d '\r') * 1000 )); }
+
+# replay <name without .mp4> [speed] [start second] [noloop]   (dev.sidekick.debug.REPLAY)
+replay() {
+  local args=(--es file "$1.mp4" --ef speed "${2:-1.0}" --ef start "${3:-0}")
+  [ "${4:-}" = noloop ] && args+=(--ez loop false)
+  A shell am start -a dev.sidekick.debug.REPLAY "${args[@]}" >/dev/null
+}
+replay_stop() { A shell am start -a dev.sidekick.debug.REPLAY --ez stop true >/dev/null 2>&1; }
+frames_seen() { grep -ac '\[replay\] frame' "$VLOG" 2>/dev/null || echo 0; }
+# wait_frames <n more than now> [seconds]: until the replay camera has handed that many more frames on.
+wait_frames() {
+  local want=$(( $(frames_seen) + $1 )) end=$((SECONDS + ${2:-120}))
+  until [ "$(frames_seen)" -ge "$want" ]; do
+    [ $SECONDS -ge $end ] && { note "no replay frames (wanted $1 more)"; return 1; }
+    sleep 2
+  done
+}
+video_log_start() {
+  [ -n "$vlog_pid" ] && return 0
+  : >"$VLOG"
+  A logcat -v epoch SidekickReplay:I SidekickCapture:I '*:S' >>"$VLOG" 2>&1 &
+  vlog_pid=$!
+  mkdir -p "$ANS"
+  python3 - "$META" "$(A shell date +%z | tr -d '\r')" <<'PY'
+import json, sys
+z = sys.argv[2]
+sign = -1 if z.startswith('-') else 1
+json.dump({'startedAtMs': {}, 'tzSeconds': sign * (int(z[1:3]) * 3600 + int(z[3:5]) * 60)}, open(sys.argv[1], 'w'))
+PY
+}
+video_log_stop() { [ -n "$vlog_pid" ] && kill "$vlog_pid" 2>/dev/null; vlog_pid=''; }
+# meta_started <video>: when the replay of this video began on the phone's clock (for "when did I see" answers).
+meta_started() {
+  local ms
+  ms=$(grep -a "\[replay\] started file=$1.mp4" "$VLOG" | tail -1 | sed -n 's/.*startedAt=\([0-9]*\).*/\1/p')
+  [ -n "$ms" ] && python3 - "$META" "$1" "$ms" <<'PY'
+import json, sys
+m = json.load(open(sys.argv[1]))
+m['startedAtMs'][sys.argv[2]] = int(sys.argv[3])
+json.dump(m, open(sys.argv[1], 'w'))
+PY
+}
+# camera_on: Live camera on, with a plain grey clip in the camera's place (the emulator has no lens it
+# could film; the replay takes the USB camera's place), so nothing of a test video is in memory yet.
+camera_on() {
+  replay SK-BLANK 1.0 0
+  sleep 2
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://?entry=camera&t=$(date +%s)'" >/dev/null
+  wait_frames 3 150 || { shot video_no_camera; return 1; }
+  shot video_camera_on
+}
+# play_video <name>: the whole video from its start, once; then the pictures get time to be taken in.
+play_video() {
+  local dur
+  dur=$(python3 -c "import json,sys; print(int(json.load(open(sys.argv[1]))['duration']))" "$HERE/video-fixtures/truth/$1.json")
+  note "playing $1 ($dur s), then $SETTLE s to be taken in"
+  replay "$1" 1.0 0 noloop
+  sleep 4
+  meta_started "$1"
+  wait_frames 5 60 || return 1
+  sleep $((dur + 3))
+  sleep "$SETTLE"
+}
+# live_start: between typing a question and sending it: the video runs up to the second to ask at
+# (half speed, 4 s ahead: the Send tap lands about then).
+LIVE_VIDEO='' LIVE_AT=0
+live_start() {
+  local start
+  start=$(python3 -c "print(max(0, $LIVE_AT - 4))")
+  replay "$LIVE_VIDEO" 0.5 "$start"
+  wait_frames 2 60 || true
+  sleep 1
+}
+# video_ask <id> <question>: asks in the chat, keeps what the answer added to the screen.
+video_ask() {
+  local id=$1 q=$2 before
+  note "ask $id: $q"
+  before=$(ftexts 2>/dev/null)
+  ask "$q" || note "$id: no answer in time"
+  sleep 4
+  ftexts 2>/dev/null >"$ANS/$id.all"
+  comm -13 <(printf '%s\n' "$before" | sort -u) <(sort -u "$ANS/$id.all") | grep -vxF "$q" >"$ANS/$id.txt"
+  # The video second the replay was at when the question was sent (for reading the log).
+  grep -a '\[replay\] frame' "$VLOG" | tail -1 | sed -n 's/.*video=\([0-9.]*\).*/\1/p' >"$ANS/$id.video"
+  [ -s "$ANS/$id.txt" ] || rm -f "$ANS/$id.txt"
+  shot "video-$id"
+}
+# rig_checks: the replay camera itself (feat-vid-rig G12, G15, G16, G17), from the replay's own log.
+rig_checks() {
+  local fail=0 since
+  since=$(devms); replay SK-WALK-01 1.0 36; sleep 12
+  python3 "$EMU_SCORE" rig "$VLOG" start "$since" 36 | sed 's/^/G17 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  since=$(devms); replay SK-WALK-01 2.0 0; sleep 25
+  python3 "$EMU_SCORE" rig "$VLOG" speed "$since" 2 | sed 's/^/G15 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  since=$(devms); replay SK-WALK-01 1.0 0; sleep 40
+  python3 "$EMU_SCORE" rig "$VLOG" lag "$since" | sed 's/^/G12 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  since=$(devms); replay SK-WALK-01 1.0 80 noloop; sleep 16
+  python3 "$EMU_SCORE" rig "$VLOG" end "$since" 90 | sed 's/^/G16 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  logged 'FATAL EXCEPTION' && fail=1
+  grep -aq '\[replay\] failed' "$VLOG" && { note 'the replay camera failed'; fail=1; }
+  return $fail
+}
+
+run_video_group() {
+  local g=$1 id mode video at q played='' on='' shared='' fail=0
+  video_log_start
+  [ "$g" = video_live ] && { camera_on || return 1; rig_checks || fail=1; }
+  while IFS=$'\t' read -r id mode video at q <&3; do
+    case $mode in
+      live)
+        [ -n "$on" ] || { camera_on || return 1; on=1; }
+        LIVE_VIDEO=$video LIVE_AT=$at BEFORE_SEND=live_start video_ask "$id" "$q"
+        replay SK-BLANK 1.0 0
+        ;;
+      recall)
+        case " $played " in *" $video "*) ;; *)
+          camera_on || return 1
+          play_video "$video" || fail=1
+          played="$played $video"
+          idle >/dev/null || true
+          ;;
+        esac
+        video_ask "$id" "$q"
+        ;;
+      typed) video_ask "$id" "$q" ;;
+      file)
+        if [ -z "$shared" ]; then
+          share "$video-cc.mp4" video/mp4
+          wait_for '^Ask about it$' 120 || { note 'the video was not taken as a file'; return 1; }
+          shared=1
+        fi
+        video_ask "$id" "$q"
+        ;;
+    esac
+  done 3< <(python3 "$EMU_SCORE" plan "$g")
+  replay_stop
+  [ -z "$shared" ] || tap '^Stop asking about this$' >/dev/null 2>&1
+  python3 "$EMU_SCORE" score "$g" "$ANS" "$META" "$LOGS/$g.jsonl" | tee -a "$LOGS/results.txt"
+  [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  if python3 "$HERE/../bench/video/phone-results.py" "$VLOG" >"$LOGS/$g-measure.txt" 2>&1; then head -20 "$LOGS/$g-measure.txt"; fi
+  return $fail
+}
+flow_video_live() { run_video_group video_live; }
+flow_video_walk() { run_video_group video_walk; }
+flow_video_desk() { run_video_group video_desk; }
+flow_video_keys() { run_video_group video_keys; }
+flow_video_count() { run_video_group video_count; }
+flow_video_signs() { run_video_group video_signs; }
+flow_video_files() { run_video_group video_files; }
+
 # ---------- commands ----------
 case "${1:-}" in
   setup)
@@ -471,6 +643,15 @@ case "${1:-}" in
     for f in "$models"/*.litertlm; do A push "$f" "$EXT/models/" >/dev/null || exit 1; done
     python3 "$HERE/android-test-files.py" "$FILES" >/dev/null || exit 1
     for f in "$FILES"/sk-test-*; do A push "$f" "$TEST/" >/dev/null || exit 1; done
+    # The video flows: the generated test videos, where the replay camera reads them and where a file
+    # is shared from.
+    if [ -n "${VIDEOS:-}" ]; then
+      A shell mkdir -p "$EXT/replay"
+      for f in "$VIDEOS"/*.mp4; do
+        A push "$f" "$EXT/replay/" >/dev/null || exit 1
+        A push "$f" "$TEST/" >/dev/null || exit 1
+      done
+    fi
     # Bench links run only with this file (src/app/bench.tsx).
     A shell touch "$EXT/bench-links"
     A shell ls -la "$EXT/models" "$TEST"
@@ -507,6 +688,7 @@ case "${1:-}" in
       home >/dev/null 2>&1 || true
     done
     kill "$applog" "$syslog" 2>/dev/null
+    video_log_stop
     grep -aE '\[(ask|decide|flows|bench|interpret|download|setup|llm)\]' "$LOGS/app.log" \
       >"$LOGS/summary.log" || true
     fail=0
@@ -520,7 +702,7 @@ case "${1:-}" in
     cat "$LOGS/results.txt"
     exit $fail
     ;;
-  list) printf '%s\n' "${FLOWS[@]}" ;;
+  list) printf '%s\n' "${FLOWS[@]}" "${VIDEO_FLOWS[@]}" ;;
   *)
     sed -n '2,12p' "$0"
     exit 2

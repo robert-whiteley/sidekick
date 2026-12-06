@@ -11,6 +11,12 @@ name: Android emulator checks
 # pictures and fonts as a cached build) takes that build's APK and swaps the bundle in about
 # three minutes, without Gradle (scripts/android-repack.sh). apk_run_id takes the APK of an
 # earlier run instead.
+# The video group (flows video_*, docs/retest/feat-vid-rig.md) runs beside these: a debug x86_64 build
+# with the replay camera (the debug source set of the native module), the generated test videos
+# (scripts/video-fixtures, made in the job and kept in the cache under a hash of the generator), and
+# one emulator job per video group, which replays the videos as Live camera, asks the questions of the
+# checklist that need no physical camera in the chat and scores the answers against the videos' truth
+# files. `-f flows=video` runs only these; `-f flows="video_walk video_desk"` some of them.
 # Runners: 8 flow jobs at once (free public runners: about 20 jobs at a time for the whole
 # account, shared with the model benches' 11). Caches: the APKs and the booted emulator only;
 # the models (3 GB) are downloaded in each job, which takes as long as restoring them and leaves
@@ -21,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       flows:
-        description: Flows to run after first_run, space-separated, in one job (empty runs every group)
+        description: Flows to run after first_run, space-separated, in one job (empty runs every group; video runs the video groups, each in its own job)
         type: string
         default: ''
       apk_run_id:
@@ -46,6 +52,9 @@ jobs:
       key: ${{ steps.key.outputs.key }}
       built: ${{ steps.apk.outputs.cache-hit == 'true' && !inputs.rebuild }}
       groups: ${{ steps.groups.outputs.groups }}
+      vgroups: ${{ steps.groups.outputs.vgroups }}
+      release: ${{ steps.groups.outputs.release }}
+      video: ${{ steps.groups.outputs.video }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Everything that goes into the APK (the app's code and assets, the native module, the
@@ -67,9 +76,13 @@ jobs:
           python3 - >> "$GITHUB_OUTPUT" <<'EOF'
           import json, os
           flows = os.environ.get('FLOWS', '').split()
+          video = ['video_live', 'video_walk', 'video_desk', 'video_keys', 'video_count', 'video_signs', 'video_files']
           if flows:
-              groups = [{'name': 'chosen', 'flows': ' '.join(flows), 'part': ''}]
+              vsel = video if 'video' in flows else [f for f in flows if f in video]
+              rest = [f for f in flows if f != 'video' and f not in video]
+              groups = [{'name': 'chosen', 'flows': ' '.join(rest), 'part': ''}] if rest else []
           else:
+              vsel = video
               groups = [{'name': n, 'flows': f, 'part': ''} for n, f in [
                   ('chat', 'interpreter_closed pasted_table settings_by_voice delete_confirm recording_play'),
                   ('files', 'file_types'),
@@ -77,12 +90,16 @@ jobs:
                   ('search', 'folder_search send_queue'),
                   ('screens', 'screens'),
               ]] + [{'name': f'decide-{k}', 'flows': 'decide', 'part': f'{k}/3'} for k in (1, 2, 3)]
+          vgroups = [{'name': f, 'flows': f, 'part': ''} for f in vsel]
           print('groups=' + json.dumps(groups))
+          print('vgroups=' + json.dumps(vgroups))
+          print('release=' + ('true' if groups else 'false'))
+          print('video=' + ('true' if vgroups else 'false'))
           EOF
 
   build:
     needs: plan
-    if: needs.plan.outputs.built != 'true' && !inputs.apk_run_id
+    if: needs.plan.outputs.release == 'true' && needs.plan.outputs.built != 'true' && !inputs.apk_run_id
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -159,7 +176,7 @@ jobs:
 
   flows:
     needs: [plan, build]
-    if: always() && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.release == 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped')
     name: flows (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -260,6 +277,214 @@ jobs:
         run: |
           {
             echo "### Android emulator flows: ${{ matrix.name }}"
+            echo '```'
+            cat "$LOGS/results.txt" 2>/dev/null || echo 'no results'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-emu-${{ matrix.name }}
+          path: logs/
+          retention-days: 14
+
+  # ---------- the video group ----------
+  # The generated test videos (scripts/video-fixtures): built once per change to the generator and
+  # kept in the cache; checked against their truth files and picture grids as the video-fixtures
+  # workflow does, and a video built twice must be the same picture (feat-vid-rig G1 to G5).
+  video-fixtures:
+    needs: plan
+    if: needs.plan.outputs.video == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: videos
+          key: sk-videos-${{ hashFiles('scripts/video-fixtures/**', '.github/workflows/android-emu.yml') }}
+      - name: Tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core
+          python3 -m pip install --quiet pillow numpy
+      - name: Build (G1, G2)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: OUT="$PWD/videos" scripts/video-fixtures/make-all.sh
+      # A plain grey clip: the replay camera's stand-in while Live camera is switched on, so that
+      # nothing of a test video is in memory before the test plays it.
+      - name: A plain clip for switching the camera on
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ffmpeg -y -v error -f lavfi -i color=c=gray:s=1280x720:r=30 -t 20 -pix_fmt yuv420p videos/SK-BLANK.mp4
+      - name: Check against the truth files and picture grids (G3, G5)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: python3 scripts/video-fixtures/verify.py videos
+      - name: Reproducible (G4)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          OUT="$RUNNER_TEMP/again" scripts/video-fixtures/make-all.sh SK-TREES-01
+          for t in 10 38 94; do
+            a=$(ffmpeg -v error -ss $t -i videos/SK-TREES-01.mp4 -frames:v 1 -f md5 -)
+            b=$(ffmpeg -v error -ss $t -i "$RUNNER_TEMP/again/SK-TREES-01.mp4" -frames:v 1 -f md5 -)
+            echo "t=$t $a $b"
+            [ "$a" = "$b" ] || { echo "::error::SK-TREES-01 differs between two builds at $t s"; exit 1; }
+          done
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: videos
+          key: sk-videos-${{ hashFiles('scripts/video-fixtures/**', '.github/workflows/android-emu.yml') }}
+      - run: du -sh videos; ls -la videos
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sk-videos
+          path: videos
+          retention-days: 3
+
+  # The debug variant with the replay camera (modules/sidekick-native/android/src/debug), x86_64 for
+  # the emulator, its JavaScript bundled in. Cached under a hash of what goes into it.
+  video-apk:
+    needs: plan
+    if: needs.plan.outputs.video == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: key
+        run: echo "key=emu-vapk-${{ hashFiles('src/**', 'modules/**', 'plugins/**', 'bench/**', 'assets/**', 'app.json', 'package.json', 'package-lock.json', 'index.js', 'tsconfig.json', '.nvmrc', 'scripts/video-fixtures/patch-debug-bundle.sh') }}" >> "$GITHUB_OUTPUT"
+      - id: cache
+        if: ${{ !inputs.rebuild }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apk/app-debug.apk
+          key: ${{ steps.key.outputs.key }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: npm ci
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: npx expo prebuild --platform android --no-install
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: scripts/video-fixtures/patch-debug-bundle.sh
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: ./gradlew assembleDebug --no-daemon -PreactNativeArchitectures=x86_64
+        working-directory: android
+      - name: The replay camera is in this build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk apk/
+          python3 - <<'PY'
+          import sys, zipfile
+          z = zipfile.ZipFile('apk/app-debug.apk')
+          if 'dev.sidekick.debug.REPLAY'.encode('utf-16le') not in z.read('AndroidManifest.xml'):
+              sys.exit('::error::no replay activity in the debug APK')
+          print('replay camera present')
+          PY
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          path: apk/app-debug.apk
+          key: ${{ steps.key.outputs.key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sidekick-emu-video-apk
+          path: apk/app-debug.apk
+          retention-days: 3
+
+  video-flows:
+    needs: [plan, video-fixtures, video-apk]
+    if: needs.plan.outputs.video == 'true'
+    name: video (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.vgroups) }}
+    env:
+      LOGS: ${{ github.workspace }}/logs
+      FILES: ${{ github.workspace }}/test-files
+      MODELS: ${{ github.workspace }}/../emu-models
+      VIDEOS: ${{ github.workspace }}/videos
+      FLOWS: ${{ matrix.flows }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sidekick-emu-video-apk
+          path: apk
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sk-videos
+          path: videos
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Models
+        run: scripts/ios-sim.sh models "$MODELS"
+      - id: avd-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: emu-avd-35-google_apis-x86_64-pixel_6-v1
+      - name: Emulator snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 8192M
+          heap-size: 512M
+          disk-size: 16G
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Booted once for the snapshot."
+      - name: Emulator, video flows
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 8192M
+          heap-size: 512M
+          disk-size: 16G
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            scripts/android-emu.sh setup apk/app-debug.apk "$MODELS"
+            scripts/android-emu.sh run $FLOWS
+      - name: Results
+        if: always()
+        run: |
+          {
+            echo "### Video flows: ${{ matrix.name }}"
             echo '```'
             cat "$LOGS/results.txt" 2>/dev/null || echo 'no results'
             echo '```'
