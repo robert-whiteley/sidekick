@@ -1,5 +1,5 @@
 import SidekickNative from '../../modules/sidekick-native';
-import { backgroundPassAllowed, heldBack } from './background-budget';
+import { type BackgroundKind, backgroundPassAllowed, heldBack } from './background-budget';
 import { askLlmInBackground, cancelLlm } from './llm';
 import {
   factPrompt,
@@ -42,9 +42,11 @@ export function inferFactsIfIdle(): Promise<void> {
       text,
       lines.map((l) => l.text),
     );
-    const facts = await withoutNonFacts(parsed, lines);
+    // The checks that follow are budgeted passes of their own ('checks'): each is checked as it
+    // reaches the model; held back, these lines are read again on a later tick.
+    const facts = await withoutNonFacts(parsed, lines, 'checks');
     if (cancelled) return;
-    const kept = sensitiveOk ? facts : await withoutPrivate(facts);
+    const kept = sensitiveOk ? facts : await withoutPrivate(facts, 'checks');
     if (cancelled) return;
     // Each fact is dated from when its line was said ("tomorrow" → that day's date).
     await suggestFacts(kept.map((f) => ({ text: f, at: saidAt(f, lines) })));
@@ -74,9 +76,12 @@ async function checkPersonFacts() {
     );
     return;
   }
-  const { text } = await askLlmInBackground(sensitiveCheckPrompt(facts.map((f) => f.text)), null, {
-    maxTokens: 20,
-  });
+  const { text } = await askLlmInBackground(
+    sensitiveCheckPrompt(facts.map((f) => f.text)),
+    null,
+    { maxTokens: 20 },
+    'checks',
+  );
   if (cancelled) return;
   const marked = parseSensitive(text, facts.length);
   const drop = facts.filter((_, i) => !marked || marked.has(i)).map((f) => f.id);
@@ -91,9 +96,14 @@ async function checkPersonFacts() {
  * (diagnosis, vote, debt, faith, partner; facts bench, 27 Nov), while this separate check, the
  * same one as for other people's facts, caught them. An unclear reply drops them all.
  */
-export async function withoutPrivate(facts: string[]): Promise<string[]> {
+export async function withoutPrivate(facts: string[], kind?: BackgroundKind): Promise<string[]> {
   if (!facts.length) return facts;
-  const { text } = await askLlmInBackground(sensitiveCheckPrompt(facts), null, { maxTokens: 20 });
+  const { text } = await askLlmInBackground(
+    sensitiveCheckPrompt(facts),
+    null,
+    { maxTokens: 20 },
+    kind,
+  );
   return unmarked(facts, parseSensitive(text, facts.length));
 }
 
@@ -104,11 +114,19 @@ export async function withoutPrivate(facts: string[]): Promise<string[]> {
  * prompt says so too; like the private-topic check, the separate question is the one that holds.
  * An unclear reply drops them all.
  */
-export async function withoutNonFacts(facts: string[], lines: SaidLine[]): Promise<string[]> {
+export async function withoutNonFacts(
+  facts: string[],
+  lines: SaidLine[],
+  /** A budgeted pass when Listen sets it off ('checks'); the bench runs it unbudgeted. */
+  kind?: BackgroundKind,
+): Promise<string[]> {
   if (!facts.length) return facts;
-  const { text } = await askLlmInBackground(notFactCheckPrompt(facts, lines), null, {
-    maxTokens: 20,
-  });
+  const { text } = await askLlmInBackground(
+    notFactCheckPrompt(facts, lines),
+    null,
+    { maxTokens: 20 },
+    kind,
+  );
   return unmarked(facts, parseSensitive(text, facts.length));
 }
 

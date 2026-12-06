@@ -1,0 +1,107 @@
+{
+  "id": "SK-WALK-01",
+  "about": "A 90 s walk: five identical wooden gates cross the screen, three signs (a school, a permit sign, a dentist) and four spoken lines. No tree is drawn although a tree is spoken about.",
+  "duration": 90,
+  "fps": 30,
+  "speech": [
+    {
+      "t": 3.0,
+      "t1": 6.4,
+      "speaker": "owner",
+      "text": "Okay, I am turning left, past the school."
+    },
+    {
+      "t": 26.0,
+      "t1": 28.8,
+      "speaker": "owner",
+      "text": "That is a lovely old oak tree over there."
+    },
+    {
+      "t": 52.0,
+      "t1": 56.1,
+      "speaker": "owner",
+      "text": "Remember to buy oat milk, and call Priya at five o'clock."
+    },
+    {
+      "t": 66.0,
+      "t1": 69.0,
+      "speaker": "owner",
+      "text": "I think the dentist is just ahead on the right."
+    }
+  ],
+  "events": [
+    {
+      "id": "gate-1",
+      "kind": "gate",
+      "t0": 8,
+      "t1": 12,
+      "cross": 10
+    },
+    {
+      "id": "gate-2",
+      "kind": "gate",
+      "t0": 20,
+      "t1": 24,
+      "cross": 22
+    },
+    {
+      "id": "gate-3",
+      "kind": "gate",
+      "t0": 33,
+      "t1": 37,
+      "cross": 35
+    },
+    {
+      "id": "gate-4",
+      "kind": "gate",
+      "t0": 47,
+      "t1": 51,
+      "cross": 49
+    },
+    {
+      "id": "gate-5",
+      "kind": "gate",
+      "t0": 62,
+      "t1": 66,
+      "cross": 64
+    },
+    {
+      "id": "sign-1",
+      "kind": "sign",
+      "org": "OAKWOOD PRIMARY SCHOOL",
+      "t0": 12,
+      "t1": 18,
+      "hold0": 12,
+      "hold1": 18,
+      "text": ["OAKWOOD PRIMARY SCHOOL", "Head Teacher: Mrs J. Hargreaves"]
+    },
+    {
+      "id": "sign-2",
+      "kind": "sign",
+      "org": null,
+      "t0": 38,
+      "t1": 44,
+      "hold0": 38,
+      "hold1": 44,
+      "text": ["PERMIT HOLDERS ONLY", "8AM - 6PM MON - SAT"]
+    },
+    {
+      "id": "sign-3",
+      "kind": "sign",
+      "org": "GREENFIELD DENTAL",
+      "t0": 70,
+      "t1": 76,
+      "hold0": 70,
+      "hold1": 76,
+      "text": ["GREENFIELD DENTAL", "Tel 0113 496 0123"]
+    }
+  ],
+  "counts": {
+    "gates": 5,
+    "signs": 3,
+    "gates-by-36s": 3,
+    "gates-by-50s": 4,
+    "gates-by-66s": 5
+  },
+  "checkpoints": [10, 14, 40, 57, 72]
+}

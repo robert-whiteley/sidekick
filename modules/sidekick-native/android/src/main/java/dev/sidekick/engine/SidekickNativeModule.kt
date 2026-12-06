@@ -395,6 +395,13 @@ class SidekickNativeModule : Module() {
       InterpretAsr.hear(context, kind, dir, language, audio)
     }
 
+    // The interpreter is opening: loads the speech models the first turn will use, on a thread
+    // of its own (not the one every async call shares: the load takes seconds).
+    Function("interpretWarm") { kind: String, dir: String, language: String ->
+      val app = context.applicationContext
+      Thread({ InterpretAsr.warm(app, kind, dir, language) }, "sidekick-interpret-warm").apply { isDaemon = true }.start()
+    }
+
     // Transcribes a WAV file the same way (bench: made-up test clips).
     AsyncFunction("interpretHeardWav") { wavPath: String, kind: String, dir: String, language: String ->
       val audio = Wav.read16kMono(java.io.File(wavPath))

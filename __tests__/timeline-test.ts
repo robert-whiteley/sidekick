@@ -1,0 +1,425 @@
+/**
+ * The timeline (frames, link-video text, scenes) on a real SQLite database (Node's own, in
+ * memory), made from the app's own schema: the contract tables, the bundle of a time window,
+ * and that forgetting leaves nothing behind (rows, fast vectors, thumbnails, scenes, videos).
+ */
+import {
+  afterMomentsDeleted,
+  bundleWindow,
+  commonPlace,
+  ensureFramesVec2,
+  framesVec2Shape,
+  insertFrames,
+  insertVideoSegments,
+  insertVideoSource,
+  listVideoSources,
+  liveFramesBetween,
+  scenesBetween,
+  spread,
+  updateVideoSource,
+  videoPassages,
+  videoSourceByUrl,
+} from '@/memory/timeline';
+import { forgetVideo, deleteRange, deleteEverything } from '@/memory/store';
+import { MIGRATIONS, SCHEMA } from '@/memory/db';
+
+type Sqlite = {
+  DatabaseSync: new (path: string) => {
+    exec(sql: string): void;
+    prepare(sql: string): {
+      all(...p: unknown[]): Record<string, unknown>[];
+      run(...p: unknown[]): { changes: number | bigint; lastInsertRowid: number | bigint };
+    };
+  };
+};
+const { DatabaseSync } = (
+  process as unknown as { getBuiltinModule(id: string): Sqlite }
+).getBuiltinModule('node:sqlite');
+const mockSqlite = new DatabaseSync(':memory:');
+const mockDeleted: string[] = [];
+const mockExists = new Set<string>();
+
+jest.mock('../modules/sidekick-native', () => ({
+  __esModule: true,
+  default: {
+    deleteFile: (p: string) => {
+      mockDeleted.push(p);
+      mockExists.delete(p);
+      return true;
+    },
+    fileExists: (p: string) => mockExists.has(p),
+    journalDrain: jest.fn(),
+  },
+}));
+jest.mock('@/engine/photo-ocr', () => ({ ocrReady: () => false, readPhotoText: jest.fn() }));
+jest.mock('@/engine/downloads', () => ({ isDownloaded: () => false, modelPath: () => '' }));
+jest.mock('@/engine/settings', () => ({ getSettings: () => ({}) }));
+jest.mock('@/engine/places', () => ({ here: () => null, placeName: () => null }));
+jest.mock('@/engine/location-track', () => ({ noteFix: async () => false }));
+jest.mock('@/engine/live-transcript', () => ({ liveTranscript: { clear: jest.fn() } }));
+jest.mock('@/memory/places-store', () => ({ momentIdsAtNamedPlace: async () => null }));
+jest.mock('@/memory/activity', () => ({ deleteActivity: async () => {} }));
+jest.mock('@/memory/reclaim', () => ({
+  reclaimSpace: async () => ({}),
+  scheduleReclaim: jest.fn(),
+}));
+jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
+jest.mock('@/memory/db', () => {
+  const actual = jest.requireActual('@/memory/db');
+  const run = (sql: string, params: unknown[] = []) => {
+    // vec0 tables are the sqlite-vec extension's: plain tables of the same name stand in.
+    const plain = /CREATE VIRTUAL TABLE IF NOT EXISTS (\w+) USING vec0/i.exec(sql);
+    const text = plain
+      ? `CREATE TABLE IF NOT EXISTS ${plain[1]} (id INTEGER PRIMARY KEY, embedding BLOB)`
+      : sql;
+    const st = mockSqlite.prepare(text);
+    if (/^\s*(SELECT|PRAGMA)/i.test(text)) return { rows: st.all(...params) };
+    const r = st.run(...params);
+    return { rows: [], rowsAffected: Number(r.changes), insertId: Number(r.lastInsertRowid) };
+  };
+  const db = {
+    execute: async (sql: string, params?: unknown[]) => run(sql, params),
+    transaction: async (fn: (tx: unknown) => Promise<void>) => {
+      mockSqlite.exec('BEGIN');
+      try {
+        await fn(db);
+        mockSqlite.exec('COMMIT');
+      } catch (e) {
+        mockSqlite.exec('ROLLBACK');
+        throw e;
+      }
+    },
+  };
+  return { ...actual, getDb: async () => db };
+});
+
+const rows = (sql: string, ...p: unknown[]) => mockSqlite.prepare(sql).all(...p);
+const count = (table: string) => Number(rows(`SELECT COUNT(*) AS n FROM ${table}`)[0].n);
+
+const T0 = new Date(2026, 11, 5, 14, 0).getTime();
+const MIN = 60_000;
+
+function frame(at: number, over: Record<string, unknown> = {}) {
+  return {
+    at,
+    path: `/k/${at}.jpg`,
+    thumb: `/t/${at}.jpg`,
+    src: 'phone' as const,
+    ...over,
+  };
+}
+
+beforeAll(() => {
+  for (const sql of SCHEMA) {
+    const vec = /CREATE VIRTUAL TABLE IF NOT EXISTS (\w+) USING vec0/i.exec(sql);
+    mockSqlite.exec(
+      vec ? `CREATE TABLE IF NOT EXISTS ${vec[1]} (id INTEGER PRIMARY KEY, embedding BLOB)` : sql,
+    );
+  }
+  const have = (t: string) =>
+    mockSqlite
+      .prepare(`PRAGMA table_info(${t})`)
+      .all()
+      .map((r) => r.name);
+  for (const m of MIGRATIONS) if (!have(m.table).includes(m.column)) mockSqlite.exec(m.ddl);
+});
+
+beforeEach(async () => {
+  mockSqlite.exec('DELETE FROM moments');
+  mockSqlite.exec('DELETE FROM scenes');
+  mockSqlite.exec('DELETE FROM video_sources');
+  mockSqlite.exec('DELETE FROM photos_vec');
+  mockSqlite.exec('DELETE FROM speakers');
+  mockSqlite.exec('DROP TABLE IF EXISTS frames_vec2');
+  mockSqlite.exec("DELETE FROM meta WHERE key = 'frames_vec2_shape'");
+  mockDeleted.length = 0;
+  mockExists.clear();
+});
+
+describe('the schema', () => {
+  it('has the contract tables and the foreign keys the deletes rely on', () => {
+    const names = rows("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => r.name);
+    for (const t of ['frame_meta', 'scenes', 'video_sources', 'video_segments'])
+      expect(names).toContain(t);
+    const fk = (t: string) =>
+      rows(`PRAGMA foreign_key_list(${t})`).map((r) => `${r.table}:${r.on_delete}`);
+    expect(fk('frame_meta')).toEqual(
+      expect.arrayContaining(['moments:CASCADE', 'scenes:SET NULL']),
+    );
+    expect(fk('video_segments')).toEqual(
+      expect.arrayContaining(['moments:CASCADE', 'video_sources:CASCADE']),
+    );
+  });
+});
+
+describe('frames', () => {
+  it('a frame is a moment, its details and its vectors', async () => {
+    await ensureFramesVec2(4);
+    const [id] = await insertFrames([
+      frame(T0, {
+        ocrText: 'OAKWOOD AVENUE',
+        lens: 'back',
+        sharp: 0.8,
+        vector: [1, 2, 3],
+        vec2: [0.1, 0.2, 0.3, 0.4],
+        place: 'Leeds, GB',
+      }),
+    ]);
+    const m = rows('SELECT * FROM moments WHERE id = ?', id)[0];
+    expect(m).toMatchObject({
+      kind: 'frame',
+      at: T0,
+      photo_path: `/k/${T0}.jpg`,
+      place: 'Leeds, GB',
+    });
+    // The text read lands in the moment so the word index finds it, and counts as read.
+    expect(String(m.text)).toContain('OAKWOOD AVENUE');
+    expect(m.photo_ocr).toBe(2);
+    expect(rows('SELECT * FROM frame_meta WHERE moment_id = ?', id)[0]).toMatchObject({
+      src: 'phone',
+      lens: 'back',
+      thumb_path: `/t/${T0}.jpg`,
+      ocr_text: 'OAKWOOD AVENUE',
+    });
+    expect(count('photos_vec')).toBe(1);
+    expect(count('frames_vec2')).toBe(1);
+    expect(rows("SELECT rowid FROM moments_fts WHERE moments_fts MATCH 'OAKWOOD'")).toHaveLength(1);
+  });
+
+  it('text not read yet stays pending; read with no text is final', async () => {
+    const [a, b] = await insertFrames([frame(T0), frame(T0 + 1000, { ocrText: '' })]);
+    expect(rows('SELECT photo_ocr FROM moments WHERE id = ?', a)[0].photo_ocr).toBe(0);
+    expect(rows('SELECT photo_ocr FROM moments WHERE id = ?', b)[0].photo_ocr).toBe(1);
+    expect(rows('SELECT ocr_text FROM frame_meta WHERE moment_id = ?', a)[0].ocr_text).toBeNull();
+  });
+
+  it('a fast vector before its table exists is left out; the frame is still stored', async () => {
+    const [id] = await insertFrames([frame(T0, { vec2: [1, 2, 3, 4] })]);
+    expect(id).toBeGreaterThan(0);
+    expect(await framesVec2Shape()).toBeNull();
+  });
+
+  it('a failed batch stores nothing', async () => {
+    await expect(
+      insertFrames([frame(T0), { ...frame(T0 + 1), src: null as never }]),
+    ).rejects.toThrow();
+    expect(count('moments')).toBe(0);
+    expect(count('frame_meta')).toBe(0);
+  });
+});
+
+describe('the fast vector table', () => {
+  it('is made once for the model in use; another size starts it empty', async () => {
+    expect(await ensureFramesVec2(4)).toBe('created');
+    expect(await ensureFramesVec2(4)).toBe('ready');
+    await insertFrames([frame(T0, { vec2: [1, 2, 3, 4] })]);
+    expect(count('frames_vec2')).toBe(1);
+    expect(await ensureFramesVec2(8, 'int8')).toBe('reset');
+    expect(await framesVec2Shape()).toBe('int8:8');
+    expect(count('frames_vec2')).toBe(0);
+  });
+});
+
+describe('link videos', () => {
+  it('text chunks are moments with their place in the video', async () => {
+    const src = await insertVideoSource({
+      kind: 'youtube',
+      url: 'https://youtu.be/abc',
+      title: 'Bread',
+    });
+    await updateVideoSource(src, { captions: 'official', state: 'captions', durationMs: 600_000 });
+    const ids = await insertVideoSegments([
+      { sourceId: src, tStartMs: 0, tEndMs: 30_000, text: 'Mix the flour and water.' },
+      { sourceId: src, tStartMs: 30_000, tEndMs: 60_000, text: 'Bake at 230 degrees.' },
+    ]);
+    expect(ids).toHaveLength(2);
+    expect(rows('SELECT kind FROM moments WHERE id = ?', ids[0])[0].kind).toBe('video_text');
+    expect(rows("SELECT rowid FROM moments_fts WHERE moments_fts MATCH 'degrees'")).toHaveLength(1);
+    const p = await videoPassages(src, 25_000, 35_000);
+    expect(p.map((x) => x.text)).toEqual(['Mix the flour and water.', 'Bake at 230 degrees.']);
+    expect((await videoPassages(src, 40_000))[0].tStartMs).toBe(30_000);
+    expect((await videoSourceByUrl('https://youtu.be/abc'))?.captions).toBe('official');
+    expect((await listVideoSources())[0]).toMatchObject({
+      title: 'Bread',
+      state: 'captions',
+      durationMs: 600_000,
+    });
+  });
+
+  it('video frames are not "seen" by the live camera', async () => {
+    const src = await insertVideoSource({ kind: 'file' });
+    await insertFrames([
+      frame(T0, { src: 'file', videoSource: src, videoMs: 12_000 }),
+      frame(T0 + 1000),
+    ]);
+    const live = await liveFramesBetween(T0 - 1, T0 + MIN);
+    expect(live).toHaveLength(1);
+    expect(live[0].source).toBe('live');
+  });
+
+  it('forgetting a video removes its text, frames, vectors, thumbnails and listing only', async () => {
+    await ensureFramesVec2(2);
+    const src = await insertVideoSource({ kind: 'youtube', url: 'u1', state: 'done' });
+    const other = await insertVideoSource({ kind: 'youtube', url: 'u2', state: 'done' });
+    mockExists.add(`/t/${T0}.jpg`);
+    await insertVideoSegments([
+      { sourceId: src, tStartMs: 0, tEndMs: 1, text: 'one' },
+      { sourceId: other, tStartMs: 0, tEndMs: 1, text: 'two' },
+    ]);
+    await insertFrames([
+      frame(T0, { src: 'link', videoSource: src, videoMs: 5000, vec2: [1, 2], vector: [1] }),
+      frame(T0 + 1, { src: 'link', videoSource: other, videoMs: 5000, vec2: [1, 2] }),
+      frame(T0 + 2, { vec2: [3, 4] }),
+    ]);
+    await forgetVideo(src);
+    expect(rows('SELECT text FROM moments ORDER BY id').map((r) => r.text)).toEqual([
+      'two',
+      '',
+      '',
+    ]);
+    expect(count('video_segments')).toBe(1);
+    expect(count('frame_meta')).toBe(2);
+    expect(count('frames_vec2')).toBe(2);
+    expect(count('photos_vec')).toBe(0);
+    expect((await listVideoSources()).map((v) => v.id)).toEqual([other]);
+    expect(mockDeleted).toEqual(expect.arrayContaining([`/t/${T0}.jpg`, `/k/${T0}.jpg`]));
+  });
+});
+
+describe('scenes', () => {
+  it('finds the scenes that overlap a window', async () => {
+    mockSqlite.exec(
+      `INSERT INTO scenes (start_at, end_at, place, n_frames) VALUES (${T0}, ${T0 + 10 * MIN}, 'Kitchen', 3), (${T0 + 20 * MIN}, ${T0 + 30 * MIN}, 'Street', 2)`,
+    );
+    expect((await scenesBetween(T0 + 5 * MIN, T0 + 6 * MIN)).map((s) => s.place)).toEqual([
+      'Kitchen',
+    ]);
+    expect((await scenesBetween(T0, T0 + 60 * MIN)).map((s) => s.place)).toEqual([
+      'Kitchen',
+      'Street',
+    ]);
+    expect(await scenesBetween(T0 + 11 * MIN, T0 + 19 * MIN)).toEqual([]);
+  });
+
+  it('a scene whose frames are all forgotten goes; one that lost some is recounted', async () => {
+    const ids = await insertFrames([frame(T0), frame(T0 + MIN), frame(T0 + 30 * MIN)]);
+    mockSqlite.exec(
+      `INSERT INTO scenes (id, start_at, end_at, n_frames) VALUES (1, ${T0}, ${T0 + MIN}, 2), (2, ${T0 + 30 * MIN}, ${T0 + 30 * MIN}, 1)`,
+    );
+    mockSqlite.exec(`UPDATE frame_meta SET scene_id = 1 WHERE moment_id IN (${ids[0]}, ${ids[1]})`);
+    mockSqlite.exec(`UPDATE frame_meta SET scene_id = 2 WHERE moment_id = ${ids[2]}`);
+    await deleteRange(T0 + 20 * MIN, T0 + 40 * MIN);
+    expect(rows('SELECT id FROM scenes').map((r) => r.id)).toEqual([1]);
+    await deleteRange(T0 + 30_000, T0 + 2 * MIN);
+    expect(rows('SELECT n_frames FROM scenes WHERE id = 1')[0].n_frames).toBe(1);
+    await deleteRange(T0 - 1, T0 + 30_000);
+    expect(count('scenes')).toBe(0);
+    await afterMomentsDeleted();
+  });
+});
+
+describe('the bundle of a window', () => {
+  async function seed() {
+    mockSqlite.exec(
+      "INSERT INTO speakers (id, name, is_owner, centroid, label_no) VALUES (1, NULL, 1, '[]', NULL), (2, 'Sam', 0, '[]', 1), (3, NULL, 0, '[]', 2)",
+    );
+    const say = (at: number, who: number, text: string) =>
+      mockSqlite
+        .prepare("INSERT INTO moments (kind, at, text, speaker_id) VALUES ('speech', ?, ?, ?)")
+        .run(at, text, who);
+    say(T0 + MIN, 1, 'buy oat milk');
+    say(T0 + 2 * MIN, 2, 'I will text you');
+    say(T0 + 3 * MIN, 3, 'hello');
+    say(T0 + 30 * MIN, 1, 'later outside the window');
+    await insertFrames(
+      [0, 1, 2, 3, 4, 5, 6, 7].map((i) =>
+        frame(T0 + i * 20_000, { place: i < 6 ? 'Kitchen' : 'Hall' }),
+      ),
+    );
+    await insertFrames([frame(T0 + 10_000, { src: 'link', videoSource: 99, videoMs: 1 })]);
+  }
+
+  it('gives the frames, the speech and the place of the window and nothing outside it', async () => {
+    await seed();
+    const b = await bundleWindow(T0, T0 + 5 * MIN, { maxFrames: 3 });
+    expect(b.frames).toHaveLength(3);
+    expect(b.frames.every((f) => f.source === 'live')).toBe(true);
+    expect(b.frames[0].at).toBe(T0);
+    expect(b.frames[2].at).toBe(T0 + 7 * 20_000);
+    expect(b.lines).toEqual([
+      { at: T0 + MIN, speaker: 'you', text: 'buy oat milk' },
+      { at: T0 + 2 * MIN, speaker: 'Sam', text: 'I will text you' },
+      { at: T0 + 3 * MIN, speaker: 'Person 2', text: 'hello' },
+    ]);
+    expect(b.place).toBe('Kitchen');
+    expect(b.hasVideo).toBe(false);
+    expect(b.clip).toBeUndefined();
+  });
+
+  it('says whether video is kept for the window, and the clip bounds', async () => {
+    await seed();
+    const b = await bundleWindow(T0, T0 + MIN, { hasVideo: (f, t) => t - f === MIN });
+    expect(b.hasVideo).toBe(true);
+    expect(b.clip).toEqual({ from: T0, to: T0 + MIN });
+    const broken = await bundleWindow(T0, T0 + MIN, {
+      hasVideo: () => {
+        throw new Error('no camera');
+      },
+    });
+    expect(broken.hasVideo).toBe(false);
+  });
+
+  it('an empty window is empty, not an error', async () => {
+    const b = await bundleWindow(T0, T0 + MIN);
+    expect(b).toMatchObject({ frames: [], lines: [], place: null, hasVideo: false });
+  });
+
+  it('a frame whose picture is gone still comes back, with its thumbnail if that is left', async () => {
+    mockExists.add(`/t/${T0}.jpg`);
+    await insertFrames([frame(T0)]);
+    const [f] = (await bundleWindow(T0, T0 + MIN)).frames;
+    expect(f.path).toBeNull();
+    expect(f.thumb).toBe(`/t/${T0}.jpg`);
+  });
+});
+
+describe('small helpers', () => {
+  it('spread picks evenly, keeping the first and last', () => {
+    expect(spread([1, 2, 3, 4, 5, 6, 7, 8, 9], 3)).toEqual([1, 5, 9]);
+    expect(spread([1, 2], 3)).toEqual([1, 2]);
+    expect(spread([1, 2, 3], 1)).toEqual([2]);
+    expect(spread([1, 2, 3], 0)).toEqual([]);
+  });
+  it('commonPlace is the most named place', () => {
+    expect(commonPlace(['A', null, 'B', 'B'])).toBe('B');
+    expect(commonPlace([null])).toBeNull();
+  });
+});
+
+describe('forgetting', () => {
+  it('a time span takes frames, vectors and thumbnails, and leaves the rest', async () => {
+    await ensureFramesVec2(2);
+    mockExists.add(`/t/${T0}.jpg`);
+    await insertFrames([
+      frame(T0, { vec2: [1, 2], vector: [1] }),
+      frame(T0 + 30 * MIN, { vec2: [1, 2], vector: [1] }),
+    ]);
+    await deleteRange(T0 - 1, T0 + 10 * MIN);
+    expect(count('moments')).toBe(1);
+    expect(count('frame_meta')).toBe(1);
+    expect(count('frames_vec2')).toBe(1);
+    expect(count('photos_vec')).toBe(1);
+    expect(mockDeleted).toContain(`/t/${T0}.jpg`);
+    expect(await liveFramesBetween(T0, T0 + 10 * MIN)).toEqual([]);
+  });
+
+  it('delete everything clears scenes, videos and fast vectors too', async () => {
+    await ensureFramesVec2(2);
+    await insertFrames([frame(T0, { vec2: [1, 2] })]);
+    mockSqlite.exec("INSERT INTO video_sources (kind, ingested_at) VALUES ('file', 1)");
+    mockSqlite.exec(`INSERT INTO scenes (start_at, end_at) VALUES (${T0}, ${T0})`);
+    await deleteEverything();
+    for (const t of ['moments', 'frame_meta', 'scenes', 'video_sources', 'frames_vec2'])
+      expect(count(t)).toBe(0);
+  });
+});
