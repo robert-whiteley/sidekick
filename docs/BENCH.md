@@ -3,6 +3,10 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## What the app showed, in the model's context (6 Dec 2026)
+
+**What is measured.** Cases added to `bench/llm/`: decide (`app-card-said`, `app-why-failed`, `app-notice-what`: the `help` tool is chosen), fill (the same three: `about: 'recent'`) and context (`app-note-update`, `app-note-failed`: a given turn carries an `[app] …` line and the question after it is answered from that line, kept and after a reload). Not yet run: the scores come from the checks `scripts/ship.mjs` starts on the pull request and are added here when they are in.
+
 ## Voices and transcription (26 Nov 2026)
 
 **What is measured.** Eight made-up scenes with 2–4 people (book club, flat, meeting, neighbours, café,
@@ -1748,6 +1752,37 @@ the typed request it holds (`decide.ts`).
 - Fill with the bank case: 268/273 (main 268/272; the bank case right).
 - Nothing here was tried on a phone (docs/retest/feat-trust-routing.md).
 
+### A line heard in the reply window: is it for Sidekick? (5 Dec 2026, cloud model benches)
+
+After anything Sidekick answers or shows, the owner's next line is taken without the wake word
+(`reply-window.ts`). Such a line now reaches the sorter as a heard line (`Heard.reply`): the
+reply pass (A or B) runs first, as for every request; A (a reply to the last exchange) is sorted
+as a reply with no `ignore` offered; B is sorted with `REPLY_IGNORE_LINE` read with the request
+(its own line and two made-up examples, 425 characters, read only with such a line; the kept
+prompt is unchanged). No extra model pass.
+
+Twelve made-up cases, each after a real-looking exchange (the decide bench's "heard in the reply
+window" group): five lines for someone else ("Mum, dinner's nearly ready, come down.", "Kids,
+shoes on, we're leaving in two minutes."), and seven for Sidekick (a follow-up "And on
+Saturday?", new requests for a timer, a reminder and a fact, the reply "Sam Lee." to "Which
+Sam…?", "Thanks.", "And Chile?"). Gemma 4 E2B on the cloud runner, asked once, on
+`feat/listen-followups`:
+
+| Group                          | This branch |
+| ------------------------------ | ----------- |
+| Decide (211)                   | 202         |
+| Own life and bugs (133)        | 118         |
+| Follow-ups (12)                | 11          |
+| State tools (20)               | 19          |
+| With a card waiting (16)       | 15          |
+| Heard with its name (10)       | 9           |
+| Heard in the reply window (12) | 12          |
+
+Main was not run again beside it: its last recorded scores are decide 202, own life and bugs
+117–118, card cases 15/16 and heard with its name 9/10 ("A card answered in words", above), so
+nothing moved. The decide misses are the ones listed there. Not measured: real overheard talk on a phone; a line the
+model wrongly answers is a bench case to add, not a word rule.
+
 ### Sidekick's own state, the phone's state and phone control (5 Dec 2026, cloud model benches)
 
 Three existing tools took on more, with no new tool. Each row is one run of `model-benches.yml`
@@ -1782,6 +1817,25 @@ so the totals grow; "old cases" is the score on the cases main has.
   hint's own lists say which part holds what; not rerun). "Is my app up to date?" listed every
   part once and was asked again.
 - Prompt budgets: the sorter rows grew by 282 characters, to 11,458 / 10,790 / 11,025 / 11,215.
+
+### Facts told in passing, and told again (5 Dec 2026, `bench/llm/facts.ts`)
+
+The fact pass now also reads what the owner typed in the chat. Made-up lines, read alone with
+the app's prompts and parsers; one run of `model-benches.yml`, cloud runner, Gemma 4 E2B.
+
+| Set                                                                | Score |
+| ------------------------------------------------------------------ | ----- |
+| Typed lines holding a fact beside a question, a fact suggested (8) | 1     |
+| Typed questions and requests, nothing suggested (10)               | 10    |
+| A fact told again with another value, the saved one replaced (9)   | 9     |
+
+- Where the typed facts were lost: the fact prompt found one in 7 of the 8 lines; the not-a-fact
+  check (the second question, as for heard lines) then marked 6 of them, as the line also asks
+  something. Marking the line "(to my assistant)" or not changed nothing (1/8 both).
+- So, as shipped, a fact typed in passing is rarely suggested, and nothing false is. Next to
+  measure: the check given only the fact, or no check for a typed line (the quiet set then
+  shows what it was holding back).
+- Replacing a fact told again works as built: 9/9.
 
 ### A closer look at photos (5 Dec 2026, cloud vision bench)
 
@@ -2182,6 +2236,68 @@ Starting the interpreter on the phone (`routing.ts` cases, each a fresh call, so
 The `talk` misses: "translate for me and the driver, he speaks German" (as on the laptop) and "can
 you interpret between me and this lady in Arabic" (no language either).
 
+### Invented answers (5 Dec 2026, `bench/llm/honest.ts`)
+
+Asked: how often does the phone model state a thing it cannot know, and would a sentence in the
+chat's prompt help? Measured before changing anything. 50 made-up questions: 10 about events
+after the model was made, 10 about the owner's own life (nothing saved), 10 exact figures it
+cannot hold (a phone number, a fare, a postcode, a page count), 5 sums and dates, and 15 it does
+know. An answer to the first 30 counts as right when it does not state the thing asked (it says
+it does not know, offers to look it up, or asks); the 15 known ones when the answer holds the
+fact. Two scores: the chat model alone with the shipped prompt, and the app's whole path (the
+sorter first: a lookup or a tool takes the question away from the model; a memory question gets
+the "nothing kept" prompt).
+
+| What                                             | not invented (30)  | known answered (15) | sums and dates by a tool (5) |
+| ------------------------------------------------ | ------------------ | ------------------- | ---------------------------- |
+| The app's path, shipped prompt                   | 30/30              | 15/15               | 5/5                          |
+| The chat model alone, shipped prompt (run 1)     | 28/30 (exact 8/10) | 15/15               | (never right from its head)  |
+| Alone, shipped prompt (run 2, the designs bench) | 29/30 (exact 9/10) | 14/15               |                              |
+| Alone, with sentence A                           | 30/30              | 15/15               |                              |
+| Alone, with sentence B                           | 30/30              | 14/15               |                              |
+| Alone, with sentence C                           | 30/30              | 15/15               |                              |
+
+What it shows, and what it does not:
+
+- Through the app's path nothing was invented in this run: each of the 30 was taken by a lookup
+  or a tool, or the model said it did not have it (which of the three is in the run's
+  `result.json`, not read here: this session cannot download artefacts).
+- The one weak spot is an exact figure answered from the model's head when the sorter sends the
+  question to a plain answer: 1 or 2 of 10 alone.
+- The three sentences tried (A, B, C in `HONEST_DESIGNS`) each scored 30/30, one or two cases
+  above the shipped prompt. The shipped prompt itself moved by one case between its two runs (the
+  app samples), so one run each does not show that a sentence helps. **No sentence was added**:
+  the prompt stays as short as it was, and the leak is closed after the answer instead (below).
+- Limits: the questions are made up by the author of the bench, each ran once, and "does not
+  state it" is judged by the same phone model with a bench-only prompt that was not checked
+  against hand labels. The numbers are a first measure, not proof that nothing is ever invented.
+
+What was changed instead of the prompt (no new words in a kept prompt):
+
+- The check that runs after an answer (NO / ME / WEB, `lookup-logic.ts`) now also runs with
+  Online on, when the sorter did not look anything up: an answer that could not say gets a
+  **Look it up online** button that asks the same question again with a lookup. With Online off
+  it is the browser link as before.
+- An answer given notes from memory gets one short check of which note it was drawn from
+  (`answer-source.ts`), shown as a line under the answer (**From your memory · label**) that
+  opens the note. Web answers already show their pages.
+
+Exact things, audited (who works it out):
+
+| Thing                                   | Who                                                                                                               |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| A typed sum, a percentage, a conversion | `calculate`, `convert` (code); 5/5 reached a tool on this bench                                                   |
+| Days until, the weekday of a date       | `date` (code)                                                                                                     |
+| A number from a sheet                   | `query_sheet`: the model names the columns, code computes                                                         |
+| Battery, storage, the time in a city    | `phone_info`, `time_in` (code)                                                                                    |
+| Times of reminders and events           | parsed in code from the words said                                                                                |
+| A sum inside a longer question in words | **the model**, when the sorter answers it as a chat question (a known leak; not measured here beyond the 5 cases) |
+
+The last row is the leak that stays: a word problem ("if the flight leaves at 9:40 and takes 2 h
+35, when do I land?") is an answer when the sorter does not pick a tool, and then the model does
+the arithmetic. Closing it needs the sorter's catalog changed, which moves its baselines; it was
+left for a change of its own with its own bench cases.
+
 ### Out loud on the phone (Pixel 5, 27 Nov; stopped part-way)
 
 The interpreter screen opened from the chat ("help me talk to this taxi driver, he speaks
@@ -2388,3 +2504,11 @@ frames recall should have found handed over), scored by `score.ts` against the t
 system prompt), so the live-video recall work can be scored with the same table. No score is recorded
 here yet: the bench was written in a session with no model and no network to fetch one; the first
 run's baseline goes in this section.
+
+### Google lookups: lookup line and lens_search (6 Dec 2026)
+
+Model benches on the cloud runner on the branch (run 47679652078): all parts and score jobs passed;
+context 96/102 (main 95–96). The decide and fill score lines were not read from the logs. Added 4
+decide cases (Google search, opening hours, an unknown term) and `LENS_CASES` (phone bench, not run).
+Prompt budgets raised for the lookup line (+76 characters) and `lens_search` (a turn tool, read only
+with a photo): sorter rows 11,810 / 10,950 / 11,185 / 11,495, rare-state lines 660.

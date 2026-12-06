@@ -172,6 +172,9 @@ import {
   backupFileName,
   DATA_VERSION,
   insertFor,
+  insideDir,
+  isSharedBackup,
+  KEEP_MADE_MS,
   KV_BACKED_UP,
   KV_THIS_PHONE,
   passphraseProblem,
@@ -180,6 +183,7 @@ import {
   relativePath,
   restoredPath,
   restoredSettings,
+  staleBackups,
   TABLES,
 } from '@/backup/backup-logic';
 // eslint-disable-next-line import/first
@@ -204,6 +208,16 @@ const SCHEMA = (extra = '') => `
   CREATE TABLE photo_descriptions (moment_id INTEGER PRIMARY KEY, at INTEGER NOT NULL);
   CREATE TABLE activity (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, tool TEXT NOT NULL,
     kind TEXT NOT NULL, status TEXT NOT NULL);
+  CREATE TABLE video_sources (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, url TEXT, title TEXT,
+    ingested_at INTEGER NOT NULL);
+  CREATE TABLE scenes (id INTEGER PRIMARY KEY, start_at INTEGER NOT NULL, end_at INTEGER NOT NULL,
+    place TEXT, key_moment_id INTEGER REFERENCES moments(id) ON DELETE SET NULL);
+  CREATE TABLE frame_meta (moment_id INTEGER PRIMARY KEY REFERENCES moments(id) ON DELETE CASCADE,
+    src TEXT NOT NULL DEFAULT 'phone', thumb_path TEXT, ocr_text TEXT,
+    scene_id INTEGER REFERENCES scenes(id) ON DELETE SET NULL);
+  CREATE TABLE video_segments (moment_id INTEGER PRIMARY KEY REFERENCES moments(id) ON DELETE CASCADE,
+    source_id INTEGER NOT NULL REFERENCES video_sources(id) ON DELETE CASCADE,
+    t_start_ms INTEGER NOT NULL, t_end_ms INTEGER NOT NULL);
   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
@@ -234,7 +248,13 @@ function fillOld(p: typeof mockState) {
       (11, 'photo', 2000, 'A parking sign', NULL, '${p.root}/data/photos/100.jpg', NULL, 1, 1),
       (12, 'speech', 3000, 'See you Friday', 2, NULL, '${p.root}/data/audio/200.opus', 1, 0),
       (13, 'photo', 4000, 'Gone photo', NULL, '${p.root}/data/photos/missing.jpg', NULL, 0, 0),
-      (14, 'photo', 5000, 'Kept elsewhere', NULL, '/sdcard/Pictures/x.jpg', NULL, 0, 0);
+      (14, 'photo', 5000, 'Kept elsewhere', NULL, '/sdcard/Pictures/x.jpg', NULL, 0, 0),
+      (15, 'frame', 6000, 'Read: "EXIT"', NULL, NULL, NULL, 1, 1),
+      (16, 'video_text', 7000, 'Mix the flour', NULL, NULL, NULL, 1, 0);
+    INSERT INTO video_sources (id, kind, url, title, ingested_at) VALUES (1, 'youtube', 'u', 'Bread', 7000);
+    INSERT INTO scenes (id, start_at, end_at, place, key_moment_id) VALUES (1, 5900, 6100, 'Hall', 15);
+    INSERT INTO frame_meta (moment_id, src, ocr_text, scene_id) VALUES (15, 'phone', 'EXIT', 1);
+    INSERT INTO video_segments (moment_id, source_id, t_start_ms, t_end_ms) VALUES (16, 1, 0, 30000);
     INSERT INTO moments_vec (id, embedding) VALUES (10, x'00');
     INSERT INTO facts (id, text, status, at, speaker_id) VALUES (1, 'My dentist is Dr Wu', 'saved', 1, NULL),
       (2, 'Lives in Leeds', 'suggested', 2, 2);
@@ -270,7 +290,7 @@ describe('a backup restored on another phone', () => {
     use(old);
     const made = await makeBackup(' horse battery ');
     expect(made.name).toMatch(/^Sidekick backup \d{4}-\d\d-\d\d\.sidekick$/);
-    expect(made.rows).toBe(13);
+    expect(made.rows).toBe(19);
     expect(made.files).toBe(2);
     const bytes = fs.readFileSync(made.path);
     // Nothing readable in the file.
@@ -296,7 +316,7 @@ describe('a backup restored on another phone', () => {
     use(fresh);
     const steps: string[] = [];
     const r = await restoreBackup(copy, 'horse battery', (s) => steps.push(s));
-    expect(r).toMatchObject({ rows: 13, files: 2, platform: 'ios' });
+    expect(r).toMatchObject({ rows: 19, files: 2, platform: 'ios' });
     expect(steps[0]).toBe('opening');
     expect(steps).toContain('restoring');
 
@@ -306,7 +326,22 @@ describe('a backup restored on another phone', () => {
       { id: 12, text: 'See you Friday', speaker_id: 2, lang: null },
       { id: 13, text: 'Gone photo', speaker_id: null, lang: null },
       { id: 14, text: 'Kept elsewhere', speaker_id: null, lang: null },
+      { id: 15, text: 'Read: "EXIT"', speaker_id: null, lang: null },
+      { id: 16, text: 'Mix the flour', speaker_id: null, lang: null },
     ]);
+    // The timeline comes back joined up: the frame in its scene, the text in its video.
+    expect(
+      all(
+        fresh,
+        'SELECT f.moment_id, s.place FROM frame_meta f JOIN scenes s ON s.id = f.scene_id',
+      ),
+    ).toEqual([{ moment_id: 15, place: 'Hall' }]);
+    expect(
+      all(
+        fresh,
+        'SELECT v.title, g.t_end_ms FROM video_segments g JOIN video_sources v ON v.id = g.source_id',
+      ),
+    ).toEqual([{ title: 'Bread', t_end_ms: 30000 }]);
     // Files are where this phone keeps them, and the rows point there.
     const m = all(fresh, 'SELECT id, photo_path, audio_path FROM moments ORDER BY id');
     expect(m[1].photo_path).toBe(`${fresh.root}/data/photos/100.jpg`);
@@ -584,6 +619,51 @@ describe('the rules of a backup', () => {
     // A composed and a decomposed "é" are one passphrase.
     expect(normalisePassphrase('café au lait')).toBe(normalisePassphrase('café au lait'));
     expect(backupFileName(new Date(2026, 11, 5))).toBe('Sidekick backup 2026-12-05.sidekick');
+  });
+});
+
+describe('moving to a new phone', () => {
+  test('a backup shared into Sidekick goes to the Backup page; other files stay attachments', () => {
+    expect(
+      isSharedBackup({
+        filePath: '/cache/shared/1.bin',
+        fileName: 'Sidekick backup 2026-12-05.sidekick',
+      }),
+    ).toBe(true);
+    expect(isSharedBackup({ filePath: '/cache/shared/Backup.SIDEKICK' })).toBe(true);
+    expect(isSharedBackup({ filePath: '/cache/shared/1.pdf', fileName: 'Letter.pdf' })).toBe(false);
+    expect(isSharedBackup({ fileName: 'x.sidekick' })).toBe(false);
+  });
+
+  test('only a file in the app’s share folder is taken from the page’s address', () => {
+    const dir = '/data/user/0/app/cache/shared/';
+    expect(insideDir('/data/user/0/app/cache/shared/17/backup.sidekick', dir)).toBe(true);
+    for (const bad of [
+      '/data/user/0/app/files/data/photos/1.jpg',
+      '/data/user/0/app/cache/shared/../../databases/memory.db',
+      '/data/user/0/app/cache/sharedX/a',
+      '/data/user/0/app/cache/shared/',
+      'cache/shared/a',
+      undefined,
+      ['a'],
+    ])
+      expect(insideDir(bad, dir)).toBe(false);
+    expect(insideDir('/a', '')).toBe(false);
+  });
+
+  test('a made backup waits a day for the receiving app, then goes', () => {
+    const now = 10 * KEEP_MADE_MS;
+    expect(
+      staleBackups(
+        [
+          { name: 'Sidekick backup 2026-12-03.sidekick', modifiedAt: now - KEEP_MADE_MS - 1 },
+          { name: 'Sidekick backup 2026-12-05.sidekick', modifiedAt: now - 60_000 },
+          { name: 'sidekick-export-1.zip', modifiedAt: 0 },
+          { name: 'old.sidekick', modifiedAt: null },
+        ],
+        now,
+      ),
+    ).toEqual(['Sidekick backup 2026-12-03.sidekick', 'old.sidekick']);
   });
 });
 

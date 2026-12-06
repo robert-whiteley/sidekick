@@ -6,6 +6,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
 import type { PlannedAction } from './types';
+import { iosOpenApp } from './ios-links';
 import { needAccess } from '@/engine/access';
 import { askCameraTorch } from '@/engine/ask-camera';
 import { integrationsNative } from './native';
@@ -139,6 +140,8 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
       'Hold the home button (or swipe up from a bottom corner) while the screen is showing, and I’ll look at it. That needs Sidekick as the phone’s assistant: Settings → Ways to open Sidekick.',
     );
   }
+  // iPhone: an app is opened by the link it registers (ios-links.ts).
+  if (c.type === 'openApp' && Platform.OS === 'ios') return iosOpenApp(c.name);
   if (!n && Platform.OS === 'ios') return iphoneControl(c);
   if (!n) return did(false, '', NOT_HERE);
   switch (c.type) {

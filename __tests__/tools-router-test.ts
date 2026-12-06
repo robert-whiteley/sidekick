@@ -2,6 +2,7 @@
 import { planIntent, planTelephony } from '@/engine/actions';
 import { fillTool, locationPhrase, resolveTimeWithModel, runTool } from '@/engine/tools';
 import { NEW_CHAT_CARD, onNewChatRequest } from '@/engine/new-chat';
+import { gateTool } from '@/engine/approvals';
 import { notices } from '@/engine/notices';
 import { listSpeakers } from '@/memory/store';
 import {
@@ -25,6 +26,10 @@ jest.mock('@/engine/actions', () => ({
   scheduleDraft: (plan: { kind: string; draft?: object } | null, at: number) =>
     plan?.kind === 'draft' ? { kind: 'draft', draft: { ...plan.draft, scheduledAt: at } } : plan,
 }));
+// The approval gate is tested in approval-test.ts; here it lets every call through unless asked.
+jest.mock('@/engine/approvals', () => ({
+  gateTool: jest.fn(async () => ({ ok: true, request: null })),
+}));
 jest.mock('@/engine/quick-commands', () => ({ runParsedCommand: jest.fn() }));
 jest.mock('@/engine/app-settings', () => ({
   appSettingTool: jest.fn(async () => 'Tap Approve to turn on online lookup.'),
@@ -39,6 +44,9 @@ jest.mock('@/memory/store', () => ({
     { id: 1, text: 'likes tea', status: 'saved' },
     { id: 2, text: 'maybe a cat', status: 'suggested' },
   ]),
+  saveFact: jest.fn(async () => {}),
+  replaceFacts: jest.fn(async () => {}),
+  countMoments: jest.fn(async () => 0),
 }));
 const mockKv: Record<string, string | null> = {};
 jest.mock('../modules/sidekick-native', () => ({
@@ -106,6 +114,24 @@ describe('checking a call', () => {
     });
     expect(v).toEqual({ ok: true, args: { to: 'Sam', text: 'hi' } });
     expect(validateCall({ tool: 'launch_rocket', args: {} }).ok).toBe(false);
+  });
+});
+
+describe('every tool call passes the approval gate', () => {
+  it('the gate is asked first, with the call, and a no stops the handler', async () => {
+    jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
+    jest.mocked(gateTool).mockResolvedValueOnce({ ok: false, text: 'Okay, I didn’t do that.' });
+    const out = await runTool('alarm', { time: '07:00' }, 'wake me', {});
+    expect(gateTool).toHaveBeenLastCalledWith('alarm', { time: '07:00' }, {}, undefined);
+    expect(out).toEqual({ kind: 'reply', text: 'Okay, I didn’t do that.' });
+    expect(planIntent).not.toHaveBeenCalled();
+    await runTool('alarm', { time: '07:00' }, 'wake me', { routine: true });
+    expect(gateTool).toHaveBeenLastCalledWith(
+      'alarm',
+      { time: '07:00' },
+      { routine: true },
+      undefined,
+    );
   });
 });
 
@@ -249,6 +275,51 @@ describe('running a tool', () => {
     expect(cleared).toHaveBeenCalledTimes(1);
     stop();
   });
+
+  it('remember: a fact told again replaces the one it corrects, and says what it was', async () => {
+    const store = jest.requireMock('@/memory/store') as {
+      savedFacts: jest.Mock;
+      saveFact: jest.Mock;
+      replaceFacts: jest.Mock;
+    };
+    store.savedFacts.mockResolvedValueOnce([
+      { id: 7, text: 'The bins go out on Monday', status: 'saved' },
+      { id: 8, text: 'I like oat milk', status: 'saved' },
+    ]);
+    const ask = replies('1');
+    const said = await runTool(
+      'remember',
+      { do: 'remember', fact: 'The bins go out on Tuesday.' },
+      'q',
+      { ...quiet, ask },
+      NOW,
+    );
+    expect(store.replaceFacts).toHaveBeenCalledWith([7], 'The bins go out on Tuesday');
+    expect(said).toMatchObject({
+      text: 'Updated. I had “The bins go out on Monday” saved; now it is “The bins go out on Tuesday”.',
+    });
+    // Nothing saved is about it: kept as a new fact, with no model pass.
+    store.saveFact.mockClear();
+    const none = replies();
+    expect(
+      await runTool(
+        'remember',
+        { do: 'remember', fact: 'My dentist is Dr Shah' },
+        'q',
+        {
+          ...quiet,
+          ask: none,
+        },
+        NOW,
+      ),
+    ).toMatchObject({ text: "Got it, I'll remember that." });
+    expect(store.saveFact).toHaveBeenCalledWith('My dentist is Dr Shah');
+    expect(none).not.toHaveBeenCalled();
+    // Said already: not saved twice.
+    expect(
+      await runTool('remember', { do: 'remember', fact: 'likes tea' }, 'q', quiet, NOW),
+    ).toMatchObject({ text: 'I already have that saved.' });
+  });
   it("shows Sidekick's own saved people with a button to the Memory page", async () => {
     jest.mocked(listSpeakers).mockResolvedValue([
       { name: 'Ana', isOwner: false },
@@ -265,7 +336,10 @@ describe('running a tool', () => {
       text: 'No people are saved yet.',
     });
     expect(await runTool('show_saved', { page: 'facts' }, 'q', quiet, NOW)).toMatchObject({
-      text: 'Facts saved about you (1): likes tea.',
+      // Everything kept, in full, with how to take something out (about-you.ts).
+      text: expect.stringMatching(
+        /^Facts I have saved about you \(1\):\n- likes tea\n[^]*say “forget …”/,
+      ),
       link: { href: '/memory?tab=you' },
     });
     expect(await runTool('show_saved', { page: 'todos' }, 'q', quiet, NOW)).toMatchObject({

@@ -25,6 +25,7 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCase
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -78,7 +79,9 @@ class PhoneCameraSource(private val ctx: Context, private val cfg: CaptureConfig
 
     val analysis =
       ImageAnalysis.Builder()
-        .setResolutionSelector(selectorFor(Size(1280, 720)))
+        // 4:3 is the sensor's whole field of view; 16:9 cuts a quarter of it off top and bottom (the
+        // phone check found frames tighter than the Camera app's picture and signs cut off).
+        .setResolutionSelector(selectorFor(Size(1280, 960), fullView = true))
         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
         .build()
@@ -235,8 +238,9 @@ class PhoneCameraSource(private val ctx: Context, private val cfg: CaptureConfig
   companion object {
     private const val TAG = "SidekickCamera"
 
-    private fun selectorFor(size: Size) =
+    private fun selectorFor(size: Size, fullView: Boolean = false) =
       ResolutionSelector.Builder()
+        .apply { if (fullView) setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY) }
         .setResolutionStrategy(ResolutionStrategy(size, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
         .build()
 

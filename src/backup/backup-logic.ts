@@ -41,6 +41,11 @@ export type Manifest = {
 export const TABLES = [
   'speakers',
   'moments',
+  // The timeline (memory/timeline.ts): scenes and videos before the frames and text that point at them.
+  'video_sources',
+  'scenes',
+  'frame_meta',
+  'video_segments',
   'facts',
   'followups',
   'moment_people',
@@ -53,6 +58,10 @@ export type Table = (typeof TABLES)[number];
 export const PAGE_BY: Record<Table, string> = {
   speakers: 'id',
   moments: 'id',
+  video_sources: 'id',
+  scenes: 'id',
+  frame_meta: 'moment_id',
+  video_segments: 'moment_id',
   facts: 'id',
   followups: 'id',
   moment_people: 'rowid',
@@ -63,6 +72,7 @@ export const PAGE_BY: Record<Table, string> = {
 /** Columns that hold the path of a file kept beside the row. */
 export const FILE_COLUMNS: Partial<Record<Table, string[]>> = {
   moments: ['photo_path', 'audio_path'],
+  frame_meta: ['thumb_path'],
 };
 
 /** Search vectors are not in a backup: restored rows are marked to get theirs made again. */
@@ -83,6 +93,7 @@ export const KV_BACKED_UP = [
   'routines.v1',
   'focus.watches.v1',
   'storage.stillsKeepDays.v1',
+  'storage.thumbsKeepDays.v1',
 ] as const;
 
 export const KV_THIS_PHONE: Record<string, string> = {
@@ -93,6 +104,7 @@ export const KV_THIS_PHONE: Record<string, string> = {
   'model.choice.v1': 'the model on this phone',
   'model.failed.v1': 'the model on this phone',
   'storage.samples.v1': 'this phone’s storage history',
+  'storage.filmed.v1': 'the hours this phone filmed each day',
   'llm.backend.v1': 'the chip measured on this phone',
   'routines.events.v1': 'calendar events read on this phone',
   'language.speechNoticed': 'a notice already shown',
@@ -101,8 +113,10 @@ export const KV_THIS_PHONE: Record<string, string> = {
   'settings.helpHint.v1': 'a hint already shown',
   'onboarding.intro.v1': 'first-run state',
   'onboarding.speed.v1': 'speed measured on this phone',
+  'onboarding.picker.v1': 'first-run choice of what Sidekick may use',
   'onboarding.assistantOffer.v1': 'first-run state',
   'whatsNew.lastSeenVersion': 'a notice already shown',
+  'app.shown.v1': 'notes the app showed in the chat, on this phone only',
   'telephony.assistantCard.v1': 'a notice already shown',
   'integrations.v1': 'connections need their sign-in or permission again on a new phone',
   'steps.samples.v1': 'this phone’s step counter',
@@ -321,3 +335,43 @@ export const FAILURE_TEXT: Record<BackupFailure, string> = {
   'needs-update': 'This version of the app can’t do backups yet. Update Sidekick from the store.',
   io: 'The phone couldn’t read or write the file. Nothing was changed.',
 };
+
+/** A made backup waits in the app's own folder for the share sheet's target to read it. */
+export const KEEP_MADE_MS = 24 * 3_600_000;
+
+/** The made backups to remove now: older than a day (the share that wanted them is long over). */
+export function staleBackups(
+  files: { name: string; modifiedAt: number | null }[],
+  now: number,
+): string[] {
+  return files
+    .filter((f) => isBackupName(f.name) && now - (f.modifiedAt ?? 0) > KEEP_MADE_MS)
+    .map((f) => f.name);
+}
+
+/**
+ * A file shared into Sidekick (or opened with it) that is a backup: it goes to the Backup page
+ * to be restored, not into the chat as an attachment. Told by its name; whether it really is
+ * one is checked when it is opened.
+ */
+export function isSharedBackup(item: { filePath?: string; fileName?: string }): boolean {
+  return !!item.filePath && isBackupName(item.fileName ?? item.filePath);
+}
+
+/**
+ * Whether [path] is a file inside [dir]. The Backup page takes a shared file's path from its
+ * route, which a link from outside could also set: only a file in the app's own share folder is
+ * accepted, so no other file can be opened (or removed after a failed restore) that way.
+ */
+export function insideDir(path: unknown, dir: string): path is string {
+  if (typeof path !== 'string') return false;
+  const root = dir.replace(/\/+$/, '');
+  return (
+    !!root &&
+    path.startsWith(`${root}/`) &&
+    !path
+      .slice(root.length + 1)
+      .split('/')
+      .some((p) => p === '..' || p === '.' || p === '')
+  );
+}

@@ -9,7 +9,7 @@ OUT=${1:-${OUT:-$PWD/out}}; shift || true
 ADB=${ADB:-adb}
 SERIAL=${ANDROID_SERIAL:-$("$HERE/../phone.sh" 2>/dev/null || true)}
 A=("$ADB"); [ -n "$SERIAL" ] && A+=(-s "$SERIAL")
-PKG=${PKG:-app.ondevice.sidekick}
+PKG=${PKG:-app.ondevice.sidekick.replay}
 files=("$@"); [ ${#files[@]} -eq 0 ] && files=("$OUT"/SK-*.mp4 "$OUT"/SK-*.srt)
 "${A[@]}" shell mkdir -p /sdcard/Download/SidekickTest /sdcard/Android/data/$PKG/files/replay
 for f in "${files[@]}"; do

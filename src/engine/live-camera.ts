@@ -1,31 +1,42 @@
 import { AppState, Platform } from 'react-native';
 
-import SidekickNative from '../../modules/sidekick-native';
+import SidekickNative, {
+  type CameraLensInfo,
+  type ClipFile,
+  type FrameRef,
+} from '../../modules/sidekick-native';
+import { cameraConfigFor, cameraNotice, cameraStartTook, iphoneCameraConfig } from './camera-logic';
 import { liveLens } from './ask-camera-logic';
-import { cameraConfigFor, cameraNotice, cameraStartTook } from './camera-logic';
 import { currentTuning } from './device-profile';
 import { isDownloaded, modelPath } from './downloads';
 import { EMBEDDER_FILE, OCR_FILES } from './models';
 import { notices } from './notices';
 import { getSettings, onSettingsChange } from './settings';
 import { EMBED_DIMS } from '@/memory/db';
-import { ingestFrames } from '@/memory/frames';
+import { feedLiveFrame, ingestFrames } from '@/memory/frames';
 import { errorLabel } from './log';
 
 /**
  * Live camera memory: the native recorder (in the listening service) samples frames, embeds
  * them and keeps rolling video, also with the app closed. Here: start/stop, settings, holding
  * frame work while an answer runs, moving frames into memory, and notices for its events.
+ *
+ * iPhone: the live camera runs only while Sidekick is in front (LiveCamera.swift). Its newest
+ * frames answer "what do you see?" and feed camera watches (frames.ts feedLiveFrame); nothing is
+ * filmed, and no frame is kept as a memory.
  */
 
 const android = Platform.OS === 'android';
+const ios = Platform.OS === 'ios';
+/** Android and iPhone have a live camera (the web build has none). */
+const supported = android || ios;
 const INGEST_MS = 30_000;
 
 let ingestTimer: ReturnType<typeof setInterval> | null = null;
 const listeners = new Set<(live: boolean) => void>();
 
 export function liveCameraOn(): boolean {
-  if (!android) return false;
+  if (!supported) return false;
   try {
     return SidekickNative.cameraStatus().running;
   } catch {
@@ -41,6 +52,7 @@ let ingestEvery = 0;
 /** Drains frames every 2 s while a camera watch runs, else every 30 s. */
 export function setFastIngest(on: boolean) {
   fast = on;
+  if (ios) return setWatchFeed(on && liveCameraOn());
   if (ingestTimer) {
     clearInterval(ingestTimer);
     ingestTimer = null;
@@ -49,6 +61,8 @@ export function setFastIngest(on: boolean) {
 }
 
 function setIngest(on: boolean) {
+  // iPhone: frames are not memories. Only a running watch needs them, every 2 s.
+  if (ios) return setWatchFeed(on && fast);
   const every = fast ? FAST_INGEST_MS : INGEST_MS;
   if (on && ingestTimer && ingestEvery !== every) {
     clearInterval(ingestTimer);
@@ -65,8 +79,19 @@ function setIngest(on: boolean) {
   }
 }
 
+/** iPhone: the newest frame goes to the watches while one runs and Live is on. */
+function setWatchFeed(on: boolean) {
+  if (on && !ingestTimer)
+    ingestTimer = setInterval(() => void feedLiveFrame().catch(() => 0), FAST_INGEST_MS);
+  if (!on && ingestTimer) {
+    clearInterval(ingestTimer);
+    ingestTimer = null;
+  }
+}
+
 /** The recorder's settings plus the on-phone models it embeds and reads text with. */
 function config() {
+  if (ios) return iphoneCameraConfig(getSettings().cameraLens === 'front' ? 'front' : 'back');
   const ocr =
     isDownloaded(OCR_FILES.det) && isDownloaded(OCR_FILES.rec) && isDownloaded(OCR_FILES.dict);
   return {
@@ -86,7 +111,7 @@ function config() {
 
 /** Starts live camera memory. Needs the camera permission already granted; false if it can't. */
 export function startLiveCamera(): boolean {
-  if (!android) return false;
+  if (!supported) return false;
   try {
     const accepted = SidekickNative.cameraStart(config());
     let running = false;
@@ -106,7 +131,7 @@ export function startLiveCamera(): boolean {
 }
 
 export function stopLiveCamera() {
-  if (!android) return;
+  if (!supported) return;
   try {
     SidekickNative.cameraStop();
   } catch {
@@ -118,7 +143,7 @@ export function stopLiveCamera() {
 
 /** Pause / resume filming (the camera is released while paused; memory and service stay on). */
 export function pauseLiveCamera(paused: boolean) {
-  if (!android) return;
+  if (!supported) return;
   try {
     SidekickNative.cameraPause(paused);
   } catch {
@@ -136,6 +161,58 @@ export function holdLiveCamera(hold: boolean) {
   }
 }
 
+/**
+ * The frames a question is about: about [n] from around when it was asked (the wake word, or
+ * push-to-talk), not from when the answer starts. [atMs] 0 = the last wake. From the last 30 s
+ * of frames while the camera runs, else the nearest stored keyframes; [] when there are none.
+ */
+export function framesForQuestion(n: number, atMs = 0): FrameRef[] {
+  if (!android || n <= 0) return [];
+  try {
+    return SidekickNative.cameraFramesAt(atMs, n);
+  } catch {
+    return [];
+  }
+}
+
+/** Up to [n] frames spread over [fromMs, toMs] of the last 30 s (for a look back a few seconds). */
+export function recentFrames(fromMs: number, toMs: number, n: number): FrameRef[] {
+  if (!android || n <= 0) return [];
+  try {
+    return SidekickNative.cameraRingFrames(fromMs, toMs, n);
+  } catch {
+    return [];
+  }
+}
+
+/** The lenses this phone really offers the live camera ([] on iPhone or when it can't say). */
+export function cameraLenses(): CameraLensInfo[] {
+  if (!android) return [];
+  try {
+    return SidekickNative.cameraLenses();
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * One video file of what happened between two times, from [padBeforeMs] before to a couple of
+ * seconds after; null when no video covers it any more (play the keyframes instead). Check
+ * `partial` before saying the whole span is there.
+ */
+export async function clipBetween(
+  fromMs: number,
+  toMs: number,
+  padBeforeMs = 4_000,
+): Promise<ClipFile | null> {
+  if (!android) return null;
+  try {
+    return await SidekickNative.cameraClipBetween(fromMs, toMs, padBeforeMs);
+  } catch {
+    return null;
+  }
+}
+
 /** Live on/off changes (from here or the recorder itself); returns an unsubscribe. */
 export function onLiveCamera(l: (live: boolean) => void): () => void {
   listeners.add(l);
@@ -147,7 +224,7 @@ export function onLiveCamera(l: (live: boolean) => void): () => void {
  * function (the camera itself keeps running).
  */
 export function watchLiveCamera(): () => void {
-  if (!android) return () => {};
+  if (!supported) return () => {};
   setIngest(liveCameraOn());
   let last = JSON.stringify(config());
   const stopSettings = onSettingsChange(() => {

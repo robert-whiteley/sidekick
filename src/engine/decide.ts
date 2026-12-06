@@ -9,6 +9,7 @@
 import { askLlm, SHORT_PROMPT_WHEN_COLD, sidePromptCold, sidePromptState } from './llm';
 import {
   CARD_SYSTEM,
+  cardCancelSaid,
   cardPrompt,
   catalogSystem,
   coldSorterSystem,
@@ -28,21 +29,26 @@ import {
   TURN_TOOLS,
   type Decision,
   type Heard,
+  type WaitingCard,
 } from './decide-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 
 /**
- * The card's own pass, asked first while a card waits: the card's words, the request that made it
- * and the new request, as a forced choice (CARD_SYSTEM). "yes" or "no"; null when the request asks
- * for something else, or the reply can't be read: it is then sorted again as if no card waited.
+ * The card's own pass, asked first while a card waits: the card's words, the request that made it,
+ * its two buttons and the new request, as a forced choice of a button (CARD_SYSTEM). "yes" or
+ * "no"; null when the request asks for something else, or the reply is not one clear letter: it is
+ * then sorted again as if no card waited, and the card stays. The card's own Cancel label, said
+ * or typed, is Cancel with no pass (cardCancelSaid).
  */
 export async function cardAnswer(
   question: string,
-  card: { text: string; question?: string | null },
+  card: WaitingCard,
 ): Promise<'yes' | 'no' | null> {
+  if (cardCancelSaid(question, card)) return 'no';
   const { text } = await askLlm(cardPrompt(question, card), null, () => {}, {
     system: CARD_SYSTEM,
-    maxTokens: 3,
+    // One letter.
+    maxTokens: 2,
     scratch: true,
     // Not kept read in: a card waits rarely, and the phone keeps three prompts (the sorter's,
     // the reply pass's and the chat's; LlmEngine MAX_BASES).
@@ -79,10 +85,10 @@ export async function decideRequest(
     draftOpen?: boolean;
     /**
      * A confirmation card waiting for the user's OK ("Delete 1 reminder…?"; continue-request.ts):
-     * its words and the request that made it. The card's own pass (cardAnswer) reads them first;
+     * its words, the request that made it and its two buttons. The card's own pass (cardAnswer) reads them first;
      * a request about something else goes to the sorter as if no card waited.
      */
-    card?: { text: string; question?: string | null };
+    card?: WaitingCard;
     photo?: boolean;
     /** A file is attached in the chat (a question about it is an answer). */
     file?: boolean;
@@ -96,8 +102,9 @@ export async function decideRequest(
      */
     device?: DeviceState;
     /**
-     * The microphone heard it with Sidekick's name: the whole line and whose voice. The sorter
-     * reads that line, and may say it was not said to Sidekick (ignore: nothing is answered).
+     * The microphone heard it with Sidekick's name, or with no name in the reply window after an
+     * answer: the whole line and whose voice. The sorter reads that line, and may say it was not
+     * said to Sidekick (ignore: nothing is answered).
      */
     heard?: Heard;
     /** Called when the request first waits for the sorter's prompt to be read in (after a start). */
@@ -140,6 +147,7 @@ export async function decideRequest(
       // The card's yes or no comes from its own pass (cardAnswer), never the sorter's pick.
       t.name !== 'card' &&
       (t.name !== 'edit_photo' || opts.photo) &&
+      (t.name !== 'lens_search' || opts.photo) &&
       // With a photo sent, a question is about that photo, not the camera or an earlier photo.
       (t.name !== 'look' || !opts.photo) &&
       (t.name !== 'last_photo' || !opts.photo) &&
@@ -161,8 +169,8 @@ export async function decideRequest(
   // Pixel 5, once per start), and the chat says so instead of a bare "Thinking…".
   if (!cold && (sorter === 'reading' || sorter === 'none')) opts.onGettingReady?.();
   // Sorted as if no card waited: the card's pass said the request is about something else.
-  const sort = async (previous?: { q: string; a: string }, asHeard = true) => {
-    const heard = asHeard ? opts.heard : undefined;
+  // [heard]: the heard line, when ignore is offered for this sort.
+  const sort = async (previous: { q: string; a: string } | undefined, heard: Heard | undefined) => {
     const { text } = await askLlm(
       decidePrompt(
         question,
@@ -231,14 +239,20 @@ export async function decideRequest(
       };
     }
   }
-  let r = await sort(follow ? opts.previous : undefined);
+  // A line heard with no name in the reply window: the model has just said whether it replies to
+  // the last exchange. A reply is said to Sidekick, so it is sorted as any reply; only a line of
+  // its own may turn out to be talk for someone else (ignore).
+  let r = await sort(
+    follow ? opts.previous : undefined,
+    follow && opts.heard?.reply ? undefined : opts.heard,
+  );
   // A heard line said to Sidekick that got a word for more than one thing: the name before the
   // request was sorted as a thing of its own ("Sidekick, what's the weather tomorrow?" came back
   // "answer, weather" and was answered without the weather; decide bench, 5 Dec). It is not
   // ignored, so the request, the words after the name, is sorted again as a typed one is.
   if (opts.heard && r.several && r.decision.kind !== 'ignore') {
     const first = r.reply;
-    r = await sort(follow ? opts.previous : undefined, false);
+    r = await sort(follow ? opts.previous : undefined, undefined);
     r.reply = `${first} > ${r.reply}`;
   }
   // "Delete my …" pulls to delete_event whatever the thing is: the model then says what kind of

@@ -2,7 +2,7 @@ import { onListeningByVoice } from '@/engine/quick-commands';
 import { onNewChatRequest } from '@/engine/new-chat';
 import { pendingRequests } from '@/engine/pending-request';
 import { useCameraPermissions } from 'expo-camera';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -30,6 +30,7 @@ import {
   Tappable,
   TextButton,
   Toggle,
+  useKeyboardUp,
   useScheme,
 } from '@/ui';
 
@@ -52,6 +53,7 @@ import {
   setAsking,
   watchDevices,
 } from '@/engine/devices';
+import { endAsk, markAsk } from '@/engine/live-context';
 import {
   holdLiveCamera,
   liveCameraOn,
@@ -62,6 +64,7 @@ import {
 } from '@/engine/live-camera';
 import { setPreviewGrab } from '@/engine/camera-preview';
 import { notices } from '@/engine/notices';
+import { recordFailure, recordOffers } from '@/engine/shown-state';
 import { errorDetailsFor } from '@/engine/error-details';
 import {
   AnswerWatch,
@@ -131,10 +134,11 @@ import {
   watchIncoming,
 } from '@/engine/hands-free';
 import { READ_BACK_REPLY_MS } from '@/engine/readback-logic';
+import { opensReplyWindow, replyWindowLabel } from '@/engine/reply-window';
 import { getSettings } from '@/engine/settings';
 import { StreamingSpeaker } from '@/engine/speaker';
 import { Conversation } from '@/engine/conversation';
-import { IPHONE, onIphone } from '@/engine/platform-text';
+import { IPHONE, onIphone, platformText } from '@/engine/platform-text';
 import { wantsCameraNow } from '@/memory/search-logic';
 import { embedWhenIdle } from '@/memory/embed-idle';
 import { indexPhotosWhenIdle } from '@/memory/gallery';
@@ -203,6 +207,7 @@ import { startTimes } from '@/engine/start-times';
 import { ChatHeader } from './ChatHeader';
 import { chatBridge, chatTail } from './chat-bridge';
 import { LiveFrame } from './LiveFrame';
+import { LiveStatus, VideoReadingRows } from './LiveStatus';
 import { Composer } from './Composer';
 
 import { LiveConversation } from './LiveConversation';
@@ -212,6 +217,7 @@ import { DraftCard } from './DraftCard';
 import { cardSince, setRerunner } from '@/engine/continue-request';
 import { type PartOutcome, skippedText } from '@/engine/multi-run';
 import { Icon } from './Icon';
+import type { AnswerSource } from '@/engine/answer-source';
 import { type MessageAction, MessageBubble } from './MessageBubble';
 import { shareAsPdf } from './share-chat';
 import { showDialog } from '@/ui/Dialog';
@@ -226,6 +232,7 @@ import { NO_WORDS, screenWords, setScreenNow } from '@/engine/screen-read';
 import { DARK, LIGHT } from './theme';
 import { useEntry } from './useEntry';
 import { type SharedItem, sharedComposerText, sharedKind, watchShares } from '@/engine/share-in';
+import { isSharedBackup } from '@/backup/backup-logic';
 import {
   answerShared,
   attachmentFor,
@@ -567,6 +574,8 @@ export function AskScreen({
   const [listenIntro, setListenIntro] = useState(false);
   const noticeList = useNotices();
   const dark = useScheme() === 'dark' || offRecord;
+  // The keyboard covers the home indicator / navigation bar, so no room is kept for it then.
+  const keyboardUp = useKeyboardUp();
   const theme = dark ? DARK : LIGHT;
   // A theme switch redraws every message: the chat stays where it was (at the latest message
   // when it was following), not wherever the redraw leaves it (owner's phone, 30 Nov).
@@ -737,6 +746,16 @@ export function AskScreen({
         enabled: getSettings().speakAnswers,
       });
       if (speak && !busyRef.current) new StreamingSpeaker(true).finish(text);
+      // Shown only: with Listen on, the next line is heard as a reply to it (reply-window.ts).
+      else if (
+        opensReplyWindow({
+          android: Platform.OS === 'android',
+          spoken: false,
+          voiced: false,
+          listening: isListening(),
+        })
+      )
+        SidekickNative.listenForReply?.();
       return shown;
     });
     return () => setRoutineUi(null);
@@ -789,7 +808,11 @@ export function AskScreen({
     void forgetUnagreedVoices().catch(() => {});
     startFollowupNotifications();
     const subs = [
-      SidekickNative.addListener('onWake', () => setStatus('Listening…')),
+      SidekickNative.addListener('onWake', () => {
+        // The pictures a question is about are the ones from now, not from when it is answered.
+        markAsk();
+        setStatus('Listening…');
+      }),
       // The words so far, live while the user talks; the final text replaces them.
       SidekickNative.addListener('onPartialTranscript', (e) => {
         if (e.source === 'ptt') startTimes.mark('first words heard');
@@ -1017,6 +1040,7 @@ export function AskScreen({
     }
     speaker.current?.stop();
     setSpeakingId(null);
+    markAsk();
     SidekickNative.pttStart();
     pttOnRef.current = true;
     haptic('listen');
@@ -1363,6 +1387,14 @@ export function AskScreen({
         return;
       }
       if (!kind) return;
+      // A Sidekick backup is restored on its own page, not asked about.
+      if (kind === 'file' && isSharedBackup(item)) {
+        router.push({
+          pathname: '/settings/backup',
+          params: { file: item.filePath, name: item.fileName ?? '' },
+        });
+        return;
+      }
       setStatus('Opening the file…');
       void attachmentFor(item)
         .then((a) => {
@@ -1496,6 +1528,8 @@ export function AskScreen({
       where?: string;
       setting?: string;
       photo?: ComposerPhoto | null;
+      /** "Look it up online" under an answer that couldn't say: asked again with a web search. */
+      lookup?: boolean;
     },
     /** A message sent while busy, now answered in turn. */
     from?: QueuedMessage,
@@ -1503,6 +1537,8 @@ export function AskScreen({
     heardNow?: Heard,
   ) => {
     const typed = spoken === undefined && !again && !from;
+    // A typed question is about the camera now, not about a wake word heard a while ago.
+    if (typed) endAsk();
     if (!from) startTimes.mark('first message sent');
     // Something was asked after a barge-in: no "didn't catch that" for it.
     clearBargeWait();
@@ -1627,10 +1663,19 @@ export function AskScreen({
         ? target
         : null;
     if (editingRef.current) setEditing(null);
-    // iPhone: no live camera to look through (ADR 0006). "What am I looking at?" with no photo
+    // iPhone with Live off: nothing to look through. "What am I looking at?" with no photo
     // opens the camera instead of asking the model blind; the shutter puts the photo in the
     // composer with the question, and Send asks.
-    if (onIphone() && !grab && !photoNow && !att && !manyNow && wantsCameraNow(q)) {
+    // With Live on there is something to look through: the question is asked as it is.
+    if (
+      onIphone() &&
+      !liveCameraOn() &&
+      !grab &&
+      !photoNow &&
+      !att &&
+      !manyNow &&
+      wantsCameraNow(q)
+    ) {
       // The words stay in the box here (the photo goes with them), so a second press handled
       // before the screen has drawn again is told apart by this flag, not by an empty box.
       if (openingCameraRef.current) return;
@@ -1804,16 +1849,26 @@ export function AskScreen({
         // Progress as it happens, until the first words of the answer replace it.
         onStatus: showStep,
         onFound: (media: ChatMedia[]) => setMessages((m) => patchMessage(m, replyId, { media })),
+        // The note from memory the answer was drawn from: a source line under it.
+        onSource: (source: AnswerSource) =>
+          setMessages((m) => patchMessage(m, replyId, { source })),
+        ...(again?.lookup ? { forceLookup: true } : {}),
         routine: !!routine,
         voiceAnswer: speak,
         where,
         setting,
         heard,
         // Lookup off and the answer couldn't give the facts: the browser link, under it.
+        // With lookup on (the sorter saw no need for one): "Look it up online", one tap.
         onWebOffer: () => {
           webOffered = true;
-          if (shownFinal && !imagePath && !grab)
-            setMessages((m) => patchMessage(m, replyId, { webAsk: { question: q } }));
+          if (shownFinal && !imagePath && !grab) {
+            const patch: Partial<ChatMessage> = getSettings().webLookup
+              ? { lookupOffer: true }
+              : { webAsk: { question: q } };
+            recordOffers(patch);
+            setMessages((m) => patchMessage(m, replyId, patch));
+          }
         },
         onPart: (i: number, of: number, question: string) => {
           inParts = true;
@@ -1844,15 +1899,19 @@ export function AskScreen({
           if (!o.result) return;
           const done = o.result;
           if (done.text) saidBefore += `${done.text}\n`;
+          const patch = resultPatch(done, o.question);
+          recordOffers(patch);
           setMessages((m) =>
             patchMessage(m, partId(i), {
-              ...resultPatch(done, o.question),
+              ...patch,
               stopped: o.state === 'stopped' || undefined,
             }),
           );
         },
-        onPartWebOffer: (i: number, question: string) =>
-          setMessages((m) => patchMessage(m, partId(i), { webAsk: { question } })),
+        onPartWebOffer: (i: number, question: string) => {
+          recordOffers({ webAsk: { question } });
+          setMessages((m) => patchMessage(m, partId(i), { webAsk: { question } }));
+        },
       } as Parameters<typeof answerQuestion>[3];
       // What a finished answer puts in its bubble.
       const resultPatch = (x: Answer, asked: string): Partial<ChatMessage> => ({
@@ -1861,9 +1920,14 @@ export function AskScreen({
         web: x.web ?? [],
         webAsk: x.browserQuery
           ? { question: asked, query: x.browserQuery }
-          : (x.webLink || (webOffered && asked === q)) && !imagePath && !grab
+          : (x.webLink || (webOffered && asked === q && !getSettings().webLookup)) &&
+              !imagePath &&
+              !grab
             ? { question: asked, query: x.webQuery }
             : { question: '' },
+        lookupOffer:
+          (webOffered && asked === q && getSettings().webLookup && !imagePath && !grab) ||
+          undefined,
         media: mediaForAnswer(x as Answer & { media?: ChatMedia[] }),
         draftId: x.draftId,
         textResult: att?.kind === 'selection' || undefined,
@@ -1898,7 +1962,11 @@ export function AskScreen({
           // A web page read once is kept for the next question about it; so are a video's
           // pictures once looked at, and a column added to a sheet.
           const page = x.page && a.kind === 'page' ? { text: x.page.text, name: x.page.title } : {};
-          if (x.page || x.update)
+          // A shared link that led to a file (a spreadsheet, a recording): that file, read, takes
+          // the link's place.
+          const linked = x.attach;
+          if (linked) setAttachment((c) => (c?.at === a.at ? { ...linked, at: a.at } : c));
+          else if (x.page || x.update)
             setAttachment((c) => (c?.at === a.at ? { ...c, ...page, ...x.update } : c));
           // A chart drawn from a sheet's numbers shows with the answer.
           const media = x.chart
@@ -1982,6 +2050,9 @@ export function AskScreen({
           code: 'answer-timeout',
         });
         const message = imagePath ? STALLED_PHOTO_TEXT : STALLED_TEXT;
+        recordFailure('it stalled: no progress for a while', () =>
+          errorDetailsFor(imagePath ? 'photo answer' : 'answer', stall),
+        );
         // What was written so far stays; the plain line and Retry follow it in the bubble.
         const id = bubbleId;
         setMessages((m) =>
@@ -2011,6 +2082,12 @@ export function AskScreen({
         return;
       }
       written = r.text;
+      // A file behind a pasted link (a spreadsheet, a recording, a video) carries on as the
+      // chat's attachment, like the same file attached.
+      if (r.attach && !att) {
+        attachmentRef.current = r.attach;
+        setAttachment(r.attach);
+      }
       const card = r.parts ? null : cardNow();
       const stopped = stopReasonRef.current ? true : undefined;
       // Android's voice says when it has finished (onVoiceIdle); background passes wait for that.
@@ -2030,15 +2107,22 @@ export function AskScreen({
         sp.finish(
           r.parts ? `${saidBefore}${skippedText(r.parts)}`.trimEnd() : (card?.text ?? r.text),
         );
-      // The card's reply is listened for as after a spoken answer: the voice's end opens the
-      // window; with nothing said, it opens now. "Cancel." right after the card was taken as
-      // talk overheard (vc21), so the card stayed.
-      if (card && Platform.OS === 'android') {
-        if (!awaitingVoiceRef.current) SidekickNative.listenForReply?.();
-        console.log(
-          `[ask] a card waits for a yes or no: ${awaitingVoiceRef.current ? 'its question said, then' : 'nothing said;'} the reply window opens`,
-        );
-      }
+      // What is said next is taken as a reply, with no wake word (reply-window.ts): after a
+      // spoken answer the voice's end opens the window; with nothing said (answers not spoken,
+      // quiet hours, a card or a draft on screen) it opens now. "Cancel." right after a card
+      // was taken as talk overheard (vc21), so the card stayed; the same held for every
+      // answer that was only shown.
+      const windowState = {
+        android: Platform.OS === 'android',
+        spoken: awaitingVoiceRef.current,
+        // A routine's question is the app's own: it opens no microphone that was off.
+        voiced: voiced && !routine,
+        listening: isListening(),
+      };
+      if (opensReplyWindow(windowState)) SidekickNative.listenForReply?.();
+      console.log(
+        `[ask] reply window after ${card ? 'a card' : 'an answer'}: ${replyWindowLabel(windowState)}`,
+      );
       setWebUsed((r.parts?.flatMap((x) => x.result?.web ?? []) ?? r.web ?? []).length > 0);
       // Several things: each part's bubble already shows its result; parts Stop skipped are said.
       const skipped = r.parts ? skippedText(r.parts) : '';
@@ -2053,15 +2137,18 @@ export function AskScreen({
             ? [{ id: `${replyId}s`, role: 'assistant' as const, text: skipped, at: Date.now() }]
             : []),
         ]);
-      else
+      else {
+        const patch = resultPatch(r, q);
+        recordOffers(patch);
         setMessages((m) =>
           patchMessage(m, replyId, {
-            ...resultPatch(r, q),
+            ...patch,
             stopped,
             // A picture is saved with its drawing, so it is not a version of a written answer.
             ...(r.picture ? { versions: undefined, version: undefined } : {}),
           }),
         );
+      }
       shownFinal = true;
       if (r.momentId != null) setMessages((m) => patchMessage(m, userId, { momentId: r.momentId }));
       if (!speak) conversation.current.answered(Date.now());
@@ -2094,10 +2181,12 @@ export function AskScreen({
         }),
       );
       console.log(`[ask] ${stopped ? 'stopped' : 'failed'}: ${errorLabel(e)}`);
+      if (!stopped) recordFailure(errorLabel(e), () => errorDetailsFor('answer', e));
       if (!stopped) announce(FAILED_TEXT);
     } finally {
       if (tick) clearInterval(tick);
       holdLiveCamera(false);
+      endAsk();
       setScreenNow(null);
       owedRef.current = unansweredAfter(owed, {
         question: q,
@@ -2290,7 +2379,10 @@ export function AskScreen({
       return;
     }
     const spokenText = x.question.spoken ? x.question.text : undefined;
-    void ask(spokenText, false, offRecordRef.current, againOf(x));
+    void ask(spokenText, false, offRecordRef.current, {
+      ...againOf(x),
+      ...(action === 'lookup' ? { lookup: true } : {}),
+    });
   };
   const actionRef = useRef(onMessageAction);
   const messageAction = useCallback(
@@ -2566,7 +2658,10 @@ export function AskScreen({
 
   return (
     <ForceScheme scheme={dark ? 'dark' : 'light'}>
-      <SafeAreaView style={[styles.flex, { backgroundColor: theme.bg }]}>
+      <SafeAreaView
+        edges={keyboardUp ? ['top', 'left', 'right'] : ['top', 'bottom', 'left', 'right']}
+        style={[styles.flex, { backgroundColor: theme.bg }]}
+      >
         {focused ? <StatusBar style={dark ? 'light' : 'dark'} /> : null}
         <KeyboardAvoidingView style={styles.flex} behavior="padding">
           <ChatHeader
@@ -2601,29 +2696,29 @@ export function AskScreen({
                   filming={filming}
                 />
               )}
-              {/* Live camera memory films in the background: Android only (ADR 0006). */}
-              {Platform.OS !== 'ios' && (
-                // A labelled switch, not a badge: it was taken for a status (phone check, 30 Nov).
-                <View style={styles.liveToggle}>
-                  <View style={styles.liveText}>
-                    <View style={styles.liveTitle}>
-                      {live ? <View style={styles.liveDot} /> : null}
-                      <AppText variant="label" tone="onMedia">
-                        Live memory
-                      </AppText>
-                    </View>
-                    <AppText variant="caption" tone="onMedia">
-                      Remembers what the camera sees.
+              {live ? <LiveStatus visible={focused} /> : null}
+              {/* Android: live camera memory (it films in the background and remembers). iPhone:
+                  the live camera sees only while the app is open and keeps nothing (ADR 0006). */}
+              {/* A labelled switch, not a badge: it was taken for a status (phone check, 30 Nov). */}
+              <View style={styles.liveToggle}>
+                <View style={styles.liveText}>
+                  <View style={styles.liveTitle}>
+                    {live ? <View style={styles.liveDot} /> : null}
+                    <AppText variant="label" tone="onMedia">
+                      {platformText('liveSwitch')}
                     </AppText>
                   </View>
-                  <Toggle
-                    value={live}
-                    onChange={() => void toggleLive()}
-                    accessibilityLabel="Live camera memory"
-                    accessibilityHint="Remembers what the camera sees."
-                  />
+                  <AppText variant="caption" tone="onMedia">
+                    {platformText('liveSwitchHint')}
+                  </AppText>
                 </View>
-              )}
+                <Toggle
+                  value={live}
+                  onChange={() => void toggleLive()}
+                  accessibilityLabel={onIphone() ? 'Live camera' : 'Live camera memory'}
+                  accessibilityHint={platformText('liveSwitchHint')}
+                />
+              </View>
               <IconButton
                 name="close"
                 size={22}
@@ -2654,6 +2749,7 @@ export function AskScreen({
               onDismiss={() => setListenIntro(false)}
             />
           ) : null}
+          <VideoReadingRows />
           <LiveConversation listening={listening} compact={cameraOn} visible={focused} />
 
           <View style={styles.flex}>

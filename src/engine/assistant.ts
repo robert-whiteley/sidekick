@@ -1,4 +1,12 @@
-import { answerReadBack, autoSend, beginReadBack, draftSummary, drafts } from '@/engine/actions';
+import { beginApprovalRequest, endApprovalRequest } from '@/engine/approvals';
+import {
+  answerReadBack,
+  autoSend,
+  beginReadBack,
+  draftSummary,
+  drafts,
+  planLens,
+} from '@/engine/actions';
 import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
@@ -35,12 +43,21 @@ import {
   verbatimTokens,
 } from './conversation';
 import { getSettings, onSettingsChange } from './settings';
+import { forgetShown, recordReply, shown } from './shown-state';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
-import { IPHONE, onIphone, platformText } from './platform-text';
-import { lengthPart, questionPart, SYSTEM_PROMPT, withAnswerStyle } from './prompts';
+import { platformText } from './platform-text';
+import {
+  lengthPart,
+  NOTES_MAY_MISS,
+  NOTHING_KEPT,
+  questionPart,
+  SYSTEM_PROMPT,
+  withAnswerStyle,
+} from './prompts';
 import type { ChatTurn } from '../../modules/sidekick-native';
 import { keptFile } from '@/memory/media-files';
-import { clipCheckWanted, speechClipFor, usedSpeechClip } from './speech-clip';
+import { clipCheckWanted, clipOf, speechClipFor } from './speech-clip';
+import { type AnswerSource, givenNotes, sourceOf, usedNote } from './answer-source';
 import {
   LOOKUP_OFF_REPLY,
   WEB_OFFER_MAX_TOKENS,
@@ -50,7 +67,7 @@ import {
   webOfferPrompt,
 } from '@/web/lookup-logic';
 import type { Moment } from '@/memory/store';
-import { MEMORY_LIMIT, memoryContext, pickFacts } from './prompt-budget';
+import { FACT_LIMIT, MEMORY_LIMIT, memoryContext, pickFacts } from './prompt-budget';
 import {
   deleteMoment,
   rememberExchange,
@@ -79,8 +96,9 @@ import { addFollowup, listFollowups } from '@/memory/followups';
 import { repeatLabel } from '@/memory/repeat-logic';
 import { personPromptContext } from '@/memory/people';
 import { queueOnline } from '@/engine/online-queue';
-import { answerAboutPage, answerPastedTable } from './shared-doc';
-import { firstUrl, pastedTable } from './shared-doc-logic';
+import { answerAboutLinks, answerPastedTable } from './shared-doc';
+import { type Attachment, pastedTable } from './shared-doc-logic';
+import { urlsIn } from '@/web/link-logic';
 import { askWithLookup, type WebSource } from '@/web/lookup';
 import { research } from '@/web/research';
 import { runPhotoEdit } from './photo-edit';
@@ -88,6 +106,7 @@ import { makePicture } from './picture';
 import { answerLocation } from './location';
 import { liveCameraOn } from './live-camera';
 import { aboutAppNow, feedbackNow } from './about-app';
+import { askFramePath } from './live-context';
 import { latestFramePaths } from '@/memory/frames';
 import { previewFrame, previewOpen } from './camera-preview';
 import { askWithCloserLooks } from './closer-look';
@@ -196,6 +215,12 @@ export type AnswerResult = {
    * own result, in order. [text] is then all of them as one text.
    */
   parts?: PartOutcome<AnswerResult>[];
+  /**
+   * A file behind a link in the question that carries on as the chat's attachment: a
+   * spreadsheet (the next questions are worked out on it), a recording or a video (read in the
+   * background, with its progress shown).
+   */
+  attach?: Attachment;
 };
 
 /**
@@ -240,20 +265,9 @@ function chatBudget(): number {
   }
 }
 
-/** The chat's instructions: the usual ones plus the user's "How Sidekick answers" text. */
-/** The answer's prompt when memory was wanted and holds nothing about the question. */
-export const NOTHING_KEPT =
-  "Nothing kept on this phone is about this. If it asks about the user's own life, say you " +
-  "don't have that saved, in one sentence.\n";
-/**
- * After the notes, when memory was wanted: notes were found, but maybe none about this (a fact
- * forgotten, never said). With unrelated notes in, the model answered "I do not have access to
- * your personal information" (phone, vc17), as NOTHING_KEPT went in only with no notes at all.
- */
-export const NOTES_MAY_MISS =
-  "If none of these notes answers a question about the user's own life, say you don't have " +
-  'that saved, in one sentence.\n';
+export { NOTHING_KEPT, NOTES_MAY_MISS };
 
+/** The chat's instructions: the usual ones plus the user's "How Sidekick answers" text. */
 export const answerSystem = () => withAnswerStyle(SYSTEM_PROMPT, getSettings().answerStyle);
 /**
  * What a fresh model chat starts with: the chat's instructions (the summary of what came before
@@ -339,6 +353,7 @@ export function leaveOffTheRecord() {
 export function forgetConversation() {
   conversation().reset();
   clearChatState();
+  forgetShown();
   prepareChat({ system: answerSystem(), turns: [] });
   lastExchange = undefined;
 }
@@ -352,6 +367,7 @@ export function forgetConversation() {
 export function startNewChat(now = Date.now()) {
   const c = conversation();
   c.reset();
+  shown.markAllTold();
   saveChatState(c.state);
   saveChatStart(now);
   prepareChat(chatPrompt(c.state));
@@ -421,10 +437,13 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   const [question, photoNow, , opts] = args;
   if (opts?.routed) return answerRequest(...args);
   beginRequest(question, !photoNow && !opts?.routine && !opts?.attached && !opts?.callerSaves);
+  // What the user allows for this request ends with it; a photo sent with it is theirs to share.
+  beginApprovalRequest([photoNow]);
   try {
     return await answerRequest(...args);
   } finally {
     endRequest();
+    endApprovalRequest();
   }
 }
 
@@ -494,6 +513,11 @@ async function answerRequest(
     onStatus?: (line: string) => void;
     /** The recalled clip or photo, shown as soon as it is found (before the answer). */
     onFound?: (media: NonNullable<AnswerResult['media']>) => void;
+    /**
+     * The note from memory the answer was drawn from (the model says which, after the answer is
+     * shown): the chat puts it under the answer as a source line that opens.
+     */
+    onSource?: (source: AnswerSource) => void;
     /** Run by a routine (routines.ts): no new routines from it, and drafts wait for a tap. */
     routine?: boolean;
     /** Re-run of a request the tool router rewrote: rules only, no second routing pass. */
@@ -559,6 +583,7 @@ async function answerRequest(
   onText = trackAnswer(onText); // "repeat that"
   const status = opts?.onStatus ?? (() => {});
   const done = (text: string, link?: AnswerResult['link']): AnswerResult => {
+    if (!opts?.routine && !opts?.part) recordReply(question, text);
     onText(text);
     return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true, link };
   };
@@ -579,11 +604,13 @@ async function answerRequest(
       plan.kind === 'reply'
         ? plan.text
         : draftSummary(plan.draft, opts?.routine ? 'ask' : undefined);
-    if (draftId && !opts?.routine && readBackOn(!!opts?.spoken)) {
+    const photoCard = plan.kind === 'draft' && plan.draft.kind === 'lens';
+    if (draftId && !photoCard && !opts?.routine && readBackOn(!!opts?.spoken)) {
       const said = beginReadBack(draftId);
       if (said) [text, readBackId] = [said, draftId];
     }
     if (draftId && !readBackId && !opts?.routine) autoSend(draftId);
+    if (!opts?.routine && !opts?.part) recordReply(question, text);
     onText(text);
     return {
       text,
@@ -658,6 +685,11 @@ async function answerRequest(
             notTool: true,
             makeFile: o.ask,
           };
+        // A photo sent with it, asked for as a PDF of itself: a scanned page (scan.ts).
+        if (photoNow && o.ask.format === 'pdf' && o.ask.content === 'attached') {
+          const { scanToPdf } = await import('./scan');
+          return finishPlan(await scanToPdf([photoNow], o.ask.name, status));
+        }
         const { saveText, shapeFor } = await import('./save-as');
         // The content is written like any answer (the chat so far, memory, a photo sent with
         // it), in the kind's shape and not for the ear; code then makes the file from it.
@@ -732,6 +764,10 @@ async function answerRequest(
           ...(r.local ? { local: true } : {}),
         };
       }
+      case 'lens_search':
+        // A card showing the photo: it goes to Google Lens only when the card's button is tapped.
+        if (!photoNow) return null;
+        return finishPlan(planLens(photoNow, new Date()));
       case 'edit_photo': {
         // "Make the background white", "turn it the right way up": a new, edited copy.
         if (!photoNow) return null;
@@ -906,18 +942,20 @@ async function answerRequest(
     return { text: r.text, usedPhoto: null, sources: [], ms: r.ms, ttftMs: 0 };
   }
 
-  // A link in the question ("summarise https://…"): that one page is read (Online on) and the
-  // answer comes from it, with the page shown as the source; offline it waits (shared-doc.ts).
-  const pageUrl = photoNow || opts?.attached ? null : firstUrl(question);
-  if (pageUrl) {
-    const r = await answerAboutPage(
-      pageUrl,
+  // Links in the question ("summarise https://…", "compare https://a and https://b"): what is
+  // behind each is read (Online on) whatever it is, a page, a PDF, a spreadsheet, a picture, a
+  // video page, and the answer comes from it with the links shown as sources; offline it waits
+  // (shared-doc.ts).
+  const pageUrls = photoNow || opts?.attached ? [] : urlsIn(question);
+  if (pageUrls.length) {
+    const r = await answerAboutLinks(
+      pageUrls,
       opts?.fileShape ? `${question}\n${opts.fileShape}` : question,
       onText,
       status,
       offRecord,
     );
-    if (saveHere && !r.waitingOnline && !answerStopped())
+    if (saveHere && !r.waitingOnline && !r.saved && !answerStopped())
       await rememberExchange(question, r.text).catch(() => {});
     return {
       text: r.text,
@@ -928,6 +966,7 @@ async function answerRequest(
       web: r.web,
       waitingOnline: r.waitingOnline,
       local: !r.web,
+      attach: r.attach,
     };
   }
 
@@ -988,7 +1027,9 @@ async function answerRequest(
           ? last
           : undefined,
       draftOpen,
-      ...(card ? { card: { text: card.text, question: card.question } } : {}),
+      ...(card
+        ? { card: { text: card.text, question: card.question, yes: card.yes, no: card.no } }
+        : {}),
       photo: !!photoNow,
       file: !!opts?.attached,
       device: {
@@ -1058,9 +1099,6 @@ async function answerRequest(
       if (fill && fill.tool === decision.tool && !fill.error) {
         if (locked && !lockSafe(fill.tool, fill.args)) return done(UNLOCK_FIRST);
         if (opts?.dryActions) return done(`[dry] ${fill.tool} ${JSON.stringify(fill.args)}`);
-        // iPhone: no live camera (ADR 0006); a photo is taken on the Ask screen instead.
-        if (onIphone() && fill.tool === 'camera' && fill.args.on === true)
-          return done(IPHONE.takePhotoFirst);
         const outcome = await runTool(fill.tool, fill.args, question, {
           routine: opts?.routine,
           offRecord,
@@ -1166,16 +1204,16 @@ async function answerRequest(
   // Live off but the camera preview open on the Ask screen: a picture from it (camera-preview.ts).
   const liveFrame =
     !image && lookNow
-      ? (latestFramePaths(1).at(-1) ?? (liveNow() ? null : await previewFrame()))
+      ? ((await askFramePath()) ??
+        latestFramePaths(1).at(-1) ??
+        (liveNow() ? null : await previewFrame()))
       : null;
   // Asked what the camera sees with nothing to look at: said, never answered blind.
   if (lookNow && !image && !liveFrame)
     return done(
-      onIphone()
-        ? IPHONE.takePhotoFirst
-        : liveNow()
-          ? 'The live camera has no picture yet. Try again in a moment.'
-          : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
+      liveNow()
+        ? 'The live camera has no picture yet. Try again in a moment.'
+        : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
     );
   if (lastPhotoPath) image = lastPhotoPath;
   else if (liveFrame) image = liveFrame;
@@ -1246,7 +1284,11 @@ async function answerRequest(
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
   // Where it was asked from (a setting's page) and Off the record go with it too.
+  // What the app itself showed since the last question ("[app] Updated to 1.1.0"): a few
+  // compact lines, kept with the turn (shown.ts). Not in a routine's run or a part of a request.
+  const appNotes = offRecord || opts?.routine || opts?.part ? '' : shown.takeContext();
   const aboutPart =
+    appNotes +
     (aboutApp ? aboutAppNow(aboutTopic, undefined, aboutSetting) : '') +
     (opts?.where ? `${opts.where}\n` : '') +
     (offRecord ? OFF_RECORD_NOTE : '');
@@ -1414,7 +1456,7 @@ async function answerRequest(
       { role: 'model' as const, text },
     ].slice(-OFF_TURNS_KEPT * 2);
   if (!offRecord) {
-    conv.record(question, text, promptChars, Date.now());
+    conv.record(question, text, promptChars, Date.now(), appNotes || undefined);
     saveChatState(conv.state);
     const reason = idleBefore ? 'idle' : conv.compactReason(Date.now(), question);
     if (reason) compactChat(reason);
@@ -1430,13 +1472,29 @@ async function answerRequest(
 
   // An answer drawn from a heard line: that line's recording, to play. The model says which
   // line it used, if any (only lines that were in the prompt), after the answer is shown.
-  if (!recall?.media && !wantsRecording && opts?.onFound) {
-    const show = opts.onFound;
-    // Not when the sorter read the request as no question about the owner's memories, or the
-    // answer came from the web: with Listen on, heard lines sit in the notes of every question.
-    const heardLines =
-      notes && clipCheckWanted({ memoryWanted, web: web.length > 0 }) ? sources : [];
-    void usedSpeechClip(question, text, heardLines, askUsedClip).then((clip) => clip && show(clip));
+  // The same check says where an answer from memory came from: the note it used is shown under
+  // it as a source line (answer-source.ts). Not for an answer written from the web (its sources
+  // are shown already), one stopped part-way, or a routine's.
+  if (
+    notes &&
+    !web.length &&
+    !answerStopped() &&
+    !opts?.routine &&
+    (opts?.onFound || opts?.onSource)
+  ) {
+    const show = !recall?.media && !wantsRecording ? opts.onFound : undefined;
+    const showSource = opts.onSource;
+    // No play button when the sorter read the request as no question about the owner's
+    // memories: with Listen on, heard lines sit in the notes of every question.
+    const clipWanted = clipCheckWanted({ memoryWanted, web: false });
+    const given = givenNotes(facts.slice(0, FACT_LIMIT), sources);
+    void usedNote(question, text, given, askUsedClip).then((used) => {
+      console.log(`[source] answer drawn from ${used ? 'a note' : 'no note'} of ${given.length}`);
+      if (!used) return;
+      showSource?.(sourceOf(used));
+      const clip = 'moment' in used && clipWanted ? clipOf(used.moment) : undefined;
+      if (clip) show?.(clip);
+    });
   }
 
   // Online lookup off, and nothing offered yet: if the answer couldn't give the facts asked for
@@ -1502,6 +1560,6 @@ function liveNow(): boolean {
   }
 }
 
-/** The short throwaway check behind usedSpeechClip (speech-clip.ts). */
+/** The short throwaway check behind usedNote (answer-source.ts). */
 const askUsedClip = (prompt: string, system: string) =>
   askLlm(prompt, null, () => {}, { system, maxTokens: 3, scratch: true }).then((r) => r.text);

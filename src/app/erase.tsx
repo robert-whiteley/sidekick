@@ -11,7 +11,7 @@ import {
 import { brushDots, fitRect, toPhoto } from '@/features/erase/erase-logic';
 import { SaveShare } from '@/features/media/MomentPlayer';
 import { erasePhoto } from '@/engine/photo-edit';
-import { AppText, Button, ButtonRow, space, useColors } from '@/ui';
+import { AppText, Button, ButtonRow, space, useColors, useInsets } from '@/ui';
 
 /** Brush radius as a fraction of the photo's shorter edge. */
 const RADIUS = 0.035;
@@ -25,6 +25,7 @@ const fileUri = (p: string) => (p.includes('://') ? p : `file://${p}`);
  */
 export default function EraseScreen() {
   const c = useColors();
+  const inset = useInsets();
   const { photo } = useLocalSearchParams<{ photo?: string }>();
   const [current, setCurrent] = useState<string | null>(photo ?? null);
   const [history, setHistory] = useState<string[]>([]);
@@ -93,7 +94,17 @@ export default function EraseScreen() {
   const edited = history.length > 0;
 
   return (
-    <View style={[styles.page, { backgroundColor: c.bg }]}>
+    <View
+      style={[
+        styles.page,
+        {
+          backgroundColor: c.bg,
+          paddingBottom: space.lg + inset.bottom,
+          paddingLeft: space.lg + inset.left,
+          paddingRight: space.lg + inset.right,
+        },
+      ]}
+    >
       <Stack.Screen options={{ title: 'Erase' }} />
       <AppText variant="bodySmall" tone="muted">
         Brush over what to remove, a little wider than it, then tap Erase.
@@ -166,6 +177,6 @@ export default function EraseScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, padding: space.lg, gap: space.md },
+  page: { flex: 1, paddingTop: space.lg, gap: space.md },
   canvas: { flex: 1, overflow: 'hidden' },
 });

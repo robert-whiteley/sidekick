@@ -1,4 +1,10 @@
-import { cameraConfigFor, cameraNotice, cameraStartTook } from '@/engine/camera-logic';
+import {
+  cameraConfigFor,
+  cameraNotice,
+  cameraStartTook,
+  iphoneCameraConfig,
+  nextWatchFrame,
+} from '@/engine/camera-logic';
 
 test('settings become the camera config', () => {
   expect(cameraConfigFor({ fps: 2, imageDetail: 'medium', videoKeepHours: 48 })).toEqual({
@@ -58,4 +64,26 @@ test('a start asked for in the background only counts if the camera really runs'
   expect(cameraStartTook(true, true, false)).toBe(true);
   expect(cameraStartTook(true, false, false)).toBe(false); // refused by Android while locked
   expect(cameraStartTook(false, true, true)).toBe(false);
+});
+
+test('the iPhone camera samples small frames and films nothing', () => {
+  expect(iphoneCameraConfig()).toEqual({
+    source: 'phone',
+    lens: 'back',
+    sampleFps: 2,
+    keyframeEdge: 1024,
+    liveFrames: 4,
+  });
+  expect(iphoneCameraConfig('front').lens).toBe('front');
+  expect(iphoneCameraConfig()).not.toHaveProperty('keepVideoHours');
+});
+
+test('a watch gets each frame once, and none when the camera saw nothing new', () => {
+  const frames = [
+    { at: 1000, path: 'a' },
+    { at: 1500, path: 'b' },
+  ];
+  expect(nextWatchFrame(frames, 0)).toEqual({ at: 1500, path: 'b' });
+  expect(nextWatchFrame(frames, 1500)).toBeNull();
+  expect(nextWatchFrame([], 0)).toBeNull(); // Live off, or the app was in the background
 });
