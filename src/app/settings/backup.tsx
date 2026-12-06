@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
@@ -16,8 +17,11 @@ import {
   fetchDriveBackup,
   type PickedBackup,
   pickBackupFile,
+  removeOldMadeBackups,
   restoreFrom,
   saveBackupFile,
+  sendBackup,
+  sharedBackup,
 } from '@/backup/backup-ui';
 import { driveBackupOn } from '@/engine/drive-backup-schedule';
 import { Page } from '@/features/settings/Page';
@@ -44,11 +48,16 @@ export default function BackupSettings() {
   const [p2, setP2] = useState('');
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
-  const [picked, setPicked] = useState<PickedBackup | null>(null);
+  // A backup file shared into Sidekick arrives here ready to restore (each share opens the page anew).
+  const shared = useLocalSearchParams<{ file?: string; name?: string }>();
+  const [picked, setPicked] = useState<PickedBackup | null>(() =>
+    sharedBackup(shared.file, shared.name),
+  );
   const [restorePass, setRestorePass] = useState('');
   const [drive, setDrive] = useState<DriveBackup[] | null>(null);
   useEffect(() => {
     void hasPassphrase().then(setPassSet);
+    removeOldMadeBackups();
   }, []);
 
   const onStep: Progress = (step, done) =>
@@ -75,6 +84,16 @@ export default function BackupSettings() {
     const r = await saveBackupFile(passphrase, onStep);
     setBusy('');
     if (r) setMsg(r.text);
+  };
+
+  const send = async () => {
+    const passphrase = await savedPassphrase();
+    if (!passphrase || busy) return;
+    setMsg('');
+    setBusy(STEP.reading);
+    const r = await sendBackup(passphrase, onStep);
+    setBusy('');
+    setMsg(r.text);
   };
 
   const choose = (file: PickedBackup | { ok: boolean; text: string } | null) => {
@@ -242,6 +261,26 @@ export default function BackupSettings() {
             ? 'You choose the folder. Keep the file somewhere other than this phone.'
             : 'Set a passphrase first.'}
         </AppText>
+      </Section>
+
+      <Section title="Move to a new phone">
+        <AppText variant="bodySmall" tone="muted">
+          1. Here, send a backup straight to the new phone with Quick Share, AirDrop or a cable.
+          Sidekick uploads nothing; the file only goes online if you pick an online app.
+        </AppText>
+        <AppText variant="bodySmall" tone="muted">
+          2. On the new phone, install Sidekick and finish its set-up.
+        </AppText>
+        <AppText variant="bodySmall" tone="muted">
+          {Platform.OS === 'android'
+            ? '3. There, share the received file to Sidekick, or use “Restore from a file” below, and type your passphrase. It works between Android and iPhone.'
+            : '3. There, save the received file to Files, use “Restore from a file” below, and type your passphrase. It works between Android and iPhone.'}
+        </AppText>
+        <Button
+          title="Send a backup to another phone"
+          disabled={!available || !passSet || !!busy}
+          onPress={() => void send()}
+        />
       </Section>
 
       <Section title="Restore">
