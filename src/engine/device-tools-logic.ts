@@ -2,13 +2,18 @@
  * Catalog lines and pure logic for three tools that follow from the app's state (decide.ts
  * offers each only while that state is there, never from the request's words):
  * - file_action: after find_on_phone found a photo or file — share, rename, move, delete, open;
- * - save_as: the chat has an answer — save it as a PDF, Word file, spreadsheet or text file;
+ * - save_as: make a file (src/files/make-file.ts lists the kinds) from the chat's last answer,
+ *   from new content written for it, or from what is attached; always offered;
  * - screen_text: a screenshot from the assist gesture is attached — read the screen's words out,
  *   or answer from its exact text.
  * The handlers are file-actions.ts, save-as.ts and screen-read.ts. Tested in
  * __tests__/device-tools-test.ts.
  */
+import { SAVE_EXTS, SAVE_FORMATS, SAVE_KINDS, type SaveFormat } from '@/files/make-file';
+
 import type { ToolSpec } from './tools-logic';
+
+export { SAVE_FORMATS, SAVE_KINDS, type SaveFormat };
 
 export const FILE_DOS = ['share', 'rename', 'move', 'delete', 'open'] as const;
 export type FileDo = (typeof FILE_DOS)[number];
@@ -28,18 +33,34 @@ export const FILE_TOOL: ToolSpec = {
   },
 };
 
-export const SAVE_FORMATS = ['pdf', 'word', 'spreadsheet', 'text'] as const;
-export type SaveFormat = (typeof SAVE_FORMATS)[number];
+/**
+ * Where a made file's content comes from, chosen by the model: the chat's last answer as it
+ * stands, new content written for the file (from the request, the chat and anything attached),
+ * or the attached file itself in another format.
+ */
+export const SAVE_CONTENTS = ['last_answer', 'new', 'attached'] as const;
+export type SaveContent = (typeof SAVE_CONTENTS)[number];
 
 export const SAVE_TOOL: ToolSpec = {
   name: 'save_as',
   desc:
-    'save the last answer in this chat as a file on the phone: a PDF, a Word document, a ' +
-    'spreadsheet or a text file',
+    'make a file: spreadsheet, slides, PDF, Word, calendar file, JSON, zip or another kind, ' +
+    'written now or from the last answer',
   kind: 'action',
   args: {
     format: { type: 'string', values: [...SAVE_FORMATS], required: true },
+    content: {
+      type: 'string',
+      values: [...SAVE_CONTENTS],
+      // Required, so the model says where the content comes from: left out, it was a guess
+      // (fill bench, 5 Dec: 7 of 13 save_as cases left it out).
+      required: true,
+      desc:
+        'last_answer: the answer just given, as it is; new: content written now for this ' +
+        'request; attached: the attached file itself in another format',
+    },
     name: { type: 'string', desc: 'a short name for the file, a few words, no ending' },
+    inside: { type: 'string', desc: 'for zip: the formats to put in it, comma-separated' },
   },
 };
 
@@ -88,7 +109,6 @@ export type DeviceState = {
  */
 export const OFFERED_IN: Record<string, keyof DeviceState> = {
   file_action: 'found',
-  save_as: 'answer',
   screen_text: 'screen',
 };
 
@@ -99,21 +119,6 @@ export function offeredNow(tool: string, s: DeviceState): boolean {
 }
 
 // --- Files made from answers ---
-
-export const SAVE_KINDS: Record<SaveFormat, { ext: string; mime: string; label: string }> = {
-  pdf: { ext: 'pdf', mime: 'application/pdf', label: 'PDF' },
-  word: {
-    ext: 'docx',
-    mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    label: 'Word file',
-  },
-  spreadsheet: {
-    ext: 'xlsx',
-    mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    label: 'spreadsheet',
-  },
-  text: { ext: 'txt', mime: 'text/plain', label: 'text file' },
-};
 
 /**
  * A safe file name from the model's words (or the answer's first words when it gave none):
@@ -128,7 +133,7 @@ export function safeFileName(given: string, fallbackText: string, ext: string): 
       .replace(/\s+/g, ' ')
       .replace(/^[.\s]+/, '')
       .trim()
-      .replace(/\.(pdf|docx?|xlsx?|txt|csv)$/i, '')
+      .replace(new RegExp(`\\.(${SAVE_EXTS.join('|')})$`, 'i'), '')
       .slice(0, 60)
       .trim();
   const firstLine = fallbackText.split('\n').find((l) => l.trim()) ?? '';

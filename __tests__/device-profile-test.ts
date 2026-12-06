@@ -83,8 +83,9 @@ test('phone features say why something is unavailable', () => {
     expect(ios.find((f) => f.id === id)).toMatchObject({ available: false });
   expect(ios.find((f) => f.id === 'listen')!.why).toMatch(/iPhone/);
   // Android-only ways in and hardware aren't listed on iPhone at all.
-  for (const id of ['usbCamera', 'tile', 'widget', 'assistant', 'splitAudio', 'heat'])
+  for (const id of ['usbCamera', 'tile', 'assistant', 'splitAudio', 'heat'])
     expect(ios.find((f) => f.id === id)).toBeUndefined();
+  expect(ios.find((f) => f.id === 'widget')).toMatchObject({ available: true });
   expect(ios.find((f) => f.id === 'appLock')!.name).toBe('App lock (Face ID or passcode)');
   const android = phoneFeatures(phone({}));
   expect(android.find((f) => f.id === 'listen')!.available).toBe(true);

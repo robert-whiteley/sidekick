@@ -15,10 +15,13 @@ import {
   coldSorterSystem,
   decidePrompt,
   DECIDE_TOOLS,
+  DELETE_SYSTEM,
+  deletePrompt,
   keptTools,
   NOT_WITH_FILE,
   parseCardAnswer,
   parseClassify,
+  parseDeleteKind,
   parseReply,
   REPLY_SYSTEM,
   replyPrompt,
@@ -51,6 +54,20 @@ export async function cardAnswer(
     // the reply pass's and the chat's; LlmEngine MAX_BASES).
   });
   return parseCardAnswer(text);
+}
+
+/**
+ * What a delete request deletes, asked after the sorter picked delete_event (DELETE_SYSTEM): the
+ * tool that deletes that kind of thing, or null to stay with the sorter's pick.
+ */
+export async function deletedKind(question: string): Promise<string | null> {
+  const { text } = await askLlm(deletePrompt(question), null, () => {}, {
+    system: DELETE_SYSTEM,
+    maxTokens: 3,
+    scratch: true,
+    // Not kept read in: deleting is rare, and the phone keeps three prompts (LlmEngine MAX_BASES).
+  });
+  return parseDeleteKind(text);
 }
 
 /**
@@ -150,7 +167,8 @@ export async function decideRequest(
   // Pixel 5, once per start), and the chat says so instead of a bare "Thinking…".
   if (!cold && (sorter === 'reading' || sorter === 'none')) opts.onGettingReady?.();
   // Sorted as if no card waited: the card's pass said the request is about something else.
-  const sort = async (previous?: { q: string; a: string }) => {
+  const sort = async (previous?: { q: string; a: string }, asHeard = true) => {
+    const heard = asHeard ? opts.heard : undefined;
     const { text } = await askLlm(
       decidePrompt(
         question,
@@ -160,7 +178,7 @@ export async function decideRequest(
         !!opts.device?.screen && !!opts.photo,
         extra,
         !!opts.device?.cameraOn,
-        opts.heard,
+        heard,
       ),
       null,
       () => {},
@@ -174,7 +192,7 @@ export async function decideRequest(
     );
     // Read against every tool's name, so a tool that can't act now ("file_action" with no file
     // found) is answered rather than taken for another one whose name is in it.
-    const picked = parseClassify(text, DECIDE_TOOLS, !!opts.heard);
+    const picked = parseClassify(text, DECIDE_TOOLS, !!heard);
     return {
       decision:
         picked.kind === 'do' && !now.some((t) => t.name === picked.tool)
@@ -219,7 +237,27 @@ export async function decideRequest(
       };
     }
   }
-  const r = await sort(follow ? opts.previous : undefined);
+  let r = await sort(follow ? opts.previous : undefined);
+  // A heard line said to Sidekick that got a word for more than one thing: the name before the
+  // request was sorted as a thing of its own ("Sidekick, what's the weather tomorrow?" came back
+  // "answer, weather" and was answered without the weather; decide bench, 5 Dec). It is not
+  // ignored, so the request, the words after the name, is sorted again as a typed one is.
+  if (opts.heard && r.several && r.decision.kind !== 'ignore') {
+    const first = r.reply;
+    r = await sort(follow ? opts.previous : undefined, false);
+    r.reply = `${first} > ${r.reply}`;
+  }
+  // "Delete my …" pulls to delete_event whatever the thing is: the model then says what kind of
+  // thing is to go, and that kind's own tool takes it (a reminder: todo_list). Not for a reply to
+  // the last exchange ("delete it": the words alone don't say what) or a request in several parts
+  // (each part is sorted again alone).
+  if (!follow && !r.several && r.decision.kind === 'do' && r.decision.tool === 'delete_event') {
+    const tool = await deletedKind(question).catch(() => null);
+    if (tool && tool !== 'delete_event' && now.some((t) => t.name === tool)) {
+      r.decision = { kind: 'do', tool };
+      r.reply = `${r.reply} > ${tool}`;
+    }
+  }
   if (opts.card) r.reply = `card other > ${r.reply}`;
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;

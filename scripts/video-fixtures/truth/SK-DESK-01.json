@@ -1,0 +1,97 @@
+{
+  "id": "SK-DESK-01",
+  "about": "A desk from above. Keys on a blue plate are picked up and left in a coat pocket on the chair; a red box is covered with a cloth; a book title, a card with a number, four mugs placed then removed.",
+  "duration": 92,
+  "fps": 30,
+  "speech": [
+    {
+      "t": 11.0,
+      "t1": 14.1,
+      "speaker": "owner",
+      "text": "Right, I'll put my keys in my coat pocket."
+    },
+    {
+      "t": 41.0,
+      "t1": 43.3,
+      "speaker": "owner",
+      "text": "This is the book I wanted to read."
+    },
+    {
+      "t": 66.0,
+      "t1": 67.8,
+      "speaker": "other",
+      "voice": "en-us+f3",
+      "text": "You should buy the blue one."
+    }
+  ],
+  "events": [
+    {
+      "id": "keys-on-plate",
+      "kind": "object",
+      "what": "keys",
+      "t0": 0,
+      "t1": 10.4,
+      "where": "on the blue plate, left of the table"
+    },
+    {
+      "id": "keys-moved",
+      "kind": "motion",
+      "what": "keys",
+      "t0": 10.4,
+      "t1": 16.3,
+      "where": "a hand takes the keys from the plate to the coat pocket"
+    },
+    {
+      "id": "keys-in-pocket",
+      "kind": "object",
+      "what": "keys",
+      "t0": 16.3,
+      "t1": 92,
+      "where": "in the coat pocket on the chair, right of the table"
+    },
+    {
+      "id": "red-box",
+      "kind": "object",
+      "what": "red box",
+      "t0": 26,
+      "t1": 30,
+      "where": "middle of the table"
+    },
+    {
+      "id": "red-box-covered",
+      "kind": "object",
+      "what": "grey-blue cloth over the red box",
+      "t0": 33,
+      "t1": 92,
+      "where": "middle of the table, the box is hidden"
+    },
+    {
+      "id": "book",
+      "kind": "text",
+      "t0": 42.5,
+      "t1": 46,
+      "text": ["THE LONG", "ROAD", "HOME", "A NOVEL BY M. OKAFOR"],
+      "title": "THE LONG ROAD HOME"
+    },
+    {
+      "id": "card",
+      "kind": "text",
+      "t0": 54,
+      "t1": 57,
+      "text": ["FLAT 12"]
+    },
+    {
+      "id": "mugs-max",
+      "kind": "count",
+      "what": "mugs",
+      "t0": 74.6,
+      "t1": 78,
+      "n": 4
+    }
+  ],
+  "counts": {
+    "mugs-at-most": 4,
+    "mugs-placed": 4
+  },
+  "checkpoints": [3, 13, 20, 40, 44, 55, 76, 90]
+}
