@@ -44,6 +44,16 @@ class LlmTuningRecord : Record {
   @Field val maxImageEdge: Int? = null
 }
 
+/** A backup step's outcome for JS: { ok, files } or { ok: false, code }. */
+private fun backupResult(work: () -> Int): Map<String, Any> =
+  try {
+    mapOf("ok" to true, "files" to work())
+  } catch (e: BackupFile.BackupError) {
+    mapOf("ok" to false, "code" to e.code)
+  } catch (e: Throwable) {
+    mapOf("ok" to false, "code" to "io")
+  }
+
 class SidekickNativeModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw IllegalStateException("No React context")
@@ -237,6 +247,16 @@ class SidekickNativeModule : Module() {
         }
       }
       destPath
+    }
+
+    // The encrypted backup file (BackupFile.kt): sealing and opening run off the JS thread. What
+    // went wrong comes back as a code, never as an exception with a path in it.
+    AsyncFunction("backupWrite") { destPath: String, passphrase: String, names: List<String>, paths: List<String> ->
+      backupResult { BackupFile.write(java.io.File(destPath), passphrase, names.zip(paths.map { java.io.File(it) })) }
+    }
+
+    AsyncFunction("backupRead") { srcPath: String, passphrase: String, destDir: String ->
+      backupResult { BackupFile.read(java.io.File(srcPath), passphrase, java.io.File(destDir)) }
     }
 
     Function("readText") { path: String -> java.io.File(path).takeIf { it.isFile }?.readText() }
