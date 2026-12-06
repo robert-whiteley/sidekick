@@ -29,9 +29,11 @@ quiet() { local out; out=$("$@" 2>&1) || { echo "$out" >&2; return 1; }; }
 code=$(echo "$files" | grep -E '\.(js|jsx|ts|tsx|mjs)$' || true)
 if [ -n "$code" ]; then
   npx --no-install eslint --max-warnings=0 $code
-  quiet npx --no-install tsc --noEmit
-  # Tests touching the changed files.
-  quiet npx --no-install jest --silent --findRelatedTests --passWithNoTests $code
+  # Incremental: the build info is kept per worktree, so a repeat commit re-checks only what changed.
+  quiet npx --no-install tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/precommit.tsbuildinfo
+  # Tests touching the changed files; two workers, so many agents on one machine do not starve each
+  # other (the full suite runs in CI).
+  quiet npx --no-install jest --silent --maxWorkers=2 --findRelatedTests --passWithNoTests $code
 fi
 fmt=$(echo "$files" | grep -E '\.(js|jsx|ts|tsx|mjs|json|md|yml|yaml)$' || true)
 if [ -n "$fmt" ]; then

@@ -303,6 +303,11 @@ without that flag, and with it the session hook asks the owner before the comman
 (`scripts/claude-guard.py`). A run already there for the commit is used again, so the command can
 be given again after a session was cut off.
 
+The commit hook (`.githooks/pre-commit`) checks only the staged files: eslint, an incremental `tsc`
+(build info in `node_modules/.cache`), prettier, and jest on the related tests with two workers; the
+full suite runs in CI (jest `testTimeout` is 30 s so loaded machines do not flake). The session hook
+refuses `--no-verify`, `-n`, `core.hooksPath` overrides and `HUSKY=0`-style bypasses.
+
 Which checks a change needs comes from its paths (`scripts/what-to-check.mjs`, also by hand:
 `node scripts/what-to-check.mjs`): the sorter, argument and context benches for
 `src/engine/decide*.ts`, `tools*.ts`, `prompts.ts`, `assistant.ts`, `conversation.ts`,
