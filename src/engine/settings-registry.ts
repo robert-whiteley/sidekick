@@ -766,7 +766,7 @@ const STATIC: SettingDef[] = [
   s('actionSend', {
     id: 'sending',
     name: 'Sending',
-    desc: 'messages, emails, events and calls: after a 5 s countdown, at once, or ask first',
+    desc: 'events you ask for: added after a 5 s countdown, at once, or ask first (messages, emails and calls always wait for your tap)',
     section: 'connections',
     type: 'choice',
     choices: [
@@ -776,7 +776,21 @@ const STATIC: SettingDef[] = [
     ],
     risk: 'critical',
     riskOf: (next) => (next === 'instant' ? 'critical' : 'normal'),
-    consequence: 'Messages, emails and calls go at once, with no countdown to stop them.',
+    consequence: 'Events are added at once, with no countdown to stop them.',
+  }),
+  s('askBeforeApps', {
+    id: 'ask_before_apps',
+    name: 'Ask before using other apps',
+    desc:
+      'a card asks first each time Sidekick reads or uses another app or phone function; ' +
+      'sending, sharing or deleting always asks, even when this is off',
+    section: 'connections',
+    type: 'boolean',
+    risk: 'critical',
+    riskOf: whenOff('critical'),
+    consequence:
+      'Sidekick reads your calendar, contacts, messages and photos and uses other apps without ' +
+      'a card each time. Sending, sharing and deleting still ask every time.',
   }),
   s('readIncoming', {
     id: 'read_messages_aloud',
@@ -918,6 +932,22 @@ const STATIC: SettingDef[] = [
     risk: 'destructive',
     riskOf: (next, cur) => keepRisk(next === 36500 ? 0 : next, cur === 36500 ? 0 : cur),
     consequence: keepConsequence('Camera stills', (v) => labelOf(CHOICES.stills)(v).toLowerCase()),
+    android: true,
+  },
+  {
+    id: 'keep_thumbs',
+    name: 'Keep small pictures for',
+    desc: 'the small pictures that stay after stills are deleted',
+    section: 'storage',
+    type: 'choice',
+    store: 'runtime',
+    choices: CHOICES.stills,
+    format: labelOf(CHOICES.stills),
+    risk: 'destructive',
+    riskOf: (next, cur) => keepRisk(next === 36500 ? 0 : next, cur === 36500 ? 0 : cur),
+    consequence: keepConsequence('Small camera pictures', (v) =>
+      labelOf(CHOICES.stills)(v).toLowerCase(),
+    ),
     android: true,
   },
 
@@ -1202,6 +1232,52 @@ const STATIC: SettingDef[] = [
     verb: 'ask for the permission to change contacts',
     consequence:
       'Sidekick can change or delete a contact on this phone, only after you confirm each one.',
+  },
+  {
+    id: 'photos_access',
+    name: 'Photos permission',
+    desc: 'lets Sidekick find and show your photos when you ask',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'ask for the photos permission',
+    consequence: 'Your photos are searched on this phone and never leave it.',
+  },
+  {
+    id: 'location_access',
+    name: 'Location permission',
+    desc: 'lets Sidekick say where you are and what is near',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'ask for the location permission',
+    consequence: 'Your position is used on this phone and never leaves it.',
+  },
+  {
+    id: 'phone_calls_access',
+    name: 'Permission to start calls',
+    desc: 'lets Sidekick start a call itself, after you confirm on a card',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'ask for the permission to start calls',
+    consequence: 'Sidekick can start a call only after you confirm it on a card.',
+    android: true,
+    ios: 'The iPhone starts every call itself after you confirm; there is nothing to allow.',
+  },
+  {
+    id: 'alerts_access',
+    name: 'Notifications permission',
+    desc: 'lets Sidekick show reminders and answers that were waiting',
+    section: 'connections',
+    type: 'action',
+    store: 'runtime',
+    risk: 'critical',
+    verb: 'ask for the notifications permission',
+    consequence: 'Sidekick can show notifications; they are made on this phone.',
   },
   {
     id: 'notification_access',

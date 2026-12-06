@@ -333,6 +333,12 @@ const table: Record<string, string> = {
   'Your data': 'あなたのデータ',
   'Your data sources': 'データソース',
   'Your own search server': '独自の検索サーバー',
+  'Ask before using other apps': '他のアプリを使う前に確認する',
+  'Keep small pictures for': '小さい画像を保存する期間',
+  'Location permission': '位置情報の許可',
+  'Notifications permission': '通知の許可',
+  'Permission to start calls': '通話を開始する許可',
+  'Photos permission': '写真の許可',
 };
 
 export default table;

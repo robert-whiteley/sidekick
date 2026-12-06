@@ -13,7 +13,9 @@ import {
   TextButton,
   TOUCH,
   type as typeScale,
+  useBottomInset,
   useColors,
+  useInsets,
   useScheme,
 } from '@/ui';
 
@@ -32,6 +34,8 @@ import { DARK, LIGHT } from './theme';
  */
 export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
   const st = useStyles();
+  const insets = useInsets();
+  const bottom = useBottomInset();
   const c = useColors();
   const theme = useScheme() === 'dark' ? DARK : LIGHT;
   // Re-read on every change of the bridge (a new tail, subject or sender).
@@ -66,7 +70,18 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
   };
   const canSend = text.trim().length > 0;
   return (
-    <View style={st.dock}>
+    <View
+      testID="ask-dock"
+      style={[
+        st.dock,
+        // Home indicator / navigation bar below, cut-outs beside it in landscape.
+        {
+          paddingBottom: space.sm + bottom,
+          paddingLeft: space.md + insets.left,
+          paddingRight: space.md + insets.right,
+        },
+      ]}
+    >
       {shown ? (
         <View>
           <View style={styles.head}>
@@ -185,8 +200,7 @@ const useStyles = makeStyles((c) => ({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: c.border,
     backgroundColor: c.bg,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
+    paddingTop: space.sm,
     gap: space.xs,
   },
 }));

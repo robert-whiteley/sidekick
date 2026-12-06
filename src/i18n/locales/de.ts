@@ -339,6 +339,12 @@ const table: Record<string, string> = {
   'Your data': 'Deine Daten',
   'Your data sources': 'Deine Datenquellen',
   'Your own search server': 'Eigener Suchserver',
+  'Ask before using other apps': 'Vor der Nutzung anderer Apps fragen',
+  'Keep small pictures for': 'Kleine Bilder behalten für',
+  'Location permission': 'Standortberechtigung',
+  'Notifications permission': 'Benachrichtigungsberechtigung',
+  'Permission to start calls': 'Berechtigung für Anrufe',
+  'Photos permission': 'Fotoberechtigung',
 };
 
 export default table;

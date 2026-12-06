@@ -13,18 +13,28 @@ import {
 import { t, useLanguage } from '@/i18n';
 import { AppText } from './Text';
 import { makeStyles, useColors } from './theme';
+import { useInsets } from './insets';
 import { radius, space, type } from './tokens';
 
 /** A settings / memory page: title in the header, scrolling themed content. */
 export function Page({ title, children }: { title: string; children: ReactNode }) {
   const s = useStyles();
   useLanguage();
+  const inset = useInsets();
   return (
     <>
       <Stack.Screen options={{ title: t(title) }} />
       <ScrollView
+        testID="page-scroll"
         style={s.page}
-        contentContainerStyle={styles.content}
+        // iPhone: the header can sit over the page (translucent), so the first lines were hidden
+        // under it; the system adds the header's height here. Nothing is added where it doesn't.
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={[
+          styles.content,
+          // Landscape: keep text out from under the notch / camera cut-out.
+          { paddingLeft: space.lg + inset.left, paddingRight: space.lg + inset.right },
+        ]}
         keyboardShouldPersistTaps="handled"
       >
         {children}
@@ -116,7 +126,6 @@ const useStyles = makeStyles((c) => ({
 
 const styles = StyleSheet.create({
   content: {
-    paddingHorizontal: space.lg,
     paddingTop: space.sm,
     paddingBottom: space.xxxl,
     gap: space.sm,

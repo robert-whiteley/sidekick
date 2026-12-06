@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
 import { type Draft, drafts, holdDraft, runAction } from '@/engine/actions';
+import { requestForDraft } from '@/engine/approval-logic';
 import { goneSnapshot, isGone, onGone, openItem } from '@/integrations/open-item';
 import { sendsAtText } from '@/integrations/schedule-logic';
 import type { ChatTheme as Theme } from './theme';
@@ -96,6 +97,12 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
       <AppText variant="bodyStrong" style={{ color: theme.text }}>
         {d.title}
       </AppText>
+      {open && d.kind !== 'event' ? (
+        // Who it really goes to: the number or address, not only the name said (approval-logic.ts).
+        <AppText variant="bodySmall" style={{ color: theme.faint }}>
+          To: {requestForDraft(d).recipients.join(', ')}
+        </AppText>
+      ) : null}
       {detail(d) ? (
         <AppText variant="bodySmall" style={{ color: theme.faint }}>
           {detail(d)}

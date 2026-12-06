@@ -5,6 +5,8 @@
 const mockNative = {
   cameraFramesAt: jest.fn(),
   cameraRingFrames: jest.fn(),
+  cameraLenses: jest.fn(),
+  cameraClipBetween: jest.fn(),
   cameraStatus: jest.fn(() => ({ running: true })),
 };
 jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: mockNative }));
@@ -32,6 +34,8 @@ function load<T extends object>(os: 'android' | 'ios', mod: string): T {
 beforeEach(() => {
   mockNative.cameraFramesAt.mockReset();
   mockNative.cameraRingFrames.mockReset();
+  mockNative.cameraLenses.mockReset();
+  mockNative.cameraClipBetween.mockReset();
 });
 
 describe('frames for a question', () => {
@@ -72,6 +76,45 @@ describe('frames for a question', () => {
     const cam = load<LiveCamera>('ios', '@/engine/live-camera');
     expect(cam.framesForQuestion(3, 1)).toEqual([]);
     expect(mockNative.cameraFramesAt).not.toHaveBeenCalled();
+  });
+});
+
+describe('lenses and clips', () => {
+  test('the lenses the phone offers, none on iPhone or when it cannot say', () => {
+    const lenses = [
+      { name: 'back', id: '2', equivMm: 26, facing: 'back' },
+      { name: 'wide', id: '3', equivMm: 14, facing: 'back' },
+    ];
+    mockNative.cameraLenses.mockReturnValue(lenses);
+    expect(load<LiveCamera>('android', '@/engine/live-camera').cameraLenses()).toEqual(lenses);
+    mockNative.cameraLenses.mockImplementation(() => {
+      throw new Error('no module');
+    });
+    expect(load<LiveCamera>('android', '@/engine/live-camera').cameraLenses()).toEqual([]);
+    expect(load<LiveCamera>('ios', '@/engine/live-camera').cameraLenses()).toEqual([]);
+  });
+
+  test('a clip from before the event, or null when the video is gone', async () => {
+    const cam = load<LiveCamera>('android', '@/engine/live-camera');
+    const clip = {
+      path: '/c.mp4',
+      fileStartMs: 112_000,
+      offsetMs: 2_000,
+      playMs: 12_000,
+      coveredFromMs: 114_000,
+      coveredToMs: 126_000,
+      partial: false,
+    };
+    mockNative.cameraClipBetween.mockResolvedValue(clip);
+    await expect(cam.clipBetween(118_000, 124_000)).resolves.toEqual(clip);
+    expect(mockNative.cameraClipBetween).toHaveBeenCalledWith(118_000, 124_000, 4_000);
+    mockNative.cameraClipBetween.mockResolvedValue(null);
+    await expect(cam.clipBetween(1, 2, 0)).resolves.toBeNull();
+    mockNative.cameraClipBetween.mockRejectedValue(new Error('gone'));
+    await expect(cam.clipBetween(1, 2)).resolves.toBeNull();
+    await expect(
+      load<LiveCamera>('ios', '@/engine/live-camera').clipBetween(1, 2),
+    ).resolves.toBeNull();
   });
 });
 
