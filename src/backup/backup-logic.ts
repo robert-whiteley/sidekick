@@ -41,6 +41,11 @@ export type Manifest = {
 export const TABLES = [
   'speakers',
   'moments',
+  // The timeline (memory/timeline.ts): scenes and videos before the frames and text that point at them.
+  'video_sources',
+  'scenes',
+  'frame_meta',
+  'video_segments',
   'facts',
   'followups',
   'moment_people',
@@ -53,6 +58,10 @@ export type Table = (typeof TABLES)[number];
 export const PAGE_BY: Record<Table, string> = {
   speakers: 'id',
   moments: 'id',
+  video_sources: 'id',
+  scenes: 'id',
+  frame_meta: 'moment_id',
+  video_segments: 'moment_id',
   facts: 'id',
   followups: 'id',
   moment_people: 'rowid',
@@ -63,6 +72,7 @@ export const PAGE_BY: Record<Table, string> = {
 /** Columns that hold the path of a file kept beside the row. */
 export const FILE_COLUMNS: Partial<Record<Table, string[]>> = {
   moments: ['photo_path', 'audio_path'],
+  frame_meta: ['thumb_path'],
 };
 
 /** Search vectors are not in a backup: restored rows are marked to get theirs made again. */
@@ -83,6 +93,7 @@ export const KV_BACKED_UP = [
   'routines.v1',
   'focus.watches.v1',
   'storage.stillsKeepDays.v1',
+  'storage.thumbsKeepDays.v1',
 ] as const;
 
 export const KV_THIS_PHONE: Record<string, string> = {
@@ -93,6 +104,7 @@ export const KV_THIS_PHONE: Record<string, string> = {
   'model.choice.v1': 'the model on this phone',
   'model.failed.v1': 'the model on this phone',
   'storage.samples.v1': 'this phone’s storage history',
+  'storage.filmed.v1': 'the hours this phone filmed each day',
   'llm.backend.v1': 'the chip measured on this phone',
   'routines.events.v1': 'calendar events read on this phone',
   'language.speechNoticed': 'a notice already shown',

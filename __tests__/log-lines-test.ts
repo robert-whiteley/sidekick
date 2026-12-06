@@ -243,6 +243,7 @@ const REVIEWED: Record<string, string[]> = {
   'src/files/read.ts': ['type', 'extOf(e.name)'], // file kind, file ending
   'src/memory/db.ts': ["suffix || 'the file'", "moved.join(', ') || 'nothing'"], // -wal, -shm, db
   'src/memory/photo-ocr.ts': ['momentId'],
+  'src/memory/retention.ts': ['deleted'], // a count of small pictures
   'src/memory/reclaim.ts': ["rebuilt.join(', ') || 'none'"], // index names
   'src/memory/sources.ts': ['kind', 'r.ocrPages', 'r.pages', 'r.pagesRead', 'source'], // file | event | contact …
   'src/memory/store.ts': [

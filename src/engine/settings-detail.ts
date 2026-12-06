@@ -232,6 +232,12 @@ export const SETTING_DETAIL: Record<string, string> = {
     'How long still frames from the camera are kept: 30 days, 90 days, 1 year or forever. ' +
     'Stills are small next to video. A shorter time deletes older stills for good. Photos you ' +
     'asked about are not stills and are not deleted by this. Android only.',
+  keep_thumbs:
+    'How long the small pictures of camera frames are kept: 30 days, 90 days, 1 year or ' +
+    'forever (the default). They stay after the larger stills are deleted, so an answer can ' +
+    'still show what was seen; once the stills are gone they are thinned to about one every ' +
+    '30 seconds, keeping the ones with text. The words and search index of a memory are not ' +
+    'deleted by this. A shorter time deletes older small pictures for good. Android only.',
 
   // Models and pictures
   ai_model:
