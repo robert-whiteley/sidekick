@@ -408,3 +408,17 @@ object UsbStall {
   fun stalled(startedAt: Long, lastFrameAt: Long?, now: Long, limitMs: Long = LIMIT_MS): Boolean =
     now - (lastFrameAt ?: startedAt) >= limitMs
 }
+
+/** How long frame embedding rests after a run, so it does not use the phone flat out. Pure. */
+object EmbedPace {
+  /**
+   * Seconds to wait after [tookMs] of embedding [embedded] frames: none when charging (and not
+   * slowed); else as long as the work took (a duty cycle of half), twice as long when the phone
+   * is already slowed for heat or battery. Nothing embedded (no model yet): no rest.
+   */
+  fun restSec(tookMs: Long, embedded: Int, charging: Boolean, throttled: Boolean): Long {
+    if (embedded <= 0 || tookMs <= 0) return 0
+    val factor = if (throttled) 2 else if (charging) 0 else 1
+    return (tookMs * factor + 999) / 1000
+  }
+}
