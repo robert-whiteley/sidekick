@@ -1,5 +1,12 @@
 import { beginApprovalRequest, endApprovalRequest } from '@/engine/approvals';
-import { answerReadBack, autoSend, beginReadBack, draftSummary, drafts } from '@/engine/actions';
+import {
+  answerReadBack,
+  autoSend,
+  beginReadBack,
+  draftSummary,
+  drafts,
+  planLens,
+} from '@/engine/actions';
 import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
@@ -38,7 +45,7 @@ import {
 import { getSettings, onSettingsChange } from './settings';
 import { forgetShown, recordReply, shown } from './shown-state';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
-import { currentOs, IPHONE, onIphone, platformText } from './platform-text';
+import { currentOs, platformText } from './platform-text';
 import { currentLanguage } from '@/i18n';
 import { englishName } from '@/i18n/language-logic';
 import {
@@ -597,7 +604,8 @@ async function answerRequest(
       plan.kind === 'reply'
         ? plan.text
         : draftSummary(plan.draft, opts?.routine ? 'ask' : undefined);
-    if (draftId && !opts?.routine && readBackOn(!!opts?.spoken)) {
+    const photoCard = plan.kind === 'draft' && plan.draft.kind === 'lens';
+    if (draftId && !photoCard && !opts?.routine && readBackOn(!!opts?.spoken)) {
       const said = beginReadBack(draftId);
       if (said) [text, readBackId] = [said, draftId];
     }
@@ -756,6 +764,10 @@ async function answerRequest(
           ...(r.local ? { local: true } : {}),
         };
       }
+      case 'lens_search':
+        // A card showing the photo: it goes to Google Lens only when the card's button is tapped.
+        if (!photoNow) return null;
+        return finishPlan(planLens(photoNow, new Date()));
       case 'edit_photo': {
         // "Make the background white", "turn it the right way up": a new, edited copy.
         if (!photoNow) return null;
@@ -1084,9 +1096,6 @@ async function answerRequest(
       if (fill && fill.tool === decision.tool && !fill.error) {
         if (locked && !lockSafe(fill.tool, fill.args)) return done(UNLOCK_FIRST);
         if (opts?.dryActions) return done(`[dry] ${fill.tool} ${JSON.stringify(fill.args)}`);
-        // iPhone: no live camera (ADR 0006); a photo is taken on the Ask screen instead.
-        if (onIphone() && fill.tool === 'camera' && fill.args.on === true)
-          return done(IPHONE.takePhotoFirst);
         const outcome = await runTool(fill.tool, fill.args, question, {
           routine: opts?.routine,
           offRecord,
@@ -1199,11 +1208,9 @@ async function answerRequest(
   // Asked what the camera sees with nothing to look at: said, never answered blind.
   if (lookNow && !image && !liveFrame)
     return done(
-      onIphone()
-        ? IPHONE.takePhotoFirst
-        : liveNow()
-          ? 'The live camera has no picture yet. Try again in a moment.'
-          : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
+      liveNow()
+        ? 'The live camera has no picture yet. Try again in a moment.'
+        : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
     );
   if (lastPhotoPath) image = lastPhotoPath;
   else if (liveFrame) image = liveFrame;

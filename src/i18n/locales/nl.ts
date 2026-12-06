@@ -351,6 +351,8 @@ const table: Record<string, string> = {
   'Notifications permission': 'Meldingstoestemming',
   'Permission to start calls': 'Toestemming om te bellen',
   'Photos permission': 'Fototoestemming',
+  'Live camera': 'Livecamera',
+  'Search engine for opened searches': 'Zoekmachine voor geopende zoekopdrachten',
 };
 
 export default table;

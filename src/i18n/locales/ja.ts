@@ -339,6 +339,8 @@ const table: Record<string, string> = {
   'Notifications permission': '通知の許可',
   'Permission to start calls': '通話を開始する許可',
   'Photos permission': '写真の許可',
+  'Live camera': 'ライブカメラ',
+  'Search engine for opened searches': '開く検索に使う検索エンジン',
 };
 
 export default table;

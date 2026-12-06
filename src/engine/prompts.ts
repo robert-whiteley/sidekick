@@ -24,9 +24,9 @@ const BASE =
  * live, it once answered about "Android phones". Kept short: every token costs time on the phone.
  */
 const IPHONE_PART =
-  ' This is the iPhone app. You see only photos the user takes with the camera button; you ' +
-  'cannot watch live video, film or listen in the background. If asked to, say so in one ' +
-  'sentence and suggest taking a photo with the camera button. Never mention other phones.';
+  ' This is the iPhone app. You see photos the user takes with the camera button, and the ' +
+  'live camera only while Sidekick is open; you cannot film or listen in the background. ' +
+  'If asked to, say so in one sentence. Never mention other phones.';
 
 /**
  * How Sidekick talks on this platform. [language]: the English name of the language the user

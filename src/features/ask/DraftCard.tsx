@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
 import { type Draft, drafts, holdDraft, runAction } from '@/engine/actions';
@@ -19,6 +19,7 @@ function mainText(d: Draft): string {
     case 'event':
       return d.fields.title;
     case 'call':
+    case 'lens':
       return '';
   }
 }
@@ -43,6 +44,7 @@ const ACTION: Record<Draft['kind'], string> = {
   email: 'Send',
   event: 'Add',
   call: 'Call',
+  lens: 'Search with Google Lens',
 };
 
 const STATUS: Record<Draft['status'], string> = {
@@ -108,7 +110,16 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
           {detail(d)}
         </AppText>
       ) : null}
+      {d.kind === 'lens' ? (
+        <Image
+          source={{ uri: d.fields.photo }}
+          style={styles.photo}
+          resizeMode="cover"
+          accessibilityLabel="The photo that would be sent to Google Lens"
+        />
+      ) : null}
       {d.kind !== 'call' &&
+        d.kind !== 'lens' &&
         (editing ? (
           <TextField
             value={text}
@@ -152,7 +163,7 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
                 onPress={() => void runAction(id)}
                 theme={theme}
               />
-              {d.kind !== 'call' && (
+              {d.kind !== 'call' && d.kind !== 'lens' && (
                 <Btn
                   label="Edit"
                   onPress={() => {
@@ -183,5 +194,6 @@ const styles = StyleSheet.create({
     gap: space.xs,
     marginVertical: space.xs,
   },
+  photo: { width: '100%', height: 180, borderRadius: radius.md, marginVertical: space.xs },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.xs },
 });

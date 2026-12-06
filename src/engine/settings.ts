@@ -6,6 +6,7 @@ import type { ReadBackMode } from './readback-logic';
 import { DEFAULT_WAKE_PHRASE } from './wake-word';
 import type { ConsentChoice } from '@/memory/consent-region';
 import type { LanguageChoice } from '@/i18n/language-logic';
+import { DEFAULT_SEARCH_ENGINE, type SearchEngine } from '@/web/search-engine';
 
 /** User settings, stored on the phone. Every feature can be switched off. */
 export type Settings = {
@@ -111,6 +112,8 @@ export type Settings = {
   smartHome: boolean;
   /** Online lookup (Wikipedia, DuckDuckGo): off by default; sends only the question text. */
   webLookup: boolean;
+  /** The engine for searches opened in the browser (the "search the web" link, search by voice). */
+  searchEngine: SearchEngine;
   /** Optional user-chosen SearXNG instance (https, JSON format enabled); empty = not used. */
   searxngUrl: string;
   /** User-added RSS/Atom feeds (https) read for news questions; none by default. */
@@ -231,6 +234,7 @@ export const DEFAULTS: Settings = {
   notesIn: 'sidekick',
   smartHome: false,
   webLookup: false,
+  searchEngine: DEFAULT_SEARCH_ENGINE,
   searxngUrl: '',
   newsFeeds: [],
   voiceChoice: 'auto',

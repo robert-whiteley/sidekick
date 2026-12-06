@@ -6,6 +6,7 @@
 import {
   afterMomentsDeleted,
   bundleWindow,
+  countVideo,
   commonPlace,
   ensureFramesVec2,
   framesVec2Shape,
@@ -26,6 +27,7 @@ import {
   thumbsToDelete,
   type ThumbRow,
 } from '@/memory/retention';
+import { consolidateScenes, groupScenes, type SceneFrame } from '@/memory/scenes';
 import { forgetVideo, deleteRange, deleteEverything } from '@/memory/store';
 import { MIGRATIONS, SCHEMA } from '@/memory/db';
 
@@ -261,6 +263,16 @@ describe('link videos', () => {
     const live = await liveFramesBetween(T0 - 1, T0 + MIN);
     expect(live).toHaveLength(1);
     expect(live[0].source).toBe('live');
+  });
+
+  it('counts what is kept of one video', async () => {
+    const src = await insertVideoSource({ kind: 'file' });
+    await insertVideoSegments([
+      { sourceId: src, tStartMs: 0, tEndMs: 1, text: 'a' },
+      { sourceId: src, tStartMs: 1, tEndMs: 2, text: 'b' },
+    ]);
+    await insertFrames([frame(T0, { src: 'file', videoSource: src, videoMs: 1 })]);
+    expect(await countVideo(src)).toEqual({ text: 2, frames: 1 });
   });
 
   it('forgetting a video removes its text, frames, vectors, thumbnails and listing only', async () => {
@@ -527,5 +539,145 @@ describe('small pictures', () => {
       rows('SELECT thumb_path FROM frame_meta ORDER BY moment_id').map((r) => r.thumb_path),
     ).toEqual([null, `/t/${T0 + 1000}.jpg`]);
     expect(await pruneMissingThumbs()).toBe(0);
+  });
+});
+
+describe('scenes made from frames', () => {
+  const sf = (id: number, at: number, over: Partial<SceneFrame> = {}): SceneFrame => ({
+    id,
+    at,
+    place: null,
+    lat: null,
+    lon: null,
+    sharp: null,
+    hasText: false,
+    simToPrev: null,
+    ...over,
+  });
+
+  it('three places and two gaps make the expected spans', () => {
+    const frames: SceneFrame[] = [];
+    let id = 1;
+    // Kitchen 14:00-14:04, Street 14:05-14:09 (place changes, no gap), then a 20 minute gap and
+    // Street again 14:30-14:33, then a gap and Office 15:10-15:12.
+    const run = (from: number, to: number, place: string) => {
+      for (let t = from; t <= to; t += 1) frames.push(sf(id++, T0 + t * MIN, { place }));
+    };
+    run(0, 4, 'Kitchen');
+    run(5, 9, 'Street');
+    run(30, 33, 'Street');
+    run(70, 72, 'Office');
+    const g = groupScenes(frames);
+    expect(g.map((x) => [x.place, (x.startAt - T0) / MIN, (x.endAt - T0) / MIN])).toEqual([
+      ['Kitchen', 0, 4],
+      ['Street', 5, 9],
+      ['Street', 30, 33],
+      ['Office', 70, 72],
+    ]);
+  });
+
+  it('a frame with no place name stays in the scene it is in', () => {
+    const g = groupScenes([
+      sf(1, T0, { place: 'Kitchen' }),
+      sf(2, T0 + MIN),
+      sf(3, T0 + 2 * MIN, { place: 'Kitchen' }),
+    ]);
+    expect(g).toHaveLength(1);
+    expect(g[0].place).toBe('Kitchen');
+  });
+
+  it('a very different picture ends a scene, but not one that is still short', () => {
+    const at = (i: number) => T0 + i * 10_000;
+    const early = groupScenes([sf(1, at(0)), sf(2, at(1), { simToPrev: 0.1 }), sf(3, at(2))]);
+    expect(early).toHaveLength(1);
+    const later = groupScenes([
+      sf(1, at(0)),
+      sf(2, at(1), { simToPrev: 0.9 }),
+      sf(3, at(2), { simToPrev: 0.9 }),
+      sf(4, at(3), { simToPrev: 0.1 }),
+      sf(5, at(4), { simToPrev: 0.9 }),
+    ]);
+    expect(later.map((x) => x.frames.map((f) => f.id))).toEqual([
+      [1, 2, 3],
+      [4, 5],
+    ]);
+  });
+
+  it('the key frame is the sharpest one with text, else the sharpest', () => {
+    const g = groupScenes([
+      sf(1, T0, { sharp: 0.9 }),
+      sf(2, T0 + 1000, { sharp: 0.4, hasText: true }),
+      sf(3, T0 + 2000, { sharp: 0.7, hasText: true }),
+    ]);
+    expect(g[0].keyId).toBe(3);
+    expect(groupScenes([sf(1, T0, { sharp: 0.2 }), sf(2, T0 + 1, { sharp: 0.8 })])[0].keyId).toBe(
+      2,
+    );
+  });
+
+  it('on the database: scenes that are over are made once, one that is going on waits', async () => {
+    const now = T0 + 2 * 3_600_000;
+    const ids = await insertFrames([
+      frame(T0, { place: 'Kitchen', vector: [1, 0, 0] }),
+      frame(T0 + MIN, { place: 'Kitchen', vector: [1, 0, 0], ocrText: 'MENU' }),
+      frame(T0 + 2 * MIN, { place: 'Kitchen', vector: [1, 0, 0] }),
+      frame(T0 + 60 * MIN, { place: 'Street' }),
+      frame(T0 + 61 * MIN, { place: 'Street' }),
+      // Still going on: less than the settle time ago.
+      frame(now - MIN),
+    ]);
+    expect(await consolidateScenes(now)).toBe(2);
+    const s = rows('SELECT * FROM scenes ORDER BY start_at');
+    expect(s.map((x) => [x.place, x.n_frames])).toEqual([
+      ['Kitchen', 3],
+      ['Street', 2],
+    ]);
+    // The frame with text is the Kitchen's key frame.
+    expect(s[0].key_moment_id).toBe(ids[1]);
+    expect(
+      rows('SELECT scene_id FROM frame_meta WHERE moment_id = ?', ids[5])[0].scene_id,
+    ).toBeNull();
+    expect(await consolidateScenes(now)).toBe(0);
+    // The ongoing one is made once it is over.
+    expect(await consolidateScenes(now + 10 * MIN)).toBe(1);
+    expect(count('scenes')).toBe(3);
+  });
+
+  it('a caption of the key frame is written when a captioner is given', async () => {
+    const now = T0 + 3_600_000;
+    await insertFrames([frame(T0, { place: 'Kitchen' }), frame(T0 + MIN, { place: 'Kitchen' })]);
+    const seen: string[] = [];
+    await consolidateScenes(now, {
+      caption: async (p) => {
+        seen.push(p);
+        return 'Scene: a kitchen.';
+      },
+    });
+    expect(seen).toHaveLength(1);
+    expect(rows('SELECT caption FROM scenes')[0].caption).toBe('Scene: a kitchen.');
+    // A failing captioner leaves the scene without one.
+    mockSqlite.exec('DELETE FROM scenes');
+    mockSqlite.exec('UPDATE frame_meta SET scene_id = NULL');
+    await consolidateScenes(now, {
+      caption: async () => {
+        throw new Error('model busy');
+      },
+    });
+    expect(rows('SELECT caption FROM scenes')[0].caption).toBeNull();
+  });
+
+  it('scene change by picture uses the vectors stored with the frames', async () => {
+    const now = T0 + 3_600_000;
+    await insertFrames([
+      frame(T0, { vector: [1, 0] }),
+      frame(T0 + 10_000, { vector: [1, 0.05] }),
+      frame(T0 + 20_000, { vector: [1, 0] }),
+      frame(T0 + 30_000, { vector: [0, 1] }),
+      frame(T0 + 40_000, { vector: [0, 1] }),
+    ]);
+    expect(await consolidateScenes(now)).toBe(2);
+    expect(rows('SELECT n_frames FROM scenes ORDER BY start_at').map((r) => r.n_frames)).toEqual([
+      3, 2,
+    ]);
   });
 });

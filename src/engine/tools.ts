@@ -138,6 +138,8 @@ export type RouteOutcome =
   | { kind: 'research'; topic: string; news?: boolean }
   /** An edited copy of the photo sent with the request (photo-edit.ts). */
   | { kind: 'edit_photo'; edit: EditCall }
+  /** A card to hand the photo sent with the request to Google Lens (actions.ts planLens). */
+  | { kind: 'lens_search' }
   /** A new picture drawn on the phone from [prompt] (picture.ts). */
   | { kind: 'picture'; prompt: string }
   /** Translate [text] (empty: the text in the photo) into [to]: the assistant runs the model. */
@@ -395,6 +397,8 @@ async function toolOutcome(
       const edit = editCall(a);
       return edit ? { kind: 'edit_photo', edit } : null;
     }
+    case 'lens_search':
+      return { kind: 'lens_search' };
     case 'make_picture':
       return { kind: 'picture', prompt: str(a.prompt) };
     case 'recap': {
