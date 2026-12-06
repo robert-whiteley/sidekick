@@ -12,7 +12,8 @@ import { addWatch, currentWatches, removeWatches } from './focus-watch';
 import { listWatches, looksLikeName, matchWatches } from './focus-logic';
 import { isListening, startListening, stopListening } from './listen';
 import { liveCameraOn, pauseLiveCamera, startLiveCamera, stopLiveCamera } from './live-camera';
-import { IPHONE, platformText } from './platform-text';
+import { IPHONE, onIphone, platformText } from './platform-text';
+import { embedderEvictsChat } from './residency';
 import { getSettings, updateSettings } from './settings';
 import { asSidekick } from './activity';
 import { nextRate, rateReply, type VoiceCommand } from './quick-commands-logic';
@@ -85,7 +86,6 @@ async function execute(
       return `Listening for "${getSettings().wakePhrase}".`;
     }
     case 'camera': {
-      if (Platform.OS !== 'android') return IPHONE.liveCamera;
       // Pause / resume keep the service, so they also work with the phone locked.
       if (cmd.pause && liveCameraOn()) {
         pauseLiveCamera(!cmd.on);
@@ -100,7 +100,8 @@ async function execute(
         pauseLiveCamera(false); // in case it was paused
         return 'The camera is on.';
       }
-      return startLiveCamera() ? 'Camera on.' : 'Tap the camera button to turn it on.';
+      if (startLiveCamera()) return onIphone() ? IPHONE.liveCameraOn : 'Camera on.';
+      return 'Tap the camera button to turn it on.';
     }
     case 'cameraSetting': {
       if (Platform.OS !== 'android') return IPHONE.cameraSettings;
@@ -125,14 +126,14 @@ async function execute(
       return reply;
     }
     case 'watch': {
-      if (Platform.OS !== 'android') return IPHONE.liveCamera;
+      // A small iPhone holds one model at a time: reading each frame would push the chat model out.
+      if (onIphone() && embedderEvictsChat()) return IPHONE.watchNeedsMemory;
       const original = originalWords(question, cmd.what);
       if (looksLikeName(original))
         return `I can't recognise people by their face, so I can't watch for ${original}. I can watch for things like "a red car" or "the number 12 bus".`;
       const reply = await addWatch(cmd.what, cmd.every);
-      return Platform.OS === 'android' && !liveCameraOn()
-        ? `${reply} Turn the camera on so I can see.`
-        : reply;
+      if (liveCameraOn()) return onIphone() ? `${reply} ${IPHONE.watchWhileOpen}` : reply;
+      return `${reply} Turn the camera on so I can see.`;
     }
     case 'unwatch': {
       const found = matchWatches(currentWatches(), cmd.what);

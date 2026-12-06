@@ -70,6 +70,13 @@ test('edit_photo only with a photo, draft only with a draft, research always', a
   expect(await pickFor('edit_photo', { photo: true })).toMatchObject({ tool: 'edit_photo' });
 });
 
+test('lens_search (Google Lens) is offered only with a photo', async () => {
+  expect(await offerFor({})).not.toMatch(/^lens_search: /m);
+  expect(await offerFor({ photo: true })).toMatch(/^lens_search: .*Google Lens/m);
+  expect(await pickFor('lens_search', {})).toEqual({ kind: 'answer' });
+  expect(await pickFor('lens_search', { photo: true })).toMatchObject({ tool: 'lens_search' });
+});
+
 test('card acts only from its own pass, asked first while a confirmation card waits', async () => {
   const words = 'Delete 1 reminder from Sidekick: “water the test plants”? This can’t be undone.';
   const card = { text: words, question: 'Delete the reminder to water the test plants' };

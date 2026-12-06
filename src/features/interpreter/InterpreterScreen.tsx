@@ -69,7 +69,11 @@ export function InterpreterScreen() {
   return (
     <KeyboardAvoidingView
       behavior="padding"
-      style={[s.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
+      // The bottom inset is the docked Ask bar's (AskBar.tsx), which also drops it with the keyboard.
+      style={[
+        s.page,
+        { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
+      ]}
     >
       <Stack.Screen options={{ headerShown: false }} />
       <View style={[styles.half, styles.flipped]}>

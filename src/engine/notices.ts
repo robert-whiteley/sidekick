@@ -71,6 +71,7 @@ export class Notices {
   private lastDecision = new Map<string, { at: number; severity: number }>();
   private listeners = new Set<(n: Notice[]) => void>();
   private handlers = new Map<string, (actionId: string) => void>();
+  private chosen = new Set<(n: Notice, actionId: string | null) => void>();
 
   get all(): Notice[] {
     return this.items;
@@ -99,9 +100,23 @@ export class Notices {
       if (n.expiresAt !== undefined && now >= n.expiresAt) this.dismiss(key);
       return false;
     }
+    if (n) this.chosen.forEach((l) => l(n, actionId));
     this.handlers.get(key)?.(actionId);
     this.dismiss(key);
     return true;
+  }
+
+  /** The user closed a card with its Cancel / Not now button (nothing it offered was done). */
+  decline(key: string) {
+    const n = this.items.find((x) => x.key === key);
+    if (n) this.chosen.forEach((l) => l(n, null));
+    this.dismiss(key);
+  }
+
+  /** Taps on a card's buttons ([actionId] null: closed without acting), for the chat's record. */
+  onChoice(l: (n: Notice, actionId: string | null) => void): () => void {
+    this.chosen.add(l);
+    return () => this.chosen.delete(l);
   }
 
   /** Drops approval cards whose time is up. */

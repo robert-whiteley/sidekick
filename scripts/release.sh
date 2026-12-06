@@ -19,6 +19,7 @@
 # submit/metadata/promote, and `bundle install` (fastlane) for metadata/promote/changelogs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/use-nvmrc-node.sh
 
 export NODE_NO_WARNINGS=1
 REAL=0 CMD="${1:-}" VERSION="" NOTES="" TRACK="internal" FROM="" TO="" ROLLOUT="" IMAGES=0 CHANNEL="production"

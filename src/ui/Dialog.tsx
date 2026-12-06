@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 
 import { Button } from './Button';
+import { useInsets } from './insets';
+import { useOnScreen } from './on-screen';
 import { AppText } from './Text';
 import { makeStyles } from './theme';
 import { radius, space } from './tokens';
@@ -29,6 +31,14 @@ const set = (r: Req | null) => {
   listeners.forEach((l) => l());
 };
 
+const shownListeners = new Set<(title: string, message?: string) => void>();
+
+/** Called with the words of every dialog the app opens (the chat's record of what was shown). */
+export function onDialogShown(l: (title: string, message?: string) => void): () => void {
+  shownListeners.add(l);
+  return () => void shownListeners.delete(l);
+}
+
 /**
  * The app's alert dialog, drawn the same on Android and iOS (the system Alert looks different on
  * each). Same arguments as Alert.alert; falls back to it when no DialogHost is mounted.
@@ -39,6 +49,7 @@ export function showDialog(
   buttons: AlertButton[] = [{ text: 'OK' }],
   opts?: { onDismiss?: () => void },
 ) {
+  shownListeners.forEach((l) => l(title, message));
   if (!hosted) return Alert.alert(title, message, buttons, { cancelable: true, ...opts });
   set({ title, message, buttons, onDismiss: opts?.onDismiss });
 }
@@ -95,6 +106,12 @@ export function DialogHost() {
     () => current,
   );
   const s = useStyles();
+  const inset = useInsets();
+  useOnScreen(
+    'dialog',
+    req &&
+      `Dialog open: ${req.title}${req.message ? ` — ${req.message}` : ''} [${req.buttons.map((b) => b.text).join(' / ')}]`,
+  );
   if (!req) return null;
   const close = (b?: AlertButton) => {
     set(null);
@@ -104,7 +121,17 @@ export function DialogHost() {
   const cancel = req.buttons.find((b) => b.style === 'cancel');
   return (
     <Modal visible transparent animationType="fade" onRequestClose={() => close(cancel)}>
-      <View style={styles.center}>
+      <View
+        style={[
+          styles.center,
+          {
+            paddingTop: space.xl + inset.top,
+            paddingBottom: space.xl + inset.bottom,
+            paddingLeft: space.xl + inset.left,
+            paddingRight: space.xl + inset.right,
+          },
+        ]}
+      >
         <Pressable
           style={[StyleSheet.absoluteFill, s.scrim]}
           onPress={() => close(cancel)}
@@ -152,7 +179,7 @@ const useStyles = makeStyles((c) => ({
 }));
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   body: { flexGrow: 0 },
   actions: {
     flexDirection: 'row',
