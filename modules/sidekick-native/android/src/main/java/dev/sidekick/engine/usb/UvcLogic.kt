@@ -1,7 +1,14 @@
 package dev.sidekick.engine.usb
 
 /** A mode a UVC camera offers. `mjpeg` modes need far less USB bandwidth than raw YUYV. */
-data class UvcMode(val mjpeg: Boolean, val width: Int, val height: Int, val fps: List<Int>)
+data class UvcMode(
+  val mjpeg: Boolean,
+  val width: Int,
+  val height: Int,
+  val fps: List<Int>,
+  /** False for payloads the camera library cannot hand over as pictures (frame-based, such as H.264). */
+  val usable: Boolean = true,
+)
 
 /** The camera's Video Control interface number, Camera Terminal id and its control bits. */
 data class UvcTerminal(val iface: Int, val id: Int, val controls: Long)
@@ -26,7 +33,7 @@ object UvcLogic {
    * lowest offered rate at or above the wanted rate (or the highest below it).
    */
   fun pick(modes: List<UvcMode>, width: Int, height: Int, fps: Int): UvcChoice? {
-    val usable = modes.filter { it.width > 0 && it.height > 0 }
+    val usable = modes.filter { it.usable && it.width > 0 && it.height > 0 }
     if (usable.isEmpty()) return null
     fun area(m: UvcMode) = m.width.toLong() * m.height
     val big = usable.filter { it.width >= width && it.height >= height }
@@ -46,13 +53,15 @@ object UvcLogic {
   }
 
   /**
-   * Modes to try in turn when a camera opens but sends nothing: the best match, then MJPEG at
-   * 640x480, then uncompressed at 640x480 (some cameras or links only manage the smaller or raw
+   * Modes to try in turn when a camera opens but sends nothing: the best match, then (when more
+   * than 720p was wanted) MJPEG at 720p, then MJPEG at 640x480, then uncompressed at 640x480 (some cameras or links only manage the smaller or raw
    * streams). Duplicates dropped.
    */
   fun fallbacks(modes: List<UvcMode>, width: Int, height: Int, fps: Int): List<UvcChoice> =
     listOfNotNull(
       pick(modes, width, height, fps),
+      // Asked for more than 720p (to read small print) and the cable or camera cannot carry it: 720p next.
+      if (height > 720) pick(modes.filter { it.mjpeg }, 1280, 720, fps) else null,
       pick(modes.filter { it.mjpeg }, 640, 480, fps),
       pick(modes.filter { !it.mjpeg }, 640, 480, fps),
     ).distinct()

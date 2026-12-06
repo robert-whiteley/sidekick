@@ -52,6 +52,8 @@ export function readBackText(d: Draft): string {
       return `${d.fields.eventId ? (d.fields.was ? 'Change' : 'Move') : 'Add'} ${d.fields.title}, ${spokenTime(d.fields.start, d.fields.allDay)}${d.fields.location ? `, at ${d.fields.location}` : ''}${d.fields.invite?.length ? `, inviting ${d.fields.invite.map((p) => p.name || p.email).join(' and ')}` : ''}, ${d.fields.eventId ? 'in' : 'to'} your calendar?`;
     case 'call':
       return `Call ${d.fields.name}?`;
+    case 'lens':
+      return 'Send this photo to Google Lens?';
   }
 }
 
@@ -80,6 +82,7 @@ export function editedFields(d: Draft, edit: ConfirmReply): Partial<Draft['field
     case 'event':
       return edit.kind === 'replace' ? { title: t } : { location: t };
     case 'call':
+    case 'lens':
       return null;
   }
 }

@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 
 import { fitRect, toPhoto } from '@/features/erase/erase-logic';
-import { AppText, Button, ButtonRow, space, useColors } from '@/ui';
+import { AppText, Button, ButtonRow, space, useColors, useInsets } from '@/ui';
 import { type Box, boxOf, usableBox } from './screen-crop-logic';
 
 const fileUri = (p: string) => (p.includes('://') ? p : `file://${p}`);
@@ -25,6 +25,7 @@ export function ScreenCrop(props: {
   onClose: () => void;
 }) {
   const c = useColors();
+  const inset = useInsets();
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [area, setArea] = useState({ w: 0, h: 0 });
   const [box, setBox] = useState<Box | null>(null);
@@ -56,7 +57,18 @@ export function ScreenCrop(props: {
 
   return (
     <Modal visible animationType="fade" onRequestClose={props.onClose}>
-      <View style={[styles.page, { backgroundColor: c.bg }]}>
+      <View
+        style={[
+          styles.page,
+          {
+            backgroundColor: c.bg,
+            paddingTop: inset.top + space.lg,
+            paddingBottom: inset.bottom + space.lg,
+            paddingLeft: inset.left + space.lg,
+            paddingRight: inset.right + space.lg,
+          },
+        ]}
+      >
         <AppText variant="bodySmall" tone="muted">
           Drag a box over the part you want to ask about.
         </AppText>
@@ -116,6 +128,6 @@ export function ScreenCrop(props: {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, padding: space.lg, paddingTop: space.xl * 2, gap: space.md },
+  page: { flex: 1, gap: space.md },
   canvas: { flex: 1, overflow: 'hidden' },
 });

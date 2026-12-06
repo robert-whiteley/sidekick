@@ -1,8 +1,10 @@
-export type Option<T> = { value: T; label: string };
+export type Option<T> = { value: T; label: string; supporting?: string };
 
 export type Chip<T> = {
   value: T;
   label: string;
+  /** A second line under the label (what the choice costs). */
+  supporting?: string;
   selected: boolean;
   recommended: boolean;
   /** What to store when tapped: null = follow the Recommended value. */
@@ -29,6 +31,7 @@ export function choiceChips<T>(
   return all.map((o) => ({
     value: o.value,
     label: o.value === rec ? `${o.label} (Recommended)` : o.label,
+    supporting: o.supporting,
     selected: o.value === current,
     recommended: o.value === rec,
     store: o.value === rec ? null : o.value,

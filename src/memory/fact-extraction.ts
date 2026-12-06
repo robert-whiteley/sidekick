@@ -218,6 +218,54 @@ export function newFacts(
   return out;
 }
 
+/**
+ * A fact told anew ("remember the bins go out on Tuesday" when "The bins go out on Monday" is
+ * saved): which saved facts it replaces. The model says which of the saved facts that share
+ * words with it are about the same thing with another value (replacePrompt, read with
+ * parseSensitive: numbers or NONE); code then keeps a pick only when most of its words are in
+ * the new fact too (the same guard as forgetting), so a pick about something else is never
+ * removed. A saved fact the new one contradicts word for word (contradicts) is replaced with no
+ * model at all. Both kept, an answer was given the old value and the new one.
+ */
+export function replaceCandidates(fact: string, saved: string[]): string[] {
+  const f = content(fact);
+  return saved.filter((k) => !addsNothing(fact, k) && content(k).some((w) => f.includes(w)));
+}
+
+export function replacePrompt(fact: string, saved: string[]): string {
+  return (
+    `I just told my assistant a fact: "${fact}"\nWhich of the numbered facts it saved earlier ` +
+    'does the new one replace, because both are about the same thing and the new one gives ' +
+    'another value for it? A fact about something else stays. Reply with their numbers ' +
+    'separated by commas, or NONE.\n\n' +
+    saved.map((k, i) => `${i + 1}. ${k}`).join('\n')
+  );
+}
+
+/** Most of the words of the shorter fact are in the other: the two are about the same thing. */
+export function sameThing(a: string, b: string): boolean {
+  const [x, y] = [content(a), content(b)];
+  const [few, many] = x.length <= y.length ? [x, y] : [y, x];
+  if (!few.length) return false;
+  return few.filter((w) => many.includes(w)).length / few.length >= 0.5;
+}
+
+/**
+ * The saved facts [fact] replaces: contradicted in code, or picked by the model ([picked]:
+ * 0-based indexes into [candidates], null when its reply could not be read) and sharing most of
+ * their words with it.
+ */
+export function replacedBy(
+  fact: string,
+  candidates: string[],
+  picked: Set<number> | null,
+  ref = new Date(),
+): string[] {
+  return candidates.filter(
+    (k, i) => contradicts(fact, k, ref) || (!!picked?.has(i) && sameThing(fact, k)),
+  );
+}
+
 /** When the line a fact came from was said (the line sharing most of its words), if known. */
 export function saidAt(fact: string, lines: SaidLine[]): number | undefined {
   const f = content(fact);

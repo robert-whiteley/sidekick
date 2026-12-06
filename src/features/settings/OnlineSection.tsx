@@ -5,7 +5,8 @@ import { getSettings, onSettingsChange, updateSettings } from '@/engine/settings
 import { normaliseSearxUrl } from '@/web/lookup-logic';
 import { MAX_FEEDS, normaliseFeedUrl } from '@/web/news-logic';
 import { st } from './registry-text';
-import { Button, Row, Section, styles } from './ui';
+import { Button, ChoiceRow, Row, Section, styles } from './ui';
+import { ENGINE_NAMES, SEARCH_ENGINES, type SearchEngine } from '@/web/search-engine';
 import { AppText, TextField } from '@/ui';
 
 /** Online lookup: off by default; what is sent and to whom is spelled out here and in PRIVACY.md. */
@@ -31,6 +32,13 @@ export function OnlineSection() {
         {...st('online_lookup')}
         value={s.webLookup}
         onChange={(v) => updateSettings({ webLookup: v })}
+      />
+      <ChoiceRow<SearchEngine>
+        {...st('search_engine')}
+        options={SEARCH_ENGINES.map((e) => ({ value: e, label: ENGINE_NAMES[e] }))}
+        value={s.searchEngine}
+        recommended="google"
+        onChange={(v) => v && updateSettings({ searchEngine: v })}
       />
       {s.webLookup ? (
         <>
