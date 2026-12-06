@@ -57,6 +57,20 @@ object LiveCapture {
   /** JS holds background work while it answers (frames still get saved, just not embedded). */
   @Volatile var hold = false
 
+  /** The wake word or push-to-talk began: no frame is embedded until the answer ends (see [EmbedGate]). */
+  @Volatile private var holdUntil = 0L
+
+  /** JS holds (an answer begins) or lets go: its own hold takes over from the wake word's. */
+  fun holdForAnswer(on: Boolean) {
+    hold = on
+    if (on) holdUntil = 0L
+  }
+
+  /** A question is coming (wake word heard, push-to-talk begun): stop starting frame embeddings now. */
+  fun questionComing() {
+    holdUntil = EmbedGate.holdFrom(holdUntil, System.currentTimeMillis())
+  }
+
   /** Paused from the notification (or by voice): the camera is released until resumed. */
   @Volatile var userPaused = false
     private set
@@ -380,9 +394,10 @@ object LiveCapture {
     val cfg = config
     val model = cfg.embedModelPath?.takeIf { File(it).exists() }
     if (model != null && !canEmbed(ctx)) return 5
-    val batch = files.take(4)
+    val batch = files.take(EmbedGate.FRAMES_PER_CALL)
     val entries = batch.mapNotNull { f -> runCatching { JSONObject(f.readText()) }.getOrNull()?.let { f to it } }
     val usable = entries.filter { File(it.second.optString("path")).exists() }
+    val t0 = System.currentTimeMillis()
     val vectors =
       if (model == null || usable.isEmpty()) null
       else Embedder.embedImages(ctx, model, usable.map { it.second.getString("path") }, cfg.dims)
@@ -391,14 +406,15 @@ object LiveCapture {
       FrameJournal.append(ctx, e)
     }
     batch.forEach { it.delete() }
-    Log.i(TAG, "journaled ${usable.size} frames (${if (vectors == null) "no vectors" else "embedded"})")
+    Log.i(TAG, "journaled ${usable.size} frames (${if (vectors == null) "no vectors" else "embedded in ${System.currentTimeMillis() - t0} ms"})")
     return if (files.size > batch.size) 0 else -1
   }
 
-  /** Never the embedder beside the chat model on a small phone, and never during an answer. */
+  /** Never the embedder beside the chat model on a small phone, and never while a question comes or is answered. */
   private fun canEmbed(ctx: Context): Boolean {
-    if (hold) return false
-    return !(Embedder.mustBeAlone(ctx) && Engines.llm(ctx).loaded != null)
+    val now = System.currentTimeMillis()
+    if (EmbedGate.held(hold, holdUntil, now)) return false
+    return EmbedGate.mayEmbed(hold, holdUntil, now, Embedder.mustBeAlone(ctx), Engines.llm(ctx).loaded != null)
   }
 
   // --- device state ---------------------------------------------------------------------------

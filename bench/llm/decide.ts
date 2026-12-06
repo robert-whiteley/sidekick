@@ -109,6 +109,13 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['ph-battery-health', 'How healthy is my battery?', ['do:phone_info']],
   ['ph-app-version', 'Which version of WhatsApp do I have installed?', ['do:phone_info']],
   ['ph-dark', 'Is dark mode on?', ['do:phone_info']],
+  ['ph-bt-turn-on', 'Turn Bluetooth on', ['do:phone_setting']],
+  ['ph-wifi-off', 'Switch the Wi-Fi off', ['do:phone_setting']],
+  ['ph-silent', 'Put my phone on silent', ['do:phone_setting']],
+  ['ph-alarm-volume', 'Set the alarm volume to 80 percent', ['do:phone_setting']],
+  ['ph-rotation-lock', 'Stop the screen rotating when I turn the phone', ['do:phone_setting']],
+  ['ph-timeout', 'Make the screen turn off after two minutes', ['do:phone_setting']],
+  ['ph-airplane', 'Go into airplane mode', ['do:phone_setting']],
   // With the live camera on (its preview open; phone-fixes-1, 1.0.3): about what it sees, and
   // a request that isn't.
   // vc13 (30 Nov): forgetting went to a plain answer that said it was done; cups to grams was
@@ -164,6 +171,8 @@ const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = 
   ['app-clear-chat', 'Delete the chat', ['do:new_chat']],
   ['app-clear-chat2', 'Clear this conversation', ['do:new_chat']],
   ['app-wipe-all', 'Delete everything Sidekick has saved', ['do:app_setting']],
+  ['app-backup-file', 'Make an encrypted backup file of my Sidekick data', ['do:app_setting']],
+  ['app-restore', 'Restore Sidekick from my backup file', ['do:app_setting']],
   ['app-can', 'Tell me what you can do', ['do:help']],
   ['app-more', 'What more can you do?', ['do:help'], { prev: CAN }],
   ['app-mic', 'What happens if I hold down the mic button?', ['do:help']],

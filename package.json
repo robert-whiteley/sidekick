@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "main": "index.js",
   "dependencies": {
+    "@bacons/apple-targets": "5.0.0",
     "@expo-google-fonts/material-symbols": "^0.4.55",
     "@op-engineering/op-sqlite": "^19.0.5",
     "expo": "~58.1.1",
@@ -89,6 +90,11 @@
   },
   "expo": {
     "autolinking": {
+      "ios": {
+        "exclude": [
+          "@bacons/apple-targets"
+        ]
+      },
       "android": {
         "exclude": [
           "expo-location",
