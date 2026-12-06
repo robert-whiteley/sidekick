@@ -44,6 +44,43 @@ object VideoFrames {
     }
   }
 
+  /**
+   * Stills at the given times ([timesMs], at most [MAX_AT] of them, in order), as JPEGs
+   * `at<ms>.jpg` in [outDir] no larger than [maxEdge] px. Times past the end are skipped. Used for
+   * the whole-video pass (a picture every few seconds, read for the text on screen); the frame
+   * named for each time is the one nearest before it (the sync frame), so [atMs] in the result is
+   * the time asked for.
+   */
+  fun extractAt(context: Context, path: String, timesMs: List<Double>, outDir: String, maxEdge: Int): Map<String, Any> {
+    val r = MediaMetadataRetriever()
+    try {
+      val u = Uri.parse(path)
+      if (u.scheme == null || u.scheme == "file") r.setDataSource(u.path ?: path)
+      else r.setDataSource(context, u)
+      val durationMs =
+        r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+      File(outDir).mkdirs()
+      val frames = mutableListOf<Map<String, Any>>()
+      for (t in timesMs.take(MAX_AT)) {
+        val atMs = t.toLong().coerceAtLeast(0L)
+        if (durationMs > 0 && atMs > durationMs) continue
+        val bmp = frameAt(r, atMs * 1000, maxEdge) ?: continue
+        val out = File(outDir, "at$atMs.jpg")
+        try {
+          FileOutputStream(out).use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        } finally {
+          bmp.recycle()
+        }
+        frames.add(mapOf("path" to out.absolutePath, "atMs" to atMs.toDouble()))
+      }
+      return mapOf("durationMs" to durationMs.toDouble(), "frames" to frames)
+    } finally {
+      r.release()
+    }
+  }
+
+  const val MAX_AT = 64
+
   private fun frameAt(r: MediaMetadataRetriever, us: Long, maxEdge: Int): Bitmap? {
     val opt = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
     val w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
