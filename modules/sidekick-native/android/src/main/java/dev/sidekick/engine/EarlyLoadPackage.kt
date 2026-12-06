@@ -22,6 +22,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * "[decide] … in 30675 ms"). A question asked during this read waits for it under the engine's
  * lock and then uses it ([LlmEngine.generate] takes the kept base); it is never read twice.
  *
+ * The speech models load beside it on a thread of their own when the mic was used lately
+ * ([SpeechAtStart]), so speech-to-text is ready with the mic and never waits for the chat model.
+ *
  * Only when the app's screen opens (not for the listening service, the keyboard or a widget),
  * once per process, and only on a phone that has loaded the model before (the first run measures
  * each chip from the JS instead). Found by Expo's autolinking by its name (…Package).
@@ -42,6 +45,9 @@ object EarlyLoad {
 
   fun start(ctx: Context) {
     if (!started.compareAndSet(false, true)) return
+    // Beside the chat model, not behind it: the mic must not wait for the chat model's ~3 s load
+    // or the ~30 s the sorter's prompt takes after it (SpeechAtStart says when this loads at all).
+    Thread({ SpeechAtStart.atStart(ctx) }, "sidekick-speech-start").apply { isDaemon = true }.start()
     Thread({
       val t0 = System.nanoTime()
       val llm = Engines.llm(ctx)

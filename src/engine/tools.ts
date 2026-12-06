@@ -43,7 +43,18 @@ import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { answerCard } from './continue-request';
-import type { Control, PanelKind } from '@/integrations/phone-controls-logic';
+import {
+  type Control,
+  type PanelKind,
+  RINGER_MODES,
+  type RingerMode,
+  VOLUME_STREAMS,
+  type VolumeStream,
+} from '@/integrations/phone-controls-logic';
+import {
+  STATUS_KINDS as PHONE_STATUS_KINDS,
+  type StatusKind as PhoneStatusKind,
+} from '@/integrations/phone-status-logic';
 import { integrationsNative, type MediaCommand } from '@/integrations/native';
 import type { Intent } from '@/integrations/parse';
 import { eventMinutes } from '@/integrations/calendar-logic';
@@ -64,7 +75,8 @@ import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/int
 import { translateRefusal } from '@/integrations/translate';
 import { addedThings, namedList, withListMark } from '@/integrations/reminders-logic';
 import type { FindRequest } from './phone-search';
-import type { FileDo, SaveFormat, ScreenDo } from './device-tools-logic';
+import type { FileDo, SaveContent, SaveFormat, ScreenDo } from './device-tools-logic';
+import type { FileAsk } from './save-as';
 import type { HealthKind } from '@/integrations/health-logic';
 import type { HomeAction } from '@/integrations/home-assistant-logic';
 import { parseTimeRangeRules, rememberRange, type TimeRange } from '@/memory/time-range';
@@ -108,6 +120,11 @@ export type RouteOutcome =
        */
       data?: string;
     }
+  /**
+   * A file with content still to be written (save_as with new content, or the attached file in
+   * another format): the caller writes the content, then save-as.ts makes the file.
+   */
+  | { kind: 'make_file'; ask: FileAsk }
   /** Several web searches and a short report with sources (src/web/research.ts). */
   | { kind: 'research'; topic: string; news?: boolean }
   /** An edited copy of the photo sent with the request (photo-edit.ts). */
@@ -283,8 +300,21 @@ async function toolOutcome(
     }
     case 'save_as': {
       if (ctx.routine) return null;
-      const { runSaveAs } = await import('./save-as');
-      return { kind: 'plan', plan: await runSaveAs(str(a.format) as SaveFormat, str(a.name)) };
+      const ask: FileAsk = {
+        format: str(a.format) as SaveFormat,
+        name: str(a.name),
+        content: (str(a.content) || undefined) as SaveContent | undefined,
+        inside: str(a.inside),
+        chart: (str(a.chart) || undefined) as FileAsk['chart'],
+      };
+      const { hasAnswerToSave, runSaveAs } = await import('./save-as');
+      // The answer just given, as it is: written by code alone. Anything else (new content,
+      // the attached file, or no answer to save yet) is written by whoever holds what the file
+      // is about: the chat or the attachment (assistant.ts).
+      const fromAnswer = ask.content === 'last_answer' || (!ask.content && hasAnswerToSave());
+      if (fromAnswer || (ask.format === 'zip' && !ask.inside?.trim()))
+        return { kind: 'plan', plan: await runSaveAs(ask) };
+      return { kind: 'make_file', ask };
     }
     case 'screen_text':
       return { kind: 'screen', do: str(a.do) as ScreenDo };
@@ -537,6 +567,25 @@ async function toolOutcome(
     case 'phone_info': {
       const day = str(a.day);
       const what = str(a.what);
+      // The phone's state: read now, and the model answers from the readings
+      // (phone-status.ts). The battery with the phone locked, or on a build that cannot read
+      // the rest, keeps its one-line reply.
+      if ((PHONE_STATUS_KINDS as readonly string[]).includes(what)) {
+        /* eslint-disable @typescript-eslint/no-require-imports */
+        const status =
+          require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
+        const { phoneLocked } =
+          require('@/integrations/phone-controls') as typeof import('@/integrations/phone-controls');
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        if (what !== 'battery' || (status.canReadPhoneStatus() && !phoneLocked())) {
+          const r = await status.phoneStatusData(
+            what as PhoneStatusKind,
+            str(a.app),
+            now.getTime(),
+          );
+          return 'data' in r ? { kind: 'answer', data: r.data } : { kind: 'reply', text: r.text };
+        }
+      }
       if (what === 'battery') return extra({ type: 'battery' });
       if (what === 'storage') return extra({ type: 'storage' });
       if (what === 'clipboard') return extra({ type: 'clipboardRead' });
@@ -765,12 +814,39 @@ function settingControl(a: Record<string, unknown>): Control {
               ? change
               : 'up',
       };
-    case 'volume':
-      if (level !== undefined) return { type: 'volume', dir: 'set', percent: Math.round(level) };
+    case 'volume': {
+      const stream = (VOLUME_STREAMS as readonly string[]).includes(str(a.stream))
+        ? (str(a.stream) as VolumeStream)
+        : undefined;
+      // "Put the phone on silent" said as a volume change.
+      if ((RINGER_MODES as readonly string[]).includes(change))
+        return { type: 'ringer', mode: change as RingerMode };
+      if (level !== undefined)
+        return { type: 'volume', dir: 'set', percent: Math.round(level), stream };
       return {
         type: 'volume',
         dir: (['up', 'down', 'mute', 'unmute', 'max'].includes(change) ? change : 'up') as 'up',
+        stream,
       };
+    }
+    case 'ringer':
+      return {
+        type: 'ringer',
+        mode: (RINGER_MODES as readonly string[]).includes(change)
+          ? (change as RingerMode)
+          : change === 'mute' || on === false
+            ? 'silent'
+            : 'ring',
+      };
+    case 'auto_rotate':
+      // "Lock the rotation" is auto-rotate off.
+      return { type: 'rotation', auto: on ?? true };
+    case 'screen_timeout':
+      return typeof a.seconds === 'number'
+        ? { type: 'timeout', seconds: a.seconds }
+        : { type: 'panel', kind: 'display', on: null };
+    case 'bluetooth':
+      return { type: 'bluetooth', on };
     default:
       return { type: 'panel', kind: setting as PanelKind, on };
   }
