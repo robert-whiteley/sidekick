@@ -190,9 +190,10 @@ const table: Record<string, string> = {
   'Phone controls: Open apps by name': 'スマホの操作: 名前でアプリを開く',
   'Phone controls: Play songs, albums and podcasts by name':
     'スマホの操作: 名前で曲、アルバム、ポッドキャストを再生',
-  'Phone controls: Screen brightness': 'スマホの操作: 画面の明るさ',
+  'Phone controls: Screen brightness, rotation and timeout':
+    'スマホの操作: 画面の明るさ、回転、消灯までの時間',
   'Phone controls: Torch': 'スマホの操作: ライト',
-  'Phone controls: Volume': 'スマホの操作: 音量',
+  'Phone controls: Volume and ringer': 'スマホの操作: 音量とマナーモード',
   'Phone features': 'スマホの機能',
   'Phone info: Battery, storage and phone status':
     'スマホの情報: バッテリー、ストレージ、スマホの状態',

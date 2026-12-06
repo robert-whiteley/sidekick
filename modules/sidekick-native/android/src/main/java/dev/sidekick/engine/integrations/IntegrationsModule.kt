@@ -50,6 +50,13 @@ class IntegrationsModule : Module() {
       when (PhoneControls.flashlight(context, if (on < 0) null else on == 1)) { true -> 1; false -> 0; null -> -1 }
     }
     Function("volume") { dir: String, percent: Int -> PhoneControls.volume(context, dir, percent) }
+    Function("streamVolume") { stream: String, dir: String, percent: Int ->
+      PhoneControls.streamVolume(context, stream, dir, percent)
+    }
+    Function("setRinger") { mode: String -> PhoneControls.setRinger(context, mode) }
+    Function("setAutoRotate") { on: Boolean -> PhoneControls.setAutoRotate(context, on) }
+    Function("setScreenTimeout") { seconds: Int -> PhoneControls.setScreenTimeout(context, seconds) }
+    Function("requestBluetoothOn") { PhoneControls.requestBluetoothOn(context, activity) }
     Function("dndAccess") { PhoneControls.dndAccess(context) }
     Function("openDndAccess") { PhoneControls.openDndAccess(context, activity) }
     Function("setDnd") { on: Boolean -> PhoneControls.setDnd(context, on) }

@@ -195,9 +195,10 @@ const table: Record<string, string> = {
   'Phone controls: Open apps by name': 'Commandes du téléphone : Ouvrir des applis par leur nom',
   'Phone controls: Play songs, albums and podcasts by name':
     'Commandes du téléphone : Lire des titres, albums et podcasts par leur nom',
-  'Phone controls: Screen brightness': 'Commandes du téléphone : Luminosité de l’écran',
+  'Phone controls: Screen brightness, rotation and timeout':
+    'Commandes du téléphone : Luminosité de l’écran, rotation et délai de veille',
   'Phone controls: Torch': 'Commandes du téléphone : Lampe torche',
-  'Phone controls: Volume': 'Commandes du téléphone : Volume',
+  'Phone controls: Volume and ringer': 'Commandes du téléphone : Volume et sonnerie',
   'Phone features': 'Fonctions du téléphone',
   'Phone info: Battery, storage and phone status':
     'Infos du téléphone : Batterie, stockage et état du téléphone',

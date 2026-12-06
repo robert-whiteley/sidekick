@@ -372,6 +372,10 @@ class SidekickNativeModule : Module() {
     AsyncFunction("videoFrames") { path: String, count: Int, outDir: String, maxEdge: Int ->
       VideoFrames.extract(context, path, count, outDir, maxEdge)
     }
+    // Stills at the given times of a video (the whole-video pass reads the text on screen).
+    AsyncFunction("videoFramesAt") { path: String, timesMs: List<Double>, outDir: String, maxEdge: Int ->
+      VideoFrames.extractAt(context, path, timesMs, outDir, maxEdge)
+    }
 
     // Wi-Fi from a QR code: the system "Save this network?" sheet (Android 11+); false if not shown.
     Function("wifiAddNetwork") { ssid: String, password: String?, security: String -> Codes.addWifi(context, ssid, password, security) }
@@ -498,6 +502,12 @@ class SidekickNativeModule : Module() {
     }
 
     AsyncFunction("photoEditUnload") { PhotoEdit.unload() }
+
+    // A picture from plain shapes (Draw.kt): a chart drawn from numbers worked out in JS.
+    AsyncFunction("drawPicture") { ops: String, width: Int, height: Int, outPath: String ->
+      Draw.png(ops, width, height, outPath)
+      outPath
+    }
 
     // --- Pictures made on the phone (ImageGen.kt; which picture is decided in JS) ---
     // True on 64-bit ARM phones with dot product and FP16 (the library is built for those).

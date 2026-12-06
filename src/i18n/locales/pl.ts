@@ -192,9 +192,10 @@ const table: Record<string, string> = {
   'Phone controls: Open apps by name': 'Sterowanie telefonem: Otwieraj aplikacje po nazwie',
   'Phone controls: Play songs, albums and podcasts by name':
     'Sterowanie telefonem: Odtwarzaj utwory, albumy i podcasty po nazwie',
-  'Phone controls: Screen brightness': 'Sterowanie telefonem: Jasność ekranu',
+  'Phone controls: Screen brightness, rotation and timeout':
+    'Sterowanie telefonem: Jasność ekranu, obrót i czas wygaszenia',
   'Phone controls: Torch': 'Sterowanie telefonem: Latarka',
-  'Phone controls: Volume': 'Sterowanie telefonem: Głośność',
+  'Phone controls: Volume and ringer': 'Sterowanie telefonem: Głośność i dzwonek',
   'Phone features': 'Funkcje telefonu',
   'Phone info: Battery, storage and phone status':
     'Informacje o telefonie: Bateria, pamięć i stan telefonu',
