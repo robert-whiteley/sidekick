@@ -105,7 +105,7 @@ def lock_dir():
 HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n(.*?)\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
 
 
-def segments(cmd):
+def segments(cmd, strip=True):
     """Simple commands (lists of words) in a shell command line."""
     cmd = HEREDOC.sub(lambda m: m.group(0).split('\n', 1)[0], cmd)  # drop heredoc bodies (data)
     lex = shlex.shlex(cmd, posix=True, punctuation_chars='();<>|&\n')
@@ -130,7 +130,7 @@ def segments(cmd):
             cur.append(t)
     if cur:
         out.append(cur)
-    return [strip_prefix(s) for s in out if strip_prefix(s)]
+    return [strip_prefix(s) if strip else s for s in out if strip_prefix(s)]
 
 
 def strip_prefix(words):
@@ -259,9 +259,12 @@ def check_git(w):
     sub_i = 0
     while sub_i < len(args) and args[sub_i].startswith('-'):
         if args[sub_i] == '-c' and sub_i + 1 < len(args):
-            if re.match(r'core\.hookspath=', args[sub_i + 1], re.I):
+            if re.match(r'core\.hookspath(=|$)', args[sub_i + 1], re.I):
                 deny('The commit hook must run (no core.hooksPath override).')
             sub_i += 2
+        elif args[sub_i].startswith('--config-env') and re.search(r'core\.hookspath', ' '.join(args[sub_i:sub_i + 2]), re.I):
+            deny('The commit hook must run (no core.hooksPath override).')
+            sub_i += 1
         elif args[sub_i] in ('-C', '--git-dir', '--work-tree'):
             sub_i += 2
         else:
@@ -281,6 +284,9 @@ def check_git(w):
             if a == '--':
                 break
             i += 2 if a in takes_value else 1
+    if sub == 'config' and any(re.fullmatch(r'core\.hookspath', a, re.I) for a in rest) \
+            and not {'--get', '--get-all', '--unset', '--unset-all', '--list', '-l'} & set(rest):
+        deny('The commit hook must run (no core.hooksPath override).')
     if sub == 'push' and '--no-verify' in rest:
         deny('The push hook must run (no --no-verify); fix what it reports.')
 
@@ -376,8 +382,23 @@ def check_phone_shell(w):
                     f'/data/local/tmp). Owner\'s OK needed.')
 
 
+BYPASS_ENV = re.compile(r'^(HUSKY(_SKIP_HOOKS)?=(0|1)|SKIP_HOOKS=|SKIP_SIMPLE_GIT_HOOKS=|'
+                        r'LEFTHOOK=0|GIT_CONFIG_(COUNT|KEY_\d+|PARAMETERS)=)', re.I)
+
+
+def check_bypass_env(cmd):
+    """HUSKY=0 git commit, GIT_CONFIG_KEY_0=core.hooksPath ...: env prefixes that skip the hook."""
+    for s in segments(cmd, strip=False):
+        for t in s:
+            if not re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', t):
+                break
+            if BYPASS_ENV.match(t) and (not t.upper().startswith('GIT_CONFIG_') or 'hookspath' in ' '.join(s).lower()):
+                deny('The commit hook must run (no HUSKY=0 or config-env bypass).')
+
+
 def check_command(cmd, cwd, roots):
     check_written(redirect_targets(cmd), cwd, cmd)
+    check_bypass_env(cmd)
     todo = segments(cmd)
     while todo:
         w = todo.pop(0)

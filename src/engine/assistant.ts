@@ -1,5 +1,12 @@
 import { beginApprovalRequest, endApprovalRequest } from '@/engine/approvals';
-import { answerReadBack, autoSend, beginReadBack, draftSummary, drafts } from '@/engine/actions';
+import {
+  answerReadBack,
+  autoSend,
+  beginReadBack,
+  draftSummary,
+  drafts,
+  planLens,
+} from '@/engine/actions';
 import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
@@ -89,8 +96,9 @@ import { addFollowup, listFollowups } from '@/memory/followups';
 import { repeatLabel } from '@/memory/repeat-logic';
 import { personPromptContext } from '@/memory/people';
 import { queueOnline } from '@/engine/online-queue';
-import { answerAboutPage, answerPastedTable } from './shared-doc';
-import { firstUrl, pastedTable } from './shared-doc-logic';
+import { answerAboutLinks, answerPastedTable } from './shared-doc';
+import { type Attachment, pastedTable } from './shared-doc-logic';
+import { urlsIn } from '@/web/link-logic';
 import { askWithLookup, type WebSource } from '@/web/lookup';
 import { research } from '@/web/research';
 import { runPhotoEdit } from './photo-edit';
@@ -208,6 +216,12 @@ export type AnswerResult = {
    * own result, in order. [text] is then all of them as one text.
    */
   parts?: PartOutcome<AnswerResult>[];
+  /**
+   * A file behind a link in the question that carries on as the chat's attachment: a
+   * spreadsheet (the next questions are worked out on it), a recording or a video (read in the
+   * background, with its progress shown).
+   */
+  attach?: Attachment;
 };
 
 /**
@@ -591,7 +605,8 @@ async function answerRequest(
       plan.kind === 'reply'
         ? plan.text
         : draftSummary(plan.draft, opts?.routine ? 'ask' : undefined);
-    if (draftId && !opts?.routine && readBackOn(!!opts?.spoken)) {
+    const photoCard = plan.kind === 'draft' && plan.draft.kind === 'lens';
+    if (draftId && !photoCard && !opts?.routine && readBackOn(!!opts?.spoken)) {
       const said = beginReadBack(draftId);
       if (said) [text, readBackId] = [said, draftId];
     }
@@ -753,6 +768,10 @@ async function answerRequest(
           ...(r.local ? { local: true } : {}),
         };
       }
+      case 'lens_search':
+        // A card showing the photo: it goes to Google Lens only when the card's button is tapped.
+        if (!photoNow) return null;
+        return finishPlan(planLens(photoNow, new Date()));
       case 'edit_photo': {
         // "Make the background white", "turn it the right way up": a new, edited copy.
         if (!photoNow) return null;
@@ -927,18 +946,20 @@ async function answerRequest(
     return { text: r.text, usedPhoto: null, sources: [], ms: r.ms, ttftMs: 0 };
   }
 
-  // A link in the question ("summarise https://…"): that one page is read (Online on) and the
-  // answer comes from it, with the page shown as the source; offline it waits (shared-doc.ts).
-  const pageUrl = photoNow || opts?.attached ? null : firstUrl(question);
-  if (pageUrl) {
-    const r = await answerAboutPage(
-      pageUrl,
+  // Links in the question ("summarise https://…", "compare https://a and https://b"): what is
+  // behind each is read (Online on) whatever it is, a page, a PDF, a spreadsheet, a picture, a
+  // video page, and the answer comes from it with the links shown as sources; offline it waits
+  // (shared-doc.ts).
+  const pageUrls = photoNow || opts?.attached ? [] : urlsIn(question);
+  if (pageUrls.length) {
+    const r = await answerAboutLinks(
+      pageUrls,
       opts?.fileShape ? `${question}\n${opts.fileShape}` : question,
       onText,
       status,
       offRecord,
     );
-    if (saveHere && !r.waitingOnline && !answerStopped())
+    if (saveHere && !r.waitingOnline && !r.saved && !answerStopped())
       await rememberExchange(question, r.text).catch(() => {});
     return {
       text: r.text,
@@ -949,6 +970,7 @@ async function answerRequest(
       web: r.web,
       waitingOnline: r.waitingOnline,
       local: !r.web,
+      attach: r.attach,
     };
   }
 
