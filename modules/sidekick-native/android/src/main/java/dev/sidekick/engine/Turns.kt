@@ -77,6 +77,24 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
       else -> segmentStartMs in since..followUpUntil
     }
 
+  /**
+   * Why speech that started at [segmentStartMs] just missed the follow-up window, for the log:
+   * it began shortly before the window opened or after it closed (null otherwise). vc23: the
+   * owner's "Yes." to a card left no log line, so a reply heard too late could not be told from
+   * one never heard.
+   */
+  @Synchronized
+  fun missedWindow(segmentStartMs: Long): String? {
+    if (since == Long.MAX_VALUE || followUpUntil <= 0) return null
+    return when {
+      segmentStartMs > followUpUntil && segmentStartMs - followUpUntil <= NEAR_MS ->
+        "began ${segmentStartMs - followUpUntil} ms after the reply window closed"
+      segmentStartMs < since && since - segmentStartMs <= NEAR_MS ->
+        "began ${since - segmentStartMs} ms before the reply window opened"
+      else -> null
+    }
+  }
+
   /** True while the mic must stay on for a reply (even with background listening off). */
   fun active(now: Long): Boolean = state(now) != State.IDLE
 
@@ -99,6 +117,8 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
   companion object {
     const val FOLLOW_UP_MS = 8000L
     private const val MAX_SAID = 6
+    /** How near the follow-up window a line must begin for [missedWindow] to say so. */
+    const val NEAR_MS = 30_000L
 
     private fun words(s: String) =
       s.lowercase().replace(Regex("[^a-z0-9' ]"), " ").split(Regex("\\s+")).filter { it.isNotBlank() }
@@ -523,11 +543,30 @@ class OwnerBarge(
   private val minShortSamples: Int = BargeIn.CONFIRM_MS * SAMPLE_RATE / 1000,
   /** The least speech (at [TurnEnd.SPEECH]) an unconfirmed short interruption is checked on. */
   private val minShortSpeechMs: Int = MIN_SHORT_SPEECH_MS,
+  /** How much speech from just before a clip begins is put in front of it ([PRE_MS]). */
+  private val preSamples: Int = PRE_MS * SAMPLE_RATE / 1000,
+  /** How long a short clip that wasn't the owner's is kept to be pooled with the next ([POOL_MS]). */
+  private val poolMs: Int = POOL_MS,
+  /** The most pooled audio a check is taken on ([MAX_POOL_SEC]). */
+  private val maxPoolSamples: Int = (MAX_POOL_SEC * SAMPLE_RATE).toInt(),
 ) {
   enum class Step { NONE, STOP, VERIFY, REJECT }
 
   private val clip = ArrayList<FloatArray>()
   private var size = 0
+  /**
+   * The last chunks fed while no clip was being collected, with whether each was speech (at
+   * [TurnEnd.SPEECH]): the start of a word the barge-in detector (at 0.7) only caught partway.
+   */
+  private val before = ArrayDeque<Pair<FloatArray, Boolean>>()
+  private var beforeSize = 0
+  /** Speech put in front of the clip from [before], in samples (for the log). */
+  private var preSize = 0
+  /** Samples from the clip's first (put-in-front) sample to now, not trimmed: where it began. */
+  private var span = 0
+  /** A short clip that wasn't found to be the owner's, kept for [poolLeftMs] to join the next. */
+  private var pending: FloatArray? = null
+  private var poolLeftMs = 0
   private var confirmed = false
   private var verifying = false
   private var done = false
@@ -540,6 +579,10 @@ class OwnerBarge(
   /** One mic chunk while Sidekick speaks, with BargeIn's decision and state for it. */
   fun feed(action: BargeIn.Action, ducked: Boolean, speech: Boolean, samples: FloatArray, ownerKnown: Boolean): Step {
     if (done || verifying) return Step.NONE
+    if (size == 0 && pending != null) {
+      poolLeftMs -= chunkMs
+      if (poolLeftMs <= 0) pending = null
+    }
     if (action == BargeIn.Action.STOP) {
       if (!ownerKnown) {
         done = true
@@ -549,10 +592,13 @@ class OwnerBarge(
     }
     if (!confirmed && !ducked && (size == 0 || !ownerKnown)) {
       clear() // nothing started, or a blip with no owner's voice to check it against
+      remember(samples, speech)
       return Step.NONE
     }
+    if (size == 0) takeSpeechBefore()
     clip.add(samples)
     size += samples.size
+    span = size.coerceAtLeast(span + samples.size)
     if (speech) {
       spokenSize = size
       speechMs += chunkMs
@@ -563,7 +609,9 @@ class OwnerBarge(
     // left no check in the log and the answer played to the end (phone, vc18). Its voiceprint
     // is taken from the clip repeated to length (OwnerAsk.clip) at the same floor.
     if (quietMs >= giveUpQuietMs) {
-      val enough = if (confirmed) spokenSize >= minShortSamples else speechMs >= minShortSpeechMs
+      // Counted without the speech put in front ([takeSpeechBefore]): a blip of Sidekick's own
+      // voice stays a blip.
+      val enough = if (confirmed) spokenSize - preSize >= minShortSamples else speechMs >= minShortSpeechMs
       if (enough) {
         trimTo(spokenSize)
         verifying = true
@@ -573,48 +621,122 @@ class OwnerBarge(
       clear()
       return if (wasConfirmed) Step.REJECT else Step.NONE
     }
-    if (size >= minSamples) {
+    // The voiceprint length is counted without the speech put in front (it would bring the full
+    // check on before a short word's quiet is over), and with a short clip kept from just before
+    // once this one has speech of its own.
+    val own = size - preSize
+    val pooled = pending?.takeIf { speechMs >= minShortSpeechMs }?.size ?: 0
+    if (own + pooled >= minSamples) {
       verifying = true
       return Step.VERIFY
     }
     return Step.NONE
   }
 
+  /** A chunk fed while no clip is collected: kept for [takeSpeechBefore] (the newest [preSamples]). */
+  private fun remember(samples: FloatArray, speech: Boolean) {
+    before.addLast(samples to speech)
+    beforeSize += samples.size
+    while (beforeSize - before.first().first.size >= preSamples) beforeSize -= before.removeFirst().first.size
+  }
+
+  /**
+   * A clip begins: the run of speech chunks just before it goes in front, so the check hears the
+   * whole word, not only what came after the detector was sure (a lone "Stop." gave 256-384 ms
+   * clips on vc23). Chunks that weren't speech (Sidekick alone) are not taken.
+   */
+  private fun takeSpeechBefore() {
+    val run = ArrayList<FloatArray>()
+    for (i in before.indices.reversed()) {
+      val (c, sp) = before[i]
+      if (!sp) break
+      run.add(0, c)
+    }
+    before.clear()
+    beforeSize = 0
+    for (c in run) {
+      clip.add(c)
+      size += c.size
+    }
+    spokenSize = size
+    preSize = size
+  }
+
   /** True while a clip is being collected or checked (Sidekick is not heard alone then). */
   fun collecting(): Boolean = !done && (size > 0 || verifying)
 
-  /** The audio to check (after VERIFY). */
+  /**
+   * The audio to check (after VERIFY): a short clip that wasn't found to be the owner's just
+   * before ([POOL_MS]), then this one, at most [maxPoolSamples] (the newest).
+   */
   fun clip(): FloatArray {
+    val first = pending ?: FloatArray(0)
+    val all = FloatArray(first.size + size)
+    first.copyInto(all)
+    var i = first.size
+    for (c in clip) {
+      c.copyInto(all, i)
+      i += c.size
+    }
+    return if (all.size > maxPoolSamples) all.copyOfRange(all.size - maxPoolSamples, all.size) else all
+  }
+
+  /** How much of [clip] is pooled from a clip before, and how much is speech from just before it. */
+  fun pooledMs(): Int = minOf(pending?.size ?: 0, maxPoolSamples) * 1000 / SAMPLE_RATE
+  fun preMs(): Int = preSize * 1000 / SAMPLE_RATE
+
+  /**
+   * How many samples ago (counting the chunk just fed) this clip began, speech put in front
+   * included: Sidekick's own voice for the check is taken from before that ([EchoWindow.latest]).
+   * The echo voiceprint used to run up to where the clip was noticed, so it held the start of
+   * the word being checked, and taking it out took some of that voice out too.
+   */
+  fun startedAgo(): Int = span
+
+  /**
+   * The voiceprint check's answer; true if Sidekick should stop. A short clip that wasn't the
+   * owner's is kept for [poolMs], and the voice stays turned down meanwhile: what is said next
+   * ("Stop." again) is checked together with it, so the check hears more of that voice. A full
+   * clip isn't kept (it was long enough to judge on its own).
+   */
+  fun verified(isOwner: Boolean): Boolean {
+    if (!verifying) return false
+    verifying = false
+    if (isOwner) {
+      done = true
+      pending = null
+      return true
+    }
+    val all = clip()
+    val short = size < minSamples
+    clear()
+    pending = if (short) all else null
+    poolLeftMs = if (short) poolMs else 0
+    return false
+  }
+
+  /** True while the voice should stay turned down (collecting, checking, or a short clip kept). */
+  fun holding(): Boolean = !done && (confirmed || verifying || pending != null)
+
+  fun reset() {
+    clear()
+    done = false
+    pending = null
+    poolLeftMs = 0
+    before.clear()
+    beforeSize = 0
+  }
+
+  /** Keeps the first [n] samples of the clip (not counting a pooled one). */
+  private fun trimTo(n: Int) {
     val out = FloatArray(size)
     var i = 0
     for (c in clip) {
       c.copyInto(out, i)
       i += c.size
     }
-    return out
-  }
-
-  /** The voiceprint check's answer; true if Sidekick should stop. */
-  fun verified(isOwner: Boolean): Boolean {
-    if (!verifying) return false
-    verifying = false
-    if (isOwner) done = true else clear()
-    return isOwner
-  }
-
-  /** True while the voice should stay turned down (collecting or checking). */
-  fun holding(): Boolean = !done && (confirmed || verifying)
-
-  fun reset() {
-    clear()
-    done = false
-  }
-
-  /** Keeps the first [n] samples of the clip. */
-  private fun trimTo(n: Int) {
-    val out = clip().copyOf(n)
     clip.clear()
-    clip.add(out)
+    clip.add(out.copyOf(n))
     size = n
   }
 
@@ -623,6 +745,8 @@ class OwnerBarge(
     size = 0
     spokenSize = 0
     speechMs = 0
+    preSize = 0
+    span = 0
     confirmed = false
     verifying = false
     quietMs = 0
@@ -637,6 +761,23 @@ class OwnerBarge(
      * part at 0.5 or more. Five 32 ms chunks; a lone blip of Sidekick's own voice is less.
      */
     const val MIN_SHORT_SPEECH_MS = 160
+    /**
+     * Speech from up to this long before a clip begins is put in front of it: the detector that
+     * starts a clip (0.7 over the echo canceller's output) is sure only partway into a word.
+     */
+    const val PRE_MS = 1000
+    /**
+     * A short clip that wasn't found to be the owner's is kept this long, with the voice turned
+     * down, and checked again together with what is said next. A lone short word can't be told
+     * apart by voice (vc23: the owner's "Stop." 0.01-0.14 on 256-384 ms, a bystander's -0.07 to
+     * 0.14), while "Stop, stop." (1.5 s) scored 0.40 and stopped it. Pooling the clips of one
+     * interruption gives the check that length without taking anyone else's audio: never the
+     * owner's saved voice (which would pull any voice towards theirs), only what was said over
+     * Sidekick in these few seconds.
+     */
+    const val POOL_MS = 2500
+    /** The most pooled audio one check is taken on. */
+    const val MAX_POOL_SEC = 3f
     /** Same-voice threshold, as src/memory/voices.ts (SAME_VOICE): clean clips, memory. */
     const val SAME_VOICE = 0.55f
     /**
@@ -818,5 +959,83 @@ class SileroWindow(private val context: Int = CONTEXT) {
 
   companion object {
     const val CONTEXT = 64
+  }
+}
+
+/**
+ * Whether the microphone is still giving audio (pure logic, mic thread), and when to open the
+ * recorder again.
+ *
+ * vc23, card with spoken answers off: `AudioRecord: restoreRecord_l: dead IAudioRecord, creating
+ * a new one` was logged as the question was taken (the mic moves to the call input then), and the
+ * owner's "Yes." 1.5 s and 2.5 s after the reply window opened left no log line at all: the VAD
+ * never got a line. A recorder that can't be restored returns an error code on every read; the
+ * loop only slept 10 ms and read again, so the mic stayed deaf, silently, until Listen stopped.
+ * A recorder that is silenced (another app took the input) gives exact zeros instead.
+ *
+ * [read] is told each read's result: an error code, or reads that give nothing or only exact
+ * zeros for [STALL_MS], ask for the recorder to be opened again: at once the first time, then
+ * [REOPEN_GAP_MS] apart, doubling up to [MAX_GAP_MS] while it stays bad (a mic switched off in
+ * the phone's privacy settings gives zeros for as long as it is off).
+ */
+class MicHealth(
+  private val stallMs: Long = STALL_MS,
+  private val reopenGapMs: Long = REOPEN_GAP_MS,
+) {
+  enum class Step { OK, WAIT, REOPEN }
+
+  /** When the mic last gave real audio (anything but exact zeros). */
+  @Volatile var lastAudioAt = -1L
+    private set
+  @Volatile private var openedAt = -1L
+  private var badSince = -1L
+  private var lastReopen = Long.MIN_VALUE / 2
+  private var gap = 0L
+  /** The reason for the last [Step.REOPEN], for the log. */
+  var why = ""
+    private set
+
+  /** The recorder was opened (or opened again) at [now]. */
+  fun opened(now: Long) {
+    badSince = -1L
+    openedAt = now
+  }
+
+  /** One read at [now]: [n] samples (an AudioRecord error code when negative) of [samples]. */
+  fun read(n: Int, samples: FloatArray, now: Long): Step {
+    if (n > 0 && !allZero(samples, n)) {
+      lastAudioAt = now
+      badSince = -1L
+      gap = 0L
+      return Step.OK
+    }
+    if (badSince < 0) badSince = now
+    val bad = now - badSince
+    // An error code at once (a dead recorder keeps returning it); nothing or silence after a while.
+    val reopen = n < 0 || bad >= stallMs
+    if (!reopen || now - lastReopen < gap) return if (n > 0) Step.OK else Step.WAIT
+    lastReopen = now
+    gap = if (gap == 0L) reopenGapMs else minOf(gap * 2, MAX_GAP_MS)
+    why = when {
+      n < 0 -> "read error $n"
+      n == 0 -> "no audio for $bad ms"
+      else -> "only silence (zeros) for $bad ms"
+    }
+    badSince = -1L
+    return Step.REOPEN
+  }
+
+  /** Whether the mic has given no real audio for [stallMs] (seen from another thread). */
+  fun stalled(now: Long): Boolean = openedAt >= 0 && now - maxOf(lastAudioAt, openedAt) >= stallMs
+
+  companion object {
+    const val STALL_MS = 2000L
+    const val REOPEN_GAP_MS = 3000L
+    const val MAX_GAP_MS = 60_000L
+
+    fun allZero(samples: FloatArray, n: Int): Boolean {
+      for (i in 0 until minOf(n, samples.size)) if (samples[i] != 0f) return false
+      return true
+    }
   }
 }

@@ -1696,6 +1696,58 @@ answers to a card (yes, no, cancel, another language) and 4 other requests asked
   mention in my voice (weather ignored again). Heard with its name was 9/10 every time, one case
   trading places, so the examples stay as on main.
 
+### What a delete request deletes, and a question in a voice not known (5 Dec 2026)
+
+Two misses left by the card work above. Cloud runner, Gemma 4 E2B; main is decide 202/211, own
+life and bugs 117/133, card cases 15/16, heard with its name 9/10.
+
+**"Delete my reminder to call the bank" went to `delete_event`**, with a card waiting (card,
+then C, then `delete_event`) and without one, while "Delete the reminder about the dentist" and
+"Delete my reminder to water the test plant" went to `todo_list`. Saying "not reminders" or "not
+routines" on a tool's line had cost three routing cases each time it was tried (above), so the
+sorter's kept prompt is left as it is. Instead, when the sorter picks `delete_event` for a
+request of its own, the model says what kind of thing is to go in a pass of its own
+(`DELETE_SYSTEM`, 950 characters, read only then: a forced choice by letter with five made-up
+worked cases, as the reply pass and the card's) and that kind's own tool takes the request: a
+calendar event, a reminder or to-do (`todo_list`), a routine, a note, a contact, an alarm, what
+Sidekick itself saved (`app_setting`), or something else (the sorter's pick stands). Not asked
+for a reply to the last exchange ("delete it": the words alone don't say what) or a request in
+several parts. Cost: one short pass on calendar deletes only.
+
+**"Sidekick, what's the weather tomorrow?" in a voice not known was ignored.** A heard line in a
+voice not known reaches the sorter only while no owner's voice is saved, when anyone may ask, so
+"whose voice is not known" said nothing and pulled toward ignore. It is now left out
+(`VOICE_WORDS`), and the line reads as the ignore line's own two examples do. On one run the
+sorter then gave that line two words ("answer, weather": the name sorted as a thing of its own);
+a heard line that is not ignored and got a word for more than one thing is now sorted again as
+the typed request it holds (`decide.ts`).
+
+| Run                                                             | Decide (211)  | Own life and bugs | Card cases | Heard with its name |
+| --------------------------------------------------------------- | ------------- | ----------------- | ---------- | ------------------- |
+| main (3–4 Dec)                                                  | 202           | 117/133           | 15/16      | 9/10                |
+| Delete pass with 7 kinds, voice words left out (2 runs)         | 202, 202      | 123/138           | 16/16      | 12/12               |
+| …and the kind "what you saved" (`app_setting`), asked once      | 202           | 125/138           | 15/16      | 11/12               |
+| …classes and sessions named, a heard line sorted again (3 runs) | 202, 202, 202 | 124/138           | 16/16      | 12/12               |
+
+- Cases added (made up): five deletes in the own-life group (the bank reminder with no card, a
+  reminder cancelled, a to-do removed, two calendar events), two heard lines in a voice not known
+  (a task, a mention), and a fill case for the bank reminder.
+- First run: every new case right on both runs, no case changed between the runs, and none of
+  the 211 moved. "Delete everything you kept today" stayed on `delete_event` (the pass had no
+  kind for it), so the kind "what you, the assistant, saved or kept" was added: right on the
+  next run.
+- That run, asked once, had two misses of its own: "Delete my gym session on Saturday" with the
+  calendar card waiting went on to `todo_list` (the pass said a reminder), and the weather line
+  got two words. The first kind's words now name classes and sessions, with a swimming lesson
+  as a worked case; the second is the re-sort above.
+- Last run (the code as shipped): every new case right, decide 202/211 as on main, no case
+  changed. Its three runs gave the same reply to every prompt, so they are one measure, not
+  three; the run before it, on nearly the same code, had 15/16 and 11/12.
+- The own-life group read 123, 125 and 124 of 138 over the runs (14 misses in the last one, none
+  of them a delete); which cases moved between runs was not looked into.
+- Fill with the bank case: 268/273 (main 268/272; the bank case right).
+- Nothing here was tried on a phone (docs/retest/feat-trust-routing.md).
+
 ### Sidekick's own state, the phone's state and phone control (5 Dec 2026, cloud model benches)
 
 Three existing tools took on more, with no new tool. Each row is one run of `model-benches.yml`
@@ -1706,6 +1758,7 @@ so the totals grow; "old cases" is the score on the cases main has.
 | Branch                                                                                | Decide (211) | Own life and bugs          | Fill                                        | Context | Sheet | Multi |
 | ------------------------------------------------------------------------------------- | ------------ | -------------------------- | ------------------------------------------- | ------- | ----- | ----- |
 | `feat/phone-1-about`: `help` also reads Sidekick's version, resources and permissions | 201          | 119/139 (6 new, all right) | 271/277 (5 new, 4 right; old cases 267/272) | 97/102  | 18/18 | 42/52 |
+| `feat/phone-2-status`: `phone_info` reads the phone's state                           | 201          | 131/147 (8 new, 6 right)   | 278/285 (8 new, 4 right; old cases 269/272) | not run | 18/18 | 41/52 |
 
 - `help`: the tool line gained "or its own state: version, updates, what's new, models, storage
   and memory use, permissions" (90 characters), and its argument three values (`version`,
@@ -1715,6 +1768,20 @@ so the totals grow; "old cases" is the score on the cases main has.
   written as the key (not rerun).
 - Prompt budgets: the sorter rows grew by 90 characters, to 11,176 / 10,508 / 10,743 / 10,933
   (`prompt-sizes-test.ts`).
+- `phone_info`: the line now starts "read the phone's state, changing nothing" and names
+  memory, the switches, levels, the model and system version and installed apps; `phone_setting`
+  starts "change a phone setting". With the first wording (a list of what is read, no "changing
+  nothing") decide was 199/211: "Is Bluetooth on?" and "Is dark mode on?" went to
+  `phone_setting` and "Is my app up to date?" to `phone_info`. With the wording in the row the
+  app question went back to `help` (its line says "is the app up to date"); the two switch
+  questions still went to `phone_setting`, so the sorter examples gained "Is the hotspot switched
+  on?" → `phone_info` (not rerun on this branch; the next row has it). Sheet and multi are from
+  the first wording's run.
+- In the argument step the model named the thing for the part (`{"what": "Bluetooth"}`,
+  `{"connections": "Bluetooth"}`, `{"app": "WhatsApp"}`); `phoneInfoArgs` now reads these (the
+  hint's own lists say which part holds what; not rerun). "Is my app up to date?" listed every
+  part once and was asked again.
+- Prompt budgets: the sorter rows grew by 282 characters, to 11,458 / 10,790 / 11,025 / 11,215.
 
 ### Thinking
 
@@ -2283,3 +2350,14 @@ largest ocean), word problems to `calculate`, routines to `reminder`, camera vs 
 reminders and alarms deleted through `delete_event` (a confirm card comes first), Sidekick's own
 settings vs `help`. Used only until the kept prompt is in: usually the first request after a
 start.
+
+## Video bench (`bench/video`, built 5 Dec 2026, not yet run)
+
+The answer pass on frames cut from the generated test videos (`scripts/video-fixtures`): 40 questions
+(live reads of signs, keys and objects in a house and on a desk, trees, counting by looking, with the
+frames recall should have found handed over), scored by `score.ts` against the truth files. Run it with
+`model-benches.yml` and `bench=video`, or `bash bench/video/run.sh MODEL VIDEO_DIR OUT --runs 5`.
+`VIDEO_PROMPTS=<module>` swaps the prompt builder (the default is the current camera answer's short
+system prompt), so the live-video recall work can be scored with the same table. No score is recorded
+here yet: the bench was written in a session with no model and no network to fetch one; the first
+run's baseline goes in this section.

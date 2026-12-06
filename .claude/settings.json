@@ -30,5 +30,8 @@
   },
   "permissions": {
     "allow": ["mcp__claude-code-remote__send_message"]
+  },
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
   }
 }

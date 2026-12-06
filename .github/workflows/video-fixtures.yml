@@ -1,0 +1,28 @@
+# The generated test videos (scripts/video-fixtures) are built here and checked against their truth
+# files and stored picture grids, so a change to the generator (or to ffmpeg, Pillow or espeak-ng)
+# that moves a sign, a gate or a spoken line is caught. Nothing is kept: the videos are built on the
+# laptop for the phone tests (docs/retest/feat-vid-rig.md).
+name: Video fixtures
+on:
+  pull_request:
+    paths:
+      - 'scripts/video-fixtures/**'
+      - '.github/workflows/video-fixtures.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core
+          python3 -m pip install --quiet pillow numpy
+      - name: Build
+        run: OUT="$RUNNER_TEMP/videos" scripts/video-fixtures/make-all.sh SK-WALK-01 SK-DESK-01 SK-KEYS-01 SK-SIGNS-01 SK-TREES-01 SK-COUNT-01 variants
+      - name: Check against the truth files and picture grids
+        run: python3 scripts/video-fixtures/verify.py "$RUNNER_TEMP/videos"

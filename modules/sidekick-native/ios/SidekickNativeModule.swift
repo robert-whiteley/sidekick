@@ -350,6 +350,9 @@ public class SidekickNativeModule: Module {
       ]
     }
 
+    // The iPhone's state, one part at a time, as JSON (PhoneStatus.swift): read when asked.
+    Function("phoneStatus") { (part: String) -> String in PhoneStatus.read(part) }
+
     Function("headphonesOn") { () -> Bool in
       let worn: [AVAudioSession.Port] = [
         .headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .usbAudio, .carAudio,
