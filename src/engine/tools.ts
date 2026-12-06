@@ -755,9 +755,7 @@ async function toolOutcome(
     case 'last_photo':
       return { kind: 'answer', lastPhoto: true };
     case 'look':
-      return { kind: 'answer', look: true };
-    case 'look_back':
-      return { kind: 'answer', look: lookArgs({ ...a, earlier: true }) };
+      return { kind: 'answer', look: lookArgs(a) };
     case 'calculate':
       // Cups of flour in grams handed to the sum tool: the request's own amount, units and
       // ingredient (cooking.ts), else the sum.

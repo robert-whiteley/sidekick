@@ -55,10 +55,11 @@ export type ToolSpec = {
 
 const s = (desc?: string, required = false): ArgSpec => ({ type: 'string', desc, required });
 const req = (desc?: string): ArgSpec => s(desc, true);
-const oneOf = (values: string[], required = false): ArgSpec => ({
+const oneOf = (values: string[], required = false, desc?: string): ArgSpec => ({
   type: 'string',
   values,
   required,
+  desc,
 });
 const bool = (required = true, desc?: string): ArgSpec => ({ type: 'boolean', required, desc });
 const num = (min: number, max: number, required = false, desc?: string): ArgSpec => ({
@@ -759,27 +760,24 @@ export const TOOLS: ToolSpec[] = [
     args: { name: req() },
   },
   {
-    // The camera now: assistant.ts answers from its last frames (camera off: it says so). What it
-    // saw earlier is look_back. "What am I looking at right now?" was taken as a watch.
+    // The camera: its view now (assistant.ts answers from its last frames; camera off: it says
+    // so), or what it saw earlier (memory/recall.ts searches the kept frames). The model says
+    // which through the arguments; no word list does ("What am I looking at right now?" was
+    // taken as a watch, camera on or off).
     name: 'look',
-    desc: 'say what the camera sees now, or its last view (what I am looking at, what a sign in view says)',
-    kind: 'info',
-    args: {},
-  },
-  {
-    // What the camera kept (memory/recall.ts searches the stored frames), with the camera on or
-    // off. The sorter's pick carries the tense: the argument step cannot be trusted with it
-    // (bench: `earlier` was left out or false for half the past-tense questions).
-    name: 'look_back',
-    desc: 'a question in the past tense about what the camera saw before, answered from its kept pictures (where did I leave something, when did I last see it, how many did I pass, show me the video)',
+    desc: 'say what the camera sees now (what I am looking at, what a sign in view says), or saw earlier (where I left something, when I last saw it, how many, show me the video)',
     kind: 'info',
     args: {
       thing: s('what to find or read, in a few words'),
-      when: s('time words, if said'),
+      earlier: bool(
+        true,
+        'true if it was in the past (did, left, passed, ago), false if in view now',
+      ),
+      when: s('the time words of the request, like "five minutes ago" or "this morning"'),
       during: s('what was being said then, if said'),
       count: bool(false, 'how many'),
-      show: oneOf(['photo', 'clip']),
-      order: oneOf(['newest', 'oldest']),
+      show: oneOf(['photo', 'clip'], false, 'clip when asked for the video'),
+      order: oneOf(['newest', 'oldest'], false, 'oldest for the first time, else newest'),
     },
   },
   {
@@ -1161,7 +1159,6 @@ export const NOT_IN_ROUTINES = new Set([
   // The chat screen's own: a routine has no chat to clear, no camera view and no feedback to give.
   'new_chat',
   'look',
-  'look_back',
   'last_photo',
   'show_saved',
   'feedback',

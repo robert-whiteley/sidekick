@@ -149,7 +149,7 @@ export async function decideRequest(
       (t.name !== 'edit_photo' || opts.photo) &&
       (t.name !== 'lens_search' || opts.photo) &&
       // With a photo sent, a question is about that photo, not the camera or an earlier photo.
-      (!(t.name === 'look' || t.name === 'look_back') || !opts.photo) &&
+      (t.name !== 'look' || !opts.photo) &&
       (t.name !== 'last_photo' || !opts.photo) &&
       offeredNow(t.name, opts.device ?? {}) &&
       (t.name !== 'smart_home' || opts.smartHome) &&
