@@ -1,0 +1,17 @@
+package dev.sidekick.engine.camera
+
+import android.content.Context
+import expo.modules.kotlin.modules.ModuleDefinitionBuilder
+
+/**
+ * The live camera's wake-time frame functions, kept out of SidekickNativeModule.kt (one line there
+ * registers them). The rest of the camera functions are still beside the others in that file.
+ */
+fun ModuleDefinitionBuilder.cameraFrameFunctions(context: () -> Context) {
+  /** The wake word was heard (or push-to-talk began) at [atMs]: see [LiveCapture.markWake]. */
+  Function("cameraMarkWake") { atMs: Double? -> LiveCapture.markWake(atMs?.toLong()?.takeIf { it > 0 } ?: System.currentTimeMillis()) }
+  /** About [n] frames from around a question's wake time (0 = the last wake), as files; oldest first. */
+  Function("cameraFramesAt") { atMs: Double, n: Int -> LiveCapture.framesAt(context(), atMs.toLong(), n) }
+  /** Up to [n] of the last 30 s of frames between two times, spread, as files; oldest first. */
+  Function("cameraRingFrames") { fromMs: Double, toMs: Double, n: Int -> LiveCapture.ringFrames(context(), fromMs.toLong(), toMs.toLong(), n) }
+}

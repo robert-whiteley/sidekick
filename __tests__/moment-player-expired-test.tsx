@@ -24,6 +24,11 @@ jest.mock('@/memory/frames', () => ({
   videoSegments: (...a: unknown[]) => mockSegs(...a),
   framesNear: (...a: unknown[]) => mockNear(...a),
 }));
+const mockIphone = jest.fn(() => false);
+jest.mock('@/engine/platform-text', () => ({
+  ...jest.requireActual('@/engine/platform-text'),
+  onIphone: () => mockIphone(),
+}));
 jest.mock('@/memory/media-files', () => ({ keptFile: (p?: string | null) => p ?? null }));
 
 const at = 1_000_000;
@@ -102,4 +107,13 @@ test('half the clip is gone: it plays and says part of the video is not kept', a
     expect(screen.getByText('Part of the video is no longer kept.')).toBeTruthy(),
   );
   expect(screen.getByLabelText('Play')).toBeTruthy();
+});
+
+test('on the iPhone, which records no video, the pictures are shown and it says so', async () => {
+  mockIphone.mockReturnValue(true);
+  mockSegs.mockResolvedValue([]);
+  mockNear.mockResolvedValue([{ at, path: '/f/1.jpg' }]);
+  await render(<MomentPlayer momentAt={at} kind="video" path="/f/1.jpg" />);
+  await waitFor(() => expect(screen.getByText(/iPhone does not record video/)).toBeTruthy());
+  mockIphone.mockReturnValue(false);
 });

@@ -591,3 +591,71 @@ class MicHealthTest {
     assertFalse(h.stalled(9_000 + MicHealth.STALL_MS - 1))
   }
 }
+
+class BacklogTest {
+  private fun chunk(v: Float, n: Int = 512) = FloatArray(n) { v }
+
+  @Test
+  fun heardWhileTheModelsLoadedComesBackOldestFirst() {
+    // vc23: "Hey Sidekick, …" said while the app started was never heard.
+    val b = Backlog()
+    b.add(chunk(1f))
+    b.add(chunk(2f))
+    val into = FloatArray(512)
+    assertEquals(512, b.take(into))
+    assertEquals(1f, into[0])
+    assertEquals(2 * 512 - 512, b.samples)
+    assertEquals(512, b.take(into))
+    assertEquals(2f, into[511])
+    assertNull(b.take(into))
+    assertEquals(0, b.samples)
+  }
+
+  @Test
+  fun keepsOnlyTheNewestWhenTheLoadIsLong() {
+    val b = Backlog(maxSamples = 1024)
+    for (i in 1..5) b.add(chunk(i.toFloat()))
+    assertEquals(1024, b.samples)
+    val into = FloatArray(512)
+    b.take(into)
+    assertEquals(4f, into[0])
+  }
+
+  @Test
+  fun aShortChunkKeepsItsLength() {
+    val b = Backlog()
+    b.add(chunk(3f, 100))
+    val into = FloatArray(512)
+    assertEquals(100, b.take(into))
+  }
+
+  @Test
+  fun catchingUpTakesInWhatTheRecorderHoldsWithoutWaiting() {
+    val b = Backlog()
+    b.add(chunk(1f))
+    var reads = 0
+    b.pull { buf ->
+      reads++
+      if (reads <= 2) {
+        buf.fill(9f)
+        buf.size
+      } else 0
+    }
+    assertEquals(3, reads) // stopped at the first read with nothing
+    assertEquals(3 * 512, b.samples)
+    b.pull { -3 } // an error: nothing added
+    assertEquals(3 * 512, b.samples)
+    val into = FloatArray(512)
+    b.take(into)
+    assertEquals(1f, into[0]) // the older audio first
+  }
+
+  @Test
+  fun clearDropsEverything() {
+    val b = Backlog()
+    b.add(chunk(1f))
+    b.clear()
+    assertEquals(0, b.samples)
+    assertNull(b.take(FloatArray(512)))
+  }
+}
