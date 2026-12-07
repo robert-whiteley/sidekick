@@ -23,7 +23,7 @@ import {
   sorterSystem,
   TURN_TOOLS,
 } from '@/engine/decide-logic';
-import { ALL_SPOKEN, ANSWER_STYLE_MAX, systemPrompt, withAnswerStyle } from '@/engine/prompts';
+import { ALL_SPOKEN, systemPrompt } from '@/engine/prompts';
 import { EDIT_TOOL, PICTURE_TOOL, ROUTER_SYSTEM, SHEET_TOOL, TOOLS } from '@/engine/tools-logic';
 
 declare const __dirname: string;
@@ -77,13 +77,6 @@ const BUDGETS: Budget[] = [
     chars: 1170,
     date: '2026-11-29',
     why: '1,114 characters: the Android prompt and the iPhone part.',
-  },
-  {
-    name: 'chat system prompt with the user’s own "How Sidekick answers" at its longest',
-    text: withAnswerStyle(systemPrompt('ios'), 'x'.repeat(ANSWER_STYLE_MAX * 2)),
-    chars: 1170 + 40 + ANSWER_STYLE_MAX,
-    date: '2026-11-29',
-    why: 'the answer style is the user’s own setting, cut to ANSWER_STYLE_MAX.',
   },
   {
     name: 'background listener addition',

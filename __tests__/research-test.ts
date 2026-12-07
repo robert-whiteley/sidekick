@@ -252,8 +252,9 @@ describe('research()', () => {
       (l) => status.push(l),
       d,
     );
-    expect(r.queries).toEqual(['tidal power how it works', 'tidal power UK sites']);
-    expect(d.search).toHaveBeenCalledTimes(2);
+    // The request's own words are searched while the model plans, then the plan's searches.
+    expect(r.queries).toEqual(['tidal power', 'tidal power how it works', 'tidal power UK sites']);
+    expect(d.search).toHaveBeenCalledTimes(3);
     expect(d.read).toHaveBeenCalledTimes(2); // the Wikipedia page once
     expect(r.web.map((w) => w.ref)).toEqual([1, 2]);
     expect(r.text).toBe('Tidal power uses tides [1]. Sites exist [2]. Wrong .');
@@ -295,7 +296,8 @@ describe('research()', () => {
       (s) => status.push(s),
       d,
     );
-    expect(asked).toEqual([7]); // 2 searches × 2 + 3 reads
+    // The early search is not sent (it would need 2 + 3 at once); the plan's 2 searches × 2 + 3 reads.
+    expect(asked).toEqual([5, 7]);
     expect(waits).toEqual([1000, 1000, 500]);
     expect(status).toContain("Waiting 3 s for Wikipedia's per-minute limit…");
     expect(d.search).toHaveBeenCalledTimes(2);

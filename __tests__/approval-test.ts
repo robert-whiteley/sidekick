@@ -196,6 +196,26 @@ describe('the gate in use', () => {
     expect(await p).toMatchObject({ ok: false });
     hk.setHomeKitNative(null);
   });
+  it('says a card is waiting for a tap while it is up, and not once it is answered', async () => {
+    // The answer's stall clock pauses while this is true (answer-watch.ts): a tool call that
+    // waited on a card ended as "that took too long on this phone" (Pixel 5, 7 Dec 2026).
+    expect(approvals().approvalWaiting()).toBe(false);
+    const p = approvals().gateTool('smart_home', { do: 'on', value: '' }, {});
+    await flush();
+    expect(card()).toBeTruthy();
+    expect(approvals().approvalWaiting()).toBe(true);
+    await tap('deny');
+    await p;
+    expect(approvals().approvalWaiting()).toBe(false);
+  });
+  it('a card taken away without a tap stops the waiting too', async () => {
+    const p = approvals().gateTool('smart_home', { do: 'on', value: '' }, {});
+    await flush();
+    expect(approvals().approvalWaiting()).toBe(true);
+    notices.dismiss(card()!.key);
+    expect(await p).toMatchObject({ ok: false });
+    expect(approvals().approvalWaiting()).toBe(false);
+  });
   it('Cancel stops it and is recorded', async () => {
     const p = approvals().gateTool('file_action', { do: 'share' }, {});
     await flush();

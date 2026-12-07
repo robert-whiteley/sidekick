@@ -83,7 +83,8 @@ defaults:
     shell: bash # with pipefail, so a step piped into tee still fails
 jobs:
   # Nothing is built, uploaded or updated while a heavy check (emulator flows, model benches,
-  # CodeQL) is red on main, or has not finished for this commit. Fix forward first.
+  # CodeQL) is red on main, or has not finished for this commit, nor while an app or release
+  # requirement in docs/requirements.yml is open. Fix forward first.
   gate:
     if: inputs.dry_run != true
     runs-on: ubuntu-latest
@@ -92,9 +93,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+      - run: node scripts/requirements-check.mjs --list
       - run: node scripts/heavy.mjs gate "$GITHUB_SHA" --wait 220
   plan:
     needs: gate
@@ -108,7 +110,7 @@ jobs:
       build_number: ${{ steps.number.outputs.n }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -219,7 +221,7 @@ jobs:
             /usr/local/share/boost /usr/share/swift /usr/local/share/powershell /usr/local/lib/node_modules/@angular
           df -h / | tail -1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -318,7 +320,7 @@ jobs:
     steps:
       - run: echo "IPA=$RUNNER_TEMP/sidekick.ipa" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm

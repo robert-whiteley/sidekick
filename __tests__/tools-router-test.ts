@@ -530,6 +530,45 @@ describe('running a tool', () => {
       error: 'minutes missing',
     });
   });
+  // Pixel 5, 7 Dec 2026: "Put my phone on silent" came as setting=ringer alone (the ringer went
+  // on) and "Brightness to 30 percent" as camera_setting with nothing set. The schema asks the
+  // model again with the reason; nothing is guessed from the words.
+  it('the ringer needs its mode, the brightness its level, a camera setting something to change', () => {
+    expect(validateCall({ tool: 'phone_setting', args: { setting: 'ringer' } })).toEqual({
+      ok: false,
+      error: 'change missing: ring, vibrate or silent for the ringer',
+    });
+    expect(
+      validateCall({ tool: 'phone_setting', args: { setting: 'ringer', change: 'silent' } }).ok,
+    ).toBe(true);
+    expect(validateCall({ tool: 'phone_setting', args: { setting: 'ringer', on: false } }).ok).toBe(
+      true,
+    );
+    expect(validateCall({ tool: 'phone_setting', args: { setting: 'brightness' } })).toEqual({
+      ok: false,
+      error: 'level missing: a percent, or change up, down or auto, for brightness',
+    });
+    expect(
+      validateCall({ tool: 'phone_setting', args: { setting: 'brightness', level: 30 } }).ok,
+    ).toBe(true);
+    expect(
+      validateCall({ tool: 'phone_setting', args: { setting: 'brightness', change: 'down' } }).ok,
+    ).toBe(true);
+    expect(validateCall({ tool: 'phone_setting', args: { setting: 'torch', on: true } }).ok).toBe(
+      true,
+    );
+    expect(validateCall({ tool: 'camera_setting', args: {} }).ok).toBe(false);
+    expect(validateCall({ tool: 'camera_setting', args: { lens: 'front' } }).ok).toBe(true);
+  });
+  it('a ringer call the model left without a mode is asked again and takes the corrected mode', async () => {
+    const ask = replies('{"setting":"ringer"}', '{"setting":"ringer","change":"silent"}');
+    const pick = await fillTool('Put my phone on silent', 'phone_setting', { ask, now: NOW });
+    expect(pick).toMatchObject({
+      tool: 'phone_setting',
+      args: { setting: 'ringer', change: 'silent' },
+    });
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
   it('the clipboard is added to a normal answer', async () => {
     expect(await runTool('clipboard', {}, 'what did I copy?', quiet, NOW)).toEqual({
       kind: 'answer',

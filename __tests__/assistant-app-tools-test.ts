@@ -89,7 +89,7 @@ jest.mock('@/engine/routines-store', () => ({
   routineRequest: () => null,
 }));
 jest.mock('@/engine/settings', () => ({
-  getSettings: () => ({ webLookup: false, answerStyle: '', offTheRecord: false }),
+  getSettings: () => ({ webLookup: false, offTheRecord: false }),
   onSettingsChange: () => () => {},
 }));
 jest.mock('@/engine/shared-doc', () => ({

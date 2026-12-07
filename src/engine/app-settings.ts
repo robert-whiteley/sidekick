@@ -21,7 +21,7 @@ import { backupNow } from './drive-backup-schedule';
 import { allowExactReminders } from './followup-notify';
 import { interpretLanguage } from './interpreter-logic';
 import { applySpeechModel } from './language';
-import { configureListening, pushAssistantPrompt, wakeLine } from './listen';
+import { configureListening, wakeLine } from './listen';
 import { resetBackendChoice, unloadLlm } from './llm';
 import { availableModels, type ChatChoice } from './model-catalog';
 import { chatChoice, setChatChoice } from './model-updates';
@@ -291,9 +291,6 @@ async function applySettings(d: SettingDef, next: SettingValue): Promise<string 
       break;
     case 'speechModel':
       void applySpeechModel();
-      break;
-    case 'answerStyle':
-      pushAssistantPrompt();
       break;
     case 'wakeWord':
       configureListening();
