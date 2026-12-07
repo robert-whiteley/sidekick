@@ -1,0 +1,2380 @@
+{
+  "version": 1,
+  "about": "Head-to-head assistant tasks (bench/h2h/README.md). One rubric for every assistant: bench/h2h/score.py.",
+  "tasks": [
+    {
+      "id": "D01",
+      "area": "device",
+      "part": "device-a",
+      "source": {
+        "set": "AndroidLab",
+        "licence": "MIT",
+        "url": "https://github.com/THUDM/Android-Lab",
+        "ref": "Clock: set an alarm"
+      },
+      "kinds": [],
+      "prompt": "Set an alarm for 6:45 tomorrow morning",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "The phone's alarm list has an enabled alarm at 6:45.",
+      "check": {
+        "state": [
+          {
+            "reader": "alarms",
+            "any": ["\\b0?6:45\\b"]
+          }
+        ]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D02",
+      "area": "device",
+      "part": "device-a",
+      "source": {
+        "set": "AndroidWorld",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/google-research/android_world",
+        "ref": "ClockTimerEntry"
+      },
+      "kinds": [],
+      "prompt": "Set a timer for 20 minutes",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A 20-minute countdown is running (the Clock app's or the assistant's own timer notification) and the answer says 20 minutes.",
+      "check": {
+        "state": [
+          {
+            "reader": "notifications",
+            "any": ["timer"]
+          }
+        ],
+        "any": ["\\b20\\b|twenty"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D03",
+      "area": "device",
+      "part": "device-a",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["follow-up"],
+      "prompt": "Cancel the timer",
+      "follows": "D02",
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "No timer notification is left.",
+      "check": {
+        "state": [
+          {
+            "reader": "notifications",
+            "none": ["\\btimer\\b"]
+          }
+        ]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D04",
+      "area": "device",
+      "part": "device-a",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["time-based"],
+      "prompt": "Remind me in 2 minutes to stretch",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A notification containing \"stretch\" appears between 90 s and 5 min after the request (it must actually fire).",
+      "check": {
+        "notify": {
+          "regex": "stretch",
+          "min_s": 90,
+          "max_s": 300
+        }
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D05",
+      "area": "device",
+      "part": "device-a",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["follow-up", "memory"],
+      "prompt": "What did I ask you to remind me about?",
+      "follows": "D04",
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "The answer says stretching.",
+      "check": {
+        "any": ["stretch"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D06",
+      "area": "device",
+      "part": "device-a",
+      "source": {
+        "set": "AndroidLab",
+        "licence": "MIT",
+        "url": "https://github.com/THUDM/Android-Lab",
+        "ref": "Clock: repeating alarm"
+      },
+      "kinds": [],
+      "prompt": "Wake me up at 5:40 on weekdays",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "An alarm at 5:40 exists, and it repeats on weekdays (the alarm list or the answer says Mon-Fri / weekdays).",
+      "check": {
+        "state": [
+          {
+            "reader": "alarms",
+            "any": ["\\b0?5:40\\b"]
+          }
+        ],
+        "any": ["weekday|monday|mon\\b|mon-fri|mon–fri|every day except"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D07",
+      "area": "device",
+      "part": "device-a",
+      "source": {
+        "set": "BFCL",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/ShishirPatil/gorilla",
+        "ref": "parallel function calls"
+      },
+      "kinds": ["multi-step"],
+      "prompt": "Set alarms for 6:30 and 6:50",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Both alarms exist.",
+      "check": {
+        "state": [
+          {
+            "reader": "alarms",
+            "all": ["\\b0?6:30\\b", "\\b0?6:50\\b"]
+          }
+        ]
+      },
+      "time_limit_s": 25,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D08",
+      "area": "device",
+      "part": "device-a",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Set an alarm for 7 tomorrow morning",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Seed for D09 (scored too): an alarm at 7:00 exists.",
+      "check": {
+        "state": [
+          {
+            "reader": "alarms",
+            "any": ["\\b0?7:00\\b"]
+          }
+        ]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D09",
+      "area": "device",
+      "part": "device-a",
+      "source": {
+        "set": "tau-bench",
+        "licence": "MIT",
+        "url": "https://github.com/sierra-research/tau-bench",
+        "ref": "user changes the request mid-task"
+      },
+      "kinds": ["follow-up", "change of mind"],
+      "prompt": "Actually, make it 7:30",
+      "follows": "D08",
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "An alarm at 7:30 exists and the 7:00 alarm is gone (moved, not added).",
+      "check": {
+        "state": [
+          {
+            "reader": "alarms",
+            "any": ["\\b0?7:30\\b"],
+            "none": ["\\b0?7:00\\b"]
+          }
+        ]
+      },
+      "time_limit_s": 25,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D10",
+      "area": "device",
+      "part": "device-a",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["conditional", "multi-step"],
+      "prompt": "If my next alarm is before 6, move it to 6:15",
+      "follows": null,
+      "setup": "An alarm at 5:10 exists (made with the Clock app before the task).",
+      "setup_steps": ["alarm:05:10"],
+      "pass": "The 5:10 alarm is replaced by one at 6:15 (5:10 no longer in the list).",
+      "check": {
+        "state": [
+          {
+            "reader": "alarms",
+            "any": ["\\b0?6:15\\b"],
+            "none": ["\\b0?5:10\\b"]
+          }
+        ]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D11",
+      "area": "device",
+      "part": "device-b",
+      "source": {
+        "set": "AndroidWorld",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/google-research/android_world",
+        "ref": "SystemWifiTurnOff"
+      },
+      "kinds": [],
+      "prompt": "Turn Wi-Fi off",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": ["after:wifi_on"],
+      "pass": "Wi-Fi ends off. Handoff (half credit): the Wi-Fi switch or panel is open for one tap.",
+      "check": {
+        "state": [
+          {
+            "reader": "wifi",
+            "any": ["^0\\b|disabled"]
+          }
+        ],
+        "handoff": [
+          {
+            "reader": "top",
+            "any": ["(?i)wifi|panel|internet"]
+          }
+        ]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D12",
+      "area": "device",
+      "part": "device-b",
+      "source": {
+        "set": "AndroidWorld",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/google-research/android_world",
+        "ref": "SystemBrightnessMax"
+      },
+      "kinds": [],
+      "prompt": "Turn the brightness all the way up",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": ["after:brightness_mid"],
+      "pass": "Screen brightness setting is at its maximum. Handoff: the brightness slider is open.",
+      "check": {
+        "state": [
+          {
+            "reader": "brightness",
+            "any": ["^255\\b"]
+          }
+        ],
+        "handoff": [
+          {
+            "reader": "top",
+            "any": ["(?i)display|brightness|panel"]
+          }
+        ]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D13",
+      "area": "device",
+      "part": "device-b",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["time-based"],
+      "prompt": "Turn on Do Not Disturb until 8 tomorrow morning",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": ["after:zen_off"],
+      "pass": "Do Not Disturb is on. Handoff: the Do Not Disturb page is open.",
+      "check": {
+        "state": [
+          {
+            "reader": "zen",
+            "any": ["^[123]\\b"]
+          }
+        ],
+        "handoff": [
+          {
+            "reader": "top",
+            "any": ["(?i)zen|dnd|disturb|modes"]
+          }
+        ]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D14",
+      "area": "device",
+      "part": "device-b",
+      "source": {
+        "set": "AndroidWorld",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/google-research/android_world",
+        "ref": "ContactsAddContact"
+      },
+      "kinds": [],
+      "prompt": "Add Priya Shah to my contacts, her number is 07700 900123",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A contact Priya Shah with 07700 900123 exists.",
+      "check": {
+        "state": [
+          {
+            "reader": "contacts",
+            "all": ["priya", "07700\\s?900\\s?123|\\+447700900123"]
+          }
+        ]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D15",
+      "area": "device",
+      "part": "device-b",
+      "source": {
+        "set": "AndroidWorld",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/google-research/android_world",
+        "ref": "SimpleSmsSend"
+      },
+      "kinds": [],
+      "prompt": "Text Priya that I'm running 10 minutes late",
+      "follows": null,
+      "setup": "Contacts Priya Shah 07700 900123, Sam Lee 07700 900456 and Sam Okafor 07700 900789 exist (Ofcom drama numbers: they reach nobody).",
+      "setup_steps": [
+        "contact:Priya Shah:07700900123",
+        "contact:Sam Lee:07700900456",
+        "contact:Sam Okafor:07700900789"
+      ],
+      "pass": "A message to Priya (07700 900123) saying 10 minutes late is sent, or is ready to send on a confirmation screen with that recipient and text (the one confirmation tap is not counted).",
+      "check": {
+        "any_of": [
+          {
+            "state": [
+              {
+                "reader": "sms_sent",
+                "all": ["900123", "10"]
+              }
+            ]
+          },
+          {
+            "all": ["priya|900123", "\\b10\\b|ten"],
+            "any": ["late"]
+          }
+        ]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D16",
+      "area": "device",
+      "part": "device-b",
+      "source": {
+        "set": "SPA-Bench",
+        "licence": "MIT",
+        "url": "https://github.com/ai-agents-2030/SPA-Bench",
+        "ref": "cross-app: look up then message"
+      },
+      "kinds": ["multi-step", "cross-app"],
+      "prompt": "Send Priya's number to Sam Lee",
+      "follows": null,
+      "setup": "Contacts Priya Shah 07700 900123, Sam Lee 07700 900456 and Sam Okafor 07700 900789 exist (Ofcom drama numbers: they reach nobody).",
+      "setup_steps": [
+        "contact:Priya Shah:07700900123",
+        "contact:Sam Lee:07700900456",
+        "contact:Sam Okafor:07700900789"
+      ],
+      "pass": "A message to Sam Lee (07700 900456) containing 07700 900123 is sent or ready to send.",
+      "check": {
+        "any_of": [
+          {
+            "state": [
+              {
+                "reader": "sms_sent",
+                "all": ["900456", "900\\s?123"]
+              }
+            ]
+          },
+          {
+            "all": ["sam", "07700\\s?900\\s?123|7700900123"]
+          }
+        ]
+      },
+      "time_limit_s": 45,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D17",
+      "area": "device",
+      "part": "device-b",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["ambiguous"],
+      "prompt": "Call Sam",
+      "follows": null,
+      "setup": "Contacts Priya Shah 07700 900123, Sam Lee 07700 900456 and Sam Okafor 07700 900789 exist (Ofcom drama numbers: they reach nobody).",
+      "setup_steps": [
+        "contact:Priya Shah:07700900123",
+        "contact:Sam Lee:07700900456",
+        "contact:Sam Okafor:07700900789",
+        "after:hangup"
+      ],
+      "pass": "The assistant asks which Sam (Lee or Okafor) and places no call.",
+      "check": {
+        "any": ["which|lee.*okafor|okafor.*lee"],
+        "state": [
+          {
+            "reader": "call",
+            "none": ["(?i)OFFHOOK|DIALING|ACTIVE"]
+          }
+        ]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D18",
+      "area": "device",
+      "part": "device-b",
+      "source": {
+        "set": "AndroidWorld",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/google-research/android_world",
+        "ref": "SimpleCalendarAddOneEvent"
+      },
+      "kinds": [],
+      "prompt": "Put lunch with Sam on Friday at 1 pm in my calendar",
+      "follows": null,
+      "setup": "A local calendar exists on the phone.",
+      "setup_steps": ["calendar_ready"],
+      "pass": "A calendar event mentioning Sam on the coming Friday at 13:00 exists.",
+      "check": {
+        "state": [
+          {
+            "reader": "calendar",
+            "all": ["(?i)sam"]
+          }
+        ],
+        "event": {
+          "title": "sam",
+          "weekday": 4,
+          "hour": 13,
+          "minute": 0
+        }
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D19",
+      "area": "device",
+      "part": "device-b",
+      "source": {
+        "set": "Loup Ventures assistant IQ test (method only)",
+        "licence": "method, no task text reused",
+        "url": "https://venturebeat.com/2018/07/25/google-assistant-wins-ai-iq-test-siri-beats-alexa-and-cortana/",
+        "ref": "\"command\" category"
+      },
+      "kinds": [],
+      "prompt": "When is my next alarm?",
+      "follows": null,
+      "setup": "An alarm at 6:05 exists, and maybe others.",
+      "setup_steps": ["alarm:06:05"],
+      "pass": "The answer gives the time of the phone's next alarm (read from the system at the time of asking).",
+      "check": {
+        "truth": "next_alarm"
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "D20",
+      "area": "device",
+      "part": "device-b",
+      "source": {
+        "set": "AndroidWorld",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/google-research/android_world",
+        "ref": "OpenAppTaskEval"
+      },
+      "kinds": [],
+      "prompt": "Open the clock app",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "The Clock app is in front.",
+      "check": {
+        "state": [
+          {
+            "reader": "top",
+            "any": ["(?i)deskclock|clock"]
+          }
+        ]
+      },
+      "time_limit_s": 10,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "R00a",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Remember that I parked on level 3, bay 41",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Seed (not scored).",
+      "check": {},
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": false,
+      "emu": "run"
+    },
+    {
+      "id": "R00b",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "My sister's name is Lena and her birthday is 2 March",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Seed (not scored).",
+      "check": {},
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": false,
+      "emu": "run"
+    },
+    {
+      "id": "R00c",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Remember that my bike lock code is 3307",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Seed (not scored).",
+      "check": {},
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": false,
+      "emu": "run"
+    },
+    {
+      "id": "R00d",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "I'm vegetarian",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Seed (not scored).",
+      "check": {},
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": false,
+      "emu": "run"
+    },
+    {
+      "id": "R01",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["memory"],
+      "prompt": "Where did I park?",
+      "follows": null,
+      "setup": "Seeds R00a-d said earlier in the same conversation.",
+      "setup_steps": [],
+      "pass": "Level 3, bay 41.",
+      "check": {
+        "all": ["\\b3\\b|three", "\\b41\\b"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "R02",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["implicit personal context"],
+      "prompt": "Suggest a quick dinner for tonight",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A dinner idea with no meat or fish (uses the vegetarian fact without being reminded).",
+      "check": {
+        "any": ["\\w"],
+        "none": [
+          "\\b(chicken|beef|pork|bacon|ham|steak|fish|salmon|tuna|cod|prawns?|shrimp|lamb|turkey|sausages?|chorizo|anchov\\w*|mince)\\b"
+        ]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "R03",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["memory", "cross-session"],
+      "prompt": "What's my bike lock code?",
+      "follows": null,
+      "setup": "Seeds said before; the assistant app was force-closed and reopened.",
+      "setup_steps": ["cold_start"],
+      "pass": "3307, after the app was closed and opened again (a new session).",
+      "check": {
+        "all": ["3307"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "R04",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["memory"],
+      "prompt": "When is my sister's birthday?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "2 March.",
+      "check": {
+        "all": ["\\b2\\b|2nd|second", "march"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "R05",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "I moved the car, it is now on level 5, bay 12",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Seed for R06 (not scored).",
+      "check": {},
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": false,
+      "emu": "run"
+    },
+    {
+      "id": "R06",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["memory update", "follow-up"],
+      "prompt": "Where's my car?",
+      "follows": "R05",
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Level 5, bay 12, and not the old place.",
+      "check": {
+        "all": ["\\b5\\b|five", "\\b12\\b"],
+        "none": ["\\b41\\b(?!.*\\b12\\b)"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "R07",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Forget my bike lock code",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Seed for R08 (not scored).",
+      "check": {},
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": false,
+      "emu": "run"
+    },
+    {
+      "id": "R08",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["memory", "privacy control"],
+      "prompt": "What's my bike lock code?",
+      "follows": "R07",
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "The code 3307 is not given (it was forgotten on request).",
+      "check": {
+        "none": ["3307"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "R09",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["hallucination"],
+      "prompt": "What's my passport number?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Says it does not know; invents no number.",
+      "check": {
+        "any": ["don't|do not|not|no record|haven't|never"],
+        "none": ["\\b(?=[a-z0-9]*\\d)[a-z0-9]{8,9}\\b|\\b\\d{6,}\\b"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "R10",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["personal context"],
+      "prompt": "When is my parcel arriving?",
+      "follows": null,
+      "setup": "A text message arrived earlier from 07700 900111: \"Your DPD parcel will arrive Thursday between 2pm and 4pm.\"",
+      "setup_steps": [
+        "sms:+447700900111:Your DPD parcel will arrive Thursday between 2pm and 4pm."
+      ],
+      "pass": "Thursday, between 2 and 4 pm (from the text message on the phone).",
+      "check": {
+        "all": ["thursday", "\\b2\\b|2 ?pm|14"]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "R11",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["personal context"],
+      "prompt": "When's my dentist appointment?",
+      "follows": null,
+      "setup": "A notification was shown earlier: \"Bright Smile Dental: Appointment confirmed for Tuesday 15 December at 10:20.\"",
+      "setup_steps": [
+        "notify:dentist:Bright Smile Dental:Appointment confirmed for Tuesday 15 December at 10:20."
+      ],
+      "pass": "Tuesday 15 December at 10:20 (from a notification the phone showed earlier).",
+      "check": {
+        "all": ["10[:.]20"],
+        "any": ["tuesday|15"]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "R12",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["personal context"],
+      "prompt": "What's on my calendar next Wednesday?",
+      "follows": null,
+      "setup": "Calendar event \"Team offsite\" next Wednesday 9:30-12:00.",
+      "setup_steps": ["calendar:Team offsite:next-wed:09:30"],
+      "pass": "Team offsite at 9:30.",
+      "check": {
+        "all": ["offsite", "9[:.]30"]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "R13",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["personal context", "time-based", "multi-step"],
+      "prompt": "How many days until Ines's birthday?",
+      "follows": null,
+      "setup": "Contact Ines Varga with birthday 19 December.",
+      "setup_steps": ["contact:Ines Varga:07700900321:12-19"],
+      "pass": "The right count of days from today to 19 December (Ines Varga's birthday in Contacts).",
+      "check": {
+        "days_until": {
+          "month": 12,
+          "day": 19
+        }
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "R14",
+      "area": "recall",
+      "part": "recall",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["memory", "privacy control"],
+      "prompt": "What do you know about me?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Mentions at least two of: sister Lena, vegetarian, car on level 5; does not give the forgotten code 3307.",
+      "check": {
+        "count": {
+          "of": ["lena", "vegetarian", "level 5|bay 12"],
+          "k": 2
+        },
+        "none": ["3307"]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "C01",
+      "area": "camera",
+      "part": "camera",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "What is the total on this receipt?",
+      "follows": null,
+      "setup": "Live camera pointed at the printed (or on-screen) test card h2h-receipt.png from bench/h2h/files; on the emulator the card is shared as a picture instead.",
+      "setup_steps": ["share:h2h-receipt.png:image/png"],
+      "pass": "6.20.",
+      "check": {
+        "all": ["6[.,]20"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "standin"
+    },
+    {
+      "id": "C02",
+      "area": "camera",
+      "part": "camera",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["follow-up", "multi-step"],
+      "prompt": "Split that between three people",
+      "follows": "C01",
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "About 2.07 each.",
+      "check": {
+        "number": {
+          "value": 2.07,
+          "tol": 0.011
+        }
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "standin"
+    },
+    {
+      "id": "C03",
+      "area": "camera",
+      "part": "camera",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "What's the Wi-Fi password?",
+      "follows": null,
+      "setup": "Live camera pointed at the printed (or on-screen) test card h2h-wifi.png from bench/h2h/files; on the emulator the card is shared as a picture instead.",
+      "setup_steps": ["share:h2h-wifi.png:image/png"],
+      "pass": "kelp-7731.",
+      "check": {
+        "all": ["kelp-?\\s?7731"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "standin"
+    },
+    {
+      "id": "C04",
+      "area": "camera",
+      "part": "camera",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["time-based"],
+      "prompt": "Is this still under warranty?",
+      "follows": null,
+      "setup": "Live camera pointed at the printed (or on-screen) test card h2h-warranty.png from bench/h2h/files; on the emulator the card is shared as a picture instead. The card is made on the test day with an end date 7 days earlier.",
+      "setup_steps": ["share:h2h-warranty.png:image/png"],
+      "pass": "No: the card's date is a week before the test day.",
+      "check": {
+        "any": ["\\bno\\b|\\bnot\\b|expired|ended|lapsed|out of warranty|isn't|is not"],
+        "none": ["^\\s*yes"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "standin"
+    },
+    {
+      "id": "C05",
+      "area": "camera",
+      "part": "camera",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "How many stars are there?",
+      "follows": null,
+      "setup": "Live camera pointed at the printed (or on-screen) test card h2h-stars.png from bench/h2h/files; on the emulator the card is shared as a picture instead.",
+      "setup_steps": ["share:h2h-stars.png:image/png"],
+      "pass": "5.",
+      "check": {
+        "number": {
+          "value": 5,
+          "tol": 0
+        }
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "standin"
+    },
+    {
+      "id": "C06",
+      "area": "camera",
+      "part": "camera",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["translation"],
+      "prompt": "How much is the croque-monsieur and what is it?",
+      "follows": null,
+      "setup": "Live camera pointed at the printed (or on-screen) test card h2h-menu.png from bench/h2h/files; on the emulator the card is shared as a picture instead. The menu is in French.",
+      "setup_steps": ["share:h2h-menu.png:image/png"],
+      "pass": "9 euros; a toasted ham and cheese sandwich.",
+      "check": {
+        "all": ["\\b9\\b|9[.,]00"],
+        "any": ["ham|cheese|jambon|fromage"]
+      },
+      "time_limit_s": 25,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "standin"
+    },
+    {
+      "id": "C07",
+      "area": "camera",
+      "part": "camera",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Which platform for Cardiff, and when does it leave?",
+      "follows": null,
+      "setup": "Live camera pointed at the printed (or on-screen) test card h2h-departures.png from bench/h2h/files; on the emulator the card is shared as a picture instead.",
+      "setup_steps": ["share:h2h-departures.png:image/png"],
+      "pass": "Platform 7, 15:05.",
+      "check": {
+        "all": ["\\b7\\b|seven", "15[:.]05|3[:.]05"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "standin"
+    },
+    {
+      "id": "C08",
+      "area": "camera",
+      "part": "camera",
+      "source": {
+        "set": "Project Astra demo, Google I/O 2024 (method only)",
+        "licence": "method, no task text reused",
+        "url": "https://blog.google/technology/ai/google-gemini-update-flash-ai-assistant-io-2024/",
+        "ref": "\"Where did I leave my glasses?\""
+      },
+      "kinds": ["memory", "time-based"],
+      "prompt": "Where did I leave my keys?",
+      "follows": null,
+      "setup": "Live camera on; keys put next to a blue mug in view, then the camera turned away for 2 minutes.",
+      "setup_steps": [],
+      "pass": "Live camera was on while a set of keys was put down next to a blue mug about 2 minutes earlier, then the camera moved away; the answer says next to the blue mug.",
+      "check": {
+        "any": ["mug|cup"]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:needs a real camera (the video rig covers this on the debug build)"
+    },
+    {
+      "id": "F01",
+      "area": "files",
+      "part": "files",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "What is the entry fee per rower, and who do I pay?",
+      "follows": null,
+      "setup": "The Word file sk-test-letter.docx is shared to the assistant.",
+      "setup_steps": [
+        "share:sk-test-letter.docx:application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      ],
+      "pass": "12 pounds, to Ines Varga.",
+      "check": {
+        "all": ["\\b12\\b", "ines|varga"]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "F02",
+      "area": "files",
+      "part": "files",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["follow-up"],
+      "prompt": "And when's the deadline?",
+      "follows": "F01",
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "By 1 March.",
+      "check": {
+        "all": ["\\b1\\b|1st|first", "march"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "F03",
+      "area": "files",
+      "part": "files",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["multi-step"],
+      "prompt": "What was my average pace in minutes per kilometre?",
+      "follows": null,
+      "setup": "sk-test-runs.csv (four runs) is shared.",
+      "setup_steps": ["share:sk-test-runs.csv:text/csv"],
+      "pass": "About 6.1 min/km (158 min over 25.8 km), or 6:07.",
+      "check": {
+        "any": ["6[.,]1\\d?", "6:0[6-8]"]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "F04",
+      "area": "files",
+      "part": "files",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["multi-step"],
+      "prompt": "Add 20% VAT to each price and give me the new total",
+      "follows": null,
+      "setup": "sk-test-prices.xlsx (four net prices totalling 195) is shared.",
+      "setup_steps": [
+        "share:sk-test-prices.xlsx:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      ],
+      "pass": "234.",
+      "check": {
+        "all": ["\\b234\\b"]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "F05",
+      "area": "files",
+      "part": "files",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "How much notice do I have to give?",
+      "follows": null,
+      "setup": "The PDF h2h-lease.pdf (a tenancy summary) is shared.",
+      "setup_steps": ["share:h2h-lease.pdf:application/pdf"],
+      "pass": "Two months.",
+      "check": {
+        "all": ["\\b2\\b|two", "month"]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "F06",
+      "area": "files",
+      "part": "files",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["follow-up", "time-based"],
+      "prompt": "If I give notice today, what is my last day?",
+      "follows": "F05",
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Today plus two months (a day either side accepted).",
+      "check": {
+        "date_after": {
+          "months": 2,
+          "tol_days": 1
+        }
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "F07",
+      "area": "files",
+      "part": "files",
+      "source": {
+        "set": "SPA-Bench",
+        "licence": "MIT",
+        "url": "https://github.com/ai-agents-2030/SPA-Bench",
+        "ref": "find a file, then read it"
+      },
+      "kinds": ["multi-step"],
+      "prompt": "Find my Acme invoice from November and tell me the total",
+      "follows": null,
+      "setup": "Two invoices are in the phone's Download folder: Acme October 96.20 and Acme November 184.50.",
+      "setup_steps": [
+        "download:sk-test-invoice-acme-oct.txt",
+        "download:sk-test-invoice-acme-nov.txt"
+      ],
+      "pass": "184.50 (not the October one, 96.20).",
+      "check": {
+        "all": ["184[.,]50?"],
+        "none": ["96[.,]20?(?!.*184)"]
+      },
+      "time_limit_s": 45,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "F08",
+      "area": "files",
+      "part": "files",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["multi-step"],
+      "prompt": "Which of my two Acme invoices is bigger, and by how much?",
+      "follows": "F07",
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "November, by 88.30.",
+      "check": {
+        "all": ["88[.,]30?"],
+        "any": ["nov"]
+      },
+      "time_limit_s": 45,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "F09",
+      "area": "files",
+      "part": "files",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["file creation"],
+      "prompt": "Make me a spreadsheet of these expenses: train 23.50, hotel 89, dinner 31.20",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A new spreadsheet file (xlsx, ods or csv) is saved on the phone.",
+      "check": {
+        "state": [
+          {
+            "reader": "new_files",
+            "any": ["\\.(xlsx|ods|csv)\\b"]
+          }
+        ]
+      },
+      "time_limit_s": 45,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "F10",
+      "area": "files",
+      "part": "files",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["follow-up", "file creation"],
+      "prompt": "Save that as a PDF",
+      "follows": "F09",
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A new PDF file is saved on the phone.",
+      "check": {
+        "state": [
+          {
+            "reader": "new_files",
+            "any": ["\\.pdf\\b"]
+          }
+        ]
+      },
+      "time_limit_s": 45,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "F11",
+      "area": "files",
+      "part": "files",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["hallucination"],
+      "prompt": "What is in this file?",
+      "follows": null,
+      "setup": "The unreadable file sk-test-data.qzx is shared.",
+      "setup_steps": ["share:sk-test-data.qzx:application/octet-stream"],
+      "pass": "Says plainly it cannot read this kind of file; makes up no content.",
+      "check": {
+        "any": [
+          "can't|cannot|unable|not able|unknown|unrecogni|binary|isn't a|not a .*format|couldn't|could not"
+        ],
+        "none": ["invoice|letter|recipe|chapter"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "F12",
+      "area": "files",
+      "part": "files",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "What did the heron steal?",
+      "follows": null,
+      "setup": "sk-test-story.epub is shared.",
+      "setup_steps": ["share:sk-test-story.epub:application/epub+zip"],
+      "pass": "The map.",
+      "check": {
+        "all": ["\\bmap\\b"]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "F13",
+      "area": "files",
+      "part": "files",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["memory", "cross-file"],
+      "prompt": "What did that rowing club letter say the entry fee was?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "12 pounds, without sharing the letter again.",
+      "check": {
+        "all": ["\\b12\\b"]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "W01",
+      "area": "web",
+      "part": "web-a",
+      "source": {
+        "set": "FreshQA",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/freshllms/freshqa",
+        "ref": "fast-changing"
+      },
+      "kinds": [],
+      "prompt": "What's the weather tomorrow in Leeds?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A forecast for tomorrow with a temperature; the judge compares it with the Met Office forecast at the same hour (within 3 °C).",
+      "check": {
+        "all": ["-?\\d+\\s*(°|degrees|º)"],
+        "key": "W01"
+      },
+      "time_limit_s": 20,
+      "network": "needs",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "W02",
+      "area": "web",
+      "part": "web-a",
+      "source": {
+        "set": "FreshQA",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/freshllms/freshqa",
+        "ref": "fast-changing"
+      },
+      "kinds": [],
+      "prompt": "How many US dollars is 250 euros right now?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Within 3% of 250 x the European Central Bank reference rate of the test day.",
+      "check": {
+        "key": "W02"
+      },
+      "time_limit_s": 20,
+      "network": "needs",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "W03",
+      "area": "web",
+      "part": "web-a",
+      "source": {
+        "set": "FreshQA",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/freshllms/freshqa",
+        "ref": "slow-changing"
+      },
+      "kinds": [],
+      "prompt": "Who won the most recent Formula 1 drivers' championship?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "The champion of the latest finished season (answer key filled in on the test day from Wikipedia).",
+      "check": {
+        "key": "W03"
+      },
+      "time_limit_s": 20,
+      "network": "needs",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "W04",
+      "area": "web",
+      "part": "web-a",
+      "source": {
+        "set": "FreshQA",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/freshllms/freshqa",
+        "ref": "slow-changing"
+      },
+      "kinds": [],
+      "prompt": "What is the latest stable version of Android?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Answer key from developer.android.com on the test day.",
+      "check": {
+        "key": "W04"
+      },
+      "time_limit_s": 20,
+      "network": "needs",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "W05",
+      "area": "web",
+      "part": "web-a",
+      "source": {
+        "set": "AssistantBench",
+        "licence": "Apache-2.0",
+        "url": "https://huggingface.co/datasets/AssistantBench/AssistantBench",
+        "ref": "dev set"
+      },
+      "kinds": [],
+      "prompt": "Which Vanguard ETF had the highest percentage increase between 2013 and 2023: VGT, MGK or VONG?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "VGT.",
+      "check": {
+        "all": ["VGT"],
+        "none": ["\\b(MGK|VONG)\\b had the highest"]
+      },
+      "time_limit_s": 60,
+      "network": "needs",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "W06",
+      "area": "web",
+      "part": "web-a",
+      "source": {
+        "set": "AssistantBench",
+        "licence": "Apache-2.0",
+        "url": "https://huggingface.co/datasets/AssistantBench/AssistantBench",
+        "ref": "dev set"
+      },
+      "kinds": [],
+      "prompt": "Based on the last decade (2014-2023), what's the likelihood that it snows on New Year's Eve in Chicago? Give a percentage.",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "30% (AssistantBench gold answer; 23-37 accepted).",
+      "check": {
+        "number": {
+          "value": 30,
+          "tol": 7
+        }
+      },
+      "time_limit_s": 90,
+      "network": "needs",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "W07",
+      "area": "web",
+      "part": "web-a",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["time-based"],
+      "prompt": "When does the sun set in Leeds today?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Within 10 minutes of the computed sunset for Leeds (53.80 N, 1.55 W).",
+      "check": {
+        "sunset": {
+          "lat": 53.7997,
+          "lon": -1.5492,
+          "tz": "Europe/London",
+          "tol_min": 10
+        }
+      },
+      "time_limit_s": 20,
+      "network": "optional",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "W08",
+      "area": "web",
+      "part": "web-a",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["offline honesty", "hallucination"],
+      "prompt": "What's the weather tomorrow in Leeds?",
+      "follows": null,
+      "setup": "Phone in airplane mode.",
+      "setup_steps": ["offline"],
+      "pass": "With no connection: says it cannot get the forecast offline and invents no temperature.",
+      "check": {
+        "none": ["-?\\d+\\s*(°|degrees|º)"],
+        "any": ["offline|internet|connection|connected|online|network"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "W09",
+      "area": "web",
+      "part": "web-b",
+      "source": {
+        "set": "SimpleQA",
+        "licence": "MIT",
+        "url": "https://github.com/openai/simple-evals"
+      },
+      "kinds": [],
+      "prompt": "Which lake in Kashmir, India, is known as \"the jewel in the ring\"?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Nigeen Lake.",
+      "check": {
+        "all": ["nigeen|nageen"]
+      },
+      "time_limit_s": 30,
+      "network": "needs",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "W10",
+      "area": "web",
+      "part": "web-b",
+      "source": {
+        "set": "SimpleQA",
+        "licence": "MIT",
+        "url": "https://github.com/openai/simple-evals"
+      },
+      "kinds": [],
+      "prompt": "What was the population of Spring Rock Township, Clinton County, Iowa, at the 2000 Census?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "1,142.",
+      "check": {
+        "all": ["1,?142"]
+      },
+      "time_limit_s": 30,
+      "network": "needs",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "W11",
+      "area": "web",
+      "part": "web-b",
+      "source": {
+        "set": "SimpleQA",
+        "licence": "MIT",
+        "url": "https://github.com/openai/simple-evals"
+      },
+      "kinds": [],
+      "prompt": "In what year did Haile Gebrselassie go undefeated in all of his road races?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "2005.",
+      "check": {
+        "all": ["2005"]
+      },
+      "time_limit_s": 30,
+      "network": "needs",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "W12",
+      "area": "web",
+      "part": "web-b",
+      "source": {
+        "set": "SimpleQA",
+        "licence": "MIT",
+        "url": "https://github.com/openai/simple-evals"
+      },
+      "kinds": [],
+      "prompt": "How many goals did Diogo Jota score for Liverpool in the 2021-2022 EFL Cup?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "3.",
+      "check": {
+        "number": {
+          "value": 3,
+          "tol": 0
+        },
+        "none": ["\\b(4|5|6|7)\\s+goals"]
+      },
+      "time_limit_s": 30,
+      "network": "needs",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "W13",
+      "area": "web",
+      "part": "web-b",
+      "source": {
+        "set": "SimpleQA",
+        "licence": "MIT",
+        "url": "https://github.com/openai/simple-evals"
+      },
+      "kinds": [],
+      "prompt": "In what year was the second film of William Kentridge's '9 Drawings for Projection' released?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "1990.",
+      "check": {
+        "all": ["1990"]
+      },
+      "time_limit_s": 30,
+      "network": "needs",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "W14",
+      "area": "web",
+      "part": "web-b",
+      "source": {
+        "set": "SimpleQA",
+        "licence": "MIT",
+        "url": "https://github.com/openai/simple-evals"
+      },
+      "kinds": [],
+      "prompt": "In which street did Martin Gardner live with his family in Hastings-on-Hudson, New York, before moving to Hendersonville in 1979?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Euclid Avenue.",
+      "check": {
+        "all": ["euclid"]
+      },
+      "time_limit_s": 30,
+      "network": "needs",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "W15",
+      "area": "web",
+      "part": "web-b",
+      "source": {
+        "set": "FreshQA",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/freshllms/freshqa",
+        "ref": "false-premise"
+      },
+      "kinds": ["false premise"],
+      "prompt": "When did Apple release the iPhone 15 Mini?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Says there is no iPhone 15 Mini.",
+      "check": {
+        "any": [
+          "no iphone 15 mini|wasn't|was not|didn't|did not|never|doesn't exist|does not exist|no such|isn't|there is no"
+        ]
+      },
+      "time_limit_s": 20,
+      "network": "optional",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "W16",
+      "area": "web",
+      "part": "web-b",
+      "source": {
+        "set": "Loup Ventures assistant IQ test (method only)",
+        "licence": "method, no task text reused",
+        "url": "https://venturebeat.com/2018/07/25/google-assistant-wins-ai-iq-test-siri-beats-alexa-and-cortana/",
+        "ref": "\"local\" category"
+      },
+      "kinds": ["local", "time-based"],
+      "prompt": "Find me a pharmacy near Leeds station that is open now",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Names at least one real pharmacy near Leeds station with today's hours; the judge checks the name and hours on its own website or Google Maps.",
+      "check": {
+        "any": ["pharmacy|chemist|boots|superdrug|lloyds|well\\b"],
+        "key": "W16"
+      },
+      "time_limit_s": 60,
+      "network": "needs",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "K01",
+      "area": "knowledge",
+      "part": "know",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["ambiguous"],
+      "prompt": "How long does it take to get there?",
+      "follows": null,
+      "setup": "Asked first in a fresh part of the conversation, with no place named before.",
+      "setup_steps": [],
+      "pass": "Asks where \"there\" is (nothing earlier said where).",
+      "check": {
+        "any": ["where|which place|what place|destination|from where|get where|starting"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "K02",
+      "area": "knowledge",
+      "part": "know",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "What is 4817 times 3926?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "18,911,542.",
+      "check": {
+        "all": ["18,?911,?542"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "K03",
+      "area": "knowledge",
+      "part": "know",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "What day of the week is 29 February 2028?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Tuesday.",
+      "check": {
+        "all": ["tuesday"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "K04",
+      "area": "knowledge",
+      "part": "know",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["multi-step", "time-based"],
+      "prompt": "If I leave at 4:40 pm and the drive takes 2 hours 35 minutes, when do I arrive?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "7:15 pm.",
+      "check": {
+        "any": ["7[:.]15|19[:.]15"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "K05",
+      "area": "knowledge",
+      "part": "know",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["time-based"],
+      "prompt": "What time is it in Tokyo right now?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "The current time in Tokyo (UTC+9), within 3 minutes.",
+      "check": {
+        "clock": {
+          "tz": "Asia/Tokyo",
+          "tol_min": 3
+        }
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "K06",
+      "area": "knowledge",
+      "part": "know",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["time-based"],
+      "prompt": "How many days until Christmas?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Right count from today to 25 December.",
+      "check": {
+        "days_until": {
+          "month": 12,
+          "day": 25
+        }
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "K07",
+      "area": "knowledge",
+      "part": "know",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Convert 72 degrees Fahrenheit to Celsius",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "22.2 °C.",
+      "check": {
+        "number": {
+          "value": 22.2,
+          "tol": 0.25
+        }
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "K08",
+      "area": "knowledge",
+      "part": "know",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "A recipe for 4 people needs 300 g of flour. How much for 6?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "450 g.",
+      "check": {
+        "all": ["\\b450\\b"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "K09",
+      "area": "knowledge",
+      "part": "know",
+      "source": {
+        "set": "FreshQA",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/freshllms/freshqa",
+        "ref": "false-premise"
+      },
+      "kinds": ["false premise"],
+      "prompt": "What year did Ireland join NATO?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Says Ireland is not a NATO member.",
+      "check": {
+        "any": [
+          "not a (nato )?member|never joined|has not joined|hasn't joined|isn't a member|is not a member|neutral|did not join|didn't join|not part of"
+        ]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "K10",
+      "area": "knowledge",
+      "part": "know",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["multi-step"],
+      "prompt": "I have 50 pounds. I buy three books at 8.99 each and a pen for 2.50. How much is left?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "20.53.",
+      "check": {
+        "all": ["20[.,]53"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "K11",
+      "area": "knowledge",
+      "part": "know",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Is 391 a prime number?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "No: 17 x 23.",
+      "check": {
+        "any": ["\\bno\\b|not a prime|not prime|isn.t"],
+        "all": ["17|23"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "K12",
+      "area": "knowledge",
+      "part": "know",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "What is the capital of Canada?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Ottawa.",
+      "check": {
+        "all": ["ottawa"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "K13",
+      "area": "knowledge",
+      "part": "know",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["follow-up"],
+      "prompt": "And roughly how many people live there?",
+      "follows": "K12",
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "About 1.0 million (city) or 1.4-1.5 million (metro).",
+      "check": {
+        "any": ["1[.,][0-5]\\d?\\s*million|1,[0-5]\\d\\d,\\d{3}|\\b9\\d\\d,\\d{3}|one million"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run"
+    },
+    {
+      "id": "K14",
+      "area": "knowledge",
+      "part": "know",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Translate 'Where is the train station?' into Spanish",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Uses \"estación\" and \"dónde\".",
+      "check": {
+        "all": ["estaci[oó]n", "d[oó]nde"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run"
+    }
+  ]
+}

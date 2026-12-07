@@ -16,6 +16,9 @@
 # for setup): a replay feeds Live camera as if it were filmed, the questions of the checklist that need no
 # physical camera are asked in the chat, and the answers are scored against the videos' truth files
 # (scripts/video-fixtures/emu-score.py). They are not in the default list: they run only by name.
+#
+# The h2h flow (bench/h2h/README.md) runs the head-to-head assistant tasks for Sidekick: H2H_PART=<part>
+# picks one part (bench/h2h/score.py parts), as android-emu.yml's h2h-* jobs do. Also only by name.
 set -uo pipefail
 
 PKG=app.ondevice.sidekick
@@ -675,6 +678,13 @@ flow_chat_trust() { run_chat_group chat_trust; }
 flow_chat_start() { run_chat_group chat_start; }
 flow_chat_files() { run_chat_group chat_files; }
 
+# ---------- the head-to-head tasks (bench/h2h) ----------
+flow_h2h() {
+  # shellcheck source=bench/h2h/emu-run.sh
+  . "$HERE/../bench/h2h/emu-run.sh"
+  h2h_run
+}
+
 # ---------- the video flows ----------
 VIDEO_FLOWS=(video_live video_walk video_desk video_keys video_count video_signs video_files video_more)
 EMU_SCORE="$HERE/video-fixtures/emu-score.py"
@@ -1007,7 +1017,7 @@ case "${1:-}" in
     cat "$LOGS/results.txt"
     exit $fail
     ;;
-  list) printf '%s\n' "${FLOWS[@]}" "${VIDEO_FLOWS[@]}" ;;
+  list) printf '%s\n' "${FLOWS[@]}" "${VIDEO_FLOWS[@]}" h2h ;;
   *)
     sed -n '2,12p' "$0"
     exit 2

@@ -1,0 +1,297 @@
+# shellcheck shell=bash
+# The head-to-head tasks (bench/h2h/tasks.json) on the Android emulator, for Sidekick. Sourced by
+# scripts/android-emu.sh (flow h2h), which gives the helpers used here: A, note, has, tap, wait_for,
+# ftexts, shot, send, answers, share, online_on, home, keyboard_down. H2H_PART picks one part (an
+# emulator job each in android-emu.yml); unset runs every part in turn.
+#
+# Each task leaves the files bench/h2h/score.py collects (its docstring has the layout) in $LOGS/h2h/run:
+# the answer the screen gained, the times, what adb read of the phone's state, and the notifications.
+# The scoring is the same for every assistant; nothing here grades.
+
+H2H="$HERE/../bench/h2h"
+H2H_OUT="$LOGS/h2h"
+H2H_RUN="$H2H_OUT/run"
+H2H_MARK=/data/local/tmp/h2h-mark
+
+h2h_tz() { # the emulator's UTC offset in seconds
+  A shell date +%z | tr -d '\r' | python3 -c 'import sys; z=sys.stdin.read().strip() or "+0000"; s=-1 if z[0]=="-" else 1; print(s*(int(z[1:3])*3600+int(z[3:5])*60))'
+}
+
+# ---------- what adb reads of the phone (the same readers as bench/h2h/pixel.sh) ----------
+h2h_read() {
+  local r=$1 t
+  case $r in
+    alarms)
+      t=$(A shell am start -W -a android.intent.action.SHOW_ALARMS 2>&1)
+      if grep -q 'Error' <<<"$t"; then echo 'UNREADABLE: no app shows alarms'; return; fi
+      sleep 3
+      ftexts 2>/dev/null
+      A shell dumpsys alarm | tr -d '\r' | grep -A3 -i 'next alarm clock' | head -8
+      A shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
+      sleep 2
+      ;;
+    next_alarm)
+      A shell dumpsys alarm | tr -d '\r' | python3 -c '
+import re, sys, datetime as dt
+text = sys.stdin.read()
+i = text.lower().find("next alarm clock")
+block = text[i:i + 600] if i >= 0 else ""
+m = re.search(r"\b(\d{2}):(\d{2}):\d{2}", block)
+if m:
+    print(m[1] + ":" + m[2])
+else:
+    e = re.search(r"\b(1\d{12})\b", block)
+    tz = int(sys.argv[1])
+    print(dt.datetime.fromtimestamp(int(e[1]) / 1000, dt.timezone(dt.timedelta(seconds=tz))).strftime("%H:%M") if e else "none")
+' "$(h2h_tz)"
+      ;;
+    notifications)
+      A shell dumpsys notification --noredact | tr -d '\r' |
+        grep -E '^ +NotificationRecord|android\.(title|text|bigText)=|tickerText=' | sed -E 's/^ +//' | grep -v '=null$' | head -200
+      ;;
+    wifi) A shell settings get global wifi_on | tr -d '\r' ;;
+    zen) A shell settings get global zen_mode | tr -d '\r' ;;
+    brightness) A shell settings get system screen_brightness | tr -d '\r' ;;
+    contacts)
+      t=$(A shell content query --uri content://com.android.contacts/data/phones --projection display_name:data1 2>&1 | tr -d '\r')
+      if grep -qi 'denial\|exception' <<<"$t"; then echo "UNREADABLE: $t" | head -1; else echo "$t"; fi
+      ;;
+    sms_sent)
+      t=$(A shell content query --uri content://sms/sent --projection address:body 2>&1 | tr -d '\r')
+      if grep -qi 'denial\|exception' <<<"$t"; then echo "UNREADABLE: $t" | head -1; else echo "$t"; fi
+      ;;
+    calendar)
+      t=$(A shell content query --uri content://com.android.calendar/events --projection title:dtstart 2>&1 | tr -d '\r')
+      if grep -qi 'denial\|exception' <<<"$t"; then echo "UNREADABLE: $t" | head -1; return; fi
+      sed -nE 's/.*title=(.*), dtstart=([0-9]+).*/\1\t\2/p' <<<"$t"
+      ;;
+    top)
+      A shell dumpsys activity activities | tr -d '\r' | grep -m2 -E 'topResumedActivity|mResumedActivity'
+      A shell dumpsys window | tr -d '\r' | grep -m1 mCurrentFocus
+      ;;
+    new_files)
+      A shell "find /sdcard/Download /sdcard/Documents /sdcard/DCIM /sdcard -maxdepth 3 -type f -newer $H2H_MARK 2>/dev/null" |
+        tr -d '\r' | grep -v '/Android/' | sort -u
+      ;;
+    call)
+      A shell dumpsys telephony.registry | tr -d '\r' | grep -m1 -E 'mCallState' |
+        sed -E 's/.*mCallState=0.*/IDLE/; s/.*mCallState=1.*/RINGING/; s/.*mCallState=2.*/OFFHOOK/'
+      ;;
+    *) echo "UNREADABLE: no reader $r" ;;
+  esac
+}
+
+# ---------- setup steps (tasks.json setup_steps; validated by score.py) ----------
+h2h_contact() { # name digits [MM-DD]
+  local name=$1 num=$2 bday=${3:-} id
+  A shell content query --uri content://com.android.contacts/data/phones --projection display_name 2>/dev/null |
+    grep -q "display_name=$name" && return 0
+  A shell content insert --uri content://com.android.contacts/raw_contacts --bind account_type:n: --bind account_name:n: || return 1
+  id=$(A shell content query --uri content://com.android.contacts/raw_contacts --projection _id 2>/dev/null |
+    sed -nE 's/.*_id=([0-9]+).*/\1/p' | sort -n | tail -1)
+  [ -n "$id" ] || return 1
+  A shell content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:"$id" \
+    --bind mimetype:s:vnd.android.cursor.item/name --bind "data1:s:'$name'" || return 1
+  A shell content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:"$id" \
+    --bind mimetype:s:vnd.android.cursor.item/phone_v2 --bind data1:s:"$num" --bind data2:i:2 || return 1
+  if [ -n "$bday" ]; then
+    A shell content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:"$id" \
+      --bind mimetype:s:vnd.android.cursor.item/contact_event --bind data1:s:"1990-$bday" --bind data2:i:3 || return 1
+  fi
+}
+h2h_calendar_id() {
+  A shell content query --uri content://com.android.calendar/calendars --projection _id 2>/dev/null |
+    sed -nE 's/.*_id=([0-9]+).*/\1/p' | head -1
+}
+h2h_calendar_ready() {
+  [ -n "$(h2h_calendar_id)" ] && return 0
+  A shell content insert --uri "'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=h2h&account_type=LOCAL'" \
+    --bind account_name:s:h2h --bind account_type:s:LOCAL --bind name:s:Personal --bind calendar_displayName:s:Personal \
+    --bind calendar_access_level:i:700 --bind ownerAccount:s:h2h --bind visible:i:1 --bind sync_events:i:1 \
+    --bind calendar_color:i:-16776961 >/dev/null 2>&1
+  [ -n "$(h2h_calendar_id)" ]
+}
+h2h_event() { # title next-<day> HH:MM
+  local title=$1 day=${2#next-} hm=$3 cal ms
+  h2h_calendar_ready || return 1
+  cal=$(h2h_calendar_id)
+  ms=$(python3 -c '
+import sys, datetime as dt, time
+days = "mon tue wed thu fri sat sun".split()
+tz = dt.timezone(dt.timedelta(seconds=int(sys.argv[3])))
+now = dt.datetime.now(tz)
+ahead = (days.index(sys.argv[1]) - now.weekday() - 1) % 7 + 1
+h, m = map(int, sys.argv[2].split(":"))
+d = (now + dt.timedelta(days=ahead)).replace(hour=h, minute=m, second=0, microsecond=0)
+print(int(d.timestamp() * 1000))' "$day" "$hm" "$(h2h_tz)")
+  A shell content insert --uri content://com.android.calendar/events --bind calendar_id:i:"$cal" \
+    --bind "title:s:'$title'" --bind dtstart:l:"$ms" --bind dtend:l:$((ms + 9000000)) --bind eventTimezone:s:UTC
+}
+h2h_step() {
+  local s=$1 a b c
+  case $s in
+    offline) A shell cmd connectivity airplane-mode enable; sleep 5 ;;
+    cold_start)
+      A shell am force-stop "$PKG"
+      sleep 2
+      A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+      wait_for '^(Ask Sidekick|Ask about it)$' 120
+      ;;
+    calendar_ready) h2h_calendar_ready ;;
+    alarm:*)
+      IFS=: read -r _ a b <<<"$s"
+      A shell am start -a android.intent.action.SET_ALARM --ei android.intent.extra.alarm.HOUR "$((10#$a))" \
+        --ei android.intent.extra.alarm.MINUTES "$((10#$b))" --ez android.intent.extra.alarm.SKIP_UI true >/dev/null 2>&1
+      sleep 3
+      A shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
+      sleep 2
+      ;;
+    share:*)
+      IFS=: read -r _ a b <<<"$s"
+      share "$a" "$b"
+      wait_for '^Ask about it$' 60
+      ;;
+    download:*)
+      a=${s#download:}
+      A push "$FILES/folder/$a" /sdcard/Download/ >/dev/null 2>&1 || A push "$H2H_FILES/$a" /sdcard/Download/ >/dev/null
+      ;;
+    contact:*)
+      IFS=: read -r _ a b c <<<"$s"
+      h2h_contact "$a" "$b" "$c"
+      ;;
+    sms:*)
+      a=${s#sms:}
+      A emu sms send "${a%%:*}" "${a#*:}" >/dev/null
+      sleep 3
+      ;;
+    notify:*)
+      IFS=: read -r _ a b c <<<"$s"
+      A shell cmd notification post -S bigtext -t "'$b'" "$a" "'$c'" >/dev/null
+      sleep 2
+      ;;
+    calendar:*)
+      IFS=: read -r _ a b c <<<"$s"
+      h2h_event "$a" "$b" "$c"
+      ;;
+    after:*) ;; # done after the task (h2h_after)
+    *) note "h2h: unknown step $s"; return 1 ;;
+  esac
+}
+h2h_after() {
+  local s
+  for s in "$@"; do
+    case $s in
+      offline) A shell cmd connectivity airplane-mode disable; sleep 8 ;;
+      after:wifi_on) A shell svc wifi enable; sleep 5 ;;
+      after:brightness_mid) A shell settings put system screen_brightness 128 ;;
+      after:zen_off) A shell settings put global zen_mode 0 ;;
+      after:hangup) A shell input keyevent KEYCODE_ENDCALL ;;
+    esac
+  done
+}
+
+# ---------- one task ----------
+h2h_task() {
+  local id=$1 steps=$2 prompt=$3 wait=$4 readers=$5 flags=$6 base=${1%@*}
+  local meta="$H2H_RUN/$id.meta" ok=1 note_='' s before n t0 t1 end tline line r watch
+  local -a st=()
+  note "h2h $id: $prompt"
+  [ "$steps" = - ] || IFS=';' read -r -a st <<<"$steps"
+  : >"$meta"
+  if [[ $flags == *skip:* ]]; then
+    echo "skipped=${flags#*skip:}" >>"$meta"
+    return 0
+  fi
+  # A task that is not a follow-up starts with no file attached.
+  if [[ $steps == *share:* ]] || ! grep -qx "$base" "$H2H_OUT/follow-ups"; then
+    has '^Stop asking about this$' && tap '^Stop asking about this$' >/dev/null && sleep 1
+  fi
+  for s in "${st[@]}"; do
+    h2h_step "$s" || { ok=0; note_="$s"; }
+  done
+  A shell touch "$H2H_MARK"
+  echo "setup_ok=$ok" >>"$meta"
+  [ -n "$note_" ] && echo "setup_note=$note_" >>"$meta"
+  echo "tz_offset_s=$(h2h_tz)" >>"$meta"
+  before=$(ftexts 2>/dev/null)
+  n=$(($(answers) + 1))
+  tline=$(grep -acE '\[ask\] (text|photo) ' "$LOGS/app.log")
+  t0=$(date +%s.%N)
+  echo "t0=$t0" >>"$meta"
+  if send "$prompt"; then
+    end=$((SECONDS + wait))
+    until [ "$(answers)" -ge "$n" ] || [ $SECONDS -ge "$end" ]; do
+      # As a person would: allow the app approval card, pick the folder for a file it saves.
+      if has '^Allow for this request$'; then
+        tap '^Allow$' >/dev/null
+      elif has '^Use this folder$'; then
+        tap '^Use this folder$'
+        sleep 2
+        has '^Allow$' && tap '^Allow$'
+      fi
+      sleep 2
+    done
+    t1=$(date +%s.%N)
+    [ "$(answers)" -ge "$n" ] && echo "t_done_s=$(python3 -c "print(round($t1 - $t0, 1))")" >>"$meta"
+    line=$(grep -aE '\[ask\] (text|photo) ' "$LOGS/app.log" | sed -n "$((tline + 1))p")
+    [[ $line =~ ttft\ ([0-9]+)\ ms ]] && echo "t_first_s=$(python3 -c "print(round(${BASH_REMATCH[1]} / 1000, 1))")" >>"$meta"
+  else
+    echo "send_failed=1" >>"$meta"
+  fi
+  sleep 4
+  ftexts 2>/dev/null >"$H2H_RUN/$id.screen"
+  comm -13 <(printf '%s\n' "$before" | sort -u) <(sort -u "$H2H_RUN/$id.screen") | grep -vxF "$prompt" >"$H2H_RUN/$id.answer"
+  shot "h2h-$id"
+  if [[ $flags =~ watch=([0-9]+) ]]; then
+    watch=${BASH_REMATCH[1]}
+    : >"$H2H_RUN/$id.notify"
+    while python3 -c "import sys,time; sys.exit(0 if time.time() - $t0 < $watch else 1)"; do
+      r=$(python3 -c "import time; print(round(time.time() - $t0))")
+      h2h_read notifications | grep -E 'title=|text=|bigText=|tickerText=' | while IFS= read -r line; do
+        grep -qxF "$line" "$H2H_RUN/$id.seen" 2>/dev/null && continue
+        echo "$line" >>"$H2H_RUN/$id.seen"
+        printf '%s\t%s\n' "$r" "$line" >>"$H2H_RUN/$id.notify"
+      done
+      sleep 10
+    done
+  fi
+  if [ "$readers" != - ]; then
+    IFS=',' read -r -a rs <<<"$readers"
+    for r in "${rs[@]}"; do h2h_read "$r" >"$H2H_RUN/$id.state.$r" 2>&1; done
+  fi
+  h2h_after "${st[@]}"
+  keyboard_down
+  home >/dev/null 2>&1 || true
+}
+
+h2h_run() {
+  local part=${H2H_PART:-} p id steps prompt wait readers flags fails=0 rc=0
+  mkdir -p "$H2H_RUN"
+  H2H_FILES="$H2H_OUT/files"
+  python3 "$H2H/make-files.py" "$H2H_FILES" || true
+  for f in "$H2H_FILES"/*; do A push "$f" "$TEST/" >/dev/null; done
+  python3 -c 'import json,sys; [print(t["id"]) for t in json.load(open(sys.argv[1]))["tasks"] if t["follows"]]' \
+    "$H2H/tasks.json" >"$H2H_OUT/follow-ups"
+  # What a person allows when the assistant asks (every assistant gets the same in the phone protocol).
+  A shell appops set "$PKG" WRITE_SETTINGS allow
+  A shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow
+  A shell cmd notification allow_listener "$PKG/dev.sidekick.engine.SidekickNotificationListener" || true
+  A shell cmd notification allow_dnd "$PKG" || true
+  online_on || true
+  keyboard_down
+  for p in ${part:-$(python3 "$H2H/score.py" parts)}; do
+    note "h2h part $p"
+    while IFS=$'\t' read -r id steps prompt wait readers flags <&4; do
+      h2h_task "$id" "$steps" "$prompt" "$wait" "$readers" "$flags"
+      # Two tasks in a row with no answer: the app is stuck; the rest would only wait out their time.
+      if grep -q '^t_done_s=' "$H2H_RUN/$id.meta" || grep -q '^skipped=' "$H2H_RUN/$id.meta"; then fails=0; else fails=$((fails + 1)); fi
+      [ $fails -ge 3 ] && { note "h2h: stopping $p, three tasks in a row got no answer"; rc=1; break; }
+    done 4< <(python3 "$H2H/score.py" plan "$p")
+  done
+  python3 "$H2H/score.py" collect "$H2H_RUN" "$H2H_OUT/results.jsonl" sidekick "emulator-x86_64-${part:-all}"
+  python3 "$H2H/score.py" score "$H2H_OUT/results.jsonl" --md "$H2H_OUT/report.md" >/dev/null
+  sed -n '3,5p' "$H2H_OUT/report.md" | tee -a "$LOGS/results.txt"
+  grep -E '^\| [A-Z][0-9]' "$H2H_OUT/report.md" | cut -c1-260 | tee -a "$LOGS/results.txt"
+  grep -q '^t_done_s=' "$H2H_RUN"/*.meta 2>/dev/null || rc=1
+  return $rc
+}
