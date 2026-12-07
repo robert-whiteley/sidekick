@@ -34,6 +34,7 @@ function modelsReady() {
 }
 
 export default function HomeScreen() {
+  startTimes.mark('home screen');
   const [ready, setReady] = useState(modelsReady);
   // sidekick://?entry=listen|capture|screen from the tile, widget or phone assistant.
   const linkEntry = parseEntry(useLocalSearchParams());

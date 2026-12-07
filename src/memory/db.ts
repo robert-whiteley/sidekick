@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 
 import { notices } from '@/engine/notices';
 import { errorLabel } from '@/engine/log';
+import { startTimes } from '@/engine/start-times';
 
 /**
  * The encrypted memory database (SQLCipher). The key is random, made on first run, and kept in
@@ -391,6 +392,7 @@ export function getDb(): Promise<DB> {
 }
 
 async function openDb(): Promise<DB> {
+  const t0 = Date.now();
   const location = iosDbFolder();
   const where = location ? { location } : {};
   const key = (await SecureStore.getItemAsync(KEY_NAME)) ?? (await newKey());
@@ -424,12 +426,18 @@ async function openDb(): Promise<DB> {
   // The schema and column steps are about a hundred statements: run only when this build's
   // differ from what the file was last made with (PRAGMA user_version holds a fingerprint of them).
   const want = schemaVersion();
-  if (storedVersion(d) !== want) {
+  const tKey = Date.now();
+  const same = storedVersion(d) === want;
+  if (!same) {
     for (const sql of SCHEMA) d.executeSync(sql);
     migrate(d);
     d.executeSync(`PRAGMA user_version = ${want}`);
   }
   db = d;
+  console.log(
+    `[db] opened in ${Date.now() - t0} ms (key and open ${tKey - t0} ms, schema ${same ? 'kept' : 'made'})`,
+  );
+  startTimes.mark('database open');
   return d;
 }
 
