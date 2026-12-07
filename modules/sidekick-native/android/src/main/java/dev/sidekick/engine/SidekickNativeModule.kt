@@ -175,6 +175,7 @@ class SidekickNativeModule : Module() {
                   "totalMs" to s.totalMs,
                   "firstTextMs" to s.firstTextMs,
                   "thoughtChars" to s.thoughtChars,
+                  "contextTokens" to s.contextTokens,
                 )
               )
             },

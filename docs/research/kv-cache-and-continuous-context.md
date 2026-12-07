@@ -1,0 +1,154 @@
+# Keeping the model's memory (KV cache) for ever, and one chat for a whole life
+
+Research and decision, 7 Dec 2026. Owner's question: the model is local, so can and should we store
+the KV cache indefinitely, and what else is like it? The chat is one continuous chat and should hold
+as much of a life as possible.
+
+**In short**
+
+- **LiteRT-LM 0.20.0 (the version pinned here) cannot save its KV cache to disk, or load one.**
+  It can copy it in memory (`Conversation.clone()`, C++ `SaveContext`/`RestoreContext`), and the
+  app already uses that. The state object's `Serialize()` and `Load()` return "Not implemented".
+  So the answer to "store it indefinitely" is no, on this runtime, and the limit is written down
+  here and in the ledger.
+- Everything the runtime does support was already in the app before this work: system prompt read
+  in once and cloned for each question (sorter, reply pass, chat), the live chat kept across turns,
+  the chat's saved turns read back in at start-up in the background, and a measured backend choice.
+  This work adds what was missing: the runtime's own token count for the chat budget, and a second
+  summary tier so the chat can hold a long life, not one 120-word blob.
+- A persisted KV file would cost about 22-24 MB per 1,000 tokens on the phone's CPU backend (below),
+  so a full 4,096-token window is about 100 MB of flash, and 32k tokens about 0.8 GB. It would be
+  affordable in space. It is not available in the runtime.
+- Nothing here was measured on a phone or emulator: this cloud session has no emulator (no
+  `/dev/kvm`), no adb and no model file. The numbers below are from the repo's earlier phone and
+  laptop runs (cited), not new ones. The before/after time to first word needs the Pixel (retest file).
+
+## 1. What LiteRT-LM 0.20.0 supports (read in the source, tag `v0.20.0`)
+
+Source: <https://github.com/google-ai-edge/LiteRT-LM/tree/v0.20.0>, read at that tag.
+
+| Feature                                                    | Supported?                                                                                                                                     | Evidence (file in the tag)                                                                                                                                                                                                                                                                                         |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Session or conversation copy (shares history and KV state) | Yes, in memory                                                                                                                                 | `runtime/engine/engine.h` `Clone()`/`CloneAsync()` ("cloned session has all the settings and context"); Kotlin `Conversation.clone()` ("sharing the current history, KV cache state")                                                                                                                              |
+| Prefix reuse across questions                              | By cloning a conversation that already read the prompt (`prefillPrefaceOnInit`)                                                                | `Config.kt` `prefillPrefaceOnInit`; the app's `LlmEngine.baseFor`                                                                                                                                                                                                                                                  |
+| Checkpoint and rewind inside one session                   | Yes in C++ (`SaveCheckpoint`, `RewindToCheckpoint`, `RewindToStep`, `SaveContext`, `RestoreContext`); not exposed by the Kotlin or Swift API   | `engine.h` lines 320-352; no hit for these names in `kotlin/java/.../*.kt` or `jni/litertlm.cc`                                                                                                                                                                                                                    |
+| Saving the KV cache to disk                                | **No**                                                                                                                                         | `runtime/executor/litert/state.h`: `Serialize()` and `Load()` return `UnimplementedError("Not implemented")`; `ProcessedContext` (`llm_executor_io_types.h`) holds an in-memory state; `SaveContext` is `CloneLocalOrRecurrentState()` in `llm_litert_compiled_model_executor.cc`; saved contexts are "single-use" |
+| `cacheDir`                                                 | Caches compiled programs and weights (start-up speed), not conversation state                                                                  | `Config.kt` `cacheDir`; `docs/decisions/0010-litert-lm-0.20.md` (first load builds it, ~10 s, later ~3 s)                                                                                                                                                                                                          |
+| Real token count of a conversation                         | Yes                                                                                                                                            | Kotlin and Swift `Conversation.getTokenCount()`: "the number of tokens in the conversation KV Cache (prefill + decode)"                                                                                                                                                                                            |
+| Context length                                             | `EngineConfig.maxNumTokens` (the KV size); the app uses the default, 4,096                                                                     | `Config.kt`; ADR 10                                                                                                                                                                                                                                                                                                |
+| Speculative decoding (multi-token prediction)              | Yes (`SpeculativeDecodingConfig`)                                                                                                              | Fails with photos on 0.20.0 (`INVALID_ARGUMENT: Visual token budget`, docs/BENCH.md; ADR 0006), no gain on text, so off                                                                                                                                                                                            |
+| Separate backend for prefill and decode                    | **No**: one backend for the model, a separate `visionBackend`, and a sampler backend setting                                                   | `llm_executor_settings.h` (`sampler_backend`), `EngineConfig`                                                                                                                                                                                                                                                      |
+| Quantised KV                                               | Not a setting in the Kotlin API. The runtime picks the KV type from the model file (`activation_data_type` and the executor's KV-cache layout) | no `kvCacheType` in `Config.kt`                                                                                                                                                                                                                                                                                    |
+
+Context per Gemma 4 variant on the phone: the model file's own limit is far above what the app uses
+(Google lists long contexts for Gemma 4); the app runs the default 4,096 tokens because the KV cache
+and the decode speed both cost more as it grows (ADR 10 table below). I could not fetch Google's
+model card from this session (the host is outside the allowed network), so the model's maximum is
+not restated here.
+
+## 2. What the others do
+
+Read for this note: llama.cpp's server README (fetched 7 Dec 2026). MLC, MediaPipe, StreamingLLM
+and MemGPT are described from the papers and docs as I know them; not re-fetched here (hosts outside
+the session's network), so check before quoting.
+
+- **llama.cpp** (<https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md>):
+  `cache_prompt` reuses the KV of the longest matching prefix of the previous request (default on);
+  `--cache-reuse N` also reuses chunks by KV shifting; `--slot-save-path` with
+  `POST /slots/{id}?action=save|restore&filename=...` writes a slot's KV cache to a file and reads
+  it back; `-ctk/-ctv` store the K and V cache as q8_0, q4_0 and so on. This is the feature the
+  owner has in mind, and LiteRT-LM has no equivalent. llama.cpp is not an option here: it
+  accelerates only on Adreno and Metal, not Tensor (docs/decisions/0004), and moving the model would
+  change every bench number.
+- **MLC LLM**: has a prefix cache for the paged KV cache in its serving engine (reuse by shared
+  prefix across requests, in memory); I know of no on-disk KV file.
+- **MediaPipe LLM Inference API**: Google's earlier on-device API; it takes `maxTokens` and has no
+  documented saved-KV feature. Google now points new work at LiteRT-LM, which is what we use.
+- **Nothing on a phone persists KV to disk as a product feature** that I could find; the
+  desktop and server runtimes (llama.cpp slots, vLLM prefix caching, Anthropic and OpenAI prompt
+  caching) do it for speed, in memory or on disk.
+
+## 3. What a persisted cache would cost (for the record)
+
+From the repo's own measurement of this model, LiteRT-LM 0.20.0, CPU, laptop (ADR 10; app memory
+after load): 4,096 tokens 1.37 GB, 8,192 tokens 1.46 GB, 32,768 tokens 2.05 GB.
+
+- Per 1,000 tokens: (1.46 - 1.37) / 4.096 = about 22 MB; (2.05 - 1.46) / 24.576 = about 24 MB.
+- 4k window: about 100 MB; 8k: about 190 MB; 32k: about 0.8 GB, on disk as in memory.
+- Write time on a phone's flash is not the problem (100 MB is about 0.3 s at 300 MB/s); the
+  runtime not exposing the buffers is.
+- A bigger window also slows writing: 40 tok/s at 4k, 33 at 8k, 16 at 32k (same table). That, more
+  than the KV size, is why the app keeps 4,096 and holds the rest of a life in summaries and memory
+  search.
+
+## 4. Best practice for a very long-lived assistant
+
+- **Stable prefix first, volatile last.** Keep the system prompt and tool catalogue at the front
+  and unchanging so one prefill serves every turn (what vLLM, llama.cpp and the hosted APIs do).
+  The app does this with kept bases: one per system prompt, cloned per question.
+- **Rolling window plus summaries.** The last turns word for word, older ones summarised, as in
+  LangChain's summary-buffer memory and Letta. One summary rewritten at each step drifts (a
+  summary of a summary); two tiers, each written from fresh text, hold up better. That is the
+  change made here.
+- **Tiered memory with retrieval (MemGPT / Letta)**: Packer et al., "MemGPT: Towards LLMs as
+  Operating Systems", <https://arxiv.org/abs/2310.08560>. Main context (the window) holds a small
+  working set; recall and archival storage are searched by tool calls the model chooses. Sidekick's
+  moments store with full-text and embedding search is that archival tier, and every exchange is
+  written to it (`rememberExchange`); the model reaches it through the tool catalogue, with no
+  keyword rules.
+- **Attention sinks / StreamingLLM**: Xiao et al., <https://arxiv.org/abs/2309.17453>. Keeping the
+  first few tokens and a sliding window lets a model stream past its window without a cache reset,
+  but it does not make the model remember what fell out, and it needs control of the cache that
+  LiteRT-LM does not expose. Not usable here; the summary and memory tiers do the remembering.
+- **Quantised KV** (llama.cpp `-ctk q8_0`, KIVI, <https://arxiv.org/abs/2402.02750>): halves cache
+  memory at small quality cost. Not selectable in LiteRT-LM's API.
+
+## 5. Timings the app already has (not new measurements)
+
+Pixel 5, CPU, 6 threads (docs/LIMITS.md, docs/BENCH.md "LiteRT-LM 0.20", phone results 4 Dec):
+
+| What                                                | Time                                                                   |
+| --------------------------------------------------- | ---------------------------------------------------------------------- |
+| First word of a new question, start already read in | 1.3-1.45 s (0.13-0.15 s of that when the start is cached)              |
+| Sorter prompt (10 kB) read in cold                  | 32 s (`prefill done in 31723 ms`), now done in the background at start |
+| First word of a photo question                      | 2.85-3 s                                                               |
+| Writing                                             | 8.1-8.4 tok/s                                                          |
+
+Not measured this time: system prompt plus catalogue alone; a typical turn with history. The
+runtime already logs `prefill start/done` with times and, since this change, the chat's token count
+in the stats; the retest file has the rows to read them off.
+
+## 6. What was done
+
+1. **KV to disk: not possible**, so no code for it. Instead the supported alternative, kept as it was:
+   the live conversation is kept in memory while the app lives; a restart reads the saved turns and
+   summary back in the background (`prepare`) before the first question; the stable prefix is cloned,
+   not re-read. Cost on a cold open: one background prefill of the system prompt plus summary and
+   saved turns (about 1-2k tokens), as before.
+2. **The chat's budget is now in real tokens.** `LlmStats.contextTokens` (both platforms, from
+   `Conversation.getTokenCount()`) replaces the 4-characters-a-token estimate after every answer,
+   so a chat is restarted or compacted at the real size, not a guessed one. (Before, a chat could hit
+   the window "after ~2900 tokens" and fail with "Task failed with state: 7".)
+3. **Two summary tiers** (`ChatState.earlier`): the recent summary and a long-past summary. When
+   the recent one has absorbed about two windows of talk, it is folded into the long-past one and a
+   new recent one starts from fresh turns. Written by the model through the same background pass; no
+   keywords. The system prompt carries both (at most ~480 tokens, a unit test checks they fit the
+   window with the turns, the system prompt and the answer's room). Older detail is in memory
+   search, as before.
+4. The largest chat budget (4,000 tokens on big phones) was unreachable under the 3,400-token hard
+   limit; it is now 3,000.
+5. **Hardware per workload.** The runtime allows one backend for the model's read and write
+   together, plus a separate vision backend; so "GPU read + CPU write" is not available in 0.20.0.
+   The app already measures CPU, GPU and the Tensor build on first run and keeps the fastest by a
+   typical question's time (`backend-choice.ts`); the Pixel 5 result is CPU, 6 threads (GPU writes
+   slower). The retest file adds a table for the phone to time every option (model backends, speech,
+   embedders, wake word, TTS, in parallel and alone); a default changes only from those numbers.
+   Speculative decoding stays off (fails with photos, no text gain).
+
+## Limits
+
+- No saved KV: a cold open still reads the start in (in the background, before the first question).
+- Nothing measured on a device from this session; before/after first-word times are in
+  `docs/retest/claude-kv-cache.md` for the Pixel.
+- The two-tier summary was unit-tested only; the context and decide benches were not re-run (the
+  sorter, tool catalogue and the chat's system prompt without a long-past summary are unchanged).
