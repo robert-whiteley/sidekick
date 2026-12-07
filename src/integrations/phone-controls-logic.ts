@@ -50,6 +50,10 @@ export const RINGER_MODES = ['ring', 'vibrate', 'silent'] as const;
 export type RingerMode = (typeof RINGER_MODES)[number];
 
 /**
+ * UNUSED since PR "Half-filled phone settings are asked again by the schema": word rules are
+ * not allowed (docs/requirements.yml app-no-phrase-rules); kept only because files and exports
+ * are never deleted here. Do not call.
+ *
  * The ringer mode said in the user's own words, for a phone_setting call that named the ringer
  * but no mode ("Put my phone on silent" came as setting=ringer alone and turned the ringer on:
  * Pixel 5, 7 Dec 2026). Null when the words don't say.
@@ -65,6 +69,8 @@ export function ringerModeInWords(question: string): RingerMode | null {
 }
 
 /**
+ * UNUSED (see ringerModeInWords). Do not call.
+ *
  * The screen brightness asked for in the user's words, when the model picked the live camera's
  * setting with nothing set ("Brightness to 30 percent" went to camera_setting with no arguments:
  * Pixel 5, 7 Dec 2026). A percent, up or down; null when the words are about the camera or
