@@ -257,6 +257,22 @@ const REVIEWED: Record<string, string[]> = {
   ],
   'src/files/read.ts': ['type', 'extOf(e.name)'], // file kind, file ending
   'src/memory/db.ts': ["suffix || 'the file'", "moved.join(', ') || 'nothing'"], // -wal, -shm, db
+  // Whether each fast-model file is there (true or false).
+  'src/engine/fast-embed.ts': [
+    'isDownloaded(FAST_EMBED_FILES.vision)',
+    'isDownloaded(FAST_EMBED_FILES.text)',
+    'isDownloaded(FAST_EMBED_FILES.merges)',
+  ],
+  // Counts of frames and vectors, and the vector table's shape (int8:512).
+  'src/memory/frames.ts': [
+    'frames.filter((f) => f.vec2).length',
+    'frames.filter((f) => f.vector).length',
+    'shape',
+    'stored.rows[0]?.n',
+    'dist.size',
+  ],
+  // Counts of matches in each search space, and the best similarity (a number).
+  'src/memory/recall.ts': ['ingested', "spaces.map((l) => l.length).join('/') || 'none'"],
   'src/memory/photo-ocr.ts': ['momentId'],
   'src/memory/retention.ts': ['deleted'], // a count of small pictures
   'src/memory/scenes.ts': ['made'], // a count of scenes

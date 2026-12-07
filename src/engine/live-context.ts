@@ -141,5 +141,17 @@ export function endAsk(): void {
   current = null;
 }
 
+/**
+ * A typed question is sent now: an older mark (a wake word heard a while ago) is dropped and the
+ * moment of sending is marked instead, so the answer looks at what the camera saw when Send was
+ * pressed, not at whatever it sees after the sorter has run (seconds later on a slow phone).
+ * With the live camera off there is nothing to mark.
+ */
+export function markTypedAsk(at?: number, deps: Partial<Deps> = {}): void {
+  endAsk();
+  if (android && !liveCameraOn()) return;
+  markAsk(at, deps);
+}
+
 /** For tests. */
 export const askMarkedAt = (): number | null => current?.at ?? null;
