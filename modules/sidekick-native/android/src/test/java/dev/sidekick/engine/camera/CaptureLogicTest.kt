@@ -31,6 +31,22 @@ class CaptureLogicTest {
     assertTrue(d.keep(pattern(7), 61_000))
   }
 
+  @Test fun defaultsKeepEnoughFramesToRecallObjects() {
+    // The settings a phone runs with: a frame at least every 8 s of a still scene, and a small
+    // change (a few cells of the grid: keys set down) counts as new.
+    val cfg = CaptureConfig()
+    assertTrue(cfg.keyframeMaxGapSec <= 10)
+    assertTrue(cfg.dedupeThreshold <= 0.02f)
+    val d = FrameDedupe(cfg.dedupeThreshold, cfg.keyframeMaxGapSec * 1000L)
+    val a = IntArray(32 * 18) { (it * 37) % 200 }
+    assertTrue(d.keep(a, 0))
+    val small = a.copyOf().also { for (i in 0 until 40) it[i] = 255 - it[i] }
+    assertTrue(FrameDedupe.difference(FrameDedupe.signature(a), FrameDedupe.signature(small)) >= cfg.dedupeThreshold)
+    assertTrue(d.keep(small, 500))
+    assertFalse(d.keep(small, 4_000))
+    assertTrue(d.keep(small, 9_000))
+  }
+
   @Test fun uniformBrightnessShiftIsNotAChange() {
     val a = IntArray(100) { 50 + it }
     val b = IntArray(100) { 80 + it }
