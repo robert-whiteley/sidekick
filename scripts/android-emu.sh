@@ -197,7 +197,7 @@ share() {
 
 # ---------- flows ----------
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
-  web_no offline_queue folder_search send_queue delete_confirm screens decide
+  web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
   chat_phone chat_control chat_trust chat_start chat_files)
 
 flow_first_run() {
@@ -219,9 +219,10 @@ flow_first_run() {
     [ $SECONDS -ge $end ] && { note 'first-run downloads not done after 10 minutes'; return 1; }
     # The picker of what Sidekick may use holds the chat until it is answered: Not now asks the
     # phone for nothing (a ticked item is asked only when Allow is tapped).
-    # The buttons sit under the list, below the screen's edge: scroll down to them.
-    if has 'What should Sidekick be able to use'; then
-      has '^Not now$' || A shell input swipe 540 1700 540 400 300
+    # The buttons sit under the list, below the screen's edge: scroll down to them. Once scrolled,
+    # the heading is off the top, so the picker is also known by its buttons.
+    if has 'What should Sidekick be able to use|^Allow ticked$|Sidekick is ready: choose above'; then
+      has '^Not now$' || { A shell input swipe 540 1700 540 400 300; sleep 1; }
       has '^Not now$' && { note 'integration picker: Not now'; tap '^Not now$'; }
     fi
     not_responding
@@ -456,6 +457,95 @@ flow_screens() {
   done
   home
   return $fail
+}
+
+# The app open on the chat with nothing moving, keyboard down: the main thread's CPU over a minute
+# must stay under IDLE_CPU_MAX s/min (requirement app-idle-cpu; on the Pixel 5 React Native's
+# frame callbacks cost 4.86 s/min before IdleFrames, docs/phone-results-2026-12-04b.md). On this
+# emulator it measured 0.58 s/min before IdleFrames, 0.39 with React Native's timer callback still
+# running every vsync, 0.01 with everything paused; Settings, open and still, 0. One callback left
+# re-posting every vsync costs 0.2-0.4 s/min here, so 0.1 catches it. The screen is not read
+# during the minute: uiautomator itself makes the app work.
+cpu_snap() {
+  # shellcheck disable=SC2016
+  A shell "for f in /proc/$1/stat /proc/$1/task/*/stat; do echo \"==> \$f <==\"; cat \$f; done" 2>/dev/null
+}
+flow_idle_cpu() {
+  local pid i s0 s1 max=${IDLE_CPU_MAX:-0.1} out="$LOGS/idle-cpu.txt"
+  home || return 1
+  keyboard_down
+  pid=$(A shell pidof "$PKG" | tr -d '\r' | awk '{print $1}')
+  [ -n "$pid" ] || { note 'idle cpu: the app is not running'; return 1; }
+  # Background work after the start (the model's load, the sorter's prompt) is not idle: wait, up
+  # to 5 minutes, for a 10 s stretch with the whole process under 1 s of CPU.
+  for i in $(seq 1 30); do
+    cpu_snap "$pid" >"$LOGS/.cpu0"
+    sleep 10
+    cpu_snap "$pid" >"$LOGS/.cpu1"
+    python3 -I "$HERE/idle-cpu.py" report "$LOGS/.cpu0" "$LOGS/.cpu1" 10 >"$LOGS/.cpu-settle" || true
+    note "settling: $(cat "$LOGS/.cpu-settle")"
+    grep -qE 'process ([0-5]\.[0-9]+) s/min' "$LOGS/.cpu-settle" && break
+  done
+  A shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1
+  cpu_snap "$pid" >"$LOGS/.cpu0"
+  s0=$SECONDS
+  sleep 60
+  cpu_snap "$pid" >"$LOGS/.cpu1"
+  s1=$SECONDS
+  local frames
+  frames=$(A shell dumpsys gfxinfo "$PKG" | sed -n 's/.*Total frames rendered: *//p' | head -1 | tr -d '\r')
+  python3 -I "$HERE/idle-cpu.py" report "$LOGS/.cpu0" "$LOGS/.cpu1" $((s1 - s0)) "$max" >"$out"
+  local r=$?
+  echo "frames drawn in the minute: ${frames:-unknown}; threshold main thread $max s/min" >>"$out"
+  sed 's/^/  /' "$out"
+  idle_cpu_diag "$pid" $r
+  [ $r = 0 ]
+}
+# What the main thread does at idle, after the measured minute (so none of this is counted), in
+# the job log as "idle diag:" lines: IdleFrames' own lines always; when the minute failed, also
+# the main thread's wakeups, a native profile of it (simpleperf, as root) and Java stack samples,
+# and a stock app's main thread over the same 20 s, the emulator's floor.
+idle_cpu_diag() {
+  local pid=$1 c0 c1 t0 t1 i ref
+  {
+    echo "IdleFrames log:"
+    A logcat -d -v time SidekickIdle:V '*:S' | grep -v '^-' | tail -40
+    [ "$2" = 0 ] && exit 0 # (a subshell: the pipe below)
+    A root >/dev/null 2>&1 && sleep 3 && ROOTAPP=1
+    pid=$(A shell pidof "$PKG" | tr -d '\r' | awk '{print $1}')
+    c0=$(A shell "grep ctxt /proc/$pid/task/$pid/status" | tr -d '\r' | awk '{s+=$2} END {print s}')
+    t0=$(A shell "cut -d' ' -f14,15 /proc/$pid/task/$pid/stat" | tr -d '\r' | awk '{print $1+$2}')
+    A shell "simpleperf record -t $pid -g --duration 20 -f 4000 -o /data/local/tmp/idle.data" 2>&1 | tail -3
+    c1=$(A shell "grep ctxt /proc/$pid/task/$pid/status" | tr -d '\r' | awk '{s+=$2} END {print s}')
+    t1=$(A shell "cut -d' ' -f14,15 /proc/$pid/task/$pid/stat" | tr -d '\r' | awk '{print $1+$2}')
+    echo "main thread over 20 s (while profiled): $((c1 - c0)) context switches, $((t1 - t0)) ticks"
+    echo "top symbols (self):"
+    A shell "simpleperf report -i /data/local/tmp/idle.data --sort dso,symbol --percent-limit 1.5" 2>&1 | sed -n '1,45p'
+    echo "top symbols (with children):"
+    A shell "simpleperf report -i /data/local/tmp/idle.data --children --sort symbol --percent-limit 4" 2>&1 | sed -n '1,60p'
+    echo "main thread Java stacks, every 2 s:"
+    for i in 1 2 3 4 5; do
+      A shell "debuggerd -j $pid" 2>/dev/null | tr -d '\r' | awk '/^"main"/{p=1} p&&/^$/{exit} p' | sed -n '1,14p'
+      sleep 2
+    done
+    ref=$(A shell pidof com.android.settings | tr -d '\r' | awk '{print $1}')
+    if [ -z "$ref" ]; then
+      A shell am start -W -a android.settings.SETTINGS >/dev/null 2>&1
+      sleep 8
+      ref=$(A shell pidof com.android.settings | tr -d '\r' | awk '{print $1}')
+    fi
+    if [ -n "$ref" ]; then
+      A shell am start -W -a android.settings.SETTINGS >/dev/null 2>&1
+      sleep 8
+      c0=$(A shell "grep ctxt /proc/$ref/task/$ref/status" | tr -d '\r' | awk '{s+=$2} END {print s}')
+      t0=$(A shell "cut -d' ' -f14,15 /proc/$ref/task/$ref/stat" | tr -d '\r' | awk '{print $1+$2}')
+      sleep 20
+      c1=$(A shell "grep ctxt /proc/$ref/task/$ref/status" | tr -d '\r' | awk '{s+=$2} END {print s}')
+      t1=$(A shell "cut -d' ' -f14,15 /proc/$ref/task/$ref/stat" | tr -d '\r' | awk '{print $1+$2}')
+      echo "reference: Settings open and still, main thread over 20 s: $((c1 - c0)) context switches, $((t1 - t0)) ticks ($(awk "BEGIN {print ($t1 - $t0) * 3 / 100}") s/min)"
+      A shell am start -W -n "$PKG/.MainActivity" >/dev/null 2>&1
+    fi
+  } 2>&1 | cut -c1-260 | sed 's/^/  idle diag: /'
 }
 
 flow_decide() {

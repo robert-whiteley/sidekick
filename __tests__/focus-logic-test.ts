@@ -69,3 +69,22 @@ describe('camera watches', () => {
     expect(looksLikeName('Bus')).toBe(false);
   });
 });
+
+describe('a sighting ends with a clip of the moment (live-video plan 2.3 #26)', () => {
+  const { watchMedia } = jest.requireActual('@/engine/focus-logic');
+  const { clipWindow } = jest.requireActual('@/features/media/answer-media');
+  test('a clip from a few seconds before while video is kept, else the frame', () => {
+    const at = 1_000_000;
+    const clip = watchMedia(at, '/f.jpg', true);
+    expect(clip).toMatchObject({ kind: 'video', momentAt: at, path: '/f.jpg' });
+    expect(clip.startAt).toBe(clipWindow(at).from);
+    expect(clip.startAt).toBeLessThan(at);
+    expect(clip.endAt).toBeGreaterThan(at);
+    expect(clip.momentId).toBeUndefined();
+    expect(watchMedia(at, '/f.jpg', false)).toEqual({
+      momentAt: at,
+      kind: 'photo',
+      path: '/f.jpg',
+    });
+  });
+});

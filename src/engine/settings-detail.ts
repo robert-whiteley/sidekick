@@ -106,6 +106,11 @@ export const SETTING_DETAIL: Record<string, string> = {
     'camera), so nothing is missed in a pocket or on a mount. Off: the camera pauses until you ' +
     'unlock. It can be paused or stopped at any time from the notification. Filming uses ' +
     'battery and storage. Android only.',
+  camera_low_power:
+    'On: the live camera films at 480p (about 0.27 GB an hour instead of 0.5 GB), looks at a ' +
+    'smaller picture and at most one frame a second, so a walk lasts longer on one charge and ' +
+    'more hours of video fit. Small text in the video is harder to read; stored frames keep ' +
+    'their usual size. Storage estimates follow this choice. Android only.',
   describe_camera_frames:
     'When you are not using Sidekick, it writes down what each stored camera frame shows ' +
     '(things, how many, text, movement), so later questions like "how many people were at the ' +

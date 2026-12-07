@@ -5,8 +5,9 @@ name: Android emulator checks
 # each on its own emulator; logs, screen texts and screenshots are kept per group as the
 # "android-emu-<group>" artefacts.
 #   gh workflow run android-emu.yml [-f flows="pasted_table file_types"] [-f apk_run_id=<run id>] [-f rebuild=true]
-# or push a branch named android-emu/<anything>. The APK is built once per app change: it is
-# cached under a hash of everything that goes into it, so a change to the flows alone never
+# or push a branch named android-emu/<anything> (a line `Emu-Flows: <flows>` in the pushed commit's
+# message runs only those flows, as -f flows does; without it every group runs). The APK is built
+# once per app change: it is cached under a hash of everything that goes into it, so a change to the flows alone never
 # rebuilds. A change to JavaScript alone (the same native fingerprint and the same bundled
 # pictures and fonts as a cached build) takes that build's APK and swaps the bundle in about
 # three minutes, without Gradle (scripts/android-repack.sh). apk_run_id takes the APK of an
@@ -73,12 +74,17 @@ jobs:
       - id: groups
         env:
           FLOWS: ${{ inputs.flows }}
+          HEAD_MSG: ${{ github.event_name == 'push' && github.event.head_commit.message || '' }}
         run: |
           # Groups of about the same length (the decide bench in three parts), so the wall time
           # is one group's, not the sum.
           python3 - >> "$GITHUB_OUTPUT" <<'EOF'
-          import json, os
+          import json, os, re
           flows = os.environ.get('FLOWS', '').split()
+          # A push: an `Emu-Flows: a b` line in the commit message picks the flows.
+          m = re.search(r'^Emu-Flows:[ \t]*(.+)$', os.environ.get('HEAD_MSG', ''), re.M)
+          if not flows and m:
+              flows = m.group(1).split()
           video = ['video_live', 'video_walk', 'video_desk', 'video_keys', 'video_count', 'video_signs', 'video_files', 'video_more']
           if flows:
               vsel = video if 'video' in flows else [f for f in flows if f in video]
@@ -94,7 +100,7 @@ jobs:
                   ('phone', 'chat_phone chat_control'),
                   ('trust', 'chat_trust chat_start'),
                   ('chatfiles', 'chat_files'),
-                  ('screens', 'screens'),
+                  ('screens', 'screens idle_cpu'),
               ]] + [{'name': f'decide-{k}', 'flows': 'decide', 'part': f'{k}/3'} for k in (1, 2, 3)]
           vgroups = [{'name': f, 'flows': f, 'part': ''} for f in vsel]
           print('groups=' + json.dumps(groups))

@@ -197,3 +197,51 @@ describe('journal lines', () => {
     expect(parseFrameLine(JSON.stringify({ ...v2, vector: null }))?.vector).toBeNull();
   });
 });
+
+describe('iPhone keyframe memory (live-video plan 2.1 #7)', () => {
+  // The line LiveCamera.swift writes for a kept keyframe (keepIfNew).
+  const ios = {
+    kind: 'frame',
+    v: 2,
+    at: 1_800_000_000_000,
+    path: '/app/Library/Application Support/camera/frames/1800000000000.jpg',
+    vector: null,
+    ocrNeeded: true,
+    stillPath: null,
+    source: 'phone',
+    src: 'ios',
+    dark: 0.4,
+    motion: 0.3,
+    lens: 'back',
+    thumb: '/app/Library/Application Support/camera/thumbs/1800000000000.jpg',
+  };
+
+  test("the iPhone's journal line reads as a frame with no vector yet, to be read for text", () => {
+    const { parseFrameLine } = load<Frames>('ios', '@/memory/frames');
+    const f = parseFrameLine(JSON.stringify(ios));
+    expect(f).toMatchObject({ at: ios.at, path: ios.path, vector: null, ocrNeeded: true });
+    expect(f?.src).toBe('ios');
+    expect(f?.thumb).toBe(ios.thumb);
+    expect(f?.dark).toBe(0.4);
+  });
+
+  test('the Swift side writes the keys JS reads, and drains through the module', () => {
+    const fs = jest.requireActual<typeof import('fs')>('fs');
+    const path = jest.requireActual<typeof import('path')>('path');
+    const dir = path.join(__dirname, '..', 'modules', 'sidekick-native', 'ios');
+    const swift = fs.readFileSync(path.join(dir, 'LiveCamera.swift'), 'utf8');
+    for (const key of [
+      '"kind": "frame"',
+      '"v": 2',
+      '"at"',
+      '"path"',
+      '"ocrNeeded": true',
+      '"src": "ios"',
+    ])
+      expect(swift).toContain(key);
+    // Kept frames live with the app's data, not the cache iOS may empty.
+    expect(swift).toMatch(/applicationSupportDirectory[\s\S]*appendingPathComponent\("camera"/);
+    const mod = fs.readFileSync(path.join(dir, 'SidekickNativeModule.swift'), 'utf8');
+    expect(mod).toContain('Function("cameraFramesDrain")');
+  });
+});

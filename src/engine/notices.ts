@@ -9,6 +9,7 @@
  */
 
 import type { ApprovalRequest } from './approval-logic';
+import type { ChatMedia } from '@/features/media/answer-media';
 
 export type NoticeAction = { label: string; id: string };
 
@@ -40,6 +41,8 @@ export type Notice = {
    * exact text and the attachments, drawn with a thumbnail each.
    */
   approval?: ApprovalRequest;
+  /** A moment the card is about, drawn on it (a camera watch's clip of what it saw). */
+  media?: ChatMedia;
   /** One card per group: posting another of the same group replaces it (an Approve card per setting). */
   group?: string;
   at: number;

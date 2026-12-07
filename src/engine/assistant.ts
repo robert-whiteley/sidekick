@@ -721,7 +721,8 @@ async function answerRequest(
         if (opts?.attached && !o.text.trim()) return null;
         return translate(o.text, o.to, !o.text.trim());
       case 'recap': {
-        const recap = o.req.meeting
+        const recap: { text: string; ms: number; local: boolean; media?: ChatMedia[] } | null = o
+          .req.meeting
           ? await (await import('./meeting-notes')).answerMeetingNotes(o.req.range, onText)
           : await answerRecap(o.req, onText);
         if (!recap) return null;
@@ -731,6 +732,7 @@ async function answerRequest(
           sources: [],
           ms: recap.ms,
           ttftMs: 0,
+          ...(recap.media ? { media: recap.media } : {}),
           ...(recap.local ? { local: true } : {}),
         };
       }

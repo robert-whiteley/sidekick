@@ -41,6 +41,8 @@ import {
   type SortMode,
 } from './recall-logic';
 import { embedTextFast } from '@/engine/fast-embed';
+import { MOTION_REACH_MS, motionText } from '@/engine/location-logic';
+import { fixesBetween } from './places-store';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { embedQuery, timeWindow } from './search-logic';
 
@@ -106,6 +108,8 @@ export type RecallDeps = {
   lineAt?: (query: string, win: { from: number; to: number } | null) => Promise<number | null>;
   /** Lines heard between two times. */
   heard?: (from: number, to: number) => Promise<HeardLine[]>;
+  /** How the phone was moving at a time, from its location fixes (null: not known). */
+  moving?: (at: number) => Promise<string | null>;
   /** Whether the camera kept any frame between two times. */
   anyFrames?: (from: number, to: number) => Promise<boolean>;
   /** Gemma looks at one image: "does it show X?" → its reply. */
@@ -159,12 +163,13 @@ export async function recallContext(
     const images = deps.latest(shown);
     const lines =
       (await deps.heard?.(now.getTime() - HEARD_MS, now.getTime() + 1).catch(() => [])) ?? [];
+    const moving = (await deps.moving?.(now.getTime()).catch(() => null)) ?? null;
     return {
       ...EMPTY('live', sort),
       images,
       lines,
       promptPart: bundlePrompt(
-        { mode: 'live', at: [], frames: images.length, lines },
+        { mode: 'live', at: [], frames: images.length, lines, moving },
         now.getTime(),
       ),
     };
@@ -294,6 +299,7 @@ export async function recallContext(
   const lines = (await deps.heard?.(top.at - HEARD_MS, top.at + HEARD_MS).catch(() => [])) ?? [];
   const video = await deps.hasVideo(top.at).catch(() => false);
   const place = top.place ?? null;
+  const moving = (await deps.moving?.(top.at).catch(() => null)) ?? null;
   const bundle: Bundle = {
     mode: 'recall',
     at: counting
@@ -305,6 +311,7 @@ export async function recallContext(
     count,
     read,
     place,
+    moving,
     lines,
     clip: { wanted: look.show === 'clip', kept: video },
   };
@@ -345,6 +352,11 @@ export async function recallContext(
 // The question vector is reused for a few seconds (assistant search embeds the same question).
 let lastEmbed: { text: string; at: number; v: number[] } | null = null;
 
+/** Speed and heading around [at] from the location track (only kept when location is allowed). */
+async function movingAt(at: number): Promise<string | null> {
+  return motionText(await fixesBetween(at - MOTION_REACH_MS, at + MOTION_REACH_MS + 1), at);
+}
+
 const phoneDeps: RecallDeps = {
   async embed(text) {
     if (!isDownloaded(EMBEDDER_FILE)) return null;
@@ -372,6 +384,7 @@ const phoneDeps: RecallDeps = {
   lineAt: lineHeard,
   heard: heardBetween,
   anyFrames: anyFramesBetween,
+  moving: movingAt,
   async look(path, what) {
     const { text } = await askLlm(
       `Does this image show ${what}? Answer only yes or no.`,

@@ -67,7 +67,6 @@ describe('withIosFallbacks', () => {
     expect(who()).toBe('x');
     expect(m.listenWanted()).toBe(false);
     expect(m.usbCameraOpen()).toBe(false);
-    expect(m.cameraFramesDrain()).toEqual([]);
     expect(m.journalDrain()).toEqual([]);
     expect(m.wipeAllData).toBeUndefined();
   });

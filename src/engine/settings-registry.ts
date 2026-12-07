@@ -489,6 +489,15 @@ const STATIC: SettingDef[] = [
     consequence: 'The camera keeps filming and remembering while the phone is locked.',
     android: true,
   }),
+  s('cameraLowPower', {
+    id: 'camera_low_power',
+    name: 'Low-power camera',
+    desc: '480p video (about 0.27 GB an hour) and fewer frames, for longer on one charge',
+    section: 'camera',
+    type: 'boolean',
+    risk: 'normal',
+    android: true,
+  }),
   s('captionFrames', {
     id: 'describe_camera_frames',
     name: 'Describe camera frames',

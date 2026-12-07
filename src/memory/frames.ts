@@ -139,7 +139,9 @@ export async function feedLiveFrame(): Promise<boolean> {
 
 /** Moves new frames from the native journal into memory; returns how many were added. */
 export function ingestFrames(): Promise<number> {
-  if (!android) return Promise.resolve(0);
+  // iPhone: the keyframes kept while Sidekick was in front (LiveCamera.swift), without vectors
+  // (the idle pass gives them one, as for photos).
+  if (!android && Platform.OS !== 'ios') return Promise.resolve(0);
   draining ??= ingestNow().finally(() => (draining = null));
   return draining;
 }

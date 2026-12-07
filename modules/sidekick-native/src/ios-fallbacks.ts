@@ -75,7 +75,6 @@ export const IOS_FALLBACKS: Record<string, unknown> = {
   // Camera memory and video (need filming in the background). The live camera itself runs on
   // iPhone while the app is open (LiveCamera.swift: start, stop, pause, status, latest frames).
   cameraHold: noop,
-  cameraFramesDrain: none,
   cameraVideoBetween: async () => [],
   cameraFramesAround: async () => [],
   cameraMarkWake: noop,

@@ -6,6 +6,7 @@ import { t } from '@/i18n';
 import { type ApprovalRequest } from '@/engine/approval-logic';
 import { actionable, dismissLabel, type Notice, notices } from '@/engine/notices';
 import { openItem } from '@/integrations/open-item';
+import { MediaMoment } from './MediaMoment';
 import type { ChatTheme } from './theme';
 import { AppText, Button, radius, space, Tappable } from '@/ui';
 
@@ -48,6 +49,7 @@ export function NoticeItem({ n, theme }: { n: Notice; theme: ChatTheme }) {
       <AppText variant="bodySmall" style={{ color: theme.text }}>
         {n.text}
       </AppText>
+      {n.media ? <MediaMoment media={n.media} /> : null}
       <View style={styles.actions}>
         {(n.actions ?? []).map((a) => (
           <Button

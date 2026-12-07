@@ -477,3 +477,39 @@ test('the answer card gets the moment with its place and the next places for "No
   expect(clip[0]).toMatchObject({ kind: 'video', startAt: 97_000 });
   expect(clip[1]).toMatchObject({ kind: 'photo', momentAt: 5 });
 });
+
+test('how the phone was moving goes with the pictures, live and recalled', () => {
+  const now = Date.now();
+  const moving = 'about 5 km/h, heading north';
+  expect(bundlePrompt({ mode: 'live', at: [], frames: 2, moving }, now)).toContain(
+    'Phone moving: about 5 km/h, heading north.',
+  );
+  expect(bundlePrompt({ mode: 'recall', at: [now - 60_000], frames: 1, moving }, now)).toContain(
+    'Phone moving then: about 5 km/h, heading north.',
+  );
+  expect(bundlePrompt({ mode: 'live', at: [], frames: 2 }, now)).not.toContain('moving');
+});
+
+test('recall and live questions carry how the phone was moving at that moment', async () => {
+  const asks: number[] = [];
+  const moving = async (at: number) => {
+    asks.push(at);
+    return 'about 5 km/h, heading north';
+  };
+  const seen = await recallContext(
+    'Where did I see the dog?',
+    asked({ thing: 'dog', earlier: true }),
+    deps({ moving }),
+  );
+  expect(seen.promptPart).toContain('Phone moving then: about 5 km/h, heading north.');
+  const live = await recallContext('What am I looking at?', asked({}), deps({ moving }));
+  expect(live.promptPart).toContain('Phone moving: about 5 km/h');
+  expect(asks).toHaveLength(2);
+  // No location (or it failed): nothing is said about moving.
+  const none = await recallContext(
+    'What am I looking at?',
+    asked({}),
+    deps({ moving: async () => Promise.reject(new Error('no db')) }),
+  );
+  expect(none.promptPart).not.toContain('moving');
+});

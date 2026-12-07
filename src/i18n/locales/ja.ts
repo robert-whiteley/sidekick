@@ -112,6 +112,7 @@ const table: Record<string, string> = {
   Keep: '保存',
   'Keep camera stills for': 'カメラの静止画の保存期間',
   'Keep conversation audio for': '会話音声の保存期間',
+  'Low-power camera': '省電力カメラ',
   'Keep filming when the phone is locked': 'スマホのロック中も撮影を続ける',
   'Keep memories for': '記憶の保存期間',
   'Keep periods': '保存期間',

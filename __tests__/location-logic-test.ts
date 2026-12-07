@@ -195,3 +195,35 @@ describe('fixAt / parking / places', () => {
     expect(durationText(2 * HOUR)).toBe('2 h');
   });
 });
+
+describe('speed and heading as context for the camera (live-video plan 2.2 #15)', () => {
+  const { motionText } = jest.requireActual('@/engine/location-logic');
+  const T = 1_800_000_000_000;
+  // About 111 m per 0.001 degree of latitude.
+  const fix = (s: number, lat: number, lon = -1.5, speedMs: number | null = null) => ({
+    at: T + s * 1000,
+    lat,
+    lon,
+    accM: 10,
+    speedMs,
+  });
+
+  test('walking north: speed from the distance when the phone gives none', () => {
+    // 222 m in 160 s is about 1.4 m/s, 5 km/h.
+    expect(motionText([fix(-80, 53.8), fix(80, 53.802)], T)).toBe('about 5 km/h, heading north');
+  });
+
+  test("the phone's own speeds win; GPS wander gives no heading", () => {
+    expect(motionText([fix(-60, 53.8, -1.5, 12), fix(60, 53.80001, -1.5, 14)], T)).toBe(
+      'about 50 km/h',
+    );
+    expect(motionText([fix(-60, 53.8, -1.5, 0), fix(60, 53.8, -1.5, 0.1)], T)).toBe('not moving');
+  });
+
+  test('nothing known: no fixes near, one fix with no speed, or parked marks only', () => {
+    expect(motionText([], T)).toBeNull();
+    expect(motionText([fix(-3600, 53.8, -1.5, 1)], T)).toBeNull();
+    expect(motionText([fix(10, 53.8)], T)).toBeNull();
+    expect(motionText([{ ...fix(0, 53.8, -1.5, 1), source: 'parked' }], T)).toBeNull();
+  });
+});
