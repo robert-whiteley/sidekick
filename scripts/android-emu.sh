@@ -576,7 +576,7 @@ META="$LOGS/video-meta.json"
 vlog_pid=''
 # Seconds the frames of a played video get to be taken into memory before it is asked about (the app
 # drains the camera's journal every 30 s and makes a vector of each picture on the emulator's CPU).
-SETTLE=${SETTLE:-240}
+SETTLE=${SETTLE:-600}
 
 ftexts() { dump && python3 "$UI" fulltexts "$DUMP"; }
 devms() { echo $(( $(A shell date +%s | tr -d '\r') * 1000 )); }
@@ -756,6 +756,8 @@ run_video_group() {
   [ -z "$shared" ] || tap '^Stop asking about this$' >/dev/null 2>&1
   APP_LOG="$LOGS/app.log" python3 "$EMU_SCORE" score "$g" "$ANS" "$META" "$LOGS/$g.jsonl" | tee -a "$LOGS/results.txt"
   [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  # What the camera's journal took in (frames kept, embedded, the time each pass took), to read a miss against.
+  { echo "journal: $(grep -ac 'journaled' "$VLOG") passes; last:"; grep -a 'journaled' "$VLOG" | tail -3 | cut -c1-160; } | tee -a "$LOGS/results.txt"
   if python3 "$HERE/../bench/video/phone-results.py" "$VLOG" >"$LOGS/$g-measure.txt" 2>&1; then head -20 "$LOGS/$g-measure.txt"; fi
   return $fail
 }

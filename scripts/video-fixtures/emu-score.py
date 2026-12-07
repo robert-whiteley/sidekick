@@ -448,6 +448,14 @@ def cmd_rig(log, kind, args):
         if len(f) < 3:
             print('too few replay frames')
             return 1
+        # Frames of an earlier replay still running when this one started come first: keep only the last run.
+        for i in range(len(f) - 1, 0, -1):
+            if f[i][1] < f[i - 1][1] - 1:
+                f = f[i:]
+                break
+        if len(f) < 3:
+            print('too few replay frames')
+            return 1
         t0, v0 = f[0]
         lag = max(abs((at - t0) / 1000 - (v - v0)) * 1000 for at, v in f)
         print(f'replay frames {len(f)}, frame lag max {lag:.0f} ms')
