@@ -116,7 +116,15 @@ function config() {
 /** Starts live camera memory. Needs the camera permission already granted; false if it can't. */
 export function startLiveCamera(): boolean {
   if (!supported) return false;
-  fetchFastEmbedderInBackground();
+  fetchFastEmbedderInBackground(() => {
+    if (!liveCameraOn()) return;
+    try {
+      SidekickNative.cameraConfigure(config());
+      console.log('[frame] fast model ready: camera told');
+    } catch (e) {
+      console.log(`[camera] configure failed: ${errorLabel(e)}`);
+    }
+  });
   try {
     const accepted = SidekickNative.cameraStart(config());
     let running = false;
