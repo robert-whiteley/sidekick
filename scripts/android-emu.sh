@@ -781,13 +781,19 @@ PY
 # off (its event must not be listed: the calendar app does not show it either) and one with no allowed
 # reminders, availabilities or attendee types (nothing sets them, as with some Exchange and CalDAV adapters).
 calendar_setup_odd() {
-  local base now off h hid nul
+  local base now off h hid nul tsk
   [ -s "$LOGS/calendar-primary-id" ] || calendar_setup
   A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=hidden@example.invalid&account_type=com.google' --bind account_name:s:hidden@example.invalid --bind account_type:s:com.google --bind name:s:HiddenCal --bind calendar_displayName:s:HiddenCal --bind calendar_color:i:-65536 --bind calendar_access_level:i:700 --bind visible:i:0 --bind sync_events:i:1 --bind ownerAccount:s:hidden@example.invalid --bind calendar_timezone:s:UTC --bind allowedReminders:s:0,1,2 --bind allowedAvailability:s:0,1,2 --bind allowedAttendeeTypes:s:0,1,2" 2>&1 | head -c 200
   A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=null@example.invalid&account_type=com.example.sync' --bind account_name:s:null@example.invalid --bind account_type:s:com.example.sync --bind name:s:NullCal --bind calendar_displayName:s:NullCal --bind calendar_color:i:-65536 --bind calendar_access_level:i:700 --bind visible:i:1 --bind sync_events:i:1 --bind ownerAccount:s:null@example.invalid --bind calendar_timezone:s:UTC" 2>&1 | head -c 200
+  # A Google Tasks-like calendar whose allowed-reminders, availability and attendee-types columns are
+  # NULL (set after the insert, which the provider fills in with defaults): the row that makes
+  # expo-calendar's whole calendar list throw. Its columns are shown in $LOGS/calendar-provider-odd.txt.
+  A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=tasks@example.invalid&account_type=com.google.tasks' --bind account_name:s:tasks@example.invalid --bind account_type:s:com.google.tasks --bind name:s:TasksCal --bind calendar_displayName:s:TasksCal --bind calendar_color:i:-65536 --bind calendar_access_level:i:700 --bind visible:i:1 --bind sync_events:i:1 --bind ownerAccount:s:tasks@example.invalid --bind calendar_timezone:s:UTC" 2>&1 | head -c 200
+  A shell "content update --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=tasks@example.invalid&account_type=com.google.tasks' --bind allowedReminders:n: --bind allowedAvailability:n: --bind allowedAttendeeTypes:n: --where \"name='TasksCal'\"" 2>&1 | head -c 200
+  tsk=$(cal_id TasksCal)
   hid=$(cal_id HiddenCal)
   nul=$(cal_id NullCal)
-  note "odd calendars: hidden=$hid nulls=$nul"
+  note "odd calendars: hidden=$hid nulls=$nul tasks=$tsk"
   now=$(A shell date +%s | tr -d '\r')
   off=$(A shell date +%z | tr -d '\r')
   base=$(python3 - "$now" "$off" <<'PY'
@@ -799,6 +805,7 @@ PY
 )
   h=3600000
   cal_event "$hid" 'Hidden meeting' $((base + 12 * h)) $((base + 13 * h))
+  cal_event "$tsk" 'Tern errand' $((base + 18 * h)) $((base + 19 * h))
   cal_event "$nul" 'Heron checkup' $((base + 17 * h)) $((base + 18 * h))
   # What Google's sync adapter writes: an all-day event (midnight UTC to midnight UTC, no time of day) and a
   # repeating one (a rule with WKST, a duration and no end).
@@ -847,6 +854,14 @@ flow_chat_calendar_odd() {
   run_chat_group chat_calendar_odd || fail=1
   group_ok chat_calendar_odd || fail=1
   grep -aE '\[calendar\]' "$LOGS/app.log" | tail -30 | cut -c1-200 | sed 's/^/  app: /'
+  # Which path answered: the expo APIs failing on the NULL columns and the provider read answering is the
+  # fix at work; both expo APIs answering is said too (this emulator's provider may fill the columns in).
+  if grep -aqE '\[calendar\] native: [0-9]+ events' "$LOGS/app.log"; then
+    note 'PROOF: expo-calendar gave no events here and the native provider read answered'
+  else
+    note 'expo-calendar answered on this emulator (the native read was not needed)'
+  fi
+  grep -aE '\[calendar\] (next|legacy) (events )?failed' "$LOGS/app.log" | head -4 | cut -c1-200 | sed 's/^/  expo failure: /'
   return $fail
 }
 

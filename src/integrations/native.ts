@@ -142,6 +142,24 @@ type IntegrationsNative = {
   playFromSearch?(query: string, pkg: string, focus?: string): boolean;
   /** Seeks the playing media by [deltaMs] (negative: back); false when nothing can seek. */
   mediaSeek?(deltaMs: number): boolean;
+  // The calendar provider read directly (PhoneCalendar.kt), for when expo-calendar throws on one odd calendar.
+  /** JSON [{id, title, accessLevel, visible, synced, primary, ownerAccount, sourceType, sourceName}]. */
+  calendarList?(): string;
+  /** JSON [{id, title, start, end, allDay, location, notes, calendarId, repeats}] in those calendars. */
+  calendarEvents?(ids: string[], fromMs: number, toMs: number): string;
+  /** The new event's id, or '' when the provider refused. [repeat]: daily|weekly|monthly|yearly|''; [remindMin] -1 = none. */
+  calendarInsert?(
+    calendarId: string,
+    title: string,
+    startMs: number,
+    endMs: number,
+    allDay: boolean,
+    location: string,
+    timeZone: string,
+    repeat: string,
+    remindMin: number,
+  ): string;
+  calendarDelete?(eventId: string): boolean;
   // Phone extras (PhoneExtras.kt); optional so older builds degrade to "not on this phone".
   /** Milliseconds until full while charging, else -1. */
   chargeTimeRemaining?(): number;

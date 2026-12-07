@@ -4,6 +4,7 @@
  * the legacy API answers when the "next" one lists nothing usable. Pure logic in
  * integrations/calendar-logic.ts; the loading in integrations/calendar.ts with the module mocked.
  */
+import { setIntegrationsNative } from '../src/integrations/native';
 import {
   accessWord,
   type CalRow,
@@ -177,6 +178,7 @@ const mockApi = {
   nextEvents: [] as Record<string, unknown>[],
   legacy: [] as Record<string, unknown>[],
   legacyEvents: [] as Record<string, unknown>[],
+  legacyThrows: false,
   created: [] as { via: string; calendar: string; title: string }[],
   asked: [] as string[],
 };
@@ -191,6 +193,7 @@ jest.mock('react-native', () => ({
   },
   Linking: {},
 }));
+jest.mock('expo', () => ({ requireOptionalNativeModule: () => null }));
 jest.mock('../src/integrations/open-item', () => ({ markGone: () => {} }));
 jest.mock('expo-calendar', () => ({
   EntityTypes: { EVENT: 'event' },
@@ -213,7 +216,10 @@ jest.mock('expo-calendar', () => ({
 }));
 jest.mock('expo-calendar/legacy', () => ({
   EntityTypes: { EVENT: 'event' },
-  getCalendarsAsync: async () => mockApi.legacy,
+  getCalendarsAsync: async () => {
+    if (mockApi.legacyThrows) throw new Error('Calendars could not be found');
+    return mockApi.legacy;
+  },
   getEventsAsync: async (ids: string[]) => {
     mockApi.asked.push(`legacy ${ids.join(',')}`);
     return mockApi.legacyEvents;
@@ -240,6 +246,7 @@ beforeEach(() => {
   Object.assign(mockApi, {
     next: [],
     nextThrows: false,
+    legacyThrows: false,
     nextEvents: [],
     legacy: [],
     legacyEvents: [],
@@ -247,6 +254,7 @@ beforeEach(() => {
     asked: [],
   });
   mockOs.OS = 'android';
+  setIntegrationsNative(null);
   jest.spyOn(console, 'log').mockImplementation(() => {});
 });
 
@@ -365,5 +373,171 @@ describe('adding an event on Android', () => {
     mockApi.next = PIXEL;
     await calendar().saveEvent({ ...fields, calendar: 'Family' } as never);
     expect(mockApi.created[0].calendar).toBe('4');
+  });
+});
+
+/** The provider read directly: what a phone answers when one odd calendar breaks both expo APIs. */
+const mockNative = (over: Record<string, unknown> = {}) => {
+  const calls = { insert: [] as unknown[][], deleted: [] as string[], events: [] as string[][] };
+  setIntegrationsNative({
+    calendarList: () =>
+      JSON.stringify([
+        {
+          id: '7',
+          title: 'Tasks',
+          accessLevel: 'owner',
+          visible: true,
+          synced: true,
+          primary: false,
+          ownerAccount: null,
+          sourceType: 'com.google.tasks',
+          sourceName: ACCOUNT,
+        },
+        {
+          id: '8',
+          title: ACCOUNT,
+          accessLevel: 'owner',
+          visible: true,
+          synced: true,
+          primary: true,
+          ownerAccount: ACCOUNT,
+          sourceType: 'com.google',
+          sourceName: ACCOUNT,
+        },
+        {
+          id: '9',
+          title: 'Holidays',
+          accessLevel: 'read',
+          visible: true,
+          synced: true,
+          primary: false,
+          ownerAccount: null,
+          sourceType: 'com.google',
+          sourceName: ACCOUNT,
+        },
+      ]),
+    calendarEvents: (ids: string[]) => {
+      calls.events.push(ids);
+      return JSON.stringify([
+        {
+          id: 11,
+          title: 'Dentist',
+          start: 1,
+          end: 2,
+          allDay: false,
+          location: '',
+          notes: '',
+          calendarId: 8,
+          repeats: false,
+        },
+      ]);
+    },
+    calendarInsert: (...a: unknown[]) => {
+      calls.insert.push(a);
+      return '55';
+    },
+    calendarDelete: (id: string) => {
+      calls.deleted.push(id);
+      return true;
+    },
+    ...over,
+  } as never);
+  return calls;
+};
+
+describe('when both expo APIs fail on one odd calendar', () => {
+  it('reads the week from the provider itself', async () => {
+    mockApi.nextThrows = true;
+    mockApi.legacyThrows = true;
+    const calls = mockNative();
+    const events = await calendar().listEvents(...week());
+    expect(events.map((e) => [e.title, e.calendar])).toEqual([['Dentist', ACCOUNT]]);
+    expect(calls.events).toEqual([['7', '8', '9']]);
+  });
+
+  it('reads from the provider when the expo APIs list nothing', async () => {
+    mockNative();
+    expect((await calendar().listEvents(...week())).length).toBe(1);
+  });
+
+  it('reads events from the provider when the calendars list but the events query throws', async () => {
+    mockApi.next = PIXEL;
+    mockApi.legacy = PIXEL;
+    mockApi.nextEvents = [];
+    const calls = mockNative();
+    // the expo APIs list calendars and find no events; the provider's own query answers
+    expect((await calendar().listEvents(...week())).map((e) => e.title)).toEqual(['Dentist']);
+    expect(calls.events.length).toBe(1);
+  });
+
+  it('keeps the expo answer when it has events', async () => {
+    mockApi.next = PIXEL;
+    mockApi.nextEvents = [event('e1', '3', 'Dentist', 10)];
+    const calls = mockNative();
+    expect((await calendar().listEvents(...week())).length).toBe(1);
+    expect(calls.events).toEqual([]);
+  });
+
+  it('adds the event to the primary calendar through the provider', async () => {
+    mockApi.nextThrows = true;
+    mockApi.legacyThrows = true;
+    const calls = mockNative();
+    const saved = await calendar().saveEvent({
+      title: 'Walrus lunch',
+      start: new Date(2026, 11, 9, 12).getTime(),
+      end: new Date(2026, 11, 9, 13).getTime(),
+      allDay: false,
+      location: 'Pier',
+      repeat: 'weekly',
+      remind: 10,
+    } as never);
+    expect(saved).toEqual({ id: '55', calendar: ACCOUNT });
+    expect(calls.insert[0].slice(0, 2)).toEqual(['8', 'Walrus lunch']);
+    expect(calls.insert[0].slice(4, 5)).toEqual([false]);
+    expect(calls.insert[0].slice(5, 6)).toEqual(['Pier']);
+    expect(calls.insert[0].slice(7)).toEqual(['weekly', 10]);
+    expect(mockApi.created).toEqual([]);
+  });
+
+  it('adds through the provider when the expo create call throws', async () => {
+    mockApi.next = PIXEL.map((c) => ({ ...c }));
+    const exp = jest.requireMock('expo-calendar') as { getCalendars: () => Promise<unknown[]> };
+    const orig = exp.getCalendars;
+    exp.getCalendars = async () =>
+      (await orig()).map((c) => ({
+        ...(c as object),
+        createEvent: async () => {
+          throw new Error('Invalid column');
+        },
+      }));
+    const calls = mockNative();
+    try {
+      const saved = await calendar().saveEvent({
+        title: 'Walrus lunch',
+        start: 1,
+        end: 2,
+        allDay: false,
+        location: '',
+      } as never);
+      expect(saved.id).toBe('55');
+      expect(calls.insert[0][0]).toBe('3');
+    } finally {
+      exp.getCalendars = orig;
+    }
+  });
+
+  it('is not used on iPhone', async () => {
+    mockOs.OS = 'ios';
+    mockApi.nextThrows = true;
+    const calls = mockNative();
+    await expect(calendar().listEvents(...week())).rejects.toThrow();
+    expect(calls.events).toEqual([]);
+  });
+
+  it('still says nothing is there when the provider has no usable calendar', async () => {
+    mockApi.nextThrows = true;
+    mockApi.legacyThrows = true;
+    mockNative({ calendarList: () => '[]' });
+    expect(await calendar().listEvents(...week())).toEqual([]);
   });
 });
