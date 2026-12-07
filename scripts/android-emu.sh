@@ -576,7 +576,7 @@ META="$LOGS/video-meta.json"
 vlog_pid=''
 # Seconds the frames of a played video get to be taken into memory before it is asked about (the app
 # drains the camera's journal every 30 s and makes a vector of each picture on the emulator's CPU).
-SETTLE=${SETTLE:-240}
+SETTLE=${SETTLE:-600}
 
 ftexts() { dump && python3 "$UI" fulltexts "$DUMP"; }
 devms() { echo $(( $(A shell date +%s | tr -d '\r') * 1000 )); }
@@ -588,7 +588,8 @@ replay() {
   A shell am start -a dev.sidekick.debug.REPLAY "${args[@]}" >/dev/null
 }
 replay_stop() { A shell am start -a dev.sidekick.debug.REPLAY --ez stop true >/dev/null 2>&1; }
-frames_seen() { grep -ac '\[replay\] frame' "$VLOG" 2>/dev/null || echo 0; }
+# grep -c prints 0 and exits 1 when nothing matches, so `|| echo 0` would print two lines.
+frames_seen() { local n; n=$(grep -ac '\[replay\] frame' "$VLOG" 2>/dev/null) || true; echo "${n:-0}"; }
 # wait_frames <n more than now> [seconds]: until the replay camera has handed that many more frames on.
 wait_frames() {
   local want=$(( $(frames_seen) + $1 )) end=$((SECONDS + ${2:-120}))
@@ -663,6 +664,37 @@ capture_answer() {
   shot "video-$id"
 }
 # video_ask <id> <question>: asks in the chat, keeps what the answer added to the screen.
+# dump_frames <tag> [n]: the newest n pictures the camera kept (its journal, and the live look's copies) as
+# base64 lines in the log (FRAMEB64 <tag>-<i> <name> <bytes>, then the data in 3000-character lines), to be
+# decoded and looked at: `grep '^FRAMEB64 <tag>-0 ' log | cut -d' ' -f3- | base64 -d > x.jpg`.
+ROOTAPP=''
+# inapp <shell command>: run in the app's data folder (run-as on a debuggable build, else as root).
+inapp() {
+  local b
+  b=$(printf '%s' "$*" | base64 -w0) # the command travels encoded, so the phone's shell sees no quotes of ours
+  if [ -n "$ROOTAPP" ]; then A exec-out sh -c "'cd /data/data/$PKG && echo $b | base64 -d | sh'"
+  else A exec-out run-as "$PKG" sh -c "'echo $b | base64 -d | sh'"; fi
+}
+dump_frames() {
+  local tag=$1 n=${2:-3} f i=0 out
+  if [ -z "$ROOTAPP" ] && ! inapp true >/dev/null 2>&1; then
+    A root >/dev/null 2>&1 && sleep 3 && ROOTAPP=1
+  fi
+  for f in $(inapp "ls -t \$(find files/camera/frames cache/camera-live -type f -name '*.jpg' 2>/dev/null) 2>/dev/null | head -$n" | tr -d '\r'); do
+    out="$LOGS/frame-$tag-$i.jpg"
+    inapp "cat $f" >"$out" 2>/dev/null
+    echo "FRAMEB64 $tag-$i $f $(stat -c %s "$out")"
+    base64 -w 3000 "$out" | sed "s/^/FRAMEB64 $tag-$i /"
+    i=$((i + 1))
+  done
+  [ "$i" -gt 0 ] || echo "FRAMEB64 $tag none (no pictures found in the app's folder)"
+}
+# diag_memory: what the camera memory holds after a group (for reading a recall miss), and what the look tool did.
+diag_memory() {
+  echo "MEMDIAG $1: stored pictures $(inapp 'find files/camera/frames -type f -name "*.jpg" | wc -l' | tr -d '\r'), waiting $(inapp 'ls files/camera/pending 2>/dev/null | wc -l' | tr -d '\r')"
+  echo "MEMDIAG $1: journal lines $(inapp 'wc -l < files/data/frames.jsonl' | tr -d '\r'), with a big-model vector $(inapp 'grep -c "\"vector\":\[" files/data/frames.jsonl' | tr -d '\r'), with a fast vector $(inapp 'grep -c "\"vec2\":\[" files/data/frames.jsonl' | tr -d '\r')"
+  grep -aE '\[look\]|\[recall\]|\[decide\]' "$LOGS/app.log" 2>/dev/null | tail -12 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
+}
 video_ask() {
   local id=$1 q=$2 before
   note "ask $id: $q"
@@ -698,6 +730,7 @@ run_video_group() {
       live)
         [ -n "$on" ] || { camera_on || return 1; on=1; }
         LIVE_VIDEO=$video LIVE_AT=$at BEFORE_SEND=live_start video_ask "$id" "$q"
+        case $id in L1|L2) dump_frames "$id" 2 ;; esac
         replay SK-BLANK 1.0 0
         ;;
       recall)
@@ -752,9 +785,13 @@ run_video_group() {
     esac
   done 3< <(python3 "$EMU_SCORE" plan "$g")
   replay_stop
+  case $g in video_walk|video_keys|video_count|video_desk|video_signs) diag_memory "$g" ;; esac
+  case $g in video_walk|video_keys|video_count) dump_frames "$g" 3 ;; esac
   [ -z "$shared" ] || tap '^Stop asking about this$' >/dev/null 2>&1
   APP_LOG="$LOGS/app.log" python3 "$EMU_SCORE" score "$g" "$ANS" "$META" "$LOGS/$g.jsonl" | tee -a "$LOGS/results.txt"
   [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  # What the camera's journal took in (frames kept, embedded, the time each pass took), to read a miss against.
+  { echo "journal: $(grep -ac 'journaled' "$VLOG") passes; last:"; grep -a 'journaled' "$VLOG" | tail -3 | cut -c1-160; } | tee -a "$LOGS/results.txt"
   if python3 "$HERE/../bench/video/phone-results.py" "$VLOG" >"$LOGS/$g-measure.txt" 2>&1; then head -20 "$LOGS/$g-measure.txt"; fi
   return $fail
 }

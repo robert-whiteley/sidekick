@@ -398,6 +398,8 @@ def cmd_score(group, adir, meta_path, out):
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + '\n')
     total = len(rows)
+    for r, st in zip(rows, [x for x in steps if not x['expect'].get('note')]):
+        print(f"  qa {r['id']} {'ok' if r['pass_'] else 'MISS'} | Q: {r['ask']} | expected: {json.dumps(st['expect'], ensure_ascii=False, default=str)[:300]} | A: {r['answer'][:400].replace(chr(10), ' ')}")
     ids = ' '.join(r['id'] for r in rows if not r['pass_'])
     print(f'{group}: {ok}/{total} right, {asked} answered' + (f'; missed {ids}' if ids else ''))
     for r in rows:
@@ -445,6 +447,14 @@ def cmd_rig(log, kind, args):
         print(f'video advances {rate:.2f} s per second, wanted {want}')
         return 0 if want * 0.8 <= rate <= want * 1.2 else 1
     if kind == 'lag':  # G12: frames follow the clock: the video second matches the wall time
+        if len(f) < 3:
+            print('too few replay frames')
+            return 1
+        # Frames of an earlier replay still running when this one started come first: keep only the last run.
+        for i in range(len(f) - 1, 0, -1):
+            if f[i][1] < f[i - 1][1] - 1:
+                f = f[i:]
+                break
         if len(f) < 3:
             print('too few replay frames')
             return 1
