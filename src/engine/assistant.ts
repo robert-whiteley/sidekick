@@ -1202,6 +1202,7 @@ async function answerRequest(
         searchMemory(question, photoNow ? MEMORY_LIMIT.photo : MEMORY_LIMIT.text + 2, new Date(), {
           // On a small phone, by meaning only when the model said the answer is in memory: the
           // memory-search model would unload the chat model (residency-logic.ts).
+          chat: memoryWanted === true,
           words: !searchByMeaning({
             evictsChat: embedderEvictsChat(),
             photo: !!photoNow,
