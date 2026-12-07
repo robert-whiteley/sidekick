@@ -2,7 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import { readDeviceProfile } from '@/engine/device-profile';
-import { connectGoogle } from '@/integrations/google';
+import { connectGoogleResult } from '@/integrations/google';
 import { isOn, onPrefsChange, setSwitch } from '@/integrations/prefs';
 import { integration } from '@/integrations/registry';
 import { integrationAvailability } from '@/features/settings/connections-logic';
@@ -18,6 +18,7 @@ export default function ConnectionSettings() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const item = integration(id);
   const [, bump] = useState(0);
+  const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => onPrefsChange(() => bump((n) => n + 1)), []);
   if (!item) {
     return (
@@ -59,11 +60,20 @@ export default function ConnectionSettings() {
                 value={isOn(item.id, sw.id)}
                 onChange={(v) => {
                   // Google features ask Google's own consent for just that access first.
-                  if (v && item.google) void connectGoogle(item.google);
-                  else setSwitch(item.id, sw.id, v);
+                  setProblem(null);
+                  if (v && item.google) {
+                    void connectGoogleResult(item.google).then((r) =>
+                      setProblem(r.ok ? null : r.why),
+                    );
+                  } else setSwitch(item.id, sw.id, v);
                 }}
               />
             ))}
+        {problem ? (
+          <AppText variant="bodySmall" tone="danger">
+            {problem}
+          </AppText>
+        ) : null}
         {a.available ? item.access?.map((x) => <AccessRow key={x} id={x} />) : null}
         {a.available && needs ? (
           <AppText variant="bodySmall" tone="muted">

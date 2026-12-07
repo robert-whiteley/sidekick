@@ -70,3 +70,16 @@ same reference file first, but a whole backup has not crossed phones yet).
 
 "Make an encrypted backup file of my Sidekick data" → the Backup page opens and the reply says
 what to tap. The passphrase is never asked for in the chat.
+
+## 7. The format check on the Pixel 5 (branch `claude/backup-fixes`)
+
+Watch: `adb logcat -s ReactNativeJS SidekickBackup | grep -E 'backup|google'`.
+
+1. **[DEVICE: Pixel 5, Android below 13]** Backup and restore → Save a backup file → choose a folder. Pass: four lines
+   `[backup] check wrong passphrase refused: ok`, `right passphrase opens: ok`, `file count is 2: ok`,
+   `manifest text matches: ok`, then `[backup] format check passed` and `[backup] made:`. Fail: the line
+   that says FAILED names the check; `code io, <Error kind>` is a native error (also in logcat tag `SidekickBackup`).
+2. **[DEVICE: Pixel 5, Google account]** Settings → Connections → Google Drive backup → Back up to Google Drive, with the owner step done
+   (docs/store/oauth-verification.md, "Replay and other debug builds"). Pass: consent screen, switch stays on.
+3. **[DEVICE: Pixel 5, Google account]** Same switch before the owner step (or with a wrong account setup). Pass: the switch stays off, a red line
+   under it says Google does not recognise this build, and the log has `[google] drive sign-in failed: ... status 10`.

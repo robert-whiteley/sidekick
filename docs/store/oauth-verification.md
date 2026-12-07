@@ -17,6 +17,30 @@ No **restricted** scopes (`gmail.readonly`, `gmail.modify`, full `drive`), so th
 - Publishing status: In production (submit for verification).
 - Android OAuth client: package `app.ondevice.sidekick` with the **Play App Signing** SHA-1 (Play Console → Test and release → App integrity), not only the upload key's SHA-1. Without it, sign-in fails in Play-installed builds. Add both fingerprints.
 
+## Replay and other debug builds (owner step)
+
+Google checks the app's package name and signing certificate against the Android OAuth client. The
+replay build (`replay-apk.yml`, installed next to the store app) is package `app.ondevice.sidekick.replay`,
+signed with the Android debug key, so the client above does not cover it. Symptom on the phone:
+the account chooser opens, you pick the account, it closes, and the switch stays off. The log says
+`[google] drive sign-in failed: ... status 10` (DEVELOPER_ERROR) and the Connections page says Google
+does not recognise this build.
+
+1. Get the SHA-1 of the build: open the "Replay APK" run, step "Signing key of this APK" (it prints
+   `SHA1:`). The Android debug key is expected to be
+   `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25`. The upload key's SHA-1 is not in the repo
+   (no keystore is committed and `eas.json` holds none): read it in Play Console → Test and release →
+   App integrity → Upload key certificate, or `eas credentials`.
+2. Google Cloud console → project `sidekick-515813` → Google Auth Platform → Clients → Create client →
+   Application type Android, name `Sidekick replay (debug)`, package name `app.ondevice.sidekick.replay`,
+   SHA-1 as above → Create. A new client is needed because one client holds one package name.
+3. Keep `expo.extra.google.androidClientId` as is: the Authorization API finds the client by package
+   name and certificate, not by id. No rebuild is needed.
+4. The consent screen is in testing until verified: add the Pixel 5's Google account under Audience →
+   Test users.
+5. Wait a few minutes, then switch "Back up to Google Drive" on again. Pass: Google's consent screen
+   for Drive appears, and the switch stays on.
+
 ## Scope justifications (paste)
 
 **gmail.send** — "Sidekick is an on-device assistant. When the user asks it to email someone ("email Jo that I'm running late"), it shows a draft in the chat. Only after the user reads it and taps Send (or says "send it" after hearing it read back) does it send that one email from the user's Gmail account. The app cannot read, list or delete mail, which is why we ask for gmail.send rather than a broader scope. The email goes straight from the phone to the Gmail API; we have no server and store nothing."
