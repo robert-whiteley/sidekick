@@ -1,0 +1,63 @@
+{
+  "t01": {
+    "A": "gemini",
+    "B": "sidekick",
+    "C": "chatgpt"
+  },
+  "t02": {
+    "A": "gemini",
+    "B": "chatgpt",
+    "C": "sidekick"
+  },
+  "t03": {
+    "A": "sidekick",
+    "B": "gemini",
+    "C": "chatgpt"
+  },
+  "t04": {
+    "A": "chatgpt",
+    "B": "sidekick",
+    "C": "gemini"
+  },
+  "t05": {
+    "A": "gemini",
+    "B": "online-sidekick",
+    "C": "sidekick",
+    "D": "chatgpt"
+  },
+  "t06": {
+    "A": "chatgpt",
+    "B": "gemini",
+    "C": "sidekick"
+  },
+  "t07": {
+    "A": "gemini",
+    "B": "chatgpt",
+    "C": "sidekick"
+  },
+  "t08": {
+    "A": "gemini",
+    "B": "chatgpt",
+    "C": "sidekick"
+  },
+  "t09": {
+    "A": "gemini",
+    "B": "sidekick",
+    "C": "chatgpt"
+  },
+  "t10": {
+    "A": "chatgpt",
+    "B": "sidekick",
+    "C": "gemini"
+  },
+  "t11": {
+    "A": "gemini",
+    "B": "sidekick",
+    "C": "chatgpt"
+  },
+  "t12": {
+    "A": "gemini",
+    "B": "sidekick",
+    "C": "chatgpt"
+  }
+}
