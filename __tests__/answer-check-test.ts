@@ -1,4 +1,4 @@
-import { fixArithmetic } from '@/engine/answer-check';
+import { fixArithmetic, numbersFromRequest } from '@/engine/answer-check';
 import { readDate } from '@/integrations/date-words';
 import { calculateTool } from '@/integrations/compute';
 
@@ -35,5 +35,18 @@ describe('the clock line as a date', () => {
 describe('calculateTool', () => {
   it('is null for a word problem, so the request goes on to be answered', () => {
     expect(calculateTool('the ball costs five cents')).toBeNull();
+  });
+});
+
+describe('numbersFromRequest', () => {
+  it('accepts a sum made of the request numbers', () => {
+    expect(numbersFromRequest('15%*240', "What's 15% of 240?")).toBe(true);
+  });
+  it('refuses a number the request never gave', () => {
+    expect(numbersFromRequest('240+1', 'Add that to 240')).toBe(false);
+    expect(numbersFromRequest('90+7*1.5*12', 'A tree costs $90, 7 lemons at $1.50')).toBe(false);
+  });
+  it('accepts spelled-out requests', () => {
+    expect(numbersFromRequest('5*7', 'five times seven')).toBe(true);
   });
 });

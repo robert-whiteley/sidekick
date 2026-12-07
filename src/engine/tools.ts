@@ -91,6 +91,7 @@ import {
   timerRefusal,
   type DateArgs,
 } from '@/integrations/compute';
+import { numbersFromRequest } from './answer-check';
 import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
 import { translateRefusal } from '@/integrations/translate';
 import { addedThings, namedList, withListMark } from '@/integrations/reminders-logic';
@@ -194,6 +195,9 @@ const lazy = {
   health: () => require('@/integrations/health') as typeof import('@/integrations/health'),
 };
 /* eslint-enable @typescript-eslint/no-require-imports */
+
+/** A word standing for what the request never said ("it", "that"), or nothing. */
+const STAND_IN = /^(?:|it|there|here|that|this|them|something|stuff|a thing|the thing)\W*$/i;
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const computed = (text: string | null, fail: string): RouteOutcome => ({
@@ -571,6 +575,9 @@ async function toolOutcome(
     }
     case 'navigate': {
       const destination = str(a.destination);
+      // "How long does it take to get there?" with no place named: ask where (emulator h2h K01).
+      if (!ctx.routine && STAND_IN.test(destination.trim()))
+        return { kind: 'reply', text: 'Where do you want to go?' };
       const mode = (str(a.mode) || 'driving') as 'driving';
       // Offline: a place known on the phone starts Maps now; anything else waits for the
       // internet (online-queue.ts), with Open Maps now on its card.
@@ -603,6 +610,10 @@ async function toolOutcome(
     case 'read_messages':
       return intent({ type: 'readMessages', name: str(a.from) || null });
     case 'reminder': {
+      // "Remind me about it tomorrow" with nothing earlier saying what "it" is: ask, never a
+      // reminder with a stand-in for its subject (emulator h2h G16).
+      if (!ctx.routine && STAND_IN.test(str(a.what).trim()))
+        return { kind: 'reply', text: 'What should I remind you about?' };
       // iPhone with Apple Reminders chosen: added there; else Sidekick's own list, as before.
       const apple = await lazy.reminders().addToAppleReminders(str(a.what), str(a.when), now);
       if (apple) return { kind: 'plan', plan: apple };
@@ -853,7 +864,9 @@ async function toolOutcome(
       // Not a sum the calculator can read (a word problem, a wrong expression): no refusal, the
       // request goes on to be answered with its working shown (emulator h2h: "I couldn't work
       // that sum out" for G19b, the bat and ball).
-      const sum = ingredientFromQuestion(question) ?? calculateTool(str(a.expression));
+      const sum =
+        ingredientFromQuestion(question) ??
+        (numbersFromRequest(str(a.expression), question) ? calculateTool(str(a.expression)) : null);
       return sum === null ? null : computed(sum, '');
     case 'convert': {
       const units = convertTool(a.amount as number, str(a.from), str(a.to), question);
@@ -871,8 +884,13 @@ async function toolOutcome(
           : "I can't convert between those units.",
       );
     }
-    case 'date':
-      return computed(dateTool(a as DateArgs, now), "I couldn't work that date out.");
+    case 'date': {
+      // A date that can't be read (10/16/1924, a puzzle's own dates) goes on to be answered.
+      const when = dateTool(a as DateArgs, now);
+      return when === null || /^I couldn't work out which date/.test(when)
+        ? null
+        : computed(when, '');
+    }
     case 'time_in':
       return computed(
         timeInTool(str(a.place), now),

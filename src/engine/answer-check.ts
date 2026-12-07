@@ -47,3 +47,23 @@ export function fixArithmetic(text: string): string {
 /** What the chat says when the model wrote nothing, twice. */
 export const NO_ANSWER =
   "I couldn't write an answer to that this time. Ask me again, or put it another way.";
+
+/** Numbers a sum may use that need not be in the request (percent, minutes, thousands). */
+const FREE = new Set([100, 1000, 60, 24, 3600]);
+
+/**
+ * Whether every number in [expression] is in [question] (or is a unit constant). A sum with a
+ * number the request never gave ("240+1" for "Add that to 240", "7*1.50*12" for a word problem)
+ * is the model's guess, not the user's sum: it is answered with working instead (emulator h2h).
+ */
+export function numbersFromRequest(expression: string, question: string): boolean {
+  const said = new Set(
+    (question.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, ''))),
+  );
+  // Numbers spelled out in the request ("five times seven"): nothing to compare against.
+  if (!said.size) return true;
+  const used = (expression.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) =>
+    Number(n.replace(/,/g, '')),
+  );
+  return used.every((n) => said.has(n) || FREE.has(n));
+}
