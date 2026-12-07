@@ -593,6 +593,8 @@ flow_interp_turns() {
     sleep 10
   done
   grep -ao '\[interp-lat\] {.*' "$LOGS/app.log" | cut -c14- >"$LOGS/interp-lat.jsonl"
+  # What the model was doing meanwhile (reads of prompts, loads), for reading beside the times.
+  grep -aE '\[(llm|interpret)\]' "$LOGS/app.log" | cut -c1-200 | head -60 | sed 's/^/interp log: /' | tee -a "$LOGS/results.txt"
   python3 - "$LOGS/interp-lat.jsonl" <<'PY' | tee -a "$LOGS/results.txt"
 import json, sys
 rows = [json.loads(l) for l in open(sys.argv[1])]
