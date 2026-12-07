@@ -420,10 +420,12 @@ actor Llm {
       if !LlmState.shared.cancelled { throw error }
     }
     let totalMs = Date().timeIntervalSince(start) * 1000
+    // The runtime's own count of the conversation's tokens (its KV cache), -1 if it cannot say.
+    let held = (try? conv.getTokenCount()) ?? -1
     guard let b = try? conv.getBenchmarkInfo() else {
       return [
         "ttftMs": 0, "prefillTokens": 0, "prefillTokensPerSec": 0, "decodeTokens": 0,
-        "decodeTokensPerSec": 0, "totalMs": totalMs,
+        "decodeTokensPerSec": 0, "totalMs": totalMs, "contextTokens": held,
       ]
     }
     return [
@@ -433,6 +435,7 @@ actor Llm {
       "decodeTokens": b.lastDecodeTokenCount,
       "decodeTokensPerSec": b.lastDecodeTokensPerSecond,
       "totalMs": totalMs,
+      "contextTokens": held,
     ]
   }
 

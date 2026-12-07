@@ -33,6 +33,7 @@ import {
   chatStart,
   compact,
   type CompactReason,
+  EARLIER_MAX_TOKENS,
   fitQuestion,
   Conversation,
   historyBudgetTokens,
@@ -322,10 +323,10 @@ export function compactChat(reason: CompactReason) {
   void compact(
     c,
     {
-      summarise: (prompt) =>
+      summarise: (prompt, system) =>
         askLlmInBackground(prompt, null, {
-          system: SUMMARY_SYSTEM,
-          maxTokens: SUMMARY_MAX_TOKENS,
+          system: system ?? SUMMARY_SYSTEM,
+          maxTokens: system ? EARLIER_MAX_TOKENS : SUMMARY_MAX_TOKENS,
         }).then((r) => r.text),
       preemptions: backgroundPreemptions,
       save: saveChatState,
@@ -1491,7 +1492,14 @@ async function answerRequest(
   if (!offRecord && image && !opts?.routine && !answerStopped())
     noteAnswerPicture(image, offRecord);
   if (!offRecord) {
-    conv.record(question, text, promptChars, Date.now(), appNotes || undefined);
+    conv.record(
+      question,
+      text,
+      promptChars,
+      Date.now(),
+      appNotes || undefined,
+      stats.contextTokens,
+    );
     saveChatState(conv.state);
     const reason = idleBefore ? 'idle' : conv.compactReason(Date.now(), question);
     if (reason) compactChat(reason);
