@@ -49,6 +49,37 @@ export type VolumeStream = (typeof VOLUME_STREAMS)[number];
 export const RINGER_MODES = ['ring', 'vibrate', 'silent'] as const;
 export type RingerMode = (typeof RINGER_MODES)[number];
 
+/**
+ * The ringer mode said in the user's own words, for a phone_setting call that named the ringer
+ * but no mode ("Put my phone on silent" came as setting=ringer alone and turned the ringer on:
+ * Pixel 5, 7 Dec 2026). Null when the words don't say.
+ */
+export function ringerModeInWords(question: string): RingerMode | null {
+  const q = question.toLowerCase();
+  if (/\bvibrat/.test(q)) return 'vibrate';
+  if (/\b(silent|silence|mute|quiet)\b/.test(q) && !/\b(un-?mute|off silent)\b/.test(q))
+    return 'silent';
+  if (/\b(ring(er)?|sound) (back )?on\b|\bunmute\b|\bturn the ringer back\b|\boff silent\b/.test(q))
+    return 'ring';
+  return null;
+}
+
+/**
+ * The screen brightness asked for in the user's words, when the model picked the live camera's
+ * setting with nothing set ("Brightness to 30 percent" went to camera_setting with no arguments:
+ * Pixel 5, 7 Dec 2026). A percent, up or down; null when the words are about the camera or
+ * aren't about brightness.
+ */
+export function screenBrightnessInWords(question: string): number | 'up' | 'down' | null {
+  const q = question.toLowerCase();
+  if (!/\b(brightness|brighter|dimmer|dim)\b/.test(q)) return null;
+  if (/\b(camera|photo|picture|video|lens|exposure|live)\b/.test(q)) return null;
+  const pct = /(\d{1,3})\s*(%|percent|per cent)/.exec(q);
+  if (pct) return Math.max(0, Math.min(100, Number(pct[1])));
+  if (/\b(down|lower|dimmer|dim|darker|less)\b/.test(q)) return 'down';
+  return 'up';
+}
+
 export type Control =
   | { type: 'openApp'; name: string }
   | { type: 'torch'; on: boolean | null }
