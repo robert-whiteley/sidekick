@@ -3,6 +3,7 @@
  * Tested in __tests__/chat-logic-test.ts.
  */
 import type { AnswerSource } from '@/engine/answer-source';
+import type { ResultCard } from '@/engine/cards';
 import type { ChatMedia } from '@/features/media/answer-media';
 import type { WebSource } from '@/web/lookup';
 
@@ -22,6 +23,11 @@ export type ChatMessage = {
   /** The question behind the browser link ('' = no link) and the search words used. */
   webAsk?: { question: string; query?: string };
   media?: ChatMedia[];
+  /**
+   * The answer as a typed card (weather, a sum, a conversion, the calendar): drawn in place of
+   * the words, which stay its text for copy, share, voice and history (engine/cards.ts).
+   */
+  card?: ResultCard;
   /** The note from memory the answer was drawn from: a source line under it that opens. */
   source?: AnswerSource;
   /**
@@ -85,6 +91,7 @@ export type AnswerVersion = Pick<
   | 'media'
   | 'link'
   | 'links'
+  | 'card'
   | 'stopped'
   | 'failed'
   | 'source'
@@ -98,6 +105,7 @@ const VERSION_FIELDS = [
   'media',
   'link',
   'links',
+  'card',
   'stopped',
   'failed',
 ] as const;

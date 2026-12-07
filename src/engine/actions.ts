@@ -31,6 +31,7 @@ import {
   deletedLine,
   deletePlan,
   describeEvents,
+  eventsCard,
   matchEvents,
   MAX_LISTED,
   parseSpan,
@@ -873,10 +874,12 @@ export async function readCalendar(
   // A named thing with no day that isn't in the calendar ("when does my car registration run
   // out?") may be in memory instead: null lets the normal answer look there.
   if (!events.length && about.trim() && !said) return null;
+  const card = eventsCard(events, span, about.trim(), (e) => eventLink(e.id, e.title).open);
   return {
     kind: 'reply',
     text: describeEvents(events, span, about.trim()),
     links: events.slice(0, MAX_LISTED).map((e) => eventLink(e.id, e.title)),
+    ...(card ? { card } : {}),
   };
 }
 

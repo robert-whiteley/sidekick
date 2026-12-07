@@ -125,14 +125,14 @@ export type OfferFields = {
 
 /**
  * What the screen draws under an answer, in the words on screen: "Look it up online", the
- * browser link, the "From your memory" line, link buttons, the selection's buttons, a picture's
+ * browser link, the "Sources" chip, link buttons, the selection's buttons, a picture's
  * Report button. Nothing when there is none. (An action card is a notice, recorded by itself.)
  */
 export function offersEntry(m: OfferFields): { type: ShownType; text: string } | null {
   const parts: string[] = [];
   if (m.lookupOffer) parts.push('button "Look it up online"');
   if (m.webAsk?.question) parts.push('link "Search the web in your browser"');
-  if (m.source) parts.push(`line "From your memory · ${cut(m.source.label, 40)}" (opens the note)`);
+  if (m.source) parts.push(`chip "Sources" (opens the note: ${cut(m.source.label, 40)})`);
   if (m.link) parts.push(`button "${cut(m.link.label, 40)}"`);
   for (const l of m.links ?? []) parts.push(`button "${cut(l.label, 40)}"`);
   if (m.textResult) parts.push('buttons "Replace in the app", Copy, Share');
