@@ -169,6 +169,8 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
         delete: { risk: 'delete', own: true },
         rename: { risk: 'device' },
         move: { risk: 'device', own: true },
+        favourite: { risk: 'device' },
+        album: { risk: 'device' },
       },
     },
   },

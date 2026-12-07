@@ -17,7 +17,15 @@ import type { ToolSpec } from './tools-logic';
 
 export { SAVE_FORMATS, SAVE_KINDS, type SaveFormat };
 
-export const FILE_DOS = ['share', 'rename', 'move', 'delete', 'open'] as const;
+export const FILE_DOS = [
+  'share',
+  'rename',
+  'move',
+  'delete',
+  'open',
+  'favourite',
+  'album',
+] as const;
 export type FileDo = (typeof FILE_DOS)[number];
 
 export const FILE_TOOL: ToolSpec = {
@@ -26,12 +34,12 @@ export const FILE_TOOL: ToolSpec = {
   // my phone" after a found invoice went to delete_event (cloud bench, 29 Nov).
   desc:
     'the photo or file just found on my phone: share it, rename it, move it to another ' +
-    'folder, delete it from the phone, or open it',
+    'folder or album, favourite it, delete it from the phone, or open it',
   kind: 'action',
   args: {
     do: { type: 'string', values: [...FILE_DOS], required: true },
     name: { type: 'string', desc: 'for rename: the new name' },
-    folder: { type: 'string', desc: 'for move: the folder to move it to' },
+    folder: { type: 'string', desc: 'for move or album: the folder or album name' },
   },
 };
 

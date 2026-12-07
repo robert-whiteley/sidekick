@@ -8,6 +8,7 @@ import SidekickNative from '../../modules/sidekick-native';
 import type { PlannedAction } from './types';
 import { iosOpenApp } from './ios-links';
 import { needAccess } from '@/engine/access';
+import { playMedia } from './media-apps';
 import { integrationsNative } from './native';
 import { isOn } from './prefs';
 import {
@@ -15,7 +16,6 @@ import {
   type LaunchableApp,
   IPHONE_WHERE,
   iphoneCannot,
-  MEDIA_APPS,
   matchApp,
   nearestTimeout,
   PANEL_NAMES,
@@ -141,6 +141,10 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
   }
   // iPhone: an app is opened by the link it registers (ios-links.ts).
   if (c.type === 'openApp' && Platform.OS === 'ios') return iosOpenApp(c.name);
+  if (c.type === 'play') {
+    if (!isOn('phone', 'play')) return off('Play from search');
+    return playMedia(c.query, c.app);
+  }
   if (!n && Platform.OS === 'ios') return iphoneControl(c);
   if (!n) return did(false, '', NOT_HERE);
   switch (c.type) {
@@ -287,28 +291,6 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
           ? `I opened the phone’s settings for ${name}.`
           : `Android only lets you ${what} ${name} yourself, so I opened the switch.`,
         `I couldn't open the ${name} settings.`,
-      );
-    }
-    case 'play': {
-      if (!isOn('phone', 'play')) return off('Play from search');
-      if (!n.playFromSearch) return reply(NOT_HERE);
-      let pkg = '';
-      let label = '';
-      if (c.app) {
-        const key = c.app.toLowerCase();
-        pkg = MEDIA_APPS[key] ?? '';
-        label = c.app;
-        if (!pkg && n.launchableApps) {
-          const a = matchApp(c.app, installedApps(n));
-          if (a) [pkg, label] = [a.pkg, a.label];
-        }
-        if (!pkg) return reply(`I can't find ${c.app} on this phone.`);
-        if (!n.isInstalled(pkg)) return reply(`${c.app} isn't installed.`);
-      }
-      return did(
-        n.playFromSearch(c.query, pkg),
-        label ? `Playing ${c.query} on ${label}.` : `Playing ${c.query}.`,
-        label ? `${label} didn't take the request.` : 'No music app took the request.',
       );
     }
   }

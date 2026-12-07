@@ -54,6 +54,8 @@ import {
 import { iosCall, iosNavigate } from '@/integrations/ios-links';
 import { integrationsNative, messageThreads, nowPlaying } from '@/integrations/native';
 import { doneText, matchNotifications } from './missed-logic';
+import { iphoneMedia, iphoneNowPlaying } from '@/integrations/media-apps';
+import { seekSeconds } from '@/integrations/media-apps-logic';
 import type { Intent } from '@/integrations/parse';
 import { isOn } from '@/integrations/prefs';
 import { type Launch, launchOutcome } from './launch-logic';
@@ -477,21 +479,35 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       };
     }
     case 'media': {
-      if (!native) return notOnIphone('control music playing in other apps', 'Use Control Center.');
       if (!isOn('media', 'control')) return off('Media control');
+      if (!native && Platform.OS === 'ios') return iphoneMedia(intent.cmd, intent.seconds);
+      if (!native) return notOnIphone('control music playing in other apps', 'Use Control Center.');
       if (!native.notificationAccess()) return needNotificationAccess('control music');
+      if (intent.cmd === 'forward' || intent.cmd === 'back') {
+        if (!native.mediaSeek) return notOnPhone();
+        const secs = seekSeconds(intent.seconds);
+        const ok = native.mediaSeek((intent.cmd === 'back' ? -1 : 1) * secs * 1000);
+        return {
+          kind: 'reply',
+          done: ok,
+          text: ok
+            ? `Jumped ${intent.cmd === 'back' ? 'back' : 'ahead'} ${secs} seconds.`
+            : "Nothing is playing that I can jump in (live streams and some apps don't allow it).",
+        };
+      }
       const ok = native.mediaCommand(intent.cmd);
       return { kind: 'reply', done: ok, text: ok ? 'Done.' : 'Nothing is playing.' };
     }
     case 'nowPlaying': {
-      if (!native) return notOnPhone();
       if (!isOn('media', 'nowPlaying')) return off("Saying what's playing");
+      if (!native && Platform.OS === 'ios') return iphoneNowPlaying();
+      if (!native) return notOnPhone();
       if (!native.notificationAccess()) return needNotificationAccess("tell you what's playing");
       const np = nowPlaying();
       if (!np || !np.title) return { kind: 'reply', text: 'Nothing is playing.' };
       return {
         kind: 'reply',
-        text: `${np.playing ? 'Playing' : 'Paused'}: ${np.title}${np.artist ? ` by ${np.artist}` : ''} (${np.app}).`,
+        text: `${np.playing ? 'Playing' : 'Paused'}: ${np.title}${np.artist ? ` by ${np.artist}` : ''}${np.album ? `, from ${np.album}` : ''} (${np.app}).`,
       };
     }
     case 'readNotifications': {

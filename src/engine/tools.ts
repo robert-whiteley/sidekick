@@ -565,6 +565,7 @@ async function toolOutcome(
           : {
               type: 'media',
               cmd: (a.command === 'skip' ? 'next' : str(a.command)) as MediaCommand,
+              seconds: typeof a.seconds === 'number' ? a.seconds : undefined,
             },
       );
     case 'draft':

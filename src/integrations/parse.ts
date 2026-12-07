@@ -19,7 +19,7 @@ export type Intent =
   /** hour null: the next alarm. */
   | { type: 'cancelAlarm'; hour: number | null; minute: number | null }
   | { type: 'navigate'; destination: string; mode: 'driving' | 'walking' | 'transit' | 'cycling' }
-  | { type: 'media'; cmd: MediaCommand }
+  | { type: 'media'; cmd: MediaCommand; seconds?: number }
   | { type: 'nowPlaying' }
   | { type: 'readMessages'; name: string | null }
   | { type: 'readNotifications' }
