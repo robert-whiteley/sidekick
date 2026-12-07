@@ -58,6 +58,9 @@ dependencies {
   // Apache Commons Compress (Apache-2.0): unpacks the speech model archives.
   implementation "org.apache.commons:commons-compress:1.28.0"
   implementation "androidx.core:core-ktx:1.13.1"
+  // AndroidX WebKit (Apache-2.0): the hidden video player gets its own browser profile (own cookies and
+  // storage, deleted after each read) so it shares nothing with any other web view. VideoPlayer.kt.
+  implementation "androidx.webkit:webkit:1.12.1"
   // React Native (MIT, already in the app): HeadlessJsTaskService runs routines without a screen.
   implementation "com.facebook.react:react-android"
   // Google Identity Services (Android SDK licence, free for commercial use): Authorization API

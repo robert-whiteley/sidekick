@@ -320,7 +320,9 @@ describe('what the Android player may do (VideoPlayer.kt)', () => {
   it('has no way for the page to call the app', () => {
     expect(kt).not.toMatch(/addJavascriptInterface/);
     expect(kt).not.toMatch(/onConsoleMessage/);
-    expect(kt).not.toMatch(/WebMessage|postWebMessage|addWebMessageListener|WebViewCompat/);
+    expect(kt).not.toMatch(/WebMessage|postWebMessage|addWebMessageListener/);
+    // The one use of the compat class is choosing the browser profile.
+    expect(kt.match(/WebViewCompat\.\w+/g)).toEqual(['WebViewCompat.setProfile']);
     expect(kt).not.toMatch(/JavascriptInterface/);
   });
 
@@ -547,6 +549,21 @@ describe('the player keeps nothing between reads and shares nothing with another
     expect(kt).toMatch(/setAcceptThirdPartyCookies\(w, false\)/);
     expect(kt).toMatch(/LOAD_NO_CACHE/);
     expect(kt).toMatch(/\.destroy\(\)/);
+  });
+
+  it('Android: its own browser profile when the web view has them, the wipe as the fallback', () => {
+    const kt = code(KT);
+    expect(kt).toMatch(/WebViewFeature\.isFeatureSupported\(WebViewFeature\.MULTI_PROFILE\)/);
+    expect(kt).toMatch(/getOrCreateProfile\(PROFILE\)/);
+    expect(kt).toMatch(/WebViewCompat\.setProfile\(w, PROFILE\)/);
+    expect(kt).toMatch(/deleteProfile\(PROFILE\)/);
+    expect(kt).toMatch(/private const val PROFILE = "sidekick-video-player"/);
+    // With a profile, wiping never touches the app's shared cookie jar; without one it does.
+    const wipe = /private fun wipe\(\) \{([\s\S]*?)\n    \}/.exec(kt)![1];
+    const [withProfile, without] = wipe.split(/\}\s*else\s*\{/);
+    expect(withProfile).not.toMatch(/CookieManager\.getInstance/);
+    expect(without).toMatch(/CookieManager\.getInstance\(\)/);
+    expect(without).toMatch(/WebStorage\.getInstance\(\)\.deleteAllData\(\)/);
   });
 
   it('iPhone: a data store in memory only, which is never the default one', () => {

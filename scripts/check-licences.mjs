@@ -31,6 +31,7 @@ const ALIASES = {
   'commons-compress': 'Apache Commons Compress',
   'core-ktx': 'AndroidX Core',
   'react-android': 'React Native',
+  webkit: 'AndroidX WebKit',
   'camera-core': 'CameraX',
   'camera-camera2': 'CameraX',
   'camera-lifecycle': 'CameraX',
