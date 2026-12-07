@@ -508,3 +508,27 @@ test('recall and live questions carry how the phone was moving at that moment', 
   );
   expect(none.promptPart).not.toContain('moving');
 });
+
+describe('spanSummary: a look over a span with nothing to find', () => {
+  const {
+    spanSummary,
+    namesThing,
+    lookArgs: la,
+  } = jest.requireActual('../src/memory/recall-logic');
+  test.each([
+    [{ earlier: true, thing: 'what I saw today' }, true],
+    [{ earlier: true, thing: 'everything this morning' }, true],
+    [{ earlier: true }, true],
+    [{ earlier: true, thing: 'my keys' }, false],
+    [{ earlier: true, thing: 'sheep', count: true }, false],
+    [{ earlier: true, thing: '', show: 'clip' }, false],
+    [{ earlier: true, during: 'oat milk' }, false],
+    [{ earlier: false, thing: 'what I see' }, false],
+  ])('%j → %s', (a, want) => {
+    expect(spanSummary(la(a))).toBe(want);
+  });
+  test('namesThing keeps a real object among filler words', () => {
+    expect(namesThing('the red car I saw today')).toBe(true);
+    expect(namesThing('what I saw')).toBe(false);
+  });
+});

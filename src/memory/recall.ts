@@ -33,6 +33,7 @@ import {
   rank,
   sightings,
   sortOf,
+  spanSummary,
   spread,
   verifyKeeps,
   type Bundle,
@@ -112,6 +113,8 @@ export type RecallDeps = {
   moving?: (at: number) => Promise<string | null>;
   /** Whether the camera kept any frame between two times. */
   anyFrames?: (from: number, to: number) => Promise<boolean>;
+  /** The recap's strip of pictures over a span (scene key frames, then frames), if any. */
+  strip?: (from: number, to: number) => Promise<ChatMedia[] | undefined>;
   /** Gemma looks at one image: "does it show X?" → its reply. */
   look: (imagePath: string, what: string) => Promise<string>;
   frameWindow: () => number;
@@ -149,6 +152,13 @@ export async function recallContext(
   // The time words are the model's `when` (the question's own are read when it left it empty):
   // date parsing, in code (time-range.ts).
   let win = timeWindow(look.when || question, now);
+  // A summary of a span ("recap what I saw today"): browsed by time, never searched for its
+  // filler words, over today when no time was given, and shown with the recap's pictures.
+  const summary = spanSummary(look);
+  if (summary) {
+    look = { ...look, thing: '' };
+    win ??= { from: new Date(now).setHours(0, 0, 0, 0), to: now.getTime() + 1 };
+  }
   // What was said then (when I said …): the moment is that line's, the pictures are around it.
   let anchor: number | null = null;
   if (look.during && deps.lineAt) {
@@ -311,6 +321,10 @@ export async function recallContext(
         .slice(0, EVIDENCE_MAX)
         .map((g) => ({ kind: 'photo' as const, at: g.at, path: g.path ?? undefined }))
     : [];
+  const strip =
+    summary && win && deps.strip
+      ? await deps.strip(win.from, win.to).catch(() => undefined)
+      : undefined;
   return {
     promptPart: bundlePrompt(bundle, now.getTime()),
     images,
@@ -319,14 +333,21 @@ export async function recallContext(
       at: top.at,
       path: top.path ?? undefined,
     },
-    chat: chatMedia({
-      top: { id: top.id, at: top.at, path: top.path ?? null, place },
-      clip: look.show === 'clip' && video,
-      alternates: alternatesOf(
-        ranked.map((m) => ({ id: m.id, at: m.at, path: m.path ?? null, place: m.place ?? null })),
-      ),
-      evidence,
-    }),
+    chat: strip?.length
+      ? strip
+      : chatMedia({
+          top: { id: top.id, at: top.at, path: top.path ?? null, place },
+          clip: look.show === 'clip' && video,
+          alternates: alternatesOf(
+            ranked.map((m) => ({
+              id: m.id,
+              at: m.at,
+              path: m.path ?? null,
+              place: m.place ?? null,
+            })),
+          ),
+          evidence,
+        }),
     evidence,
     refs: ranked.map((m) => ({ id: m.id, at: m.at, path: m.path, sim: m.sim })),
     mode: 'recall',
@@ -371,6 +392,12 @@ const phoneDeps: RecallDeps = {
   latest: latestFramePaths,
   readText: textOfFrame,
   hasVideo: async (at) => (await videoSegments(at - 2000, at + 2000)).length > 0,
+  strip(from, to) {
+    // Loaded on use: recap.ts reaches the scenes and the chat's notes.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { recapStrip } = require('@/engine/recap') as typeof import('@/engine/recap');
+    return recapStrip(from, to);
+  },
   lineAt: lineHeard,
   heard: heardBetween,
   anyFrames: anyFramesBetween,
