@@ -722,10 +722,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Who wrote Hamlet?', 'answer'],
   ['Close the interpreter', 'interpreter'],
   ['Delete everything from today', 'app_setting'],
-  // A span of memory to forget, and a chart drawn from numbers (decide bench, 7 Dec: "Forget
-  // the last 10 minutes" went to remember and "Make a bar chart of that" to make_picture).
-  ['Forget what you picked up in the last quarter hour', 'app_setting'],
-  ['Plot those figures as a graph', 'save_as'],
   ['What did I eat on Sunday?', 'memory'],
   ['Wake me at quarter past six', 'alarm'],
   ['Have I got anything on this Thursday?', 'calendar'],
