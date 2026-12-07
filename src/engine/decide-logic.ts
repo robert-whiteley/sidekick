@@ -341,6 +341,14 @@ export const IGNORE_LINE =
  * model has not already called the line a reply to the last exchange (decide.ts). Made-up
  * examples (not bench lines).
  */
+/**
+ * A heard request with the live camera on: the heard examples above are both about the world,
+ * so a heard "what does this sign say?" was answered blind or ignored, 4 of 4 (bench, 7 Dec 2026).
+ */
+export const HEARD_CAMERA_LINE =
+  'The camera is on: a heard question about what is in front of me (this, that, here, what it ' +
+  'says, how many there are) is look, the same as when typed.\n';
+
 export const REPLY_IGNORE_LINE =
   'ignore: the microphone heard this just after you answered, with no name said. It is ignore ' +
   'only when it is plainly said to another person or is talk that is not for you. A question, ' +
@@ -789,6 +797,7 @@ export function decidePrompt(
   const lines = [
     ...extra.map((t) => `${t.name}: ${t.desc}\n`),
     ...(heard ? [heard.reply ? REPLY_IGNORE_LINE : IGNORE_LINE] : []),
+    ...(heard && camera && !photo && !screen && !file && !card ? [HEARD_CAMERA_LINE] : []),
   ];
   const how = heard?.reply
     ? 'heard by the microphone just after your answer'
