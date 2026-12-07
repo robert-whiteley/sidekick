@@ -54,6 +54,9 @@ jobs:
           . third_party/litertlm/VERSION
           GIT_LFS_SKIP_SMUDGE=1 git clone --quiet --depth 1 --branch "$UPSTREAM_TAG" https://github.com/google-ai-edge/LiteRT-LM.git "$RUNNER_TEMP/upstream"
           cd "$RUNNER_TEMP/upstream"
+          # The prebuilt .so files are Git LFS objects; fetch only the ones for this ABI.
+          git lfs pull --include="*${{ matrix.config }}*"
+          git lfs ls-files | head -20
           git -c user.email=ci@example.invalid -c user.name=ci am --quiet "$GITHUB_WORKSPACE"/third_party/litertlm/patches/*.patch
           git log --oneline | head -5
       - name: System packages, Rust, Bazelisk
