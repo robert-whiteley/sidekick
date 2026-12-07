@@ -256,7 +256,7 @@ const REVIEWED: Record<string, string[]> = {
     'replyWindowLabel(windowState)', // one of four fixed labels (reply-window.ts)
   ],
   'src/files/read.ts': ['type', 'extOf(e.name)'], // file kind, file ending
-  'src/memory/db.ts': ["suffix || 'the file'", "moved.join(', ') || 'nothing'"], // -wal, -shm, db
+  'src/memory/db.ts': ['tKey - t0', "suffix || 'the file'", "moved.join(', ') || 'nothing'"], // -wal, -shm, db
   // Whether each fast-model file is there (true or false).
   'src/engine/fast-embed.ts': [
     'isDownloaded(FAST_EMBED_FILES.vision)',

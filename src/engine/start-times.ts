@@ -14,7 +14,12 @@
 /** The stages of a start, in the order a cold start reaches them (some only when used). */
 export type StartStage =
   | 'chat on screen'
+  | 'root layout'
+  | 'home screen'
+  | 'database open'
+  | 'input ready'
   | 'chat history shown'
+  | 'deferred start done'
   | 'model ready'
   | 'sorter prompt ready'
   | 'chat prompt ready'
@@ -35,7 +40,7 @@ export class StartTimes {
   mark(stage: StartStage): number {
     const had = this.seen.get(stage);
     if (had !== undefined) return had;
-    const ms = this.now() - this.t0;
+    const ms = Math.round(this.now() - this.t0);
     this.seen.set(stage, ms);
     this.log(`[start] ${stage} +${ms} ms`);
     return ms;
@@ -47,5 +52,18 @@ export class StartTimes {
   }
 }
 
-/** This run of the app. */
-export const startTimes = new StartTimes();
+/**
+ * This run of the app. Counted from when the JavaScript runtime began (performance.now() is
+ * relative to it in Hermes), not from when this file is first loaded: the modules are loaded when
+ * first used, so that would be late and hide what ran before.
+ */
+export const startTimes = new StartTimes(
+  () => (typeof performance !== 'undefined' ? performance.now() : Date.now()),
+  console.log,
+  typeof performance !== 'undefined' ? 0 : Date.now(),
+);
+
+/** The phone's clock once, so a flow can put the marks on its own clock (scripts/android-emu.sh cold_start). */
+export function logClock() {
+  console.log('[start] clock ' + String(Date.now()));
+}
