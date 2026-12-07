@@ -521,6 +521,23 @@ class TurnEnd(
 }
 
 /**
+ * What a Smart Turn verdict does (pure logic). The turn is finished when Smart Turn says so and
+ * the pause is still going: if the main VAD holds a segment it is flushed ([How.FLUSH]); if it
+ * holds none (vc24: a short "Yes." on the call input, Speak answers off, never opened a segment
+ * and the line was lost) the line is cut from the mic's own audio ([How.CUT], TurnEnd.turnMs).
+ */
+object TurnCut {
+  enum class How { WAIT, FLUSH, CUT }
+
+  fun decide(complete: Boolean, stillPaused: Boolean, vadSpeech: Boolean): How =
+    when {
+      !complete || !stillPaused -> How.WAIT
+      vadSpeech -> How.FLUSH
+      else -> How.CUT
+    }
+}
+
+/**
  * Only the owner may talk over Sidekick. Once [BargeIn] confirms speech, the audio since the voice
  * was turned down is collected until it is [minSamples] long (a voiceprint of shorter clips is
  * unreliable), then the caller compares its voiceprint with the owner's (VERIFY, then [verified]).
