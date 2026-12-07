@@ -198,7 +198,7 @@ share() {
 # ---------- flows ----------
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
-  chat_phone chat_control chat_trust chat_start chat_files chat_calendar)
+  chat_phone chat_control chat_trust chat_start chat_files chat_calendar chat_calendar_odd)
 
 flow_first_run() {
   local i
@@ -745,6 +745,7 @@ PY
 # reminders, availabilities or attendee types (nothing sets them, as with some Exchange and CalDAV adapters).
 calendar_setup_odd() {
   local base now off h hid nul
+  [ -s "$LOGS/calendar-primary-id" ] || calendar_setup
   A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=hidden@example.invalid&account_type=com.google' --bind account_name:s:hidden@example.invalid --bind account_type:s:com.google --bind name:s:HiddenCal --bind calendar_displayName:s:HiddenCal --bind calendar_color:i:-65536 --bind calendar_access_level:i:700 --bind visible:i:0 --bind sync_events:i:1 --bind ownerAccount:s:hidden@example.invalid --bind calendar_timezone:s:UTC --bind allowedReminders:s:0,1,2 --bind allowedAvailability:s:0,1,2 --bind allowedAttendeeTypes:s:0,1,2" 2>&1 | head -c 200
   A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=null@example.invalid&account_type=com.example.sync' --bind account_name:s:null@example.invalid --bind account_type:s:com.example.sync --bind name:s:NullCal --bind calendar_displayName:s:NullCal --bind calendar_color:i:-65536 --bind calendar_access_level:i:700 --bind visible:i:1 --bind sync_events:i:1 --bind ownerAccount:s:null@example.invalid --bind calendar_timezone:s:UTC" 2>&1 | head -c 200
   hid=$(cal_id HiddenCal)
@@ -794,14 +795,25 @@ flow_chat_calendar() {
   else
     note "Walrus lunch is in the primary calendar ($id)"
   fi
-  # The same week once more with the odd calendars added: the answer must still list everything shown.
-  run_chat_group chat_calendar_odd || fail=1
-  group_ok chat_calendar_odd || fail=1
-  grep -aE '\[calendar\]' "$LOGS/app.log" | cut -c1-200 | sed 's/^/  app: /' | head -60
+  grep -aE '\[calendar\]' "$LOGS/app.log" | cut -c1-200 | sed 's/^/  app: /' | head -40
   return $fail
 }
-# video_calendar: the same flow on the debug build (the replay APK the test phone runs is made from it).
-flow_video_calendar() { flow_chat_calendar; }
+# flow_chat_calendar_odd: the same week once more, after flow_chat_calendar, with the odd calendars added:
+# the answer must still list everything the phone shows.
+flow_chat_calendar_odd() {
+  local fail=0
+  run_chat_group chat_calendar_odd || fail=1
+  group_ok chat_calendar_odd || fail=1
+  grep -aE '\[calendar\]' "$LOGS/app.log" | tail -30 | cut -c1-200 | sed 's/^/  app: /'
+  return $fail
+}
+# video_calendar: both on the debug build (the replay APK the test phone runs is made from it).
+flow_video_calendar() {
+  local fail=0
+  flow_chat_calendar || fail=1
+  flow_chat_calendar_odd || fail=1
+  return $fail
+}
 
 # ---------- the video flows ----------
 VIDEO_FLOWS=(video_live video_walk video_desk video_keys video_count video_signs video_files video_more video_calendar)
