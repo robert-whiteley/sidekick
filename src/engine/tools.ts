@@ -48,6 +48,7 @@ import { gateTool } from './approvals';
 import { answerCard } from './continue-request';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
 import {
+  dndUntilPhrase,
   type Control,
   type PanelKind,
   RINGER_MODES,
@@ -574,6 +575,15 @@ async function toolOutcome(
       const m = /^(\d{1,2})[:.](\d{2})$/.exec(str(a.time));
       const bad = !m || +m[1] > 23 || +m[2] > 59;
       if (a.do === 'show') return intent({ type: 'showAlarms' });
+      // The next alarm is read from the phone (AlarmManager.getNextAlarmClock), not the calendar.
+      if (a.do === 'next') {
+        /* eslint-disable @typescript-eslint/no-require-imports */
+        const status =
+          require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        const r = await status.phoneStatusData('sound' as PhoneStatusKind, '', now.getTime());
+        return 'data' in r ? { kind: 'answer', data: r.data } : { kind: 'reply', text: r.text };
+      }
       if (a.do === 'snooze') return intent({ type: 'snoozeAlarm' });
       // "Turn off my 7am alarm": the Clock app is asked to dismiss it (no time: the next one).
       if (a.do === 'cancel')
@@ -730,7 +740,7 @@ async function toolOutcome(
     case 'open_app':
       return control({ type: 'openApp', name: str(a.name) });
     case 'phone_setting':
-      return control(settingControl(a));
+      return control(settingControl(a, question, now));
     case 'phone_info': {
       const day = str(a.day);
       const what = str(a.what);
@@ -1038,7 +1048,7 @@ async function toolOutcome(
   }
 }
 
-function settingControl(a: Record<string, unknown>): Control {
+function settingControl(a: Record<string, unknown>, question = '', now = new Date()): Control {
   const setting = str(a.setting);
   const on = typeof a.on === 'boolean' ? a.on : null;
   const level = a.level as number | undefined;
@@ -1046,17 +1056,24 @@ function settingControl(a: Record<string, unknown>): Control {
   switch (setting) {
     case 'torch':
       return { type: 'torch', on };
-    case 'dnd':
-      return { type: 'dnd', on: on ?? true };
+    case 'dnd': {
+      // "Until 8 tomorrow morning": the end is read from the words, not a tool argument (the
+      // sorter prompt is at its budget).
+      const phrase = dndUntilPhrase(question);
+      const end = on !== false && phrase ? parseWhen(phrase, now) : null;
+      return { type: 'dnd', on: on ?? true, ...(end ? { until: end.at } : {}) };
+    }
     case 'brightness':
       return {
         type: 'brightness',
         percent:
           level !== undefined
             ? Math.round(level)
-            : change === 'auto' || change === 'up' || change === 'down'
-              ? change
-              : 'up',
+            : change === 'max'
+              ? 100
+              : change === 'auto' || change === 'up' || change === 'down'
+                ? change
+                : 'up',
       };
     case 'volume': {
       const stream = (VOLUME_STREAMS as readonly string[]).includes(str(a.stream))
