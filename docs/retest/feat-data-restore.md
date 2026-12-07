@@ -17,7 +17,7 @@ Watch the log with `adb logcat -s ReactNativeJS | grep '\[backup\]'` (Android) o
    Fail: `[backup] format check FAILED` (this build's encryption differs from the reference:
    report it, do not use backups from this build).
 5. **[EMU]** Open the file in a text viewer: after the first line `SIDEKICK-BACKUP` nothing is readable.
-6. **[DEVICE: sealing time on the Pixel]** Note the sealing time and file size on the Pixel 5 (the key takes about 1 to 2 s; then the
+6. **[DEVICE: sealing time on the Pixel]** Result 7 Dec 2026 (Pixel 5): **FAIL**. No backup made. "Save a backup file" (passphrase set, Documents folder picked) logs `[backup] format check FAILED` and nothing else. formatWorks (src/backup/self-check.ts) threw no error, so one of its checks came back false: wrong-passphrase refusal, files === 2, or the manifest text. It does not log which one. Build d00fc85. Note the sealing time and file size on the Pixel 5 (the key takes about 1 to 2 s; then the
    files at disk speed).
 
 ## 2. Restore on the same phone
@@ -54,11 +54,11 @@ same reference file first, but a whole backup has not crossed phones yet).
 
 ## 5. Google Drive (Android, with Drive backup connected)
 
-1. **[DEVICE: Google Drive, a real account]** With a passphrase set: Settings → Privacy → Google Drive backup → Back up now. Pass: Drive
+1. **[DEVICE: Google Drive, a real account]** Result 7 Dec 2026 (Pixel 5): **FAIL**. Blocked: turning on Back up to Google Drive opens the account chooser; after picking the test account, it closes and the switch stays off. No log line and no message, because connectGoogle (src/integrations/google.ts) drops the error. The likely cause is that the replay package or debug signing key is not registered with the Google OAuth client, but that is not confirmed. With a passphrase set: Settings → Privacy → Google Drive backup → Back up now. Pass: Drive
    shows `Sidekick backup <date>.sidekick`.
-2. **[DEVICE: Google Drive, a real account]** Backup and restore → Restore from Google Drive: the file is listed with its date and size;
+2. **[DEVICE: Google Drive, a real account]** Result 7 Dec 2026 (Pixel 5): **FAIL**. Blocked: Drive could not be connected (see row 1). Backup and restore → Restore from Google Drive: the file is listed with its date and size;
    tap it, type the passphrase, restore as in 2.
-3. **[DEVICE: Google Drive, a real account]** Without a passphrase (Forget passphrase on this phone): Back up now uploads the `.zip` as
+3. **[DEVICE: Google Drive, a real account]** Result 7 Dec 2026 (Pixel 5): **FAIL**. Blocked: Drive could not be connected (see row 1). Without a passphrase (Forget passphrase on this phone): Back up now uploads the `.zip` as
    before, the Privacy page says these can't be restored in the app, and the Drive list on the
    Backup page does not show the zip.
 4. **[DEVICE: a second phone, real account]** On a second Android phone signed in to the same Google account, after turning on "Back up to

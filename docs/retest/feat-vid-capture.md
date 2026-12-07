@@ -36,7 +36,7 @@ together in this session. Plan test numbers (live-video-plan.md section 10) are 
 reason=repeat:R,blurred:B` (one line a minute). Pass: `blurred` is more than 0 while walking;
    the kept pictures in the Timeline are sharp ones. [S4 on the 30 min locked run: the journal
    count grows steadily, no stall]
-4. **[DEVICE: the mic button and the Pixel's CPU]** Press the mic button, ask nothing, wait two minutes. Pass: frames are embedded again by
+4. **[DEVICE: the mic button and the Pixel's CPU]** Result 7 Dec 2026 (Pixel 5): **PASS**. Live on, laptop video in front, mic button tapped with nothing said (it listened, then stopped by itself). While the mic was on, journal lines read "1 frames (0 embedded, 1 fast)". Afterwards "journaled 1 frames (1 embedded, 1 fast)" came back by itself at 81018 and 81128. Some later lines still show 0 big-vector embeds while the background budget is used up, but nothing stays held. Press the mic button, ask nothing, wait two minutes. Pass: frames are embedded again by
    themselves (`journaled N frames (N embedded)` returns) and the Timeline fills; nothing stays held.
 5. **[EMU]** Ask something, then another question straight away. Pass: after the second answer the held
    work resumes; Settings, Storage shows the small pictures as part of the camera's bytes.
