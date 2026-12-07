@@ -1090,12 +1090,12 @@ requirements:
     req: 'The daily recap ("my day") includes scene captions and a few keyframes'
     source: '2026-12-05 (live-video plan 2.3 item 27)'
     kind: app
-    status: done
+    status: open
     evidence:
       - 'file: src/memory/recap-logic.ts'
       - 'test: __tests__/recap-logic-test.ts'
-      - 'flow: video_count'
       - 'retest: docs/retest/feat-vid-polish.md'
+    note: 'Built (feat/vid-polish), not proven: emulator video_count row V27 misses (no [recap] pictures line; recall brings 0 frames on the emulator, 7 Dec). Done once V27 passes after the recall fix (PR #312).'
   - id: app-vid-watch-clip
     req: 'A camera watch ("tell me when you see X") can end with a clip of the moment'
     source: '2026-12-05 (live-video plan 2.3 item 26)'
