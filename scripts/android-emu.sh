@@ -459,8 +459,9 @@ flow_backup() {
   if has '^Passphrase$'; then
     tap '^Passphrase$' || return 1
     type_text "$pass"
-    keyboard_down
-    tap '^Passphrase again$' || return 1
+    # Tab to the next field: a tap on its label lands in the first field again.
+    A shell input keyevent KEYCODE_TAB
+    sleep 1
     type_text "$pass"
     keyboard_down
     tap '^Set passphrase$' || return 1
