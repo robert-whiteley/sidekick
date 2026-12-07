@@ -10,7 +10,8 @@
 # phones, x86_64 for the emulator); the 32-bit ABIs are dropped, as the app builds neither.
 set -euo pipefail
 built=$(cd "$1" && pwd)
-repo=$2
+mkdir -p "$2"
+repo=$(cd "$2" && pwd)
 here=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck disable=SC1091
 . "$here/third_party/litertlm/VERSION"
