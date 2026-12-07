@@ -10,8 +10,8 @@ and podcasts by name" and Music and media must be on (they are by default).
 3. **[DEVICE: Netflix with an account]** "Watch The Crown on Netflix". Pass: Netflix opens at its search.
 4. **[EMU]** "Play jazz" (no app). Pass: the default music app is asked.
 5. **[EMU]** "Play something on Tidal" with Tidal not installed. Pass: "Tidal isn't installed."
-6. **[DEVICE: notification access, a music app playing]** With music playing in any app and Notification access on: "Jump forward 30 seconds", "Go back 15 seconds". Pass: the song moves, reply "Jumped ahead 30 seconds." A player without seek (a live stream): "Nothing is playing that I can jump in".
-7. **[DEVICE: notification access, a music app playing]** "What's playing?" Pass: "Playing: Title by Artist, from Album (App)."
+6. **[DEVICE: notification access, a music app playing]** Result 7 Dec 2026 (Pixel 5): **FAIL**. YouTube Music playing. "Jump forward 30 seconds" → `do:timer` (a 30 s timer named "Jump forward 30 seconds"); "Go back 15 seconds" → `do:repeat` (repeated the timer reply). No seek. With music playing in any app and Notification access on: "Jump forward 30 seconds", "Go back 15 seconds". Pass: the song moves, reply "Jumped ahead 30 seconds." A player without seek (a live stream): "Nothing is playing that I can jump in".
+7. **[DEVICE: notification access, a music app playing]** Result 7 Dec 2026 (Pixel 5): **PASS**. "Playing: Flower In A Hurricane … by Justice, Tame Impala, SZA …, from … (YouTube Music)." "What's playing?" Pass: "Playing: Title by Artist, from Album (App)."
 
 ## iPhone
 

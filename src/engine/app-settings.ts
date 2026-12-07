@@ -747,14 +747,20 @@ function watchPending() {
  * Settings screen, the chat asks it again by itself. Returns the line to add to the refusal:
  * what to tap, or where the setting is when it can't be offered here.
  */
-export function offerBlockedSetting(id: string, question: string, now = Date.now()): string {
+export function offerBlockedSetting(
+  id: string,
+  question: string,
+  now = Date.now(),
+  /** The tool router's words for the request, so it carries on without being sorted again. */
+  routed?: string,
+): string {
   const d = settingById(id);
   if (!d) return '';
   const where = `Turn it on in Settings → ${SECTION_NAMES[d.section]} → ${d.name}.`;
   if (d.type !== 'boolean' || (d.android && iphone())) return where;
   const plan = planSetting(d, 'on', undefined, currentValue(d), ctx(), runtimeChoices(d));
   if (plan.kind !== 'change') return where;
-  pendingRequests.remember(question, id, now);
+  pendingRequests.remember(question, id, now, routed);
   watchPending();
   postApproval(d, plan, now);
   return 'Tap Approve below to turn it on, and I’ll carry on with what you asked.';

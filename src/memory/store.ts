@@ -30,6 +30,7 @@ import {
   mentionedName,
   timeWindow,
   askedPart,
+  pickRecalled,
 } from './search-logic';
 import {
   addEvidence,
@@ -1198,7 +1199,7 @@ export async function searchMemory(
   question: string,
   k = 8,
   now = new Date(),
-  opts: { words?: boolean } = {},
+  opts: { words?: boolean; chat?: boolean } = {},
 ): Promise<Moment[]> {
   const db = await getDb();
   const win = timeWindow(question, now);
@@ -1261,10 +1262,14 @@ export async function searchMemory(
   const byId = new Map(r.rows.map((x) => [x.id as number, toMoment(x)]));
   // Sidekick's own text answers are not evidence: recalling them makes an old "I don't know"
   // (or an old mistake) repeat itself. Photo answers stay, since they describe what was seen.
-  const found = ids
-    .map((id) => byId.get(id))
-    .filter((m): m is Moment => !!m && m.kind !== 'answer')
-    .slice(0, k);
+  // The memory route lets a few through ([opts.chat], CHAT_RECALL_MAX), after the other notes:
+  // "what did you tell me about cooking chicken" is answered from that earlier exchange, and
+  // the answer can quote it and open it in the chat.
+  const found = pickRecalled(
+    ids.map((id) => byId.get(id)).filter((m): m is Moment => !!m),
+    k,
+    !!opts.chat,
+  );
   for (const m of found) if (m.kind === 'photo') m.withPeople = await peopleAround(m.id);
   return found;
 }

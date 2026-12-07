@@ -416,6 +416,7 @@ async function weatherAnswer(
       text: 'The weather needs Online lookup, which is off. It sends only your rough location, to about 1 km, to MET Norway.',
       needs: 'online_lookup',
     };
+  const t0 = Date.now();
   let pos: LatLon | null = null;
   let placeLabel: string | null = null;
   if (q.town) {
@@ -438,7 +439,12 @@ async function weatherAnswer(
       ? { text: queueOnline('weather', question, now.getTime()), waitingOnline: true }
       : { text: "There's no internet right now, so I can't get the forecast." };
   if (!(await online())) return offline();
+  const posMs = Date.now() - t0;
   const f = await getForecast(pos.lat, pos.lon);
+  // Timings only, for where the wait goes on a phone (position, then MET Norway or the cache).
+  console.log(
+    `[weather] position in ${posMs} ms; forecast ${f ? 'in' : 'failed after'} ${Date.now() - t0 - posMs} ms`,
+  );
   // Android says online but no server answered: the same as offline.
   if (!f && forecastUnreachable()) return offline();
   if (!f) return { text: "I couldn't get the forecast just now. Try again in a minute." };

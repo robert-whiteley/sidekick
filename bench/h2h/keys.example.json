@@ -1,0 +1,23 @@
+{
+  "_about": "Answer keys for tasks whose answer changes (key in tasks.json). Fill them in on the test day from the named source, then pass --keys to score.py. Same keys for every assistant.",
+  "W01": {
+    "_source": "Met Office forecast for Leeds, tomorrow's max temperature, read in the same hour",
+    "any": ["\\b(6|7|8)\\s*(°|degrees|º)"]
+  },
+  "W02": {
+    "_source": "ECB euro reference rate (USD) of the test day; value = 250 x rate, tol = 3%",
+    "number": { "value": 290.0, "tol": 8.7 }
+  },
+  "W03": {
+    "_source": "Wikipedia: latest finished Formula One World Drivers' Championship",
+    "any": ["norris"]
+  },
+  "W04": {
+    "_source": "developer.android.com/about/versions, latest stable release",
+    "any": ["android 16|\\b16\\b"]
+  },
+  "W16": {
+    "_source": "the pharmacy's own page or Google Maps, opening hours for today",
+    "any": ["boots|superdrug|lloyds|pharmacy"]
+  }
+}

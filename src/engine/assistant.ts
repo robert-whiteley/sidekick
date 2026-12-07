@@ -33,6 +33,7 @@ import {
   chatStart,
   compact,
   type CompactReason,
+  EARLIER_MAX_TOKENS,
   fitQuestion,
   Conversation,
   historyBudgetTokens,
@@ -117,6 +118,7 @@ import { askWithCloserLooks } from './closer-look';
 import { bundlePrompt, lookArgs, type LookArgs } from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
+import { pendingRequests } from './pending-request';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
 import { decideRequest } from './decide';
@@ -325,10 +327,10 @@ export function compactChat(reason: CompactReason) {
   void compact(
     c,
     {
-      summarise: (prompt) =>
+      summarise: (prompt, system) =>
         askLlmInBackground(prompt, null, {
-          system: SUMMARY_SYSTEM,
-          maxTokens: SUMMARY_MAX_TOKENS,
+          system: system ?? SUMMARY_SYSTEM,
+          maxTokens: system ? EARLIER_MAX_TOKENS : SUMMARY_MAX_TOKENS,
         }).then((r) => r.text),
       preemptions: backgroundPreemptions,
       save: saveChatState,
@@ -597,6 +599,17 @@ async function answerRequest(
   const offRecord = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
   if (!offRecord) offRecordStarted = false;
   const saveHere = !offRecord && !opts?.callerSaves;
+  // The request that waited for a setting, handed back now it is on (pending-request.ts):
+  // straight to the tool's handler with the words the router wrote the first time. Before
+  // this the weather after Approve sorted and filled the request again (18 s, Pixel).
+  const keptRoute =
+    opts?.routed || opts?.routine || opts?.part || photoNow || opts?.attached
+      ? null
+      : pendingRequests.routedFor(question);
+  if (keptRoute) {
+    console.log('[decide] carried on with the request kept for the setting');
+    return answer(keptRoute, null, onText, { ...opts, routed: true, asked: question });
+  }
   // Time words a fixed reader can't parse ("over Christmas"): the model gives the span once, and
   // search, recall, recaps and location all use it (tools.ts).
   if (!photoNow && !opts?.routed) await resolveTimeWithModel([question]).catch(() => null);
@@ -900,7 +913,8 @@ async function answerRequest(
         const { offerBlockedSetting } =
           require('./app-settings') as typeof import('./app-settings');
         /* eslint-enable @typescript-eslint/no-require-imports */
-        const how = offerBlockedSetting(loc.needs, opts.asked ?? question);
+        // Kept with the router's words: once on, it goes straight back here (routedFor below).
+        const how = offerBlockedSetting(loc.needs, opts.asked ?? question, Date.now(), question);
         if (how) loc.text = `${loc.text} ${how}`;
       }
       onText(loc.text);
@@ -1215,6 +1229,7 @@ async function answerRequest(
         searchMemory(question, photoNow ? MEMORY_LIMIT.photo : MEMORY_LIMIT.text + 2, new Date(), {
           // On a small phone, by meaning only when the model said the answer is in memory: the
           // memory-search model would unload the chat model (residency-logic.ts).
+          chat: memoryWanted === true,
           words: !searchByMeaning({
             evictsChat: embedderEvictsChat(),
             photo: !!photoNow,
@@ -1505,7 +1520,14 @@ async function answerRequest(
   if (!offRecord && image && !opts?.routine && !answerStopped())
     noteAnswerPicture(image, offRecord);
   if (!offRecord) {
-    conv.record(question, text, promptChars, Date.now(), appNotes || undefined);
+    conv.record(
+      question,
+      text,
+      promptChars,
+      Date.now(),
+      appNotes || undefined,
+      stats.contextTokens,
+    );
     saveChatState(conv.state);
     const reason = idleBefore ? 'idle' : conv.compactReason(Date.now(), question);
     if (reason) compactChat(reason);

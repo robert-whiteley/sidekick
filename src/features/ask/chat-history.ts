@@ -1,6 +1,8 @@
 import { loadChatStart } from '@/memory/chat-state';
 import { getDb } from '@/memory/db';
+import { ftsQuery } from '@/memory/search-logic';
 import { type ChatMessage, HISTORY_EXCHANGES, historyToMessages } from './chat-logic';
+import { type ChatHit, chatHitOf } from './fresh-view';
 
 /**
  * Saved exchanges (typed, spoken and photo questions), oldest first, for the chat: the last
@@ -10,9 +12,11 @@ import { type ChatMessage, HISTORY_EXCHANGES, historyToMessages } from './chat-l
 export async function loadChatHistory(
   exchanges = HISTORY_EXCHANGES,
   before?: number,
+  /** A jump to a recalled exchange reaches back past the last New chat too. */
+  opts: { all?: boolean } = {},
 ): Promise<ChatMessage[]> {
   const db = await getDb();
-  const since = loadChatStart();
+  const since = opts.all ? 0 : loadChatStart();
   const r = await db.execute(
     "SELECT id, at, kind, text, photo_path, card FROM moments WHERE kind IN ('answer', 'photo', 'picture') AND text LIKE 'Q: %' AND at >= ? AND at < ? ORDER BY at DESC LIMIT ?",
     [since, before ?? Number.MAX_SAFE_INTEGER, exchanges],
@@ -27,4 +31,24 @@ export async function loadChatHistory(
       card: (row.card as string | null) ?? null,
     })),
   );
+}
+
+/**
+ * Search the saved exchanges by the words typed (the chat's search): newest first, each with its
+ * id so a tap can jump to it. Plain words, like any search box; what the model recalls for a
+ * question goes through memory search instead.
+ */
+export async function searchChatHistory(query: string, limit = 25): Promise<ChatHit[]> {
+  const fq = ftsQuery(query);
+  if (!fq) return [];
+  const db = await getDb();
+  const r = await db.execute(
+    "SELECT m.id, m.at, m.text FROM moments_fts f JOIN moments m ON m.id = f.rowid WHERE moments_fts MATCH ? AND m.kind IN ('answer', 'photo', 'picture') AND m.text LIKE 'Q: %' ORDER BY m.at DESC LIMIT ?",
+    [fq, limit],
+  );
+  return r.rows
+    .map((row) =>
+      chatHitOf({ id: row.id as number, at: row.at as number, text: row.text as string }),
+    )
+    .filter((h): h is ChatHit => !!h);
 }

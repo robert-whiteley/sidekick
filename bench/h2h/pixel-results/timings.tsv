@@ -1,0 +1,37 @@
+t01-math	gemini	10.96	valid	What is 17% of 2,340?
+t01-math	chatgpt	11.88	valid	What is 17% of 2,340?
+t01-math	sidekick	12.91	valid	What is 17% of 2,340?
+t03-write	gemini	7.934	valid	Write a two-sentence apology email to my manager for missing this morning's meeting.
+t03-write	chatgpt	7.957	valid	Write a two-sentence apology email to my manager for missing this morning's meeting.
+t04-facts	chatgpt	7.839	valid	Why is Canberra the capital of Australia instead of Sydney? Answer in three sentences.
+t04-facts	sidekick	14.71	valid	Why is Canberra the capital of Australia instead of Sydney? Answer in three sentences.
+t06-alarm	gemini	8.321	valid	Set an alarm for 7:15 tomorrow morning.
+t06-alarm	sidekick	24.30	valid	Set an alarm for 7:15 tomorrow morning.
+t07-timer	gemini	8.548	valid	Set a timer for 3 minutes.
+t07-timer	sidekick	19.41	valid	Set a timer for 3 minutes.
+t08-calendar	sidekick	29.74	valid	What's on my calendar this week?
+t12-translate	gemini	9.652	valid	Translate "Where is the nearest train station?" into German and Japanese.
+t12-translate	chatgpt	7.774	valid	Translate "Where is the nearest train station?" into German and Japanese.
+t12-translate	sidekick	30.02	valid	Translate "Where is the nearest train station?" into German and Japanese.
+t05-web	chatgpt	15.70	valid	What is the weather forecast for London tomorrow?
+t02-reason	gemini	9.124	valid	A bat and a ball cost 1.10 pounds in total. The bat costs 1 pound more than the ball. How much does the ball cost?
+t02-reason	chatgpt	12.22	valid	A bat and a ball cost 1.10 pounds in total. The bat costs 1 pound more than the ball. How much does the ball cost?
+t02-reason	sidekick	15.04	valid	A bat and a ball cost 1.10 pounds in total. The bat costs 1 pound more than the ball. How much does the ball cost?
+t03-write	sidekick	19.14	valid	Write a two-sentence apology email to my manager for missing this morning's meeting.
+t04-facts	gemini	11.69	valid	Why is Canberra the capital of Australia instead of Sydney? Answer in three sentences.
+t05-web	gemini	16.53	valid	What is the weather forecast for London tomorrow?
+t08-calendar	gemini	9.201	valid	What's on my calendar this week?
+t08-calendar	chatgpt	13.88	valid	What's on my calendar this week?
+t09-image	gemini	21.80	valid	Draw a picture of a cat wearing a top hat.
+t09-image	chatgpt	20.29	valid	Draw a picture of a cat wearing a top hat.
+t10-plan	gemini	10.17	valid	Plan a 3-day trip to Edinburgh on a 300 pound budget, as a short list.
+t10-plan	chatgpt	20.90	valid	Plan a 3-day trip to Edinburgh on a 300 pound budget, as a short list.
+t10-plan	sidekick	26.20	valid	Plan a 3-day trip to Edinburgh on a 300 pound budget, as a short list.
+t11-logic	gemini	11.78	valid	If all bloops are razzies and all razzies are lazzies, are all bloops definitely lazzies? Explain briefly.
+t06-alarm	chatgpt	11.60	valid	Set an alarm for 7:15 tomorrow morning.
+t07-timer	chatgpt	16.18	valid	Set a timer for 3 minutes.
+t11-logic	chatgpt	11.78	valid	If all bloops are razzies and all razzies are lazzies, are all bloops definitely lazzies? Explain briefly.
+t11-logic	sidekick	14.45	valid	If all bloops are razzies and all razzies are lazzies, are all bloops definitely lazzies? Explain briefly.
+t05-web	sidekick	17.63	valid	What is the weather forecast for London tomorrow?
+t05-web-online	sidekick	18.01	valid	What is the weather forecast for London tomorrow?
+t09-image	sidekick	47.08	valid	Draw a picture of a cat wearing a top hat.

@@ -7,6 +7,7 @@ import { humanSourceUrl } from '@/web/source-link';
 import type { WebSource } from '@/web/lookup';
 import { AppText, space, Tappable } from '@/ui';
 
+import { requestJump } from './fresh-view';
 import type { ChatTheme } from './theme';
 
 /** "Sources · 3": the chip's words. */
@@ -57,7 +58,20 @@ export const SourcesChip = memo(function SourcesChip({
       </Tappable>
       {shown ? (
         <View style={styles.list}>
-          {memory ? (
+          {memory?.chat ? (
+            <Tappable
+              feedback="dim"
+              hitSlop={4}
+              style={styles.item}
+              onPress={() => requestJump(memory.chat!.momentId)}
+              accessibilityRole="link"
+              accessibilityLabel={`From earlier in this chat, ${memory.chat.day}: ${memory.chat.quote}. Go to it`}
+            >
+              <AppText variant="bodySmall" tone="primary" numberOfLines={3}>
+                {`“${memory.chat.quote}” · ${memory.chat.day}`}
+              </AppText>
+            </Tappable>
+          ) : memory ? (
             <View style={styles.item}>
               <AppText variant="bodySmall" style={{ color: theme.text }}>
                 {`From your memory · ${memory.label}`}
