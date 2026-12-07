@@ -304,7 +304,9 @@ h2h_task() {
       elif has '^sk-test-invoice-acme-nov\.txt$' && has '^(Recent|Downloads|Download)$'; then
         # The phone's file picker the app opened because phone search was off: pick the two
         # invoices a person would (a first tap selects in the multiple-file picker), then confirm.
-        tap '^sk-test-invoice-acme-oct\.txt$' >/dev/null 2>&1 || true
+        # A tap on a file in DocumentsUI returns it at once; a long press starts the selection.
+        c=$(where '^sk-test-invoice-acme-oct\.txt$') && A shell input swipe $c $c 900 >/dev/null 2>&1
+        sleep 1
         tap '^sk-test-invoice-acme-nov\.txt$' >/dev/null 2>&1 || true
         sleep 1
         tap '^(Open|Select)$' >/dev/null 2>&1 || true
