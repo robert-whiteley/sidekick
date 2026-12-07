@@ -3,6 +3,8 @@
  * action), so nothing needs the app's login. A new conversation opens the app with the text
  * ready (Android doesn't let Play apps press Send in other apps). Message text from notifications is untrusted: it is read out, never obeyed.
  */
+import { Platform } from 'react-native';
+
 import {
   integrationsNative,
   messageThreads,
@@ -10,6 +12,7 @@ import {
   type OpenMessageApp,
 } from './native';
 import { isOn } from './prefs';
+import { textOnIphone } from './share';
 import { sendTextDirect } from './sms';
 import type { MessageApp, MessageFields } from './types';
 
@@ -80,6 +83,12 @@ export type SendOutcome = { sent: boolean; note: string; app?: OpenMessageApp };
 
 /** Runs an approved message draft. */
 export async function sendMessage(f: MessageFields): Promise<SendOutcome> {
+  if (!integrationsNative() && Platform.OS === 'ios') {
+    if (!isOn('messages', 'compose')) throw new Error('New messages are off in Settings');
+    const r = await textOnIphone(f);
+    if (r.status === 'failed') throw new Error(r.note);
+    return { sent: r.status === 'sent', note: r.note };
+  }
   const native = integrationsNative();
   if (!native) throw new Error('Messages are not available on this phone');
   if (f.replyKey) {

@@ -56,6 +56,16 @@ import { integrationsNative, messageThreads, nowPlaying } from '@/integrations/n
 import { doneText, matchNotifications } from './missed-logic';
 import { iphoneMedia, iphoneNowPlaying } from '@/integrations/media-apps';
 import { seekSeconds } from '@/integrations/media-apps-logic';
+import {
+  canShareFiles,
+  fileCardNote,
+  hasFiles,
+  routeForEmail,
+  routeForMessage,
+  shareEmail,
+  shareMessage,
+} from '@/integrations/share';
+import { countLabel } from '@/integrations/share-logic';
 import type { Intent } from '@/integrations/parse';
 import { isOn } from '@/integrations/prefs';
 import { type Launch, launchOutcome } from './launch-logic';
@@ -165,10 +175,13 @@ export function titleFor(d: Draft): string {
     case 'message': {
       const f = d.fields;
       const app = f.app === 'auto' ? '' : ` (${APP_LABEL[f.app]})`;
-      return `${f.replyKey ? 'Reply to' : 'Message to'} ${f.name}${app}`;
+      const files = f.attachments?.length ? `, ${countLabel(f.attachments)}` : '';
+      return `${f.replyKey ? 'Reply to' : 'Message to'} ${f.name}${app}${files}`;
     }
-    case 'email':
-      return `Email to ${d.fields.name}`;
+    case 'email': {
+      const files = d.fields.attachments?.length ? `, ${countLabel(d.fields.attachments)}` : '';
+      return `Email to ${d.fields.name}${files}`;
+    }
     case 'event':
       return `${d.fields.eventId ? (d.fields.was ? 'Change' : 'Move') : 'Add'} "${d.fields.was ?? d.fields.title}", ${when(d.fields.start, d.fields.allDay)}`;
     case 'call':
@@ -189,8 +202,17 @@ export function draftSummary(
   // A photo leaves the phone only on the tap: no countdown, no read-back, no "send it" by voice.
   if (d.kind === 'lens')
     return 'This sends the photo to Google Lens, outside your phone, to find out what it shows. Tap Search with Google Lens to go ahead, or Cancel.';
+  // Photos and files are never counted down, read back or sent at once: the card says what goes
+  // and who chooses the recipient, and waits for Send.
+  if (hasFiles(d)) mode = 'ask';
+  const filesNote = fileCardNote(d);
+  // Files to another app: the person picks the chat there, so no number is needed first.
+  const picksThere =
+    d.kind === 'message' &&
+    !!d.fields.attachments?.length &&
+    routeForMessage(d.fields) !== 'prefilled';
   const noRecipient =
-    (d.kind === 'message' && !d.fields.to && !d.fields.replyKey) ||
+    (d.kind === 'message' && !d.fields.to && !d.fields.replyKey && !picksThere) ||
     (d.kind !== 'event' && d.kind !== 'message' && !d.fields.to);
   const missing = noRecipient
     ? ` I couldn't find ${'name' in d.fields ? d.fields.name : 'them'} in your contacts, so add the ${d.kind === 'email' ? 'address' : 'number'} first.`
@@ -211,7 +233,7 @@ export function draftSummary(
   }
   const verb =
     d.kind === 'event' ? 'Tap Add' : d.kind === 'call' ? 'Tap Call' : 'Tap Send or say "send it"';
-  return `Here's the ${what}. ${verb} when it looks right.${sched}${missing}`;
+  return `Here's the ${what}${filesNote ? ` with ${filesNote.what}` : ''}. ${filesNote ? `${filesNote.note} ` : ''}${verb} when it looks right.${sched}${missing}`;
 }
 
 function makeDraft<K extends DraftKind>(
@@ -592,7 +614,8 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       return { kind: 'draft', draft };
     }
     case 'message': {
-      if (!native) return notOnPhone();
+      // The iPhone sends nothing by itself: Messages and the share sheet open (share.ts).
+      if (!native && !canShareFiles()) return notOnPhone();
       if (!isOn('messages', 'compose')) return off('Writing messages');
       const c = await findContact(intent.name).catch(() => null);
       const draft = makeDraft(
@@ -603,6 +626,7 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
           to: c?.phones[0] ?? null,
           text: intent.text,
           app: intent.app,
+          ...(intent.attachments ? { attachments: intent.attachments } : {}),
         },
         t,
       );
@@ -619,6 +643,7 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
           to: c?.emails[0] ?? null,
           subject: intent.subject,
           body: intent.body,
+          ...(intent.attachments ? { attachments: intent.attachments } : {}),
         },
         t,
       );
@@ -959,6 +984,8 @@ export function awaitingReadBack(now = Date.now()): string | null {
 export function beginReadBack(id: string, now = Date.now()): string | null {
   const d = drafts.get(id);
   if (!d || d.status !== 'draft') return null;
+  // Photos can't be checked by ear: no read-back for a draft with files.
+  if (hasFiles(d)) return null;
   holdDraft(id);
   const text = readBackText(d);
   awaiting = { id, until: now + READ_BACK_TTL_MS, text };
@@ -1073,6 +1100,8 @@ export function autoSend(
     d.kind === 'event' && !!d.fields.invite?.length,
   );
   if (d.status !== 'draft' || mode === 'ask') return;
+  // A photo or file is never sent by a countdown or at once: only a tap on Send.
+  if (hasFiles(d)) return;
   // Without a resolved recipient it can't go anywhere: leave it for the user to fix.
   const replying = d.kind === 'message' && !!d.fields.replyKey;
   if (
@@ -1120,11 +1149,29 @@ export async function runAction(id: string): Promise<Draft> {
     }
     switch (d.kind) {
       case 'message': {
+        if (d.fields.attachments?.length && !d.fields.replyKey) {
+          const r = await shareMessage(d.fields);
+          return finish(d, r.status, r.note);
+        }
         const r = await sendMessage(d.fields);
         return finish(d, 'sent', r.note, r.app && conversationLink(r.app, d.fields.to));
       }
       case 'email': {
         if (!d.fields.to) return finish(d, 'failed', `No email address for ${d.fields.name}`);
+        if (d.fields.attachments?.length) {
+          // Sidekick sends it from Gmail (the card's address), or the mail app opens filled in.
+          if (routeForEmail(d.fields) !== 'send') {
+            const r = await shareEmail(d.fields);
+            return finish(d, r.status, r.note);
+          }
+          try {
+            await sendGmail(d.fields);
+            return finish(d, 'sent', `Email sent with ${countLabel(d.fields.attachments)}`);
+          } catch (e) {
+            if (!(e instanceof OfflineError)) throw e;
+            return finish(d, 'failed', 'No internet: try again when you are online');
+          }
+        }
         // No Gmail sending here (iPhone, the switch off, or not set up): the phone's own email
         // app opens with the email written, and the user presses Send there.
         if (!isOn('email', 'send') || !gmailConfigured()) {

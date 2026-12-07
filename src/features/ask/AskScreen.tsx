@@ -1237,9 +1237,11 @@ export function AskScreen({
     if (a?.recordingId && !a.text && !a.error && (a.progress ?? 0) < 1)
       cancelRecording(a.recordingId);
     a?.frames?.forEach((f) => SidekickNative.deleteFile(f.path));
+    // The kept copy of a PDF, text or sheet (what "send this" would attach).
+    if (a?.keptPath) SidekickNative.deleteFile(a.keptPath);
     a?.screenFrames?.forEach((f) => SidekickNative.deleteFile(f.path));
     // A long PDF's copy, kept until all of it was read.
-    if (a?.kind === 'pdf' && a.path) SidekickNative.deleteFile(a.path);
+    if (a?.kind === 'pdf' && a.path && a.path !== a.keptPath) SidekickNative.deleteFile(a.path);
     // Selected text: the other app gets nothing back, and its waiting step closes.
     if (a?.kind === 'selection' && a.replaceable) integrationsNative()?.finishProcessText?.(null);
     attachmentRef.current = null;
@@ -1909,7 +1911,16 @@ export function AskScreen({
       // things are read into one attachment then (each photo looked at once), kept for the
       // next questions.
       const about = (get: () => Promise<Attachment | null>) =>
-        answerQuestion(modelQ, null, onAnswerText, { ...opts, attached: true }).then(async (r) => {
+        answerQuestion(modelQ, null, onAnswerText, {
+          ...opts,
+          attached: true,
+          // What "send this" attaches: the kept file, or the picture itself (share.ts).
+          attachedFile: att?.keptPath
+            ? { path: att.keptPath, name: att.name }
+            : att?.kind === 'image' && att.path
+              ? { path: att.path, name: att.name }
+              : undefined,
+        }).then(async (r) => {
           if (!r.makeFile && !r.notTool) return r;
           const a = await get();
           if (!a) {

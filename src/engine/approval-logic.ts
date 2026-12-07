@@ -356,6 +356,21 @@ export function auditNote(
   return `${verb}: ${r.action}${who}${files}`;
 }
 
+type DraftFile = { path: string; name: string; kind: 'photo' | 'file' };
+
+/** The files of a draft as the card lists them: the copy that will be handed over, by its path. */
+const draftFiles = (items?: DraftFile[]): Attachment[] =>
+  (items ?? []).map((i) => ({
+    uri: i.path,
+    name: i.name,
+    kind: i.kind === 'photo' ? ('image' as const) : ('file' as const),
+  }));
+
+const withFiles = (action: string, items?: DraftFile[]) =>
+  items?.length
+    ? `${action} with ${items.length === 1 ? '1 file' : `${items.length} files`}`
+    : action;
+
 /**
  * What a draft card (message, email, call, event) says, as the same card data: the recipient with
  * the number or address it will go to, and the exact words. The draft's own fields are what
@@ -378,22 +393,22 @@ export function requestForDraft(d: Draft, app?: string): ApprovalRequest {
         tool: d.fields.replyKey ? 'reply_message' : 'message',
         risk: 'send',
         app: app ?? 'Messages',
-        action: 'Send a message',
+        action: withFiles('Send a message', d.fields.attachments),
         recipients: [d.fields.to ? `${d.fields.name} (${d.fields.to})` : d.fields.name],
         content: d.fields.text,
-        attachments: [],
+        attachments: draftFiles(d.fields.attachments),
       };
     case 'email':
       return {
         tool: 'email',
         risk: 'send',
         app: 'Email',
-        action: 'Send an email',
+        action: withFiles('Send an email', d.fields.attachments),
         recipients: [d.fields.to ? `${d.fields.name} (${d.fields.to})` : d.fields.name],
         content: [d.fields.subject && `Subject: ${d.fields.subject}`, d.fields.body]
           .filter(Boolean)
           .join('\n'),
-        attachments: [],
+        attachments: draftFiles(d.fields.attachments),
       };
     case 'call':
       return {

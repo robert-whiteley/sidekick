@@ -2546,3 +2546,17 @@ still goes to `answer`, and `lk-neg-said` ("What did she say about the oak tree?
 once. Added bench cases `cam-again-train` and `cam-again-hint` (the follow-up with the earlier
 exchange and the camera on, as the app sends it with a kept view); both pass. Prompt budgets raised
 for the longer line: sorter rows 11,870 / 11,019 / 11,254 / 11,563.
+
+## Photos and files with a message or email (feat/int-send, 5 Dec 2026)
+
+`message` and `email` gained one optional argument, `attach` (`this`, `found`, `last`, `pick`); the
+sorter catalog is unchanged (no description line was added, so the prompt budgets stand), only the
+filling step for those two tools is a line longer. Cases added: 5 in `bench/llm/fill.ts` (photo to
+WhatsApp, "the picture I just took", an invoice just found by email, a PDF sent with a request, a
+photo "I will choose") and 3 in `bench/llm/decide.ts` (send, with a photo, to a person; email a
+picture; email what was just found). Run on the branch with the model-benches workflow
+(`decide,fill`, one run): decide 201/211 (main 202/211: own life and bugs 119/139, follow-ups 10/12,
+state tools 22/23), fill 273/282 right after the retry, 258 on the first try (main 266 to 268/272
+before other branches' cases). The per-case misses could not be read in that session (the
+artefact download is blocked there), so which of the nine fill misses are the new cases is not
+known; read them in the run's artefact "bench-fill" before relying on `attach` being filled right.

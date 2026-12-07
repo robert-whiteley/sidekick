@@ -557,6 +557,8 @@ async function answerRequest(
      * about the file.
      */
     attached?: boolean;
+    /** The attached file itself, if it is kept: what "send this" attaches (share.ts). */
+    attachedFile?: { path: string; name: string };
     /**
      * One part of a request that held several things (answerParts): never split again, and read
      * after the part before it ([previous], with its result) instead of the chat's last exchange.
@@ -1122,6 +1124,7 @@ async function answerRequest(
         const outcome = await runTool(fill.tool, fill.args, question, {
           routine: opts?.routine,
           offRecord,
+          attach: { photo: photoNow, file: opts?.attachedFile },
         }).catch(() => null);
         const r = outcome ? await routed(outcome) : null;
         if (r) return r;

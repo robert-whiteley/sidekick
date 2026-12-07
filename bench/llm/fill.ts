@@ -35,6 +35,16 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['recap', 'Give me a recap of yesterday'],
   ['research', 'Research the best heat pumps for a small flat'],
   ['reply_message', 'Reply to Ana that I will be there at six'],
+  // Photos and files: attach is one of four words (share-logic.ts); a text alone has none.
+  [
+    'message',
+    'Send this photo to Chloe on WhatsApp',
+    { to: /chloe/i, app: 'whatsapp', attach: 'this' },
+  ],
+  ['message', 'Text Sam the picture I just took', { to: /sam/i, attach: 'last' }],
+  ['email', 'Email that invoice you just found to Tom', { to: /tom/i, attach: 'found' }],
+  ['email', 'Email this PDF to tom@acme.com', { to: /tom@acme\.com/i, attach: 'this' }],
+  ['message', 'Send Priya a photo, I will choose which one', { to: /priya/i, attach: 'pick' }],
   ['read_messages', 'Read my WhatsApp messages from Leo'],
   ['clipboard', 'Translate what I copied into French'],
   ['move_event', 'Move my dentist appointment to Thursday at 4pm'],

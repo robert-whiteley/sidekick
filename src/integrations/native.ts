@@ -65,6 +65,19 @@ type IntegrationsNative = {
   call(number: string, direct: boolean): boolean;
   navigate(destination: string, mode: 'driving' | 'walking' | 'transit' | 'cycling'): boolean;
   openMessage(app: OpenMessageApp, number: string | null, text: string): boolean;
+  /**
+   * Photos and files to another app (share.ts, Share.kt): app "" is the share sheet, else that
+   * app's share screen. Copies in the share folder only. The person finishes in the app.
+   */
+  shareFiles?(
+    paths: string[],
+    mimes: string[],
+    app: string,
+    text: string,
+    number: string | null,
+  ): boolean;
+  /** The mail app with the address, subject, text and files filled in. */
+  emailFiles?(to: string, subject: string, body: string, paths: string[], mimes: string[]): boolean;
   notificationAccess(): boolean;
   openNotificationAccess(): void;
   messageThreads(onlyMessages: boolean): string;

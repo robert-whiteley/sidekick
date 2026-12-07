@@ -94,6 +94,8 @@ import { translateRefusal } from '@/integrations/translate';
 import { addedThings, namedList, withListMark } from '@/integrations/reminders-logic';
 import type { FindRequest } from './phone-search';
 import { lookArgs, type LookArgs } from '@/memory/recall-logic';
+import { resolveAttach, type AttachContext } from '@/integrations/share';
+import { isAttachChoice, type ShareItem } from '@/integrations/share-logic';
 import type { FileDo, SaveContent, SaveFormat, ScreenDo } from './device-tools-logic';
 import type { FileAsk } from './save-as';
 import type { HealthKind } from '@/integrations/health-logic';
@@ -162,6 +164,8 @@ export type RouteOutcome =
   | { kind: 'screen'; do: ScreenDo };
 
 export type RouteContext = {
+  /** What "this" may mean for a message's attachment: the photo or file sent now (share.ts). */
+  attach?: AttachContext;
   routine?: boolean;
   offRecord?: boolean;
   now?: Date;
@@ -443,6 +447,15 @@ async function toolOutcome(
       const at = str(a.at) ? parseWhen(str(a.at), now) : null;
       if (str(a.at) && (!at || at.at <= now.getTime()))
         return { kind: 'reply', text: 'When should it go? Say a time later today or after.' };
+      // Photos and files: only what the model's word stands for (share.ts resolveAttach); the
+      // card then shows each one, and nothing is counted down or read back (actions.ts).
+      let attachments: ShareItem[] | undefined;
+      if (isAttachChoice(a.attach)) {
+        if (at) return { kind: 'reply', text: "I can't schedule a photo or file to send later." };
+        const got = await resolveAttach(a.attach, ctx.attach ?? {});
+        if ('refusal' in got) return { kind: 'reply', text: got.refusal, done: false };
+        attachments = got.items;
+      }
       const i: Intent =
         name === 'message'
           ? {
@@ -450,8 +463,15 @@ async function toolOutcome(
               name: str(a.to),
               text: str(a.text),
               app: (str(a.app) || 'auto') as MessageApp,
+              ...(attachments ? { attachments } : {}),
             }
-          : { type: 'email', name: str(a.to), subject: str(a.subject), body: str(a.body) };
+          : {
+              type: 'email',
+              name: str(a.to),
+              subject: str(a.subject),
+              body: str(a.body),
+              ...(attachments ? { attachments } : {}),
+            };
       const plan = await planIntent(i, now);
       const p = at ? scheduleDraft(plan, at.at) : plan;
       return p ? { kind: 'plan', plan: p } : null;

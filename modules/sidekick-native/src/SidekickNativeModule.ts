@@ -550,6 +550,13 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   musicPlay?(query: string): Promise<string | null>;
   musicCommand?(cmd: string, seconds: number): boolean;
   musicNow?(): string | null;
+  // iPhone only: photos and files to other people through Messages, Mail and the share sheet
+  // (ios/Share.swift; src/integrations/share.ts). Each answers sent, cancelled, failed or
+  // unavailable when its screen closes. Android uses the integrations module (Share.kt).
+  shareCapabilities?(): { text: boolean; mail: boolean };
+  shareText?(to: string | null, body: string, paths: string[]): Promise<string>;
+  shareMail?(to: string, subject: string, body: string, paths: string[]): Promise<string>;
+  shareSheet?(paths: string[], text: string): Promise<string>;
   /** Android: pin an input/output by key (null = recommended). */
   audioSetOverride(input: string | null, output: string | null): void;
   /** Android: a button-press ask started/ended (allows the Bluetooth headset mic meanwhile). */

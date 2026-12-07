@@ -3,12 +3,13 @@
  * arguments (decide.ts, tools.ts), which become one of these.
  */
 import type { MediaCommand } from './native';
+import type { ShareItem } from './share-logic';
 import type { EventRepeat, MessageApp } from './types';
 
 export type Intent =
-  | { type: 'message'; name: string; text: string; app: MessageApp }
+  | { type: 'message'; name: string; text: string; app: MessageApp; attachments?: ShareItem[] }
   | { type: 'reply'; name: string | null; text: string }
-  | { type: 'email'; name: string; subject: string; body: string }
+  | { type: 'email'; name: string; subject: string; body: string; attachments?: ShareItem[] }
   | { type: 'call'; name: string }
   | { type: 'alarm'; hour: number; minute: number; label: string; days?: number[] }
   | { type: 'timer'; seconds: number; label: string }
