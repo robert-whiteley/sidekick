@@ -220,3 +220,12 @@ test('answerManyPrompt lists each file with its amounts', () => {
   expect(p).toContain('File 2: b.txt');
   expect(p).toContain('184.50');
 });
+
+test('answerManyPrompt works out the difference between the files totals', () => {
+  const f = (title: string) => ({ kind: 'file' as const, ref: title, title, at: 0, excerpt: '' });
+  const p = answerManyPrompt('Which is bigger, and by how much?', [
+    { f: f('oct.txt'), body: 'Acme invoice\nTotal: £96.20' },
+    { f: f('nov.txt'), body: 'Acme invoice\nTotal: £184.50' },
+  ]);
+  expect(p).toContain('Largest minus smallest: 88.30.');
+});

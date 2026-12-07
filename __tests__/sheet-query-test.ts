@@ -7,6 +7,7 @@ import {
   answerSheetQuestion,
   conditionalTerms,
   groupedFormula,
+  overallRate,
   readShow,
   SHEET_SYSTEM,
   sheetTool,
@@ -253,4 +254,11 @@ test('show named: one result for each group the model lists in groups', async ()
     kind: 'answer',
     formula: '=SUMIFS([Cost],[Team],"Red"); =SUMIFS([Cost],[Team],"Blue")',
   });
+});
+
+test('an average of one column over another is the overall rate: total over total', () => {
+  expect(overallRate('=AVERAGE(sk-test-runs!C:C / sk-test-runs!B:B)')).toBe(
+    '=SUM(sk-test-runs!C:C)/SUM(sk-test-runs!B:B)',
+  );
+  expect(overallRate('=AVERAGE([Amount])')).toBe('=AVERAGE([Amount])');
 });

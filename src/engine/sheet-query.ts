@@ -228,6 +228,16 @@ export function columnsText(sheets: Sheet[]): string {
   return `The spreadsheet's columns:\n${sheetSummary(sheets)}`;
 }
 
+/**
+ * An average of one range divided by another (=AVERAGE(Minutes / Km)) is the mean of each row's
+ * ratio, not the overall rate asked for ("average pace": 6.05 for 158 min over 25.8 km, whose
+ * rate is 6.12, emulator h2h F03). Written as the total over the total instead.
+ */
+export function overallRate(formula: string): string {
+  const m = /^\s*=?\s*AVERAGE\(\s*([^()/,;]+?)\s*\/\s*([^()/,;]+?)\s*\)\s*$/i.exec(formula);
+  return m ? `=SUM(${m[1]})/SUM(${m[2]})` : formula;
+}
+
 const asFormula = (f: string) => (f.trim().startsWith('=') ? f.trim() : `=${f.trim()}`);
 
 /** Conditional totals: one value each, for the rows matching their conditions. */
@@ -515,7 +525,7 @@ export async function answerSheetQuestion(
           );
           return { kind: 'answer', text, formula: asFormula(formula), sheets: changed };
         }
-        const split = splitFormulas(formula);
+        const split = splitFormulas(overallRate(formula));
         const terms = split.length === 1 ? conditionalTerms(formula) : null;
         const parts = terms ?? split;
         if (parts.length > 1) {
