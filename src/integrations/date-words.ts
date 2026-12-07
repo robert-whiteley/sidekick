@@ -178,7 +178,11 @@ export function readDate(
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^(?:until|till|til|to|since|from|on|for)\s+/, '')
-    .replace(/^the\s+/, '');
+    .replace(/^the\s+/, '')
+    // "Mon Dec 07 2026 19:21", the clock line copied as the date (emulator h2h G17): the weekday
+    // in front and the time behind are not part of the day.
+    .replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s+(?=\d|[a-z]{3,9}\.? \d)/, '')
+    .replace(/\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?$/, '');
   if (!s) return null;
   const today = midnight(now);
   const at = (date: Date): DateRead => ({ kind: 'date', date, yearGiven: true });

@@ -850,10 +850,11 @@ async function toolOutcome(
     case 'calculate':
       // Cups of flour in grams handed to the sum tool: the request's own amount, units and
       // ingredient (cooking.ts), else the sum.
-      return computed(
-        ingredientFromQuestion(question) ?? calculateTool(str(a.expression)),
-        "I couldn't work that sum out.",
-      );
+      // Not a sum the calculator can read (a word problem, a wrong expression): no refusal, the
+      // request goes on to be answered with its working shown (emulator h2h: "I couldn't work
+      // that sum out" for G19b, the bat and ball).
+      const sum = ingredientFromQuestion(question) ?? calculateTool(str(a.expression));
+      return sum === null ? null : computed(sum, '');
     case 'convert': {
       const units = convertTool(a.amount as number, str(a.from), str(a.to), question);
       const [from, to] = [currencyCode(str(a.from)), currencyCode(str(a.to))];

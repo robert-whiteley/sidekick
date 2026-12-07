@@ -11,6 +11,7 @@ import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
 import { codePromptLine } from './codes-logic';
+import { fixArithmetic, NO_ANSWER } from './answer-check';
 import { forgetMeetingVoices, voicesToName } from './meeting-voices';
 import { answerRecap } from './recap';
 import { recallContext, type RecallResult } from '@/memory/recall';
@@ -1459,6 +1460,29 @@ async function answerRequest(
   }
   const { stats, web, webQuery } = looked;
   let { text } = looked;
+  // Nothing written (emulator h2h: blank answers): once more in a fresh scratch turn, then say so
+  // plainly. Never a blank or a stale answer.
+  if (!text.trim() && !answerStopped() && !looked.offline) {
+    console.log('[ask] empty answer, asking once more');
+    text = await askLlm(questionLine, image, onText, {
+      system: answerSystem(),
+      scratch: true,
+      maxTokens: 400,
+    })
+      .then((r) => r.text)
+      .catch(() => '');
+    if (!text.trim()) {
+      text = NO_ANSWER;
+      onText(text);
+    }
+  }
+  // Sums written out in the working are checked by code (answer-check.ts).
+  const checked = fixArithmetic(text);
+  if (checked !== text) {
+    console.log('[ask] a sum in the working was put right');
+    text = checked;
+    onText(text);
+  }
   // Stopped before a word of the answer: nothing is kept, so the question can be asked again
   // (Send now asks it together with the new message). The model's chat may hold the question
   // with no answer: the next question starts a fresh chat from the summary and the kept turns.
