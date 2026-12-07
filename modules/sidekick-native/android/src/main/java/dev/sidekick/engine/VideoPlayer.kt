@@ -12,6 +12,7 @@ import android.os.Message
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
+import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.HttpAuthHandler
@@ -25,6 +26,9 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebStorage
+import androidx.webkit.ProfileStore
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import java.io.ByteArrayInputStream
@@ -59,6 +63,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * One video at a time.
  */
 object VideoPlayer {
+  private const val PROFILE = "sidekick-video-player"
   private const val MAX_REQUESTS = 30000
   private const val MAX_SCRIPT = 60_000
   private const val MAX_ARGS = 4_000
@@ -203,11 +208,22 @@ object VideoPlayer {
     @SuppressLint("SetJavaScriptEnabled")
     fun start() {
       wipe()
-      val cookies = CookieManager.getInstance()
-      // First-party cookies only, for this one session (a consent page is answered once).
-      cookies.setAcceptCookie(true)
       val w = WebView(activity ?: context)
       web = w
+      // Its own browser profile when this phone's web view has them: own cookies and storage,
+      // shared with no other web view, deleted after the read. Otherwise the app's one cookie jar
+      // is used and wiped before and after (wipe).
+      if (profiled()) {
+        try {
+          ProfileStore.getInstance().getOrCreateProfile(PROFILE)
+          WebViewCompat.setProfile(w, PROFILE)
+        } catch (e: Throwable) {
+          Log.w("VideoPlayer", "profile not used")
+        }
+      }
+      val cookies = cookieJar()
+      // First-party cookies only, for this one session (a consent page is answered once).
+      cookies.setAcceptCookie(true)
       cookies.setAcceptThirdPartyCookies(w, false)
       val s = w.settings
       s.javaScriptEnabled = true
@@ -345,12 +361,44 @@ object VideoPlayer {
       w.loadUrl(url)
     }
 
+    private fun profiled(): Boolean =
+      try {
+        WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+      } catch (e: Throwable) {
+        false
+      }
+
+    /** The cookie jar this player uses: its own profile's when it has one, else the app's. */
+    private fun cookieJar(): CookieManager =
+      try {
+        if (profiled()) ProfileStore.getInstance().getProfile(PROFILE)?.cookieManager
+          ?: CookieManager.getInstance()
+        else CookieManager.getInstance()
+      } catch (e: Throwable) {
+        CookieManager.getInstance()
+      }
+
     private fun wipe() {
       try {
-        val cookies = CookieManager.getInstance()
-        cookies.removeAllCookies(null)
-        cookies.flush()
-        WebStorage.getInstance().deleteAllData()
+        if (profiled()) {
+          // Its own profile only: never the cookies of any other web view. Deleted when no view
+          // uses it; emptied first in case it cannot be deleted.
+          val store = ProfileStore.getInstance()
+          store.getProfile(PROFILE)?.let { p ->
+            p.cookieManager.removeAllCookies(null)
+            p.cookieManager.flush()
+            p.webStorage.deleteAllData()
+          }
+          try {
+            store.deleteProfile(PROFILE)
+          } catch (e: Throwable) {
+          }
+        } else {
+          val cookies = CookieManager.getInstance()
+          cookies.removeAllCookies(null)
+          cookies.flush()
+          WebStorage.getInstance().deleteAllData()
+        }
       } catch (e: Throwable) {
       }
     }
