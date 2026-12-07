@@ -73,6 +73,37 @@ requirements:
       - 'test: __tests__/prompt-budget-test.ts'
       - 'test: __tests__/prompt-sizes-test.ts'
 
+  # ---------------------------------------------------------------- the one chat, resumed after a gap
+  - id: chat-fresh-view-after-gap
+    req: 'After a few hours away (or a new day after an hour) the chat opens clean, with the greeting and the box ready; the earlier conversation stays in the model context and in memory, and "Earlier conversation" (or scrolling up) shows it with day headings. No history is read for the first frame'
+    source: '2026-12-07 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/fresh-view-test.tsx'
+      - 'doc: docs/research/continuous-chat-resume.md'
+      - 'file: src/features/ask/fresh-view.ts'
+    device: 'docs/retest/claude-fresh-view-recall.md: 1. A clean chat after a gap'
+  - id: chat-recall-jump-to-message
+    req: 'Asked what Sidekick told the user earlier ("what did you tell me about cooking chicken"), the answer is drawn from that exchange and quotes it with its day as a quiet grey line; tapping it scrolls to that message in the full history, loading older pages as needed, and marks it'
+    source: '2026-12-07 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/fresh-view-test.tsx'
+      - 'test: __tests__/answer-source-test.tsx'
+      - 'file: src/memory/search-logic.ts'
+    device: 'docs/retest/claude-fresh-view-recall.md: 2. Recall with a jump'
+  - id: chat-history-search
+    req: 'Search chat: a quiet link at the top of the chat opens a search over every saved exchange, newest first, and a result opens that place in the chat'
+    source: '2026-12-07 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/fresh-view-test.tsx'
+      - 'file: src/features/ask/HistorySearch.tsx'
+    device: 'docs/retest/claude-fresh-view-recall.md: 3. Search chat'
+
   # ---------------------------------------------------------------- chat like the big AI apps
   - id: app-dictation-into-composer
     req: 'Voice input streams words into the text field, where they can be edited or sent straight away'
@@ -1865,3 +1896,31 @@ requirements:
     status: needs-hardware
     hardware: 'a newer test phone that runs E4B and int8 (the Pixel 5 runs only E2B on CPU)'
     note: 'ROADMAP.md Future. No retest row until that phone exists.'
+  - id: engine-kv-prefix-cache
+    req: 'Store the KV cache indefinitely (the model is local) and reuse the stable prefix across turns and sorter calls; persist it so a cold start skips that prefill'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'doc: docs/research/kv-cache-and-continuous-context.md'
+      - 'test: __tests__/conversation-test.ts'
+    device: 'docs/retest/claude-kv-cache.md: time to first word, before and after'
+    note: 'LiteRT-LM 0.20.0 cannot save KV to disk (state.h Serialize/Load unimplemented), so only the in-memory prefix (kept bases, cloned per question, the live chat kept, saved turns read back at start) exists. The chat budget now uses the runtime token count. Limit written in the research doc.'
+  - id: engine-continuous-context
+    req: 'The one continuous chat holds the whole life as far as possible: recent turns verbatim, older summarised, past items retrieved, on a token budget with the model deciding through the catalog'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'doc: docs/research/kv-cache-and-continuous-context.md'
+      - 'test: __tests__/conversation-test.ts'
+    device: 'docs/retest/claude-kv-cache.md: two summary tiers'
+  - id: engine-hardware-per-workload
+    req: 'Pick CPU, GPU or NPU per workload (model read and write, sorter, embedders, speech, wake word, TTS) by measured numbers with a safe fallback; time every option on the Pixel'
+    source: '2026-12-07'
+    kind: device-test
+    status: needs-device
+    evidence:
+      - 'doc: docs/research/kv-cache-and-continuous-context.md'
+    device: 'docs/retest/claude-kv-cache.md: time every hardware option'
+    note: 'LiteRT-LM 0.20.0 has one backend for read and write together, so GPU read plus CPU write is not available; the model backend is already chosen by measurement (backend-choice.ts).'
