@@ -123,7 +123,7 @@ jobs:
             if [ -n "$aar" ]; then
               unzip -p "$aar" classes.jar > "$RUNNER_TEMP/out/classes.jar"
             else
-              cp -L bazel-bin/kotlin/java/com/google/ai/edge/litertlm/litertlm-android.jar "$RUNNER_TEMP/out/classes.jar"
+              cp -L bazel-bin/kotlin/java/com/google/ai/edge/litertlm/liblitertlm-android.jar "$RUNNER_TEMP/out/classes.jar"
             fi
             unzip -l "$RUNNER_TEMP/out/classes.jar" | grep -c 'com/google/ai/edge/litertlm/' || true
           fi
