@@ -36,14 +36,25 @@ export function fastTextReady(): boolean {
 }
 
 let fetching: Promise<void> | null = null;
+const whenFetched = new Set<() => void>();
 
-/** Fetches the three small files in the background (Wi-Fi only unless allowed), one at a time. */
-export function fetchFastEmbedderInBackground(): void {
-  if (!android || fetching) return;
+/**
+ * Fetches the three small files in the background (Wi-Fi only unless allowed), one at a time.
+ * [onFetched] runs once they are all in (not when nothing was missing or the fetch failed): a
+ * camera already filming was started without them and must be told (7 Dec 2026 on the Pixel:
+ * TinyCLIP arrived a minute after Live was switched on and was never used until a restart).
+ */
+export function fetchFastEmbedderInBackground(onFetched?: () => void): void {
+  if (!android) return;
   const missing = Object.values(FAST_EMBED_FILES).filter((f) => !isDownloaded(f));
   if (!missing.length) return;
+  if (onFetched) whenFetched.add(onFetched);
+  if (fetching) return;
   fetching = (async () => {
     for (const f of missing) await downloadFile(f, () => {}, wifiOnlyDownloads());
+    const done = [...whenFetched];
+    whenFetched.clear();
+    for (const cb of done) cb();
   })()
     .catch((e) => console.log(`[frame] fast model download failed: ${errorLabel(e)}`))
     .finally(() => {
