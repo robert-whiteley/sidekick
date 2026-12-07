@@ -11,7 +11,7 @@ import { Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
 import { compareVersions } from '@/content/whats-new';
-import { USER_AGENT } from '@/web/lookup-logic';
+import { privateFetch } from '@/web/net';
 import type { StoreState } from './app-status-logic';
 
 const KEEP_MS = 6 * 60 * 60_000;
@@ -42,13 +42,10 @@ async function askAppStore(): Promise<StoreState> {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(`https://itunes.apple.com/lookup?bundleId=${encodeURIComponent(id)}`, {
-      headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      cache: 'no-store',
-      signal: stop.signal,
-    });
+    const res = await privateFetch(
+      `https://itunes.apple.com/lookup?bundleId=${encodeURIComponent(id)}`,
+      { headers: { Accept: 'application/json' }, signal: stop.signal },
+    );
     if (!res.ok) return { state: 'unknown', why: 'the App Store did not answer' };
     return appStoreState(appStoreVersion(await res.json()), Application.nativeApplicationVersion);
   } catch {

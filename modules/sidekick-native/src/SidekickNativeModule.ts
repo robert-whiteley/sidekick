@@ -219,6 +219,17 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     maxEdge: number,
   ): Promise<{ durationMs: number; frames: { path: string; atMs: number }[] }>;
   /**
+   * A web page that needs JavaScript, loaded in a browser view nobody sees and read (Android
+   * WebView, iPhone WKWebView): nothing kept, no way into the app, public addresses only, a
+   * time limit. Null when it could not be shown. Called only by src/web/render.ts.
+   */
+  renderPage?(
+    url: string,
+    userAgent: string,
+    timeoutMs: number,
+    maxChars: number,
+  ): Promise<{ url: string; title: string; html: string; text: string } | null>;
+  /**
    * Stills of a video at the given times (ms, at most 64): JPEGs in [outDir] no larger than
    * [maxEdge] px. A time past the end gives no still.
    */

@@ -2,7 +2,18 @@
  * The one request wrapper (src/web/net.ts): what every web request carries, and what it never
  * does.
  */
-import { encodeUtf8, privateFetch, privateInit, readCapped, USER_AGENT } from '@/web/net';
+import {
+  encodeUtf8,
+  privateFetch,
+  privateInit,
+  readCapped,
+  signedInFetch,
+  USER_AGENT,
+} from '@/web/net';
+
+declare const __dirname: string;
+const fs = jest.requireActual<{ readFileSync: (p: string, e: string) => string }>('fs');
+const read = (p: string) => fs.readFileSync(`${__dirname}/../${p}`, 'utf8');
 
 describe('a private request', () => {
   it('sends no cookies, no referrer, the fixed app name and no language list', () => {
@@ -95,5 +106,65 @@ describe('reading a reply up to a limit', () => {
     });
     expect(seen).toEqual([10]);
     expect(s.read()).toBe(1);
+  });
+});
+
+describe('a signed-in request', () => {
+  it('adds only the access token to the same stripped request', async () => {
+    const seen: RequestInit[] = [];
+    const doFetch = async (_u: string, init?: RequestInit) => {
+      seen.push(init!);
+      return { ok: true, status: 200 } as Response;
+    };
+    await signedInFetch('https://tasks.googleapis.com/x', 'tok', {}, doFetch);
+    expect(seen[0].credentials).toBe('omit');
+    expect(seen[0].referrerPolicy).toBe('no-referrer');
+    expect(seen[0].headers).toEqual({
+      'User-Agent': USER_AGENT,
+      'Accept-Language': '*',
+      Authorization: 'Bearer tok',
+    });
+  });
+});
+
+describe('requests made outside JavaScript', () => {
+  it('Android model downloads name the app only, not the phone', () => {
+    const kt = read(
+      'modules/sidekick-native/android/src/main/java/dev/sidekick/engine/Downloads.kt',
+    );
+    expect(kt).toContain(`const val DOWNLOAD_USER_AGENT = "${USER_AGENT}"`);
+    expect(kt).toContain('.addRequestHeader("User-Agent", DOWNLOAD_USER_AGENT)');
+    expect(kt).toContain('conn.setRequestProperty("User-Agent", DOWNLOAD_USER_AGENT)');
+  });
+
+  it('quick fixes send no install id, no crash text and the app-only name', () => {
+    const app = JSON.parse(read('app.json'));
+    expect(app.expo.updates.requestHeaders).toEqual({
+      'EAS-Client-ID': '00000000-0000-0000-0000-000000000000',
+      'Expo-Fatal-Error': '',
+      'User-Agent': USER_AGENT,
+      'Accept-Language': '*',
+    });
+  });
+
+  it("Expo's library still applies those headers after its own", () => {
+    // If a new version of the library changes the order, the install id would be sent again.
+    const order = (src: string, own: string, ours: string) => {
+      const a = src.lastIndexOf(own);
+      expect(a).toBeGreaterThan(-1);
+      expect(src.indexOf(ours, a)).toBeGreaterThan(a);
+    };
+    order(
+      read(
+        'node_modules/expo-updates/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt',
+      ),
+      '"Expo-Fatal-Error"',
+      'configuration.requestHeaders',
+    );
+    order(
+      read('node_modules/expo-updates/ios/EXUpdates/AppLoader/FileDownloader.swift'),
+      'forHTTPHeaderField: "Expo-Fatal-Error"',
+      'config.requestHeaders',
+    );
   });
 });
