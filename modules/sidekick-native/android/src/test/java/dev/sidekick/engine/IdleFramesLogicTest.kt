@@ -79,4 +79,15 @@ class IdleFramesLogicTest {
     assertTrue(l.hostResumed(11_000 * ms))
     assertFalse(l.hostResumed(11_001 * ms))
   }
+
+  @Test
+  fun timersResumeWhenTheNextIsDue() {
+    // No timer: nothing to wait for, the timers' callback stays paused.
+    assertEquals(null, IdleFramesLogic.timerDelay(null, 1_000))
+    // A timer in 30 s: resumed in 30 s, not before.
+    assertEquals(30_000L, IdleFramesLogic.timerDelay(31_000, 1_000))
+    // Due already (or overdue): at once.
+    assertEquals(0L, IdleFramesLogic.timerDelay(1_000, 1_000))
+    assertEquals(0L, IdleFramesLogic.timerDelay(500, 1_000))
+  }
 }

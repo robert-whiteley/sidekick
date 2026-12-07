@@ -68,4 +68,12 @@ class IdleFramesLogic(private val quietNanos: Long) {
     watching = false
     return Frame.PARK
   }
+
+  companion object {
+    /**
+     * How long to wait (ms) before resuming React Native's timer callback for the next timer, due at
+     * [dueMs] (null: no timer, nothing to wait for); 0 when it is already due.
+     */
+    fun timerDelay(dueMs: Long?, nowMs: Long): Long? = dueMs?.let { maxOf(0L, it - nowMs) }
+  }
 }

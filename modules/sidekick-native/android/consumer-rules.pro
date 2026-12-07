@@ -36,3 +36,16 @@
   private java.util.Queue queue;
   private *** peekedOperation;
 }
+-keepclassmembers class com.facebook.react.runtime.ReactHostImpl {
+  private *** reactInstance;
+}
+-keepclassmembers class com.facebook.react.runtime.ReactInstance {
+  private *** javaTimerManager;
+}
+-keepclassmembers class com.facebook.react.modules.core.JavaTimerManager {
+  private *** timerGuard;
+  private java.util.PriorityQueue timers;
+}
+-keepclassmembers class com.facebook.react.modules.core.JavaTimerManager$Timer {
+  *** targetTime;
+}

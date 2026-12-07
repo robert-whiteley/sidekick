@@ -13,11 +13,13 @@ import com.facebook.react.bridge.ReactContext
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.fabric.FabricUIManager
 import com.facebook.react.internal.featureflags.ReactNativeFeatureFlags
+import com.facebook.react.modules.core.JavaTimerManager
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.common.UIManagerType
 import com.facebook.react.uimanager.events.EventDispatcherListener
 import java.lang.ref.WeakReference
 import java.lang.reflect.Field
+import java.util.PriorityQueue
 import java.util.Queue
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
@@ -25,10 +27,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * No frames while nothing changes (requirement app-idle-cpu).
  *
- * React Native 0.88 keeps three Choreographer callbacks re-posting themselves every vsync while the
+ * React Native 0.88 keeps four Choreographer callbacks re-posting themselves every vsync while the
  * app is in front, with nothing to draw: Fabric's DISPATCH_UI callback (FabricUIManager's
  * DispatchUIFrameCallback ends with `finally { schedule(); }`), the batched-event callback
- * (FabricEventDispatcher) and Animated's callback (NativeAnimatedModule). On the Pixel 5 that cost
+ * (FabricEventDispatcher), Animated's callback (NativeAnimatedModule) and the timers' callback
+ * (JavaTimerManager's TimerFrameCallback, whether a timer is due or not). On the Pixel 5 that cost
  * 4.86 s of CPU a minute on the main thread with the chat open and still, 0 frames drawn
  * (docs/phone-results-2026-12-04b.md).
  *
@@ -47,6 +50,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   that report each item added, from any thread. A new item resumes the paused callbacks at once
  *   (FabricUIManager.onHostResume, NativeAnimatedModule.onHostResume), as #58378's onItemsQueued
  *   does. Events re-arm their own callback (FabricEventDispatcher.dispatchEvent).
+ * - The timers' callback is paused with the others (JavaTimerManager.onHostPause) and resumed
+ *   (onHostResume) when the next timer is due, by a delayed post on the main thread, and paused
+ *   again two frames later while the rest is still paused. Its queue is swapped too, so a timer
+ *   added sooner moves that post. See [Timers].
  * - Going to the back and front is React Native's own pause and resume, untouched.
  *
  * If React Native's internals are not as expected (another version), or a feature flag that drives
@@ -74,6 +81,9 @@ internal class IdleFrames private constructor(
   private var animated: NativeAnimatedModule? = null
   private var animatedPending: (() -> Boolean)? = null
   private var ctxRef: WeakReference<ReactContext> = WeakReference(null)
+  private var timers: Timers? = null
+  private var timersLooked = false
+  private var firstPark = true
 
   /** Work was queued (any thread). Unparks the callbacks when they are paused. */
   fun wake() {
@@ -96,6 +106,7 @@ internal class IdleFrames private constructor(
       parked = false
       fabric.onHostResume()
       animated?.onHostResume()
+      timers?.unpark()
     }
     if (w.watch) Choreographer.getInstance().postFrameCallback(this)
   }
@@ -132,10 +143,21 @@ internal class IdleFrames private constructor(
       hooked = true
     }
     findAnimated()
+    if (!timersLooked) {
+      timersLooked = true
+      timers = ctxRef.get()?.let { findTimers(it) }
+    }
     parked = true
     fabric.onHostPause()
     events?.onHostPause()
     animated?.onHostPause()
+    timers?.park()
+    if (firstPark) {
+      firstPark = false
+      val a = if (animated != null) "too" else "not found yet"
+      val t = if (timers != null) "too" else "left as they are"
+      Log.i(TAG, "idle frames: paused (Animated $a, timers $t)")
+    }
     // Something queued between the last look and `parked` above found parked false and did not
     // wake: look once more now that adders see it.
     val again =
@@ -148,6 +170,7 @@ internal class IdleFrames private constructor(
         parked = false
         fabric.onHostResume()
         animated?.onHostResume()
+        timers?.unpark()
         return
       }
     if (again) unpark()
@@ -194,6 +217,133 @@ internal class IdleFrames private constructor(
     parked = false
     logic.hostPaused()
     Choreographer.getInstance().removeFrameCallback(this)
+    timers?.hostPaused()
+  }
+
+  /**
+   * React Native's timers. JavaTimerManager's TIMERS_EVENTS callback re-posts itself every vsync
+   * while the app is in front, to look whether a timer is due. Parked, it is paused with
+   * JavaTimerManager's own onHostPause, and a post on the main thread at the next timer's due time
+   * resumes it (onHostResume, which posts the callback only when it is not posted already); two
+   * frames later, once the timer has run, it is paused again unless the rest woke up meanwhile.
+   * The timer queue is swapped (once, under the manager's own lock) for one that reports each
+   * addition, so a timer added while parked moves that post. UI thread, except [added].
+   */
+  private inner class Timers(
+    private val manager: JavaTimerManager,
+    private val guard: Any,
+    private val queue: PriorityQueue<Any>,
+  ) {
+    /** The due time of React Native's Timer (uptime ms), found on the first timer looked at. */
+    private var targetTime: Field? = null
+    @Volatile private var paused = false
+    private var broken = false
+    private val armPosted = AtomicBoolean(false)
+    private val due = Runnable { resumeForDue() }
+
+    fun park() {
+      if (broken) return
+      paused = true
+      manager.onHostPause()
+      arm()
+    }
+
+    fun unpark() {
+      main.removeCallbacks(due)
+      if (!paused) return
+      paused = false
+      manager.onHostResume()
+    }
+
+    fun hostPaused() {
+      main.removeCallbacks(due)
+      paused = false
+    }
+
+    /** A timer was added (from the JS thread, or the UI thread for a repeating one). */
+    fun added() {
+      if (!paused) return
+      if (UiThreadUtil.isOnUiThread()) {
+        arm()
+      } else if (armPosted.compareAndSet(false, true)) {
+        main.post {
+          armPosted.set(false)
+          if (paused) arm()
+        }
+      }
+    }
+
+    private fun arm() {
+      main.removeCallbacks(due)
+      val next =
+        try {
+          synchronized(guard) {
+            queue.peek()?.let { timer ->
+              val f = targetTime ?: field(timer, "targetTime").also { targetTime = it }
+              f.getLong(timer)
+            }
+          }
+        } catch (e: Throwable) {
+          // Never leave the timers paused: back to React Native's own schedule for good.
+          Log.w(TAG, "idle frames: timers left as they are (${e.javaClass.simpleName})")
+          broken = true
+          unpark()
+          return
+        }
+      val delay = IdleFramesLogic.timerDelay(next, System.nanoTime() / 1_000_000L) ?: return
+      main.postDelayed(due, delay)
+    }
+
+    private fun resumeForDue() {
+      if (!paused) return
+      paused = false
+      manager.onHostResume()
+      Choreographer.getInstance().postFrameCallback(
+        object : Choreographer.FrameCallback {
+          var frames = 0
+
+          override fun doFrame(frameTimeNanos: Long) {
+            if (++frames < 2) {
+              Choreographer.getInstance().postFrameCallback(this)
+            } else if (parked && !paused && !off) {
+              park()
+            }
+          }
+        },
+      )
+    }
+  }
+
+  /** The app's JavaTimerManager (new architecture) with its queue swapped; null, and one line, if not found. */
+  private fun findTimers(ctx: ReactContext): Timers? =
+    try {
+      val host = (ctx.applicationContext as? ReactApplication)?.reactHost ?: return null
+      val instance = field(host, "reactInstance").get(host)!!
+      val manager = field(instance, "javaTimerManager").get(instance) as JavaTimerManager
+      val guard = field(manager, "timerGuard").get(manager)!!
+      val f = field(manager, "timers")
+      synchronized(guard) {
+        @Suppress("UNCHECKED_CAST")
+        val old = f.get(manager) as PriorityQueue<Any>
+        lateinit var t: Timers
+        val q = ReportingPriorityQueue(old) { t.added() }
+        t = Timers(manager, guard, q)
+        f.set(manager, q)
+        t
+      }
+    } catch (e: Throwable) {
+      Log.w(TAG, "idle frames: timers left as they are (${e.javaClass.simpleName})")
+      null
+    }
+
+  /** A priority queue (same order as the one it copies) that says when something is added. */
+  private class ReportingPriorityQueue(old: PriorityQueue<Any>, private val added: () -> Unit) :
+    PriorityQueue<Any>(old) {
+    override fun offer(element: Any): Boolean {
+      val r = super.offer(element)
+      added()
+      return r
+    }
   }
 
   override fun onHostDestroy() = onHostPause()
