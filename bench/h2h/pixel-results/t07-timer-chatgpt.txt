@@ -1,0 +1,16 @@
+Set a timer for 3 minutes.
+I can’t trigger a timer or send an alert from this chat, but you can start a 3-minute timer by saying “Hey Siri, set a timer for 3 minutes” or using your phone’s Clock app. ⏱️
+Copy
+Good response
+Bad response
+Read aloud
+Share
+More actions
+Navigation menu
+New chat
+Edit Menu
+Reply to ChatGPT
+Message
+Attachment
+Dictation
+Start a voice conversation

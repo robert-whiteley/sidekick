@@ -5,6 +5,8 @@ import { StyleSheet, View } from 'react-native';
 import type { AnswerSource } from '@/engine/answer-source';
 import { AppText, space, Tappable } from '@/ui';
 
+import { requestJump } from './fresh-view';
+
 /**
  * "From your memory · Saved fact" under an answer drawn from a note (answer-source.ts): a tap
  * opens the note's own words under it, and a saved fact also links to where it is kept and can
@@ -12,6 +14,7 @@ import { AppText, space, Tappable } from '@/ui';
  */
 export function SourceLine({ source }: { source: AnswerSource }) {
   const [open, setOpen] = useState(false);
+  if (source.chat) return <ChatQuote chat={source.chat} />;
   return (
     <View style={styles.wrap}>
       <Tappable
@@ -45,6 +48,29 @@ export function SourceLine({ source }: { source: AnswerSource }) {
           ) : null}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * An answer drawn from something said earlier in this chat: that line quoted with its day, in
+ * the same small grey as the other source lines. A tap scrolls to it in the chat and marks it,
+ * loading the history in between (AskScreen.tsx listens, fresh-view.ts).
+ */
+function ChatQuote({ chat }: { chat: NonNullable<AnswerSource['chat']> }) {
+  return (
+    <View style={styles.wrap}>
+      <Tappable
+        feedback="dim"
+        style={styles.line}
+        onPress={() => requestJump(chat.momentId)}
+        accessibilityRole="link"
+        accessibilityLabel={`From earlier in this chat, ${chat.day}: ${chat.quote}. Go to it`}
+      >
+        <AppText variant="bodySmall" tone="muted" numberOfLines={3}>
+          {`“${chat.quote}” · ${chat.day}`}
+        </AppText>
+      </Tappable>
     </View>
   );
 }

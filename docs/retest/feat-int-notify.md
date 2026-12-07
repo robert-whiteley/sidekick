@@ -6,13 +6,13 @@ notification (a messaging app, or a test notification).
 
 ## 1. Apps Sidekick may read
 
-1. **[DEVICE: notification access, real apps posting]** Settings → Connections → Notifications. Notification access must be allowed (Allow card).
-2. **[DEVICE: notification access, real apps posting]** Have two apps post a notification (for example a chat and an email). Reopen the page.
+1. **[DEVICE: notification access, real apps posting]** Result 7 Dec 2026 (Pixel 5): **PASS**. Allow opened Android's notification access page for Sidekick; after Allow the page says "Notification access: Allowed". Settings → Connections → Notifications. Notification access must be allowed (Allow card).
+2. **[DEVICE: notification access, real apps posting]** Result 7 Dec 2026 (Pixel 5): **PASS**. Clock (timer) and YouTube Music (playing) both appear under "Apps Sidekick may read", each with a switch. Have two apps post a notification (for example a chat and an email). Reopen the page.
    - Pass: "Apps Sidekick may read" lists both, each switched on. An authenticator or password
      manager app, if installed and seen posting, is listed switched off.
-3. **[DEVICE: notification access, real apps posting]** Switch the chat app off. Ask "what did I miss?".
+3. **[DEVICE: notification access, real apps posting]** Result 7 Dec 2026 (Pixel 5): **PARTIAL**. No chat app on the phone (no SIM; the guard blocks posting test notifications), so Clock was switched off. "What did I miss?" gave `do:missed` and a summary of model-download notifications only; Clock's timer is an ongoing notification and was not read either way, so the switch can't be told apart here. The summary of download progress notifications is noise. Switch the chat app off. Ask "what did I miss?".
    - Pass: the answer has nothing from the chat app. Ask "read my messages": nothing from it.
-4. **[DEVICE: notification access, real apps posting]** Switch it on again and ask: it is back.
+4. **[DEVICE: notification access, real apps posting]** Result 7 Dec 2026 (Pixel 5): **PARTIAL**. Same answer with Clock on (its only notification is ongoing). Needs a chat app posting. Switch it on again and ask: it is back.
 5. **[DEVICE: notification access, real apps posting]** A notification marked private on the lock screen (a banking app) is never read, whatever the list says.
 
 ## 2. Clear and snooze
@@ -33,7 +33,7 @@ notification (a messaging app, or a test notification).
 
 ## 3. Prominent disclosure
 
-1. **[DEVICE: notification access, real apps posting]** Revoke Notification access (phone settings), then ask "what did I miss?".
+1. **[DEVICE: notification access, real apps posting]** Result 7 Dec 2026 (Pixel 5): **PASS**. Turned off in Settings › Special app access; the ask gave the access explanation with Allow / Not now, no crash. Revoke Notification access (phone settings), then ask "what did I miss?".
    - Pass: the Allow card says what is read, why, that it never leaves the phone and that apps can be
      switched off; Allow opens the phone's Notification access screen.
 

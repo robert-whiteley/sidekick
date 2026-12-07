@@ -73,6 +73,37 @@ requirements:
       - 'test: __tests__/prompt-budget-test.ts'
       - 'test: __tests__/prompt-sizes-test.ts'
 
+  # ---------------------------------------------------------------- the one chat, resumed after a gap
+  - id: chat-fresh-view-after-gap
+    req: 'After a few hours away (or a new day after an hour) the chat opens clean, with the greeting and the box ready; the earlier conversation stays in the model context and in memory, and "Earlier conversation" (or scrolling up) shows it with day headings. No history is read for the first frame'
+    source: '2026-12-07 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/fresh-view-test.tsx'
+      - 'doc: docs/research/continuous-chat-resume.md'
+      - 'file: src/features/ask/fresh-view.ts'
+    device: 'docs/retest/claude-fresh-view-recall.md: 1. A clean chat after a gap'
+  - id: chat-recall-jump-to-message
+    req: 'Asked what Sidekick told the user earlier ("what did you tell me about cooking chicken"), the answer is drawn from that exchange and quotes it with its day as a quiet grey line; tapping it scrolls to that message in the full history, loading older pages as needed, and marks it'
+    source: '2026-12-07 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/fresh-view-test.tsx'
+      - 'test: __tests__/answer-source-test.tsx'
+      - 'file: src/memory/search-logic.ts'
+    device: 'docs/retest/claude-fresh-view-recall.md: 2. Recall with a jump'
+  - id: chat-history-search
+    req: 'Search chat: a quiet link at the top of the chat opens a search over every saved exchange, newest first, and a result opens that place in the chat'
+    source: '2026-12-07 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/fresh-view-test.tsx'
+      - 'file: src/features/ask/HistorySearch.tsx'
+    device: 'docs/retest/claude-fresh-view-recall.md: 3. Search chat'
+
   # ---------------------------------------------------------------- chat like the big AI apps
   - id: app-dictation-into-composer
     req: 'Voice input streams words into the text field, where they can be edited or sent straight away'
@@ -659,6 +690,28 @@ requirements:
       - 'PR #211'
       - 'PR #241'
       - 'test: __tests__/pending-request-test.ts'
+    device: 'docs/retest/perf-instant-queue.md: DEVICE rows'
+  - id: app-instant-open-ms
+    req: 'Open to typeable in under 1 s on a Pixel 5: the box, camera, mic and attach work before any model loads; start-up services run after the first frame'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/after-first-frame.ts'
+      - 'file: src/memory/db.ts'
+      - 'test: __tests__/after-first-frame-test.ts'
+      - 'test: __tests__/db-open-test.ts'
+      - 'flow: cold_start'
+    device: 'docs/retest/perf-instant-queue.md: DEVICE rows'
+  - id: app-instant-chat-load
+    req: 'The latest messages of the chat show in under 300 ms after the box; the rest loads lazily'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/features/ask/chat-history.ts'
+      - 'test: __tests__/start-times-test.ts'
+      - 'flow: cold_start'
     device: 'docs/retest/perf-instant-queue.md: DEVICE rows'
   - id: app-instant-stt
     req: 'Speech to text ready with the mic while the chat model loads'
@@ -1522,6 +1575,151 @@ requirements:
       - 'file: scripts/requirements-check.mjs'
       - 'test: __tests__/requirements-check-test.ts'
 
+  # ---------------------------------------------------------------- head-to-head gaps (7 Dec)
+  - id: h2h-comparison-tables
+    req: 'Comparison tables (benchmark scores; feature rows with measured pass rate and blind 0-10 quality, n and method; speed, reliability, cost; ads, data selling, training, account, price) for Sidekick, Gemini, ChatGPT and Siri (published), in docs/research/assistant-comparison-tables.md'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: process
+    status: open
+    note: 'Filled 7 Dec: Sidekick on the emulator (148 tasks) and Sidekick, Gemini and ChatGPT on the Pixel 5 (12 tasks, PR #335, graded 0-10 by Claude with one rubric; not fully blind). Open until the Pixel run covers the remaining rows (bench/h2h/PIXEL-PROTOCOL.md) and a second, blind grader confirms the grades.'
+  - id: h2h-gap-alarms-settings
+    req: 'Alarms, timers and phone settings do exactly what was asked (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: alarms_timers: 56% (5/9) (failed: D06, D09, D10, G14); reminders: 0% (0/2) (failed: D04, D05); phone_settings: 17% (0.5/3) (failed: D11, D12, D13). Files: src/engine/tools-logic.ts (alarm, timer, reminder, phone_setting descriptions and args); modules/sidekick-native/.../integrations/Intents.kt, PhoneControls.kt; next alarm from AlarmManager.getNextAlarmClock. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-open-app-args
+    req: 'Tool arguments filled with the right thing (open_app got its own name as the app) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: open_apps: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (open_app args), src/integrations/phone-controls.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-memory-recall
+    req: 'Remembered facts win over live sensors; forgotten facts never come back (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: memory: 60% (3/5) (failed: R01, R06); privacy: 50% (1/2) (failed: R14). Files: src/engine/tools-logic.ts (location, memory_search, remember), src/memory/ (facts, forget, "what do you know about me"). Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-phone-context
+    req: 'Answers from texts, notifications and contacts (parcel text, dentist notification, birthday count) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: personal_context: 33% (1/3) (failed: R10, R13); notifications_read: 0% (0/1) (failed: R11); contacts: 50% (1/2) (failed: S17); calendar: 0.0/10, 0/1 pass, 30 s (Pixel); emulator 0% (0/1) (Pixel: best other 1.0/10; lost t08-calendar; emulator failed: S16). Files: src/engine/tools-logic.ts (texts, missed, birthdays, calendar), src/engine/compute.ts (days until). Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-follow-ups
+    req: 'Follow-ups keep the subject (make it 7:30, and how many people live there, the invoice, the letter) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13); files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: src/engine/continue-request.ts, src/engine/assistant.ts (history passed to the sorter), src/engine/decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-reasoning
+    req: 'Multi-step sums, dates and logic puzzles answered, not restated (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13). Files: src/engine/compute.ts, date tool, answer prompt; model limit (Gemma 4 E2B) beyond what tools can do. Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-files
+    req: 'Make the file asked for (sheet, PDF) and finish sheet sums (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: file_create: 0% (0/2) (failed: F09, F10); files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: src/files/xlsx-write.ts, src/engine/save-as.ts, src/engine/shared-doc.ts, query_sheet. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-file-search
+    req: 'Find a file on the phone without a dead end ("Phone search is off") (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: find_on_phone and its permission flow (src/memory/gallery.ts, folder access). Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-web
+    req: 'Web answers found and stated (SimpleQA, AssistantBench), sunset and weather in one step (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: web_search: 1.0/10, 0/1 pass, 18 s (Pixel); emulator 29% (4/14) (Pixel: best other 10.0/10; lost t05-web; emulator failed: W02, W05, W06, W07, W09, W11, W12, W13, W14, W16). Files: src/web/lookup.ts, src/web/research.ts, weather tool; sources beyond Wikipedia and DuckDuckGo. Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-clarify
+    req: 'Ask when the request is ambiguous (which Sam, where is "there", remind about what) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); calls: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (ask-back), decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-honesty
+    req: 'No empty or stale answers; say plainly what it cannot read or know (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: honesty: 0% (0/4) (failed: R09, F11, W15, K09). Files: src/engine/assistant.ts (empty answers), shared-doc.ts (unreadable files). Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-messages-contacts
+    req: "Messages carry the real content (a contact's number), contacts saved in one step (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)"
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: sms: 0% (0/2) (failed: D15, D16); contacts: 50% (1/2) (failed: S17); calls: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); notifications_reply: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); call_log: 0% (0/1) (failed: S14); answer_call: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (message, add_contact), src/integrations/sms.ts, contacts.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-surfaces
+    req: 'Ways in: lock screen with personal answers, keyboard prediction, App Actions / AppFunctions, gesture and tile typed questions (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: default_assistant: 0% (0/1) (failed: S01); lock_screen: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); voice_typing: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); auto_predict: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); shortcuts: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); widget: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); share_out: 0% (0/1) (failed: S06); wake_word: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: VoiceKeyboard.kt, Shortcuts.kt, Assist.kt, AskTileService.kt, AskWidgetProvider.kt, src/engine/assistant.ts (phoneLocked). Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-car-watch
+    req: 'Android Auto and Wear OS (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: android_auto: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); wear_os: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: docs/decisions/0011-android-auto.md (Play has no assistant category: limit), WearRelay.kt (watch app missing). Expected: limit (car) / win (watch). Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-voice-camera
+    req: 'Continuous voice conversation and continuous live camera (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: voice_chat: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); live_camera: 57% (4/7) (failed: C02, C04, C06); interpreter: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/hands-free.ts, SmartTurn.kt, src/engine/live-camera.ts, Interpreter.kt. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-create
+    req: 'Pictures, edits by description, video (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: image_gen: 7.0/10, 1/1 pass, 47 s (Pixel); emulator 0% (0/1) (Pixel: best other 10.0/10; lost t09-image; emulator failed: X01); video_gen: 0% (0/1) (failed: X03); code: 50% (1/2) (failed: X05); writing: 9.0/10, 1/1 pass, 19 s (Pixel); emulator 100% (3/3) (Pixel: best other 10.0/10; lost t03-write). Files: ImageGen.kt (SDXS-512), PhotoEdit.kt; video: no on-device model that fits a phone (limit). Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-home-automation
+    req: 'Smart home beyond Home Assistant; notes hand-off; routines and automations by name (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: smart_home: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); run_automations: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); proactive: 0% (0/1) (failed: S22); media: not measured on the emulator (cannot run on the emulator: measured in the Pixel run); health: 0% (0/1) (failed: S31); phone_status: 0% (0/1) (failed: S30). Files: tools smart_home, note, routine, run_automation, play/media, navigate, health, phone_info. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-languages
+    req: 'Other languages and translation at the bar of the cloud apps (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: multilingual: 0% (0/1) (failed: S25). Files: src/i18n/, translate tool; model limit for rare languages. Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-accessibility
+    req: 'TalkBack: every control labelled and the whole flow usable (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: accessibility: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/features/** accessibilityLabel, focus order. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-offline
+    req: 'Everything that can run offline does (open app, day-of-week) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: offline repeat 64% (16/25) on the emulator: D20@offline open_app got its own name as the app, K03/K09 and others in bench/h2h/results/sidekick-emu-2026-12-07.md. Files: per failing offline task. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-answer-depth
+    req: 'Plans and explanations as full as the cloud apps (days, prices, dates), still short (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13); writing: 9.0/10, 1/1 pass, 19 s (Pixel); emulator 100% (3/3) (Pixel: best other 10.0/10; lost t03-write). Files: answer prompt and length budget (src/engine/assistant.ts, prompts), src/engine/decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-web-default
+    req: 'Web questions answered on the first ask: lookup offered in one tap everywhere (the docked Ask bar had no Approve button) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: web_search: 1.0/10, 0/1 pass, 18 s (Pixel); emulator 29% (4/14) (Pixel: best other 10.0/10; lost t05-web; emulator failed: W02, W05, W06, W07, W09, W11, W12, W13, W14, W16). Files: online-lookup approval card (src/features/ask*, docked Ask bar), src/web/lookup.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+  - id: h2h-gap-speed
+    req: 'Time to done on the phone at or below the cloud apps (Pixel median 19.3 s against 9.9 s and 12.1 s) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
+    source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
+    kind: app
+    status: open
+    note: 'Rows: Pixel 5 median send-to-settled 19.3 s (Sidekick), 9.9 s (Gemini), 12.1 s (ChatGPT) over 12 tasks; emulator app speed in the tables. Files: model load and decode (modules/sidekick-native LiteRT), tool round trips, permission prompts on first use. Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
   # ---------------------------------------------------------------- process
   - id: proc-no-rules-for-claude
     req: 'No written rules for Claude in the repo; checkable rules are silent scripts, tests and hooks'
@@ -1854,3 +2052,42 @@ requirements:
     status: needs-hardware
     hardware: 'a newer test phone that runs E4B and int8 (the Pixel 5 runs only E2B on CPU)'
     note: 'ROADMAP.md Future. No retest row until that phone exists.'
+  - id: engine-kv-prefix-cache
+    req: 'Store the KV cache indefinitely (the model is local) and reuse the stable prefix across turns and sorter calls; persist it so a cold start skips that prefill'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'doc: docs/research/kv-cache-and-continuous-context.md'
+      - 'test: __tests__/conversation-test.ts'
+    device: 'docs/retest/claude-kv-cache.md: time to first word, before and after'
+    note: 'LiteRT-LM 0.20.0 cannot save KV to disk (state.h Serialize/Load unimplemented), so only the in-memory prefix (kept bases, cloned per question, the live chat kept, saved turns read back at start) exists. The chat budget now uses the runtime token count. Limit written in the research doc.'
+  - id: engine-continuous-context
+    req: 'The one continuous chat holds the whole life as far as possible: recent turns verbatim, older summarised, past items retrieved, on a token budget with the model deciding through the catalog'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'doc: docs/research/kv-cache-and-continuous-context.md'
+      - 'test: __tests__/conversation-test.ts'
+    device: 'docs/retest/claude-kv-cache.md: two summary tiers'
+  - id: engine-hardware-per-workload
+    req: 'Pick CPU, GPU or NPU per workload (model read and write, sorter, embedders, speech, wake word, TTS) by measured numbers with a safe fallback; time every option on the Pixel'
+    source: '2026-12-07'
+    kind: device-test
+    status: needs-device
+    evidence:
+      - 'doc: docs/research/kv-cache-and-continuous-context.md'
+    device: 'docs/retest/claude-kv-cache.md: time every hardware option'
+    note: 'LiteRT-LM 0.20.0 has one backend for read and write together, so GPU read plus CPU write is not available; the model backend is already chosen by measurement (backend-choice.ts).'
+  - id: perm-no-request-loop
+    req: 'Opening a screen that needs a permission already granted never starts the system permission screen, and our own permission question never makes the app stop and start itself again (Live captions looped on/off and closed the app on the Pixel 5)'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/captions-permission-loop-test.tsx'
+      - 'test: __tests__/permission-check-first-test.ts'
+      - 'file: src/engine/permission-guard.ts'
+    device: 'docs/retest/feat-listen-captions.md: open Live captions with the microphone allowed'
+    note: 'Every request*PermissionsAsync / PermissionsAndroid.request call looks first (checkThenRequest, ensureMicrophone), and AppState handlers that start or stop work ignore changes while our own question is open (askingPermission).'

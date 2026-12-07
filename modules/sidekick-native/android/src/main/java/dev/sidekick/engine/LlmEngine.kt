@@ -97,6 +97,8 @@ data class LlmStats(
   val firstTextMs: Long = 0,
   /** Characters of thinking the model wrote before answering (0 with thinking off). */
   val thoughtChars: Int = 0,
+  /** Tokens the conversation holds now (its KV cache: prompt and answer); -1 if unknown. */
+  val contextTokens: Int = -1,
 )
 
 /**
@@ -272,10 +274,12 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
 
           override fun onDone() {
             val b = runCatching { conv.getBenchmarkInfo() }.getOrNull()
+            // The runtime's own count, so the chat's budget is tokens and not an estimate.
+            val held = runCatching { conv.getTokenCount() }.getOrDefault(-1)
             // Free the next generate only after the callbacks have run (it may close [conv]).
             try {
               val totalMs = (System.nanoTime() - start) / 1_000_000
-              if (b == null) return onFinish(LlmStats(0.0, 0, 0.0, 0, 0.0, totalMs, firstTextMs, thoughtChars))
+              if (b == null) return onFinish(LlmStats(0.0, 0, 0.0, 0, 0.0, totalMs, firstTextMs, thoughtChars, held))
               onFinish(
                 LlmStats(
                   ttftMs = b.timeToFirstTokenInSecond * 1000,
@@ -286,6 +290,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
                   totalMs = totalMs,
                   firstTextMs = firstTextMs,
                   thoughtChars = thoughtChars,
+                  contextTokens = held,
                 )
               )
             } finally {

@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 
 # A blank new message (SENDTO with a bare "sms:" and no extras, so no recipient and nothing can be
@@ -319,8 +320,8 @@ def check_adb(w):
     if i >= len(args):
         return
     sub, rest = args[i], args[i + 1:]
-    if sub in ADB_OK:
-        return
+    if sub in ADB_OK or re.fullmatch(r'\$[@*]|\$\{[@*]\}', sub):
+        return  # `adb "$@"` in a wrapper: the caller's arguments are checked where they are given
     if sub == 'uninstall':
         deny('Never uninstall Sidekick from the test phone (it holds models and test state).')
     if sub in ('reboot', 'root', 'unroot', 'remount', 'disable-verity', 'sideload'):
@@ -396,13 +397,367 @@ def check_bypass_env(cmd):
                 deny('The commit hook must run (no HUSKY=0 or config-env bypass).')
 
 
+# ---------- scripts that run adb: the same rules apply to what is inside the file ----------
+#
+# `bash x.sh`, `./x.sh`, `source x.sh`, `python3 x.py`, `node x.mjs`: the command line shows only
+# the file name, so the file is read (and the files it sources or runs, MAX_DEPTH levels deep) and
+# its adb commands are held to the rules above. The repo's own phone scripts are trusted by name
+# when git says they are the committed ones: phone-input.sh, for one, is the sanctioned wrapper
+# around `adb shell input`.
+
+TRUSTED_SCRIPTS = {'phone-input.sh', 'phone-lock.sh', 'phone.sh', 'android-emu.sh', 'play-apk.mjs'}
+MAX_SCRIPT = 256 * 1024
+MAX_DEPTH = 3
+SHELL_PROGS = {'bash', 'sh', 'zsh', 'dash', 'ksh'}
+ADB_MENTION = re.compile(r'(?<![\w-])adb(\.exe)?(?![\w])|\$\{?ADB\b', re.I)
+SHELL_KEYWORDS = {'{', '}', 'then', 'do', 'else', 'elif', 'if', 'while', 'until', '!', 'time', 'function'}
+SCRIPT_EXT = {'.sh': 'sh', '.bash': 'sh', '.zsh': 'sh', '.py': 'py', '.js': 'js', '.mjs': 'js',
+              '.cjs': 'js', '.ts': 'js'}
+
+
+def git_out(root, *args):
+    try:
+        r = subprocess.run(['git', '-C', root, *args], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def trusted_script(real):
+    """One of the repo's own phone scripts, as committed: same repository (any worktree of it) as
+    this guard, a file directly in scripts/, tracked, and not changed since HEAD."""
+    if os.path.basename(real) not in TRUSTED_SCRIPTS:
+        return False
+    d = os.path.dirname(real)
+    if os.path.basename(d) != 'scripts':
+        return False
+    mine = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    common = git_out(d, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    ours = git_out(mine, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    if not common or common != ours:
+        return False
+    name = os.path.basename(real)
+    return git_out(d, 'ls-files', '--error-unmatch', '--', name) is not None and \
+        subprocess.run(['git', '-C', d, 'diff', '--quiet', 'HEAD', '--', name],
+                       capture_output=True, timeout=10).returncode == 0
+
+
+def mentions_adb_in_file(path):
+    """Streams the file, so a huge one is judged without loading it. None: could not read it."""
+    try:
+        with open(path, 'rb') as f:
+            tail = b''
+            while True:
+                chunk = f.read(1 << 16)
+                if not chunk:
+                    return False
+                if ADB_MENTION.search((tail + chunk).decode('utf-8', 'replace')):
+                    return True
+                tail = chunk[-16:]
+    except OSError:
+        return None
+
+
+def read_script(path):
+    """The file's text, or None when it is fine to skip (too large or unreadable, no adb in it).
+    Too large or unreadable scripts that may run adb are refused."""
+    try:
+        size = os.path.getsize(path)
+        if size <= MAX_SCRIPT:
+            with open(path, 'rb') as f:
+                return f.read().decode('utf-8', 'replace')
+    except OSError:
+        deny(f'Cannot read {path} to check its adb commands: run adb commands directly instead.')
+    m = mentions_adb_in_file(path)
+    if m is None:
+        deny(f'Cannot read {path} to check its adb commands: run adb commands directly instead.')
+    if m:
+        deny(f'{path} is too large (over {MAX_SCRIPT // 1024} KB) to check and it runs adb: '
+             'keep the adb commands in a small script, or run them directly.')
+    return None
+
+
+def file_kind(path):
+    ext = SCRIPT_EXT.get(os.path.splitext(path)[1].lower())
+    if ext:
+        return ext
+    try:
+        with open(path, 'rb') as f:
+            head = f.read(200)
+    except OSError:
+        return None
+    if not head.startswith(b'#!'):
+        return None
+    line = head.split(b'\n', 1)[0].decode('utf-8', 'replace')
+    if re.search(r'python', line):
+        return 'py'
+    if re.search(r'\b(node|bun|deno|tsx)\b', line):
+        return 'js'
+    return 'sh'
+
+
+def script_target(w):
+    """(kind, file) for a simple command that runs a script file, (kind, None) for inline code,
+    else None. kind: sh, py or js; kind 'auto' decides from the file."""
+    p = prog(w)
+    args = w[1:]
+    if p in SHELL_PROGS or p in ('source', '.'):
+        i = 0
+        while i < len(args) and args[i].startswith('-'):
+            if args[i] == '-c':
+                return None  # inline: inner_shells checks it
+            i += 2 if args[i] in ('-o', '-O', '--rcfile', '--init-file') else 1
+        return ('sh', args[i] if i < len(args) else None)
+    if re.fullmatch(r'python[\d.]*', p):
+        i = 0
+        while i < len(args) and args[i].startswith('-'):
+            if args[i] == '-c' and i + 1 < len(args):
+                return ('py-inline', args[i + 1])
+            if args[i] == '-m':
+                return None
+            i += 2 if args[i] in ('-W', '-X') else 1
+        return ('py', args[i] if i < len(args) else None)
+    if p in ('node', 'nodejs', 'bun', 'deno', 'tsx', 'ts-node'):
+        i = 0
+        while i < len(args) and (args[i].startswith('-') or args[i] == 'run'):
+            if args[i] in ('-e', '--eval', '-p', '--print') and i + 1 < len(args):
+                return ('js-inline', args[i + 1])
+            i += 2 if args[i] in ('-r', '--require', '--import', '--loader') else 1
+        return ('js', args[i] if i < len(args) else None)
+    if '/' in w[0] and not w[0].endswith('/'):
+        return ('auto-path', w[0])  # `./x.sh`: a script only if the file is one (see run_path)
+    return None
+
+
+SH_VALUE = r'"([^"$`\\\n]*)"|\'([^\'\n]*)\'|([^\s"\'$`\\;&|()<>]+)'
+
+
+def assignments(text, quoted=SH_VALUE, eq='='):
+    """Plain NAME=value assignments in a script (a name given two different values is left out)."""
+    found = {}
+    for m in re.finditer(r'(?m)^[ \t]*(?:export[ \t]+|local[ \t]+|readonly[ \t]+)?([A-Za-z_]\w*)' + eq + '(?:' + quoted + ')',
+                         text):
+        val = next((g for g in m.groups()[1:] if g is not None), None)
+        if val is None or val == '':
+            continue
+        if found.get(m.group(1), val) != val:
+            found[m.group(1)] = None
+        else:
+            found[m.group(1)] = val
+    return {k: v for k, v in found.items() if v}
+
+
+def substitute(text, vals):
+    for n, v in vals.items():
+        for f in (r'\$\{' + n + r'\}', r'\$' + n + r'(?!\w)'):
+            text = re.sub(f, lambda _m, v=v: v, text)
+    return text
+
+
+def adb_aliases(text):
+    """Names of shell functions and variables that run adb (`A() { adb -s X "$@"; }`, `PH=adb`)."""
+    names = set()
+    for m in re.finditer(r'(?m)^[ \t]*(?:function[ \t]+)?([A-Za-z_]\w*)[ \t]*(?:\(\))?[ \t]*\{(.{0,300})', text, re.S):
+        if ADB_MENTION.search(m.group(2)) and not m.group(1) in SHELL_KEYWORDS:
+            names.add(m.group(1))
+    for m in re.finditer(r'(?m)^[ \t]*(?:export[ \t]+)?([A-Za-z_]\w*)=(.*)$', text):
+        if re.search(r'(?<![\w-])adb(\.exe)?(?![\w])', m.group(2)):
+            names.add('$' + m.group(1))
+    return names
+
+
+def script_segments(text):
+    text = re.sub(r'\\\r?\n', ' ', text)
+    out = []
+    for s in segments(text):
+        while s and s[0] in SHELL_KEYWORDS:
+            s = s[1:]
+        s = strip_prefix(s)
+        if s:
+            out.append(s)
+    return out
+
+
+def heredoc_phone_shell(text):
+    """`adb shell <<EOF ... EOF`: the body is typed into the phone's shell."""
+    for m in HEREDOC.finditer(text):
+        head = text[text.rfind('\n', 0, m.start()) + 1:m.start()] + m.group(0).split('\n', 1)[0]
+        if re.search(r'(^|[\s;&|(])(adb(\.exe)?|\$\{?ADB\}?)\s[^\n]*\bshell\b', head):
+            for s in segments(m.group(3)):
+                check_phone_shell(s)
+
+
+def scan_shell(text):
+    heredoc_phone_shell(text)
+    text = substitute(text, assignments(text))
+    names = adb_aliases(text)
+    for s in script_segments(text):
+        for w in [s] + [x for x in inner_shells(s)]:
+            if is_adb(w[0]) or w[0] in names or re.fullmatch(r'\$\{?(\w+)\}?', w[0]) and \
+                    '$' + re.fullmatch(r'\$\{?(\w+)\}?', w[0]).group(1) in names:
+                check_adb(w)
+
+
+def scan_code(text):
+    """Python / JS: every adb call is found as the words around an adb or `shell` word (argument
+    lists, command strings, template strings), then judged like a typed command."""
+    vals = assignments(text.replace('const ', '').replace('let ', '').replace('var ', ''),
+                       r'"([^"$`\\\n{}]*)"|\'([^\'\n{}]*)\'', r'[ \t]*=[ \t]*')
+    text = re.sub(r'\$?\{(\w+)\}', lambda m: vals.get(m.group(1), m.group(0)), text)
+    text = re.sub(r'\+\s*', ' ', text)
+    for m in re.finditer(r'(?<![\w-])adb(\.exe)?(?![\w])|\$\{?ADB\b|\bADB\b|(?<![\w.-])(shell|exec-out)(?![\w])',
+                         text, re.I):
+        depth, need = 0, 0
+        for c in reversed(text[max(0, m.start() - 600):m.start()]):  # brackets still open here
+            if c in ')]}':
+                need += 1
+            elif c in '([{':
+                if need:
+                    need -= 1
+                else:
+                    depth += 1
+        j = m.start()
+        while j < len(text) and j - m.start() < 600:
+            c = text[j]
+            depth += c in '([{' and 1 or (c in ')]}' and -1) or 0
+            if (c == '\n' and depth <= 0 and j > m.start()) or c == ';':
+                break
+            j += 1
+        words = re.sub(r'[\[\](){},\'"`]', ' ', text[m.start():j]).split()
+        if not words:
+            continue
+        k = next((i for i, x in enumerate(words) if x in ('shell', 'exec-out')), None)
+        if k is not None and k < 6:
+            args = words[k:]
+            if args[0] in ('shell', 'exec-out'):
+                check_adb(['adb'] + args)
+        elif is_adb(words[0]) or words[0].upper() == 'ADB':
+            check_adb(['adb'] + words[1:])
+
+
+def find_script(arg, dirs):
+    p = os.path.expanduser(arg)
+    for c in ([p] if os.path.isabs(p) else [os.path.join(d, p) for d in dirs]):
+        if os.path.isfile(c):
+            return c
+    return None
+
+
+def scan_script(path, kind, depth, seen, dirs):
+    real = os.path.realpath(path)
+    if real in seen:
+        return
+    seen.add(real)
+    if trusted_script(real):
+        return
+    if depth > MAX_DEPTH:
+        m = mentions_adb_in_file(real)
+        if m or m is None:
+            deny(f'{path} is sourced or run too many levels deep to check and it may run adb: '
+                 'run the adb commands directly.')
+        return
+    text = read_script(real)
+    if text is None:
+        return
+    kind = file_kind(real) if kind == 'auto' else kind
+    if kind in ('py', 'js'):
+        if ADB_MENTION.search(text):
+            scan_code(text)
+        return
+    scan_shell(text)
+    here = [os.path.dirname(real), os.path.dirname(os.path.dirname(real))] + dirs
+    mentions = bool(ADB_MENTION.search(text))
+    text = substitute(text, assignments(text))
+    for s in script_segments(text):
+        for w in [s] + inner_shells(s):
+            t = script_target(w)
+            if not t or not t[1] or t[0].endswith('inline'):
+                continue
+            nested(t, here, depth, seen, dirs, mentions)
+
+
+def nested(t, here, depth, seen, dirs, parent_mentions):
+    kind, arg = t
+    if kind == 'auto-path':
+        kind = 'auto'
+        f = find_script(arg, here)
+        if not f or not file_kind(f):
+            return
+    found = find_script(arg, here) if '$' not in arg and '`' not in arg else \
+        (find_script(arg.rsplit('/', 1)[-1], here) if '/' in arg and '$' not in arg.rsplit('/', 1)[-1] else None)
+    if found:
+        scan_script(found, kind, depth + 1, seen, dirs)
+    elif parent_mentions and '$' not in arg and '`' not in arg:
+        deny(f'Cannot read {arg} (run by a script that uses adb) to check its adb commands.')
+
+
+def command_script_dirs(cmd, cwd):
+    """Where a relative script path may point: the working directory, and any `cd` in the command."""
+    dirs = [cwd]
+    for s in segments(cmd):
+        if s[0] == 'cd' and len(s) > 1 and '$' not in s[1]:
+            dirs.append(os.path.join(dirs[-1], os.path.expanduser(s[1])))
+        elif s[0] in ('pushd',) and len(s) > 1 and '$' not in s[1]:
+            dirs.append(os.path.join(dirs[-1], os.path.expanduser(s[1])))
+    proj = os.environ.get('CLAUDE_PROJECT_DIR')
+    return dirs + ([proj] if proj else [])
+
+
+def check_script_run(w, cmd, cwd, seen):
+    """A simple command that runs a local script (or inline python/node code): its adb commands."""
+    t = script_target(w)
+    if not t:
+        return
+    kind, arg = t
+    if kind.endswith('inline'):
+        if ADB_MENTION.search(arg or ''):
+            scan_code(arg)
+        return
+    if not arg:  # stdin: `bash <<EOF`, `bash < x.sh`
+        m = re.search(r'(?:^|[\s;&|(])' + re.escape(os.path.basename(w[0])) + r'\b[^;&|\n]*?<(?!<)\s*([^\s;&|<>]+)', cmd)
+        if m and kind in ('sh', 'py', 'js'):
+            arg = m.group(1).strip('\'"')
+        else:
+            for h in HEREDOC.finditer(cmd):
+                if ADB_MENTION.search(h.group(3)):
+                    scan_shell(h.group(3)) if kind == 'sh' else scan_code(h.group(3))
+            return
+    arg = substitute(arg, assignments(cmd))
+    dirs = command_script_dirs(cmd, cwd)
+    if '$' in arg or '`' in arg:
+        if ADB_MENTION.search(HEREDOC.sub('', cmd)) or any(ADB_MENTION.search(h.group(3)) for h in HEREDOC.finditer(cmd)):
+            deny('Cannot tell which script file this runs (variable in the path), and the command uses adb: '
+                 'give the script path plainly.')
+        return
+    found = find_script(arg, dirs)
+    if kind == 'auto-path':
+        if found and file_kind(found):
+            scan_script(found, 'auto', 0, seen, dirs)
+        return  # an ordinary program, or a file that is not a script
+    if found:
+        scan_script(found, kind, 0, seen, dirs)
+        return
+    # Not there yet: the same command may be writing it (`cat > x.sh <<EOF ... EOF; bash x.sh`).
+    bodies = [h.group(3) for h in HEREDOC.finditer(cmd)]
+    for b in bodies:
+        if ADB_MENTION.search(b):
+            scan_shell(b)
+            scan_code(b)
+    if ADB_MENTION.search(HEREDOC.sub('', cmd)) and not bodies:
+        deny(f'Cannot read {arg} to check its adb commands (not there when this command starts): '
+             'write the script file first, in its own command, or run the adb commands directly.')
+
+
 def check_command(cmd, cwd, roots):
     check_written(redirect_targets(cmd), cwd, cmd)
     check_bypass_env(cmd)
+    heredoc_phone_shell(cmd)
+    seen = set()
     todo = segments(cmd)
     while todo:
         w = todo.pop(0)
         todo.extend(inner_shells(w))
+        check_script_run(w, cmd, cwd, seen)
         if prog(w) in ('bash', 'sh', 'zsh', 'dash') and '-c' in w and w.index('-c') + 1 < len(w):
             check_written(redirect_targets(w[w.index('-c') + 1]), cwd, cmd)
         check_written(write_targets(cmd, w), cwd, cmd)

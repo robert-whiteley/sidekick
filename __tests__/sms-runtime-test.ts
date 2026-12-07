@@ -162,6 +162,7 @@ it('not the assistant: notification fallback and a one-time card, no permission 
 
 it('assistant without the permission asks for it', async () => {
   status = { ...status, readSms: false };
+  jest.spyOn(PermissionsAndroid, 'check').mockResolvedValue(false);
   const req = jest.spyOn(PermissionsAndroid, 'request').mockResolvedValue('denied' as never);
   const p = await texts(null, { unread: true });
   expect(req).toHaveBeenCalledWith('android.permission.READ_SMS');

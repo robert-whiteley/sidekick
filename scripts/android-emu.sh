@@ -16,6 +16,9 @@
 # for setup): a replay feeds Live camera as if it were filmed, the questions of the checklist that need no
 # physical camera are asked in the chat, and the answers are scored against the videos' truth files
 # (scripts/video-fixtures/emu-score.py). They are not in the default list: they run only by name.
+#
+# The h2h flow (bench/h2h/README.md) runs the head-to-head assistant tasks for Sidekick: H2H_PART=<part>
+# picks one part (bench/h2h/score.py parts), as android-emu.yml's h2h-* jobs do. Also only by name.
 set -uo pipefail
 
 PKG=app.ondevice.sidekick
@@ -121,7 +124,13 @@ home() {
     sleep 1.5
   done
   A shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
-  wait_for '^Menu$' 60
+  wait_for '^Menu$' 60 && return 0
+  # Still not the chat (another app kept the front, or the app hung): start the app afresh.
+  note "home: restarting the app"
+  A shell input keyevent KEYCODE_HOME
+  A shell am force-stop "$PKG"
+  A shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
+  wait_for '^Menu$' 120
 }
 
 # ---------- the app's log ----------
@@ -150,12 +159,14 @@ wait_log() {
   done
 }
 # ask <question>: types it into the chat and sends it; then waits for its answer to finish.
+# The question box: its placeholder follows what is attached (nothing, a file, a picture, the screen).
+ASK_FIELD="^(Ask Sidekick|Ask about it|What's on my screen\\?|What's in this picture\\?|What am I looking at\\?)\$"
 send() {
   # While an answer streams, the screen never settles and uiautomator often can't read it, so
   # this reads the screen only when it must: the field is tapped only when the keyboard is down,
   # and the message goes with the Send button (the keyboard's Return is a new line).
   if ! A shell dumpsys input_method | grep -q 'mInputShown=true'; then
-    tap '^(Ask Sidekick|Ask about it)$' || { home && tap '^(Ask Sidekick|Ask about it)$'; } || return 1
+    tap "$ASK_FIELD" || { home && tap "$ASK_FIELD"; } || return 1
     sleep 1
   fi
   type_text "$1"
@@ -198,7 +209,7 @@ share() {
 # ---------- flows ----------
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
-  chat_phone chat_control chat_trust chat_start chat_files chat_calendar chat_calendar_odd)
+  chat_phone chat_control chat_trust chat_start chat_files cold_start chat_calendar chat_calendar_odd)
 
 flow_first_run() {
   local i
@@ -813,6 +824,61 @@ flow_chat_calendar_odd() {
   return $fail
 }
 
+# ---------- the head-to-head tasks (bench/h2h) ----------
+flow_h2h() {
+  # shellcheck source=bench/h2h/emu-run.sh
+  . "$HERE/../bench/h2h/emu-run.sh"
+  h2h_run
+}
+
+# cold_start: three cold starts of the installed app, timed three ways: `am start -W` (the process,
+# the activity's first frame), and the app's own marks (`[start] input ready`, `[start] chat history
+# shown`, `[start] deferred start done`, ms from the start of its JavaScript). Then a word is typed
+# at once, before the model is ready. Reported in results.txt; the limits (COLD_INPUT_MAX_MS,
+# COLD_HISTORY_MAX_MS) only fail the flow when set (the emulator's CPU is not a Pixel 5's).
+start_mark() { grep -a "\[start\] $1 +" "$LOGS/app.log" | tail -1 | sed -n 's/.*+\([0-9]*\) ms.*/\1/p'; }
+flow_cold_start() {
+  local i out total wait n end input hist deferred root clock t_start fail=0
+  for i in 1 2 3; do
+    home >/dev/null 2>&1 || true
+    A shell am force-stop "$PKG"
+    sleep 3
+    n=$(grep -ac '\[start\] input ready' "$LOGS/app.log")
+    t_start=$(A shell date +%s%3N | tr -d '\r')
+    out=$(A shell am start -W -n "$PKG/.MainActivity" | tr -d '\r')
+    total=$(echo "$out" | sed -n 's/^TotalTime: *//p')
+    wait=$(echo "$out" | sed -n 's/^WaitTime: *//p')
+    end=$((SECONDS + 90))
+    until [ "$(grep -ac '\[start\] input ready' "$LOGS/app.log")" -gt "$n" ]; do
+      [ $SECONDS -ge $end ] && { note 'cold_start: the input never came up'; return 1; }
+      sleep 1
+    done
+    sleep 8
+    input=$(start_mark 'input ready')
+    hist=$(start_mark 'chat history shown')
+    deferred=$(start_mark 'deferred start done')
+    echo "  marks (ms from the JS runtime's start): root layout $(start_mark 'root layout'), home screen $(start_mark 'home screen'), database open $(start_mark 'database open'), model ready $(start_mark 'model ready')" | tee -a "$LOGS/results.txt"
+    grep -a '\[db\] opened' "$LOGS/app.log" | tail -1 | sed 's/^.*\[db\]/  [db]/' | tee -a "$LOGS/results.txt"
+    root=$(start_mark 'root layout')
+    clock=$(grep -a '\[start\] clock ' "$LOGS/app.log" | tail -1 | sed -n 's/.*clock \([0-9]*\).*/\1/p')
+    if [ -n "$clock" ] && [ -n "$root" ] && [ -n "$input" ] && [ -n "$hist" ]; then
+      echo "  on the phone's clock, from the start command: input ready $((clock + input - root - t_start)) ms, latest messages $((clock + hist - root - t_start)) ms" | tee -a "$LOGS/results.txt"
+    fi
+    echo "cold start $i: am start -W total ${total:-?} ms (wait ${wait:-?} ms); input ready ${input:-?} ms; latest messages ${hist:-?} ms; deferred start done ${deferred:-?} ms (JS clock)" | tee -a "$LOGS/results.txt"
+    [ -n "${COLD_INPUT_MAX_MS:-}" ] && [ "${input:-999999}" -gt "$COLD_INPUT_MAX_MS" ] && fail=1
+    [ -n "${COLD_HISTORY_MAX_MS:-}" ] && [ "${hist:-999999}" -gt "$COLD_HISTORY_MAX_MS" ] && fail=1
+  done
+  # Typeable before the model: type at once after a cold start, the words must be in the box.
+  A shell am force-stop "$PKG"
+  sleep 3
+  A shell am start -W -n "$PKG/.MainActivity" >/dev/null
+  tap '^(Ask Sidekick|Ask about it)$' || true
+  type_text 'hello cold'
+  sleep 2
+  has 'hello cold' || { note 'cold_start: typed words did not show in the box'; fail=1; }
+  return $fail
+}
+
 # ---------- the video flows ----------
 VIDEO_FLOWS=(video_live video_walk video_desk video_keys video_count video_signs video_files video_more)
 EMU_SCORE="$HERE/video-fixtures/emu-score.py"
@@ -1145,7 +1211,7 @@ case "${1:-}" in
     cat "$LOGS/results.txt"
     exit $fail
     ;;
-  list) printf '%s\n' "${FLOWS[@]}" "${VIDEO_FLOWS[@]}" ;;
+  list) printf '%s\n' "${FLOWS[@]}" "${VIDEO_FLOWS[@]}" h2h ;;
   *)
     sed -n '2,12p' "$0"
     exit 2

@@ -391,8 +391,8 @@ export function canWrite(c: CalRow): boolean {
 /** A calendar whose events the phone's calendar app shows (Android hides the ones switched off). */
 export const canRead = (c: CalRow): boolean => c.isVisible !== false;
 
-const isLocal = (c: CalRow) =>
-  c.source?.isLocalAccount === true || (c.source?.type ?? '').toUpperCase() === 'LOCAL';
+/** Android's own account type for calendars with no account behind them (iPhone's are lower case). */
+const isLocal = (c: CalRow) => c.source?.type === 'LOCAL';
 
 /**
  * Where a new event goes, when no calendar was named: among the calendars that take events (and

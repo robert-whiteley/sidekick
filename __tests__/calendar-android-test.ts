@@ -147,6 +147,14 @@ describe('the calendar a new event goes to', () => {
     expect(pickCalendar(rows)?.id).toBe('c');
     expect(pickCalendar(rows.slice(0, 2))?.id).toBe('b');
   });
+
+  it('keeps the first writable iPhone calendar whatever its account (no Android account types)', () => {
+    const rows: CalRow[] = [
+      { id: 'a', allowsModifications: true, source: { type: 'local', isLocalAccount: true } },
+      { id: 'b', allowsModifications: true, source: { type: 'calDAV', name: 'iCloud' } },
+    ];
+    expect(pickCalendar(rows)?.id).toBe('a');
+  });
 });
 
 describe('the log line for a calendar', () => {

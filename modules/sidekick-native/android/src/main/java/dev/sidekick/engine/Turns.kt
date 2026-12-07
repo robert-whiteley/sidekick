@@ -313,6 +313,15 @@ class OwnerReply(private val keepMs: Long = KEEP_MS) {
     otherAt = maxOf(otherAt, atMs)
   }
 
+  /**
+   * Sidekick was stopped at [atMs] by a lone short word taken from context, not shown to be the
+   * owner's voice (OwnerBarge.byContext). Anyone may have said it, so the exchange is no longer
+   * known to be the owner's alone: a short reply after it must show the owner's voice. On the
+   * phone (7 Dec 2026) a second voice said "Stop.", then "What's the weather?" at similarity 0.16,
+   * and it was taken as the owner's reply and answered.
+   */
+  fun stoppedByContext(atMs: Long) = otherVoice(atMs)
+
   /** Whether a short reply begun at [lineAt] belongs to the owner's exchange. */
   @Synchronized
   fun accepts(lineAt: Long): Boolean = ownerAt >= 0 && lineAt >= ownerAt && lineAt - ownerAt <= keepMs && otherAt < ownerAt

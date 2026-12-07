@@ -6,6 +6,7 @@
  * it copies events into memory when the user turns it on.
  */
 import { errorLabel } from '@/engine/log';
+import { whileAsking } from '@/engine/permission-guard';
 
 import { markGone } from './open-item';
 import {
@@ -36,7 +37,10 @@ async function legacyApi() {
 export async function calendarAllowed(ask = true): Promise<boolean> {
   const Calendar = await api();
   if ((await Calendar.getCalendarPermissions()).status === 'granted') return true;
-  return ask && (await Calendar.requestCalendarPermissions()).status === 'granted';
+  return (
+    ask &&
+    whileAsking(async () => (await Calendar.requestCalendarPermissions()).status === 'granted')
+  );
 }
 
 export { pickCalendar };
@@ -257,7 +261,8 @@ export type SavedEvent = {
 async function openEventForm(f: EventFields): Promise<SavedEvent> {
   const legacy = await legacyApi();
   const d = eventDetails(f);
-  if (Platform.OS === 'ios') await legacy.requestCalendarPermissionsAsync();
+  if (Platform.OS === 'ios' && !(await legacy.getCalendarPermissionsAsync()).granted)
+    await whileAsking(() => legacy.requestCalendarPermissionsAsync());
   const r = await legacy.createEventInCalendarAsync(d as never);
   const saved = r.action === 'saved';
   if (!saved && r.action !== 'done') throw new Error('The event screen was closed without saving');
