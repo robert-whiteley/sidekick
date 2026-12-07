@@ -185,22 +185,26 @@ object PhoneCalendar {
 
   /**
    * Adds an event to the calendar with that id and returns its id, or "" when the provider refused.
-   * [repeat] is daily, weekly, monthly or yearly or empty; [remindMin] minutes before, -1 for none.
+   * [fields] is JSON: {title, start, end (ms), allDay, location, timeZone, repeat (daily, weekly,
+   * monthly, yearly or empty), remind (minutes before, -1 for none)}.
    */
-  fun insert(
-    ctx: Context,
-    calendarId: String,
-    title: String,
-    startMs: Double,
-    endMs: Double,
-    allDay: Boolean,
-    location: String,
-    timeZone: String,
-    repeat: String,
-    remindMin: Int,
-  ): String {
+  fun insert(ctx: Context, calendarId: String, fields: String): String {
     val cal = calendarId.toLongOrNull() ?: return ""
     if (!granted(ctx, Manifest.permission.WRITE_CALENDAR)) return ""
+    val f = try {
+      JSONObject(fields)
+    } catch (_: Exception) {
+      return ""
+    }
+    val title = f.optString("title")
+    val startMs = f.optDouble("start")
+    val endMs = f.optDouble("end")
+    val allDay = f.optBoolean("allDay")
+    val location = f.optString("location")
+    val timeZone = f.optString("timeZone")
+    val repeat = f.optString("repeat")
+    val remindMin = f.optInt("remind", -1)
+    if (startMs.isNaN() || endMs.isNaN()) return ""
     val start = startMs.toLong()
     val end = endMs.toLong()
     val rule = CalendarLogic.rrule(repeat)

@@ -132,14 +132,16 @@ function nativeInsert(calendarId: string, f: EventFields): string {
   try {
     return n.calendarInsert(
       calendarId,
-      f.title,
-      d.startDate.getTime(),
-      d.endDate.getTime(),
-      !!f.allDay,
-      f.location || '',
-      d.timeZone,
-      f.repeat ?? '',
-      f.remind ?? -1,
+      JSON.stringify({
+        title: f.title,
+        start: d.startDate.getTime(),
+        end: d.endDate.getTime(),
+        allDay: !!f.allDay,
+        location: f.location || '',
+        timeZone: d.timeZone,
+        repeat: f.repeat ?? '',
+        remind: f.remind ?? -1,
+      }),
     );
   } catch (e) {
     console.log(`[calendar] native insert failed: ${errorLabel(e)}`);

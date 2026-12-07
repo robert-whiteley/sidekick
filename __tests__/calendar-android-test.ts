@@ -492,10 +492,14 @@ describe('when both expo APIs fail on one odd calendar', () => {
       remind: 10,
     } as never);
     expect(saved).toEqual({ id: '55', calendar: ACCOUNT });
-    expect(calls.insert[0].slice(0, 2)).toEqual(['8', 'Walrus lunch']);
-    expect(calls.insert[0].slice(4, 5)).toEqual([false]);
-    expect(calls.insert[0].slice(5, 6)).toEqual(['Pier']);
-    expect(calls.insert[0].slice(7)).toEqual(['weekly', 10]);
+    expect(calls.insert[0][0]).toBe('8');
+    expect(JSON.parse(calls.insert[0][1] as string)).toMatchObject({
+      title: 'Walrus lunch',
+      allDay: false,
+      location: 'Pier',
+      repeat: 'weekly',
+      remind: 10,
+    });
     expect(mockApi.created).toEqual([]);
   });
 

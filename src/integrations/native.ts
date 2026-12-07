@@ -148,18 +148,8 @@ type IntegrationsNative = {
   calendarList?(): string;
   /** JSON [{id, title, start, end, allDay, location, notes, calendarId, repeats}] in those calendars. */
   calendarEvents?(ids: string[], fromMs: number, toMs: number): string;
-  /** The new event's id, or '' when the provider refused. [repeat]: daily|weekly|monthly|yearly|''; [remindMin] -1 = none. */
-  calendarInsert?(
-    calendarId: string,
-    title: string,
-    startMs: number,
-    endMs: number,
-    allDay: boolean,
-    location: string,
-    timeZone: string,
-    repeat: string,
-    remindMin: number,
-  ): string;
+  /** The new event's id, or '' when the provider refused. [fields] JSON: {title, start, end, allDay, location, timeZone, repeat: daily|weekly|monthly|yearly|'', remind: minutes or -1}. */
+  calendarInsert?(calendarId: string, fields: string): string;
   calendarDelete?(eventId: string): boolean;
   // Phone extras (PhoneExtras.kt); optional so older builds degrade to "not on this phone".
   /** Milliseconds until full while charging, else -1. */
