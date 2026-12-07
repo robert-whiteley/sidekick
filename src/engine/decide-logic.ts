@@ -563,7 +563,7 @@ const COLD_GLOSS: Record<string, string> = {
   camera_setting:
     'how the live camera works: front or back (selfie), wide or tele lens, zoom, flash, brightness, self-timer, fewer pictures, detail',
   app_setting:
-    "Sidekick's own settings and permissions (online lookup, listening, privacy, voices, models, being the phone's assistant), or forget what Sidekick saved (the last 10 minutes, hour, today, everything)",
+    "Sidekick's own settings and permissions (online lookup, listening, privacy, voices, models, being the phone's assistant), or forget what Sidekick saved (last 10 minutes, hour, today, everything)",
   missed: 'my unread notifications; clear or snooze them',
   feedback: 'a complaint, bug or wish about Sidekick',
   calculate: 'work out a sum',
