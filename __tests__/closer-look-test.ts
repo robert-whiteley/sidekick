@@ -3,7 +3,7 @@
  * instead of an answer, the photo's four parts are cut from the original, and the answer comes
  * from them; it may name a part to follow further.
  */
-import { askWithCloserLooks, type LookDeps, NOT_SEEN } from '@/engine/closer-look';
+import { askWithCloserLooks, askWithoutLooks, type LookDeps, NOT_SEEN } from '@/engine/closer-look';
 import {
   canLookCloser,
   LOOK_BUDGET_MS,
@@ -244,4 +244,51 @@ describe('asking with closer looks', () => {
 test('several photos are announced with their count; one photo needs no line', () => {
   expect(severalPhotosLine(3)).toContain('3 photos');
   expect(severalPhotosLine(1)).toBe('');
+});
+
+describe('a closer look asked for where none can be given', () => {
+  const run = async (replies: string[]) => {
+    const prompts: string[] = [];
+    const shown: string[] = [];
+    const r = await askWithoutLooks({
+      images: [],
+      prompt: 'Question: what did the small sign say?',
+      question: 'Question: what did the small sign say?',
+      onText: (t) => shown.push(t),
+      ask: async (prompt, _images, onText) => {
+        prompts.push(prompt);
+        const text = replies[prompts.length - 1] ?? '';
+        for (let i = 1; i < text.length; i++) onText(text.slice(0, i));
+        onText(text);
+        return { text, stats: { totalMs: 1_000, ttftMs: 100 } };
+      },
+    });
+    return { r, prompts, shown };
+  };
+
+  test('an answer is shown as written, in one pass', async () => {
+    const { r, prompts, shown } = await run(['It said PRIVATE CAR PARK.']);
+    expect(r.text).toBe('It said PRIVATE CAR PARK.');
+    expect(prompts).toHaveLength(1);
+    expect(shown.at(-1)).toBe('It said PRIVATE CAR PARK.');
+  });
+
+  test('the bare word LOOK never reaches the chat: asked again, told there is no photo', async () => {
+    const { r, prompts, shown } = await run(['LOOK', 'It said PRIVATE CAR PARK.']);
+    expect(prompts[1]).toMatch(/no photo to enlarge/);
+    expect(r.text).toBe('It said PRIVATE CAR PARK.');
+    expect(r.stats.totalMs).toBe(2_000);
+    expect(shown.some((t) => /^\s*LOOK/.test(t))).toBe(false);
+  });
+
+  test('LOOK twice: the reply is that it could not be made out', async () => {
+    const { r, shown } = await run(['LOOK', 'LOOK 2']);
+    expect(r.text).toBe(NOT_SEEN);
+    expect(shown).toEqual([NOT_SEEN]);
+  });
+
+  test('a short answer held back while it might have been LOOK is still shown', async () => {
+    const { shown } = await run(['L']);
+    expect(shown.at(-1)).toBe('L');
+  });
 });

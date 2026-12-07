@@ -2209,6 +2209,7 @@ export function AskScreen({
           patchMessage(m, replyId, {
             ...patch,
             stopped,
+            timing: r.ms > 0 ? { thoughtMs: r.ttftMs, answerMs: r.ms } : undefined,
             // A picture is saved with its drawing, so it is not a version of a written answer.
             ...(r.picture ? { versions: undefined, version: undefined } : {}),
           }),

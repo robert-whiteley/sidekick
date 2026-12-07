@@ -467,14 +467,27 @@ requirements:
     req: 'Calendar, contacts, reminders and clock depth: create, read, update and delete inside the integrated apps from Sidekick'
     source: '2026-11-29T15:08:00Z'
     kind: app
-    status: open
+    status: needs-device
     evidence:
       - 'PR #250'
       - 'PR #105'
       - 'test: __tests__/pim-depth-test.ts'
       - 'retest: docs/retest/feat-int-pim.md'
       - 'doc: docs/phone-results/2026-12-07-local-session.md'
-    note: '7 Dec Pixel 5 session: FAIL (phone-results doc, Calendar): "What''s on my calendar this week?" said "Nothing in your calendar this week" although events exist on 8, 9, 10 and 12 Dec, and adding an event said "No calendar on this phone accepts new events" (pickCalendar found none writable), with calendar sync on and READ/WRITE_CALENDAR granted. Fix in progress (calendar read and write, per the coordinator). The same read was wrong in the head-to-head run (bench/h2h/pixel-results, t08).'
+      - 'test: __tests__/calendar-android-test.ts'
+    device: 'docs/retest/claude-calendar-fix.md: step 1, the real Google calendar'
+    note: '7 Dec Pixel 5 session: FAIL (phone-results doc, Calendar): "What''s on my calendar this week?" said "Nothing in your calendar this week" although events exist on 8, 9, 10 and 12 Dec, and adding an event said "No calendar on this phone accepts new events" (pickCalendar found none writable), with calendar sync on and READ/WRITE_CALENDAR granted. Fix in claude/calendar-fix (integration-calendar-read-write): needs the Pixel to confirm. The same read was wrong in the head-to-head run (bench/h2h/pixel-results, t08).'
+  - id: integration-calendar-read-write
+    req: "Sidekick reads the phone's calendar (the owner's Google events on 8, 9, 10 and 12 Dec were reported as 'Nothing in your calendar this week') and adds events to the primary writable calendar (it said 'No calendar on this phone accepts new events')"
+    source: '2026-12-07T19:05:00Z'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/calendar-android-test.ts'
+      - 'flow: chat_calendar'
+      - 'retest: docs/retest/claude-calendar-fix.md'
+    device: 'docs/retest/claude-calendar-fix.md: step 1, the real Google calendar'
+    note: 'Fixed against calendars put in the emulator with adb; the Pixel 5 with the owner’s Google account has not seen it.'
   - id: app-int-apps-ios
     req: 'Maps, directions, rides, app search, open app and calls through links on iPhone'
     source: '2026-12-05T18:10:47Z'
@@ -1236,6 +1249,15 @@ requirements:
       - 'test: __tests__/recap-logic-test.ts'
       - 'retest: docs/retest/feat-vid-polish.md'
     note: 'Built (feat/vid-polish), not proven: emulator video_count row V27 misses (no [recap] pictures line; recall brings 0 frames on the emulator, 7 Dec). Done once V27 passes after the recall fix (PR #312).'
+  - id: app-forget-span-sorter
+    req: '"Forget the last 10 minutes" (and "what the camera saw in the last half hour") reaches the app_setting forget, not remember or look; "make a bar chart of that" reaches save_as, not make_picture'
+    source: '2026-12-07 (PR #320 review)'
+    kind: app
+    status: open
+    evidence:
+      - 'file: bench/llm/decide.ts'
+      - 'doc: docs/BENCH.md'
+    note: 'Catalog wording that fixed some of these (save_as naming charts, app_setting forgetting the last minutes) cost multi 42 of 53 against main 44 on two runs, so PR #320 ships without it: app-forget-* and dev-chart-* fail in the decide bench. A made-up example fixed three of them but cost decide 200 or 198 of 219 and multi 43 of 53 against main 201 and 44 (runs 47859965861, 47873344511), so it was not kept.'
   - id: app-vid-watch-clip
     req: 'A camera watch ("tell me when you see X") can end with a clip of the moment'
     source: '2026-12-05 (live-video plan 2.3 item 26)'
@@ -1692,13 +1714,13 @@ requirements:
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: file_create: 0% (0/2) (failed: F09, F10); files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: src/files/xlsx-write.ts, src/engine/save-as.ts, src/engine/shared-doc.ts, query_sheet. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    note: "Rows: file_create: 0% (0/2) (failed: F09, F10); files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: src/files/xlsx-write.ts, src/engine/save-as.ts, src/engine/shared-doc.ts, query_sheet. Expected: win. Tables: docs/research/assistant-comparison-tables.md. Fix in claude/gap-files: a new numeric column's total is summed in code (sheet-query.ts); query_sheet says an overall rate is total over total; a made file is saved straight to Downloads on Android 10+ (SaveDownload.kt, no picker, which cannot choose Downloads); a request about several found files reads them all (parsePicks). Awaiting the emulator re-run of F03, F04, F09, F10, so the row stays open."
   - id: h2h-gap-file-search
     req: 'Find a file on the phone without a dead end ("Phone search is off") (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: find_on_phone and its permission flow (src/memory/gallery.ts, folder access). Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    note: "Rows: files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: find_on_phone and its permission flow (src/memory/gallery.ts, folder access). Expected: win. Tables: docs/research/assistant-comparison-tables.md. Fix in claude/gap-files: with phone search off, a file question opens the phone's file picker at Downloads at once (phone-search.ts) instead of the dead end; find_on_phone says files are never a web search; memory_search covers files shared earlier (F13). Awaiting the emulator re-run of F07, F08, F13, so the row stays open."
   - id: h2h-gap-web
     req: 'Web answers found and stated (SimpleQA, AssistantBench), sunset and weather in one step (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'

@@ -17,10 +17,15 @@ jest.mock('@/engine/llm', () => ({
 }));
 let mockLast = '';
 jest.mock('@/engine/last-answer', () => ({ lastAnswerText: () => mockLast }));
+let mockOS = 'ios';
 const mockDraw = jest.fn(async (..._a: unknown[]) => '');
+const mockDownloads = jest.fn(async (..._a: unknown[]): Promise<string | null> => null);
 jest.mock('../modules/sidekick-native', () => ({
   __esModule: true,
-  default: { drawPicture: (...a: unknown[]) => mockDraw(...a) },
+  default: {
+    drawPicture: (...a: unknown[]) => mockDraw(...a),
+    saveToDownloads: (...a: unknown[]) => mockDownloads(...a),
+  },
 }));
 jest.mock('@/integrations/native', () => ({ integrationsNative: () => null }));
 const mockRemember = jest.fn(async (..._a: unknown[]) => {});
@@ -38,7 +43,11 @@ jest.mock('expo-sharing', () => ({}));
 const mockPrint = jest.fn();
 jest.mock('expo-print', () => ({ printToFileAsync: (o: unknown) => mockPrint(o) }));
 jest.mock('react-native', () => ({
-  Platform: { OS: 'ios' },
+  Platform: {
+    get OS() {
+      return mockOS;
+    },
+  },
   AppState: { currentState: 'active' },
 }));
 const mockFiles = new Map<string, Uint8Array>();
@@ -137,6 +146,33 @@ describe('from the last answer', () => {
     const r = await runSaveAs({ format: 'calendar', name: 'x' });
     expect(r.kind === 'reply' && r.text).toMatch(/no events with dates/);
     expect(mockFiles.size).toBe(0);
+  });
+});
+
+describe('saved to Downloads with no picker (Android)', () => {
+  afterEach(() => {
+    mockOS = 'ios';
+    mockDownloads.mockReset();
+    mockDownloads.mockResolvedValue(null);
+  });
+
+  it('the file goes straight into Downloads and Open points at it', async () => {
+    mockOS = 'android';
+    mockLast = TABLE;
+    mockDownloads.mockResolvedValue('content://media/downloads/7');
+    const r = await runSaveAs({ format: 'csv', name: 'Spend', content: 'last_answer' });
+    expect(r.kind === 'reply' && r.text).toBe('Saved “Spend.csv” in Downloads.');
+    expect(r.kind === 'reply' && r.links).toEqual([
+      { label: 'Open', open: 'found:content://media/downloads/7' },
+    ]);
+    expect(mockDownloads.mock.calls[0][1]).toBe('Spend.csv');
+  });
+
+  it('a phone that refuses falls back to the Save button', async () => {
+    mockOS = 'android';
+    mockLast = TABLE;
+    const r = await runSaveAs({ format: 'csv', name: 'Spend', content: 'last_answer' });
+    expect(r.kind === 'reply' && r.text).toContain('is ready');
   });
 });
 

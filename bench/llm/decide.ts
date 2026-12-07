@@ -288,6 +288,8 @@ const APP: [
   ['app-clear-chat2', 'Clear this conversation', ['do:new_chat']],
   ['app-wipe-all', 'Delete everything Sidekick has saved', ['do:app_setting']],
   ['app-forget-minutes', 'Forget the last ten minutes', ['do:app_setting']],
+  ['app-forget-10', 'Forget the last 10 minutes', ['do:app_setting']],
+  ['app-forget-5', 'Forget what you saw in the last 5 minutes', ['do:app_setting']],
   ['app-forget-camera', 'Delete what the camera saw in the last half hour', ['do:app_setting']],
   [
     'app-forget-span',
@@ -537,6 +539,16 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
   ['dev-found-ask', 'Who founded Acme?', ['answer', 'lookup'], { prev: FOUND, device: found }],
   ['dev-pdf', 'Save that as a PDF', ['do:save_as'], { prev: TRIP, device: answered }],
   ['dev-word', 'Make a Word document of that', ['do:save_as'], { prev: TRIP, device: answered }],
+  // A chart is drawn by the app's chart code from numbers (save_as), not by the picture maker.
+  ['dev-chart-bar', 'Make a bar chart of that', ['do:save_as'], { prev: TRIP, device: answered }],
+  ['dev-chart-pie', 'Now as a pie chart', ['do:save_as'], { prev: TRIP, device: answered }],
+  [
+    'dev-chart-line',
+    'Make a line chart of the temperature in Oslo for each month',
+    ['do:save_as'],
+    {},
+  ],
+  ['dev-chart-cities', 'Bar chart: Tokyo 14, Osaka 9, Nagoya 5', ['do:save_as'], {}],
   [
     'dev-sheet',
     'Put that in a spreadsheet for me',

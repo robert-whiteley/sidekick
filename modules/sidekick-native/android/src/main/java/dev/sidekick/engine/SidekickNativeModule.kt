@@ -535,6 +535,11 @@ class SidekickNativeModule : Module() {
       outPath
     }
 
+    // A made file copied into Downloads with no picker (SaveDownload.kt); null when it cannot.
+    AsyncFunction("saveToDownloads") { path: String, name: String, mime: String ->
+      SaveDownload.save(context, path, name, mime)
+    }
+
     // --- Pictures made on the phone (ImageGen.kt; which picture is decided in JS) ---
     // True on 64-bit ARM phones with dot product and FP16 (the library is built for those).
     Function("pictureSupported") { ImageGen.supported }

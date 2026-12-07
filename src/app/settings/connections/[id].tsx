@@ -12,13 +12,14 @@ import { Page } from '@/features/settings/Page';
 import { st } from '@/features/settings/registry-text';
 import { switchSettingId } from '@/engine/settings-registry';
 import { Row, Section } from '@/features/settings/ui';
-import { AppText } from '@/ui';
+import { AppText, useOnScreen } from '@/ui';
 
 export default function ConnectionSettings() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const item = integration(id);
   const [, bump] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
+  useOnScreen('status:connection-error', problem && `Error: ${problem}`);
   useEffect(() => onPrefsChange(() => bump((n) => n + 1)), []);
   if (!item) {
     return (
