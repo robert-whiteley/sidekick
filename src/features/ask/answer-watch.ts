@@ -74,7 +74,12 @@ export class AnswerWatch {
     return progressLine(this.status, now - this.stepAt);
   }
 
-  stalled(now: number): boolean {
+  /**
+   * Nothing new for STALL_MS. [waitingOnUser]: a card waits for the user's tap, which is not the
+   * phone being slow: the clock starts again from now, and the card's own expiry decides.
+   */
+  stalled(now: number, waitingOnUser = false): boolean {
+    if (waitingOnUser) this.lastAt = now;
     return !this.done && now - this.lastAt >= STALL_MS;
   }
 }

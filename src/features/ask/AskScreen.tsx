@@ -2,6 +2,7 @@ import { t, useLanguage } from '@/i18n';
 import { onListeningByVoice } from '@/engine/quick-commands';
 import { onNewChatRequest } from '@/engine/new-chat';
 import { pendingRequests } from '@/engine/pending-request';
+import { approvalWaiting } from '@/engine/approvals';
 import { useCameraPermissions } from 'expo-camera';
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -1820,7 +1821,7 @@ export function AskScreen({
       const stalled = new Promise<'stalled'>((res) => (giveUp = res));
       tick = setInterval(() => {
         const now = Date.now();
-        if (watch.stalled(now)) giveUp('stalled');
+        if (watch.stalled(now, approvalWaiting())) giveUp('stalled');
         else if (!answered && !gaveUp) setProgress(watch.line(now));
       }, 1000);
       // The background passes are stopped so the question has the model at once. Under the
