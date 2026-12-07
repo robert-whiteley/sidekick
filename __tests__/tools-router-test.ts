@@ -157,6 +157,43 @@ describe('running a tool', () => {
       null,
     );
   });
+  it('the screen brightness said to the camera setting goes to the phone (Pixel 5, 7 Dec 2026)', async () => {
+    const { runControl } = jest.requireMock('@/integrations/phone-controls') as {
+      runControl: jest.Mock;
+    };
+    const { runParsedCommand } = jest.requireMock('@/engine/quick-commands') as {
+      runParsedCommand: jest.Mock;
+    };
+    runControl.mockClear();
+    runParsedCommand.mockClear();
+    runControl.mockResolvedValue('Brightness 30%.');
+    await runTool('camera_setting', {}, 'Brightness to 30 percent', quiet, NOW);
+    expect(runControl).toHaveBeenCalledWith({ type: 'brightness', percent: 30 });
+    expect(runParsedCommand).not.toHaveBeenCalled();
+    // The camera's own brightness stays the camera's.
+    runParsedCommand.mockResolvedValue('Brighter.');
+    await runTool(
+      'camera_setting',
+      { brightness: 'brighter' },
+      'make the camera brighter',
+      quiet,
+      NOW,
+    );
+    expect(runParsedCommand).toHaveBeenCalled();
+  });
+  it('the ringer with no mode takes it from the words: "on silent" is silent', async () => {
+    const { runControl } = jest.requireMock('@/integrations/phone-controls') as {
+      runControl: jest.Mock;
+    };
+    runControl.mockClear();
+    runControl.mockResolvedValue('Silent.');
+    await runTool('phone_setting', { setting: 'ringer' }, 'Put my phone on silent', quiet, NOW);
+    expect(runControl).toHaveBeenLastCalledWith({ type: 'ringer', mode: 'silent' });
+    await runTool('phone_setting', { setting: 'ringer' }, 'put it on vibrate', quiet, NOW);
+    expect(runControl).toHaveBeenLastCalledWith({ type: 'ringer', mode: 'vibrate' });
+    await runTool('phone_setting', { setting: 'ringer', change: 'ring' }, 'on silent', quiet, NOW);
+    expect(runControl).toHaveBeenLastCalledWith({ type: 'ringer', mode: 'ring' });
+  });
   it('fills and runs app_setting: the model names the setting by id, any wording', async () => {
     const ask = replies('{"do":"on","setting":"online_lookup"}');
     const pick = await fillTool('let it look things up on the internet', 'app_setting', {
