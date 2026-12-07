@@ -157,6 +157,9 @@ async function ingestNow(): Promise<number> {
   const last = here();
   // The fast-vector table exists once a frame has such a vector (another model's size starts it anew).
   if (frames.some((f) => f.vec2)) await ensureFramesVec2(FAST_DIMS, FAST_VEC_TYPE);
+  console.log(
+    `[frames] drained ${frames.length}, ${frames.filter((f) => f.vec2).length} with a fast vector, ${frames.filter((f) => f.vector).length} with a big vector`,
+  );
   const inputs: FrameInput[] = frames.map((f) => {
     const p = placeForFrame(f.at, last);
     return {
@@ -255,12 +258,19 @@ export async function nearestSeenFast(
       [vec2Param(qv, shape), k],
     );
     const dist = new Map(r.rows.map((x) => [x.id as number, x.distance as number]));
-    if (!dist.size) return [];
+    const stored = await db.execute('SELECT count(*) AS n FROM frames_vec2');
+    if (!dist.size) {
+      console.log(`[recall] fast search shape=${shape} stored=${stored.rows[0]?.n} nearest=0`);
+      return [];
+    }
     const ids = [...dist.keys()];
     const rows = await db.execute(
       `SELECT id, at, photo_path, text, place FROM moments WHERE id IN (${ids.map(() => '?').join(',')})
        AND kind = 'frame'${win ? ' AND at >= ? AND at < ?' : ''}`,
       win ? [...ids, win.from, win.to] : ids,
+    );
+    console.log(
+      `[recall] fast search shape=${shape} stored=${stored.rows[0]?.n} nearest=${dist.size} in window=${rows.rows.length}`,
     );
     return rows.rows
       .map((x) => ({
@@ -272,7 +282,8 @@ export async function nearestSeenFast(
         place: (x.place as string | null) ?? null,
       }))
       .sort((a, b) => b.sim - a.sim);
-  } catch {
+  } catch (e) {
+    console.log(`[recall] fast search failed: ${errorLabel(e)}`);
     return [];
   }
 }

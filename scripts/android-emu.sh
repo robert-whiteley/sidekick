@@ -717,7 +717,7 @@ diag_memory() {
   echo "MEMDIAG $1: stored pictures $pics, waiting $(inapp ls "$(apath files/camera/pending)" 2>/dev/null | tr -d '\r' | wc -l), journal lines for JS $(inapp cat "$(apath files/data/frames.jsonl)" 2>/dev/null | wc -l)"
   A shell ls -la "$EXT/models" 2>/dev/null | grep -iE 'clip|merges' | sed "s/^/MEMDIAG $1: model file /"
   echo "MEMDIAG $1: capture passes $(grep -ac 'journaled' "$VLOG"), frames with a big-model vector $(grep -a 'journaled' "$VLOG" | sed -n 's/.*(\([0-9]*\) embedded.*/\1/p' | paste -sd+ | bc), fast $(grep -a 'journaled' "$VLOG" | sed -n 's/.*embedded, \([0-9]*\) fast.*/\1/p' | paste -sd+ | bc)"
-  grep -aE '\[frame\] fast' "$LOGS/app.log" 2>/dev/null | sort -u | tail -3 | cut -c1-260 | sed "s/^/MEMDIAG $1: /"
+  grep -aE '\[frame\] fast|\[recall\] fast search|\[frames\] drained' "$LOGS/app.log" 2>/dev/null | tail -8 | cut -c1-260 | sed "s/^/MEMDIAG $1: /"
   grep -aE '\[look\]|\[recall\]|\[decide\] look|\[frames\]|\[sampler\]' "$LOGS/app.log" 2>/dev/null | tail -14 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
 }
 video_ask() {
