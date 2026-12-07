@@ -166,6 +166,7 @@ import {
 import { HistorySearch } from './HistorySearch';
 import { loadChatState } from '@/memory/chat-state';
 import {
+  FIRST_HISTORY_EXCHANGES,
   HISTORY_EXCHANGES,
   chatAsText,
   sharedCount,
@@ -218,6 +219,7 @@ import {
 } from './send-queue';
 import { keepDraft, keepWaiting, keptWaiting, takeDraft } from './waiting-kept';
 import { startTimes } from '@/engine/start-times';
+import { whenIdle } from '@/engine/after-first-frame';
 import { ChatHeader } from './ChatHeader';
 import { chatBridge, chatTail } from './chat-bridge';
 import { LiveFrame } from './LiveFrame';
@@ -510,6 +512,7 @@ export function AskScreen({
     [clearBargeWait],
   );
   const pumpRef = useRef<() => void>(() => {});
+  const loadOlderRef = useRef<() => void>(() => {});
   const askElsewhereRef = useRef<
     (text: string, extra?: { label?: string; where?: string; setting?: string }) => void
   >(() => {});
@@ -685,16 +688,26 @@ export function AskScreen({
   }, []);
 
   // Warm the model up in the background so the first question is quicker.
+  // It starts once the chat has been drawn and the first touches handled (the load runs natively,
+  // but reading the model file competes with the first frame for the phone's memory and storage);
+  // anything sent first is queued and answered when it is ready, and never waits on this start.
   useEffect(() => {
-    ensureLlm(setStatus)
-      .then(() => setStatus(''))
-      .catch((e) => setStatus(`Model failed to load: ${String(e)}`))
-      .finally(() => {
-        busyRef.current = false;
-        setPhase('idle');
-        // Sent while the model was loading.
-        pumpRef.current();
-      });
+    let started = false;
+    const warm = () => {
+      if (started) return;
+      started = true;
+      ensureLlm(setStatus)
+        .then(() => setStatus(''))
+        .catch((e) => setStatus(`Model failed to load: ${String(e)}`))
+        .finally(() => {
+          busyRef.current = false;
+          setPhase('idle');
+          // Sent while the model was loading.
+          pumpRef.current();
+        });
+    };
+    const cancel = whenIdle(warm, 1500);
+    return cancel;
   }, []);
 
   // A question is about to be asked (typed, held mic, or waiting to be sent): the side prompts
@@ -837,10 +850,13 @@ export function AskScreen({
       setHistoryReady(true);
       startTimes.mark('chat history shown');
     }
-    (fresh ? Promise.resolve([]) : loadChatHistory())
+    // The latest exchanges first, so the chat is drawn at once; the rest of the page once idle.
+    (fresh ? Promise.resolve([]) : loadChatHistory(FIRST_HISTORY_EXCHANGES))
       .then((h) => {
         if (!fresh) olderRef.current.more = h.length > 0;
         setMessages((now) => [...h, ...now]);
+        if (h.length >= FIRST_HISTORY_EXCHANGES * 2)
+          whenIdle(() => setTimeout(() => loadOlderRef.current(), 600));
       })
       .catch((e) => console.log(`[chat] history failed: ${errorLabel(e)}`))
       .finally(() => {
@@ -2472,6 +2488,7 @@ export function AskScreen({
     holdEndRef.current = () => void holdEnd();
     holdStartRef.current = (free, maxMs) => void holdStart(free, maxMs);
     pumpRef.current = pump;
+    loadOlderRef.current = loadOlder;
     askElsewhereRef.current = askFromElsewhere;
     stopRef.current = stop;
     bargeQuietRef.current = bargeQuiet;

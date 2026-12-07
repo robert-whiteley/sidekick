@@ -164,6 +164,12 @@ export const withoutExchange = (msgs: ChatMessage[], x: Exchange) =>
 export const HISTORY_EXCHANGES = 30;
 
 /**
+ * The first page drawn at open: the latest exchanges only (about 20 bubbles), so the chat shows
+ * at once; the rest of a page of [HISTORY_EXCHANGES] follows when the chat is idle.
+ */
+export const FIRST_HISTORY_EXCHANGES = 10;
+
+/**
  * Where older history continues from: the oldest saved exchange on screen (undefined: none, so
  * there is nothing older to load).
  */
