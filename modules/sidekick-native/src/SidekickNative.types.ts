@@ -87,6 +87,11 @@ export type LlmStats = {
   firstTextMs?: number;
   /** Characters of thinking written before the answer (Android; 0 with thinking off). */
   thoughtChars?: number;
+  /**
+   * Tokens the chat's conversation holds after this answer (its KV cache: prompt and answer, as
+   * LiteRT-LM counts them); absent or -1 if the runtime could not say.
+   */
+  contextTokens?: number;
 };
 
 export type AppStatus = {

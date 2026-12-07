@@ -1843,3 +1843,31 @@ requirements:
     status: needs-hardware
     hardware: 'a newer test phone that runs E4B and int8 (the Pixel 5 runs only E2B on CPU)'
     note: 'ROADMAP.md Future. No retest row until that phone exists.'
+  - id: engine-kv-prefix-cache
+    req: 'Store the KV cache indefinitely (the model is local) and reuse the stable prefix across turns and sorter calls; persist it so a cold start skips that prefill'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'doc: docs/research/kv-cache-and-continuous-context.md'
+      - 'test: __tests__/conversation-test.ts'
+    device: 'docs/retest/claude-kv-cache.md: time to first word, before and after'
+    note: 'LiteRT-LM 0.20.0 cannot save KV to disk (state.h Serialize/Load unimplemented), so only the in-memory prefix (kept bases, cloned per question, the live chat kept, saved turns read back at start) exists. The chat budget now uses the runtime token count. Limit written in the research doc.'
+  - id: engine-continuous-context
+    req: 'The one continuous chat holds the whole life as far as possible: recent turns verbatim, older summarised, past items retrieved, on a token budget with the model deciding through the catalog'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'doc: docs/research/kv-cache-and-continuous-context.md'
+      - 'test: __tests__/conversation-test.ts'
+    device: 'docs/retest/claude-kv-cache.md: two summary tiers'
+  - id: engine-hardware-per-workload
+    req: 'Pick CPU, GPU or NPU per workload (model read and write, sorter, embedders, speech, wake word, TTS) by measured numbers with a safe fallback; time every option on the Pixel'
+    source: '2026-12-07'
+    kind: device-test
+    status: needs-device
+    evidence:
+      - 'doc: docs/research/kv-cache-and-continuous-context.md'
+    device: 'docs/retest/claude-kv-cache.md: time every hardware option'
+    note: 'LiteRT-LM 0.20.0 has one backend for read and write together, so GPU read plus CPU write is not available; the model backend is already chosen by measurement (backend-choice.ts).'
