@@ -21,7 +21,6 @@ import {
   SETTING_IDS,
   switchSettingId,
 } from '@/engine/settings-registry';
-import { ANSWER_STYLE_MAX } from '@/engine/prompts';
 import { TOOLS, validateCall } from '@/engine/tools-logic';
 import { firstSentence } from '@/ui/text-logic';
 
@@ -84,7 +83,6 @@ describe('every setting is in the registry', () => {
       if (d.risk !== 'normal' && d.type !== 'action')
         expect(d.consequence ?? d.riskOf).toBeTruthy();
     }
-    expect(def('answer_style').maxLength).toBe(ANSWER_STYLE_MAX);
   });
 
   /**

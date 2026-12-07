@@ -2,17 +2,22 @@
 #
 # Checked by scripts/requirements-check.mjs (CI test __tests__/requirements-check-test.ts, and the
 # release gate in .github/workflows/release.yml). It fails when an `app` or `release` item is
-# `open`, or a `done` item has no evidence.
+# `open`, or a `done` item has no evidence. `owner-step` and `needs-hardware` items never fail it:
+# they are listed (--list) so they are not forgotten, but they cannot deadlock the gate.
 #
 # Fields:
 #   id        stable id, never reused
 #   req       one-line requirement
 #   source    when it was asked (ISO time of the instruction, or the date and document it came from)
 #   kind      app (product behaviour) | release | process | device-test
-#   status    done | open | needs-device | declined-by-owner
+#   status    done | open | needs-device | needs-hardware | owner-step | declined-by-owner
+#             (needs-hardware: no phone we have can test it; owner-step: our side is done and only
+#             the owner can do the rest, e.g. a Play Console form with no API)
 #   evidence  done: merged PR numbers ("PR #N") and/or "test: <path>", "doc: <path>", "retest: <path>",
 #             "flow: <emulator flow>", "file: <path>"; paths are checked to exist
 #   device    needs-device: "docs/retest/<file>.md: <row>" (the file must hold a [DEVICE] row)
+#   hardware  needs-hardware: the device it waits for
+#   owner_action  owner-step: what the owner must do, and where
 #   quote     declined-by-owner: the owner's words
 #   note      anything else (a reversal, what is left, why it is open)
 #
@@ -194,8 +199,13 @@ requirements:
     req: 'No custom-instruction setting (how it talks, what to call the user): the app should just work, fast and general'
     source: '2026-12-05T12:52:20Z'
     kind: app
-    status: open
-    note: 'The "How Sidekick answers" box (src/features/settings/AnswerStyleSection.tsx, settings.answerStyle, added to the chat prompt) is a custom-instruction setting and still ships; its placeholder also names a person. Remove it (with its registry row, export field and prompt line) or get the owner to confirm keeping it.'
+    status: done
+    evidence:
+      - 'test: __tests__/settings-store-test.ts'
+      - 'test: __tests__/conversation-test.ts'
+      - 'file: src/engine/settings.ts'
+      - 'doc: ARCHITECTURE.md'
+    note: 'The "How Sidekick answers" box, its setting, registry row, prompt line (withAnswerStyle, ANSWER_STYLE_MAX), export field and translations are gone; an old install''s saved text is dropped on load. src/features/settings/AnswerStyleSection.tsx is left empty and unused (files are not deleted).'
   - id: app-no-chat-folders
     req: 'One continuous chat, infinitely scrollable and searchable by the model; no chat folders'
     source: '2026-12-05T12:52:20Z'
@@ -235,8 +245,17 @@ requirements:
     req: 'Turn on the Android features held back for store forms: Health Connect reads, answering calls by voice, and texts and call history (READ_SMS, SEND_SMS, READ_CALL_LOG)'
     source: '2026-11-30T06:06:20Z'
     kind: app
-    status: open
-    note: 'The owner asked "can you do that?" and then "make a note for a future build". All are in app.json blockedPermissions; ROADMAP.md (Future, Release 2) gives the order: take them out of blockedPermissions, upload to closed testing, fill the Play declaration forms, wait for review, roll out. PR #248 drafted the declarations.'
+    status: owner-step
+    owner_action: 'After Claude uploads a closed-testing build without these in blockedPermissions: Play Console, Policy, App content: the Health apps declaration, the SMS / Call Log permissions declaration and the call-permissions check, with the texts in docs/store/permissions-declaration.md (docs/RELEASE-OWNER-STEPS.md 10b). Play shows these forms only for an uploaded build that asks for the permissions, and has no API for them.'
+    evidence:
+      - 'PR #117'
+      - 'PR #248'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/integrations/Telephony.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/integrations/Calls.kt'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/integrations/Health.kt'
+      - 'doc: docs/store/permissions-declaration.md'
+      - 'test: __tests__/play-policy-test.ts'
+    note: 'Code side done: each feature checks at run time whether the build declares its permissions (Calls.kt, Telephony.kt and Health.kt declared()) and hides itself when not; the permissions are held back only by app.json blockedPermissions, so taking them out of that list turns the features on with no code change. The owner asked "can you do that?" and then "make a note for a future build"; ROADMAP.md (Future) gives the order.'
   - id: app-contacts-edit
     req: 'Edit contacts directly (WRITE_CONTACTS); keep the other store-restricted access for a later update'
     source: '2026-11-29T18:11:05Z'
@@ -425,8 +444,13 @@ requirements:
     req: 'Answer or decline a call by voice and say who is calling (Android, after the permission rule is met)'
     source: '2026-11-29 (docs/research/feature-audit.md gap 8)'
     kind: app
-    status: open
-    note: 'Built in PR #117 but ANSWER_PHONE_CALLS and READ_PHONE_STATE are in app.json blockedPermissions; see app-android-held-permissions.'
+    status: owner-step
+    owner_action: 'Play Console: confirm ANSWER_PHONE_CALLS and READ_PHONE_STATE are outside the Call Log group (docs/store/permissions-declaration.md section 2; docs/RELEASE-OWNER-STEPS.md 10b), then tell Claude to take them out of blockedPermissions.'
+    evidence:
+      - 'PR #117'
+      - 'file: src/engine/call-voice.ts'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/integrations/Calls.kt'
+    note: 'Built in PR #117. phoneCanAnswerByVoice() is true only when the build declares the permissions (Calls.kt declared()), so the setting appears once they leave blockedPermissions.'
   - id: app-phone-pages-camera-app
     req: 'More phone settings pages by voice and the Camera app (photo, selfie, video)'
     source: '2026-11-29 (docs/research/feature-audit.md gap 9)'
@@ -478,8 +502,12 @@ requirements:
     req: 'Health and sleep questions read from Health Connect and Apple Health'
     source: '2026-11-29 (docs/research/feature-audit.md gap 15)'
     kind: app
-    status: open
-    note: 'Apple Health works; Android Health Connect is held back in blockedPermissions until the Play Health declaration (see app-android-held-permissions).'
+    status: owner-step
+    owner_action: 'Play Console, Policy, App content, Health apps: tick Activity and fitness and Sleep management and paste the texts from docs/store/permissions-declaration.md ("Health apps declaration: Health Connect"; docs/RELEASE-OWNER-STEPS.md 10b), then tell Claude to take the five health permissions out of blockedPermissions.'
+    evidence:
+      - 'file: src/integrations/health.ts'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/integrations/Health.kt'
+    note: 'Apple Health works. Android reads Health Connect once the build declares the permissions: Health.kt status() says not_declared until then and health.ts hides the integration.'
   - id: app-activity-log
     req: 'Keep a record of everything the app does (actions and events) that the user can ask about'
     source: '2026-11-29T19:14:44Z'
@@ -1232,8 +1260,9 @@ requirements:
     req: 'Split audio: headset mic for commands, camera mic for conversation, if the phone allows two inputs at once'
     source: '2026-11-25 (docs/PLAN-v2.md)'
     kind: app
-    status: open
-    note: 'Only a probe exists, unused and untested (ROADMAP.md Future). Needs a phone that records two inputs at once.'
+    status: needs-hardware
+    hardware: 'a phone that records two inputs at once (a headset mic and the camera mic)'
+    note: 'Only a probe exists, unused and untested (ROADMAP.md Future). The Pixel 5 test phone cannot record two inputs at once.'
   - id: app-v2-one-play-app
     req: 'One app, the Google Play build, the same for every user; no direct-APK variant, no Accessibility control, no direct SMS'
     source: '2026-11-25 (docs/PLAN-v2.md)'
@@ -1282,10 +1311,10 @@ requirements:
     req: 'No developer details or personal data in app code'
     source: '2026-11-29T00:40:12Z'
     kind: app
-    status: open
+    status: done
     evidence:
       - 'test: __tests__/no-developer-details-test.ts'
-    note: 'The answer-style placeholder in src/features/settings/AnswerStyleSection.tsx contains a first name ("call me ..."), which the test does not catch.'
+    note: "The test now also reads the names of the people who work on the repo from git (commit authors, the GitHub owner) and fails on any of them, or a first name's short form, in src/; it catches the first name that was in the answer-style placeholder, which is gone."
   - id: app-licences
     req: 'Commercial-safe licences only; never pay for anything'
     source: '2026-11-29T00:40:12Z'
@@ -1417,8 +1446,12 @@ requirements:
     req: 'Ship live to all users: Google Play production as well as the App Store'
     source: '2026-12-05T12:52:20Z'
     kind: release
-    status: open
-    note: 'The App Store has 1.0.5 live; Google Play has only the closed-testing (alpha) track (Store status, 7 Dec). Play production needs the closed-test requirement and "Apply for production" (docs/RELEASE-OWNER-STEPS.md section 6). This item can only close by a release, so it blocks the gate until production access exists.'
+    status: owner-step
+    owner_action: 'Play Console, Dashboard: once the closed test has run its 14 days with enough testers, "Apply for production" and paste the answers Claude drafts (docs/RELEASE-OWNER-STEPS.md section 6). Google grants production access; then Claude rolls the release out with play-rollout.yml.'
+    evidence:
+      - 'doc: docs/RELEASE-OWNER-STEPS.md'
+      - 'file: .github/workflows/play-rollout.yml'
+    note: 'The App Store has 1.0.5 live; Google Play has only the closed-testing (alpha) track (Store status, 7 Dec). Production access exists only after Google approves the application, which has no API.'
   - id: rel-heavy-gate
     req: 'No store release or update while a heavy check (emulator, benches, CodeQL) is red on main'
     source: '2026-12-06 (issue #296)'
@@ -1470,8 +1503,12 @@ requirements:
     req: 'Never delete files; report them'
     source: '2026-11-29T00:40:12Z'
     kind: process
-    status: open
-    note: 'Behavioural; no script enforces it.'
+    status: done
+    evidence:
+      - 'file: scripts/check-no-deletions.sh'
+      - 'file: .githooks/pre-commit'
+      - 'test: __tests__/check-no-deletions-test.ts'
+    note: 'The commit hook refuses a commit that deletes a file (a rename or a merge is let through).'
   - id: proc-no-asking-parallel
     req: 'Work without asking, in parallel; never stop at a permission prompt; ask for every approval up front; one report at the end, conclusion first'
     source: '2026-11-29T00:40:12Z'
@@ -1482,8 +1519,8 @@ requirements:
     req: 'The owner does nothing: if told to do it, the agent does it (updates, store steps, phone tests, voice installs)'
     source: '2026-11-29T10:42:45Z'
     kind: process
-    status: open
-    note: 'Store forms with no API (Play declarations, Apply for production) still need the owner; see app-android-held-permissions and rel-play-production-live.'
+    status: owner-step
+    owner_action: 'Only what has no API: the Play declaration forms (app-android-held-permissions, app-answer-calls-voice, app-health-read), Apply for production (rel-play-production-live) and the GitGuardian incident (proc-gitguardian). Everything else is done by the agents.'
   - id: proc-eas-build-logs
     req: 'Read build failures through the APIs instead of asking the owner'
     source: '2026-11-29T10:24:25Z'
@@ -1567,8 +1604,12 @@ requirements:
     req: 'Secret-scan reports reach the agent automatically or the external scanner is turned off for this repo; the owner never forwards them'
     source: '2026-12-05T14:25:30Z'
     kind: process
-    status: open
-    note: 'gitleaks runs in CI (.gitleaks.toml), but nothing configures or reads GitGuardian; its incident for the "not-a-backup" error code (src/backup/backup-logic.ts) needs resolving or the app uninstalled from the repo.'
+    status: owner-step
+    owner_action: 'GitGuardian dashboard, Internal secret incidents, #42746097 ("not-a-backup", Generic Password): mark it resolved as a false positive (or uninstall the GitGuardian app from this repo). The dashboard has no API we can reach.'
+    evidence:
+      - 'file: .gitguardian.yaml'
+      - 'file: .gitleaks.toml'
+    note: '.gitguardian.yaml ignores the not-a-backup restore error code (src/backup/backup-logic.ts), so it is not reported again; gitleaks in CI stays the scanner the repo relies on.'
   - id: proc-auto-for-all-sessions
     req: 'Fixes to the workflow work for every session silently (auto-merger, disk guard), not by notes added to the context'
     source: '2026-12-06T19:46:25Z'
@@ -1597,7 +1638,7 @@ requirements:
     source: '2026-12-06 (issue #296)'
     kind: process
     status: open
-    note: 'Main checks were green at c2e36d9 (7 Dec); the issue is still open.'
+    note: 'Main checks were fully green at c2e36d9 (run 47770781030, 7 Dec); the newer runs (5bcd176, 42b8069) were still running on 7 Dec, so the issue was left open until the newest run finishes green.'
 
   # ---------------------------------------------------------------- device tests
   - id: devtest-default-assistant
@@ -1758,5 +1799,6 @@ requirements:
     req: 'Model comparison on a graded set (E2B vs E4B, int4 vs int8) and camera pipeline measurements'
     source: '2026-11-25 (docs/PLAN-v2.md)'
     kind: device-test
-    status: open
-    note: 'Waits for a newer test phone; the Pixel 5 runs only E2B on CPU (ROADMAP.md Future). No retest row.'
+    status: needs-hardware
+    hardware: 'a newer test phone that runs E4B and int8 (the Pixel 5 runs only E2B on CPU)'
+    note: 'ROADMAP.md Future. No retest row until that phone exists.'

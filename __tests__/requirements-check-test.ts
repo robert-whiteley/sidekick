@@ -60,7 +60,7 @@ describe('requirements-check', () => {
     expect(r.stderr).toBe('');
     expect(r.status).toBe(0);
     expect(r.stdout).toContain(
-      'requirements: 1 (1 done, 0 open, 0 needs-device, 0 declined-by-owner)',
+      'requirements: 1 (1 done, 0 open, 0 needs-device, 0 needs-hardware, 0 owner-step, 0 declined-by-owner)',
     );
   });
 
@@ -135,6 +135,46 @@ describe('requirements-check', () => {
     ).toBe(0);
   });
 
+  it('owner-step and needs-hardware never fail the check, but each must say what it waits for', () => {
+    for (const kind of ['app', 'release']) {
+      const owner = check([
+        '--root',
+        repo(
+          ledger(
+            item(
+              `    kind: ${kind}\n    status: owner-step\n    owner_action: 'Fill the form in Play Console'`,
+            ),
+          ),
+        ),
+      ]);
+      expect(owner.stderr).toBe('');
+      expect(owner.status).toBe(0);
+      const hw = check([
+        '--root',
+        repo(
+          ledger(
+            item(`    kind: ${kind}\n    status: needs-hardware\n    hardware: 'a newer phone'`),
+          ),
+        ),
+      ]);
+      expect(hw.status).toBe(0);
+    }
+    let r = check(['--root', repo(ledger(item('    kind: app\n    status: owner-step')))]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('owner-step needs owner_action');
+    r = check(['--root', repo(ledger(item('    kind: app\n    status: needs-hardware')))]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('needs-hardware needs hardware');
+    r = check([
+      '--root',
+      repo(
+        ledger(item("    kind: app\n    status: open\n    owner_action: 'x'\n    hardware: 'y'")),
+      ),
+    ]);
+    expect(r.stderr).toContain('owner_action is only for owner-step');
+    expect(r.stderr).toContain('hardware is only for needs-hardware');
+  });
+
   it('rejects malformed entries: duplicate ids, bad kind, status, source or key', () => {
     const r = check([
       '--root',
@@ -164,13 +204,26 @@ describe('requirements-check', () => {
     expect(unknown.stderr).toContain('unknown key "owner"');
   });
 
-  it('--list prints the open and needs-device items', () => {
+  it('--list prints the open, needs-device, needs-hardware and owner-step items', () => {
     const r = check([
       '--list',
       '--root',
-      repo(ledger(item("    kind: process\n    status: open\n    note: 'later'"))),
+      repo(
+        ledger(
+          item("    kind: process\n    status: open\n    note: 'later'"),
+          `  - id: x-two\n    req: 'B'\n    source: '2026-12-01'\n    kind: release\n    status: owner-step\n    owner_action: 'Apply for production in Play Console'`,
+          `  - id: x-three\n    req: 'C'\n    source: '2026-12-01'\n    kind: app\n    status: needs-hardware\n    hardware: 'two microphones at once'`,
+          `  - id: x-four\n    req: 'D'\n    source: '2026-12-01'\n    kind: app\n    status: done\n    evidence:\n      - 'PR #1'`,
+        ),
+      ),
     ]);
-    expect(r.stdout).toContain('open         process     x-one: A thing');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('open           process     x-one: A thing');
+    expect(r.stdout).toContain('owner-step     release     x-two: B');
+    expect(r.stdout).toContain('owner: Apply for production in Play Console');
+    expect(r.stdout).toContain('needs-hardware app         x-three: C');
+    expect(r.stdout).toContain('waits for: two microphones at once');
+    expect(r.stdout).not.toContain('x-four');
   });
 
   // The real ledger: everything but open app/release items must pass, so a deleted test file, a

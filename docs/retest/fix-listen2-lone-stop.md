@@ -4,15 +4,15 @@ A lone short "Stop." over a spoken answer stops it from context (the owner's dec
 
 Setup: owner's voice enrolled, Listen on, spoken answers on, a long answer playing (e.g. "Hey Sidekick, tell me about the history of Rome").
 
-1. Owner says a single "Stop." about 3 s into the answer.
+1. **[DEVICE: voices in a room over a spoken answer]** Owner says a single "Stop." about 3 s into the answer.
    Pass: the voice stops within about a second. Log: `barge-in voice check: … ; short, like Sidekick's own voice N (another voice under 0.55)` with N under 0.55, then `barge-in (short word over Sidekick, taken from context)` (or `barge-in (owner's voice)` if the voiceprint was enough).
-2. A second person (not enrolled) says a single "Stop." over a new answer.
+2. **[DEVICE: voices in a room over a spoken answer]** A second person (not enrolled) says a single "Stop." over a new answer.
    Expected (accepted by design): it stops too, with the same log line. Ask again to resume.
-3. The second person talks over a new answer for several seconds ("I was saying to her that the shop closes at six…").
+3. **[DEVICE: voices in a room over a spoken answer]** The second person talks over a new answer for several seconds ("I was saying to her that the shop closes at six…").
    Pass: the answer goes on; the voice check logs a full clip (1.5 s or more) under 0.30 and no barge-in.
-4. Let an answer play with nobody talking, loud speaker, 3 answers.
+4. **[DEVICE: voices in a room over a spoken answer]** Let an answer play with nobody talking, loud speaker, 3 answers.
    Pass: no `taken from context` line (Sidekick's own voice never stops itself). If one appears, note N in the `like Sidekick's own voice N` line before it.
-5. After step 2 (stopped by the other person), the other person says "What's the weather?" without the wake word.
+5. **[DEVICE: voices in a room over a spoken answer]** After step 2 (stopped by the other person), the other person says "What's the weather?" without the wake word.
    Pass: not taken as a question (`not the owner's voice … not taken as a question`): a context stop never counts as the owner's.
 
 Note N from steps 1, 2 and 4 in the results: it shows how far 0.55 sits from Sidekick's own voice.

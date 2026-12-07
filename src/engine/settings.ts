@@ -37,11 +37,6 @@ export type Settings = {
    */
   micStopsOnPause: boolean;
   /**
-   * "How Sidekick answers": the user's own short instructions (at most 300 characters, e.g.
-   * "keep answers short, call me Rob, metric units"), added to the chat's system prompt.
-   */
-  answerStyle: string;
-  /**
    * Suggest facts about health, religion or beliefs, sexuality, politics or money (yours or other
    * people's). Off by default: the model leaves them out of its fact suggestions.
    */
@@ -211,7 +206,6 @@ export const DEFAULTS: Settings = {
   consent: 'auto',
   speakAnswers: true,
   micStopsOnPause: false,
-  answerStyle: '',
   suggestSensitiveFacts: false,
   rememberPhotos: true,
   savePhotosToGallery: false,
@@ -278,8 +272,11 @@ export const DEFAULTS: Settings = {
   measuredVoiceFirstSoundMs: null,
 };
 
-/** Settings that no longer exist; an old install's saved copy is dropped on load. */
-const REMOVED = ['quietSpeech'];
+/**
+ * Settings that no longer exist; an old install's saved copy is dropped on load. answerStyle was
+ * a custom-instruction box ("How Sidekick answers"), removed: the app has no custom instructions.
+ */
+const REMOVED = ['quietSpeech', 'answerStyle'];
 
 const KEY = 'settings.v1';
 let cache: Settings | null = null;

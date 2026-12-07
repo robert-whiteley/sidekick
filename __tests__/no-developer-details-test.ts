@@ -1,6 +1,12 @@
 // Nothing the app sends or shows names a person: no GitHub account URLs, github.io sites or email
-// addresses in src/, and every *USER_AGENT constant names the app only. Silent when fine.
+// addresses in src/, no name of the people who work on the repo (read from git: commit authors,
+// the GitHub owner; a first name also in its short forms, "Sam" for "Samantha"), and every
+// *USER_AGENT constant names the app only. Silent when fine.
 declare const __dirname: string;
+declare const process: { env: Record<string, string | undefined> };
+const cp = jest.requireActual<{
+  execFileSync: (c: string, a: string[], o: object) => string;
+}>('child_process');
 const fs = jest.requireActual<{
   readFileSync: (p: string, e: string) => string;
   readdirSync: (
@@ -36,6 +42,58 @@ export function personalDetails(text: string): string[] {
   return found;
 }
 
+/** Output of a git command, or '' where git or the repo is not there. */
+function git(args: string[]): string {
+  try {
+    return cp.execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' });
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Who works on the repo, from git: every commit author's name and email, the remote's GitHub
+ * owner, and CI's repository owner. Bots are left out.
+ */
+export function identities(): string[] {
+  const remote = /github\.com[/:]([^/]+)\//.exec(git(['remote', 'get-url', 'origin']))?.[1];
+  return [
+    ...git(['log', '--format=%an%n%ae']).split('\n'),
+    remote,
+    process.env.GITHUB_REPOSITORY_OWNER,
+  ].filter((x): x is string => !!x && !/\[bot\]|^github|^noreply/i.test(x));
+}
+
+/**
+ * Words that would name one of those people, as a capitalised whole word: each part of a name
+ * (3+ letters), and the first part's short forms too (3+ letters from its start: "Rob", "Robb").
+ * An email's domain is not a name.
+ */
+export function nameWords(ids: string[]): string[] {
+  const out = new Set<string>();
+  const cap = (w: string) => w[0].toUpperCase() + w.slice(1).toLowerCase();
+  for (const id of ids) {
+    const parts = id
+      .replace(/@.*$/, '')
+      .split(/[^A-Za-z]+/)
+      .filter((w) => w.length >= 3);
+    parts.forEach((w) => out.add(cap(w)));
+    const first = parts[0];
+    if (first) for (let n = 3; n <= first.length; n++) out.add(cap(first.slice(0, n)));
+  }
+  return [...out];
+}
+
+/** Lines of `text` that hold one of `words` as a whole, capitalised word. */
+export function namedLines(text: string, words: string[]): string[] {
+  if (!words.length) return [];
+  const re = new RegExp(`\\b(${words.join('|')})\\b`);
+  return text
+    .split('\n')
+    .filter((l) => re.test(l))
+    .map((l) => l.trim());
+}
+
 describe('no developer details in the app', () => {
   it('the patterns catch what they should', () => {
     expect(personalDetails("const UA = 'App (https://github.com/someone/app)';")).toHaveLength(1);
@@ -52,6 +110,26 @@ describe('no developer details in the app', () => {
       .filter((p) => !EXEMPT.includes(p))
       .flatMap((p) =>
         personalDetails(fs.readFileSync(`${root}/${p}`, 'utf8')).map((l) => `${p}: ${l}`),
+      );
+    expect(hits).toEqual([]);
+  });
+
+  it('the name check finds a first name, its short form and a surname, and nothing else', () => {
+    const words = nameWords(['Samantha Example-Person', '123+sam-example@users.noreply.example']);
+    expect(words).toEqual(expect.arrayContaining(['Sam', 'Samantha', 'Example', 'Person']));
+    expect(namedLines('placeholder="e.g. call me Sam, metric units"', words)).toHaveLength(1);
+    expect(namedLines('const sample = sameThing; // Samples', words)).toHaveLength(0);
+    expect(nameWords(['dependabot[bot]'].filter((x) => !/\[bot\]/.test(x)))).toEqual([]);
+  });
+
+  it('src/ names none of the people who work on the repo', () => {
+    const words = nameWords(identities());
+    // Git is there in CI and in every checkout; an empty list would make this pass for nothing.
+    expect(words.length).toBeGreaterThan(0);
+    const hits = files('src')
+      .filter((p) => !EXEMPT.includes(p))
+      .flatMap((p) =>
+        namedLines(fs.readFileSync(`${root}/${p}`, 'utf8'), words).map((l) => `${p}: ${l}`),
       );
     expect(hits).toEqual([]);
   });

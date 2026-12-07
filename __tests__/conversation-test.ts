@@ -117,7 +117,7 @@ test('a fresh chat starts from the summary and the last turns as real turns, wor
       { q: 'And after that?', a: 'At 10:45.', at: 2 },
     ],
   };
-  const { system, turns } = chatStart('BASE', state, undefined, 0);
+  const { system, turns } = chatStart('BASE', state, 0);
   expect(system.startsWith('BASE')).toBe(true);
   expect(system).toContain('Talked about the bus to town.');
   // The turns are the chat's own messages, not text in the system prompt (where the model
@@ -211,14 +211,10 @@ test('with no summary the system prompt of a fresh chat is the usual one: the tu
   ]);
 });
 
-test("the owner's own answer style comes after the conversation, last", () => {
-  const style = 'Call me Captain Nemo';
+test('a fresh chat carries no custom instructions: the usual prompt plus the summary only', () => {
   const turns = [{ q: 'When is the next bus?', a: 'At 10:15.', at: 1 }];
-  const sys = chatSystem('BASE', { summary: 'Talked about buses.', turns }, style);
-  expect(sys.endsWith(`\nHow the user wants you to answer: ${style}`)).toBe(true);
-  expect(sys.indexOf(style)).toBeGreaterThan(sys.indexOf('Talked about buses.'));
-  expect(chatSystem('BASE', { summary: '', turns: [] }, style)).toBe(
-    `BASE\nHow the user wants you to answer: ${style}`,
+  expect(chatSystem('BASE', { summary: 'Talked about buses.', turns })).toBe(
+    'BASE\n\nThis is one continuing conversation with the user.\nEarlier in it (summary): Talked about buses.',
   );
 });
 

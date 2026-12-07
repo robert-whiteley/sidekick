@@ -268,7 +268,7 @@ function fillOld(p: typeof mockState) {
   p.kv.set(
     'settings.v1',
     JSON.stringify({
-      answerStyle: 'Call me Rob',
+      wakePhrase: 'hey computer',
       speakAnswers: false,
       folderUris: ['content://old-phone/tree'],
       appLock: true,
@@ -377,7 +377,7 @@ describe('a backup restored on another phone', () => {
     ]);
     // Settings and the chat come back; what belongs to this phone stays this phone's.
     expect(JSON.parse(fresh.kv.get('settings.v1')!)).toEqual({
-      answerStyle: 'Call me Rob',
+      wakePhrase: 'hey computer',
       speakAnswers: false,
       folderUris: ['content://new-phone/tree'],
     });
@@ -410,7 +410,7 @@ describe('a backup restored on another phone', () => {
     const bytes = fs.readFileSync(made.path);
     const fresh = phone();
     fresh.db.exec(`INSERT INTO moments (id, kind, at, text) VALUES (5, 'note', 1, 'Mine')`);
-    fresh.kv.set('settings.v1', '{"answerStyle":"mine"}');
+    fresh.kv.set('settings.v1', '{"speakAnswers":false}');
     use(fresh);
     const tryWith = async (data: Buffer, pass: string) => {
       const p = `${fresh.root}/in.sidekick`;
@@ -431,7 +431,7 @@ describe('a backup restored on another phone', () => {
       'not-a-backup',
     );
     expect(all(fresh, 'SELECT id, text FROM moments')).toEqual([{ id: 5, text: 'Mine' }]);
-    expect(fresh.kv.get('settings.v1')).toBe('{"answerStyle":"mine"}');
+    expect(fresh.kv.get('settings.v1')).toBe('{"speakAnswers":false}');
     expect(fs.existsSync(`${fresh.root}/backup-work/restore`)).toBe(false);
   });
 
