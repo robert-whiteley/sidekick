@@ -28,6 +28,8 @@ export type ChatMessage = {
    * the words, which stay its text for copy, share, voice and history (engine/cards.ts).
    */
   card?: ResultCard;
+  /** How long it thought before the first word and how long the whole answer took (ms). */
+  timing?: { thoughtMs: number; answerMs: number };
   /** The note from memory the answer was drawn from: a source line under it that opens. */
   source?: AnswerSource;
   /**
@@ -529,4 +531,15 @@ export function sharedCount(msgs: ChatMessage[], fromId?: string): number {
     : 0;
   return msgs.slice(start).filter((m) => m.text.trim() && !m.pending && !m.failed && !m.offRecord)
     .length;
+}
+
+/**
+ * "Thought 7 s · answered in 12 s": the details line of the long-press menu, so the times are
+ * there on demand and never in the bubble. Undefined when nothing was timed (a card, history).
+ */
+export function timingLine(t?: { thoughtMs: number; answerMs: number }): string | undefined {
+  if (!t || !(t.answerMs > 0)) return undefined;
+  const secs = (ms: number) => (ms < 950 ? '<1' : String(Math.round(ms / 1000)));
+  const thought = t.thoughtMs > 0 ? `Thought ${secs(t.thoughtMs)} s · ` : '';
+  return `${thought}${thought ? 'answered' : 'Answered'} in ${secs(t.answerMs)} s`;
 }
