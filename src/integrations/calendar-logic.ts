@@ -4,6 +4,7 @@
  * what a delete would remove). Pure; tested in __tests__/calendar-logic-test.ts. The phone's
  * calendar itself is read and changed in calendar.ts.
  */
+import type { EventsCard } from '@/engine/cards';
 import { parseWhen } from '@/memory/followup-logic';
 
 import type { EventFields, EventRepeat } from './types';
@@ -130,6 +131,37 @@ export function describeEvents(events: CalEvent[], span: Span, about = ''): stri
     ...shown.map((e) => `• ${eventLine(e, !oneDay)}`),
     ...(more ? [`…and ${more} more.`] : []),
   ].join('\n');
+}
+
+/**
+ * The same events as a card: rows of day, time, title and place, in time order. Null when there
+ * are none (the words alone say "Nothing in your calendar today"). [open] gives each row the
+ * address that opens it in the calendar.
+ */
+export function eventsCard(
+  events: CalEvent[],
+  span: Span,
+  about = '',
+  open?: (e: CalEvent) => string | undefined,
+): EventsCard | null {
+  const sorted = [...events].sort((a, b) => a.start - b.start);
+  if (!sorted.length) return null;
+  const oneDay = span.to - span.from <= DAY;
+  const n = sorted.length;
+  const what = about ? ` for "${about}"` : '';
+  const more = n - MAX_LISTED;
+  return {
+    type: 'events',
+    heading: `${n} event${n === 1 ? '' : 's'} in your calendar ${span.label}${what}`,
+    rows: sorted.slice(0, MAX_LISTED).map((e) => ({
+      ...(oneDay ? {} : { day: dayLabel(e.start) }),
+      time: e.allDay ? 'All day' : timeLabel(e.start),
+      title: e.title || 'Event',
+      ...(e.location ? { place: e.location } : {}),
+      ...(open?.(e) ? { open: open(e) } : {}),
+    })),
+    ...(more > 0 ? { more } : {}),
+  };
 }
 
 const words = (t: string) =>

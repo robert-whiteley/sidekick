@@ -209,7 +209,7 @@ share() {
 # ---------- flows ----------
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
-  chat_phone chat_control chat_trust chat_start chat_files cold_start chat_calendar chat_calendar_odd)
+  chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd)
 
 flow_first_run() {
   local i
@@ -686,6 +686,32 @@ run_chat_group() {
   done 3< <(python3 "$EMU_SCORE" plan "$g")
   APP_LOG="$LOGS/app.log" python3 "$EMU_SCORE" score "$g" "$ANS" "$META" "$LOGS/$g.jsonl" | tee -a "$LOGS/results.txt"
   [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  return $fail
+}
+# Result cards (docs/retest/claude-rich-cards.md): a sum, a conversion and the weather are drawn as
+# cards (their own texts are on screen, not only the sentence), and a card is still there after the
+# app is closed and opened again. The calendar is asked too, and what it shows is only noted: the
+# emulator has no calendar account.
+flow_rich_cards() {
+  local fail=0
+  online_on || return 1
+  A shell pm grant "$PKG" android.permission.READ_CALENDAR >/dev/null 2>&1 || true
+  ask 'What is 17 times 23?' || fail=1
+  wait_for '^= 391$' 30 && shot card_math || { note 'no maths card'; fail=1; }
+  ask 'Convert 5 kilometres to miles' || fail=1
+  wait_for '^3\.10686$' 30 && shot card_convert || { note 'no conversion card'; fail=1; }
+  ask 'What is the weather in Leeds today?' 240 || fail=1
+  wait_for 'Leeds . (Today|Tonight|Tomorrow)' 60 && shot card_weather || { note 'no weather card'; fail=1; }
+  has '^[0-9-]+°[CF]$' || { note 'the weather card has no temperature'; fail=1; }
+  ask "What's in my calendar this week?" || true
+  shot card_calendar
+  note "calendar: $(python3 "$UI" texts "$DUMP" | grep -m2 -i 'calendar' | tr '\n' '|')"
+  # Closed and opened again: the saved cards are drawn from history.
+  A shell am force-stop "$PKG"
+  sleep 2
+  A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  wait_for '^Menu$' 120 || fail=1
+  wait_for '^= 391$' 60 && shot card_after_reload || { note 'the maths card is gone after a restart'; fail=1; }
   return $fail
 }
 flow_chat_phone() { run_chat_group chat_phone; }

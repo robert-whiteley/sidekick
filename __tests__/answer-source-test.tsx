@@ -1,6 +1,6 @@
 /**
  * Where an answer from memory came from (answer-source.ts): the model names the note it used,
- * and the chat shows it under the answer as a line that opens (SourceLine.tsx).
+ * and the chat shows it under the answer in the Sources chip (SourcesChip.tsx).
  */
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
@@ -12,7 +12,9 @@ import {
   usedNotePrompt,
   USED_NOTE_SYSTEM,
 } from '@/engine/answer-source';
-import { LookupOffer, SourceLine } from '@/features/ask/SourceLine';
+import { LIGHT } from '@/features/ask/theme';
+import { LookupOffer } from '@/features/ask/SourceLine';
+import { SourcesChip } from '@/features/ask/SourcesChip';
 import type { Moment } from '@/memory/store';
 
 const mockPush = jest.fn();
@@ -76,11 +78,12 @@ test('a source says what kind of note and when; a saved fact says so', () => {
   expect(sourceOf({ fact: 'x'.repeat(900) }).text.length).toBeLessThanOrEqual(601);
 });
 
-test('the source line opens the note’s words; a saved fact links to the Memory page', async () => {
-  await render(<SourceLine source={sourceOf(notes[0])} />);
-  expect(screen.getByText('From your memory · Saved fact')).toBeTruthy();
+test('the Sources chip opens the note’s words; a saved fact links to the Memory page', async () => {
+  await render(<SourcesChip memory={sourceOf(notes[0])} theme={LIGHT} />);
+  expect(screen.getByText('Sources · 1')).toBeTruthy();
   expect(screen.queryByText('My locker code is 2468')).toBeNull();
-  await fireEvent.press(screen.getByText('From your memory · Saved fact'));
+  await fireEvent.press(screen.getByText('Sources · 1'));
+  expect(screen.getByText('From your memory · Saved fact')).toBeTruthy();
   expect(screen.getByText('My locker code is 2468')).toBeTruthy();
   await fireEvent.press(screen.getByText('Open saved facts'));
   expect(mockPush).toHaveBeenCalledWith('/memory?tab=you');

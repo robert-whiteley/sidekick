@@ -25,6 +25,50 @@
 # without installing packages.
 version: 1
 requirements:
+  # ---------------------------------------------------------------- rich answers (7 Dec 2026)
+  - id: ui-rich-cards
+    req: 'Tool results with structured data are drawn as typed cards picked by result type (weather with sky icons and hourly and daily rows, calendar, conversion, maths, time in a place), and model text gets good markdown (tables, lists, checklists, quotes, headings, code); lightweight, memoised, no library'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/result-cards-test.tsx'
+      - 'test: __tests__/location-answer-test.ts'
+      - 'test: __tests__/currency-test.ts'
+      - 'file: src/engine/cards.ts'
+      - 'file: src/features/ask/ResultCard.tsx'
+    device: 'docs/retest/claude-rich-cards.md: step 1, the weather card on the phone'
+    note: 'Cards: weather, math, convert (units and money), time, events. Timers, alarms and contacts reply through the action flow and are still text.'
+  - id: ui-sources-collapsed
+    req: 'Sources are collapsed by default: a small quiet Sources text link under the answer that expands on tap (as Perplexity, ChatGPT and Gemini do), for web sources and for the note from memory'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/web-link-test.tsx'
+      - 'test: __tests__/answer-source-test.tsx'
+      - 'file: src/features/ask/SourcesChip.tsx'
+    device: 'docs/retest/claude-rich-cards.md: step 8, the Sources link'
+  - id: ui-no-broken-source-links
+    req: 'A source link never opens a 403 page for any feature: it is a human-readable page that opens in a browser, or there is no link; a test checks every source URL every tool produces'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/source-link-test.ts'
+      - 'file: src/web/source-link.ts'
+    device: 'docs/retest/claude-rich-cards.md: step 7, the weather source opens'
+    note: 'Cause: the weather source linked to https://api.met.no/, the MET Norway data service host, which refuses a browser with 403 Forbidden. It now links to https://www.met.no/en; the Sources link also shows a source without a link when its address is a service endpoint.'
+  - id: ui-minimal
+    req: 'Bubbles show the needed content only; ancillary information (sources, details) is on demand'
+    source: '2026-12-07'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/result-cards-test.tsx'
+      - 'test: __tests__/web-link-test.tsx'
+      - 'test: __tests__/bubble-contrast-test.ts'
+    note: 'Sources are one small underlined grey text link ("Sources · N") that expands inline; the "Searched the web" and "From your memory" lines are gone; a calendar card replaces its row of Open buttons. Ancillary text (sources, card labels, part and Stopped notes) uses the secondary colour, which is 6.2:1 on white and 8.4:1 on dark (test: __tests__/bubble-contrast-test.ts); the icon row keeps its faint icons (3.2:1 and 5.1:1).'
   # ---------------------------------------------------------------- the model decides
   - id: app-model-decides-followups
     req: 'Follow-ups and sheet questions are decided by the model (query_sheet "show" argument, a follow_up sorter choice), with no word lists or length rules; ARCHITECTURE.md and docs/BENCH.md updated'

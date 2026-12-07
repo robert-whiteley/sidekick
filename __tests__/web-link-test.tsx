@@ -1,14 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import * as settings from '@/engine/settings';
-import {
-  OnlineBadge,
-  onlineLabel,
-  searchedLabel,
-  sourceLabel,
-  WebSearchLink,
-  WebSources,
-} from '@/features/ask/WebLookupUi';
+import { LIGHT } from '@/features/ask/theme';
+import { sourceMeta, SourcesChip } from '@/features/ask/SourcesChip';
+import { OnlineBadge, onlineLabel, WebSearchLink } from '@/features/ask/WebLookupUi';
 
 jest.mock('expo-network', () => ({ useNetworkState: () => ({}), getNetworkStateAsync: jest.fn() }));
 jest.mock('@/memory/store', () => ({ listSpeakers: jest.fn(async () => []) }));
@@ -67,16 +62,35 @@ describe('Search the web in your browser', () => {
     expect(screen.queryByText('Search the web in your browser')).toBeNull();
   });
 
-  test('says the web was searched, with the number of sources', async () => {
+  test('sources are one small chip, closed until tapped', async () => {
     const s = { name: 'Wikipedia', title: 'Cats', url: 'https://x.example/c', text: 'Cats' };
-    await render(<WebSources sources={[s, { ...s, url: 'https://x.example/d' }]} />);
-    expect(screen.getByText('Searched the web · 2 sources')).toBeTruthy();
-    expect(searchedLabel(1)).toBe('Searched the web · 1 source');
+    await render(
+      <SourcesChip web={[s, { ...s, title: 'Dogs', url: 'https://x.example/d' }]} theme={LIGHT} />,
+    );
+    expect(screen.getByText('Sources · 2')).toBeTruthy();
+    expect(screen.queryByText('Cats')).toBeNull();
+    await fireEvent.press(screen.getByText('Sources · 2'));
+    expect(screen.getByText('Cats')).toBeTruthy();
+    expect(screen.getByText('Dogs')).toBeTruthy();
   });
 
-  test('source label shows site and date', () => {
+  test('a source with a service address is named, with no link', async () => {
+    const page = { name: 'Wikipedia', title: 'Cats', url: 'https://x.example/c', text: 'Cats' };
+    const api = {
+      name: 'MET Norway',
+      title: 'Weather forecast',
+      url: 'https://api.met.no/',
+      text: 'x',
+    };
+    await render(<SourcesChip web={[page, api]} theme={LIGHT} />);
+    await fireEvent.press(screen.getByText('Sources · 2'));
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.getByText('Weather forecast')).toBeTruthy();
+  });
+
+  test('source meta shows site and date', () => {
     expect(
-      sourceLabel({
+      sourceMeta({
         name: 'GDELT',
         title: 'Talks collapse',
         url: 'https://x.example/a',
@@ -84,7 +98,7 @@ describe('Search the web in your browser', () => {
         domain: 'x.example',
         date: '2026-11-23',
       }),
-    ).toBe('Source: GDELT — Talks collapse · x.example · 2026-11-23');
+    ).toBe('x.example · 2026-11-23');
   });
 });
 
