@@ -7,6 +7,59 @@ Tools and how to rerun: [bench/README.md](../bench/README.md).
 
 **What is measured.** Cases added to `bench/llm/`: decide (`app-card-said`, `app-why-failed`, `app-notice-what`: the `help` tool is chosen), fill (the same three: `about: 'recent'`) and context (`app-note-update`, `app-note-failed`: a given turn carries an `[app] …` line and the question after it is answered from that line, kept and after a reload). Three more cases per bench ask what is on the screen (`app-screen-now`, `app-banner`, `app-dialog-what`: `help` with `about: 'screen'`). Not yet run: the scores come from the checks `scripts/ship.mjs` starts on the pull request and are added here when they are in.
 
+## Wake word in noise and talked over (7 Dec 2026)
+
+**Why.** On the phone (1 Dec) every "Hey Sidekick, ..." ask was lost at white-noise level 0.4
+(0/3) and with another voice talking over it (0/3); 0.05 and 0.15 worked.
+
+**How.** `bench/voice/wake_noise.py` runs the app's mic path on the laptop with the app's model
+files and sherpa-onnx 2.0.2: the keyword spotter (gigaspeech 3.3M int8, the app's keyword lines),
+Silero VAD v6.2.3 with MicLoop's settings, Parakeet TDT 0.6B v2 on each line, the transcript check
+for a wake word the spotter missed (`WakeCut.startsWithWake` / `callInside`) and the owner check
+(CAM++, `OwnerAsk` floors, the owner taught from 3 clean asks). 36 asks (6 Kokoro voices x 6
+questions, light room echo) in white, pink and babble noise at 10 / 5 / 0 / -5 dB SNR, and with
+another Kokoro voice talking over the whole ask from 0.4 s before it (same level, and 3 dB
+louder). An ask counts when the app would take it as a question with its key word in it.
+False accepts: 56 near-miss and plain lines by others (no owner known), the asks checked against
+another owner's voice (impostor), and 3 minutes of noise alone. Audio regenerated from the seed.
+
+| condition                                                          | main             | this branch (threshold 0.15, owner windows) |
+| ------------------------------------------------------------------ | ---------------- | ------------------------------------------- |
+| clean                                                              | 36/36            | 36/36                                       |
+| white 10 / 5 / 0 / -5 dB                                           | 32 / 18 / 8 / 1  | 32 / 18 / 8 / 1                             |
+| pink 10 / 5 / 0 / -5 dB                                            | 32 / 25 / 13 / 0 | 32 / 26 / 13 / 0                            |
+| babble 10 / 5 / 0 / -5 dB                                          | 25 / 12 / 2 / 0  | 30 / 14 / 2 / 0                             |
+| talked over, same level / 3 dB louder                              | 0 / 0            | 0 / 0                                       |
+| false: near misses (clean, white, pink, babble)                    | 2, 1, 1, 1 of 14 | 2, 1, 1, 1 of 14                            |
+| false: another voice saying the ask (clean, babble 5, talked over) | 2, 0, 0 of 36    | 2, 0, 0 of 36                               |
+| false: noise alone, 3 min                                          | 0                | 0                                           |
+
+**What limits it.** The keyword spotter itself: with every threshold and boost tried (0.25 to
+0.05, boost 2 to 3) it caught 4-7 of 36 asks at white 5 dB and 1 at 0 dB, and none talked over
+(the spotter alone, same clips). What the app does hear in noise it hears
+through speech-to-text (the transcript check), and Parakeet loses "Hey Sidekick" itself at about
+0 dB ("Besides it, what is the capital of Australia?"). With someone talking over the owner at the
+same level, Parakeet writes the other voice and nothing finds the wake word. The phone's 0.4
+looks like about 0-5 dB here.
+
+**Tried and dropped.**
+
+- GTCRN speech enhancement (MIT, 0.5 MB, sherpa-onnx's online denoiser) in front of the spotter,
+  VAD and speech-to-text: worse in every noise (white 5 dB 13/36, white 0 dB 0/36, babble 5 dB
+  5/36, pink 0 dB 4/36). Only for speech-to-text, still worse (pink 0 dB 13 to 8, babble 5 dB to 4).
+- VoxLock target-speaker isolation (Apache-2.0, 79 MB int8, in sherpa-onnx 2.0.2), with the
+  owner's voice sample, before speech-to-text: talked over 0 to 6/36 (same level) and 0 to 4/36
+  (3 dB louder), babble 5 dB 11 to 19/36, but white 0 dB 7 to 0/36, and about real time on one
+  phone core (0.24 of real time on 2 laptop cores), so seconds of wait after every ask. Not added.
+- Lower spotter thresholds beyond 0.15: a few more babble asks, one more near-miss false wake.
+
+**Kept.** Threshold 0.15 (`wake-word.ts WAKE_THRESHOLD`): clean 35 to 36/36 for the spotter
+alone, no more false wakes. The owner check over 1.5 s windows of a line that called Sidekick
+(`OwnerWindows.kt`): babble 10 dB 25 to 30, babble 5 dB 12 to 14 (on main 9 babble asks were
+heard and then turned away as not the owner's voice), no impostor or near-miss accepted. The
+phone's own noise suppressor on the mic input (`NoiseSuppressor`, log `mic noise suppressor: on`)
+can only be measured on the phone.
+
 ## Voices and transcription (26 Nov 2026)
 
 **What is measured.** Eight made-up scenes with 2–4 people (book club, flat, meeting, neighbours, café,
