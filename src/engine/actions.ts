@@ -18,6 +18,7 @@ import { Linking, PermissionsAndroid, Platform } from 'react-native';
 import { parseWhen } from '@/memory/followup-logic';
 import { onFollowupsChange } from '@/memory/followups';
 import * as outbox from '@/memory/outbox';
+import { sendToLens } from '@/integrations/lens';
 import { syncGoogleTasks } from '@/integrations/google-tasks';
 import {
   calendarAllowed,
@@ -36,8 +37,11 @@ import {
   savedLine,
   type Span,
 } from '@/integrations/calendar-logic';
+import { cancelOwnTimers, startOwnTimer } from './own-timer';
+import { daysText } from '@/integrations/alarm-logic';
 import { clockLink, conversationLink, eventLink } from '@/integrations/open-item';
 import { findContact } from '@/integrations/contacts';
+import { birthdayText, parseBirthday } from '@/integrations/contact-edit-logic';
 import { gmailConfigured, OfflineError, sendGmail } from '@/integrations/gmail';
 import {
   APP_LABEL,
@@ -47,7 +51,9 @@ import {
   sendMessage,
   threadFor,
 } from '@/integrations/messages';
+import { iosCall, iosNavigate } from '@/integrations/ios-links';
 import { integrationsNative, messageThreads, nowPlaying } from '@/integrations/native';
+import { doneText, matchNotifications } from './missed-logic';
 import type { Intent } from '@/integrations/parse';
 import { isOn } from '@/integrations/prefs';
 import { type Launch, launchOutcome } from './launch-logic';
@@ -165,6 +171,8 @@ export function titleFor(d: Draft): string {
       return `${d.fields.eventId ? (d.fields.was ? 'Change' : 'Move') : 'Add'} "${d.fields.was ?? d.fields.title}", ${when(d.fields.start, d.fields.allDay)}`;
     case 'call':
       return `Call ${d.fields.name}`;
+    case 'lens':
+      return 'Send this photo to Google Lens?';
   }
 }
 
@@ -176,6 +184,9 @@ export function draftSummary(
   d: Draft,
   mode: 'countdown' | 'instant' | 'ask' = getSettings().actionSend ?? 'countdown',
 ): string {
+  // A photo leaves the phone only on the tap: no countdown, no read-back, no "send it" by voice.
+  if (d.kind === 'lens')
+    return 'This sends the photo to Google Lens, outside your phone, to find out what it shows. Tap Search with Google Lens to go ahead, or Cancel.';
   const noRecipient =
     (d.kind === 'message' && !d.fields.to && !d.fields.replyKey) ||
     (d.kind !== 'event' && d.kind !== 'message' && !d.fields.to);
@@ -268,6 +279,14 @@ function notOnIphone(what: string, instead: string): PlannedAction {
   return { kind: 'reply', text: `iPhone doesn't let apps ${what}. ${instead}`, done: false };
 }
 
+function timerLength(total: number): string {
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return [mins ? `${mins} minute${mins === 1 ? '' : 's'}` : '', secs ? `${secs} seconds` : '']
+    .filter(Boolean)
+    .join(' ');
+}
+
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Runs actions that send nothing to anyone (alarms, media, maps) and drafts the rest. */
@@ -348,29 +367,34 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
     case 'alarm': {
       if (!native) return notOnPhone();
       if (!isOn('alarms', 'set')) return off('Alarms and timers');
-      const ok = native.setAlarm(intent.hour, intent.minute, intent.label);
+      const days = intent.days ?? [];
+      const ok = native.setAlarm(intent.hour, intent.minute, intent.label, days);
       const link = ok ? clockLink('alarms') : undefined;
       return {
         kind: 'reply',
         done: ok,
         text: ok
-          ? `Alarm set for ${pad(intent.hour)}:${pad(intent.minute)}${intent.label ? ` (${intent.label})` : ''} in your Clock app.`
+          ? `Alarm set for ${pad(intent.hour)}:${pad(intent.minute)}${days.length ? ` ${daysText(days)}` : ''}${intent.label ? ` (${intent.label})` : ''} in your Clock app.`
           : 'Your phone has no alarm app I can use.',
         links: link ? [link] : undefined,
       };
     }
     case 'timer': {
+      if (!native && Platform.OS === 'ios') {
+        if (!isOn('alarms', 'set')) return off('Alarms and timers');
+        const ok = await startOwnTimer(intent.seconds, intent.label).catch(() => false);
+        return {
+          kind: 'reply',
+          done: ok,
+          text: ok
+            ? `Timer set for ${timerLength(intent.seconds)}${intent.label ? ` (${intent.label})` : ''}. iPhone doesn’t let apps use the Clock’s timers, so Sidekick notifies you when it ends: a silent switch or Focus can mute it.`
+            : 'Timers need notifications: allow them for Sidekick in Settings.',
+        };
+      }
       if (!native) return notOnPhone();
       if (!isOn('alarms', 'set')) return off('Alarms and timers');
       const ok = native.setTimer(intent.seconds, intent.label);
-      const mins = Math.floor(intent.seconds / 60);
-      const secs = intent.seconds % 60;
-      const len = [
-        mins ? `${mins} minute${mins === 1 ? '' : 's'}` : '',
-        secs ? `${secs} seconds` : '',
-      ]
-        .filter(Boolean)
-        .join(' ');
+      const len = timerLength(intent.seconds);
       const link = ok ? clockLink('timers') : undefined;
       return {
         kind: 'reply',
@@ -382,6 +406,16 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       };
     }
     case 'cancelTimer': {
+      if (!native && Platform.OS === 'ios') {
+        const n = await cancelOwnTimers().catch(() => 0);
+        return {
+          kind: 'reply',
+          done: n > 0,
+          text: n
+            ? `Cancelled ${n === 1 ? 'your timer' : `${n} timers`}.`
+            : 'Sidekick has no timer running. A timer in the Clock app is stopped there.',
+        };
+      }
       if (!native?.cancelTimer)
         return notOnIphone('stop Clock timers', 'Stop it in the Clock app.');
       if (!isOn('alarms', 'set')) return off('Alarms and timers');
@@ -432,6 +466,7 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       };
     }
     case 'navigate': {
+      if (!native && Platform.OS === 'ios') return iosNavigate(intent.destination, intent.mode);
       if (!native) return notOnPhone();
       if (!isOn('maps', 'navigate')) return off('Directions');
       const ok = native.navigate(intent.destination, intent.mode);
@@ -478,6 +513,28 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       // Loaded when asked: the model module needs the native engine.
       const { summariseMissed } = await import('./missed');
       return { kind: 'reply', text: await summariseMissed(messageThreads(false)) };
+    }
+    case 'notificationsDo': {
+      if (!native) return notOnPhone();
+      if (!isOn('notifications', 'read')) return off('Reading notifications');
+      if (!native.notificationAccess()) return needNotificationAccess('clear your notifications');
+      if (!native.dismissNotifications || !native.snoozeNotifications) return notOnPhone();
+      // Only what Sidekick may read (the user's list of apps) can be cleared: the same
+      // notifications it would have read out, matched to the app or person named.
+      const hit = matchNotifications(messageThreads(false), intent.who);
+      const keys = hit.map((t) => t.key);
+      const done =
+        intent.do === 'clear'
+          ? native.dismissNotifications(keys)
+          : native.snoozeNotifications(keys, intent.minutes);
+      if (!done)
+        return {
+          kind: 'reply',
+          text: intent.who
+            ? `No notifications from ${intent.who} to ${intent.do}.`
+            : 'No notifications to clear.',
+        };
+      return { kind: 'reply', text: doneText(intent.do, done, intent.who, intent.minutes) };
     }
     case 'readMessages': {
       if (!native) return notOnPhone();
@@ -553,7 +610,7 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       return { kind: 'draft', draft };
     }
     case 'call': {
-      if (!native) return notOnPhone();
+      if (!native && Platform.OS !== 'ios') return notOnPhone();
       const c = await findContact(intent.name).catch(() => null);
       const draft = makeDraft(
         'call',
@@ -575,6 +632,10 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
           end: intent.end,
           allDay: intent.allDay,
           location: intent.location,
+          ...(intent.repeat ? { repeat: intent.repeat } : {}),
+          ...(intent.remind != null ? { remind: intent.remind } : {}),
+          ...(intent.calendar ? { calendar: intent.calendar } : {}),
+          ...(intent.invite?.length ? { invite: intent.invite } : {}),
         },
         t,
       );
@@ -582,6 +643,16 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       return { kind: 'draft', draft };
     }
   }
+}
+
+/**
+ * "What train is this?" with a photo: a card that shows the photo and waits. Nothing leaves the
+ * phone until Search with Google Lens is tapped (runAction → lens.ts).
+ */
+export function planLens(photo: string, now: Date): PlannedAction {
+  const draft = makeDraft('lens', 'lens', { photo }, now.getTime());
+  drafts.put(draft);
+  return { kind: 'draft', draft };
 }
 
 /** Texts and call history (sms.ts, calllog.ts); needs Sidekick as the default assistant. */
@@ -673,11 +744,18 @@ export async function addContact(
   name: string,
   phone: string,
   email: string,
+  more: { address?: string; birthday?: string } = {},
 ): Promise<PlannedAction> {
-  if (!phone.trim() && !email.trim())
+  const address = more.address?.trim() ?? '';
+  const birth = more.birthday ? parseBirthday(more.birthday) : null;
+  if (more.birthday?.trim() && !birth)
+    return { kind: 'reply', text: 'Say the birthday as a day and month, like 12 March.' };
+  if (!phone.trim() && !email.trim() && !address && !birth)
     return { kind: 'reply', text: `What is ${name}'s number or email?` };
   const who = name.trim();
-  const what = [phone.trim(), email.trim()].filter(Boolean).join(', ');
+  const what = [phone.trim(), email.trim(), address, birth ? birthdayText(birth) : '']
+    .filter(Boolean)
+    .join(', ');
   // Loaded on use: native modules.
   /* eslint-disable @typescript-eslint/no-require-imports */
   const { planSaveContact } =
@@ -700,6 +778,12 @@ export async function addContact(
         familyName: rest.join(' ') || undefined,
         phones: phone.trim() ? [{ label: 'mobile', number: phone.trim() }] : undefined,
         emails: email.trim() ? [{ label: 'home', address: email.trim() }] : undefined,
+        addresses: address ? [{ label: 'home', street: address }] : undefined,
+        ...(birth
+          ? Platform.OS === 'ios'
+            ? { birthday: birth }
+            : { dates: [{ label: 'birthday', date: birth }] }
+          : {}),
       }),
     );
   } catch (error) {
@@ -962,9 +1046,16 @@ export function autoSend(
 ): void {
   const d = drafts.get(id);
   if (!d) return;
+  // A photo never leaves on a timer (Google Lens card).
+  if (d.kind === 'lens') return;
   // A message, email or call is never sent by a timer: only the user's tap or yes sends it. An
   // event waits for a tap too while "Ask before using other apps" is on (approval-logic.ts).
-  const mode = confirmedMode(d.kind, wanted, getSettings().askBeforeApps !== false);
+  const mode = confirmedMode(
+    d.kind,
+    wanted,
+    getSettings().askBeforeApps !== false,
+    d.kind === 'event' && !!d.fields.invite?.length,
+  );
   if (d.status !== 'draft' || mode === 'ask') return;
   // Without a resolved recipient it can't go anywhere: leave it for the user to fix.
   const replying = d.kind === 'message' && !!d.fields.replyKey;
@@ -1043,6 +1134,15 @@ export async function runAction(id: string): Promise<Draft> {
       case 'event': {
         // Said exactly: which calendar, the title, the day and time; the card opens the event.
         const saved = await saveEvent(d.fields);
+        if (saved.form)
+          return finish(
+            d,
+            'sent',
+            saved.confirmed
+              ? savedLine(d.fields, '', false)
+              : 'Opened your calendar’s new-event screen with it filled in: check it is saved there',
+            saved.id ? eventLink(saved.id) : undefined,
+          );
         return finish(
           d,
           'sent',
@@ -1050,10 +1150,20 @@ export async function runAction(id: string): Promise<Draft> {
           eventLink(saved.id),
         );
       }
+      case 'lens': {
+        const r = await sendToLens(d.fields.photo);
+        return finish(d, r.ok ? 'sent' : 'failed', r.note);
+      }
       case 'call': {
         const native = integrationsNative();
-        if (!native) return finish(d, 'failed', 'Calls are not possible on this phone');
+        if (!native && Platform.OS !== 'ios')
+          return finish(d, 'failed', 'Calls are not possible on this phone');
         if (!d.fields.to) return finish(d, 'failed', `No number for ${d.fields.name}`);
+        // iPhone: the system shows its own "Call?" sheet, and the call starts when it is confirmed.
+        if (!native)
+          return (await iosCall(d.fields.to))
+            ? finish(d, 'sent', 'Opened the call: confirm it on the screen')
+            : finish(d, 'failed', 'I could not start the call');
         let direct = isOn('calls', 'direct');
         if (direct) {
           const p = 'android.permission.CALL_PHONE' as const;

@@ -60,7 +60,7 @@ const oneOf = (values: string[], required = false): ArgSpec => ({
   values,
   required,
 });
-const bool = (required = true): ArgSpec => ({ type: 'boolean', required });
+const bool = (required = true, desc?: string): ArgSpec => ({ type: 'boolean', required, desc });
 const num = (min: number, max: number, required = false, desc?: string): ArgSpec => ({
   type: 'number',
   min,
@@ -105,6 +105,21 @@ export const EDIT_TOOL: ToolSpec = {
     mode: { type: 'string', values: ['remove', 'white', 'color', 'blur'] },
     color: { type: 'string', desc: 'colour name, for mode color' },
   },
+};
+
+/**
+ * Offered only while a photo comes with the request (decide.ts). The model picks it when what the
+ * photo shows is a particular real thing it cannot be sure of (which train, which plant, which
+ * product), instead of guessing; the app shows a card with the photo and nothing leaves the phone
+ * until its button is tapped (actions.ts planLens, integrations/lens.ts).
+ */
+export const LENS_TOOL: ToolSpec = {
+  name: 'lens_search',
+  desc:
+    'search Google Lens with the photo to name a particular thing in it (which train, plant, ' +
+    'product, landmark) that cannot be told for sure; not for describing or reading it',
+  kind: 'action',
+  args: {},
 };
 
 /**
@@ -304,6 +319,7 @@ const HELP_PARTS: string[] = ['features', 'settings', ...STATUS_PARTS];
 
 export const TOOLS: ToolSpec[] = [
   EDIT_TOOL,
+  LENS_TOOL,
   PICTURE_TOOL,
   {
     name: 'memory_search',
@@ -507,6 +523,10 @@ export const TOOLS: ToolSpec[] = [
       // "3pm for 30 minutes" got an hour (owner's phone, 30 Nov).
       minutes: num(1, 10080, false, 'how long it lasts, if said, e.g. 30 or 90'),
       place: s(),
+      repeat: oneOf(['daily', 'weekly', 'monthly', 'yearly']),
+      remind: num(0, 40320, false, 'reminder minutes before, if said'),
+      calendar: s('which calendar, if named'),
+      invite: s('who to invite, if said'),
     },
   },
   {
@@ -557,6 +577,7 @@ export const TOOLS: ToolSpec[] = [
     args: {
       time: s('HH:MM, 24-hour'),
       label: s(),
+      days: s('to repeat on days: e.g. weekdays, every day, Mon and Wed'),
       do: {
         ...oneOf(['set', 'cancel', 'snooze', 'show']),
         desc: 'cancel turns an alarm off; show opens my alarms',
@@ -743,12 +764,25 @@ export const TOOLS: ToolSpec[] = [
     args: { name: req() },
   },
   {
-    // The live camera's view now (assistant.ts answers from its last frames; camera off: it
-    // says so). "What am I looking at right now?" was taken as a watch, camera on or off.
+    // The camera: its view now (assistant.ts answers from its last frames; camera off: it says
+    // so), or what it saw earlier (memory/recall.ts searches the kept frames). The model says
+    // which through the arguments; no word list does ("What am I looking at right now?" was
+    // taken as a watch, camera on or off).
     name: 'look',
-    desc: 'say what the live camera sees right now (what I am looking at, what is in front of me or the camera, what a sign or label in view says)',
+    desc: 'say what the camera sees now (what I am looking at, what a sign in view says), or saw earlier (where I left something, when I last saw it, how many, show me the video), or again with my correction or hint about it',
     kind: 'info',
-    args: {},
+    args: {
+      thing: s('what to find or read, in a few words'),
+      earlier: bool(
+        true,
+        'true if it was in the past (did, left, passed, ago), false if in view now',
+      ),
+      when: s('time words, if said'),
+      during: s('what was being said then, if said'),
+      count: bool(false, 'how many'),
+      show: oneOf(['photo', 'clip']),
+      order: oneOf(['newest', 'oldest']),
+    },
   },
   {
     name: 'watch',
@@ -821,9 +855,13 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'missed',
-    desc: 'short summary of my unread notifications (what I missed), by person and app',
+    desc: 'short summary of my unread notifications (what I missed), by person and app; or clear, snooze them',
     kind: 'info',
-    args: {},
+    args: {
+      do: oneOf(['summary', 'clear', 'snooze']),
+      from: s('app or person; left out for all'),
+      minutes: num(1, 1440),
+    },
   },
   {
     // Typed into the chat, feedback was answered as a task with promises ("I will strive to…").
@@ -948,7 +986,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what one of its settings does or which of its settings to change for a goal (longer battery, speed, privacy), or its own state: version, updates, what’s new, models, storage and memory use, permissions, what it just showed',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what a setting does or which to change for a goal (longer battery, speed, privacy), or its own state: version, updates, what’s new, models, storage and memory use, permissions, what it just showed',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
@@ -965,7 +1003,7 @@ export const TOOLS: ToolSpec[] = [
         // {about: 'settings', setting: id}.
         values: [...HELP_PARTS, ...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
         required: true,
-        desc: 'features: what it can do, how its buttons and screens work; settings: which setting to change; version: its version, updates, what’s new; resources: models, storage, memory, battery; permissions: allowed, switched on; recent: notes, cards, errors just shown; or the one setting asked about, by its id',
+        desc: 'features: what it can do, how its buttons and screens work; settings: which setting to change; version: its version, updates, what’s new; resources: models, storage, memory, battery; permissions: allowed, switched on; recent: notes, cards, errors just shown; screen: what is on screen now; or one setting’s id',
       },
     },
   },
@@ -992,7 +1030,13 @@ export const TOOLS: ToolSpec[] = [
     name: 'add_contact',
     desc: 'save a new person in my contacts with the phone number or email I give',
     kind: 'action',
-    args: { name: req(), phone: s('the number, as said'), email: s() },
+    args: {
+      name: req(),
+      phone: s('the number, as said'),
+      email: s(),
+      address: s(),
+      birthday: s('e.g. 12 March'),
+    },
   },
   {
     name: 'contact_number',
@@ -1004,7 +1048,7 @@ export const TOOLS: ToolSpec[] = [
     // The phone's own contacts are changed, after a card that states each field before and
     // after (contact-edit.ts).
     name: 'change_contact',
-    desc: 'change a person already in my contacts: their phone number, email, name or company (I confirm on a card first)',
+    desc: 'change a person already in my contacts: number, email, name, company, address or birthday (I confirm on a card first)',
     kind: 'action',
     args: {
       name: req('the contact, as they are called now'),
@@ -1012,6 +1056,8 @@ export const TOOLS: ToolSpec[] = [
       email: s('the new email'),
       new_name: s('the new name, only if renamed'),
       company: s('the new company, only if said'),
+      address: s('an address to add'),
+      birthday: s('the birthday, e.g. 12 March'),
     },
   },
   {
@@ -1090,6 +1136,7 @@ export const toolByName = (name: string) => TOOLS.find((t) => t.name === name);
  */
 export const NOT_IN_ROUTINES = new Set([
   'edit_photo',
+  'lens_search',
   'make_picture',
   'routine',
   'alarm',

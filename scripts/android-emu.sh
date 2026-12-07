@@ -10,6 +10,12 @@
 # Each flow prints PASS or FAIL into $LOGS/results.txt with a screenshot ($LOGS/<flow>.png); the
 # app's log is $LOGS/app.log. Exit 1 if any flow failed or the app crashed. Everything runs on the
 # emulator only (ANDROID_SERIAL, default emulator-5554): never point it at a phone.
+#
+# The video flows (video_*, docs/retest/feat-vid-rig.md) need the debug build with the replay camera
+# (the workflow's video job builds it) and the generated test videos (scripts/video-fixtures, VIDEOS=<dir>
+# for setup): a replay feeds Live camera as if it were filmed, the questions of the checklist that need no
+# physical camera are asked in the chat, and the answers are scored against the videos' truth files
+# (scripts/video-fixtures/emu-score.py). They are not in the default list: they run only by name.
 set -uo pipefail
 
 PKG=app.ondevice.sidekick
@@ -142,6 +148,8 @@ send() {
   fi
   type_text "$1"
   sleep 2
+  # A flow's own step between the typing and the Send tap (the video flows start their replay here).
+  [ -z "${BEFORE_SEND:-}" ] || "$BEFORE_SEND"
   # Return is a new line in the field, so only the Send button sends: read a few times (a
   # streaming answer can hide the screen from uiautomator), else tap where Send was last seen.
   local c='' i
@@ -177,7 +185,8 @@ share() {
 
 # ---------- flows ----------
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
-  web_no offline_queue folder_search send_queue delete_confirm screens decide)
+  web_no offline_queue folder_search send_queue delete_confirm screens decide
+  chat_phone chat_control chat_trust chat_start chat_files)
 
 flow_first_run() {
   local i
@@ -457,6 +466,344 @@ flow_decide() {
     tee -a "$LOGS/results.txt"
 }
 
+# ---------- the chat flows ----------
+# Questions asked in the chat on their own, scored by scripts/video-fixtures/emu-score.py (the groups
+# chat_*): what the answer says, a line in the app's log, or the phone's own value read with adb.
+
+# Ground truth read from the phone, written next to the answer (<id>.truth).
+pre_truth_version() { A shell dumpsys package "$PKG" | sed -n 's/.*versionName=//p' | head -1 | tr -d '\r' >"$ANS/$1.truth"; }
+pre_truth_android() { A shell getprop ro.build.version.release | tr -d '\r' >"$ANS/$1.truth"; }
+pre_truth_timeout() { A shell settings get system screen_off_timeout | tr -d '\r' >"$ANS/$1.truth"; }
+pre_truth_dark() {
+  if A shell cmd uimode night | grep -qi 'yes'; then echo on; else echo off; fi >"$ANS/$1.truth"
+}
+# ask_pick <question>: asks; when the app opens the folder picker for a file it made, answers it.
+ask_pick() {
+  local n end=$((SECONDS + ${2:-$SLOW}))
+  n=$(($(answers) + 1))
+  send "$1" || return 1
+  until [ "$(answers)" -ge "$n" ]; do
+    if has '^Use this folder$'; then
+      tap '^Use this folder$'
+      sleep 2
+      has '^Allow$' && tap '^Allow$'
+    fi
+    [ $SECONDS -ge $end ] && { note "timed out waiting for answer $n"; return 1; }
+    sleep 3
+  done
+  sleep 3
+}
+# send_double <question>: types it and taps Send twice, as fast as adb can (one question must come of it).
+send_double() {
+  local c n
+  n=$(($(answers) + 1))
+  tap '^(Ask Sidekick|Ask about it)$' || return 1
+  sleep 1
+  type_text "$1"
+  sleep 2
+  c=$(where '^Send$') || { note 'no Send button found'; return 1; }
+  # shellcheck disable=SC2086
+  A shell "input tap $c; input tap $c"
+  wait_answers "$n" || return 1
+  sleep 20
+  [ "$(answers)" -eq "$n" ] || { note "double tap made $(($(answers) - n + 1)) questions"; return 1; }
+}
+chat_step() {
+  local id=$1 pre=$2 q=$3 before
+  [ "$pre" = - ] && pre=''
+  note "chat $id: $q"
+  case $pre in
+    truth_*) "pre_$pre" "$id" ;;
+    cold_start)
+      A shell am force-stop "$PKG"
+      sleep 2
+      A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+      ;;
+  esac
+  before=$(ftexts 2>/dev/null)
+  case $pre in
+    pick_folder) ask_pick "$q" || note "$id: no answer in time" ;;
+    double_send) send_double "$q" || note "$id: double send" ;;
+    leave_and_return)
+      # Sent, then the app is swept away before the answer; opened again, the question waits there.
+      send "$q" && sleep 2
+      A shell am force-stop "$PKG"
+      sleep 3
+      A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+      wait_log 'waiting messages from the last open' 90 || true
+      ;;
+    entry_interpret)
+      A shell "am start -a android.intent.action.VIEW -d 'sidekick://?entry=interpret&t=$(date +%s)'" >/dev/null
+      wait_for "$q" 60 || true
+      ;;
+    *) ask "$q" || note "$id: no answer in time" ;;
+  esac
+  sleep 4
+  capture_answer "$id" "$q" "$before"
+  case $pre in
+    back_after)
+      A shell input keyevent KEYCODE_BACK
+      sleep 1
+      A shell input keyevent KEYCODE_BACK
+      sleep 1
+      home >/dev/null 2>&1 || true
+      ;;
+  esac
+}
+run_chat_group() {
+  local g=$1 id mode video at q fail=0
+  mkdir -p "$ANS"
+  [ -f "$META" ] || echo '{"startedAtMs":{},"tzSeconds":0}' >"$META"
+  while IFS=$'\t' read -r id mode video at q <&3; do
+    chat_step "$id" "$at" "$q"
+  done 3< <(python3 "$EMU_SCORE" plan "$g")
+  APP_LOG="$LOGS/app.log" python3 "$EMU_SCORE" score "$g" "$ANS" "$META" "$LOGS/$g.jsonl" | tee -a "$LOGS/results.txt"
+  [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  return $fail
+}
+flow_chat_phone() { run_chat_group chat_phone; }
+flow_chat_control() { run_chat_group chat_control; }
+flow_chat_trust() { run_chat_group chat_trust; }
+flow_chat_start() { run_chat_group chat_start; }
+flow_chat_files() { run_chat_group chat_files; }
+
+# ---------- the video flows ----------
+VIDEO_FLOWS=(video_live video_walk video_desk video_keys video_count video_signs video_files video_more)
+EMU_SCORE="$HERE/video-fixtures/emu-score.py"
+VLOG="$LOGS/video.log"
+ANS="$LOGS/answers"
+META="$LOGS/video-meta.json"
+vlog_pid=''
+# Seconds the frames of a played video get to be taken into memory before it is asked about (the app
+# drains the camera's journal every 30 s and makes a vector of each picture on the emulator's CPU).
+SETTLE=${SETTLE:-600}
+
+ftexts() { dump && python3 "$UI" fulltexts "$DUMP"; }
+devms() { echo $(( $(A shell date +%s | tr -d '\r') * 1000 )); }
+
+# replay <name without .mp4> [speed] [start second] [noloop]   (dev.sidekick.debug.REPLAY)
+replay() {
+  local args=(--es file "$1.mp4" --ef speed "${2:-1.0}" --ef start "${3:-0}")
+  [ "${4:-}" = noloop ] && args+=(--ez loop false)
+  A shell am start -a dev.sidekick.debug.REPLAY "${args[@]}" >/dev/null
+}
+replay_stop() { A shell am start -a dev.sidekick.debug.REPLAY --ez stop true >/dev/null 2>&1; }
+# grep -c prints 0 and exits 1 when nothing matches, so `|| echo 0` would print two lines.
+frames_seen() { local n; n=$(grep -ac '\[replay\] frame' "$VLOG" 2>/dev/null) || true; echo "${n:-0}"; }
+# wait_frames <n more than now> [seconds]: until the replay camera has handed that many more frames on.
+wait_frames() {
+  local want=$(( $(frames_seen) + $1 )) end=$((SECONDS + ${2:-120}))
+  until [ "$(frames_seen)" -ge "$want" ]; do
+    [ $SECONDS -ge $end ] && { note "no replay frames (wanted $1 more)"; return 1; }
+    sleep 2
+  done
+}
+video_log_start() {
+  [ -n "$vlog_pid" ] && return 0
+  : >"$VLOG"
+  A logcat -v epoch SidekickReplay:I SidekickCapture:I '*:S' >>"$VLOG" 2>&1 &
+  vlog_pid=$!
+  mkdir -p "$ANS"
+  python3 - "$META" "$(A shell date +%z | tr -d '\r')" <<'PY'
+import json, sys
+z = sys.argv[2]
+sign = -1 if z.startswith('-') else 1
+json.dump({'startedAtMs': {}, 'tzSeconds': sign * (int(z[1:3]) * 3600 + int(z[3:5]) * 60)}, open(sys.argv[1], 'w'))
+PY
+}
+video_log_stop() { [ -n "$vlog_pid" ] && kill "$vlog_pid" 2>/dev/null; vlog_pid=''; }
+# meta_started <video>: when the replay of this video began on the phone's clock (for "when did I see" answers).
+meta_started() {
+  local ms
+  ms=$(grep -a "\[replay\] started file=$1.mp4" "$VLOG" | tail -1 | sed -n 's/.*startedAt=\([0-9]*\).*/\1/p')
+  [ -n "$ms" ] && python3 - "$META" "$1" "$ms" <<'PY'
+import json, sys
+m = json.load(open(sys.argv[1]))
+m['startedAtMs'][sys.argv[2]] = int(sys.argv[3])
+json.dump(m, open(sys.argv[1], 'w'))
+PY
+}
+# camera_on: Live camera on, with a plain grey clip in the camera's place (the emulator has no lens it
+# could film; the replay takes the USB camera's place), so nothing of a test video is in memory yet.
+camera_on() {
+  replay SK-BLANK 1.0 0
+  sleep 2
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://?entry=camera&t=$(date +%s)'" >/dev/null
+  wait_frames 3 150 || { shot video_no_camera; return 1; }
+  shot video_camera_on
+}
+# play_video <name>: the whole video from its start, once; then the pictures get time to be taken in.
+play_video() {
+  local dur
+  dur=$(python3 -c "import json,sys; print(int(json.load(open(sys.argv[1]))['duration']))" "$HERE/video-fixtures/truth/$1.json")
+  note "playing $1 ($dur s), then $SETTLE s to be taken in"
+  replay "$1" 1.0 0 noloop
+  sleep 4
+  meta_started "$1"
+  wait_frames 5 60 || return 1
+  sleep $((dur + 3))
+  sleep "$SETTLE"
+}
+# live_start: between typing a question and sending it: the video runs up to the second to ask at
+# (half speed, 4 s ahead: the Send tap lands about then).
+LIVE_VIDEO='' LIVE_AT=0
+live_start() {
+  local start
+  start=$(python3 -c "print(max(0, $LIVE_AT - 4))")
+  replay "$LIVE_VIDEO" 0.5 "$start"
+  wait_frames 2 60 || true
+  sleep 1
+}
+# capture_answer <id> <question> <screen text from before the question>: what the answer added to the screen.
+capture_answer() {
+  local id=$1 q=$2 before=$3
+  mkdir -p "$ANS"
+  ftexts 2>/dev/null >"$ANS/$id.all"
+  comm -13 <(printf '%s\n' "$before" | sort -u) <(sort -u "$ANS/$id.all") | grep -vxF "$q" >"$ANS/$id.txt"
+  [ -s "$ANS/$id.txt" ] || rm -f "$ANS/$id.txt"
+  shot "video-$id"
+}
+# video_ask <id> <question>: asks in the chat, keeps what the answer added to the screen.
+# dump_frames <tag> [n]: the newest n pictures the camera kept (its journal, and the live look's copies) as
+# base64 lines in the log (FRAMEB64 <tag>-<i> <name> <bytes>, then the data in 3000-character lines), to be
+# decoded and looked at: `grep '^FRAMEB64 <tag>-0 ' log | cut -d' ' -f3- | base64 -d > x.jpg`.
+ROOTAPP=''
+# inapp <shell command>: run in the app's data folder (run-as on a debuggable build, else as root).
+inapp() {
+  local b
+  b=$(printf '%s' "$*" | base64 -w0) # the command travels encoded, so the phone's shell sees no quotes of ours
+  if [ -n "$ROOTAPP" ]; then A exec-out sh -c "'cd /data/data/$PKG && echo $b | base64 -d | sh'"
+  else A exec-out run-as "$PKG" sh -c "'echo $b | base64 -d | sh'"; fi
+}
+dump_frames() {
+  local tag=$1 n=${2:-3} f i=0 out
+  if [ -z "$ROOTAPP" ] && ! inapp true >/dev/null 2>&1; then
+    A root >/dev/null 2>&1 && sleep 3 && ROOTAPP=1
+  fi
+  for f in $(inapp "ls -t \$(find files/camera/frames cache/camera-live -type f -name '*.jpg' 2>/dev/null) 2>/dev/null | head -$n" | tr -d '\r'); do
+    out="$LOGS/frame-$tag-$i.jpg"
+    inapp "cat $f" >"$out" 2>/dev/null
+    echo "FRAMEB64 $tag-$i $f $(stat -c %s "$out")"
+    base64 -w 3000 "$out" | sed "s/^/FRAMEB64 $tag-$i /"
+    i=$((i + 1))
+  done
+  [ "$i" -gt 0 ] || echo "FRAMEB64 $tag none (no pictures found in the app's folder)"
+}
+# diag_memory: what the camera memory holds after a group (for reading a recall miss), and what the look tool did.
+diag_memory() {
+  echo "MEMDIAG $1: stored pictures $(inapp 'find files/camera/frames -type f -name "*.jpg" | wc -l' | tr -d '\r'), waiting $(inapp 'ls files/camera/pending 2>/dev/null | wc -l' | tr -d '\r')"
+  echo "MEMDIAG $1: journal lines $(inapp 'wc -l < files/data/frames.jsonl' | tr -d '\r'), with a big-model vector $(inapp 'grep -c "\"vector\":\[" files/data/frames.jsonl' | tr -d '\r'), with a fast vector $(inapp 'grep -c "\"vec2\":\[" files/data/frames.jsonl' | tr -d '\r')"
+  grep -aE '\[look\]|\[recall\]|\[decide\]' "$LOGS/app.log" 2>/dev/null | tail -12 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
+}
+video_ask() {
+  local id=$1 q=$2 before
+  note "ask $id: $q"
+  before=$(ftexts 2>/dev/null)
+  ask "$q" || note "$id: no answer in time"
+  sleep 4
+  capture_answer "$id" "$q" "$before"
+  # The video second the replay was at when the question was sent (for reading the log).
+  grep -a '\[replay\] frame' "$VLOG" 2>/dev/null | tail -1 | sed -n 's/.*video=\([0-9.]*\).*/\1/p' >"$ANS/$id.video"
+}
+# rig_checks: the replay camera itself (feat-vid-rig G12, G15, G16, G17), from the replay's own log.
+rig_checks() {
+  local fail=0 since
+  since=$(devms); replay SK-WALK-01 1.0 36; sleep 12
+  python3 "$EMU_SCORE" rig "$VLOG" start "$since" 36 | sed 's/^/G17 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  since=$(devms); replay SK-WALK-01 2.0 0; sleep 25
+  python3 "$EMU_SCORE" rig "$VLOG" speed "$since" 2 | sed 's/^/G15 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  since=$(devms); replay SK-WALK-01 1.0 0; sleep 40
+  python3 "$EMU_SCORE" rig "$VLOG" lag "$since" | sed 's/^/G12 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  since=$(devms); replay SK-WALK-01 1.0 80 noloop; sleep 16
+  python3 "$EMU_SCORE" rig "$VLOG" end "$since" 90 | sed 's/^/G16 /' | tee -a "$LOGS/results.txt"; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  logged 'FATAL EXCEPTION' && fail=1
+  grep -aq '\[replay\] failed' "$VLOG" && { note 'the replay camera failed'; fail=1; }
+  return $fail
+}
+
+run_video_group() {
+  local g=$1 id mode video at q played='' on='' shared='' fail=0
+  video_log_start
+  [ "$g" = video_live ] && { camera_on || return 1; rig_checks || fail=1; }
+  while IFS=$'\t' read -r id mode video at q <&3; do
+    case $mode in
+      live)
+        [ -n "$on" ] || { camera_on || return 1; on=1; }
+        LIVE_VIDEO=$video LIVE_AT=$at BEFORE_SEND=live_start video_ask "$id" "$q"
+        case $id in L1|L2) dump_frames "$id" 2 ;; esac
+        replay SK-BLANK 1.0 0
+        ;;
+      recall)
+        case " $played " in *" $video "*) ;; *)
+          camera_on || return 1
+          play_video "$video" || fail=1
+          played="$played $video"
+          idle >/dev/null || true
+          ;;
+        esac
+        video_ask "$id" "$q"
+        ;;
+      typed) video_ask "$id" "$q" ;;
+      chat) chat_step "$id" "$at" "$q" ;;
+      lock)
+        camera_on || return 1
+        replay "$video" 1.0 0
+        wait_frames 3 60 || true
+        local n0 gained v
+        n0=$(frames_seen)
+        sleep 5
+        A shell input keyevent KEYCODE_SLEEP
+        sleep 30
+        A shell input keyevent KEYCODE_WAKEUP
+        sleep 2
+        A shell input swipe 500 1600 500 400
+        sleep 3
+        gained=$(($(frames_seen) - n0))
+        v=$(grep -a '\[replay\] frame' "$VLOG" | tail -1 | sed -n 's/.*video=\([0-9.]*\).*/\1/p')
+        if [ "$gained" -ge 5 ] && python3 -c "import sys; sys.exit(0 if float('${v:-0}') >= 30 else 1)"; then
+          echo "ok frames=$gained video=$v" >"$ANS/$id.txt"
+        else
+          echo "fail frames=$gained video=${v:-none}" >"$ANS/$id.txt"
+        fi
+        home >/dev/null 2>&1 || true
+        ;;
+      airplane)
+        A shell cmd connectivity airplane-mode enable
+        sleep 5
+        video_ask "$id" "$q"
+        A shell cmd connectivity airplane-mode disable
+        sleep 10
+        ;;
+      file)
+        if [ -z "$shared" ]; then
+          share "$video-cc.mp4" video/mp4
+          wait_for '^Ask about it$' 120 || { note 'the video was not taken as a file'; return 1; }
+          shared=1
+        fi
+        video_ask "$id" "$q"
+        ;;
+    esac
+  done 3< <(python3 "$EMU_SCORE" plan "$g")
+  replay_stop
+  case $g in video_walk|video_keys|video_count|video_desk|video_signs) diag_memory "$g" ;; esac
+  case $g in video_walk|video_keys|video_count) dump_frames "$g" 3 ;; esac
+  [ -z "$shared" ] || tap '^Stop asking about this$' >/dev/null 2>&1
+  APP_LOG="$LOGS/app.log" python3 "$EMU_SCORE" score "$g" "$ANS" "$META" "$LOGS/$g.jsonl" | tee -a "$LOGS/results.txt"
+  [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+  # What the camera's journal took in (frames kept, embedded, the time each pass took), to read a miss against.
+  { echo "journal: $(grep -ac 'journaled' "$VLOG") passes; last:"; grep -a 'journaled' "$VLOG" | tail -3 | cut -c1-160; } | tee -a "$LOGS/results.txt"
+  if python3 "$HERE/../bench/video/phone-results.py" "$VLOG" >"$LOGS/$g-measure.txt" 2>&1; then head -20 "$LOGS/$g-measure.txt"; fi
+  return $fail
+}
+flow_video_live() { run_video_group video_live; }
+flow_video_walk() { run_video_group video_walk; }
+flow_video_desk() { run_video_group video_desk; }
+flow_video_keys() { run_video_group video_keys; }
+flow_video_count() { run_video_group video_count; }
+flow_video_signs() { run_video_group video_signs; }
+flow_video_files() { run_video_group video_files; }
+flow_video_more() { run_video_group video_more; }
+
 # ---------- commands ----------
 case "${1:-}" in
   setup)
@@ -481,6 +828,15 @@ case "${1:-}" in
     for f in "$models"/*.litertlm; do A push "$f" "$EXT/models/" >/dev/null || exit 1; done
     python3 "$HERE/android-test-files.py" "$FILES" >/dev/null || exit 1
     for f in "$FILES"/sk-test-*; do A push "$f" "$TEST/" >/dev/null || exit 1; done
+    # The video flows: the generated test videos, where the replay camera reads them and where a file
+    # is shared from.
+    if [ -n "${VIDEOS:-}" ]; then
+      A shell mkdir -p "$EXT/replay"
+      for f in "$VIDEOS"/*.mp4; do
+        A push "$f" "$EXT/replay/" >/dev/null || exit 1
+        A push "$f" "$TEST/" >/dev/null || exit 1
+      done
+    fi
     # Bench links run only with this file (src/app/bench.tsx).
     A shell touch "$EXT/bench-links"
     A shell ls -la "$EXT/models" "$TEST"
@@ -517,6 +873,7 @@ case "${1:-}" in
       home >/dev/null 2>&1 || true
     done
     kill "$applog" "$syslog" 2>/dev/null
+    video_log_stop
     grep -aE '\[(ask|decide|flows|bench|interpret|download|setup|llm)\]' "$LOGS/app.log" \
       >"$LOGS/summary.log" || true
     fail=0
@@ -530,7 +887,7 @@ case "${1:-}" in
     cat "$LOGS/results.txt"
     exit $fail
     ;;
-  list) printf '%s\n' "${FLOWS[@]}" ;;
+  list) printf '%s\n' "${FLOWS[@]}" "${VIDEO_FLOWS[@]}" ;;
   *)
     sed -n '2,12p' "$0"
     exit 2

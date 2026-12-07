@@ -8,12 +8,15 @@ import SidekickNative, {
 import { cameraConfigFor, cameraNotice, cameraStartTook, iphoneCameraConfig } from './camera-logic';
 import { currentTuning } from './device-profile';
 import { isDownloaded, modelPath } from './downloads';
-import { EMBEDDER_FILE, OCR_FILES } from './models';
+import { fastVisionReady, fetchFastEmbedderInBackground } from './fast-embed';
+import { EMBEDDER_FILE, FAST_EMBED_FILES, OCR_FILES } from './models';
 import { notices } from './notices';
 import { getSettings, onSettingsChange } from './settings';
 import { EMBED_DIMS } from '@/memory/db';
 import { feedLiveFrame, ingestFrames } from '@/memory/frames';
 import { errorLabel } from './log';
+import { noteFeedStarted, noteFeedStopped } from './recent-view';
+import { FEED_TAIL_FRAMES } from './recent-view-logic';
 
 /**
  * Live camera memory: the native recorder (in the listening service) samples frames, embeds
@@ -101,6 +104,7 @@ function config() {
     ),
     embedModelPath: isDownloaded(EMBEDDER_FILE) ? modelPath(EMBEDDER_FILE) : null,
     dims: EMBED_DIMS,
+    fastVisionPath: fastVisionReady() ? modelPath(FAST_EMBED_FILES.vision) : null,
     ocrDetPath: ocr ? modelPath(OCR_FILES.det) : null,
     ocrRecPath: ocr ? modelPath(OCR_FILES.rec) : null,
     ocrDictPath: ocr ? modelPath(OCR_FILES.dict) : null,
@@ -110,6 +114,7 @@ function config() {
 /** Starts live camera memory. Needs the camera permission already granted; false if it can't. */
 export function startLiveCamera(): boolean {
   if (!supported) return false;
+  fetchFastEmbedderInBackground();
   try {
     const accepted = SidekickNative.cameraStart(config());
     let running = false;
@@ -120,6 +125,7 @@ export function startLiveCamera(): boolean {
     }
     const ok = cameraStartTook(accepted, running, AppState.currentState === 'active');
     setIngest(ok);
+    if (ok) noteFeedStarted();
     listeners.forEach((l) => l(ok));
     return ok;
   } catch (e) {
@@ -128,8 +134,18 @@ export function startLiveCamera(): boolean {
   }
 }
 
+/** The feed's last seconds are kept in the app's own storage for a follow-up (recent-view.ts). */
+function keepFeedTail() {
+  try {
+    noteFeedStopped(SidekickNative.cameraLatestFrames(FEED_TAIL_FRAMES * 3));
+  } catch (e) {
+    console.log(`[view] feed tail not kept: ${errorLabel(e)}`);
+  }
+}
+
 export function stopLiveCamera() {
   if (!supported) return;
+  keepFeedTail();
   try {
     SidekickNative.cameraStop();
   } catch {
@@ -238,6 +254,7 @@ export function watchLiveCamera(): () => void {
   });
   const sub = SidekickNative.addListener('onCamera', (e) => {
     if (e.kind === 'status') {
+      if (!e.running) keepFeedTail();
       setIngest(e.running);
       listeners.forEach((l) => l(e.running));
       return;

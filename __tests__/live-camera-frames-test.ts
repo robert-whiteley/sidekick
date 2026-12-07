@@ -138,15 +138,58 @@ describe('journal lines', () => {
     const { parseFrameLine } = load<Frames>('android', '@/memory/frames');
     const a = parseFrameLine(JSON.stringify(v1));
     const b = parseFrameLine(JSON.stringify(v2));
-    expect(a).toEqual({
+    expect(a).toMatchObject({
       kind: 'frame',
       at: 10,
       path: '/f.jpg',
       vector: [0, 0, 0, 1],
       ocrNeeded: false,
       stillPath: undefined,
+      vec2: null,
     });
-    expect(b).toEqual(a);
+    // The same frame; version 2 only adds what it knows beyond.
+    expect(b).toMatchObject({
+      at: 10,
+      path: '/f.jpg',
+      vector: [0, 0, 0, 1],
+      thumb: '/t.jpg',
+      lens: 'wide',
+    });
+  });
+
+  test('a version 2 line carries the fast vector, quality numbers and lens', () => {
+    const { parseFrameLine } = load<Frames>('android', '@/memory/frames');
+    const vec2 = Array.from({ length: 512 }, (_, i) => (i % 255) - 127);
+    const f = parseFrameLine(
+      JSON.stringify({
+        ...v2,
+        vec2,
+        thumb: '/t.jpg',
+        sharp: 90,
+        dark: 0.2,
+        motion: 0.1,
+        src: 'usb',
+        lens: 'usb',
+      }),
+    );
+    expect(f?.vec2).toHaveLength(512);
+    expect(f).toMatchObject({
+      thumb: '/t.jpg',
+      sharp: 90,
+      dark: 0.2,
+      motion: 0.1,
+      src: 'usb',
+      lens: 'usb',
+    });
+  });
+
+  test('a fast vector of the wrong size is dropped, the frame is kept; unknown sources are ignored', () => {
+    const { parseFrameLine } = load<Frames>('android', '@/memory/frames');
+    const f = parseFrameLine(JSON.stringify({ ...v2, vec2: [1, 2, 3], src: 'laser', sharp: 'x' }));
+    expect(f).not.toBeNull();
+    expect(f?.vec2).toBeNull();
+    expect(f?.src).toBeUndefined();
+    expect(f?.sharp).toBeUndefined();
   });
 
   test('a version 2 line with no vector yet still reads', () => {

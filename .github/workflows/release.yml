@@ -75,14 +75,30 @@ on:
         default: false
 permissions:
   contents: read
-  actions: read # scripts/ship-kind.mjs reads the store runtimes earlier releases recorded
+  actions: read # scripts/ship-kind.mjs and scripts/heavy.mjs read the store runtimes earlier releases recorded
 # A dry run never waits for, or displaces, a waiting release.
 concurrency: ${{ inputs.dry_run == true && 'release-dry-run' || 'release' }}
 defaults:
   run:
     shell: bash # with pipefail, so a step piped into tee still fails
 jobs:
+  # Nothing is built, uploaded or updated while a heavy check (emulator flows, model benches,
+  # CodeQL) is red on main, or has not finished for this commit. Fix forward first.
+  gate:
+    if: inputs.dry_run != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/heavy.mjs gate "$GITHUB_SHA" --wait 220
   plan:
+    needs: gate
+    if: ${{ !cancelled() && (needs.gate.result == 'success' || needs.gate.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -366,6 +382,9 @@ jobs:
           unzip -o -q "$IPA" 'Payload/*.app/PlugIns/SidekickWidgets.appex/Info.plist' -d "$RUNNER_TEMP/ipa"
           widgets=$(plutil -extract CFBundleVersion raw "$RUNNER_TEMP"/ipa/Payload/*.app/PlugIns/SidekickWidgets.appex/Info.plist)
           [ "$widgets" = "$N" ] || { echo "::error::the widget extension's CFBundleVersion is $widgets, not $N"; exit 1; }
+          unzip -o -q "$IPA" 'Payload/*.app/PlugIns/SidekickShare.appex/Info.plist' -d "$RUNNER_TEMP/ipa"
+          share=$(plutil -extract CFBundleVersion raw "$RUNNER_TEMP"/ipa/Payload/*.app/PlugIns/SidekickShare.appex/Info.plist)
+          [ "$share" = "$N" ] || { echo "::error::the share extension's CFBundleVersion is $share, not $N"; exit 1; }
           runtime=$(npx expo-updates runtimeversion:resolve --platform ios | node -p 'JSON.parse(require("fs").readFileSync(0)).runtimeVersion')
           echo "iOS: built here in $(( ($(date +%s) - start) / 60 )) min, build $build, $(du -h "$IPA" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "build=$build" >> "$GITHUB_OUTPUT"

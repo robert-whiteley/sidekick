@@ -70,6 +70,13 @@ test('edit_photo only with a photo, draft only with a draft, research always', a
   expect(await pickFor('edit_photo', { photo: true })).toMatchObject({ tool: 'edit_photo' });
 });
 
+test('lens_search (Google Lens) is offered only with a photo', async () => {
+  expect(await offerFor({})).not.toMatch(/^lens_search: /m);
+  expect(await offerFor({ photo: true })).toMatch(/^lens_search: .*Google Lens/m);
+  expect(await pickFor('lens_search', {})).toEqual({ kind: 'answer' });
+  expect(await pickFor('lens_search', { photo: true })).toMatchObject({ tool: 'lens_search' });
+});
+
 test('card acts only from its own pass, asked first while a confirmation card waits', async () => {
   const words = 'Delete 1 reminder from Sidekick: “water the test plants”? This can’t be undone.';
   const card = { text: words, question: 'Delete the reminder to water the test plants' };
@@ -303,7 +310,7 @@ test("the reply pass keeps its own short prompt read in, next to the sorter's", 
 
 test('look (what the live camera sees now) is offered unless a photo or file comes with the request', async () => {
   const plain = await systemFor({});
-  expect(plain).toMatch(/^look: .*right now/m);
+  expect(plain).toMatch(/^look: .*what the camera sees now/m);
   expect(plain).toMatch(/\nlook$/m); // its example
   expect(plain).toMatch(/^watch: .*not what it sees now/m);
   expect(await pickFor('look', {})).toMatchObject({ tool: 'look' });
@@ -330,7 +337,7 @@ test('with the live camera on, the request says so; the kept prompt is the same'
   mockAsk.mockClear();
   await decideRequest('What does the sign say?', { device: { cameraOn: true } });
   expect(mockAsk.mock.calls[0][0]).toBe('Request (with the camera on): What does the sign say?');
-  expect(await systemFor({})).toMatch(/^look: .*what a sign or label in view says/m);
+  expect(await systemFor({})).toMatch(/^look: .*what a sign in view says/m);
   // A photo sent is what the request is about, camera or not.
   mockAsk.mockClear();
   await decideRequest('What is this?', { photo: true, device: { cameraOn: true } });

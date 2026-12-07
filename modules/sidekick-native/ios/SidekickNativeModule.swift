@@ -305,6 +305,35 @@ public class SidekickNativeModule: Module {
       }
     }
 
+    // A page that needs JavaScript: loaded in a browser view nobody sees, with nothing kept and
+    // no way into the app, and its text handed back (PageRender.swift). Nil when it can't be shown.
+    AsyncFunction("renderPage") {
+      (url: String, userAgent: String, timeoutMs: Int, maxChars: Int, promise: Promise) in
+      Task { @MainActor in
+        promise.resolve(await PageRender.render(url, userAgent, timeoutMs, maxChars))
+      }
+    }
+
+    // A video the user gave a link to, read in a player nobody sees (VideoPlayer.swift): captions
+    // and pictures, nothing downloaded. The app asks (step) and reads back (poll); the page never calls.
+    AsyncFunction("videoPlayerStart") {
+      (url: String, userAgent: String, script: String, timeoutMs: Int, promise: Promise) in
+      Task { @MainActor in
+        promise.resolve(await VideoPlayer.start(url, userAgent, script, timeoutMs))
+      }
+    }
+    Function("videoPlayerStep") { (name: String, args: String) -> Bool in
+      let ok = VideoPlayer.stepAllowed(name, args)
+      if ok { Task { @MainActor in VideoPlayer.step(name, args) } }
+      return ok
+    }
+    AsyncFunction("videoPlayerPoll") { (promise: Promise) in
+      Task { @MainActor in promise.resolve(await VideoPlayer.poll()) }
+    }
+    Function("videoPlayerStop") { () -> Void in
+      Task { @MainActor in VideoPlayer.stop() }
+    }
+
     Function("pdfCanReadText") { () -> Bool in true }
 
     AsyncFunction("pdfPageText") { (uri: String, index: Int) -> [String: Any] in
@@ -382,6 +411,22 @@ public class SidekickNativeModule: Module {
     }
     AsyncFunction("healthRead") { (type: String, from: Double, to: Double, promise: Promise) in
       Health.read(type, from, to) { promise.resolve($0) }
+    }
+
+    // What the Share sheet's "Sidekick" left in the App Group folder (ShareInbox.swift).
+    Function("shareTake") { () -> String? in ShareInbox.take() }
+
+    // Apple Home (HomeKit.swift): the accessories, one write, a scene. Apple's permission sheet
+    // shows on the first call that needs the homes.
+    Function("homeKitStatus") { () -> String in HomeKit.shared.status() }
+    AsyncFunction("homeKitList") { (promise: Promise) in
+      HomeKit.shared.list { promise.resolve($0) }
+    }
+    AsyncFunction("homeKitWrite") { (id: String, name: String, value: Double, promise: Promise) in
+      HomeKit.shared.write(id, name, value) { promise.resolve($0) }
+    }
+    AsyncFunction("homeKitRunScene") { (id: String, promise: Promise) in
+      HomeKit.shared.runScene(id) { promise.resolve($0) }
     }
 
     // Sidekick's own memory now and its peak (the system's footprint counters for this app),

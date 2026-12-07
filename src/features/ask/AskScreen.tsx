@@ -32,6 +32,7 @@ import {
   Toggle,
   useKeyboardUp,
   useScheme,
+  useOnScreen,
 } from '@/ui';
 
 import { type Heard, heardLine } from '@/engine/decide-logic';
@@ -64,7 +65,7 @@ import {
 } from '@/engine/live-camera';
 import { setPreviewGrab } from '@/engine/camera-preview';
 import { notices } from '@/engine/notices';
-import { recordFailure } from '@/engine/shown-state';
+import { recordFailure, recordOffers } from '@/engine/shown-state';
 import { errorDetailsFor } from '@/engine/error-details';
 import {
   AnswerWatch,
@@ -139,7 +140,6 @@ import { getSettings } from '@/engine/settings';
 import { StreamingSpeaker } from '@/engine/speaker';
 import { Conversation } from '@/engine/conversation';
 import { IPHONE, onIphone, platformText } from '@/engine/platform-text';
-import { wantsCameraNow } from '@/memory/search-logic';
 import { embedWhenIdle } from '@/memory/embed-idle';
 import { indexPhotosWhenIdle } from '@/memory/gallery';
 import { syncSourcesIfDue } from '@/memory/sources';
@@ -230,6 +230,8 @@ import { watchCalls } from '@/engine/call-voice';
 import type { Box } from './screen-crop-logic';
 import { NO_WORDS, screenWords, setScreenNow } from '@/engine/screen-read';
 import { DARK, LIGHT } from './theme';
+import { answerKey, MAX_ANSWER_CHARS } from '@/engine/app-intents-logic';
+import { keepFromIntent } from '@/engine/intent-keep';
 import { useEntry } from './useEntry';
 import { type SharedItem, sharedComposerText, sharedKind, watchShares } from '@/engine/share-in';
 import { isSharedBackup } from '@/backup/backup-logic';
@@ -346,11 +348,6 @@ export function AskScreen({
     questionRef.current = typeof next === 'function' ? next(questionRef.current) : next;
     setQuestionState(questionRef.current);
   }, []);
-  /** The iPhone camera was opened for a question in this drawing of the screen (see ask). */
-  const openingCameraRef = useRef(false);
-  useEffect(() => {
-    openingCameraRef.current = false;
-  });
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const messagesRef = useRef(messages);
   // Flipping an answer's versions saves the one shown (chooseAnswerVersion), one flip at a time;
@@ -405,6 +402,8 @@ export function AskScreen({
   /** A spoken answer is still being said: background passes are held until the voice is idle. */
   const awaitingVoiceRef = useRef(false);
   const busyRef = useRef(true);
+  /** A Shortcut waiting for the answer to this question (app-intents-logic.ts answerKey). */
+  const intentReplyRef = useRef<{ token: string; q: string } | null>(null);
   const askRef = useRef<(q: string, followUp?: boolean, heard?: Heard) => void>(() => {});
   // A routine run shown like a question (routines.ts): its label and "routine" mode for ask().
   const routineRef = useRef<{ label: string } | null>(null);
@@ -498,6 +497,27 @@ export function AskScreen({
     setFilePendingState(on);
   }, []);
   const [cameraReady, setCameraReady] = useState(false);
+  // What the screen shows besides the messages, for the help tool's "screen" part.
+  useOnScreen('chat:status', status && `Status line under the messages: ${status}`);
+  useOnScreen(
+    'chat:progress',
+    progress && `Step shown inside the answer being written: ${progress}`,
+  );
+  useOnScreen(
+    'chat:editing',
+    editingQueued
+      ? 'Banner above the field [Cancel]: Editing a queued message: it waits until you send.'
+      : editing &&
+          'Banner above the field [Cancel]: Editing your last question: sending replaces it and its answer.',
+  );
+  useOnScreen(
+    'chat:attachment',
+    attachment && !filePending
+      ? `Bar above the field: ${attachment.kind} "${attachment.name}" attached to the next message`
+      : screen && 'Bar above the field: a screenshot of another screen waits for a question',
+  );
+  useOnScreen('chat:listening', listening && 'Listen is on (the ear button at the top)');
+  useOnScreen('chat:live', live && 'The live camera is on above the chat');
   // Opened hands-free (tile, widget, assistant) or the mic was tapped: a tap, or a timeout, ends it.
   const handsFree = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdEndRef = useRef<() => void>(() => {});
@@ -1572,40 +1592,6 @@ export function AskScreen({
         ? target
         : null;
     if (editingRef.current) setEditing(null);
-    // iPhone with Live off: nothing to look through. "What am I looking at?" with no photo
-    // opens the camera instead of asking the model blind; the shutter puts the photo in the
-    // composer with the question, and Send asks.
-    // With Live on there is something to look through: the question is asked as it is.
-    if (
-      onIphone() &&
-      !liveCameraOn() &&
-      !grab &&
-      !photoNow &&
-      !att &&
-      !manyNow &&
-      wantsCameraNow(q)
-    ) {
-      // The words stay in the box here (the photo goes with them), so a second press handled
-      // before the screen has drawn again is told apart by this flag, not by an empty box.
-      if (openingCameraRef.current) return;
-      openingCameraRef.current = true;
-      const at = Date.now();
-      const allowed = permission?.granted || (await requestPermission()).granted;
-      if (allowed) setUseCamera(true);
-      setQuestion(q === DEFAULT_PHOTO_QUESTION ? '' : q);
-      setMessages((m) => [
-        ...m,
-        { id: `u${at}`, role: 'user', text: q, at, spoken: voiced },
-        {
-          id: `a${at}`,
-          role: 'assistant',
-          text: allowed ? IPHONE.cameraOpened : IPHONE.takePhotoFirst,
-          at,
-        },
-      ]);
-      if (!allowed) setStatus('Camera permission is needed.');
-      return;
-    }
     if (typed) setQuestion('');
     takeComposer();
     // Asking brings the chat to its end, to follow the answer.
@@ -1615,6 +1601,9 @@ export function AskScreen({
     bargedRef.current = false;
     stopReasonRef.current = null;
     answerOver();
+    // This is the question a Shortcut is waiting on: its answer is handed back when it ends.
+    const replyTo = intentReplyRef.current?.q === q ? intentReplyRef.current : null;
+    if (replyTo) intentReplyRef.current = null;
     // Questions a Send now stopped before their answer began: answered together with this one.
     const owed = owedRef.current;
     owedRef.current = [];
@@ -1771,14 +1760,13 @@ export function AskScreen({
         // With lookup on (the sorter saw no need for one): "Look it up online", one tap.
         onWebOffer: () => {
           webOffered = true;
-          if (shownFinal && !imagePath && !grab)
-            setMessages((m) =>
-              patchMessage(
-                m,
-                replyId,
-                getSettings().webLookup ? { lookupOffer: true } : { webAsk: { question: q } },
-              ),
-            );
+          if (shownFinal && !imagePath && !grab) {
+            const patch: Partial<ChatMessage> = getSettings().webLookup
+              ? { lookupOffer: true }
+              : { webAsk: { question: q } };
+            recordOffers(patch);
+            setMessages((m) => patchMessage(m, replyId, patch));
+          }
         },
         onPart: (i: number, of: number, question: string) => {
           inParts = true;
@@ -1809,15 +1797,19 @@ export function AskScreen({
           if (!o.result) return;
           const done = o.result;
           if (done.text) saidBefore += `${done.text}\n`;
+          const patch = resultPatch(done, o.question);
+          recordOffers(patch);
           setMessages((m) =>
             patchMessage(m, partId(i), {
-              ...resultPatch(done, o.question),
+              ...patch,
               stopped: o.state === 'stopped' || undefined,
             }),
           );
         },
-        onPartWebOffer: (i: number, question: string) =>
-          setMessages((m) => patchMessage(m, partId(i), { webAsk: { question } })),
+        onPartWebOffer: (i: number, question: string) => {
+          recordOffers({ webAsk: { question } });
+          setMessages((m) => patchMessage(m, partId(i), { webAsk: { question } }));
+        },
       } as Parameters<typeof answerQuestion>[3];
       // What a finished answer puts in its bubble.
       const resultPatch = (x: Answer, asked: string): Partial<ChatMessage> => ({
@@ -1868,7 +1860,11 @@ export function AskScreen({
           // A web page read once is kept for the next question about it; so are a video's
           // pictures once looked at, and a column added to a sheet.
           const page = x.page && a.kind === 'page' ? { text: x.page.text, name: x.page.title } : {};
-          if (x.page || x.update)
+          // A shared link that led to a file (a spreadsheet, a recording): that file, read, takes
+          // the link's place.
+          const linked = x.attach;
+          if (linked) setAttachment((c) => (c?.at === a.at ? { ...linked, at: a.at } : c));
+          else if (x.page || x.update)
             setAttachment((c) => (c?.at === a.at ? { ...c, ...page, ...x.update } : c));
           // A chart drawn from a sheet's numbers shows with the answer.
           const media = x.chart
@@ -1984,6 +1980,12 @@ export function AskScreen({
         return;
       }
       written = r.text;
+      // A file behind a pasted link (a spreadsheet, a recording, a video) carries on as the
+      // chat's attachment, like the same file attached.
+      if (r.attach && !att) {
+        attachmentRef.current = r.attach;
+        setAttachment(r.attach);
+      }
       const card = r.parts ? null : cardNow();
       const stopped = stopReasonRef.current ? true : undefined;
       // Android's voice says when it has finished (onVoiceIdle); background passes wait for that.
@@ -2033,16 +2035,31 @@ export function AskScreen({
             ? [{ id: `${replyId}s`, role: 'assistant' as const, text: skipped, at: Date.now() }]
             : []),
         ]);
-      else
+      else {
+        const patch = resultPatch(r, q);
+        recordOffers(patch);
         setMessages((m) =>
           patchMessage(m, replyId, {
-            ...resultPatch(r, q),
+            ...patch,
             stopped,
             // A picture is saved with its drawing, so it is not a version of a written answer.
             ...(r.picture ? { versions: undefined, version: undefined } : {}),
           }),
         );
+      }
       shownFinal = true;
+      // iPhone: the model chose the camera (look) and there is no live camera to look through
+      // (ADR 0006): the chat opens its camera; the shutter puts the photo in the composer with the
+      // question, and Send asks.
+      if (r.openCamera) {
+        const allowed = permission?.granted || (await requestPermission()).granted;
+        if (allowed) setUseCamera(true);
+        setQuestion(q === DEFAULT_PHOTO_QUESTION ? '' : q);
+        setMessages((m) =>
+          patchMessage(m, replyId, { text: allowed ? IPHONE.cameraOpened : IPHONE.takePhotoFirst }),
+        );
+        if (!allowed) setStatus('Camera permission is needed.');
+      }
       if (r.momentId != null) setMessages((m) => patchMessage(m, userId, { momentId: r.momentId }));
       if (!speak) conversation.current.answered(Date.now());
       setStatus('');
@@ -2088,6 +2105,11 @@ export function AskScreen({
       });
       stopReasonRef.current = null;
       answerOver();
+      if (replyTo)
+        SidekickNative.kvSet(
+          answerKey(replyTo.token),
+          (written || FAILED_TEXT).slice(0, MAX_ANSWER_CHARS),
+        );
       busyRef.current = false;
       // Nothing is being written now: no bubble keeps its "writing" dot (chat-logic.ts).
       setMessages(settlePending);
@@ -2388,7 +2410,20 @@ export function AskScreen({
       }
       // iPhone App Intents: a question from Siri or Shortcuts, or "What am I looking at?" (on
       // iPhone that opens the camera; the next send takes the photo).
-      if (e.kind === 'ask') return void (e.text ? ask(e.text) : undefined);
+      if (e.kind === 'ask') {
+        // From the Shortcuts action that hands the answer back: remembered until it is asked.
+        if (e.text && e.reply) intentReplyRef.current = { token: e.reply, q: e.text };
+        return void (e.text ? ask(e.text) : undefined);
+      }
+      // "Add a note" / "Remember this": kept as given, no model (intent-keep.ts).
+      if (e.kind === 'note' || e.kind === 'remember') {
+        const kind = e.kind;
+        void keepFromIntent(kind, e.text ?? '', offRecordRef.current).then((text) => {
+          const at = Date.now();
+          setMessages((m) => [...m, { id: `k${at}`, role: 'assistant', text, at }]);
+        });
+        return;
+      }
       if (e.kind === 'look') return void ask(DEFAULT_PHOTO_QUESTION);
       if (e.kind === 'capture') {
         // Stays open (the entry is cleared next) until the photo is saved.

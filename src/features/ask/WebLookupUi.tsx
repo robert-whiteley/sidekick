@@ -4,6 +4,7 @@ import { Linking, StyleSheet, View } from 'react-native';
 
 import { getSettings, onSettingsChange, updateSettings } from '@/engine/settings';
 import { browserSearchQuery, type WebSource } from '@/web/lookup';
+import { searchUrl, type SearchEngine } from '@/web/search-engine';
 import { AppText, makeStyles, radius, space, Tappable } from '@/ui';
 
 /**
@@ -93,11 +94,14 @@ export function WebSearchLink({
   query,
   getQuery = browserSearchQuery,
   open = (url: string) => Linking.openURL(url),
+  engine,
 }: {
   question: string;
   query?: string;
   getQuery?: (question: string) => Promise<string>;
   open?: (url: string) => Promise<unknown>;
+  /** The engine to open; the Settings choice when not given. */
+  engine?: SearchEngine;
 }) {
   const [opening, setOpening] = useState(false);
   if (!question.trim()) return null;
@@ -106,7 +110,7 @@ export function WebSearchLink({
     setOpening(true);
     try {
       const q = (query?.trim() || (await getQuery(question).catch(() => ''))).trim();
-      if (q) await open(`https://duckduckgo.com/?q=${encodeURIComponent(q)}`).catch(() => {});
+      if (q) await open(searchUrl(engine ?? getSettings().searchEngine, q)).catch(() => {});
     } finally {
       setOpening(false);
     }

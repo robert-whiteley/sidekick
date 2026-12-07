@@ -1,15 +1,19 @@
 import {
+  alternatesOf,
+  chatMedia,
   aroundTimes,
   confidenceThreshold,
   confidentMatches,
-  defaultSort,
-  lookFor,
+  bundlePrompt,
+  heardLines,
+  imageQuestion,
+  lookArgs,
+  lookPlan,
+  mergeSpaces,
+  whenText,
   mmr,
   needsVerify,
   rank,
-  recallIntent,
-  recallPlan,
-  recallPrompt,
   sightings,
   spread,
   verifyKeeps,
@@ -33,28 +37,78 @@ const c = (id: number, sim: number, at = id * 60_000, path: string | null = `f${
   text: '',
 });
 
-test('questions are routed to the right recall steps', () => {
-  expect(recallIntent('What am I looking at?')).toBe('live');
-  expect(recallIntent('Is that car moving?')).toBe('live');
-  expect(recallIntent('How many trees did I see this morning?')).toBe('count');
-  expect(recallIntent('What did that sign say?')).toBe('read');
-  expect(recallIntent("What was that car's number plate I saw?")).toBe('read');
-  expect(recallIntent('Where did I leave my keys?')).toBe('where');
-  expect(recallIntent('When did I last see a red car?')).toBe('where');
-  expect(recallIntent('Was the dog I saw moving towards me?')).toBe('movement');
-  expect(recallIntent('Did I see a red car today?')).toBe('seen');
-  expect(recallIntent("What's Sam's number?")).toBe('none');
-  expect(recallIntent('Remind me to call mum')).toBe('none');
-  expect(recallPlan('none', false)).toEqual([]);
-  expect(recallPlan('seen', true)).toEqual(['search', 'browse', 'verify']);
-  expect(recallPlan('movement', false)).toContain('around');
-  expect(recallPlan('read', false)).toContain('closer');
+test('the look arguments are read as the model wrote them, with no words guessed', () => {
+  expect(lookArgs({})).toEqual({
+    thing: '',
+    when: '',
+    earlier: false,
+    during: '',
+    count: false,
+    show: 'photo',
+    order: 'newest',
+  });
+  expect(
+    lookArgs({
+      thing: ' keys ',
+      when: 'yesterday',
+      earlier: true,
+      count: 'true',
+      show: 'clip',
+      order: 'oldest',
+    }),
+  ).toEqual({
+    thing: 'keys',
+    when: 'yesterday',
+    earlier: true,
+    during: '',
+    count: true,
+    show: 'clip',
+    order: 'oldest',
+  });
+  // Anything else is the default, never a guess.
+  expect(lookArgs({ show: 'video', order: 'best', earlier: 'yes', thing: 5 })).toEqual(
+    lookArgs({}),
+  );
+  expect(lookArgs(null)).toEqual(lookArgs({}));
 });
 
-test('"where / last seen" sorts newest first, "first time" oldest, else best match', () => {
-  expect(defaultSort('where')).toBe('newest');
-  expect(defaultSort('seen', 'when did I first see the cat')).toBe('oldest');
-  expect(defaultSort('seen')).toBe('best');
+test('the plan follows the arguments and the time window, not the question', () => {
+  const a = (o: object) => lookArgs(o);
+  // In view now: nothing said about the past.
+  expect(lookPlan(a({}), false)).toEqual(['live']);
+  expect(lookPlan(a({ thing: 'the sign' }), false)).toEqual(['live']);
+  // The model said it was earlier, or gave a time.
+  expect(lookPlan(a({ thing: 'keys', earlier: true }), false)).toEqual(['search', 'verify']);
+  expect(lookPlan(a({ thing: 'gates', earlier: true, count: true }), false)).toEqual([
+    'search',
+    'count',
+    'verify',
+  ]);
+  expect(lookPlan(a({}), true)).toEqual(['browse']);
+  // What was said then fixes the moment first, then the pictures around it.
+  expect(lookPlan(a({ during: 'oat milk' }), false)).toEqual(['lines', 'browse']);
+  expect(lookPlan(a({ during: 'oat milk', thing: 'sign' }), false)).toEqual([
+    'lines',
+    'search',
+    'verify',
+  ]);
+  expect(lookPlan(a({ thing: 'red car' }), true)).toEqual(['search', 'verify']);
+  // A count with the camera in view now is still a look at what is in view (Gemma counts it).
+  expect(lookPlan(a({ count: true, thing: 'people' }), false)).toEqual(['live']);
+});
+
+test('two spaces: a frame both find ranks first; each list stays gated on its own', () => {
+  const a = [c(1, 0.3), c(2, 0.28)];
+  const b = [c(2, 0.5), c(3, 0.4)];
+  const merged = mergeSpaces([a, b]);
+  expect(merged.map((x) => x.id)).toEqual([2, 1, 3]);
+  // The better of the two similarities is kept.
+  expect(merged[0].sim).toBe(0.5);
+  expect(mergeSpaces([a]).map((x) => x.id)).toEqual([1, 2]);
+  expect(mergeSpaces([])).toEqual([]);
+});
+
+test('sorts: the model’s order picks newest or oldest; best match uses variety', () => {
   const cands = [c(1, 0.3, 100), c(2, 0.2, 300), c(3, 0.25, 200)];
   expect(rank(cands, 'newest', 3).map((x) => x.id)).toEqual([2, 3, 1]);
   expect(rank(cands, 'oldest', 3).map((x) => x.id)).toEqual([1, 3, 2]);
@@ -116,17 +170,58 @@ test('frames around a moment, spreads and the verify gate', () => {
   expect(verifyKeeps('No.')).toBe(false);
   expect(verifyKeeps('Yes')).toBe(true);
   expect(verifyKeeps('Not sure')).toBe(true);
-  expect(lookFor('Where did I see the red car?')).toBe('red car');
-  expect(lookFor('How many trees did I see this morning?')).toBe('trees');
 });
 
-test('prompt part is short and says when nothing matched', () => {
-  expect(recallPrompt('seen', [], {})).toMatch(/nothing seen matches/);
-  expect(recallPrompt('none', [], {})).toBe('');
-  expect(recallPrompt('count', [{ at: 0 }], { count: 3, what: 'trees' })).toMatch(
-    /3 separate sightings of trees/,
+test('the bundle prompt is short, has times, text, place and heard lines, and says when nothing matched', () => {
+  const at = new Date(2026, 10, 25, 14, 32).getTime();
+  const now = new Date(2026, 10, 25, 15).getTime();
+  expect(bundlePrompt({ mode: 'recall', at: [], frames: 0, none: 'matched' }, now)).toMatch(
+    /nothing seen matches/,
   );
-  expect(recallPrompt('live', [], { frames: 3 })).toMatch(/last 3 frames/);
+  expect(bundlePrompt({ mode: 'recall', at: [], frames: 0, none: 'kept' }, now)).toMatch(
+    /kept nothing from then/,
+  );
+  expect(
+    bundlePrompt({ mode: 'recall', at: [], frames: 0, none: 'matched', closest: at }, now),
+  ).toMatch(/closest, a weak match, was at 14:32/);
+  const counted = bundlePrompt(
+    { mode: 'recall', at: [at, at + 60_000], frames: 2, what: 'gates', count: 2 },
+    now,
+  );
+  expect(counted).toMatch(/2 separate sightings of gates, at 14:32, 14:33/);
+  expect(counted).toMatch(/say "about"/);
+  const found = bundlePrompt(
+    {
+      mode: 'recall',
+      at: [at],
+      frames: 3,
+      consecutive: true,
+      read: 'OAKWOOD PRIMARY SCHOOL',
+      place: 'Leeds',
+      lines: [{ at: at + 2000, speaker: 'You', text: 'That is a lovely old oak tree.' }],
+      clip: { wanted: true, kept: false },
+    },
+    now,
+  );
+  expect(found).toMatch(/saw at 14:32 in Leeds/);
+  expect(found).toMatch(/3 frames, ~1 s apart/);
+  expect(found).toMatch(/Text read in that frame: "OAKWOOD PRIMARY SCHOOL"/);
+  expect(found).toMatch(/- 14:32 You: "That is a lovely old oak tree."/);
+  expect(found).toMatch(/no longer kept/);
+  expect(bundlePrompt({ mode: 'live', at: [], frames: 3 }, now)).toMatch(/last 3 frames/);
+  expect(bundlePrompt({ mode: 'live', at: [], frames: 1 }, now)).toBe(
+    'Camera now: the last 1 frame.\n',
+  );
+  expect(whenText(new Date(2026, 10, 24, 9, 5).getTime(), now)).toBe('24 Nov 09:05');
+  expect(imageQuestion(at, now)).toMatch(/camera saw at 14:32/);
+  // Only the nearest lines go in, in time order.
+  const many = Array.from({ length: 10 }, (_, i) => ({
+    at: at + i * 1000,
+    speaker: null,
+    text: `l${i}`,
+  }));
+  expect(heardLines(many, at, now)).toHaveLength(6);
+  expect(heardLines(many, at, now)[0]).toMatch(/Someone: "l0"/);
 });
 
 test('journal lines: only well-formed frames with the right vector size', () => {
@@ -138,7 +233,7 @@ test('journal lines: only well-formed frames with the right vector size', () => 
     ocrNeeded: true,
     stillPath: '/full.jpg',
   });
-  expect(parseFrameLine(ok)).toEqual({
+  expect(parseFrameLine(ok)).toMatchObject({
     kind: 'frame',
     at: 1,
     path: '/f.jpg',
@@ -174,35 +269,133 @@ const deps = (over: Partial<RecallDeps> = {}): RecallDeps => {
   };
 };
 
-test('recall: count, read, movement, live and the fast path', async () => {
-  const count = await recallContext('How many red cars did I see?', undefined, deps());
+const asked = (o: object) => lookArgs(o);
+
+test('recall: count with evidence, read, the seconds around, live, and the fast path', async () => {
+  const count = await recallContext(
+    'How many red cars did I see?',
+    asked({ thing: 'red cars', earlier: true, count: true }),
+    deps(),
+  );
   expect(count.count).toBe(2);
   expect(count.promptPart).toMatch(/2 separate sightings of red cars/);
-  expect(count.media).toEqual({ kind: 'video', at: expect.any(Number), path: expect.any(String) });
+  // The evidence: one frame per sighting, oldest first, to show beside the answer.
+  expect(count.evidence.map((e) => e.at)).toEqual(
+    [...count.evidence.map((e) => e.at)].sort((x, y) => x - y),
+  );
+  expect(count.evidence).toHaveLength(2);
+  expect(count.media?.kind).toBe('photo');
 
-  const read = await recallContext("What was that car's number plate I saw?", undefined, deps());
+  const read = await recallContext(
+    "What was that car's number plate I saw?",
+    asked({ thing: 'number plate', earlier: true }),
+    deps({ modelImages: () => 1 }),
+  );
   expect(read.promptPart).toMatch(/AB12 CDE/);
   expect(read.images).toHaveLength(1);
 
-  const move = await recallContext('Was the dog I saw moving?', undefined, deps());
+  const move = await recallContext(
+    'Was the dog I saw moving?',
+    asked({ thing: 'dog', earlier: true }),
+    deps({ modelImages: () => 3 }),
+  );
   expect(move.images).toEqual(['a.jpg', 'b.jpg', 'c.jpg']);
+  expect(move.promptPart).toMatch(/3 frames, ~1 s apart/);
 
   const live = await recallContext(
     'What am I looking at?',
-    undefined,
-    deps({ frameWindow: () => 2 }),
+    asked({}),
+    deps({ frameWindow: () => 2, modelImages: () => 2 }),
   );
+  expect(live.mode).toBe('live');
   expect(live.images).toEqual(['l2.jpg', 'l3.jpg']);
+  expect(live.promptPart).toMatch(/last 2 frames/);
 
-  const none = await recallContext("What's Sam's number?", undefined, deps({ embed: jest.fn() }));
-  expect(none.promptPart).toBe('');
+  // A clip is asked for, and video from then is there.
+  const clip = await recallContext(
+    'Show me the video of the keys',
+    asked({ thing: 'keys', earlier: true, show: 'clip' }),
+    deps(),
+  );
+  expect(clip.media?.kind).toBe('video');
+});
+
+test('recall: the bundle carries the lines heard around the moment and the place', async () => {
+  const heard = jest.fn(async () => [{ at: 1500, speaker: 'You', text: 'Buy oat milk' }]);
+  const r = await recallContext(
+    'What was I looking at when I said I needed oat milk?',
+    asked({ thing: 'path', earlier: true }),
+    deps({
+      heard,
+      nearest: async () => [
+        { ...c(1, 0.32, 1000), place: 'Leeds' },
+        ...Array.from({ length: 100 }, (_, i) => c(100 + i, 0.05 + (i % 10) * 0.01, i)),
+      ],
+    }),
+  );
+  expect(heard).toHaveBeenCalledWith(1000 - 30_000, 1000 + 30_000);
+  expect(r.lines).toHaveLength(1);
+  expect(r.place).toBe('Leeds');
+  expect(r.chat?.[0]).toMatchObject({ kind: 'photo', momentId: 1, place: 'Leeds' });
+  expect(r.promptPart).toMatch(/You: "Buy oat milk"/);
+  expect(r.promptPart).toMatch(/in Leeds/);
+});
+
+test('recall: nothing matched says so, and a camera that kept nothing says that', async () => {
+  const crowd = Array.from({ length: 100 }, (_, i) => c(100 + i, 0.05 + (i % 10) * 0.01, i));
+  const miss = await recallContext(
+    'Did I see a giraffe?',
+    asked({ thing: 'giraffe', earlier: true }),
+    deps({ nearest: async () => crowd }),
+  );
+  expect(miss.none).toBe('matched');
+  expect(miss.media).toBeUndefined();
+  expect(miss.images).toEqual([]);
+  expect(miss.promptPart).toMatch(/nothing seen matches/);
+
+  const off = await recallContext(
+    'What did I see ten minutes ago?',
+    asked({ earlier: true, when: '10 minutes ago' }),
+    deps({ between: async () => [], anyFrames: async () => false }),
+  );
+  expect(off.none).toBe('kept');
+  expect(off.promptPart).toMatch(/kept nothing from then/);
+});
+
+test('recall: both embedding spaces and the words read in frames are searched', async () => {
+  const embedFast = jest.fn(async () => [0, 1, 0, 0]);
+  const nearestFast = jest.fn(async () => [
+    c(7, 0.6, 5000),
+    ...Array.from({ length: 100 }, (_, i) => c(200 + i, 0.2 + (i % 10) * 0.01, i)),
+  ]);
+  const words = jest.fn(async () => [c(9, 0.5, 9000)]);
+  const r = await recallContext(
+    'Where did I see the Oakwood sign?',
+    asked({ thing: 'Oakwood sign', earlier: true, order: 'oldest' }),
+    deps({ embedFast, nearestFast, words, nearest: async () => [] }),
+  );
+  expect(embedFast).toHaveBeenCalledWith('Oakwood sign');
+  expect(words).toHaveBeenCalled();
+  // Oldest first among the matches of both.
+  expect(r.refs.map((x) => x.id)).toEqual([7, 9]);
+});
+
+test('recall: the model’s `when` is parsed to a time window; nothing browsed when a thing was named', async () => {
+  const between = jest.fn(async () => [{ id: 7, at: 1, sim: 0, path: '/f/7.jpg', text: '' }]);
+  const r = await recallContext(
+    'what did I see this morning',
+    asked({ earlier: true, when: 'this morning' }),
+    deps({ between }),
+  );
+  expect(between).toHaveBeenCalled();
+  expect(r.modelQuestion).toMatch(/my camera saw at/);
 });
 
 test('recall: Gemma rejecting an unsure match removes it; no video → photo', async () => {
   const look = jest.fn(async (p: string) => (p === 'f1.jpg' ? 'No' : 'Yes'));
   const r = await recallContext(
     'Did I see a red car?',
-    undefined,
+    asked({ thing: 'red car', earlier: true }),
     deps({
       nearest: async () => [
         c(1, 0.2),
@@ -214,12 +407,68 @@ test('recall: Gemma rejecting an unsure match removes it; no video → photo', a
     }),
   );
   expect(look).toHaveBeenCalled();
+  expect(r.verified).toBe(2);
   expect(r.refs.map((x) => x.id)).toEqual([2]);
   expect(r.media?.kind).toBe('photo');
 });
 
-test('lookFor drops time phrases, leaving nothing for a pure time question', () => {
-  expect(lookFor('What did I see 5 minutes ago?')).toBe('');
-  expect(lookFor('what did I see a few minutes ago')).toBe('');
-  expect(lookFor('Where was the red car an hour ago?')).toBe('red car');
+test('recall: "when I said …" finds the line, then the frames nearest it', async () => {
+  const lineAt = jest.fn(async () => 52_000);
+  const between = jest.fn(async () => [
+    { id: 1, at: 30_000, sim: 0, path: 'early.jpg', text: '' },
+    { id: 2, at: 51_000, sim: 0, path: 'near.jpg', text: '' },
+    { id: 3, at: 80_000, sim: 0, path: 'late.jpg', text: '' },
+  ]);
+  const heard = jest.fn(async () => [
+    { at: 52_000, speaker: 'You', text: 'Remember to buy oat milk' },
+  ]);
+  const r = await recallContext(
+    'What was I looking at when I said I needed oat milk?',
+    asked({ during: 'oat milk' }),
+    deps({ lineAt, between, heard }),
+  );
+  expect(lineAt).toHaveBeenCalledWith('oat milk', null);
+  expect(between).toHaveBeenCalledWith(22_000, 82_000);
+  expect(r.images).toEqual(['near.jpg']);
+  expect(r.promptPart).toMatch(/You: "Remember to buy oat milk"/);
+  // No such line heard: nothing is made up.
+  const none = await recallContext(
+    'x',
+    asked({ during: 'giraffe' }),
+    deps({ lineAt: async () => null }),
+  );
+  expect(none.none).toBe('matched');
+});
+
+test('the answer card gets the moment with its place and the next places for "Not this one"', () => {
+  const m = (id: number, at: number, place: string | null) => ({
+    id,
+    at,
+    path: `/f/${id}.jpg`,
+    place,
+  });
+  const ranked = [
+    m(1, 100_000, 'Kitchen'),
+    m(2, 103_000, 'Kitchen'),
+    m(3, 400_000, 'Hall'),
+    m(4, 900_000, null),
+  ];
+  const alt = alternatesOf(ranked);
+  // Frame 2 is the same sighting as frame 1, so only the hall and the later one are offered.
+  expect(alt.map((a) => a.id)).toEqual([3, 4]);
+  const [main, ...rest] = chatMedia({ top: ranked[0], clip: false, alternates: alt, evidence: [] });
+  expect(main).toMatchObject({ kind: 'photo', momentAt: 100_000, momentId: 1, place: 'Kitchen' });
+  expect(main.alternates?.map((a) => [a.momentId, a.place])).toEqual([
+    [3, 'Hall'],
+    [4, null],
+  ]);
+  expect(rest).toEqual([]);
+  const clip = chatMedia({
+    top: ranked[0],
+    clip: true,
+    alternates: [],
+    evidence: [{ at: 5, path: '/e.jpg' }],
+  });
+  expect(clip[0]).toMatchObject({ kind: 'video', startAt: 97_000 });
+  expect(clip[1]).toMatchObject({ kind: 'photo', momentAt: 5 });
 });

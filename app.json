@@ -13,12 +13,16 @@
         "com.apple.developer.kernel.increased-memory-limit": true,
         "com.apple.developer.kernel.extended-virtual-addressing": true,
         "com.apple.developer.healthkit": true,
-        "com.apple.developer.healthkit.access": []
+        "com.apple.developer.healthkit.access": [],
+        "com.apple.developer.homekit": true,
+        "com.apple.security.application-groups": ["group.app.ondevice.sidekick"]
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSHealthShareUsageDescription": "Sidekick reads your steps, distance, sleep, heart rate and workouts from Health only when you ask about them. They are read on this iPhone and are not stored or sent anywhere.",
         "NSHealthUpdateUsageDescription": "Sidekick never writes to Health. It only reads your steps, sleep, heart rate and workouts when you ask about them, on this iPhone.",
+        "NSHomeKitUsageDescription": "Only if you turn on Smart home: Sidekick switches your Apple Home lights, heating and scenes when you ask. The commands go from this iPhone to your accessories through Apple Home and nowhere else.",
+        "LSApplicationQueriesSchemes": ["comgooglemaps", "waze", "uber", "lyft", "spotify"],
         "NSLocalNetworkUsageDescription": "Only if you set up Smart home: Sidekick sends your commands to your own Home Assistant box on your Wi-Fi.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true

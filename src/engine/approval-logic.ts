@@ -17,6 +17,9 @@
  * __tests__/approval-test.ts.
  */
 
+import { Platform } from 'react-native';
+
+import { extraLines } from '@/integrations/calendar-logic';
 import type { Draft } from '@/integrations/types';
 
 export const RISKS = ['read', 'device', 'app', 'send', 'delete'] as const;
@@ -64,6 +67,7 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   list_watches: t('read', null),
   make_picture: t('device', null),
   edit_photo: t('device', null),
+  lens_search: t('send', 'Google Lens'),
   save_as: t('device', null),
   remember: {
     risk: 'device',
@@ -109,7 +113,13 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   birthdays: t('read', 'Contacts'),
   contact_number: t('read', 'Contacts'),
   location: t('read', 'Location'),
-  missed: t('read', 'Notifications'),
+  // Reading is a read; clearing or snoozing changes what other apps show, so it asks (with the
+  // setting on) like any other use of another app.
+  missed: {
+    risk: 'read',
+    app: 'Notifications',
+    by: { arg: 'do', values: { clear: { risk: 'device' }, snooze: { risk: 'device' } } },
+  },
   // Reaches another app
   event: t('app', 'Calendar', true),
   move_event: t('app', 'Calendar', true),
@@ -209,8 +219,9 @@ export function confirmedMode(
   kind: 'message' | 'email' | 'event' | 'call',
   wanted: SendMode,
   askBeforeApps: boolean,
+  invites = false,
 ): SendMode {
-  if (kind !== 'event') return 'ask';
+  if (kind !== 'event' || invites) return 'ask';
   return askBeforeApps ? 'ask' : wanted;
 }
 
@@ -349,6 +360,16 @@ export function auditNote(
  */
 export function requestForDraft(d: Draft, app?: string): ApprovalRequest {
   switch (d.kind) {
+    case 'lens':
+      return {
+        tool: 'lens_search',
+        risk: 'send',
+        app: 'Google Lens',
+        action: 'Send this photo to Google Lens',
+        recipients: ['Google Lens'],
+        content: '',
+        attachments: [{ uri: d.fields.photo, name: 'photo', kind: 'image' }],
+      };
     case 'message':
       return {
         tool: d.fields.replyKey ? 'reply_message' : 'message',
@@ -381,15 +402,25 @@ export function requestForDraft(d: Draft, app?: string): ApprovalRequest {
         content: '',
         attachments: [],
       };
-    case 'event':
+    case 'event': {
+      // Inviting people sends them an invitation: a send, whatever the setting says.
+      const invite = d.fields.invite ?? [];
+      const iphone = Platform.OS === 'ios';
       return {
         tool: d.fields.eventId ? 'move_event' : 'event',
-        risk: 'app',
+        risk: invite.length ? 'send' : 'app',
         app: 'Calendar',
-        action: d.fields.eventId ? 'Change an event' : 'Add an event',
-        recipients: [],
-        content: d.fields.title,
+        action: invite.length
+          ? iphone
+            ? 'Open the event screen to invite people'
+            : 'Add an event and invite people'
+          : d.fields.eventId
+            ? 'Change an event'
+            : 'Add an event',
+        recipients: invite.map((p) => (p.name === p.email ? p.email : `${p.name} (${p.email})`)),
+        content: [d.fields.title, ...extraLines(d.fields, !iphone)].join('\n'),
         attachments: [],
       };
+    }
   }
 }

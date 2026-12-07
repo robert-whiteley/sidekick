@@ -4,6 +4,7 @@
  * the step count for today from the phone's step counter, and links for other apps.
  * Run by extras.ts. Tested in __tests__/extras-test.ts.
  */
+import { DEFAULT_SEARCH_ENGINE, searchUrl, type SearchEngine } from '@/web/search-engine';
 
 export type ScreenRange = 'today' | 'yesterday' | 'week';
 
@@ -283,6 +284,7 @@ export function searchLink(
   app: SearchApp,
   query: string,
   locale = 'en-US',
+  engine: SearchEngine = DEFAULT_SEARCH_ENGINE,
 ): { app: string; web: string } {
   const q = encodeURIComponent(query);
   switch (app) {
@@ -308,11 +310,12 @@ export function searchLink(
       return { app: url, web: url };
     }
     case 'google': {
-      const url = `https://www.google.com/search?q=${q}`;
+      const url = searchUrl('google', query);
       return { app: url, web: url };
     }
     case 'web': {
-      const url = `https://duckduckgo.com/?q=${q}`;
+      // The engine chosen in Settings (Google unless changed); "google" above is Google by name.
+      const url = searchUrl(engine, query);
       return { app: url, web: url };
     }
   }

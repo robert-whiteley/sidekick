@@ -252,7 +252,22 @@ describe('running a tool', () => {
       about: 'settings',
       setting: 'online_lookup',
     });
-    expect(await runTool('look', {}, 'q', quiet, NOW)).toEqual({ kind: 'answer', look: true });
+    expect(await runTool('look', {}, 'q', quiet, NOW)).toEqual({
+      kind: 'answer',
+      look: {
+        thing: '',
+        when: '',
+        earlier: false,
+        during: '',
+        count: false,
+        show: 'photo',
+        order: 'newest',
+      },
+    });
+    // What the model asked of the camera goes on as it was written.
+    expect(
+      await runTool('look', { thing: 'keys', earlier: true, order: 'oldest' }, 'q', quiet, NOW),
+    ).toMatchObject({ kind: 'answer', look: { thing: 'keys', earlier: true, order: 'oldest' } });
     expect(await runTool('last_photo', {}, 'q', quiet, NOW)).toEqual({
       kind: 'answer',
       lastPhoto: true,
@@ -411,7 +426,7 @@ describe('running a tool', () => {
     await runTool('alarm', { do: 'snooze' }, 'snooze', quiet, NOW);
     await runTool('alarm', { do: 'show' }, 'show my alarms', quiet, NOW);
     expect(jest.mocked(planIntent).mock.calls.map((c) => c[0])).toEqual([
-      { type: 'alarm', hour: 7, minute: 0, label: '' },
+      { type: 'alarm', hour: 7, minute: 0, label: '', days: [] },
       { type: 'cancelAlarm', hour: 7, minute: 0 },
       { type: 'cancelAlarm', hour: null, minute: null },
       { type: 'snoozeAlarm' },

@@ -1,8 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, Platform, StyleSheet, View } from 'react-native';
 
 import { type Draft, drafts, holdDraft, runAction } from '@/engine/actions';
 import { requestForDraft } from '@/engine/approval-logic';
+import { extraLines } from '@/integrations/calendar-logic';
 import { goneSnapshot, isGone, onGone, openItem } from '@/integrations/open-item';
 import { sendsAtText } from '@/integrations/schedule-logic';
 import type { ChatTheme as Theme } from './theme';
@@ -18,6 +19,7 @@ function mainText(d: Draft): string {
     case 'event':
       return d.fields.title;
     case 'call':
+    case 'lens':
       return '';
   }
 }
@@ -28,9 +30,11 @@ function detail(d: Draft): string {
       return d.fields.subject ? `Subject: ${d.fields.subject}` : '';
     case 'event': {
       const s = new Date(d.fields.start);
-      return d.fields.allDay
+      const extra = extraLines(d.fields, Platform.OS === 'android');
+      const base = d.fields.allDay
         ? s.toLocaleDateString()
         : `${s.toLocaleDateString()} ${s.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${d.fields.location ? ` · ${d.fields.location}` : ''}`;
+      return [base, ...extra].join('\n');
     }
     default:
       return '';
@@ -42,6 +46,7 @@ const ACTION: Record<Draft['kind'], string> = {
   email: 'Send',
   event: 'Add',
   call: 'Call',
+  lens: 'Search with Google Lens',
 };
 
 const STATUS: Record<Draft['status'], string> = {
@@ -107,7 +112,16 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
           {detail(d)}
         </AppText>
       ) : null}
+      {d.kind === 'lens' ? (
+        <Image
+          source={{ uri: d.fields.photo }}
+          style={styles.photo}
+          resizeMode="cover"
+          accessibilityLabel="The photo that would be sent to Google Lens"
+        />
+      ) : null}
       {d.kind !== 'call' &&
+        d.kind !== 'lens' &&
         (editing ? (
           <TextField
             value={text}
@@ -151,7 +165,7 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
                 onPress={() => void runAction(id)}
                 theme={theme}
               />
-              {d.kind !== 'call' && (
+              {d.kind !== 'call' && d.kind !== 'lens' && (
                 <Btn
                   label="Edit"
                   onPress={() => {
@@ -182,5 +196,6 @@ const styles = StyleSheet.create({
     gap: space.xs,
     marginVertical: space.xs,
   },
+  photo: { width: '100%', height: 180, borderRadius: radius.md, marginVertical: space.xs },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.xs },
 });

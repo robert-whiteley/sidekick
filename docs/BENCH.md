@@ -5,7 +5,7 @@ Tools and how to rerun: [bench/README.md](../bench/README.md).
 
 ## What the app showed, in the model's context (6 Dec 2026)
 
-**What is measured.** Cases added to `bench/llm/`: decide (`app-card-said`, `app-why-failed`, `app-notice-what`: the `help` tool is chosen), fill (the same three: `about: 'recent'`) and context (`app-note-update`, `app-note-failed`: a given turn carries an `[app] …` line and the question after it is answered from that line, kept and after a reload). Not yet run: the scores come from the checks `scripts/ship.mjs` starts on the pull request and are added here when they are in.
+**What is measured.** Cases added to `bench/llm/`: decide (`app-card-said`, `app-why-failed`, `app-notice-what`: the `help` tool is chosen), fill (the same three: `about: 'recent'`) and context (`app-note-update`, `app-note-failed`: a given turn carries an `[app] …` line and the question after it is answered from that line, kept and after a reload). Three more cases per bench ask what is on the screen (`app-screen-now`, `app-banner`, `app-dialog-what`: `help` with `about: 'screen'`). Not yet run: the scores come from the checks `scripts/ship.mjs` starts on the pull request and are added here when they are in.
 
 ## Voices and transcription (26 Nov 2026)
 
@@ -1511,7 +1511,7 @@ change), through the sorter 14/14 and 15/15 (11/12, 15/15 and 14/15).
   (`ph-file-*`, scored with "own life and bugs").
 - With the live camera's preview open, "What does the sign say?" was answered without `look`
   (phone-fixes-1). The request line now says "(with the camera on)" in that state (the kept
-  prompt stays the same), `look`'s line includes "what is in front of me or the camera, what a
+  prompt stays the same), `look`'s line includes "what is in front of me, what a
   sign or label in view says", and five decide cases (`cam-*`: three for `look`, a timer and a
   word meaning with the camera on) are scored with "own life and bugs". All five right in three runs
   of three; the two file cases too. "What date is 90 days after …" went back to answer in all three
@@ -2477,3 +2477,72 @@ frames recall should have found handed over), scored by `score.ts` against the t
 system prompt), so the live-video recall work can be scored with the same table. No score is recorded
 here yet: the bench was written in a session with no model and no network to fetch one; the first
 run's baseline goes in this section.
+
+### Camera follow-up after the feed stops (fix/camera-follow-up)
+
+- `look`'s line and its cold gloss now also cover looking again at the last view ("or its last
+  view", "or look again at its last view"); "or the camera" left the line to pay for it (the sorter
+  budgets stay as they were). Two decide cases (`p-look-again`, `p-look-hint`) are added. Model
+  bench: run by `scripts/ship.mjs` on the branch; scores to be recorded here from that run.
+
+### Google lookups: lookup line and lens_search (6 Dec 2026)
+
+Model benches on the cloud runner on the branch (run 47679652078): all parts and score jobs passed;
+context 96/102 (main 95–96). The decide and fill score lines were not read from the logs. Added 4
+decide cases (Google search, opening hours, an unknown term) and `LENS_CASES` (phone bench, not run).
+Prompt budgets raised for the lookup line (+76 characters) and `lens_search` (a turn tool, read only
+with a photo): sorter rows 11,810 / 10,950 / 11,185 / 11,495, rare-state lines 660.
+
+## Fast frame embedder, spike S1 (6 Dec 2026, cloud CPU)
+
+Candidates for the live-frame vector, measured with ONNX Runtime on a cloud Xeon core (2.1 GHz,
+1 thread, int8 dynamic quantisation), on the generated SK videos (`scripts/video-fixtures`): one
+frame a second, 640 px JPEG as the app keeps them (630 frames, six videos), 55 text questions made
+from the truth files (places, objects, signs, trees, cars, gates...). A question counts as found
+when a top-k frame of the same video lies in the event's time window. Scripts: `bench/frames`.
+
+| Model                         | recall@1 | recall@5 | ms a frame (p50 / p95) | ms a question | download     |
+| ----------------------------- | -------- | -------- | ---------------------- | ------------- | ------------ |
+| TinyCLIP 39M/16 int8 (chosen) | 0.473    | 0.909    | 51 / 58                | 9             | 39 + 45 MB   |
+| TinyCLIP 39M/16 fp32          | 0.491    | 0.927    | 148 / 170              | 26            | 154 + 178 MB |
+| SigLIP 2 B/16 224 int8        | 0.509    | 0.873    | 85 / 100               | 28            | 94 + 283 MB  |
+
+The ms a frame include decoding the JPEG and resizing it. Int8 costs 2 recall points and is 3 times
+faster. The fp32 and int8 TinyCLIP text models agree (cosine 1.0000 for a test question), and the
+int64 token ids were swapped for float ids in the app's text model (`OrtShim` runs float tensors only).
+The tokenizer in `src/memory/clip-bpe.ts` gives the same ids as OpenAI CLIP's for 11 test strings
+(`__tests__/clip-bpe-test.ts`).
+
+Decision by the plan's rule (4.2): 3 frames a second cool, 0.3 s a frame, 0.8 s hot p95 are all met by
+a wide margin on this CPU (a phone core is typically 3 to 6 times slower: the DEVICE row below
+settles it). The rule's last line, recall@5 no more than 10 points under EmbeddingGemma's, could not
+be run here: the EmbeddingGemma file sits on a host the cloud session cannot reach. The absolute
+recall@5 of 0.91 is recorded instead; run the same questions through EmbeddingGemma on the phone
+(or any machine with the file) to close it. Not run: the TinyCLIP 8M and 40M/32 and CLIP B/32 ONNX
+files (their host is blocked from the cloud session).
+
+| ID     | What                                                                                          | Pass                                          |
+| ------ | --------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| DEVICE | Pixel 5, cool then hot (after 20 min of live camera): `[frame] embedded in N ms (fast)` lines | median at most 300 ms, p95 hot at most 800 ms |
+
+### Notifications: clear and snooze named in the `missed` lines (feat/int-notify, 6 Dec)
+
+The sorter line for `missed` and the tool's description now say "clear or snooze them" (the
+description reads "or clear, snooze them"), with the argument `do` (summary, clear, snooze), `from`
+and `minutes` filled by the argument step. Without those words the model had no way to choose
+clear or snooze. The added characters fit inside the existing prompt budgets, so no budget was
+raised. Cases added: `p-missed-clear` and `p-missed-snooze` (decide), and a clear and a snooze case
+with expected arguments (fill). Scores of the run are in the PR (#248).
+
+### Camera follow-up: the `look` line covers a correction or hint (fix/camera-follow-up-2, 7 Dec 2026)
+
+Run 47724062538 (decide, fill, context on the branch; main's baseline da695ca: decide 198/219,
+fill 313/369, context 94/106): decide 199/219, fill 313/369, context 97/106. The owner's follow-up
+after the feed stops ("No it's next to a train track, can you try and tell me what it is again",
+`p-look-again`) answered with `answer` before (run 47720164990) and is `do:look` now; the line
+gained ", or again with my correction or hint about it" (no phrase rules). `p-look-hint` ("It was by
+the railway line. What do you think that thing was?", no earlier exchange to tie it to the camera)
+still goes to `answer`, and `lk-neg-said` ("What did she say about the oak tree?") went to `look`
+once. Added bench cases `cam-again-train` and `cam-again-hint` (the follow-up with the earlier
+exchange and the camera on, as the app sends it with a kept view); both pass. Prompt budgets raised
+for the longer line: sorter rows 11,870 / 11,019 / 11,254 / 11,563.

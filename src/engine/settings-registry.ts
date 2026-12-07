@@ -674,7 +674,9 @@ const STATIC: SettingDef[] = [
     detail:
       'Off by default. When on, a question that needs the web sends only a few search words, ' +
       'written on the phone, to Wikipedia and DuckDuckGo (and to your own search server or ' +
-      'news feeds if set); memories, photos and voice are never sent. The weather also needs ' +
+      'news feeds if set); memories, photos and voice are never sent. A link you paste or ' +
+      'share is fetched from its own site, nothing else sent; a page that needs scripts is ' +
+      'shown in a hidden browser on the phone that keeps no cookies. The weather also needs ' +
       'it: the location, rounded to about 1 km, goes to MET Norway. Suggest it for current ' +
       'facts, news, research and the weather. Without the internet such a question waits and ' +
       'is answered once back online.',
@@ -683,6 +685,24 @@ const STATIC: SettingDef[] = [
     risk: 'critical',
     riskOf: whenOn('critical'),
     consequence: 'Your questions that need the internet are sent to Wikipedia and DuckDuckGo.',
+  }),
+  s('searchEngine', {
+    id: 'search_engine',
+    name: 'Search engine for opened searches',
+    desc: 'Google, DuckDuckGo or Bing, for searches Sidekick opens in your browser',
+    detail:
+      'The site that opens when you ask to search the web or tap "Search the web in your ' +
+      'browser": Google (the default), DuckDuckGo or Bing. Only the search words go in the ' +
+      'link, and only when you ask or tap. It does not change Online lookup, which uses its own ' +
+      'free sources. A photo is only ever sent to Google Lens when you ask and tap its card.',
+    section: 'privacy',
+    type: 'choice',
+    choices: [
+      { value: 'google', label: 'Google' },
+      { value: 'duckduckgo', label: 'DuckDuckGo' },
+      { value: 'bing', label: 'Bing' },
+    ],
+    risk: 'normal',
   }),
   s('searxngUrl', {
     id: 'searxng_server',
@@ -1173,21 +1193,23 @@ const STATIC: SettingDef[] = [
   s('smartHome', {
     id: 'smart_home',
     name: 'Smart home',
-    desc: 'switch lights, heating and other devices through your own Home Assistant box on your Wi-Fi',
+    desc: 'switch lights, heating and other devices through Apple Home (iPhone) or your own Home Assistant box on your Wi-Fi',
     detail:
       'Off until you turn it on. It needs a Home Assistant box on your home network and its ' +
       'address and a long-lived access token, entered in Settings → Connections → Smart home ' +
       'and kept in the phone’s secure keystore. A request sends the command, or asks for the ' +
       'device list, to that box only; nothing goes to any cloud or to anyone else. Unlocking ' +
       'a door, disarming an alarm or opening a garage asks you to confirm first. Works only ' +
-      'while the phone can reach the box (normally on your home Wi-Fi). No Google Home, ' +
-      'Alexa or Apple Home: those need accounts.',
+      'while the phone can reach the box (normally on your home Wi-Fi). On an iPhone with ' +
+      'no box entered it uses Apple Home instead: iPhone asks once whether Sidekick may use ' +
+      'your home, and commands go through Apple Home to your accessories. No Google Home ' +
+      'or Alexa: those need accounts.',
     section: 'connections',
     type: 'boolean',
     risk: 'critical',
     riskOf: whenOn('critical'),
     consequence:
-      'Requests about your home are sent to your own Home Assistant box on your network, and nowhere else.',
+      'Requests about your home are sent to your own Home Assistant box on your network (or, on an iPhone with no box, to Apple Home), and nowhere else.',
   }),
   {
     id: 'smart_home_connection',

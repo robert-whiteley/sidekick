@@ -21,12 +21,18 @@ import {
   parseMemoryDays,
   permissionLines,
   resourceLines,
+  screenLines,
   type StatusPart,
   statusPart,
   versionLines,
 } from './app-status-logic';
 import { isDownloaded } from './downloads';
+import { pageSettingLines } from './app-settings';
+import { noticeEntry } from './shown';
+import { screenWhere } from './shown-watch';
 import { shown } from './shown-state';
+import { notices } from './notices';
+import { onScreen } from '@/ui/on-screen';
 import { catalogModel } from './model-catalog';
 import {
   EMBEDDER_FILE,
@@ -246,12 +252,26 @@ function recentLines(): string[] {
   return lines.length ? lines : ['nothing: the app has shown no notes, cards or errors lately'];
 }
 
+function screenPart(): string {
+  const path = onScreen.route;
+  return statusPart(
+    'screen',
+    screenLines({
+      where: screenWhere(path),
+      values: pageSettingLines(path),
+      pieces: onScreen.lines(),
+      notes: notices.all.map((n) => `In the chat now: ${noticeEntry(n).text}`),
+    }),
+  );
+}
+
 /** The answer prompt's part for a question about Sidekick's own status. Never throws. */
 export async function appStatusData(part: StatusPart): Promise<string> {
   try {
     if (part === 'version') return await versionPart();
     if (part === 'resources') return await resourcesPart();
     if (part === 'recent') return statusPart('recent', recentLines());
+    if (part === 'screen') return screenPart();
     return await permissionsPart();
   } catch {
     return statusPart(part, ['Could not be read just now']);

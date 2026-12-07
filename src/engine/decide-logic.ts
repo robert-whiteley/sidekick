@@ -26,7 +26,7 @@ export const DECIDE_TOOLS: ToolSpec[] = TOOLS.filter(
  * that the phone read afresh (30–35 s on a Pixel 5, 1.0.3) and that pushed the others out of the
  * three it keeps (LlmEngine MAX_BASES). docs/BENCH.md, "Fewer tool lines".
  */
-export const TURN_TOOLS = new Set(['draft', 'edit_photo']);
+export const TURN_TOOLS = new Set(['draft', 'edit_photo', 'lens_search']);
 
 /**
  * The tools in the sorter's kept prompt: everything but TURN_TOOLS, and smart_home only with
@@ -495,10 +495,10 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'answer: a question, a chat, advice, or a request to write, explain or plan something, also ' +
     'about what a tool below does (what it is or how it works); also questions about a photo or ' +
     'file that comes with the request.\n' +
-    'memory: a question about my own life that my saved memories answer: what I saw, heard, said, ' +
+    'memory: a question about my own life that my saved memories answer: what I heard, said, ' +
     'did or noted, people I know, where I left things, and recaps.\n' +
     (lookup
-      ? 'lookup: needs current facts from the internet (prices, scores, recent events).\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know).\n' +
         'news: the latest news or headlines, in general or on a topic.\n'
       : '') +
     'Or the phone tool that does what I ask (only when I want the phone to do that now):\n' +
@@ -554,7 +554,7 @@ const COLD_GLOSS: Record<string, string> = {
   health: 'my sleep, steps, heart rate, workouts',
   location: 'where I am, was or parked; places near here',
   name_place: 'name the place I am at',
-  look: 'what the live camera sees now',
+  look: 'what the live camera sees now, or look again at its last view',
   watch: 'tell me when the camera sees something',
   find_phone: 'ring this phone',
   speech_speed: 'how fast you speak (speech speed)',
@@ -563,7 +563,7 @@ const COLD_GLOSS: Record<string, string> = {
   camera_setting: 'how the live camera works: front or back (selfie), fewer pictures, detail',
   app_setting:
     "Sidekick's own settings and permissions (online lookup, listening, privacy, voices, models, being the phone's assistant), or delete what Sidekick saved (the last hour, today, everything)",
-  missed: 'my unread notifications',
+  missed: 'my unread notifications; clear or snooze them',
   feedback: 'a complaint, bug or wish about Sidekick',
   calculate: 'work out a sum',
   convert: 'convert units',
@@ -630,10 +630,10 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
     '\n' +
     'answer: a question, a chat, advice, or something to write, explain or plan, also about what ' +
     'a tool below is; also about a photo or file sent with the request.\n' +
-    'memory: about my own life from my saved memories (what I saw, said, did or noted, people I ' +
+    'memory: about my own life from my saved memories (what I said, did or noted, people I ' +
     'know, where I left things).\n' +
     (lookup
-      ? 'lookup: needs current facts from the internet (prices, scores, recent events), not facts that stay the same.\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not facts that stay the same.\n' +
         'news: the latest news or headlines.\n'
       : '') +
     'Or the phone tool that does what I ask now:\n' +

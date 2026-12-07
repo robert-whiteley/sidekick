@@ -6,6 +6,8 @@
  */
 import { parseWhen } from '@/memory/followup-logic';
 
+import type { EventFields, EventRepeat } from './types';
+
 export type CalEvent = {
   id: string;
   title: string;
@@ -283,4 +285,113 @@ export function deletedLine(done: CalEvent[], failed: number): string {
   const fail = failed ? ` ${failed} couldn’t be deleted (your calendar app may not allow it).` : '';
   if (!n) return `Nothing was deleted.${fail}`;
   return `Deleted ${n === 1 ? '' : `${n} events `}from your calendar: ${list}.${fail}`;
+}
+
+const REPEATS: EventRepeat[] = ['daily', 'weekly', 'monthly', 'yearly'];
+
+/** The repeat the model named, if it is one the calendar can hold. */
+export const eventRepeat = (v: unknown): EventRepeat | null =>
+  REPEATS.includes(v as EventRepeat) ? (v as EventRepeat) : null;
+
+/** A reminder length in minutes, or null when none was said (0 means at the start). */
+export function eventRemind(v: unknown): number | null {
+  return typeof v === 'number' && v >= 0 && v <= 40_320 ? Math.round(v) : null;
+}
+
+/** "every week on Friday", "every month on the 4th", "every year on 4 December". */
+export function repeatText(r: EventRepeat, start: number): string {
+  const d = new Date(start);
+  switch (r) {
+    case 'daily':
+      return 'every day';
+    case 'weekly':
+      return `every week on ${d.toLocaleDateString(undefined, { weekday: 'long' })}`;
+    case 'monthly':
+      return `every month on day ${d.getDate()}`;
+    case 'yearly':
+      return `every year on ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`;
+  }
+}
+
+/** "30 minutes before", "1 hour before", "at the start". */
+export function remindText(min: number): string {
+  if (min === 0) return 'at the start';
+  if (min % 1440 === 0) return `${min / 1440} day${min === 1440 ? '' : 's'} before`;
+  if (min % 60 === 0) return `${min / 60} hour${min === 60 ? '' : 's'} before`;
+  return `${min} minutes before`;
+}
+
+/** The people an invitation goes to, exactly as the card says: "Sam Taylor <their address>, ...". */
+export const inviteText = (invite: { name: string; email: string }[]): string =>
+  invite.map((p) => (p.name && p.name !== p.email ? `${p.name} <${p.email}>` : p.email)).join(', ');
+
+/** The lines under an event card's title: what repeats, reminds, which calendar, who is invited. */
+export function extraLines(f: EventFields, android: boolean): string[] {
+  const out: string[] = [];
+  if (f.repeat) out.push(`Repeats ${repeatText(f.repeat, f.start)}`);
+  if (f.remind != null) out.push(`Reminder ${remindText(f.remind)}`);
+  if (f.calendar) out.push(`In your ${f.calendar} calendar`);
+  if (f.invite?.length)
+    out.push(
+      android
+        ? `Invites: ${inviteText(f.invite)}. Your calendar account sends the invitations.`
+        : `Invitees to add: ${inviteText(f.invite)}. iPhone doesn’t let apps invite people, so the event form opens and you add them there.`,
+    );
+  return out;
+}
+
+/** The calendar a name means among [cals]: whole name first, then one that holds the words. */
+export function pickNamed<T extends { title?: string | null }>(cals: T[], said: string): T | null {
+  const want = said.trim().toLowerCase();
+  if (!want) return null;
+  const exact = cals.filter((c) => (c.title ?? '').trim().toLowerCase() === want);
+  if (exact.length === 1) return exact[0];
+  const part = cals.filter((c) => (c.title ?? '').toLowerCase().includes(want));
+  return part.length === 1 ? part[0] : null;
+}
+
+/** The names or addresses said for an invitation ("Sam and an address"), one by one. */
+export const splitInvitees = (said: string): string[] =>
+  said
+    .split(/\s*(?:,|;|&|\band\b)\s*/i)
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .slice(0, 10);
+
+export type Invitees =
+  | { ok: true; invite: { name: string; email: string }[] }
+  /** Who could not be invited, and what to ask: nobody is invited at a guessed address. */
+  | { ok: false; ask: string };
+
+/**
+ * Each person said, with the one address the invitation goes to: an address said as it is, a
+ * contact's only address. A name that is not in the contacts, or has no address or several, is
+ * asked about instead of guessed.
+ */
+export async function resolveInvitees(
+  said: string,
+  find: (name: string) => Promise<{ name: string; emails: string[] } | null>,
+): Promise<Invitees> {
+  const out: { name: string; email: string }[] = [];
+  for (const one of splitInvitees(said)) {
+    if (/^\S+@\S+\.\S+$/.test(one)) {
+      out.push({ name: one, email: one });
+      continue;
+    }
+    const c = await find(one).catch(() => null);
+    if (!c)
+      return {
+        ok: false,
+        ask: `I can't find "${one}" in your contacts. What is their email address?`,
+      };
+    if (!c.emails.length)
+      return { ok: false, ask: `${c.name} has no email address in your contacts. What is it?` };
+    if (c.emails.length > 1)
+      return {
+        ok: false,
+        ask: `${c.name} has ${c.emails.length} email addresses (${c.emails.join(', ')}). Which one should I invite?`,
+      };
+    out.push({ name: c.name, email: c.emails[0] });
+  }
+  return { ok: true, invite: out };
 }

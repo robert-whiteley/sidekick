@@ -23,6 +23,27 @@ const c = (id: string, kind: DecideCase['kind'], q: string, want: string): Decid
 
 export const DECIDE_CASES: DecideCase[] = [
   // --- The same tools, other words (the rules mostly miss these) ---
+  // The owner's follow-up after stopping the live feed (camera-follow-up): about the camera's last
+  // view, never a search of the phone's photos.
+  c(
+    'p-look-again',
+    'paraphrase',
+    "No it's next to a train track, can you try and tell me what it is again",
+    'do:look',
+  ),
+  c(
+    'p-look-hint',
+    'paraphrase',
+    'It was by the railway line. What do you think that thing was?',
+    'do:look',
+  ),
+  c('p-search-google', 'paraphrase', 'Search Google for cheap flights to Lisbon', 'do:app_search'),
+  c(
+    'p-search-web',
+    'paraphrase',
+    'Open a web search for ramen places near the station',
+    'do:app_search|lookup',
+  ),
   c('p-timer-eggs', 'paraphrase', 'Pop a seven minute countdown on for the eggs', 'do:timer'),
   c(
     'p-timer-shout',
@@ -51,6 +72,8 @@ export const DECIDE_CASES: DecideCase[] = [
     'do:message|do:email',
   ),
   c('p-call-ring', 'paraphrase', 'Give Ottilie a ring', 'do:call'),
+  c('p-missed-clear', 'paraphrase', 'Get rid of all the Slack notifications', 'do:missed'),
+  c('p-missed-snooze', 'paraphrase', 'Hide my notifications till after lunch', 'do:missed'),
   c(
     'p-email-shoot',
     'paraphrase',
@@ -134,6 +157,19 @@ export const DECIDE_CASES: DecideCase[] = [
   c('w-mars', 'lookup', "What's the latest news about the Mars sample return mission?", 'lookup'),
   c('w-price', 'lookup', "What's the current price of a Raspberry Pi 5?", 'lookup'),
   c('w-pm', 'lookup', 'Who is the prime minister of Portugal right now?', 'lookup|answer'),
+  // Facts the model cannot hold or that change: look them up rather than guess.
+  c(
+    'w-hours',
+    'lookup',
+    'What time does the Natural History Museum in London close today?',
+    'lookup|do:app_search',
+  ),
+  c(
+    'w-unknown-term',
+    'lookup',
+    'What is a Veltman clasp used for in a harpsichord?',
+    'lookup|answer',
+  ),
   c('w-octopus', 'answer', 'How many hearts does an octopus have?', 'answer'),
   c('w-priya', 'answer', 'What did Priya say about the boiler?', 'answer'),
   c('w-haiku', 'answer', 'Write a haiku about rain', 'answer'),

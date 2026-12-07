@@ -7,6 +7,7 @@ import { isOn, onPrefsChange, setSwitch } from '@/integrations/prefs';
 import { integration } from '@/integrations/registry';
 import { integrationAvailability } from '@/features/settings/connections-logic';
 import { AccessRow } from '@/features/settings/AccessRow';
+import { NotificationApps } from '@/features/settings/NotificationApps';
 import { Page } from '@/features/settings/Page';
 import { st } from '@/features/settings/registry-text';
 import { switchSettingId } from '@/engine/settings-registry';
@@ -70,6 +71,7 @@ export default function ConnectionSettings() {
           </AppText>
         ) : null}
       </Section>
+      {a.available && item.id === 'notifications' ? <NotificationApps /> : null}
     </Page>
   );
 }

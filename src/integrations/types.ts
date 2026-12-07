@@ -5,7 +5,7 @@
  * says "send it". See docs/decisions/0008-integrations.md.
  */
 
-export type DraftKind = 'message' | 'email' | 'event' | 'call';
+export type DraftKind = 'message' | 'email' | 'event' | 'call' | 'lens';
 
 /** Where a message goes. 'auto' = the app the person was last messaged in, else SMS. */
 export type MessageApp = 'whatsapp' | 'sms' | 'telegram' | 'signal' | 'auto';
@@ -29,12 +29,22 @@ export type EmailFields = {
   body: string;
 };
 
+export type EventRepeat = 'daily' | 'weekly' | 'monthly' | 'yearly';
+
 export type EventFields = {
   title: string;
   start: number;
   end: number;
   allDay: boolean;
   location: string;
+  /** It repeats from its first day (daily, weekly on that weekday, monthly on that date, yearly). */
+  repeat?: EventRepeat | null;
+  /** A reminder this many minutes before it starts. */
+  remind?: number | null;
+  /** The calendar asked for, by name; left out for the main one. */
+  calendar?: string;
+  /** People to invite: each is named with the address the invitation goes to. */
+  invite?: { name: string; email: string }[];
   /** Editing an existing event instead of adding one. */
   eventId?: string;
   /** Editing without a new time (renamed, or a new place): the title it had, for the card. */
@@ -43,11 +53,15 @@ export type EventFields = {
 
 export type CallFields = { name: string; to: string | null };
 
+/** A photo to hand to Google Lens (a reverse image search); it leaves the phone only on the tap. */
+export type LensFields = { photo: string };
+
 export type DraftFieldsByKind = {
   message: MessageFields;
   email: EmailFields;
   event: EventFields;
   call: CallFields;
+  lens: LensFields;
 };
 
 export type Draft<K extends DraftKind = DraftKind> = {

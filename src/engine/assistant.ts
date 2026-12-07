@@ -1,11 +1,18 @@
 import { beginApprovalRequest, endApprovalRequest } from '@/engine/approvals';
-import { answerReadBack, autoSend, beginReadBack, draftSummary, drafts } from '@/engine/actions';
+import {
+  answerReadBack,
+  autoSend,
+  beginReadBack,
+  draftSummary,
+  drafts,
+  planLens,
+} from '@/engine/actions';
 import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
 import { codePromptLine } from './codes-logic';
 import { answerRecap } from './recap';
-import { recallContext } from '@/memory/recall';
+import { recallContext, type RecallResult } from '@/memory/recall';
 import { postRoutineCard, routineRequest } from './routines-store';
 import SidekickNative from '../../modules/sidekick-native';
 import {
@@ -38,7 +45,7 @@ import {
 import { getSettings, onSettingsChange } from './settings';
 import { forgetShown, recordReply, shown } from './shown-state';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
-import { platformText } from './platform-text';
+import { IPHONE, onIphone, platformText } from './platform-text';
 import {
   lengthPart,
   NOTES_MAY_MISS,
@@ -71,7 +78,7 @@ import {
   savedFacts,
   searchMemory,
 } from '@/memory/store';
-import { asksAboutSomethingSeen, exchangeText, withoutHeld } from '@/memory/search-logic';
+import { exchangeText, withoutHeld } from '@/memory/search-logic';
 import { ocrPromptLine } from '@/memory/photo-text';
 import { photoTextOrNull } from './photo-ocr';
 import { GETTING_READY, memoryStatus } from './progress';
@@ -89,8 +96,9 @@ import { addFollowup, listFollowups } from '@/memory/followups';
 import { repeatLabel } from '@/memory/repeat-logic';
 import { personPromptContext } from '@/memory/people';
 import { queueOnline } from '@/engine/online-queue';
-import { answerAboutPage, answerPastedTable } from './shared-doc';
-import { firstUrl, pastedTable } from './shared-doc-logic';
+import { answerAboutLinks, answerPastedTable } from './shared-doc';
+import { type Attachment, pastedTable } from './shared-doc-logic';
+import { urlsIn } from '@/web/link-logic';
 import { askWithLookup, type WebSource } from '@/web/lookup';
 import { research } from '@/web/research';
 import { runPhotoEdit } from './photo-edit';
@@ -100,15 +108,17 @@ import { liveCameraOn } from './live-camera';
 import { aboutAppNow, feedbackNow } from './about-app';
 import { askFramePath } from './live-context';
 import { latestFramePaths } from '@/memory/frames';
+import type { ChatMedia } from '@/features/media/answer-media';
 import { previewFrame, previewOpen } from './camera-preview';
-import { recallPrompt } from '@/memory/recall-logic';
+import { bundlePrompt, lookArgs, type LookArgs } from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
 import { decideRequest } from './decide';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
-import { findOnPhone } from './phone-search';
+import { findOnPhone, phoneSearchOn } from './phone-search';
+import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { foundItem, rememberFound } from './found-item';
 import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
 import { NO_SCREEN, NO_WORDS, screenNow, screenWords, withScreenText } from './screen-read';
@@ -161,8 +171,10 @@ export type AnswerResult = {
    * aren't normally spoken, then call `readBackDone(readBackId)` once the voice has finished.
    */
   readBackId?: string;
+  /** The camera was asked for on an iPhone with nothing to look at: the chat opens its camera. */
+  openCamera?: boolean;
   /** Stored moments the answer is about (video clip or still), shown in the chat player. */
-  media?: { momentAt: number; kind: 'video' | 'photo' | 'audio'; path?: string }[];
+  media?: ChatMedia[];
   /** Offline search hand-off: show the browser link with these words (opened only on tap). */
   browserQuery?: string;
   /**
@@ -206,6 +218,12 @@ export type AnswerResult = {
    * own result, in order. [text] is then all of them as one text.
    */
   parts?: PartOutcome<AnswerResult>[];
+  /**
+   * A file behind a link in the question that carries on as the chat's attachment: a
+   * spreadsheet (the next questions are worked out on it), a recording or a video (read in the
+   * background, with its progress shown).
+   */
+  attach?: Attachment;
 };
 
 /**
@@ -497,7 +515,7 @@ async function answerRequest(
     /** Progress lines as each step starts: searching memory, looking at frames, online. */
     onStatus?: (line: string) => void;
     /** The recalled clip or photo, shown as soon as it is found (before the answer). */
-    onFound?: (media: NonNullable<AnswerResult['media']>) => void;
+    onFound?: (media: ChatMedia[]) => void;
     /**
      * The note from memory the answer was drawn from (the model says which, after the answer is
      * shown): the chat puts it under the answer as a source line that opens.
@@ -589,7 +607,8 @@ async function answerRequest(
       plan.kind === 'reply'
         ? plan.text
         : draftSummary(plan.draft, opts?.routine ? 'ask' : undefined);
-    if (draftId && !opts?.routine && readBackOn(!!opts?.spoken)) {
+    const photoCard = plan.kind === 'draft' && plan.draft.kind === 'lens';
+    if (draftId && !photoCard && !opts?.routine && readBackOn(!!opts?.spoken)) {
       const said = beginReadBack(draftId);
       if (said) [text, readBackId] = [said, draftId];
     }
@@ -647,6 +666,8 @@ async function answerRequest(
   let feedbackGiven = false;
   // The model chose the live camera's view now (look), or the last photo taken here (last_photo).
   let lookNow = false;
+  /** What the model asked the camera (the look tool's arguments). */
+  let lookWanted: LookArgs = lookArgs({});
   let lastPhotoWanted = false;
   // Rows a tool read for this question (what Sidekick did, the places around here): in this
   // answer's prompt only, and the model answers from them.
@@ -721,6 +742,7 @@ async function answerRequest(
         // With a photo sent, the question is about that photo, whatever was chosen: never the
         // camera's "off" reply or an older photo (decide.ts doesn't offer either then).
         lookNow = !!o.look && !photoNow;
+        lookWanted = lookArgs(o.look === true ? {} : o.look);
         lastPhotoWanted = !!o.lastPhoto && !photoNow;
         toolData = o.data ?? '';
         return null;
@@ -748,6 +770,10 @@ async function answerRequest(
           ...(r.local ? { local: true } : {}),
         };
       }
+      case 'lens_search':
+        // A card showing the photo: it goes to Google Lens only when the card's button is tapped.
+        if (!photoNow) return null;
+        return finishPlan(planLens(photoNow, new Date()));
       case 'edit_photo': {
         // "Make the background white", "turn it the right way up": a new, edited copy.
         if (!photoNow) return null;
@@ -796,6 +822,13 @@ async function answerRequest(
         });
       }
       case 'find': {
+        // Phone search is off, but the camera's last view is kept (the app's own pictures need no
+        // permission or setting): the request is about that, not the phone's gallery.
+        if (!phoneSearchOn() && !photoNow && recentViewImage(offRecord)) {
+          console.log('[view] phone search is off: answered from the camera’s last view');
+          lookNow = true;
+          return null;
+        }
         // A photo or file the user allowed for phone search, found and read on the phone.
         const r = await findOnPhone(question, o.req, onText, status);
         return {
@@ -922,18 +955,20 @@ async function answerRequest(
     return { text: r.text, usedPhoto: null, sources: [], ms: r.ms, ttftMs: 0 };
   }
 
-  // A link in the question ("summarise https://…"): that one page is read (Online on) and the
-  // answer comes from it, with the page shown as the source; offline it waits (shared-doc.ts).
-  const pageUrl = photoNow || opts?.attached ? null : firstUrl(question);
-  if (pageUrl) {
-    const r = await answerAboutPage(
-      pageUrl,
+  // Links in the question ("summarise https://…", "compare https://a and https://b"): what is
+  // behind each is read (Online on) whatever it is, a page, a PDF, a spreadsheet, a picture, a
+  // video page, and the answer comes from it with the links shown as sources; offline it waits
+  // (shared-doc.ts).
+  const pageUrls = photoNow || opts?.attached ? [] : urlsIn(question);
+  if (pageUrls.length) {
+    const r = await answerAboutLinks(
+      pageUrls,
       opts?.fileShape ? `${question}\n${opts.fileShape}` : question,
       onText,
       status,
       offRecord,
     );
-    if (saveHere && !r.waitingOnline && !answerStopped())
+    if (saveHere && !r.waitingOnline && !r.saved && !answerStopped())
       await rememberExchange(question, r.text).catch(() => {});
     return {
       text: r.text,
@@ -944,6 +979,8 @@ async function answerRequest(
       web: r.web,
       waitingOnline: r.waitingOnline,
       local: !r.web,
+      attach: r.attach,
+      link: r.link,
     };
   }
 
@@ -1013,7 +1050,8 @@ async function answerRequest(
         found: !opts?.routine && !!foundItem(),
         answer: !opts?.routine && hasAnswerToSave(),
         screen: !opts?.routine && !!screenNow(),
-        cameraOn: !opts?.routine && (liveCameraOn() || previewOpen()),
+        cameraOn:
+          !opts?.routine && (liveCameraOn() || previewOpen() || !!recentViewImage(offRecord)),
       },
       smartHome: !!getSettings().smartHome,
       heard: opts?.part || opts?.routine ? undefined : opts?.heard,
@@ -1177,31 +1215,50 @@ async function answerRequest(
   if (noPlace && !sources.length) return done(noPlace);
 
   let image = photoNow;
-  // The live camera's view now: its newest frame.
-  // Live off but the camera preview open on the Ask screen: a picture from it (camera-preview.ts).
+  // The camera (look): what it sees now or what it saw earlier, from the arguments the model
+  // filled (recall.ts). Its pictures, the text read, the lines heard then and the place come
+  // back as one bundle for the answer.
+  let recall: RecallResult | null = null;
+  if (lookNow && !image) {
+    const t0 = Date.now();
+    recall = await recallContext(question, lookWanted).catch(() => null);
+    if (recall)
+      console.log(
+        `[look] plan ${recall.mode} frames=${recall.images.length} verify=${recall.verified ?? 0} in ${Date.now() - t0} ms`,
+      );
+  }
+  // The feed stopped (or its preview is open) and its last view is kept: a follow-up about it
+  // ("no, it's next to a train track, try again") looks at those pictures again (recent-view.ts).
+  // The same when the last photo asked for was not kept (Remember photos is off): its copy is here.
+  const lastMissing = lastPhotoWanted && !lastPhotoPath;
+  const kept =
+    !image && recall?.mode !== 'recall' && (lastMissing || (lookNow && !liveNow()))
+      ? recentViewImage(offRecord)
+      : null;
   const liveFrame =
-    !image && lookNow
-      ? ((await askFramePath()) ??
+    !image && (lookNow || lastMissing) && recall?.mode !== 'recall'
+      ? (kept?.path ??
+        (await askFramePath()) ??
+        recall?.images.at(-1) ??
         latestFramePaths(1).at(-1) ??
         (liveNow() ? null : await previewFrame()))
       : null;
   // Asked what the camera sees with nothing to look at: said, never answered blind.
-  if (lookNow && !image && !liveFrame)
-    return done(
-      liveNow()
-        ? 'The live camera has no picture yet. Try again in a moment.'
-        : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
-    );
+  if (lookNow && !image && recall?.mode !== 'recall' && !liveFrame)
+    return {
+      ...done(
+        onIphone() && !liveNow()
+          ? IPHONE.takePhotoFirst
+          : liveNow()
+            ? 'The live camera has no picture yet. Try again in a moment.'
+            : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
+      ),
+      // iPhone: no live camera (ADR 0006): the chat opens its camera, the shutter sends the question.
+      openCamera: (onIphone() && !liveNow()) || undefined,
+    };
   if (lastPhotoPath) image = lastPhotoPath;
   else if (liveFrame) image = liveFrame;
-  else if (!image && asksAboutSomethingSeen(question)) {
-    // A picture Sidekick drew is never something the user saw.
-    image =
-      sources
-        .filter((m) => m.kind !== 'picture')
-        .map((m) => keptFile(m.photoPath))
-        .find((p) => p !== null) ?? null;
-  }
+  else if (recall?.images.length) image = recall.images[0];
 
   // The chat's own last exchanges are in memory too; the model's chat holds them in full.
   if (!offRecord)
@@ -1220,22 +1277,13 @@ async function answerRequest(
       : '';
   // "What did I ask Sam to do?": the named person's notes, kept facts and requests.
   const person = useMemory ? await personPromptContext(question).catch(() => '') : '';
-  // What the camera saw (live frames, clips): empty unless the question is about it. Its
-  // frame beats an older photo note: it is what the question is about.
+  // A camera frame answers the question: unrelated notes would only pull the model away from it.
   const chosenImage = !!lastPhotoPath || !!liveFrame;
-  const recall =
-    photoNow || chosenImage || aboutApp || toolData
-      ? null
-      : await recallContext(question).catch(() => null);
-  if (recall?.images.length) image = recall.images[0];
-  if (recall?.media)
-    opts?.onFound?.([
-      { momentAt: recall.media.at, kind: recall.media.kind, path: recall.media.path },
-    ]);
+  if (recall?.media) opts?.onFound?.(recall.chat ?? []);
   status(memoryStatus(sources.length, recall?.images.length ?? 0, recall?.refs.length ?? 0));
-  if (recall && recall.intent !== 'none')
+  if (recall?.mode === 'recall')
     console.log(
-      `[recall] ${recall.intent}: ${recall.refs.length} matches, ${recall.images.length} images, media ${recall.media?.kind ?? 'none'}`,
+      `[recall] ${recall.refs.length} hits${recall.count != null ? ` sightings=${recall.count}` : ''}${recall.none ? ` none=${recall.none}` : ''}, ${recall.images.length} images, ${recall.lines.length} lines, media ${recall.media?.kind ?? 'none'}`,
     );
   // The photo's exact text (OCR, ~1 s) helps the model read numbers and names right.
   if (image) status('Reading the text in the picture…');
@@ -1255,9 +1303,10 @@ async function answerRequest(
   const seenText = ocrPromptLine(ocrText) + codePromptLine(codes);
   const recallPart = lastPhotoPath
     ? `The attached image is the last photo taken in this app, at ${new Date(lastShot!.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}. Answer from it.\n`
-    : liveFrame
-      ? recallPrompt('live', [], { frames: 1 })
-      : (recall?.promptPart ?? '');
+    : kept
+      ? kept.line
+      : recall?.promptPart ||
+        (liveFrame ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now()) : '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
   // Where it was asked from (a setting's page) and Off the record go with it too.
@@ -1401,6 +1450,9 @@ async function answerRequest(
       { role: 'user' as const, text: questionPart(question, new Date()) },
       { role: 'model' as const, text },
     ].slice(-OFF_TURNS_KEPT * 2);
+  // The picture this answer was about stays in the app's own storage for a follow-up.
+  if (!offRecord && image && !opts?.routine && !answerStopped())
+    noteAnswerPicture(image, offRecord);
   if (!offRecord) {
     conv.record(question, text, promptChars, Date.now(), appNotes || undefined);
     saveChatState(conv.state);
@@ -1409,9 +1461,11 @@ async function answerRequest(
     scheduleIdleCompaction();
     if (saveHere)
       momentId =
-        (await (
-          photoNow
-            ? rememberPhotoQuestion(photoNow, question, text)
+        (await // A live look is kept with the frame it was answered from, so "what was that tree you
+        // told me about" finds the exchange and its picture later.
+        (
+          photoNow || liveFrame
+            ? rememberPhotoQuestion((photoNow ?? liveFrame)!, question, text)
             : rememberExchange(question, text)
         ).catch(() => undefined)) ?? undefined;
   }
@@ -1489,11 +1543,7 @@ async function answerRequest(
       (getSettings().webLookup ? !!webQuery && !web.length : lookupWanted),
     waitingOnline: (looked.offline && !offRecord) || undefined,
     momentId,
-    media: recall?.media
-      ? [{ momentAt: recall.media.at, kind: recall.media.kind, path: recall.media.path }]
-      : wantsRecording
-        ? speechClipFor(sources)
-        : undefined,
+    media: recall?.chat?.length ? recall.chat : wantsRecording ? speechClipFor(sources) : undefined,
   };
 }
 

@@ -1,0 +1,75 @@
+import { Platform } from 'react-native';
+import { File } from 'expo-file-system';
+
+import SidekickNative from '../../modules/sidekick-native';
+import { downloadFile, isDownloaded, modelPath, wifiOnlyDownloads } from './downloads';
+import { errorLabel } from './log';
+import { FAST_EMBED_FILES } from './models';
+import { ClipTokenizer } from '@/memory/clip-bpe';
+import { quantiseInt8 } from '@/memory/frame-spikes-logic';
+
+/**
+ * The fast image-text embedder for live frames (TinyCLIP, int8 ONNX, Android). The camera makes a
+ * vector for every kept frame as it is filmed (FastEmbedder.kt); questions are turned into the
+ * same kind of vector here. Everything is optional: no files, no fast vectors, and the older
+ * EmbeddingGemma path carries on alone.
+ */
+
+/** Size of a fast vector, and the stored form (int8 numbers, x127). Must match FastEmbedder.kt. */
+export const FAST_DIMS = 512;
+export const FAST_VEC_TYPE = 'int8' as const;
+
+const android = Platform.OS === 'android';
+
+/** The camera can make fast vectors: Android with the vision model downloaded. */
+export function fastVisionReady(): boolean {
+  return android && isDownloaded(FAST_EMBED_FILES.vision);
+}
+
+/** A question can be turned into a fast vector: the text model and the merge list are in too. */
+export function fastTextReady(): boolean {
+  return (
+    fastVisionReady() &&
+    isDownloaded(FAST_EMBED_FILES.text) &&
+    isDownloaded(FAST_EMBED_FILES.merges)
+  );
+}
+
+let fetching: Promise<void> | null = null;
+
+/** Fetches the three small files in the background (Wi-Fi only unless allowed), one at a time. */
+export function fetchFastEmbedderInBackground(): void {
+  if (!android || fetching) return;
+  const missing = Object.values(FAST_EMBED_FILES).filter((f) => !isDownloaded(f));
+  if (!missing.length) return;
+  fetching = (async () => {
+    for (const f of missing) await downloadFile(f, () => {}, wifiOnlyDownloads());
+  })()
+    .catch((e) => console.log(`[frame] fast model download failed: ${errorLabel(e)}`))
+    .finally(() => {
+      fetching = null;
+    });
+}
+
+let tokenizer: ClipTokenizer | null = null;
+
+async function clipTokenizer(): Promise<ClipTokenizer> {
+  tokenizer ??= new ClipTokenizer(await new File(modelPath(FAST_EMBED_FILES.merges)).text());
+  return tokenizer;
+}
+
+/**
+ * A question's vector in the space of the frames' fast vectors, as the int8 numbers frames_vec2
+ * stores; null when the models are not there or it fails.
+ */
+export async function embedTextFast(text: string): Promise<number[] | null> {
+  if (!fastTextReady()) return null;
+  try {
+    const ids = (await clipTokenizer()).inputIds(text);
+    const v = await SidekickNative.embedTextFast(modelPath(FAST_EMBED_FILES.text), ids);
+    return Array.from(quantiseInt8(v));
+  } catch (e) {
+    console.log(`[frame] fast query vector failed: ${errorLabel(e)}`);
+    return null;
+  }
+}

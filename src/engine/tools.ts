@@ -44,6 +44,7 @@ import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { gateTool } from './approvals';
 import { answerCard } from './continue-request';
+import { SNOOZE_DEFAULT_MIN } from './missed-logic';
 import {
   type Control,
   type PanelKind,
@@ -58,7 +59,14 @@ import {
 } from '@/integrations/phone-status-logic';
 import { integrationsNative, type MediaCommand } from '@/integrations/native';
 import type { Intent } from '@/integrations/parse';
-import { eventMinutes } from '@/integrations/calendar-logic';
+import {
+  eventMinutes,
+  eventRemind,
+  eventRepeat,
+  resolveInvitees,
+} from '@/integrations/calendar-logic';
+import { parseDays } from '@/integrations/alarm-logic';
+import { findContact } from '@/integrations/contacts';
 import { isOn } from '@/integrations/prefs';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
@@ -84,6 +92,7 @@ import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/int
 import { translateRefusal } from '@/integrations/translate';
 import { addedThings, namedList, withListMark } from '@/integrations/reminders-logic';
 import type { FindRequest } from './phone-search';
+import { lookArgs, type LookArgs } from '@/memory/recall-logic';
 import type { FileDo, SaveContent, SaveFormat, ScreenDo } from './device-tools-logic';
 import type { FileAsk } from './save-as';
 import type { HealthKind } from '@/integrations/health-logic';
@@ -121,7 +130,8 @@ export type RouteOutcome =
       setting?: string;
       /** Feedback about the app: a truthful reply, nothing kept. */
       feedback?: boolean;
-      look?: boolean;
+      /** The camera, as the model asked it (recall-logic.ts LookArgs); true: what it sees now. */
+      look?: LookArgs | true;
       lastPhoto?: boolean;
       /**
        * Raw rows a tool read for this question (what Sidekick did, the places around here):
@@ -138,6 +148,8 @@ export type RouteOutcome =
   | { kind: 'research'; topic: string; news?: boolean }
   /** An edited copy of the photo sent with the request (photo-edit.ts). */
   | { kind: 'edit_photo'; edit: EditCall }
+  /** A card to hand the photo sent with the request to Google Lens (actions.ts planLens). */
+  | { kind: 'lens_search' }
   /** A new picture drawn on the phone from [prompt] (picture.ts). */
   | { kind: 'picture'; prompt: string }
   /** Translate [text] (empty: the text in the photo) into [to]: the assistant runs the model. */
@@ -395,6 +407,8 @@ async function toolOutcome(
       const edit = editCall(a);
       return edit ? { kind: 'edit_photo', edit } : null;
     }
+    case 'lens_search':
+      return { kind: 'lens_search' };
     case 'make_picture':
       return { kind: 'picture', prompt: str(a.prompt) };
     case 'recap': {
@@ -472,6 +486,8 @@ async function toolOutcome(
       const w = parseWhen(str(a.when), now);
       if (!w)
         return { kind: 'reply', text: `When should "${str(a.title)}" be? Say a day and time.` };
+      const who = str(a.invite) ? await resolveInvitees(str(a.invite), findContact) : null;
+      if (who && !who.ok) return { kind: 'reply', text: who.ask };
       return intent({
         type: 'event',
         title: str(a.title),
@@ -479,6 +495,10 @@ async function toolOutcome(
         end: w.allDay ? w.at : w.at + eventMinutes(a.minutes, str(a.when)) * 60_000,
         allDay: w.allDay,
         location: str(a.place),
+        repeat: eventRepeat(a.repeat),
+        remind: eventRemind(a.remind),
+        calendar: str(a.calendar),
+        invite: who?.ok ? who.invite : [],
       });
     }
     case 'alarm': {
@@ -494,7 +514,13 @@ async function toolOutcome(
           minute: bad ? null : +m[2],
         });
       if (bad) return null;
-      return intent({ type: 'alarm', hour: +m[1], minute: +m[2], label: str(a.label) });
+      return intent({
+        type: 'alarm',
+        hour: +m[1],
+        minute: +m[2],
+        label: str(a.label),
+        days: parseDays(str(a.days)),
+      });
     }
     case 'timer': {
       if (a.do === 'cancel') return intent({ type: 'cancelTimer' });
@@ -689,7 +715,15 @@ async function toolOutcome(
     case 'find_phone':
       return extra(a.stop === true ? { type: 'stopRing' } : { type: 'findPhone' });
     case 'missed':
-      return intent({ type: 'missed' });
+      // Clearing or snoozing acts on the shade; a summary only reads it (actions.ts).
+      return a.do === 'clear' || a.do === 'snooze'
+        ? intent({
+            type: 'notificationsDo',
+            do: a.do,
+            who: str(a.from) || null,
+            minutes: typeof a.minutes === 'number' ? a.minutes : SNOOZE_DEFAULT_MIN,
+          })
+        : intent({ type: 'missed' });
     case 'weather': {
       const place = str(a.place);
       return rules(`what's the weather${place ? ` in ${place}` : ''} ${str(a.day)}`);
@@ -748,7 +782,7 @@ async function toolOutcome(
     case 'last_photo':
       return { kind: 'answer', lastPhoto: true };
     case 'look':
-      return { kind: 'answer', look: true };
+      return { kind: 'answer', look: lookArgs(a) };
     case 'calculate':
       // Cups of flour in grams handed to the sum tool: the request's own amount, units and
       // ingredient (cooking.ts), else the sum.
@@ -817,7 +851,13 @@ async function toolOutcome(
       return command({ type: 'watchList' });
     case 'add_contact':
       if (ctx.routine) return null;
-      return { kind: 'plan', plan: await addContact(str(a.name), str(a.phone), str(a.email)) };
+      return {
+        kind: 'plan',
+        plan: await addContact(str(a.name), str(a.phone), str(a.email), {
+          address: str(a.address),
+          birthday: str(a.birthday),
+        }),
+      };
     case 'contact_number':
       return { kind: 'plan', plan: await contactNumber(str(a.name)) };
     case 'change_contact':
@@ -837,6 +877,8 @@ async function toolOutcome(
               email: str(a.email),
               newName: str(a.new_name),
               company: str(a.company),
+              address: str(a.address),
+              birthday: str(a.birthday),
             });
       return { kind: 'plan', plan };
     }

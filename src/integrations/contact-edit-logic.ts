@@ -15,10 +15,53 @@ export type ContactNow = {
 };
 
 /** What the model read from the request (tools.ts): only the fields that were said. */
-export type ContactAsk = { phone?: string; email?: string; newName?: string; company?: string };
+export type ContactAsk = {
+  phone?: string;
+  email?: string;
+  newName?: string;
+  company?: string;
+  /** A postal address, as said: kept as one line in the contact. */
+  address?: string;
+  /** A birthday, as said ("12 March", "3 May 1990"). */
+  birthday?: string;
+};
+
+export type Birthday = { day: number; month: number; year?: number };
+
+const MONTHS = [
+  'january',
+  'february',
+  'march',
+  'april',
+  'may',
+  'june',
+  'july',
+  'august',
+  'september',
+  'october',
+  'november',
+  'december',
+];
+
+/** "12 March", "March 12th", "3 May 1990", "12/03" is not read (day or month first is unclear). */
+export function parseBirthday(said: string): Birthday | null {
+  const s = said.toLowerCase().replace(/(\d)(st|nd|rd|th)\b/g, '$1');
+  const name = '(' + MONTHS.map((m) => m.slice(0, 3) + `(?:${m.slice(3)}|t)?`).join('|') + ')';
+  const dm = new RegExp(`\\b(\\d{1,2})(?:\\s+of)?\\s+${name}\\b(?:,?\\s+(\\d{4}))?`).exec(s);
+  const md = new RegExp(`\\b${name}\\s+(\\d{1,2})\\b(?:,?\\s+(\\d{4}))?`).exec(s);
+  const day = dm ? +dm[1] : md ? +md[2] : 0;
+  const mon = dm ? dm[2] : md ? md[1] : '';
+  const year = dm ? dm[3] : md ? md[3] : undefined;
+  const month = MONTHS.findIndex((m) => m.startsWith(mon.slice(0, 3))) + 1;
+  if (!mon || !month || day < 1 || day > new Date(2024, month, 0).getDate()) return null;
+  return { day, month, ...(year ? { year: +year } : {}) };
+}
+
+export const birthdayText = (b: Birthday): string =>
+  `${b.day} ${MONTHS[b.month - 1].replace(/^./, (c) => c.toUpperCase())}${b.year ? ` ${b.year}` : ''}`;
 
 export type FieldChange = {
-  field: 'name' | 'phone' | 'email' | 'company';
+  field: 'name' | 'phone' | 'email' | 'company' | 'address' | 'birthday';
   from: string | null;
   to: string;
   /** Added next to what is there (several numbers or addresses already) instead of replacing. */
@@ -80,6 +123,10 @@ export function contactChanges(c: ContactNow, ask: ContactAsk): FieldChange[] {
   const company = ask.company?.trim();
   if (company && norm(company) !== norm(c.company ?? ''))
     out.push({ field: 'company', from: c.company || null, to: company, add: false });
+  const address = ask.address?.trim();
+  if (address) out.push({ field: 'address', from: null, to: address, add: true });
+  const bd = ask.birthday ? parseBirthday(ask.birthday) : null;
+  if (bd) out.push({ field: 'birthday', from: null, to: birthdayText(bd), add: false });
   return out;
 }
 
@@ -88,10 +135,14 @@ const FIELD: Record<FieldChange['field'], string> = {
   phone: 'Phone',
   email: 'Email',
   company: 'Company',
+  address: 'Address',
+  birthday: 'Birthday',
 };
 
 /** "Phone: 07700 900123 → 07700 900456", or "Email: add <address> (the 2 already there stay)". */
 export function changeLine(ch: FieldChange, kept = 0): string {
+  if (ch.field === 'address') return `Address: add ${ch.to} (any address already there stays)`;
+  if (ch.field === 'birthday') return `Birthday: ${ch.to} (replaces a birthday already there)`;
   if (ch.from) return `${FIELD[ch.field]}: ${ch.from} → ${ch.to}`;
   return `${FIELD[ch.field]}: add ${ch.to}${ch.add && kept ? ` (the ${kept} already there stay)` : ''}`;
 }
