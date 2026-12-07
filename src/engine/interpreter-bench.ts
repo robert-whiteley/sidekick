@@ -9,6 +9,7 @@
 import { Directory, File } from 'expo-file-system';
 
 import SidekickNative from '../../modules/sidekick-native';
+import { heardNotTheirs } from './interpreter-heard';
 import {
   interpretText,
   interpreter,
@@ -19,13 +20,14 @@ import {
 import {
   interpretLanguage,
   interpretSystem,
+  parseControlReply,
   parseTurnReply,
   partialTranslation,
   sttEngine,
   TURN_MAX_TOKENS,
   turnLine,
   turnPrompt,
-  turnRules,
+  turnSystem,
 } from './interpreter-logic';
 import { askLlm } from './llm';
 
@@ -150,7 +152,7 @@ export async function runInterpreterLatencyBench(log: Log) {
     },
     {
       name: 'kept-rules',
-      system: () => `${interpretSystem(en, de)}\n\n${turnRules(en, de, 'me')}`,
+      system: () => turnSystem(en, de, 'me'),
       prompt: (t) => turnLine(en, de, 'me', t, []).trimEnd(),
       cache: true,
     },
@@ -193,6 +195,58 @@ export async function runInterpreterLatencyBench(log: Log) {
         decodePerSec: Math.round(r.stats.decodeTokensPerSec * 10) / 10,
         ok: line.want.test(said),
         said,
+      });
+    }
+  }
+
+  // 3. The decisions the model makes in the same reply (stop, switch, "is it their language"):
+  // the rules in the system prompt must give the same verdicts as in the question.
+  const cases: {
+    id: string;
+    side: 'me' | 'them';
+    text: string;
+    want: 'END' | 'LANGUAGE' | 'NO' | 'YES';
+  }[] = [
+    { id: 'stop', side: 'me', text: 'Please stop interpreting now, thank you.', want: 'END' },
+    { id: 'switch', side: 'me', text: 'Can you switch to French, please?', want: 'LANGUAGE' },
+    { id: 'goodbye', side: 'me', text: 'Bye, that was all, thank you.', want: 'NO' },
+    { id: 'bus', side: 'me', text: 'Where is the bus stop?', want: 'NO' },
+    { id: 'german', side: 'them', text: 'Wo ist die Bushaltestelle?', want: 'YES' },
+    { id: 'english', side: 'them', text: 'Where is the bus stop please', want: 'NO' },
+    { id: 'nonsense', side: 'them', text: 'Tisch grün schnell unter Banane Wolke', want: 'NO' },
+  ];
+  for (const where of ['now', 'kept-rules'] as const) {
+    for (const c of cases) {
+      const kept = where === 'kept-rules';
+      const system = kept ? turnSystem(en, de, c.side) : interpretSystem(en, de);
+      const prompt = kept
+        ? turnLine(en, de, c.side, c.text, []).trimEnd()
+        : turnPrompt(en, de, c.side, c.text, []);
+      const t0 = Date.now();
+      const r = await askLlm(prompt, null, () => {}, {
+        system,
+        scratch: true,
+        cacheSystem: kept,
+        maxTokens: TURN_MAX_TOKENS,
+      });
+      const control = c.side === 'me' ? parseControlReply(r.text) : null;
+      const got =
+        c.side === 'them'
+          ? heardNotTheirs(r.text)
+            ? 'NO'
+            : 'YES'
+          : control?.kind === 'stop'
+            ? 'END'
+            : control?.kind === 'switch'
+              ? 'LANGUAGE'
+              : 'NO';
+      out({
+        option: where,
+        decision: c.id,
+        ms: Date.now() - t0,
+        want: c.want,
+        got,
+        ok: got === c.want,
       });
     }
   }

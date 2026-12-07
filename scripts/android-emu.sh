@@ -596,7 +596,10 @@ flow_interp_turns() {
   python3 - "$LOGS/interp-lat.jsonl" <<'PY' | tee -a "$LOGS/results.txt"
 import json, sys
 rows = [json.loads(l) for l in open(sys.argv[1])]
-bad = [r for r in rows if r.get("ok") is False]
+# A wrong translation fails; so does a decision the rules in the system prompt get wrong that the
+# question's own rules got right.
+now = {r["decision"]: r["ok"] for r in rows if r.get("option") == "now" and "decision" in r}
+bad = [r for r in rows if r.get("ok") is False and ("said" in r or (r.get("option") == "kept-rules" and now.get(r.get("decision")) is True))]
 for r in rows:
     print("interp-lat", json.dumps(r, ensure_ascii=False)[:230])
 print("interp-lat: %d rows, %d with the wrong words" % (len(rows), len(bad)))

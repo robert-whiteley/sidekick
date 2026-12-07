@@ -281,6 +281,20 @@ export function turnPrompt(
   return turnLine(mine, theirs, side, heard, recent) + turnRules(mine, theirs, side);
 }
 
+/**
+ * The system prompt a side's turns are asked with: who is interpreting, then the rules and the
+ * reply format ([turnRules]). It never changes within a session, so the phone keeps it read in
+ * (a turn then reads only its own words, [turnLine]: 229 tokens became 34 on the emulator) and
+ * [turnLine] is the whole of the turn's question.
+ */
+export function turnSystem(
+  mine: InterpretLanguage,
+  theirs: InterpretLanguage,
+  side: InterpretSide,
+): string {
+  return `${interpretSystem(mine, theirs)}\n\n${turnRules(mine, theirs, side)}`;
+}
+
 /** The part of a turn that changes: earlier turns for context, and the line itself. */
 export function turnLine(
   mine: InterpretLanguage,

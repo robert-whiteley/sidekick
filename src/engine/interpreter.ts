@@ -28,13 +28,21 @@ import {
   sttWarmUp,
   theirLanguage,
   TURN_MAX_TOKENS,
-  turnPrompt,
+  turnLine,
+  turnSystem,
   voiceFromStatus,
   voiceRecheckDelay,
   type VoiceState,
 } from './interpreter-logic';
 import { heardNotTheirs } from './interpreter-heard';
-import { askLlm, cancelLlm, ensureLlm } from './llm';
+import {
+  askLlm,
+  cancelLlm,
+  ensureLlm,
+  holdBackground,
+  keepSidePrompt,
+  releaseBackground,
+} from './llm';
 import { errorLabel } from './log';
 import { askMicPermission } from './listen';
 import { MODEL_FILES, type ModelFile } from './models';
@@ -219,8 +227,32 @@ export function startInterpreter(theirsCode: string): boolean {
     live: null,
     notice: null,
   });
+  holdModel();
   void prepare();
   return true;
+}
+
+/** How often the hold on the model is renewed (the gate lets go by itself after 3 minutes). */
+const HOLD_RENEW_MS = 60_000;
+let holdTimer: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * While a session is open the model is kept free for its turns: background passes and the
+ * long reads of the sorter's and the chat's prompts (about 30 s on a Pixel 5, which cannot be
+ * stopped midway) wait, so a turn never queues behind one.
+ */
+function holdModel() {
+  holdBackground();
+  holdTimer ??= setInterval(() => {
+    if (state.active) holdBackground();
+    else releaseModel();
+  }, HOLD_RENEW_MS);
+}
+
+function releaseModel() {
+  if (holdTimer) clearInterval(holdTimer);
+  holdTimer = null;
+  releaseBackground();
 }
 
 /**
@@ -268,6 +300,7 @@ export function stopInterpreter() {
   stopSpeech();
   if (state.listening) void SidekickNative.interpretHeard?.('main', '', '').catch(() => {});
   void SidekickNative.interpretUnload?.().catch(() => {});
+  releaseModel();
   set({ active: false, turns: [], listening: null, busy: null, live: null, notice: null });
 }
 
@@ -276,6 +309,7 @@ async function prepare() {
   const theirs = state.theirs;
   voiceList = null;
   void ensureLlm().catch(() => {});
+  keepTurnPrompts(state.mine, theirs);
   if (Platform.OS === 'ios') {
     const can = SidekickNative.interpretCanHear?.(theirs.tag) ?? false;
     set({ stt: can ? 'ready' : 'unavailable' });
@@ -294,6 +328,24 @@ async function prepare() {
   if (state.theirs.code !== theirs.code) return;
   set({ voices: { me, them } });
   void recheckWhilePending();
+}
+
+/**
+ * Reads both sides' turn prompts in as the screen opens (a few seconds, before anything else is
+ * read), so a turn reads only its own words: the first words show about 2 s sooner on the
+ * emulator, and a turn no longer waits behind a long read of the sorter's prompt.
+ */
+function keepTurnPrompts(mine: InterpretLanguage, theirs: InterpretLanguage) {
+  void (async () => {
+    const t0 = Date.now();
+    for (const side of ['me', 'them'] as const) {
+      const ok = await keepSidePrompt(turnSystem(mine, theirs, side)).catch(() => false);
+      if (state.theirs.code !== theirs.code) return;
+      console.log(
+        `[interpret] turn prompt for the ${side === 'me' ? 'owner' : 'other person'} ${ok ? 'kept' : 'not kept'}, ${Date.now() - t0} ms`,
+      );
+    }
+  })();
 }
 
 /**
@@ -503,17 +555,22 @@ async function askThemAgain() {
 export type TurnTiming = {
   hearMs: number;
   translateMs: number;
+  /** From asking the model to the first words of the translation showing (null: none showed). */
+  firstTextMs: number | null;
   /** From asking the model to the first sentence going to the voice (null: nothing spoken). */
   firstSpeechMs: number | null;
 };
 
 async function translateTurn(turn: InterpretTurn, recent: InterpretTurn[], hearMs: number) {
   const { mine, theirs } = state;
-  const system = interpretSystem(mine, theirs);
+  // Its own prompt per side, kept read in (keepTurnPrompts); the question is only the words.
+  const system = turnSystem(mine, theirs, turn.side);
   const t0 = Date.now();
   const to: InterpretSide = turn.side === 'me' ? 'them' : 'me';
   const token = speechToken;
   let firstSpeechMs: number | null = null;
+  let firstTextMs: number | null = null;
+  holdBackground();
   // Each sentence is spoken as soon as it is written; never while it may be for Sidekick.
   const voice = new TranslationSpeech(turn.side, (sentence) => {
     if (token !== speechToken || !state.active) return;
@@ -528,14 +585,15 @@ async function translateTurn(turn: InterpretTurn, recent: InterpretTurn[], hearM
   try {
     const reply = (
       await askLlm(
-        turnPrompt(mine, theirs, turn.side, turn.heard, recent),
+        turnLine(mine, theirs, turn.side, turn.heard, recent).trimEnd(),
         null,
         (full) => {
           const live = partialTranslation(full);
+          if (live && firstTextMs === null) firstTextMs = Date.now() - t0;
           if (live && live !== state.live) set({ live });
           voice.update(full);
         },
-        { system, maxTokens: TURN_MAX_TOKENS, scratch: true },
+        { system, maxTokens: TURN_MAX_TOKENS, scratch: true, cacheSystem: true },
       )
     ).text;
     if (!state.active) return;
@@ -544,7 +602,7 @@ async function translateTurn(turn: InterpretTurn, recent: InterpretTurn[], hearM
     // Ending is asked once more on its own, so a goodbye to the other person is still translated.
     if (c?.kind === 'stop') {
       const check = await askLlm(endCheckPrompt(theirs, turn.heard), null, () => {}, {
-        system,
+        system: interpretSystem(mine, theirs),
         maxTokens: END_CHECK_MAX_TOKENS,
         scratch: true,
       });
@@ -578,7 +636,12 @@ async function translateTurn(turn: InterpretTurn, recent: InterpretTurn[], hearM
       return;
     }
     const said = parseTurnReply(reply, turn.heard);
-    const timing: TurnTiming = { hearMs, translateMs: Date.now() - t0, firstSpeechMs };
+    const timing: TurnTiming = {
+      hearMs,
+      translateMs: Date.now() - t0,
+      firstTextMs,
+      firstSpeechMs,
+    };
     lastTiming = timing;
     console.log(`[interpret] ${JSON.stringify({ side: turn.side, lang: theirs.code, ...timing })}`);
     const others = state.turns.filter((t) => t !== turn);

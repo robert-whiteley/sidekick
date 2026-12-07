@@ -176,6 +176,21 @@ export function sidePromptCold(system: string): boolean {
   return sidePromptState(system) === 'none';
 }
 
+/**
+ * Reads [system] in now and keeps it (a side pass asked with `cacheSystem` then reads only its own
+ * words): a short background job, ahead of the sorter's long read. False where side prompts
+ * aren't kept (iPhone, older builds) or the read failed; such a pass reads it itself.
+ */
+export async function keepSidePrompt(system: string): Promise<boolean> {
+  const aside = SidekickNative.llmPrepareAside;
+  if (Platform.OS !== 'android' || !aside) return false;
+  await ensureLlm();
+  const load = loads;
+  const ok = await queue.run(true, () => aside.call(SidekickNative, system));
+  if (ok && load === loads) keptHere.add(system);
+  return ok;
+}
+
 /** Reads the kept side prompts in, in the background (a prompt already kept costs nothing). */
 export function prepareKept() {
   if (!loaded || !SidekickNative.llmIsLoaded()) return;
