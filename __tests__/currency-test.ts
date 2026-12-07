@@ -80,6 +80,12 @@ describe('the sum', () => {
   it('goes through the euro and states the day', () => {
     expect(convertCurrency(100, 'USD', 'EUR', rates)).toEqual({
       text: "100 US dollars is about 80 euros, at the European Central Bank's reference rate of 4 December 2026.",
+      card: {
+        type: 'convert',
+        from: { value: '100', unit: 'US dollars' },
+        to: { value: '80', unit: 'euros' },
+        note: 'European Central Bank rate of 4 December 2026',
+      },
     });
     expect(convertCurrency(50, 'GBP', 'USD', rates)).toMatchObject({
       text: expect.stringContaining('50 British pounds is about 78.13 US dollars'),

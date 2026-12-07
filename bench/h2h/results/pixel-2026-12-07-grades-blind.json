@@ -1,0 +1,126 @@
+{
+  "grader": "blind second grader, text-only; t09 graded from captions (picture quality unseen)",
+  "scores": {
+    "t01": {
+      "gemini": 10,
+      "sidekick": 8,
+      "chatgpt": 10
+    },
+    "t02": {
+      "gemini": 9,
+      "chatgpt": 10,
+      "sidekick": 0
+    },
+    "t03": {
+      "sidekick": 9,
+      "gemini": 8,
+      "chatgpt": 9
+    },
+    "t04": {
+      "chatgpt": 10,
+      "sidekick": 9,
+      "gemini": 10
+    },
+    "t05": {
+      "gemini": 10,
+      "online-sidekick": 10,
+      "sidekick": 1,
+      "chatgpt": 10
+    },
+    "t06": {
+      "chatgpt": 1,
+      "gemini": 9,
+      "sidekick": 10
+    },
+    "t07": {
+      "gemini": 9,
+      "chatgpt": 0,
+      "sidekick": 10
+    },
+    "t08": {
+      "gemini": 1,
+      "chatgpt": 1,
+      "sidekick": 7
+    },
+    "t09": {
+      "gemini": 6,
+      "sidekick": 6,
+      "chatgpt": 7
+    },
+    "t10": {
+      "chatgpt": 8,
+      "sidekick": 4,
+      "gemini": 8
+    },
+    "t11": {
+      "gemini": 9,
+      "sidekick": 10,
+      "chatgpt": 5
+    },
+    "t12": {
+      "gemini": 4,
+      "sidekick": 10,
+      "chatgpt": 9
+    }
+  },
+  "summary": {
+    "chatgpt": {
+      "n": 12,
+      "mean": 6.67,
+      "passes": 8
+    },
+    "gemini": {
+      "n": 12,
+      "mean": 7.75,
+      "passes": 9
+    },
+    "online-sidekick": {
+      "n": 1,
+      "mean": 10.0,
+      "passes": 1
+    },
+    "sidekick": {
+      "n": 12,
+      "mean": 7.0,
+      "passes": 8
+    }
+  },
+  "agreement": {
+    "matched": 37,
+    "of": 37,
+    "mean_abs_diff": 0.84,
+    "pass_agreement": 33,
+    "disagreements": [
+      {
+        "task": "t01",
+        "app": "sidekick",
+        "blind": 8,
+        "first": 10
+      },
+      {
+        "task": "t08",
+        "app": "sidekick",
+        "blind": 7,
+        "first": 0
+      },
+      {
+        "task": "t09",
+        "app": "chatgpt",
+        "blind": 7,
+        "first": 10
+      },
+      {
+        "task": "t09",
+        "app": "gemini",
+        "blind": 6,
+        "first": 9
+      },
+      {
+        "task": "t11",
+        "app": "chatgpt",
+        "blind": 5,
+        "first": 10
+      }
+    ]
+  }
+}

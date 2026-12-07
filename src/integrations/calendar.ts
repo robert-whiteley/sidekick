@@ -5,6 +5,7 @@
  * calendar; nothing is sent anywhere. The calendar data source (memory/sources.ts) is separate:
  * it copies events into memory when the user turns it on.
  */
+import { whileAsking } from '@/engine/permission-guard';
 import { markGone } from './open-item';
 import { type CalEvent, matchEvents, pickNamed } from './calendar-logic';
 import type { EventFields } from './types';
@@ -18,7 +19,10 @@ async function api() {
 export async function calendarAllowed(ask = true): Promise<boolean> {
   const Calendar = await api();
   if ((await Calendar.getCalendarPermissions()).status === 'granted') return true;
-  return ask && (await Calendar.requestCalendarPermissions()).status === 'granted';
+  return (
+    ask &&
+    whileAsking(async () => (await Calendar.requestCalendarPermissions()).status === 'granted')
+  );
 }
 
 type CalLike = {
@@ -72,7 +76,8 @@ export type SavedEvent = {
 async function openEventForm(f: EventFields): Promise<SavedEvent> {
   const legacy = await import('expo-calendar/legacy');
   const d = eventDetails(f);
-  if (Platform.OS === 'ios') await legacy.requestCalendarPermissionsAsync();
+  if (Platform.OS === 'ios' && !(await legacy.getCalendarPermissionsAsync()).granted)
+    await whileAsking(() => legacy.requestCalendarPermissionsAsync());
   const r = await legacy.createEventInCalendarAsync(d as never);
   const saved = r.action === 'saved';
   if (!saved && r.action !== 'done') throw new Error('The event screen was closed without saving');

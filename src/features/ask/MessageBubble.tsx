@@ -24,7 +24,7 @@ import {
   useCopied,
 } from '@/ui';
 
-import type { ChatMessage } from './chat-logic';
+import { timingLine, type ChatMessage } from './chat-logic';
 import { copyText } from './copy';
 import { Icon } from './Icon';
 import { MediaMoment } from './MediaMoment';
@@ -32,8 +32,10 @@ import { reportPicture } from './picture-report';
 import { ReplyError, ReplyProgress } from './ReplyState';
 import { shareAsPdf } from './share-chat';
 import type { ChatTheme } from './theme';
-import { LookupOffer, SourceLine } from './SourceLine';
-import { WebSearchLink, WebSources } from './WebLookupUi';
+import { ResultCardView } from './ResultCard';
+import { LookupOffer } from './SourceLine';
+import { SourcesChip } from './SourcesChip';
+import { WebSearchLink } from './WebLookupUi';
 
 /** What a long-press can ask the chat to do with a message. */
 export type MessageAction =
@@ -55,7 +57,7 @@ export function messageActions(
 ) {
   const user = m.role === 'user';
   const act = (a: MessageAction) => () => onAction?.(m, a);
-  showDialog(user ? 'Your question' : 'Answer', undefined, [
+  showDialog(user ? 'Your question' : 'Answer', user ? undefined : timingLine(m.timing), [
     ...(redo && onAction
       ? [{ text: user ? 'Edit' : 'Try again', onPress: act(user ? 'edit' : 'retry') }]
       : []),
@@ -99,7 +101,7 @@ function VersionSwitch({
       />
       <AppText
         variant="bodySmall"
-        style={{ color: theme.faint }}
+        style={{ color: theme.muted }}
         accessibilityLabel={`Version ${i + 1} of ${n}`}
       >
         {`${i + 1}/${n}`}
@@ -219,7 +221,9 @@ export const MessageBubble = memo(function MessageBubble({
   useLanguage();
   // An event or contact deleted since: its button would open nothing, so it goes.
   useSyncExternalStore(onGone, goneSnapshot);
-  const links = (m.links ?? []).filter((l) => !isGone(l.open));
+  // The card's rows open their own items: no second button for the same thing below it.
+  const inCard = new Set(m.card?.type === 'events' ? m.card.rows.map((r) => r.open) : []);
+  const links = (m.links ?? []).filter((l) => !isGone(l.open) && !inCard.has(l.open));
   // "Select text" (long-press): the answer's text can be dragged over to copy part of it.
   const [selecting, setSelecting] = useState(false);
   // A finished answer gets the icon row (an answer about selected text has its own buttons).
@@ -281,7 +285,7 @@ export const MessageBubble = memo(function MessageBubble({
       ) : null}
       {!user && m.part ? (
         // One of several things asked at once: which part this reply is for.
-        <AppText variant="bodySmall" style={{ color: theme.faint }}>
+        <AppText variant="bodySmall" style={{ color: theme.muted }}>
           {`${m.part.index + 1} of ${m.part.of} · ${m.part.question}`}
         </AppText>
       ) : null}
@@ -315,6 +319,18 @@ export const MessageBubble = memo(function MessageBubble({
             <AppText variant="chat" style={{ color: theme.userText }}>
               {text}
             </AppText>
+          ) : m.card ? (
+            // A tool's structured answer: its card in place of the words (the bubble's name,
+            // copy, share and voice all keep the words).
+            <ResultCardView
+              card={m.card}
+              theme={theme}
+              onOpen={(open) => {
+                const href = hrefOf(open);
+                if (href) router.push(href as never);
+                else void openItem(open);
+              }}
+            />
           ) : (
             // Typed answers may have lists, steps, bold or a small table (prompts.ts).
             <Markdown
@@ -364,7 +380,7 @@ export const MessageBubble = memo(function MessageBubble({
         />
       ) : null}
       {!user && m.stopped && !m.pending ? (
-        <AppText variant="bodySmall" style={{ color: theme.faint }}>
+        <AppText variant="bodySmall" style={{ color: theme.muted }}>
           Stopped
         </AppText>
       ) : null}
@@ -375,7 +391,7 @@ export const MessageBubble = memo(function MessageBubble({
           accessibilityRole="button"
           accessibilityHint="Tell the developer this picture is harmful or wrong"
         >
-          <AppText variant="bodySmall" style={{ color: theme.faint }}>
+          <AppText variant="bodySmall" style={{ color: theme.muted }}>
             Report this picture
           </AppText>
         </Tappable>
@@ -418,8 +434,9 @@ export const MessageBubble = memo(function MessageBubble({
           ))}
         </View>
       ) : null}
-      {!user && !m.pending && m.source ? <SourceLine source={m.source} /> : null}
-      {!user && m.web?.length ? <WebSources sources={m.web} /> : null}
+      {!user && !m.pending && (m.source || m.web?.length) ? (
+        <SourcesChip web={m.web} memory={m.source} theme={theme} />
+      ) : null}
       {!user && !m.pending && m.lookupOffer && redo && onAction ? (
         <LookupOffer onPress={() => onAction(m, 'lookup')} />
       ) : null}

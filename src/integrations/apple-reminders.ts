@@ -7,6 +7,7 @@
  */
 import type { Repeat } from '@/memory/repeat-logic';
 
+import { whileAsking } from '@/engine/permission-guard';
 import { appleRecurrence, type ReminderItem } from './reminders-logic';
 
 async function api() {
@@ -24,7 +25,10 @@ export async function remindersAccess(): Promise<RemindersAccess> {
 /** Shows Apple's prompt; true when reminders may now be read and changed. */
 export async function requestReminders(): Promise<boolean> {
   const Calendar = await api();
-  return (await Calendar.requestRemindersPermissions()).status === 'granted';
+  if ((await Calendar.getRemindersPermissions()).status === 'granted') return true;
+  return whileAsking(
+    async () => (await Calendar.requestRemindersPermissions()).status === 'granted',
+  );
 }
 
 type ListLike = { id: string; title?: string; allowsModifications?: boolean };

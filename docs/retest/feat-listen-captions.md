@@ -38,6 +38,12 @@ Nothing here was tried on a phone. Android log: `adb logcat -s ReactNativeJS Sid
 11. **[DEVICE: battery and heat, 10 minutes of captions]** **Battery.** With Listen off, leave captions open for 10 minutes with talk playing.
     Note the battery drop and whether the phone gets warm (speech-to-text runs on every line and
     about once a second while someone talks). No `[bg]` pass should be set off by captions alone.
+12. **[DEVICE: Pixel 5, the microphone already allowed]** **Open Live captions with the microphone granted.** Microphone already allowed for Sidekick. Menu › Live captions, then talk.
+    Pass: the screen stays open, no system permission dialog appears, and the log shows one
+    `[captions] on (Listen off)` and no repeated `[captions] off after 0 s` (no on/off every ~120 ms,
+    and no drop to the home screen). Then press Home and come back: one off, one on. With the
+    microphone refused in the phone's settings, the screen shows "Microphone permission is needed
+    for captions" with an Open settings button, asks at most once, and does not loop.
 
 ## iPhone
 
