@@ -108,6 +108,7 @@ export const KV_THIS_PHONE: Record<string, string> = {
   'storage.samples.v1': 'this phone’s storage history',
   'storage.filmed.v1': 'the hours this phone filmed each day',
   'llm.backend.v1': 'the chip measured on this phone',
+  'currency.rates.v1': 'exchange rates downloaded on this phone, fetched again when needed',
   'routines.events.v1': 'calendar events read on this phone',
   'language.speechNoticed': 'a notice already shown',
   'assist.last': 'the last assistant gesture',

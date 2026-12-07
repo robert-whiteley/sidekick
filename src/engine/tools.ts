@@ -71,6 +71,7 @@ import { isOn } from '@/integrations/prefs';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
+import { currencyCode } from '@/web/currency-logic';
 import { aboutYou } from '@/memory/about-you';
 import {
   addsNothing,
@@ -810,13 +811,22 @@ async function toolOutcome(
         ingredientFromQuestion(question) ?? calculateTool(str(a.expression)),
         "I couldn't work that sum out.",
       );
-    case 'convert':
+    case 'convert': {
+      const units = convertTool(a.amount as number, str(a.from), str(a.to), question);
+      const [from, to] = [currencyCode(str(a.from)), currencyCode(str(a.to))];
+      // Money: the day's rates (kept on the phone), the sum by code (currency.ts).
+      if (units === null && from && to) {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { currencyReply } = require('@/web/currency') as typeof import('@/web/currency');
+        return { kind: 'reply', text: await currencyReply(a.amount as number, from, to) };
+      }
       return computed(
-        convertTool(a.amount as number, str(a.from), str(a.to), question),
+        units,
         needsIngredient(str(a.from), str(a.to))
           ? NEEDS_INGREDIENT
           : "I can't convert between those units.",
       );
+    }
     case 'date':
       return computed(dateTool(a as DateArgs, now), "I couldn't work that date out.");
     case 'time_in':

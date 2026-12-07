@@ -76,6 +76,7 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['missed', 'Snooze my notifications for two hours', { do: 'snooze', minutes: 120 }],
   ['feedback', 'Tell the makers the voice is too quiet'],
   ['convert', 'How many kilometres is 26 miles?'],
+  ['convert', 'How much is 250 Swiss francs in US dollars?'],
   ['date', 'How many days until 3 March?'],
   ['time_in', 'What time is it in Tokyo?'],
   ['translate', 'How do you say good night in Italian?'],

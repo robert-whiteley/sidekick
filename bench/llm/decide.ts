@@ -134,6 +134,9 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['mem-remember', 'Keep in mind that my gate code is 4471', ['do:remember']],
   ['mem-changed', 'My gate code has changed, it is 9920 now', ['do:remember']],
   ['ph-cups', 'How many grams is 3 cups of flour?', ['do:convert']],
+  // Money is a conversion too: the day's rates are kept on the phone, the sum is code.
+  ['cur-usd-eur', 'How much is 100 dollars in euros?', ['do:convert']],
+  ['cur-gbp-jpy', 'Convert 50 pounds to yen', ['do:convert']],
   [
     'ph-shop-several',
     'Add test apples, test bread and test cheese to my shopping list',
