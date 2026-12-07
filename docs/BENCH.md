@@ -2534,6 +2534,24 @@ clear or snooze. The added characters fit inside the existing prompt budgets, so
 raised. Cases added: `p-missed-clear` and `p-missed-snooze` (decide), and a clear and a snooze case
 with expected arguments (fill). Scores of the run are in the PR (#248).
 
+## Fast frame embedder, S1 baseline: EmbeddingGemma 2 (7 Dec 2026, cloud CPU)
+
+The recall clause of the S1 rule, run now that the model file could be downloaded: the app's own
+EmbeddingGemma 2 (text + vision, 440M, `embeddinggemma-2-text-vision-440m.litertlm`) on the same 630
+frames and 55 questions as the table above, through LiteRT-LM's Python package (4 CPU threads,
+256 numbers, photos shrunk to 512 px as `Embedder.kt` does). Script: `bench/frames/s1_gemma.py`.
+
+| Model                         | recall@1 | recall@5 | ms a frame (p50) | ms a question (p50) |
+| ----------------------------- | -------- | -------- | ---------------- | ------------------- |
+| EmbeddingGemma 2 (baseline)   | 0.564    | 0.945    | 642 (4 threads)  | 47                  |
+| TinyCLIP 39M/16 int8 (chosen) | 0.473    | 0.909    | 51 (1 thread)    | 9                   |
+| Difference                    | -9.1     | -3.6     | 12 times faster  |                     |
+
+Rule: recall@5 no more than 10 points under EmbeddingGemma's. It is 3.6 points under, so S1 passes
+its recall clause as well as the speed ones measured before. Recall@1 is 9 points lower: TinyCLIP more often puts the right frame second to fifth, not first.
+The app keeps both vectors, so a lookup can use either. The phone timing row above
+stays open (the cloud numbers are a guide only).
+
 ### Camera follow-up: the `look` line covers a correction or hint (fix/camera-follow-up-2, 7 Dec 2026)
 
 Run 47724062538 (decide, fill, context on the branch; main's baseline da695ca: decide 198/219,
