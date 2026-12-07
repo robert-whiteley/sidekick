@@ -570,7 +570,7 @@ const COLD_GLOSS: Record<string, string> = {
   convert: 'convert units',
   date: 'dates: weekday of a date, days until, leap years',
   time_in: 'the time in another place',
-  remember: 'remember or forget a fact I tell you',
+  remember: 'remember or forget a fact I tell you (not a span of time)',
   translate: 'translate, or interpret a conversation',
   interpreter: 'stop the interpreter or change its language',
   repeat: 'say the last answer again',
@@ -587,7 +587,7 @@ const COLD_GLOSS: Record<string, string> = {
   camera_app: "open the phone's Camera app",
   activity: 'did you do it: what you already added, sent, set or deleted for me',
   file_action: 'share, rename, move, delete or open the file just found',
-  save_as: 'save or make a file (PDF, spreadsheet, slides…)',
+  save_as: 'save or make a file or chart (PDF, spreadsheet, slides, bar or pie chart…)',
   screen_text: 'read the screenshot of my screen',
   name_voice: 'say who an unnamed voice in the meeting notes is',
   smart_home: 'my smart home: lights, locks, heating, devices, scenes',
@@ -722,6 +722,10 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Who wrote Hamlet?', 'answer'],
   ['Close the interpreter', 'interpreter'],
   ['Delete everything from today', 'app_setting'],
+  // A span of memory to forget, and a chart drawn from numbers (decide bench, 7 Dec: "Forget
+  // the last 10 minutes" went to remember and "Make a bar chart of that" to make_picture).
+  ['Forget what you picked up in the last quarter hour', 'app_setting'],
+  ['Plot those figures as a graph', 'save_as'],
   ['What did I eat on Sunday?', 'memory'],
   ['Wake me at quarter past six', 'alarm'],
   ['Have I got anything on this Thursday?', 'calendar'],

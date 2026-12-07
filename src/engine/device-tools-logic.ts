@@ -54,7 +54,7 @@ export type SaveContent = (typeof SAVE_CONTENTS)[number];
 export const SAVE_TOOL: ToolSpec = {
   name: 'save_as',
   desc:
-    'make a file: spreadsheet, slides, PDF, Word, calendar file, JSON, zip or another kind, ' +
+    'make a file or a chart (bar, pie, line): spreadsheet, slides, PDF, Word, calendar file, JSON, zip or another kind, ' +
     'written now or from the last answer',
   kind: 'action',
   args: {

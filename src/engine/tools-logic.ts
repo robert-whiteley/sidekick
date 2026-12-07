@@ -876,7 +876,7 @@ export const TOOLS: ToolSpec[] = [
       "say or change one of Sidekick's own settings (privacy, listening, online lookup, " +
       'consent, app lock, keep periods, voices, connections, models, routines, making ' +
       'Sidekick (yourself) the phone’s assistant app), list a part of ' +
-      'Settings, or delete what Sidekick has saved in memory (the last hour, today, everything ' +
+      'Settings, or forget or delete what Sidekick has saved in memory (the last minutes, hour, today, everything ' +
       'with all models). Not the phone’s own settings, and not clearing the chat',
     kind: 'action',
     args: {
@@ -967,7 +967,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'remember',
     // "Forget my test locker code" went to a plain answer that said it had forgotten (vc13):
     // forgetting is this tool's too, with a confirmation card (forget-tool.ts).
-    desc: 'remember or forget a fact I tell you',
+    desc: 'remember or forget a fact I tell you (not a span of time)',
     kind: 'action',
     // `do` is required and says the choice in words. With an optional `forget` flag (example
     // {"fact": "..."}), "Forget my test locker code" said just after "Remember that my test locker
