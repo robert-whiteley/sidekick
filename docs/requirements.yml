@@ -127,6 +127,7 @@ requirements:
       - 'test: __tests__/fresh-view-test.tsx'
       - 'doc: docs/research/continuous-chat-resume.md'
       - 'file: src/features/ask/fresh-view.ts'
+      - 'flow: fresh_view'
     device: 'docs/retest/claude-fresh-view-recall.md: 1. A clean chat after a gap'
   - id: chat-recall-jump-to-message
     req: 'Asked what Sidekick told the user earlier ("what did you tell me about cooking chicken"), the answer is drawn from that exchange and quotes it with its day as a quiet grey line; tapping it scrolls to that message in the full history, loading older pages as needed, and marks it'
@@ -146,6 +147,7 @@ requirements:
     evidence:
       - 'test: __tests__/fresh-view-test.tsx'
       - 'file: src/features/ask/HistorySearch.tsx'
+      - 'flow: fresh_view'
     device: 'docs/retest/claude-fresh-view-recall.md: 3. Search chat'
 
   # ---------------------------------------------------------------- chat like the big AI apps

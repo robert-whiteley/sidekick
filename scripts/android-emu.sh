@@ -209,7 +209,7 @@ share() {
 # ---------- flows ----------
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
-  chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards)
+  chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards fresh_view)
 
 flow_first_run() {
   local i
@@ -764,6 +764,65 @@ flow_cold_start() {
   type_text 'hello cold'
   sleep 2
   has 'hello cold' || { note 'cold_start: typed words did not show in the box'; fail=1; }
+  return $fail
+}
+
+# set_clock <epoch seconds>: the emulator's clock (a root shell; the network clock is switched off).
+set_clock() {
+  local want=$1 i
+  A root >/dev/null 2>&1
+  sleep 2
+  A shell settings put global auto_time 0 >/dev/null 2>&1
+  A shell settings put global auto_time_zone 0 >/dev/null 2>&1
+  A shell cmd alarm set-time "$((want * 1000))" >/dev/null 2>&1 || true
+  [ "$(A shell date +%s | tr -d '\r')" -ge $((want - 5)) ] && return 0
+  A shell date "@$want" >/dev/null 2>&1 || true
+  for i in 1 2 3; do
+    [ "$(A shell date +%s | tr -d '\r')" -ge $((want - 5)) ] && return 0
+    sleep 1
+  done
+  return 1
+}
+# fresh_view: the chat after a gap (docs/research/continuous-chat-resume.md): a question is asked, the
+# clock moves a day and five hours on, and the app opens clean; "Earlier conversation" brings the
+# question back under a day heading; and Search chat finds it and opens it. Only by name (it moves
+# the emulator's clock, and puts it back at the end).
+flow_fresh_view() {
+  local fail=0 t0 t_start hist
+  t0=$(A shell date +%s | tr -d '\r')
+  t_start=$SECONDS
+  ask 'What is a zebra?' || fail=1
+  has 'What is a zebra' || { note 'the question is not in the chat'; fail=1; }
+  set_clock $((t0 + 29 * 3600)) || { note 'the clock could not be moved'; set_clock $((t0 + SECONDS - t_start)); return 1; }
+  # Closed and opened again after the gap.
+  A shell am force-stop "$PKG"
+  sleep 2
+  A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  wait_for '^Menu$' 120 || fail=1
+  wait_for 'How can I help' 30 || { note 'not the clean view after a gap'; fail=1; }
+  has 'What is a zebra' && { note 'the old question shows in the clean view'; fail=1; }
+  has '^Earlier conversation$' || { note 'no "Earlier conversation" row'; fail=1; }
+  hist=$(start_mark 'chat history shown')
+  note "clean view: latest messages mark ${hist:-?} ms"
+  shot fresh_view_clean
+  tap '^Earlier conversation$' && wait_for 'What is a zebra' 30 || { note 'Earlier conversation did not show the question'; fail=1; }
+  has '^(Yesterday|[A-Z][a-z]{2}, [A-Z][a-z]{2} [0-9]+)$' || { note 'no day heading above the older conversation'; fail=1; }
+  shot fresh_view_earlier
+  # Again from a clean view: search, and open the result.
+  A shell am force-stop "$PKG"
+  sleep 2
+  A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  wait_for '^Menu$' 120 || fail=1
+  wait_for '^Search chat$' 30 || { note 'no Search chat row'; fail=1; }
+  tap '^Search chat$' && sleep 2
+  type_text zebra
+  wait_for '^What is a zebra\?$' 30 || { note 'the search found nothing'; fail=1; }
+  shot fresh_view_search
+  tap '^What is a zebra\?$'
+  wait_gone '^Close$' 20 || { note 'the search stayed open after a result was tapped'; fail=1; }
+  wait_for 'What is a zebra' 30 || { note 'the jump did not show the question'; fail=1; }
+  shot fresh_view_jump
+  set_clock $((t0 + SECONDS - t_start)) || note 'the clock was not put back'
   return $fail
 }
 

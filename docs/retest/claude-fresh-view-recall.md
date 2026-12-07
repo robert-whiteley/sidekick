@@ -19,3 +19,7 @@ highlight, the keyboard) has only been type-checked. Needs a phone with a few da
 
 1. **[DEVICE: search chat on the Pixel]** Tap "Search chat", type "chicken". Pass: matching exchanges list newest first with their day, your question and the matching words; nothing is listed under two letters.
 2. **[DEVICE: search chat on the Pixel]** Tap a result. Pass: the search closes and the chat jumps to that exchange as in 2.2.
+
+## 4. Emulator flow
+
+`fresh_view` (scripts/android-emu.sh, by name only; `Emu-Flows: fresh_view` on an android-emu/ branch): asks a question, moves the emulator's clock 29 hours on, reopens, and checks the clean view, "Earlier conversation" with a day heading, and Search chat opening its result. It moves the clock and puts it back at the end.
