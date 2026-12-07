@@ -18,6 +18,12 @@
  * iPhone: no background wake-up (ADR 0006); the queue runs while Sidekick is open, when the
  * connection comes back or the app comes to the front. Logic: online-queue-logic.ts.
  */
+import {
+  beginOnlineOnce,
+  endOnlineOnce,
+  grantOnlineOnce,
+  takeOnlineOnceForQueue,
+} from './online-access';
 import { AppState, Platform } from 'react-native';
 
 import {
@@ -296,6 +302,7 @@ export function queueOnline(
     ...(url ? { url } : {}),
     ...(more.news ? { news: true } : {}),
     ...(more.mode ? { mode: more.mode } : {}),
+    ...(takeOnlineOnceForQueue() ? { once: true } : {}),
   };
   const next = addJob(jobs, job);
   d().save(next);
@@ -380,11 +387,18 @@ export function drainOnlineQueue(now = Date.now()): Promise<void> {
           continue;
         }
         let text: string;
+        // A job queued on "Just this once" runs with that one yes; Online lookup stays off.
+        if (j.once) {
+          grantOnlineOnce(j.question, now);
+          beginOnlineOnce(j.question, now);
+        }
         try {
           text = await d().answer(j.question, j);
         } catch (e) {
           console.log(`[online] answer failed: ${errorLabel(e)}`);
           return; // try again on the next wake-up
+        } finally {
+          if (j.once) endOnlineOnce();
         }
         drop(j.id);
         const title = answeredTitle(j, now);

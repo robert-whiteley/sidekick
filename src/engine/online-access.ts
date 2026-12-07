@@ -50,6 +50,16 @@ export function endOnlineOnce(): boolean {
   return used;
 }
 
+/**
+ * The request has to wait for the internet and its one-off yes goes with it (online-queue.ts): the
+ * grant is taken out here, true when there was one to take (Online lookup off, grant open).
+ */
+export function takeOnlineOnceForQueue(): boolean {
+  if (!grant?.active || settingOn()) return false;
+  grant = null;
+  return true;
+}
+
 /** Online lookup is on, or this request has the owner's one-off yes. */
 export function onlineAllowed(): boolean {
   if (settingOn()) return true;

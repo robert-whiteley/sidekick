@@ -38,7 +38,9 @@ import {
   historyBudgetTokens,
   IDLE_COMPACT_MS,
   isContextFull,
+  parseSummary,
   startChars,
+  summaryPrompt,
   SUMMARY_MAX_TOKENS,
   SUMMARY_SYSTEM,
   verbatimTokens,
@@ -404,6 +406,43 @@ export async function forgetLastExchange(answerText: string, momentId?: number):
   prepareChat(chatPrompt(c.state));
   lastExchange = c.state.turns.at(-1);
   if (momentId != null) await deleteMoment(momentId);
+}
+
+/**
+ * Delete any exchange (long-press → Delete). Its saved memory goes, and its turn leaves the
+ * model's chat, which starts fresh from what is left. An older exchange was folded into the running
+ * summary, which could still say something from it: the summary is cleared at once and written
+ * again, in the background, from the other exchanges still shown that came before the held turns
+ * ([shown], oldest first). Returns what happened to the summary: 'kept' (no summary involved),
+ * 'rebuilt' or 'cleared' (nothing left to write it from).
+ */
+export async function forgetExchange(
+  x: { q: string; a: string; momentIds: number[] },
+  shown: { q: string; a: string; at: number }[] = [],
+): Promise<'kept' | 'rebuilt' | 'cleared'> {
+  const c = conversation();
+  const how = c.forget(x.q, x.a);
+  saveChatState(c.state);
+  prepareChat(chatPrompt(c.state));
+  lastExchange = c.state.turns.at(-1);
+  for (const id of x.momentIds) await deleteMoment(id);
+  if (how !== 'summary') return 'kept';
+  const first = c.state.turns[0]?.at ?? Infinity;
+  const turns = shown.filter((t) => t.at < first).map((t) => ({ q: t.q, a: t.a, at: t.at }));
+  if (!turns.length) return 'cleared';
+  void askLlmInBackground(summaryPrompt('', turns), null, {
+    system: SUMMARY_SYSTEM,
+    maxTokens: SUMMARY_MAX_TOKENS,
+  })
+    .then((r) => {
+      const s = parseSummary(r.text);
+      if (!s) return;
+      c.rebuilt(s);
+      saveChatState(c.state);
+      prepareChat(chatPrompt(c.state));
+    })
+    .catch(() => {});
+  return 'rebuilt';
 }
 
 /**

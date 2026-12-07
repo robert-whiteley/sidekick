@@ -4,6 +4,8 @@
  */
 import { DRAFT_KEEP_MS } from '@/features/ask/waiting-kept';
 import { draftFromKept } from '@/features/ask/send-queue';
+import { Conversation } from '@/engine/conversation';
+import { exchangeOf, exchangesShown, type ChatMessage } from '@/features/ask/chat-logic';
 import { Notices } from '@/engine/notices';
 import {
   beginOnlineOnce,
@@ -137,5 +139,49 @@ describe('chat basics (qol-basics)', () => {
       'half a thought',
     );
     expect(draftFromKept(JSON.stringify({ text: 'old', at: now }), now + 30 * 86_400_000)).toBe('');
+  });
+});
+
+describe('delete any message (qol-basics)', () => {
+  const turn = (n: number) => ({ q: `q${n}`, a: `a${n}`, at: n * 1000 });
+
+  it('a held turn leaves the model’s chat, which starts fresh from what is left', () => {
+    const c = new Conversation({ summary: 'S', turns: [turn(1), turn(2), turn(3)] }, 2500);
+    expect(c.forget('q2', 'a2')).toBe('turn');
+    expect(c.state.turns.map((t) => t.q)).toEqual(['q1', 'q3']);
+    expect(c.state.summary).toBe('S');
+  });
+
+  it('an older exchange may be in the summary: it is cleared, then written again', () => {
+    const c = new Conversation({ summary: 'we talked about Oslo', turns: [turn(5)] }, 2500);
+    expect(c.forget('q1', 'a1')).toBe('summary');
+    expect(c.state.summary).toBe('');
+    expect(c.state.turns).toHaveLength(1);
+    c.rebuilt('we talked about Rome');
+    expect(c.state.summary).toBe('we talked about Rome');
+    c.rebuilt(null);
+    expect(c.state.summary).toBe('we talked about Rome');
+  });
+
+  it('nothing to forget with no summary', () => {
+    expect(new Conversation({ summary: '', turns: [] }, 2500).forget('x', 'y')).toBe('none');
+  });
+
+  const msg = (id: string, role: 'user' | 'assistant', text: string, at: number) =>
+    ({ id, role, text, at }) as ChatMessage;
+  const all = [
+    msg('u1', 'user', 'q1', 1),
+    msg('a1', 'assistant', 'a1', 2),
+    msg('u2', 'user', 'q2', 3),
+    msg('a2', 'assistant', 'a2', 4),
+  ];
+  it('either half finds its exchange', () => {
+    expect(exchangeOf(all, 'u1').map((m) => m.id)).toEqual(['u1', 'a1']);
+    expect(exchangeOf(all, 'a2').map((m) => m.id)).toEqual(['u2', 'a2']);
+    expect(exchangeOf(all, 'nope')).toEqual([]);
+    expect(exchangesShown(all)).toEqual([
+      { q: 'q1', a: 'a1', at: 2 },
+      { q: 'q2', a: 'a2', at: 4 },
+    ]);
   });
 });

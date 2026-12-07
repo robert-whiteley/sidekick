@@ -68,8 +68,8 @@ export function messageActions(
     ...(!user
       ? [{ text: 'Share as PDF', onPress: () => void shareAsPdf(m.text, 'Sidekick answer') }]
       : []),
-    // The last exchange only: the model's chat and memory drop it the same way (AskScreen asks).
-    ...(redo && onAction
+    // Any exchange: chat, memory and the model's chat drop it (AskScreen asks, forgetExchange).
+    ...(onAction
       ? [{ text: 'Delete', style: 'destructive' as const, onPress: act('delete') }]
       : []),
     // From this message to the end of the chat, as text or a PDF (AskScreen asks which).

@@ -45,6 +45,7 @@ import {
   type AnswerResult as Answer,
   chooseAnswerVersion,
   DEFAULT_PHOTO_QUESTION,
+  forgetExchange,
   forgetLastExchange,
   leaveOffTheRecord,
   startNewChat,
@@ -189,6 +190,8 @@ import {
   BARGE_WAIT_MS,
   shouldSpeak,
   withoutExchange,
+  exchangeOf,
+  exchangesShown,
   withoutOffRecord,
   withVersion,
   MEMORY_TICK_MS,
@@ -2388,6 +2391,59 @@ export function AskScreen({
     });
   };
   // Long-press on a message: Edit, Try again (last exchange only) or Read aloud.
+  /**
+   * Delete a message and the other half of its exchange, whichever exchange it is: out of the
+   * chat and memory, and out of the model's chat, which starts fresh from what is left
+   * (assistant.ts forgetExchange). An older exchange may be inside the chat's running summary; it
+   * is rebuilt from the other exchanges shown, and the dialog says so.
+   */
+  const deleteMessage = (m: ChatMessage) => {
+    const all = messagesRef.current;
+    const gone = new Set(exchangeOf(all, m.id).map((x) => x.id));
+    if (!gone.size) return;
+    const q = all.find((x) => gone.has(x.id) && x.role === 'user');
+    const a = all.find((x) => gone.has(x.id) && x.role === 'assistant');
+    const latest = lastExchange(all);
+    const isLast = !!latest && gone.has(latest.reply.id);
+    showDialog(
+      'Delete this exchange?',
+      'The question and its answer leave the chat and memory.' +
+        (isLast
+          ? ''
+          : ' If the chat’s running summary held it, the summary is written again from what is left.'),
+      [
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            haptic('tap');
+            void (async () => {
+              const ids = [q?.momentId, a?.momentId].filter((x): x is number => x != null);
+              let how: Awaited<ReturnType<typeof forgetExchange>> = 'kept';
+              if (q && a && !a.failed && !a.pending)
+                how = await forgetExchange(
+                  { q: q.text, a: a.text, momentIds: [...new Set(ids)] },
+                  exchangesShown(all.filter((x) => !gone.has(x.id))),
+                ).catch(() => 'kept' as const);
+              setMessages((cur) => cur.filter((x) => !gone.has(x.id)));
+              if (how !== 'kept')
+                notices.post({
+                  key: 'deleted-summary',
+                  kind: 'info',
+                  fadeMs: 10_000,
+                  text:
+                    how === 'rebuilt'
+                      ? 'Deleted. The chat’s summary is being written again without it.'
+                      : 'Deleted. The chat’s summary was cleared, as it could have held it.',
+                });
+            })();
+          },
+        },
+        { text: 'Cancel', style: 'cancel' },
+      ],
+    );
+  };
+
   const onMessageAction = (m: ChatMessage, action: MessageAction) => {
     if (action === 'shareFrom') {
       // The chat from this message to its end, as it stands now: as text or as a PDF.
@@ -2421,35 +2477,15 @@ export function AskScreen({
       flipVersion(m.id, action === 'next' ? 1 : -1);
       return;
     }
+    if (action === 'delete') {
+      deleteMessage(m);
+      return;
+    }
     const x = lastExchange(messagesRef.current);
     if (!x || (x.question.id !== m.id && x.reply.id !== m.id)) return;
     if (action === 'edit') {
       setQuestion(x.question.text);
       setEditing(x);
-      return;
-    }
-    if (action === 'delete') {
-      showDialog(
-        'Delete this exchange?',
-        'The question and its answer leave the chat and memory.',
-        [
-          {
-            text: 'Delete',
-            style: 'destructive',
-            onPress: () => {
-              haptic('tap');
-              void (async () => {
-                if (!x.reply.failed)
-                  await forgetLastExchange(x.reply.text, x.reply.momentId).catch((e) =>
-                    console.log(`[chat] forgetting the exchange failed: ${errorLabel(e)}`),
-                  );
-                setMessages((all) => withoutExchange(all, x));
-              })();
-            },
-          },
-          { text: 'Cancel', style: 'cancel' },
-        ],
-      );
       return;
     }
     const spokenText = x.question.spoken ? x.question.text : undefined;

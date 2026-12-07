@@ -1911,3 +1911,11 @@ requirements:
     evidence:
       - 'test: __tests__/qol-test.ts'
       - 'doc: docs/research/assistant-annoyances.md'
+  - id: qol-annoy-prompt
+    req: 'Annoyance: preambles, apologies, repeating the question and needless clarifying questions, fixed in the chat prompt wording only and kept only if decide, fill, context and multi benches are no worse than main'
+    source: '2026-12-07'
+    kind: app
+    status: open
+    evidence:
+      - 'doc: docs/research/assistant-annoyances.md'
+    note: 'Bench numbers go here once the run is in.'

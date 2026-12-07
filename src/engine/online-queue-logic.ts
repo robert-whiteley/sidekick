@@ -24,6 +24,11 @@ export type OnlineJob = {
   news?: boolean;
   /** 'navigate': how to travel. */
   mode?: TravelMode;
+  /**
+   * Waiting on the owner's "Just this once" (Online lookup is off): when the job runs it may go
+   * online for that request alone, and the setting stays off (online-access.ts).
+   */
+  once?: boolean;
   /** 'navigate': back online, waiting for the user's tap to start (no more network wake-ups). */
   readyAt?: number;
 };
