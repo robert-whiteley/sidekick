@@ -23,6 +23,8 @@ case "$kind" in
   text) [ $# -eq 1 ] || stop 'text "words"' ;;
   key)
     [ $# -eq 1 ] || stop "key KEYCODE_..."
+    # PHONE_INPUT_ANY_APP=1 (owner's go-ahead, 7 Dec 2026): the wake and assist keys are allowed too.
+    case "$1" in *WAKEUP* | 224 | *ASSIST* | 219) [ "${PHONE_INPUT_ANY_APP:-0}" = 1 ] && exec "$ADB" shell input keyevent "$1" ;; esac
     case "$1" in *POWER* | *SLEEP* | *LOCK* | *NOTIFICATION* | *ASSIST* | *CALL* | 26 | 223 | 276 | 5)
       stop "$1 would leave Sidekick or lock the phone" ;; esac ;;
   *) stop "tap | swipe | text | key" ;;
@@ -56,6 +58,10 @@ for i in 1 2 3 4; do
   # PHONE_INPUT_TTS=1: Google's voice download screen Sidekick opened (interpreter language), to tap
   # Install as a user would (owner's go-ahead, 2 Dec 2026).
   [ "${PHONE_INPUT_TTS:-0}" = 1 ] && case "$focus" in *com.google.android.tts/*) break ;; esac
+  # PHONE_INPUT_ANY_APP=1: any app in front (the head-to-head benchmark drives other assistants and
+  # apps, the assistant role is tested over other apps). The Pixel is a factory-reset development
+  # phone with test accounts only (owner's go-ahead, 7 Dec 2026: "all apps on the phone").
+  [ "${PHONE_INPUT_ANY_APP:-0}" = 1 ] && [ -n "$focus" ] && break
   [ "$i" = 4 ] && stop "Sidekick is not in front (${focus:-no window}); stopped. Report it; at most one HOME key."
   sleep "${FOCUS_WAIT:-2}"
 done
