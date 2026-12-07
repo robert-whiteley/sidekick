@@ -50,9 +50,16 @@ data class CaptureConfig(
   val lowPower: Boolean = false,
 ) {
   companion object {
-    fun from(m: Map<String, Any?>?): CaptureConfig {
-      if (m == null) return CaptureConfig()
-      val d = CaptureConfig()
+    /**
+     * The settings in [m] over [base]: a key left out keeps [base]'s value, a key sent as null
+     * clears an optional path. The storage check sends only its keep periods and reserve; read
+     * over the defaults, that dropped the model paths and the lens and rates, so the camera
+     * restarted itself at 2 fps and journaled frames with no vectors, fast or big, for 35 min
+     * (Pixel 5, 7 Dec 2026, app-live-camera-fast-vectors).
+     */
+    fun from(m: Map<String, Any?>?, base: CaptureConfig = CaptureConfig()): CaptureConfig {
+      if (m == null) return base
+      val d = base
       fun num(k: String) = (m[k] as? Number)
       fun str(k: String) = m[k] as? String
       return CaptureConfig(
@@ -74,12 +81,12 @@ data class CaptureConfig(
         keyframeMaxGapSec = num("keyframeMaxGapSec")?.toInt()?.coerceAtLeast(1) ?: d.keyframeMaxGapSec,
         keyframeEdge = num("keyframeEdge")?.toInt()?.coerceIn(128, 2048) ?: d.keyframeEdge,
         liveFrames = num("liveFrames")?.toInt()?.coerceIn(1, 10) ?: d.liveFrames,
-        embedModelPath = str("embedModelPath"),
+        embedModelPath = if (m.containsKey("embedModelPath")) str("embedModelPath") else d.embedModelPath,
         dims = num("dims")?.toInt() ?: d.dims,
-        ocrDetPath = str("ocrDetPath"),
-        ocrRecPath = str("ocrRecPath"),
-        ocrDictPath = str("ocrDictPath"),
-        fastVisionPath = str("fastVisionPath"),
+        ocrDetPath = if (m.containsKey("ocrDetPath")) str("ocrDetPath") else d.ocrDetPath,
+        ocrRecPath = if (m.containsKey("ocrRecPath")) str("ocrRecPath") else d.ocrRecPath,
+        ocrDictPath = if (m.containsKey("ocrDictPath")) str("ocrDictPath") else d.ocrDictPath,
+        fastVisionPath = if (m.containsKey("fastVisionPath")) str("fastVisionPath") else d.fastVisionPath,
         ocrEveryMs = num("ocrEveryMs")?.toLong()?.coerceAtLeast(200) ?: d.ocrEveryMs,
         whileLocked = m["whileLocked"] as? Boolean ?: d.whileLocked,
         lowPower = m["lowPower"] as? Boolean ?: d.lowPower,

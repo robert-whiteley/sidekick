@@ -2190,10 +2190,13 @@ requirements:
     req: 'The live camera keeps embedding frames with the fast vectors after the camera restarts itself'
     source: '2026-12-07T21:00:00Z'
     kind: app
-    status: open
+    status: needs-device
     evidence:
       - 'doc: docs/phone-results/2026-12-07-local-session.md'
-    note: '7 Dec Pixel 5 session: FAIL (phone-results doc, Live camera fast vectors): on build c2e36d9, after the camera restarted itself at 2 fps, "journaled 1 frames (0 embedded, 0 fast)" for 35 min until Live was switched off and on. FastEmbedder''s runCatching drops the error without a log line, so the cause is unknown. No fix in progress.'
+      - 'retest: docs/retest/fix-fast-vectors-restart.md'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/camera/CaptureLogicTest.kt'
+    device: 'docs/retest/fix-fast-vectors-restart.md: steps 1 to 3'
+    note: '7 Dec Pixel 5 session: FAIL (phone-results doc, Live camera fast vectors): on build c2e36d9, after the camera restarted itself at 2 fps, "journaled 1 frames (0 embedded, 0 fast)" for 35 min until Live was switched off and on. Cause found: the storage check sends cameraConfigure with only its keep periods and reserve, and the native side read that over the defaults, so the model paths (fast and big) became null and the lens and rate went back to 2 fps, which restarted the camera. Fixed: a partial update keeps what it leaves out (CaptureConfig.from over the live config); a fast embed failure is now logged and reopens the session; the fast embedder restarts with the camera. Needs the Pixel retest.'
   - id: app-docked-ask-bar-cards
     req: 'The docked Ask bar shows approval and answer cards like the chat'
     source: '2026-12-07T21:00:00Z'
