@@ -30,7 +30,7 @@ test('picks the highest-scoring split, like sentencepiece', () => {
 
 test('builds the keyword spotter line', () => {
   expect(wakeKeywordLine('hey sidekick', vocab)).toBe(
-    '▁HE Y ▁ SIDE K IC K :2.0 #0.25 @HEY_SIDEKICK',
+    '▁HE Y ▁ SIDE K IC K :2.0 #0.15 @HEY_SIDEKICK',
   );
 });
 

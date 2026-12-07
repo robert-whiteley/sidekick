@@ -91,12 +91,20 @@ export function encodeWakePhrase(phrase: string, vocab: Vocab): string[] | null 
   return out;
 }
 
-/** Full keyword-spotter line, e.g. "▁HE Y ▁ SIDE K IC K :2.0 #0.25 @HEY_SIDEKICK". */
+/**
+ * The spotter's trigger threshold (sherpa's default is 0.25). In noise the small spotter rarely
+ * fires at all; at 0.15 it caught every clean ask of the noise bench (36/36, was 35/36) and a few
+ * more in noise, with no more false wakes on near misses or noise alone
+ * (bench/voice/wake_noise.py, docs/BENCH.md "Wake word in noise").
+ */
+export const WAKE_THRESHOLD = 0.15;
+
+/** Full keyword-spotter line, e.g. "▁HE Y ▁ SIDE K IC K :2.0 #0.15 @HEY_SIDEKICK". */
 export function wakeKeywordLine(phrase: string, vocab: Vocab): string | null {
   const toks = encodeWakePhrase(phrase, vocab);
   if (!toks) return null;
   const label = phrase.toUpperCase().replace(/[^A-Z]+/g, '_');
-  return `${toks.join(' ')} :2.0 #0.25 @${label}`;
+  return `${toks.join(' ')} :2.0 #${WAKE_THRESHOLD} @${label}`;
 }
 
 export const DEFAULT_WAKE_PHRASE = 'Hey Sidekick';

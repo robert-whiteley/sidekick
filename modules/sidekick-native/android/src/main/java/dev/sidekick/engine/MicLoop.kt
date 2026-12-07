@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.util.Log
 import android.os.Process
 import java.io.File
@@ -169,7 +170,7 @@ object MicLoop {
 
   /** Settings pushed from JS. */
   // "Hey Sidekick" or plain "Sidekick" (one keyword per line; gigaspeech KWS tokens).
-  @Volatile var wakeKeywords = "▁HE Y ▁ SIDE K IC K :2.0 #0.25 @HEY_SIDEKICK\n▁ SIDE K IC K :2.0 #0.25 @SIDEKICK"
+  @Volatile var wakeKeywords = "▁HE Y ▁ SIDE K IC K :2.0 #0.15 @HEY_SIDEKICK\n▁ SIDE K IC K :2.0 #0.15 @SIDEKICK"
   @Volatile var wakePhrase = "hey sidekick"
   @Volatile var recordAmbient = true
   /** Instructions only: transcribe nothing but wake-word questions and follow-ups. */
@@ -414,6 +415,9 @@ object MicLoop {
    * Sidekick's own voice is mostly removed before the VAD hears it. Otherwise the plain
    * speech-recognition input (no call processing, best for transcripts).
    */
+  /** The platform noise suppressor on the open recorder's session, or null. */
+  private var noiseSuppressor: NoiseSuppressor? = null
+
   @SuppressLint("MissingPermission")
   private fun openRecorder(conversation: Boolean): Pair<AudioRecord, AcousticEchoCanceler?> {
     val minBuf =
@@ -435,6 +439,15 @@ object MicLoop {
         TAG,
         "mic input: call (platform echo canceller ${if (!AcousticEchoCanceler.isAvailable()) "not offered" else if (aec?.enabled == true) "on" else "failed"})",
       )
+    // The phone's own noise suppressor on this input too, where it offers one: the plain
+    // speech-recognition input has none by default, and in loud noise the wake word was lost
+    // (phone, 1 Dec: 0 of 3 at noise 0.4). Measured only on a phone (a cloud bench has no such
+    // effect); a software suppressor (GTCRN) lost asks in every noise (bench/voice/wake_noise.py).
+    noiseSuppressor?.release()
+    noiseSuppressor =
+      if (NoiseSuppressor.isAvailable()) runCatching { NoiseSuppressor.create(rec.audioSessionId)?.apply { enabled = true } }.getOrNull()
+      else null
+    Log.i(TAG, "mic noise suppressor: ${if (!NoiseSuppressor.isAvailable()) "not offered" else if (noiseSuppressor?.enabled == true) "on" else "failed"}")
     dev.sidekick.engine.usb.AudioRoutes.applyInput(rec) // best connected mic (USB > headset > phone)
     rec.startRecording()
     return rec to aec
@@ -513,6 +526,8 @@ object MicLoop {
       fun reopen(call: Boolean) {
         runCatching { rec.stop() }
         aec?.release()
+        noiseSuppressor?.release()
+        noiseSuppressor = null
         rec.release()
         openRecorder(call).let { rec = it.first; aec = it.second }
         recNow = rec
@@ -800,6 +815,8 @@ object MicLoop {
     } finally {
       runCatching { rec.stop() }
       aec?.release()
+      noiseSuppressor?.release()
+      noiseSuppressor = null
       rec.release()
       if (ducked) Voice.duck(false)
       probVad?.release()
@@ -1027,9 +1044,20 @@ object MicLoop {
           voice = engine.voiceprint(OwnerAsk.clip(audio, (MIN_LINE_VOICEPRINT_SEC * SAMPLE_RATE).toInt()))
             ?: engine.voiceprint(OwnerAsk.clip(audio, (MIN_VOICEPRINT_SEC * SAMPLE_RATE).toInt()))
           val context = reply && ownerReply.accepts(atMs)
-          val ok = OwnerAsk.acceptsLine(voice, owner, short, reply, context)
+          var ok = OwnerAsk.acceptsLine(voice, owner, short, reply, context)
           val sim = voice?.let { v -> owner?.let { Turns.cosine(v, it) } }
           val simText = sim?.let { "%.2f".format(it) } ?: "none, no voiceprint"
+          // Sidekick was called and another voice may have talked over the owner: the line is
+          // checked again window by window (OwnerWindows).
+          if (!ok && byWake && !short && owner != null) {
+            val best = OwnerWindows.best(audio, owner) { engine.voiceprint(it) }
+            if (best != null && best >= OwnerAsk.VOICE) {
+              ok = true
+              Log.i(TAG, "owner's voice in part of the line (window similarity ${"%.2f".format(best)}, whole line $simText): taken as a question")
+            } else if (best != null) {
+              Log.i(TAG, "owner's voice in no part of the line either (best window ${"%.2f".format(best)})")
+            }
+          }
           when {
             !ok && reply -> Log.i(TAG, "short reply not taken as a question (similarity $simText; another voice since the owner's ask, or no owner's ask)")
             !ok -> Log.i(TAG, "not the owner's voice (similarity $simText): not taken as a question")
