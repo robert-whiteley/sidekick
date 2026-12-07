@@ -1,0 +1,12 @@
+What is 17% of 2,340?
+397.8
+​Here is how you can break it down:
+​10% of 2,340 = 234
+​5% of 2,340 = 117 (half of 10%)
+​2% of 2,340 = 46.8 (1% is 23.4, doubled)
+234 + 117 + 46.8 = 397.8
+You haven't turned on Gemini Apps activity. Turn this setting on so that Gemini can help with more of your requests.
+Go to setting
+Gemini isn't human. It can make mistakes, including about people, so double-check it. Your privacy and Gemini
+Ask Gemini
+Gemini Auto

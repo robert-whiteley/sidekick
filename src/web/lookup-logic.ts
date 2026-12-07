@@ -368,6 +368,8 @@ export function lookupFailedNote(query?: string): string {
  * The model chose a web lookup with Online off: said in code, in one sentence, instead of an
  * offline answer that claimed it couldn't search at all (owner's phone, 30 Nov).
  */
+/** With the Approve card under it (online-access.ts): what the card is for, said once. */
+export const LOOKUP_OFF_REPLY_CARD = 'That needs the internet, and Online lookup is off.';
 export const LOOKUP_OFF_REPLY =
   "I'm offline, so tap Offline above the chat to go Online and I'll search the web.";
 

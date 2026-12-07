@@ -1,0 +1,26 @@
+List of conversations
+Good response
+Bad response
+Copy
+More options
+Listen
+What is the weather forecast for London tomorrow?
+Temperature
+Precipitation
+Wind
+Tomorrow in London, expect light rain with a high of 9°C and a low of 5°C, alongside a 35% chance of rain and winds from the west at 9 mph.
+Good response
+Bad response
+Redo options
+More options
+Listen
+Gemini isn't human. It can make mistakes, including about people, so double-check it. Your privacy and Gemini
+Add attachments
+Ask Gemini
+Microphone
+Send
+Open sidebar
+Gemini Auto
+New chat
+More options
+Response complete

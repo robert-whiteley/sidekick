@@ -9,7 +9,7 @@ Set up each time: add two to-dos ("water the test plants", "buy potting soil"), 
 1. **[CLOUD: chat_trust]** Type `Cancel`. Pass: `[decide] do:card (card no) in … ms` (a few ms: no model pass), then
    `card args card do=no`; the reply is "Cancelled. Nothing was changed."; both to-dos are still there.
 2. **[EMU]** Type `Cancel.` Same as step 1.
-3. **[DEVICE: wake word and speech]** Say "Hey Sidekick, delete my to-dos about the test plants", then say "Cancel." when the card's
+3. **[DEVICE: wake word and speech]** Result 7 Dec 2026 (Pixel 5): **PARTIAL**. Spoken "Cancel." gives `card do=no` in 1 ms when the card exists (Speak answers on). With the row's wording the title filled as "to-do about the test plants" and nothing matched, so no card; "delete my to-do to water the test plants" made the card. Say "Hey Sidekick, delete my to-dos about the test plants", then say "Cancel." when the card's
    question has been said. Same as step 1.
 4. **[CLOUD: chat_trust]** Type `cancel it`, then (new card) `no don't`, then `Abbrechen`. Pass for each: `card do=no`,
    nothing deleted. Note the `[decide] … in N ms` time of each (was 7.6–8.2 s).

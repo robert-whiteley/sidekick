@@ -28,9 +28,10 @@ for one more search. A follow-up gets the last lookup's sources again. Measured 
    second `[lookup] words by the answer …` line; the answer says 1341 with its source numbers.
    The word SEARCH never appears in the chat.
 4. **[DEVICE: Online off, a niche fact]** Turn Online off. Type the question from step 2.
-   Pass: the reply is "I'm offline, so tap Offline above the chat to go Online and I'll search
-   the web." with the browser link under it; the log has
-   `[lookup] the model was not sure: Online is off`. No made-up name.
+   Pass: the reply is "That needs the internet, and Online lookup is off. Tap Approve below…"
+   with Online lookup's Approve card and the browser link; the log has
+   `[lookup] the model was not sure: Online is off`. No made-up name. Tap "Just this once":
+   the question is asked again and looked up (step 2's pass).
 5. **[DEVICE: Online on or off, something it knows]** Type "Who wrote Romeo and Juliet?" and
    "Write a haiku about autumn leaves".
    Pass: answered at once, no "Looking it up online…", no `[lookup]` log line.

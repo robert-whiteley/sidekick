@@ -43,6 +43,11 @@ export type Notice = {
   approval?: ApprovalRequest;
   /** A moment the card is about, drawn on it (a camera watch's clip of what it saw). */
   media?: ChatMedia;
+  /**
+   * A line that goes by itself after this many ms (a self-evident action's "Online lookup off",
+   * the "Looked up online once" line): small and transient, nothing to dismiss.
+   */
+  fadeMs?: number;
   /** One card per group: posting another of the same group replaces it (an Approve card per setting). */
   group?: string;
   at: number;
@@ -92,6 +97,12 @@ export class Notices {
     if (onAction) this.handlers.set(n.key, onAction);
     const replaced = (x: Notice) => x.key === n.key || (!!n.group && x.group === n.group);
     this.items = [...this.items.filter((x) => !replaced(x)), { ...n, at }];
+    if (n.fadeMs) {
+      // Only if it is still the same line when the time is up (a newer one has its own timer).
+      setTimeout(() => {
+        if (this.items.some((x) => x.key === n.key && x.at === at)) this.dismiss(n.key);
+      }, n.fadeMs);
+    }
     this.emit();
     return true;
   }

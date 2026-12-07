@@ -28,9 +28,9 @@ jest.mock('@/integrations/extras', () => ({ runExtra: jest.fn() }));
 jest.mock('@/memory/store', () => ({}));
 jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
 jest.mock('@/memory/activity', () => ({ searchActivity: jest.fn(), addActivity: jest.fn() }));
-const mockCurrencyReply = jest.fn(async () => 'money answer');
+const mockCurrencyReply = jest.fn(async () => ({ text: 'money answer' }));
 jest.mock('@/web/currency', () => ({
-  currencyReply: (...a: unknown[]) => mockCurrencyReply(...(a as [])),
+  currencyResult: (...a: unknown[]) => mockCurrencyReply(...(a as [])),
 }));
 const mockAddItems = jest.fn(async () => ({ kind: 'reply', text: 'added' }));
 jest.mock('@/engine/reminders-tool', () => ({

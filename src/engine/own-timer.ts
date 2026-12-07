@@ -6,13 +6,15 @@
  */
 import * as Notifications from 'expo-notifications';
 
+import { whileAsking } from './permission-guard';
+
 const TAG = 'sidekick-own-timer';
 
 async function allowed(): Promise<boolean> {
   const p = await Notifications.getPermissionsAsync();
   if (p.granted) return true;
   if (p.canAskAgain === false) return false;
-  return (await Notifications.requestPermissionsAsync()).granted;
+  return whileAsking(async () => (await Notifications.requestPermissionsAsync()).granted);
 }
 
 /** Starts the timer; false when notifications are not allowed. */
