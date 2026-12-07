@@ -436,9 +436,22 @@ def last_run(f):
     return f
 
 
+STARTED = re.compile(r'^(?P<t>\d{9,10}\.\d+).*\[replay\] started file=')
+
+
+def last_start(path, since_ms):
+    """When the newest replay begun after since_ms started (frames of one still running before it are not its own)."""
+    ms = since_ms
+    for line in open(path, errors='replace'):
+        m = STARTED.search(line)
+        if m and int(float(m['t']) * 1000) >= since_ms:
+            ms = int(float(m['t']) * 1000)
+    return ms
+
+
 def cmd_rig(log, kind, args):
     since = int(args[0]) if args else 0
-    f = frames(log, since)
+    f = frames(log, last_start(log, since))
     if kind == 'start':  # G17: the first frames show the video from about the start second asked for
         want = float(args[1])
         if not f:
@@ -483,6 +496,12 @@ def selftest():
             fails.append(name)
 
     check('last_run drops an earlier replay', last_run([(1, 10.0), (2, 50.0), (3, 0.5), (4, 1.5)]) == [(3, 0.5), (4, 1.5)])
+    import tempfile
+    with tempfile.NamedTemporaryFile('w', suffix='.log', delete=False) as t:
+        t.write('1796603000.100 I SidekickReplay: [replay] started file=A.mp4 startedAt=1 durationMs=9 speed=1.0 loop=true\n')
+        t.write('1796603010.200 I SidekickReplay: [replay] started file=B.mp4 startedAt=2 durationMs=9 speed=1.0 loop=true\n')
+    check('last_start finds the newest start after since', last_start(t.name, 1796603005000) == 1796603010200)
+    check('last_start keeps since when none follows', last_start(t.name, 1796603020000) == 1796603020000)
     check('last_run keeps one run', last_run([(1, 1.0), (2, 2.0)]) == [(1, 1.0), (2, 2.0)])
     g = groups()
     check('twelve groups', len(g) == 13)

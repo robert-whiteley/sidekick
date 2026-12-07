@@ -645,12 +645,13 @@ play_video() {
   sleep "$SETTLE"
 }
 # live_start: between typing a question and sending it: the video runs up to the second to ask at
-# (half speed, 4 s ahead: the Send tap lands about then).
+# (quarter speed, 2 s ahead: the Send tap lands about then and the answer's look takes the frame a few seconds
+# later, so a sign shown for 6 s of video is still there).
 LIVE_VIDEO='' LIVE_AT=0
 live_start() {
   local start
-  start=$(python3 -c "print(max(0, $LIVE_AT - 4))")
-  replay "$LIVE_VIDEO" 0.5 "$start"
+  start=$(python3 -c "print(max(0, $LIVE_AT - 2))")
+  replay "$LIVE_VIDEO" 0.25 "$start"
   wait_frames 2 60 || true
   sleep 1
 }

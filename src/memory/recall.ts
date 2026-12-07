@@ -170,7 +170,7 @@ export async function recallContext(
     };
   }
 
-  await ingestFrames().catch(() => 0);
+  const ingested = await ingestFrames().catch(() => 0);
   const what = look.thing;
   const embedded = what ? await deps.embed(what).catch(() => null) : null;
   const hitsA: FrameHit[] = embedded ? await deps.nearest(embedded, win) : [];
@@ -185,6 +185,10 @@ export async function recallContext(
     );
   const spaces = [gate(hitsA), gate(hitsB), worded].filter((l) => l.length);
   const threshold = confidenceThreshold((hitsA.length ? hitsA : hitsB).map((h) => h.sim));
+  const best = Math.max(0, ...hitsA.map((h) => h.sim), ...hitsB.map((h) => h.sim));
+  console.log(
+    `[recall] search ingested=${ingested} big=${hitsA.length} fast=${hitsB.length} words=${worded.length} best=${best.toFixed(2)} confident=${spaces.map((l) => l.length).join('/') || 'none'}`,
+  );
   let matches: FrameHit[] = spaces.length > 1 ? mergeSpaces(spaces) : (spaces[0] ?? []);
 
   // Browse by time: "what did I see this morning" with nothing to find. These are picked by
