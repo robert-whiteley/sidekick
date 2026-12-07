@@ -1,11 +1,12 @@
 /**
- * Catalog lines and pure logic for three tools that follow from the app's state (decide.ts
+ * Catalog lines and pure logic for the tools that follow from the app's state (decide.ts
  * offers each only while that state is there, never from the request's words):
  * - file_action: after find_on_phone found a photo or file — share, rename, move, delete, open;
  * - save_as: make a file (src/files/make-file.ts lists the kinds) from the chat's last answer,
  *   from new content written for it, or from what is attached; always offered;
  * - screen_text: a screenshot from the assist gesture is attached — read the screen's words out,
- *   or answer from its exact text.
+ *   or answer from its exact text;
+ * - name_voice: meeting notes were just shown with an unnamed voice — say who it is.
  * The handlers are file-actions.ts, save-as.ts and screen-read.ts. Tested in
  * __tests__/device-tools-test.ts.
  */
@@ -87,7 +88,21 @@ export const SCREEN_TOOL: ToolSpec = {
   },
 };
 
-export const DEVICE_TOOLS: ToolSpec[] = [FILE_TOOL, SAVE_TOOL, SCREEN_TOOL];
+/**
+ * Meeting notes were just shown with a voice that has no name yet (meeting-notes.ts): "Person 2
+ * is Sam" names it. Read with the request only in that state (decide-logic.ts TURN_TOOLS).
+ */
+export const VOICE_TOOL: ToolSpec = {
+  name: 'name_voice',
+  desc: 'say who an unnamed voice in the meeting notes just shown is (like Person 2)',
+  kind: 'action',
+  args: {
+    voice: { type: 'string', desc: 'its label in the notes, like Person 2', required: true },
+    name: { type: 'string', desc: 'the person’s name', required: true },
+  },
+};
+
+export const DEVICE_TOOLS: ToolSpec[] = [FILE_TOOL, SAVE_TOOL, SCREEN_TOOL, VOICE_TOOL];
 
 /** The app state a request comes in, as far as the tools on offer go (decide.ts). */
 export type DeviceState = {
@@ -97,6 +112,8 @@ export type DeviceState = {
   answer?: boolean;
   /** A screenshot of the screen comes with the request. */
   screen?: boolean;
+  /** Meeting notes just shown have a voice without a name. */
+  voices?: boolean;
   /**
    * The live camera is on (live-camera.ts) or the Ask screen's camera preview is open
    * (camera-preview.ts): said with the request.
@@ -112,6 +129,7 @@ export type DeviceState = {
 export const OFFERED_IN: Record<string, keyof DeviceState> = {
   file_action: 'found',
   screen_text: 'screen',
+  name_voice: 'voices',
 };
 
 /** Whether [tool] is offered in this state (other tools: always). */

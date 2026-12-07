@@ -69,6 +69,7 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   edit_photo: t('device', null),
   lens_search: t('send', 'Google Lens'),
   save_as: t('device', null),
+  name_voice: t('device', null),
   remember: {
     risk: 'device',
     app: null,

@@ -26,7 +26,7 @@ export const DECIDE_TOOLS: ToolSpec[] = TOOLS.filter(
  * that the phone read afresh (30–35 s on a Pixel 5, 1.0.3) and that pushed the others out of the
  * three it keeps (LlmEngine MAX_BASES). docs/BENCH.md, "Fewer tool lines".
  */
-export const TURN_TOOLS = new Set(['draft', 'edit_photo', 'lens_search']);
+export const TURN_TOOLS = new Set(['draft', 'edit_photo', 'lens_search', 'name_voice']);
 
 /**
  * The tools in the sorter's kept prompt: everything but TURN_TOOLS, and smart_home only with
@@ -519,7 +519,7 @@ const COLD_GLOSS: Record<string, string> = {
   find_on_phone: "find a photo or file in the phone's gallery or folders",
   last_photo: 'the photo just taken or sent here',
   show_saved: "show Sidekick's saved people, facts, notes, to-dos",
-  recap: 'summary of a time span or topic from memory',
+  recap: 'summary of a time span, a topic from memory, or a meeting heard',
   research: 'research a topic (several searches, a report)',
   message: 'send someone a text or chat message',
   email: 'send an email',
@@ -588,6 +588,7 @@ const COLD_GLOSS: Record<string, string> = {
   file_action: 'share, rename, move, delete or open the file just found',
   save_as: 'save or make a file (PDF, spreadsheet, slides…)',
   screen_text: 'read the screenshot of my screen',
+  name_voice: 'say who an unnamed voice in the meeting notes is',
   smart_home: 'my smart home: lights, locks, heating, devices, scenes',
 };
 

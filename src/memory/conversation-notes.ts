@@ -58,6 +58,7 @@ const toLine = (x: Record<string, unknown>): HeardLine => {
     isOwner,
     speakerId: id,
     broadcast: x.heard_as === 'broadcast',
+    named: !isOwner && !!(x.name as string | null),
     who: isOwner
       ? 'Me'
       : id == null
@@ -224,6 +225,17 @@ export async function getNote(id: number): Promise<StoredNote | null> {
     to: x.at as number,
     text: x.text as string,
   };
+}
+
+/** The note of the conversation that started at [from] (its first line), if one was written. */
+export async function noteStartedAt(from: number): Promise<StoredNote | null> {
+  const db = await getDb();
+  const r = await db.execute(
+    'SELECT id, at, from_at, text FROM moments WHERE kind = ? AND from_at = ? ORDER BY id DESC LIMIT 1',
+    [NOTE_KIND, from],
+  );
+  const x = r.rows[0];
+  return x ? { id: x.id as number, from, to: x.at as number, text: x.text as string } : null;
 }
 
 /** Notes that ended between [from] and [to], oldest first. */

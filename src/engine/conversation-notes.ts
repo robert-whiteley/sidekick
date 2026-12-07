@@ -19,6 +19,8 @@ import {
   noteText,
   parseKind,
   parseNote,
+  parseNoteText,
+  type ConversationNote,
   splitConversations,
   voicesHeardAs,
   withPeopleNow,
@@ -29,6 +31,7 @@ import {
   loadLive,
   markHeardAs,
   notesUntil,
+  noteStartedAt,
   removeNote,
   saveLive,
   saveNote,
@@ -63,15 +66,25 @@ async function kindPass(c: Conversation, live: LiveNote, now: number): Promise<L
   return { ...live, handled: c.lines.length, passAt: now };
 }
 
-/** One model pass over [c]: writes or rewrites its note. Null if cancelled (try again later). */
-async function notePass(heard: Conversation, live: LiveNote, ended: boolean, now: number) {
-  const { text } = await askLlmInBackground(
-    notePrompt(heard, live.note, live.handled),
-    null,
-    { maxTokens: 240 },
-    'notes',
-  );
-  if (cancelled) return null;
+/** How a pass asks the model: in the background by itself, or at once when the user asked. */
+type AskNote = (prompt: string) => Promise<{ text: string }>;
+const inBackground: AskNote = (prompt) =>
+  askLlmInBackground(prompt, null, { maxTokens: 240 }, 'notes');
+
+/**
+ * One model pass over [c]: writes or rewrites its note. Null if cancelled (try again later).
+ * [asked]: the user asked for the notes now (meeting-notes.ts), so no chat line is posted.
+ */
+async function notePass(
+  heard: Conversation,
+  live: LiveNote,
+  ended: boolean,
+  now: number,
+  ask: AskNote = inBackground,
+  asked = false,
+) {
+  const { text } = await ask(notePrompt(heard, live.note, live.handled));
+  if (cancelled && !asked) return null;
   const c = await applyKind(heard, text);
   if (!withSomeone(c)) {
     // A broadcast: no note of it (one begun before that was clear is removed). A voice heard
@@ -94,7 +107,7 @@ async function notePass(heard: Conversation, live: LiveNote, ended: boolean, now
   next.postedAt ??= now;
   // One faint line per conversation, updated in place (same key, same position); none for
   // conversations long over (first run after an update reads the day's backlog).
-  if (noticeWanted(c, now))
+  if (!asked && noticeWanted(c, now))
     notices.post({
       key: `conversation-note-${next.noteId}`,
       kind: 'info',
@@ -204,4 +217,52 @@ export async function stopConversationNotes() {
   cancelled = true;
   cancelLlm();
   await running;
+}
+
+/**
+ * The notes of [c] written or brought up to date now, because the user asked for them
+ * (meeting-notes.ts): the same pass, prompt and storage as the live notes, run at once in the
+ * foreground. With notes switched off or off the record the pass reads the conversation and
+ * nothing is saved. Null when it was a broadcast or nothing useful was said.
+ */
+export async function noteNow(
+  c: Conversation,
+  ask: AskNote,
+  now = Date.now(),
+): Promise<{ note: ConversationNote; noteId: number | null } | null> {
+  await stopConversationNotes();
+  // The live notes wait while this runs (one pass at a time: never two notes of one talk).
+  const work = (async () => {
+    const keep =
+      (getSettings().conversationNotes ?? 'auto') !== 'off' && !getSettings().offTheRecord;
+    if (!keep) {
+      const { text } = await ask(notePrompt(c));
+      const note = parseNote(text, c);
+      return note && parseKind(text) !== 'broadcast' ? { note, noteId: null } : null;
+    }
+    const live = await loadLive();
+    const mine = live?.from === c.from && !live.deleted;
+    const stored = mine ? null : await noteStartedAt(c.from);
+    const state: LiveNote = mine
+      ? live
+      : stored
+        ? { ...freshLive(c.from), noteId: stored.id, note: parseNoteText(stored.text) }
+        : freshLive(c.from);
+    // A note written before reads only what was said since; one read back from storage has no
+    // count of lines, so the whole conversation is read again and merged.
+    const next = await notePass(c, state, true, now, ask, true);
+    if (!next?.note || next.deleted) return null;
+    // Still the conversation the live notes are on: they carry on from here.
+    if (mine || c.to > (await notesUntil())) await saveLive(next);
+    return { note: next.note, noteId: next.noteId };
+  })();
+  running = work
+    .then(
+      () => {},
+      () => {},
+    )
+    .finally(() => {
+      running = null;
+    });
+  return work;
 }

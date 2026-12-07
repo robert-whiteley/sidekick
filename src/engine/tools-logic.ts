@@ -369,9 +369,17 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'recap',
-    desc: 'summary of a time span or of a topic from memory',
+    desc: 'summary of a time span or of a topic from memory, or notes of a meeting heard',
     kind: 'answer',
-    args: { from: when('start'), to: when('end'), topic: s('topic, if any') },
+    args: {
+      from: when('start'),
+      to: when('end'),
+      topic: s('topic, if any'),
+      meeting: {
+        type: 'boolean',
+        desc: 'true for the notes, decisions or action items of a meeting or conversation',
+      },
+    },
   },
   {
     name: 'research',
@@ -1189,6 +1197,8 @@ export const NOT_IN_ROUTINES = new Set([
   'file_action',
   'save_as',
   'screen_text',
+  // Voices heard are named by the user in the chat, never by a routine's text.
+  'name_voice',
 ]);
 const norm = (q: string) =>
   ` ${q
