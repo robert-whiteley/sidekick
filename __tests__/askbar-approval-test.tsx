@@ -159,3 +159,15 @@ describe('the answer does not cover the page (qol-bar-compact)', () => {
     ).toContain('keyboardDismissMode="on-drag"');
   });
 });
+
+test('a touch on the page puts the bar’s keyboard away, not other fields’ (qol-bar-compact)', async () => {
+  const { dismissBarKeyboard } =
+    jest.requireActual<typeof import('@/features/ask/AskBar')>('@/features/ask/AskBar');
+  await render(<AskBar />);
+  expect(() => dismissBarKeyboard()).not.toThrow();
+  expect(
+    jest
+      .requireActual<typeof import('fs')>('fs')
+      .readFileSync(`${__dirname}/../src/features/settings/Page.tsx`, 'utf8'),
+  ).toContain('onTouchStart={dismissBarKeyboard}');
+});

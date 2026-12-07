@@ -29,6 +29,13 @@ import type { Notice } from '@/engine/notices';
 import { NoticeItem, useNotices } from './NoticeLines';
 import { DARK, LIGHT } from './theme';
 
+let barInput: { current: ComponentRef<typeof TextInput> | null } | null = null;
+/** A touch on the page above puts the bar's keyboard away (only the bar's own field: other fields stay). */
+export function dismissBarKeyboard() {
+  const i = barInput?.current;
+  if (i?.isFocused()) i.blur();
+}
+
 /** A notice the bar shows: a card waiting for a tap, or a short line of what was just done. */
 export const isBarCard = (n: Notice): boolean =>
   n.kind === 'decision' || (n.kind === 'info' && (!!n.actions?.length || !!n.fadeMs));
@@ -61,6 +68,12 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    barInput = input;
+    return () => {
+      if (barInput === input) barInput = null;
+    };
+  }, []);
   // "Ask about this" on a setting opens the bar with that setting as the subject, ready to type
   // (an empty field with a hint, and the usual question as a chip to tap, like ChatGPT's).
   const shown = open || !!subject || cards.length > 0;
