@@ -14,7 +14,9 @@
 /** The stages of a start, in the order a cold start reaches them (some only when used). */
 export type StartStage =
   | 'chat on screen'
+  | 'input ready'
   | 'chat history shown'
+  | 'deferred start done'
   | 'model ready'
   | 'sorter prompt ready'
   | 'chat prompt ready'
