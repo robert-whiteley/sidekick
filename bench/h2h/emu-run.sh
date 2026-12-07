@@ -291,6 +291,7 @@ h2h_task() {
   before=$(ftexts 2>/dev/null)
   n=$(($(answers) + 1))
   tline=$(grep -acE '\[ask\] (text|photo) ' "$LOGS/app.log")
+  lines0=$(wc -l <"$LOGS/app.log")
   t0=$(date +%s.%N)
   echo "t0=$t0" >>"$meta"
   if send "$prompt"; then
@@ -319,6 +320,10 @@ h2h_task() {
       sleep 2
     done
     t1=$(date +%s.%N)
+    # What the app logged for this task, so routing is readable from the job log (artifacts
+    # cannot always be downloaded): the sorter's pick, the tool's arguments, save and search lines.
+    tail -n +"$((lines0 + 1))" "$LOGS/app.log" | grep -aE '\[(decide|fill|tools|save-as|phone-search|sources|sheet|ask)\]' |
+      cut -c1-300 | sed "s/^/APPLOG $id: /" | head -40
     [ "$(answers)" -ge "$n" ] && echo "t_done_s=$(python3 -c "print(round($t1 - $t0, 1))")" >>"$meta"
     line=$(grep -aE '\[ask\] (text|photo) ' "$LOGS/app.log" | sed -n "$((tline + 1))p")
     [[ $line =~ ttft\ ([0-9]+)\ ms ]] && echo "t_first_s=$(python3 -c "print(round(${BASH_REMATCH[1]} / 1000, 1))")" >>"$meta"
