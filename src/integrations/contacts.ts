@@ -2,6 +2,7 @@
  * Finds the person named in a request ("Sam", "Mum", "Dr Patel") in the phone's contacts.
  * Asks for the Contacts permission the first time (in context). Read-only.
  */
+import { whileAsking } from '@/engine/permission-guard';
 import { isOn } from './prefs';
 
 export type ContactMatch = {
@@ -75,7 +76,9 @@ export async function contactsAllowed(ask = true): Promise<boolean> {
   if (!isOn('contacts', 'read')) return false;
   const Contacts = await api();
   if ((await Contacts.getPermissionsAsync()).status === 'granted') return true;
-  return ask && (await Contacts.requestPermissionsAsync()).status === 'granted';
+  return (
+    ask && whileAsking(async () => (await Contacts.requestPermissionsAsync()).status === 'granted')
+  );
 }
 
 export async function findContact(said: string): Promise<ContactMatch | null> {

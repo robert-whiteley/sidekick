@@ -11,7 +11,9 @@ const BASE =
   "conversation: answer it from them. You may be given notes from the user's memory: use a " +
   'note only when it answers the question, and say so if you are not sure; when none does, ' +
   'answer from the conversation and what you know, and never list the notes or say what they ' +
-  'lack. Never mention the notes or your memory unless the user asks about them.';
+  'lack. Never mention the notes or your memory unless the user asks about them. Begin with ' +
+  'the answer itself: no greeting, no apology, and do not repeat the question; ask a question ' +
+  'back only when you cannot answer without it.';
 // A sentence against promising actions ("say you did or will do something only if this chat
 // shows it…") was tried here: with it the model held back on ordinary requests ("I can give you
 // a recipe. Would you like…?") and general-knowledge answers fell from 8 to 4 of 8 (cloud bench,

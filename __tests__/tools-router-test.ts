@@ -1,5 +1,5 @@
 /** Tool calls: how the model's arguments are checked, and what each tool does with them. */
-import { planIntent, planTelephony } from '@/engine/actions';
+import { planIntent, planTelephony, readCalendar } from '@/engine/actions';
 import { resolveAttach } from '@/integrations/share';
 import { findContact, findContacts } from '@/integrations/contacts';
 import { pendingQuestions } from '@/engine/pending-question';
@@ -24,6 +24,7 @@ jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
 jest.mock('@/engine/interpreter', () => ({ openInterpreter: jest.fn(() => 'Interpreting') }));
 jest.mock('@/engine/actions', () => ({
   planIntent: jest.fn(),
+  readCalendar: jest.fn(),
   planTelephony: jest.fn(),
   moveEventTo: jest.fn(),
   // The real one also stores the draft; here it only marks the send time.
@@ -42,10 +43,15 @@ jest.mock('@/engine/approvals', () => ({
 jest.mock('@/engine/quick-commands', () => ({ runParsedCommand: jest.fn() }));
 jest.mock('@/engine/app-settings', () => ({
   appSettingTool: jest.fn(async () => 'Tap Approve to turn on online lookup.'),
+  appSettingResult: jest.fn(async () => ({ text: 'Tap Approve to turn on online lookup.' })),
 }));
 jest.mock('@/integrations/extras', () => ({ runExtra: jest.fn() }));
 jest.mock('@/integrations/phone-controls', () => ({ runControl: jest.fn() }));
 jest.mock('@/integrations/prefs', () => ({ isOn: jest.fn(() => true) }));
+const mockPhoneRows = jest.fn();
+jest.mock('@/engine/phone-rows', () => ({ phoneRows: (n: number) => mockPhoneRows(n) }));
+const mockParkedMark = jest.fn();
+jest.mock('@/engine/location', () => ({ parkedMark: (n: Date) => mockParkedMark(n) }));
 jest.mock('@/memory/store', () => ({
   searchMemory: jest.fn(async () => []),
   listSpeakers: jest.fn(async () => []),
@@ -175,8 +181,8 @@ describe('running a tool', () => {
     });
     const out = await runTool('app_setting', pick!.args, 'q', quiet, NOW);
     expect(out).toEqual({ kind: 'reply', text: 'Tap Approve to turn on online lookup.' });
-    const { appSettingTool } = jest.requireMock('@/engine/app-settings') as {
-      appSettingTool: jest.Mock;
+    const { appSettingResult: appSettingTool } = jest.requireMock('@/engine/app-settings') as {
+      appSettingResult: jest.Mock;
     };
     expect(appSettingTool).toHaveBeenCalledWith({ do: 'on', setting: 'online_lookup' });
   });
@@ -762,4 +768,86 @@ test('fillTool: a look whose first reply left out `earlier` keeps `thing` after 
   });
   expect(r?.args).toEqual({ thing: 'gates', count: true, earlier: true });
   expect(r?.error).toBeUndefined();
+});
+
+describe('answers from the phone (h2h R10, R11, R13, R01, R06)', () => {
+  it('texts with a question to answer hands the rows to the answer, not a list of texts', async () => {
+    mockPhoneRows.mockResolvedValue('Text from DPD, received Mon 7 Dec 09:00: Thursday 2-4pm\n');
+    const out = await runTool('texts', { about: 'when my parcel arrives' }, 'q', quiet, NOW);
+    expect(out).toEqual({ kind: 'answer', data: expect.stringContaining('Thursday 2-4pm') });
+    expect(planTelephony).not.toHaveBeenCalled();
+  });
+  it('the notifications tool does the same, and a clear is still a clear', async () => {
+    mockPhoneRows.mockResolvedValue('Notification from Dental: Tuesday 15 December at 10:20\n');
+    const out = await runTool(
+      'missed',
+      { do: 'summary', about: 'my dentist time' },
+      'q',
+      quiet,
+      NOW,
+    );
+    expect(out).toMatchObject({ kind: 'answer' });
+    jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'Cleared.' });
+    await runTool('missed', { do: 'clear', about: 'dentist' }, 'q', quiet, NOW);
+    expect(planIntent).toHaveBeenCalled();
+  });
+  it('nothing found is said, and nothing readable asks for access', async () => {
+    mockPhoneRows.mockResolvedValue('');
+    const none = await runTool('texts', { about: 'a parcel' }, 'q', quiet, NOW);
+    expect(none).toMatchObject({ kind: 'answer', data: expect.stringContaining('found nothing') });
+    mockPhoneRows.mockResolvedValue(null);
+    expect(await runTool('texts', { about: 'a parcel' }, 'q', quiet, NOW)).toMatchObject({
+      kind: 'reply',
+    });
+  });
+  it('where I parked: the told facts and the car mark go to the answer, newest first', async () => {
+    mockParkedMark.mockResolvedValue({
+      at: new Date(2026, 10, 24, 9, 0).getTime(),
+      place: 'on High St',
+    });
+    const store = jest.requireMock('@/memory/store');
+    store.savedFacts.mockResolvedValueOnce([
+      {
+        id: 2,
+        text: 'I moved the car, it is now on level 5, bay 12',
+        status: 'saved',
+        at: new Date(2026, 10, 25, 11, 0).getTime(),
+      },
+      {
+        id: 1,
+        text: 'I parked on level 3, bay 41',
+        status: 'saved',
+        at: new Date(2026, 10, 25, 10, 0).getTime(),
+      },
+    ]);
+    const out = await runTool('location', { question: 'parked' }, 'where did I park', quiet, NOW);
+    expect(out?.kind).toBe('answer');
+    const data = (out as { data: string }).data;
+    expect(data.indexOf('level 5')).toBeLessThan(data.indexOf('level 3'));
+    expect(data.indexOf('level 3')).toBeLessThan(data.indexOf('High St'));
+  });
+  it('texts and notifications take a question to find in them', () => {
+    for (const n of ['texts', 'missed'])
+      expect(TOOLS.find((t) => t.name === n)!.args.about).toBeDefined();
+  });
+});
+
+describe('an appointment the calendar does not have (h2h R11)', () => {
+  it('is looked for in the texts and notifications', async () => {
+    jest
+      .mocked(readCalendar)
+      .mockResolvedValue({ kind: 'reply', text: 'Nothing in your calendar.' });
+    mockPhoneRows.mockResolvedValue('Notification from Dental: Tuesday 15 December at 10:20\n');
+    const out = await runTool('calendar', { when: 'this week', about: 'dentist' }, 'q', quiet, NOW);
+    expect(out).toEqual({ kind: 'answer', data: expect.stringContaining('10:20') });
+  });
+  it('an event that is there is shown as it was', async () => {
+    jest.mocked(readCalendar).mockResolvedValue({
+      kind: 'reply',
+      text: '9:30 Offsite',
+      links: [{ label: 'Open Offsite', open: '/x' }],
+    });
+    const out = await runTool('calendar', { when: 'Wednesday', about: 'offsite' }, 'q', quiet, NOW);
+    expect(out).toMatchObject({ kind: 'plan' });
+  });
 });

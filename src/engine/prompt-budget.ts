@@ -65,11 +65,15 @@ const words = (s: string) =>
 export function pickFacts(facts: string[], question: string, n = FACT_LIMIT): string[] {
   const q = words(question);
   const score = (f: string) => [...words(f)].filter((w) => q.has(w)).length;
-  return facts
-    .map((f, i) => ({ f, i, s: score(f) }))
-    .sort((a, b) => b.s - a.s || a.i - b.i)
-    .slice(0, n)
-    .map((x) => x.f);
+  return (
+    facts
+      .map((f, i) => ({ f, i, s: score(f) }))
+      .sort((a, b) => b.s - a.s || a.i - b.i)
+      .slice(0, n)
+      // Listed newest first again, so a fact told later (the car moved) is read before the old one.
+      .sort((a, b) => a.i - b.i)
+      .map((x) => x.f)
+  );
 }
 
 function when(at: number): string {
@@ -106,7 +110,7 @@ export function noteLabel(m: Moment): string {
  */
 export const NOTES_HEADER =
   "Notes found in the user's memory for this question (use what answers it; the rest may be " +
-  'about something else):';
+  'about something else; saved facts are newest first, and where two disagree the newer is right):';
 
 /**
  * Memory notes as compact lines for the prompt: at most [FACT_LIMIT] facts and [maxMoments]

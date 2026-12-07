@@ -27,6 +27,7 @@ import {
   switchState,
   timeoutText,
 } from './phone-controls-logic';
+import { whileAsking } from '@/engine/permission-guard';
 import { parseStatus } from './phone-status-logic';
 
 type Native = NonNullable<ReturnType<typeof integrationsNative>>;
@@ -237,9 +238,13 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
       if (c.on === true && n.requestBluetoothOn) {
         let r = n.requestBluetoothOn();
         if (r === 0) {
-          const asked = await PermissionsAndroid.request(BLUETOOTH_CONNECT as never).catch(
-            () => 'denied',
-          );
+          const asked = (await PermissionsAndroid.check(BLUETOOTH_CONNECT as never).catch(
+            () => false,
+          ))
+            ? PermissionsAndroid.RESULTS.GRANTED
+            : await whileAsking(() => PermissionsAndroid.request(BLUETOOTH_CONNECT as never)).catch(
+                () => 'denied',
+              );
           if (asked === PermissionsAndroid.RESULTS.GRANTED) r = n.requestBluetoothOn();
         }
         if (r === 2) return reply('Bluetooth is already on.');
@@ -258,10 +263,15 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
       if (!n.dndAccess || !n.setDnd) return reply(NOT_HERE);
       // The Allow card opens the phone's screen for it; back in Sidekick the request carries on.
       if (!n.dndAccess()) return needAccess('dnd', 'change Do Not Disturb');
-      n.setDnd(c.on);
+      const until = c.on && c.until && c.until > Date.now() ? c.until : 0;
+      n.setDnd(c.on, until);
       return did(
         true,
-        c.on ? 'Do Not Disturb is on (priority only).' : 'Do Not Disturb is off.',
+        c.on
+          ? until
+            ? `Do Not Disturb is on (priority only) until ${new Date(until).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.`
+            : 'Do Not Disturb is on (priority only).'
+          : 'Do Not Disturb is off.',
         '',
       );
     }

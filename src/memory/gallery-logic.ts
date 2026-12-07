@@ -257,7 +257,34 @@ export function pickPrompt(request: string, found: Found[], newest: boolean): st
 Found on the phone${newest ? ', newest first' : ''}:
 ${foundList(found)}
 
-Which one does the request mean${newest ? ' (the newest that fits)' : ''}? Reply with its number, or 0 if none fits.`;
+Which one does the request mean${newest ? ' (the newest that fits)' : ''}? Reply with its number, or 0 if none fits. If it compares or adds up several, reply with their numbers separated by commas.`;
+}
+
+/** The model's pick as every index it names (a request about several files), in order, no repeats. */
+export function parsePicks(reply: string, count: number): number[] {
+  const out: number[] = [];
+  for (const m of reply.matchAll(/\d+/g)) {
+    const n = Number(m[0]);
+    if (n >= 1 && n <= count && !out.includes(n - 1)) out.push(n - 1);
+  }
+  return out;
+}
+
+/** The answer prompt for several found files at once ("which invoice is bigger"). */
+export function answerManyPrompt(request: string, files: { f: Found; body: string }[]): string {
+  const parts = files.map(({ f, body }, i) => {
+    const amounts = amountsIn(body);
+    return `File ${i + 1}: ${f.title}, saved ${dateLabel(f.at)}.\n${body.trim().slice(0, 1500)}${amounts.length ? `\nAmounts written in it: ${amounts.join(', ')}` : ''}`;
+  });
+  const totals = fileTotals(files.map((x) => x.body));
+  // The sum is worked out here, not by the model: it is given the figures and the difference.
+  const diff = totals
+    ? `\nTotals: ${totals.map((t, i) => `${files[i].f.title} ${t.toFixed(2)}`).join('; ')}. Largest minus smallest: ${(Math.max(...totals) - Math.min(...totals)).toFixed(2)}.`
+    : '';
+  return `${parts.join('\n\n')}${diff}
+
+Request: ${JSON.stringify(request)}
+Answer in one or two short sentences, using exact figures from the files. If they don't say, say so.`;
 }
 
 /** The model's pick → an index into the list, or -1. */
@@ -304,3 +331,26 @@ Answer in one or two short sentences: say which ${f.kind} it is (its date) and w
 
 /** A stable file name for the copy of a found photo shown in the chat. */
 export const shownName = (ref: string) => `found-${hash(ref)}.jpg`;
+
+/** The amount a text calls its total (else its last amount), as a number; null when it has none. */
+function totalOf(text: string): number | null {
+  const num = (a: string) => {
+    const n = Number(
+      a
+        .replace(/[^\d.,]/g, '')
+        .replace(/,(\d{2})$/, '.$1')
+        .replace(/,/g, ''),
+    );
+    return Number.isFinite(n) ? n : null;
+  };
+  const m = /total[^\d£$€]{0,20}[£$€]?\s?(\d[\d.,]*)/i.exec(text);
+  if (m) return num(m[1]);
+  const all = amountsIn(text);
+  return all.length ? num(all[all.length - 1]) : null;
+}
+
+/** Each text's total, or null unless every one has one (and there are at least two). */
+export function fileTotals(bodies: string[]): number[] | null {
+  const t = bodies.map(totalOf);
+  return bodies.length > 1 && t.every((x): x is number => x !== null) ? t : null;
+}
