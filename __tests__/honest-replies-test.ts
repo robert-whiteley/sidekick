@@ -126,7 +126,19 @@ describe('a new event', () => {
       "Here's the event; it's added in 5 seconds unless you tap Cancel.",
     );
     expect(draftSummary(p.draft, 'instant')).toBe('Adding the event to your calendar now.');
-    expect(draftSummary(p.draft)).toMatch(/in 5 seconds/);
+    // The card says what autoSend really does: with approvals on (the default) an event waits
+    // for the tap, and a message, email or call always does.
+    expect(draftSummary(p.draft)).toBe("Here's the event. Tap Add when it looks right.");
+    const msg = {
+      id: 'm',
+      kind: 'message',
+      title: 'Message to Sam',
+      fields: { name: 'Sam', to: '+44', text: 'Hi', app: 'sms' },
+      integration: 'messages',
+      status: 'draft',
+      at: 0,
+    } as unknown as Parameters<typeof draftSummary>[0];
+    expect(draftSummary(msg)).not.toMatch(/seconds|now/);
   });
 });
 

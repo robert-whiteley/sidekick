@@ -68,7 +68,8 @@ import {
   resolveInvitees,
 } from '@/integrations/calendar-logic';
 import { parseDays } from '@/integrations/alarm-logic';
-import { findContact } from '@/integrations/contacts';
+import { findContact, findContacts } from '@/integrations/contacts';
+import { pendingQuestions } from './pending-question';
 import { isOn } from '@/integrations/prefs';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
@@ -335,6 +336,56 @@ export async function runTool(
   return outcome;
 }
 
+/**
+ * "Text Sam" with two Sams in the contacts: the app asks which, and keeps the question
+ * (pending-question.ts) so the reply ("Sam Lee.") goes back to this tool as the person.
+ * Contacts are read only when allowed; no match at all falls through to the card.
+ */
+async function askWhichContact(
+  tool: string,
+  a: Record<string, unknown>,
+): Promise<RouteOutcome | null> {
+  const said = str(a.to);
+  if (!said) return null;
+  const found = await findContacts(said).catch(() => []);
+  if (found.length < 2) return null;
+  const names = [...new Set(found.map((c) => c.name))];
+  if (names.length < 2) return null;
+  const plain = (x: string) =>
+    x
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N} ]/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  pendingQuestions.ask({
+    tool,
+    args: a,
+    arg: 'to',
+    // Exactly one of the contacts is named by the reply.
+    answers: (reply) => {
+      const r = plain(reply);
+      return !!r && names.filter((n) => plain(n).includes(r) || r.includes(plain(n))).length === 1;
+    },
+  });
+  const list =
+    names.length === 2
+      ? `${names[0]} or ${names[1]}`
+      : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
+  return { kind: 'reply', text: `Which ${said.trim()}: ${list}?` };
+}
+
+/**
+ * "Text Sam Priya's number": the contact the model named is looked up and the number (or the
+ * email, with no number) goes after its words. Left as the model wrote it when nobody is found.
+ */
+async function withSharedContact(text: string, who: string): Promise<string> {
+  if (!who) return text;
+  const c = await findContact(who).catch(() => null);
+  const detail = c?.phones[0] ?? c?.emails[0];
+  if (!detail || text.includes(detail)) return text;
+  return `${text.trim().replace(/[.:]$/, '')}: ${detail}`;
+}
+
 async function toolOutcome(
   name: string,
   a: Record<string, unknown>,
@@ -445,6 +496,8 @@ async function toolOutcome(
     }
     case 'message':
     case 'email': {
+      const which = await askWhichContact(name, a);
+      if (which) return which;
       // "Text Sam at 6pm …": the draft waits in the outbox until then.
       const at = str(a.at) ? parseWhen(str(a.at), now) : null;
       if (str(a.at) && (!at || at.at <= now.getTime()))
@@ -458,12 +511,13 @@ async function toolOutcome(
         if ('refusal' in got) return { kind: 'reply', text: got.refusal, done: false };
         attachments = got.items;
       }
+      const text = await withSharedContact(str(a.text), str(a.with_contact));
       const i: Intent =
         name === 'message'
           ? {
               type: 'message',
               name: str(a.to),
-              text: str(a.text),
+              text,
               app: (str(a.app) || 'auto') as MessageApp,
               ...(attachments ? { attachments } : {}),
             }
@@ -471,7 +525,8 @@ async function toolOutcome(
               type: 'email',
               name: str(a.to),
               subject: str(a.subject),
-              body: str(a.body),
+              body:
+                name === 'email' ? await withSharedContact(str(a.body), str(a.with_contact)) : '',
               ...(attachments ? { attachments } : {}),
             };
       const plan = await planIntent(i, now);
@@ -517,8 +572,11 @@ async function toolOutcome(
             text: 'Reading texts and calls needs Sidekick as the default assistant.',
           };
     }
-    case 'call':
+    case 'call': {
+      const which = await askWhichContact(name, a);
+      if (which) return which;
       return intent({ type: 'call', name: str(a.to) });
+    }
     case 'event': {
       const w = parseWhen(str(a.when), now);
       if (!w)

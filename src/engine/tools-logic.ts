@@ -405,6 +405,7 @@ export const TOOLS: ToolSpec[] = [
       to: req('person'),
       text: req('message, written as me'),
       app: oneOf(['whatsapp', 'sms', 'telegram', 'signal', 'auto']),
+      with_contact: s('a contact whose number is part of the message'),
       attach: ATTACH,
       at: s('time words, only if I said when to send it'),
     },

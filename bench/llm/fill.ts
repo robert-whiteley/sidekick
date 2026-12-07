@@ -116,6 +116,7 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['timer', 'Cancel all my timers', { do: 'cancel' }],
   ['contact_number', 'Which contacts are called Sam?', { name: /sam/i }],
   ['contact_number', "What is Sam Lee's phone number?", { name: /sam lee/i }],
+  ['message', "Text Sam Priya's number", { to: /sam/i, with_contact: /priya/i }],
   ['message', "Text Sam that I'm running late", { to: /sam/i, text: /running late/i }],
   [
     'timer',

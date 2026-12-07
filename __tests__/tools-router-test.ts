@@ -1,6 +1,8 @@
 /** Tool calls: how the model's arguments are checked, and what each tool does with them. */
 import { planIntent, planTelephony } from '@/engine/actions';
 import { resolveAttach } from '@/integrations/share';
+import { findContact, findContacts } from '@/integrations/contacts';
+import { pendingQuestions } from '@/engine/pending-question';
 import { fillTool, locationPhrase, resolveTimeWithModel, runTool } from '@/engine/tools';
 import { NEW_CHAT_CARD, onNewChatRequest } from '@/engine/new-chat';
 import { gateTool } from '@/engine/approvals';
@@ -29,6 +31,10 @@ jest.mock('@/engine/actions', () => ({
     plan?.kind === 'draft' ? { kind: 'draft', draft: { ...plan.draft, scheduledAt: at } } : plan,
 }));
 jest.mock('@/integrations/share', () => ({ resolveAttach: jest.fn() }));
+jest.mock('@/integrations/contacts', () => ({
+  findContact: jest.fn(async () => null),
+  findContacts: jest.fn(async () => []),
+}));
 // The approval gate is tested in approval-test.ts; here it lets every call through unless asked.
 jest.mock('@/engine/approvals', () => ({
   gateTool: jest.fn(async () => ({ ok: true, request: null })),
@@ -530,6 +536,49 @@ describe('running a tool', () => {
       error: 'minutes missing',
     });
   });
+  // Pixel 5, d00fc85: "couldn't find Sam" with a Sam Lee and a Sam Okafor in the contacts, and the
+  // text "Priya's number" instead of the number.
+  it('two contacts match a first name: it asks which, and the reply goes back to the tool', async () => {
+    jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'Done.' } as never);
+    jest.mocked(findContacts).mockResolvedValueOnce([
+      { name: 'Sam Lee', phones: ['1'], emails: [] },
+      { name: 'Sam Okafor', phones: ['2'], emails: [] },
+    ]);
+    const r = await runTool('message', { to: 'Sam', text: 'Running late' }, 'text Sam', quiet, NOW);
+    expect(r).toEqual({ kind: 'reply', text: 'Which Sam: Sam Lee or Sam Okafor?' });
+    expect(planIntent).not.toHaveBeenCalled();
+    expect(pendingQuestions.take('Sam Okafor.')).toEqual({
+      tool: 'message',
+      args: { to: 'Sam Okafor.', text: 'Running late' },
+    });
+    // A reply that names neither, or both, is not an answer.
+    jest.mocked(findContacts).mockResolvedValueOnce([
+      { name: 'Sam Lee', phones: ['1'], emails: [] },
+      { name: 'Sam Okafor', phones: ['2'], emails: [] },
+    ]);
+    await runTool('call', { to: 'Sam' }, 'call Sam', quiet, NOW);
+    expect(pendingQuestions.take("What's the weather?")).toBeNull();
+  });
+
+  it("a shared contact's number goes into the text", async () => {
+    jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'Done.' } as never);
+    jest
+      .mocked(findContact)
+      .mockResolvedValueOnce({ name: 'Priya', phones: ['07700 900123'], emails: [] });
+    await runTool(
+      'message',
+      { to: 'Sam', text: "Priya's number", with_contact: 'Priya' },
+      "text Sam Priya's number",
+      quiet,
+      NOW,
+    );
+    expect(jest.mocked(planIntent).mock.calls[0][0]).toMatchObject({
+      type: 'message',
+      name: 'Sam',
+      text: "Priya's number: 07700 900123",
+    });
+  });
+
   // Phone check (Pixel 5, d00fc85): a jump of 30 seconds was set as a timer, "go back 15 seconds" repeated
   // the last reply, "cancel all my timers" turned off an alarm. The filled call decides; the app maps it.
   it('a seek is the media tool with its seconds; a timer of seconds stays a timer', async () => {

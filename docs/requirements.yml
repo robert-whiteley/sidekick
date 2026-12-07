@@ -446,6 +446,33 @@ requirements:
     evidence:
       - 'test: __tests__/decide-test.ts'
     device: 'docs/retest/claude-media-seek-timers.md: step 6, a spoken text request'
+  - id: contacts-pick-which
+    req: 'A first name that matches several contacts asks which one ("Which Sam: Sam Lee or Sam Okafor?") and the reply completes the message, email or call'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'test: __tests__/integrations-logic-test.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 7, two contacts called Sam'
+  - id: message-share-contact
+    req: 'A message that carries a contact''s number ("Text Sam Priya''s number") holds the number, looked up in the contacts, not the name'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'file: bench/llm/fill.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 8, a shared number'
+  - id: send-card-needs-tap
+    req: 'A message, email or call card never promises or starts a countdown: only a tap or a spoken yes sends it while approvals are on'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/honest-replies-test.ts'
+      - 'test: __tests__/readback-flow-test.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 9, no countdown on a send card'
   - id: app-int-pim-depth
     req: 'Calendar, contacts, reminders and clock depth: create, read, update and delete inside the integrated apps from Sidekick'
     source: '2026-11-29T15:08:00Z'

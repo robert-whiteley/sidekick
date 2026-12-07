@@ -195,10 +195,20 @@ export function titleFor(d: Draft): string {
  * One sentence the assistant says with the card. It matches what the sending setting does next
  * (autoSend): waits for the tap, counts down, or goes at once.
  */
-export function draftSummary(
-  d: Draft,
-  mode: 'countdown' | 'instant' | 'ask' = getSettings().actionSend ?? 'countdown',
-): string {
+export function draftSummary(d: Draft, asked?: 'countdown' | 'instant' | 'ask'): string {
+  // What autoSend will really do: a message, email or call waits for the tap whatever the
+  // sending setting says (approval-logic.ts confirmedMode), so the card must not promise a
+  // countdown (Pixel 5: "sent in 5 seconds" on a card that only a tap sent).
+  let mode: 'countdown' | 'instant' | 'ask' =
+    asked ??
+    (d.kind === 'lens'
+      ? 'ask'
+      : confirmedMode(
+          d.kind,
+          getSettings().actionSend ?? 'countdown',
+          getSettings().askBeforeApps !== false,
+          d.kind === 'event' && !!d.fields.invite?.length,
+        ));
   // A photo leaves the phone only on the tap: no countdown, no read-back, no "send it" by voice.
   if (d.kind === 'lens')
     return 'This sends the photo to Google Lens, outside your phone, to find out what it shows. Tap Search with Google Lens to go ahead, or Cancel.';
