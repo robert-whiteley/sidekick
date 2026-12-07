@@ -2749,3 +2749,23 @@ Decision: **no-go**, recorded with these numbers.
   route (sightings by meaning, which also counts gates and lamp posts).
   Re-run the script once recall answers the video_count group (and on photographed rather than drawn
   fixtures) before reconsidering. Nothing of the detector is in the app.
+
+### Charts and forgetting a span of minutes in the catalog (android-emu/video-fix, 7 Dec 2026)
+
+`save_as` now names charts ("a file or a chart (bar, pie, line)"), `make_picture` says "not a chart",
+`app_setting` says it can forget or delete what Sidekick saved, heard or saw over the last minutes,
+and `remember` says "not a span of time". Sorter prompt budgets raised by 73 characters (kept
+prompt 11,383 → 11,456). Cloud runner, one run each, main's three latest runs: decide 201/219, fill
+354–357/413, context 95–96/106, multi 44/53, sheet 20/20.
+
+| Run (head)                                   | decide  | own life | state tools | fill    | context | multi | sheet   | charts (4) | forget (4) |
+| -------------------------------------------- | ------- | -------- | ----------- | ------- | ------- | ----- | ------- | ---------- | ---------- |
+| 47833713026 (4eac998, before)                | 201/219 | 217/252  | 52/63       | 357/413 | not run | 44/53 | not run | 0          | 0          |
+| 47859965861 (5455205, wording + 2 examples)  | 198/219 | 220/252  | 57/63       | 357/413 | 98/106  | 44/53 | 20/20   | 4          | 3          |
+| 47866599809 (eaecd40, wording only, shipped) | 201/219 | 217/252  | 56/63       | 356/413 | 96/106  | 42/53 | 20/20   | 3          | 0          |
+
+The two made-up examples ("Forget what you picked up in the last quarter hour" → app_setting, "Plot
+those figures as a graph" → save_as) fixed the chart and forget cases but flipped unrelated ones
+(Brazil's language to lookup, "write a text I could send" to message), so they were taken out. With
+wording alone "Forget the last 10 minutes" still goes to `remember` and the line chart to
+`make_picture`.
