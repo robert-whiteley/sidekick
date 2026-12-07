@@ -40,8 +40,8 @@ const changed = () => listeners.forEach((l) => l());
 export const notifyFollowupsChanged = changed;
 
 /**
- * Lines said or noted on a photo that haven't been read for follow-ups (oldest first). Questions to
- * Sidekick are not: they are requests to it, not to-dos ("remind me …" is handled directly).
+ * Lines said, typed to the assistant or noted on a photo that haven't been read for follow-ups
+ * (oldest first). A typed line is the owner's side of a saved exchange, read like a said one.
  */
 export async function linesForFollowups(
   limit: number,
@@ -51,7 +51,7 @@ export async function linesForFollowups(
   const r = await db.execute(
     `SELECT m.id, m.at, m.text, m.kind, s.name, s.is_owner, s.heard_as FROM moments m
      LEFT JOIN speakers s ON s.id = m.speaker_id
-     WHERE m.followups_scanned = 0 AND m.kind IN ('speech', 'photo')
+     WHERE m.followups_scanned = 0 AND m.kind IN ('speech', 'photo', 'answer')
        AND length(m.text) > 0 AND m.at > ? ORDER BY m.at LIMIT ?`,
     [now - SCAN_WINDOW_MS, limit],
   );
@@ -72,7 +72,7 @@ export async function linesForFollowups(
       who:
         x.kind === 'photo'
           ? 'Photo I took'
-          : x.is_owner
+          : x.kind === 'answer' || x.is_owner
             ? 'Me'
             : ((x.name as string | null) ?? 'Someone'),
     }));
@@ -116,6 +116,11 @@ export async function suggestFollowups(proposed: ProposedFollowup[], now = Date.
   }
   if (fresh.length) changed();
   return fresh.length;
+}
+
+/** The suggestions made since [since] (ms), for the offer in the chat (followup-offer.ts). */
+export async function suggestedSince(since: number): Promise<Followup[]> {
+  return (await listFollowups()).filter((f) => f.status === 'suggested' && f.createdAt >= since);
 }
 
 /** Adds one the user typed (already approved). */

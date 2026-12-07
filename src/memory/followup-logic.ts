@@ -3,6 +3,7 @@
  * captured. Pure logic (prompt, parsing, dates, dedup, digest) so it can be tested off the phone.
  * Nothing here acts: proposals are saved as "suggested" and wait for the user.
  */
+import { askedPart } from './search-logic';
 import { nextOccurrence, parseRepeat, type Repeat } from './repeat-logic';
 
 export type FollowupKind = 'todo' | 'event' | 'reminder';
@@ -65,6 +66,8 @@ const KIND_WORDS: [RegExp, FollowupKind][] = [
  * ("Look at the black keyboard"), so only what the photo showed is kept. Null: nothing to read.
  */
 export function followupLineText(kind: string, text: string): string | null {
+  // What the owner typed in the chat (a saved exchange): their side only.
+  if (kind === 'answer') return askedPart(text) || null;
   if (kind !== 'photo' || !/^Q:/.test(text)) return text.trim() || null;
   const a = text.match(/\nA:\s*([\s\S]*)$/)?.[1]?.trim();
   return a || null;
@@ -607,4 +610,42 @@ export function parseReminderRequest(
   }
   if (!when) return { kind: 'todo', title, dueAt: null, allDay: false, whenText: '' };
   return { kind: 'reminder', title, dueAt: when.at, allDay: when.allDay, whenText };
+}
+
+// --- Offered in the chat (engine/followup-offer.ts) ---
+
+/** At most this many follow-ups are offered in the chat in a day; the rest wait in Memory. */
+export const OFFERS_PER_DAY = 3;
+
+/**
+ * The card that offers a follow-up the model found in what was said or typed: what, when, and
+ * what the tap does. Code writes it from the row; the model chose what is worth offering.
+ */
+export function offerText(f: Pick<Followup, 'kind' | 'title' | 'dueAt' | 'allDay'>, now: Date) {
+  const due = formatDue(f, now);
+  const what =
+    f.kind === 'event'
+      ? 'an event'
+      : f.kind === 'reminder' || f.dueAt != null
+        ? 'a reminder'
+        : 'a to-do';
+  return `From what you said: “${f.title}”${due ? ` (${due})` : ''}. Keep it as ${what}?`;
+}
+
+/**
+ * Which new suggestion to offer now, if any: the one due soonest, and none when the day's offers
+ * are used up. Only one with a time is offered in the chat; the rest wait in Memory. On the
+ * followups bench, typed questions taken for a to-do ("boil an egg") had no time, while 6 of 10
+ * real ones did. [offered]: when each earlier offer was made (ms).
+ */
+export function nextOffer<T extends Pick<Followup, 'dueAt' | 'status'>>(
+  fresh: T[],
+  offered: number[],
+  now: number,
+): T | null {
+  const today = offered.filter((at) => now - at < 86_400_000).length;
+  if (today >= OFFERS_PER_DAY) return null;
+  const open = fresh.filter((f) => f.status === 'suggested' && f.dueAt != null);
+  open.sort((a, b) => (a.dueAt ?? Infinity) - (b.dueAt ?? Infinity));
+  return open[0] ?? null;
 }

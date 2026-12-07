@@ -1837,6 +1837,36 @@ the app's prompts and parsers; one run of `model-benches.yml`, cloud runner, Gem
   shows what it was holding back).
 - Replacing a fact told again works as built: 9/9.
 
+### Follow-ups from what was typed (5 Dec 2026, `bench/llm/followups.ts`)
+
+The follow-up pass now also reads what the owner typed in the chat. 28 made-up lines: 10 typed
+in passing that hold something to do ("I have to send the tax form by Friday, how long does the
+post take?"), 8 typed questions or small talk, 6 requests a tool carried out, and 4 said aloud.
+Each line read alone with the app's prompt and parser; one run of `model-benches.yml` per row,
+cloud runner, Gemma 4 E2B. "Done" lines never reach the pass in the app (a tool's reply is not
+saved as an exchange), so they are scored apart.
+
+| Way tried for typed lines                                   | Found (10) | Quiet (8) | Done (6) | Said (4) |
+| ----------------------------------------------------------- | ---------- | --------- | -------- | -------- |
+| The follow-up prompt alone                                  | 10         | 5         | 0        | 4        |
+| A forced choice by letter first (`TYPED_SYSTEM`, 6 cases)   | 4          | 7         | 4        | 4        |
+| A yes/no question first                                     | 0          | 8         | 6        | 4        |
+| The line named "typed to my assistant"                      | 10         | 5         | 0        | 4        |
+| A second look at what was proposed (numbered, as for facts) | 0          | 8         | 5        | 4        |
+| One more sentence: a question is not a follow-up            | 10         | 5         | 0        | 4        |
+| Worked typed lines as a system prompt                       | 10         | 6         | 0        | 4        |
+| **Shipped**: the prompt alone, a card only with a time said | 6 offered  | 8         | 3        | 4        |
+
+- Every gate before or after the pass either let the questions through or held back the real
+  ones: the phone model could not tell "How do I renew a passport?" from "My passport runs out
+  in March so I need to renew it". The second look marked every proposal ("1").
+- Shipped: typed lines go through the pass as said lines do (10/10 found, 3 of 8 questions also
+  give a suggestion, which waits in Memory › Follow-ups for a yes); only a suggestion with a time
+  said is offered as a card in the chat (`nextOffer`): no question became a card, 6 of the 10
+  real ones did, the other 4 wait in Memory. The letter gate was taken out.
+- Made up by the author of the bench; each way ran once. Nothing here was tried on a phone
+  (docs/retest/feat-trust-proactive.md).
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is

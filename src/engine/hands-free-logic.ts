@@ -109,3 +109,48 @@ export function briefingText(
   if (digest) parts.push(digest);
   return parts.length ? parts.join(' ') : null;
 }
+
+/** From this hour a briefing looks ahead to tomorrow (an evening one) as well. */
+export const EVENING_HOUR = 15;
+
+/**
+ * The day's briefing from rows code read (the calendar, follow-ups, contacts' birthdays): in the
+ * morning today, from the afternoon on what is left of today and tomorrow. [dueTomorrow]: open
+ * follow-ups due tomorrow; [birthdays]: lines already worded ("Sam today"); [waiting]: follow-ups
+ * suggested and not yet answered. Null when there is nothing at all.
+ */
+export function dayBriefing(
+  x: {
+    events: BriefingEvent[];
+    digest: string | null;
+    dueTomorrow?: string[];
+    birthdays?: string[];
+    waiting?: number;
+  },
+  now: Date,
+): string | null {
+  const parts: string[] = [];
+  const evening = now.getHours() >= EVENING_HOUR;
+  // In the evening only what is still to come today: what has passed is no news.
+  const left = evening ? x.events.filter((e) => e.allDay || e.start >= now.getTime()) : x.events;
+  const today = briefingText(left, x.digest, now);
+  if (today) parts.push(today);
+  if (evening) {
+    const fmt = (e: BriefingEvent) =>
+      e.allDay
+        ? e.title
+        : `${e.title} at ${new Date(e.start).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+    const tomorrow = x.events
+      .filter((e) => e.start >= startOfDay(now, 1) && e.start < startOfDay(now, 2))
+      .sort((a, b) => a.start - b.start)
+      .map(fmt)
+      .concat(x.dueTomorrow ?? []);
+    if (tomorrow.length) parts.push(`Tomorrow: ${tomorrow.join('; ')}.`);
+  }
+  if (x.birthdays?.length) parts.push(`Birthdays: ${x.birthdays.join('; ')}.`);
+  if (x.waiting)
+    parts.push(
+      `${x.waiting} suggested follow-up${x.waiting === 1 ? ' waits' : 's wait'} for your OK in Memory.`,
+    );
+  return parts.length ? parts.join(' ') : null;
+}

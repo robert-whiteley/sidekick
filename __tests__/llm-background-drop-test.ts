@@ -120,13 +120,16 @@ test('each budgeted pass is checked as it reaches the model, not only when it wa
     clock += 17_700;
     return { ...STATS, totalMs: 17_700 };
   });
-  const names = llm.askLlmInBackground('names?', null, undefined, 'names');
-  const followups = llm.askLlmInBackground('followups?', null, undefined, 'followups');
-  await expect(names).resolves.toMatchObject({ text: '' });
-  await expect(followups).rejects.toBeInstanceOf(llm.BackgroundDeferred);
-  expect(mockNative.llmGenerate).toHaveBeenCalledTimes(1);
-  now.mockRestore();
-  budget.resetBackgroundBudget();
+  try {
+    const names = llm.askLlmInBackground('names?', null, undefined, 'names');
+    const followups = llm.askLlmInBackground('followups?', null, undefined, 'followups');
+    await expect(names).resolves.toMatchObject({ text: '' });
+    await expect(followups).rejects.toBeInstanceOf(llm.BackgroundDeferred);
+    expect(mockNative.llmGenerate).toHaveBeenCalledTimes(1);
+  } finally {
+    now.mockRestore();
+    budget.resetBackgroundBudget();
+  }
 });
 
 test('a pass without a kind (a chat summary) is counted but never held back', async () => {
