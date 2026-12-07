@@ -1157,14 +1157,14 @@ requirements:
       - 'retest: docs/retest/feat-vid-polish.md'
     note: 'Built (feat/vid-polish), not proven: emulator video_count row V27 misses (no [recap] pictures line; recall brings 0 frames on the emulator, 7 Dec). Done once V27 passes after the recall fix (PR #312).'
   - id: app-forget-span-sorter
-    req: '"Forget the last 10 minutes" (and "what the camera saw in the last half hour") reaches the app_setting forget, not remember or look'
+    req: '"Forget the last 10 minutes" (and "what the camera saw in the last half hour") reaches the app_setting forget, not remember or look; "make a bar chart of that" reaches save_as, not make_picture'
     source: '2026-12-07 (PR #320 review)'
     kind: app
     status: open
     evidence:
       - 'file: bench/llm/decide.ts'
       - 'doc: docs/BENCH.md'
-    note: 'Catalog wording alone (PR #320) leaves app-forget-minutes, app-forget-10, app-forget-5 and app-forget-camera failing in the decide bench. A made-up example fixed three of them but cost decide 200 or 198 of 219 and multi 43 of 53 against main 201 and 44 (runs 47859965861, 47873344511), so it was not kept.'
+    note: 'Catalog wording that fixed some of these (save_as naming charts, app_setting forgetting the last minutes) cost multi 42 of 53 against main 44 on two runs, so PR #320 ships without it: app-forget-* and dev-chart-* fail in the decide bench. A made-up example fixed three of them but cost decide 200 or 198 of 219 and multi 43 of 53 against main 201 and 44 (runs 47859965861, 47873344511), so it was not kept.'
   - id: app-vid-watch-clip
     req: 'A camera watch ("tell me when you see X") can end with a clip of the moment'
     source: '2026-12-05 (live-video plan 2.3 item 26)'

@@ -2781,17 +2781,16 @@ Decision: **no-go**, recorded with these numbers.
 
 ### Charts and forgetting a span of minutes in the catalog (android-emu/video-fix, 7 Dec 2026)
 
-`save_as` now names charts ("a file or a chart (bar, pie, line)"), `make_picture` says "not a chart",
-`app_setting` says it can forget or delete what Sidekick saved, heard or saw over the last minutes,
-and `remember` says "not a span of time". Sorter prompt budgets raised by 73 characters (kept
-prompt 11,383 → 11,456). Cloud runner, one run each, main's three latest runs: decide 201/219, fill
+Tried and not kept (below): `save_as` naming charts ("a file or a chart (bar, pie, line)"),
+`app_setting` forgetting what Sidekick saved, heard or saw over the last minutes, `remember` "not a
+span of time", and made-up examples (`make_picture` "not a chart" is kept). Cloud runner, one run each, main's three latest runs: decide 201/219, fill
 354–357/413, context 95–96/106, multi 44/53, sheet 20/20.
 
 | Run (head)                                      | decide  | own life | state tools | fill    | context | multi | sheet   | charts (4) | forget (4) |
 | ----------------------------------------------- | ------- | -------- | ----------- | ------- | ------- | ----- | ------- | ---------- | ---------- |
 | 47833713026 (4eac998, before)                   | 201/219 | 217/252  | 52/63       | 357/413 | not run | 44/53 | not run | 0          | 0          |
 | 47859965861 (5455205, wording + 2 examples)     | 198/219 | 220/252  | 57/63       | 357/413 | 98/106  | 44/53 | 20/20   | 4          | 3          |
-| 47866599809 (eaecd40, wording only, shipped)    | 201/219 | 217/252  | 56/63       | 356/413 | 96/106  | 42/53 | 20/20   | 3          | 0          |
+| 47866599809 (eaecd40, wording only)             | 201/219 | 217/252  | 56/63       | 356/413 | 96/106  | 42/53 | 20/20   | 3          | 0          |
 | 47873344511 (c647347, wording + forget example) | 200/219 | 214/252  | 57/63       | 359/413 | 94/106  | 43/53 | 20/20   | 4          | 3          |
 
 The two made-up examples ("Forget what you picked up in the last quarter hour" → app_setting, "Plot
@@ -2800,3 +2799,9 @@ those figures as a graph" → save_as) fixed the chart and forget cases but flip
 taken out as well and the gap is open in `docs/requirements.yml` (`app-forget-span-sorter`). With
 wording alone "Forget the last 10 minutes" still goes to `remember` and the line chart to
 `make_picture`.
+
+Not kept: on both wording-only runs multi was 42/53 against main's 44, so the catalog lines are
+as on 4eac998 (only `make_picture` "not a chart"); the chart and forget gaps stay open
+(`app-forget-span-sorter`). Kept: the `look` argument `earlier` says a question about the past is
+true (fill only; 369/419 with 6 new past-tense cases, run 47895201735; the past-tense look misses
+fell from 10 to 6).

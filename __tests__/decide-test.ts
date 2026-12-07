@@ -330,15 +330,7 @@ test('the sorter has an example for the interpreter and for deleting what Sideki
   const sys = catalogSystem();
   expect(sys).toContain('Request: Close the interpreter\ninterpreter');
   expect(sys).toContain('Request: Delete everything from today\napp_setting');
-  expect(sys).toMatch(/^app_setting: .*delete what Sidekick has saved, heard or seen/m);
-});
-
-test('a chart is a file the app draws, and a span of memory is forgotten in the settings tool', () => {
-  const sys = catalogSystem();
-  expect(sys).toMatch(/^save_as: [^\n]*chart/m);
-  expect(sys).toMatch(/^make_picture: [^\n]*not a chart/m);
-  expect(sys).toMatch(/^app_setting: [^\n]*forget[^\n]*last minutes/m);
-  expect(sys).toMatch(/^remember: [^\n]*not a span of time/m);
+  expect(sys).toMatch(/^app_setting: .*delete what Sidekick has saved in memory/m);
 });
 
 describe('a follow-up', () => {
