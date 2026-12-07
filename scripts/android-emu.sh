@@ -198,7 +198,7 @@ share() {
 # ---------- flows ----------
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
-  chat_phone chat_control chat_trust chat_start chat_files)
+  chat_phone chat_control chat_trust chat_start chat_files cold_start)
 
 flow_first_run() {
   local i
@@ -674,6 +674,54 @@ flow_chat_control() { run_chat_group chat_control; }
 flow_chat_trust() { run_chat_group chat_trust; }
 flow_chat_start() { run_chat_group chat_start; }
 flow_chat_files() { run_chat_group chat_files; }
+
+# cold_start: three cold starts of the installed app, timed three ways: `am start -W` (the process,
+# the activity's first frame), and the app's own marks (`[start] input ready`, `[start] chat history
+# shown`, `[start] deferred start done`, ms from the start of its JavaScript). Then a word is typed
+# at once, before the model is ready. Reported in results.txt; the limits (COLD_INPUT_MAX_MS,
+# COLD_HISTORY_MAX_MS) only fail the flow when set (the emulator's CPU is not a Pixel 5's).
+start_mark() { grep -a "\[start\] $1 +" "$LOGS/app.log" | tail -1 | sed -n 's/.*+\([0-9]*\) ms.*/\1/p'; }
+flow_cold_start() {
+  local i out total wait n end input hist deferred root clock t_start fail=0
+  for i in 1 2 3; do
+    home >/dev/null 2>&1 || true
+    A shell am force-stop "$PKG"
+    sleep 3
+    n=$(grep -ac '\[start\] input ready' "$LOGS/app.log")
+    t_start=$(A shell date +%s%3N | tr -d '\r')
+    out=$(A shell am start -W -n "$PKG/.MainActivity" | tr -d '\r')
+    total=$(echo "$out" | sed -n 's/^TotalTime: *//p')
+    wait=$(echo "$out" | sed -n 's/^WaitTime: *//p')
+    end=$((SECONDS + 90))
+    until [ "$(grep -ac '\[start\] input ready' "$LOGS/app.log")" -gt "$n" ]; do
+      [ $SECONDS -ge $end ] && { note 'cold_start: the input never came up'; return 1; }
+      sleep 1
+    done
+    sleep 8
+    input=$(start_mark 'input ready')
+    hist=$(start_mark 'chat history shown')
+    deferred=$(start_mark 'deferred start done')
+    echo "  marks (ms from the JS runtime's start): root layout $(start_mark 'root layout'), home screen $(start_mark 'home screen'), database open $(start_mark 'database open'), model ready $(start_mark 'model ready')" | tee -a "$LOGS/results.txt"
+    grep -a '\[db\] opened' "$LOGS/app.log" | tail -1 | sed 's/^.*\[db\]/  [db]/' | tee -a "$LOGS/results.txt"
+    root=$(start_mark 'root layout')
+    clock=$(grep -a '\[start\] clock ' "$LOGS/app.log" | tail -1 | sed -n 's/.*clock \([0-9]*\).*/\1/p')
+    if [ -n "$clock" ] && [ -n "$root" ] && [ -n "$input" ] && [ -n "$hist" ]; then
+      echo "  on the phone's clock, from the start command: input ready $((clock + input - root - t_start)) ms, latest messages $((clock + hist - root - t_start)) ms" | tee -a "$LOGS/results.txt"
+    fi
+    echo "cold start $i: am start -W total ${total:-?} ms (wait ${wait:-?} ms); input ready ${input:-?} ms; latest messages ${hist:-?} ms; deferred start done ${deferred:-?} ms (JS clock)" | tee -a "$LOGS/results.txt"
+    [ -n "${COLD_INPUT_MAX_MS:-}" ] && [ "${input:-999999}" -gt "$COLD_INPUT_MAX_MS" ] && fail=1
+    [ -n "${COLD_HISTORY_MAX_MS:-}" ] && [ "${hist:-999999}" -gt "$COLD_HISTORY_MAX_MS" ] && fail=1
+  done
+  # Typeable before the model: type at once after a cold start, the words must be in the box.
+  A shell am force-stop "$PKG"
+  sleep 3
+  A shell am start -W -n "$PKG/.MainActivity" >/dev/null
+  tap '^(Ask Sidekick|Ask about it)$' || true
+  type_text 'hello cold'
+  sleep 2
+  has 'hello cold' || { note 'cold_start: typed words did not show in the box'; fail=1; }
+  return $fail
+}
 
 # ---------- the video flows ----------
 VIDEO_FLOWS=(video_live video_walk video_desk video_keys video_count video_signs video_files video_more)

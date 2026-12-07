@@ -122,7 +122,7 @@ jobs:
                   ('online', 'web_no offline_queue'),
                   ('search', 'folder_search send_queue'),
                   ('phone', 'chat_phone chat_control'),
-                  ('trust', 'chat_trust chat_start'),
+                  ('trust', 'chat_trust chat_start cold_start'),
                   ('chatfiles', 'chat_files'),
                   ('screens', 'screens idle_cpu'),
               ]] + [{'name': f'decide-{k}', 'flows': 'decide', 'part': f'{k}/3'} for k in (1, 2, 3)]

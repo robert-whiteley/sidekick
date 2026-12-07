@@ -906,6 +906,8 @@ test('talked over, then nothing heard: the stopped answer says so instead of sta
     const pending = waitingAnswers();
     await render(<AskScreen />);
     await screen.findByText('Level 2, by the lift.');
+    // The model's warm-up starts when the app is idle (at most 1.5 s after opening).
+    await act(async () => jest.advanceTimersByTime(2000));
     await act(async () => mockListeners.onQuestion({ text: 'time in Tokyo?', followUp: false }));
     await act(async () => mockListeners.onBargeIn({}));
     // Stopped before a word; the correction was cut off and never arrives.
@@ -926,6 +928,8 @@ test('talked over, then the question comes: answered with the stopped one, no "d
     const pending = waitingAnswers();
     await render(<AskScreen />);
     await screen.findByText('Level 2, by the lift.');
+    // The model's warm-up starts when the app is idle (at most 1.5 s after opening).
+    await act(async () => jest.advanceTimersByTime(2000));
     await act(async () => mockListeners.onQuestion({ text: 'time in Tokyo?', followUp: false }));
     await act(async () => mockListeners.onBargeIn({}));
     await act(async () => pending.shift()!(''));

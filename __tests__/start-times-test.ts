@@ -20,3 +20,12 @@ describe('the stages of a start', () => {
     expect(lines).toEqual(['[start] chat on screen +400 ms', '[start] model ready +3000 ms']);
   });
 });
+
+describe('the first page of the chat', () => {
+  it('is smaller than a full page, so the latest messages show first', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { FIRST_HISTORY_EXCHANGES, HISTORY_EXCHANGES } = require('@/features/ask/chat-logic');
+    expect(FIRST_HISTORY_EXCHANGES).toBeLessThan(HISTORY_EXCHANGES);
+    expect(FIRST_HISTORY_EXCHANGES).toBeGreaterThanOrEqual(5);
+  });
+});
