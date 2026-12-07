@@ -401,9 +401,11 @@ describe('a request refused because a setting is off', () => {
 
   it('offers the Approve card at once and asks the request again after the approval', async () => {
     const how = offerBlockedSetting('online_lookup', 'when will it next rain');
-    expect(how).toMatch(/^Tap Approve below/);
+    expect(how).toMatch(/^Choose below: just this once/);
     const card = notices.all.find((n) => n.armAt !== undefined)!;
-    expect(card.text).toMatch(/Turn on online lookup\?/);
+    expect(card.text).toMatch(/Go online for this\?/);
+    // "Just this once" first (the default), the whole-app choice second.
+    expect(card.actions?.map((a) => a.id)).toEqual(['once', 'approve']);
     expect(getSettings().webLookup).toBe(false);
     expect(asked).toEqual([]);
     notices.act(card.key, 'approve', card.armAt!);
@@ -577,3 +579,111 @@ describe('the settings on the open page, for the help tool’s screen part', () 
     expect(pageSettingLines(null)).toEqual([]);
   });
 });
+
+/* eslint-disable @typescript-eslint/no-require-imports */
+describe('Online lookup, just this once (qol-online-once)', () => {
+  const online = () => require('@/engine/online-access') as typeof import('@/engine/online-access');
+  const asked: string[] = [];
+  let stop = () => {};
+  beforeEach(() => {
+    asked.length = 0;
+    pendingRequests.clear();
+    online().clearOnlineOnce();
+    stop = pendingRequests.onRun((q) => asked.push(q));
+  });
+  afterEach(() => stop());
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+
+  it('"Just this once" asks the request again, with online open for it alone and the setting off', async () => {
+    offerBlockedSetting('online_lookup', 'weather in leeds');
+    const card = notices.all.find((n) => n.armAt !== undefined)!;
+    expect(card.actions?.[0]).toEqual({ label: 'Just this once', id: 'once' });
+    expect(card.actions?.[1]).toEqual({ label: 'Always allow online', id: 'approve' });
+    notices.act(card.key, 'once', card.armAt!);
+    await tick();
+    expect(asked).toEqual(['weather in leeds']);
+    expect(getSettings().webLookup).toBe(false);
+    // Closed until the request itself starts; another question never gets it.
+    expect(online().onlineAllowed()).toBe(false);
+    online().beginOnlineOnce('something else');
+    expect(online().onlineAllowed()).toBe(false);
+    online().beginOnlineOnce('weather in leeds');
+    expect(online().onlineAllowed()).toBe(true);
+    // The request is over: said once, closed again, setting still off.
+    expect(online().endOnlineOnce()).toBe(true);
+    expect(online().onlineAllowed()).toBe(false);
+    expect(getSettings().webLookup).toBe(false);
+  });
+
+  it('"Always allow online" still turns Online lookup on for the app', async () => {
+    offerBlockedSetting('online_lookup', 'weather in leeds');
+    const card = notices.all.find((n) => n.armAt !== undefined)!;
+    notices.act(card.key, 'approve', card.armAt!);
+    await tick();
+    expect(getSettings().webLookup).toBe(true);
+    expect(asked).toEqual(['weather in leeds']);
+    expect(online().onlineAllowed()).toBe(true);
+  });
+
+  it('a spoken "turn on online lookup" keeps its single Approve card', async () => {
+    await appSettingTool({ do: 'on', setting: 'online_lookup' });
+    const card = notices.all.find((n) => n.armAt !== undefined)!;
+    expect(card.actions).toEqual([{ label: 'Approve', id: 'approve' }]);
+  });
+
+  it('a one-off yes that is never asked for runs out', () => {
+    online().grantOnlineOnce('weather', 1000);
+    online().beginOnlineOnce('weather', 1000 + online().ONCE_WAIT_MS + 1);
+    expect(online().onlineAllowed()).toBe(false);
+  });
+});
+
+describe('quiet actions (qol-quiet-actions)', () => {
+  it('a setting changed at once is self-evident: a fading status line with Undo, no answer', async () => {
+    const { appSettingResult } =
+      require('@/engine/app-settings') as typeof import('@/engine/app-settings');
+    updateSettings({ haptics: true });
+    const r = await appSettingResult({ do: 'off', setting: 'vibrate' });
+    expect(r.quiet).toBe(true);
+    const chip = notices.all.find((n) => n.kind === 'info' && n.actions?.[0]?.id === 'undo')!;
+    expect(chip.text).toMatch(/: off/);
+    expect(chip.fadeMs).toBeGreaterThan(0);
+    expect(getSettings().haptics).toBe(false);
+    notices.act(chip.key, 'undo');
+    await new Promise((r2) => setTimeout(r2, 5));
+    // Back to the recommended value (stored as no choice).
+    expect(getSettings().haptics ?? true).toBe(true);
+  });
+
+  it('a question about a value, a change that needs Approve and a refusal still get an answer', async () => {
+    const { appSettingResult } =
+      require('@/engine/app-settings') as typeof import('@/engine/app-settings');
+    expect((await appSettingResult({ do: 'get', setting: 'vibrate' })).quiet).toBeUndefined();
+    const on = await appSettingResult({ do: 'on', setting: 'online_lookup' });
+    expect(on.quiet).toBeUndefined();
+    expect(
+      (await appSettingResult({ do: 'on', setting: 'no_such_setting' })).quiet,
+    ).toBeUndefined();
+    expect(getSettings().webLookup).toBe(false);
+  });
+
+  it('turning Online lookup off is quiet (the owner’s example)', async () => {
+    const { appSettingResult } =
+      require('@/engine/app-settings') as typeof import('@/engine/app-settings');
+    updateSettings({ webLookup: true });
+    const r = await appSettingResult({ do: 'off', setting: 'online_lookup' });
+    expect(r.quiet).toBe(true);
+    expect(notices.all.map((n) => n.text)).toContain('Online lookup: off');
+  });
+
+  it('a notice with fadeMs goes by itself', () => {
+    jest.useFakeTimers();
+    const list = new Notices();
+    list.post({ key: 'q', kind: 'info', text: 'Online lookup: off', fadeMs: 1000 });
+    expect(list.all).toHaveLength(1);
+    jest.advanceTimersByTime(1001);
+    expect(list.all).toHaveLength(0);
+    jest.useRealTimers();
+  });
+});
+/* eslint-enable @typescript-eslint/no-require-imports */

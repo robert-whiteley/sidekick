@@ -48,6 +48,7 @@ import { gateTool } from './approvals';
 import { answerCard } from './continue-request';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
 import {
+  dndUntilPhrase,
   type Control,
   type PanelKind,
   RINGER_MODES,
@@ -70,6 +71,9 @@ import {
 import { parseDays } from '@/integrations/alarm-logic';
 import { findContact } from '@/integrations/contacts';
 import { isOn } from '@/integrations/prefs';
+import { phoneRows } from './phone-rows';
+import { NO_PHONE_ROWS } from './phone-rows-logic';
+import { parkedRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
@@ -120,6 +124,12 @@ export type RouteOutcome =
       text: string;
       link?: { label: string; href: string };
       done?: boolean;
+      /**
+       * The action's result is self-evident and the tool showed its own transient line (a chip
+       * with Undo): the chat adds no answer bubble, and the model writes nothing. Set by the
+       * tool from what it did, never from words.
+       */
+      quiet?: boolean;
       /** The same answer as a typed card the chat draws (cards.ts); the text stays its words. */
       card?: ResultCard;
     }
@@ -365,6 +375,15 @@ async function toolOutcome(
       t ? { kind: 'reply', text: t } : null,
     );
   const rules = (text: string): RouteOutcome => ({ kind: 'rules', text: text.trim() });
+  const phoneAnswer = async (): Promise<RouteOutcome> => {
+    const data = await phoneRows(now.getTime());
+    return data === null
+      ? {
+          kind: 'reply',
+          text: 'I can’t read your texts or notifications yet. Allow it in Settings → Connections.',
+        }
+      : { kind: 'answer', data: data || `${NO_PHONE_ROWS}\n` };
+  };
   // Off the record nothing is saved, but the chat is answered from as usual: something to
   // remember goes to the answer, so the off-the-record chat holds it ("what's my locker code?"
   // asked a moment later in it found nothing, phone vc13).
@@ -496,6 +515,12 @@ async function toolOutcome(
       return { kind: 'answer', recording: true };
     case 'calendar': {
       const p = await readCalendar(str(a.when), str(a.about), now);
+      // A named appointment the calendar doesn't have may be in a text or a notification (an
+      // appointment confirmed by the dentist's app): their rows go to the answer instead.
+      if (p?.kind === 'reply' && !p.links?.length && str(a.about).trim()) {
+        const rows = await phoneRows(now.getTime()).catch(() => null);
+        if (rows) return { kind: 'answer', data: `Nothing in my calendar matched.\n${rows}` };
+      }
       return p ? { kind: 'plan', plan: p } : null;
     }
     case 'delete_event':
@@ -512,6 +537,8 @@ async function toolOutcome(
     case 'texts':
     case 'calls':
     case 'call_back': {
+      // A question to answer from them: their rows go to the answer (the model finds it).
+      if (name === 'texts' && str(a.about).trim()) return phoneAnswer();
       const range = str(a.when) ? parseTimeRangeRules(str(a.when), now) : null;
       const who = str(a.from) || null;
       const p = await planTelephony(
@@ -554,6 +581,15 @@ async function toolOutcome(
       const m = /^(\d{1,2})[:.](\d{2})$/.exec(str(a.time));
       const bad = !m || +m[1] > 23 || +m[2] > 59;
       if (a.do === 'show') return intent({ type: 'showAlarms' });
+      // The next alarm is read from the phone (AlarmManager.getNextAlarmClock), not the calendar.
+      if (a.do === 'next') {
+        /* eslint-disable @typescript-eslint/no-require-imports */
+        const status =
+          require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        const r = await status.phoneStatusData('sound' as PhoneStatusKind, '', now.getTime());
+        return 'data' in r ? { kind: 'answer', data: r.data } : { kind: 'reply', text: r.text };
+      }
       if (a.do === 'snooze') return intent({ type: 'snoozeAlarm' });
       // "Turn off my 7am alarm": the Clock app is asked to dismiss it (no time: the next one).
       if (a.do === 'cancel')
@@ -710,7 +746,7 @@ async function toolOutcome(
     case 'open_app':
       return control({ type: 'openApp', name: str(a.name) });
     case 'phone_setting':
-      return control(settingControl(a));
+      return control(settingControl(a, question, now));
     case 'phone_info': {
       const day = str(a.day);
       const what = str(a.what);
@@ -765,6 +801,7 @@ async function toolOutcome(
     case 'find_phone':
       return extra(a.stop === true ? { type: 'stopRing' } : { type: 'findPhone' });
     case 'missed':
+      if (str(a.about).trim() && a.do !== 'clear' && a.do !== 'snooze') return phoneAnswer();
       // Clearing or snoozing acts on the shade; a summary only reads it (actions.ts).
       return a.do === 'clear' || a.do === 'snooze'
         ? intent({
@@ -787,6 +824,21 @@ async function toolOutcome(
         return 'data' in near
           ? { kind: 'answer', data: near.data }
           : { kind: 'reply', text: near.text };
+      }
+      if (a.question === 'parked') {
+        try {
+          // What I was told about the car and the spot the car's Bluetooth marked, newest first:
+          // told "it is now on level 5" after "level 3", the newer wins (the model reads the dates).
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const { parkedMark } = require('./location') as typeof import('./location');
+          const data = parkedRows(
+            (await savedFacts().catch(() => [])).filter((f) => f.status === 'saved'),
+            await parkedMark(now).catch(() => null),
+          );
+          if (data) return { kind: 'answer', data };
+        } catch {
+          // Nothing told and no mark can be read: the car sensor answers alone.
+        }
       }
       return rules(locationPhrase(str(a.question), str(a.place), str(a.when)));
     }
@@ -843,8 +895,9 @@ async function toolOutcome(
     case 'app_setting': {
       // Loaded on use: it reaches every part of the app the settings touch.
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { appSettingTool } = require('./app-settings') as typeof import('./app-settings');
-      return { kind: 'reply', text: await appSettingTool(a) };
+      const { appSettingResult } = require('./app-settings') as typeof import('./app-settings');
+      const r = await appSettingResult(a);
+      return { kind: 'reply', text: r.text, ...(r.quiet ? { quiet: true } : {}) };
     }
     case 'feedback':
       // Asked to send it to the makers: the email draft. Otherwise the model replies, told
@@ -1002,7 +1055,7 @@ async function toolOutcome(
   }
 }
 
-function settingControl(a: Record<string, unknown>): Control {
+function settingControl(a: Record<string, unknown>, question = '', now = new Date()): Control {
   const setting = str(a.setting);
   const on = typeof a.on === 'boolean' ? a.on : null;
   const level = a.level as number | undefined;
@@ -1010,17 +1063,24 @@ function settingControl(a: Record<string, unknown>): Control {
   switch (setting) {
     case 'torch':
       return { type: 'torch', on };
-    case 'dnd':
-      return { type: 'dnd', on: on ?? true };
+    case 'dnd': {
+      // "Until 8 tomorrow morning": the end is read from the words, not a tool argument (the
+      // sorter prompt is at its budget).
+      const phrase = dndUntilPhrase(question);
+      const end = on !== false && phrase ? parseWhen(phrase, now) : null;
+      return { type: 'dnd', on: on ?? true, ...(end ? { until: end.at } : {}) };
+    }
     case 'brightness':
       return {
         type: 'brightness',
         percent:
           level !== undefined
             ? Math.round(level)
-            : change === 'auto' || change === 'up' || change === 'down'
-              ? change
-              : 'up',
+            : change === 'max'
+              ? 100
+              : change === 'auto' || change === 'up' || change === 'down'
+                ? change
+                : 'up',
       };
     case 'volume': {
       const stream = (VOLUME_STREAMS as readonly string[]).includes(str(a.stream))

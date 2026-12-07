@@ -1678,13 +1678,13 @@ requirements:
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: alarms_timers: 56% (5/9) (failed: D06, D09, D10, G14); reminders: 0% (0/2) (failed: D04, D05); phone_settings: 17% (0.5/3) (failed: D11, D12, D13). Files: src/engine/tools-logic.ts (alarm, timer, reminder, phone_setting descriptions and args); modules/sidekick-native/.../integrations/Intents.kt, PhoneControls.kt; next alarm from AlarmManager.getNextAlarmClock. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    note: 'Rows: alarms_timers: 56% (5/9) (failed: D06, D09, D10, G14); reminders: 0% (0/2) (failed: D04, D05); phone_settings: 17% (0.5/3) (failed: D11, D12, D13). Files: src/engine/tools-logic.ts (alarm, timer, reminder, phone_setting descriptions and args); modules/sidekick-native/.../integrations/Intents.kt, PhoneControls.kt; next alarm from AlarmManager.getNextAlarmClock. Expected: win. Tables: docs/research/assistant-comparison-tables.md. 7 Dec work (claude/gap-alarms-settings, not yet re-run on the emulator, so still open): alarm do:next reads AlarmManager.getNextAlarmClock; alarm and reminder lines say wake-me and repeating go to alarm; brightness max sets 100 (it stepped up 20, D12). Do Not Disturb until a time now ends by a WorkManager job (DndEndWorker). Wi-Fi stays a one-tap Settings.Panel (Android 10+ forbids apps switching it); DND needs the Notification Policy access card. Follow-up 7:30 (D09) waits on claude/media-seek-timers.'
   - id: h2h-gap-open-app-args
     req: 'Tool arguments filled with the right thing (open_app got its own name as the app) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: open_apps: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (open_app args), src/integrations/phone-controls.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    note: 'Rows: open_apps: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (open_app args), src/integrations/phone-controls.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md. 7 Dec: validateCall now treats the tool name given as an argument value as missing (asked again); not yet re-run on the emulator.'
   - id: h2h-gap-memory-recall
     req: 'Remembered facts win over live sensors; forgotten facts never come back (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -2260,3 +2260,95 @@ requirements:
       - 'file: src/engine/permission-guard.ts'
     device: 'docs/retest/feat-listen-captions.md: open Live captions with the microphone allowed'
     note: 'Every request*PermissionsAsync / PermissionsAndroid.request call looks first (checkThenRequest, ensureMicrophone), and AppState handlers that start or stop work ignore changes while our own question is open (askingPermission).'
+  - id: qol-online-once
+    req: 'Approving an online request for a refused tool offers "Just this once" (default) or "Always allow online"; once sends only that request, says so, and every online-capable tool uses the same path'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/settings-approval-test.ts'
+      - 'test: __tests__/qol-test.ts'
+    device: 'docs/retest/claude-qol-actions.md: online once'
+  - id: qol-quiet-actions
+    req: 'A pure action or setting change with a self-evident result shows a small fading line (Undo where possible) instead of a chat answer; the tool result says so'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/settings-approval-test.ts'
+      - 'test: __tests__/qol-test.ts'
+    device: 'docs/retest/claude-qol-actions.md: quiet actions'
+  - id: qol-voice-toggle-mute
+    req: 'One-tap speaker toggle on the chat screen wired to Speak answers, stop and mute while speaking (toggle or tapping the answer), stop button while answering'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/qol-test.ts'
+      - 'test: __tests__/app-guide-test.ts'
+    device: 'docs/retest/claude-qol-actions.md: voice toggle'
+  - id: qol-basics
+    req: 'Chat basics: copy, share, retry, edit, delete on long-press, regenerate, stop, scroll to bottom, haptics, draft kept across kills'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/qol-test.ts'
+    device: 'docs/retest/claude-qol-actions.md: basics'
+  - id: qol-annoy-queue
+    req: 'Annoyance: a follow-up sent while answering is not ignored; it queues in order'
+    source: '2026-12-07'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/send-queue-test.ts'
+      - 'doc: docs/research/assistant-annoyances.md'
+  - id: qol-annoy-over-confirming
+    req: 'Annoyance: over-confirming and echoing a plain action; quiet result and status line'
+    source: '2026-12-07'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/settings-approval-test.ts'
+      - 'doc: docs/research/assistant-annoyances.md'
+  - id: qol-annoy-no-stop
+    req: 'Annoyance: no way to stop; stop and mute the voice as well as the answer'
+    source: '2026-12-07'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/qol-test.ts'
+      - 'test: __tests__/answer-stop-test.ts'
+      - 'doc: docs/research/assistant-annoyances.md'
+  - id: qol-annoy-lost-input
+    req: 'Annoyance: losing typed input; words kept a moment after the last key, across app kills'
+    source: '2026-12-07'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/qol-test.ts'
+      - 'doc: docs/research/assistant-annoyances.md'
+  - id: qol-annoy-prompt
+    req: 'Annoyance: preambles, apologies, repeating the question and needless clarifying questions, fixed in the chat prompt wording only and kept only if decide, fill, context and multi benches are no worse than main'
+    source: '2026-12-07'
+    kind: app
+    status: open
+    evidence:
+      - 'doc: docs/research/assistant-annoyances.md'
+    note: 'Bench numbers go here once the run is in.'
+  - id: qol-bar-cards
+    req: 'Every approval and consent card (including Just this once / Always allow online) shows in the docked Ask bar on pages, with its buttons'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/askbar-approval-test.tsx'
+    device: 'docs/retest/claude-qol-actions.md: docked bar'
+  - id: qol-bar-compact
+    req: 'The docked bar shows an answer as a compact tappable line so it never covers a page button, and puts the keyboard away on send and when the page is dragged'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/askbar-approval-test.tsx'
+    device: 'docs/retest/claude-qol-actions.md: docked bar'
