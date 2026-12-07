@@ -769,7 +769,7 @@ export const TOOLS: ToolSpec[] = [
     // which through the arguments; no word list does ("What am I looking at right now?" was
     // taken as a watch, camera on or off).
     name: 'look',
-    desc: 'say what the camera sees now (what I am looking at, what a sign in view says), or saw earlier (where I left something, when I last saw it, how many, show me the video)',
+    desc: 'say what the camera sees now (what I am looking at, what a sign in view says), or saw earlier (where I left something, when I last saw it, how many, show me the video), or again with my correction or hint about it',
     kind: 'info',
     args: {
       thing: s('what to find or read, in a few words'),

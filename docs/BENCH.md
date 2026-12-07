@@ -2551,3 +2551,16 @@ Rule: recall@5 no more than 10 points under EmbeddingGemma's. It is 3.6 points u
 its recall clause as well as the speed ones measured before. Recall@1 is 9 points lower: TinyCLIP more often puts the right frame second to fifth, not first.
 The app keeps both vectors, so a lookup can use either. The phone timing row above
 stays open (the cloud numbers are a guide only).
+
+### Camera follow-up: the `look` line covers a correction or hint (fix/camera-follow-up-2, 7 Dec 2026)
+
+Run 47724062538 (decide, fill, context on the branch; main's baseline da695ca: decide 198/219,
+fill 313/369, context 94/106): decide 199/219, fill 313/369, context 97/106. The owner's follow-up
+after the feed stops ("No it's next to a train track, can you try and tell me what it is again",
+`p-look-again`) answered with `answer` before (run 47720164990) and is `do:look` now; the line
+gained ", or again with my correction or hint about it" (no phrase rules). `p-look-hint` ("It was by
+the railway line. What do you think that thing was?", no earlier exchange to tie it to the camera)
+still goes to `answer`, and `lk-neg-said` ("What did she say about the oak tree?") went to `look`
+once. Added bench cases `cam-again-train` and `cam-again-hint` (the follow-up with the earlier
+exchange and the camera on, as the app sends it with a kept view); both pass. Prompt budgets raised
+for the longer line: sorter rows 11,870 / 11,019 / 11,254 / 11,563.
