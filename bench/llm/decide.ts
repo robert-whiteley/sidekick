@@ -825,6 +825,32 @@ const HEARD: [string, string, string, Heard['voice'], string[]][] = [
   ],
 ];
 
+// Made up: the wake word with the live camera on. "Hey Sidekick, what does the sign say?" with
+// Live on was answered "Please provide the sign" (Pixel 5, feat-vid-media step 11, 7 Dec): a
+// question about what is in view is for the camera, as when typed (cam-sign).
+const HEARD_CAM: [string, string, string, string[]][] = [
+  [
+    'heard-cam-sign',
+    'what does the sign say?',
+    'Hey Sidekick, what does the sign say?',
+    ['do:look'],
+  ],
+  ['heard-cam-this', 'what is this?', 'Sidekick, what is this?', ['do:look']],
+  ['heard-cam-read', 'read that sign to me', 'Hey Sidekick, read that sign to me', ['do:look']],
+  [
+    'heard-cam-many',
+    'how many people are there?',
+    'Hey Sidekick, how many people are there?',
+    ['do:look'],
+  ],
+  [
+    'heard-cam-word',
+    'what does serendipity mean?',
+    'Hey Sidekick, what does serendipity mean?',
+    ['answer'],
+  ],
+];
+
 // Made up: lines heard with no name in the reply window, just after Sidekick answered [prev].
 // Talk plainly for someone else is ignored; a reply, a question or a task is sorted as usual
 // ("!ignore": anything but ignore is right, the reply is for Sidekick).
@@ -955,6 +981,14 @@ const ITEMS: Item[] = [
     q,
     want,
     heard: { line, voice },
+    group: 'heard' as const,
+  })),
+  ...HEARD_CAM.map(([id, q, line, want]) => ({
+    id,
+    q,
+    want,
+    heard: { line, voice: 'owner' as const },
+    device: { cameraOn: true },
     group: 'heard' as const,
   })),
   ...WINDOW.map(([id, q, prev, voice, want]) => ({
