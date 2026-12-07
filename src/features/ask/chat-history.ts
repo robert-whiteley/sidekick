@@ -14,7 +14,7 @@ export async function loadChatHistory(
   const db = await getDb();
   const since = loadChatStart();
   const r = await db.execute(
-    "SELECT id, at, kind, text, photo_path FROM moments WHERE kind IN ('answer', 'photo', 'picture') AND text LIKE 'Q: %' AND at >= ? AND at < ? ORDER BY at DESC LIMIT ?",
+    "SELECT id, at, kind, text, photo_path, card FROM moments WHERE kind IN ('answer', 'photo', 'picture') AND text LIKE 'Q: %' AND at >= ? AND at < ? ORDER BY at DESC LIMIT ?",
     [since, before ?? Number.MAX_SAFE_INTEGER, exchanges],
   );
   return historyToMessages(
@@ -24,6 +24,7 @@ export async function loadChatHistory(
       kind: row.kind as string,
       text: row.text as string,
       photoPath: (row.photo_path as string | null) ?? null,
+      card: (row.card as string | null) ?? null,
     })),
   );
 }

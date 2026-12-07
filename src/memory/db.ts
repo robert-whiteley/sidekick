@@ -337,6 +337,8 @@ export const MIGRATIONS: { table: string; column: string; ddl: string; after?: s
   },
   // What a voice turned out to be: 'broadcast' (a TV, radio or video playing; not listed as a
   // person), 'met' (took turns with the owner in a real conversation), or null (not known yet).
+  // A saved answer's result card (engine/cards.ts), as JSON: drawn again when the chat reloads.
+  { table: 'moments', column: 'card', ddl: 'ALTER TABLE moments ADD COLUMN card TEXT' },
   { table: 'speakers', column: 'heard_as', ddl: 'ALTER TABLE speakers ADD COLUMN heard_as TEXT' },
   // Two people in one conversation described alike: the later one's number, "Person (…) 2".
   {

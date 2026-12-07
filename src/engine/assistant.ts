@@ -600,6 +600,15 @@ async function answerRequest(
   // Time words a fixed reader can't parse ("over Christmas"): the model gives the span once, and
   // search, recall, recaps and location all use it (tools.ts).
   if (!photoNow && !opts?.routed) await resolveTimeWithModel([question]).catch(() => null);
+  // A tool's reply with a result card is kept like any answer, with its card, so the chat shows
+  // the card again when it reloads (the words alone would be kept for the rest).
+  const keepCard = async (r: AnswerResult): Promise<AnswerResult> => {
+    if (!r.card || !saveHere || opts?.routine || opts?.part || answerStopped()) return r;
+    const id = await rememberExchange(opts?.asked ?? question, r.text, undefined, r.card).catch(
+      () => undefined,
+    );
+    return id == null ? r : { ...r, momentId: id };
+  };
   // Plan cards and replies from tools: read-back, countdown, the card in the chat.
   const finishPlan = (plan: PlannedAction): AnswerResult => {
     const draftId = plan.kind === 'draft' ? plan.draft.id : undefined;
@@ -679,9 +688,9 @@ async function answerRequest(
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
-        return done(o.text, o.link, o.card);
+        return keepCard(done(o.text, o.link, o.card));
       case 'plan':
-        return finishPlan(o.plan);
+        return keepCard(finishPlan(o.plan));
       case 'make_file': {
         // With a file attached, the caller holds what the new file is about (attached-file.ts).
         if (opts?.attached)
@@ -895,7 +904,7 @@ async function answerRequest(
         if (how) loc.text = `${loc.text} ${how}`;
       }
       onText(loc.text);
-      return {
+      return keepCard({
         text: loc.text,
         usedPhoto: null,
         sources: [],
@@ -905,7 +914,7 @@ async function answerRequest(
         web: loc.web,
         card: loc.card,
         waitingOnline: loc.waitingOnline,
-      };
+      });
     }
     const reminder = parseReminderRequest(question, new Date());
     if (reminder) {

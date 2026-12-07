@@ -26,6 +26,7 @@ import {
   skyOf,
   weatherCard,
 } from '@/web/weather-logic';
+import { exchangeToMessages } from '@/features/ask/chat-logic';
 import { parseMarkdown, plainText } from '@/ui/markdown-logic';
 
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
@@ -343,5 +344,18 @@ describe('markdown for model text', () => {
     expect(b[3]).toMatchObject({ kind: 'quote', spans: [{ text: 'note this' }] });
     expect(b[4]).toMatchObject({ kind: 'table' });
     expect(plainText('> note this')).toBe('note this');
+  });
+});
+
+describe('a saved card comes back when the chat reloads', () => {
+  const card = calculateCard('17*23')!;
+  const row = { id: 7, at: 1, kind: 'answer', text: 'Q: 17 times 23\nA: 17 × 23 is 391.' };
+  it('draws the saved card with its words', () => {
+    const [, a] = exchangeToMessages({ ...row, card: JSON.stringify(card) });
+    expect(a).toMatchObject({ text: '17 × 23 is 391.', card, momentId: 7 });
+  });
+  it('shows just the words when there is no card, or it is not one this build draws', () => {
+    for (const bad of [null, undefined, '', '{', '{"type":"hologram"}', 'null'])
+      expect(exchangeToMessages({ ...row, card: bad })[1].card).toBeUndefined();
   });
 });

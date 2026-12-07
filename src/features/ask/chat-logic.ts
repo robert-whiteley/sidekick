@@ -3,7 +3,7 @@
  * Tested in __tests__/chat-logic-test.ts.
  */
 import type { AnswerSource } from '@/engine/answer-source';
-import type { ResultCard } from '@/engine/cards';
+import { CARD_TYPES, type ResultCard } from '@/engine/cards';
 import type { ChatMedia } from '@/features/media/answer-media';
 import type { WebSource } from '@/web/lookup';
 
@@ -334,6 +334,8 @@ export function exchangeToMessages(row: {
   kind?: string;
   text: string;
   photoPath?: string | null;
+  /** The answer's result card as saved (JSON), drawn again here. */
+  card?: string | null;
 }): ChatMessage[] {
   const m = QA.exec(row.text);
   if (!m) return [];
@@ -357,14 +359,30 @@ export function exchangeToMessages(row: {
     ];
   return [
     { id: `h${row.id}q`, role: 'user', text: m[1], at: row.at, media, momentId: row.id },
-    { id: `h${row.id}a`, role: 'assistant', text: m[2], at: row.at, momentId: row.id },
+    {
+      id: `h${row.id}a`,
+      role: 'assistant',
+      text: m[2],
+      at: row.at,
+      momentId: row.id,
+      ...(savedCard(row.card) ? { card: savedCard(row.card) } : {}),
+    },
   ];
 }
 
+/** A saved card, when it reads as one this build draws; anything else shows the words. */
+function savedCard(raw: string | null | undefined): ResultCard | undefined {
+  if (!raw) return undefined;
+  try {
+    const c = JSON.parse(raw) as { type?: unknown };
+    return CARD_TYPES.includes(c?.type as ResultCard['type']) ? (c as ResultCard) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Saved rows come newest first; the chat reads oldest first. */
-export function historyToMessages(
-  rows: { id: number; at: number; kind?: string; text: string; photoPath?: string | null }[],
-): ChatMessage[] {
+export function historyToMessages(rows: Parameters<typeof exchangeToMessages>[0][]): ChatMessage[] {
   return [...rows].sort((a, b) => a.at - b.at || a.id - b.id).flatMap(exchangeToMessages);
 }
 
