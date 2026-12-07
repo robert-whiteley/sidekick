@@ -46,3 +46,26 @@ fallback (CPU).
    one is made); note app memory (`peak` in Settings › About) with the second engine loaded. Pass
    for changing the default: the GPU read-in is under half of the CPU's and the peak stays below
    the phone's low-memory limit.
+
+## 5. The sorter prompt's memory kept in a file (patched LiteRT-LM)
+
+The app keeps what the model remembers of the sorter's prompt (and the other prompts read in
+with the CPU backend) in `no_backup/kv-state/` and loads it at the next cold open
+(`third_party/litertlm/README.md`). The emulator flow `kv_cold` measures it without and with the
+file in one run; this is the same on the Pixel 5. Needs a build of this branch and the 4.5 GB
+model already loaded once (CPU backend, as on the Pixel 5).
+
+1. **[DEVICE: cold open, first ask, saved memory]** Open the app once and wait for
+   `sorter prompt at start: prefill done` (the first open after the update reads the prompt in, about
+   32-35 s, and logs `saved prompt memory: … saved in … ms, … MB`). Force-stop, open again, and at
+   once ask "What is 17 times 23?" Read the log (`adb logcat -s SidekickLlm ReactNativeJS`).
+   - Pass: `saved prompt memory: … loaded in … ms` with the time well under 5 s (the 32-35 s read-in
+     gone), then `[ask] text … ms ttft`; the question is sorted and answered as before (391). Note
+     the seconds from opening to the answer, and the file's size (about 60 MB).
+2. **[DEVICE: stale memory]** Change the model (or the sorter prompt, with an update) and open again.
+   - Pass: the old `kv-*.bin` file is gone (`adb shell run-as` is not possible on the release
+     build; Settings › About › storage shows the app's size falling back), the prompt is read in
+     again and saved once.
+3. **[DEVICE: GPU phone]** On a phone where the measured backend is GPU, open cold.
+   - Pass: no `saved prompt memory` line and no `kv-state` folder (only the CPU saves its memory);
+     the prompt is read in as before.

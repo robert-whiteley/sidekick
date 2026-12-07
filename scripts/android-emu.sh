@@ -568,6 +568,57 @@ flow_decide() {
     tee -a "$LOGS/results.txt"
 }
 
+# kv_cold: the first question after a cold open, without and with the saved prompt memory
+# (modules/sidekick-native KvPersist, the patched LiteRT-LM in third_party/litertlm), in one run so the
+# runner's speed cancels out. By name only (a long flow: two cold opens on the emulator's CPU):
+#   gh workflow run android-emu.yml --ref android-emu/kv-persist -f flows=kv_cold
+# Both opens ask the same question. The first starts with the saved memory deleted (as on a first
+# open, or after an update), so the app reads the sorter's prompt in and saves it; the second finds
+# the file and loads it. The log lines read are the app's own ("prefill done ... ms", "saved prompt
+# memory: ... loaded|saved ... ms") and the wait from opening the app to the finished answer.
+kv_open_and_ask() {
+  local tag=$1 q=$2 t0 n
+  A logcat -c
+  A shell am force-stop "$PKG"
+  sleep 2
+  n=$(grep -ac '\[decide\]' "$LOGS/app.log")
+  t0=$SECONDS
+  A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  ask "$q" || { note "kv_cold $tag: no answer in time"; return 1; }
+  KV_WAIT=$((SECONDS - t0 - 3))
+  A logcat -d -v time SidekickLlm:I '*:S' >"$LOGS/kv-$tag-native.log" 2>&1
+  grep -a '\[decide\]' "$LOGS/app.log" | tail -n +$((n + 1)) | cut -c1-300 >"$LOGS/kv-$tag-decide.log"
+  texts >"$LOGS/kv-$tag-screen.txt" 2>/dev/null || true
+  shot "kv_cold_$tag"
+  note "kv_cold $tag: $KV_WAIT s from opening to the answer"
+  grep -aE 'prefill (start|done)|saved prompt memory|kv-persist' "$LOGS/kv-$tag-native.log" | cut -c1-250 | sed "s/^/  kv_cold $tag native: /"
+}
+flow_kv_cold() {
+  local q='What is 17 times 23?' dir="/data/data/$PKG/no_backup/kv-state" before after kvb kva ok=1
+  # Root, to take the saved memory away (the release build has no run-as).
+  A root >/dev/null 2>&1 && sleep 3
+  A shell "ls -l $dir" 2>&1 | sed 's/^/  kv_cold files before: /'
+  A shell "rm -rf $dir"
+  kv_open_and_ask without "$q" || return 1
+  before=$KV_WAIT
+  A shell "ls -l $dir" 2>&1 | tee "$LOGS/kv-files.txt" | sed 's/^/  kv_cold files after the first open: /'
+  grep -aq 'saved prompt memory: .* saved in' "$LOGS/kv-without-native.log" || { note 'kv_cold: no "saved" line in the first open'; ok=0; }
+  kv_open_and_ask with "$q" || return 1
+  after=$KV_WAIT
+  grep -aq 'saved prompt memory: .* loaded in' "$LOGS/kv-with-native.log" || { note 'kv_cold: no "loaded" line in the second open'; ok=0; }
+  kvb=$(grep -aoE 'prefill done: 1[0-9]{4} chars.* in [0-9]+ ms' "$LOGS/kv-without-native.log" | grep -aoE '[0-9]+ ms' | head -1)
+  kva=$(grep -aoE 'prefill done: 1[0-9]{4} chars.* in [0-9]+ ms' "$LOGS/kv-with-native.log" | grep -aoE '[0-9]+ ms' | head -1)
+  # The same question must be sorted and answered the same way with the restored memory.
+  if ! diff <(sed 's/^[^ ]* [^ ]* [^ ]* //' "$LOGS/kv-without-decide.log" | grep -aoE '\[decide\] [a-z_:]+' | head -3) \
+    <(sed 's/^[^ ]* [^ ]* [^ ]* //' "$LOGS/kv-with-decide.log" | grep -aoE '\[decide\] [a-z_:]+' | head -3) >/dev/null; then
+    note 'kv_cold: the question was sorted differently with the saved memory'
+    ok=0
+  fi
+  grep -qE '(^| )391( |$|[^0-9])' "$LOGS/kv-with-screen.txt" || { note 'kv_cold: no 391 in the answer with the saved memory'; ok=0; }
+  echo "kv_cold: first question after a cold open: ${before} s without the saved memory (sorter prompt read in: ${kvb:-?}), ${after} s with it (sorter prompt loaded: ${kva:-?}); sorter file: $(grep -aoE '[0-9]+ MB' "$LOGS/kv-with-native.log" | head -1)" | tee -a "$LOGS/results.txt"
+  [ $ok = 1 ]
+}
+
 # ---------- the chat flows ----------
 # Questions asked in the chat on their own, scored by scripts/video-fixtures/emu-score.py (the groups
 # chat_*): what the answer says, a line in the app's log, or the phone's own value read with adb.

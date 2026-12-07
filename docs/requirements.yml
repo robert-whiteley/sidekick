@@ -1853,6 +1853,19 @@ requirements:
       - 'test: __tests__/conversation-test.ts'
     device: 'docs/retest/claude-kv-cache.md: time to first word, before and after'
     note: 'LiteRT-LM 0.20.0 cannot save KV to disk (state.h Serialize/Load unimplemented), so only the in-memory prefix (kept bases, cloned per question, the live chat kept, saved turns read back at start) exists. The chat budget now uses the runtime token count. Limit written in the research doc.'
+  - id: engine-kv-persist-disk
+    req: 'Persist the stable prefix KV (the sorter prompt, and any prompt read in with no earlier turns) to app storage and load it on a cold open, so the first ask does not wait for the prompt read-in; own build of the runtime, with the work kept as patches in the repo'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'doc: third_party/litertlm/README.md'
+      - 'doc: docs/research/kv-cache-and-continuous-context.md'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/KvPersistTest.kt'
+      - 'file: .github/workflows/litertlm-aar.yml'
+      - 'flow: kv_cold'
+    device: 'docs/retest/claude-kv-cache.md: the sorter prompt'
+    note: 'LiteRT-LM 0.20.0 (and 0.20.1, main) cannot save its KV cache (state.h Serialize/Load unimplemented); third_party/litertlm/patches implement it for the CPU backend (KV, processed tokens, step) and a conversation that loads its prefilled preface from a file. The AAR is built by litertlm-aar.yml (Bazel, NDK r28b) and committed to third_party/litertlm/maven. Android only: iOS uses Google prebuilt xcframework through the C API, which does not expose preface prefill, so it keeps reading the prompt in at each cold open. Emulator numbers in the research doc section 7; Pixel timing is the device row.'
   - id: engine-continuous-context
     req: 'The one continuous chat holds the whole life as far as possible: recent turns verbatim, older summarised, past items retrieved, on a token budget with the model deciding through the catalog'
     source: '2026-12-07'
