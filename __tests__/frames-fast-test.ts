@@ -22,6 +22,7 @@ describe('the fast frame vectors are searched in the table’s own form', () => 
     });
     const hits = await nearestSeenFast([3.6, -127.4, 200, 0], 50, null);
     const q = mockExecute.mock.calls.find((c) => String(c[0]).includes('frames_vec2'))!;
+    expect(String(q[0])).toContain('MATCH vec_int8(?)');
     expect(q[1][0]).toBeInstanceOf(Int8Array);
     expect(Array.from(q[1][0] as Int8Array)).toEqual([4, -127, 127, 0]);
     expect(hits).toEqual([
@@ -47,5 +48,15 @@ describe('the fast text model reads its merge list by URI', () => {
       'file:///sdcard/Android/data/app/files/models/clip-bpe-merges.txt',
     );
     expect(fileUri('file:///data/x.txt')).toBe('file:///data/x.txt');
+  });
+});
+
+describe('the fast vector SQL', () => {
+  it('wraps the parameter in vec_int8 for an int8 table only', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { vec2Sql } = require('@/memory/timeline');
+    expect(vec2Sql('int8:512')).toBe('vec_int8(?)');
+    expect(vec2Sql('float:512')).toBe('?');
+    expect(vec2Sql(null)).toBe('?');
   });
 });

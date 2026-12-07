@@ -62,6 +62,15 @@ export async function ensureFramesVec2(
   return have ? 'reset' : 'created';
 }
 
+/**
+ * The SQL for a fast vector parameter. sqlite-vec reads a plain blob as float32; an int8 table
+ * only takes vec_int8(blob), for the rows put in and for the question matched against them (a
+ * plain blob there fails with "expected to be of type int8, but a float32 vector was provided",
+ * so no frame with a fast vector was stored and no question could search them).
+ */
+export const vec2Sql = (shape: string | null): string =>
+  shape?.startsWith('int8:') ? 'vec_int8(?)' : '?';
+
 /** A fast vector in the form its table stores: int8 tables take the rounded numbers. */
 export function vec2Param(v: number[], shape: string | null): Float32Array | Int8Array {
   return shape?.startsWith('int8:')
@@ -123,7 +132,7 @@ async function insertFrameIn(tx: Exec, f: FrameInput, shape: string | null): Pro
       vecParam(f.vector),
     ]);
   if (f.vec2 && shape)
-    await tx.execute(`INSERT INTO ${FRAMES_VEC2} (id, embedding) VALUES (?, ?)`, [
+    await tx.execute(`INSERT INTO ${FRAMES_VEC2} (id, embedding) VALUES (?, ${vec2Sql(shape)})`, [
       id,
       vec2Param(f.vec2, shape),
     ]);
