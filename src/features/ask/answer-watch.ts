@@ -6,7 +6,7 @@
  */
 
 /** A step's line shows its seconds once it has taken this long. */
-export const SHOW_SECONDS_AFTER_MS = 5_000;
+export const SHOW_SECONDS_AFTER_MS = 3_000;
 /** Nothing new for this long (no step, no words): stop waiting. */
 export const STALL_MS = 120_000;
 
@@ -35,10 +35,10 @@ export function endsWithin(work: Promise<unknown>, ms: number): Promise<boolean>
   });
 }
 
-/** "Reading the picture… 12 s" once a step is slow; the plain line before that. */
+/** "Reading the picture · 12 s" once a step is slow (3 s); the plain line before that. */
 export function progressLine(status: string, stepMs: number): string {
   if (!status || stepMs < SHOW_SECONDS_AFTER_MS) return status;
-  return `${status} ${Math.floor(stepMs / 1000)} s`;
+  return `${status.replace(/[….]+$/, '')} · ${Math.floor(stepMs / 1000)} s`;
 }
 
 /** The clock of one answer: when its current step began and when anything last happened. */
