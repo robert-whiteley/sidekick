@@ -182,7 +182,8 @@ h2h_step() {
       A shell cmd role add-role-holder android.app.role.ASSISTANT "$PKG" 0 >/dev/null 2>&1
       [ "$s" = assist_over:clock ] && { A shell am start -a android.intent.action.SHOW_ALARMS >/dev/null; sleep 3; }
       A shell input keyevent KEYCODE_ASSIST
-      sleep 4
+      # The gesture starts listening; the emulator has no voice, so wait for that to end before typing.
+      sleep 15
       ;;
     tile)
       A shell cmd statusbar add-tile "$PKG/dev.sidekick.engine.AskTileService" >/dev/null 2>&1
@@ -230,6 +231,7 @@ h2h_task() {
   # A task that is not a follow-up starts with no file attached.
   if [[ $steps == *share:* ]] || ! grep -qx "$base" "$H2H_OUT/follow-ups"; then
     has '^Stop asking about this$' && tap '^Stop asking about this$' >/dev/null && sleep 1
+    has '^Remove screenshot$' && tap '^Remove screenshot$' >/dev/null && sleep 1
   fi
   for s in "${st[@]}"; do
     h2h_step "$s" || { ok=0; note_="$s"; }

@@ -153,12 +153,14 @@ wait_log() {
   done
 }
 # ask <question>: types it into the chat and sends it; then waits for its answer to finish.
+# The question box: its placeholder follows what is attached (nothing, a file, a picture, the screen).
+ASK_FIELD="^(Ask Sidekick|Ask about it|What's on my screen\\?|What's in this picture\\?|What am I looking at\\?)\$"
 send() {
   # While an answer streams, the screen never settles and uiautomator often can't read it, so
   # this reads the screen only when it must: the field is tapped only when the keyboard is down,
   # and the message goes with the Send button (the keyboard's Return is a new line).
   if ! A shell dumpsys input_method | grep -q 'mInputShown=true'; then
-    tap '^(Ask Sidekick|Ask about it)$' || { home && tap '^(Ask Sidekick|Ask about it)$'; } || return 1
+    tap "$ASK_FIELD" || { home && tap "$ASK_FIELD"; } || return 1
     sleep 1
   fi
   type_text "$1"
