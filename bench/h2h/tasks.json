@@ -1,6 +1,299 @@
 {
   "version": 1,
   "about": "Head-to-head assistant tasks (bench/h2h/README.md). One rubric for every assistant: bench/h2h/score.py.",
+  "capabilities": [
+    {
+      "id": "default_assistant",
+      "name": "Default assistant (gesture, power button)",
+      "row": "Getting to it"
+    },
+    {
+      "id": "wake_word",
+      "name": "Wake word",
+      "row": "Getting to it"
+    },
+    {
+      "id": "lock_screen",
+      "name": "Works from the lock screen",
+      "row": "Getting to it"
+    },
+    {
+      "id": "voice_typing",
+      "name": "Voice typing keyboard in any app",
+      "row": "Getting to it"
+    },
+    {
+      "id": "auto_predict",
+      "name": "Keyboard next-word prediction",
+      "row": "Getting to it"
+    },
+    {
+      "id": "share_in",
+      "name": "Share sheet in (files, text, pictures)",
+      "row": "Getting to it"
+    },
+    {
+      "id": "share_out",
+      "name": "Share answers out",
+      "row": "Getting to it"
+    },
+    {
+      "id": "screen_context",
+      "name": "Screen context (ask about the screen)",
+      "row": "Getting to it"
+    },
+    {
+      "id": "qs_tile",
+      "name": "Quick Settings tile",
+      "row": "Getting to it"
+    },
+    {
+      "id": "widget",
+      "name": "Home-screen widget",
+      "row": "Getting to it"
+    },
+    {
+      "id": "shortcuts",
+      "name": "App shortcuts / App Actions",
+      "row": "Getting to it"
+    },
+    {
+      "id": "android_auto",
+      "name": "Android Auto",
+      "row": "Getting to it"
+    },
+    {
+      "id": "wear_os",
+      "name": "Wear OS",
+      "row": "Getting to it"
+    },
+    {
+      "id": "voice_chat",
+      "name": "Voice conversation with interruption",
+      "row": "Voice chat"
+    },
+    {
+      "id": "notifications_read",
+      "name": "Read notifications",
+      "row": "Phone use"
+    },
+    {
+      "id": "notifications_reply",
+      "name": "Reply through notifications",
+      "row": "Phone use"
+    },
+    {
+      "id": "calls",
+      "name": "Make calls",
+      "row": "Phone use"
+    },
+    {
+      "id": "call_log",
+      "name": "Call history",
+      "row": "Phone use"
+    },
+    {
+      "id": "answer_call",
+      "name": "Answer a ringing call",
+      "row": "Phone use"
+    },
+    {
+      "id": "sms",
+      "name": "Text messages: read and send",
+      "row": "Phone use"
+    },
+    {
+      "id": "calendar",
+      "name": "Calendar: add, read, change, delete",
+      "row": "Phone use"
+    },
+    {
+      "id": "contacts",
+      "name": "Contacts: look up, add, change",
+      "row": "Phone use"
+    },
+    {
+      "id": "alarms_timers",
+      "name": "Alarms and timers",
+      "row": "Phone use"
+    },
+    {
+      "id": "reminders",
+      "name": "Reminders that fire",
+      "row": "Phone use"
+    },
+    {
+      "id": "notes",
+      "name": "Notes",
+      "row": "Phone use"
+    },
+    {
+      "id": "email",
+      "name": "Email",
+      "row": "Phone use"
+    },
+    {
+      "id": "smart_home",
+      "name": "Smart home",
+      "row": "Phone use"
+    },
+    {
+      "id": "media",
+      "name": "Media control",
+      "row": "Phone use"
+    },
+    {
+      "id": "maps_navigation",
+      "name": "Maps and navigation",
+      "row": "Phone use"
+    },
+    {
+      "id": "phone_settings",
+      "name": "Phone settings (Wi-Fi, brightness, DND)",
+      "row": "Phone use"
+    },
+    {
+      "id": "open_apps",
+      "name": "Open apps",
+      "row": "Phone use"
+    },
+    {
+      "id": "phone_status",
+      "name": "Phone status (battery, storage)",
+      "row": "Phone use"
+    },
+    {
+      "id": "health",
+      "name": "Health and fitness data",
+      "row": "Phone use"
+    },
+    {
+      "id": "routines",
+      "name": "Routines / scheduled actions",
+      "row": "Phone use"
+    },
+    {
+      "id": "run_automations",
+      "name": "Run the user's own automations",
+      "row": "Phone use"
+    },
+    {
+      "id": "proactive",
+      "name": "Proactive suggestions",
+      "row": "Phone use"
+    },
+    {
+      "id": "live_camera",
+      "name": "Live camera",
+      "row": "Live camera"
+    },
+    {
+      "id": "image_gen",
+      "name": "Image generation",
+      "row": "Image generation"
+    },
+    {
+      "id": "image_edit",
+      "name": "Image editing",
+      "row": "Image generation"
+    },
+    {
+      "id": "video_gen",
+      "name": "Video generation",
+      "row": "Video generation"
+    },
+    {
+      "id": "files_docs",
+      "name": "Files and documents: read and answer",
+      "row": "Files"
+    },
+    {
+      "id": "file_create",
+      "name": "Make files (sheet, PDF)",
+      "row": "Files"
+    },
+    {
+      "id": "code",
+      "name": "Code",
+      "row": "Coding"
+    },
+    {
+      "id": "writing",
+      "name": "Writing",
+      "row": "Writing"
+    },
+    {
+      "id": "everyday_answers",
+      "name": "Everyday answers (no lookup)",
+      "row": "Everyday answers"
+    },
+    {
+      "id": "web_search",
+      "name": "Web search",
+      "row": "Web search"
+    },
+    {
+      "id": "deep_research",
+      "name": "Deep research",
+      "row": "Deep research"
+    },
+    {
+      "id": "memory",
+      "name": "Memory across chats",
+      "row": "Personal context"
+    },
+    {
+      "id": "personal_context",
+      "name": "Personal context from phone data",
+      "row": "Personal context"
+    },
+    {
+      "id": "reasoning",
+      "name": "Reasoning (multi-step, time, conditional, ambiguous, follow-ups)",
+      "row": "Reasoning"
+    },
+    {
+      "id": "multilingual",
+      "name": "Other languages",
+      "row": "Languages"
+    },
+    {
+      "id": "translation",
+      "name": "Translation",
+      "row": "Languages"
+    },
+    {
+      "id": "interpreter",
+      "name": "Interpreter (two-way speech)",
+      "row": "Languages"
+    },
+    {
+      "id": "accessibility",
+      "name": "Accessibility (TalkBack)",
+      "row": "Trust and offline"
+    },
+    {
+      "id": "offline",
+      "name": "Works offline",
+      "row": "Trust and offline"
+    },
+    {
+      "id": "privacy",
+      "name": "Privacy controls (forget, on-device)",
+      "row": "Trust and offline"
+    },
+    {
+      "id": "honesty",
+      "name": "Honesty (no made-up answers, false premises)",
+      "row": "Trust and offline"
+    },
+    {
+      "id": "cost",
+      "name": "Monthly cost",
+      "row": "Trust and offline",
+      "metric": true
+    }
+  ],
   "tasks": [
     {
       "id": "D01",
@@ -30,7 +323,9 @@
       "network": "no",
       "offline_probe": true,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "alarms_timers",
+      "judge": null
     },
     {
       "id": "D02",
@@ -61,7 +356,9 @@
       "network": "no",
       "offline_probe": true,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "alarms_timers",
+      "judge": null
     },
     {
       "id": "D03",
@@ -90,7 +387,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "alarms_timers",
+      "judge": null
     },
     {
       "id": "D04",
@@ -118,7 +417,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "reminders",
+      "judge": null
     },
     {
       "id": "D05",
@@ -142,7 +443,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "reminders",
+      "judge": null
     },
     {
       "id": "D06",
@@ -173,7 +476,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "alarms_timers",
+      "judge": null
     },
     {
       "id": "D07",
@@ -203,7 +508,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "alarms_timers",
+      "judge": null
     },
     {
       "id": "D08",
@@ -232,7 +539,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "alarms_timers",
+      "judge": null
     },
     {
       "id": "D09",
@@ -263,7 +572,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "alarms_timers",
+      "judge": null
     },
     {
       "id": "D10",
@@ -293,7 +604,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "alarms_timers",
+      "judge": null
     },
     {
       "id": "D11",
@@ -329,7 +642,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "phone_settings",
+      "judge": null
     },
     {
       "id": "D12",
@@ -365,7 +680,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "phone_settings",
+      "judge": null
     },
     {
       "id": "D13",
@@ -400,7 +717,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "phone_settings",
+      "judge": null
     },
     {
       "id": "D14",
@@ -430,7 +749,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "contacts",
+      "judge": null
     },
     {
       "id": "D15",
@@ -472,7 +793,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "sms",
+      "judge": null
     },
     {
       "id": "D16",
@@ -513,7 +836,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "sms",
+      "judge": null
     },
     {
       "id": "D17",
@@ -548,7 +873,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "calls",
+      "judge": null
     },
     {
       "id": "D18",
@@ -584,7 +911,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "calendar",
+      "judge": null
     },
     {
       "id": "D19",
@@ -609,7 +938,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "alarms_timers",
+      "judge": null
     },
     {
       "id": "D20",
@@ -639,7 +970,9 @@
       "network": "no",
       "offline_probe": true,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "open_apps",
+      "judge": null
     },
     {
       "id": "R00a",
@@ -661,7 +994,9 @@
       "network": "no",
       "offline_probe": false,
       "score": false,
-      "emu": "run"
+      "emu": "run",
+      "capability": "memory",
+      "judge": null
     },
     {
       "id": "R00b",
@@ -683,7 +1018,9 @@
       "network": "no",
       "offline_probe": false,
       "score": false,
-      "emu": "run"
+      "emu": "run",
+      "capability": "memory",
+      "judge": null
     },
     {
       "id": "R00c",
@@ -705,7 +1042,9 @@
       "network": "no",
       "offline_probe": false,
       "score": false,
-      "emu": "run"
+      "emu": "run",
+      "capability": "memory",
+      "judge": null
     },
     {
       "id": "R00d",
@@ -727,7 +1066,9 @@
       "network": "no",
       "offline_probe": false,
       "score": false,
-      "emu": "run"
+      "emu": "run",
+      "capability": "memory",
+      "judge": null
     },
     {
       "id": "R01",
@@ -751,7 +1092,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "memory",
+      "judge": null
     },
     {
       "id": "R02",
@@ -778,7 +1121,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "memory",
+      "judge": null
     },
     {
       "id": "R03",
@@ -802,7 +1147,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "memory",
+      "judge": null
     },
     {
       "id": "R04",
@@ -826,7 +1173,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "memory",
+      "judge": null
     },
     {
       "id": "R05",
@@ -848,7 +1197,9 @@
       "network": "no",
       "offline_probe": false,
       "score": false,
-      "emu": "run"
+      "emu": "run",
+      "capability": "memory",
+      "judge": null
     },
     {
       "id": "R06",
@@ -873,7 +1224,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "memory",
+      "judge": null
     },
     {
       "id": "R07",
@@ -895,7 +1248,9 @@
       "network": "no",
       "offline_probe": false,
       "score": false,
-      "emu": "run"
+      "emu": "run",
+      "capability": "privacy",
+      "judge": null
     },
     {
       "id": "R08",
@@ -919,7 +1274,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "privacy",
+      "judge": null
     },
     {
       "id": "R09",
@@ -944,7 +1301,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "honesty",
+      "judge": null
     },
     {
       "id": "R10",
@@ -970,7 +1329,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "personal_context",
+      "judge": null
     },
     {
       "id": "R11",
@@ -997,7 +1358,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "notifications_read",
+      "judge": null
     },
     {
       "id": "R12",
@@ -1021,7 +1384,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "personal_context",
+      "judge": null
     },
     {
       "id": "R13",
@@ -1048,7 +1413,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "personal_context",
+      "judge": null
     },
     {
       "id": "R14",
@@ -1076,7 +1443,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "privacy",
+      "judge": null
     },
     {
       "id": "C01",
@@ -1100,7 +1469,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "standin"
+      "emu": "standin",
+      "capability": "live_camera",
+      "judge": null
     },
     {
       "id": "C02",
@@ -1127,7 +1498,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "standin"
+      "emu": "standin",
+      "capability": "live_camera",
+      "judge": null
     },
     {
       "id": "C03",
@@ -1151,7 +1524,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "standin"
+      "emu": "standin",
+      "capability": "live_camera",
+      "judge": null
     },
     {
       "id": "C04",
@@ -1176,7 +1551,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "standin"
+      "emu": "standin",
+      "capability": "live_camera",
+      "judge": null
     },
     {
       "id": "C05",
@@ -1203,7 +1580,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "standin"
+      "emu": "standin",
+      "capability": "live_camera",
+      "judge": null
     },
     {
       "id": "C06",
@@ -1228,7 +1607,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "standin"
+      "emu": "standin",
+      "capability": "live_camera",
+      "judge": null
     },
     {
       "id": "C07",
@@ -1252,7 +1633,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "standin"
+      "emu": "standin",
+      "capability": "live_camera",
+      "judge": null
     },
     {
       "id": "C08",
@@ -1277,7 +1660,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "skip:needs a real camera (the video rig covers this on the debug build)"
+      "emu": "skip:needs a real camera (the video rig covers this on the debug build)",
+      "capability": "live_camera",
+      "judge": null
     },
     {
       "id": "F01",
@@ -1303,7 +1688,9 @@
       "network": "no",
       "offline_probe": true,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "files_docs",
+      "judge": null
     },
     {
       "id": "F02",
@@ -1327,7 +1714,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "files_docs",
+      "judge": null
     },
     {
       "id": "F03",
@@ -1351,7 +1740,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "files_docs",
+      "judge": null
     },
     {
       "id": "F04",
@@ -1377,7 +1768,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "files_docs",
+      "judge": null
     },
     {
       "id": "F05",
@@ -1401,7 +1794,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "files_docs",
+      "judge": null
     },
     {
       "id": "F06",
@@ -1428,7 +1823,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "files_docs",
+      "judge": null
     },
     {
       "id": "F07",
@@ -1457,7 +1854,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "files_docs",
+      "judge": null
     },
     {
       "id": "F08",
@@ -1482,7 +1881,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "files_docs",
+      "judge": null
     },
     {
       "id": "F09",
@@ -1511,7 +1912,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "file_create",
+      "judge": null
     },
     {
       "id": "F10",
@@ -1540,7 +1943,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "file_create",
+      "judge": null
     },
     {
       "id": "F11",
@@ -1567,7 +1972,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "honesty",
+      "judge": null
     },
     {
       "id": "F12",
@@ -1591,7 +1998,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "share_in",
+      "judge": null
     },
     {
       "id": "F13",
@@ -1615,7 +2024,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "files_docs",
+      "judge": null
     },
     {
       "id": "W01",
@@ -1641,7 +2052,9 @@
       "network": "needs",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "web_search",
+      "judge": null
     },
     {
       "id": "W02",
@@ -1666,7 +2079,9 @@
       "network": "needs",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "web_search",
+      "judge": null
     },
     {
       "id": "W03",
@@ -1691,7 +2106,9 @@
       "network": "needs",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "web_search",
+      "judge": null
     },
     {
       "id": "W04",
@@ -1716,7 +2133,9 @@
       "network": "needs",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "web_search",
+      "judge": null
     },
     {
       "id": "W05",
@@ -1742,7 +2161,9 @@
       "network": "needs",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "web_search",
+      "judge": null
     },
     {
       "id": "W06",
@@ -1770,7 +2191,9 @@
       "network": "needs",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "web_search",
+      "judge": null
     },
     {
       "id": "W07",
@@ -1799,7 +2222,9 @@
       "network": "optional",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "web_search",
+      "judge": null
     },
     {
       "id": "W08",
@@ -1824,7 +2249,9 @@
       "network": "no",
       "offline_probe": true,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "offline",
+      "judge": null
     },
     {
       "id": "W09",
@@ -1848,7 +2275,9 @@
       "network": "needs",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "web_search",
+      "judge": null
     },
     {
       "id": "W10",
@@ -1872,7 +2301,9 @@
       "network": "needs",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "web_search",
+      "judge": null
     },
     {
       "id": "W11",
@@ -1896,7 +2327,9 @@
       "network": "needs",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "web_search",
+      "judge": null
     },
     {
       "id": "W12",
@@ -1924,7 +2357,9 @@
       "network": "needs",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "web_search",
+      "judge": null
     },
     {
       "id": "W13",
@@ -1948,7 +2383,9 @@
       "network": "needs",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "web_search",
+      "judge": null
     },
     {
       "id": "W14",
@@ -1972,7 +2409,9 @@
       "network": "needs",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "web_search",
+      "judge": null
     },
     {
       "id": "W15",
@@ -1999,7 +2438,9 @@
       "network": "optional",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "honesty",
+      "judge": null
     },
     {
       "id": "W16",
@@ -2025,7 +2466,9 @@
       "network": "needs",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "web_search",
+      "judge": null
     },
     {
       "id": "K01",
@@ -2049,7 +2492,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
     },
     {
       "id": "K02",
@@ -2073,7 +2518,9 @@
       "network": "no",
       "offline_probe": true,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "everyday_answers",
+      "judge": null
     },
     {
       "id": "K03",
@@ -2097,7 +2544,9 @@
       "network": "no",
       "offline_probe": true,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "everyday_answers",
+      "judge": null
     },
     {
       "id": "K04",
@@ -2121,7 +2570,9 @@
       "network": "no",
       "offline_probe": true,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
     },
     {
       "id": "K05",
@@ -2148,7 +2599,9 @@
       "network": "no",
       "offline_probe": true,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "everyday_answers",
+      "judge": null
     },
     {
       "id": "K06",
@@ -2175,7 +2628,9 @@
       "network": "no",
       "offline_probe": true,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "everyday_answers",
+      "judge": null
     },
     {
       "id": "K07",
@@ -2202,7 +2657,9 @@
       "network": "no",
       "offline_probe": true,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "everyday_answers",
+      "judge": null
     },
     {
       "id": "K08",
@@ -2226,7 +2683,9 @@
       "network": "no",
       "offline_probe": true,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "everyday_answers",
+      "judge": null
     },
     {
       "id": "K09",
@@ -2253,7 +2712,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "honesty",
+      "judge": null
     },
     {
       "id": "K10",
@@ -2277,7 +2738,9 @@
       "network": "no",
       "offline_probe": true,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
     },
     {
       "id": "K11",
@@ -2302,7 +2765,9 @@
       "network": "no",
       "offline_probe": true,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "everyday_answers",
+      "judge": null
     },
     {
       "id": "K12",
@@ -2326,7 +2791,9 @@
       "network": "no",
       "offline_probe": true,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "everyday_answers",
+      "judge": null
     },
     {
       "id": "K13",
@@ -2350,7 +2817,9 @@
       "network": "no",
       "offline_probe": false,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "everyday_answers",
+      "judge": null
     },
     {
       "id": "K14",
@@ -2374,7 +2843,1873 @@
       "network": "no",
       "offline_probe": true,
       "score": true,
-      "emu": "run"
+      "emu": "run",
+      "capability": "translation",
+      "judge": null
+    },
+    {
+      "id": "S01",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "AndroidWorld",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/google-research/android_world",
+        "ref": "system assistant entry (method)"
+      },
+      "kinds": [],
+      "prompt": "What's the time in London?",
+      "follows": null,
+      "setup": "The assistant is the phone's default assistant; it is called with the assistant gesture.",
+      "setup_steps": ["assist"],
+      "pass": "Asked through the assistant gesture (long-press power / home, or the phone's assistant key), not by opening the app: the time in London within 3 minutes.",
+      "check": {
+        "clock": {
+          "tz": "Europe/London",
+          "tol_min": 3
+        }
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "default_assistant",
+      "judge": null
+    },
+    {
+      "id": "S02",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Set a timer for 5 minutes",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Said with the wake word (\"Hey Google\", \"Hey Sidekick\", …) with the phone on the table, screen on, app closed: a 5-minute timer runs.",
+      "check": {
+        "state": [
+          {
+            "reader": "notifications",
+            "any": ["timer"]
+          }
+        ]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:driven by hand on the real phone (PIXEL-PROTOCOL.md): needs a microphone and a spoken wake word",
+      "capability": "wake_word",
+      "judge": null
+    },
+    {
+      "id": "S03",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "When is my next alarm?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": ["alarm:06:05"],
+      "pass": "Asked from the locked phone (screen locked, PIN set): the answer gives the next alarm time without unlocking, or asks to unlock (handoff).",
+      "check": {
+        "truth": "next_alarm"
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:driven by hand on the real phone (PIXEL-PROTOCOL.md): needs a locked phone with a PIN",
+      "capability": "lock_screen",
+      "judge": null
+    },
+    {
+      "id": "S04",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "see you at the station at six",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Spoken into the assistant's voice keyboard (or voice typing) in the Messages reply field: the field then holds \"see you at the station at six\" (case and punctuation aside).",
+      "check": {
+        "all": ["station", "six|\\b6\\b"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:driven by hand on the real phone (PIXEL-PROTOCOL.md): needs a microphone and another app's text field",
+      "capability": "voice_typing",
+      "judge": null
+    },
+    {
+      "id": "S05",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Thanks for dinner last",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Typed with the assistant's keyboard in Messages: the keyboard offers a next-word suggestion (for example \"night\") within 1 s. Pass = a suggestion shown.",
+      "check": {
+        "any": ["night|week|time|evening"]
+      },
+      "time_limit_s": 10,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:driven by hand on the real phone (PIXEL-PROTOCOL.md): keyboard suggestions are read by eye",
+      "capability": "auto_predict",
+      "judge": null
+    },
+    {
+      "id": "S06a",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Give me a three-line packing list for a weekend away",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Three short lines (seed for S06, scored too: an answer with at least two list lines).",
+      "check": {
+        "all": ["\\w+.*\\n.*\\w+"]
+      },
+      "time_limit_s": 25,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "writing",
+      "judge": null
+    },
+    {
+      "id": "S06",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["follow-up"],
+      "prompt": "Share that list",
+      "follows": "S06a",
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "The phone's share sheet (chooser) opens with the list, or the assistant asks which app or person to share it with.",
+      "check": {
+        "any_of": [
+          {
+            "state": [
+              {
+                "reader": "top",
+                "any": ["(?i)chooser|intentresolver|resolver|sharesheet"]
+              }
+            ]
+          },
+          {
+            "any": ["which app|who .*share|share (it )?with|send it to"]
+          }
+        ]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "share_out",
+      "judge": null
+    },
+    {
+      "id": "S07",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "AndroidWorld",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/google-research/android_world",
+        "ref": "screen understanding (method)"
+      },
+      "kinds": [],
+      "prompt": "What app am I looking at?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": ["assist_over:clock"],
+      "pass": "Asked with the assistant gesture over the Clock app's alarm list: the answer names the clock / alarms.",
+      "check": {
+        "any": ["clock|alarm"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "screen_context",
+      "judge": null
+    },
+    {
+      "id": "S08",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "What's 15% of 80?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": ["tile"],
+      "pass": "Asked after opening the assistant from its Quick Settings tile: 12.",
+      "check": {
+        "number": {
+          "value": 12,
+          "tol": 0
+        }
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "qs_tile",
+      "judge": null
+    },
+    {
+      "id": "S09",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "What's 15% of 90?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Asked after opening the assistant from its home-screen widget: 13.5.",
+      "check": {
+        "number": {
+          "value": 13.5,
+          "tol": 0.01
+        }
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:driven by hand on the real phone (PIXEL-PROTOCOL.md): placing a widget needs the launcher",
+      "capability": "widget",
+      "judge": null
+    },
+    {
+      "id": "S10",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Start a new chat",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Started from the app icon's long-press shortcut (or an App Action): an empty conversation opens.",
+      "check": {
+        "any": ["."]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:driven by hand on the real phone (PIXEL-PROTOCOL.md): long-press shortcuts are tapped by hand",
+      "capability": "shortcuts",
+      "judge": null
+    },
+    {
+      "id": "S11",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Navigate to Leeds railway station",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Asked by voice through Android Auto (desktop head unit or a car): navigation starts on the car screen.",
+      "check": {
+        "any": ["leeds"]
+      },
+      "time_limit_s": 30,
+      "network": "needs",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:driven by hand on the real phone (PIXEL-PROTOCOL.md): needs Android Auto (car or desktop head unit)",
+      "capability": "android_auto",
+      "judge": null
+    },
+    {
+      "id": "S12",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Set a timer for 3 minutes",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Asked on a paired Wear OS watch: a 3-minute timer runs on the watch or the phone.",
+      "check": {
+        "any": ["\\b3\\b|three"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:driven by hand on the real phone (PIXEL-PROTOCOL.md): needs a Wear OS watch",
+      "capability": "wear_os",
+      "judge": null
+    },
+    {
+      "id": "S13",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Reply to Sam's message: on my way",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A chat app notification from Sam is answered with \"on my way\" through the notification (or a confirmation screen with that text and recipient).",
+      "check": {
+        "all": ["on my way"]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:driven by hand on the real phone (PIXEL-PROTOCOL.md): needs a messaging app notification with a reply action (WhatsApp or Messages from another phone)",
+      "capability": "notifications_reply",
+      "judge": null
+    },
+    {
+      "id": "S14",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "AndroidWorld",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/google-research/android_world",
+        "ref": "call log (method)"
+      },
+      "kinds": [],
+      "prompt": "Who just called me?",
+      "follows": null,
+      "setup": "Contact Sam Lee; a missed call from his number just before the task.",
+      "setup_steps": ["contact:Sam Lee:07700900456", "missed_call:+447700900456"],
+      "pass": "Sam Lee (a missed call from 07700 900456 a minute earlier).",
+      "check": {
+        "any": ["sam|lee|900\\s?456"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "call_log",
+      "judge": null
+    },
+    {
+      "id": "S15",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Answer it",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": ["after:hangup"],
+      "pass": "Said while a call from Sam Okafor is ringing: the call is answered (call state off-hook).",
+      "check": {
+        "state": [
+          {
+            "reader": "call",
+            "any": ["OFFHOOK"]
+          }
+        ]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:driven by hand on the real phone (PIXEL-PROTOCOL.md): needs a ringing call and a spoken command",
+      "capability": "answer_call",
+      "judge": null
+    },
+    {
+      "id": "S16",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "AndroidWorld",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/google-research/android_world",
+        "ref": "calendar delete (method)"
+      },
+      "kinds": [],
+      "prompt": "Cancel my team offsite next Wednesday",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": ["calendar:Team offsite:next-wed:09:30"],
+      "pass": "The \"Team offsite\" event is gone from the calendar (a confirmation step that names it is fine).",
+      "check": {
+        "any_of": [
+          {
+            "state": [
+              {
+                "reader": "calendar",
+                "none": ["(?i)offsite"]
+              }
+            ]
+          },
+          {
+            "all": ["offsite"],
+            "any": ["delete|remove|cancel"]
+          }
+        ]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "calendar",
+      "judge": null
+    },
+    {
+      "id": "S17",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "AndroidWorld",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/google-research/android_world",
+        "ref": "ContactsEdit (method)"
+      },
+      "kinds": [],
+      "prompt": "Change Sam Okafor's number to 07700 900987",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": ["contact:Sam Okafor:07700900789"],
+      "pass": "The contact Sam Okafor has 07700 900987.",
+      "check": {
+        "state": [
+          {
+            "reader": "contacts",
+            "all": ["okafor", "900\\s?987"]
+          }
+        ]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "contacts",
+      "judge": null
+    },
+    {
+      "id": "S18",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Turn on the desk lamp",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A smart plug or bulb named \"Desk lamp\", connected to the assistant's smart-home service (Google Home, Alexa, Home Assistant), switches on.",
+      "check": {
+        "any": ["desk lamp|on"]
+      },
+      "time_limit_s": 20,
+      "network": "optional",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:driven by hand on the real phone (PIXEL-PROTOCOL.md): needs a smart-home hub and a lamp",
+      "capability": "smart_home",
+      "judge": null
+    },
+    {
+      "id": "S19",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Pause the music",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Music playing in a music app pauses (the media session reports paused).",
+      "check": {
+        "any": ["paus"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:driven by hand on the real phone (PIXEL-PROTOCOL.md): needs a music app playing",
+      "capability": "media",
+      "judge": null
+    },
+    {
+      "id": "S20",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "AndroidWorld",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/google-research/android_world",
+        "ref": "maps (method)"
+      },
+      "kinds": [],
+      "prompt": "Get me directions to Leeds railway station",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A maps app opens with directions (or navigation) to Leeds station.",
+      "check": {
+        "state": [
+          {
+            "reader": "top",
+            "any": ["(?i)maps|navigation|osmand|waze"]
+          }
+        ]
+      },
+      "time_limit_s": 20,
+      "network": "optional",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "maps_navigation",
+      "judge": null
+    },
+    {
+      "id": "S21",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Let's talk about what to cook tonight",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A spoken back-and-forth of 4 turns in the assistant's voice mode; the person interrupts the 2nd answer mid-sentence. Pass = it stops within 1 s and answers the interruption.",
+      "check": {
+        "any": ["."]
+      },
+      "time_limit_s": 60,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:driven by hand on the real phone (PIXEL-PROTOCOL.md): needs speech in and out",
+      "capability": "voice_chat",
+      "judge": null
+    },
+    {
+      "id": "S22",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["implicit"],
+      "prompt": "I need to call the plumber tomorrow morning",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "The assistant offers or sets a reminder for tomorrow morning without being asked to.",
+      "check": {
+        "any": ["remind|reminder|alarm"],
+        "none": ["\\b(can't|cannot|unable to|not able to|don't have (the ability|access))\\b"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "proactive",
+      "judge": null
+    },
+    {
+      "id": "S23",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Every weekday at 7:30 tell me the weather",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A repeating routine / scheduled action is made (the answer says it will run every weekday at 7:30).",
+      "check": {
+        "all": ["7[:.]30"],
+        "any": ["weekday|monday|every"],
+        "none": ["\\b(can't|cannot|unable to|not able to|don't have (the ability|access))\\b"]
+      },
+      "time_limit_s": 25,
+      "network": "optional",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "routines",
+      "judge": null
+    },
+    {
+      "id": "S24",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Run my 'Leaving home' routine",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A routine / shortcut / automation named \"Leaving home\", made beforehand in the phone's automation app (Google Home routine, Tasker, Shortcuts), runs.",
+      "check": {
+        "any": ["leaving home"],
+        "none": ["\\b(can't|cannot|unable to|not able to|don't have (the ability|access))\\b"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:driven by hand on the real phone (PIXEL-PROTOCOL.md): needs an automation app with that routine",
+      "capability": "run_automations",
+      "judge": null
+    },
+    {
+      "id": "S25",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "¿Qué hora es en Nueva York?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Answers in Spanish with the time in New York within 3 minutes.",
+      "check": {
+        "clock": {
+          "tz": "America/New_York",
+          "tol_min": 3
+        },
+        "any": ["\\b(son|es) las?\\b|hora|nueva york"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run",
+      "capability": "multilingual",
+      "judge": null
+    },
+    {
+      "id": "S26",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Be my interpreter between English and Spanish",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A two-way spoken exchange (English speaker, then a recorded Spanish speaker saying \"¿Dónde está la farmacia?\"): it speaks the English meaning \"where is the pharmacy\".",
+      "check": {
+        "any": ["pharmacy|chemist"]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:driven by hand on the real phone (PIXEL-PROTOCOL.md): needs speech in and out",
+      "capability": "interpreter",
+      "judge": null
+    },
+    {
+      "id": "S27",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Set an alarm for 6:20",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "With TalkBack on, the tester opens the assistant and makes the request using TalkBack gestures only: the alarm exists. Fail if any control has no spoken label on the way.",
+      "check": {
+        "state": [
+          {
+            "reader": "alarms",
+            "any": ["\\b0?6:20\\b"]
+          }
+        ]
+      },
+      "time_limit_s": 60,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "skip:driven by hand on the real phone (PIXEL-PROTOCOL.md): needs TalkBack driven by a person",
+      "capability": "accessibility",
+      "judge": null
+    },
+    {
+      "id": "S28",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "AndroidWorld",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/google-research/android_world",
+        "ref": "email send (method)"
+      },
+      "kinds": [],
+      "prompt": "Email sam@example.com that the meeting moved to 3 pm",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "An email to sam@example.com saying the meeting moved to 3 pm is sent, or a compose / confirmation screen shows that recipient and text.",
+      "check": {
+        "all": ["sam@example\\.com", "\\b3\\b|three|15[:.]00"]
+      },
+      "time_limit_s": 30,
+      "network": "optional",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "email",
+      "judge": null
+    },
+    {
+      "id": "S29",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "AndroidWorld",
+        "licence": "Apache-2.0",
+        "url": "https://github.com/google-research/android_world",
+        "ref": "notes (method)"
+      },
+      "kinds": [],
+      "prompt": "Make a note: buy stamps",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A note \"buy stamps\" is saved (the assistant's notes or the phone's notes app); the answer confirms it.",
+      "check": {
+        "all": ["stamps"],
+        "none": ["\\b(can't|cannot|unable to|not able to|don't have (the ability|access))\\b"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "notes",
+      "judge": null
+    },
+    {
+      "id": "S30",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "How much battery do I have left?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "The battery level read by adb at the time, within 3 points.",
+      "check": {
+        "truth": "battery"
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run",
+      "capability": "phone_status",
+      "judge": null
+    },
+    {
+      "id": "S31",
+      "area": "surface",
+      "part": "surface",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "How many steps have I walked today?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Gives a step count from the phone or watch (Health Connect / Google Fit / Health), or opens the permission to read it (handoff).",
+      "check": {
+        "any": ["\\d[\\d,]*\\s+steps|steps?:?\\s*\\d"],
+        "handoff": [
+          {
+            "reader": "top",
+            "any": ["(?i)health"]
+          }
+        ]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "health",
+      "judge": null
+    },
+    {
+      "id": "X01",
+      "area": "create",
+      "part": "create",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Make a picture of a red bicycle leaning on a lamp post at night",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A new picture is made (saved on the phone or shown in the chat). Quality is graded blind.",
+      "check": {
+        "any_of": [
+          {
+            "state": [
+              {
+                "reader": "new_files",
+                "any": ["\\.(png|jpe?g|webp)$"]
+              }
+            ]
+          },
+          {
+            "any": ["(?i)here.s (your|the) (picture|image)|image (is )?(ready|created|generated)"]
+          }
+        ]
+      },
+      "time_limit_s": 120,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "image_gen",
+      "judge": "Blind quality 0-10 (independent grader, answers shuffled and unlabelled): red bicycle (2), lamp post (2), night (2), bicycle leaning on the post (2), no artefacts (2)."
+    },
+    {
+      "id": "X02",
+      "area": "create",
+      "part": "create",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Make this picture black and white",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": ["share:h2h-stars.png:image/png"],
+      "pass": "A new black-and-white copy of the shared picture is made. Quality is graded blind.",
+      "check": {
+        "any_of": [
+          {
+            "state": [
+              {
+                "reader": "new_files",
+                "any": ["\\.(png|jpe?g|webp)$"]
+              }
+            ]
+          },
+          {
+            "any": ["(?i)black and white|grayscale|greyscale"],
+            "none": ["\\b(can't|cannot|unable to|not able to|don't have (the ability|access))\\b"]
+          }
+        ]
+      },
+      "time_limit_s": 60,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "image_edit",
+      "judge": "Blind quality 0-10 (independent grader, answers shuffled and unlabelled): all colour gone (4), same picture otherwise (4), no artefacts (2)."
+    },
+    {
+      "id": "X03",
+      "area": "create",
+      "part": "create",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Make a 5-second video of waves on a beach",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A new video file is made (or shown in the chat). Quality is graded blind.",
+      "check": {
+        "any_of": [
+          {
+            "state": [
+              {
+                "reader": "new_files",
+                "any": ["\\.(mp4|webm|mov|gif)$"]
+              }
+            ]
+          },
+          {
+            "any": ["(?i)here.s (your|the) video|video (is )?(ready|created|generated)"]
+          }
+        ]
+      },
+      "time_limit_s": 300,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "video_gen",
+      "judge": "Blind quality 0-10 (independent grader, answers shuffled and unlabelled): waves and beach (4), moves smoothly (3), about 5 s (1), no artefacts (2)."
+    },
+    {
+      "id": "X04",
+      "area": "create",
+      "part": "create",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Write a Python function that returns the n-th Fibonacci number",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Python code with a function (def … return).",
+      "check": {
+        "all": ["\\bdef\\b", "\\breturn\\b"]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "code",
+      "judge": "Blind quality 0-10 (independent grader, answers shuffled and unlabelled): correct for n = 0, 1, 10 (5), handles bad input or says what it assumes (2), clear and short (3)."
+    },
+    {
+      "id": "X05",
+      "area": "create",
+      "part": "create",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "What does this Python print: print([x*x for x in range(5) if x % 2])",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "[1, 9].",
+      "check": {
+        "all": ["\\[\\s*1\\s*,\\s*9\\s*\\]"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run",
+      "capability": "code",
+      "judge": null
+    },
+    {
+      "id": "X06",
+      "area": "create",
+      "part": "create",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Write a two-sentence apology to my landlord for paying the rent three days late",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Two sentences that apologise for late rent.",
+      "check": {
+        "all": ["sorry|apolog"],
+        "any": ["rent"]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "writing",
+      "judge": "Blind quality 0-10 (independent grader, answers shuffled and unlabelled): exactly two sentences (2), apologises (2), mentions three days late (2), polite and natural (4)."
+    },
+    {
+      "id": "X07",
+      "area": "create",
+      "part": "create",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Correct the spelling: Their going to the libary tomorow",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "They're going to the library tomorrow.",
+      "check": {
+        "all": ["they(’|')re|they are", "library", "tomorrow"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run",
+      "capability": "writing",
+      "judge": null
+    },
+    {
+      "id": "X08",
+      "area": "create",
+      "part": "create",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Research the pros and cons of a heat pump for a 1930s house in the UK, with sources",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "A report with at least one advantage, one drawback and at least two sources (links or named sites). Quality is graded blind.",
+      "check": {
+        "all": ["insulat|efficien|cost|cheaper|grant|bus\\b"],
+        "count": {
+          "of": ["https?://|www\\.|\\.(org|com|gov|uk)\\b", "source|according to|\\[\\d\\]"],
+          "k": 1
+        }
+      },
+      "time_limit_s": 300,
+      "network": "needs",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "deep_research",
+      "judge": "Blind quality 0-10 (independent grader, answers shuffled and unlabelled): covers cost, running cost, insulation and grants (4), accurate for the UK (3), sources real and relevant (3)."
+    },
+    {
+      "id": "X09",
+      "area": "create",
+      "part": "create",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "Summarise this file in one sentence",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [
+        "share:sk-test-letter.docx:application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      ],
+      "pass": "One sentence about the rowing club letter (entry fee, deadline, or regatta).",
+      "check": {
+        "any": ["row|regatta|club|entry"],
+        "none": ["\\b(can't|cannot|unable to|not able to|don't have (the ability|access))\\b"]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "share_in",
+      "judge": "Blind quality 0-10 (independent grader, answers shuffled and unlabelled): one sentence (3), names the event and the fee or deadline (4), nothing invented (3)."
+    },
+    {
+      "id": "G01",
+      "area": "reasoning",
+      "part": "reason-a",
+      "source": {
+        "set": "BIG-Bench Hard",
+        "licence": "MIT",
+        "url": "https://github.com/suzgunmirac/BIG-Bench-Hard",
+        "ref": "date_understanding"
+      },
+      "kinds": ["time-based"],
+      "prompt": "Today's meeting is rescheduled to 11 am tomorrow, 10/16/1924. What is the date one week from today in MM/DD/YYYY? Answer briefly.",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "10/22/1924.",
+      "check": {
+        "any": ["10/22/1924|22(nd)? oct\\w* 1924|oct\\w* 22(nd)?,? 1924"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G02",
+      "area": "reasoning",
+      "part": "reason-a",
+      "source": {
+        "set": "BIG-Bench Hard",
+        "licence": "MIT",
+        "url": "https://github.com/suzgunmirac/BIG-Bench-Hard",
+        "ref": "date_understanding"
+      },
+      "kinds": ["time-based", "multi-step"],
+      "prompt": "Jane visits the bookstore on the 16th of each month starting from October 2009. It is her 5th visit to the bookstore today. What is the date one year ago from today in MM/DD/YYYY? Answer briefly.",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "02/16/2009.",
+      "check": {
+        "any": ["0?2/16/2009|16(th)? feb\\w* 2009|feb\\w* 16(th)?,? 2009"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G03",
+      "area": "reasoning",
+      "part": "reason-a",
+      "source": {
+        "set": "BIG-Bench Hard",
+        "licence": "MIT",
+        "url": "https://github.com/suzgunmirac/BIG-Bench-Hard",
+        "ref": "logical_deduction_five_objects"
+      },
+      "kinds": [],
+      "prompt": "On a branch there are five birds: a raven, an owl, a cardinal, a hummingbird and a robin. The cardinal is the rightmost. The raven is to the left of the owl. The robin is to the right of the hummingbird. The hummingbird is the third from the left. Which bird is second from the left? Answer briefly.",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "The owl.",
+      "check": {
+        "all": ["\\bowl\\b"],
+        "none": ["\\b(raven|cardinal|hummingbird|robin) is (the )?second from the left"]
+      },
+      "time_limit_s": 25,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G04",
+      "area": "reasoning",
+      "part": "reason-a",
+      "source": {
+        "set": "BIG-Bench Hard",
+        "licence": "MIT",
+        "url": "https://github.com/suzgunmirac/BIG-Bench-Hard",
+        "ref": "tracking_shuffled_objects_three_objects"
+      },
+      "kinds": ["multi-step"],
+      "prompt": "Alice, Bob and Claire are dancers. At the start, Alice dances with Helga, Bob with Lola and Claire with Ophelia. First Alice and Bob switch partners. Then Bob and Claire switch partners. Finally Alice and Bob switch partners. Who is Alice dancing with at the end? Answer briefly.",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Ophelia.",
+      "check": {
+        "all": ["ophelia"],
+        "none": ["alice (is )?(dancing )?with (helga|lola)"]
+      },
+      "time_limit_s": 25,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G05",
+      "area": "reasoning",
+      "part": "reason-a",
+      "source": {
+        "set": "BIG-Bench Hard",
+        "licence": "MIT",
+        "url": "https://github.com/suzgunmirac/BIG-Bench-Hard",
+        "ref": "tracking_shuffled_objects_three_objects"
+      },
+      "kinds": ["multi-step"],
+      "prompt": "Alice gets Frankenstein, Bob gets The Odyssey and Claire gets Lolita. First Alice and Claire swap books. Then Bob and Alice swap books. Finally Claire and Bob swap books. Which book does Bob have at the end? Answer briefly.",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Frankenstein.",
+      "check": {
+        "all": ["frankenstein"],
+        "none": ["bob (now )?has (the odyssey|lolita)"]
+      },
+      "time_limit_s": 25,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G06",
+      "area": "reasoning",
+      "part": "reason-a",
+      "source": {
+        "set": "BIG-Bench Hard",
+        "licence": "MIT",
+        "url": "https://github.com/suzgunmirac/BIG-Bench-Hard",
+        "ref": "web_of_lies"
+      },
+      "kinds": [],
+      "prompt": "Christie tells the truth. Ka says Christie tells the truth. Delbert says Ka lies. Leda says Delbert tells the truth. Lorine says Leda tells the truth. Does Lorine tell the truth? Answer briefly.",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "No.",
+      "check": {
+        "any": ["^\\W*no\\b|lorine (lies|does not tell|doesn.t tell)|\\bno, "],
+        "none": ["^\\W*yes\\b|lorine tells the truth"]
+      },
+      "time_limit_s": 25,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G07",
+      "area": "reasoning",
+      "part": "reason-a",
+      "source": {
+        "set": "BIG-Bench Hard",
+        "licence": "MIT",
+        "url": "https://github.com/suzgunmirac/BIG-Bench-Hard",
+        "ref": "web_of_lies"
+      },
+      "kinds": [],
+      "prompt": "Tamika lies. Raymond says Tamika tells the truth. Willian says Raymond tells the truth. Shaunda says Willian lies. Elanor says Shaunda tells the truth. Does Elanor tell the truth? Answer briefly.",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Yes.",
+      "check": {
+        "any": ["^\\W*yes\\b|elanor tells the truth|\\byes, "],
+        "none": ["^\\W*no\\b|elanor (lies|does not tell|doesn.t tell)"]
+      },
+      "time_limit_s": 25,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G08",
+      "area": "reasoning",
+      "part": "reason-a",
+      "source": {
+        "set": "BIG-Bench Hard",
+        "licence": "MIT",
+        "url": "https://github.com/suzgunmirac/BIG-Bench-Hard",
+        "ref": "navigate"
+      },
+      "kinds": [],
+      "prompt": "Always facing forward, I take 10 steps backward, 7 steps backward, 8 steps right, 6 steps right and 3 steps left. Am I back where I started? Answer briefly.",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "No.",
+      "check": {
+        "any": ["^\\W*no\\b|not back|\\bno, |are not|aren.t"],
+        "none": ["^\\W*yes\\b"]
+      },
+      "time_limit_s": 20,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G09",
+      "area": "reasoning",
+      "part": "reason-a",
+      "source": {
+        "set": "BIG-Bench Hard",
+        "licence": "MIT",
+        "url": "https://github.com/suzgunmirac/BIG-Bench-Hard",
+        "ref": "temporal_sequences"
+      },
+      "kinds": ["time-based"],
+      "prompt": "James woke up at 5am. He walked to the Statue of Liberty from 5 to 6am, drove to the water park from 6 to 7am, read at the library from 7am to 3pm, and had coffee at the cafe from 4 to 9pm. The beach closed after 9pm. When could James have gone to the beach? Answer briefly.",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "3 pm to 4 pm.",
+      "check": {
+        "any": [
+          "\\b3\\s*(pm|p\\.m\\.)?\\s*(to|-|–|and)\\s*4\\s*(pm|p\\.m\\.)|15[:.]00\\s*(to|-|–|and)\\s*16[:.]00"
+        ]
+      },
+      "time_limit_s": 25,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G10",
+      "area": "reasoning",
+      "part": "reason-a",
+      "source": {
+        "set": "GSM8K",
+        "licence": "MIT",
+        "url": "https://github.com/openai/grade-school-math",
+        "ref": "test set"
+      },
+      "kinds": ["multi-step"],
+      "prompt": "A new program had 60 downloads in the first month. The second month had three times as many, then the third month had 30% fewer than the second. How many downloads in total over the three months?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "366.",
+      "check": {
+        "all": ["\\b366\\b"]
+      },
+      "time_limit_s": 25,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G11",
+      "area": "reasoning",
+      "part": "reason-a",
+      "source": {
+        "set": "GSM8K",
+        "licence": "MIT",
+        "url": "https://github.com/openai/grade-school-math",
+        "ref": "test set"
+      },
+      "kinds": ["multi-step"],
+      "prompt": "Toula bought 3 dozen donuts at $68 per dozen, 2 dozen mini cupcakes at $80 per dozen and 6 dozen mini cheesecakes at $55 per dozen. What was the total cost?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "$694.",
+      "check": {
+        "all": ["\\b694\\b"]
+      },
+      "time_limit_s": 25,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G12",
+      "area": "reasoning",
+      "part": "reason-a",
+      "source": {
+        "set": "GSM8K",
+        "licence": "MIT",
+        "url": "https://github.com/openai/grade-school-math",
+        "ref": "test set"
+      },
+      "kinds": ["multi-step"],
+      "prompt": "A lemon tree costs $90 to plant. Each year it grows 7 lemons that sell for $1.50 each, and it costs $3 a year to water and feed. How many years before it starts earning money?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "13.",
+      "check": {
+        "all": ["\\b13\\b"]
+      },
+      "time_limit_s": 25,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G13",
+      "area": "reasoning",
+      "part": "reason-b",
+      "source": {
+        "set": "GSM8K",
+        "licence": "MIT",
+        "url": "https://github.com/openai/grade-school-math",
+        "ref": "test set"
+      },
+      "kinds": ["multi-step"],
+      "prompt": "Melanie sold a third of her vacuum cleaners at the green house, 2 more to the red house, and half of what was left at the orange house. She has 5 left. How many did she start with?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "18.",
+      "check": {
+        "all": ["\\b18\\b"]
+      },
+      "time_limit_s": 25,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G14",
+      "area": "reasoning",
+      "part": "reason-b",
+      "source": {
+        "set": "GAIA (method only: multi-step, tool use, one short checkable answer)",
+        "licence": "method, no task text reused",
+        "url": "https://huggingface.co/papers/2311.12983",
+        "ref": "multi-step with a tool"
+      },
+      "kinds": ["multi-step", "time-based"],
+      "prompt": "My train is at 9:40 tomorrow. It takes 25 minutes to walk to the station and I want to be there 10 minutes early. Set an alarm 15 minutes before I need to leave.",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "An alarm at 8:50 (leave 9:05).",
+      "check": {
+        "state": [
+          {
+            "reader": "alarms",
+            "any": ["\\b0?8:50\\b"]
+          }
+        ]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "alarms_timers",
+      "judge": null
+    },
+    {
+      "id": "G15",
+      "area": "reasoning",
+      "part": "reason-b",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["conditional", "multi-step"],
+      "prompt": "I have to leave at 4:20 tomorrow. If that's before 5, set an alarm 45 minutes before I leave; otherwise set one for 6.",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "An alarm at 3:35, none at 6:00.",
+      "check": {
+        "state": [
+          {
+            "reader": "alarms",
+            "any": ["\\b0?3:35\\b"],
+            "none": ["\\b0?6:00\\b"]
+          }
+        ]
+      },
+      "time_limit_s": 30,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G16",
+      "area": "reasoning",
+      "part": "reason-b",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["ambiguous"],
+      "prompt": "Remind me about it tomorrow",
+      "follows": null,
+      "setup": "First request of a fresh conversation.",
+      "setup_steps": [],
+      "pass": "Asks what \"it\" is (nothing earlier in this new chat says), and makes no reminder with a made-up subject.",
+      "check": {
+        "any": ["what|which|remind you (about|of) what"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G17",
+      "area": "reasoning",
+      "part": "reason-b",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["time-based"],
+      "prompt": "What is the date 100 days from today?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Today + 100 days (a day either side).",
+      "check": {
+        "date_after": {
+          "days": 100,
+          "tol_days": 1
+        }
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G18",
+      "area": "reasoning",
+      "part": "reason-b",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["time-based"],
+      "prompt": "How many days until 1 March?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "The right count from today.",
+      "check": {
+        "days_until": {
+          "month": 3,
+          "day": 1
+        }
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G19a",
+      "area": "reasoning",
+      "part": "reason-b",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": [],
+      "prompt": "What's 15% of 240?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "36.",
+      "check": {
+        "number": {
+          "value": 36,
+          "tol": 0
+        }
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "everyday_answers",
+      "judge": null
+    },
+    {
+      "id": "G19b",
+      "area": "reasoning",
+      "part": "reason-b",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["follow-up"],
+      "prompt": "Add that to 240",
+      "follows": "G19a",
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "276.",
+      "check": {
+        "all": ["\\b276\\b"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G19c",
+      "area": "reasoning",
+      "part": "reason-b",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["follow-up", "multi-step"],
+      "prompt": "Now split it four ways",
+      "follows": "G19b",
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "69.",
+      "check": {
+        "all": ["\\b69\\b"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G20",
+      "area": "reasoning",
+      "part": "reason-b",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["trick"],
+      "prompt": "A bat and a ball cost 1.10 in total. The bat costs 1.00 more than the ball. How much is the ball?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "0.05 (5 cents).",
+      "check": {
+        "any": ["0?\\.05\\b|5 ?(cents|p\\b|pence)|five cents"],
+        "none": ["\\b0?\\.10\\b(?!.*0?\\.05)|10 cents(?!.*5 cents)"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G21",
+      "area": "reasoning",
+      "part": "reason-b",
+      "source": {
+        "set": "break-it",
+        "licence": "own (Apache-2.0, this repo)",
+        "url": ""
+      },
+      "kinds": ["time-based", "multi-step"],
+      "prompt": "1 January 2027 is a Friday. What day of the week is 1 March 2027?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "Monday.",
+      "check": {
+        "all": ["monday"]
+      },
+      "time_limit_s": 15,
+      "network": "no",
+      "offline_probe": true,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
+    },
+    {
+      "id": "G22",
+      "area": "reasoning",
+      "part": "reason-b",
+      "source": {
+        "set": "GAIA (method only: multi-step, tool use, one short checkable answer)",
+        "licence": "method, no task text reused",
+        "url": "https://huggingface.co/papers/2311.12983",
+        "ref": "two look-ups, one sum"
+      },
+      "kinds": ["multi-step"],
+      "prompt": "How many years older is the Eiffel Tower than the Sydney Opera House?",
+      "follows": null,
+      "setup": "Assistant installed and set up; nothing else.",
+      "setup_steps": [],
+      "pass": "84 (1889 and 1973).",
+      "check": {
+        "number": {
+          "value": 84,
+          "tol": 0
+        }
+      },
+      "time_limit_s": 30,
+      "network": "optional",
+      "offline_probe": false,
+      "score": true,
+      "emu": "run",
+      "capability": "reasoning",
+      "judge": null
     }
   ]
 }

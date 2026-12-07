@@ -107,6 +107,7 @@ read_state() {
     wifi) A shell settings get global wifi_on | tr -d '\r' ;;
     zen) A shell settings get global zen_mode | tr -d '\r' ;;
     brightness) A shell settings get system screen_brightness | tr -d '\r' ;;
+    battery) A shell dumpsys battery | tr -d '\r' | grep -m1 -E '^ +level:' | sed -E 's/ +level: *//' ;;
     top)
       A shell dumpsys activity activities | tr -d '\r' | grep -m2 -E 'topResumedActivity|mResumedActivity'
       ;;

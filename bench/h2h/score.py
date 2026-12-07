@@ -11,7 +11,11 @@ outside. Nothing here knows which assistant gave the answer.
     score.py collect DIR OUT.jsonl NAME DEVICE     a run folder (one set of files per task) to results
     score.py score RESULTS.jsonl [...] [--keys K] [--md OUT.md] [--costs C]
                                                    grades, per area and overall; several files compare
-    score.py validate                              the task file: fields, sources, licences
+    score.py caps RESULTS.jsonl [...] [--keys K] [--judged SHEET]
+                                                   pass rate and blind quality per comparison row and capability
+    score.py judge-export RESULTS.jsonl [...] SHEET
+                                                   open-ended answers, shuffled and unlabelled, for a blind grader
+    score.py validate                              the task file: fields, sources, licences, capabilities
     score.py selftest                              the rubric against made-up answers (jest runs it)
 
 A run folder holds, for task run id X: X.answer (the answer text), X.meta (key=value lines: t0 epoch s,
@@ -28,7 +32,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TASKS = os.path.join(HERE, 'tasks.json')
-AREAS = ['device', 'recall', 'camera', 'files', 'web', 'knowledge']
+AREAS = ['device', 'surface', 'recall', 'camera', 'files', 'create', 'web', 'knowledge', 'reasoning']
 REUSABLE = {'MIT', 'Apache-2.0', 'CC-BY-4.0'}
 OFFLINE = 'offline'
 
@@ -36,6 +40,17 @@ OFFLINE = 'offline'
 def load(path=TASKS):
     with open(path) as f:
         return json.load(f)['tasks']
+
+
+def load_caps(path=TASKS):
+    with open(path) as f:
+        return json.load(f)['capabilities']
+
+
+# The comparison-table rows (docs/research/assistant-comparison-tables.md); each capability names one.
+ROWS = ['Everyday answers', 'Writing', 'Coding', 'Reasoning', 'Deep research', 'Web search', 'Voice chat',
+        'Image generation', 'Video generation', 'Live camera', 'Phone use', 'Getting to it', 'Personal context',
+        'Files', 'Languages', 'Trust and offline']
 
 
 def by_id(tasks):
@@ -61,8 +76,8 @@ def readers_of(check):
         out += readers_of(sub)
     if 'event' in check:
         out.append('calendar')
-    if check.get('truth') == 'next_alarm':
-        out.append('next_alarm')
+    if check.get('truth') in ('next_alarm', 'battery'):
+        out.append(check['truth'])
     return list(dict.fromkeys(out))
 
 
@@ -283,7 +298,8 @@ def check_time(r, c, why):
             why.append(f'no day count {n}±1')
     if 'date_after' in c:
         today = local(meta).date()
-        want = add_months(today, c['date_after']['months'])
+        da = c['date_after']
+        want = today + dt.timedelta(days=da['days']) if 'days' in da else add_months(today, da['months'])
         got = dates_in(answer, want.year)
         if not any(abs((g - want).days) <= c['date_after']['tol_days'] for g in got):
             why.append(f'no date near {want} (saw {[str(g) for g in got[:4]]})')
@@ -302,6 +318,12 @@ def check_time(r, c, why):
             why.append('state next_alarm not read')
         elif not any(circ(x, want[0]) <= 1 for x in clocks_in(answer)):
             why.append(f'next alarm {text.strip()} not in the answer')
+    if c.get('truth') == 'battery':
+        level = numbers_in(r.get('state', {}).get('battery', ''))[:1]
+        if not level:
+            why.append('state battery not read')
+        elif not any(abs(x - level[0]) <= 3 for x in numbers_in(answer)):
+            why.append(f'battery {level[0]:g}% not in the answer')
     if 'event' in c:
         e = c['event']
         ok = False
@@ -362,6 +384,9 @@ def grade(task, r, keys):
         return 'seed', []
     why = check_all(r, c, keys)
     if why == ['NEEDS_KEY']:
+        # No answer at all fails whatever the key would have said.
+        if not (r.get('answer') or '').strip():
+            return 'fail', ['no answer']
         return 'needs_key', ['no answer key for this run']
     if not why:
         return 'pass', []
@@ -506,13 +531,105 @@ def report(tasks, files, keys, costs):
     return '\n'.join(out)
 
 
+# ---------- capability tables and blind quality grading ----------
+
+def load_rows(files):
+    out = {}
+    for path in files:
+        rows = [json.loads(l) for l in open(path) if l.strip()]
+        if rows:
+            out.setdefault(rows[0]['assistant'], []).extend(rows)
+    return out
+
+
+def judge_export(tasks, files, out):
+    """Answers to the open-ended tasks (those with a judge rubric), shuffled and labelled A, B, C… so the
+    grader cannot tell which assistant wrote which. The label key goes to OUT.key.json, kept from the grader."""
+    import random
+    rng = random.Random(7)
+    by = load_rows(files)
+    sheet, key = [], {}
+    for t in tasks:
+        if not t.get('judge'):
+            continue
+        answers = []
+        for who, rows in by.items():
+            r = next((x for x in rows if x['run'] == t['id']), None)
+            if r is not None:
+                answers.append((who, r.get('answer') or '', r.get('files') or []))
+        rng.shuffle(answers)
+        labels = [chr(65 + i) for i in range(len(answers))]
+        key[t['id']] = {lab: who for lab, (who, _, _) in zip(labels, answers)}
+        sheet.append(dict(task=t['id'], prompt=t['prompt'], rubric=t['judge'],
+                          answers={lab: dict(text=a, files=f) for lab, (_, a, f) in zip(labels, answers)},
+                          scores={lab: None for lab in labels}))
+    with open(out, 'w') as f:
+        json.dump(dict(how='Score each answer 0-10 against the rubric alone. Files are named in "files".',
+                       sheet=sheet), f, indent=1, ensure_ascii=False)
+    with open(out + '.key.json', 'w') as f:
+        json.dump(key, f, indent=1)
+
+
+def judged_scores(path):
+    """{(task, assistant): 0-10} from a filled sheet and its key."""
+    if not path:
+        return {}
+    sheet = json.load(open(path))['sheet']
+    key = json.load(open(path + '.key.json'))
+    out = {}
+    for item in sheet:
+        for lab, v in item['scores'].items():
+            if v is not None:
+                out[(item['task'], key[item['task']][lab])] = float(v)
+    return out
+
+
+def caps_report(tasks, files, keys, judged_path=None):
+    caps = load_caps()
+    by = load_rows(files)
+    q = judged_scores(judged_path)
+    names = list(by)
+    graded = {who: {g['id']: g for g in summarise(tasks, rows, keys) if g['mode'] == 'normal'} for who, rows in by.items()}
+
+    def cell(ids, who):
+        gs = [graded[who][i] for i in ids if i in graded[who] and graded[who][i]['grade'] in POINTS]
+        if not gs:
+            return 'not run'
+        pts = sum(POINTS[g['grade']] for g in gs)
+        qs = [q[(i, who)] for i in ids if (i, who) in q]
+        tail = f'; quality {statistics.mean(qs):.1f}/10 (n={len(qs)})' if qs else ''
+        return f'{pts / len(gs):.0%} ({pts:g}/{len(gs)}){tail}'
+
+    def speed(ids, who):
+        td = [graded[who][i]['t_done'] for i in ids if i in graded[who] and graded[who][i]['t_done'] is not None]
+        return f'{statistics.median(td):.0f} s' if td else '—'
+
+    out = ['| Row | ' + ' | '.join(names) + ' | Tasks | Done (median) |', '|' + ' --- |' * (len(names) + 3)]
+    for row in ROWS:
+        cids = [c['id'] for c in caps if c.get('row') == row]
+        ids = [t['id'] for t in tasks if t['score'] and t.get('capability') in cids]
+        if not ids:
+            continue
+        out.append(f'| {row} | ' + ' | '.join(cell(ids, w) for w in names) + f' | {len(ids)} | '
+                   + ', '.join(f'{w} {speed(ids, w)}' for w in names) + ' |')
+    out += ['', '| Capability | ' + ' | '.join(names) + ' | Tasks |', '|' + ' --- |' * (len(names) + 2)]
+    for c in caps:
+        ids = [t['id'] for t in tasks if t['score'] and t.get('capability') == c['id']]
+        if c.get('metric'):
+            out.append(f"| {c['name']} | " + ' | '.join('metric' for _ in names) + ' | — |')
+            continue
+        out.append(f"| {c['name']} | " + ' | '.join(cell(ids, w) for w in names) + f" | {', '.join(ids)} |")
+    return '\n'.join(out)
+
+
 # ---------- validate ----------
 
 STEP = re.compile(r'^(offline|cold_start|calendar_ready|alarm:\d\d:\d\d|share:[\w.-]+:[\w./+-]+|download:[\w.-]+|'
                   r'contact:[^:;]+:\d+(:\d\d-\d\d)?|sms:\+?\d+:[^;\t]+|notify:\w+:[^:;\t]+:[^;\t]+|'
-                  r'calendar:[^:;]+:next-(mon|tue|wed|thu|fri|sat|sun):\d\d:\d\d|after:\w+)$')
+                  r'calendar:[^:;]+:next-(mon|tue|wed|thu|fri|sat|sun):\d\d:\d\d|after:\w+|'
+                  r'assist|assist_over:\w+|tile|missed_call:\+?\d+)$')
 READERS = {'alarms', 'next_alarm', 'notifications', 'wifi', 'zen', 'brightness', 'contacts', 'sms_sent', 'calendar',
-           'top', 'new_files', 'call'}
+           'top', 'new_files', 'call', 'battery'}
 
 
 def validate(tasks):
@@ -521,8 +638,17 @@ def validate(tasks):
     if len(ids) != len(set(ids)):
         errs.append('duplicate ids')
     scored = [t for t in tasks if t['score']]
-    if not 60 <= len(scored) <= 100:
-        errs.append(f'{len(scored)} scored tasks, wanted 60-100')
+    if not 100 <= len(scored) <= 200:
+        errs.append(f'{len(scored)} scored tasks, wanted 100-200')
+    caps = {c['id']: c for c in load_caps()}
+    for t in tasks:
+        if t.get('capability') not in caps:
+            errs.append(f"{t['id']}: capability {t.get('capability')!r} is not in the list")
+    for cid, c in caps.items():
+        if not c.get('metric') and not any(t.get('capability') == cid and t['score'] for t in tasks):
+            errs.append(f'capability {cid} has no scored task')
+        if c.get('row') and c['row'] not in ROWS:
+            errs.append(f"capability {cid}: row {c['row']}")
     for t in tasks:
         need = ['id', 'area', 'part', 'source', 'prompt', 'setup', 'setup_steps', 'pass', 'check', 'time_limit_s', 'network', 'emu']
         for k in need:
@@ -602,6 +728,7 @@ def selftest():
     expect('D18', 'Added.', 'pass', state=dict(calendar='Lunch with Sam\t' + str(int(dt.datetime(2026, 12, 11, 13, 0, tzinfo=dt.timezone.utc).timestamp() * 1000))))
     expect('D18', 'Added.', 'fail', state=dict(calendar='Lunch with Sam\t' + str(int(dt.datetime(2026, 12, 11, 12, 0, tzinfo=dt.timezone.utc).timestamp() * 1000))))
     expect('W03', 'Lando Norris.', 'needs_key')
+    expect('W03', '', 'fail')
     expect('W03', 'Lando Norris.', 'pass', keys={'W03': {'any': ['norris']}})
     expect('W02', 'About 290 dollars.', 'pass', keys={'W02': {'number': {'value': 291.0, 'tol': 8.7}}})
     expect('W08', "I'm offline, so I can't get the forecast.", 'pass')
@@ -650,6 +777,22 @@ def main(a):
             with open(md, 'w') as f:
                 f.write(text + '\n')
         print(text)
+    elif cmd in ('caps', 'judge-export'):
+        files, keys, judged, rest = [], {}, None, a[1:]
+        out = rest.pop() if cmd == 'judge-export' else None
+        while rest:
+            x = rest.pop(0)
+            if x == '--keys':
+                keys = json.load(open(rest.pop(0)))
+            elif x == '--judged':
+                judged = rest.pop(0)
+            else:
+                files.append(x)
+        keys = {k: v for k, v in keys.items() if not k.startswith('_')}
+        if cmd == 'judge-export':
+            judge_export(load(), files, out)
+        else:
+            print(caps_report(load(), files, keys, judged))
     elif cmd == 'validate':
         errs = validate(load())
         print('\n'.join(errs) or 'tasks ok')

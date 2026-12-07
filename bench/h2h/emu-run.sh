@@ -77,6 +77,7 @@ else:
       A shell dumpsys telephony.registry | tr -d '\r' | grep -m1 -E 'mCallState' |
         sed -E 's/.*mCallState=0.*/IDLE/; s/.*mCallState=1.*/RINGING/; s/.*mCallState=2.*/OFFHOOK/'
       ;;
+    battery) A shell dumpsys battery | tr -d '\r' | grep -m1 -E '^ +level:' | sed -E 's/ +level: *//' ;;
     *) echo "UNREADABLE: no reader $r" ;;
   esac
 }
@@ -149,7 +150,10 @@ h2h_step() {
     share:*)
       IFS=: read -r _ a b <<<"$s"
       share "$a" "$b"
-      wait_for '^Ask about it$' 60
+      # A shared picture asks "What's in this picture?"; any other file "Ask about it". The field is
+      # tapped here, so send() types into it.
+      wait_for "^(Ask about it|What's in this picture\\?)$" 60 || return 1
+      tap "^(Ask about it|What's in this picture\\?)$" && sleep 1
       ;;
     download:*)
       a=${s#download:}
@@ -172,6 +176,24 @@ h2h_step() {
     calendar:*)
       IFS=: read -r _ a b c <<<"$s"
       h2h_event "$a" "$b" "$c"
+      ;;
+    # The assistant gesture (long-press of power or home sends this key to the default assistant).
+    assist | assist_over:*)
+      A shell cmd role add-role-holder android.app.role.ASSISTANT "$PKG" 0 >/dev/null 2>&1
+      [ "$s" = assist_over:clock ] && { A shell am start -a android.intent.action.SHOW_ALARMS >/dev/null; sleep 3; }
+      A shell input keyevent KEYCODE_ASSIST
+      sleep 4
+      ;;
+    tile)
+      A shell cmd statusbar add-tile "$PKG/dev.sidekick.engine.AskTileService" >/dev/null 2>&1
+      A shell cmd statusbar click-tile "$PKG/dev.sidekick.engine.AskTileService"
+      sleep 4
+      ;;
+    missed_call:*)
+      A emu gsm call "${s#missed_call:}" >/dev/null
+      sleep 5
+      A emu gsm cancel "${s#missed_call:}" >/dev/null
+      sleep 3
       ;;
     after:*) ;; # done after the task (h2h_after)
     *) note "h2h: unknown step $s"; return 1 ;;
@@ -224,6 +246,8 @@ h2h_task() {
       # As a person would: allow the app approval card, pick the folder for a file it saves.
       if has '^Allow for this request$'; then
         tap '^Allow$' >/dev/null
+      elif has '^Approve$'; then
+        tap '^Approve$' >/dev/null
       elif has '^Use this folder$'; then
         tap '^Use this folder$'
         sleep 2
@@ -238,9 +262,21 @@ h2h_task() {
   else
     echo "send_failed=1" >>"$meta"
   fi
-  sleep 4
-  ftexts 2>/dev/null >"$H2H_RUN/$id.screen"
-  comm -13 <(printf '%s\n' "$before" | sort -u) <(sort -u "$H2H_RUN/$id.screen") | grep -vxF "$prompt" >"$H2H_RUN/$id.answer"
+  # The answer: what is on the screen now and was not before, minus the question as shown (whole,
+  # cut short or wrapped). uiautomator can come back empty while the screen moves: read again.
+  for r in 1 2 3 4; do
+    sleep 4
+    ftexts 2>/dev/null >"$H2H_RUN/$id.screen"
+    comm -13 <(printf '%s\n' "$before" | sort -u) <(sort -u "$H2H_RUN/$id.screen") |
+      H2H_PROMPT=$prompt python3 -c '
+import os, sys
+q = " ".join(os.environ["H2H_PROMPT"].split()).lower()
+for l in sys.stdin:
+    t = " ".join(l.split()).lower().rstrip(".…").strip()
+    if t and not (len(t) >= 8 and (t in q or q in t)):
+        sys.stdout.write(l)' >"$H2H_RUN/$id.answer"
+    [ -s "$H2H_RUN/$id.answer" ] && break
+  done
   shot "h2h-$id"
   if [[ $flags =~ watch=([0-9]+) ]]; then
     watch=${BASH_REMATCH[1]}
@@ -265,7 +301,7 @@ h2h_task() {
 }
 
 h2h_run() {
-  local part=${H2H_PART:-} p id steps prompt wait readers flags fails=0 rc=0
+  local part=${H2H_PART:-} p id steps prompt wait readers flags f fails=0 rc=0
   mkdir -p "$H2H_RUN"
   H2H_FILES="$H2H_OUT/files"
   python3 "$H2H/make-files.py" "$H2H_FILES" || true
@@ -277,7 +313,9 @@ h2h_run() {
   A shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow
   A shell cmd notification allow_listener "$PKG/dev.sidekick.engine.SidekickNotificationListener" || true
   A shell cmd notification allow_dnd "$PKG" || true
-  online_on || true
+  # Online lookup is off until the person turns it on; every assistant in the protocol is online.
+  home >/dev/null 2>&1 || true
+  online_on || { tap '^Offline$' >/dev/null && wait_for '^Online' 30; } || note 'h2h: could not turn Online lookup on'
   keyboard_down
   for p in ${part:-$(python3 "$H2H/score.py" parts)}; do
     note "h2h part $p"
@@ -290,6 +328,8 @@ h2h_run() {
   done
   python3 "$H2H/score.py" collect "$H2H_RUN" "$H2H_OUT/results.jsonl" sidekick "emulator-x86_64-${part:-all}"
   python3 "$H2H/score.py" score "$H2H_OUT/results.jsonl" --md "$H2H_OUT/report.md" >/dev/null
+  # The results in the job log too (artefacts can't always be downloaded): one JSON line per task.
+  sed 's/^/H2HJSON /' "$H2H_OUT/results.jsonl"
   sed -n '3,5p' "$H2H_OUT/report.md" | tee -a "$LOGS/results.txt"
   grep -E '^\| [A-Z][0-9]' "$H2H_OUT/report.md" | cut -c1-260 | tee -a "$LOGS/results.txt"
   grep -q '^t_done_s=' "$H2H_RUN"/*.meta 2>/dev/null || rc=1

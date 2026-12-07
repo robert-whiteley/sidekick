@@ -13,29 +13,38 @@ knows which assistant answered.
 
 ## Files
 
-| File                | What it is                                                                                          |
-| ------------------- | --------------------------------------------------------------------------------------------------- |
-| `tasks.json`        | 89 tasks (83 scored, 6 seeds) in six areas; per task: prompt, setup, pass rule, time limit, network |
-| `score.py`          | Plan, collect, grade and report (`score.py selftest`, run by jest)                                  |
-| `make-files.py`     | The made-up test files: camera cards (PNG) and a tenancy PDF                                        |
-| `emu-run.sh`        | Sidekick on the Android emulator: the `h2h` flow of `scripts/android-emu.sh`                        |
-| `pixel.sh`          | Any assistant on a real phone, through `scripts/phone-input.sh`                                     |
-| `PIXEL-PROTOCOL.md` | The real-phone protocol for Gemini, ChatGPT (free) and Sidekick; published-capability notes, Siri   |
-| `assistants.json`   | Monthly cost of the tier tested and what each maker says about offline use                          |
-| `keys.example.json` | Answer keys for answers that change (weather, exchange rate, champions); filled in on the test day  |
-| `results/`          | Runs, one folder or file per assistant and device, and the answer keys used                         |
+| File                | What it is                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `tasks.json`        | 154 tasks (148 scored, 6 seeds) in nine areas; per task: prompt, setup, pass rule, time limit, network, capability |
+| `score.py`          | Plan, collect, grade and report (`score.py selftest`, run by jest)                                                 |
+| `make-files.py`     | The made-up test files: camera cards (PNG) and a tenancy PDF                                                       |
+| `emu-run.sh`        | Sidekick on the Android emulator: the `h2h` flow of `scripts/android-emu.sh`                                       |
+| `pixel.sh`          | Any assistant on a real phone, through `scripts/phone-input.sh`                                                    |
+| `PIXEL-PROTOCOL.md` | The real-phone protocol for Gemini, ChatGPT (free) and Sidekick; published-capability notes, Siri                  |
+| `assistants.json`   | Monthly cost of the tier tested and what each maker says about offline use                                         |
+| `keys.example.json` | Answer keys for answers that change (weather, exchange rate, champions); filled in on the test day                 |
+| `results/`          | Runs, one folder or file per assistant and device, and the answer keys used                                        |
 
 ## Areas
 
-| Area                         | Tasks | From                                                                  |
-| ---------------------------- | ----- | --------------------------------------------------------------------- |
-| Device actions               | 20    | AndroidWorld, AndroidLab, SPA-Bench, BFCL (parallel calls), tau-bench |
-| Personal recall and memory   | 12    | break-it (memory, update, forget, phone data, implicit context)       |
-| Live camera                  | 8     | break-it; "where did I leave…" from the Project Astra demo (method)   |
-| Files                        | 13    | SPA-Bench (find then read), break-it                                  |
-| Web lookups                  | 16    | FreshQA (fast-changing, false premise), AssistantBench, SimpleQA      |
-| Knowledge and reasoning      | 14    | FreshQA (false premise), break-it                                     |
-| Offline (repeat of 15 tasks) | 15    | the same tasks with the phone in airplane mode                        |
+| Area                          | Tasks | From                                                                                     |
+| ----------------------------- | ----- | ---------------------------------------------------------------------------------------- |
+| Device actions                | 20    | AndroidWorld, AndroidLab, SPA-Bench, BFCL (parallel calls), tau-bench                    |
+| Ways in and the rest of phone | 32    | every row of the feature matrix not covered elsewhere; AndroidWorld (method)             |
+| Personal recall and memory    | 12    | break-it (memory, update, forget, phone data, implicit context)                          |
+| Live camera                   | 8     | break-it; "where did I leave…" from the Project Astra demo (method)                      |
+| Files                         | 13    | SPA-Bench (find then read), break-it                                                     |
+| Making things                 | 9     | writing, code, pictures, video, deep research; quality graded blind                      |
+| Web lookups                   | 16    | FreshQA (fast-changing, false premise), AssistantBench, SimpleQA                         |
+| Knowledge                     | 14    | FreshQA (false premise), break-it                                                        |
+| Reasoning                     | 24    | BIG-Bench Hard, GSM8K, GAIA (method), break-it: time, conditional, ambiguous, follow-ups |
+| Offline (repeat of 26 tasks)  | 26    | the same tasks with the phone in airplane mode                                           |
+
+Each task names a `capability`: a row of the
+[feature matrix](../../docs/research/assistant-feature-matrix.md). `tasks.json` lists the
+capabilities, each with its comparison-table row; `score.py validate` fails if a capability has no
+scored task. Tasks that need hardware the emulator lacks (microphone, watch, car, smart-home hub,
+TalkBack driven by a person) are marked `skip:` for the emulator and run by hand on the phone.
 
 Only MIT, Apache-2.0 or CC-BY task text is reused; benchmarks without such a licence (GAIA,
 MobileAgentBench) lend their method only.
@@ -62,5 +71,16 @@ Results: the `android-emu-h2h-<part>` artefacts, `h2h/results.jsonl` and `h2h/re
 ```bash
 python3 bench/h2h/score.py score results-*.jsonl --keys bench/h2h/results/keys-<date>.json --md report.md
 ```
+
+Comparison tables (pass rate per row and capability, with blind quality where a rubric exists):
+
+```bash
+python3 bench/h2h/score.py judge-export results-*.jsonl sheet.json   # give sheet.json, not its .key.json, to the grader
+python3 bench/h2h/score.py caps results-*.jsonl --keys bench/h2h/results/keys-<date>.json --judged sheet.json
+```
+
+The grader sees the prompt, the rubric and the answers labelled A, B, C in a shuffled order; the
+label key stays with whoever runs the scorer. The same grader scores every assistant's answers to a
+task in one sitting.
 
 Real phone: [PIXEL-PROTOCOL.md](PIXEL-PROTOCOL.md).

@@ -90,7 +90,7 @@ jobs:
           if not flows and m:
               flows = m.group(1).split()
           video = ['video_live', 'video_walk', 'video_desk', 'video_keys', 'video_count', 'video_signs', 'video_files', 'video_more']
-          h2h_parts = ['device-a', 'device-b', 'recall', 'camera', 'files', 'web-a', 'web-b', 'know', 'offline']
+          h2h_parts = ['device-a', 'device-b', 'recall', 'camera', 'files', 'web-a', 'web-b', 'know', 'surface', 'create', 'reason-a', 'reason-b', 'offline']
           if flows:
               vsel = video if 'video' in flows else [f for f in flows if f in video]
               hsel = h2h_parts if 'h2h' in flows else [f[4:] for f in flows if f.startswith('h2h:')]
