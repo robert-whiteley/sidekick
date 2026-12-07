@@ -63,7 +63,12 @@ async function clipTokenizer(): Promise<ClipTokenizer> {
  * stores; null when the models are not there or it fails.
  */
 export async function embedTextFast(text: string): Promise<number[] | null> {
-  if (!fastTextReady()) return null;
+  if (!fastTextReady()) {
+    console.log(
+      `[frame] fast query vector: not ready (vision ${isDownloaded(FAST_EMBED_FILES.vision)}, text ${isDownloaded(FAST_EMBED_FILES.text)}, merges ${isDownloaded(FAST_EMBED_FILES.merges)})`,
+    );
+    return null;
+  }
   try {
     const ids = (await clipTokenizer()).inputIds(text);
     const v = await SidekickNative.embedTextFast(modelPath(FAST_EMBED_FILES.text), ids);

@@ -187,7 +187,7 @@ export async function recallContext(
   const threshold = confidenceThreshold((hitsA.length ? hitsA : hitsB).map((h) => h.sim));
   const best = Math.max(0, ...hitsA.map((h) => h.sim), ...hitsB.map((h) => h.sim));
   console.log(
-    `[recall] search ingested=${ingested} big=${hitsA.length} fast=${hitsB.length} words=${worded.length} best=${best.toFixed(2)} confident=${spaces.map((l) => l.length).join('/') || 'none'}`,
+    `[recall] search ingested=${ingested} big=${hitsA.length} fastq=${fastVec ? 'ok' : 'none'} fast=${hitsB.length} words=${worded.length} best=${best.toFixed(2)} confident=${spaces.map((l) => l.length).join('/') || 'none'}`,
   );
   let matches: FrameHit[] = spaces.length > 1 ? mergeSpaces(spaces) : (spaces[0] ?? []);
 
