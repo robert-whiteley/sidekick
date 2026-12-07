@@ -733,7 +733,7 @@ export const TOOLS: ToolSpec[] = [
   SMART_HOME_TOOL,
   {
     name: 'birthdays',
-    desc: 'birthdays from contacts',
+    desc: 'birthdays from contacts: when a person’s is, how many days until it, who has the next',
     kind: 'info',
     args: { name: s(), within: oneOf(['next', 'week', 'month']) },
   },
@@ -944,7 +944,7 @@ export const TOOLS: ToolSpec[] = [
     // The phone works the weekday out; the model's own guess was a day off ("25 December 2026
     // is a Thursday", a Friday) and gave a weekday to 29 February 2025 (phone, vc16, 1 Dec).
     name: 'date',
-    desc: "today's date, which weekday any date is (or whether the date exists), the date some days before or after a date, days until or since a date, leap years, days in a month",
+    desc: "today's date, which weekday any date is (or whether the date exists), the date some days before or after a date, days until or since a date I give (not a person’s birthday: that is birthdays), leap years, days in a month",
     kind: 'info',
     args: {
       ask: oneOf(
