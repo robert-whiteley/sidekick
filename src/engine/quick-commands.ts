@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
+import { askCameraState, changeAskCamera, takeShot } from './ask-camera';
 import { setLastAnswer } from './last-answer';
 import { planCameraChange } from './camera-settings-logic';
 import { postCodeCards, scanCodes } from './codes';
@@ -103,27 +104,46 @@ async function execute(
       if (startLiveCamera()) return onIphone() ? IPHONE.liveCameraOn : 'Camera on.';
       return 'Tap the camera button to turn it on.';
     }
+    case 'shot': {
+      // Sidekick's own camera on the chat screen takes it (the screen opens the camera if needed).
+      if (!takeShot(cmd.ask)) return 'Open the chat first: the camera is there.';
+      const what = cmd.ask.kind === 'video' ? 'a video' : 'a photo';
+      const wait = cmd.ask.timer ?? askCameraState().setup.timer;
+      return wait > 0 ? `Taking ${what} in ${Math.round(wait)} seconds.` : `Taking ${what}.`;
+    }
     case 'cameraSetting': {
-      if (Platform.OS !== 'android') return IPHONE.cameraSettings;
-      const t = currentTuning();
-      const r = recommended();
-      const lens = getSettings().cameraLens === 'front' ? 'front' : 'back';
-      const plan = planCameraChange(
-        { fps: t.fps, imageDetail: t.imageDetail, lens },
-        { fps: r.fps, imageDetail: r.imageDetail },
-        cmd.change,
-        FPS_OPTIONS,
-      );
-      if (!plan) return null;
-      // Saved settings reach the running camera by themselves (live-camera.ts follows them).
-      asSidekick(() => updateSettings(plan.patch));
-      let reply = plan.reply;
+      // The lens, zoom, flash, brightness and self-timer: Sidekick's own camera, on every phone
+      // (the side, lens and zoom are saved, so the live camera films through them too).
+      const { lens: side, ...rates } = cmd.change;
+      const ask = { ...cmd.ask, lens: cmd.ask?.lens ?? side };
+      const said: string[] = [];
+      const camera = changeAskCamera(ask);
+      if (camera) said.push(camera);
       // A lens is a phone camera: leave a USB camera for the phone's own one.
-      if (plan.patch.cameraLens && safe(usbActive)) {
+      if (camera && ask.lens && Platform.OS === 'android' && safe(usbActive)) {
         setCamera(PHONE_CAMERA);
-        reply += ' Switched from the USB camera to the phone camera.';
+        said.push('Switched from the USB camera to the phone camera.');
       }
-      return reply;
+      // Frame rate and image detail: the live camera, Android only.
+      if (rates.fps !== undefined || rates.frames || rates.detail) {
+        if (Platform.OS !== 'android') said.push(IPHONE.cameraSettings);
+        else {
+          const t = currentTuning();
+          const r = recommended();
+          const plan = planCameraChange(
+            { fps: t.fps, imageDetail: t.imageDetail, lens: 'back' },
+            { fps: r.fps, imageDetail: r.imageDetail },
+            rates,
+            FPS_OPTIONS,
+          );
+          if (plan) {
+            // Saved settings reach the running camera by themselves (live-camera.ts follows them).
+            asSidekick(() => updateSettings(plan.patch));
+            said.push(plan.reply);
+          }
+        }
+      }
+      return said.length ? said.join(' ') : null;
     }
     case 'watch': {
       // A small iPhone holds one model at a time: reading each frame would push the chat model out.

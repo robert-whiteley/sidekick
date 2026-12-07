@@ -52,6 +52,14 @@ export const MULTI_CASES: MultiCase[] = [
     p('do:timer', { minutes: 10 }),
   ),
   c(
+    'camera-wide-torch-shot',
+    'three',
+    'Switch to the wide camera, turn the torch on and take a photo',
+    p('do:camera_setting', { lens: 'wide' }, { said: 'Using the wide camera.' }),
+    p('do:phone_setting', { setting: 'torch', on: true }, { said: 'Torch on.' }),
+    p('do:camera', { take: 'photo' }),
+  ),
+  c(
     'call-open',
     'two',
     'Call Mum then open Spotify',

@@ -6,6 +6,7 @@ import SidekickNative, {
   type FrameRef,
 } from '../../modules/sidekick-native';
 import { cameraConfigFor, cameraNotice, cameraStartTook, iphoneCameraConfig } from './camera-logic';
+import { liveLens } from './ask-camera-logic';
 import { currentTuning } from './device-profile';
 import { isDownloaded, modelPath } from './downloads';
 import { fastVisionReady, fetchFastEmbedderInBackground } from './fast-embed';
@@ -100,7 +101,8 @@ function config() {
     ...cameraConfigFor(
       currentTuning(),
       getSettings().cameraWhileLocked !== false,
-      getSettings().cameraLens === 'front' ? 'front' : 'back',
+      liveLens(getSettings()),
+      getSettings().cameraLens === 'front' ? 1 : (getSettings().cameraZoom ?? 1),
     ),
     embedModelPath: isDownloaded(EMBEDDER_FILE) ? modelPath(EMBEDDER_FILE) : null,
     dims: EMBED_DIMS,

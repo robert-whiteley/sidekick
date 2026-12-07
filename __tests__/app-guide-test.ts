@@ -144,8 +144,8 @@ describe('the prompt part', () => {
     // (5600), automations, the reminders list, smart home and health, and the record of what
     // Sidekick did, several requests in one: 6281 with all of wave 2 (1.0.3); see
     // prompt-sizes-test.ts.
-    // 6480 with the phone's state and controls, Sidekick's own state (5 Dec) and Live captions.
-    expect(aboutAppPart(android).length).toBeLessThan(6590);
+    // 6480 with the phone's state and controls, Sidekick's own state (5 Dec) and Live captions; 6776 with the camera's controls and shots by asking and meeting notes.
+    expect(aboutAppPart(android).length).toBeLessThan(6800);
   });
 
   it('brings only the half the model said the question is about', () => {
@@ -159,9 +159,9 @@ describe('the prompt part', () => {
     expect(how).not.toMatch(/You can:/);
     // 3905 with all of wave 2 (1.0.3).
     // 4064 with the phone's state and controls and Sidekick's own state (5 Dec).
-    expect(can.length).toBeLessThan(4175);
+    expect(can.length).toBeLessThan(4250);
     // 3041 with all of wave 2 (1.0.3).
-    expect(how.length).toBeLessThan(3100);
+    expect(how.length).toBeLessThan(3210);
     expect(aboutAppPart(android, 'both')).toBe(aboutAppPart(android));
   });
 

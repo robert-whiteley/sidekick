@@ -227,6 +227,8 @@ export const INTERNAL_KEYS: Partial<Record<keyof Settings, string>> = {
   lastDriveBackupAt: 'when Drive last took a backup',
   measuredTokPerSec: 'measured model speed',
   measuredVoiceFirstSoundMs: 'measured voice start-up',
+  cameraBackLens: "the camera's lens, chosen with its own buttons or by asking",
+  cameraZoom: "the camera's zoom, chosen with its own buttons or by asking",
 };
 
 // --- Every setting ---

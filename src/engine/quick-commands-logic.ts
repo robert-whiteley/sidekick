@@ -5,6 +5,7 @@
  * Pure parsing; tested in __tests__/quick-commands-test.ts.
  */
 
+import type { CameraAsk, ShotAsk } from './ask-camera-logic';
 import type { CameraChange } from './camera-settings-logic';
 
 export type VoiceCommand =
@@ -17,7 +18,9 @@ export type VoiceCommand =
   | { type: 'watchList' }
   | { type: 'scan' }
   /** Frame rate, phone lens, image detail (picked by the tool router, no fixed phrases). */
-  | { type: 'cameraSetting'; change: CameraChange };
+  | { type: 'cameraSetting'; change: CameraChange; ask?: CameraAsk }
+  /** A photo or short video taken with Sidekick's own camera. */
+  | { type: 'shot'; ask: ShotAsk };
 
 /** Speech speed limits (1 = normal). */
 export const MIN_RATE = 0.5;

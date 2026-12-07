@@ -559,8 +559,9 @@ const COLD_GLOSS: Record<string, string> = {
   find_phone: 'ring this phone',
   speech_speed: 'how fast you speak (speech speed)',
   listening: 'start or stop listening around me',
-  camera: 'live camera on or off',
-  camera_setting: 'how the live camera works: front or back (selfie), fewer pictures, detail',
+  camera: 'live camera on or off, or take a photo or video with it',
+  camera_setting:
+    'how the live camera works: front or back (selfie), wide or tele lens, zoom, flash, brightness, self-timer, fewer pictures, detail',
   app_setting:
     "Sidekick's own settings and permissions (online lookup, listening, privacy, voices, models, being the phone's assistant), or delete what Sidekick saved (the last hour, today, everything)",
   missed: 'my unread notifications; clear or snooze them',
@@ -690,6 +691,8 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['At 8 tonight read me the headlines', 'routine'],
   ['Switch the camera on', 'camera'],
   ['Use the back camera and lower the frame rate', 'camera_setting'],
+  // The Ask camera's zoom and self-timer went to look and timer (cloud bench, 5 Dec).
+  ['Zoom out and set a 10 second self-timer', 'camera_setting'],
   ["Don't listen in for a while", 'listening'],
   ['Let me know when a dog comes into view', 'watch'],
   ['Repeat that please', 'repeat'],

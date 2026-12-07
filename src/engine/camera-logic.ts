@@ -9,11 +9,13 @@ const HEIGHT = { low: 480, medium: 720, high: 1080 } as const;
 export function cameraConfigFor(
   t: Pick<Tuning, 'fps' | 'imageDetail' | 'videoKeepHours'>,
   whileLocked = true,
-  lens: 'back' | 'front' = 'back',
+  lens: 'back' | 'front' | 'wide' | 'tele' = 'back',
+  zoom = 1,
 ) {
   return {
     source: 'auto',
     lens,
+    zoom,
     sampleFps: t.fps,
     videoHeight: HEIGHT[t.imageDetail],
     keepVideoHours: t.videoKeepHours,

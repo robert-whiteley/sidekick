@@ -35,6 +35,7 @@ export type GuideControl = {
 
 const CHAT = 'src/features/ask/AskScreen.tsx';
 const COMPOSER = 'src/features/ask/Composer.tsx';
+const CAMERA_VIEW = 'src/features/ask/AskCameraView.tsx';
 const HEADER = 'src/features/ask/ChatHeader.tsx';
 
 export const CONTROLS: GuideControl[] = [
@@ -82,16 +83,20 @@ export const CONTROLS: GuideControl[] = [
       'by it while on; switch it off to stop.',
     detail: 'Video and frames stay on the phone. Filming uses battery and storage while it is on.',
     file: CHAT,
-    marks: [
-      'accessibilityLabel="Take photo"',
-      'accessibilityLabel="Close camera"',
-      "'Live camera memory'",
-    ],
+    marks: ["'Take photo'", 'accessibilityLabel="Close camera"', "'Live camera memory'"],
     ios:
       'In the camera view, the Live switch turns the live camera on: while Sidekick is open ' +
       'it sees what the camera sees, can answer about it and can watch for things. Nothing ' +
       'is recorded or kept, and it stops seeing when the app leaves the screen. Switch it ' +
       'off to stop.',
+  },
+  {
+    id: 'camera-controls',
+    says:
+      'In the camera view, buttons flip the camera and set the light, flash, self-timer and ' +
+      'video; pinch to zoom, tap to focus.',
+    file: CAMERA_VIEW,
+    marks: ['accessibilityLabel="Light"', 'accessibilityLabel="Film a short video"'],
   },
   {
     id: 'attach',
@@ -246,12 +251,18 @@ export const CAN_DO: GuideAbility[] = [
   {
     says:
       'with the live camera on: say what it sees now, watch for something and say when it ' +
-      'appears, and change the camera: front or back, frame rate, detail',
-    tools: ['look', 'watch', 'stop_watching', 'list_watches', 'camera', 'camera_setting'],
+      'appears, and change its frame rate and detail',
+    tools: ['look', 'watch', 'stop_watching', 'list_watches'],
     ios:
       'with the live camera on and Sidekick open: say what it sees now, and watch for ' +
       'something and say when it appears',
     needs: (s) => (s.liveCamera ? null : 'the live camera is off now'),
+  },
+  {
+    says:
+      'take a photo or short video, and set the camera’s lens (front, wide, telephoto), ' +
+      'zoom, flash, self-timer',
+    tools: ['camera', 'camera_setting'],
   },
   {
     says:

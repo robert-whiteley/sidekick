@@ -147,7 +147,11 @@ describe('running a tool', () => {
     const out = await runTool('camera_setting', { lens: 'front', frames: 'more' }, q, quiet, NOW);
     expect(out).toEqual({ kind: 'reply', text: 'Using the front camera.' });
     expect(runParsedCommand).toHaveBeenCalledWith(
-      { type: 'cameraSetting', change: { frames: 'more', lens: 'front', detail: undefined } },
+      {
+        type: 'cameraSetting',
+        change: { frames: 'more', lens: 'front', detail: undefined },
+        ask: { lens: 'front' },
+      },
       q,
       null,
     );

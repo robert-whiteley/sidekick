@@ -1,7 +1,7 @@
 import { onListeningByVoice } from '@/engine/quick-commands';
 import { onNewChatRequest } from '@/engine/new-chat';
 import { pendingRequests } from '@/engine/pending-request';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { useCameraPermissions } from 'expo-camera';
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -248,12 +248,21 @@ import {
   watchRecordings,
 } from '@/engine/shared-doc';
 import type { Attachment } from '@/engine/shared-doc-logic';
+import { askCameraState, setAskShot, setShooter } from '@/engine/ask-camera';
+import {
+  clipName,
+  clipSeconds,
+  countdown,
+  MAX_TIMER_S,
+  type ShotAsk,
+} from '@/engine/ask-camera-logic';
 import { fileFromAttachment } from '@/engine/attached-file';
 import { readInputs } from '@/engine/many-inputs';
 import { type ChatInput, MAX_INPUTS } from '@/engine/many-inputs-logic';
 import type { FileAsk } from '@/engine/save-as';
 import { integrationsNative } from '@/integrations/native';
 import { alsoSaveTakenPhoto } from '@/features/media/save-to-gallery';
+import { AskCameraView, type AskCameraHandle } from './AskCameraView';
 import { AttachmentBar, ComposerAttachments, TextResultActions } from './AttachmentBar';
 import {
   type ComposerPhoto,
@@ -288,6 +297,8 @@ const MIC_HINT = {
 const SCREEN_TTL_MS = 2 * 60_000;
 
 const stripFile = (uri?: string) => uri?.replace(/^file:\/\//, '') ?? null;
+/** The preview needs about this long to change between photos and filming. */
+const MODE_SETTLE_MS = 1000;
 
 /**
  * Try again on [x]: the words it was asked with, shown as before (Ask about this keeps its label),
@@ -397,7 +408,12 @@ export function AskScreen({
     at: number;
     mic: Promise<boolean>;
   } | null>(null);
-  const camera = useRef<CameraView>(null);
+  const camera = useRef<AskCameraHandle>(null);
+  // The self-timer's seconds left, and whether a clip is being filmed (AskCameraView).
+  const [shotCount, setShotCount] = useState<number | null>(null);
+  const [filming, setFilming] = useState(false);
+  const [clipMute, setClipMute] = useState(false);
+  const shootingRef = useRef(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const speaker = useRef<StreamingSpeaker | null>(null);
   /** A spoken answer is still being said: background passes are held until the voice is idle. */
@@ -1176,20 +1192,95 @@ export function AskScreen({
 
   // Shutter tap: the photo waits in the composer (nothing is looked at until Send) and the
   // camera closes. Hold: saved to memory instead, with a voice note while held (released = saved).
-  const takeShot = async () => {
-    if (!cameraOn || captureRef.current) return;
+  // With the video button on, a tap films a short clip instead (a second tap ends it), and the
+  // clip waits in the composer as a file. The self-timer counts down first. Also how a photo or
+  // clip asked for by voice is taken (ask-camera.ts takeShot).
+  const takeShot = async (ask?: ShotAsk) => {
+    if (filming) return void camera.current?.stopClip();
+    if (!cameraOn || captureRef.current || shootingRef.current) return;
+    shootingRef.current = true;
+    const setup = askCameraState().setup;
+    const kind = ask?.kind ?? setup.shot;
     try {
-      const pic = await camera.current?.takePictureAsync({ quality: 0.6, shutterSound: false });
-      const path = stripFile(pic?.uri);
-      if (!path) throw new Error('no photo');
-      attachPhoto({ path, at: Date.now(), from: 'camera' });
-      toGallery(path);
+      const wait = Math.min(MAX_TIMER_S, Math.max(0, ask?.timer ?? setup.timer));
+      const t0 = Date.now();
+      for (let left = wait; left > 0; left = countdown(wait, Date.now() - t0)) {
+        setShotCount(left);
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      setShotCount(null);
+      if (kind === 'video') {
+        // Sound needs the microphone; without it the clip is filmed silent.
+        const sound = await askMicPermission().catch(() => false);
+        if (!sound) setClipMute(true);
+        if (setup.shot !== 'video') setAskShot('video');
+        // The preview takes a moment to change to filming.
+        if (!sound || setup.shot !== 'video')
+          await new Promise((r) => setTimeout(r, MODE_SETTLE_MS));
+        setFilming(true);
+        const clip = stripFile(
+          (await camera.current?.recordClip(clipSeconds(ask?.seconds))) ?? undefined,
+        );
+        if (!clip) throw new Error('no video');
+        openShared({
+          filePath: clip,
+          mime: 'video/mp4',
+          fileName: clipName(new Date()),
+          at: Date.now(),
+        });
+      } else {
+        if (setup.shot !== 'photo') {
+          setAskShot('photo');
+          await new Promise((r) => setTimeout(r, MODE_SETTLE_MS));
+        }
+        // Full detail: a closer look is cut from this file (closer-look.ts).
+        const pic = await camera.current?.takePictureAsync({ quality: 0.9, shutterSound: false });
+        const path = stripFile(pic?.uri);
+        if (!path) throw new Error('no photo');
+        attachPhoto({ path, at: Date.now(), from: 'camera' });
+        toGallery(path);
+      }
       setUseCamera(false);
       setCameraReady(false);
     } catch (e) {
-      setStatus(`Couldn't take the photo: ${e instanceof Error ? e.message : String(e)}`);
+      setStatus(
+        `Couldn't take the ${kind === 'video' ? 'video' : 'photo'}: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    } finally {
+      setShotCount(null);
+      setFilming(false);
+      shootingRef.current = false;
     }
   };
+  const takeShotRef = useRef(takeShot);
+  useEffect(() => {
+    takeShotRef.current = takeShot;
+  });
+  // A photo or clip asked for by voice or typing: the camera opens if it is closed, then shoots.
+  const cameraReadyRef = useRef(false);
+  useEffect(() => {
+    cameraReadyRef.current = cameraOn && cameraReady && !live;
+  });
+  useEffect(() => {
+    setShooter((ask) => {
+      void (async () => {
+        if (!cameraReadyRef.current) {
+          if (!permission?.granted && !(await requestPermission()).granted) {
+            setStatus('Camera permission is needed.');
+            return;
+          }
+          setUseCamera(true);
+          for (let i = 0; i < 50 && !cameraReadyRef.current; i++)
+            await new Promise((r) => setTimeout(r, 100));
+          if (!cameraReadyRef.current) return;
+          // The lens, zoom and light asked for just before settle in first.
+          await new Promise((r) => setTimeout(r, 400));
+        }
+        await takeShotRef.current(ask);
+      })();
+    });
+    return () => setShooter(null);
+  }, [permission?.granted, requestPermission]);
 
   const captureStart = () => {
     if (!cameraOn || captureRef.current || notSaved()) return;
@@ -2630,11 +2721,12 @@ export function AskScreen({
               {live ? (
                 <LiveFrame />
               ) : (
-                <CameraView
+                <AskCameraView
                   ref={camera}
-                  style={styles.flex}
-                  facing="back"
-                  onCameraReady={() => setCameraReady(true)}
+                  onReady={() => setCameraReady(true)}
+                  mute={clipMute}
+                  count={shotCount}
+                  filming={filming}
                 />
               )}
               {live ? <LiveStatus visible={focused} /> : null}
@@ -2672,12 +2764,12 @@ export function AskScreen({
                 <Tappable
                   feedback="dim"
                   hitSlop={0}
-                  style={[styles.shutter, capturing && styles.shutterOn]}
+                  style={[styles.shutter, (capturing || filming) && styles.shutterOn]}
                   onPress={() => void takeShot()}
-                  onLongPress={captureStart}
+                  onLongPress={filming ? undefined : captureStart}
                   onPressOut={() => void captureEnd()}
                   accessibilityRole="button"
-                  accessibilityLabel="Take photo"
+                  accessibilityLabel={filming ? 'Stop filming' : 'Take photo'}
                   accessibilityHint="The photo waits in the message box until you send. Hold to save it to memory with a voice note instead."
                 />
               )}
@@ -2987,7 +3079,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: space.sm,
     left: space.sm,
-    maxWidth: '75%',
+    // The flash button sits beside the close button.
+    maxWidth: '65%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,

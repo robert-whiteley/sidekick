@@ -375,6 +375,21 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['card', 'No, keep it', { do: 'no' }, CARD_TURN],
   ['card', 'Cancel', { do: 'no' }, CARD_TURN],
   ['card', 'Ja, lösch es', { do: 'yes' }, CARD_TURN],
+  // Sidekick's own camera (made up): a shot, and each thing camera_setting changes.
+  ['camera', 'Take a photo', { take: 'photo' }],
+  ['camera', 'Take a picture in ten seconds', { take: 'photo', timer: 10 }],
+  ['camera', 'Film a 15 second video', { take: 'video', seconds: 15 }],
+  ['camera_setting', 'Switch to the wide camera', { lens: 'wide' }],
+  ['camera_setting', 'Use the telephoto lens', { lens: 'tele' }],
+  ['camera_setting', 'Zoom in 3x', { zoom: /^3/ }],
+  ['camera_setting', 'Zoom out', { zoom: 'out' }],
+  ['camera_setting', 'Turn the flash off', { flash: 'off' }],
+  ['camera_setting', 'Set the self-timer to 5 seconds', { timer: 5 }],
+  [
+    'camera_setting',
+    'Use the macro lens and make it brighter',
+    { lens: 'macro', brightness: 'brighter' },
+  ],
   // Live video (Area D): the camera's arguments. In view now: nothing about the past; earlier:
   // the flag (and the time words when said); a count, a clip and first or last when asked.
   ['look', 'What am I looking at?'],
