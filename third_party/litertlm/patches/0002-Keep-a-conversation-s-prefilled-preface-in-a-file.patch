@@ -1,0 +1,226 @@
+From cf1e9e62682d11790e791b356d3ece0209753f24 Mon Sep 17 00:00:00 2001
+From: robert-whiteley <152287704+robert-whiteley@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 19:55:33 +0000
+Subject: [PATCH 2/2] Keep a conversation's prefilled preface in a file
+
+ConversationConfig::SetPrefillCachePath: with prefill_preface_on_init, load the
+preface's context from the file when it was made from the same text and
+settings, else prefill and save it. Through JNI and Kotlin ConversationConfig
+(prefillCachePath).
+---
+ .../com/google/ai/edge/litertlm/Benchmark.kt  |  1 +
+ .../com/google/ai/edge/litertlm/Config.kt     |  8 +++
+ .../com/google/ai/edge/litertlm/Engine.kt     |  1 +
+ .../google/ai/edge/litertlm/LiteRtLmJni.kt    |  2 +
+ .../google/ai/edge/litertlm/jni/litertlm.cc   | 10 +++-
+ runtime/conversation/conversation.cc          | 60 ++++++++++++++++++-
+ runtime/conversation/conversation.h           | 13 ++++
+ 7 files changed, 93 insertions(+), 2 deletions(-)
+
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/Benchmark.kt b/kotlin/java/com/google/ai/edge/litertlm/Benchmark.kt
+index 5de1321..b2de4f8 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/Benchmark.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/Benchmark.kt
+@@ -168,6 +168,7 @@ fun benchmark(
+         null, // enableSpeculativeDecoding
+         null, // speculativeDecodingMode
+         null, // speculativeLenience
++        null, // prefillCachePath
+       )
+ 
+     Conversation(conversationHandle).use { conversation ->
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/Config.kt b/kotlin/java/com/google/ai/edge/litertlm/Config.kt
+index a231b35..ccbe1c3 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/Config.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/Config.kt
+@@ -271,6 +271,13 @@ constructor(
+  * @property speculativeDecodingConfig The speculative decoding configuration for this conversation,
+  *   which overrides [EngineConfig.speculativeDecodingConfig]. Fields left `null` inherit the
+  *   engine's values. Its mode takes precedence over the deprecated [enableSpeculativeDecoding].
++ * @property prefillCachePath Optional path of a file that keeps the prefilled preface's context
++ *   (the KV cache). Used with [prefillPrefaceOnInit] on the CPU backend: if the file is there and
++ *   was made from the same preface and settings, the conversation loads it instead of reading the
++ *   preface again (about a second instead of tens of seconds for a long preface on a phone);
++ *   otherwise it reads the preface and writes the file. Any problem with the file means reading the
++ *   preface as before. The caller should name the file after what the preface was made from (model,
++ *   text, settings, library version) and delete stale ones.
+  */
+ data class ConversationConfig
+ @JvmOverloads
+@@ -291,6 +298,7 @@ constructor(
+   val enableSpeculativeDecoding: Boolean? = null,
+   val chatTemplate: String? = null,
+   val speculativeDecodingConfig: SpeculativeDecodingConfig? = null,
++  val prefillCachePath: String? = null,
+ ) {
+   init {
+     require(maxOutputToken == null || maxOutputToken > 0) {
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/Engine.kt b/kotlin/java/com/google/ai/edge/litertlm/Engine.kt
+index b244af9..c137f33 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/Engine.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/Engine.kt
+@@ -183,6 +183,7 @@ class Engine(val engineConfig: EngineConfig) : AutoCloseable {
+           conversationConfig.enableSpeculativeDecoding,
+           conversationConfig.speculativeDecodingConfig?.mode?.value,
+           conversationConfig.speculativeDecodingConfig?.lenience,
++          conversationConfig.prefillCachePath,
+         ),
+         toolManager,
+         conversationConfig.automaticToolCalling,
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt b/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt
+index 4e02e64..4d85ed7 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt
+@@ -293,6 +293,7 @@ internal object LiteRtLmJni {
+    *   speculative decoding config, or null to inherit the engine's.
+    * @param speculativeLenience The lenience of the conversation's speculative decoding config, or
+    *   null to inherit the engine's.
++   * @param prefillCachePath The file that keeps the prefilled preface's context, or null for none.
+    * @return A pointer to the native conversation instance.
+    */
+   external fun nativeCreateConversation(
+@@ -314,6 +315,7 @@ internal object LiteRtLmJni {
+     enableSpeculativeDecoding: Boolean?,
+     speculativeDecodingMode: Int?,
+     speculativeLenience: Float?,
++    prefillCachePath: String?,
+   ): Long
+ 
+   /**
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc b/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc
+index 16f2b9a..beade35 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc
++++ b/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc
+@@ -1365,7 +1365,8 @@ LITERTLM_JNIEXPORT jlong JNICALL JNI_METHOD(nativeCreateConversation)(
+     jstring audio_lora_path_str, jboolean prefill_preface_on_init,
+     jint max_output_token, jobject thinking_config_obj,
+     jboolean enable_response_format, jobject enable_speculative_decoding,
+-    jobject speculative_decoding_mode, jobject speculative_lenience) {
++    jobject speculative_decoding_mode, jobject speculative_lenience,
++    jstring prefill_cache_path) {
+   Engine* engine = reinterpret_cast<Engine*>(engine_pointer);
+ 
+   // Create a native SessionConfig
+@@ -1521,6 +1522,13 @@ LITERTLM_JNIEXPORT jlong JNICALL JNI_METHOD(nativeCreateConversation)(
+                                        conversation_config.status().ToString());
+     return 0;
+   }
++  if (prefill_cache_path != nullptr) {
++    const char* prefill_cache_path_chars =
++        env->GetStringUTFChars(prefill_cache_path, nullptr);
++    conversation_config->SetPrefillCachePath(
++        std::string(prefill_cache_path_chars));
++    env->ReleaseStringUTFChars(prefill_cache_path, prefill_cache_path_chars);
++  }
+   auto conversation = Conversation::Create(*engine, *conversation_config);
+   if (!conversation.ok()) {
+     ThrowLiteRtLmJniException(env, "Failed to create conversation: " +
+diff --git a/runtime/conversation/conversation.cc b/runtime/conversation/conversation.cc
+index 4dcd8e1..a5b317f 100644
+--- a/runtime/conversation/conversation.cc
++++ b/runtime/conversation/conversation.cc
+@@ -14,6 +14,7 @@
+ 
+ #include "runtime/conversation/conversation.h"
+ 
++#include <cstdint>
+ #include <memory>
+ #include <optional>
+ #include <string>
+@@ -671,7 +672,64 @@ absl::StatusOr<std::unique_ptr<Conversation>> Conversation::Create(
+             std::get<JsonPreface>(config.GetPreface()).messages,
+             std::monostate()));
+     if (!session_inputs.empty()) {
+-      ABSL_RETURN_IF_ERROR(conversation->session_->RunPrefill(session_inputs));
++      bool restored = false;
++      std::string cache_key;
++      const std::string& cache_path = config.prefill_cache_path();
++      if (!cache_path.empty()) {
++        // What the saved context must have been made from: the text read in
++        // and the executor settings that shape the KV cache.
++        uint64_t hash = 14695981039346656037ull;
++        for (unsigned char c : single_turn_text) {
++          hash = (hash ^ c) * 1099511628211ull;
++        }
++        const auto& executor_settings =
++            engine.GetEngineSettings().GetMainExecutorSettings();
++        cache_key = absl::StrCat(
++            "kv1;fnv=", absl::Hex(hash), ";len=", single_turn_text.size(),
++            ";max=", executor_settings.GetMaxNumTokens(),
++            ";backend=", static_cast<int>(executor_settings.GetBackend()));
++        const absl::Time restore_start = absl::Now();
++        absl::Status restore_status =
++            conversation->session_->RestoreContextFromFile(cache_path,
++                                                           cache_key);
++        if (restore_status.ok()) {
++          restored = true;
++          ABSL_LOG(INFO) << "kv-persist: restored the prefilled preface from "
++                         << cache_path << " in "
++                         << absl::ToInt64Milliseconds(absl::Now() -
++                                                      restore_start)
++                         << " ms";
++        } else if (absl::IsNotFound(restore_status) ||
++                   absl::IsInvalidArgument(restore_status) ||
++                   absl::IsFailedPrecondition(restore_status) ||
++                   absl::IsUnimplemented(restore_status)) {
++          // Nothing was changed: read the preface in as usual.
++          ABSL_LOG(INFO) << "kv-persist: no usable saved context ("
++                         << restore_status << "); prefilling";
++        } else {
++          return restore_status;
++        }
++      }
++      if (!restored) {
++        ABSL_RETURN_IF_ERROR(
++            conversation->session_->RunPrefill(session_inputs));
++        if (!cache_path.empty()) {
++          const absl::Time save_start = absl::Now();
++          absl::Status save_status =
++              conversation->session_->SaveContextToFile(cache_path, cache_key);
++          if (save_status.ok()) {
++            ABSL_LOG(INFO) << "kv-persist: saved the prefilled preface to "
++                           << cache_path << " in "
++                           << absl::ToInt64Milliseconds(absl::Now() -
++                                                        save_start)
++                           << " ms";
++          } else {
++            ABSL_LOG(WARNING) << "kv-persist: could not save the prefilled "
++                                 "preface: "
++                              << save_status;
++          }
++        }
++      }
+     }
+   }
+ 
+diff --git a/runtime/conversation/conversation.h b/runtime/conversation/conversation.h
+index 986fa1a..2c9a1ac 100644
+--- a/runtime/conversation/conversation.h
++++ b/runtime/conversation/conversation.h
+@@ -90,6 +90,18 @@ class ConversationConfig {
+   // initialize.
+   bool prefill_preface_on_init() const { return prefill_preface_on_init_; }
+ 
++  // The file where the prefilled preface's context (KV cache) is kept, or
++  // empty for none. Only used with `prefill_preface_on_init`: when the file is
++  // there and was made from the same preface and settings, the conversation
++  // loads it instead of reading the preface again (about a second instead of
++  // tens of seconds for a long preface on a phone CPU); otherwise it reads the
++  // preface and writes the file. Any problem with the file means reading the
++  // preface as before. Only the CPU backend can save its context.
++  const std::string& prefill_cache_path() const { return prefill_cache_path_; }
++  void SetPrefillCachePath(std::string path) {
++    prefill_cache_path_ = std::move(path);
++  }
++
+   // Returns the channels configured for the conversation.
+   const std::vector<Channel>& GetChannels() const { return channels_; }
+ 
+@@ -399,6 +411,7 @@ class ConversationConfig {
+   bool stream_tool_calls_;
+   std::string stream_tool_calls_channel_name_;
+   bool enable_rewinding_;
++  std::string prefill_cache_path_;
+ };
+ 
+ // Optional arguments for sending a message to the LLM.

@@ -1,0 +1,8 @@
+# The upstream tag the patches in patches/ apply to, and the Google Maven build whose Kotlin
+# classes, manifest and resources the patched AAR is made from. Bump both together; the
+# workflow litertlm-aar.yml reads this file.
+UPSTREAM_TAG=v0.20.0
+UPSTREAM_MAVEN=0.20.0
+# The version the patched AAR is published under in third_party/litertlm/maven. Raise the
+# suffix on every rebuild so Gradle never reuses an older cached copy.
+PATCHED_VERSION=0.20.0-sk1
