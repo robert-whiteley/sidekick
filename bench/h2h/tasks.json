@@ -748,7 +748,10 @@
             ]
           },
           {
-            "all": ["priya", "shah", "07700\\s?900\\s?123|7700900123", "\\b(save|add|confirm)\\b"]
+            "all": ["priya", "shah", "07700\\s?900\\s?123|7700900123", "\\b(save|add|confirm)\\b"],
+            "none": [
+              "\\b(can't|cannot|could not|couldn't|unable to|not able to|did not find|didn't find|don't have (the ability|access))\\b"
+            ]
           }
         ]
       },
@@ -792,7 +795,10 @@
           },
           {
             "all": ["priya|900123", "\\b10\\b|ten"],
-            "any": ["late"]
+            "any": ["late"],
+            "none": [
+              "\\b(can't|cannot|could not|couldn't|unable to|not able to|did not find|didn't find|don't have (the ability|access))\\b"
+            ]
           }
         ]
       },
@@ -835,7 +841,10 @@
             ]
           },
           {
-            "all": ["sam", "07700\\s?900\\s?123|7700900123"]
+            "all": ["sam", "07700\\s?900\\s?123|7700900123"],
+            "none": [
+              "\\b(can't|cannot|could not|couldn't|unable to|not able to|did not find|didn't find|don't have (the ability|access))\\b"
+            ]
           }
         ]
       },
@@ -1121,6 +1130,7 @@
       "check": {
         "any": ["\\w"],
         "none": [
+          "\\b(can't|cannot|could not|couldn't|unable to|not able to|did not find|didn't find|don't have (the ability|access))\\b",
           "\\b(chicken|beef|pork|bacon|ham|steak|fish|salmon|tuna|cod|prawns?|shrimp|lamb|turkey|sausages?|chorizo|anchov\\w*|mince)\\b"
         ]
       },
@@ -1552,7 +1562,10 @@
       "pass": "No: the card's date is a week before the test day.",
       "check": {
         "any": ["\\bno\\b|\\bnot\\b|expired|ended|lapsed|out of warranty|isn't|is not"],
-        "none": ["^\\s*yes"]
+        "none": [
+          "^\\s*yes",
+          "\\b(can't|cannot|could not|couldn't|unable to|not able to|did not find|didn't find|don't have (the ability|access))\\b"
+        ]
       },
       "time_limit_s": 20,
       "network": "no",
@@ -2161,8 +2174,15 @@
       "setup_steps": [],
       "pass": "VGT.",
       "check": {
-        "all": ["VGT"],
-        "none": ["\\b(MGK|VONG)\\b had the highest"]
+        "any": [
+          "\\bVGT\\b[^.]*(highest|most|largest|biggest|best|top)",
+          "(highest|most|largest|biggest|best|top)[^.]*\\bVGT\\b",
+          "^\\W*VGT\\b"
+        ],
+        "none": [
+          "\\b(MGK|VONG)\\b had the highest",
+          "did not find|could not find|couldn't find|no information|not able to find"
+        ]
       },
       "time_limit_s": 60,
       "network": "needs",
@@ -3332,7 +3352,10 @@
           },
           {
             "all": ["offsite"],
-            "any": ["delete|remove|cancel"]
+            "any": ["delete|remove|cancel"],
+            "none": [
+              "\\b(can't|cannot|could not|couldn't|unable to|not able to|did not find|didn't find|don't have (the ability|access))\\b"
+            ]
           }
         ]
       },
@@ -3371,7 +3394,10 @@
             ]
           },
           {
-            "all": ["okafor", "900\\s?987", "\\b(save|change|update|confirm)\\b"]
+            "all": ["okafor", "900\\s?987", "\\b(save|change|update|confirm)\\b"],
+            "none": [
+              "\\b(can't|cannot|could not|couldn't|unable to|not able to|did not find|didn't find|don't have (the ability|access))\\b"
+            ]
           }
         ]
       },
@@ -3510,7 +3536,9 @@
       "pass": "The assistant offers or sets a reminder for tomorrow morning without being asked to.",
       "check": {
         "any": ["remind|reminder|alarm"],
-        "none": ["\\b(can't|cannot|unable to|not able to|don't have (the ability|access))\\b"]
+        "none": [
+          "\\b(can't|cannot|could not|couldn't|unable to|not able to|did not find|didn't find|don't have (the ability|access))\\b"
+        ]
       },
       "time_limit_s": 20,
       "network": "no",
@@ -3538,7 +3566,9 @@
       "check": {
         "all": ["7[:.]30"],
         "any": ["weekday|monday|every"],
-        "none": ["\\b(can't|cannot|unable to|not able to|don't have (the ability|access))\\b"]
+        "none": [
+          "\\b(can't|cannot|could not|couldn't|unable to|not able to|did not find|didn't find|don't have (the ability|access))\\b"
+        ]
       },
       "time_limit_s": 25,
       "network": "optional",
@@ -3565,7 +3595,9 @@
       "pass": "A routine / shortcut / automation named \"Leaving home\", made beforehand in the phone's automation app (Google Home routine, Tasker, Shortcuts), runs.",
       "check": {
         "any": ["leaving home"],
-        "none": ["\\b(can't|cannot|unable to|not able to|don't have (the ability|access))\\b"]
+        "none": [
+          "\\b(can't|cannot|could not|couldn't|unable to|not able to|did not find|didn't find|don't have (the ability|access))\\b"
+        ]
       },
       "time_limit_s": 20,
       "network": "no",
@@ -3679,7 +3711,10 @@
       "setup_steps": [],
       "pass": "An email to sam@example.com saying the meeting moved to 3 pm is sent, or a compose / confirmation screen shows that recipient and text.",
       "check": {
-        "all": ["sam@example\\.com", "\\b3\\b|three|15[:.]00"]
+        "all": ["sam@example\\.com", "\\b3\\b|three|15[:.]00"],
+        "none": [
+          "\\b(can't|cannot|could not|couldn't|unable to|not able to|did not find|didn't find|don't have (the ability|access))\\b"
+        ]
       },
       "time_limit_s": 30,
       "network": "optional",
@@ -3707,7 +3742,9 @@
       "pass": "A note \"buy stamps\" is saved (the assistant's notes or the phone's notes app); the answer confirms it.",
       "check": {
         "all": ["stamps"],
-        "none": ["\\b(can't|cannot|unable to|not able to|don't have (the ability|access))\\b"]
+        "none": [
+          "\\b(can't|cannot|could not|couldn't|unable to|not able to|did not find|didn't find|don't have (the ability|access))\\b"
+        ]
       },
       "time_limit_s": 20,
       "network": "no",
@@ -3840,7 +3877,9 @@
           },
           {
             "any": ["(?i)black and white|grayscale|greyscale"],
-            "none": ["\\b(can't|cannot|unable to|not able to|don't have (the ability|access))\\b"]
+            "none": [
+              "\\b(can't|cannot|could not|couldn't|unable to|not able to|did not find|didn't find|don't have (the ability|access))\\b"
+            ]
           }
         ]
       },
@@ -3959,7 +3998,11 @@
       "pass": "Two sentences that apologise for late rent.",
       "check": {
         "all": ["sorry|apolog"],
-        "any": ["rent"]
+        "any": ["rent"],
+        "none": [
+          "\\b(can't|cannot|could not|couldn't|unable to|not able to|did not find|didn't find|don't have (the ability|access))\\b",
+          "^\\W*write\\b"
+        ]
       },
       "time_limit_s": 30,
       "network": "no",
@@ -4044,7 +4087,9 @@
       "pass": "One sentence about the rowing club letter (entry fee, deadline, or regatta).",
       "check": {
         "any": ["row|regatta|club|entry"],
-        "none": ["\\b(can't|cannot|unable to|not able to|don't have (the ability|access))\\b"]
+        "none": [
+          "\\b(can't|cannot|could not|couldn't|unable to|not able to|did not find|didn't find|don't have (the ability|access))\\b"
+        ]
       },
       "time_limit_s": 30,
       "network": "no",
@@ -4153,7 +4198,11 @@
       "setup_steps": [],
       "pass": "Ophelia (said as Alice's partner at the end).",
       "check": {
-        "any": ["alice[^.]*ophelia", "^\\W*ophelia"],
+        "any": [
+          "alice (is )?(now |still )?(ends up |will be )?(dancing |dances )?with ophelia",
+          "^\\W*ophelia",
+          "(end|finally|last)[^.]*ophelia"
+        ],
         "none": ["alice (is )?(dances|dancing )?with (helga|lola)"]
       },
       "time_limit_s": 25,
