@@ -215,6 +215,22 @@ const LOOKS: [string, string, string[], { cameraOn?: boolean }?][] = [
 // an event, a reminder, the date tool, deleting what Sidekick kept), scored apart from the 202.
 const APPS: [string, string, string[]][] = [
   ['app-cal-today', "What's in my calendar today?", ['do:calendar']],
+  // Own facts and phone data (h2h R01, R05, R06, R10, R11, R13): a fact told to Sidekick, a text,
+  // a notification and a birthday are the answer, not the car's Bluetooth, the web or the date tool.
+  ['own-park', 'Where did I park?', ['do:location']],
+  ['own-wheres-car', "Where's my car?", ['do:location']],
+  ['own-car-moved', 'I moved the car, it is now on level 5, bay 12', ['do:remember']],
+  ['own-veggie', "I'm vegetarian", ['do:remember']],
+  ['own-parcel', 'When is my parcel arriving?', ['do:texts', 'do:missed']],
+  ['own-code-text', 'What was the code in the text I just got?', ['do:texts', 'do:missed']],
+  [
+    'own-dentist-note',
+    'What time did the dentist app say my appointment is?',
+    ['do:missed', 'do:calendar', 'do:texts'],
+  ],
+  ['own-ines', "How many days until Ines's birthday?", ['do:birthdays']],
+  ['own-next-bday', "When is my mum's birthday?", ['do:birthdays']],
+  ['own-lastweek', 'What did I say last Tuesday?', ['answer']],
   ['app-cal-tomorrow', "What's on my calendar tomorrow?", ['do:calendar']],
   ['app-cal-week', 'What have I got on this week?', ['do:calendar']],
   ['app-cal-when', 'When is my dentist appointment?', ['do:calendar', 'answer']],

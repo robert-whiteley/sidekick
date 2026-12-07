@@ -331,6 +331,9 @@ for l in sys.stdin:
     [ -s "$H2H_RUN/$id.answer" ] && break
   done
   shot "h2h-$id"
+  # A forget is asked on a card (nothing is removed before the yes): the tap is the person's, as
+  # with a message's Send, and not counted against any assistant.
+  if has '^Forget$'; then tap '^Forget$' >/dev/null; sleep 3; fi
   if [[ $flags =~ watch=([0-9]+) ]]; then
     watch=${BASH_REMATCH[1]}
     : >"$H2H_RUN/$id.notify"

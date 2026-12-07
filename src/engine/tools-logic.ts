@@ -512,6 +512,7 @@ export const TOOLS: ToolSpec[] = [
     desc: 'read out my text messages (SMS): new ones, the last one, or those from someone',
     kind: 'info',
     args: {
+      about: s('what to find'),
       from: s('person, as said'),
       last: bool(false),
       unread: bool(false),
@@ -898,6 +899,7 @@ export const TOOLS: ToolSpec[] = [
     desc: 'short summary of my unread notifications (what I missed), by person and app; or clear, snooze them',
     kind: 'info',
     args: {
+      about: s('what to find'),
       do: oneOf(['summary', 'clear', 'snooze']),
       from: s('app or person; left out for all'),
       minutes: num(1, 1440),

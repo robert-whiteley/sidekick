@@ -72,7 +72,9 @@ import {
 } from '@/web/lookup-logic';
 import type { Moment } from '@/memory/store';
 import { FACT_LIMIT, MEMORY_LIMIT, memoryContext, pickFacts } from './prompt-budget';
+import { scrubChat } from '@/memory/forget-scope-logic';
 import {
+  afterFactsForgotten,
   deleteMoment,
   rememberExchange,
   rememberPhotoQuestion,
@@ -300,6 +302,15 @@ export function conversation(): Conversation {
 }
 
 setChatStartSource(() => chatPrompt(conversation().state));
+// Forgetting a fact takes it out of the chat too: the turns that carry it and the summary's
+// sentences (memory/forget-scope-logic.ts); the model's chat starts again from what is left.
+afterFactsForgotten?.push((needles) => {
+  const c = conversation();
+  c.state = scrubChat(c.state, needles);
+  saveChatState(c.state);
+  prepareChat(chatPrompt(c.state));
+  lastExchange = c.state.turns.at(-1);
+});
 // The sorter's prompt reads the same in every state of the chat (decide-logic.ts keptTools), so
 // it and the reply pass's are read in once after each load, ahead of the first question.
 setKeptPromptsSource(() => [sorterSystem(!!getSettings().smartHome), REPLY_SYSTEM]);

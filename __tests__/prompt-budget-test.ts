@@ -44,6 +44,10 @@ describe('pickFacts', () => {
   it('keeps the given (newest-first) order when nothing matches', () => {
     expect(pickFacts(facts, 'Hello there', 2)).toEqual(facts.slice(0, 2));
   });
+  it('lists the picked facts newest first, so a fact told later is read before the old one', () => {
+    const f = ['The car is now on level 5', 'Wifi password is otter42', 'Car is parked on level 3'];
+    expect(pickFacts(f, 'Where is the car parked on which level?', 2)).toEqual([f[0], f[2]]);
+  });
   it('caps at the limit', () => {
     const many = Array.from({ length: 20 }, (_, i) => `fact ${i}`);
     expect(pickFacts(many, 'anything')).toHaveLength(FACT_LIMIT);
