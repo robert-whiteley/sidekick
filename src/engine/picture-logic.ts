@@ -31,6 +31,23 @@ export function pictureCheckAllows(reply: string): boolean {
   return !!m && m[1].toLowerCase() === 'no';
 }
 
+/**
+ * A chart, graph or plot is drawn by the app's chart code from numbers (save_as with format
+ * chart), never by the picture model: this says which kind was asked for, or null when the
+ * question is not about a chart. The small model sometimes picks make_picture for "make a bar
+ * chart", so the router checks the question as well.
+ */
+export function chartAsked(question: string): 'bar' | 'line' | 'pie' | 'scatter' | null {
+  // A kind named with its word ("scatter plot") wins over a bare "plot".
+  const named = /\b(bar|column|line|pie|scatter|dot)\s+(?:chart|graph|plot)\b/i.exec(question);
+  if (!named && !/\b(?:chart|graph|plot)\b/i.test(question)) return null;
+  const k = (named?.[1] ?? '').toLowerCase();
+  if (k === 'pie') return 'pie';
+  if (k === 'line') return 'line';
+  if (k === 'scatter' || k === 'dot') return 'scatter';
+  return 'bar';
+}
+
 export type PictureOffer = { offer: boolean; note?: string; why?: 'iphone' | 'cpu' | 'ram' };
 
 /**

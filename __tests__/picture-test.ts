@@ -7,6 +7,7 @@ import { ERASE_FILE, PICTURE_FILES, UPSCALE_FILE } from '@/engine/models';
 import { editCall, editModel, editReply, upscaleRefusal } from '@/engine/photo-edit-logic';
 import { NOT_IN_ROUTINES, validateCall } from '@/engine/tools-logic';
 import {
+  chartAsked,
   PICTURE_BLOCKED,
   PICTURE_STOPPED,
   pictureCheckAllows,
@@ -224,4 +225,15 @@ test('a saved picture comes back under its answer, with Report, and no camera fr
   expect(a.media).toEqual([{ momentAt: 0, kind: 'photo', path: '/data/pictures/1000.png' }]);
   expect(a.picture).toEqual({ prompt: 'draw a fox' });
   expect([q.momentId, a.momentId]).toEqual([3, 3]); // Edit / Try again can take it back
+});
+
+test('a chart, graph or plot is the chart code, never the picture model', () => {
+  expect(chartAsked('Make a bar chart of that')).toBe('bar');
+  expect(chartAsked('Now as a pie chart')).toBe('pie');
+  expect(chartAsked('Make a line chart of the temperature in Oslo for each month')).toBe('line');
+  expect(chartAsked('Bar chart: 東京 14, 大阪 9, 名古屋 5')).toBe('bar');
+  expect(chartAsked('plot these as a scatter plot')).toBe('scatter');
+  expect(chartAsked('Graph the population')).toBe('bar');
+  expect(chartAsked('Draw me a fox in watercolour')).toBeNull();
+  expect(chartAsked('Make a picture of a bar')).toBeNull();
 });

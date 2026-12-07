@@ -240,18 +240,28 @@ export async function recallContext(
     // Honest about why: the camera kept nothing then, or nothing it kept matches.
     const span = win ?? { from: 0, to: now.getTime() + 1 };
     const kept = (await deps.anyFrames?.(span.from, span.to).catch(() => true)) ?? true;
-    const weak = [...hitsA, ...hitsB].sort((a, b) => b.sim - a.sim)[0];
+    const weakHits = [...hitsA, ...hitsB].sort((a, b) => b.sim - a.sim);
+    const weak = weakHits[0];
     const none = kept ? 'matched' : 'kept';
+    // Nothing matched: still show the nearest frames the camera kept, so the owner can see for
+    // themselves, and the reply says they are only the nearest.
+    const seen = new Set<number>();
+    const nearest = (none === 'matched' ? weakHits : [])
+      .filter((h) => h.path && !seen.has(h.id) && !!seen.add(h.id))
+      .slice(0, Math.max(1, Math.min(2, shown)));
+    const images = nearest.flatMap((h) => (h.path ? [h.path] : []));
     return {
       ...EMPTY('recall', sort),
+      images,
       none,
       count: plan.includes('count') ? 0 : undefined,
       promptPart: bundlePrompt(
         {
           mode: 'recall',
           at: [],
-          frames: 0,
+          frames: images.length,
           none,
+          nearest: images.length,
           closest: weak && weak.sim >= 0.12 ? weak.at : undefined,
         },
         now.getTime(),

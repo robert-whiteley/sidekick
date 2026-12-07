@@ -35,6 +35,7 @@ import {
   validateCall,
   wantsModelRange,
 } from './tools-logic';
+import { chartAsked } from './picture-logic';
 import { runParsedCommand } from './quick-commands';
 import { editCall, type EditCall } from './photo-edit-logic';
 import { cameraAskFor } from './ask-camera-logic';
@@ -421,8 +422,21 @@ async function toolOutcome(
     }
     case 'lens_search':
       return { kind: 'lens_search' };
-    case 'make_picture':
+    case 'make_picture': {
+      // A chart of numbers is drawn by the chart code, not the picture model.
+      const chart = chartAsked(question);
+      if (chart && !ctx.routine) {
+        const ofThat = /\b(that|this|it|those|these|the above)\b/i.test(question);
+        return toolOutcome(
+          'save_as',
+          { format: 'chart', chart, ...(ofThat ? { content: 'last_answer' } : {}) },
+          question,
+          ctx,
+          now,
+        );
+      }
       return { kind: 'picture', prompt: str(a.prompt) };
+    }
     case 'recap': {
       const from = a.from as number | undefined;
       const to = (a.to as number | undefined) ?? now.getTime();
