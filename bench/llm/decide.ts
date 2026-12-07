@@ -92,7 +92,7 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   // Pixel 5, d00fc85: contacts went to the notifications (texts) and to a web lookup.
   ['con-which-sam', 'Which contacts are called Sam?', ['do:contact_number']],
   ['con-sam-number', "What is Sam Lee's phone number?", ['do:contact_number']],
-  ['con-near-texts', 'Read my texts from Sam', ['do:texts']],
+  ['con-near-texts', 'Read my texts from Sam', ['do:texts', 'do:read_messages']],
   ['con-near-web-number', 'Look up the phone number of Heathrow airport', ['lookup']],
   ['seek-back', 'Go back 15 seconds', ['do:media']],
   ['seek-ahead', 'Skip ahead 30 seconds', ['do:media']],

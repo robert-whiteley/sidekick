@@ -603,7 +603,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'timer',
-    desc: 'start or cancel countdowns of minutes or seconds',
+    desc: 'start or cancel timers, all or one: a countdown of minutes or seconds (not an alarm clock)',
     kind: 'action',
     args: {
       minutes: num(0.1, 1440, false, 'may be a fraction, e.g. 1.5 for 90 seconds'),
@@ -646,12 +646,12 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'media',
-    desc: 'control playback (pause, skip, jump seconds, stop), or say what plays',
+    desc: 'control what plays: pause, skip, stop, rewind or fast-forward some seconds, or say what plays',
     kind: 'action',
     args: {
       command: {
         ...oneOf(['play', 'pause', 'skip', 'previous', 'stop', 'forward', 'back', 'what'], true),
-        desc: 'skip goes to the next song; forward, back jump',
+        desc: 'skip goes to the next song; forward, back move some seconds in this one',
       },
       seconds: { type: 'number' },
     },
@@ -1084,7 +1084,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'contact_number',
-    desc: 'my contacts: people, numbers, emails',
+    desc: 'my contacts: who is called a name, a person’s phone number or email',
     kind: 'info',
     args: { name: req() },
   },

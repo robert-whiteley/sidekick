@@ -720,6 +720,11 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ["Don't listen in for a while", 'listening'],
   ['Let me know when a dog comes into view', 'watch'],
   ['Repeat that please', 'repeat'],
+  // Phone check (Pixel 5, d00fc85): a jump of seconds set a timer or repeated the last reply, "cancel
+  // all my timers" turned off an alarm, a contact's number went to a web lookup.
+  ['Skip back 20 seconds in this song', 'media'],
+  ['Delete every timer I have', 'timer'],
+  ["What is Tom Baker's mobile number?", 'contact_number'],
   ['Play back what Tom said in the meeting', 'play_recording'],
   ['Get me a taxi to the station', 'ride'],
   // Asking whether a switch is on reads it; it went to phone_setting (cloud bench, 5 Dec).
