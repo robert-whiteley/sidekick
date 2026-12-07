@@ -2758,14 +2758,16 @@ and `remember` says "not a span of time". Sorter prompt budgets raised by 73 cha
 prompt 11,383 → 11,456). Cloud runner, one run each, main's three latest runs: decide 201/219, fill
 354–357/413, context 95–96/106, multi 44/53, sheet 20/20.
 
-| Run (head)                                   | decide  | own life | state tools | fill    | context | multi | sheet   | charts (4) | forget (4) |
-| -------------------------------------------- | ------- | -------- | ----------- | ------- | ------- | ----- | ------- | ---------- | ---------- |
-| 47833713026 (4eac998, before)                | 201/219 | 217/252  | 52/63       | 357/413 | not run | 44/53 | not run | 0          | 0          |
-| 47859965861 (5455205, wording + 2 examples)  | 198/219 | 220/252  | 57/63       | 357/413 | 98/106  | 44/53 | 20/20   | 4          | 3          |
-| 47866599809 (eaecd40, wording only, shipped) | 201/219 | 217/252  | 56/63       | 356/413 | 96/106  | 42/53 | 20/20   | 3          | 0          |
+| Run (head)                                      | decide  | own life | state tools | fill    | context | multi | sheet   | charts (4) | forget (4) |
+| ----------------------------------------------- | ------- | -------- | ----------- | ------- | ------- | ----- | ------- | ---------- | ---------- |
+| 47833713026 (4eac998, before)                   | 201/219 | 217/252  | 52/63       | 357/413 | not run | 44/53 | not run | 0          | 0          |
+| 47859965861 (5455205, wording + 2 examples)     | 198/219 | 220/252  | 57/63       | 357/413 | 98/106  | 44/53 | 20/20   | 4          | 3          |
+| 47866599809 (eaecd40, wording only, shipped)    | 201/219 | 217/252  | 56/63       | 356/413 | 96/106  | 42/53 | 20/20   | 3          | 0          |
+| 47873344511 (c647347, wording + forget example) | 200/219 | 214/252  | 57/63       | 359/413 | 94/106  | 43/53 | 20/20   | 4          | 3          |
 
 The two made-up examples ("Forget what you picked up in the last quarter hour" → app_setting, "Plot
 those figures as a graph" → save_as) fixed the chart and forget cases but flipped unrelated ones
-(Brazil's language to lookup, "write a text I could send" to message), so they were taken out. With
+(Brazil's language to lookup, "write a text I could send" to message), so they were taken out. The forget example alone (last row) cost decide and multi too, so it was
+taken out as well and the gap is open in `docs/requirements.yml` (`app-forget-span-sorter`). With
 wording alone "Forget the last 10 minutes" still goes to `remember` and the line chart to
 `make_picture`.

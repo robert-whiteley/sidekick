@@ -241,12 +241,10 @@ class FrameRing<T>(val windowMs: Long = 30_000, val maxBytes: Long = 8L * 1024 *
   /**
    * The [n] sharpest frames of the last [withinMs] before [nowMs] (a live look: a frame blurred
    * by a moving hand is never shown to the model when a sharp one is a second older), oldest
-   * first. Fewer frames in the window than asked: the newest ones fill up. The window is short:
-   * at 5 s a sign seen 3 s before (sharp edges, text) won over the plain grass now in view, and
-   * "What am I looking at?" was answered about the sign (android-emu video_live L3, L4, 7 Dec).
+   * first. Fewer frames in the window than asked: the newest ones fill up.
    */
   @Synchronized
-  fun sharpest(n: Int, nowMs: Long, withinMs: Long = 2_000): List<Entry<T>> {
+  fun sharpest(n: Int, nowMs: Long, withinMs: Long = 5_000): List<Entry<T>> {
     if (n <= 0 || items.isEmpty()) return emptyList()
     val recent = items.filter { it.at in (nowMs - withinMs)..nowMs }
     val best = recent.sortedByDescending { it.sharp }.take(n).toMutableList()

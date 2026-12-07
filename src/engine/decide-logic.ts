@@ -722,9 +722,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Who wrote Hamlet?', 'answer'],
   ['Close the interpreter', 'interpreter'],
   ['Delete everything from today', 'app_setting'],
-  // A span of memory to forget: "Forget the last 10 minutes" went to remember with the
-  // catalog lines alone (decide bench, 7 Dec).
-  ['Forget what you picked up in the last quarter hour', 'app_setting'],
   ['What did I eat on Sunday?', 'memory'],
   ['Wake me at quarter past six', 'alarm'],
   ['Have I got anything on this Thursday?', 'calendar'],
