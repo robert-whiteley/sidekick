@@ -323,7 +323,13 @@ export type CameraStatus = {
 };
 
 export type CameraEvent =
-  | { kind: 'status'; running: boolean; userPaused?: boolean }
+  | {
+      kind: 'status';
+      running: boolean;
+      userPaused?: boolean;
+      /** Android: the first frame since the start came (the camera is really on). */
+      seeing?: boolean;
+    }
   | {
       kind: 'throttle';
       from: number;

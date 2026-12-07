@@ -1,6 +1,7 @@
 import {
   cameraConfigFor,
   cameraNotice,
+  liveShown,
   cameraStartTook,
   iphoneCameraConfig,
   nextWatchFrame,
@@ -105,4 +106,18 @@ test('the low-power profile: 480p at 600 kbit/s, at most a frame a second', () =
   expect(((600_000 / 8) * 3600) / 1e9).toBeCloseTo(0.27, 2);
   // A slower phone's own rate is kept when it is already below one a second.
   expect(cameraConfigFor({ ...t, fps: 0.5 }, true, 'back', 1, true).sampleFps).toBe(0.5);
+});
+
+test('the live camera is shown as on only once a frame came (Android); a failed open says so', () => {
+  // Started, the device not open yet: not on.
+  expect(liveShown({ running: true }, 0, true)).toBe(false);
+  // The first frame came.
+  expect(liveShown({ running: true, seeing: true }, 1, true)).toBe(true);
+  expect(liveShown({ running: true }, 12, true)).toBe(true);
+  expect(liveShown({ running: false, seeing: true }, 12, true)).toBe(false);
+  // iPhone: as before, on when running.
+  expect(liveShown({ running: true }, 0, false)).toBe(true);
+  expect(
+    cameraNotice({ kind: 'lost', reason: 'open failed: camera unavailable: error 3' })?.text,
+  ).toMatch(/could not start.*Live is off/);
 });
