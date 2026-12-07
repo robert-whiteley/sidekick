@@ -198,7 +198,7 @@ share() {
 # ---------- flows ----------
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
-  chat_phone chat_control chat_trust chat_start chat_files)
+  chat_phone chat_control chat_trust chat_start chat_files kv_ttft)
 
 flow_first_run() {
   local i
@@ -674,6 +674,40 @@ flow_chat_control() { run_chat_group chat_control; }
 flow_chat_trust() { run_chat_group chat_trust; }
 flow_chat_start() { run_chat_group chat_start; }
 flow_chat_files() { run_chat_group chat_files; }
+
+# kv_ttft: time to first word of the first ask after a cold open and of a follow-up, read from the
+# app's own `[ask] text <total> ms ttft <first word> ms` line (twice, so noise shows). The emulator's
+# CPU is not a phone's: compare two builds on the same run, not with the phone's numbers.
+flow_kv_ttft() {
+  local i n end first follow
+  for i in 1 2; do
+    home >/dev/null 2>&1 || true
+    A shell am force-stop "$PKG"
+    sleep 3
+    A shell am start -W -n "$PKG/.MainActivity" >/dev/null
+    wait_log '\[start\] chat prompt ready' 600 || return 1
+    sleep 5
+    n=$(grep -ac '^.*\[ask\] text' "$LOGS/app.log")
+    ask 'Give me a name for a pet tortoise' || return 1
+    end=$((SECONDS + 60))
+    until [ "$(grep -ac '\[ask\] text' "$LOGS/app.log")" -gt "$n" ]; do
+      [ $SECONDS -ge $end ] && { note 'kv_ttft: no [ask] line for the first ask'; return 1; }
+      sleep 2
+    done
+    first=$(grep -a '\[ask\] text' "$LOGS/app.log" | tail -1 | sed 's/^.*\[ask\]/[ask]/')
+    n=$((n + 1))
+    ask 'Make it shorter' || return 1
+    end=$((SECONDS + 60))
+    until [ "$(grep -ac '\[ask\] text' "$LOGS/app.log")" -gt "$n" ]; do
+      [ $SECONDS -ge $end ] && { note 'kv_ttft: no [ask] line for the follow-up'; return 1; }
+      sleep 2
+    done
+    follow=$(grep -a '\[ask\] text' "$LOGS/app.log" | tail -1 | sed 's/^.*\[ask\]/[ask]/')
+    echo "kv_ttft round $i: FIRST ASK AFTER COLD OPEN: $first" | tee -a "$LOGS/results.txt"
+    echo "kv_ttft round $i: FOLLOW-UP: $follow" | tee -a "$LOGS/results.txt"
+    grep -a 'prefill \(start\|done\)' "$LOGS/app.log" | tail -4 | sed 's/^/  /' | tee -a "$LOGS/results.txt"
+  done
+}
 
 # ---------- the video flows ----------
 VIDEO_FLOWS=(video_live video_walk video_desk video_keys video_count video_signs video_files video_more)
