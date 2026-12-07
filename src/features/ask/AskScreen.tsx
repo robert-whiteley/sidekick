@@ -55,7 +55,7 @@ import {
   setAsking,
   watchDevices,
 } from '@/engine/devices';
-import { endAsk, markAsk } from '@/engine/live-context';
+import { endAsk, markAsk, markTypedAsk } from '@/engine/live-context';
 import {
   holdLiveCamera,
   liveCameraOn,
@@ -1564,8 +1564,9 @@ export function AskScreen({
     heardNow?: Heard,
   ) => {
     const typed = spoken === undefined && !again && !from;
-    // A typed question is about the camera now, not about a wake word heard a while ago.
-    if (typed) endAsk();
+    // A typed question is about the camera now (the moment Send was pressed), not about a wake
+    // word heard a while ago and not about what the camera sees once the sorter has run.
+    if (typed) markTypedAsk();
     if (!from) startTimes.mark('first message sent');
     // Something was asked after a barge-in: no "didn't catch that" for it.
     clearBargeWait();
