@@ -763,6 +763,11 @@ PY
   h=3600000
   cal_event "$hid" 'Hidden meeting' $((base + 12 * h)) $((base + 13 * h))
   cal_event "$nul" 'Heron checkup' $((base + 17 * h)) $((base + 18 * h))
+  # What Google's sync adapter writes: an all-day event (midnight UTC to midnight UTC, no time of day) and a
+  # repeating one (a rule with WKST, a duration and no end).
+  local utc=$((now / 86400 * 86400 * 1000))
+  A shell "content insert --uri content://com.android.calendar/events --bind calendar_id:i:$nul --bind title:s:'Lynx offsite' --bind dtstart:l:$utc --bind dtend:l:$((utc + 86400000)) --bind allDay:i:1 --bind eventTimezone:s:UTC" 2>&1 | head -c 200
+  A shell "content insert --uri content://com.android.calendar/events --bind calendar_id:i:$nul --bind title:s:'Puffin daily' --bind dtstart:l:$((base + 20 * h)) --bind duration:s:PT1H --bind rrule:s:'FREQ=DAILY;WKST=SU;COUNT=40' --bind eventTimezone:s:UTC" 2>&1 | head -c 200
   {
     echo "== calendars (odd)"
     A shell "content query --uri content://com.android.calendar/calendars --projection _id:account_type:name:calendar_access_level:visible:allowedReminders:allowedAvailability:allowedAttendeeTypes"
@@ -807,16 +812,9 @@ flow_chat_calendar_odd() {
   grep -aE '\[calendar\]' "$LOGS/app.log" | tail -30 | cut -c1-200 | sed 's/^/  app: /'
   return $fail
 }
-# video_calendar: both on the debug build (the replay APK the test phone runs is made from it).
-flow_video_calendar() {
-  local fail=0
-  flow_chat_calendar || fail=1
-  flow_chat_calendar_odd || fail=1
-  return $fail
-}
 
 # ---------- the video flows ----------
-VIDEO_FLOWS=(video_live video_walk video_desk video_keys video_count video_signs video_files video_more video_calendar)
+VIDEO_FLOWS=(video_live video_walk video_desk video_keys video_count video_signs video_files video_more)
 EMU_SCORE="$HERE/video-fixtures/emu-score.py"
 VLOG="$LOGS/video.log"
 ANS="$LOGS/answers"

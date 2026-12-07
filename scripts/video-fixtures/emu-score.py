@@ -160,7 +160,7 @@ def chat_groups():
         # calendar_setup_odd): one the phone hides, one whose allowed-reminders columns are empty.
         'chat_calendar_odd': [
             chat('CAL3', 'What is on my calendar this week?', 'calendar_setup_odd',
-                 all=['Zebra planning', 'Pelican review', 'Otter', 'Heron checkup'],
+                 all=['Zebra planning', 'Pelican review', 'Otter', 'Heron checkup', 'Lynx offsite', 'Puffin daily'],
                  none=[rx(r'nothing in your calendar'), rx(r'Hidden meeting')],
                  log=r'\[calendar\] \w+: \d+ shown, [1-9]\d* events'),
         ],

@@ -109,7 +109,7 @@ jobs:
           m = re.search(r'^Emu-Flows:[ \t]*(.+)$', os.environ.get('HEAD_MSG', ''), re.M)
           if not flows and m:
               flows = m.group(1).split()
-          video = ['video_live', 'video_walk', 'video_desk', 'video_keys', 'video_count', 'video_signs', 'video_files', 'video_more', 'video_calendar']
+          video = ['video_live', 'video_walk', 'video_desk', 'video_keys', 'video_count', 'video_signs', 'video_files', 'video_more']
           if flows:
               vsel = video if 'video' in flows else [f for f in flows if f in video]
               rest = [f for f in flows if f != 'video' and f not in video]
