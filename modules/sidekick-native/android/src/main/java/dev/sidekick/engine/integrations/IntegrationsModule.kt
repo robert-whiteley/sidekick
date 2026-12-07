@@ -75,7 +75,7 @@ class IntegrationsModule : Module() {
     Function("requestBluetoothOn") { PhoneControls.requestBluetoothOn(context, activity) }
     Function("dndAccess") { PhoneControls.dndAccess(context) }
     Function("openDndAccess") { PhoneControls.openDndAccess(context, activity) }
-    Function("setDnd") { on: Boolean -> PhoneControls.setDnd(context, on) }
+    Function("setDnd") { on: Boolean, untilMs: Double -> PhoneControls.setDnd(context, on, untilMs.toLong()) }
     Function("canWriteSettings") { PhoneControls.canWriteSettings(context) }
     Function("openWriteSettings") { PhoneControls.openWriteSettings(context, activity) }
     Function("brightness") { PhoneControls.brightness(context) }

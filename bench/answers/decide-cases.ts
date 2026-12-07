@@ -102,6 +102,16 @@ export const DECIDE_CASES: DecideCase[] = [
   c('p-routine-list', 'paraphrase', 'Which routines have I set up?', 'do:routine'),
   c('p-routine-delete', 'paraphrase', 'Get rid of my morning news routine', 'do:routine'),
   c('p-listen-off', 'paraphrase', 'Stop eavesdropping for now', 'do:listening'),
+  // Head-to-head gaps (D04, D06, D10, G15): these went to the reminder list or the calendar.
+  c('p-gap-remind-2min', 'paraphrase', 'Remind me in 2 minutes to stretch', 'do:reminder'),
+  c('p-gap-wake-weekdays', 'paraphrase', 'Wake me up at 5:40 on weekdays', 'do:alarm'),
+  c('p-gap-next-alarm', 'paraphrase', 'If my next alarm is before 6, move it to 6:15', 'do:alarm'),
+  c(
+    'p-gap-dnd',
+    'paraphrase',
+    'Turn on Do Not Disturb until 8 tomorrow morning',
+    'do:phone_setting',
+  ),
   c('p-open-app', 'paraphrase', 'Bring up the calculator app', 'do:open_app'),
   c('p-where-am-i', 'paraphrase', "What's this town called, where am I?", 'do:location'),
   c('p-fewer-frames', 'paraphrase', 'Make the camera grab fewer pictures', 'do:camera_setting'),

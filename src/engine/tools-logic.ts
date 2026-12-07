@@ -330,7 +330,7 @@ export const TOOLS: ToolSpec[] = [
   PICTURE_TOOL,
   {
     name: 'memory_search',
-    desc: 'what I saw, heard, said, was told, or have in notes, calendar or contacts',
+    desc: 'what I saw, heard, said, was told, or have in notes, calendar, contacts, shared files',
     kind: 'answer',
     args: {
       query: s('what to look for'),
@@ -512,6 +512,7 @@ export const TOOLS: ToolSpec[] = [
     desc: 'read out my text messages (SMS): new ones, the last one, or those from someone',
     kind: 'info',
     args: {
+      about: s('what to find'),
       from: s('person, as said'),
       last: bool(false),
       unread: bool(false),
@@ -548,9 +549,13 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'reminder',
+    // Not for waking me or ringing at a clock time (that is alarm): a weekday "wake me up" became a PM reminder (h2h D06).
     desc: 'remind me of something with a notification at a time, or a to-do (if you are to do or tell me something then, that is routine)',
     kind: 'action',
-    args: { what: req('what to do'), when: s('time words, or empty for a to-do') },
+    args: {
+      what: req('what to do'),
+      when: s('time words, or empty for a to-do'),
+    },
   },
   {
     // The list the user chose (reminders-tool.ts): Sidekick's own, or Apple Reminders on iPhone.
@@ -589,14 +594,15 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'alarm',
-    desc: 'an alarm clock that rings at a time (e.g. to wake me up); also turn one off, snooze it, or show my alarms',
+    // Wake me up, ring at a time, once or repeating: reminders took these (h2h D06, G14, G15); "my next alarm" was looked up in the calendar (D10).
+    desc: 'an alarm clock that rings at a time (wake me up); also turn one off, snooze it, show alarms or the next',
     kind: 'action',
     args: {
       time: s('HH:MM, 24-hour'),
       label: s(),
       days: s('to repeat on days: e.g. weekdays, every day, Mon and Wed'),
       do: {
-        ...oneOf(['set', 'cancel', 'snooze', 'show']),
+        ...oneOf(['set', 'cancel', 'snooze', 'show', 'next']),
         desc: 'cancel turns an alarm off; show opens my alarms',
       },
     },
@@ -732,7 +738,7 @@ export const TOOLS: ToolSpec[] = [
   SMART_HOME_TOOL,
   {
     name: 'birthdays',
-    desc: 'birthdays from contacts',
+    desc: 'birthdays from contacts: when a person’s is, how many days until it, who has the next',
     kind: 'info',
     args: { name: s(), within: oneOf(['next', 'week', 'month']) },
   },
@@ -898,6 +904,7 @@ export const TOOLS: ToolSpec[] = [
     desc: 'short summary of my unread notifications (what I missed), by person and app; or clear, snooze them',
     kind: 'info',
     args: {
+      about: s('what to find'),
       do: oneOf(['summary', 'clear', 'snooze']),
       from: s('app or person; left out for all'),
       minutes: num(1, 1440),
@@ -942,7 +949,7 @@ export const TOOLS: ToolSpec[] = [
     // The phone works the weekday out; the model's own guess was a day off ("25 December 2026
     // is a Thursday", a Friday) and gave a weekday to 29 February 2025 (phone, vc16, 1 Dec).
     name: 'date',
-    desc: "today's date, which weekday any date is (or whether the date exists), the date some days before or after a date, days until or since a date, leap years, days in a month",
+    desc: "today's date, which weekday any date is (or whether the date exists), the date some days before or after a date, days until or since a date I give (not a person’s birthday: that is birthdays), leap years, days in a month",
     kind: 'info',
     args: {
       ask: oneOf(
@@ -1489,6 +1496,16 @@ export type Validated = { ok: true; args: Record<string, unknown> } | { ok: fals
 export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validated {
   const spec = tools.find((t) => t.name === call.tool);
   if (!spec) return { ok: false, error: `unknown tool ${call.tool}` };
+  // The tool's own name written as an argument's value (open_app got "open_app" as the app, h2h D20):
+  // missing, so it is asked again.
+  call = {
+    tool: call.tool,
+    args: Object.fromEntries(
+      Object.entries(call.args).filter(
+        ([, v]) => !(typeof v === 'string' && v.trim().toLowerCase() === call.tool),
+      ),
+    ),
+  };
   if (call.tool === 'help') call = { tool: 'help', args: helpArgs(call.args, spec) };
   if (call.tool === 'phone_info')
     call = { tool: 'phone_info', args: phoneInfoArgs(call.args, spec) };
