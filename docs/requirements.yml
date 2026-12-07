@@ -688,8 +688,15 @@ requirements:
     req: 'No wasted work at idle: the app open with nothing changing uses almost no CPU'
     source: '2026-12-05T12:52:20Z'
     kind: app
-    status: open
-    note: 'docs/phone-results-2026-12-04b.md: 4.86 s/min idle on the main thread; React Native FabricUIManager re-posts a frame callback every vsync. The proposed patch (re-post only when work is pending) is not in the repo. Device check: docs/retest/owner-device-checks.md step 7.'
+    status: done
+    evidence:
+      - 'PR #321'
+      - 'flow: idle_cpu'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/IdleFrames.kt'
+      - 'test: __tests__/idle-cpu-test.ts'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/IdleFramesLogicTest.kt'
+      - 'retest: docs/retest/android-emu-idle-cpu.md'
+    note: 'Emulator idle minute, main thread: 0.63 s/min on main before, 0.01 s/min after (process 0.72 to 0.10, 0 frames drawn; Settings open and still 0); flow idle_cpu fails over 0.1. React Native re-posted four frame callbacks every vsync (Fabric DISPATCH_UI, batched events, Animated, JavaTimerManager timers); IdleFrames pauses them while nothing is pending. Pixel 5 was 4.86 s/min before (docs/phone-results-2026-12-04b.md); phone check: docs/retest/owner-device-checks.md step 7.'
   - id: app-research-latency
     req: 'Spoken answers to research questions start without a long wait (28 to 38 s measured on 1 Dec)'
     source: '2026-11-30T11:28:27Z'
