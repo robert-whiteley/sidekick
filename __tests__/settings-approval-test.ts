@@ -91,7 +91,9 @@ jest.mock('@/engine/storage-monitor', () => ({
 }));
 jest.mock('@/engine/data-export', () => ({ deleteAllData: jest.fn(), exportAllData: jest.fn() }));
 jest.mock('@/engine/picture', () => ({ deletePictureModel: jest.fn() }));
-jest.mock('@/integrations/google', () => ({ connectGoogle: jest.fn(async () => true) }));
+jest.mock('@/integrations/google', () => ({
+  connectGoogleResult: jest.fn(async () => ({ ok: true })),
+}));
 jest.mock('@/memory/gallery', () => ({
   addPhotoFolder: jest.fn(async () => null),
   chooseMorePhotos: jest.fn(),

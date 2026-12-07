@@ -26,6 +26,30 @@
 version: 1
 requirements:
   # ---------------------------------------------------------------- rich answers (7 Dec 2026)
+  - id: backup-file-format-check
+    req: '"Save a backup file" makes a backup on every Android version: the format check before a backup must pass on the Pixel 5, and when it fails the log names which check and why'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/backup-drive-connect-test.ts'
+      - 'test: __tests__/backup-file-test.ts'
+      - 'file: src/backup/self-check.ts'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/BackupFile.kt'
+      - 'flow: backup'
+    device: 'docs/retest/feat-data-restore.md: 7. The format check on the Pixel 5'
+    note: 'Pixel 5 (replay build d00fc85) logged "[backup] format check FAILED" with no exception. Cause found by reading the code, not seen on a device: BackupFile.read used InputStream.readNBytes(int), which exists only from Android 13 (API 33); on an older Android it threw NoSuchMethodError, the native side answered code io, and both of the self-check''s read checks failed without a JS exception. Replaced by readUpTo (works on API 26+). The emulator is API 35, so it cannot reproduce the failure; its flow backup proves only the happy path. Each check now logs "[backup] check <name>: ok|FAILED <reason>", and code io carries the error kind.'
+  - id: backup-drive-connect
+    req: 'Turning on "Back up to Google Drive" connects, or says in plain words why not, and logs the real error'
+    source: '2026-12-07'
+    kind: app
+    status: owner-step
+    owner_action: 'Google Cloud console (project sidekick-515813) → Google Auth Platform → Clients → Create client → Android, once per build you sign in with: package app.ondevice.sidekick.replay with the debug key SHA-1 (expected 5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25; the replay-apk.yml job log prints the real one); also add the Play App Signing SHA-1 for app.ondevice.sidekick. Exact steps: docs/store/oauth-verification.md, "Replay and other debug builds". Also add the Pixel 5 account as a test user while the consent screen is in testing.'
+    evidence:
+      - 'test: __tests__/backup-drive-connect-test.ts'
+      - 'file: src/integrations/google.ts'
+      - 'doc: docs/store/oauth-verification.md'
+    note: 'Code side done: the switch used to snap back silently because connectGoogle swallowed the error. It now logs "[google] drive sign-in failed: ... status N" and the Connections page shows the reason. Likely cause of the Pixel 5 failure: the account chooser opens and closes, then Google answers DEVELOPER_ERROR (status 10) because the replay package app.ondevice.sidekick.replay and its debug SHA-1 are not on the OAuth client (only app.ondevice.sidekick is). The log line will confirm the status once the build has this change. Phone steps: docs/retest/feat-data-restore.md section 7, rows 2 and 3.'
   - id: ui-rich-cards
     req: 'Tool results with structured data are drawn as typed cards picked by result type (weather with sky icons and hourly and daily rows, calendar, conversion, maths, time in a place), and model text gets good markdown (tables, lists, checklists, quotes, headings, code); lightweight, memoised, no library'
     source: '2026-12-07'

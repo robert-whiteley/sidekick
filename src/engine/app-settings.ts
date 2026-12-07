@@ -75,7 +75,7 @@ import {
   smallPicturesKeepDays,
   stillsKeepDays,
 } from './storage-monitor';
-import { connectGoogle } from '@/integrations/google';
+import { connectGoogleResult } from '@/integrations/google';
 import {
   addPhotoFolder,
   chooseMorePhotos,
@@ -211,8 +211,8 @@ async function applyNow(d: SettingDef, next: SettingValue, item?: string): Promi
     const w = SWITCH_OF[d.id];
     if (!w) return null;
     if (next && w.google) {
-      const ok = await connectGoogle(w.google as Parameters<typeof connectGoogle>[0]);
-      return ok ? null : 'Google sign-in didn’t finish, so it stays off.';
+      const r = await connectGoogleResult(w.google as Parameters<typeof connectGoogleResult>[0]);
+      return r.ok ? null : r.why;
     }
     setSwitch(w.integration, w.sw, next === true);
     return null;
