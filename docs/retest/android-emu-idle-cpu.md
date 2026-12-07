@@ -6,7 +6,7 @@ step 7 (`app-idle-cpu`).
 
 ## 1. Idle on the chat
 
-1. **[DEVICE: idle CPU on the Pixel]** Open Sidekick. Pass: `SidekickIdle: idle frames: on (pause after 400 ms with nothing pending)`. `idle frames: off (…)` is a fail: note the reason in brackets.
+1. **[DEVICE: idle CPU on the Pixel]** Open Sidekick. Pass: `SidekickIdle: idle frames: on (pause after 400 ms with nothing pending)`. Within a second of the chat going still: `idle frames: paused (Animated …, timers too)`. `idle frames: off (…)` or `timers left as they are (…)` is a fail: note the reason in brackets.
 2. **[DEVICE: idle CPU on the Pixel]** Chat screen, keyboard hidden, nothing moving, after the start's model load is done. Read `/proc/<pid>/task/<pid>/stat` (fields 14 and 15) twice, 5 minutes apart. Pass: the main thread under 1 s of CPU a minute (was 4.86 s/min on vc21). `adb shell dumpsys gfxinfo app.ondevice.sidekick` shows no new frames.
 
 ## 2. Nothing stops working when it wakes up

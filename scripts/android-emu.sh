@@ -448,14 +448,17 @@ flow_screens() {
 
 # The app open on the chat with nothing moving, keyboard down: the main thread's CPU over a minute
 # must stay under IDLE_CPU_MAX s/min (requirement app-idle-cpu; on the Pixel 5 React Native's
-# frame callbacks cost 4.86 s/min before IdleFrames, docs/phone-results-2026-12-04b.md). The
-# screen is not read during the minute: uiautomator itself makes the app work.
+# frame callbacks cost 4.86 s/min before IdleFrames, docs/phone-results-2026-12-04b.md). On this
+# emulator it measured 0.58 s/min before IdleFrames, 0.39 with React Native's timer callback still
+# running every vsync, 0.01 with everything paused; Settings, open and still, 0. One callback left
+# re-posting every vsync costs 0.2-0.4 s/min here, so 0.1 catches it. The screen is not read
+# during the minute: uiautomator itself makes the app work.
 cpu_snap() {
   # shellcheck disable=SC2016
   A shell "for f in /proc/$1/stat /proc/$1/task/*/stat; do echo \"==> \$f <==\"; cat \$f; done" 2>/dev/null
 }
 flow_idle_cpu() {
-  local pid i s0 s1 max=${IDLE_CPU_MAX:-0.25} out="$LOGS/idle-cpu.txt"
+  local pid i s0 s1 max=${IDLE_CPU_MAX:-0.1} out="$LOGS/idle-cpu.txt"
   home || return 1
   keyboard_down
   pid=$(A shell pidof "$PKG" | tr -d '\r' | awk '{print $1}')
@@ -482,18 +485,19 @@ flow_idle_cpu() {
   local r=$?
   echo "frames drawn in the minute: ${frames:-unknown}; threshold main thread $max s/min" >>"$out"
   sed 's/^/  /' "$out"
-  idle_cpu_diag "$pid"
+  idle_cpu_diag "$pid" $r
   [ $r = 0 ]
 }
 # What the main thread does at idle, after the measured minute (so none of this is counted), in
-# the job log as "idle diag:" lines: IdleFrames' own lines, the main thread's wakeups, a native
-# profile of it (simpleperf, as root) and Java stack samples; and a stock app's main thread over
-# the same 20 s, the emulator's floor.
+# the job log as "idle diag:" lines: IdleFrames' own lines always; when the minute failed, also
+# the main thread's wakeups, a native profile of it (simpleperf, as root) and Java stack samples,
+# and a stock app's main thread over the same 20 s, the emulator's floor.
 idle_cpu_diag() {
   local pid=$1 c0 c1 t0 t1 i ref
   {
     echo "IdleFrames log:"
-    A logcat -d -v time SidekickIdle:V '*:S' | tail -40
+    A logcat -d -v time SidekickIdle:V '*:S' | grep -v '^-' | tail -40
+    [ "$2" = 0 ] && exit 0 # (a subshell: the pipe below)
     A root >/dev/null 2>&1 && sleep 3 && ROOTAPP=1
     pid=$(A shell pidof "$PKG" | tr -d '\r' | awk '{print $1}')
     c0=$(A shell "grep ctxt /proc/$pid/task/$pid/status" | tr -d '\r' | awk '{s+=$2} END {print s}')
