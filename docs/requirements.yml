@@ -443,14 +443,27 @@ requirements:
     req: 'Calendar, contacts, reminders and clock depth: create, read, update and delete inside the integrated apps from Sidekick'
     source: '2026-11-29T15:08:00Z'
     kind: app
-    status: open
+    status: needs-device
     evidence:
       - 'PR #250'
       - 'PR #105'
       - 'test: __tests__/pim-depth-test.ts'
       - 'retest: docs/retest/feat-int-pim.md'
       - 'doc: docs/phone-results/2026-12-07-local-session.md'
-    note: '7 Dec Pixel 5 session: FAIL (phone-results doc, Calendar): "What''s on my calendar this week?" said "Nothing in your calendar this week" although events exist on 8, 9, 10 and 12 Dec, and adding an event said "No calendar on this phone accepts new events" (pickCalendar found none writable), with calendar sync on and READ/WRITE_CALENDAR granted. Fix in progress (calendar read and write, per the coordinator). The same read was wrong in the head-to-head run (bench/h2h/pixel-results, t08).'
+      - 'test: __tests__/calendar-android-test.ts'
+    device: 'docs/retest/claude-calendar-fix.md: step 1, the real Google calendar'
+    note: '7 Dec Pixel 5 session: FAIL (phone-results doc, Calendar): "What''s on my calendar this week?" said "Nothing in your calendar this week" although events exist on 8, 9, 10 and 12 Dec, and adding an event said "No calendar on this phone accepts new events" (pickCalendar found none writable), with calendar sync on and READ/WRITE_CALENDAR granted. Fix in claude/calendar-fix (integration-calendar-read-write): needs the Pixel to confirm. The same read was wrong in the head-to-head run (bench/h2h/pixel-results, t08).'
+  - id: integration-calendar-read-write
+    req: "Sidekick reads the phone's calendar (the owner's Google events on 8, 9, 10 and 12 Dec were reported as 'Nothing in your calendar this week') and adds events to the primary writable calendar (it said 'No calendar on this phone accepts new events')"
+    source: '2026-12-07T19:05:00Z'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/calendar-android-test.ts'
+      - 'flow: chat_calendar'
+      - 'retest: docs/retest/claude-calendar-fix.md'
+    device: 'docs/retest/claude-calendar-fix.md: step 1, the real Google calendar'
+    note: 'Fixed against calendars put in the emulator with adb; the Pixel 5 with the owner’s Google account has not seen it.'
   - id: app-int-apps-ios
     req: 'Maps, directions, rides, app search, open app and calls through links on iPhone'
     source: '2026-12-05T18:10:47Z'
