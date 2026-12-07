@@ -70,6 +70,9 @@ import {
 import { parseDays } from '@/integrations/alarm-logic';
 import { findContact } from '@/integrations/contacts';
 import { isOn } from '@/integrations/prefs';
+import { phoneRows } from './phone-rows';
+import { NO_PHONE_ROWS } from './phone-rows-logic';
+import { parkedRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
@@ -365,6 +368,15 @@ async function toolOutcome(
       t ? { kind: 'reply', text: t } : null,
     );
   const rules = (text: string): RouteOutcome => ({ kind: 'rules', text: text.trim() });
+  const phoneAnswer = async (): Promise<RouteOutcome> => {
+    const data = await phoneRows(now.getTime());
+    return data === null
+      ? {
+          kind: 'reply',
+          text: 'I can’t read your texts or notifications yet. Allow it in Settings → Connections.',
+        }
+      : { kind: 'answer', data: data || `${NO_PHONE_ROWS}\n` };
+  };
   // Off the record nothing is saved, but the chat is answered from as usual: something to
   // remember goes to the answer, so the off-the-record chat holds it ("what's my locker code?"
   // asked a moment later in it found nothing, phone vc13).
@@ -496,6 +508,12 @@ async function toolOutcome(
       return { kind: 'answer', recording: true };
     case 'calendar': {
       const p = await readCalendar(str(a.when), str(a.about), now);
+      // A named appointment the calendar doesn't have may be in a text or a notification (an
+      // appointment confirmed by the dentist's app): their rows go to the answer instead.
+      if (p?.kind === 'reply' && !p.links?.length && str(a.about).trim()) {
+        const rows = await phoneRows(now.getTime()).catch(() => null);
+        if (rows) return { kind: 'answer', data: `Nothing in my calendar matched.\n${rows}` };
+      }
       return p ? { kind: 'plan', plan: p } : null;
     }
     case 'delete_event':
@@ -512,6 +530,8 @@ async function toolOutcome(
     case 'texts':
     case 'calls':
     case 'call_back': {
+      // A question to answer from them: their rows go to the answer (the model finds it).
+      if (name === 'texts' && str(a.about).trim()) return phoneAnswer();
       const range = str(a.when) ? parseTimeRangeRules(str(a.when), now) : null;
       const who = str(a.from) || null;
       const p = await planTelephony(
@@ -765,6 +785,7 @@ async function toolOutcome(
     case 'find_phone':
       return extra(a.stop === true ? { type: 'stopRing' } : { type: 'findPhone' });
     case 'missed':
+      if (str(a.about).trim() && a.do !== 'clear' && a.do !== 'snooze') return phoneAnswer();
       // Clearing or snoozing acts on the shade; a summary only reads it (actions.ts).
       return a.do === 'clear' || a.do === 'snooze'
         ? intent({
@@ -787,6 +808,21 @@ async function toolOutcome(
         return 'data' in near
           ? { kind: 'answer', data: near.data }
           : { kind: 'reply', text: near.text };
+      }
+      if (a.question === 'parked') {
+        try {
+          // What I was told about the car and the spot the car's Bluetooth marked, newest first:
+          // told "it is now on level 5" after "level 3", the newer wins (the model reads the dates).
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const { parkedMark } = require('./location') as typeof import('./location');
+          const data = parkedRows(
+            (await savedFacts().catch(() => [])).filter((f) => f.status === 'saved'),
+            await parkedMark(now).catch(() => null),
+          );
+          if (data) return { kind: 'answer', data };
+        } catch {
+          // Nothing told and no mark can be read: the car sensor answers alone.
+        }
       }
       return rules(locationPhrase(str(a.question), str(a.place), str(a.when)));
     }
