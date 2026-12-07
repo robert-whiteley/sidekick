@@ -532,3 +532,22 @@ describe('spanSummary: a look over a span with nothing to find', () => {
     expect(namesThing('what I saw')).toBe(false);
   });
 });
+
+describe('summaryPictures: what stands for a span', () => {
+  const { summaryPictures } = jest.requireActual('../src/memory/recall-logic');
+  const at = (i: number) => 1_000_000 + i * 10_000;
+  test('the sharpest first; a blank frame at the start never stands for the span', () => {
+    const items = [
+      { at: at(0), sharp: 0.5 }, // grey frame as the camera starts
+      { at: at(1), sharp: 80 },
+      { at: at(2), sharp: 300 },
+      { at: at(3), sharp: 40 },
+    ];
+    expect(summaryPictures(items, 1).map((x: { at: number }) => x.at)).toEqual([at(2)]);
+    expect(summaryPictures(items, 2).map((x: { at: number }) => x.at)).toEqual([at(2), at(1)]);
+  });
+  test('with no sharpness measured: the middle of the span first', () => {
+    const items = Array.from({ length: 5 }, (_, i) => ({ at: at(i) }));
+    expect(summaryPictures(items, 1)[0].at).toBe(at(2));
+  });
+});

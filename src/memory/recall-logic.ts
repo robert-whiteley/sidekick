@@ -214,6 +214,25 @@ export function spread<T>(items: T[], n: number): T[] {
 }
 
 /**
+ * The pictures that stand for a span in a summary, best first: from a dozen spread through it,
+ * the sharpest (a blank or blurred frame says nothing; the camera measures sharpness), and
+ * without that number the ones nearest the middle (the ends of a span are often the camera
+ * starting or being put down). Picked by time and sharpness only, never by what they show.
+ */
+export function summaryPictures<T extends { at: number; sharp?: number | null }>(
+  items: T[],
+  n: number,
+): T[] {
+  const pool = spread(items, Math.max(12, n));
+  const mid = pool.length ? (pool[0].at + pool[pool.length - 1].at) / 2 : 0;
+  return [...pool]
+    .sort(
+      (a, b) => (b.sharp ?? -1) - (a.sharp ?? -1) || Math.abs(a.at - mid) - Math.abs(b.at - mid),
+    )
+    .slice(0, n);
+}
+
+/**
  * Gemma looking at a match only pays when the search was unsure: the best match is close to the
  * threshold, or the runner-up is about as good (which one is it?).
  */

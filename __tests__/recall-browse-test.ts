@@ -78,3 +78,30 @@ describe('a summary of a span carries the recap pictures', () => {
     }
   });
 });
+
+test('a summary shows the model its sharpest picture, not the blank one the day started with', async () => {
+  const blank = {
+    id: 1,
+    at: now.getTime() - 3_600_000,
+    sim: 0,
+    path: '/f/1.jpg',
+    text: '',
+    sharp: 0.3,
+  };
+  const road = {
+    id: 2,
+    at: now.getTime() - 1_800_000,
+    sim: 0,
+    path: '/f/2.jpg',
+    text: '',
+    sharp: 210,
+  };
+  const d = deps({ between: async () => [blank, road] });
+  const r = await recallContext(
+    'Recap what I saw today.',
+    lookArgs({ earlier: true, thing: 'what I saw today' }),
+    d,
+  );
+  expect(r.images[0]).toBe('/f/2.jpg');
+  expect(r.media?.at).toBe(road.at);
+});

@@ -204,6 +204,8 @@ export type FrameHit = {
   text: string;
   /** The place name the frame was tagged with (when location was allowed). */
   place?: string | null;
+  /** Sharpness (variance of the Laplacian) from frame_meta, when the camera measured it. */
+  sharp?: number | null;
 };
 
 /**
@@ -386,7 +388,9 @@ export async function anyFramesBetween(from: number, to: number): Promise<boolea
 export async function seenBetween(from: number, to: number, limit = 2000): Promise<FrameHit[]> {
   const db = await getDb();
   const r = await db.execute(
-    "SELECT id, at, photo_path, text, place FROM moments WHERE kind IN ('frame', 'photo') AND at >= ? AND at < ? ORDER BY at LIMIT ?",
+    `SELECT m.id, m.at, m.photo_path, m.text, m.place, f.sharp FROM moments m
+     LEFT JOIN frame_meta f ON f.moment_id = m.id
+     WHERE m.kind IN ('frame', 'photo') AND m.at >= ? AND m.at < ? ORDER BY m.at LIMIT ?`,
     [from, to, limit],
   );
   return r.rows.map((x) => ({
@@ -396,6 +400,7 @@ export async function seenBetween(from: number, to: number, limit = 2000): Promi
     path: keptFile(x.photo_path as string | null),
     text: (x.text as string) ?? '',
     place: (x.place as string | null) ?? null,
+    sharp: (x.sharp as number | null) ?? null,
   }));
 }
 

@@ -34,6 +34,7 @@ import {
   sightings,
   sortOf,
   spanSummary,
+  summaryPictures,
   spread,
   verifyKeeps,
   type Bundle,
@@ -217,7 +218,9 @@ export async function recallContext(
         ? [...inWindow]
             .sort((a, b) => Math.abs(a.at - anchor!) - Math.abs(b.at - anchor!))
             .slice(0, n)
-        : spread(inWindow, n);
+        : summary
+          ? summaryPictures(inWindow, n)
+          : spread(inWindow, n);
     browsed = matches.length > 0;
   }
 
