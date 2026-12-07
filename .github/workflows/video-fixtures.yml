@@ -11,18 +11,44 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
+# One run per branch head: a pull request run and a dispatch on its branch share a group, and a
+# newer head (or a dispatch) cancels the run going for the head it replaces.
+concurrency:
+  group: video-fixtures-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
+      # A pull request run (reopened, or the same commit on a second pull request) when an older run
+      # of this commit is going or finished with a result: the rest of the job is skipped. A dispatch
+      # always runs.
+      - name: Same commit already checked
+        id: same
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          older=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/video-fixtures.yml/runs?head_sha=$SHA&per_page=100" \
+            --jq "[.workflow_runs[] | select(.id < $GITHUB_RUN_ID and (.status != \"completed\" or .conclusion == \"success\" or .conclusion == \"failure\"))] | map(.html_url) | join(\" \")")
+          if [ -n "$older" ]; then
+            echo "::notice::this commit already has a video fixtures run: $older"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.same.outputs.skip != 'true'
       - name: Tools
+        if: steps.same.outputs.skip != 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core
           python3 -m pip install --quiet pillow numpy
       - name: Build
+        if: steps.same.outputs.skip != 'true'
         run: OUT="$RUNNER_TEMP/videos" scripts/video-fixtures/make-all.sh SK-WALK-01 SK-DESK-01 SK-KEYS-01 SK-SIGNS-01 SK-TREES-01 SK-COUNT-01 variants
       - name: Check against the truth files and picture grids
+        if: steps.same.outputs.skip != 'true'
         run: python3 scripts/video-fixtures/verify.py "$RUNNER_TEMP/videos"

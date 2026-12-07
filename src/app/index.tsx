@@ -26,17 +26,15 @@ import { startOnlineQueue } from '@/engine/online-queue';
 import { startRoutines } from '@/engine/routines';
 import { startLocationMemory } from '@/engine/location';
 import { applySpeechModel } from '@/engine/language';
+import { runAfterFirstFrame } from '@/engine/after-first-frame';
+import { startTimes } from '@/engine/start-times';
 
 function modelsReady() {
-  const ready = allRequiredFiles(SidekickNative.getDeviceInfo().soc).every(isDownloaded);
-  // Once the current models are in place, free the space used by ones earlier versions fetched.
-  if (ready) {
-    for (const p of OBSOLETE_MODEL_PATHS) SidekickNative.deleteFile(`${modelsDir()}/${p}`);
-  }
-  return ready;
+  return allRequiredFiles(SidekickNative.getDeviceInfo().soc).every(isDownloaded);
 }
 
 export default function HomeScreen() {
+  startTimes.mark('home screen');
   const [ready, setReady] = useState(modelsReady);
   // sidekick://?entry=listen|capture|screen from the tile, widget or phone assistant.
   const linkEntry = parseEntry(useLocalSearchParams());
@@ -51,26 +49,34 @@ export default function HomeScreen() {
     router.setParams({ entry: undefined, t: undefined });
   }, [intentDone]);
   // Model updates (Automatic / Ask me / Off) and storage cleanup run once the models are in.
+  // They start after the chat is drawn and the first touches are handled, a step at a time
+  // (after-first-frame.ts), so typing and the camera never wait behind them.
   useEffect(() => {
     if (!ready) return;
-    checkWhatsNew();
-    applySpeechModel();
-    const stops = [
-      onLlmLoaded(noteLlmLoaded),
-      startModelUpdates(),
-      startQuickFixes(),
-      startStorageMonitor(),
-      startMemorySampler(),
-      startMemoryPressure(),
-      startIntegrations(),
-      startStepSampler(),
-      startRoutines(),
-      startOnlineQueue(),
-      startLocationMemory(),
-      startWave2(),
-      startWearRelay(),
-    ];
-    return () => stops.forEach((s) => s());
+    return runAfterFirstFrame(
+      [
+        () => {
+          checkWhatsNew();
+          applySpeechModel();
+          // Once the current models are in place, free the space used by ones earlier versions fetched.
+          for (const p of OBSOLETE_MODEL_PATHS) SidekickNative.deleteFile(`${modelsDir()}/${p}`);
+        },
+        () => onLlmLoaded(noteLlmLoaded),
+        startModelUpdates,
+        startQuickFixes,
+        startStorageMonitor,
+        startMemorySampler,
+        startMemoryPressure,
+        startIntegrations,
+        startStepSampler,
+        startRoutines,
+        startOnlineQueue,
+        startLocationMemory,
+        startWave2,
+        startWearRelay,
+      ],
+      () => startTimes.mark('deferred start done'),
+    );
   }, [ready]);
   if (ready) return <AskScreen entry={entry} onEntryHandled={entryDone} />;
   return (
