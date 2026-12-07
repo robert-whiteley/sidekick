@@ -63,3 +63,9 @@ until then the log shows one space), and the dark or covered picture notice (nee
 3. "How many gates did I pass?" shows one picture per sighting beside the count.
 4. Ask a camera question while a picture is slow to read: the chat gives up the text read after 15 s
    (`[ocr] gave up after 15 s`) and answers; it no longer stays on "Reading the text in the picture…".
+
+## 4. Camera off, stored frames
+
+1. Switch Live off after a few minutes of filming. Ask "Where did I leave my keys?" and "How many gates did I pass?".
+2. Pass: the log shows `[look] plan recall` (the sorter picked look, not memory) and the answer shows the
+   stored photo. With nothing stored it says the camera kept nothing, or nothing matched.

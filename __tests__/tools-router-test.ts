@@ -12,6 +12,7 @@ import {
   TOOLS,
   validateCall,
   wantsModelRange,
+  withFirstArgs,
 } from '@/engine/tools-logic';
 import { forgetRanges, parseTimeRange } from '@/memory/time-range';
 
@@ -558,4 +559,26 @@ describe('location phrases', () => {
     expect(location.args.question.values).toContain('nearest_places');
     expect(location.args.question.values?.join(' ')).not.toMatch(/town|city/);
   });
+});
+
+test('the retry keeps the arguments the first reply had right', () => {
+  const look = TOOLS.find((t) => t.name === 'look')!;
+  expect(withFirstArgs(look, { thing: 'gates', count: true, junk: 1 }, { earlier: true })).toEqual({
+    thing: 'gates',
+    count: true,
+    earlier: true,
+  });
+  expect(withFirstArgs(look, { thing: 'keys', earlier: false }, { earlier: true })).toEqual({
+    thing: 'keys',
+    earlier: true,
+  });
+});
+
+test('fillTool: a look whose first reply left out `earlier` keeps `thing` after the retry', async () => {
+  const replies = ['{"thing": "gates", "count": true}', '{"earlier": true}'];
+  const r = await fillTool('How many gates did I pass?', 'look', {
+    ask: async () => replies.shift() ?? '',
+  });
+  expect(r?.args).toEqual({ thing: 'gates', count: true, earlier: true });
+  expect(r?.error).toBeUndefined();
 });

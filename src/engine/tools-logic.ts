@@ -55,10 +55,11 @@ export type ToolSpec = {
 
 const s = (desc?: string, required = false): ArgSpec => ({ type: 'string', desc, required });
 const req = (desc?: string): ArgSpec => s(desc, true);
-const oneOf = (values: string[], required = false): ArgSpec => ({
+const oneOf = (values: string[], required = false, desc?: string): ArgSpec => ({
   type: 'string',
   values,
   required,
+  desc,
 });
 const bool = (required = true, desc?: string): ArgSpec => ({ type: 'boolean', required, desc });
 const num = (min: number, max: number, required = false, desc?: string): ArgSpec => ({
@@ -775,13 +776,15 @@ export const TOOLS: ToolSpec[] = [
       thing: s('what to find or read, in a few words'),
       earlier: bool(
         true,
-        'true if it was in the past (did, left, passed, ago), false if in view now',
+        'true when it asks about the past: where I left or put something, when I saw it, how many I passed; false only for what is in view now',
       ),
-      when: s('time words, if said'),
+      when: s(
+        'the time words the request says (five minutes ago, this morning); leave out if none',
+      ),
       during: s('what was being said then, if said'),
       count: bool(false, 'how many'),
-      show: oneOf(['photo', 'clip']),
-      order: oneOf(['newest', 'oldest']),
+      show: oneOf(['photo', 'clip'], false, 'clip when asked for the video'),
+      order: oneOf(['newest', 'oldest'], false, 'oldest for the first time, else newest'),
     },
   },
   {
@@ -1313,6 +1316,24 @@ Arguments:
 ${args.join('\n') || '(none)'}
 
 A reply was refused (${error}). Reply with one JSON object of this tool's arguments, keyed by the argument names above (for example ${requiredExample(tool)}), only those said or implied by the request. If this tool does not fit the request, reply {"none":true}.`;
+}
+
+/**
+ * The retry's arguments with what the refused first reply already had right: the retry asked
+ * for the missing or wrong argument and often returned only that one, dropping the rest
+ * (`earlier` came back without `thing`, vc23 bench). The retry wins where both have a value.
+ */
+export function withFirstArgs(
+  spec: ToolSpec,
+  first: Record<string, unknown> | undefined,
+  retry: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(spec.args)) {
+    const v = retry?.[k] ?? first?.[k];
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
 }
 
 /**
