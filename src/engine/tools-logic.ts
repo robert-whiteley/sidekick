@@ -776,7 +776,7 @@ export const TOOLS: ToolSpec[] = [
       thing: s('what to find or read, in a few words'),
       earlier: bool(
         true,
-        'true when it asks about the past: where I left or put something, when I saw it, how many I passed; false only for what is in view now',
+        'true only for the past: where I left something, when I saw it, how many I passed; false for what is in front of the camera now: what this says, what that is, is it moving, how many are there',
       ),
       when: s(
         'the time words the request says (five minutes ago, this morning); leave out if none',
