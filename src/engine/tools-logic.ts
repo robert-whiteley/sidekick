@@ -848,6 +848,9 @@ export const TOOLS: ToolSpec[] = [
         desc: 'the setting meant; for list, any setting of that part',
       },
       value: s('the new value or the item, as said (e.g. on, 30 days, front, a name)'),
+      minutes: num(1, 525600, false, 'to delete: how many minutes back from now (an hour is 60)'),
+      from: when('to delete a stretch of time: where it starts'),
+      to: when('to delete a stretch of time: where it ends (now if not said)'),
     },
   },
   {

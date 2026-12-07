@@ -688,6 +688,39 @@ async function openDeleteSheet(d: SettingDef, plan: Extract<SettingPlan, { kind:
   });
 }
 
+/** The stretch of time a delete_range call names: minutes back from now, or from and to. */
+export function rangeFromArgs(
+  a: Record<string, unknown>,
+  now = Date.now(),
+): { from: number; to: number } | null {
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const minutes = num(a.minutes);
+  const named = num(a.to);
+  const to = named ?? now;
+  const from = minutes !== null && minutes > 0 ? to - minutes * 60_000 : num(a.from);
+  if (from === null || from >= to) return null;
+  // Up to now: whatever arrived a minute after goes with it, as for the last hour.
+  return { from, to: named === null ? now + 60_000 : to };
+}
+
+const spanLabel = (r: { from: number; to: number }) =>
+  `${new Date(r.from).toLocaleString()} to ${new Date(r.to).toLocaleString()}`;
+
+/** Delete a stretch of time: the sheet says what goes, deleteRange removes it, files and all. */
+async function deleteRangeTool(a: Record<string, unknown>): Promise<string> {
+  const r = rangeFromArgs(a);
+  if (!r) return 'Say how far back, or from when to when.';
+  const label = typeof a.minutes === 'number' ? `the last ${a.minutes} minutes` : spanLabel(r);
+  const l = await deleteLines({ kind: 'range', from: r.from, to: r.to, label });
+  requestDelete({
+    ...l,
+    run: async () => {
+      await deleteRange(r.from, r.to);
+    },
+  });
+  return `Type DELETE on the sheet to delete everything from ${label}.`;
+}
+
 // --- A request refused because a setting is off ---
 
 let watchingPending = false;
@@ -853,6 +886,7 @@ export async function appSettingTool(a: Record<string, unknown>): Promise<string
   const d = settingById(id);
   if (!d) return 'I don’t know that setting.';
   if (d.android && iphone()) return d.ios ?? `${d.name} isn’t on iPhone.`;
+  if (d.id === 'delete_range') return deleteRangeTool(a);
   const choices = runtimeChoices(d);
   const op = settingOp(d, a.do, a.value);
 
