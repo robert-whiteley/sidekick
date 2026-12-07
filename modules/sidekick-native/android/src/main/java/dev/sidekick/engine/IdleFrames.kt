@@ -1,9 +1,6 @@
 package dev.sidekick.engine
 
-import android.app.Activity
 import android.app.Application
-import android.content.Context
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -19,8 +16,6 @@ import com.facebook.react.internal.featureflags.ReactNativeFeatureFlags
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.common.UIManagerType
 import com.facebook.react.uimanager.events.EventDispatcherListener
-import expo.modules.core.interfaces.Package
-import expo.modules.core.interfaces.ReactActivityLifecycleListener
 import java.lang.ref.WeakReference
 import java.lang.reflect.Field
 import java.util.Queue
@@ -318,16 +313,4 @@ internal class IdleFrames private constructor(
       return q
     }
   }
-}
-
-/** Found by Expo's autolinking by its name (…Package), like [EarlyLoadPackage]. */
-class IdleFramesPackage : Package {
-  override fun createReactActivityLifecycleListeners(activityContext: Context): List<ReactActivityLifecycleListener> =
-    listOf(
-      object : ReactActivityLifecycleListener {
-        override fun onCreate(activity: Activity, savedInstanceState: Bundle?) {
-          IdleFrames.attach(activity.application)
-        }
-      },
-    )
 }

@@ -9,7 +9,10 @@ const cp = jest.requireActual<{
     o: object,
   ) => { status: number; stdout: string; stderr: string };
 }>('child_process');
-const fs = jest.requireActual<{ readFileSync: (p: string, e: string) => string }>('fs');
+const fs = jest.requireActual<{
+  readFileSync: (p: string, e: string) => string;
+  readdirSync: (p: string) => string[];
+}>('fs');
 
 const root = `${__dirname}/..`;
 const read = (p: string) => fs.readFileSync(`${root}/${p}`, 'utf8');
@@ -29,6 +32,24 @@ describe('idle CPU', () => {
     expect(/^FLOWS=\(([^)]*)\)/m.exec(sh)?.[1].split(/\s+/)).toContain('idle_cpu');
     expect(sh).toMatch(/^flow_idle_cpu\(\) \{/m);
     expect(read('.github/workflows/android-emu.yml')).toMatch(/\('screens', '[^']*\bidle_cpu\b/);
+  });
+
+  // Expo's autolinking (expo-modules-autolinking, android.js) registers an Expo Package only from a
+  // file named after it (…Package.kt) that imports expo.modules.core.interfaces.Package; one
+  // declared in another file is silently left out, as IdleFramesPackage first was.
+  test('every Expo Package of the native module is in a file autolinking finds', () => {
+    const dir = 'modules/sidekick-native/android/src/main/java/dev/sidekick/engine';
+    const found: string[] = [];
+    for (const f of fs.readdirSync(`${root}/${dir}`).filter((n) => n.endsWith('.kt'))) {
+      const kt = read(`${dir}/${f}`);
+      for (const m of kt.matchAll(/^class (\w+)\s*(?:\([^)]*\))?\s*:\s*Package\b/gm)) {
+        found.push(m[1]);
+        expect(`${m[1]}.kt`).toBe(f);
+        expect(m[1]).toMatch(/Package$/);
+        expect(kt).toMatch(/^import expo\.modules\.core\.interfaces\.Package$/m);
+      }
+    }
+    expect(found).toEqual(expect.arrayContaining(['EarlyLoadPackage', 'IdleFramesPackage']));
   });
 
   test('every React Native field IdleFrames reads by name is kept through R8', () => {

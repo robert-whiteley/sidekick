@@ -482,7 +482,53 @@ flow_idle_cpu() {
   local r=$?
   echo "frames drawn in the minute: ${frames:-unknown}; threshold main thread $max s/min" >>"$out"
   sed 's/^/  /' "$out"
+  idle_cpu_diag "$pid"
   [ $r = 0 ]
+}
+# What the main thread does at idle, after the measured minute (so none of this is counted), in
+# the job log as "idle diag:" lines: IdleFrames' own lines, the main thread's wakeups, a native
+# profile of it (simpleperf, as root) and Java stack samples; and a stock app's main thread over
+# the same 20 s, the emulator's floor.
+idle_cpu_diag() {
+  local pid=$1 c0 c1 t0 t1 i ref
+  {
+    echo "IdleFrames log:"
+    A logcat -d -v time SidekickIdle:V '*:S' | tail -40
+    A root >/dev/null 2>&1 && sleep 3 && ROOTAPP=1
+    pid=$(A shell pidof "$PKG" | tr -d '\r' | awk '{print $1}')
+    c0=$(A shell "grep ctxt /proc/$pid/task/$pid/status" | tr -d '\r' | awk '{s+=$2} END {print s}')
+    t0=$(A shell "cut -d' ' -f14,15 /proc/$pid/task/$pid/stat" | tr -d '\r' | awk '{print $1+$2}')
+    A shell "simpleperf record -t $pid -g --duration 20 -f 4000 -o /data/local/tmp/idle.data" 2>&1 | tail -3
+    c1=$(A shell "grep ctxt /proc/$pid/task/$pid/status" | tr -d '\r' | awk '{s+=$2} END {print s}')
+    t1=$(A shell "cut -d' ' -f14,15 /proc/$pid/task/$pid/stat" | tr -d '\r' | awk '{print $1+$2}')
+    echo "main thread over 20 s (while profiled): $((c1 - c0)) context switches, $((t1 - t0)) ticks"
+    echo "top symbols (self):"
+    A shell "simpleperf report -i /data/local/tmp/idle.data --sort dso,symbol --percent-limit 1.5" 2>&1 | sed -n '1,45p'
+    echo "top symbols (with children):"
+    A shell "simpleperf report -i /data/local/tmp/idle.data --children --sort symbol --percent-limit 4" 2>&1 | sed -n '1,60p'
+    echo "main thread Java stacks, every 2 s:"
+    for i in 1 2 3 4 5; do
+      A shell "debuggerd -j $pid" 2>/dev/null | tr -d '\r' | awk '/^"main"/{p=1} p&&/^$/{exit} p' | sed -n '1,14p'
+      sleep 2
+    done
+    ref=$(A shell pidof com.android.settings | tr -d '\r' | awk '{print $1}')
+    if [ -z "$ref" ]; then
+      A shell am start -W -a android.settings.SETTINGS >/dev/null 2>&1
+      sleep 8
+      ref=$(A shell pidof com.android.settings | tr -d '\r' | awk '{print $1}')
+    fi
+    if [ -n "$ref" ]; then
+      A shell am start -W -a android.settings.SETTINGS >/dev/null 2>&1
+      sleep 8
+      c0=$(A shell "grep ctxt /proc/$ref/task/$ref/status" | tr -d '\r' | awk '{s+=$2} END {print s}')
+      t0=$(A shell "cut -d' ' -f14,15 /proc/$ref/task/$ref/stat" | tr -d '\r' | awk '{print $1+$2}')
+      sleep 20
+      c1=$(A shell "grep ctxt /proc/$ref/task/$ref/status" | tr -d '\r' | awk '{s+=$2} END {print s}')
+      t1=$(A shell "cut -d' ' -f14,15 /proc/$ref/task/$ref/stat" | tr -d '\r' | awk '{print $1+$2}')
+      echo "reference: Settings open and still, main thread over 20 s: $((c1 - c0)) context switches, $((t1 - t0)) ticks ($(awk "BEGIN {print ($t1 - $t0) * 3 / 100}") s/min)"
+      A shell am start -W -n "$PKG/.MainActivity" >/dev/null 2>&1
+    fi
+  } 2>&1 | cut -c1-260 | sed 's/^/  idle diag: /'
 }
 
 flow_decide() {
