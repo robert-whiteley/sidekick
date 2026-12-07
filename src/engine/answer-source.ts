@@ -7,6 +7,9 @@
  */
 import type { Moment } from '@/memory/store';
 
+import { dayLabel } from '@/features/memory/timeline-logic';
+import { quoteOf } from '@/features/ask/fresh-view';
+
 import { noteLabel } from './prompt-budget';
 
 /** A note that was in the answer's prompt: a saved fact, or a moment from memory. */
@@ -18,6 +21,11 @@ export type AnswerSource = {
   text: string;
   /** A saved fact: the line can open the Memory page where it is kept (and can be changed). */
   fact?: boolean;
+  /**
+   * An earlier exchange of this chat: its saved id, a short quote of what was said then and its
+   * day. The line shows the quote and a tap opens that place in the chat (SourceLine.tsx).
+   */
+  chat?: { momentId: number; quote: string; day: string };
 };
 
 const NOTE_CHARS = 160;
@@ -48,8 +56,22 @@ export function parseUsedNote(reply: string, notes: GivenNote[]): GivenNote | un
 }
 
 /** The note as a source line. */
-export function sourceOf(n: GivenNote): AnswerSource {
+export function sourceOf(n: GivenNote, now: Date = new Date()): AnswerSource {
   const text = textOf(n).trim();
+  if ('moment' in n) {
+    // An exchange of this chat ("Q: …\nA: …"): quoted with its day, and it opens in the chat.
+    const qa = /^Q: ([\s\S]*?)\nA: ([\s\S]*)$/.exec(text);
+    if (n.moment.kind === 'answer' && qa)
+      return {
+        label: 'Earlier in this chat',
+        text,
+        chat: {
+          momentId: n.moment.id,
+          quote: quoteOf(qa[2]),
+          day: dayLabel(n.moment.at, now),
+        },
+      };
+  }
   const shown = text.length > SHOWN_CHARS ? `${text.slice(0, SHOWN_CHARS)}…` : text;
   return 'fact' in n
     ? { label: 'Saved fact', text: shown, fact: true }
