@@ -634,12 +634,13 @@ requirements:
     req: 'Changes the phone where allowed: Bluetooth on and off, every volume, ringer, rotation, screen timeout, torch, brightness, Do Not Disturb, settings pages'
     source: '2026-12-05T12:52:20Z'
     kind: app
-    status: open
+    status: needs-device
     evidence:
       - 'PR #220'
       - 'test: __tests__/phone-control-more-test.ts'
       - 'retest: docs/retest/feat-phone-3-control.md'
-    note: '7 Dec Pixel 5 session: FAIL (feat-phone-3-control.md): "Put my phone on silent" gave "The ringer is on." (ringer with no mode) and "Brightness to 30 percent" went to camera_setting with no arguments. Both fixed in merged PR #315 (the model half-filled phone settings), not rechecked on the phone. PASS: Bluetooth already on, Bluetooth off page, mobile data and NFC panels, torch on and off, output switcher. Needs a person: devtest-phone-by-hand.'
+    device: 'docs/retest/feat-phone-3-control.md: "Turn Bluetooth on"'
+    note: '7 Dec Pixel 5 session: FAIL (feat-phone-3-control.md): "Put my phone on silent" gave "The ringer is on." (ringer with no mode) and "Brightness to 30 percent" went to camera_setting with no arguments. Both fixed in merged PR #315 (the model half-filled phone settings), not rechecked on the phone. PASS: Bluetooth already on, Bluetooth off page, mobile data and NFC panels, torch on and off, output switcher. Needs a person: devtest-phone-by-hand. Back to needs-device: the two failures are fixed in merged PRs #315 and #344 (brightness max); recheck on the phone.'
   - id: app-tts-voice-install
     req: 'Everything a user would have to do happens through the app, e.g. installing a missing text-to-speech voice for the interpreter'
     source: '2026-12-02T15:33:39Z'
@@ -976,12 +977,13 @@ requirements:
     req: 'Live captions: a large-text screen of what is said, as it is heard'
     source: '2026-12-05T12:52:20Z'
     kind: app
-    status: open
+    status: needs-device
     evidence:
       - 'PR #302'
       - 'test: __tests__/captions-test.ts'
       - 'retest: docs/retest/feat-listen-captions.md'
-    note: 'Built in PR #226. Retest steps untagged. 7 Dec Pixel 5 session, part 2: FAIL on every DEVICE row of feat-listen-captions.md: opening Live captions loops "[captions] on (Listen off)" / "off after 0 s" every 120 ms (startCaptions asks for the mic permission each time and Android shows GrantPermissionsActivity), then Android force-finishes MainActivity. No fix in progress.'
+    device: 'docs/retest/feat-listen-captions.md: open Live captions with the microphone allowed'
+    note: 'Built in PR #226. Retest steps untagged. 7 Dec Pixel 5 session, part 2: FAIL on every DEVICE row of feat-listen-captions.md: opening Live captions loops "[captions] on (Listen off)" / "off after 0 s" every 120 ms (startCaptions asks for the mic permission each time and Android shows GrantPermissionsActivity), then Android force-finishes MainActivity. No fix in progress. The permission loop is fixed in merged PR #340 (perm-no-request-loop); recheck on the phone.'
   - id: app-meeting-notes
     req: 'Meeting notes when asked: summary, decisions, action items, reminders, who spoke'
     source: '2026-12-05T12:52:20Z'
