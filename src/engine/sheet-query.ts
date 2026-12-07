@@ -443,7 +443,7 @@ export async function answerSheetQuestion(
         group = columnHolding(sheets[sheet], named.values) ?? '';
         if (group && v.args.show == null) v.args.show = 'named';
       }
-      let formula = typeof v.args.formula === 'string' ? v.args.formula : '';
+      let formula = overallRate(typeof v.args.formula === 'string' ? v.args.formula : '');
       const chart = CHART_KINDS.find((k) => k === v.args.chart);
       try {
         let aggregate = String(v.args.aggregate ?? '').trim();
@@ -525,7 +525,7 @@ export async function answerSheetQuestion(
           );
           return { kind: 'answer', text, formula: asFormula(formula), sheets: changed };
         }
-        const split = splitFormulas(overallRate(formula));
+        const split = splitFormulas(formula);
         const terms = split.length === 1 ? conditionalTerms(formula) : null;
         const parts = terms ?? split;
         if (parts.length > 1) {
