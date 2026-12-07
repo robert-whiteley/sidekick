@@ -2935,7 +2935,7 @@ export function AskScreen({
               // a redraw (a streaming answer, the reply dots) does not walk the whole history.
               removeClippedSubviews={Platform.OS === 'android'}
             >
-              {freshFrom !== null || items.length > 0 ? (
+              {freshFrom !== null || items.some((it) => 'm' in it && it.m) ? (
                 <View style={styles.earlier}>
                   {freshFrom !== null ? (
                     <Tappable

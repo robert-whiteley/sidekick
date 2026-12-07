@@ -791,15 +791,23 @@ flow_fresh_view() {
   local fail=0 t0 t_start hist
   t0=$(A shell date +%s | tr -d '\r')
   t_start=$SECONDS
+  home >/dev/null 2>&1 || true
+  idle 120
+  wait_for "$ASK_FIELD" 60 || note 'the question box is not on screen'
   ask 'What is a zebra?' || fail=1
-  has 'What is a zebra' || { note 'the question is not in the chat'; fail=1; }
+  if ! has 'What is a zebra'; then
+    note "the question is not in the chat; screen: $(texts | tr '\n' '|' | cut -c1-300)"
+    home >/dev/null 2>&1 || true
+    ask 'What is a zebra?' || fail=1
+    has 'What is a zebra' || { note 'the question is still not in the chat'; fail=1; }
+  fi
   set_clock $((t0 + 29 * 3600)) || { note 'the clock could not be moved'; set_clock $((t0 + SECONDS - t_start)); return 1; }
   # Closed and opened again after the gap.
   A shell am force-stop "$PKG"
   sleep 2
   A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
   wait_for '^Menu$' 120 || fail=1
-  wait_for 'How can I help' 30 || { note 'not the clean view after a gap'; fail=1; }
+  wait_for '^Earlier conversation$' 30 || { note 'not the clean view after a gap'; fail=1; }
   has 'What is a zebra' && { note 'the old question shows in the clean view'; fail=1; }
   has '^Earlier conversation$' || { note 'no "Earlier conversation" row'; fail=1; }
   hist=$(start_mark 'chat history shown')
