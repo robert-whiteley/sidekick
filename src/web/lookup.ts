@@ -1,6 +1,7 @@
 import { getNetworkStateAsync } from 'expo-network';
 
 import { askLlmAside, askLlmSide, cancelLlm, ensureLlm } from '@/engine/llm';
+import { onlineAllowed } from '@/engine/online-access';
 import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
 import {
@@ -304,7 +305,7 @@ async function knownNames(): Promise<string[]> {
 let lastUnreachable = false;
 
 const defaultDeps: LookupDeps = {
-  enabled: () => getSettings().webLookup,
+  enabled: () => onlineAllowed(),
   searxUrl: () => getSettings().searxngUrl,
   feeds: () => getSettings().newsFeeds,
   knownNames,

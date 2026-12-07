@@ -25,6 +25,7 @@ import {
 } from '@/ui';
 
 import { timingLine, type ChatMessage } from './chat-logic';
+import { haptic } from '@/engine/hands-free';
 import { copyText } from './copy';
 import { Icon } from './Icon';
 import { MediaMoment } from './MediaMoment';
@@ -39,7 +40,7 @@ import { WebSearchLink } from './WebLookupUi';
 
 /** What a long-press can ask the chat to do with a message. */
 export type MessageAction =
-  'edit' | 'retry' | 'read' | 'previous' | 'next' | 'lookup' | 'shareFrom';
+  'edit' | 'retry' | 'read' | 'previous' | 'next' | 'lookup' | 'shareFrom' | 'delete';
 
 const share = (text: string) => void Share.share({ message: text }).catch(() => {});
 
@@ -57,6 +58,7 @@ export function messageActions(
 ) {
   const user = m.role === 'user';
   const act = (a: MessageAction) => () => onAction?.(m, a);
+  haptic('tap');
   showDialog(user ? 'Your question' : 'Answer', user ? undefined : timingLine(m.timing), [
     ...(redo && onAction
       ? [{ text: user ? 'Edit' : 'Try again', onPress: act(user ? 'edit' : 'retry') }]
@@ -67,6 +69,10 @@ export function messageActions(
     { text: 'Share', onPress: () => share(m.text) },
     ...(!user
       ? [{ text: 'Share as PDF', onPress: () => void shareAsPdf(m.text, 'Sidekick answer') }]
+      : []),
+    // Any exchange: chat, memory and the model's chat drop it (AskScreen asks, forgetExchange).
+    ...(onAction
+      ? [{ text: 'Delete', style: 'destructive' as const, onPress: act('delete') }]
       : []),
     // From this message to the end of the chat, as text or a PDF (AskScreen asks which).
     ...(onAction ? [{ text: 'Share chat from here…', onPress: act('shareFrom') }] : []),
@@ -293,6 +299,9 @@ export const MessageBubble = memo(function MessageBubble({
         <Tappable
           feedback="none"
           hitSlop={0}
+          // While this answer is read out, tapping it stops the voice (the speaker button in the
+          // header and the mute icon do too).
+          onPress={!user && speaking && onMute ? onMute : undefined}
           onLongPress={
             selecting
               ? undefined
@@ -307,11 +316,13 @@ export const MessageBubble = memo(function MessageBubble({
           accessibilityActions={a11yActions}
           onAccessibilityAction={a11yActions ? onA11yAction : undefined}
           accessibilityHint={
-            redo
-              ? user
-                ? 'Long-press to edit, copy or share'
-                : 'Long-press to try again, read aloud, copy or share'
-              : 'Long-press to copy or share'
+            !user && speaking && onMute
+              ? 'Tap to stop reading aloud. Long-press for more'
+              : redo
+                ? user
+                  ? 'Long-press to edit, copy or share'
+                  : 'Long-press to try again, read aloud, copy or share'
+                : 'Long-press to copy or share'
           }
           style={user ? [styles.user, { backgroundColor: theme.userBubble }] : styles.assistant}
         >

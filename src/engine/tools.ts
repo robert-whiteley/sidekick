@@ -124,6 +124,12 @@ export type RouteOutcome =
       text: string;
       link?: { label: string; href: string };
       done?: boolean;
+      /**
+       * The action's result is self-evident and the tool showed its own transient line (a chip
+       * with Undo): the chat adds no answer bubble, and the model writes nothing. Set by the
+       * tool from what it did, never from words.
+       */
+      quiet?: boolean;
       /** The same answer as a typed card the chat draws (cards.ts); the text stays its words. */
       card?: ResultCard;
     }
@@ -889,8 +895,9 @@ async function toolOutcome(
     case 'app_setting': {
       // Loaded on use: it reaches every part of the app the settings touch.
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { appSettingTool } = require('./app-settings') as typeof import('./app-settings');
-      return { kind: 'reply', text: await appSettingTool(a) };
+      const { appSettingResult } = require('./app-settings') as typeof import('./app-settings');
+      const r = await appSettingResult(a);
+      return { kind: 'reply', text: r.text, ...(r.quiet ? { quiet: true } : {}) };
     }
     case 'feedback':
       // Asked to send it to the makers: the email draft. Otherwise the model replies, told

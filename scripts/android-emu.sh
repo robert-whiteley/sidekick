@@ -209,7 +209,7 @@ share() {
 # ---------- flows ----------
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
-  chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd)
+  chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol)
 
 flow_first_run() {
   local i
@@ -446,6 +446,37 @@ flow_delete_confirm() {
   # Case matters here: the field now holds DELETE, and a tap on it brings the keyboard back.
   tap '(?-i:Delete)' || return 1
   wait_gone 'Type DELETE to confirm' 60
+}
+
+# The quiet action chip, "Just this once" and the speaker toggle (docs/retest/claude-qol-actions.md).
+flow_qol() {
+  local fail=0
+  # 1. A setting changed at once: a small line with Undo, and no answer in the chat.
+  online_on || return 1
+  ask 'Turn off online lookup' || return 1
+  wait_for 'Online lookup: off' 30 || { note 'no status chip for the setting change'; fail=1; }
+  shot qol_chip
+  has '^Undo$' || note 'the chip has no Undo'
+  has 'Online lookup is now|I turned off|has been turned off' && { note 'a chat answer came with the chip'; fail=1; }
+  # 2. Online is off now: a request that needs it offers the one-off card; "Just this once"
+  # answers it and leaves Online off.
+  has '^Offline: answers come only' || { note 'online is not off after the change'; fail=1; }
+  ask "What's the weather in Leeds?" || return 1
+  wait_for '^Just this once$' 30 || { note 'no Just this once card'; return 1; }
+  has '^Always allow online$' || { note 'no Always allow online button'; fail=1; }
+  shot qol_once_card
+  sleep 2 # the card's buttons work only after a short wait
+  tap '^Just this once$' || return 1
+  wait_for 'Looked up online once; online stays off' 180 || { note 'no "looked up online once" line'; fail=1; }
+  has '^Offline: answers come only' || { note 'Online turned on by Just this once'; fail=1; }
+  # 3. The speaker switch in the header: off, then on.
+  keyboard_down
+  home
+  tap 'Spoken answers on. Tap to mute' || { note 'no speaker switch'; return 1; }
+  wait_for 'Spoken answers off. Tap to turn on' 15 || { note 'speaker did not turn off'; fail=1; }
+  shot qol_speaker_off
+  tap 'Spoken answers off. Tap to turn on' && wait_for 'Spoken answers on. Tap to mute' 15 || fail=1
+  return $fail
 }
 
 flow_screens() {
