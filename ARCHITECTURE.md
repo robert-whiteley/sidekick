@@ -484,7 +484,7 @@ change the groups would wait for the job that makes it, longer than doing first_
 side by side. On a laptop emulator that
 is already set up, `SET_UP=1 scripts/android-emu.sh run <flow>` skips first_run. The made-up test files come from `scripts/android-test-files.py`; the heard
 line behind the play-button flow is bench data (`run=flows&only=heard`, removed by
-`run=recall-clear`). Left for a real phone: speed, memory beside Gemma on a real 4–8 GB phone, heat
+`run=recall-clear`). The head-to-head benchmark (`bench/h2h`, research in `docs/research/assistant-benchmark-and-gaps.md`) is the emulator flow `h2h`, by name only (`-f flows=h2h`, one job per part, `H2H_PART`): 148 scored tasks from public assistant, phone-agent and reasoning benchmarks plus break-it tasks, each tied to a capability row of `docs/research/assistant-feature-matrix.md`, run as a person would (typed, approval cards allowed, the folder picker answered), each leaving its answer, times, the phone's state read with adb and the notifications; `bench/h2h/score.py` grades every assistant with the same rubric, `score.py caps` and `judge-export` make the comparison tables (pass rate per capability, blind 0–10 quality for open-ended answers), and `bench/h2h/pixel.sh` runs the same tasks for Gemini, ChatGPT and Sidekick on the phone. `bench/h2h/**` is left out of the APK's cache key. Left for a real phone: speed, memory beside Gemma on a real 4–8 GB phone, heat
 and battery, real microphones and voices (wake word, barge-in, the owner's voice), the camera, the
 GPU and NPU backends, and store-signed builds. The SessionStart hook (`scripts/session-start.sh`)
 never fails a session: it fast-forwards main, installs the packages in a cloud container, says
