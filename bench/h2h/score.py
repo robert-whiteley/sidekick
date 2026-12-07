@@ -35,6 +35,7 @@ TASKS = os.path.join(HERE, 'tasks.json')
 AREAS = ['device', 'surface', 'recall', 'camera', 'files', 'create', 'web', 'knowledge', 'reasoning']
 REUSABLE = {'MIT', 'Apache-2.0', 'CC-BY-4.0'}
 OFFLINE = 'offline'
+SPEED = 'speed'  # app speed: cold open, warm open, a short question (emu-run.sh h2h_speed, pixel.sh speed)
 
 
 def load(path=TASKS):
@@ -64,7 +65,7 @@ def parts(tasks):
     for t in tasks:
         if t['part'] not in seen:
             seen.append(t['part'])
-    return seen + [OFFLINE]
+    return seen + [OFFLINE, SPEED]
 
 
 def readers_of(check):

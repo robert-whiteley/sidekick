@@ -142,6 +142,24 @@ explains it).
 Spoken prompts: the owner says them, or a laptop beside the phone plays the same recording for every
 assistant. The recording, not a person's varying voice, is preferred.
 
+## 4b. App speed (every assistant, same phone, same session)
+
+After each assistant's parts, with the phone cool and above 50%, from the home screen (the app's icon
+on the first home page):
+
+```bash
+bash bench/h2h/pixel.sh speed gemini com.google.android.apps.bard Gemini
+bash bench/h2h/pixel.sh speed chatgpt com.openai.chatgpt ChatGPT
+bash bench/h2h/pixel.sh speed sidekick app.ondevice.sidekick Sidekick
+```
+
+Three times each: cold open (the app force-stopped, then its icon tapped) to a text field on screen;
+back to the last chat (the app in the background, icon tapped) to a text field; and "Give me one tip
+for sleeping better" to its first words and its end. Written to `results/pixel-<assistant>/speed.tsv`.
+Also by hand, three times each: open the app's chat list and tap the previous chat; time from the tap
+to its last message on screen from a screen recording (`adb shell screenrecord`), recorded as
+`chat_open_s<TAB>seconds` lines in the same file.
+
 ## 5. Results
 
 `bench/h2h/results/pixel-<assistant>/run/` holds the per-task files; `pixel.sh score` writes

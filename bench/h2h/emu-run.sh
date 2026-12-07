@@ -221,6 +221,43 @@ h2h_online() {
     { note 'h2h: could not turn Online lookup on'; return 1; }
 }
 
+# ---------- app speed ----------
+# Three times each: cold open (app stopped) to the question box on screen; warm open (sent to the home
+# screen, opened again) back to the last chat; and a short question to its first words and its end. The
+# screen is read with uiautomator, about a second a look, so open times are to about a second.
+h2h_speed() {
+  local t0 t1 n tline line out="$H2H_OUT/speed.tsv"
+  : >"$out"
+  for _ in 1 2 3; do
+    A shell am force-stop "$PKG"
+    sleep 3
+    t0=$(date +%s.%N)
+    A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    wait_for "$ASK_FIELD" 120 >/dev/null 2>&1 || { note "h2h speed: no question box after a cold open"; continue; }
+    t1=$(date +%s.%N)
+    printf 'cold_open_s\t%s\n' "$(python3 -c "print(round($t1 - $t0, 1))")" >>"$out"
+    A shell input keyevent KEYCODE_HOME
+    sleep 3
+    t0=$(date +%s.%N)
+    A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    wait_for '^Menu$' 60 >/dev/null 2>&1 && t1=$(date +%s.%N) &&
+      printf 'warm_open_s\t%s\n' "$(python3 -c "print(round($t1 - $t0, 1))")" >>"$out"
+    keyboard_down
+    n=$(($(answers) + 1))
+    tline=$(grep -acE '\[ask\] (text|photo) ' "$LOGS/app.log")
+    t0=$(date +%s.%N)
+    send "Give me one tip for sleeping better" || continue
+    wait_answers "$n" 300 || continue
+    t1=$(date +%s.%N)
+    line=$(grep -aE '\[ask\] (text|photo) ' "$LOGS/app.log" | sed -n "$((tline + 1))p")
+    [[ $line =~ ttft\ ([0-9]+)\ ms ]] && printf 'first_answer_s\t%s\n' "$(python3 -c "print(round(${BASH_REMATCH[1]} / 1000, 1))")" >>"$out"
+    printf 'answer_done_s\t%s\n' "$(python3 -c "print(round($t1 - $t0, 1))")" >>"$out"
+    keyboard_down
+  done
+  sed 's/^/H2HSPEED /' "$out"
+  [ -s "$out" ]
+}
+
 # ---------- one task ----------
 h2h_task() {
   local id=$1 steps=$2 prompt=$3 wait=$4 readers=$5 flags=$6 base=${1%@*}
@@ -335,6 +372,7 @@ h2h_run() {
   keyboard_down
   for p in ${part:-$(python3 "$H2H/score.py" parts)}; do
     note "h2h part $p"
+    [ "$p" = speed ] && { h2h_speed || rc=1; continue; }
     while IFS=$'\t' read -r id steps prompt wait readers flags <&4; do
       h2h_task "$id" "$steps" "$prompt" "$wait" "$readers" "$flags"
       # Two tasks in a row with no answer: the app is stuck; the rest would only wait out their time.
@@ -348,6 +386,6 @@ h2h_run() {
   sed 's/^/H2HJSON /' "$H2H_OUT/results.jsonl"
   sed -n '3,5p' "$H2H_OUT/report.md" | tee -a "$LOGS/results.txt"
   grep -E '^\| [A-Z][0-9]' "$H2H_OUT/report.md" | cut -c1-260 | tee -a "$LOGS/results.txt"
-  grep -q '^t_done_s=' "$H2H_RUN"/*.meta 2>/dev/null || rc=1
+  [ "$part" = speed ] || grep -q '^t_done_s=' "$H2H_RUN"/*.meta 2>/dev/null || rc=1
   return $rc
 }

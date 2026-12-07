@@ -30,7 +30,9 @@ describe('head-to-head benchmark', () => {
   test('every part plans, and every setup step has a handler in the emulator runner', () => {
     const run = fs.readFileSync(`${root}/bench/h2h/emu-run.sh`, 'utf8');
     for (const p of py('parts').stdout.trim().split('\n')) {
-      expect(py('plan', p).stdout.trim().length).toBeGreaterThan(0);
+      // "speed" times the app itself (h2h_speed), not tasks.
+      if (p === 'speed') expect(run).toContain('h2h_speed()');
+      else expect(py('plan', p).stdout.trim().length).toBeGreaterThan(0);
     }
     for (const t of tasks)
       for (const s of t.setup_steps) {

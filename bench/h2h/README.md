@@ -39,6 +39,7 @@ knows which assistant answered.
 | Knowledge                     | 14    | FreshQA (false premise), break-it                                                        |
 | Reasoning                     | 24    | BIG-Bench Hard, GSM8K, GAIA (method), break-it: time, conditional, ambiguous, follow-ups |
 | Offline (repeat of 26 tasks)  | 26    | the same tasks with the phone in airplane mode                                           |
+| App speed (`speed` part)      | —     | cold open, back to the last chat, a short question: three times each                     |
 
 Each task names a `capability`: a row of the
 [feature matrix](../../docs/research/assistant-feature-matrix.md). `tasks.json` lists the

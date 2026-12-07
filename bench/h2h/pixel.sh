@@ -16,6 +16,7 @@
 #                                            messages, calendar), with a screenshot kept beside it
 #   pixel.sh answer <assistant> <id> <text>  the answer by hand (when the screen could not be read)
 #   pixel.sh skip <assistant> <id> <why>     not run (say why: no such feature, setup not possible)
+#   pixel.sh speed <assistant> <package> <icon label>   cold open, warm open, first answer (3 times)
 #   pixel.sh score [<assistant> ...]         collect and grade (bench/h2h/results/pixel-<assistant>/)
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -27,7 +28,7 @@ MARK=/data/local/tmp/h2h-mark
 A() { "$ADB" "$@" </dev/null; }
 die() { echo "pixel.sh: $*" >&2; exit 2; }
 dir() { echo "$OUT/pixel-$1/run"; }
-task() { python3 -I -c 'import json,sys; t={x["id"]:x for x in json.load(open(sys.argv[1]))["tasks"]}[sys.argv[2]]; print(t[sys.argv[3]] if not isinstance(t[sys.argv[3]],(list,dict)) else json.dumps(t[sys.argv[3]]))' "$HERE/tasks.json" "${2%@*}" "$1"; }
+task() { python3 -I -c 'import json,sys; t={x["id"]:x for x in json.load(open(sys.argv[1]))["tasks"]}; t["SPEED"]={"prompt":"Give me one tip for sleeping better","time_limit_s":20}; t=t[sys.argv[2]]; print(t[sys.argv[3]] if not isinstance(t[sys.argv[3]],(list,dict)) else json.dumps(t[sys.argv[3]]))' "$HERE/tasks.json" "${2%@*}" "$1"; }
 screen() { A shell uiautomator dump /sdcard/h2h-ui.xml >/dev/null 2>&1 && A shell cat /sdcard/h2h-ui.xml 2>/dev/null | python3 "$ROOT/scripts/android-ui.py" fulltexts /dev/stdin 2>/dev/null; }
 tz() { A shell date +%z | tr -d '\r' | python3 -c 'import sys; z=sys.stdin.read().strip() or "+0000"; s=-1 if z[0]=="-" else 1; print(s*(int(z[1:3])*3600+int(z[3:5])*60))'; }
 now() { python3 -c 'import time; print(f"{time.time():.2f}")'; }
@@ -92,6 +93,50 @@ ask() {
   watch "$1" "$2"
 }
 
+# speed <assistant> <package> <icon label>: three times each, from the home screen, tapping the app's
+# icon: cold open (app force-stopped) to a text field on screen; warm open (app in the background)
+# to a text field; then "Give me one tip for sleeping better" to its first words and its end. Writes speed.tsv.
+icon() {
+  A shell uiautomator dump /sdcard/h2h-ui.xml >/dev/null 2>&1 && A shell cat /sdcard/h2h-ui.xml |
+    python3 -c 'import re,sys; m=re.search(r"(?:text|content-desc)=\"" + re.escape(sys.argv[1]) + r"\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", sys.stdin.read()); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2) if m else ""' "$1"
+}
+typeable() {
+  A shell uiautomator dump /sdcard/h2h-ui.xml >/dev/null 2>&1 && A shell cat /sdcard/h2h-ui.xml | grep -q 'class="android.widget.EditText"'
+}
+open_time() { # <icon label> -> seconds from the icon tap to a text field, or nothing
+  local c t0 end
+  PHONE_INPUT_ANY_APP=1 "$INPUT" key KEYCODE_HOME
+  sleep 2
+  c=$(icon "$1")
+  [ -n "$c" ] || { echo "pixel.sh: no icon \"$1\" on the home screen" >&2; return 1; }
+  t0=$(now)
+  # shellcheck disable=SC2086
+  PHONE_INPUT_ANY_APP=1 "$INPUT" tap $c || return 1
+  end=$(python3 -c "print($t0 + 60)")
+  until typeable; do python3 -c "import sys; sys.exit(0 if $(now) < $end else 1)" || return 1; done
+  python3 -c "print(round($(now) - $t0, 1))"
+}
+speed() {
+  local who=$1 pkg=$2 label=$3 d f x i
+  d="$OUT/pixel-$who"
+  f="$d/speed.tsv"
+  mkdir -p "$(dir "$who")"
+  : >"$f"
+  for i in 1 2 3; do
+    A shell am force-stop "$pkg"
+    sleep 2
+    x=$(open_time "$label") && printf 'cold_open_s\t%s\n' "$x" >>"$f"
+    x=$(open_time "$label") && printf 'warm_open_s\t%s\n' "$x" >>"$f"
+    ask "$who" SPEED >/dev/null
+    for k in t_first_s t_done_s; do
+      x=$(sed -n "s/^$k=//p" "$(dir "$who")/SPEED.meta")
+      [ -n "$x" ] && printf '%s\t%s\n' "${k/t_first_s/first_answer_s}" "$x" | sed 's/^t_done_s/answer_done_s/' >>"$f"
+    done
+    for x in "$(dir "$who")"/SPEED.*; do mv "$x" "$d/speed-$i.${x##*.}"; done
+  done
+  cat "$f"
+}
+
 read_state() {
   local r=$1
   case $r in
@@ -151,6 +196,7 @@ for t in json.load(open(sys.argv[1]))['tasks']:
 PY
     ;;
   ask) [ $# -eq 3 ] || die 'ask <assistant> <id>'; ask "$2" "$3" ;;
+  speed) [ $# -eq 4 ] || die 'speed <assistant> <package> <icon label>'; speed "$2" "$3" "$4" ;;
   begin) [ $# -eq 3 ] || die 'begin <assistant> <id>'; begin "$2" "$3" ;;
   watch) [ $# -eq 3 ] || die 'watch <assistant> <id>'; watch "$2" "$3" ;;
   state) [ $# -eq 3 ] || die 'state <assistant> <id>'; state "$2" "$3" ;;
