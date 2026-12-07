@@ -9,7 +9,24 @@
 import { Directory, File } from 'expo-file-system';
 
 import SidekickNative from '../../modules/sidekick-native';
-import { interpretLanguage, sttEngine, TURN_MAX_TOKENS } from './interpreter-logic';
+import {
+  interpretText,
+  interpreter,
+  lastTurnTiming,
+  startInterpreter,
+  stopInterpreter,
+} from './interpreter';
+import {
+  interpretLanguage,
+  interpretSystem,
+  parseTurnReply,
+  partialTranslation,
+  sttEngine,
+  TURN_MAX_TOKENS,
+  turnLine,
+  turnPrompt,
+  turnRules,
+} from './interpreter-logic';
 import { askLlm } from './llm';
 
 type Log = (line: string) => void;
@@ -76,4 +93,107 @@ async function sttCases(dir: string, log: Log) {
     }
   }
   await SidekickNative.interpretUnload?.();
+}
+
+/**
+ * The translation speed bench (emulator flow `interp_turns`, docs/retest/claude-interpreter-latency.md):
+ * the real session path with text in place of speech (what the owner waits for after a turn), then
+ * the options for a faster turn, each timed with the runtime's own prefill and decode counts. Every
+ * result is one `[interp-lat] {...}` line; `ok` is a silent check that the translation holds the
+ * expected word, so no sound is needed.
+ */
+const LAT_LINES = [
+  { en: 'Where is the train station, please?', want: /bahnhof/i },
+  { en: 'How much does a ticket to Berlin cost?', want: /berlin/i },
+  { en: 'I would like a table for two.', want: /tisch/i },
+];
+
+export async function runInterpreterLatencyBench(log: Log) {
+  const de = interpretLanguage('de')!;
+  const en = interpretLanguage('en')!;
+  const out = (o: Record<string, unknown>) => log(`[interp-lat] ${JSON.stringify(o)}`);
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  // 1. The session as the owner meets it: opened, then a turn after 5 s, then one after 40 s.
+  startInterpreter('de');
+  for (const [i, gap] of [5000, 35000, 5000].entries()) {
+    await wait(gap);
+    const line = LAT_LINES[i % LAT_LINES.length];
+    const t0 = Date.now();
+    await interpretText('me', line.en);
+    const said = interpreter.get().turns.at(-1)?.said ?? '';
+    out({
+      path: 'session',
+      turn: i + 1,
+      ms: Date.now() - t0,
+      timing: lastTurnTiming(),
+      ok: line.want.test(said),
+      said,
+    });
+  }
+  stopInterpreter();
+  await wait(2000);
+
+  // 2. The options, same lines, three turns each (the first of a kept prompt is its reading in).
+  const options: {
+    name: string;
+    system: (side: 'me') => string;
+    prompt: (en: string) => string;
+    cache: boolean;
+    plain?: boolean;
+  }[] = [
+    {
+      name: 'now',
+      system: () => interpretSystem(en, de),
+      prompt: (t) => turnPrompt(en, de, 'me', t, []),
+      cache: false,
+    },
+    {
+      name: 'kept-rules',
+      system: () => `${interpretSystem(en, de)}\n\n${turnRules(en, de, 'me')}`,
+      prompt: (t) => turnLine(en, de, 'me', t, []).trimEnd(),
+      cache: true,
+    },
+    {
+      name: 'plain',
+      system: () =>
+        `${interpretSystem(en, de)} Reply with the translation only, in one line, nothing else.`,
+      prompt: (t) => t,
+      cache: true,
+      plain: true,
+    },
+  ];
+  for (const o of options) {
+    const system = o.system('me');
+    if (o.cache) {
+      const t0 = Date.now();
+      const ok = await SidekickNative.llmPrepareAside?.(system).catch(() => false);
+      out({ option: o.name, step: 'read the kept prompt in', ms: Date.now() - t0, ok });
+    }
+    for (const [i, line] of LAT_LINES.entries()) {
+      const t0 = Date.now();
+      let firstSay = 0;
+      const r = await askLlm(
+        o.prompt(line.en),
+        null,
+        (full) => {
+          if (!firstSay && (o.plain ? full.trim() : partialTranslation(full)))
+            firstSay = Date.now() - t0;
+        },
+        { system, scratch: true, cacheSystem: o.cache, maxTokens: TURN_MAX_TOKENS },
+      );
+      const said = o.plain ? r.text.trim() : (parseTurnReply(r.text, line.en) ?? '');
+      out({
+        option: o.name,
+        turn: i + 1,
+        ms: Date.now() - t0,
+        firstTextMs: firstSay,
+        prefillTokens: r.stats.prefillTokens,
+        decodeTokens: r.stats.decodeTokens,
+        decodePerSec: Math.round(r.stats.decodeTokensPerSec * 10) / 10,
+        ok: line.want.test(said),
+        said,
+      });
+    }
+  }
 }

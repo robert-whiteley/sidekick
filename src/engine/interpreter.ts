@@ -452,10 +452,19 @@ export async function finishTurn() {
     set({ busy: null, notice: "Didn't catch that. Tap the mic and try again." });
     return;
   }
+  await interpretText(side, heard, Date.now() - heardAt);
+}
+
+/**
+ * A turn whose words are already text (speech-to-text gave them; the Speed test gives them
+ * directly): translated, shown and spoken on the other side.
+ */
+export async function interpretText(side: InterpretSide, heard: string, hearMs = 0) {
+  if (!state.active) return;
   const turn: InterpretTurn = { side, heard, said: null, at: Date.now() };
   const recent = state.turns;
-  set({ turns: [...recent, turn], busy: 'translating' });
-  await translateTurn(turn, recent, Date.now() - heardAt);
+  set({ turns: [...recent, turn], busy: 'translating', listening: null, live: null });
+  await translateTurn(turn, recent, hearMs);
 }
 
 /** "Please say that again" in each language, translated once by the model (kept for the app's run). */
