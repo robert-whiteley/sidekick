@@ -617,6 +617,7 @@ chat_step() {
   case $pre in
     truth_*) "pre_$pre" "$id" ;;
     calendar_setup) calendar_setup ;;
+    calendar_setup_odd) calendar_setup_odd ;;
     cold_start)
       A shell am force-stop "$PKG"
       sleep 2
@@ -739,11 +740,47 @@ PY
   sed 's/^/  provider: /' "$LOGS/calendar-provider.txt" | cut -c1-260
   printf '%s' "$pri" >"$LOGS/calendar-primary-id"
 }
+# calendar_setup_odd: two more calendars of the kind other sync adapters make: one the phone has switched
+# off (its event must not be listed: the calendar app does not show it either) and one with no allowed
+# reminders, availabilities or attendee types (nothing sets them, as with some Exchange and CalDAV adapters).
+calendar_setup_odd() {
+  local base now off h hid nul
+  A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=hidden@example.invalid&account_type=com.google' --bind account_name:s:hidden@example.invalid --bind account_type:s:com.google --bind name:s:HiddenCal --bind calendar_displayName:s:HiddenCal --bind calendar_color:i:-65536 --bind calendar_access_level:i:700 --bind visible:i:0 --bind sync_events:i:1 --bind ownerAccount:s:hidden@example.invalid --bind calendar_timezone:s:UTC --bind allowedReminders:s:0,1,2 --bind allowedAvailability:s:0,1,2 --bind allowedAttendeeTypes:s:0,1,2" 2>&1 | head -c 200
+  A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=null@example.invalid&account_type=com.example.sync' --bind account_name:s:null@example.invalid --bind account_type:s:com.example.sync --bind name:s:NullCal --bind calendar_displayName:s:NullCal --bind calendar_color:i:-65536 --bind calendar_access_level:i:700 --bind visible:i:1 --bind sync_events:i:1 --bind ownerAccount:s:null@example.invalid --bind calendar_timezone:s:UTC" 2>&1 | head -c 200
+  hid=$(cal_id HiddenCal)
+  nul=$(cal_id NullCal)
+  note "odd calendars: hidden=$hid nulls=$nul"
+  now=$(A shell date +%s | tr -d '\r')
+  off=$(A shell date +%z | tr -d '\r')
+  base=$(python3 - "$now" "$off" <<'PY'
+import sys
+now, z = int(sys.argv[1]), sys.argv[2]
+off = (1 if z[0] == '+' else -1) * (int(z[1:3]) * 3600 + int(z[3:5]) * 60)
+print(((now + off) // 86400 * 86400 - off) * 1000)
+PY
+)
+  h=3600000
+  cal_event "$hid" 'Hidden meeting' $((base + 12 * h)) $((base + 13 * h))
+  cal_event "$nul" 'Heron checkup' $((base + 17 * h)) $((base + 18 * h))
+  {
+    echo "== calendars (odd)"
+    A shell "content query --uri content://com.android.calendar/calendars --projection _id:account_type:name:calendar_access_level:visible:allowedReminders:allowedAvailability:allowedAttendeeTypes"
+  } >"$LOGS/calendar-provider-odd.txt" 2>&1
+  sed 's/^/  provider: /' "$LOGS/calendar-provider-odd.txt" | cut -c1-260
+}
 # flow_chat_calendar: this week's calendar is read from all three, then an event is added; it must land
 # in the primary calendar (read back from the provider), not the read-only or the local one.
+# group_ok <group>: the group's last summary line says every question was right (the chat groups pass
+# on any answer; this flow wants them all right).
+group_ok() {
+  local line
+  line=$(grep -a "^$1: [0-9]*/[0-9]* right" "$LOGS/results.txt" | tail -1)
+  [ -n "$line" ] && [ "$(sed -n 's/^[a-z_]*: \([0-9]*\)\/[0-9]* right.*/\1/p' <<<"$line")" = "$(sed -n 's/^[a-z_]*: [0-9]*\/\([0-9]*\) right.*/\1/p' <<<"$line")" ]
+}
 flow_chat_calendar() {
   local fail=0 pri id
   run_chat_group chat_calendar || fail=1
+  group_ok chat_calendar || fail=1
   pri=$(cat "$LOGS/calendar-primary-id" 2>/dev/null)
   A shell "content query --uri content://com.android.calendar/events --projection _id:calendar_id:title" 2>&1 |
     tee "$LOGS/calendar-events-after.txt" | sed 's/^/  event: /' | cut -c1-200
@@ -757,12 +794,17 @@ flow_chat_calendar() {
   else
     note "Walrus lunch is in the primary calendar ($id)"
   fi
-  grep -aE '\[calendar\]' "$LOGS/app.log" | cut -c1-200 | sed 's/^/  app: /' | head -40
+  # The same week once more with the odd calendars added: the answer must still list everything shown.
+  run_chat_group chat_calendar_odd || fail=1
+  group_ok chat_calendar_odd || fail=1
+  grep -aE '\[calendar\]' "$LOGS/app.log" | cut -c1-200 | sed 's/^/  app: /' | head -60
   return $fail
 }
+# video_calendar: the same flow on the debug build (the replay APK the test phone runs is made from it).
+flow_video_calendar() { flow_chat_calendar; }
 
 # ---------- the video flows ----------
-VIDEO_FLOWS=(video_live video_walk video_desk video_keys video_count video_signs video_files video_more)
+VIDEO_FLOWS=(video_live video_walk video_desk video_keys video_count video_signs video_files video_more video_calendar)
 EMU_SCORE="$HERE/video-fixtures/emu-score.py"
 VLOG="$LOGS/video.log"
 ANS="$LOGS/answers"

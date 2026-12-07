@@ -374,6 +374,17 @@ requirements:
       - 'test: __tests__/pim-depth-test.ts'
       - 'retest: docs/retest/feat-int-pim.md'
     note: 'Retest steps untagged.'
+  - id: integration-calendar-read-write
+    req: "Sidekick reads the phone's calendar (the owner's Google events on 8, 9, 10 and 12 Dec were reported as 'Nothing in your calendar this week') and adds events to the primary writable calendar (it said 'No calendar on this phone accepts new events')"
+    source: '2026-12-07T19:05:00Z'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/calendar-android-test.ts'
+      - 'flow: chat_calendar'
+      - 'retest: docs/retest/claude-calendar-fix.md'
+    device: 'docs/retest/claude-calendar-fix.md: step 1, the real Google calendar'
+    note: 'Fixed against calendars put in the emulator with adb; the Pixel 5 with the owner’s Google account has not seen it.'
   - id: app-int-apps-ios
     req: 'Maps, directions, rides, app search, open app and calls through links on iPhone'
     source: '2026-12-05T18:10:47Z'

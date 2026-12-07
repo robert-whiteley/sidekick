@@ -22,13 +22,16 @@ import type { EventFields } from './types';
 
 import { Platform } from 'react-native';
 
+// Loaded on use (each reaches a native module), with require so logic tests can stand in for them.
+/* eslint-disable @typescript-eslint/no-require-imports */
 async function api() {
-  return import('expo-calendar');
+  return require('expo-calendar') as typeof import('expo-calendar');
 }
 
 async function legacyApi() {
-  return import('expo-calendar/legacy');
+  return require('expo-calendar/legacy') as typeof import('expo-calendar/legacy');
 }
+/* eslint-enable @typescript-eslint/no-require-imports */
 
 export async function calendarAllowed(ask = true): Promise<boolean> {
   const Calendar = await api();
@@ -252,7 +255,7 @@ export type SavedEvent = {
  * it works with the write-only access (iOS 17+). The user taps Save there, and can add invitees.
  */
 async function openEventForm(f: EventFields): Promise<SavedEvent> {
-  const legacy = await import('expo-calendar/legacy');
+  const legacy = await legacyApi();
   const d = eventDetails(f);
   if (Platform.OS === 'ios') await legacy.requestCalendarPermissionsAsync();
   const r = await legacy.createEventInCalendarAsync(d as never);

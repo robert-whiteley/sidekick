@@ -156,6 +156,14 @@ def chat_groups():
             chat('CAL2', 'Add Walrus lunch to my calendar tomorrow at 1pm', 'tap_add',
                  none=[rx(r'accepts new events|no calendar')], log=r'\[calendar\] adding to'),
         ],
+        # The same week with the odd calendars of other sync adapters added (android-emu.sh
+        # calendar_setup_odd): one the phone hides, one whose allowed-reminders columns are empty.
+        'chat_calendar_odd': [
+            chat('CAL3', 'What is on my calendar this week?', 'calendar_setup_odd',
+                 all=['Zebra planning', 'Pelican review', 'Otter', 'Heron checkup'],
+                 none=[rx(r'nothing in your calendar'), rx(r'Hidden meeting')],
+                 log=r'\[calendar\] \w+: \d+ shown, [1-9]\d* events'),
+        ],
         # feat-files-charts, feat-files-save-types: files made by chat; the folder picker is answered when it shows.
         'chat_files': [
             chat('X1', 'Put these in a table: India 1.43 billion, China 1.41 billion, USA 0.34 billion, Indonesia 0.28 billion, Pakistan 0.25 billion', any=[rx(r'india|china')]),
@@ -523,7 +531,7 @@ def selftest():
     check('last_start keeps since when none follows', last_start(t.name, 1796603020000) == 1796603020000)
     check('last_run keeps one run', last_run([(1, 1.0), (2, 2.0)]) == [(1, 1.0), (2, 2.0)])
     g = groups()
-    check('fourteen groups', len(g) == 14)
+    check('fifteen groups', len(g) == 15)
     ids = [s['id'] for steps in g.values() for s in steps]
     check('unique ids', len(ids) == len(set(ids)))
     by = {s['id']: s for steps in g.values() for s in steps}
