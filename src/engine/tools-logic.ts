@@ -11,6 +11,7 @@
  * read-back, and the same prompt works on every backend and on the iPhone.
  */
 
+import { ATTACH_CHOICES } from '@/integrations/share-logic';
 import { HEALTH_KINDS } from '@/integrations/health-logic';
 import { RINGER_MODES, VOLUME_STREAMS } from '@/integrations/phone-controls-logic';
 import { STATUS_KINDS as PHONE_STATUS_KINDS } from '@/integrations/phone-status-logic';
@@ -62,6 +63,11 @@ const oneOf = (values: string[], required = false, desc?: string): ArgSpec => ({
   desc,
 });
 const bool = (required = true, desc?: string): ArgSpec => ({ type: 'boolean', required, desc });
+/** What a message or email carries (share-logic.ts): only these four, never a path. */
+const ATTACH: ArgSpec = {
+  ...oneOf([...ATTACH_CHOICES]),
+  desc: 'only when a photo or file goes too: this = the one I gave you, found = the one you just found, last = my last photo, pick = I choose',
+};
 const num = (min: number, max: number, required = false, desc?: string): ArgSpec => ({
   type: 'number',
   min,
@@ -370,9 +376,17 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'recap',
-    desc: 'summary of a time span or of a topic from memory',
+    desc: 'summary of a time span or of a topic from memory, or notes of a meeting heard',
     kind: 'answer',
-    args: { from: when('start'), to: when('end'), topic: s('topic, if any') },
+    args: {
+      from: when('start'),
+      to: when('end'),
+      topic: s('topic, if any'),
+      meeting: {
+        type: 'boolean',
+        desc: 'true for the notes, decisions or action items of a meeting or conversation',
+      },
+    },
   },
   {
     name: 'research',
@@ -391,6 +405,7 @@ export const TOOLS: ToolSpec[] = [
       to: req('person'),
       text: req('message, written as me'),
       app: oneOf(['whatsapp', 'sms', 'telegram', 'signal', 'auto']),
+      attach: ATTACH,
       at: s('time words, only if I said when to send it'),
     },
   },
@@ -402,6 +417,7 @@ export const TOOLS: ToolSpec[] = [
       to: req('person or address'),
       subject: s(),
       body: req('email text'),
+      attach: ATTACH,
       at: s('time words, only if I said when to send it'),
     },
   },
@@ -630,13 +646,14 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'media',
-    desc: 'control what is playing (play, pause, skip a song, go back, stop), or say what it is',
+    desc: 'control playback (pause, skip, go back, stop), or say what plays',
     kind: 'action',
     args: {
       command: {
-        ...oneOf(['play', 'pause', 'skip', 'previous', 'stop', 'what'], true),
-        desc: 'skip goes to the next song; what says what is playing',
+        ...oneOf(['play', 'pause', 'skip', 'previous', 'stop', 'forward', 'back', 'what'], true),
+        desc: 'skip goes to the next song; forward, back jump',
       },
+      seconds: { type: 'number' },
     },
   },
   {
@@ -813,23 +830,43 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'listening',
-    desc: 'start or stop listening to the conversations around me',
+    desc: 'start or stop listening to the conversations around me, or show them as live captions',
     kind: 'action',
-    args: { on: bool() },
+    args: {
+      on: bool(),
+      // The captions screen (captions.ts): large text of what is heard; Listen is left as it is.
+      captions: {
+        type: 'boolean',
+        desc: 'true to show what is said as large text on the screen (live captions, subtitles for people talking)',
+      },
+    },
   },
   {
     name: 'camera',
-    desc: 'switch the live camera on or off',
+    desc: 'switch the live camera on or off, or take a photo or a short video with it',
     kind: 'action',
-    args: { on: bool() },
+    args: {
+      on: bool(false),
+      take: oneOf(['photo', 'video']),
+      timer: num(0, 30, false, 'seconds to wait before taking it'),
+      seconds: num(2, 30, false, 'video length'),
+    },
   },
   {
     name: 'camera_setting',
-    desc: 'change how the live camera works: front or back (selfie) camera, frame rate, image detail',
+    // "how the live camera works" keeps "Use the selfie camera" off camera_app (cloud bench,
+    // 5 Dec: "change the camera: lens ..." sent it there).
+    desc:
+      'change how the live camera works: front or back (selfie) camera, lens (wide, telephoto, ' +
+      'macro), zoom, flash, brightness, self-timer, frame rate, image detail',
     kind: 'action',
     args: {
       frames: s('frame rate: more, fewer, normal, or a number per second'),
-      lens: oneOf(['front', 'back', 'flip']),
+      lens: oneOf(['front', 'back', 'flip', 'main', 'wide', 'tele', 'macro']),
+      zoom: s('a factor such as 3, or in, out, reset'),
+      flash: oneOf(['on', 'off', 'auto']),
+      brightness: oneOf(['brighter', 'darker', 'normal']),
+      timer: num(0, 30, false, 'self-timer seconds, 0 for off'),
       detail: oneOf(['low', 'medium', 'high', 'higher', 'lower', 'normal']),
     },
   },
@@ -893,12 +930,12 @@ export const TOOLS: ToolSpec[] = [
     name: 'convert',
     // Cooking (cups of flour to grams) is a conversion too: without "cooking" the model answered
     // "How many grams is 3 cups of flour?" itself, that there is no conversion (phone, vc13).
-    desc: 'convert units (length, weight, volume, cooking, speed, area, data, time, temperature)',
+    desc: 'convert units, money (length, weight, volume, cooking, speed, area, data, time, temperature)',
     kind: 'info',
     args: {
       amount: num(-1e12, 1e12, true),
       from: req('unit, with the ingredient if one is named (e.g. cups of flour)'),
-      to: req('unit'),
+      to: req('unit or currency'),
     },
   },
   {
@@ -948,7 +985,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'translate',
-    desc: 'translate text into another language, or interpret a spoken conversation with someone who speaks it',
+    desc: 'translate text into another language, or interpret a spoken conversation with someone who speaks it, or subtitle the video or audio my phone is playing',
     kind: 'action',
     args: {
       text: s('the text, or empty for the text in the photo'),
@@ -960,6 +997,10 @@ export const TOOLS: ToolSpec[] = [
       talk: {
         type: 'boolean',
         desc: 'true if I want help talking with a person in that language (to open the interpreter: interpreting between us, both ways, out loud); false for a text to translate',
+      },
+      playing: {
+        type: 'boolean',
+        desc: 'true for subtitles of the video or audio my phone is playing',
       },
     },
   },
@@ -1099,7 +1140,7 @@ export const TOOLS: ToolSpec[] = [
     // The Camera app, not Sidekick's live camera (the camera tool).
     name: 'camera_app',
     // Not "selfie": "Use the selfie camera" (the live camera's lens) went here (cloud bench, 30 Nov).
-    desc: 'open the phone’s own Camera app so I can take a photo or a video there',
+    desc: 'open the phone’s own Camera app so I can take a photo or a video there myself',
     kind: 'action',
     args: { mode: oneOf(['photo', 'selfie', 'video'], true) },
   },
@@ -1188,6 +1229,8 @@ export const NOT_IN_ROUTINES = new Set([
   'file_action',
   'save_as',
   'screen_text',
+  // Voices heard are named by the user in the chat, never by a routine's text.
+  'name_voice',
 ]);
 const norm = (q: string) =>
   ` ${q

@@ -28,6 +28,10 @@ jest.mock('@/integrations/extras', () => ({ runExtra: jest.fn() }));
 jest.mock('@/memory/store', () => ({}));
 jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
 jest.mock('@/memory/activity', () => ({ searchActivity: jest.fn(), addActivity: jest.fn() }));
+const mockCurrencyReply = jest.fn(async () => 'money answer');
+jest.mock('@/web/currency', () => ({
+  currencyReply: (...a: unknown[]) => mockCurrencyReply(...(a as [])),
+}));
 const mockAddItems = jest.fn(async () => ({ kind: 'reply', text: 'added' }));
 jest.mock('@/engine/reminders-tool', () => ({
   addToAppleReminders: async () => null,
@@ -101,6 +105,22 @@ describe('translate', () => {
 });
 
 describe('convert and date', () => {
+  it("hands money to the day's rates, units to the unit table", async () => {
+    const money = await runTool(
+      'convert',
+      { amount: 100, from: 'dollars', to: 'euros' },
+      'How much is 100 dollars in euros?',
+      ctx,
+      NOW,
+    );
+    expect(mockCurrencyReply).toHaveBeenCalledWith(100, 'USD', 'EUR');
+    expect(money).toEqual({ kind: 'reply', text: 'money answer' });
+    mockCurrencyReply.mockClear();
+    // Pounds with a weight are a weight; no rates are asked for.
+    const weight = await runTool('convert', { amount: 2, from: 'pounds', to: 'kg' }, '', ctx, NOW);
+    expect(weight).toMatchObject({ text: expect.stringMatching(/kilogram/) });
+    expect(mockCurrencyReply).not.toHaveBeenCalled();
+  });
   it('gives cups of flour in grams, approximately', async () => {
     const out = await runTool(
       'convert',

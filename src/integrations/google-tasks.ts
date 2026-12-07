@@ -1,5 +1,6 @@
 /** Runs the Google Tasks sync plan (tasks-sync-logic.ts) when its switch is on. */
 import { getDb } from '@/memory/db';
+import type { Fetch } from '@/web/net';
 import { addFollowupReturningId, listFollowups, updateFollowup } from './followups-bridge';
 import { googleConfigured, googleFetch } from './google';
 import { isOn } from './prefs';
@@ -59,7 +60,7 @@ async function json<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function remoteTasks(f: typeof fetch): Promise<RemoteTask[]> {
+async function remoteTasks(f?: Fetch): Promise<RemoteTask[]> {
   const out: RemoteTask[] = [];
   let page: string | undefined;
   do {
@@ -81,7 +82,7 @@ const body = (l: LocalTask) =>
   });
 
 /** One sync pass; returns the number of changes made. No-op unless switched on and set up. */
-export async function syncGoogleTasks(f: typeof fetch = fetch): Promise<number> {
+export async function syncGoogleTasks(f?: Fetch): Promise<number> {
   if (!googleConfigured() || !isOn('googleTasks', 'sync')) return 0;
   const local: LocalTask[] = (await listFollowups())
     .filter(

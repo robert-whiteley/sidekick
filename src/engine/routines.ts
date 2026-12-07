@@ -68,7 +68,7 @@ export type RoutineUi = (run: RoutineRun) => Promise<string | null>;
 type Deps = {
   ui: () => RoutineUi | null;
   answer: (question: string) => Promise<string>;
-  briefing: () => Promise<string | null>;
+  briefing: (now: number) => Promise<string | null>;
   notify: (title: string, body: string) => Promise<void>;
   speak: (text: string) => void;
   canSpeakAloud: () => boolean;
@@ -93,7 +93,7 @@ function defaultDeps(): Deps {
       const r = await answer(q, null, () => {}, { routine: true });
       return r.text as string;
     },
-    briefing: () => require('./followup-notify').todaysBriefing(),
+    briefing: (now) => require('./followup-notify').todaysBriefing(new Date(now)),
     notify: async (title, body) => {
       const Notifications = require('expo-notifications');
       if (!(await Notifications.getPermissionsAsync()).granted) return;
@@ -250,7 +250,7 @@ async function runOne(
       ? readOutText(ctx)
       : isBriefing(r.action)
         ? ((await d()
-            .briefing()
+            .briefing(now)
             .catch(() => null)) ?? 'Nothing on your calendar or to-dos today.')
         : null;
   if (quick == null && !batteryAllows(await d().battery())) {

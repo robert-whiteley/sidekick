@@ -43,8 +43,9 @@ import {
   parseGdelt,
   topicWords,
 } from './news-logic';
+import { type Fetch, type PrivateInit, privateFetch } from './net';
 import { politeFetch } from './rate-limit';
-import { netCounts, noteFailed, noteReached, onServerReachedAgain } from './reachability';
+import { netCounts, onServerReachedAgain } from './reachability';
 
 export type { WebSource };
 
@@ -58,30 +59,22 @@ export { netCounts, onServerReachedAgain };
 export async function fetchJson(
   url: string,
   timeoutMs = LOOKUP_TIMEOUT_MS,
-  doFetch: typeof fetch = fetch,
+  doFetch?: Fetch,
 ): Promise<unknown> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const res = await politeFetch(
-      doFetch,
+      (u, init: PrivateInit) => privateFetch(u, init, doFetch),
       url,
       {
         signal: ctl.signal,
-        headers: {
-          Accept: 'application/json',
-          'User-Agent': USER_AGENT,
-          'Api-User-Agent': USER_AGENT,
-        },
-        credentials: 'omit',
+        // Wikimedia asks API clients to name themselves in this header too (the app's name only).
+        headers: { Accept: 'application/json', 'Api-User-Agent': USER_AGENT },
       },
       { deadline: Date.now() + timeoutMs - REQUEST_ROOM_MS },
-    ).catch((e: unknown) => {
-      noteFailed();
-      throw e;
-    });
+    );
     if (!res) return null; // over the Wikimedia budget for now: no result, nothing sent
-    noteReached();
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -98,29 +91,23 @@ export async function fetchJson(
 export async function fetchText(
   url: string,
   timeoutMs = LOOKUP_TIMEOUT_MS,
-  doFetch: typeof fetch = fetch,
+  doFetch?: Fetch,
 ): Promise<string | null> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const res = await politeFetch(
-      doFetch,
+      (u, init: PrivateInit) => privateFetch(u, init, doFetch),
       url,
       {
         signal: ctl.signal,
         headers: {
           Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml',
-          'User-Agent': USER_AGENT,
         },
-        credentials: 'omit',
       },
       { deadline: Date.now() + timeoutMs - REQUEST_ROOM_MS },
-    ).catch((e: unknown) => {
-      noteFailed();
-      throw e;
-    });
+    );
     if (!res) return null;
-    noteReached();
     if (!res.ok || (res.url && !res.url.startsWith('https://'))) return null;
     if (Number(res.headers?.get?.('content-length') ?? 0) > MAX_FEED_BYTES) return null;
     const text = await res.text();

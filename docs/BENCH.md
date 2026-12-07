@@ -1837,6 +1837,63 @@ the app's prompts and parsers; one run of `model-benches.yml`, cloud runner, Gem
   shows what it was holding back).
 - Replacing a fact told again works as built: 9/9.
 
+### Follow-ups from what was typed (5 Dec 2026, `bench/llm/followups.ts`)
+
+The follow-up pass now also reads what the owner typed in the chat. 28 made-up lines: 10 typed
+in passing that hold something to do ("I have to send the tax form by Friday, how long does the
+post take?"), 8 typed questions or small talk, 6 requests a tool carried out, and 4 said aloud.
+Each line read alone with the app's prompt and parser; one run of `model-benches.yml` per row,
+cloud runner, Gemma 4 E2B. "Done" lines never reach the pass in the app (a tool's reply is not
+saved as an exchange), so they are scored apart.
+
+| Way tried for typed lines                                   | Found (10) | Quiet (8) | Done (6) | Said (4) |
+| ----------------------------------------------------------- | ---------- | --------- | -------- | -------- |
+| The follow-up prompt alone                                  | 10         | 5         | 0        | 4        |
+| A forced choice by letter first (`TYPED_SYSTEM`, 6 cases)   | 4          | 7         | 4        | 4        |
+| A yes/no question first                                     | 0          | 8         | 6        | 4        |
+| The line named "typed to my assistant"                      | 10         | 5         | 0        | 4        |
+| A second look at what was proposed (numbered, as for facts) | 0          | 8         | 5        | 4        |
+| One more sentence: a question is not a follow-up            | 10         | 5         | 0        | 4        |
+| Worked typed lines as a system prompt                       | 10         | 6         | 0        | 4        |
+| **Shipped**: the prompt alone, a card only with a time said | 6 offered  | 8         | 3        | 4        |
+
+- Every gate before or after the pass either let the questions through or held back the real
+  ones: the phone model could not tell "How do I renew a passport?" from "My passport runs out
+  in March so I need to renew it". The second look marked every proposal ("1").
+- Shipped: typed lines go through the pass as said lines do (10/10 found, 3 of 8 questions also
+  give a suggestion, which waits in Memory › Follow-ups for a yes); only a suggestion with a time
+  said is offered as a card in the chat (`nextOffer`): no question became a card, 6 of the 10
+  real ones did, the other 4 wait in Memory. The letter gate was taken out.
+- Made up by the author of the bench; each way ran once. Nothing here was tried on a phone
+  (docs/retest/feat-trust-proactive.md).
+
+### A closer look at photos (5 Dec 2026, cloud vision bench)
+
+`bench/llm/vision.ts` (`model-benches.yml`, `bench=vision`; run 47534699462 on 306c1dc): 24 made-up
+12 MP garden photos, each with one white sign that answers the question; 18 with the sign 2 to 4.5 %
+of the photo's width ("small"), 6 at 35 % ("big", controls). Seconds are the median per question
+on the runner's CPU, all 24 photos. No OCR here, so text signs are harder than on a phone.
+
+| Way                                                      | Small | Big | Seconds | Looks asked (small / big) |
+| -------------------------------------------------------- | ----- | --- | ------- | ------------------------- |
+| now: 768 px, 140 image tokens, one look (the app before) | 6/18  | 5/6 | 3.2     | –                         |
+| t280: 1024 px, 280 tokens                                | 10/18 | 5/6 | 5.7     | –                         |
+| tiles: the photo and its four quarters, 140 tokens each  | 13/18 | 5/6 | 9.9     | –                         |
+| closer: now, then LOOK for the four parts (the app)      | 9/18  | 5/6 | 6.1     | 9/18 / 0/6                |
+| closer280: t280, then LOOK                               | 12/18 | 5/6 | 5.7     | 5/18 / 0/6                |
+
+- The four parts held the whole sign in 8 of 9 looks (13 of 14 over both closer ways). The box the
+  model drew itself (run 47526472568 on d517fa0) held it 2 times in 9, and the place named in
+  words 4 in 11, so the app now chooses the parts and the model chooses only whether and which.
+- No big sign ever brought a look: the closer look costs nothing on a photo the model can read.
+- The first look is kept at 140 tokens. 280 reads more (12/18 with the closer look) at about 1.8×
+  the time of every photo question, and on a Pixel 5 140 answers in 18 s against 28 s; the closer
+  look only costs time on the photos that need it. Owner's call; one constant
+  (`DEFAULT_VISUAL_TOKENS`, `visualTokenBudget`) and `MODEL_EDGE`.
+- Tiles always: best on small signs (13/18) but 3× the time on every photo, so not used.
+- Three photos with one question (big signs): 1/2 right, each photo described in order. No
+  closer look with several photos in one message.
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is
@@ -2467,6 +2524,24 @@ reminders and alarms deleted through `delete_event` (a confirm card comes first)
 settings vs `help`. Used only until the kept prompt is in: usually the first request after a
 start.
 
+## Answers in the user's language (5 Dec 2026)
+
+`bench/llm/lang.ts` (run by name: `-f bench=lang`): 24 made-up everyday questions, three in each
+of German, French, Spanish, Italian, Portuguese, Dutch, Polish and Japanese, each asked with the
+chat's usual system prompt and with the one the app uses when it is in that language
+(`systemPrompt(os, language)`: "Answer in German, …" in place of "Answer in English, …", nothing
+else changed). A reply counts when it is written in the question's language (by everyday words;
+Japanese by script); what it says is not judged.
+
+| Prompt                           | In the question's language |
+| -------------------------------- | -------------------------- |
+| as it was ("Answer in English")  | 2/24                       |
+| the language named (this branch) | 24/24                      |
+
+So the model did not answer in the user's language before, and does when the prompt names it.
+The English prompt is unchanged word for word. Not measured: requests for the phone's tools made
+in other languages (the sorter and fill benches are English), and answer quality per language.
+
 ## Video bench (`bench/video`, built 5 Dec 2026, not yet run)
 
 The answer pass on frames cut from the generated test videos (`scripts/video-fixtures`): 40 questions
@@ -2532,7 +2607,9 @@ description reads "or clear, snooze them"), with the argument `do` (summary, cle
 and `minutes` filled by the argument step. Without those words the model had no way to choose
 clear or snooze. The added characters fit inside the existing prompt budgets, so no budget was
 raised. Cases added: `p-missed-clear` and `p-missed-snooze` (decide), and a clear and a snooze case
-with expected arguments (fill). Scores of the run are in the PR (#248).
+with expected arguments (fill). Scores, one run each on the runner (the app samples, so a point or two is noise): main before the
+change decide 197/217, fill 293/328 (278 on the first try); with it decide 195/217 (tune 158/173,
+held out 37/44), fill 296/330 (280 on the first try). Decide and fill hold at baseline.
 
 ## Fast frame embedder, S1 baseline: EmbeddingGemma 2 (7 Dec 2026, cloud CPU)
 
@@ -2564,3 +2641,17 @@ still goes to `answer`, and `lk-neg-said` ("What did she say about the oak tree?
 once. Added bench cases `cam-again-train` and `cam-again-hint` (the follow-up with the earlier
 exchange and the camera on, as the app sends it with a kept view); both pass. Prompt budgets raised
 for the longer line: sorter rows 11,870 / 11,019 / 11,254 / 11,563.
+
+## Photos and files with a message or email (feat/int-send, 5 Dec 2026)
+
+`message` and `email` gained one optional argument, `attach` (`this`, `found`, `last`, `pick`); the
+sorter catalog is unchanged (no description line was added, so the prompt budgets stand), only the
+filling step for those two tools is a line longer. Cases added: 5 in `bench/llm/fill.ts` (photo to
+WhatsApp, "the picture I just took", an invoice just found by email, a PDF sent with a request, a
+photo "I will choose") and 3 in `bench/llm/decide.ts` (send, with a photo, to a person; email a
+picture; email what was just found). Run on the branch with the model-benches workflow
+(`decide,fill`, one run): decide 201/211 (main 202/211: own life and bugs 119/139, follow-ups 10/12,
+state tools 22/23), fill 273/282 right after the retry, 258 on the first try (main 266 to 268/272
+before other branches' cases). The per-case misses could not be read in that session (the
+artefact download is blocked there), so which of the nine fill misses are the new cases is not
+known; read them in the run's artefact "bench-fill" before relying on `attach` being filled right.

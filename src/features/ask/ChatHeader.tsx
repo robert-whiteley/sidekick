@@ -2,12 +2,13 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
+import { t } from '@/i18n';
 import { Icon } from './Icon';
 import type { ChatTheme } from './theme';
 import { OnlineBadge } from './WebLookupUi';
 import { AppText, IconButton, radius, space, Tappable, useOnScreen } from '@/ui';
 
-/** Top bar: menu (New chat, Memory, Off the record), online state, background listening, Settings. */
+/** Top bar: menu (New chat, Memory, Live captions, Off the record), online state, background listening, Settings. */
 export function ChatHeader({
   theme,
   offRecord,
@@ -59,7 +60,7 @@ export function ChatHeader({
             name="menu"
             color={theme.icon}
             onPress={() => setMenu((v) => !v)}
-            accessibilityLabel="Menu"
+            accessibilityLabel={t('Menu')}
           />
           <OnlineBadge used={webUsed} />
           {live ? (
@@ -68,7 +69,7 @@ export function ChatHeader({
               feedback="dim"
               style={[styles.live, { backgroundColor: theme.danger }]}
               accessibilityRole="button"
-              accessibilityLabel="Live camera on. Tap to stop."
+              accessibilityLabel={t('Live camera on. Tap to stop.')}
             >
               <View style={[styles.dot, { backgroundColor: theme.bg }]} />
               <AppText variant="badge" style={{ color: theme.bg }}>
@@ -86,14 +87,14 @@ export function ChatHeader({
                 selected={listening}
                 role="switch"
                 onPress={onListen}
-                accessibilityLabel="Listen in the background"
+                accessibilityLabel={t('Listen in the background')}
               />
             )}
             <IconButton
               name="settings"
               color={theme.icon}
               onPress={() => router.push('/settings')}
-              accessibilityLabel="Settings"
+              accessibilityLabel={t('Settings')}
             />
           </View>
         </View>
@@ -104,6 +105,7 @@ export function ChatHeader({
           >
             {onNewChat ? item('New chat', onNewChat) : null}
             {item('Memory', () => router.push('/memory'))}
+            {item('Live captions', () => router.push('/captions'))}
             {item(offRecord ? 'Leave Off the record' : 'Off the record', () =>
               onOffRecord(!offRecord),
             )}
@@ -116,7 +118,7 @@ export function ChatHeader({
           onPress={() => onOffRecord(false)}
           style={[styles.banner, { borderColor: theme.border }]}
           accessibilityRole="button"
-          accessibilityLabel="Off the record. Tap to leave."
+          accessibilityLabel={t('Off the record. Tap to leave.')}
         >
           <Icon name="offRecord" size={16} color={theme.faint} />
           <AppText variant="bodySmall" style={[styles.bannerText, { color: theme.faint }]}>

@@ -459,7 +459,10 @@ describe('the host list is the same on both phones', () => {
 
 describe('the module hands the player over by name', () => {
   it('registers the four calls on both phones', () => {
-    const k = read('android/src/main/java/dev/sidekick/engine/SidekickNativeModule.kt');
+    // The Android calls live in ModuleMoreFunctions.kt (SidekickNativeModule.definition() is full).
+    const k =
+      read('android/src/main/java/dev/sidekick/engine/SidekickNativeModule.kt') +
+      read('android/src/main/java/dev/sidekick/engine/ModuleMoreFunctions.kt');
     const s = read('ios/SidekickNativeModule.swift');
     for (const f of ['videoPlayerStart', 'videoPlayerStep', 'videoPlayerPoll', 'videoPlayerStop']) {
       expect(k).toContain(`"${f}"`);

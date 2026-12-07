@@ -11,6 +11,12 @@ import java.security.MessageDigest
 private const val GROUP_SHARED = 0b010_111_111_000
 
 /**
+ * What a download says about who is asking: the app's name only, the same on every phone (the
+ * system's own text names the phone model and Android build). Same text as src/web/lookup-logic.ts.
+ */
+const val DOWNLOAD_USER_AGENT = "SidekickApp/1.0 (on-device assistant app)"
+
+/**
  * Large-file downloads through Android's DownloadManager: survives the app being backgrounded,
  * retries on network drops, and shows a system notification.
  */
@@ -30,6 +36,7 @@ class Downloads(private val context: Context) {
         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
         .setAllowedOverMetered(!wifiOnly)
         .setAllowedOverRoaming(false)
+        .addRequestHeader("User-Agent", DOWNLOAD_USER_AGENT)
     return dm.enqueue(req)
   }
 
@@ -105,6 +112,7 @@ class Downloads(private val context: Context) {
       conn.instanceFollowRedirects = false
       conn.connectTimeout = 20_000
       conn.readTimeout = 60_000
+      conn.setRequestProperty("User-Agent", DOWNLOAD_USER_AGENT)
       if (have > 0) conn.setRequestProperty("Range", "bytes=$have-")
       try {
         when (val code = conn.responseCode) {

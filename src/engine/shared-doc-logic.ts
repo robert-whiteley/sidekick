@@ -76,6 +76,11 @@ export type Attachment = {
    */
   path?: string;
   /**
+   * The file itself while it stays attached (a PDF, text or sheet), so "send this to Sam" has
+   * the exact file to send (share.ts); deleted when the attachment is closed.
+   */
+  keptPath?: string;
+  /**
    * Several things sent with one request (many-inputs.ts): each one's text under its name.
    * [text] is then all of them joined.
    */

@@ -243,6 +243,37 @@ export async function runFileAction(
           ...(Platform.OS === 'android' ? [folderLink(to.uri)] : []),
         ]);
       }
+      case 'favourite': {
+        // Favourites are the Photos library's own mark; a file in a folder has none.
+        if (!item.library)
+          return say(
+            `Only photos in the Photos library can be favourites, and “${item.name}” is not one.`,
+            open,
+          );
+        const ML = await library();
+        await new ML.Asset(item.ref).setFavorite(true);
+        return { ...say(`Marked “${item.name}” as a favourite.`, open), done: true };
+      }
+      case 'album': {
+        const album = (args.folder ?? '').trim();
+        if (!item.library)
+          return say(
+            'Albums are the Photos library’s own. A photo in a folder moves with “move it to” that folder.',
+            open,
+          );
+        if (!album)
+          return say('Which album? Tell me its name, and I will make it if it is new.', open);
+        const ML = await library();
+        const asset = new ML.Asset(item.ref);
+        const found = await ML.Album.get(album);
+        // New albums are made with the photo in them; the photo stays where it is in the library.
+        if (found) await found.add(asset);
+        else await ML.Album.create(album, [asset], false);
+        return {
+          ...say(`Added “${item.name}” to the album “${album}”${found ? '' : ' (new)'}.`, open),
+          done: true,
+        };
+      }
       case 'delete': {
         const card = fileCard(item, 'delete');
         continueAfter({

@@ -1,6 +1,7 @@
 import {
   briefingDue,
   briefingText,
+  dayBriefing,
   handsFreeActive,
   incomingSpeech,
   isCarDevice,
@@ -79,4 +80,31 @@ test('briefing: due once a day after its time; calendar + digest', () => {
   expect(t).toMatch(/^On your calendar: Holiday; Standup at .*10.*\. Today: Call mum\.$/);
   expect(t).not.toContain('Tomorrow');
   expect(briefingText([], null, now)).toBeNull();
+});
+
+test('day briefing: tomorrow from the afternoon on, birthdays, suggestions waiting', () => {
+  const at = (d: number, h: number) => new Date(2026, 10, d, h).getTime();
+  const events = [
+    { title: 'Standup', start: at(25, 9), allDay: false },
+    { title: 'Dinner', start: at(25, 19), allDay: false },
+    { title: 'Dentist', start: at(26, 10), allDay: false },
+  ];
+  const morning = dayBriefing(
+    { events, digest: null, dueTomorrow: ['Send the form'], birthdays: ['Sam today'], waiting: 2 },
+    new Date(2026, 10, 25, 8),
+  )!;
+  expect(morning).toContain('Standup');
+  expect(morning).not.toContain('Dentist');
+  expect(morning).not.toContain('Send the form');
+  expect(morning).toContain('Birthdays: Sam today.');
+  expect(morning).toContain('2 suggested follow-ups wait for your OK in Memory.');
+  const evening = dayBriefing(
+    { events, digest: null, dueTomorrow: ['Send the form'], waiting: 1 },
+    new Date(2026, 10, 25, 18),
+  )!;
+  expect(evening).not.toContain('Standup');
+  expect(evening).toContain('Dinner');
+  expect(evening).toMatch(/Tomorrow: Dentist at .*; Send the form\./);
+  expect(evening).toContain('1 suggested follow-up waits');
+  expect(dayBriefing({ events: [], digest: null }, new Date(2026, 10, 25, 18))).toBeNull();
 });

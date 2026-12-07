@@ -37,6 +37,7 @@ import {
 } from './tools-logic';
 import { runParsedCommand } from './quick-commands';
 import { editCall, type EditCall } from './photo-edit-logic';
+import { cameraAskFor } from './ask-camera-logic';
 import { cameraChangeFor } from './camera-settings-logic';
 import { runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
@@ -72,6 +73,7 @@ import { isOn } from '@/integrations/prefs';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
+import { currencyCode } from '@/web/currency-logic';
 import { aboutYou } from '@/memory/about-you';
 import {
   addsNothing,
@@ -94,6 +96,8 @@ import { translateRefusal } from '@/integrations/translate';
 import { addedThings, namedList, withListMark } from '@/integrations/reminders-logic';
 import type { FindRequest } from './phone-search';
 import { lookArgs, type LookArgs } from '@/memory/recall-logic';
+import { resolveAttach, type AttachContext } from '@/integrations/share';
+import { isAttachChoice, type ShareItem } from '@/integrations/share-logic';
 import type { FileDo, SaveContent, SaveFormat, ScreenDo } from './device-tools-logic';
 import type { FileAsk } from './save-as';
 import type { HealthKind } from '@/integrations/health-logic';
@@ -162,6 +166,8 @@ export type RouteOutcome =
   | { kind: 'screen'; do: ScreenDo };
 
 export type RouteContext = {
+  /** What "this" may mean for a message's attachment: the photo or file sent now (share.ts). */
+  attach?: AttachContext;
   routine?: boolean;
   offRecord?: boolean;
   now?: Date;
@@ -382,6 +388,11 @@ async function toolOutcome(
       });
       return { kind: 'plan', plan };
     }
+    case 'name_voice': {
+      if (ctx.routine) return null;
+      const { nameVoice } = await import('./meeting-notes');
+      return { kind: 'reply', text: await nameVoice(str(a.voice), str(a.name)), done: true };
+    }
     case 'save_as': {
       if (ctx.routine) return null;
       const ask: FileAsk = {
@@ -421,7 +432,16 @@ async function toolOutcome(
           ? { from, to, label: spanLabel(from, to, now.getTime()) }
           : null;
       // A topic with no span: the latest stretch about it ("recap what we've been working on").
-      return { kind: 'recap', req: { range, topic, stretch: !range && !!topic } };
+      return {
+        kind: 'recap',
+        req: {
+          range,
+          topic,
+          stretch: !range && !!topic,
+          // Notes of what Listen heard are the chat's: never from a routine's text.
+          ...(a.meeting === true && !ctx.routine ? { meeting: true } : {}),
+        },
+      };
     }
     case 'message':
     case 'email': {
@@ -429,6 +449,15 @@ async function toolOutcome(
       const at = str(a.at) ? parseWhen(str(a.at), now) : null;
       if (str(a.at) && (!at || at.at <= now.getTime()))
         return { kind: 'reply', text: 'When should it go? Say a time later today or after.' };
+      // Photos and files: only what the model's word stands for (share.ts resolveAttach); the
+      // card then shows each one, and nothing is counted down or read back (actions.ts).
+      let attachments: ShareItem[] | undefined;
+      if (isAttachChoice(a.attach)) {
+        if (at) return { kind: 'reply', text: "I can't schedule a photo or file to send later." };
+        const got = await resolveAttach(a.attach, ctx.attach ?? {});
+        if ('refusal' in got) return { kind: 'reply', text: got.refusal, done: false };
+        attachments = got.items;
+      }
       const i: Intent =
         name === 'message'
           ? {
@@ -436,8 +465,15 @@ async function toolOutcome(
               name: str(a.to),
               text: str(a.text),
               app: (str(a.app) || 'auto') as MessageApp,
+              ...(attachments ? { attachments } : {}),
             }
-          : { type: 'email', name: str(a.to), subject: str(a.subject), body: str(a.body) };
+          : {
+              type: 'email',
+              name: str(a.to),
+              subject: str(a.subject),
+              body: str(a.body),
+              ...(attachments ? { attachments } : {}),
+            };
       const plan = await planIntent(i, now);
       const p = at ? scheduleDraft(plan, at.at) : plan;
       return p ? { kind: 'plan', plan: p } : null;
@@ -551,6 +587,7 @@ async function toolOutcome(
           : {
               type: 'media',
               cmd: (a.command === 'skip' ? 'next' : str(a.command)) as MediaCommand,
+              seconds: typeof a.seconds === 'number' ? a.seconds : undefined,
             },
       );
     case 'draft':
@@ -760,11 +797,30 @@ async function toolOutcome(
       return rate === null ? null : command({ type: 'speed', rate });
     }
     case 'listening':
+      // Live captions: the captions screen opens; Listen itself is left as it is.
+      if (a.captions === true) {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { openCaptions } = require('./captions') as typeof import('./captions');
+        return { kind: 'reply', text: openCaptions(), done: true };
+      }
       return command({ type: 'listening', on: a.on === true });
     case 'camera':
+      if (a.take === 'photo' || a.take === 'video')
+        return command({
+          type: 'shot',
+          ask: {
+            kind: a.take,
+            timer: typeof a.timer === 'number' ? a.timer : undefined,
+            seconds: typeof a.seconds === 'number' ? a.seconds : undefined,
+          },
+        });
       return command({ type: 'camera', on: a.on === true });
     case 'camera_setting':
-      return command({ type: 'cameraSetting', change: cameraChangeFor(a, question) });
+      return command({
+        type: 'cameraSetting',
+        change: cameraChangeFor(a, question),
+        ask: cameraAskFor(a),
+      });
     case 'app_setting': {
       // Loaded on use: it reaches every part of the app the settings touch.
       // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -791,13 +847,22 @@ async function toolOutcome(
         ingredientFromQuestion(question) ?? calculateTool(str(a.expression)),
         "I couldn't work that sum out.",
       );
-    case 'convert':
+    case 'convert': {
+      const units = convertTool(a.amount as number, str(a.from), str(a.to), question);
+      const [from, to] = [currencyCode(str(a.from)), currencyCode(str(a.to))];
+      // Money: the day's rates (kept on the phone), the sum by code (currency.ts).
+      if (units === null && from && to) {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { currencyReply } = require('@/web/currency') as typeof import('@/web/currency');
+        return { kind: 'reply', text: await currencyReply(a.amount as number, from, to) };
+      }
       return computed(
-        convertTool(a.amount as number, str(a.from), str(a.to), question),
+        units,
         needsIngredient(str(a.from), str(a.to))
           ? NEEDS_INGREDIENT
           : "I can't convert between those units.",
       );
+    }
     case 'date':
       return computed(dateTool(a as DateArgs, now), "I couldn't work that date out.");
     case 'time_in':
@@ -823,6 +888,12 @@ async function toolOutcome(
     case 'translate': {
       if (a.talk === true && !ctx.routine)
         return { kind: 'reply', text: openInterpreter(str(a.to)) };
+      // Subtitles for what the phone plays: the captions screen opens, where Android asks.
+      if (a.playing === true && !ctx.routine) {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { openSubtitles } = require('./subtitles') as typeof import('./subtitles');
+        return { kind: 'reply', text: openSubtitles(str(a.to)) };
+      }
       // A made-up or unknown language: said plainly, not an invented translation.
       const no = translateRefusal(str(a.to));
       if (no) return { kind: 'reply', text: no };

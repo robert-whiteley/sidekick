@@ -71,6 +71,25 @@ export function privateFetch(
 }
 
 /**
+ * A request to a service the user signed in to themselves (their Google account, their own
+ * smart-home box): the same stripped request, plus their access token, which that service needs
+ * to act for them. Not counted in the shared view of whether the internet is reachable (a box on
+ * the home network answers without it).
+ */
+export function signedInFetch(
+  url: string,
+  token: string,
+  init: PrivateInit = {},
+  doFetch: Fetch = fetch as unknown as Fetch,
+): Promise<Response> {
+  const sent = privateInit(init);
+  return doFetch(url, {
+    ...sent,
+    headers: { ...(sent.headers as Record<string, string>), Authorization: `Bearer ${token}` },
+  });
+}
+
+/**
  * A response's body, at most [maxBytes] of it: read as it arrives where the phone can (the rest
  * is never downloaded), each piece handed to [onChunk] when given (then nothing is kept here;
  * answering false stops the download). [truncated] says the body was longer than the limit.

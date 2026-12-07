@@ -108,6 +108,9 @@ export async function fileAttachment(
   name: string,
   mime: string | undefined,
   at: number,
+  /** Keep the file while the attachment is open, so "send this" has it (share.ts). A file behind
+   * a link is read once and removed, as before. */
+  keep = true,
 ): Promise<Attachment> {
   const guess = fileType(name, mime);
   if (guess === 'audio') return startRecording(path, name, at);
@@ -138,11 +141,12 @@ export async function fileAttachment(
           if (!pdf.text.trim() && pdf.pagesRead >= pdf.pages)
             return { kind: 'pdf', name, at, error: "I couldn't find any text in this PDF." };
           const more = pdf.pagesRead < pdf.pages;
-          keepFile = more;
+          keepFile = keep || more;
           return {
             kind: 'pdf',
             name,
             at,
+            ...(keep ? { keptPath: path } : {}),
             text: pdf.text,
             partial: !pdf.complete || more,
             pages: pdf.pages,
@@ -151,19 +155,23 @@ export async function fileAttachment(
           };
         }
       case 'text':
+        keepFile = keep;
         return {
           kind: 'text',
           name: r.title || name,
           at,
+          ...(keep ? { keptPath: path } : {}),
           text: r.text,
           partial: r.truncated,
           typeLabel,
         };
       case 'sheet':
+        keepFile = keep;
         return {
           kind: 'sheet',
           name,
           at,
+          ...(keep ? { keptPath: path } : {}),
           text: r.text,
           partial: r.truncated,
           typeLabel,
@@ -583,7 +591,7 @@ async function readLink(
     };
   }
   onStatus(`Reading "${r.name}"…`);
-  const a = await fileAttachment(r.path, r.name, r.mime || undefined, Date.now());
+  const a = await fileAttachment(r.path, r.name, r.mime || undefined, Date.now(), false);
   if (a.error) return { ok: false, url, why: a.error };
   if (a.kind === 'image' && a.path) {
     onStatus('Looking at the picture…');

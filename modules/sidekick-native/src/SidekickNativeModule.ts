@@ -182,6 +182,22 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * opens as after a spoken answer, so the next line is heard as the reply. Optional: older builds.
    */
   listenForReply?(): void;
+  /**
+   * Android: the captions screen opened or closed. While open, every line heard arrives as
+   * `onCaption` and the line being said as `onPartialTranscript` (source "captions"), with
+   * Listen on or off; nothing more is kept than Listen keeps. Optional: older builds.
+   */
+  captionsStart?(): void;
+  captionsStop?(): void;
+  /**
+   * Android 10+: subtitles for what the phone is playing. Start shows Android's own capture
+   * prompt (every time) and resolves "started", "denied", "unsupported", "no_mic_permission" or
+   * "failed"; lines then come as `onPlaybackLine`. [kind], [dir] and [language] choose the
+   * speech-to-text as for the interpreter (interpretHeard). Optional: older builds, iPhone.
+   */
+  playbackCaptureSupported?(): boolean;
+  playbackCaptureStart?(kind: string, dir: string, language: string): Promise<string>;
+  playbackCaptureStop?(): void;
   /** Android: which voice is in use: "pocket" or "system". */
   voiceEngine(): 'pocket' | 'system';
   /** Android: the voice decided for this phone, its measured speed and the owner's override. */
@@ -202,6 +218,17 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     outDir: string,
     maxEdge: number,
   ): Promise<{ durationMs: number; frames: { path: string; atMs: number }[] }>;
+  /**
+   * A web page that needs JavaScript, loaded in a browser view nobody sees and read (Android
+   * WebView, iPhone WKWebView): nothing kept, no way into the app, public addresses only, a
+   * time limit. Null when it could not be shown. Called only by src/web/render.ts.
+   */
+  renderPage?(
+    url: string,
+    userAgent: string,
+    timeoutMs: number,
+    maxChars: number,
+  ): Promise<{ url: string; title: string; html: string; text: string } | null>;
   /**
    * Stills of a video at the given times (ms, at most 64): JPEGs in [outDir] no larger than
    * [maxEdge] px. A time past the end gives no still.
@@ -306,6 +333,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   journalTake?(): { lines: string[]; replayed: number };
   /** Android: the last [journalTake] is saved. */
   journalAck?(): void;
+  /**
+   * Android: sends an answer (status "answer"), or why there is none ("closed", "failed"), back
+   * to the watch that asked (onWearAsk gave [node] and [id]).
+   */
+  wearReply?(node: string, id: string, status: string, text: string): void;
   /** Android: Sidekick holds the phone's assistant role. */
   assistantIsDefault(): boolean;
   /** Android: opens the system "Digital assistant app" settings. */
@@ -359,6 +391,53 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   } | null>;
   /** Android: opens a found photo or file in the phone's own app; false if none can. */
   openDocument?(ref: string, mime: string | null): boolean;
+  /**
+   * The camera behind the Ask screen's preview ([front] side, [lens] main / wide / tele): what it
+   * can do (ask-camera-logic.ts CameraAbilities); null when it can't be reached.
+   */
+  askCameraInfo?(
+    front: boolean,
+    lens: string,
+  ): Promise<{
+    lenses: string[];
+    minZoom: number;
+    maxZoom: number;
+    torch: boolean;
+    exposure: boolean;
+    focus: boolean;
+  } | null>;
+  /** Sets its zoom (on top of the lens) and brightness ([exposure] of [steps] either way). */
+  askCameraApply?(
+    front: boolean,
+    lens: string,
+    zoom: number,
+    exposure: number,
+    steps: number,
+  ): Promise<boolean>;
+  /** Focuses and measures the light at a point of the upright preview (0–1 from its top left). */
+  askCameraFocus?(front: boolean, lens: string, x: number, y: number): Promise<boolean>;
+  /** A photo's size in px as it is seen upright; null if it can't be read. */
+  imageSize(path: string): { width: number; height: number } | null;
+  /**
+   * A part of a photo ([x], [y], [w], [h]: fractions of the upright photo, from the top left)
+   * cut from the original's own pixels into a JPEG at [outPath], at most [maxEdge] px: a closer
+   * look at something small. width / height: the cut's size; fullWidth / fullHeight: the photo's.
+   */
+  imageRegion(
+    path: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    maxEdge: number,
+    outPath: string,
+  ): Promise<{
+    path: string;
+    width: number;
+    height: number;
+    fullWidth: number;
+    fullHeight: number;
+  } | null>;
   /** Text lines read from a photo (PP-OCRv6 small, Android), top to bottom, with confidences. */
   ocrPhoto(
     detPath: string,
@@ -517,6 +596,19 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   homeKitList?(): Promise<string>;
   homeKitWrite?(id: string, name: string, value: number): Promise<boolean>;
   homeKitRunScene?(id: string): Promise<boolean>;
+  // iPhone only: the Music app (ios/Music.swift; src/integrations/media-apps.ts).
+  musicStatus?(): string;
+  musicRequest?(): Promise<boolean>;
+  musicPlay?(query: string): Promise<string | null>;
+  musicCommand?(cmd: string, seconds: number): boolean;
+  musicNow?(): string | null;
+  // iPhone only: photos and files to other people through Messages, Mail and the share sheet
+  // (ios/Share.swift; src/integrations/share.ts). Each answers sent, cancelled, failed or
+  // unavailable when its screen closes. Android uses the integrations module (Share.kt).
+  shareCapabilities?(): { text: boolean; mail: boolean };
+  shareText?(to: string | null, body: string, paths: string[]): Promise<string>;
+  shareMail?(to: string, subject: string, body: string, paths: string[]): Promise<string>;
+  shareSheet?(paths: string[], text: string): Promise<string>;
   /** Android: pin an input/output by key (null = recommended). */
   audioSetOverride(input: string | null, output: string | null): void;
   /** Android: a button-press ask started/ended (allows the Bluetooth headset mic meanwhile). */

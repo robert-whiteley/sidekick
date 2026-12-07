@@ -230,6 +230,31 @@ public class SidekickNativeModule: Module {
     }
 
     // --- Photo text, codes, PDFs (Vision / PDFKit; the model paths are not needed here) ---
+    // The Ask screen camera's lenses, zoom, focus and brightness (AskCamera.swift).
+    AsyncFunction("askCameraInfo") { (front: Bool, lens: String) -> [String: Any]? in
+      AskCamera.abilities(front: front, lens: lens)
+    }
+
+    AsyncFunction("askCameraApply") {
+      (front: Bool, lens: String, zoom: Double, exposure: Int, steps: Int) -> Bool in
+      AskCamera.apply(front: front, lens: lens, zoom: zoom, exposure: exposure, steps: steps)
+    }
+
+    AsyncFunction("askCameraFocus") { (front: Bool, lens: String, x: Double, y: Double) -> Bool in
+      AskCamera.focus(front: front, lens: lens, x: x, y: y)
+    }
+
+    // --- A photo's size and a part of it at full detail (closer-look.ts) ---
+    Function("imageSize") { (path: String) -> [String: Any]? in
+      VisionText.size(path).map { ["width": $0.0, "height": $0.1] }
+    }
+
+    AsyncFunction("imageRegion") {
+      (path: String, x: Double, y: Double, w: Double, h: Double, maxEdge: Int, outPath: String)
+        -> [String: Any]? in
+      VisionText.region(path, x: x, y: y, w: w, h: h, maxEdge: maxEdge, outPath: outPath)
+    }
+
     AsyncFunction("ocrPhoto") {
       (_: String, _: String, _: String, photoPath: String) throws -> [String: Any] in
       let t0 = Date()
@@ -290,6 +315,15 @@ public class SidekickNativeModule: Module {
         } catch {
           promise.reject("ERR_VIDEO", error.localizedDescription)
         }
+      }
+    }
+
+    // A page that needs JavaScript: loaded in a browser view nobody sees, with nothing kept and
+    // no way into the app, and its text handed back (PageRender.swift). Nil when it can't be shown.
+    AsyncFunction("renderPage") {
+      (url: String, userAgent: String, timeoutMs: Int, maxChars: Int, promise: Promise) in
+      Task { @MainActor in
+        promise.resolve(await PageRender.render(url, userAgent, timeoutMs, maxChars))
       }
     }
 
@@ -401,7 +435,41 @@ public class SidekickNativeModule: Module {
       ]
     }
 
+    // The Music app (Music.swift): play from the music library, control it, say what it plays.
+    Function("musicStatus") { () -> String in Music.status() }
+    AsyncFunction("musicRequest") { (promise: Promise) in
+      Music.request { promise.resolve($0) }
+    }
+    AsyncFunction("musicPlay") { (query: String, promise: Promise) in
+      DispatchQueue.main.async { Music.play(query) { promise.resolve($0) } }
+    }
+    Function("musicCommand") { (cmd: String, seconds: Double) -> Bool in
+      var ok = false
+      DispatchQueue.main.sync { ok = Music.command(cmd, seconds) }
+      return ok
+    }
+    Function("musicNow") { () -> String? in
+      var r: String?
+      DispatchQueue.main.sync { r = Music.now() }
+      return r
+    }
+
     // HealthKit, read-only (Health.swift): one permission per kind of data, asked on first use.
+    // Photos and files to other people (Share.swift): each answers when its screen closes.
+    Function("shareCapabilities") { () -> [String: Bool] in
+      ["text": Share.canText(), "mail": Share.canMail()]
+    }
+    AsyncFunction("shareText") { (to: String?, body: String, paths: [String], promise: Promise) in
+      Share.composeText(to: to, body: body, paths: paths) { promise.resolve($0) }
+    }
+    AsyncFunction("shareMail") {
+      (to: String, subject: String, body: String, paths: [String], promise: Promise) in
+      Share.composeMail(to: to, subject: subject, body: body, paths: paths) { promise.resolve($0) }
+    }
+    AsyncFunction("shareSheet") { (paths: [String], text: String, promise: Promise) in
+      Share.sheet(paths: paths, text: text) { promise.resolve($0) }
+    }
+
     Function("healthStatus") { () -> String in Health.status() }
     AsyncFunction("healthAllowed") { (type: String, promise: Promise) in
       Health.allowed(type) { promise.resolve($0) }

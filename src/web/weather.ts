@@ -6,13 +6,12 @@
 import { getNetworkStateAsync } from 'expo-network';
 
 import SidekickNative from '../../modules/sidekick-native';
-import { trackedFetch } from './reachability';
+import { type Fetch, privateFetch } from './net';
 import {
   cacheKey,
   type CachedForecast,
   expiresAt,
   forecastUrl,
-  MET_USER_AGENT,
   parseForecast,
   type Forecast,
 } from './weather-logic';
@@ -67,7 +66,7 @@ export async function online(): Promise<boolean> {
 export async function getForecast(
   lat: number,
   lon: number,
-  doFetch: typeof fetch = fetch,
+  doFetch?: Fetch,
   now = Date.now(),
 ): Promise<Forecast | null> {
   const key = cacheKey(lat, lon);
@@ -78,16 +77,10 @@ export async function getForecast(
   const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
   let reached = false;
   try {
-    const headers: Record<string, string> = {
-      Accept: 'application/json',
-      'User-Agent': MET_USER_AGENT,
-    };
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    // "Only if it changed since": the date MET Norway itself gave with the last forecast.
     if (c?.lastModified) headers['If-Modified-Since'] = c.lastModified;
-    const res = await trackedFetch(doFetch, forecastUrl(lat, lon), {
-      headers,
-      signal: ctl.signal,
-      credentials: 'omit',
-    });
+    const res = await privateFetch(forecastUrl(lat, lon), { headers, signal: ctl.signal }, doFetch);
     reached = true;
     const exp = expiresAt(res.headers.get('Expires'), now);
     if (res.status === 304 && c) {

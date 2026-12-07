@@ -5,6 +5,7 @@ import type { HandsFreeMode, ReadIncomingMode } from './hands-free-logic';
 import type { ReadBackMode } from './readback-logic';
 import { DEFAULT_WAKE_PHRASE } from './wake-word';
 import type { ConsentChoice } from '@/memory/consent-region';
+import type { LanguageChoice } from '@/i18n/language-logic';
 import { DEFAULT_SEARCH_ENGINE, type SearchEngine } from '@/web/search-engine';
 
 /** User settings, stored on the phone. Every feature can be switched off. */
@@ -122,6 +123,8 @@ export type Settings = {
   // change as Sidekick learns how fast the phone is. A number/choice = the user's own override.
   /** Voice for spoken answers: 'auto' = the Recommended one for this phone, chosen once. */
   voiceChoice: VoiceChoice;
+  /** The language of the app's own text and of answers: 'auto' = the phone's language. */
+  appLanguage: LanguageChoice;
   /** Camera frames remembered per second. */
   fps: number | null;
   /** Frames shown to the model for live questions and around a recalled moment. */
@@ -134,6 +137,12 @@ export type Settings = {
   cameraWhileLocked: boolean;
   /** Which phone camera films (a USB camera, when used, has no lens choice). */
   cameraLens: 'back' | 'front';
+  /**
+   * The lens on the back and the zoom on top of it, for Sidekick's camera on the Ask screen and
+   * the live camera alike. Chosen with the camera's own buttons or by asking (ask-camera.ts).
+   */
+  cameraBackLens: 'main' | 'wide' | 'tele';
+  cameraZoom: number;
   /**
    * When Gemma writes a rich caption (objects, counts, text, movement) for each stored camera
    * frame while idle, so later questions can be answered from memory: never, on the charger, or
@@ -235,12 +244,15 @@ export const DEFAULTS: Settings = {
   searxngUrl: '',
   newsFeeds: [],
   voiceChoice: 'auto',
+  appLanguage: 'auto',
   fps: null,
   frameWindow: null,
   imageDetail: null,
   videoKeepHours: null,
   cameraWhileLocked: true,
   cameraLens: 'back',
+  cameraBackLens: 'main',
+  cameraZoom: 1,
   captionFrames: 'charging',
   audioKeepDays: null,
   storageReserveGB: null,

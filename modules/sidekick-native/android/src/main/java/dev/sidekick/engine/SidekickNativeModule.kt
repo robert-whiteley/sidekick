@@ -36,6 +36,8 @@ class GenerateOptionsRecord : Record {
   @Field val cacheSystem: Boolean = false
   /** The chat's earlier turns, for a chat that starts again. */
   @Field val turns: List<ChatTurnRecord>? = null
+  /** More photos for the same message, after the first. */
+  @Field val images: List<String>? = null
 }
 
 class LlmTuningRecord : Record {
@@ -79,10 +81,11 @@ class SidekickNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SidekickNative")
 
-    Events("onLlmText", "onWake", "onTranscript", "onPartialTranscript", "onQuestion", "onListenError", "onBargeIn", "onVoiceIdle", "onUsbCamera", "onAudioDevices", "onMediaButton", "onCamera", "onMemoryPressure", "onPicture")
+    Events("onLlmText", "onWake", "onTranscript", "onPartialTranscript", "onQuestion", "onCaption", "onPlaybackLine", "onPlaybackState", "onListenError", "onBargeIn", "onVoiceIdle", "onUsbCamera", "onAudioDevices", "onMediaButton", "onCamera", "onMemoryPressure", "onPicture", "onWearAsk")
 
     OnCreate {
       MicLoop.listener = { name, body -> sendEvent(name, body) }
+      PlaybackCapture.listener = { name, body -> sendEvent(name, body) }
       // Android's low-memory signals free the big models (they reload on demand); JS drops caches.
       appContext.reactContext?.let { MemoryWatch.install(it) }
       MemoryWatch.listener = { body -> sendEvent("onMemoryPressure", body) }
@@ -93,6 +96,7 @@ class SidekickNativeModule : Module() {
       dev.sidekick.engine.usb.AudioRoutes.listener = { name, body -> sendEvent(name, body) }
       dev.sidekick.engine.usb.MediaButtons.listener = { name, body -> sendEvent(name, body) }
       appContext.reactContext?.let { dev.sidekick.engine.usb.AudioRoutes.init(it) }
+      WearRelay.listener = { body -> sendEvent("onWearAsk", body) }
       // Measure Pocket once in the background (if downloaded and not yet decided).
       runCatching { Voice.decideSoon(context) }
     }
@@ -100,7 +104,13 @@ class SidekickNativeModule : Module() {
     // Back destroys the activity while this module (and the app's code) may live on: spoken
     // questions are then answered by the listen service, as with the app in the background
     // (AskRoute). Home keeps the activity, and the app answers.
-    OnActivityDestroys { MicLoop.appAlive = false }
+    OnActivityDestroys {
+      MicLoop.appAlive = false
+      // The captions screen went with the activity: nothing is heard for it any more.
+      MicLoop.stopCaptions()
+      // So did the subtitles screen: the capture of what is playing ends with it.
+      PlaybackCapture.stop(context, "screen closed")
+    }
     OnActivityEntersForeground { MicLoop.appAlive = true }
 
     // Entry points: phone assistant role, Quick Settings tile, home-screen widget (EntryPoints.kt).
@@ -146,7 +156,7 @@ class SidekickNativeModule : Module() {
       imagePath: String?,
       opts: GenerateOptionsRecord?,
       promise: Promise ->
-      val options = GenerateOptions(opts?.maxTokens, opts?.keepHistory ?: false, opts?.system, opts?.scratch ?: false, opts?.undoable ?: false, opts?.offRecord ?: false, opts?.thinkingBudget, opts?.cacheSystem ?: false, opts?.turns.toTurns())
+      val options = GenerateOptions(opts?.maxTokens, opts?.keepHistory ?: false, opts?.system, opts?.scratch ?: false, opts?.undoable ?: false, opts?.offRecord ?: false, opts?.thinkingBudget, opts?.cacheSystem ?: false, opts?.turns.toTurns(), opts?.images.orEmpty())
       llmCalls.execute {
         try {
           llm.generate(
@@ -378,23 +388,6 @@ class SidekickNativeModule : Module() {
     AsyncFunction("videoFramesAt") { path: String, timesMs: List<Double>, outDir: String, maxEdge: Int ->
       VideoFrames.extractAt(context, path, timesMs, outDir, maxEdge)
     }
-
-    // A page that needs JavaScript: loaded in a browser view nobody sees, with nothing kept and
-    // no way into the app, and its text handed back (PageRender.kt). Null when it can't be shown.
-    AsyncFunction("renderPage") { url: String, userAgent: String, timeoutMs: Int, maxChars: Int, promise: Promise ->
-      PageRender.render(context, appContext.currentActivity, url, userAgent, timeoutMs, maxChars) {
-        promise.resolve(it)
-      }
-    }
-
-    // A video the user gave a link to, read in a player nobody sees (VideoPlayer.kt): captions and
-    // pictures, nothing downloaded. The app asks (step) and reads back (poll); the page never calls.
-    AsyncFunction("videoPlayerStart") { url: String, userAgent: String, script: String, timeoutMs: Int, promise: Promise ->
-      VideoPlayer.start(context, appContext.currentActivity, url, userAgent, script, timeoutMs) { promise.resolve(it) }
-    }
-    Function("videoPlayerStep") { name: String, args: String -> VideoPlayer.step(name, args) }
-    AsyncFunction("videoPlayerPoll") { promise: Promise -> VideoPlayer.poll { promise.resolve(it) } }
-    Function("videoPlayerStop") { VideoPlayer.stop() }
 
     // Wi-Fi from a QR code: the system "Save this network?" sheet (Android 11+); false if not shown.
     Function("wifiAddNetwork") { ssid: String, password: String?, security: String -> Codes.addWifi(context, ssid, password, security) }
@@ -709,6 +702,7 @@ class SidekickNativeModule : Module() {
     Function("cameraStatus") { dev.sidekick.engine.camera.LiveCapture.status() }
     Function("cameraHold") { hold: Boolean -> dev.sidekick.engine.camera.LiveCapture.holdForAnswer(hold) }
     cameraFrameFunctions { context }
+    moreFunctions({ context }, { appContext.currentActivity })
     frameFastFunctions()
     Function("cameraFramesDrain") { max: Int? -> dev.sidekick.engine.camera.FrameJournal.drain(context, max ?: Int.MAX_VALUE) }
     Function("cameraLatestFrames") { n: Int -> dev.sidekick.engine.camera.LiveCapture.latestFrames(context, n) }
@@ -831,7 +825,10 @@ class SidekickNativeModule : Module() {
 
     OnDestroy {
       MicLoop.listener = null
+      PlaybackCapture.listener = null
+      PlaybackCapture.stop(context, "app closed")
       MemoryWatch.listener = null
+      WearRelay.listener = null
       Voice.onIdle = null
       dev.sidekick.engine.usb.UsbCameras.listener = null
       dev.sidekick.engine.usb.AudioRoutes.listener = null

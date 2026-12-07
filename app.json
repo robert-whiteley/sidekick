@@ -19,6 +19,22 @@
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "NSAppleMusicUsageDescription": "Only when you ask Sidekick to play or control music: it plays songs from your music library on this iPhone and says what the Music app is playing. Nothing is sent anywhere.",
+        "LSApplicationQueriesSchemes": [
+          "spotify",
+          "youtube",
+          "youtubemusic",
+          "nflx",
+          "twitch",
+          "deezer",
+          "soundcloud",
+          "tidal",
+          "whatsapp",
+          "tg",
+          "sgnl",
+          "googlegmail",
+          "ms-outlook"
+        ],
         "NSHealthShareUsageDescription": "Sidekick reads your steps, distance, sleep, heart rate and workouts from Health only when you ask about them. They are read on this iPhone and are not stored or sent anywhere.",
         "NSHealthUpdateUsageDescription": "Sidekick never writes to Health. It only reads your steps, sleep, heart rate and workouts when you ask about them, on this iPhone.",
         "NSHomeKitUsageDescription": "Only if you turn on Smart home: Sidekick switches your Apple Home lights, heating and scenes when you ask. The commands go from this iPhone to your accessories through Apple Home and nowhere else.",
@@ -170,7 +186,13 @@
     },
     "updates": {
       "url": "https://u.expo.dev/9e5e57c2-26e2-4ca4-9191-3606924369f5",
-      "checkAutomatically": "NEVER"
+      "checkAutomatically": "NEVER",
+      "requestHeaders": {
+        "EAS-Client-ID": "00000000-0000-0000-0000-000000000000",
+        "Expo-Fatal-Error": "",
+        "User-Agent": "SidekickApp/1.0 (on-device assistant app)",
+        "Accept-Language": "*"
+      }
     }
   }
 }

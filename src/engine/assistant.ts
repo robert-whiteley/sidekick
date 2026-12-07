@@ -11,6 +11,7 @@ import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
 import { codePromptLine } from './codes-logic';
+import { forgetMeetingVoices, voicesToName } from './meeting-voices';
 import { answerRecap } from './recap';
 import { recallContext, type RecallResult } from '@/memory/recall';
 import { postRoutineCard, routineRequest } from './routines-store';
@@ -45,13 +46,16 @@ import {
 import { getSettings, onSettingsChange } from './settings';
 import { forgetShown, recordReply, shown } from './shown-state';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
-import { IPHONE, onIphone, platformText } from './platform-text';
+import { currentOs, IPHONE, onIphone, platformText } from './platform-text';
+import { currentLanguage } from '@/i18n';
+import { englishName } from '@/i18n/language-logic';
 import {
   lengthPart,
   NOTES_MAY_MISS,
   NOTHING_KEPT,
   questionPart,
   SYSTEM_PROMPT,
+  systemPrompt,
   withAnswerStyle,
 } from './prompts';
 import type { ChatTurn } from '../../modules/sidekick-native';
@@ -110,6 +114,7 @@ import { askFramePath } from './live-context';
 import { latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { previewFrame, previewOpen } from './camera-preview';
+import { askWithCloserLooks } from './closer-look';
 import { bundlePrompt, lookArgs, type LookArgs } from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
@@ -270,14 +275,19 @@ function chatBudget(): number {
 
 export { NOTHING_KEPT, NOTES_MAY_MISS };
 
-/** The chat's instructions: the usual ones plus the user's "How Sidekick answers" text. */
-export const answerSystem = () => withAnswerStyle(SYSTEM_PROMPT, getSettings().answerStyle);
+/**
+ * The chat's instructions in the language the app is in: the usual prompt (unchanged for
+ * English), with "Answer in German" and so on for another language. Side tasks (the sorter,
+ * tool fills, summaries) keep the English prompt: their replies are read by code.
+ */
+export const chatSystemPrompt = () => systemPrompt(currentOs(), englishName(currentLanguage()));
+export const answerSystem = () => withAnswerStyle(chatSystemPrompt(), getSettings().answerStyle);
 /**
  * What a fresh model chat starts with: the chat's instructions (the summary of what came before
  * in them, the owner's own text last) and the last turns, as the turns they were.
  */
 const chatPrompt = (state: ChatState) =>
-  chatStart(SYSTEM_PROMPT, state, getSettings().answerStyle, verbatimTokens(chatBudget()));
+  chatStart(chatSystemPrompt(), state, getSettings().answerStyle, verbatimTokens(chatBudget()));
 
 /** The one continuous conversation (loaded from the phone on first use). */
 export function conversation(): Conversation {
@@ -333,7 +343,7 @@ export function compactChat(reason: CompactReason) {
       save: saveChatState,
       prepare: prepareChat,
     },
-    SYSTEM_PROMPT,
+    chatSystemPrompt(),
     getSettings().answerStyle,
   );
 }
@@ -378,6 +388,7 @@ export function startNewChat(now = Date.now()) {
   offRecordStarted = false;
   offTurns = [];
   rememberFound(null);
+  forgetMeetingVoices();
   forgetMadeFiles();
   pendingQuestions.clear();
   // The old chat's cards and lines (an Allow card, "Deleted 1 reminder", Listen notes) and the
@@ -555,6 +566,8 @@ async function answerRequest(
      * about the file.
      */
     attached?: boolean;
+    /** The attached file itself, if it is kept: what "send this" attaches (share.ts). */
+    attachedFile?: { path: string; name: string };
     /**
      * One part of a request that held several things (answerParts): never split again, and read
      * after the part before it ([previous], with its result) instead of the chat's last exchange.
@@ -721,7 +734,9 @@ async function answerRequest(
         if (opts?.attached && !o.text.trim()) return null;
         return translate(o.text, o.to, !o.text.trim());
       case 'recap': {
-        const recap = await answerRecap(o.req, onText);
+        const recap = o.req.meeting
+          ? await (await import('./meeting-notes')).answerMeetingNotes(o.req.range, onText)
+          : await answerRecap(o.req, onText);
         if (!recap) return null;
         return {
           text: recap.text,
@@ -1050,6 +1065,7 @@ async function answerRequest(
         found: !opts?.routine && !!foundItem(),
         answer: !opts?.routine && hasAnswerToSave(),
         screen: !opts?.routine && !!screenNow(),
+        voices: !opts?.routine && voicesToName().length > 0,
         cameraOn:
           !opts?.routine && (liveCameraOn() || previewOpen() || !!recentViewImage(offRecord)),
       },
@@ -1117,6 +1133,7 @@ async function answerRequest(
         const outcome = await runTool(fill.tool, fill.args, question, {
           routine: opts?.routine,
           offRecord,
+          attach: { photo: photoNow, file: opts?.attachedFile },
         }).catch(() => null);
         const r = outcome ? await routed(outcome) : null;
         if (r) return r;
@@ -1352,13 +1369,48 @@ async function answerRequest(
   /** The question reached the model's chat (Stop before that leaves the chat untouched). */
   let reachedModel = false;
   const recent = conv.idleFor(Date.now()) < IDLE_COMPACT_MS;
+  const questionLine = questionPart(
+    fitQuestion(
+      recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question,
+    ) + (opts?.fileShape ? `\n${opts.fileShape}` : ''),
+    new Date(),
+    !!opts?.voiceAnswer,
+  );
   // Online lookup (when on) sends only the question text; the prompt itself stays on the phone.
   const looked = await askWithLookup(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question) + (opts?.fileShape ? `\n${opts.fileShape}` : ''), new Date(), !!opts?.voiceAnswer)}`,
-    async (prompt, t, o) => {
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionLine}`,
+    // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
+    // another turn of the same chat.
+    async (prompt, t, o) =>
+      image
+        ? askWithCloserLooks({
+            image,
+            prompt,
+            question: questionLine,
+            ask: (p, pictures, shown) => askChat(p, pictures[0], shown, o, pictures.slice(1)),
+            onText: t,
+            onStatus: status,
+          })
+        : askChat(prompt, image, t, o),
+    onText,
+    undefined,
+    opts?.part ? opts.part.previous : recent ? lastExchange : undefined,
+    status,
+    { force: lookupWanted, news: newsWanted, follows: continuesChat },
+  );
+  /** One turn of the model's chat: the prompt, with a picture or none. */
+  async function askChat(
+    prompt: string,
+    picture: string | null,
+    t: (full: string) => void,
+    o?: { undoable?: boolean },
+    /** More pictures for the same turn: the other parts of a closer look. */
+    parts: string[] = [],
+  ) {
+    {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.
       if (keep && !offRecord && conv.fitOrRestart(prompt.length)) {
@@ -1367,7 +1419,7 @@ async function answerRequest(
       }
       if (!answerStopped()) reachedModel = true;
       const ask = () =>
-        askLlm(prompt, image, t, {
+        askLlm(prompt, picture, t, {
           system: start.system,
           // Only a chat that starts again takes them; a kept one already holds its turns. Off
           // the record, its own exchanges so far follow the main chat's.
@@ -1375,6 +1427,7 @@ async function answerRequest(
           keepHistory: keep,
           undoable: o?.undoable,
           offRecord,
+          ...(parts.length ? { images: parts } : {}),
         });
       let r: Awaited<ReturnType<typeof ask>>;
       try {
@@ -1398,13 +1451,8 @@ async function answerRequest(
       }
       promptChars += prompt.length;
       return r;
-    },
-    onText,
-    undefined,
-    opts?.part ? opts.part.previous : recent ? lastExchange : undefined,
-    status,
-    { force: lookupWanted, news: newsWanted, follows: continuesChat },
-  );
+    }
+  }
   const { stats, web, webQuery } = looked;
   let { text } = looked;
   // Stopped before a word of the answer: nothing is kept, so the question can be asked again

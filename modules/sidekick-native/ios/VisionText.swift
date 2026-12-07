@@ -39,6 +39,67 @@ enum VisionText {
     return CGImageDestinationFinalize(dest) ? out.path : path
   }
 
+  /// The photo's size as it is seen upright, or nil if it can't be read.
+  static func size(_ path: String) -> (Int, Int)? {
+    guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+      let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+      let w = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+      let h = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue, w > 0, h > 0
+    else { return nil }
+    // Orientations 5 to 8 are stored on their side.
+    let turned = ((props[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1) >= 5
+    return turned ? (h, w) : (w, h)
+  }
+
+  /// A part of the upright photo (fractions of its width and height, from the top left) cut from
+  /// the original's own pixels, no larger than [maxEdge] px, as a JPEG at [outPath]: a closer
+  /// look at something small (closer-look.ts; like ModelImage.region on Android).
+  static func region(
+    _ path: String, x: Double, y: Double, w: Double, h: Double, maxEdge: Int, outPath: String
+  ) -> [String: Any]? {
+    guard let (fullW, fullH) = size(path),
+      let full = loadImage(path, maxEdge: max(fullW, fullH))
+    else { return nil }
+    let iw = Double(full.width)
+    let ih = Double(full.height)
+    let x0 = min(max(x, 0), 1)
+    let y0 = min(max(y, 0), 1)
+    let rect = CGRect(
+      x: (x0 * iw).rounded(.down), y: (y0 * ih).rounded(.down),
+      width: max(1, (min(w, 1 - x0) * iw).rounded(.up)),
+      height: max(1, (min(h, 1 - y0) * ih).rounded(.up)))
+    guard let cut = full.cropping(to: rect) else { return nil }
+    let edge = Double(min(max(maxEdge, 64), 4096))
+    let scale = min(1, edge / Double(max(cut.width, cut.height)))
+    var out = cut
+    if scale < 1 {
+      let size = CGSize(
+        width: (Double(cut.width) * scale).rounded(), height: (Double(cut.height) * scale).rounded())
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1
+      format.opaque = true
+      let drawn = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+        UIImage(cgImage: cut).draw(in: CGRect(origin: .zero, size: size))
+      }
+      guard let small = drawn.cgImage else { return nil }
+      out = small
+    }
+    let url = URL(fileURLWithPath: outPath)
+    try? FileManager.default.createDirectory(
+      at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? FileManager.default.removeItem(at: url)
+    guard
+      let dest = CGImageDestinationCreateWithURL(
+        url as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
+    else { return nil }
+    CGImageDestinationAddImage(dest, out, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
+    guard CGImageDestinationFinalize(dest) else { return nil }
+    return [
+      "path": outPath, "width": out.width, "height": out.height, "fullWidth": fullW,
+      "fullHeight": fullH,
+    ]
+  }
+
   /// Text lines top to bottom, left to right.
   static func read(_ image: CGImage) throws -> [Line] {
     let request = VNRecognizeTextRequest()

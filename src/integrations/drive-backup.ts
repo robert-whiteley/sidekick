@@ -6,6 +6,7 @@
  * the plain export zip as before, which can be read by hand but not restored.
  */
 import { googleConfigured, googleFetch, googleToken } from './google';
+import { type Fetch, USER_AGENT } from '@/web/net';
 import { isOn } from './prefs';
 
 // gitleaks:allow (storage key names, not secrets)
@@ -55,7 +56,7 @@ export function backupName(now = new Date()): string {
 export async function backupToDrive(
   filePath: string,
   name = backupName(),
-  f: typeof fetch = fetch,
+  f: Fetch | undefined = undefined,
   store: Kv = kv(),
   mime = 'application/zip',
 ): Promise<string> {
@@ -95,7 +96,8 @@ export async function backupToDrive(
   const { File } = await import('expo-file-system');
   const up = await new File(filePath).upload(session, {
     httpMethod: 'PUT',
-    headers: { 'Content-Type': mime },
+    // The app's own name instead of the phone's default (which names the app version and OS).
+    headers: { 'Content-Type': mime, 'User-Agent': USER_AGENT },
   });
   if (up.status < 200 || up.status >= 300)
     throw new Error(`Google Drive upload failed (${up.status})`);
@@ -157,7 +159,7 @@ export function parseList(body: unknown, ext: string): DriveBackup[] {
 /** The encrypted backups Sidekick put in this Google account's Drive (also from another phone). */
 export async function listDriveBackups(
   ext: string,
-  f: typeof fetch = fetch,
+  f: Fetch | undefined = undefined,
 ): Promise<DriveBackup[]> {
   if (!googleConfigured()) throw new Error('Google Drive is not set up on this phone');
   const res = await googleFetch('drive', listRequest(ext), {}, f);
@@ -171,7 +173,7 @@ export async function downloadDriveBackup(id: string, destUri: string): Promise<
   const token = await googleToken('drive');
   const { File } = await import('expo-file-system');
   await File.downloadFileAsync(`${FILES}/${id}?alt=media`, new File(destUri), {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${token}`, 'User-Agent': USER_AGENT },
     idempotent: true,
   });
 }
