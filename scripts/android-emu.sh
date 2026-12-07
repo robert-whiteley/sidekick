@@ -124,7 +124,13 @@ home() {
     sleep 1.5
   done
   A shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
-  wait_for '^Menu$' 60
+  wait_for '^Menu$' 60 && return 0
+  # Still not the chat (another app kept the front, or the app hung): start the app afresh.
+  note "home: restarting the app"
+  A shell input keyevent KEYCODE_HOME
+  A shell am force-stop "$PKG"
+  A shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
+  wait_for '^Menu$' 120
 }
 
 # ---------- the app's log ----------
