@@ -62,3 +62,8 @@ export const startTimes = new StartTimes(
   console.log,
   typeof performance !== 'undefined' ? 0 : Date.now(),
 );
+
+/** The phone's clock once, so a flow can put the marks on its own clock (scripts/android-emu.sh cold_start). */
+export function logClock() {
+  console.log('[start] clock ' + String(Date.now()));
+}

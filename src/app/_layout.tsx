@@ -15,7 +15,7 @@ import { t, useLanguage } from '@/i18n';
 import { errorDetailsFor } from '@/engine/error-details';
 import { screenWhere, startShownWatch } from '@/engine/shown-watch';
 import { onScreen } from '@/ui/on-screen';
-import { startTimes } from '@/engine/start-times';
+import { logClock, startTimes } from '@/engine/start-times';
 import { chatBridge } from '@/features/ask/chat-bridge';
 import { AppLockGate } from '@/features/lock/AppLockGate';
 import { DeleteConfirmHost } from '@/features/settings/DeleteConfirmHost';
@@ -75,6 +75,7 @@ function useShownWatch() {
 }
 
 export default function RootLayout() {
+  if (startTimes.at('root layout') === null) logClock();
   startTimes.mark('root layout');
   useBenchLaunch();
   useLanguage();

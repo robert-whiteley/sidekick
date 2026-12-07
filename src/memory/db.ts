@@ -396,7 +396,20 @@ async function openDb(): Promise<DB> {
   const location = iosDbFolder();
   const where = location ? { location } : {};
   const key = (await SecureStore.getItemAsync(KEY_NAME)) ?? (await newKey());
-  let d = open({ name: 'memory.db', encryptionKey: key, ...where });
+  // The key is random, so it is used as the raw key (x'…'), which skips the passphrase's slow key
+  // derivation (about 0.7 s on every open, on the JS thread). A file made with it as a passphrase
+  // (every earlier version) is re-keyed once, with a copy kept until the result is checked.
+  const raw = rawKeyOf(key);
+  let d = open({ name: 'memory.db', encryptionKey: raw ?? key, ...where });
+  if (raw && !readable(d)) {
+    closeQuietly(d);
+    const old = open({ name: 'memory.db', encryptionKey: key, ...where });
+    if (readable(old)) d = await rekeyToRaw(old, key, raw, where);
+    else {
+      closeQuietly(old);
+      d = open({ name: 'memory.db', encryptionKey: raw, ...where });
+    }
+  }
   if (!readable(d)) {
     // A file this key can't read is lost for good (its key is gone: a first-run race in an older
     // build, or a wipe that was interrupted). It is set aside, not deleted, and a fresh memory
@@ -408,7 +421,7 @@ async function openDb(): Promise<DB> {
       // Not open.
     }
     await setAside(path);
-    d = open({ name: 'memory.db', encryptionKey: key, ...where });
+    d = open({ name: 'memory.db', encryptionKey: raw ?? key, ...where });
     if (!readable(d)) throw new Error('The new memory file could not be opened either.');
     console.log('[db] the old memory file could not be read with its key; started a new one');
     notices.post({
@@ -439,6 +452,86 @@ async function openDb(): Promise<DB> {
   );
   startTimes.mark('database open');
   return d;
+}
+
+/** The key as SQLCipher's raw-key form, when it is 64 hex digits (the ones made here are). */
+export const rawKeyOf = (key: string) => (/^[0-9a-f]{64}$/.test(key) ? `x'${key}'` : null);
+
+function closeQuietly(d: DB) {
+  try {
+    d.close();
+  } catch {
+    // Not open.
+  }
+}
+
+/** What re-keying must not change: the number of schema objects and of saved moments. */
+function contents(d: DB): string {
+  const n = (sql: string) => {
+    try {
+      return String(d.executeSync(sql).rows?.[0]?.n ?? '?');
+    } catch {
+      return '-';
+    }
+  };
+  return `${n('SELECT count(*) AS n FROM sqlite_master')}/${n('SELECT count(*) AS n FROM moments')}`;
+}
+
+/** A file bigger than this is left on its passphrase: the copy kept for a safe re-key would not fit. */
+export const REKEY_MAX_BYTES = 400 * 1024 * 1024;
+
+/**
+ * Re-keys a file that opens with the key as a passphrase to the raw key. A copy of the file is
+ * made first; the result is opened again with the raw key and must hold the same things, else the
+ * copy is put back and the file stays as it was (the next start tries again). Returns the open
+ * database, on the raw key when it worked and on the passphrase when not.
+ */
+async function rekeyToRaw(old: DB, key: string, raw: string, where: object): Promise<DB> {
+  const path = old.getDbPath();
+  const uri = (p: string) => `file://${encodeURI(p)}`;
+  const backup = new File(uri(`${path}.pre-rekey`));
+  const t0 = Date.now();
+  const back = () => open({ name: 'memory.db', encryptionKey: key, ...where });
+  let copied = false;
+  try {
+    const file = new File(uri(path));
+    if (!file.exists || file.size > REKEY_MAX_BYTES) return old;
+    const before = contents(old);
+    const wasMode = String(old.executeSync('PRAGMA journal_mode').rows?.[0]?.journal_mode ?? '');
+    // Re-keying does not work in WAL mode: everything is folded into the file first.
+    old.executeSync('PRAGMA journal_mode = DELETE');
+    if (backup.exists) backup.delete();
+    file.copy(backup);
+    copied = true;
+    old.executeSync(`PRAGMA rekey = "${raw}"`);
+    closeQuietly(old);
+    const fresh = open({ name: 'memory.db', encryptionKey: raw, ...where });
+    if (readable(fresh) && contents(fresh) === before) {
+      if (wasMode.toLowerCase() === 'wal') fresh.executeSync('PRAGMA journal_mode = WAL');
+      try {
+        backup.delete();
+      } catch {
+        // Kept until the next start; harmless.
+      }
+      console.log(`[db] re-keyed to the raw key in ${Date.now() - t0} ms`);
+      return fresh;
+    }
+    closeQuietly(fresh);
+    throw new Error('the re-keyed file did not read back the same');
+  } catch (e) {
+    console.log(`[db] re-key undone: ${errorLabel(e)}`);
+    closeQuietly(old);
+    if (copied) {
+      try {
+        const file = new File(uri(path));
+        if (file.exists) file.delete();
+        backup.move(file);
+      } catch (e2) {
+        console.log(`[db] the copy could not be put back: ${errorLabel(e2)}`);
+      }
+    }
+    return back();
+  }
 }
 
 /** Whether the key opens the file (a new, empty file always opens). */

@@ -682,12 +682,13 @@ flow_chat_files() { run_chat_group chat_files; }
 # COLD_HISTORY_MAX_MS) only fail the flow when set (the emulator's CPU is not a Pixel 5's).
 start_mark() { grep -a "\[start\] $1 +" "$LOGS/app.log" | tail -1 | sed -n 's/.*+\([0-9]*\) ms.*/\1/p'; }
 flow_cold_start() {
-  local i out total wait n end input hist deferred fail=0
+  local i out total wait n end input hist deferred root clock t_start fail=0
   for i in 1 2 3; do
     home >/dev/null 2>&1 || true
     A shell am force-stop "$PKG"
     sleep 3
     n=$(grep -ac '\[start\] input ready' "$LOGS/app.log")
+    t_start=$(A shell date +%s%3N | tr -d '\r')
     out=$(A shell am start -W -n "$PKG/.MainActivity" | tr -d '\r')
     total=$(echo "$out" | sed -n 's/^TotalTime: *//p')
     wait=$(echo "$out" | sed -n 's/^WaitTime: *//p')
@@ -702,6 +703,11 @@ flow_cold_start() {
     deferred=$(start_mark 'deferred start done')
     echo "  marks (ms from the JS runtime's start): root layout $(start_mark 'root layout'), home screen $(start_mark 'home screen'), database open $(start_mark 'database open'), model ready $(start_mark 'model ready')" | tee -a "$LOGS/results.txt"
     grep -a '\[db\] opened' "$LOGS/app.log" | tail -1 | sed 's/^.*\[db\]/  [db]/' | tee -a "$LOGS/results.txt"
+    root=$(start_mark 'root layout')
+    clock=$(grep -a '\[start\] clock ' "$LOGS/app.log" | tail -1 | sed -n 's/.*clock \([0-9]*\).*/\1/p')
+    if [ -n "$clock" ] && [ -n "$root" ] && [ -n "$input" ] && [ -n "$hist" ]; then
+      echo "  on the phone's clock, from the start command: input ready $((clock + input - root - t_start)) ms, latest messages $((clock + hist - root - t_start)) ms" | tee -a "$LOGS/results.txt"
+    fi
     echo "cold start $i: am start -W total ${total:-?} ms (wait ${wait:-?} ms); input ready ${input:-?} ms; latest messages ${hist:-?} ms; deferred start done ${deferred:-?} ms (JS clock)" | tee -a "$LOGS/results.txt"
     [ -n "${COLD_INPUT_MAX_MS:-}" ] && [ "${input:-999999}" -gt "$COLD_INPUT_MAX_MS" ] && fail=1
     [ -n "${COLD_HISTORY_MAX_MS:-}" ] && [ "${hist:-999999}" -gt "$COLD_HISTORY_MAX_MS" ] && fail=1
