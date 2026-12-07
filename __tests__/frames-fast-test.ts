@@ -22,6 +22,7 @@ describe('the fast frame vectors are searched in the table’s own form', () => 
     });
     const hits = await nearestSeenFast([3.6, -127.4, 200, 0], 50, null);
     const q = mockExecute.mock.calls.find((c) => String(c[0]).includes('frames_vec2'))!;
+    expect(String(q[0])).toContain('MATCH vec_int8(?)');
     expect(q[1][0]).toBeInstanceOf(Int8Array);
     expect(Array.from(q[1][0] as Int8Array)).toEqual([4, -127, 127, 0]);
     expect(hits).toEqual([
@@ -34,5 +35,28 @@ describe('the fast frame vectors are searched in the table’s own form', () => 
     expect(await nearestSeenFast([1, 2], 10)).toEqual([]);
     mockExecute.mockRejectedValue(new Error('no such table'));
     expect(await nearestSeenFast([1, 2], 10)).toEqual([]);
+  });
+});
+
+describe('the fast text model reads its merge list by URI', () => {
+  // expo-file-system's File takes a URI; the app's model folder is a plain path, so a question
+  // never got its fast vector (recall searched the big vectors alone: "fastq=none" in the log).
+  test('a plain path becomes a file URI, a URI stays as it is', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { fileUri } = require('@/engine/fast-embed');
+    expect(fileUri('/sdcard/Android/data/app/files/models/clip-bpe-merges.txt')).toBe(
+      'file:///sdcard/Android/data/app/files/models/clip-bpe-merges.txt',
+    );
+    expect(fileUri('file:///data/x.txt')).toBe('file:///data/x.txt');
+  });
+});
+
+describe('the fast vector SQL', () => {
+  it('wraps the parameter in vec_int8 for an int8 table only', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { vec2Sql } = require('@/memory/timeline');
+    expect(vec2Sql('int8:512')).toBe('vec_int8(?)');
+    expect(vec2Sql('float:512')).toBe('?');
+    expect(vec2Sql(null)).toBe('?');
   });
 });

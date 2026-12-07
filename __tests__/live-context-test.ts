@@ -115,6 +115,18 @@ describe('marking an ask', () => {
     expect(await ctx().askFramePath({ ...d, now: () => 40_000 })).toBe('/f/9800.jpg');
   });
 
+  test('a typed question marks the moment it is sent and drops an older wake mark', async () => {
+    const d = baseDeps();
+    ctx().markAsk(2_000, d); // a wake word heard earlier
+    ctx().markTypedAsk(10_000, d);
+    expect(ctx().askMarkedAt()).toBe(10_000);
+    expect(d.mark).toHaveBeenLastCalledWith(10_000);
+    // The answer starts 8 s later: the pictures are still the ones fetched for the send.
+    const c = await ctx().askContext({ ...d, now: () => 18_000 });
+    expect(c?.at).toBe(10_000);
+    expect(c?.frames.map((x) => x.at)).toEqual([8000, 9800]);
+  });
+
   test('nothing marked, a stale mark or a finished ask gives nothing', async () => {
     const d = baseDeps();
     expect(await ctx().askContext(d)).toBeNull();

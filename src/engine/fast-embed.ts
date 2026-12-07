@@ -64,8 +64,13 @@ export function fetchFastEmbedderInBackground(onFetched?: () => void): void {
 
 let tokenizer: ClipTokenizer | null = null;
 
+/** expo-file-system takes a URI: the app's folders come as plain paths, which it does not read. */
+export const fileUri = (path: string): string => (path.includes('://') ? path : `file://${path}`);
+
 async function clipTokenizer(): Promise<ClipTokenizer> {
-  tokenizer ??= new ClipTokenizer(await new File(modelPath(FAST_EMBED_FILES.merges)).text());
+  tokenizer ??= new ClipTokenizer(
+    await new File(fileUri(modelPath(FAST_EMBED_FILES.merges))).text(),
+  );
   return tokenizer;
 }
 
@@ -74,7 +79,12 @@ async function clipTokenizer(): Promise<ClipTokenizer> {
  * stores; null when the models are not there or it fails.
  */
 export async function embedTextFast(text: string): Promise<number[] | null> {
-  if (!fastTextReady()) return null;
+  if (!fastTextReady()) {
+    console.log(
+      `[frame] fast query vector: not ready (vision ${isDownloaded(FAST_EMBED_FILES.vision)}, text ${isDownloaded(FAST_EMBED_FILES.text)}, merges ${isDownloaded(FAST_EMBED_FILES.merges)})`,
+    );
+    return null;
+  }
   try {
     const ids = (await clipTokenizer()).inputIds(text);
     const v = await SidekickNative.embedTextFast(modelPath(FAST_EMBED_FILES.text), ids);
