@@ -41,3 +41,8 @@ fallback (CPU).
    accelerator offered.
 5. **[DEVICE: parallel]** Run the speech model and a question together: first word and speech time
    against each alone.
+6. **[DEVICE: sorter read-in per backend]** Time `prefill done in … ms` of the 11,386-character sorter
+   prompt on CPU 6 threads, CPU 4, and GPU (a bench build with the sorter on its own GPU engine, if
+   one is made); note app memory (`peak` in Settings › About) with the second engine loaded. Pass
+   for changing the default: the GPU read-in is under half of the CPU's and the peak stays below
+   the phone's low-memory limit.

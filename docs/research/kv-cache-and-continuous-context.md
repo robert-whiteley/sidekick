@@ -152,3 +152,43 @@ in the stats; the retest file has the rows to read them off.
   `docs/retest/claude-kv-cache.md` for the Pixel.
 - The two-tier summary was unit-tested only; the context and decide benches were not re-run (the
   sorter, tool catalogue and the chat's system prompt without a long-past summary are unchanged).
+
+## 7. Attacking the cold-open sorter read-in (8 Dec follow-up)
+
+The biggest wait left: after a cold open the first ask waits for the sorter prompt (11,386
+characters, about 2,540 tokens) to be read in: 52-55 s on the emulator's CPU (one CI run, base,
+7 Dec), 32-35 s on the Pixel 5 (vc18, phone results 4 Dec). Nothing in 0.20.0/0.20.1 saves it (section 1).
+
+**A fork of LiteRT-LM to save and load the KV (Apache-2.0, so allowed).** What it would take, from
+reading v0.20.0:
+
+- C++: implement `LitertState::Serialize()/Load()` (`runtime/executor/litert/state.h`): lock each KV
+  `TensorBuffer`, write it to a file, map it back; plus `LlmProcessedContext` (the processed tokens
+  and step, `llm_litert_compiled_model_executor.cc` `SaveContext`/`RestoreContext`), and a way to
+  build a conversation on that restored context without prefilling its preface
+  (`Conversation` + `SessionAdvanced`, whose history and rendered preface must match the file).
+- Then JNI (`kotlin/.../jni/litertlm.cc`), Kotlin and the Swift C wrapper, and a key: hash of the
+  model file, the prompt, the executor settings and the library version.
+- The file for the sorter: about 2,540 tokens x 22-24 MB/1k = about 60 MB (CPU backend, ADR 10); the
+  chat prefix about the same. Reading 60 MB from flash is well under a second; the 32-35 s would go.
+- Building: Bazel with NDK r28b (`docs/getting-started/build-and-run.md`), arm64 and x86_64, with
+  LiteRT, Rust (minijinja, llguidance) and protobuf dependencies. The app consumes Google's
+  prebuilt `litertlm-android` AAR; a fork means building our own AAR in CI and having the app build
+  and the emulator use it.
+- **Not attempted, and why:** this session's container has 1.7 GB free disk and no Bazel, so the
+  library can't be built or tested here, and a C++ change that cannot be compiled or run against the
+  model is not something to ship. It would have to be a separate piece of work with a CI job that
+  builds the AAR (expect one to several hours cold on a 4-core runner; the disk of a standard runner
+  is tight for it) and then a measured run on the emulator and the Pixel. Estimated size: a few
+  hundred lines of C++, a JNI entry and a Kotlin call, plus the build job. The payoff is real: 30+
+  seconds off a cold open, and the chat's own prefix too.
+
+**Cheaper options, all already looked at in the repo:**
+
+| Option                                    | State                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start the sorter read-in at process start | Already: the native `EarlyLoad` loads the model and reads the sorter prompt before the JS asks. The wait is the read itself.                                                                                                                                                                                                                                         |
+| Answer a first ask without waiting        | Tried: a short sorter prompt for a cold first ask (`coldSorterSystem`) sorted 183/209 against the full prompt's 197 (docs/BENCH.md, 1 Dec) and is off (`SHORT_PROMPT_WHEN_COLD`). The engine also runs one read at a time, so a chat answer cannot start while the sorter's read holds the engine.                                                                   |
+| Shrink the sorter prompt                  | About 9,000 of the 11,386 characters are the tool lines (80 lines) and 2,260 the 45 examples. A cut of 15% would save about 5 s on the Pixel but needs the decide, fill, context and multi benches to hold; not changed without a bench run.                                                                                                                         |
+| Chunked prefill                           | `prefill_chunk_size` and `prefill_batch_sizes` are executor settings in the model file and are not in the Kotlin `EngineConfig` of 0.20.x.                                                                                                                                                                                                                           |
+| GPU read-in                               | One backend per engine. The sorter's reply is one to a few words, so its slow GPU writing does not matter; a second engine on the GPU only for the sorter would read the prompt fast, at the cost of a second copy of the model in memory and no way to move its KV to the chat engine. The emulator has no usable GPU, so this is a Pixel measurement (retest 4.6). |
