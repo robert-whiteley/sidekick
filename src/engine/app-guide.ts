@@ -35,6 +35,7 @@ export type GuideControl = {
 
 const CHAT = 'src/features/ask/AskScreen.tsx';
 const COMPOSER = 'src/features/ask/Composer.tsx';
+const CAMERA_VIEW = 'src/features/ask/AskCameraView.tsx';
 const HEADER = 'src/features/ask/ChatHeader.tsx';
 
 export const CONTROLS: GuideControl[] = [
@@ -47,7 +48,7 @@ export const CONTROLS: GuideControl[] = [
     file: COMPOSER,
     marks: [
       "accessibilityLabel={dictating ? 'Send' : micOn ? 'Listening, tap when done' : 'Talk'}",
-      'accessibilityLabel="Stop dictating"',
+      "accessibilityLabel={t('Stop dictating')}",
       'onPressIn={(e) => onMicIn(touchAt(e))}',
     ],
   },
@@ -60,8 +61,8 @@ export const CONTROLS: GuideControl[] = [
       'now, Edit and Remove.',
     file: COMPOSER,
     marks: [
-      'accessibilityLabel="Send"',
-      'accessibilityLabel="Stop"',
+      "accessibilityLabel={t('Send')}",
+      "accessibilityLabel={t('Stop')}",
       'It waits until this answer is finished',
     ],
   },
@@ -72,7 +73,7 @@ export const CONTROLS: GuideControl[] = [
       'view. The round button takes a photo, which waits above the message box until Send; ' +
       'the cross closes the camera.',
     file: COMPOSER,
-    marks: ['accessibilityLabel="Camera"'],
+    marks: ["accessibilityLabel={t('Camera')}"],
   },
   {
     id: 'camera-view',
@@ -82,11 +83,7 @@ export const CONTROLS: GuideControl[] = [
       'by it while on; switch it off to stop.',
     detail: 'Video and frames stay on the phone. Filming uses battery and storage while it is on.',
     file: CHAT,
-    marks: [
-      'accessibilityLabel="Take photo"',
-      'accessibilityLabel="Close camera"',
-      "'Live camera memory'",
-    ],
+    marks: ["t('Take photo')", "accessibilityLabel={t('Close camera')}", "t('Live camera memory')"],
     ios:
       'In the camera view, the Live switch turns the live camera on: while Sidekick is open ' +
       'it sees what the camera sees, can answer about it and can watch for things. Nothing ' +
@@ -94,20 +91,35 @@ export const CONTROLS: GuideControl[] = [
       'off to stop.',
   },
   {
+    id: 'camera-controls',
+    says:
+      'In the camera view, buttons flip the camera and set the light, flash, self-timer and ' +
+      'video; pinch to zoom, tap to focus.',
+    file: CAMERA_VIEW,
+    marks: ['accessibilityLabel="Light"', 'accessibilityLabel="Film a short video"'],
+  },
+  {
     id: 'attach',
     says:
       'Paperclip (in the message box): attaches a file to ask about (a document, spreadsheet, ' +
       'picture, recording, video or any file). It waits above the message box until Send.',
     file: COMPOSER,
-    marks: ['accessibilityLabel="Attach a file"'],
+    marks: ["accessibilityLabel={t('Attach a file')}"],
   },
   {
     id: 'menu',
     says:
       'Menu button (top left): New chat (clears the conversation on screen; memories stay), ' +
-      'Memory, and Off the record (a chat that is not saved).',
+      'Memory, Live captions (what people say, as large text) and Off the record (a chat that ' +
+      'is not saved).',
     file: HEADER,
-    marks: ['accessibilityLabel="Menu"', "item('New chat'", "item('Memory'", "'Off the record'"],
+    marks: [
+      "accessibilityLabel={t('Menu')}",
+      "item('New chat'",
+      "item('Memory'",
+      "item('Live captions'",
+      "'Off the record'",
+    ],
   },
   {
     id: 'listen',
@@ -118,20 +130,20 @@ export const CONTROLS: GuideControl[] = [
       'Everything heard is turned into text on the phone; nothing is sent anywhere. It uses ' +
       'more battery while on.',
     file: HEADER,
-    marks: ['accessibilityLabel="Listen in the background"'],
+    marks: ["accessibilityLabel={t('Listen in the background')}"],
     androidOnly: true,
   },
   {
     id: 'settings',
     says: 'Cog button (top right): Settings.',
     file: HEADER,
-    marks: ['accessibilityLabel="Settings"'],
+    marks: ["accessibilityLabel={t('Settings')}"],
   },
   {
     id: 'live-badge',
     says: '',
     file: HEADER,
-    marks: ['accessibilityLabel="Live camera on. Tap to stop."'],
+    marks: ["accessibilityLabel={t('Live camera on. Tap to stop.')}"],
     androidOnly: true,
   },
   {
@@ -140,14 +152,14 @@ export const CONTROLS: GuideControl[] = [
       'After the assistant gesture a bar shows the screenshot of the screen that was open: ' +
       'Read aloud speaks its words, Pick a part asks about a box dragged over it, Save keeps it.',
     file: 'src/features/ask/ScreenGrabBar.tsx',
-    marks: ['title="Read aloud"', 'title="Pick a part"', 'title="Save"'],
+    marks: ["title={t('Read aloud')}", "title={t('Pick a part')}", "title={t('Save')}"],
     androidOnly: true,
   },
   {
     id: 'off-record-banner',
     says: 'While Off the record is on, a line under the top bar says so; tap it to leave.',
     file: HEADER,
-    marks: ['accessibilityLabel="Off the record. Tap to leave."'],
+    marks: ["accessibilityLabel={t('Off the record. Tap to leave.')}"],
   },
 ];
 
@@ -239,16 +251,24 @@ export const CAN_DO: GuideAbility[] = [
   {
     says:
       'with the live camera on: say what it sees now, watch for something and say when it ' +
-      'appears, and change the camera: front or back, frame rate, detail',
-    tools: ['look', 'watch', 'stop_watching', 'list_watches', 'camera', 'camera_setting'],
+      'appears, and change its frame rate and detail',
+    tools: ['look', 'watch', 'stop_watching', 'list_watches'],
     ios:
       'with the live camera on and Sidekick open: say what it sees now, and watch for ' +
       'something and say when it appears',
     needs: (s) => (s.liveCamera ? null : 'the live camera is off now'),
   },
   {
-    says: 'Listen: listen in the background and keep notes of conversations',
-    tools: ['listening'],
+    says:
+      'take a photo or short video, and set the camera’s lens (front, wide, telephoto), ' +
+      'zoom, flash, self-timer',
+    tools: ['camera', 'camera_setting'],
+  },
+  {
+    says:
+      'Listen: listen in the background, keep notes of conversations, and give meeting notes ' +
+      'with action items when asked',
+    tools: ['listening', 'name_voice'],
     ios: false,
     needs: (s) => (s.listening ? null : 'Listen is off now'),
   },
@@ -379,7 +399,11 @@ export const CAN_DO: GuideAbility[] = [
     tools: ['calculate', 'convert', 'date', 'time_in'],
   },
   {
-    says: 'translate text, and interpret a spoken conversation both ways',
+    says:
+      'translate text, interpret a spoken conversation both ways, and subtitle what the ' +
+      'phone is playing',
+    // An iPhone gives no app the sound of another app.
+    ios: 'translate text, and interpret a spoken conversation both ways',
     tools: ['translate', 'interpreter'],
   },
   {

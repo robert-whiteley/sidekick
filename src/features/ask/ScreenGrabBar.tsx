@@ -1,5 +1,6 @@
 import { Image, StyleSheet, View } from 'react-native';
 
+import { t } from '@/i18n';
 import type { ScreenGrab } from '@/engine/entry-points';
 import { AppText, IconButton, makeStyles, radius, space, TextButton } from '@/ui';
 
@@ -38,16 +39,16 @@ export function ScreenGrabBar(props: {
                 : 'Asking about your screen (text only)'}
         </AppText>
         <View style={styles.actions}>
-          {props.onRead ? <TextButton title="Read aloud" onPress={props.onRead} /> : null}
-          {props.onCrop ? <TextButton title="Pick a part" onPress={props.onCrop} /> : null}
-          <TextButton title="Save" onPress={props.onSave} />
+          {props.onRead ? <TextButton title={t('Read aloud')} onPress={props.onRead} /> : null}
+          {props.onCrop ? <TextButton title={t('Pick a part')} onPress={props.onCrop} /> : null}
+          <TextButton title={t('Save')} onPress={props.onSave} />
         </View>
       </View>
       <IconButton
         name="close"
         size={20}
         onPress={props.onClose}
-        accessibilityLabel="Remove screenshot"
+        accessibilityLabel={t('Remove screenshot')}
       />
     </View>
   );

@@ -21,8 +21,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Tools
         run: |
-          python3 -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch
-          python3 -m pip install --quiet open_clip_torch onnx onnxruntime onnxscript ftfy numpy
+          python3 -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.15.0 torchvision==0.29.2
+          python3 -m pip install --quiet open_clip_torch==4.2.2 onnx==1.23.2 onnxruntime==1.32.0 onnxscript==0.7.2 ftfy numpy
       - name: Weights (the authors' checkpoint, MIT)
         run: curl -fsSL -o "$RUNNER_TEMP/tinyclip39.pt" "$WEIGHTS"
       - name: Convert and quantise
@@ -34,6 +34,9 @@ jobs:
           mv tinyclip39_txtf_int8.onnx out/tinyclip-39m-text-int8.onnx
           mv clip-bpe-merges.txt out/clip-bpe-merges.txt
           ls -l out
+          # The weights must have been quantised to int8 (about 40 MB each), not left as float32.
+          test "$(stat -c %s out/tinyclip-39m-vision-int8.onnx)" -lt 60000000
+          test "$(stat -c %s out/tinyclip-39m-text-int8.onnx)" -lt 60000000
       - name: Compare with models.ts
         id: cmp
         run: |
@@ -82,5 +85,6 @@ jobs:
           git checkout -b "$B"
           git commit -am "models: SHA-256 and sizes of the frames release files as built"
           git push origin "$B"
+          # Actions may not be allowed to open pull requests in this repository: then the branch stays.
           gh api -X POST "repos/$GITHUB_REPOSITORY/pulls" -f title="models: hashes of the models-frames-1 files" -f head="$B" -f base=main \
-            -f body="The Models frames workflow built the files it published and their SHA-256 values differ from src/engine/models.ts (the export is not byte-reproducible). This updates FAST_EMBED_FILES to the published files."
+            -f body="The Models frames workflow built the files it published and their SHA-256 values differ from src/engine/models.ts (the export is not byte-reproducible). This updates FAST_EMBED_FILES to the published files." || echo "::warning::Could not open the pull request; open one from branch $B."

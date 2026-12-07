@@ -376,6 +376,32 @@ function screenTimeLine(
 
 // --- Birthdays ---
 
+/**
+ * Birthdays in the next week, worded, for the briefing (followup-notify.ts). Only with
+ * Contacts › Birthdays on and Contacts access already given: a briefing never asks for access.
+ */
+export async function birthdaysSoon(now: Date): Promise<string[]> {
+  if (!isOn('contacts', 'read') || !isOn('contacts', 'birthdays')) return [];
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { contactsAllowed } = require('./contacts') as typeof import('./contacts');
+  if (!(await contactsAllowed(false))) return [];
+  const Contacts = await import('expo-contacts');
+  const rows = await Contacts.Contact.getAllDetails([
+    Contacts.ContactField.FULL_NAME,
+    Contacts.ContactField.BIRTHDAY,
+  ] as const);
+  const all: Birthday[] = [];
+  for (const c of rows) {
+    const b = c.birthday;
+    const full = (c.fullName ?? '').trim();
+    if (b && b.month && b.day && full)
+      all.push({ name: full, month: b.month, day: b.day, year: b.year });
+  }
+  return upcomingBirthdays(all, 'week', now)
+    .slice(0, 5)
+    .map((b) => birthdayLine(b, now));
+}
+
 async function birthdaysLine(
   name: string | null,
   within: 'next' | 'week' | 'month',

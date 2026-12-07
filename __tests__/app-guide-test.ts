@@ -48,10 +48,16 @@ describe('the controls', () => {
   it('every button label on the composer and the header belongs to a control', () => {
     const marks = CONTROLS.flatMap((c) => c.marks).join('\n');
     for (const file of ['src/features/ask/Composer.tsx', 'src/features/ask/ChatHeader.tsx']) {
-      const labels = [...source(file).matchAll(/accessibilityLabel="([^"]+)"/g)].map((m) => m[1]);
+      const labels = [...source(file).matchAll(/accessibilityLabel=\{t\('([^']+)'\)\}/g)].map(
+        (m) => m[1],
+      );
       expect(labels.length).toBeGreaterThan(2);
       for (const label of labels)
-        expect({ file, label, known: marks.includes(`accessibilityLabel="${label}"`) }).toEqual({
+        expect({
+          file,
+          label,
+          known: marks.includes(`accessibilityLabel={t('${label}')}`),
+        }).toEqual({
           file,
           label,
           known: true,
@@ -144,8 +150,8 @@ describe('the prompt part', () => {
     // (5600), automations, the reminders list, smart home and health, and the record of what
     // Sidekick did, several requests in one: 6281 with all of wave 2 (1.0.3); see
     // prompt-sizes-test.ts.
-    // 6432 with the phone's state and controls and Sidekick's own state (5 Dec).
-    expect(aboutAppPart(android).length).toBeLessThan(6440);
+    // 6480 with the phone's state and controls, Sidekick's own state (5 Dec) and Live captions; 6776 with the camera's controls and shots by asking and meeting notes.
+    expect(aboutAppPart(android).length).toBeLessThan(6800);
   });
 
   it('brings only the half the model said the question is about', () => {
@@ -159,9 +165,9 @@ describe('the prompt part', () => {
     expect(how).not.toMatch(/You can:/);
     // 3905 with all of wave 2 (1.0.3).
     // 4064 with the phone's state and controls and Sidekick's own state (5 Dec).
-    expect(can.length).toBeLessThan(4070);
+    expect(can.length).toBeLessThan(4250);
     // 3041 with all of wave 2 (1.0.3).
-    expect(how.length).toBeLessThan(3050);
+    expect(how.length).toBeLessThan(3210);
     expect(aboutAppPart(android, 'both')).toBe(aboutAppPart(android));
   });
 

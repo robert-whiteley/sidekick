@@ -85,13 +85,13 @@ export type PoliteOptions = {
 };
 
 /**
- * [doFetch] with the Wikimedia window and one retry after "too many requests". Null when the
+ * [doFetch] (the private request of net.ts) with the Wikimedia window and one retry after "too many requests". Null when the
  * request would have to wait past [deadline] (the caller treats it as no result).
  */
-export async function politeFetch(
-  doFetch: typeof fetch,
+export async function politeFetch<I>(
+  doFetch: (url: string, init: I) => Promise<Response>,
   url: string,
-  init: RequestInit,
+  init: I,
   opts: PoliteOptions,
 ): Promise<Response | null> {
   const sleep = opts.sleep ?? realSleep;

@@ -68,10 +68,11 @@ api.consent=function(){
   if(f&&f.form){f.form.submit();put({k:'consent',clicked:true});return}
   put({k:'consent',clicked:false});
 };
+function captionUrlOk(u){return /^https:\/\/(www\.|m\.)?youtube\.com\/api\/timedtext(\?|$)/.test(String(u))}
 function timedtextUrl(){
   var es=performance.getEntriesByType('resource');
-  for(var i=es.length-1;i>=0;i--){if(/\/api\/timedtext/.test(es[i].name)&&/[?&]pot=/.test(es[i].name))return es[i].name}
-  for(var j=es.length-1;j>=0;j--){if(/\/api\/timedtext/.test(es[j].name))return es[j].name}
+  for(var i=es.length-1;i>=0;i--){if(captionUrlOk(es[i].name)&&/[?&]pot=/.test(es[i].name))return es[i].name}
+  for(var j=es.length-1;j>=0;j--){if(captionUrlOk(es[j].name))return es[j].name}
   return null;
 }
 api.captions=function(){
@@ -88,7 +89,8 @@ api.captions=function(){
     try{
       var u=url.replace(/([?&])fmt=[^&]*/,'$1fmt=json3');
       if(!/[?&]fmt=/.test(u))u+='&fmt=json3';
-      var r=await fetch(u,{credentials:'include'});
+      if(!captionUrlOk(u)){put({k:'captions',ok:false});return}
+      var r=await fetch(u,{credentials:'omit'});
       var t=await r.text();
       put({k:'captions',ok:r.status===200&&t.length>0,lang:pick.languageCode,body:t.slice(0,1500000)});
     }catch(e){put({k:'captions',ok:false})}

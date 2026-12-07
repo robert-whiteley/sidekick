@@ -218,6 +218,8 @@ const REVIEWED: Record<string, string[]> = {
     'windowMin',
     'level',
   ],
+  // How many closer looks, their time, and each part's size and place in percent of the photo.
+  'src/engine/closer-look.ts': ['looks', 'ms', 'sizes'],
   'src/engine/describe-photos.ts': ['next.id'],
   'src/engine/downloads.ts': ['f.name', 'st.reason', 'attempt + 1'], // a model file of the catalog
   'src/engine/interpreter.ts': [
@@ -233,6 +235,16 @@ const REVIEWED: Record<string, string[]> = {
   'src/engine/model-updates.ts': ['name'], // a model file of the catalog
   'src/engine/photo-edit.ts': ['r.ms', 'r.segMs', 'r.width', 'r.height'],
   'src/engine/picture.ts': ['r.width', 'r.height', 'r.ms'],
+  // result: started | denied | unsupported | no_mic_permission | failed; language codes; why it
+  // stopped (fixed words, or Android's); counts of lines.
+  'src/engine/subtitles.ts': [
+    'result',
+    'language.code',
+    "translate ? ` to ${mine.code}` : ''",
+    'reason',
+    'shownLines',
+    'queue.dropped',
+  ],
   'src/engine/routines.ts': ['r.id'], // "r" + time + random, not what was said
   // src: " · N memories"; voiceMs: a time; why: a fixed reason (notSpokenWhy).
   'src/features/ask/AskScreen.tsx': [

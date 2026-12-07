@@ -46,6 +46,8 @@ export type GenerateOptions = {
    * system prompt, as if they had been said in it.
    */
   turns?: ChatTurn[];
+  /** More photos for the same message, after the first (several photos, one question). */
+  images?: string[];
 };
 
 /** The one voice this phone uses (see Voice.kt). */
@@ -105,6 +107,15 @@ export type DeviceInfo = {
   externalFilesDir: string | null;
 };
 
+export type CaptionEvent = {
+  at: number;
+  durationMs: number;
+  text: string;
+  voice: number[] | null;
+  question: boolean;
+  kept: boolean;
+};
+
 export type SidekickNativeModuleEvents = {
   /** Live camera: started/stopped, slowed down (heat/battery/memory), storage short, camera lost. */
   onCamera: (event: CameraEvent) => void;
@@ -116,7 +127,24 @@ export type SidekickNativeModuleEvents = {
   onWake: (event: Record<string, never>) => void;
   onTranscript: (event: { kind: 'speech' | 'question'; text: string; at: number }) => void;
   /** Words said so far while the user is still talking (replaced by the final text). */
-  onPartialTranscript: (event: { text: string; source: 'ptt' | 'question' }) => void;
+  onPartialTranscript: (event: {
+    text: string;
+    /** captions: the line being said while the captions screen is open ([at]: when it began). */
+    source: 'ptt' | 'question' | 'captions';
+    at?: number;
+  }) => void;
+  /**
+   * Android, while the captions screen is open: every line heard, with its voiceprint (to tell
+   * speakers apart on screen), whether it was a question to Sidekick and whether Listen kept it.
+   */
+  onCaption: (event: CaptionEvent) => void;
+  /**
+   * Android, subtitles for what the phone is playing (PlaybackCapture.kt): one line of it as
+   * text, in the language it was spoken in; [at] is when the line began.
+   */
+  onPlaybackLine: (event: { at: number; text: string }) => void;
+  /** The capture of what is playing began or ended ([reason]: why it ended, for the log). */
+  onPlaybackState: (event: { on: boolean; reason: string }) => void;
   /** followUp: said during or right after an answer (no wake word), so the chat continues. */
   /**
    * [heard]: the whole line as heard; [called]: it named Sidekick (the wake word); [voice]: whose
@@ -140,6 +168,8 @@ export type SidekickNativeModuleEvents = {
   onUsbCamera: (event: UsbCameraEvent) => void;
   /** Audio inputs or outputs changed (headphones, Bluetooth, USB mic). */
   onAudioDevices: (event: AudioDevices) => void;
+  /** A question from the Sidekick watch app (WearRelay.kt): answer it with wearReply. */
+  onWearAsk: (event: { id: string; node: string; text: string }) => void;
   /** Headset / Bluetooth button while media buttons are on. */
   onMediaButton: (event: { action: 'ask' | 'next' | 'previous' }) => void;
 };
@@ -224,7 +254,10 @@ export type DownloadStatus = {
 export type CameraConfig = {
   /** 'auto' (USB camera when one is open, else the phone's), 'usb' or 'phone'. */
   source?: 'auto' | 'usb' | 'phone';
-  lens?: 'back' | 'front';
+  /** The side, or a lens on the back (one the phone lacks films with the main one). */
+  lens?: 'back' | 'front' | 'wide' | 'tele';
+  /** Zoom on top of the lens (default 1). */
+  zoom?: number;
   /** Frames looked at per second (default 2). */
   sampleFps?: number;
   recordVideo?: boolean;

@@ -17,7 +17,9 @@ export const quickFixState = () => ({ lastCheckAt, waiting });
 /**
  * Checks Expo for a quick fix when allowed; a downloaded fix applies on the next cold start
  * (never a reload mid-use). The request carries only the app's runtime version, platform,
- * channel and current update id (Expo also sees the phone's IP address). Never throws.
+ * channel and current update id (Expo also sees the phone's IP address). Expo's library would
+ * add an id made for this install and the text of the last crash: app.json's
+ * updates.requestHeaders replaces both with fixed values (__tests__/net-test.ts). Never throws.
  */
 export async function checkQuickFix(now = Date.now()): Promise<void> {
   if (busy) return;

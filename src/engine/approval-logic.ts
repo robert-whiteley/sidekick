@@ -42,7 +42,7 @@ export type ToolRisk = {
   by?: { arg: string; values: Record<string, Partial<Omit<ToolRisk, 'by'>>> };
 };
 
-const t = (risk: Risk, app: string | null, own = false): ToolRisk => ({ risk, app, own });
+const rk = (risk: Risk, app: string | null, own = false): ToolRisk => ({ risk, app, own });
 
 /**
  * One line per catalog tool (a test fails for a tool with none, and for a line with no tool).
@@ -50,25 +50,26 @@ const t = (risk: Risk, app: string | null, own = false): ToolRisk => ({ risk, ap
  */
 export const TOOL_RISK: Record<string, ToolRisk> = {
   // Sidekick's own memory, answers and screen
-  memory_search: t('read', null),
-  last_photo: t('read', null),
-  show_saved: t('read', null),
-  recap: t('read', null),
-  research: t('read', null),
-  activity: t('read', null),
-  help: t('read', null),
-  calculate: t('read', null),
-  convert: t('read', null),
-  date: t('read', null),
-  time_in: t('read', null),
-  weather: t('read', null),
-  play_recording: t('read', null),
-  screen_text: t('read', null),
-  list_watches: t('read', null),
-  make_picture: t('device', null),
-  edit_photo: t('device', null),
-  lens_search: t('send', 'Google Lens'),
-  save_as: t('device', null),
+  memory_search: rk('read', null),
+  last_photo: rk('read', null),
+  show_saved: rk('read', null),
+  recap: rk('read', null),
+  research: rk('read', null),
+  activity: rk('read', null),
+  help: rk('read', null),
+  calculate: rk('read', null),
+  convert: rk('read', null),
+  date: rk('read', null),
+  time_in: rk('read', null),
+  weather: rk('read', null),
+  play_recording: rk('read', null),
+  screen_text: rk('read', null),
+  list_watches: rk('read', null),
+  make_picture: rk('device', null),
+  edit_photo: rk('device', null),
+  lens_search: rk('send', 'Google Lens'),
+  save_as: rk('device', null),
+  name_voice: rk('device', null),
   remember: {
     risk: 'device',
     app: null,
@@ -84,35 +85,35 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
     app: null,
     by: { arg: 'do', values: { delete: { risk: 'delete', own: true } } },
   },
-  reminder: t('device', null),
-  name_place: t('device', null),
-  look: t('device', null),
-  watch: t('device', null),
-  stop_watching: t('device', null),
-  camera: t('device', null),
-  camera_setting: t('device', null),
-  find_phone: t('device', null),
-  speech_speed: t('device', null),
-  listening: t('device', null),
-  app_setting: t('device', null),
-  feedback: t('send', 'Email', true),
-  translate: t('device', null),
-  interpreter: t('device', null),
-  repeat: t('device', null),
-  new_chat: t('device', null),
-  scan: t('device', null),
+  reminder: rk('device', null),
+  name_place: rk('device', null),
+  look: rk('device', null),
+  watch: rk('device', null),
+  stop_watching: rk('device', null),
+  camera: rk('device', null),
+  camera_setting: rk('device', null),
+  find_phone: rk('device', null),
+  speech_speed: rk('device', null),
+  listening: rk('device', null),
+  app_setting: rk('device', null),
+  feedback: rk('send', 'Email', true),
+  translate: rk('device', null),
+  interpreter: rk('device', null),
+  repeat: rk('device', null),
+  new_chat: rk('device', null),
+  scan: rk('device', null),
   // Other apps' data, read for the user's own answer
-  find_on_phone: t('read', 'Photos and files'),
-  read_messages: t('read', 'Messages'),
-  texts: t('read', 'Messages'),
-  calls: t('read', 'Phone'),
-  clipboard: t('read', 'Clipboard'),
-  calendar: t('read', 'Calendar'),
-  phone_info: t('read', 'Phone'),
-  health: t('read', 'Health'),
-  birthdays: t('read', 'Contacts'),
-  contact_number: t('read', 'Contacts'),
-  location: t('read', 'Location'),
+  find_on_phone: rk('read', 'Photos and files'),
+  read_messages: rk('read', 'Messages'),
+  texts: rk('read', 'Messages'),
+  calls: rk('read', 'Phone'),
+  clipboard: rk('read', 'Clipboard'),
+  calendar: rk('read', 'Calendar'),
+  phone_info: rk('read', 'Phone'),
+  health: rk('read', 'Health'),
+  birthdays: rk('read', 'Contacts'),
+  contact_number: rk('read', 'Contacts'),
+  location: rk('read', 'Location'),
   // Reading is a read; clearing or snoozing changes what other apps show, so it asks (with the
   // setting on) like any other use of another app.
   missed: {
@@ -121,21 +122,21 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
     by: { arg: 'do', values: { clear: { risk: 'device' }, snooze: { risk: 'device' } } },
   },
   // Reaches another app
-  event: t('app', 'Calendar', true),
-  move_event: t('app', 'Calendar', true),
-  add_contact: t('app', 'Contacts'),
-  change_contact: t('app', 'Contacts', true),
-  alarm: t('app', 'Clock'),
-  timer: t('app', 'Clock'),
-  navigate: t('app', 'Maps'),
-  ride: t('app', 'Ride app'),
-  app_search: t('app', 'Other apps'),
-  play: t('app', 'Music'),
-  media: t('app', 'Music'),
-  open_app: t('app', 'Other apps'),
-  run_automation: t('app', 'Automations'),
-  phone_setting: t('device', 'Phone settings'),
-  camera_app: t('app', 'Camera'),
+  event: rk('app', 'Calendar', true),
+  move_event: rk('app', 'Calendar', true),
+  add_contact: rk('app', 'Contacts'),
+  change_contact: rk('app', 'Contacts', true),
+  alarm: rk('app', 'Clock'),
+  timer: rk('app', 'Clock'),
+  navigate: rk('app', 'Maps'),
+  ride: rk('app', 'Ride app'),
+  app_search: rk('app', 'Other apps'),
+  play: rk('app', 'Music'),
+  media: rk('app', 'Music'),
+  open_app: rk('app', 'Other apps'),
+  run_automation: rk('app', 'Automations'),
+  phone_setting: rk('device', 'Phone settings'),
+  camera_app: rk('app', 'Camera'),
   smart_home: {
     risk: 'app',
     app: 'Home Assistant',
@@ -147,16 +148,16 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
     by: { arg: 'do', values: { delete: { risk: 'delete', own: true } } },
   },
   // Sends to a person: each makes its own card with the recipient and the words and waits for a tap
-  message: t('send', 'Messages', true),
-  email: t('send', 'Email', true),
-  call: t('send', 'Phone', true),
-  call_back: t('send', 'Phone', true),
-  reply_message: t('send', 'Messages', true),
-  draft: t('send', 'Messages', true),
-  card: t('send', null, true),
+  message: rk('send', 'Messages', true),
+  email: rk('send', 'Email', true),
+  call: rk('send', 'Phone', true),
+  call_back: rk('send', 'Phone', true),
+  reply_message: rk('send', 'Messages', true),
+  draft: rk('send', 'Messages', true),
+  card: rk('send', null, true),
   // Deletes: the card names what goes, the button works after a short delay
-  delete_event: t('delete', 'Calendar', true),
-  delete_contact: t('delete', 'Contacts', true),
+  delete_event: rk('delete', 'Calendar', true),
+  delete_contact: rk('delete', 'Contacts', true),
   // Files: sharing and deleting a found file; the share sheet has no card of its own
   file_action: {
     risk: 'app',
@@ -168,6 +169,8 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
         delete: { risk: 'delete', own: true },
         rename: { risk: 'device' },
         move: { risk: 'device', own: true },
+        favourite: { risk: 'device' },
+        album: { risk: 'device' },
       },
     },
   },
@@ -353,6 +356,21 @@ export function auditNote(
   return `${verb}: ${r.action}${who}${files}`;
 }
 
+type DraftFile = { path: string; name: string; kind: 'photo' | 'file' };
+
+/** The files of a draft as the card lists them: the copy that will be handed over, by its path. */
+const draftFiles = (items?: DraftFile[]): Attachment[] =>
+  (items ?? []).map((i) => ({
+    uri: i.path,
+    name: i.name,
+    kind: i.kind === 'photo' ? ('image' as const) : ('file' as const),
+  }));
+
+const withFiles = (action: string, items?: DraftFile[]) =>
+  items?.length
+    ? `${action} with ${items.length === 1 ? '1 file' : `${items.length} files`}`
+    : action;
+
 /**
  * What a draft card (message, email, call, event) says, as the same card data: the recipient with
  * the number or address it will go to, and the exact words. The draft's own fields are what
@@ -375,22 +393,22 @@ export function requestForDraft(d: Draft, app?: string): ApprovalRequest {
         tool: d.fields.replyKey ? 'reply_message' : 'message',
         risk: 'send',
         app: app ?? 'Messages',
-        action: 'Send a message',
+        action: withFiles('Send a message', d.fields.attachments),
         recipients: [d.fields.to ? `${d.fields.name} (${d.fields.to})` : d.fields.name],
         content: d.fields.text,
-        attachments: [],
+        attachments: draftFiles(d.fields.attachments),
       };
     case 'email':
       return {
         tool: 'email',
         risk: 'send',
         app: 'Email',
-        action: 'Send an email',
+        action: withFiles('Send an email', d.fields.attachments),
         recipients: [d.fields.to ? `${d.fields.name} (${d.fields.to})` : d.fields.name],
         content: [d.fields.subject && `Subject: ${d.fields.subject}`, d.fields.body]
           .filter(Boolean)
           .join('\n'),
-        attachments: [],
+        attachments: draftFiles(d.fields.attachments),
       };
     case 'call':
       return {

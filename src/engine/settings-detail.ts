@@ -36,6 +36,11 @@ export const SETTING_DETAIL: Record<string, string> = {
     'download on Wi-Fi, once. English is then understood a little less well in quiet (2.9% to ' +
     '3.8% of words wrong) and much less well in noise (7.2% to 17.9%). Suggest it for travel ' +
     'or a home where other languages are spoken; otherwise leave it off. Android only.',
+  app_language:
+    'The language Sidekick’s own text is shown in and the language it answers in: English, ' +
+    'German, French, Spanish, Italian, Portuguese, Dutch, Polish or Japanese. Recommended ' +
+    'follows the phone’s language. Not every screen is translated yet; the rest stays English. ' +
+    'What Sidekick hears is set apart, under Understand other languages.',
   voice:
     'Natural voice is a voice model that runs on the phone and sounds more human; the phone’s ' +
     'voice is the one built into the phone and starts faster on a slow phone. Recommended ' +
@@ -386,6 +391,10 @@ export const SETTING_DETAIL: Record<string, string> = {
   delete_today:
     'Deletes everything Sidekick kept since midnight: chat, memories, photos, video and ' +
     'audio. It cannot be undone; a sheet says what goes and you type DELETE.',
+  delete_range:
+    'Deletes everything Sidekick kept from a stretch of time you name, the last ten minutes or ' +
+    'between two times: chat, memories, photos, camera pictures, video text and audio. It cannot ' +
+    'be undone; a sheet says what goes and you type DELETE.',
   delete_source:
     'Deletes everything Sidekick kept from one source: notes, files read from folders, ' +
     'calendar events, the contacts copy or notifications. The originals in the phone’s own ' +

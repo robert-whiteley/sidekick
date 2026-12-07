@@ -50,6 +50,14 @@ export const ICONS = {
   tune: { name: 'tune', code: 0xe429 },
   history: { name: 'history', code: 0xe889 },
   storage: { name: 'folder', code: 0xe2c7 },
+  // The camera's own controls.
+  flipCamera: { name: 'cameraswitch', code: 0xefeb },
+  torch: { name: 'flashlight_on', code: 0xf00b },
+  flashOn: { name: 'flash_on', code: 0xe3e7 },
+  flashAuto: { name: 'flash_auto', code: 0xe3e5 },
+  flashOff: { name: 'flash_off', code: 0xe3e6 },
+  timer: { name: 'timer', code: 0xe425 },
+  video: { name: 'videocam', code: 0xe04b },
 } as const;
 
 export type IconName = keyof typeof ICONS;

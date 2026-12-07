@@ -1,5 +1,6 @@
 import { Image, ScrollView, Share, StyleSheet, View } from 'react-native';
 
+import { t } from '@/i18n';
 import { type Attachment, suggestions } from '@/engine/shared-doc-logic';
 import {
   AppText,
@@ -45,7 +46,7 @@ export function AttachmentBar(props: {
           name="close"
           size={20}
           onPress={props.onClose}
-          accessibilityLabel="Stop asking about this"
+          accessibilityLabel={t('Stop asking about this')}
         />
       </View>
       {a.error ? (
@@ -67,7 +68,7 @@ export function AttachmentBar(props: {
           <ButtonRow start>
             {a.changed ? (
               <Button
-                title="Save sheet"
+                title={t('Save sheet')}
                 variant="tonal"
                 disabled={props.busy}
                 onPress={props.onSave}
@@ -161,10 +162,10 @@ export function TextResultActions(props: {
   return (
     <ButtonRow start>
       {props.canReplace ? (
-        <Button title="Replace in the app" variant="tonal" onPress={props.onReplace} />
+        <Button title={t('Replace in the app')} variant="tonal" onPress={props.onReplace} />
       ) : null}
       <TextButton title={copied ? 'Copied' : 'Copy'} onPress={() => copy(props.text)} />
-      <TextButton title="Share" onPress={() => void Share.share({ message: props.text })} />
+      <TextButton title={t('Share')} onPress={() => void Share.share({ message: props.text })} />
     </ButtonRow>
   );
 }

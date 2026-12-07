@@ -4,7 +4,7 @@
  * conditions: the channel is one-way (the page never calls the app), limited to the video site,
  * carrying no user data. Each condition fails this test when it leaves the code.
  */
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import * as vm from 'vm';
 
@@ -50,7 +50,7 @@ describe('the page script', () => {
       expect(PLAYER_SCRIPT).not.toContain(bad);
     // Its only request re-reads the caption address the player itself made.
     expect([...PLAYER_SCRIPT.matchAll(/fetch\(/g)]).toHaveLength(1);
-    expect(PLAYER_SCRIPT).toContain('/\\/api\\/timedtext/');
+    expect(PLAYER_SCRIPT).toContain('youtube\\.com\\/api\\/timedtext');
   });
 
   it('mutes every media element before it plays', () => {
@@ -158,6 +158,45 @@ describe('reading a video link in the player', () => {
     expect(steps[0]).toBe('meta');
     expect(steps).toContain('captions');
     expect(steps.find((s) => s.startsWith('frames '))).toMatch(/^frames \[\d+(,\d+)*\]$/);
+    expect(d.native.videoPlayerStop).toHaveBeenCalled();
+  });
+
+  it('reports how far along it is, rising, for the row under the camera', async () => {
+    quiet();
+    const { d } = fake({
+      meta: [meta()],
+      captions: [{ k: 'captions', ok: true, lang: 'en', body: JSON3 }],
+      frames: [
+        { k: 'frame', t: 7, jpg: btoa('x') },
+        { k: 'framesDone', n: 1 },
+      ],
+    });
+    const seen: number[] = [];
+    const r = await readInPlayer('https://youtu.be/dQw4w9WgXcQ', () => {}, d, {
+      captions: true,
+      frames: true,
+      audio: false,
+      onProgress: (f) => seen.push(f),
+    });
+    expect(r.ok).toBe(true);
+    expect(seen.length).toBeGreaterThan(2);
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(Math.max(...seen)).toBeLessThanOrEqual(1);
+  });
+
+  it('gives up at once when Stop was pressed, and still stops the player', async () => {
+    quiet();
+    const { d } = fake({
+      meta: [meta()],
+      captions: [{ k: 'captions', ok: true, lang: 'en', body: JSON3 }],
+    });
+    const r = await readInPlayer('https://youtu.be/dQw4w9WgXcQ', () => {}, d, {
+      captions: true,
+      frames: true,
+      audio: false,
+      cancelled: () => true,
+    });
+    expect(r.ok).toBe(false);
     expect(d.native.videoPlayerStop).toHaveBeenCalled();
   });
 
@@ -281,7 +320,9 @@ describe('what the Android player may do (VideoPlayer.kt)', () => {
   it('has no way for the page to call the app', () => {
     expect(kt).not.toMatch(/addJavascriptInterface/);
     expect(kt).not.toMatch(/onConsoleMessage/);
-    expect(kt).not.toMatch(/WebMessage|postWebMessage|addWebMessageListener|WebViewCompat/);
+    expect(kt).not.toMatch(/WebMessage|postWebMessage|addWebMessageListener/);
+    // The one use of the compat class is choosing the browser profile.
+    expect(kt.match(/WebViewCompat\.\w+/g)).toEqual(['WebViewCompat.setProfile']);
     expect(kt).not.toMatch(/JavascriptInterface/);
   });
 
@@ -420,11 +461,133 @@ describe('the host list is the same on both phones', () => {
 
 describe('the module hands the player over by name', () => {
   it('registers the four calls on both phones', () => {
-    const k = read('android/src/main/java/dev/sidekick/engine/SidekickNativeModule.kt');
+    // The Android calls live in ModuleMoreFunctions.kt (SidekickNativeModule.definition() is full).
+    const k =
+      read('android/src/main/java/dev/sidekick/engine/SidekickNativeModule.kt') +
+      read('android/src/main/java/dev/sidekick/engine/ModuleMoreFunctions.kt');
     const s = read('ios/SidekickNativeModule.swift');
     for (const f of ['videoPlayerStart', 'videoPlayerStep', 'videoPlayerPoll', 'videoPlayerStop']) {
       expect(k).toContain(`"${f}"`);
       expect(s).toContain(`"${f}"`);
     }
+  });
+});
+
+describe('the page script sends no cookies and asks only for captions', () => {
+  /** Runs the captions step on a fake page and returns every fetch it made. */
+  async function captionsFetches(entries: string[]) {
+    const calls: { url: string; init: Record<string, unknown> }[] = [];
+    const page: Record<string, unknown> = {
+      document: {
+        getElementById: () => ({
+          getPlayerResponse: () => ({
+            captions: {
+              playerCaptionsTracklistRenderer: { captionTracks: [{ languageCode: 'en' }] },
+            },
+          }),
+          loadModule: () => {},
+          setOption: () => {},
+        }),
+        querySelector: () => null,
+        querySelectorAll: () => [],
+      },
+      HTMLMediaElement: { prototype: {} },
+      location: { host: 'www.youtube.com' },
+      performance: { getEntriesByType: () => entries.map((name) => ({ name })) },
+      fetch: async (url: string, init: Record<string, unknown>) => {
+        calls.push({ url, init });
+        return { status: 200, text: async () => '{}' };
+      },
+      setTimeout: (f: () => void) => setTimeout(f, 0),
+      JSON,
+      Promise,
+    };
+    page.window = page;
+    vm.runInNewContext(PLAYER_SCRIPT, page);
+    (page.__skv as Record<string, () => void>).captions();
+    await new Promise((r) => setTimeout(r, 50));
+    return calls;
+  }
+
+  it('fetches the caption address with credentials omitted', async () => {
+    const calls = await captionsFetches([
+      'https://www.youtube.com/api/timedtext?v=abc&pot=1&fmt=srv3',
+    ]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe('https://www.youtube.com/api/timedtext?v=abc&pot=1&fmt=json3');
+    expect(calls[0].init).toEqual({ credentials: 'omit' });
+  });
+
+  it('never fetches an address that is not the video site’s own caption endpoint', async () => {
+    for (const bad of [
+      'https://evil.example/api/timedtext?v=a',
+      'https://www.youtube.com.evil.example/api/timedtext?v=a',
+      'https://www.youtube.com/watch?v=a',
+      'http://www.youtube.com/api/timedtext?v=a',
+      'https://googlevideo.com/api/timedtext?v=a',
+    ]) {
+      expect(await captionsFetches([bad])).toEqual([]);
+    }
+  });
+
+  it('has one fetch, and no other way to send a request or keep anything', () => {
+    expect(PLAYER_SCRIPT.match(/\bfetch\(/g)).toHaveLength(1);
+    expect(PLAYER_SCRIPT).not.toMatch(/credentials:\s*['"](include|same-origin)/);
+    expect(PLAYER_SCRIPT).not.toMatch(
+      /XMLHttpRequest|sendBeacon|WebSocket|EventSource|document\.cookie|localStorage|sessionStorage|indexedDB/,
+    );
+  });
+});
+
+describe('the player keeps nothing between reads and shares nothing with another browser', () => {
+  it('Android: cookies and storage are wiped before and after every read', () => {
+    const kt = code(KT);
+    const wipes = kt.match(/\bwipe\(\)/g) ?? [];
+    expect(wipes.length).toBeGreaterThanOrEqual(3); // definition, before (start), after (finish)
+    expect(kt).toMatch(/removeAllCookies/);
+    expect(kt).toMatch(/WebStorage\.getInstance\(\)\.deleteAllData\(\)/);
+    expect(kt).toMatch(/setAcceptThirdPartyCookies\(w, false\)/);
+    expect(kt).toMatch(/LOAD_NO_CACHE/);
+    expect(kt).toMatch(/\.destroy\(\)/);
+  });
+
+  it('Android: its own browser profile when the web view has them, the wipe as the fallback', () => {
+    const kt = code(KT);
+    expect(kt).toMatch(/WebViewFeature\.isFeatureSupported\(WebViewFeature\.MULTI_PROFILE\)/);
+    expect(kt).toMatch(/getOrCreateProfile\(PROFILE\)/);
+    expect(kt).toMatch(/WebViewCompat\.setProfile\(w, PROFILE\)/);
+    expect(kt).toMatch(/deleteProfile\(PROFILE\)/);
+    expect(kt).toMatch(/private const val PROFILE = "sidekick-video-player"/);
+    // With a profile, wiping never touches the app's shared cookie jar; without one it does.
+    const wipe = /private fun wipe\(\) \{([\s\S]*?)\n    \}/.exec(kt)![1];
+    const [withProfile, without] = wipe.split(/\}\s*else\s*\{/);
+    expect(withProfile).not.toMatch(/CookieManager\.getInstance/);
+    expect(without).toMatch(/CookieManager\.getInstance\(\)/);
+    expect(without).toMatch(/WebStorage\.getInstance\(\)\.deleteAllData\(\)/);
+  });
+
+  it('iPhone: a data store in memory only, which is never the default one', () => {
+    const swift = code('ios/VideoPlayer.swift');
+    expect(swift).toMatch(/websiteDataStore = WKWebsiteDataStore\.nonPersistent\(\)/);
+    expect(swift).not.toMatch(/WKWebsiteDataStore\.default\(\)/);
+  });
+
+  it('no other browser view exists in the app to share a cookie jar with (Android keeps one per app)', () => {
+    // Only the two hidden views create a WebView; both wipe what they touched. A visible browser
+    // added later must come with its own profile and a change to this test.
+    const kotlinRoot = join(native, 'android/src/main/java');
+    const walk = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory()
+          ? walk(join(dir, e.name))
+          : e.name.endsWith('.kt')
+            ? [join(dir, e.name)]
+            : [],
+      );
+    const makers = walk(kotlinRoot)
+      .filter((f) => /\bWebView\(/.test(readFileSync(f, 'utf8')))
+      .map((f) => f.split('/').pop())
+      .sort();
+    expect(makers).toEqual(['PageRender.kt', 'VideoPlayer.kt']);
   });
 });

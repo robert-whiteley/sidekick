@@ -85,6 +85,8 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['bug-yesterday', 'What did I do yesterday?', ['answer', 'do:recap']],
   ['bug-plumber', 'What did Tom say about the plumber?', ['answer', 'do:recap']],
   ['bug-skip', 'Skip this song', ['do:media']],
+  ['int-jump', 'Jump forward 30 seconds', ['do:media']],
+  ['int-yt', 'Play Despacito on YouTube', ['do:play']],
   ['bug-cancel-timer', 'Cancel the timer', ['do:timer']],
   ['bug-keep', 'What is the keep period for recordings?', ['do:app_setting']],
   // From a real phone (Pixel 5, 1.0.3, 30 Nov). The model's own date sums were wrong (a day that
@@ -134,6 +136,9 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['mem-remember', 'Keep in mind that my gate code is 4471', ['do:remember']],
   ['mem-changed', 'My gate code has changed, it is 9920 now', ['do:remember']],
   ['ph-cups', 'How many grams is 3 cups of flour?', ['do:convert']],
+  // Money is a conversion too: the day's rates are kept on the phone, the sum is code.
+  ['cur-usd-eur', 'How much is 100 dollars in euros?', ['do:convert']],
+  ['cur-gbp-jpy', 'Convert 50 pounds to yen', ['do:convert']],
   [
     'ph-shop-several',
     'Add test apples, test bread and test cheese to my shopping list',
@@ -161,6 +166,9 @@ const LOOKS: [string, string, string[], { cameraOn?: boolean }?][] = [
   ['lk-now4', "What's that number on the van?", ['do:look'], { cameraOn: true }],
   ['lk-now5', 'Is that car moving?', ['do:look'], { cameraOn: true }],
   ['lk-now6', 'How many people are at the bus stop?', ['do:look'], { cameraOn: true }],
+  ['lk-now7', 'What does that label say?', ['do:look'], { cameraOn: true }],
+  ['lk-now8', 'Read this to me', ['do:look'], { cameraOn: true }],
+  ['lk-now9', 'What colour is the door in front of me?', ['do:look'], { cameraOn: true }],
   ['lk-where1', 'Where did I leave my keys?', ['do:look'], { cameraOn: true }],
   ['lk-where2', 'Where did I put my glasses?', ['do:look'], { cameraOn: true }],
   ['lk-where3', 'Where did I park the car?', ['do:look', 'do:location'], { cameraOn: true }],
@@ -236,10 +244,56 @@ const CAN = {
 };
 // Made up, after feedback from the phone (1.0.1): the app's own chat, data, controls and camera
 // against the phone's, and feedback about the app.
-const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = [
+const APP: [
+  string,
+  string,
+  string[],
+  { prev?: { q: string; a: string }; device?: { cameraOn?: boolean } }?,
+][] = [
+  // After the live feed stopped its last view is kept, so the sorter is told the camera is on
+  // (assistant.ts): a hint on the answer before is the camera looking again, not a phone search.
+  [
+    'cam-again-train',
+    "No, it's next to a train track, try again",
+    ['do:look'],
+    {
+      prev: { q: 'What am I looking at?', a: 'It looks like a grey metal box on a pole.' },
+      device: { cameraOn: true },
+    },
+  ],
+  [
+    'cam-again-hint',
+    'It was a sign by the railway. What did it say?',
+    ['do:look'],
+    {
+      prev: { q: 'What am I looking at?', a: 'It looks like a grey metal box on a pole.' },
+      device: { cameraOn: true },
+    },
+  ],
+  // Live captions (made up): the captions screen is the listening tool's.
+  ['cap-live', 'Show live captions', ['do:listening']],
+  ['cap-subs', 'Put up subtitles of what the people around me are saying', ['do:listening']],
+  ['cap-hear', "I'm hard of hearing, show what my friend says as big text", ['do:listening']],
+  ['cap-open', 'Open captions', ['do:listening']],
+  // Subtitles for what the phone plays (made up): the translate tool's, as the interpreter is.
+  ['sub-video', 'Subtitle this video in English, it is in German', ['do:translate']],
+  ['sub-playing', 'Translate what my phone is playing into English', ['do:translate']],
+  ['sub-podcast', 'Show English subtitles for this Spanish podcast', ['do:translate']],
+  // Meeting notes (made up): the recap tool's, as a time span's or a topic's summary is.
+  ['meet-notes', 'Give me the notes from that meeting', ['do:recap']],
+  ['meet-actions', 'What were the action items from the conversation I just had?', ['do:recap']],
+  ['meet-decide', 'What did we decide in the meeting this morning?', ['do:recap', 'answer']],
+  ['meet-sofar', 'Summarise the meeting so far', ['do:recap']],
   ['app-clear-chat', 'Delete the chat', ['do:new_chat']],
   ['app-clear-chat2', 'Clear this conversation', ['do:new_chat']],
   ['app-wipe-all', 'Delete everything Sidekick has saved', ['do:app_setting']],
+  ['app-forget-minutes', 'Forget the last ten minutes', ['do:app_setting']],
+  ['app-forget-camera', 'Delete what the camera saw in the last half hour', ['do:app_setting']],
+  [
+    'app-forget-span',
+    'Erase everything you kept between 2 and 3 this afternoon',
+    ['do:app_setting'],
+  ],
   ['app-backup-file', 'Make an encrypted backup file of my Sidekick data', ['do:app_setting']],
   ['app-restore', 'Restore Sidekick from my backup file', ['do:app_setting']],
   ['app-can', 'Tell me what you can do', ['do:help']],
@@ -314,6 +368,17 @@ const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = 
   ['w8-note-append', 'Add two tins of paint to my paint note', ['do:note']],
   ['w2-camera-selfie', 'Open the camera so I can take a selfie', ['do:camera_app']],
   ['w2-camera-video', 'I want to film a video with my camera app', ['do:camera_app']],
+  // Sidekick's own camera by asking: a shot, and the lens, zoom, flash and self-timer (made up).
+  ['cam2-photo', 'Take a photo', ['do:camera']],
+  ['cam2-timer', 'Take a picture in ten seconds', ['do:camera']],
+  ['cam2-video', 'Film a short video of this', ['do:camera']],
+  ['cam2-wide', 'Switch to the wide camera', ['do:camera_setting']],
+  ['cam2-tele', 'Use the telephoto lens', ['do:camera_setting']],
+  ['cam2-zoom', 'Zoom in 3x', ['do:camera_setting']],
+  ['cam2-zoom-out', 'Zoom out a bit', ['do:camera_setting']],
+  ['cam2-flash', 'Turn the flash off', ['do:camera_setting']],
+  ['cam2-selftimer', 'Set the self-timer to 5 seconds', ['do:camera_setting']],
+  ['cam2-brighter', 'Make the camera brighter', ['do:camera_setting']],
   ['w2-hotspot', 'Turn on my hotspot', ['do:phone_setting']],
   ['w2-battery-saver', 'Open battery saver settings', ['do:phone_setting']],
   ['w2-near', 'What places are near here?', ['do:location']],
@@ -421,15 +486,45 @@ const TRIP = {
 const found: DeviceState = { found: true, answer: true };
 const answered: DeviceState = { answer: true };
 const screen: DeviceState = { screen: true, answer: true };
+// Meeting notes just shown with a voice that has no name (name_voice), and near requests in
+// that state that are not about who spoke.
+const NOTES = {
+  q: 'Give me the notes from that meeting',
+  a: '**Conversation with Person 2, Person 3 and me** (14:10–14:42)\nWe set the launch date.\n**Action items**\n- Person 2 will send the deck by Friday',
+};
+const voices: DeviceState = { voices: true, answer: true };
 const DEVICE: [string, string, string[], Partial<Item>][] = [
+  ['dev-voice', 'Person 2 is Sam', ['do:name_voice'], { prev: NOTES, device: voices }],
+  [
+    'dev-voice-was',
+    'The second person was my manager, Dana',
+    ['do:name_voice'],
+    { prev: NOTES, device: voices },
+  ],
+  ['dev-voice-call', 'Call Sam', ['do:call'], { prev: NOTES, device: voices }],
+  [
+    'dev-voice-remind',
+    'Remind me to chase the deck on Monday',
+    ['do:reminder'],
+    { prev: NOTES, device: voices },
+  ],
   ['dev-share', 'Share that file', ['do:file_action'], { prev: FOUND, device: found }],
   ['dev-delete', 'Delete it from my phone', ['do:file_action'], { prev: FOUND, device: found }],
   ['dev-rename', 'Rename it to Acme November', ['do:file_action'], { prev: FOUND, device: found }],
   ['dev-move', 'Move it to my Bills folder', ['do:file_action'], { prev: FOUND, device: found }],
+  ['dev-album', 'Put it in my Holiday album', ['do:file_action'], { prev: FOUND, device: found }],
   [
     'dev-send',
     'Send that invoice to my accountant',
     ['do:file_action', 'do:email', 'do:message'],
+    { prev: FOUND, device: found },
+  ],
+  ['dev-send-photo', 'Send this to Chloe on WhatsApp', ['do:message'], { photo: true }],
+  ['dev-send-photo-mail', 'Email this picture to Tom', ['do:email'], { photo: true }],
+  [
+    'dev-send-found-mail',
+    'Email that invoice to tom@acme.com',
+    ['do:email', 'do:file_action'],
     { prev: FOUND, device: found },
   ],
   ['dev-found-timer', 'Set a timer for 5 minutes', ['do:timer'], { prev: FOUND, device: found }],

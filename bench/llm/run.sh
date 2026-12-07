@@ -2,7 +2,7 @@
 # Runs one model bench against this checkout: the app's code under jest builds every prompt,
 # ask.py asks the model, and the app's code reads the replies; repeated until nothing is pending
 # (a retry prompt needs the first reply).
-#   bash bench/llm/run.sh decide|decide-cold|webno|sheet|fill|context|multi|honest|facts MODEL.litertlm OUT_DIR [ask.py options]
+#   bash bench/llm/run.sh decide|decide-cold|webno|sheet|fill|context|multi|honest|facts|followups|vision MODEL.litertlm OUT_DIR [ask.py options]
 # Needs node_modules (npm ci) and a Python with litert-lm-api (PYTHON, default python3).
 # OUT_DIR gets replies.json, result.json and score.txt (one line).
 #   PART=k/n     ask only this share of the cases (replay.ts inPart): OUT_DIR gets replies.json
@@ -19,6 +19,10 @@ PY=${PYTHON:-python3}
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE/../.."
 mkdir -p "$OUT"
+# The vision bench's made-up photos (needs Pillow), drawn once; a scoring run has the list only.
+if [ "$BENCH" = vision ] && [ ! -f "$OUT/vision-cases.json" ]; then
+  "$PY" -I "$HERE/vision_photos.py" "$OUT"
+fi
 # A chat's question takes several passes in turn (reply, sorter, answer): one round each.
 for round in 1 2 3 4 5 6 7 8 9 10 11 12; do
   BENCH_DIR="$OUT" npx jest --ci --silent --testMatch "<rootDir>/bench/llm/$BENCH.ts" >"$OUT/jest-$round.log" 2>&1 ||

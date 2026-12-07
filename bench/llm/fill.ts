@@ -9,6 +9,7 @@
 import {
   fillPrompt,
   fillRetryPrompt,
+  withFirstArgs,
   parseFillReply,
   ROUTER_SYSTEM,
   TO_USER,
@@ -35,6 +36,16 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['recap', 'Give me a recap of yesterday'],
   ['research', 'Research the best heat pumps for a small flat'],
   ['reply_message', 'Reply to Ana that I will be there at six'],
+  // Photos and files: attach is one of four words (share-logic.ts); a text alone has none.
+  [
+    'message',
+    'Send this photo to Chloe on WhatsApp',
+    { to: /chloe/i, app: 'whatsapp', attach: 'this' },
+  ],
+  ['message', 'Text Sam the picture I just took', { to: /sam/i, attach: 'last' }],
+  ['email', 'Email that invoice you just found to Tom', { to: /tom/i, attach: 'found' }],
+  ['email', 'Email this PDF to tom@acme.com', { to: /tom@acme\.com/i, attach: 'this' }],
+  ['message', 'Send Priya a photo, I will choose which one', { to: /priya/i, attach: 'pick' }],
   ['read_messages', 'Read my WhatsApp messages from Leo'],
   ['clipboard', 'Translate what I copied into French'],
   ['move_event', 'Move my dentist appointment to Thursday at 4pm'],
@@ -76,6 +87,7 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['missed', 'Snooze my notifications for two hours', { do: 'snooze', minutes: 120 }],
   ['feedback', 'Tell the makers the voice is too quiet'],
   ['convert', 'How many kilometres is 26 miles?'],
+  ['convert', 'How much is 250 Swiss francs in US dollars?'],
   ['date', 'How many days until 3 March?'],
   ['time_in', 'What time is it in Tokyo?'],
   ['translate', 'How do you say good night in Italian?'],
@@ -95,6 +107,9 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['phone_setting', 'Open the wifi settings'],
   ['media', 'Pause the music'],
   ['media', 'Skip this song'],
+  ['media', 'Jump forward 30 seconds', { command: 'forward' }],
+  ['media', 'Go back 15 seconds in this song', { command: 'back' }],
+  ['play', 'Play Despacito on YouTube', { app: /youtube/i }],
   ['speech_speed', 'Talk slower'],
   ['camera_setting', 'Use the front camera'],
   ['watch', 'Tell me when the kettle boils'],
@@ -179,8 +194,55 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['help', 'What does the online lookup setting do?', { setting: 'online_lookup' }],
   ['help', 'Which setting should I change so answers are read out loud?', { about: 'settings' }],
   ['app_setting', 'Delete everything Sidekick has saved', { setting: 'delete_everything' }],
+  // A stretch of time: minutes back from now, or from and to (frames, audio and video text too).
+  ['app_setting', 'Forget the last ten minutes', { setting: 'delete_range', minutes: 10 }],
+  [
+    'app_setting',
+    'Delete what you recorded in the last two hours',
+    { setting: 'delete_range', minutes: 120 },
+  ],
+  [
+    'app_setting',
+    'Forget what the camera saw in the last half hour',
+    { setting: 'delete_range', minutes: 30 },
+  ],
+  [
+    'app_setting',
+    'Delete everything you kept between 2 and 3 yesterday afternoon',
+    { setting: 'delete_range' },
+  ],
   ['app_setting', 'Make an encrypted backup file of my Sidekick data', { setting: 'backup' }],
   ['app_setting', 'Restore Sidekick from my backup file', { setting: 'backup' }],
+  // Live captions (made up): the listening tool with captions set; Listen itself without it.
+  ['listening', 'Show live captions', { captions: true }],
+  ['listening', 'Turn on subtitles for what people are saying', { captions: true }],
+  ['listening', "I can't hear well, show me what they are saying as text", { captions: true }],
+  ['listening', 'Stop listening to the room', { on: false, captions: /^(false)?$/ }],
+  ['listening', 'Listen in the background again', { on: true, captions: /^(false)?$/ }],
+  // Subtitles for what the phone plays (made up): translate with playing set; text without it.
+  [
+    'translate',
+    'Subtitle this video in English, it is in German',
+    { playing: true, to: /german/i },
+  ],
+  [
+    'translate',
+    'Show English subtitles for this Spanish podcast',
+    { playing: true, to: /spanish/i },
+  ],
+  ['translate', 'Translate what my phone is playing from French', { playing: true, to: /french/i }],
+  [
+    'translate',
+    'Translate good morning into Spanish',
+    { playing: /^(false)?$/, talk: /^(false)?$/ },
+  ],
+  // Meeting notes (made up): recap with meeting set; a plain recap without it.
+  ['recap', 'Give me the notes from that meeting', { meeting: true }],
+  ['recap', 'What are the action items from the conversation I just had?', { meeting: true }],
+  ['recap', 'Summarise the meeting so far', { meeting: true }],
+  ['recap', 'Recap what I did yesterday', { meeting: /^(false)?$/ }],
+  ['name_voice', 'Person 2 is Sam', { voice: /2/, name: 'Sam' }],
+  ['name_voice', 'The third speaker was Dana Whitfield', { voice: /3|third/i, name: /Dana/ }],
   ['weather', 'When will it next rain?'],
   ['app_setting', 'Set Sidekick as my default assistant', { setting: 'phone_assistant' }],
   ['help', 'Tell me what you can do', { about: 'features' }],
@@ -331,18 +393,39 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['card', 'No, keep it', { do: 'no' }, CARD_TURN],
   ['card', 'Cancel', { do: 'no' }, CARD_TURN],
   ['card', 'Ja, lösch es', { do: 'yes' }, CARD_TURN],
+  // Sidekick's own camera (made up): a shot, and each thing camera_setting changes.
+  ['camera', 'Take a photo', { take: 'photo' }],
+  ['camera', 'Take a picture in ten seconds', { take: 'photo', timer: 10 }],
+  ['camera', 'Film a 15 second video', { take: 'video', seconds: 15 }],
+  ['camera_setting', 'Switch to the wide camera', { lens: 'wide' }],
+  ['camera_setting', 'Use the telephoto lens', { lens: 'tele' }],
+  ['camera_setting', 'Zoom in 3x', { zoom: /^3/ }],
+  ['camera_setting', 'Zoom out', { zoom: 'out' }],
+  ['camera_setting', 'Turn the flash off', { flash: 'off' }],
+  ['camera_setting', 'Set the self-timer to 5 seconds', { timer: 5 }],
+  [
+    'camera_setting',
+    'Use the macro lens and make it brighter',
+    { lens: 'macro', brightness: 'brighter' },
+  ],
   // Live video (Area D): the camera's arguments. In view now: nothing about the past; earlier:
   // the flag (and the time words when said); a count, a clip and first or last when asked.
-  ['look', 'What am I looking at?'],
-  ['look', 'What does this sign say?', { thing: /sign/i }],
-  ['look', 'What type of tree is this?', { thing: /tree/i }],
-  ['look', "What's that phone number on the van?", { thing: /number/i }],
-  ['look', 'What is in front of me?'],
-  ['look', 'Is the car moving?', { thing: /car/i }],
+  ['look', 'What am I looking at?', { earlier: false }],
+  ['look', 'What does this sign say?', { thing: /sign/i, earlier: false }],
+  ['look', 'What type of tree is this?', { thing: /tree/i, earlier: false }],
+  ['look', "What's that phone number on the van?", { thing: /number/i, earlier: false }],
+  ['look', 'What is in front of me?', { earlier: false }],
+  ['look', 'Is the car moving?', { thing: /car/i, earlier: false }],
+  ['look', 'What does that label say?', { thing: /label/i, earlier: false }],
+  ['look', 'Read this to me', { earlier: false }],
+  ['look', 'What colour is the door in front of me?', { thing: /door/i, earlier: false }],
+  ['look', 'How many people are in the picture right now?', { earlier: false, count: true }],
+  ['look', 'Which way does this sign point?', { thing: /sign/i, earlier: false }],
+  ['look', 'What is that bird?', { thing: /bird/i, earlier: false }],
   ['look', 'Where did I leave my keys?', { thing: /keys/i, earlier: true }],
   ['look', 'Where did I put my glasses?', { thing: /glasses/i, earlier: true }],
   ['look', 'When did I last see a red car?', { thing: /red car/i, earlier: true }],
-  ['look', 'When did I last pass a gate?', { thing: /gate/i, earlier: true, order: 'newest' }],
+  ['look', 'When did I last pass a gate?', { thing: /gate/i, earlier: true }],
   [
     'look',
     "What's the first thing I saw today?",
@@ -434,13 +517,25 @@ test('fill', async () => {
       if (!call) return { reply, error: 'unparsed' };
       if (call.tool === 'none') return { reply, error: 'none' };
       const v = validateCall(call, [it.spec]);
-      return v.ok ? { reply, error: '', args: v.args } : { reply, error: v.error };
+      return v.ok ? { reply, error: '', args: v.args } : { reply, error: v.error, args: call.args };
     };
     let r = await tryOnce(fillPrompt(it.q, now, it.spec, it.previous));
     const first = r.error;
     const firstReply = first ? r.reply.trim().slice(0, 200) : undefined;
-    if (r.error && r.error !== 'none' && r.error !== TO_USER)
+    if (r.error && r.error !== 'none' && r.error !== TO_USER) {
+      const firstArgs = (r as { args?: Record<string, unknown> }).args;
       r = await tryOnce(fillRetryPrompt(it.q, now, it.spec, r.error, it.previous));
+      // As fillTool does: the first reply's right arguments stay.
+      if (firstArgs && r.error !== 'unparsed' && r.error !== 'none') {
+        const merged = withFirstArgs(
+          it.spec,
+          firstArgs,
+          (r as { args?: Record<string, unknown> }).args,
+        );
+        const v = validateCall({ tool: it.spec.name, args: merged }, [it.spec]);
+        r = v.ok ? { reply: r.reply, error: '', args: v.args } : { ...r, args: merged };
+      }
+    }
     // A valid call with another value than the request means (where_now for "the nearest
     // city"): wrong, and never told to the retry.
     const off = r.error

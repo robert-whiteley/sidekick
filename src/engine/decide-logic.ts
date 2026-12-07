@@ -26,7 +26,7 @@ export const DECIDE_TOOLS: ToolSpec[] = TOOLS.filter(
  * that the phone read afresh (30–35 s on a Pixel 5, 1.0.3) and that pushed the others out of the
  * three it keeps (LlmEngine MAX_BASES). docs/BENCH.md, "Fewer tool lines".
  */
-export const TURN_TOOLS = new Set(['draft', 'edit_photo', 'lens_search']);
+export const TURN_TOOLS = new Set(['draft', 'edit_photo', 'lens_search', 'name_voice']);
 
 /**
  * The tools in the sorter's kept prompt: everything but TURN_TOOLS, and smart_home only with
@@ -496,7 +496,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'about what a tool below does (what it is or how it works); also questions about a photo or ' +
     'file that comes with the request.\n' +
     'memory: a question about my own life that my saved memories answer: what I heard, said, ' +
-    'did or noted, people I know, where I left things, and recaps.\n' +
+    'did or noted, people I know, and recaps.\n' +
     (lookup
       ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know).\n' +
         'news: the latest news or headlines, in general or on a topic.\n'
@@ -519,7 +519,7 @@ const COLD_GLOSS: Record<string, string> = {
   find_on_phone: "find a photo or file in the phone's gallery or folders",
   last_photo: 'the photo just taken or sent here',
   show_saved: "show Sidekick's saved people, facts, notes, to-dos",
-  recap: 'summary of a time span or topic from memory',
+  recap: 'summary of a time span, a topic from memory, or a meeting heard',
   research: 'research a topic (several searches, a report)',
   message: 'send someone a text or chat message',
   email: 'send an email',
@@ -559,8 +559,9 @@ const COLD_GLOSS: Record<string, string> = {
   find_phone: 'ring this phone',
   speech_speed: 'how fast you speak (speech speed)',
   listening: 'start or stop listening around me',
-  camera: 'live camera on or off',
-  camera_setting: 'how the live camera works: front or back (selfie), fewer pictures, detail',
+  camera: 'live camera on or off, or take a photo or video with it',
+  camera_setting:
+    'how the live camera works: front or back (selfie), wide or tele lens, zoom, flash, brightness, self-timer, fewer pictures, detail',
   app_setting:
     "Sidekick's own settings and permissions (online lookup, listening, privacy, voices, models, being the phone's assistant), or delete what Sidekick saved (the last hour, today, everything)",
   missed: 'my unread notifications; clear or snooze them',
@@ -588,6 +589,7 @@ const COLD_GLOSS: Record<string, string> = {
   file_action: 'share, rename, move, delete or open the file just found',
   save_as: 'save or make a file (PDF, spreadsheet, slides…)',
   screen_text: 'read the screenshot of my screen',
+  name_voice: 'say who an unnamed voice in the meeting notes is',
   smart_home: 'my smart home: lights, locks, heating, devices, scenes',
 };
 
@@ -631,7 +633,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
     'answer: a question, a chat, advice, or something to write, explain or plan, also about what ' +
     'a tool below is; also about a photo or file sent with the request.\n' +
     'memory: about my own life from my saved memories (what I said, did or noted, people I ' +
-    'know, where I left things).\n' +
+    'know).\n' +
     (lookup
       ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not facts that stay the same.\n' +
         'news: the latest news or headlines.\n'
@@ -689,6 +691,8 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['At 8 tonight read me the headlines', 'routine'],
   ['Switch the camera on', 'camera'],
   ['Use the back camera and lower the frame rate', 'camera_setting'],
+  // The Ask camera's zoom and self-timer went to look and timer (cloud bench, 5 Dec).
+  ['Zoom out and set a 10 second self-timer', 'camera_setting'],
   ["Don't listen in for a while", 'listening'],
   ['Let me know when a dog comes into view', 'watch'],
   ['Repeat that please', 'repeat'],
@@ -728,6 +732,8 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['List the people you have saved', 'show_saved'],
   ['What was in the picture I sent a minute ago?', 'last_photo'],
   ['What can you see at the moment?', 'look'],
+  ['Where did I put my wallet?', 'look'],
+  ['How many cyclists did I pass?', 'look'],
   ['What else are you able to do?', 'help'],
   ['Your replies sound scripted', 'feedback'],
   // Its own settings for a goal, and itself as the phone's assistant (sorter misses, wave 1).

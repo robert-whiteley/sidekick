@@ -99,6 +99,7 @@ prompt or a parser to drift.
 | `fill.ts`         | Argument step: every routing case with a tool plus made-up requests per tool, with the app's one retry.         |
 | `sheet.ts`        | Questions about a pasted table (`query_sheet`), with the app's one retry.                                       |
 | `webno.ts`        | The browser-link check (NO / ME / WEB) alone and after the sorter.                                              |
+| `lang.ts`         | Whether answers come in the question's language: the usual prompt against the one that names the language.      |
 | `context.ts`      | Chat context: made-up chats through the app's `answer` (follow-ups to a story, a new story, memory notes).      |
 | `files.ts`        | Writes the model list from the app's code (`src/engine/models.ts`) for `fetch.py`.                              |
 | `fetch.py`        | Downloads those files and checks each SHA-256.                                                                  |

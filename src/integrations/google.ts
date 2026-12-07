@@ -7,6 +7,7 @@
  * All inactive until the owner's OAuth client id is in app.json `expo.extra.google.androidClientId`.
  */
 import Constants from 'expo-constants';
+import { type Fetch, type PrivateInit, signedInFetch } from '@/web/net';
 import { integrationsNative } from './native';
 import { setSwitch } from './prefs';
 
@@ -64,21 +65,21 @@ export async function connectGoogle(feature: GoogleFeature): Promise<boolean> {
 
 export class OfflineError extends Error {}
 
-/** fetch with a Bearer token; retries once with a fresh token on 401. Offline → OfflineError. */
+/**
+ * A request with the user's Google token (net.ts signedInFetch: nothing else about the user or
+ * the phone on it); retries once with a fresh token on 401. Offline → OfflineError.
+ */
 export async function googleFetch(
   feature: GoogleFeature,
   url: string,
-  init: RequestInit = {},
-  fetchImpl: typeof fetch = fetch,
+  init: PrivateInit = {},
+  fetchImpl?: Fetch,
 ): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     const token = await googleToken(feature);
     let res: Response;
     try {
-      res = await fetchImpl(url, {
-        ...init,
-        headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${token}` },
-      });
+      res = await signedInFetch(url, token, init, fetchImpl);
     } catch {
       throw new OfflineError('No internet');
     }

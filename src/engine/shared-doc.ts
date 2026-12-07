@@ -30,6 +30,7 @@ import { siteOf } from '@/web/page-logic';
 import { renderInBrowser } from '@/web/render';
 import { openAtLink, youtubeId } from '@/video/links';
 import { canReadVideo, readVideoLink, rememberVideo } from './video-link';
+import { videoReading } from './video-reading';
 import { answerStopped, askLlm } from './llm';
 import { queueOnline } from './online-queue';
 import { getSettings } from './settings';
@@ -107,6 +108,9 @@ export async function fileAttachment(
   name: string,
   mime: string | undefined,
   at: number,
+  /** Keep the file while the attachment is open, so "send this" has it (share.ts). A file behind
+   * a link is read once and removed, as before. */
+  keep = true,
 ): Promise<Attachment> {
   const guess = fileType(name, mime);
   if (guess === 'audio') return startRecording(path, name, at);
@@ -137,11 +141,12 @@ export async function fileAttachment(
           if (!pdf.text.trim() && pdf.pagesRead >= pdf.pages)
             return { kind: 'pdf', name, at, error: "I couldn't find any text in this PDF." };
           const more = pdf.pagesRead < pdf.pages;
-          keepFile = more;
+          keepFile = keep || more;
           return {
             kind: 'pdf',
             name,
             at,
+            ...(keep ? { keptPath: path } : {}),
             text: pdf.text,
             partial: !pdf.complete || more,
             pages: pdf.pages,
@@ -150,19 +155,23 @@ export async function fileAttachment(
           };
         }
       case 'text':
+        keepFile = keep;
         return {
           kind: 'text',
           name: r.title || name,
           at,
+          ...(keep ? { keptPath: path } : {}),
           text: r.text,
           partial: r.truncated,
           typeLabel,
         };
       case 'sheet':
+        keepFile = keep;
         return {
           kind: 'sheet',
           name,
           at,
+          ...(keep ? { keptPath: path } : {}),
           text: r.text,
           partial: r.truncated,
           typeLabel,
@@ -582,7 +591,7 @@ async function readLink(
     };
   }
   onStatus(`Reading "${r.name}"…`);
-  const a = await fileAttachment(r.path, r.name, r.mime || undefined, Date.now());
+  const a = await fileAttachment(r.path, r.name, r.mime || undefined, Date.now(), false);
   if (a.error) return { ok: false, url, why: a.error };
   if (a.kind === 'image' && a.path) {
     onStatus('Looking at the picture…');
@@ -597,6 +606,8 @@ async function readLink(
   return { ok: true, url: r.url, title: a.name, text: a.text ?? '', note, attachment: a };
 }
 
+let videoRowId = 0;
+
 /** A video page read through the hidden player too (captions with times, pictures, sound). */
 async function readVideoPage(
   id: string,
@@ -606,11 +617,32 @@ async function readVideoPage(
   inChat: boolean,
   offRecord: boolean,
 ): Promise<LinkRead> {
-  const v = await readVideoLink(
-    url,
-    { text: r.page.text, hadCaptions: r.note !== NO_CAPTIONS_NOTE },
-    { onStatus, wantAudio: inChat },
-  );
+  // The same row under the camera that phone videos use (LiveStatus), with a Stop that ends the read.
+  const row = ++videoRowId;
+  let stopped = false;
+  videoReading.put({ id: row, title: r.page.title }, () => {
+    stopped = true;
+    try {
+      SidekickNative.videoPlayerStop?.();
+    } catch {
+      // Already gone.
+    }
+  });
+  let v: Awaited<ReturnType<typeof readVideoLink>>;
+  try {
+    v = await readVideoLink(
+      url,
+      { text: r.page.text, hadCaptions: r.note !== NO_CAPTIONS_NOTE },
+      {
+        onStatus,
+        wantAudio: inChat,
+        cancelled: () => stopped,
+        onProgress: (progress) => videoReading.put({ id: row, progress }),
+      },
+    );
+  } finally {
+    videoReading.done(row);
+  }
   if (!offRecord) await rememberVideo(id, url, r.page.title, v.kept);
   let attachment: Attachment | undefined;
   if (v.audio) {

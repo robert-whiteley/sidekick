@@ -18,6 +18,7 @@ Log filter: `adb logcat -d | grep '\[video\]'`.
 8. Age-restricted, private, live, members-only and cookie-page videos: each says plainly why (`signin`, `unavailable`, `live`, `consent`) and does not crash (W11).
 9. While reading, the Ask screen is usable; after the read, no `video-player` files stay in the cache and the notification area shows nothing new.
 10. Off the record: nothing is saved to memory (ask later: not found).
+11. While a YouTube link is being read, the row under the camera (the same one phone videos use) says "Reading “title”… N%", rising; Stop ends the read at once and the answer says the words could not be had.
 
 ## iPhone (needs a TestFlight build)
 

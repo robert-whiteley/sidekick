@@ -1,11 +1,14 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Image, Platform, StyleSheet, View } from 'react-native';
 
+import { t } from '@/i18n';
 import { type Draft, drafts, holdDraft, runAction } from '@/engine/actions';
+import { fileCardNote } from '@/integrations/share';
 import { requestForDraft } from '@/engine/approval-logic';
 import { extraLines } from '@/integrations/calendar-logic';
 import { goneSnapshot, isGone, onGone, openItem } from '@/integrations/open-item';
 import { sendsAtText } from '@/integrations/schedule-logic';
+import { sizeLabel, type ShareItem } from '@/integrations/share-logic';
 import type { ChatTheme as Theme } from './theme';
 import { AppText, Button, radius, space, TextField } from '@/ui';
 
@@ -39,6 +42,32 @@ function detail(d: Draft): string {
     default:
       return '';
   }
+}
+
+/** The photos and files that go with a message or email. */
+const filesOf = (d: Draft): ShareItem[] =>
+  d.kind === 'message' || d.kind === 'email' ? (d.fields.attachments ?? []) : [];
+
+/** Every attachment as it will arrive: a thumbnail for a picture, the name and size for any. */
+function Attachments({ items, theme }: { items: ShareItem[]; theme: Theme }) {
+  return (
+    <View style={styles.files}>
+      {items.map((i) => (
+        <View key={i.path} style={styles.file}>
+          {i.mime.startsWith('image/') ? (
+            <Image
+              source={{ uri: `file://${i.path}` }}
+              style={styles.thumb}
+              accessibilityLabel={`Photo ${i.name}`}
+            />
+          ) : null}
+          <AppText variant="bodySmall" style={{ color: theme.text, flexShrink: 1 }}>
+            {i.name} ({sizeLabel(i.bytes)})
+          </AppText>
+        </View>
+      ))}
+    </View>
+  );
 }
 
 const ACTION: Record<Draft['kind'], string> = {
@@ -128,11 +157,17 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
             onChangeText={setText}
             multiline
             autoFocus
-            accessibilityLabel="Draft text"
+            accessibilityLabel={t('Draft text')}
           />
         ) : (
           <AppText style={{ color: theme.text }}>{mainText(d)}</AppText>
         ))}
+      {filesOf(d).length ? <Attachments items={filesOf(d)} theme={theme} /> : null}
+      {open && fileCardNote(d) ? (
+        <AppText variant="bodySmall" style={{ color: theme.text }}>
+          {fileCardNote(d)!.note}
+        </AppText>
+      ) : null}
       {scheduled ? (
         <AppText variant="bodySmall" style={{ color: theme.faint }}>
           {scheduled}
@@ -196,6 +231,9 @@ const styles = StyleSheet.create({
     gap: space.xs,
     marginVertical: space.xs,
   },
+  files: { gap: space.xs },
+  file: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  thumb: { width: 64, height: 64, borderRadius: radius.md },
   photo: { width: '100%', height: 180, borderRadius: radius.md, marginVertical: space.xs },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.xs },
 });

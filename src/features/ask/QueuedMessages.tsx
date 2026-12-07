@@ -1,5 +1,6 @@
 import { Image, StyleSheet, View } from 'react-native';
 
+import { t } from '@/i18n';
 import { AppText, radius, space, Tappable } from '@/ui';
 
 import type { QueuedMessage } from './send-queue';
@@ -36,7 +37,7 @@ export function QueuedMessages({
           style={styles.thumb}
           // Decoded at thumbnail size: a full photo kept as a bitmap is re-uploaded on redraws.
           resizeMethod="resize"
-          accessibilityLabel="Photo"
+          accessibilityLabel={t('Photo')}
         />
       ) : null}
       {m.file ? (

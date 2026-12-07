@@ -34,6 +34,14 @@ class IntegrationsModule : Module() {
       Intents.openMessage(context, activity, app, number, text)
     }
 
+    // Photos and files handed to another app (Share.kt); the person finishes in that app.
+    Function("shareFiles") { paths: List<String>, mimes: List<String>, app: String, text: String, number: String? ->
+      Share.shareFiles(context, activity, paths, mimes, app, text, number)
+    }
+    Function("emailFiles") { to: String, subject: String, body: String, paths: List<String>, mimes: List<String> ->
+      Share.emailFiles(context, activity, to, subject, body, paths, mimes)
+    }
+
     // Texts and call history, only while Sidekick is the default assistant (Telephony.kt).
     Function("telephonyStatus") { Telephony.status(context) }
     Function("readSms") { fromMs: Double, toMs: Double, max: Int, address: String ->
@@ -71,7 +79,7 @@ class IntegrationsModule : Module() {
     Function("sendNote") { pkg: String, title: String, text: String ->
       PhoneControls.sendNote(context, activity, pkg, title, text)
     }
-    Function("playFromSearch") { query: String, pkg: String -> PhoneControls.playFromSearch(context, activity, query, pkg) }
+    Function("playFromSearch") { query: String, pkg: String, focus: String -> PhoneControls.playFromSearch(context, activity, query, pkg, focus) }
     // The phone's state, one part at a time, as JSON (PhoneStatus.kt): read when asked.
     Function("phoneStatus") { part: String -> PhoneStatus.read(context, part) }
     Function("isLocked") { PhoneControls.isLocked(context) }
@@ -133,6 +141,7 @@ class IntegrationsModule : Module() {
     Function("snoozeNotifications") { keys: List<String>, minutes: Int -> NotificationHub.snooze(context, keys, minutes) }
     Function("replyToMessage") { key: String, text: String -> NotificationHub.reply(context, key, text) }
     Function("nowPlaying") { NotificationHub.nowPlaying(context) }
+    Function("mediaSeek") { deltaMs: Double -> NotificationHub.seek(context, deltaMs.toLong()) }
     Function("mediaCommand") { cmd: String -> NotificationHub.media(context, cmd) }
     // Do Not Disturb: 1 = all allowed, 2 priority only, 3 none, 4 alarms only (0 = unknown).
     Function("interruptionFilter") {

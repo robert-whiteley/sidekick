@@ -3,7 +3,8 @@
     python3 -I bench/llm/merge.py OUT_DIR PART_DIR [PART_DIR ...]
 
 OUT_DIR/replies.json gets every part's replies. A reply two parts both hold stops with an error
-(the parts never share a case). The merged replies are then scored by run.sh with "-" for the
+(the parts never share a case). The vision bench's times.json and photo list are put together
+too. The merged replies are then scored by run.sh with "-" for the
 model, by the same code as a run that asked everything itself; it stops if a reply is missing.
 Standard library only.
 """
@@ -30,4 +31,15 @@ for d in parts:
 os.makedirs(out, exist_ok=True)
 with open(os.path.join(out, 'replies.json'), 'w') as f:
     json.dump(merged, f, ensure_ascii=False)
+# The vision bench: each prompt's seconds, and the list of its made-up photos (the same in every part).
+times = {}
+for d in parts:
+    times.update(read(d, 'times.json'))
+    cases = os.path.join(d, 'vision-cases.json')
+    if os.path.exists(cases) and not os.path.exists(os.path.join(out, 'vision-cases.json')):
+        with open(cases) as src, open(os.path.join(out, 'vision-cases.json'), 'w') as dst:
+            dst.write(src.read())
+if times:
+    with open(os.path.join(out, 'times.json'), 'w') as f:
+        json.dump(times, f)
 print(f'{len(merged)} replies from {len(parts)} parts')

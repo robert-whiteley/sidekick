@@ -28,9 +28,17 @@ const IPHONE_PART =
   'live camera only while Sidekick is open; you cannot film or listen in the background. ' +
   'If asked to, say so in one sentence. Never mention other phones.';
 
-/** How Sidekick talks on this platform. English only for now. */
-export function systemPrompt(os: Os = currentOs()): string {
-  return os === 'ios' ? BASE + IPHONE_PART : BASE;
+/**
+ * How Sidekick talks on this platform. [language]: the English name of the language the user
+ * has the app in ("German"); the prompt then asks for answers in it. Without one (English) the
+ * prompt is as it always was, word for word. The lang bench (bench/llm/lang.ts) is the evidence:
+ * told "Answer in English" the model answers a German question in English.
+ */
+export function systemPrompt(os: Os = currentOs(), language?: string): string {
+  const base = os === 'ios' ? BASE + IPHONE_PART : BASE;
+  return language && language !== 'English'
+    ? base.replace('Answer in English,', `Answer in ${language},`)
+    : base;
 }
 
 /** How Sidekick talks. Kept short: every token costs seconds on older phones. */

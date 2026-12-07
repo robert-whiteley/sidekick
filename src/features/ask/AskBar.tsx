@@ -19,6 +19,7 @@ import {
   useScheme,
 } from '@/ui';
 
+import { t } from '@/i18n';
 import { type ChatBridge, chatBridge, DEFAULT_ABOUT_QUESTION } from './chat-bridge';
 import { Icon } from './Icon';
 import { focusWhenSheetGone } from './keyboard-focus';
@@ -87,11 +88,11 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
             <AppText variant="label" tone="muted" style={styles.flex}>
               Sidekick
             </AppText>
-            <TextButton title="Open chat" onPress={() => router.dismissTo('/')} />
+            <TextButton title={t('Open chat')} onPress={() => router.dismissTo('/')} />
             <IconButton
               name="close"
               size={18}
-              accessibilityLabel="Close the answer"
+              accessibilityLabel={t('Close the answer')}
               onPress={() => {
                 bridge.askAbout(null);
                 setOpen(false);
@@ -141,9 +142,9 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
             value={text}
             onChangeText={setText}
             onFocus={() => setOpen(true)}
-            placeholder={subject ? `Ask about “${subject}”` : 'Ask Sidekick'}
+            placeholder={subject ? t('Ask about “{subject}”', { subject }) : t('Ask Sidekick')}
             placeholderTextColor={c.faint}
-            accessibilityLabel="Ask Sidekick"
+            accessibilityLabel={t('Ask Sidekick')}
             multiline
             submitBehavior="submit"
             returnKeyType="send"
@@ -157,7 +158,7 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
             onPress={() => send()}
             style={[styles.send, { backgroundColor: theme.accent }]}
             accessibilityRole="button"
-            accessibilityLabel="Send"
+            accessibilityLabel={t('Send')}
           >
             <Icon name="send" size={24} color={theme.bg} />
           </Tappable>

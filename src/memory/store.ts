@@ -168,6 +168,25 @@ async function speakers(): Promise<Known[]> {
   return out;
 }
 
+/**
+ * The stored voices with what each is called ("You", a name, "Person 3"), read only: for telling
+ * speakers apart on the captions screen, where nothing is learned or stored.
+ */
+export async function knownVoices(): Promise<
+  { id: number; centroid: number[]; isOwner: boolean; label: string }[]
+> {
+  const [voices, people] = await Promise.all([speakers(), listSpeakers()]);
+  const byId = new Map(people.map((p) => [p.id, p]));
+  return voices.map((v) => ({
+    id: v.id,
+    centroid: v.centroid,
+    isOwner: v.isOwner,
+    label: speakerLabel(
+      byId.get(v.id) ?? { id: v.id, name: null, isOwner: v.isOwner, labelNo: null },
+    ),
+  }));
+}
+
 /** Stored voices and the unsaved ones of the conversation going on. */
 async function voicesNow(now: number): Promise<Known[]> {
   return [...(await speakers()), ...unsaved.all(now).map((v) => ({ ...v, consented: false }))];

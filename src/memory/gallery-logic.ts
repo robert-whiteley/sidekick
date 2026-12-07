@@ -23,6 +23,8 @@ export const GALLERY_LIMITS = {
   readEdge: 2048,
   /** The copy shown in the chat when a photo is found. */
   showEdge: 1280,
+  /** The copy a closer look is cut from (closer-look.ts): as much of the original as is read. */
+  detailEdge: 4096,
   /** Listing page size (metadata only, no files opened). */
   page: 500,
 };
