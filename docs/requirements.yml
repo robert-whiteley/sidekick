@@ -518,6 +518,15 @@ requirements:
       - 'test: __tests__/honest-replies-test.ts'
       - 'test: __tests__/readback-flow-test.ts'
     device: 'docs/retest/claude-media-seek-timers.md: step 9, no countdown on a send card'
+  - id: pixel-routing-state-calls-files
+    req: 'Airplane mode state goes to phone_info, "Who called me" to calls, a contact''s number to contacts, steps to health, "Find my photos" and "Find the PDF" to the phone search; a second contact change builds its own card'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: bench/llm/decide.ts'
+      - 'test: __tests__/contact-edit-test.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 10, airplane mode state'
   - id: app-int-pim-depth
     req: 'Calendar, contacts, reminders and clock depth: create, read, update and delete inside the integrated apps from Sidekick'
     source: '2026-11-29T15:08:00Z'

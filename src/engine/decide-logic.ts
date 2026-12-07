@@ -725,6 +725,10 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Skip back 20 seconds in this song', 'media'],
   ['Delete every timer I have', 'timer'],
   ["What is Tom Baker's mobile number?", 'contact_number'],
+  // Phone check (Pixel 5, d00fc85): airplane mode read as a setting to change, "Who called me" as texts,
+  // "Find the PDF" as a thing Sidekick cannot reach.
+  ['Is airplane mode switched on?', 'phone_info'],
+  ['Find the latest PDF from my landlord', 'find_on_phone'],
   ['Play back what Tom said in the meeting', 'play_recording'],
   ['Get me a taxi to the station', 'ride'],
   // Asking whether a switch is on reads it; it went to phone_setting (cloud bench, 5 Dec).

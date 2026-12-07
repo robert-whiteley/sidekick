@@ -522,7 +522,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'calls',
-    desc: 'who phoned me: missed calls and call history',
+    desc: 'who called or phoned me: missed calls and call history',
     kind: 'info',
     args: { from: s('person, as said'), missed: bool(false), when: s('time words') },
   },
@@ -712,7 +712,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'phone_info',
     // Steps moved to the health tool's line; asked here they are still answered (tools.ts).
-    desc: 'read the phone’s state, changing nothing: battery, storage, memory, is Bluetooth, Wi-Fi, dark mode or another switch on, volume and brightness levels, phone model and Android version, which apps are installed, screen time, or what I copied',
+    desc: 'read the phone’s state, changing nothing: battery, storage, memory, is Bluetooth, Wi-Fi, airplane mode, dark mode or another switch on, volume and brightness levels, phone model and Android version, which apps are installed, screen time, or what I copied',
     kind: 'info',
     args: {
       what: {

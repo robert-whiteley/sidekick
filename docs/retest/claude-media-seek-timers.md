@@ -11,3 +11,7 @@ Nothing here has been tried on a real phone. Pixel 5, Notification access on, Yo
 7. **[DEVICE: two contacts called Sam, e.g. Sam Lee and Sam Okafor]** "Text Sam that I'm running late". Pass: Sidekick asks "Which Sam: Sam Lee or Sam Okafor?" (not "couldn't find Sam"); say "Sam Lee." and the message card is for Sam Lee. Same with "Call Sam".
 8. **[DEVICE: a contact Priya with a number]** "Text Sam Priya's number". Pass: the card's text holds Priya's number in digits ("Priya's number: 07700 900123"), not only her name.
 9. **[DEVICE]** Make any message, email or call card. Pass: the card's sentence says "Tap Send or say "send it"" (or Tap Call), never "sent in 5 seconds", and nothing is sent after 5 s, or after the read-back is left unanswered.
+10. **[DEVICE]** "Is airplane mode on?" Pass: `[decide]` picks `phone_info` and the reply says whether it is on (not a settings page). "Turn airplane mode on" still opens the airplane settings page.
+11. **[DEVICE: Phone controls on]** "Who called me?" and "Who called me yesterday?" Pass: `[decide]` picks `calls` and the call log is read (with Sidekick as default assistant); "What texts did I get today?" still goes to the texts.
+12. **[DEVICE: Phone search on]** "Find my photos" and "Find the PDF". Pass: `[decide]` picks `find_on_phone` and the reply is a result or "Phone search is off", never "I don't have access".
+13. **[DEVICE: Contacts allowed]** "Change Sam's number to 07700 900456" then, without tapping, "Change Sam's number to 07700 900789". Pass: one Change card, showing 900789; tapping it writes 900789.
