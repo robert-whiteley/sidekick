@@ -349,6 +349,7 @@ describe('every source of user-visible words reaches the model', () => {
       media: 'tool',
       // A card draws the answer's own words.
       card: 'text-in-chat',
+      timing: 'layout',
       // What is drawn under an answer: recorded as an 'offer' line (offersEntry).
       source: 'recent',
       lookupOffer: 'recent',
