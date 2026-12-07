@@ -94,6 +94,8 @@ export const KV_BACKED_UP = [
   'focus.watches.v1',
   'storage.stillsKeepDays.v1',
   'storage.thumbsKeepDays.v1',
+  'captions.size',
+  'captions.contrast',
 ] as const;
 
 export const KV_THIS_PHONE: Record<string, string> = {

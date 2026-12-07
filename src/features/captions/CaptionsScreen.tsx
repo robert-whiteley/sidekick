@@ -1,0 +1,229 @@
+import { useKeepAwake } from 'expo-keep-awake';
+import { router, Stack } from 'expo-router';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  AppState,
+  Platform,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import SidekickNative from '../../../modules/sidekick-native';
+import {
+  captionPrefs,
+  captions,
+  keepCaptions,
+  saveCaptionPrefs,
+  startCaptions,
+  stopCaptions,
+} from '@/engine/captions';
+import { CAPTION_SIZES, captionsFooter, stepSize } from '@/engine/captions-logic';
+import { errorLabel } from '@/engine/log';
+import { getSettings } from '@/engine/settings';
+import { AppText, ForceScheme, IconButton, space, TextButton, useColors } from '@/ui';
+
+/** The captions' own version, so the screen redraws when a line or a word arrives. */
+let version = 0;
+captions.subscribe(() => {
+  version++;
+});
+const useCaptions = () =>
+  useSyncExternalStore(
+    (l) => captions.subscribe(l),
+    () => version,
+  );
+
+/**
+ * Live captions: what is being said, as large text, as it is heard. For someone who is hard of
+ * hearing. The screen stays awake, the text size is the user's (A− / A+), high contrast is white
+ * on black, and a change of speaker starts a new paragraph with who is talking. It hears only
+ * while it is in front; nothing is saved unless Keep is tapped.
+ */
+export function CaptionsScreen() {
+  const [prefs, setPrefs] = useState(captionPrefs);
+  return (
+    <ForceScheme scheme={prefs.highContrast ? 'dark' : null}>
+      <Captions
+        prefs={prefs}
+        setPrefs={(p) => {
+          setPrefs(p);
+          saveCaptionPrefs(p);
+        }}
+      />
+    </ForceScheme>
+  );
+}
+
+function Captions({
+  prefs,
+  setPrefs,
+}: {
+  prefs: { size: number; highContrast: boolean };
+  setPrefs: (p: { size: number; highContrast: boolean }) => void;
+}) {
+  useKeepAwake();
+  useCaptions();
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const scroll = useRef<ScrollViewInstance>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [kept, setKept] = useState<'no' | 'saving' | 'yes'>('no');
+  const ios = Platform.OS === 'ios';
+  const offRecord = getSettings().offTheRecord;
+
+  // Hears only while the screen is in front: leaving it, or the app, stops the microphone.
+  useEffect(() => {
+    const start = () =>
+      void startCaptions()
+        .then(setProblem)
+        .catch((e) => {
+          console.log(`[captions] did not start: ${errorLabel(e)}`);
+          setProblem('Captions could not start.');
+        });
+    start();
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') start();
+      else stopCaptions();
+    });
+    return () => {
+      sub.remove();
+      stopCaptions();
+    };
+  }, []);
+
+  const bg = prefs.highContrast ? c.media : c.bg;
+  const fg = prefs.highContrast ? c.onMedia : c.text;
+  const size = prefs.size;
+  const words = { color: fg, fontSize: size, lineHeight: Math.round(size * 1.3) };
+  const who = { color: fg, fontSize: Math.round(size * 0.6), lineHeight: Math.round(size * 0.8) };
+  const blocks = captions.blocks();
+  const live = captions.liveText;
+  const smallest = size <= CAPTION_SIZES[0];
+  const largest = size >= CAPTION_SIZES[CAPTION_SIZES.length - 1];
+
+  const keep = async () => {
+    setKept('saving');
+    const id = await keepCaptions().catch((e) => {
+      console.log(`[captions] not kept: ${errorLabel(e)}`);
+      return null;
+    });
+    setKept(id == null ? 'no' : 'yes');
+  };
+
+  return (
+    <View
+      style={[
+        st.page,
+        { backgroundColor: bg, paddingTop: insets.top, paddingBottom: insets.bottom },
+      ]}
+    >
+      <Stack.Screen options={{ headerShown: false }} />
+      <View style={st.bar}>
+        <IconButton
+          name="chevronLeft"
+          color={fg}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          accessibilityLabel="Close captions"
+        />
+        <AppText variant="label" style={[st.title, { color: fg }]} accessibilityRole="header">
+          Live captions
+        </AppText>
+        <TextButton
+          title="A−"
+          accessibilityLabel="Smaller text"
+          disabled={smallest}
+          onPress={() => setPrefs({ ...prefs, size: stepSize(size, false) })}
+        />
+        <TextButton
+          title="A+"
+          accessibilityLabel="Larger text"
+          disabled={largest}
+          onPress={() => setPrefs({ ...prefs, size: stepSize(size, true) })}
+        />
+        <TextButton
+          title={prefs.highContrast ? 'Contrast: high' : 'Contrast: normal'}
+          accessibilityLabel={`High contrast, ${prefs.highContrast ? 'on' : 'off'}`}
+          onPress={() => setPrefs({ ...prefs, highContrast: !prefs.highContrast })}
+        />
+      </View>
+      <ScrollView
+        ref={scroll}
+        style={st.scroll}
+        contentContainerStyle={st.content}
+        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
+      >
+        {problem ? (
+          <AppText style={words} accessibilityLiveRegion="polite">
+            {problem}
+          </AppText>
+        ) : captions.empty ? (
+          <AppText style={[words, st.waiting]}>Listening…</AppText>
+        ) : null}
+        {blocks.map((b) => (
+          <View key={b.key} style={st.block}>
+            {b.label ? (
+              <AppText style={[who, st.who, { borderColor: fg }]} accessibilityRole="header">
+                {b.label}
+              </AppText>
+            ) : null}
+            <AppText style={words} selectable>
+              {b.text}
+            </AppText>
+          </View>
+        ))}
+        {live ? (
+          // The line being said: its words may still change, so screen readers wait for the line.
+          <AppText
+            style={[words, st.live]}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            {live}
+          </AppText>
+        ) : null}
+      </ScrollView>
+      <View style={st.foot}>
+        <AppText variant="caption" style={[st.note, { color: fg }]}>
+          {ios
+            ? 'On iPhone the speakers can’t be told apart, and captions stop when you leave this screen. '
+            : ''}
+          {offRecord
+            ? 'Off the record: shown here only, and can’t be kept.'
+            : captionsFooter({ ios, listening: SidekickNative.listenActive(), offRecord })}
+        </AppText>
+        {!offRecord && !captions.empty ? (
+          <TextButton
+            title={kept === 'yes' ? 'Kept in Notes' : 'Keep'}
+            accessibilityLabel={kept === 'yes' ? 'Kept in Notes' : 'Keep these captions as a note'}
+            disabled={kept !== 'no'}
+            onPress={() => void keep()}
+          />
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  page: { flex: 1 },
+  bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.sm },
+  title: { flex: 1 },
+  scroll: { flex: 1 },
+  content: { padding: space.lg, gap: space.lg },
+  block: { gap: space.xs },
+  // Who is talking: its own line above the words, set off by a rule (not by colour alone).
+  who: { alignSelf: 'flex-start', borderBottomWidth: 2, paddingBottom: space.xxs },
+  waiting: { opacity: 0.7 },
+  live: { opacity: 0.8 },
+  foot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+  },
+  note: { flex: 1 },
+});

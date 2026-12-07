@@ -134,6 +134,7 @@ import {
   noteHeadsetAsk,
   watchIncoming,
 } from '@/engine/hands-free';
+import { captionsOn } from '@/engine/captions-state';
 import { READ_BACK_REPLY_MS } from '@/engine/readback-logic';
 import { opensReplyWindow, replyWindowLabel } from '@/engine/reply-window';
 import { getSettings } from '@/engine/settings';
@@ -819,6 +820,8 @@ export function AskScreen({
       }),
       // The words so far, live while the user talks; the final text replaces them.
       SidekickNative.addListener('onPartialTranscript', (e) => {
+        // The captions screen is hearing (its own words, or the iPhone's push-to-talk path).
+        if (e.source === 'captions' || captionsOn()) return;
         if (e.source === 'ptt') startTimes.mark('first words heard');
         if (e.source === 'ptt' && e.text !== heardRef.current.text)
           heardRef.current = { ...heardRef.current, lastWordAt: Date.now(), text: e.text };

@@ -262,6 +262,11 @@ const APP: [
       device: { cameraOn: true },
     },
   ],
+  // Live captions (made up): the captions screen is the listening tool's.
+  ['cap-live', 'Show live captions', ['do:listening']],
+  ['cap-subs', 'Put up subtitles of what the people around me are saying', ['do:listening']],
+  ['cap-hear', "I'm hard of hearing, show what my friend says as big text", ['do:listening']],
+  ['cap-open', 'Open captions', ['do:listening']],
   ['app-clear-chat', 'Delete the chat', ['do:new_chat']],
   ['app-clear-chat2', 'Clear this conversation', ['do:new_chat']],
   ['app-wipe-all', 'Delete everything Sidekick has saved', ['do:app_setting']],

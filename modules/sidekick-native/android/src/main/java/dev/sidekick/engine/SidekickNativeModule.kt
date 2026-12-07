@@ -79,7 +79,7 @@ class SidekickNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SidekickNative")
 
-    Events("onLlmText", "onWake", "onTranscript", "onPartialTranscript", "onQuestion", "onListenError", "onBargeIn", "onVoiceIdle", "onUsbCamera", "onAudioDevices", "onMediaButton", "onCamera", "onMemoryPressure", "onPicture")
+    Events("onLlmText", "onWake", "onTranscript", "onPartialTranscript", "onQuestion", "onCaption", "onListenError", "onBargeIn", "onVoiceIdle", "onUsbCamera", "onAudioDevices", "onMediaButton", "onCamera", "onMemoryPressure", "onPicture")
 
     OnCreate {
       MicLoop.listener = { name, body -> sendEvent(name, body) }
@@ -100,7 +100,11 @@ class SidekickNativeModule : Module() {
     // Back destroys the activity while this module (and the app's code) may live on: spoken
     // questions are then answered by the listen service, as with the app in the background
     // (AskRoute). Home keeps the activity, and the app answers.
-    OnActivityDestroys { MicLoop.appAlive = false }
+    OnActivityDestroys {
+      MicLoop.appAlive = false
+      // The captions screen went with the activity: nothing is heard for it any more.
+      MicLoop.stopCaptions()
+    }
     OnActivityEntersForeground { MicLoop.appAlive = true }
 
     // Entry points: phone assistant role, Quick Settings tile, home-screen widget (EntryPoints.kt).
@@ -353,6 +357,11 @@ class SidekickNativeModule : Module() {
     // A card on screen waits for a yes or no and nothing is said aloud: the follow-up window
     // opens as after a spoken answer, so the owner's spoken reply goes to the card.
     Function("listenForReply") { Voice.listenForReply(context) }
+
+    // Live captions (the captions screen, while it is in front): see Captions.kt.
+    Function("captionsStart") { MicLoop.startCaptions(context) }
+
+    Function("captionsStop") { MicLoop.stopCaptions() }
 
     Function("voiceEngine") { Voice.engineName(context) }
 

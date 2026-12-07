@@ -181,6 +181,12 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['app_setting', 'Delete everything Sidekick has saved', { setting: 'delete_everything' }],
   ['app_setting', 'Make an encrypted backup file of my Sidekick data', { setting: 'backup' }],
   ['app_setting', 'Restore Sidekick from my backup file', { setting: 'backup' }],
+  // Live captions (made up): the listening tool with captions set; Listen itself without it.
+  ['listening', 'Show live captions', { captions: true }],
+  ['listening', 'Turn on subtitles for what people are saying', { captions: true }],
+  ['listening', "I can't hear well, show me what they are saying as text", { captions: true }],
+  ['listening', 'Stop listening to the room', { on: false, captions: /^(false)?$/ }],
+  ['listening', 'Listen in the background again', { on: true, captions: /^(false)?$/ }],
   ['weather', 'When will it next rain?'],
   ['app_setting', 'Set Sidekick as my default assistant', { setting: 'phone_assistant' }],
   ['help', 'Tell me what you can do', { about: 'features' }],
