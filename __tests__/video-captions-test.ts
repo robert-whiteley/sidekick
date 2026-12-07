@@ -240,3 +240,23 @@ test('a video as text puts the on-screen text between the pictures and the speec
   expect(t.indexOf('Text on screen')).toBeLessThan(t.indexOf('What is said'));
   expect(videoText({ noSpeech: true })).toContain("can't be read");
 });
+
+describe('a video link as text', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { videoLinkText, NO_WORDS_NOTE } = require('@/video/link-video');
+
+  test('the page, then what is said with its times, then the text on screen', () => {
+    const t = videoLinkText({
+      base: 'Video: Walk\nBy: A',
+      cues: parseCues(SRT),
+      screen: [{ atMs: 12_500, text: 'OAKWOOD PRIMARY SCHOOL' }],
+    });
+    expect(t.indexOf('Video: Walk')).toBe(0);
+    expect(t.indexOf('[0:03] Okay')).toBeGreaterThan(t.indexOf('Video: Walk'));
+    expect(t).toContain("[0:52] Remember to buy oat milk, and call Priya at five o'clock.");
+    expect(t.indexOf('Text on screen')).toBeGreaterThan(t.indexOf('[0:52]'));
+    expect(t).toContain('[0:12] OAKWOOD PRIMARY SCHOOL');
+    expect(videoLinkText({ base: 'Video: Walk', cues: [], screen: [] })).toBe('Video: Walk');
+    expect(NO_WORDS_NOTE).toMatch(/could not get the words/);
+  });
+});

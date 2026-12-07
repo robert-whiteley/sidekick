@@ -236,7 +236,32 @@ const CAN = {
 };
 // Made up, after feedback from the phone (1.0.1): the app's own chat, data, controls and camera
 // against the phone's, and feedback about the app.
-const APP: [string, string, string[], { prev?: { q: string; a: string } }?][] = [
+const APP: [
+  string,
+  string,
+  string[],
+  { prev?: { q: string; a: string }; device?: { cameraOn?: boolean } }?,
+][] = [
+  // After the live feed stopped its last view is kept, so the sorter is told the camera is on
+  // (assistant.ts): a hint on the answer before is the camera looking again, not a phone search.
+  [
+    'cam-again-train',
+    "No, it's next to a train track, try again",
+    ['do:look'],
+    {
+      prev: { q: 'What am I looking at?', a: 'It looks like a grey metal box on a pole.' },
+      device: { cameraOn: true },
+    },
+  ],
+  [
+    'cam-again-hint',
+    'It was a sign by the railway. What did it say?',
+    ['do:look'],
+    {
+      prev: { q: 'What am I looking at?', a: 'It looks like a grey metal box on a pole.' },
+      device: { cameraOn: true },
+    },
+  ],
   ['app-clear-chat', 'Delete the chat', ['do:new_chat']],
   ['app-clear-chat2', 'Clear this conversation', ['do:new_chat']],
   ['app-wipe-all', 'Delete everything Sidekick has saved', ['do:app_setting']],

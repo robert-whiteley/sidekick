@@ -1,0 +1,90 @@
+# Builds the fast live-frame embedder files (bench/frames/export_tinyclip.py: TinyCLIP 39M/16
+# int8 ONNX exports plus OpenAI CLIP's merge list) and publishes them as the `models-frames-1`
+# release the app downloads from (FAST_EMBED_FILES in src/engine/models.ts). If the files the
+# runner builds differ from the SHA-256 values in models.ts (an export is not always
+# byte-reproducible), the release gets the files just built and a PR updates models.ts to match.
+name: Models frames
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: models-frames-1
+      WEIGHTS: https://github.com/wkcn/TinyCLIP-model-zoo/releases/download/checkpoints/TinyCLIP-ViT-39M-16-Text-19M-YFCC15M.pt
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tools
+        run: |
+          python3 -m pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.15.0 torchvision==0.29.2
+          python3 -m pip install --quiet open_clip_torch==4.2.2 onnx==1.23.2 onnxruntime==1.32.0 onnxscript==0.7.2 ftfy numpy
+      - name: Weights (the authors' checkpoint, MIT)
+        run: curl -fsSL -o "$RUNNER_TEMP/tinyclip39.pt" "$WEIGHTS"
+      - name: Convert and quantise
+        working-directory: ${{ runner.temp }}
+        run: |
+          python3 "$GITHUB_WORKSPACE/bench/frames/export_tinyclip.py" tinyclip39.pt
+          mkdir out
+          mv tinyclip39_vis_int8.onnx out/tinyclip-39m-vision-int8.onnx
+          mv tinyclip39_txtf_int8.onnx out/tinyclip-39m-text-int8.onnx
+          mv clip-bpe-merges.txt out/clip-bpe-merges.txt
+          ls -l out
+          # The weights must have been quantised to int8 (about 40 MB each), not left as float32.
+          test "$(stat -c %s out/tinyclip-39m-vision-int8.onnx)" -lt 60000000
+          test "$(stat -c %s out/tinyclip-39m-text-int8.onnx)" -lt 60000000
+      - name: Compare with models.ts
+        id: cmp
+        run: |
+          python3 - <<'PY'
+          import hashlib, os, re, json
+          src = open('src/engine/models.ts').read()
+          block = src[src.index('export const FAST_EMBED_FILES'):]
+          out = os.path.join(os.environ['RUNNER_TEMP'], 'out')
+          rows, same = {}, True
+          for name in sorted(os.listdir(out)):
+              data = open(os.path.join(out, name), 'rb').read()
+              sha, n = hashlib.sha256(data).hexdigest(), len(data)
+              m = re.search(r"name: '%s',\s*url: [^\n]*\n\s*sha256: '([0-9a-f]{64})',\s*bytes: (\d+)" % re.escape(name), block)
+              ok = bool(m) and m.group(1) == sha and int(m.group(2)) == n
+              same = same and ok
+              rows[name] = (sha, n)
+              print(name, sha, n, 'matches models.ts' if ok else 'DIFFERS from models.ts')
+          json.dump(rows, open(os.path.join(os.environ['RUNNER_TEMP'], 'hashes.json'), 'w'))
+          open(os.environ['GITHUB_OUTPUT'], 'a').write('same=%s\n' % str(same).lower())
+          PY
+      - name: Release
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Fast frame embedder (TinyCLIP 39M/16, MIT)" \
+              --notes "int8 ONNX exports of Microsoft's TinyCLIP ViT-39M/16 + Text-19M (MIT) and OpenAI CLIP's byte-pair merge list (MIT). Built by the Models frames workflow with bench/frames/export_tinyclip.py. See THIRD_PARTY_NOTICES.md."
+          fi
+          gh release upload "$TAG" "$RUNNER_TEMP"/out/* --clobber
+      - name: Pull request for models.ts when the hashes moved
+        if: steps.cmp.outputs.same != 'true'
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          rows = json.load(open(os.path.join(os.environ['RUNNER_TEMP'], 'hashes.json')))
+          p = 'src/engine/models.ts'
+          s = open(p).read()
+          i = s.index('export const FAST_EMBED_FILES')
+          head, block = s[:i], s[i:]
+          for name, (sha, n) in rows.items():
+              block = re.sub(r"(name: '%s',\s*url: [^\n]*\n\s*sha256: ')[0-9a-f]{64}(',\s*bytes: )\d+" % re.escape(name), r"\g<1>%s\g<2>%d" % (sha, n), block, count=1)
+          open(p, 'w').write(head + block)
+          PY
+          git diff --stat
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          B="chore/models-frames-hashes-$GITHUB_RUN_ID"
+          git checkout -b "$B"
+          git commit -am "models: SHA-256 and sizes of the frames release files as built"
+          git push origin "$B"
+          # Actions may not be allowed to open pull requests in this repository: then the branch stays.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pulls" -f title="models: hashes of the models-frames-1 files" -f head="$B" -f base=main \
+            -f body="The Models frames workflow built the files it published and their SHA-256 values differ from src/engine/models.ts (the export is not byte-reproducible). This updates FAST_EMBED_FILES to the published files." || echo "::warning::Could not open the pull request; open one from branch $B."

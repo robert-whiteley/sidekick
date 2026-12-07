@@ -212,6 +212,32 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     outDir: string,
     maxEdge: number,
   ): Promise<{ durationMs: number; frames: { path: string; atMs: number }[] }>;
+  /**
+   * A web page that needs JavaScript, loaded in a browser view nobody sees and read (Android
+   * WebView, iPhone WKWebView): nothing kept, no way into the app, public addresses only, a
+   * time limit. Null when it could not be shown. Called only by src/web/render.ts.
+   */
+  renderPage?(
+    url: string,
+    userAgent: string,
+    timeoutMs: number,
+    maxChars: number,
+  ): Promise<{ url: string; title: string; html: string; text: string } | null>;
+  /**
+   * A video link read in a player nobody sees (Android WebView, iPhone WKWebView): nothing
+   * downloaded or kept, the page can't call the app. [videoPlayerStep] asks the page to run one
+   * of a fixed list of steps, [videoPlayerPoll] reads back what it queued as a JSON list. Called
+   * only by src/video/player.ts. Start resolves false when the view could not be shown.
+   */
+  videoPlayerStart?(
+    url: string,
+    userAgent: string,
+    script: string,
+    timeoutMs: number,
+  ): Promise<boolean>;
+  videoPlayerStep?(name: string, argsJson: string): boolean;
+  videoPlayerPoll?(): Promise<string>;
+  videoPlayerStop?(): void;
   /** Android 11+: the system "Save this network?" sheet for a Wi-Fi QR code; false if not shown. */
   wifiAddNetwork?(ssid: string, password: string | null, security: string): boolean;
   /** Android: long-press app icon shortcuts (Ask, Listen, Camera, Remember this). */
@@ -308,6 +334,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   embed(modelPath: string, texts: string[], dims: number): Promise<number[][]>;
   /** Normalised photo embeddings in the same space as [embed] (needs the text+vision model). */
   embedImages(modelPath: string, photoPaths: string[], dims: number): Promise<number[][]>;
+  /**
+   * Android: the unit vector (512 numbers) of a question's 77 CLIP token ids from the fast text
+   * model, in the space of the live frames' fast vectors (FastEmbedder.kt).
+   */
+  embedTextFast(modelPath: string, ids: number[]): Promise<number[]>;
   embedUnload(): Promise<void>;
   /**
    * Phone search: a small upright JPEG copy of an allowed photo (Android: content:// or file://;
@@ -479,6 +510,13 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   healthAllowed?(kind: string): Promise<boolean>;
   healthRequest?(kind: string): Promise<boolean>;
   healthRead?(kind: string, from: number, to: number): Promise<string>;
+  /** iPhone only: the next share left by the Share sheet's Sidekick (ios/ShareInbox.swift): JSON SharedItem. */
+  shareTake?(): string | null;
+  // iPhone only: Apple Home (ios/HomeKit.swift; src/integrations/homekit.ts).
+  homeKitStatus?(): string;
+  homeKitList?(): Promise<string>;
+  homeKitWrite?(id: string, name: string, value: number): Promise<boolean>;
+  homeKitRunScene?(id: string): Promise<boolean>;
   /** Android: pin an input/output by key (null = recommended). */
   audioSetOverride(input: string | null, output: string | null): void;
   /** Android: a button-press ask started/ended (allows the Bluetooth headset mic meanwhile). */

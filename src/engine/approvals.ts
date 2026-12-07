@@ -121,7 +121,21 @@ export function requestApproval(
 }
 
 /** What a tool's handler will use that the arguments alone don't show: the found file to share. */
-function extraFor(tool: string, args: Record<string, unknown>) {
+async function extraFor(tool: string, args: Record<string, unknown>) {
+  // Smart home: the card names where the command goes (the user's own Home Assistant box, or
+  // Apple Home on this iPhone); the devices are named on the card that follows the pick.
+  if (tool === 'smart_home') {
+    /* eslint-disable @typescript-eslint/no-require-imports */
+    const ha =
+      require('@/integrations/home-assistant') as typeof import('@/integrations/home-assistant');
+    const hk = require('@/integrations/homekit') as typeof import('@/integrations/homekit');
+    /* eslint-enable @typescript-eslint/no-require-imports */
+    const box = await ha.homeAssistantConfig().catch(() => null);
+    const app = box ? 'Home Assistant' : hk.homeKitAvailable() ? 'Apple Home' : 'Home Assistant';
+    const verb =
+      args.do === 'state' ? 'Read the state of devices' : `Smart home: ${String(args.do)}`;
+    return { app, action: verb };
+  }
   if (tool === 'file_action' && args.do === 'share') {
     const item = foundItem();
     if (!item) return {};
@@ -162,7 +176,7 @@ export async function gateTool(
       ok: false,
       text: 'A routine can’t do that: it needs your tap on a card, so ask me in the chat.',
     };
-  const extra = extraFor(tool, args);
+  const extra = await extraFor(tool, args);
   for (const a of extra.attachments ?? []) nameAttachment(a.uri);
   const req = requestFor(tool, args, extra, declared);
   const d = await requestApproval(req, routine);

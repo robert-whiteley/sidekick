@@ -42,12 +42,18 @@ object Intents {
       false
     }
 
-  fun setAlarm(ctx: Context, activity: Activity?, hour: Int, minute: Int, label: String): Boolean {
+  /**
+   * [days]: the weekdays it repeats on, 0 = Sunday to 6 = Saturday; none for a single alarm. They
+   * become java.util.Calendar day numbers (Sunday 1 to Saturday 7), as EXTRA_DAYS wants.
+   */
+  fun setAlarm(ctx: Context, activity: Activity?, hour: Int, minute: Int, label: String, days: List<Int> = emptyList()): Boolean {
     val i = Intent(AlarmClock.ACTION_SET_ALARM)
       .putExtra(AlarmClock.EXTRA_HOUR, hour)
       .putExtra(AlarmClock.EXTRA_MINUTES, minute)
       .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
     if (label.isNotBlank()) i.putExtra(AlarmClock.EXTRA_MESSAGE, label)
+    val repeat = days.filter { it in 0..6 }.map { it + 1 }.distinct()
+    if (repeat.isNotEmpty()) i.putIntegerArrayListExtra(AlarmClock.EXTRA_DAYS, ArrayList(repeat))
     return start(ctx, activity, i)
   }
 

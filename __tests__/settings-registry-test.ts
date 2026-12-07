@@ -184,6 +184,8 @@ describe('every setting is in the registry', () => {
     deleteFollowup: 'item',
     dismissFollowup: 'item',
     updateFollowup: 'item',
+    homeKitAvailable: 'read',
+    homeKitStatus: 'read',
     deletePlace: 'item',
     renamePlace: 'item',
   };
@@ -249,6 +251,11 @@ describe('every setting is in the registry', () => {
   const DATA_ROWS: [file: string, has: string, why: string][] = [
     ['app/settings/connections/index.tsx', 'label={i.name}', 'an app from the integrations list'],
     ['app/settings/routines.tsx', 'title={r.action}', 'one of the user’s routines'],
+    [
+      'features/settings/NotificationApps.tsx',
+      'label={a.app}',
+      'an app that posted a notification',
+    ],
     ['features/settings/ui.tsx', 'title={props.label}', 'the row component itself'],
   ];
   /** The opening tag that starts at [from], up to its closing `>`. */

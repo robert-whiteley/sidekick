@@ -427,7 +427,7 @@ describe('running a tool', () => {
     await runTool('alarm', { do: 'snooze' }, 'snooze', quiet, NOW);
     await runTool('alarm', { do: 'show' }, 'show my alarms', quiet, NOW);
     expect(jest.mocked(planIntent).mock.calls.map((c) => c[0])).toEqual([
-      { type: 'alarm', hour: 7, minute: 0, label: '' },
+      { type: 'alarm', hour: 7, minute: 0, label: '', days: [] },
       { type: 'cancelAlarm', hour: 7, minute: 0 },
       { type: 'cancelAlarm', hour: null, minute: null },
       { type: 'snoozeAlarm' },

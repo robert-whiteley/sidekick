@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import dev.sidekick.engine.camera.cameraFrameFunctions
+import dev.sidekick.engine.frames.frameFastFunctions
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
@@ -378,6 +379,23 @@ class SidekickNativeModule : Module() {
       VideoFrames.extractAt(context, path, timesMs, outDir, maxEdge)
     }
 
+    // A page that needs JavaScript: loaded in a browser view nobody sees, with nothing kept and
+    // no way into the app, and its text handed back (PageRender.kt). Null when it can't be shown.
+    AsyncFunction("renderPage") { url: String, userAgent: String, timeoutMs: Int, maxChars: Int, promise: Promise ->
+      PageRender.render(context, appContext.currentActivity, url, userAgent, timeoutMs, maxChars) {
+        promise.resolve(it)
+      }
+    }
+
+    // A video the user gave a link to, read in a player nobody sees (VideoPlayer.kt): captions and
+    // pictures, nothing downloaded. The app asks (step) and reads back (poll); the page never calls.
+    AsyncFunction("videoPlayerStart") { url: String, userAgent: String, script: String, timeoutMs: Int, promise: Promise ->
+      VideoPlayer.start(context, appContext.currentActivity, url, userAgent, script, timeoutMs) { promise.resolve(it) }
+    }
+    Function("videoPlayerStep") { name: String, args: String -> VideoPlayer.step(name, args) }
+    AsyncFunction("videoPlayerPoll") { promise: Promise -> VideoPlayer.poll { promise.resolve(it) } }
+    Function("videoPlayerStop") { VideoPlayer.stop() }
+
     // Wi-Fi from a QR code: the system "Save this network?" sheet (Android 11+); false if not shown.
     Function("wifiAddNetwork") { ssid: String, password: String?, security: String -> Codes.addWifi(context, ssid, password, security) }
 
@@ -691,6 +709,7 @@ class SidekickNativeModule : Module() {
     Function("cameraStatus") { dev.sidekick.engine.camera.LiveCapture.status() }
     Function("cameraHold") { hold: Boolean -> dev.sidekick.engine.camera.LiveCapture.holdForAnswer(hold) }
     cameraFrameFunctions { context }
+    frameFastFunctions()
     Function("cameraFramesDrain") { max: Int? -> dev.sidekick.engine.camera.FrameJournal.drain(context, max ?: Int.MAX_VALUE) }
     Function("cameraLatestFrames") { n: Int -> dev.sidekick.engine.camera.LiveCapture.latestFrames(context, n) }
     AsyncFunction("cameraVideoBetween") { fromMs: Double, toMs: Double ->

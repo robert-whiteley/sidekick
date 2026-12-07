@@ -24,9 +24,13 @@ import { sampleTimes, screenTextLines, TIMELINE } from '@/video/timeline';
 import { addSharedFile, readPdf } from '@/memory/sources';
 import { clipText, type WebSource } from '@/web/lookup-logic';
 import { isOnline } from '@/web/lookup';
-import { joinLinks, linkProblem, urlCount, urlsIn } from '@/web/link-logic';
+import { joinLinks, linkProblem, NO_CAPTIONS_NOTE, urlCount, urlsIn } from '@/web/link-logic';
 import { fetchLink } from '@/web/page';
 import { siteOf } from '@/web/page-logic';
+import { renderInBrowser } from '@/web/render';
+import { openAtLink, youtubeId } from '@/video/links';
+import { canReadVideo, readVideoLink, rememberVideo } from './video-link';
+import { videoReading } from './video-reading';
 import { answerStopped, askLlm } from './llm';
 import { queueOnline } from './online-queue';
 import { getSettings } from './settings';
@@ -521,6 +525,8 @@ type LinkRead =
       note?: string;
       /** A file behind the link, read like an attached one (a single link in the chat). */
       attachment?: Attachment;
+      /** A video link: the answer carries "Open at m:ss". */
+      video?: boolean;
     }
   | { ok: false; url: string; offline?: boolean; why: string };
 
@@ -551,8 +557,9 @@ async function readLink(
   url: string,
   onStatus: (line: string) => void,
   inChat: boolean,
+  offRecord = false,
 ): Promise<LinkRead> {
-  const r = await fetchLink(url);
+  const r = await fetchLink(url, { render: renderInBrowser });
   if (!r.ok)
     return {
       ok: false,
@@ -562,6 +569,8 @@ async function readLink(
     };
   if (r.kind === 'page') {
     console.log(`[link] page, ${r.page.text.length} chars${r.rendered ? ', rendered' : ''}`);
+    const id = youtubeId(r.page.url) ?? youtubeId(url);
+    if (id && canReadVideo()) return readVideoPage(id, url, r, onStatus, inChat, offRecord);
     return { ok: true, url: r.page.url, title: r.page.title, text: r.page.text, note: r.note };
   }
   console.log(`[link] file: ${logLabel(r.type)}`);
@@ -589,6 +598,74 @@ async function readLink(
   return { ok: true, url: r.url, title: a.name, text: a.text ?? '', note, attachment: a };
 }
 
+let videoRowId = 0;
+
+/** A video page read through the hidden player too (captions with times, pictures, sound). */
+async function readVideoPage(
+  id: string,
+  url: string,
+  r: { page: { url: string; title: string; text: string }; note?: string },
+  onStatus: (line: string) => void,
+  inChat: boolean,
+  offRecord: boolean,
+): Promise<LinkRead> {
+  // The same row under the camera that phone videos use (LiveStatus), with a Stop that ends the read.
+  const row = ++videoRowId;
+  let stopped = false;
+  videoReading.put({ id: row, title: r.page.title }, () => {
+    stopped = true;
+    try {
+      SidekickNative.videoPlayerStop?.();
+    } catch {
+      // Already gone.
+    }
+  });
+  let v: Awaited<ReturnType<typeof readVideoLink>>;
+  try {
+    v = await readVideoLink(
+      url,
+      { text: r.page.text, hadCaptions: r.note !== NO_CAPTIONS_NOTE },
+      {
+        onStatus,
+        wantAudio: inChat,
+        cancelled: () => stopped,
+        onProgress: (progress) => videoReading.put({ id: row, progress }),
+      },
+    );
+  } finally {
+    videoReading.done(row);
+  }
+  if (!offRecord) await rememberVideo(id, url, r.page.title, v.kept);
+  let attachment: Attachment | undefined;
+  if (v.audio) {
+    // No captions: its sound is listened to in the background like a shared recording.
+    const at = Date.now();
+    const rec = startRecording(v.audio.path, r.page.title, at);
+    if (rec.recordingId)
+      attachment = {
+        kind: 'video',
+        name: r.page.title,
+        at,
+        typeLabel: 'Video link',
+        url,
+        recordingId: rec.recordingId,
+        progress: 0,
+        about: v.about,
+        screenText: v.screenText,
+      };
+    else SidekickNative.deleteFile(v.audio.path);
+  }
+  return {
+    ok: true,
+    url: r.page.url,
+    title: r.page.title,
+    text: v.text,
+    note: v.note,
+    attachment,
+    video: true,
+  };
+}
+
 /** The question without the addresses in it (each named "link N"); nothing left: a summary. */
 function questionAbout(question: string, urls: string[]): string {
   let q = question;
@@ -607,6 +684,8 @@ export type LinksAnswer = SharedAnswer & {
   attach?: Attachment;
   /** The exchange was saved to memory here (a file's answer saves itself). */
   saved?: boolean;
+  /** "Open at m:ss": the video link that opens at the time the answer names. */
+  link?: { label: string; href: string };
   /** No link could be reached at all (no internet): the caller keeps the request for later. */
   offline?: boolean;
 };
@@ -630,7 +709,7 @@ async function answerLinks(
   const reads: LinkRead[] = [];
   for (let i = 0; i < urls.length; i++) {
     onStatus(urls.length > 1 ? `Reading link ${i + 1} of ${urls.length}…` : 'Reading the page…');
-    reads.push(await readLink(urls[i], onStatus, inChat && urls.length === 1));
+    reads.push(await readLink(urls[i], onStatus, inChat && urls.length === 1, offRecord));
     if (answerStopped()) break;
   }
   const good = reads.filter((r): r is LinkRead & { ok: true } => r.ok);
@@ -674,6 +753,7 @@ async function answerLinks(
       ...r,
       web: [pageSource(one.url, one.title, one.text)],
       page: a ? undefined : { title: one.title, text: one.text },
+      link: (one.video && openAtLink(r.text, one.url)) || undefined,
     };
   }
   const joined = joinLinks(good.map((g) => ({ url: g.url, title: g.title, text: g.text })));

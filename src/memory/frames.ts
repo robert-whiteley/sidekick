@@ -2,11 +2,14 @@ import { Platform } from 'react-native';
 
 import SidekickNative, { type FrameJournalEntry } from '../../modules/sidekick-native';
 import { EMBED_DIMS, getDb, vecParam } from './db';
+import { ensureFramesVec2, insertFrames } from './timeline';
+import type { FrameInput, FrameSrc } from './video-contract';
+import { FAST_DIMS, FAST_VEC_TYPE } from '@/engine/fast-embed';
 import { placeForFrame } from '@/engine/place-logic';
 import { here } from '@/engine/places';
 import { mayGrowMemory } from '@/engine/storage-guard';
 import { keptFile } from './media-files';
-import { OCR_NO_TEXT, OCR_PENDING, readTextOf } from './photo-ocr';
+import { readTextOf } from './photo-ocr';
 import type { Segment } from '@/features/media/media-logic';
 import { errorLabel } from '@/engine/log';
 import { ftsQuery } from './search-logic';
@@ -32,7 +35,18 @@ export type FrameLine = {
   ocrNeeded: boolean;
   /** Full-resolution still (text or a plate was seen): the photo kept for that moment. */
   stillPath?: string;
+  /** Version 2 lines: the fast model's int8 vector (null: not made), the small picture, quality, lens. */
+  vec2?: number[] | null;
+  thumb?: string;
+  sharp?: number;
+  dark?: number;
+  motion?: number;
+  src?: FrameSrc;
+  lens?: string;
 };
+
+const finite = (x: unknown): number | undefined =>
+  typeof x === 'number' && Number.isFinite(x) ? x : undefined;
 
 /** The live camera exists on Android only. */
 const android = Platform.OS === 'android';
@@ -52,6 +66,19 @@ export function parseFrameLine(line: string): FrameLine | null {
       vector,
       ocrNeeded: !!x.ocrNeeded,
       stillPath: typeof x.stillPath === 'string' ? x.stillPath : undefined,
+      // A fast vector of the wrong size is dropped, not the frame: it is made again later.
+      vec2:
+        Array.isArray(x.vec2) &&
+        x.vec2.length === FAST_DIMS &&
+        x.vec2.every((n) => Number.isFinite(n))
+          ? x.vec2
+          : null,
+      thumb: typeof x.thumb === 'string' ? x.thumb : undefined,
+      sharp: finite(x.sharp),
+      dark: finite(x.dark),
+      motion: finite(x.motion),
+      src: x.src === 'usb' || x.src === 'phone' || x.src === 'ios' ? x.src : undefined,
+      lens: typeof x.lens === 'string' ? x.lens : undefined,
     };
   } catch {
     return null;
@@ -124,38 +151,36 @@ async function ingestNow(): Promise<number> {
     .map(parseFrameLine)
     .filter((f) => !!f);
   if (!frames.length) return 0;
-  const db = await getDb();
   const toRead: number[] = [];
   // Where the phone was (when location is allowed), like every other moment: "what did I see in
   // Leeds" and the Timeline's place name.
   const last = here();
-  await db.transaction(async (tx) => {
-    for (const f of frames) {
-      const p = placeForFrame(f.at, last);
+  // The fast-vector table exists once a frame has such a vector (another model's size starts it anew).
+  if (frames.some((f) => f.vec2)) await ensureFramesVec2(FAST_DIMS, FAST_VEC_TYPE);
+  const inputs: FrameInput[] = frames.map((f) => {
+    const p = placeForFrame(f.at, last);
+    return {
+      at: f.at,
       // The full-resolution still (text or a plate was seen) is the photo kept for that moment.
-      const r = await tx.execute(
-        'INSERT INTO moments (kind, at, text, photo_path, image_embedded, photo_ocr, lat, lon, place) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [
-          'frame',
-          f.at,
-          '',
-          f.stillPath ?? f.path,
-          f.vector ? 1 : 0,
-          f.ocrNeeded ? OCR_PENDING : OCR_NO_TEXT,
-          p?.lat ?? null,
-          p?.lon ?? null,
-          p?.place ?? null,
-        ],
-      );
-      const id = r.insertId!;
-      // Not embedded natively (no model then): the background embedder picks it up.
-      if (f.vector)
-        await tx.execute('INSERT INTO photos_vec (id, embedding) VALUES (?, ?)', [
-          id,
-          vecParam(f.vector),
-        ]);
-      if (f.ocrNeeded) toRead.push(id);
-    }
+      path: f.stillPath ?? f.path,
+      thumb: f.thumb ?? null,
+      src: f.src ?? 'phone',
+      lens: f.lens ?? null,
+      sharp: f.sharp ?? null,
+      dark: f.dark ?? null,
+      motion: f.motion ?? null,
+      // Only a frame with text waits to be read; the others are read, no words.
+      ocrText: f.ocrNeeded ? undefined : '',
+      lat: p?.lat ?? null,
+      lon: p?.lon ?? null,
+      place: p?.place ?? null,
+      vector: f.vector,
+      vec2: f.vec2 ?? null,
+    };
+  });
+  const ids = await insertFrames(inputs);
+  frames.forEach((f, i) => {
+    if (f.ocrNeeded) toRead.push(ids[i]);
   });
   const embedded = frames.flatMap((f) =>
     f.vector ? [{ at: f.at, path: f.path, vector: f.vector }] : [],
