@@ -1084,7 +1084,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'contact_number',
-    desc: "a contact's phone number or email",
+    desc: 'my contacts: people, numbers, emails',
     kind: 'info',
     args: { name: req() },
   },

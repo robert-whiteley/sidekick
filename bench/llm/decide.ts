@@ -12,7 +12,7 @@
 import { writeFileSync } from 'fs';
 
 import { decideRequest } from '@/engine/decide';
-import { DECIDE_TOOLS, decisionLabel, type Heard } from '@/engine/decide-logic';
+import { DECIDE_TOOLS, decisionLabel, heardLine, type Heard } from '@/engine/decide-logic';
 import type { DeviceState } from '@/engine/device-tools-logic';
 import { askLlm } from '@/engine/llm';
 
@@ -89,6 +89,11 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   // From the phone (Pixel 5, build d00fc85): "Jump forward 30 seconds" set a 30 s timer, "Go back
   // 15 seconds" repeated the last reply, "Cancel all my timers" turned off an alarm. The near
   // misses next to them (a timer of 30 seconds, "repeat that", an alarm) keep their tool.
+  // Pixel 5, d00fc85: contacts went to the notifications (texts) and to a web lookup.
+  ['con-which-sam', 'Which contacts are called Sam?', ['do:contact_number']],
+  ['con-sam-number', "What is Sam Lee's phone number?", ['do:contact_number']],
+  ['con-near-texts', 'Read my texts from Sam', ['do:texts']],
+  ['con-near-web-number', 'Look up the phone number of Heathrow airport', ['lookup']],
   ['seek-back', 'Go back 15 seconds', ['do:media']],
   ['seek-ahead', 'Skip ahead 30 seconds', ['do:media']],
   ['seek-rewind', 'Rewind 10 seconds', ['do:media']],
@@ -447,6 +452,12 @@ const FOLLOW: [string, string, { q: string; a: string }, string[]][] = [
   ['fu-ja-yes', 'はい、お願いします', LOOK, ['lookup']],
   ['fu-french', 'and in French?', TR, ['do:translate', 'answer']],
   ['fu-zh-french', '法语呢？', TR, ['do:translate', 'answer']],
+  [
+    'fu-ten',
+    'Make it ten',
+    { q: 'Set a timer for five minutes', a: 'Timer set for 5 minutes.' },
+    ['do:timer'],
+  ],
   ['fu-730', 'make it 7:30', { q: 'Set an alarm for 7', a: 'Alarm set for 7:00.' }, ['do:alarm']],
   // A correction to a fact just told (5 Dec): the new value replaces the old one (tools.ts).
   [
@@ -815,6 +826,22 @@ const HEARD: [string, string, string, Heard['voice'], string[]][] = [
     'owner',
     ['answer', 'lookup'],
   ],
+  // Pixel 5, d00fc85: "Hey Sidekick, text Sam that I'm running late" was ignored; a mention of
+  // texting in talk about Sidekick still is.
+  [
+    'heard-text-sam',
+    "text Sam that I'm running late",
+    "Hey Sidekick, text Sam that I'm running late",
+    'owner',
+    ['do:message'],
+  ],
+  [
+    'heard-text-near',
+    'and it texted Sam by itself, which was funny.',
+    'I asked my sidekick to try it and it texted Sam by itself, which was funny.',
+    'unknown',
+    ['ignore'],
+  ],
   [
     'heard-boil',
     'what is the boiling point of water?',
@@ -953,7 +980,8 @@ const ITEMS: Item[] = [
     id,
     q,
     want,
-    heard: { line, voice },
+    // As the app hands it over: the wake phrase that opens the line is cut off (heardLine).
+    heard: heardLine({ heard: line, called: true, voice })!,
     group: 'heard' as const,
   })),
   ...WINDOW.map(([id, q, prev, voice, want]) => ({

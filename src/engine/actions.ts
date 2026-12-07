@@ -1049,6 +1049,17 @@ export async function answerReadBack(
     return { kind: 'reply', text: 'Cancelled.' };
   }
   const d = drafts.get(id)!;
+  if (r.kind === 'to') {
+    // Who it goes to ("Sam Lee."): looked up in the contacts, as when the card was made.
+    if (d.kind !== 'message' && d.kind !== 'email' && d.kind !== 'call')
+      return { kind: 'reply', text: "I can't change that one by voice. Tap Edit." };
+    const c = await findContact(r.text).catch(() => null);
+    const to = d.kind === 'email' ? c?.emails[0] : c?.phones[0];
+    if (!c || !to) return { kind: 'reply', text: `I can't find ${r.text} in your contacts.` };
+    drafts.update(id, { name: c.name, to });
+    const text = beginReadBack(id, now) ?? 'Changed.';
+    return { kind: 'reply', text, readBackId: id };
+  }
   const fields = editedFields(d, r);
   if (!fields) return { kind: 'reply', text: "I can't change that one by voice. Tap Edit." };
   drafts.update(id, fields);

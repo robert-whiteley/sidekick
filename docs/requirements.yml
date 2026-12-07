@@ -391,6 +391,30 @@ requirements:
     evidence:
       - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/integrations/NotificationFilterTest.kt'
     device: 'docs/retest/claude-media-seek-timers.md: step 3, the digest during a model download'
+  - id: contacts-routing
+    req: '"Which contacts are called Sam?" and "What is Sam Lee''s phone number?" go to the contacts tool, not the notifications or a web lookup'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: bench/llm/decide.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 4, contacts by name'
+  - id: followup-after-action
+    req: 'A follow-up to what a tool just did ("Make it ten" after a timer) modifies it, and a spoken name changes who a call, text or email card goes to'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/readback-flow-test.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 5, make it ten and a changed recipient'
+  - id: heard-wake-stripped
+    req: 'The wake phrase that opens a heard line is cut off before the sorter reads it ("Hey Sidekick, text Sam ..." is a request, not ignored)'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/decide-test.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 6, a spoken text request'
   - id: app-int-pim-depth
     req: 'Calendar, contacts, reminders and clock depth: create, read, update and delete inside the integrated apps from Sidekick'
     source: '2026-11-29T15:08:00Z'

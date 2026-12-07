@@ -857,7 +857,7 @@ export function AskScreen({
       }),
       SidekickNative.addListener('onQuestion', (e) => {
         clearBargeWait();
-        askRef.current(e.text, e.followUp, heardLine(e));
+        askRef.current(e.text, e.followUp, heardLine(e, getSettings().wakePhrase));
       }),
       // Talking over the answer stops it (natively): what is said next is asked first.
       SidekickNative.addListener('onBargeIn', () => {

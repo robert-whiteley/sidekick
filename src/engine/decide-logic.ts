@@ -8,6 +8,7 @@
  * Pure; tested in __tests__/decide-test.ts.
  */
 import { TOOLS, type ToolSpec } from './tools-logic';
+import { DEFAULT_WAKE_PHRASE, wakeVariants } from './wake-word';
 
 /**
  * Tools the model can name: everything that acts or reads the phone, and recaps (their own
@@ -351,17 +352,40 @@ export const REPLY_IGNORE_LINE =
   'answer\n';
 
 /**
+ * "Hey Sidekick, text Sam that I'm running late" -> "text Sam that I'm running late": the wake
+ * phrase that opens a heard line is the call itself, not part of the request (left in, the
+ * sorter took the line for talk to someone else and ignored it, Pixel 5 d00fc85). The whole
+ * phrase may be followed by anything; the bare name only by a comma or colon ("Sidekick, what
+ * ..."), so "Sidekick is a daft name for a dog" stays whole for the sorter. A line that is the
+ * call and nothing more is kept.
+ */
+export function withoutWake(line: string, wakePhrase = DEFAULT_WAKE_PHRASE): string {
+  const esc = (x: string) =>
+    x
+      .trim()
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/\s+/g, '\\s+');
+  const [full, name] = wakeVariants(wakePhrase);
+  const alt = [`${esc(full)}\\b[\\s,.!?:;-]*`, ...(name ? [`${esc(name)}\\b\\s*[,:]\\s*`] : [])];
+  const rest = line.replace(new RegExp(`^(?:${alt.join('|')})`, 'i'), '').trim();
+  return rest || line;
+}
+
+/**
  * The heard line of a spoken question (the native onQuestion event): one that named Sidekick,
  * or (no name) one heard in the reply window after Sidekick answered or asked. Both are given
  * the ignore choice; a line the app itself took (push-to-talk) has no heard line.
  */
-export function heardLine(e: {
-  heard?: string;
-  called?: boolean;
-  followUp?: boolean;
-  voice?: string;
-}): Heard | undefined {
-  const line = e.heard?.trim();
+export function heardLine(
+  e: {
+    heard?: string;
+    called?: boolean;
+    followUp?: boolean;
+    voice?: string;
+  },
+  wakePhrase?: string,
+): Heard | undefined {
+  const line = withoutWake(e.heard?.trim() ?? '', wakePhrase);
   if (!line || (!e.called && !e.followUp)) return undefined;
   const voice = e.voice === 'owner' || e.voice === 'unsure' ? e.voice : 'unknown';
   return e.called ? { line, voice } : { line, voice, reply: true };
@@ -580,7 +604,7 @@ const COLD_GLOSS: Record<string, string> = {
   scan: 'read a QR code or barcode',
   list_watches: 'what the camera watches for',
   add_contact: 'save a new contact',
-  contact_number: "a contact's number or email",
+  contact_number: "who is in my contacts; a contact's number or email",
   change_contact: 'change a contact',
   delete_contact: 'delete a contact',
   note: 'my notes: write, read, find, add to, delete',
