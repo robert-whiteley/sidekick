@@ -1,0 +1,17 @@
+# gitleaks v8 config: the default rules plus one narrow allowlist.
+title = "Sidekick"
+
+[extend]
+useDefault = true
+
+# The made-up UUID in the app-intents test is a fixture, not a key. A fingerprint entry in
+# .gitleaksignore changes with every squash commit, so this matches by path and value instead.
+# Only the generic-api-key rule, only that file: a real secret anywhere else, or a different
+# rule firing in that file, is still reported.
+[[allowlists]]
+description = "Made-up UUID fixture in the app-intents test"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^__tests__/app-intents-test\.ts$''']
+regexTarget = "match"
+regexes = ['''(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}''']
