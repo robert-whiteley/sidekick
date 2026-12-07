@@ -290,6 +290,7 @@ const table: Record<string, string> = {
   'Spoken answers off. Tap to turn on.': 'Gesproken antwoorden uit. Tik om in te schakelen.',
   'Spoken answers on. Tap to mute.': 'Gesproken antwoorden aan. Tik om te dempen.',
   'Stop speaking and mute answers': 'Stop met spreken en demp antwoorden',
+  'Show the whole answer': 'Toon het hele antwoord',
   'Stop reading aloud': 'Stoppen met voorlezen',
   Storage: 'Opslag',
   'Suggest follow-ups': 'Vervolgvragen voorstellen',

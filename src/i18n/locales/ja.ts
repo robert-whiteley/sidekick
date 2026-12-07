@@ -284,6 +284,7 @@ const table: Record<string, string> = {
   'Spoken answers off. Tap to turn on.': '音声での回答はオフです。タップしてオンにします。',
   'Spoken answers on. Tap to mute.': '音声での回答はオンです。タップするとミュートします。',
   'Stop speaking and mute answers': '読み上げを止めて回答をミュート',
+  'Show the whole answer': '回答をすべて表示',
   'Stop reading aloud': '読み上げを停止',
   Storage: 'ストレージ',
   'Suggest follow-ups': 'フォローアップを提案',

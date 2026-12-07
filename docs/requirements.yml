@@ -1919,3 +1919,19 @@ requirements:
     evidence:
       - 'doc: docs/research/assistant-annoyances.md'
     note: 'Bench numbers go here once the run is in.'
+  - id: qol-bar-cards
+    req: 'Every approval and consent card (including Just this once / Always allow online) shows in the docked Ask bar on pages, with its buttons'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/askbar-approval-test.tsx'
+    device: 'docs/retest/claude-qol-actions.md: docked bar'
+  - id: qol-bar-compact
+    req: 'The docked bar shows an answer as a compact tappable line so it never covers a page button, and puts the keyboard away on send and when the page is dragged'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/askbar-approval-test.tsx'
+    device: 'docs/retest/claude-qol-actions.md: docked bar'

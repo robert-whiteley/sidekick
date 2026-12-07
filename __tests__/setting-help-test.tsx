@@ -245,6 +245,9 @@ describe('in Settings', () => {
         chatTail([user(sent[0]), reply('Yes, it reads answers aloud there too.')]),
       ),
     );
+    // The answer is a compact line (it must not cover the page); a tap opens the exchange.
+    expect(screen.getByText('Yes, it reads answers aloud there too.')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Show the whole answer'));
     expect(
       screen.getByText(
         'About the “Speak answers” setting (speak_answers): does it work in the car?',

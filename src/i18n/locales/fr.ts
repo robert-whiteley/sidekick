@@ -292,6 +292,7 @@ const table: Record<string, string> = {
   'Spoken answers off. Tap to turn on.': 'Réponses vocales désactivées. Touchez pour les activer.',
   'Spoken answers on. Tap to mute.': 'Réponses vocales activées. Touchez pour couper le son.',
   'Stop speaking and mute answers': 'Arrêter la voix et couper les réponses vocales',
+  'Show the whole answer': 'Afficher toute la réponse',
   'Stop reading aloud': 'Arrêter la lecture à voix haute',
   Storage: 'Stockage',
   'Suggest follow-ups': 'Proposer des suites',
