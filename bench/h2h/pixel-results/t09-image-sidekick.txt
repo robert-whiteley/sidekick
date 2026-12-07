@@ -1,0 +1,57 @@
+Navigate up
+Assistant
+Vibrate on send and listen, On (Recommended)
+On (Recommended)
+Model
+AI model, Recommended for this phone, or a fixed model.
+AI model
+Recommended for this phone, or a fixed model.
+
+Make pictures, Draw pictures on this phone.
+Make pictures
+Draw pictures on this phone.
+
+Better models, Automatic (Recommended)
+Better models
+Automatic (Recommended)
+Talking to Sidekick
+Wake word
+Hey Sidekick
+Save wake word
+Save wake word
+Speak answers
+Speak answers
+Say answers out loud.
+Speak answers
+Stop listening by itself when I pause
+Stop listening by itself when I pause
+After you tap the mic, stop listening when you pause for a few seconds.
+Stop listening by itself when I pause
+Forget my voice
+Forget my voice
+Delete what Sidekick learned of how you sound; it learns it again from your next questions.
+Follow-ups
+Sidekick
+Open chat
+Open chat
+Close the answer
+
+Draw a picture of a cat wearing a top hat.
+Draw a picture of a cat wearing a top hat.
+Open full screen
+00:00:00
+Share
+Share
+Save to Pictures/Sidekick
+Save to Pictures/Sidekick
+Other folder
+Other folder
+Here's “a cat wearing a top hat”, made on this phone in 30 s. It's kept in your chat; Save puts a copy in your phone's gallery.
+Here's “a cat wearing a top hat”, made on this phone in 30 s. It's kept in your chat; Save puts a copy in your phone's gallery.
+Copy
+
+Share
+
+Report this picture
+Report this picture
+Ask Sidekick

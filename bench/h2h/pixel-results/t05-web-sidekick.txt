@@ -1,0 +1,28 @@
+Navigate up
+Make pictures
+Ask Sidekick to draw something and it makes the picture on this phone.
+Download
+Agree and download (0.7 GB)
+Agree and download (0.7 GB)
+By downloading you agree to the terms below.
+Terms
+Sidekick can draw pictures on your phone with an optional picture model, SDXS-512. You agree to these terms when you download it, and they apply to every picture you make with it.
+The model's licence
+SDXS-512 (by IDKiro) is built from DreamShaper and Stable Diffusion 1.5. It is licensed under the CreativeML Open RAIL++-M licence, and the models it comes from under the CreativeML OpenRAIL-M licence. Both allow any use, including commercial use, except the uses listed below, and require everyone who uses the model to follow that list. The full licences: CreativeML Open RAIL++-M (https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md) and CreativeML OpenRAIL-M (https://github.com/CompVis/stable-diffusion/blob/main/LICENSE).
+The licensors claim no rights in the pictures you make. You are responsible for the pictures you make and how you use them, and no use of a picture may break this list.
+You agree not to use the model or its pictures
+•  In any way that violates any applicable national, federal, state, local or international law or regulation;
+Sidekick
+Open chat
+Open chat
+Close the answer
+
+What is the weather forecast for London tomorrow?
+What is the weather forecast for London tomorrow?
+The weather needs Online lookup, which is off. It sends only your rough location, to about 1 km, to MET Norway. Tap Approve below to turn it on, and I’ll carry on with what you asked.
+The weather needs Online lookup, which is off. It sends only your rough location, to about 1 km, to MET Norway. Tap Approve below to turn it on, and I’ll carry on with what you asked.
+Copy
+
+Share
+
+Ask Sidekick

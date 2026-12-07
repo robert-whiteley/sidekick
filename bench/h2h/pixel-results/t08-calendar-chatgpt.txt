@@ -1,0 +1,26 @@
+What's on my calendar this week?
+Skybridge
+sandbox
+Suggested plugin
+View details for Google Calendar by OpenAI
+Not now
+Connect Google Calendar
+Worked for a couple of seconds
+Suggesting a Relevant Plugin
+I can help with that! I just need access to your calendar first.
+Please connect Google Calendar using the connection prompt.
+Once connected, I can give you a summary of this week (Monday 7 – Sunday 13 December), including:
+📅 All your meetings and appointments
+🕒 Dates, times and durations
+📍 Locations or meeting links
+⚡ Busy days and free time
+🔔 Upcoming events that need preparation
+I'll organize everything into a clear day-by-day schedule.
+Navigation menu
+New chat
+Edit Menu
+Reply to ChatGPT
+Message
+Attachment
+Dictation
+Start a voice conversation
