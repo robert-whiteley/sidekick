@@ -198,6 +198,11 @@ export function verifyKeeps(reply: string): boolean {
   return !/^\W*no\b/i.test(reply.trim());
 }
 
+/** For frames that did not stand out (recall's nearest, checked): only a clear yes keeps one. */
+export function verifySays(reply: string): boolean {
+  return /^\W*yes\b/i.test(reply.trim());
+}
+
 /**
  * The matches of two embedding spaces (EmbeddingGemma's, and the fast frame model's when the
  * phone has it) as one list. Each list was gated on its own crowd of similarities (a match must
@@ -274,6 +279,8 @@ export type Bundle = {
   /** Nothing to show: "matched" (nothing confident; `closest` is the best weak one) or "kept" (the camera kept nothing then). */
   none?: 'matched' | 'kept';
   closest?: number;
+  /** Pictures attached with a no-match: the nearest frames, weak matches. */
+  nearest?: number;
   /** A clip was asked for, and whether video from then is still kept. */
   clip?: { wanted: boolean; kept: boolean };
 };
@@ -293,12 +300,20 @@ export function bundlePrompt(b: Bundle, now: number = Date.now()): string {
     const moving = b.moving ? `Phone moving: ${b.moving}.\n` : '';
     return frames + moving + heard.replace('Heard then', 'Heard just now');
   }
+  const plain =
+    'Reply in plain words, such as "I didn\'t see that in what I remember". Never say you have no access to personal information or to the camera.';
   if (b.none === 'kept')
-    return 'Camera memory: the camera kept nothing from then (it was off, paused or not saving). Say so; do not guess.\n';
-  if (b.none)
-    return `Camera memory: nothing seen matches this confidently${
-      b.closest != null ? ` (the closest, a weak match, was at ${whenText(b.closest, now)})` : ''
-    }. Say so; do not guess.\n`;
+    return `Camera memory: the camera kept nothing from then (it was off, paused or not saving). Say so; do not guess. ${plain}\n`;
+  if (b.none) {
+    const near = b.nearest
+      ? ` The attached image${b.nearest > 1 ? 's are' : ' is'} the nearest frame${b.nearest > 1 ? 's' : ''} it kept${
+          b.closest != null ? ` (the closest was at ${whenText(b.closest, now)})` : ''
+        }: say they are only the nearest, and what they show, but do not claim the thing is in them.`
+      : b.closest != null
+        ? ` (the closest, a weak match, was at ${whenText(b.closest, now)})`
+        : '';
+    return `Camera memory: nothing seen matches this confidently.${near} Do not guess. ${plain}\n`;
+  }
   const lines: string[] = [];
   const first = b.at[0];
   if (b.count != null)

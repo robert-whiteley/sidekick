@@ -214,6 +214,16 @@ async function needPermission(): Promise<string | null> {
     : 'I need location access for that. You can allow it in Settings → Privacy → Location.';
 }
 
+/**
+ * The spot the car's Bluetooth marked (the last three days), for a question about where the car
+ * is: its place and when. Null when there is none.
+ */
+export async function parkedMark(now: Date): Promise<{ at: number; place: string } | null> {
+  const fixes = await fixesBetween(now.getTime() - 3 * DAY, now.getTime() + 1);
+  const spot = parkedSpot(fixes);
+  return spot ? { at: spot.at, place: await where(spot, true) } : null;
+}
+
 /** Answers a location or weather question, or null when it isn't one. */
 export async function answerLocation(
   question: string,

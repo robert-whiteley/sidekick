@@ -121,7 +121,8 @@ type IntegrationsNative = {
   requestBluetoothOn?(): number;
   dndAccess?(): boolean;
   openDndAccess?(): boolean;
-  setDnd?(on: boolean): boolean;
+  /** untilMs: when a timed Do Not Disturb ends (epoch ms), 0 for no end. */
+  setDnd?(on: boolean, untilMs?: number): boolean;
   canWriteSettings?(): boolean;
   openWriteSettings?(): boolean;
   /** 0-100, or -1 when automatic. */

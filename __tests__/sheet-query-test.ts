@@ -7,6 +7,7 @@ import {
   answerSheetQuestion,
   conditionalTerms,
   groupedFormula,
+  overallRate,
   readShow,
   SHEET_SYSTEM,
   sheetTool,
@@ -133,6 +134,8 @@ test('a new column comes back as a changed sheet that saves as CSV', async () =>
   expect(r.kind).toBe('answer');
   if (r.kind !== 'answer' || !r.sheets) throw new Error('no sheet');
   expect(r.text).toContain('Added the column "With VAT" (3 rows: 12.12, 24.24, 6');
+  // The new column's total is summed in code, not left to the model (h2h F04).
+  expect(r.text).toMatch(/ Total: \d/);
   expect(toCsv(r.sheets[0]).split(/\r?\n/)[1]).toBe('2026-03-02,Ann,10.1,12.12');
   expect(sheets[0].rows[0]).toHaveLength(3);
 });
@@ -251,4 +254,11 @@ test('show named: one result for each group the model lists in groups', async ()
     kind: 'answer',
     formula: '=SUMIFS([Cost],[Team],"Red"); =SUMIFS([Cost],[Team],"Blue")',
   });
+});
+
+test('an average of one column over another is the overall rate: total over total', () => {
+  expect(overallRate('=AVERAGE(sk-test-runs!C:C / sk-test-runs!B:B)')).toBe(
+    '=SUM(sk-test-runs!C:C)/SUM(sk-test-runs!B:B)',
+  );
+  expect(overallRate('=AVERAGE([Amount])')).toBe('=AVERAGE([Amount])');
 });

@@ -75,7 +75,9 @@ import {
 } from '@/web/lookup-logic';
 import type { Moment } from '@/memory/store';
 import { FACT_LIMIT, MEMORY_LIMIT, memoryContext, pickFacts } from './prompt-budget';
+import { scrubChat } from '@/memory/forget-scope-logic';
 import {
+  afterFactsForgotten,
   deleteMoment,
   rememberExchange,
   rememberPhotoQuestion,
@@ -118,7 +120,7 @@ import { askFramePath } from './live-context';
 import { latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { previewFrame, previewOpen } from './camera-preview';
-import { askWithCloserLooks } from './closer-look';
+import { askWithCloserLooks, askWithoutLooks } from './closer-look';
 import { bundlePrompt, lookArgs, type LookArgs } from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
@@ -313,6 +315,15 @@ export function conversation(): Conversation {
 }
 
 setChatStartSource(() => chatPrompt(conversation().state));
+// Forgetting a fact takes it out of the chat too: the turns that carry it and the summary's
+// sentences (memory/forget-scope-logic.ts); the model's chat starts again from what is left.
+afterFactsForgotten?.push((needles) => {
+  const c = conversation();
+  c.state = scrubChat(c.state, needles);
+  saveChatState(c.state);
+  prepareChat(chatPrompt(c.state));
+  lastExchange = c.state.turns.at(-1);
+});
 // The sorter's prompt reads the same in every state of the chat (decide-logic.ts keptTools), so
 // it and the reply pass's are read in once after each load, ahead of the first question.
 setKeptPromptsSource(() => [sorterSystem(!!getSettings().smartHome), REPLY_SYSTEM]);
@@ -1495,7 +1506,13 @@ async function answerRequest(
             onText: t,
             onStatus: status,
           })
-        : askChat(prompt, image, t, o),
+        : askWithoutLooks({
+            images: [],
+            prompt,
+            question: questionLine,
+            ask: (p, _pictures, shown) => askChat(p, null, shown, o),
+            onText: t,
+          }),
     onText,
     undefined,
     opts?.part ? opts.part.previous : recent ? lastExchange : undefined,

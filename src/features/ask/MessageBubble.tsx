@@ -24,7 +24,7 @@ import {
   useCopied,
 } from '@/ui';
 
-import type { ChatMessage } from './chat-logic';
+import { timingLine, type ChatMessage } from './chat-logic';
 import { haptic } from '@/engine/hands-free';
 import { copyText } from './copy';
 import { Icon } from './Icon';
@@ -59,7 +59,7 @@ export function messageActions(
   const user = m.role === 'user';
   const act = (a: MessageAction) => () => onAction?.(m, a);
   haptic('tap');
-  showDialog(user ? 'Your question' : 'Answer', undefined, [
+  showDialog(user ? 'Your question' : 'Answer', user ? undefined : timingLine(m.timing), [
     ...(redo && onAction
       ? [{ text: user ? 'Edit' : 'Try again', onPress: act(user ? 'edit' : 'retry') }]
       : []),
