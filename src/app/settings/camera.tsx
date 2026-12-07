@@ -75,6 +75,11 @@ export default function CameraAudioSettings() {
           value={s.cameraWhileLocked !== false}
           onChange={(v) => set({ cameraWhileLocked: v })}
         />
+        <Row
+          {...st('camera_low_power')}
+          value={s.cameraLowPower === true}
+          onChange={(v) => set({ cameraLowPower: v })}
+        />
         <ChoiceRow
           {...st('describe_camera_frames')}
           options={[

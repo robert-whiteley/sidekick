@@ -25,7 +25,7 @@ const TEXTS = {
   liveSwitch: { android: 'Live memory', ios: 'Live' },
   liveSwitchHint: {
     android: 'Remembers what the camera sees.',
-    ios: 'Sees while Sidekick is open. Nothing is kept.',
+    ios: 'Sees and remembers while Sidekick is open.',
   },
   // Privacy → App lock
   appLockUnavailable: {
@@ -117,8 +117,8 @@ export function platformText(
 /** Replies only the iPhone gives: what it can't do there, and what to do instead. */
 export const IPHONE = {
   liveCameraSettings:
-    'On iPhone the live camera works while Sidekick is open: tap the camera button on the Ask screen and switch Live on, then ask what it sees or ask it to watch for something. iPhone apps can’t film in the background, so nothing is recorded and what the camera saw is not kept. A photo you take is kept if Remember photos is on.',
-  liveCameraOn: 'Camera on. It sees while Sidekick is open; nothing is recorded.',
+    'On iPhone the live camera works while Sidekick is open: tap the camera button on the Ask screen and switch Live on, then ask what it sees or ask it to watch for something. iPhone apps can’t film in the background, so nothing is recorded while it is closed and there is no video; what the camera saw while open is kept as pictures in your memory (not while Off the record). A photo you take is kept if Remember photos is on.',
+  liveCameraOn: 'Camera on. It sees and remembers while Sidekick is open; no video is recorded.',
   watchWhileOpen: 'On iPhone I can only watch while Sidekick is open on the screen.',
   watchNeedsMemory:
     'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Live on.',

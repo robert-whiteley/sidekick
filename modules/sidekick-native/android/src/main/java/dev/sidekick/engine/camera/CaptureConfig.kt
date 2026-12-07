@@ -46,6 +46,8 @@ data class CaptureConfig(
   val ocrEveryMs: Long = 2_000,
   /** Keep filming with the screen off / locked (Recommended); false pauses it until unlocked. */
   val whileLocked: Boolean = true,
+  /** Low-power profile ([CaptureProfile]): a smaller analysis picture, longer sampler windows. */
+  val lowPower: Boolean = false,
 ) {
   companion object {
     fun from(m: Map<String, Any?>?): CaptureConfig {
@@ -80,6 +82,7 @@ data class CaptureConfig(
         fastVisionPath = str("fastVisionPath"),
         ocrEveryMs = num("ocrEveryMs")?.toLong()?.coerceAtLeast(200) ?: d.ocrEveryMs,
         whileLocked = m["whileLocked"] as? Boolean ?: d.whileLocked,
+        lowPower = m["lowPower"] as? Boolean ?: d.lowPower,
       )
     }
   }

@@ -93,7 +93,14 @@ export function relatedIds(distances: Map<number, number>): Set<number> {
 
 export type RecapLine = { at: number; who: string; text: string };
 export type RecapNote = { at: number; text: string };
-export type RecapExtras = { places?: string[]; seen?: string[]; done?: string[]; due?: string[] };
+export type RecapExtras = {
+  places?: string[];
+  /** Scenes of the live camera ("[14:10–14:40] Kitchen: making tea"), oldest first. */
+  scenes?: string[];
+  seen?: string[];
+  done?: string[];
+  due?: string[];
+};
 
 /** Characters of material given to the model (~1,800 tokens): prefill is the wait on a phone. */
 export const RECAP_BUDGET = 7000;
@@ -168,6 +175,7 @@ export function recapPrompt(
   }
   const ex: [string, string[] | undefined][] = [
     ['Places', extras.places],
+    ['Scenes', extras.scenes],
     ['Seen', extras.seen],
     ['To-dos done', extras.done],
     ['Still to do', extras.due],
@@ -202,4 +210,77 @@ export function distinctPlaces(places: (string | null)[]): string[] {
   const out: string[] = [];
   for (const p of places) if (p && !out.includes(p)) out.push(p);
   return out.slice(0, 8);
+}
+
+// --- Pictures of the recap (live-video plan 2.3 #27) ---
+
+/** A scene of the live camera in the span (scenes.ts), or a single stored frame. */
+export type RecapScene = {
+  startAt: number;
+  endAt: number;
+  place: string | null;
+  caption: string | null;
+  /** The key frame's stored picture (null when it was deleted). */
+  keyPath: string | null;
+  keyAt: number | null;
+};
+
+/** Pictures a recap shows at most, and at least when there are that many. */
+export const RECAP_PICTURES = 6;
+/** Scene lines given to the model at most. */
+const SCENE_LINES = 12;
+
+/** "[14:10–14:40] Kitchen: making tea", one per scene, spread over the span, oldest first. */
+export function sceneLines(scenes: RecapScene[], max = SCENE_LINES): string[] {
+  const told = scenes.filter((s) => s.caption || s.place).sort((a, b) => a.startAt - b.startAt);
+  return spread(told, max).map((s) => {
+    const when =
+      hhmm(s.startAt) === hhmm(s.endAt) ? hhmm(s.startAt) : `${hhmm(s.startAt)}–${hhmm(s.endAt)}`;
+    const what = [s.place, s.caption ? cut(s.caption, 120) : null].filter(Boolean).join(': ');
+    return `[${when}] ${what}`;
+  });
+}
+
+/**
+ * The pictures under a recap: the key frame of each scene (captioned scenes first, as the model
+ * talks about them), topped up with other stored frames, at most [max], spread evenly over the
+ * span and shown oldest first. Code only picks by time, never by what the pictures show.
+ */
+export function recapPictures(
+  scenes: RecapScene[],
+  frames: { at: number; path: string }[],
+  max = RECAP_PICTURES,
+): { at: number; path: string }[] {
+  const keys = scenes
+    .filter((s) => s.keyPath && s.keyAt != null)
+    .map((s) => ({ at: s.keyAt!, path: s.keyPath!, captioned: !!s.caption }));
+  const captioned = spread(
+    keys.filter((k) => k.captioned),
+    max,
+  );
+  const rest = spread(
+    keys.filter((k) => !k.captioned),
+    max - captioned.length,
+  );
+  const picked = [...captioned, ...rest].map(({ at, path }) => ({ at, path }));
+  if (picked.length < max) {
+    const have = new Set(picked.map((p) => p.path));
+    picked.push(
+      ...spread(
+        frames.filter((f) => !have.has(f.path)),
+        max - picked.length,
+      ),
+    );
+  }
+  return picked.sort((a, b) => a.at - b.at);
+}
+
+/** [n] items spread evenly over [items] (in their order), keeping the first and the last. */
+function spread<T>(items: T[], n: number): T[] {
+  if (n <= 0) return [];
+  if (items.length <= n) return [...items];
+  if (n === 1) return [items[Math.floor(items.length / 2)]];
+  const out: T[] = [];
+  for (let i = 0; i < n; i++) out.push(items[Math.round((i * (items.length - 1)) / (n - 1))]);
+  return out;
 }

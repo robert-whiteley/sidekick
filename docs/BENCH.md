@@ -2655,3 +2655,44 @@ state tools 22/23), fill 273/282 right after the retry, 258 on the first try (ma
 before other branches' cases). The per-case misses could not be read in that session (the
 artefact download is blocked there), so which of the nine fill misses are the new cases is not
 known; read them in the run's artefact "bench-fill" before relying on `attach` being filled right.
+
+## Object detector and tracker for counts, spike S2: no-go (7 Dec 2026, cloud CPU)
+
+The plan's gate (4.4): build the detector only if it improves COCO-class counts by at least 15
+points over the counting layers the app has (sightings by embedding, scene continuity, Gemma
+looking), at no more than +3 % battery an hour on the Pixel 5. Measured with
+`bench/frames/s2_detector.py`: the SK-COUNT-01 frames drawn by `scripts/video-fixtures`, sampled as
+the live camera samples (1 and 2 frames a second), scaled to the 640 px keyframe, each detector
+through ONNX Runtime (4 threads on the cloud CPU), the plan's plain IoU tracker (greedy matching per
+class, a track lives through two missed frames and counts once seen twice), scored as
+`emu-score.py` scores the video_count group: cars exactly, birds and sheep within 2. All three
+models are Apache-2.0 (YOLO models from Ultralytics stay excluded, AGPL).
+
+| Model (parameters)   | fps | cars (7)  | birds (14) | sheep (12) | right | ms a frame (p50 / p95) |
+| -------------------- | --- | --------- | ---------- | ---------- | ----- | ---------------------- |
+| YOLOX-Nano (0.9 M)   | 1   | 0         | 13         | 0          | 1/3   | 33 / 53                |
+| YOLOX-Nano           | 2   | 0         | 13         | 0          | 1/3   | 36 / 60                |
+| YOLOX-Tiny (5 M)     | 1   | 0         | 14         | 0          | 1/3   | 69 / 121               |
+| YOLOX-Tiny           | 2   | 8         | 14         | 0          | 1/3   | 85 / 121               |
+| RT-DETR R18 (20 M)   | 1   | 5         | 14         | 0          | 1/3   | 199 / 620              |
+| RT-DETR R18          | 2   | 11        | 14         | 0          | 1/3   | 313 / 690              |
+| App today (emulator) |     | no number | no number  | no number  | 0/3   |                        |
+
+The last row is the video_count group on the cloud emulator (`android-emu.yml`, every run on main
+and on android-emu/video-fix from 6 to 7 Dec): 0/6, with answers such as "the image provided does
+not show any cars". That is recall failing to bring the frames at all (being fixed on
+android-emu/video-fix), not the counting layers counting wrong, so it is no baseline for the gate.
+
+Decision: **no-go**, recorded with these numbers.
+
+- The only count any detector gets right is the birds: a still flock, all in one picture, which is
+  what Gemma counting by looking (layer 3) does once recall hands it the frame.
+- Cars, the moving COCO class a tracker is for, are wrong at every model and rate (0, 0, 0, 8, 5,
+  11): drawn cars are missed by the small models, and the tracker splits or loses them at 1 to 2
+  frames a second. Sheep (drawn) are never detected.
+- The battery clause cannot be measured from a cloud session (no Pixel 5), so the gate cannot pass
+  (`frame-spikes-logic.ts detectorGo` treats an unmeasured battery cost as failing).
+- It would be a COCO-only mechanism next to the general one; the owner's rule favours the general
+  route (sightings by meaning, which also counts gates and lamp posts).
+  Re-run the script once recall answers the video_count group (and on photographed rather than drawn
+  fixtures) before reconsidering. Nothing of the detector is in the app.

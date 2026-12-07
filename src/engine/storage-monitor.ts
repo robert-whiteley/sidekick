@@ -5,7 +5,7 @@ import SidekickNative from '../../modules/sidekick-native';
 import { notices } from './notices';
 import { dataDir, modelsDir } from './paths';
 import { currentTuning } from './device-profile';
-import { updateSettings } from './settings';
+import { getSettings, updateSettings } from './settings';
 import {
   addFilmed,
   addSample,
@@ -165,7 +165,7 @@ function filmLog(): FilmLog {
 
 /** This phone's rates: the defaults, with the hours it really films once a day or more is known. */
 export function keepRates(now = Date.now()): Rates {
-  return currentRates(filmLog(), now);
+  return currentRates(filmLog(), now, getSettings().cameraLowPower ? '480p' : '720p');
 }
 
 /**
@@ -245,7 +245,8 @@ export type StorageReport = {
 
 /** Tells the camera recorder the keep periods and reserve in force (it deletes by itself). */
 export function applyCameraRetention(total = diskSpace().total) {
-  if (Platform.OS !== 'android') return;
+  // iPhone: only the stills' keep period applies (LiveCamera.swift keeps no video).
+  if (Platform.OS === 'web') return;
   const keep = keepPeriods(total);
   try {
     SidekickNative.cameraConfigure({

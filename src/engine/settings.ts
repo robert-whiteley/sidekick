@@ -135,6 +135,11 @@ export type Settings = {
   videoKeepHours: number | null;
   /** Keep the live camera filming with the screen off / locked (Recommended); off pauses it until unlocked. */
   cameraWhileLocked: boolean;
+  /**
+   * Low-power camera: 480p video at about 0.27 GB an hour, a smaller analysis picture and at
+   * most one frame looked at a second (longer walks on one charge). Android only.
+   */
+  cameraLowPower: boolean;
   /** Which phone camera films (a USB camera, when used, has no lens choice). */
   cameraLens: 'back' | 'front';
   /**
@@ -250,6 +255,7 @@ export const DEFAULTS: Settings = {
   imageDetail: null,
   videoKeepHours: null,
   cameraWhileLocked: true,
+  cameraLowPower: false,
   cameraLens: 'back',
   cameraBackLens: 'main',
   cameraZoom: 1,

@@ -278,6 +278,8 @@ public class SidekickNativeModule: Module {
     Function("cameraPause") { (paused: Bool) in LiveCamera.shared.pause(paused) }
     Function("cameraStatus") { () -> [String: Any] in LiveCamera.shared.status() }
     Function("cameraLatestFrames") { (n: Int) -> [[String: Any]] in LiveCamera.shared.latest(n) }
+    // What the live camera kept as memories while in front (journal lines, as LiveCapture.kt's).
+    Function("cameraFramesDrain") { (max: Int?) -> [String] in LiveCamera.shared.drain(max) }
 
     // A photo of a page as a scanned page (PageScan.swift; the corners are found in JS).
     AsyncFunction("pageGray") { (path: String, maxEdge: Int) throws -> [String: Any] in

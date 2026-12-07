@@ -66,15 +66,18 @@ test('a start asked for in the background only counts if the camera really runs'
   expect(cameraStartTook(false, true, true)).toBe(false);
 });
 
-test('the iPhone camera samples small frames and films nothing', () => {
+test('the iPhone camera samples small frames, films nothing, and keeps keyframes as memories', () => {
   expect(iphoneCameraConfig()).toEqual({
     source: 'phone',
     lens: 'back',
     sampleFps: 2,
     keyframeEdge: 1024,
     liveFrames: 4,
+    keepFrames: true,
   });
   expect(iphoneCameraConfig('front').lens).toBe('front');
+  // Off the record: nothing new is kept.
+  expect(iphoneCameraConfig('back', false).keepFrames).toBe(false);
   expect(iphoneCameraConfig()).not.toHaveProperty('keepVideoHours');
 });
 
@@ -86,4 +89,20 @@ test('a watch gets each frame once, and none when the camera saw nothing new', (
   expect(nextWatchFrame(frames, 0)).toEqual({ at: 1500, path: 'b' });
   expect(nextWatchFrame(frames, 1500)).toBeNull();
   expect(nextWatchFrame([], 0)).toBeNull(); // Live off, or the app was in the background
+});
+
+test('the low-power profile: 480p at 600 kbit/s, at most a frame a second', () => {
+  const t = { fps: 2, imageDetail: 'high' as const, videoKeepHours: 48 };
+  expect(cameraConfigFor(t)).not.toHaveProperty('lowPower');
+  const low = cameraConfigFor(t, true, 'back', 1, true);
+  expect(low).toMatchObject({
+    videoHeight: 480,
+    videoBitrate: 600_000,
+    sampleFps: 1,
+    lowPower: true,
+  });
+  // 600 kbit/s for an hour is about 0.27 GB (the storage estimate's 480p rate).
+  expect(((600_000 / 8) * 3600) / 1e9).toBeCloseTo(0.27, 2);
+  // A slower phone's own rate is kept when it is already below one a second.
+  expect(cameraConfigFor({ ...t, fps: 0.5 }, true, 'back', 1, true).sampleFps).toBe(0.5);
 });

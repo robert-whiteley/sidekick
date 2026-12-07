@@ -290,6 +290,10 @@ export type CameraConfig = {
   ocrEveryMs?: number;
   /** Keep filming with the screen off / locked (default true). */
   whileLocked?: boolean;
+  /** iPhone: keep new keyframes as memories (default true; off the record keeps none). */
+  keepFrames?: boolean;
+  /** Low-power profile: a smaller analysis picture and longer sampler windows (default false). */
+  lowPower?: boolean;
 };
 
 export type CameraStatus = {

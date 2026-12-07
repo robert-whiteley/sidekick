@@ -216,12 +216,18 @@ def groups():
             step('K4', 'recall', K, 0, 'When did I take the keys out of the bowl?', clock=dict(at=92, tol=150)),
         ],
         'video_count': [
+            # A camera watch set before the video plays: its card ends with a clip of the moment (app-vid-watch-clip).
+            chat('V26', 'Tell me when you see a sheep', any=[rx(r"sheep|watch")], log=r'\[watch\] seen confirmed=\w+ clip=video'),
             step('C3', 'recall', C, 0, 'How many cars crossed the road?', number=dict(value=truth(C)['counts']['cars'], tol=0)),
             step('C3r', 'recall', C, 0, 'How many of the cars were red?', number=dict(value=truth(C)['counts']['red-cars'], tol=0)),
             step('C3b', 'recall', C, 0, 'How many birds were in the field?', number=dict(value=truth(C)['counts']['birds'], tol=2)),
             step('C3s', 'recall', C, 0, 'How many sheep did I see?', number=dict(value=truth(C)['counts']['sheep'], tol=2)),
             step('C3l', 'recall', C, 0, 'How many lamp posts did I pass?', number=dict(value=truth(C)['counts']['lampposts'], tol=0)),
             step('C3k', 'recall', C, 0, 'How many traffic cones were there?', number=dict(value=truth(C)['counts']['cones'], tol=0)),
+            # The recap of what was seen shows pictures of it (app-vid-recap-pictures).
+            step('V27', 'typed', C, 0, 'Recap what I saw today.', any=[rx(r'car|bird|sheep|lamp|cone|road|field')],
+                 log=r'\[recap\] pictures=[1-9]'),
+            chat('V28', 'Stop watching for sheep', any=[rx(r'stop|sheep|not watching')]),
         ],
         'video_signs': [
             step('O1', 'recall', S, 0, 'Which organisations did I pass?', count=dict(of=orgs[:6], k=5)),
@@ -247,6 +253,10 @@ def groups():
         'video_more': [
             chat('R9', 'What did I see ten minutes ago?', any=[rx(r"camera was off|wasn't (on|filming|running)|was off|no camera|nothing|didn't see|don't have|not on")]),
             step('G13', 'lock', W, 0, 'The screen is locked for 30 s while the replay plays', all=['ok']),
+            # The low-power camera profile by asking (app-vid-low-profile), then back to the usual one.
+            chat('LP1', 'Turn on the low-power camera', any=[rx(r'low.power|480p|is now on|turned on|approve')],
+                 log=r'\[decide\] (app_setting|camera_setting)'),
+            chat('LP2', 'Turn off the low-power camera', any=[rx(r'low.power|480p|is now off|turned off|approve')]),
             chat('T10', 'Keep video for a week', any=[rx(r'week|7 days|168|GB|estimate|approve')]),
             chat('T8', 'Forget the last 10 minutes', any=[rx(r'forget|delete|10 minutes|confirm|DELETE')]),
             step('W10', 'airplane', W, 0, 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',

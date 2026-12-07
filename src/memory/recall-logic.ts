@@ -268,6 +268,8 @@ export type Bundle = {
   /** The text read in the best frame (exact characters). */
   read?: string | null;
   place?: string | null;
+  /** How the phone was moving then, from its location ("about 5 km/h, heading north"). */
+  moving?: string | null;
   lines?: HeardLine[];
   /** Nothing to show: "matched" (nothing confident; `closest` is the best weak one) or "kept" (the camera kept nothing then). */
   none?: 'matched' | 'kept';
@@ -288,7 +290,8 @@ export function bundlePrompt(b: Bundle, now: number = Date.now()): string {
     const frames = n
       ? `Camera now: the last ${n} frame${n > 1 ? 's' : ''}${n > 1 ? ', about 1 s apart, oldest first' : ''}.\n`
       : '';
-    return frames + heard.replace('Heard then', 'Heard just now');
+    const moving = b.moving ? `Phone moving: ${b.moving}.\n` : '';
+    return frames + moving + heard.replace('Heard then', 'Heard just now');
   }
   if (b.none === 'kept')
     return 'Camera memory: the camera kept nothing from then (it was off, paused or not saving). Say so; do not guess.\n';
@@ -323,6 +326,7 @@ export function bundlePrompt(b: Bundle, now: number = Date.now()): string {
   if (b.frames > 1 && b.consecutive)
     lines.push(`Images: ${b.frames} frames, ~1 s apart, oldest first.`);
   if (b.count != null && b.place) lines.push(`Place: ${b.place}.`);
+  if (b.moving) lines.push(`Phone moving then: ${b.moving}.`);
   if (b.read) lines.push(`Text read in that frame: "${b.read}". Quote it exactly.`);
   if (b.clip?.wanted && !b.clip.kept)
     lines.push('The video from then is no longer kept; only pictures are shown. Say so.');

@@ -72,3 +72,47 @@ test('span labels', () => {
     spanLabel(new Date(2026, 10, 24, 9, 0).getTime(), new Date(2026, 10, 24, 11, 0).getTime(), t),
   ).toBe('on Tuesday, 09:00–11:00');
 });
+
+describe('recap pictures (live-video plan 2.3 #27)', () => {
+  const { recapPictures, sceneLines, RECAP_PICTURES } = jest.requireActual('@/memory/recap-logic');
+  const scene = (min: number, caption: string | null, keyPath: string | null = `k${min}.jpg`) => ({
+    startAt: t - min * MIN,
+    endAt: t - min * MIN + 10 * MIN,
+    place: 'Kitchen',
+    caption,
+    keyPath,
+    keyAt: keyPath ? t - min * MIN + MIN : null,
+  });
+
+  test('scene key frames first, captioned ones before the rest, oldest first', () => {
+    const pics = recapPictures(
+      [scene(300, null), scene(200, 'making tea'), scene(100, 'reading')],
+      [{ at: t - 50 * MIN, path: 'f.jpg' }],
+      2,
+    );
+    expect(pics.map((p: { path: string }) => p.path)).toEqual(['k200.jpg', 'k100.jpg']);
+  });
+
+  test('topped up with stored frames, at most the limit, never the same picture twice', () => {
+    const frames = Array.from({ length: 40 }, (_, i) => ({ at: t - i * MIN, path: `f${i}.jpg` }));
+    const pics = recapPictures([scene(100, 'reading')], [...frames, { at: 0, path: 'k100.jpg' }]);
+    expect(pics).toHaveLength(RECAP_PICTURES);
+    expect(new Set(pics.map((p: { path: string }) => p.path)).size).toBe(RECAP_PICTURES);
+    expect(pics.map((p: { at: number }) => p.at)).toEqual(
+      [...pics.map((p: { at: number }) => p.at)].sort((a, b) => a - b),
+    );
+    // A scene whose picture was deleted gives none; no frames, no pictures.
+    expect(recapPictures([scene(10, 'x', null)], [])).toEqual([]);
+  });
+
+  test('scene lines carry the time span, place and caption, and go into the prompt', () => {
+    const lines = sceneLines([scene(100, 'reading'), scene(200, null)]);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^\[\d\d:\d\d–\d\d:\d\d\] Kitchen$/);
+    expect(lines[1]).toMatch(/Kitchen: reading$/);
+    const p = recapPrompt('today', null, { from: t - DAY_MS, to: t }, [], [], { scenes: lines })!;
+    expect(p).toContain('Scenes: ');
+    expect(p).toContain('Kitchen: reading');
+  });
+});
+const DAY_MS = 86_400_000;

@@ -56,3 +56,15 @@ describe('int8 vectors', () => {
     expect(cosineInt8(q, new Int8Array(3))).toBe(0);
   });
 });
+
+test('S2: a battery cost that was never measured never passes the gate', () => {
+  const { detectorGo } = jest.requireActual('../src/memory/frame-spikes-logic');
+  // The 7 Dec measurement (docs/BENCH.md): 1/3 right with any detector, 0/3 for the app on the
+  // emulator (recall not bringing the frames), no Pixel 5 to measure the battery.
+  expect(detectorGo({ accuracyWith: 1 / 3, accuracyWithout: 0, extraBatteryPerHour: NaN })).toBe(
+    false,
+  );
+  expect(detectorGo({ accuracyWith: 1 / 3, accuracyWithout: 0, extraBatteryPerHour: 2 })).toBe(
+    true,
+  );
+});

@@ -7,6 +7,7 @@
  * scene. No running narration. Pure; tested in __tests__/focus-logic-test.ts.
  */
 
+import { type ChatMedia, clipWindow } from '@/features/media/answer-media';
 import { confidenceThreshold, cosine, SIGHTING_GAP_MS } from '@/memory/recall-logic';
 
 export type Watch = {
@@ -126,4 +127,15 @@ export function listWatches(ws: Watch[]): string {
 export function looksLikeName(originalWords: string): boolean {
   const w = originalWords.trim().replace(/^(my |the |a |an )/i, '');
   return /^[A-Z][a-z]+(?: [A-Z][a-z]+)?$/.test(w) && !/^(Bus|Car|Taxi|Train|Tram|Uber)$/.test(w);
+}
+
+/**
+ * What a sighting's card shows: a clip of the stored video from a few seconds before the frame
+ * (the card plays it, or shows the stored pictures when the video is gone), or the frame itself
+ * when the camera keeps no video.
+ */
+export function watchMedia(at: number, path: string, video: boolean): ChatMedia {
+  if (!video) return { momentAt: at, kind: 'photo', path };
+  const w = clipWindow(at);
+  return { momentAt: at, kind: 'video', path, startAt: w.from, endAt: w.to };
 }

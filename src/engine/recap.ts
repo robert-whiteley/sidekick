@@ -17,16 +17,21 @@ import {
   distinctPlaces,
   findStretch,
   type RecapLine,
+  recapPictures,
   recapPrompt,
+  type RecapScene,
   type RecapRequest,
   relatedIds,
+  sceneLines,
   spanLabel,
   STRETCH_GAP_MS,
   STRETCH_MAX_MS,
   TOPIC_GAP_MS,
   TOPIC_MAX_MS,
 } from '@/memory/recap-logic';
+import { keptFile } from '@/memory/media-files';
 import { embedQuery } from '@/memory/search-logic';
+import type { ChatMedia } from '@/features/media/answer-media';
 import { errorLabel } from './log';
 
 const DAY = 86_400_000;
@@ -162,7 +167,52 @@ async function resolveSpan(req: RecapRequest, now: number): Promise<Span | null>
   };
 }
 
-export type RecapAnswer = { text: string; ms: number; local: boolean };
+/** The live camera's scenes overlapping [from, to), with their key frame's picture. */
+async function scenesBetween(from: number, to: number): Promise<RecapScene[]> {
+  const db = await getDb();
+  const r = await db.execute(
+    `SELECT s.start_at, s.end_at, s.place, s.caption, m.at AS key_at, m.photo_path
+     FROM scenes s LEFT JOIN moments m ON m.id = s.key_moment_id
+     WHERE s.end_at >= ? AND s.start_at < ? AND s.kind = 'live' ORDER BY s.start_at LIMIT 200`,
+    [from, to],
+  );
+  return r.rows.map((x) => ({
+    startAt: x.start_at as number,
+    endAt: x.end_at as number,
+    place: (x.place as string | null) ?? null,
+    caption: (x.caption as string | null) ?? null,
+    keyAt: (x.key_at as number | null) ?? null,
+    keyPath: keptFile((x.photo_path as string | null) ?? null),
+  }));
+}
+
+/** Stored live-camera frames in [from, to), at most 60, spread evenly (for the pictures). */
+async function framesBetween(from: number, to: number): Promise<{ at: number; path: string }[]> {
+  const db = await getDb();
+  const r = await db.execute(
+    `SELECT at, photo_path FROM (
+       SELECT at, photo_path, ROW_NUMBER() OVER (ORDER BY at) AS rn, COUNT(*) OVER () AS n
+       FROM moments WHERE kind = 'frame' AND photo_path IS NOT NULL AND at >= ? AND at < ?
+     ) WHERE (rn - 1) % MAX(1, n / 60) = 0 ORDER BY at`,
+    [from, to],
+  );
+  return r.rows.flatMap((x) => {
+    const path = keptFile(x.photo_path as string);
+    return path ? [{ at: x.at as number, path }] : [];
+  });
+}
+
+/** The recap's pictures as a strip under the answer, or nothing when none are stored. */
+async function recapMedia(span: { from: number; to: number }, scenes: RecapScene[]) {
+  const frames = await framesBetween(span.from, span.to).catch(() => []);
+  const pics = recapPictures(scenes, frames);
+  if (!pics.length) return undefined;
+  const strip: ChatMedia = { momentAt: pics[0].at, kind: 'strip', frames: pics };
+  console.log(`[recap] pictures=${pics.length} scenes=${scenes.length}`);
+  return [strip];
+}
+
+export type RecapAnswer = { text: string; ms: number; local: boolean; media?: ChatMedia[] };
 
 /**
  * A recap of the span and topic the model filled in (the recap tool, tools.ts). The answer starts
@@ -215,8 +265,11 @@ export async function answerRecap(
           .filter((f) => f.status === 'approved' && f.dueAt != null && f.dueAt < now + DAY)
           .map((f) => f.title)
       : [];
+  // A topic recap shows only what is about it; scenes are about the whole span.
+  const scenes = req.topic ? [] : await scenesBetween(span.from, span.to).catch(() => []);
   const prompt = recapPrompt(span.label, req.topic, span, notes, lines, {
     places,
+    scenes: sceneLines(scenes),
     seen,
     done: done.slice(0, 10),
     due: due.slice(0, 10),
@@ -237,5 +290,6 @@ export async function answerRecap(
     maxTokens: 400,
     scratch: true,
   });
-  return { text: head + text, ms: Date.now() - t0, local: false };
+  const media = req.topic ? undefined : await recapMedia(span, scenes).catch(() => undefined);
+  return { text: head + text, ms: Date.now() - t0, local: false, media };
 }

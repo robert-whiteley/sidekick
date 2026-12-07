@@ -54,6 +54,23 @@ object Quality {
   }
 }
 
+/**
+ * The two capture profiles (live-video plan 2.1 #6): Standard, and Low power for long walks on one
+ * charge, which analyses a smaller picture (640×480 instead of 1280×960: a quarter of the pixels
+ * to convert, dedupe and scale) and keeps one frame per longer window. The video's own size and
+ * bit rate come from JS ([CaptureConfig.videoHeight], [CaptureConfig.videoBitrate]).
+ */
+object CaptureProfile {
+  const val STANDARD_WINDOW_MS = 2_000L
+  const val LOW_POWER_WINDOW_MS = 4_000L
+
+  /** Width and height asked of the analysis stream (4:3, the sensor's whole view). */
+  fun analysisSize(lowPower: Boolean): Pair<Int, Int> = if (lowPower) 640 to 480 else 1280 to 960
+
+  /** The sampler's window: the sharpest frame of each window is the one kept. */
+  fun windowMs(lowPower: Boolean): Long = if (lowPower) LOW_POWER_WINDOW_MS else STANDARD_WINDOW_MS
+}
+
 /** One sampled frame the [FrameSampler] holds or hands back; [payload] is whatever the caller keeps (a bitmap). */
 class Sample<T>(
   val at: Long,

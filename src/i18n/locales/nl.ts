@@ -114,6 +114,7 @@ const table: Record<string, string> = {
   Keep: 'Bewaren',
   'Keep camera stills for': 'Camerabeelden bewaren voor',
   'Keep conversation audio for': 'Gespreksaudio bewaren voor',
+  'Low-power camera': 'Zuinige camera',
   'Keep filming when the phone is locked': 'Blijven filmen als de telefoon vergrendeld is',
   'Keep memories for': 'Herinneringen bewaren voor',
   'Keep periods': 'Bewaartermijnen',

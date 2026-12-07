@@ -151,6 +151,7 @@ object LiveCapture {
     config = cfg
     dedupe.threshold = cfg.dedupeThreshold
     dedupe.maxGapMs = cfg.keyframeMaxGapSec * 1000L
+    sampler.windowMs = CaptureProfile.windowMs(cfg.lowPower)
     if (changed && running) {
       work.execute {
         governor.reset()
@@ -308,7 +309,7 @@ object LiveCapture {
       }
     }
     source = src
-    Log.i(TAG, "camera source $now: sample ${r.sampleFps} fps, video ${if (r.recordVideo) "${r.videoFps} fps" else "off"}")
+    Log.i(TAG, "camera source $now: sample ${r.sampleFps} fps, video ${if (r.recordVideo) "${r.videoFps} fps ${cfg.videoHeight}p ${cfg.videoBitrate / 1000} kbit/s" else "off"}${if (cfg.lowPower) ", low power" else ""}")
     src.start { frame -> safely { onFrame(ctx, frame) } }
   }
 

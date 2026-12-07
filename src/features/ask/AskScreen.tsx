@@ -2733,7 +2733,7 @@ export function AskScreen({
               )}
               {live ? <LiveStatus visible={focused} /> : null}
               {/* Android: live camera memory (it films in the background and remembers). iPhone:
-                  the live camera sees only while the app is open and keeps nothing (ADR 0006). */}
+                  the live camera sees and keeps pictures only while the app is open (ADR 0006). */}
               {/* A labelled switch, not a badge: it was taken for a status (phone check, 30 Nov). */}
               <View style={styles.liveToggle}>
                 <View style={styles.liveText}>
