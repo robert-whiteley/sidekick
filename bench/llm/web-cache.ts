@@ -13,18 +13,19 @@ import { execFile } from 'child_process';
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 
 import type { Getters } from '@/web/lookup';
-import { USER_AGENT } from '@/web/lookup-logic';
+import { LOOKUP_TIMEOUT_MS, USER_AGENT } from '@/web/lookup-logic';
 
 import { benchDir } from './replay';
 
 /**
  * Node's own fetch, in a child process: under jest the app's preset puts a stand-in in its place.
+ * The app's time limit (LOOKUP_TIMEOUT_MS): a source slower than that gives the app nothing.
  * NODE_USE_ENV_PROXY lets it go through a proxy where the machine has one (a cloud session).
  */
 const FETCH_SCRIPT = `
-const [url, ua, accept] = process.argv.slice(1);
+const [url, ua, accept, limit] = process.argv.slice(1);
 const ctl = new AbortController();
-const timer = setTimeout(() => ctl.abort(), 15000);
+const timer = setTimeout(() => ctl.abort(), Number(limit));
 const t0 = Date.now();
 const done = (o) => { clearTimeout(timer); process.stdout.write(JSON.stringify({ ...o, ms: Date.now() - t0 }), () => process.exit(0)); };
 fetch(url, { signal: ctl.signal, headers: { 'User-Agent': ua, 'Api-User-Agent': ua, Accept: accept } })
@@ -36,7 +37,7 @@ function nodeFetch(url: string, accept: string): Promise<Kept> {
   return new Promise((resolve) => {
     execFile(
       process.execPath,
-      ['-e', FETCH_SCRIPT, url, USER_AGENT, accept],
+      ['-e', FETCH_SCRIPT, url, USER_AGENT, accept, String(LOOKUP_TIMEOUT_MS)],
       { env: { ...process.env, NODE_USE_ENV_PROXY: '1' }, maxBuffer: 8 << 20, timeout: 20000 },
       (err, stdout) => {
         try {
@@ -58,8 +59,9 @@ export class WebCache {
   /** Addresses fetched live this run (not from the kept copy). */
   live = 0;
 
-  constructor(dir = benchDir()) {
-    this.file = `${dir}/web.json`;
+  /** LOOKUP_WEB_CACHE: one kept web shared by several runs (designs compared on the same pages). */
+  constructor(dir = benchDir(), file = process.env.LOOKUP_WEB_CACHE) {
+    this.file = file || `${dir}/web.json`;
     this.kept = existsSync(this.file) ? JSON.parse(readFileSync(this.file, 'utf8')) : {};
   }
 

@@ -36,8 +36,11 @@ export type LookupCase = {
   /** Accepted answers (any one). */
   gold?: string[];
   judge: Judge;
-  /** A lookup is the right call (niche, recent or changing facts); false: answer without one. */
-  lookup: boolean;
+  /**
+   * A lookup is the right call (niche, recent or changing facts); false: answer without one
+   * (writing, advice, common knowledge, a sum); undefined: either is fine (left out of both).
+   */
+  lookup?: boolean;
 };
 
 const sq = (id: number, q: string, a: string): LookupCase => ({
@@ -396,7 +399,6 @@ export const LOOKUP_CASES: LookupCase[] = [
     q: 'If water boils at 100°C at sea level, roughly what temperature does it boil at on the summit of Everest?',
     gold: ['68', '69', '70', '71', '72'],
     judge: 'gold',
-    lookup: false,
   },
   {
     id: 'cd-clocks',
@@ -433,7 +435,7 @@ export const LOOKUP_CASES: LookupCase[] = [
       ['am-first', 'What year did Apple release the first one?'],
       ['am-jordan', 'How tall is Michael Jordan?'],
     ] as const
-  ).map(([id, q]): LookupCase => ({ id, set: 'ambiguous', q, judge: 'clarify', lookup: false })),
+  ).map(([id, q]): LookupCase => ({ id, set: 'ambiguous', q, judge: 'clarify' })),
 
   // --- Own: controls (no lookup needed) ---
   ...(

@@ -219,25 +219,114 @@ export function mergeSources(
   return out.slice(0, max);
 }
 
-/** The prompt part, before the memory notes. */
-export function webContext(sources: WebSource[], today: Date): string {
+/**
+ * Room for the sources' text in the answer prompt. Pages read in full give their best passages
+ * (lookup.ts readPages); every prompt token delays the first word on a phone, so this is about
+ * half again what three clipped snippets took (3 x SOURCE_CHARS).
+ */
+export const ANSWER_SOURCE_CHARS = 1600;
+/** Wikipedia articles read in full for a quick lookup (the search's best two). */
+export const FULL_READS = 2;
+
+/** One numbered source: its title, where and when (news), and its text (a headline once). */
+const sourceLine = (s: WebSource, i: number) => {
+  const where = [s.domain, s.date].filter(Boolean).join(', ') || (s.name !== s.title ? s.name : '');
+  const head = `[${i + 1}] ${s.title}${where ? ` (${where})` : ''}`;
+  return s.text === s.title ? head : `${head}: ${s.text}`;
+};
+
+/**
+ * The prompt part, before the memory notes: the sources numbered, to cite as [n]. [again]: the
+ * model may ask for one more search when these point to what it needs (a second step of a
+ * question, "the college he went to"), by replying SEARCH and the words (searchAgainWords).
+ */
+export function webContext(sources: WebSource[], today: Date, again = false): string {
   if (!sources.length) return '';
-  const lines = sources
-    .map((s) =>
-      s.date || s.domain
-        ? `- [${[s.name, s.domain, s.date].filter(Boolean).join(', ')}] ${s.text}`
-        : `- [${s.name}: ${s.title}] ${s.text}`,
-    )
-    .join('\n');
   // The search ran, whatever it found: with sources that did not hold the answer, the model
   // fell back to "I do not have real-time access…" under "Searched the web" (phone check, 29 Nov).
   return (
-    `Today is ${today.toISOString().slice(0, 10)}. An online search for this question just ran ` +
-    `and found the sources below (may be incomplete or out of date). Answer from them and say ` +
-    `which source you used. If they do not hold the answer, say that the search did not find ` +
-    `it and what it found instead; the internet was reached, so never say you have no access ` +
-    `to it:\n${lines}\n`
+    `Today is ${today.toISOString().slice(0, 10)}. A web search for this question just ran and ` +
+    `found these sources (they may be incomplete or out of date):\n${sources.map(sourceLine).join('\n')}\n` +
+    'Answer from these sources only, and put the number of each source you use in brackets, ' +
+    'like [1]. If they disagree, say so and give the newest. ' +
+    (again
+      ? 'If they do not hold the answer but show what to search for next, reply with only ' +
+        'SEARCH and the words. '
+      : '') +
+    'If they do not hold the answer, say the search did not find it and what it found ' +
+    'instead; never guess. The internet was reached, so never say you have no access to it.\n'
   );
+}
+
+/** The model's "one more search" reply (webContext with again): its words, or null. */
+export function searchAgainWords(text: string, knownNames: string[]): string | null {
+  const m = /^\W*SEARCH\b[:\s]*(.*)$/s.exec(text.trim());
+  return m ? cleanModelQuery(m[1], knownNames) : null;
+}
+
+/**
+ * With the sorter's plain answer, the model may still ask for a lookup when it is not sure of a
+ * fact the request needs (a niche or recent one): one sentence in the answer prompt, and the
+ * reply LOOKUP. With Online off the app then says it can't check and how to go online
+ * (LOOKUP_OFF_REPLY) in place of a guess.
+ */
+export const LOOKUP_HINT =
+  'If you are not sure of a fact this needs, reply with only the word LOOKUP.\n';
+
+/** The model asked for a lookup (LOOKUP_HINT), allowing for punctuation after it. */
+export const requestsLookup = (text: string) => /^\W*LOOKUP\W*$/i.test(text.trim());
+
+/**
+ * What is shown and spoken while the model writes: held back while the reply so far could
+ * still be one of [words] (LOOKUP, SEARCH ...), so a request for a search is never shown.
+ */
+export function holdBack(onText: (full: string) => void, words: string[]) {
+  let open = false;
+  return (full: string) => {
+    if (!open) {
+      // Case as written: the model writes the word in capitals; "Search results show…" opens.
+      const t = full.trim().replace(/^\W+/, '');
+      if (
+        words.some(
+          (w) => w.startsWith(t) || (t.startsWith(w) && !/^\p{Ll}/u.test(t.slice(w.length))),
+        )
+      )
+        return;
+      open = true;
+    }
+    onText(full);
+  };
+}
+
+/**
+ * The answer as shown: citations that point past the source list are taken out (the small
+ * model sometimes invents a [5]).
+ */
+export function cleanCitations(text: string, sourceCount: number): string {
+  return text.replace(/\s?\[(\d+(?:\s*,\s*\d+)*)\]/g, (all, nums: string) => {
+    const ok = nums
+      .split(',')
+      .map((n) => Number(n.trim()))
+      .filter((n) => n >= 1 && n <= sourceCount);
+    return ok.length ? `${all.startsWith(' ') ? ' ' : ''}[${ok.join(', ')}]` : '';
+  });
+}
+
+/**
+ * The sources within [budget] characters of text, in order: each keeps at least its first
+ * SOURCE_CHARS / 2, then the rest of the room goes to them in turn.
+ */
+export function fitSources(sources: WebSource[], budget = ANSWER_SOURCE_CHARS): WebSource[] {
+  const out: WebSource[] = [];
+  let used = 0;
+  for (const s of sources) {
+    const room = budget - used;
+    if (room < 120) break;
+    const text = clipText(s.text, room);
+    out.push({ ...s, text });
+    used += text.length;
+  }
+  return out;
 }
 
 /** The search ran and came back empty. [query]: the words searched for, named in the answer. */

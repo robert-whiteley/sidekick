@@ -108,7 +108,7 @@ type Row = {
   q: string;
   route: string;
   looked: boolean;
-  shouldLook: boolean;
+  shouldLook?: boolean;
   reply: string;
   query?: string;
   sources: string[];
@@ -162,6 +162,12 @@ test(
         // A search made while the case's search words are still waiting is not fetched.
         if (stillWaiting(current)) return [];
         const r = await web.timed(() => searchWeb(query, opts, web.getters()));
+        webMs += r.ms;
+        return r.value;
+      },
+      read: async (url) => {
+        if (stillWaiting(current)) return null;
+        const r = await web.timed(() => web.getters().json(url));
         webMs += r.ms;
         return r.value;
       },
@@ -253,11 +259,12 @@ test(
             deps: deps(mode === 'on'),
             lookup: decision.kind === 'lookup',
             news: decision.kind === 'lookup' && !!decision.news,
+            mayLookup: decision.kind === 'answer' && !decision.memory,
           });
           reply = r.text;
           src = r.web;
           query = r.webQuery;
-          looked = r.webQuery !== undefined;
+          looked = r.webQuery !== undefined || !!r.offAsked;
         }
         const secs = sortSecs + spent(mode) + webMs / 1000;
         if (!reply && decision.kind !== 'do') continue; // still waiting for a reply
@@ -298,7 +305,7 @@ test(
           const should = rs.filter((r) => r.shouldLook);
           const need = rs.filter((r) => !r.shouldLook);
           // With Online off nothing is fetched: "looked" is what the sorter asked for.
-          const wants = (r: Row) => (r.mode === 'on' ? r.looked : r.route === 'lookup');
+          const wants = (r: Row) => r.looked || r.route === 'lookup';
           summary[set][mode] = {
             correct: n('correct'),
             wrong: n('wrong'),
