@@ -8,7 +8,6 @@
  * iPhone: Apple's on-device speech through the push-to-talk path, one running text; an iPhone
  * app can't tell the speakers apart, and can't caption once it leaves the screen.
  */
-import { Camera } from 'expo-camera';
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
 
@@ -16,6 +15,7 @@ import SidekickNative from '../../modules/sidekick-native';
 import { CaptionSession, keptTitle, savedSize } from './captions-logic';
 import { captionsOn, setCaptionsOn } from './captions-state';
 import { errorLabel } from './log';
+import { ensureMicrophone, whileAsking } from './permission-guard';
 import { getSettings } from './settings';
 import { speechModelsReady } from './language';
 import { saveNote } from '@/memory/notes';
@@ -26,6 +26,9 @@ export const captions = new CaptionSession();
 
 let subs: { remove: () => void }[] = [];
 let startedAt = 0;
+let starting: Promise<string | null> | null = null;
+/** Counts stops, so a start that was waiting on a question knows the screen was left. */
+let stops = 0;
 
 const SIZE_KEY = 'captions.size';
 const CONTRAST_KEY = 'captions.contrast';
@@ -56,11 +59,37 @@ export function openCaptions(): string {
  * Must be called from the visible screen (the microphone needs the app in front).
  */
 export async function startCaptions(): Promise<string | null> {
+  // One start at a time: a second call waits for the first (and its question) instead of asking again.
+  while (starting) await starting.catch(() => null);
   if (captionsOn()) return null;
-  const mic = await Camera.requestMicrophonePermissionsAsync();
-  if (!mic.granted) return 'Microphone permission is needed for captions.';
+  const run = begin();
+  starting = run;
+  try {
+    return await run;
+  } finally {
+    if (starting === run) starting = null;
+  }
+}
+
+/** What the screen says when the microphone is refused, and offers the phone's settings for. */
+export const MIC_REFUSED = 'Microphone permission is needed for captions.';
+export const MIC_BLOCKED = `${MIC_REFUSED} Android won’t ask again: allow it in the phone’s settings.`;
+
+/** True for the lines above: the screen then offers the phone's settings. */
+export const needsSettings = (problem: string | null) =>
+  problem === MIC_REFUSED || problem === MIC_BLOCKED;
+
+async function begin(): Promise<string | null> {
+  const stopsBefore = stops;
+  // Looks first; asks only when it is not given (the question puts the app behind for a moment).
+  const mic = await ensureMicrophone();
+  if (mic !== 'granted') return mic === 'blocked' ? MIC_BLOCKED : MIC_REFUSED;
+  // The screen was left while the question was open: nothing starts for a screen that is gone.
+  if (stops !== stopsBefore) return null;
   if (Platform.OS === 'ios') {
-    const ok = await SidekickNative.speechRequestAccess?.().catch(() => false);
+    const ok = await whileAsking(async () =>
+      SidekickNative.speechRequestAccess?.().catch(() => false),
+    );
     if (ok === false) return 'Speech Recognition permission is needed for captions.';
     captions.reset();
     subs = [
@@ -77,6 +106,7 @@ export async function startCaptions(): Promise<string | null> {
       console.log(`[captions] known voices not read: ${errorLabel(e)}`);
       return [];
     });
+    if (stops !== stopsBefore) return null;
     captions.reset(known);
     subs = [
       SidekickNative.addListener('onCaption', (e) => captions.add(e)),
@@ -94,6 +124,7 @@ export async function startCaptions(): Promise<string | null> {
 
 /** Stops hearing for the screen. What was shown stays until the next start. */
 export function stopCaptions() {
+  stops++;
   if (!captionsOn()) return;
   setCaptionsOn(false);
   subs.forEach((s) => s.remove());

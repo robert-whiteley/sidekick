@@ -119,3 +119,25 @@ export function mentionedName(question: string, names: string[]): string | null 
     .sort((a, b) => b.key.length - a.key.length);
   return byLength.find((x) => q.includes(` ${x.key} `))?.n ?? null;
 }
+
+/** Earlier exchanges of the chat itself a memory answer may be given (searchMemory). */
+export const CHAT_RECALL_MAX = 2;
+
+/**
+ * The ranked moments a memory search keeps: at most [k]. Sidekick's own text answers are not
+ * evidence (recalling them makes an old "I don't know" repeat itself), so they are left out,
+ * unless the memory route asks for the chat ([chat]): then up to CHAT_RECALL_MAX of them come
+ * after the other notes, so "what did you tell me about cooking chicken" is answered from that
+ * earlier exchange and can quote it. Photo answers stay: they describe what was seen.
+ */
+export function pickRecalled<T extends { kind: string }>(
+  ranked: T[],
+  k: number,
+  chat: boolean,
+): T[] {
+  const exchanges = chat ? ranked.filter((m) => m.kind === 'answer').slice(0, CHAT_RECALL_MAX) : [];
+  return [
+    ...ranked.filter((m) => m.kind !== 'answer').slice(0, k - exchanges.length),
+    ...exchanges,
+  ];
+}

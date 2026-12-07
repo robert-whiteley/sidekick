@@ -83,10 +83,14 @@ import {
   replacePrompt,
 } from '@/memory/fact-extraction';
 import { countMoments, listSpeakers, replaceFacts, savedFacts, saveFact } from '@/memory/store';
+import type { ResultCard } from './cards';
 import {
+  calculateCard,
   calculateTool,
+  convertCard,
   convertTool,
   dateTool,
+  timeInCard,
   timeInTool,
   timerRefusal,
   type DateArgs,
@@ -122,6 +126,8 @@ export type RouteOutcome =
        * tool from what it did, never from words.
        */
       quiet?: boolean;
+      /** The same answer as a typed card the chat draws (cards.ts); the text stays its words. */
+      card?: ResultCard;
     }
   /** A draft card or a done action: handled like a rule's plan (read-back, countdown). */
   | { kind: 'plan'; plan: PlannedAction }
@@ -207,9 +213,10 @@ const lazy = {
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
-const computed = (text: string | null, fail: string): RouteOutcome => ({
+const computed = (text: string | null, fail: string, card?: ResultCard | null): RouteOutcome => ({
   kind: 'reply',
   text: text ?? fail,
+  ...(text !== null && card ? { card } : {}),
 });
 
 /** The Memory page asked for: who or how much is saved there, with a button that opens it. */
@@ -865,6 +872,7 @@ async function toolOutcome(
       return computed(
         ingredientFromQuestion(question) ?? calculateTool(str(a.expression)),
         "I couldn't work that sum out.",
+        ingredientFromQuestion(question) ? null : calculateCard(str(a.expression)),
       );
     case 'convert': {
       const units = convertTool(a.amount as number, str(a.from), str(a.to), question);
@@ -872,14 +880,17 @@ async function toolOutcome(
       // Money: the day's rates (kept on the phone), the sum by code (currency.ts).
       if (units === null && from && to) {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const { currencyReply } = require('@/web/currency') as typeof import('@/web/currency');
-        return { kind: 'reply', text: await currencyReply(a.amount as number, from, to) };
+        const { currencyResult } = require('@/web/currency') as typeof import('@/web/currency');
+        const r = await currencyResult(a.amount as number, from, to);
+        return { kind: 'reply', text: r.text, ...(r.card ? { card: r.card } : {}) };
       }
       return computed(
         units,
         needsIngredient(str(a.from), str(a.to))
           ? NEEDS_INGREDIENT
           : "I can't convert between those units.",
+        // A table figure (cups to grams) is approximate: words only, no card.
+        convertCard(a.amount as number, str(a.from), str(a.to)),
       );
     }
     case 'date':
@@ -888,6 +899,7 @@ async function toolOutcome(
       return computed(
         timeInTool(str(a.place), now),
         `I don't know the time zone of ${str(a.place)}.`,
+        timeInCard(str(a.place), now),
       );
     case 'remember':
       // Forgetting: only after a card that says what (forget-tool.ts), never just said.

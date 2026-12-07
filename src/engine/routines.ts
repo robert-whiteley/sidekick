@@ -9,6 +9,7 @@
 import { AppState } from 'react-native';
 
 import { batteryState } from './battery';
+import { askingPermission } from './permission-guard';
 import { isCarDevice } from './hands-free-logic';
 import { onPlaceChange } from './location-track';
 import {
@@ -336,6 +337,8 @@ export function startRoutines(): () => void {
   // A routine added or changed ("in one minute, …") re-arms the timer for its time.
   const offChange = onRoutinesChange(() => armTick());
   const sub = AppState.addEventListener('change', (s) => {
+    // Our own permission question (a routine's action asked) puts the app behind and back: not a return.
+    if (askingPermission()) return;
     if (s === 'active') {
       void handleRoutineEvent({ type: 'time' });
       armTick();

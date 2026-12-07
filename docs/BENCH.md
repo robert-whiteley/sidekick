@@ -3,6 +3,35 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Open to typeable, and the latest messages (7 Dec 2026, branch claude/instant-open)
+
+Owner: the app took about 10 s to open on a Pixel 5 and a few seconds to show the chat. Not yet
+measured after the change: nothing here ran on a phone or on the emulator (the rules for this work
+forbid dispatching the emulator from a branch). What exists to measure it: `[start] input ready +N ms`
+(the box is drawn, the model is not needed), `[start] chat history shown +N ms` (latest messages
+drawn), `[start] deferred start done +N ms`, all in ms from the start of the app's JavaScript; and
+the emulator flow `cold_start` (scripts/android-emu.sh, in the `trust` group), which force-stops and
+starts the app three times, prints `am start -W` TotalTime and WaitTime beside those marks in
+results.txt, then types at once and checks the words are in the box. Targets: input ready under 1 s,
+latest messages under 300 ms after it. Set `COLD_INPUT_MAX_MS` / `COLD_HISTORY_MAX_MS` to fail on them.
+
+Measured here: the Android Hermes bytecode bundle (`expo export --platform android --no-minify`) is 7.6 MB. Not changed by this work; the 1 s target is about what runs at start, not the bundle's size.
+
+What was on the startup path (read from the code), and what changed:
+
+| Work                                                                                                                                                         | Before                                                                                  | Now                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 13 services (updates, quick fixes, storage, memory sampler, integrations, steps, routines, online queue, location, wave 2, wear relay, obsolete-model sweep) | all started in the home screen's first effect, on the JS thread, before the first touch | `runAfterFirstFrame` (when idle, one step per 40 ms)                                                                  |
+| Database schema (about 100 statements) and a `PRAGMA table_info` per column step                                                                             | run at every open                                                                       | run once per build: skipped when `PRAGMA user_version` holds this build's schema fingerprint                          |
+| Chat history                                                                                                                                                 | 30 exchanges (60 bubbles, all drawn) at open                                            | latest 10 exchanges first; the rest of the page when idle; older ones on scroll to the top                            |
+| Chat model load                                                                                                                                              | started in AskScreen's first effect                                                     | after first interactions (1.5 s at most); messages sent before it are queued and answered when it is ready, as before |
+| Splash                                                                                                                                                       | no `preventAutoHide` anywhere; expo-router hides it with the first frame                | unchanged                                                                                                             |
+| Send queue                                                                                                                                                   | kept across a kill for 10 minutes (waiting-kept.ts)                                     | unchanged                                                                                                             |
+
+Left as it was, on purpose: the chat model is not unloaded by a timer. Android frees it on real
+memory pressure (MemoryWatch.kt); a timer would put the 35 s sorter-prompt read back in front of the
+next question on a Pixel 5 (phone, vc18).
+
 ## What the app showed, in the model's context (6 Dec 2026)
 
 **What is measured.** Cases added to `bench/llm/`: decide (`app-card-said`, `app-why-failed`, `app-notice-what`: the `help` tool is chosen), fill (the same three: `about: 'recent'`) and context (`app-note-update`, `app-note-failed`: a given turn carries an `[app] …` line and the question after it is answered from that line, kept and after a reload). Three more cases per bench ask what is on the screen (`app-screen-now`, `app-banner`, `app-dialog-what`: `help` with `about: 'screen'`). Not yet run: the scores come from the checks `scripts/ship.mjs` starts on the pull request and are added here when they are in.

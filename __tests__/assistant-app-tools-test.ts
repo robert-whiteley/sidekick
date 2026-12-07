@@ -9,6 +9,7 @@ import { Platform } from 'react-native';
 
 import { answer, conversation, NOTES_MAY_MISS, startNewChat } from '@/engine/assistant';
 import { beginRequest, continueAfter, endRequest } from '@/engine/continue-request';
+import { pendingRequests } from '@/engine/pending-request';
 import { FORGOTTEN_NOTE, FORGOTTEN_NOTE_MS, noteForgotten } from '@/integrations/forget-logic';
 
 const mockAskLlm = jest.fn(
@@ -408,6 +409,29 @@ describe('replies from tools', () => {
     expect(r.text).toBe(
       'The weather needs Online lookup, which is off. Tap Approve below to turn it on.',
     );
+  });
+
+  it('once the setting is on, the kept request goes straight to its tool: no sorting again', async () => {
+    pendingRequests.remember(
+      'when will it next rain',
+      'online_lookup',
+      Date.now(),
+      "what's the weather today",
+    );
+    const stop = pendingRequests.onRun(() => {});
+    expect(pendingRequests.settingOn('online_lookup')).toBe(true);
+    stop();
+    mockDecide.mockClear();
+    mockLocation.mockResolvedValue({ text: 'Rain from 15:00.' });
+    const r = await answer('when will it next rain', null, () => {});
+    expect(mockDecide).not.toHaveBeenCalled();
+    expect(mockLocation.mock.calls.at(-1)?.[0]).toBe("what's the weather today");
+    expect(r.text).toBe('Rain from 15:00.');
+    // Asked once: the same words later are sorted as usual.
+    sortedAs('weather');
+    mockRunTool.mockResolvedValue({ kind: 'rules', text: "what's the weather today" });
+    await answer('when will it next rain', null, () => {});
+    expect(mockDecide).toHaveBeenCalledTimes(1);
   });
 
   it('a routine run gets no card: it has no chat to show one in', async () => {

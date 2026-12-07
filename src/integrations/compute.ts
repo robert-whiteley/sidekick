@@ -6,16 +6,19 @@
 import { daysInMonth, isLeapYear, longDate } from './date-answers';
 import { readDate } from './date-words';
 import { convertIngredient } from './cooking';
+import type { ConvertCard, MathCard, TimeCard } from '@/engine/cards';
 import {
   convertAmount,
+  convertParts,
   evaluateExpression,
   formatNumber,
+  timeInParts,
   timeInZone,
   ZONES,
 } from './quick-answers';
 
-/** "17*23" → "17 × 23 is 391." Null when the expression isn't a sum. */
-export function calculateTool(expression: string): string | null {
+/** The sum as written and its value: "17*23" → "17 × 23", "391". Null when it isn't a sum. */
+export function calculateParts(expression: string): { shown: string; result: string } | null {
   const e = expression
     .replace(/×/g, '*')
     .replace(/÷/g, '/')
@@ -25,7 +28,25 @@ export function calculateTool(expression: string): string | null {
   const v = evaluateExpression(e);
   if (v === null) return null;
   const shown = e.replace(/\*/g, ' × ').replace(/\//g, ' ÷ ').replace(/\s+/g, ' ');
-  return `${shown} is ${formatNumber(v)}.`;
+  return { shown, result: formatNumber(v) };
+}
+
+/** "17*23" → "17 × 23 is 391." Null when the expression isn't a sum. */
+export function calculateTool(expression: string): string | null {
+  const p = calculateParts(expression);
+  return p ? `${p.shown} is ${p.result}.` : null;
+}
+
+/** The sum as a card (the same working as [calculateTool]). */
+export function calculateCard(expression: string): MathCard | null {
+  const p = calculateParts(expression);
+  return p ? { type: 'math', expression: p.shown, result: p.result } : null;
+}
+
+/** A plain unit conversion as a card; null for the units [convertTool] needs a table for. */
+export function convertCard(amount: number, from: string, to: string): ConvertCard | null {
+  const c = convertParts(amount, from.trim().toLowerCase(), to.trim().toLowerCase());
+  return c ? { type: 'convert', ...c } : null;
 }
 
 /**
@@ -42,6 +63,13 @@ export function convertTool(
   const f = from.trim().toLowerCase();
   const t = to.trim().toLowerCase();
   return convertAmount(amount, f, t) ?? convertIngredient(amount, f, t, question);
+}
+
+/** The time now in [place] as a card, or null when the place isn't known. */
+export function timeInCard(place: string, now: Date): TimeCard | null {
+  const p = place.trim().toLowerCase().replace(/^the /, '');
+  const t = ZONES[p] ? timeInParts(p, now) : null;
+  return t ? { type: 'time', place: t.place, time: t.time, day: t.day, note: t.ahead } : null;
 }
 
 /** The time now in [place], or null when the place isn't known. */

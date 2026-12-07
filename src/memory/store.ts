@@ -1,3 +1,4 @@
+import type { ResultCard } from '@/engine/cards';
 import { reclaimSpace, scheduleReclaim } from './reclaim';
 import { oneRunAtATime } from './one-run';
 import { contradicts, isStaleSuggestion, newFacts } from './fact-extraction';
@@ -29,6 +30,7 @@ import {
   mentionedName,
   timeWindow,
   askedPart,
+  pickRecalled,
 } from './search-logic';
 import {
   addEvidence,
@@ -1000,12 +1002,14 @@ export async function rememberExchange(
   question: string,
   answer: string,
   at = Date.now(),
+  card?: ResultCard,
 ): Promise<number> {
   const db = await getDb();
-  const r = await db.execute('INSERT INTO moments (kind, at, text) VALUES (?, ?, ?)', [
+  const r = await db.execute('INSERT INTO moments (kind, at, text, card) VALUES (?, ?, ?, ?)', [
     'answer',
     at,
     exchangeText(question, answer),
+    card ? JSON.stringify(card) : null,
   ]);
   await tagPlace(r.insertId!, here());
   return r.insertId!;
@@ -1014,10 +1018,11 @@ export async function rememberExchange(
 /** Another version of a saved answer is shown (Try again kept both): memory holds that one. */
 export async function rewriteExchange(id: number, question: string, answer: string) {
   const db = await getDb();
-  await db.execute("UPDATE moments SET text = ?, embedded = 0 WHERE id = ? AND kind = 'answer'", [
-    exchangeText(question, answer),
-    id,
-  ]);
+  // Another version's words: the card kept with the first one no longer matches.
+  await db.execute(
+    "UPDATE moments SET text = ?, card = NULL, embedded = 0 WHERE id = ? AND kind = 'answer'",
+    [exchangeText(question, answer), id],
+  );
 }
 
 /**
@@ -1194,7 +1199,7 @@ export async function searchMemory(
   question: string,
   k = 8,
   now = new Date(),
-  opts: { words?: boolean } = {},
+  opts: { words?: boolean; chat?: boolean } = {},
 ): Promise<Moment[]> {
   const db = await getDb();
   const win = timeWindow(question, now);
@@ -1257,10 +1262,14 @@ export async function searchMemory(
   const byId = new Map(r.rows.map((x) => [x.id as number, toMoment(x)]));
   // Sidekick's own text answers are not evidence: recalling them makes an old "I don't know"
   // (or an old mistake) repeat itself. Photo answers stay, since they describe what was seen.
-  const found = ids
-    .map((id) => byId.get(id))
-    .filter((m): m is Moment => !!m && m.kind !== 'answer')
-    .slice(0, k);
+  // The memory route lets a few through ([opts.chat], CHAT_RECALL_MAX), after the other notes:
+  // "what did you tell me about cooking chicken" is answered from that earlier exchange, and
+  // the answer can quote it and open it in the chat.
+  const found = pickRecalled(
+    ids.map((id) => byId.get(id)).filter((m): m is Moment => !!m),
+    k,
+    !!opts.chat,
+  );
   for (const m of found) if (m.kind === 'photo') m.withPeople = await peopleAround(m.id);
   return found;
 }

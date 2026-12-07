@@ -45,6 +45,7 @@ import {
   waitingCard,
 } from './online-queue-logic';
 import { notices } from './notices';
+import { askingPermission } from './permission-guard';
 import { noteWaiting } from '@/web/reachability';
 import { errorLabel } from './log';
 
@@ -502,7 +503,7 @@ export function startOnlineQueue(): () => void {
   const offRoutines = onRoutinesChange(() => syncOnlineNative()) as () => void;
   // Back on screen: whatever came back while away (the iPhone's only chance, ADR 0006).
   const appState = AppState.addEventListener('change', (s) => {
-    if (s === 'active') catchUp();
+    if (s === 'active' && !askingPermission()) catchUp();
   });
   // Sidekick's own network back while Android said online all along: no network change comes.
   const offReached = onServerReachedAgain(catchUp);

@@ -20,6 +20,7 @@ import {
 import { handsFreeOn } from './hands-free';
 import { askLlm } from './llm';
 import { errorLabel, logLabel } from './log';
+import { checkThenRequest } from './permission-guard';
 import { getSettings } from './settings';
 import { StreamingSpeaker } from './speaker';
 import { integrationsNative } from '@/integrations/native';
@@ -49,11 +50,17 @@ export const callVoiceAllowed = () => status().allowed;
 export async function requestCallVoice(): Promise<boolean> {
   if (!phoneCanAnswerByVoice()) return false;
   try {
-    const r = await PermissionsAndroid.requestMultiple([
+    const perms = [
       'android.permission.READ_PHONE_STATE',
       'android.permission.ANSWER_PHONE_CALLS',
-    ]);
-    return Object.values(r).every((v) => v === PermissionsAndroid.RESULTS.GRANTED);
+    ] as const;
+    return await checkThenRequest(
+      async () => (await Promise.all(perms.map((q) => PermissionsAndroid.check(q)))).every(Boolean),
+      async () => {
+        const r = await PermissionsAndroid.requestMultiple([...perms]);
+        return Object.values(r).every((v) => v === PermissionsAndroid.RESULTS.GRANTED);
+      },
+    );
   } catch {
     return false;
   }
