@@ -185,7 +185,7 @@ share() {
 
 # ---------- flows ----------
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
-  web_no offline_queue folder_search send_queue delete_confirm screens decide
+  web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
   chat_phone chat_control chat_trust chat_start chat_files)
 
 flow_first_run() {
@@ -444,6 +444,45 @@ flow_screens() {
   done
   home
   return $fail
+}
+
+# The app open on the chat with nothing moving, keyboard down: the main thread's CPU over a minute
+# must stay under IDLE_CPU_MAX s/min (requirement app-idle-cpu; on the Pixel 5 React Native's
+# frame callbacks cost 4.86 s/min before IdleFrames, docs/phone-results-2026-12-04b.md). The
+# screen is not read during the minute: uiautomator itself makes the app work.
+cpu_snap() {
+  # shellcheck disable=SC2016
+  A shell "for f in /proc/$1/stat /proc/$1/task/*/stat; do echo \"==> \$f <==\"; cat \$f; done" 2>/dev/null
+}
+flow_idle_cpu() {
+  local pid i s0 s1 max=${IDLE_CPU_MAX:-0.6} out="$LOGS/idle-cpu.txt"
+  home || return 1
+  keyboard_down
+  pid=$(A shell pidof "$PKG" | tr -d '\r' | awk '{print $1}')
+  [ -n "$pid" ] || { note 'idle cpu: the app is not running'; return 1; }
+  # Background work after the start (the model's load, the sorter's prompt) is not idle: wait, up
+  # to 5 minutes, for a 10 s stretch with the whole process under 1 s of CPU.
+  for i in $(seq 1 30); do
+    cpu_snap "$pid" >"$LOGS/.cpu0"
+    sleep 10
+    cpu_snap "$pid" >"$LOGS/.cpu1"
+    python3 -I "$HERE/idle-cpu.py" report "$LOGS/.cpu0" "$LOGS/.cpu1" 10 >"$LOGS/.cpu-settle" || true
+    note "settling: $(cat "$LOGS/.cpu-settle")"
+    grep -qE 'process ([0-5]\.[0-9]+) s/min' "$LOGS/.cpu-settle" && break
+  done
+  A shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1
+  cpu_snap "$pid" >"$LOGS/.cpu0"
+  s0=$SECONDS
+  sleep 60
+  cpu_snap "$pid" >"$LOGS/.cpu1"
+  s1=$SECONDS
+  local frames
+  frames=$(A shell dumpsys gfxinfo "$PKG" | sed -n 's/.*Total frames rendered: *//p' | head -1 | tr -d '\r')
+  python3 -I "$HERE/idle-cpu.py" report "$LOGS/.cpu0" "$LOGS/.cpu1" $((s1 - s0)) "$max" >"$out"
+  local r=$?
+  echo "frames drawn in the minute: ${frames:-unknown}; threshold main thread $max s/min" >>"$out"
+  sed 's/^/  /' "$out"
+  [ $r = 0 ]
 }
 
 flow_decide() {
