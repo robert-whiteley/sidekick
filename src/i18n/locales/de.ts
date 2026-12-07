@@ -349,6 +349,7 @@ const table: Record<string, string> = {
   'Search engine for opened searches': 'Suchmaschine für geöffnete Suchen',
   'Apps Sidekick may read': 'Apps, die Sidekick lesen darf',
   'Stop filming': 'Aufnahme beenden',
+  'Delete a stretch of time': 'Einen Zeitraum löschen',
 };
 
 export default table;

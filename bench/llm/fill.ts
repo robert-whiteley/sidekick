@@ -9,6 +9,7 @@
 import {
   fillPrompt,
   fillRetryPrompt,
+  withFirstArgs,
   parseFillReply,
   ROUTER_SYSTEM,
   TO_USER,
@@ -193,6 +194,23 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['help', 'What does the online lookup setting do?', { setting: 'online_lookup' }],
   ['help', 'Which setting should I change so answers are read out loud?', { about: 'settings' }],
   ['app_setting', 'Delete everything Sidekick has saved', { setting: 'delete_everything' }],
+  // A stretch of time: minutes back from now, or from and to (frames, audio and video text too).
+  ['app_setting', 'Forget the last ten minutes', { setting: 'delete_range', minutes: 10 }],
+  [
+    'app_setting',
+    'Delete what you recorded in the last two hours',
+    { setting: 'delete_range', minutes: 120 },
+  ],
+  [
+    'app_setting',
+    'Forget what the camera saw in the last half hour',
+    { setting: 'delete_range', minutes: 30 },
+  ],
+  [
+    'app_setting',
+    'Delete everything you kept between 2 and 3 yesterday afternoon',
+    { setting: 'delete_range' },
+  ],
   ['app_setting', 'Make an encrypted backup file of my Sidekick data', { setting: 'backup' }],
   ['app_setting', 'Restore Sidekick from my backup file', { setting: 'backup' }],
   // Live captions (made up): the listening tool with captions set; Listen itself without it.
@@ -401,7 +419,7 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['look', 'Where did I leave my keys?', { thing: /keys/i, earlier: true }],
   ['look', 'Where did I put my glasses?', { thing: /glasses/i, earlier: true }],
   ['look', 'When did I last see a red car?', { thing: /red car/i, earlier: true }],
-  ['look', 'When did I last pass a gate?', { thing: /gate/i, earlier: true, order: 'newest' }],
+  ['look', 'When did I last pass a gate?', { thing: /gate/i, earlier: true }],
   [
     'look',
     "What's the first thing I saw today?",
@@ -493,13 +511,25 @@ test('fill', async () => {
       if (!call) return { reply, error: 'unparsed' };
       if (call.tool === 'none') return { reply, error: 'none' };
       const v = validateCall(call, [it.spec]);
-      return v.ok ? { reply, error: '', args: v.args } : { reply, error: v.error };
+      return v.ok ? { reply, error: '', args: v.args } : { reply, error: v.error, args: call.args };
     };
     let r = await tryOnce(fillPrompt(it.q, now, it.spec, it.previous));
     const first = r.error;
     const firstReply = first ? r.reply.trim().slice(0, 200) : undefined;
-    if (r.error && r.error !== 'none' && r.error !== TO_USER)
+    if (r.error && r.error !== 'none' && r.error !== TO_USER) {
+      const firstArgs = (r as { args?: Record<string, unknown> }).args;
       r = await tryOnce(fillRetryPrompt(it.q, now, it.spec, r.error, it.previous));
+      // As fillTool does: the first reply's right arguments stay.
+      if (firstArgs && r.error !== 'unparsed' && r.error !== 'none') {
+        const merged = withFirstArgs(
+          it.spec,
+          firstArgs,
+          (r as { args?: Record<string, unknown> }).args,
+        );
+        const v = validateCall({ tool: it.spec.name, args: merged }, [it.spec]);
+        r = v.ok ? { reply: r.reply, error: '', args: v.args } : { ...r, args: merged };
+      }
+    }
     // A valid call with another value than the request means (where_now for "the nearest
     // city"): wrong, and never told to the retry.
     const off = r.error

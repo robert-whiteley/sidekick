@@ -1454,6 +1454,16 @@ const STATIC: SettingDef[] = [
     verb: 'delete everything from today',
   },
   {
+    id: 'delete_range',
+    name: 'Delete a stretch of time',
+    desc: 'everything from the last few minutes or hours, or from between two times',
+    section: 'data',
+    type: 'action',
+    store: 'runtime',
+    risk: 'destructive',
+    verb: 'delete everything from a stretch of time',
+  },
+  {
     id: 'delete_source',
     name: 'Delete one source',
     desc: 'everything kept from notes, folders, calendar, contacts or notifications',

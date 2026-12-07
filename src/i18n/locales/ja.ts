@@ -343,6 +343,7 @@ const table: Record<string, string> = {
   'Search engine for opened searches': '開く検索に使う検索エンジン',
   'Apps Sidekick may read': 'Sidekickが読み取れるアプリ',
   'Stop filming': '撮影を停止',
+  'Delete a stretch of time': '期間を削除',
 };
 
 export default table;
