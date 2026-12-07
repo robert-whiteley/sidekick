@@ -358,6 +358,22 @@ export async function deliver(
     label: Platform.OS === 'android' ? 'Save to a folder' : 'Save or share',
     open: `savedoc:${file.uri}`,
   };
+  // Android 10+: saved straight into Downloads, no picker (the picker cannot choose Downloads and
+  // was a dead end on the emulator, h2h F09, F10). Older phones, or a refusal, use the picker.
+  if (Platform.OS === 'android' && SidekickNative.saveToDownloads) {
+    try {
+      const path = decodeURI(file.uri.replace(/^file:\/\//, ''));
+      const uri = await SidekickNative.saveToDownloads(path, fileName, mime);
+      if (uri) {
+        console.log('[save-as] saved to Downloads');
+        return reply(`Saved “${fileName}” in Downloads${detail}.${note}`, [
+          { label: 'Open', open: `found:${uri}` },
+        ]);
+      }
+    } catch (e) {
+      console.log(`[save-as] downloads: ${errorLabel(e)}`);
+    }
+  }
   // Android, app in front: the folder picker opens now, and the reply says where it went.
   if (Platform.OS === 'android' && AppState.currentState === 'active') {
     try {
