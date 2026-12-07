@@ -1843,3 +1843,71 @@ requirements:
     status: needs-hardware
     hardware: 'a newer test phone that runs E4B and int8 (the Pixel 5 runs only E2B on CPU)'
     note: 'ROADMAP.md Future. No retest row until that phone exists.'
+  - id: qol-online-once
+    req: 'Approving an online request for a refused tool offers "Just this once" (default) or "Always allow online"; once sends only that request, says so, and every online-capable tool uses the same path'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/settings-approval-test.ts'
+      - 'test: __tests__/qol-test.ts'
+    device: 'docs/retest/claude-qol-actions.md: online once'
+  - id: qol-quiet-actions
+    req: 'A pure action or setting change with a self-evident result shows a small fading line (Undo where possible) instead of a chat answer; the tool result says so'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/settings-approval-test.ts'
+      - 'test: __tests__/qol-test.ts'
+    device: 'docs/retest/claude-qol-actions.md: quiet actions'
+  - id: qol-voice-toggle-mute
+    req: 'One-tap speaker toggle on the chat screen wired to Speak answers, stop and mute while speaking (toggle or tapping the answer), stop button while answering'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/qol-test.ts'
+      - 'test: __tests__/app-guide-test.ts'
+    device: 'docs/retest/claude-qol-actions.md: voice toggle'
+  - id: qol-basics
+    req: 'Chat basics: copy, share, retry, edit, delete on long-press, regenerate, stop, scroll to bottom, haptics, draft kept across kills'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/qol-test.ts'
+    device: 'docs/retest/claude-qol-actions.md: basics'
+  - id: qol-annoy-queue
+    req: 'Annoyance: a follow-up sent while answering is not ignored; it queues in order'
+    source: '2026-12-07'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/send-queue-test.ts'
+      - 'doc: docs/research/assistant-annoyances.md'
+  - id: qol-annoy-over-confirming
+    req: 'Annoyance: over-confirming and echoing a plain action; quiet result and status line'
+    source: '2026-12-07'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/settings-approval-test.ts'
+      - 'doc: docs/research/assistant-annoyances.md'
+  - id: qol-annoy-no-stop
+    req: 'Annoyance: no way to stop; stop and mute the voice as well as the answer'
+    source: '2026-12-07'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/qol-test.ts'
+      - 'test: __tests__/answer-stop-test.ts'
+      - 'doc: docs/research/assistant-annoyances.md'
+  - id: qol-annoy-lost-input
+    req: 'Annoyance: losing typed input; words kept a moment after the last key, across app kills'
+    source: '2026-12-07'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/qol-test.ts'
+      - 'doc: docs/research/assistant-annoyances.md'

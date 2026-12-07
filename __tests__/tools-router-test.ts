@@ -36,6 +36,7 @@ jest.mock('@/engine/approvals', () => ({
 jest.mock('@/engine/quick-commands', () => ({ runParsedCommand: jest.fn() }));
 jest.mock('@/engine/app-settings', () => ({
   appSettingTool: jest.fn(async () => 'Tap Approve to turn on online lookup.'),
+  appSettingResult: jest.fn(async () => ({ text: 'Tap Approve to turn on online lookup.' })),
 }));
 jest.mock('@/integrations/extras', () => ({ runExtra: jest.fn() }));
 jest.mock('@/integrations/phone-controls', () => ({ runControl: jest.fn() }));
@@ -169,8 +170,8 @@ describe('running a tool', () => {
     });
     const out = await runTool('app_setting', pick!.args, 'q', quiet, NOW);
     expect(out).toEqual({ kind: 'reply', text: 'Tap Approve to turn on online lookup.' });
-    const { appSettingTool } = jest.requireMock('@/engine/app-settings') as {
-      appSettingTool: jest.Mock;
+    const { appSettingResult: appSettingTool } = jest.requireMock('@/engine/app-settings') as {
+      appSettingResult: jest.Mock;
     };
     expect(appSettingTool).toHaveBeenCalledWith({ do: 'on', setting: 'online_lookup' });
   });

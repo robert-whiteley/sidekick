@@ -41,6 +41,7 @@ import {
   updateRoutine,
 } from './routines-store';
 import { pendingRequests } from './pending-request';
+import { grantOnlineOnce } from './online-access';
 import { DEFAULTS, getSettings, onSettingsChange, updateSettings } from './settings';
 import {
   changeRisk,
@@ -519,15 +520,26 @@ async function runAction(d: SettingDef, value: SettingValue): Promise<string | n
 
 // --- Cards ---
 
+/** How long a quiet change's status line stays. */
+const QUIET_FADE_MS = 10_000;
+
 let seq = 0;
 const cardKey = (id: string) => `setting:${id}:${Date.now()}:${seq++}`;
 
 /** After a change that couldn't be made from a card, say why in the chat. */
 const report = (key: string, why: string | null, done: string) =>
-  notices.post({ key: `${key}:done`, kind: 'info', text: why ?? done });
+  notices.post({ key: `${key}:done`, kind: 'info', text: why ?? done, fadeMs: 10_000 });
 
-function postUndo(d: SettingDef, plan: Extract<SettingPlan, { kind: 'change' }>) {
-  if (d.type === 'action') return;
+function postUndo(d: SettingDef, plan: Extract<SettingPlan, { kind: 'change' }>, quiet = false) {
+  // The only feedback of a quiet change: "Online lookup: Off", gone by itself, Undo if possible.
+  const line = quiet
+    ? d.type === 'action'
+      ? plan.text
+      : describeLine(d, plan.next, runtimeChoices(d))
+    : '';
+  const chip = () =>
+    notices.post({ key: cardKey(d.id), kind: 'info', text: line, fadeMs: QUIET_FADE_MS });
+  if (d.type === 'action') return quiet ? void chip() : undefined;
   const prev = plan.cur;
   const undoItem = plan.item;
   // Undo a list change: add back what was removed, or remove what was added.
@@ -538,8 +550,27 @@ function postUndo(d: SettingDef, plan: Extract<SettingPlan, { kind: 'change' }>)
         : (prev as string[])
       : prev;
   // No one-tap Undo when going back would delete something or need Approve.
-  if (changeRisk(d, back, plan.next) !== 'normal') return;
+  if (changeRisk(d, back, plan.next) !== 'normal') return quiet ? void chip() : undefined;
   const key = cardKey(d.id);
+  const undo = () => {
+    void apply(d, back, undoItem).then((why) =>
+      report(key, why, `Undone: ${describeLine(d, back)}.`),
+    );
+  };
+  if (quiet) {
+    notices.post(
+      {
+        key,
+        kind: 'info',
+        text: line,
+        href: SECTION_HREF[d.section],
+        fadeMs: QUIET_FADE_MS,
+        actions: [{ label: 'Undo', id: 'undo' }],
+      },
+      undo,
+    );
+    return;
+  }
   notices.post(
     {
       key,
@@ -548,33 +579,52 @@ function postUndo(d: SettingDef, plan: Extract<SettingPlan, { kind: 'change' }>)
       href: SECTION_HREF[d.section],
       actions: [{ label: 'Undo', id: 'undo' }],
     },
-    () => {
-      void apply(d, back, undoItem).then((why) =>
-        report(key, why, `Undone: ${describeLine(d, back)}.`),
-      );
-    },
+    undo,
   );
 }
+
+/**
+ * Settings that can also be allowed for one request that was refused (the card then offers "Just
+ * this once" first): going online sends the request out, and the owner may want only that one.
+ */
+export const ONE_OFF_SETTINGS: readonly string[] = ['online_lookup'];
 
 function postApproval(
   d: SettingDef,
   plan: Extract<SettingPlan, { kind: 'change' }>,
   now = Date.now(),
+  /** The refused request, when the card can allow just that (ONE_OFF_SETTINGS). */
+  once?: string,
 ): string {
   const key = cardKey(d.id);
   const verb = plan.phrase[0].toUpperCase() + plan.phrase.slice(1);
+  const oneOff = once !== undefined && ONE_OFF_SETTINGS.includes(d.id);
   notices.post(
     {
       key,
       kind: 'decision',
-      text: `${verb}? ${plan.consequence}`.trim(),
+      text: oneOff
+        ? `Go online for this? “Just this once” sends only this request, and Online lookup stays off. ${plan.consequence}`.trim()
+        : `${verb}? ${plan.consequence}`.trim(),
       // Asked again: this card takes the place of the earlier one (they stacked, phone vc13).
       group: `approve:${d.id}`,
-      actions: [{ label: 'Approve', id: 'approve' }],
+      actions: oneOff
+        ? [
+            { label: 'Just this once', id: 'once' },
+            { label: 'Always allow online', id: 'approve' },
+          ]
+        : [{ label: 'Approve', id: 'approve' }],
       armAt: now + APPROVE_ARM_MS,
       expiresAt: now + APPROVE_EXPIRES_MS,
     },
-    () => {
+    (actionId) => {
+      if (oneOff && actionId === 'once') {
+        // The setting is not touched: the request is asked again with its one-off yes
+        // (online-access.ts), and says afterwards that online stayed off.
+        grantOnlineOnce(once!);
+        setTimeout(() => pendingRequests.settingOn(d.id), 0);
+        return;
+      }
       void apply(d, plan.next, plan.item).then((why) => {
         report(key, why, `Done: ${plan.phrase}.`);
         // A request that waited for this setting (pending-request.ts) carries on.
@@ -756,8 +806,10 @@ export function offerBlockedSetting(id: string, question: string, now = Date.now
   if (plan.kind !== 'change') return where;
   pendingRequests.remember(question, id, now);
   watchPending();
-  postApproval(d, plan, now);
-  return 'Tap Approve below to turn it on, and I’ll carry on with what you asked.';
+  postApproval(d, plan, now, question);
+  return ONE_OFF_SETTINGS.includes(id)
+    ? 'Choose below: just this once, or always allow online. I’ll carry on with what you asked.'
+    : 'Tap Approve below to turn it on, and I’ll carry on with what you asked.';
 }
 
 /** The keep periods and what each is about (storage.ts retentionEstimate). */
@@ -864,6 +916,27 @@ export function settingsGuide(section?: string, setting?: string): string {
  * tool's schema (setting is a registry id or 'all').
  */
 export async function appSettingTool(a: Record<string, unknown>): Promise<string> {
+  return (await appSettingResult(a)).text;
+}
+
+/**
+ * [text]: what the tool says. [quiet]: a setting was changed and nothing more needs saying: the
+ * result is self-evident, so a small status line with Undo was shown (postUndo) and the chat
+ * adds no answer. A setting with its own instructions (`done`), a question about a value, a
+ * change that needs Approve or a refusal always get an answer.
+ */
+export async function appSettingResult(
+  a: Record<string, unknown>,
+): Promise<{ text: string; quiet?: boolean }> {
+  const out: { quiet?: boolean } = {};
+  const text = await runSettingTool(a, out);
+  return { text, ...(out.quiet ? { quiet: true } : {}) };
+}
+
+async function runSettingTool(
+  a: Record<string, unknown>,
+  out: { quiet?: boolean },
+): Promise<string> {
   const id = typeof a.setting === 'string' ? a.setting : '';
   const platform = iphone() ? 'ios' : 'android';
   if (!id || id === 'all') {
@@ -935,7 +1008,9 @@ export async function appSettingTool(a: Record<string, unknown>): Promise<string
     case 'normal': {
       const why = await apply(d, plan.next, plan.item);
       if (why) return why;
-      postUndo(d, plan);
+      // Self-evident unless the setting has its own words to say (a page it opened, steps).
+      out.quiet = d.done === undefined;
+      postUndo(d, plan, out.quiet);
       return d.done ?? plan.text;
     }
     case 'critical':

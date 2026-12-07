@@ -63,6 +63,7 @@ import { clipCheckWanted, clipOf, speechClipFor } from './speech-clip';
 import { type AnswerSource, givenNotes, sourceOf, usedNote } from './answer-source';
 import {
   LOOKUP_OFF_REPLY,
+  LOOKUP_OFF_REPLY_CARD,
   WEB_OFFER_MAX_TOKENS,
   WEB_OFFER_SYSTEM,
   wantsWebOffer,
@@ -104,6 +105,7 @@ import { type Attachment, pastedTable } from './shared-doc-logic';
 import { urlsIn } from '@/web/link-logic';
 import { askWithLookup, type WebSource } from '@/web/lookup';
 import { research } from '@/web/research';
+import { RESEARCH_OFF_CARD } from '@/web/research-logic';
 import { runPhotoEdit } from './photo-edit';
 import { makePicture } from './picture';
 import { answerLocation } from './location';
@@ -148,6 +150,7 @@ import {
   waitingCard,
 } from './continue-request';
 import { notices } from './notices';
+import { beginOnlineOnce, endOnlineOnce, onlineAllowed, ONLINE_ONCE_LINE } from './online-access';
 import { splitRequest } from './multi';
 import { partFailedText, type PartOutcome, partsText, runParts } from './multi-run';
 import { argsLabel, errorLabel, logWord } from './log';
@@ -168,6 +171,11 @@ export type AnswerResult = {
   webQuery?: string;
   /** Answered here without the model (a saved fact, reminder or contact); no web link. */
   local?: boolean;
+  /**
+   * A self-evident action (a setting changed) whose own status line says it all: the chat adds
+   * no answer bubble. The text is still what a spoken request hears.
+   */
+  quiet?: boolean;
   /** A phone action drafted for the user's OK (message, email, event, call): shown as a card. */
   draftId?: string;
   /**
@@ -430,6 +438,14 @@ export async function chooseAnswerVersion(o: {
   return o.from || o.to === undefined ? undefined : rememberExchange(o.question, o.to, o.at);
 }
 
+/** The Approve card for Online lookup ("Just this once" / "Always allow online"); what to tap. */
+function offerOnline(question: string): string {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { offerBlockedSetting } = require('./app-settings') as typeof import('./app-settings');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  return offerBlockedSetting('online_lookup', question);
+}
+
 /**
  * The request being answered is marked while it runs (continue-request.ts), so a tool that needs
  * a permission first can ask on a card and have the same request asked again after Allow.
@@ -438,6 +454,8 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   const [question, photoNow, , opts] = args;
   if (opts?.routed) return answerRequest(...args);
   beginRequest(question, !photoNow && !opts?.routine && !opts?.attached && !opts?.callerSaves);
+  // A one-off "Just this once" given for this question opens for this request only.
+  beginOnlineOnce(opts?.asked ?? question);
   // What the user allows for this request ends with it; a photo sent with it is theirs to share.
   beginApprovalRequest([photoNow]);
   try {
@@ -445,6 +463,9 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   } finally {
     endRequest();
     endApprovalRequest();
+    // Online stayed off: said once, briefly, when the one-off grant was used.
+    if (endOnlineOnce())
+      notices.post({ key: 'online-once', kind: 'info', text: ONLINE_ONCE_LINE, fadeMs: 8000 });
   }
 }
 
@@ -675,6 +696,21 @@ async function answerRequest(
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
+        // A self-evident action's result is shown by the tool's own status line, not as an
+        // answer: no bubble, and no words from the model (the text is for the voice and the
+        // record only).
+        if (o.quiet) {
+          if (!opts?.routine && !opts?.part) recordReply(question, o.text);
+          return {
+            text: o.text,
+            usedPhoto: null,
+            sources: [],
+            ms: 0,
+            ttftMs: 0,
+            local: true,
+            quiet: true,
+          };
+        }
         return done(o.text, o.link);
       case 'plan':
         return finishPlan(o.plan);
@@ -753,6 +789,11 @@ async function answerRequest(
       case 'research': {
         // Several searches, pages read on the phone, one report with numbered sources.
         const r = await research(o.topic, onText, status, undefined, !!o.news);
+        // Online lookup is off: the same card as every online tool ("Just this once" runs it).
+        if (r.off && !opts?.routine) {
+          const how = offerOnline(opts?.asked ?? question);
+          if (how) return done(`${RESEARCH_OFF_CARD} ${how}`);
+        }
         // No internet: the research waits and runs once back online (online-queue.ts).
         if (r.offline && !offRecord && !opts?.routine) {
           const text = queueOnline('research', o.topic, Date.now(), undefined, { news: o.news });
@@ -1136,8 +1177,11 @@ async function answerRequest(
     lookupWanted = decision.kind === 'lookup';
     newsWanted = decision.kind === 'lookup' && !!decision.news;
     // A web search with Online off: say so and where to switch it on (the browser link stays).
-    if (lookupWanted && !getSettings().webLookup && !photoNow)
-      return { ...done(LOOKUP_OFF_REPLY), webLink: true };
+    if (lookupWanted && !onlineAllowed() && !photoNow) {
+      // The same Approve card as the weather's: "Just this once" or "Always allow online".
+      const how = opts?.routine ? '' : offerOnline(opts?.asked ?? question);
+      return { ...done(how ? `${LOOKUP_OFF_REPLY_CARD} ${how}` : LOOKUP_OFF_REPLY), webLink: true };
+    }
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
@@ -1542,7 +1586,7 @@ async function answerRequest(
     !aboutApp &&
     !toolData &&
     webOfferCheckWanted({
-      lookupOn: !!getSettings().webLookup,
+      lookupOn: onlineAllowed(),
       lookupWanted,
       memoryWanted,
       photo: !!image,
@@ -1575,9 +1619,7 @@ async function answerRequest(
     web,
     webQuery,
     webLink:
-      !looked.offline &&
-      !image &&
-      (getSettings().webLookup ? !!webQuery && !web.length : lookupWanted),
+      !looked.offline && !image && (onlineAllowed() ? !!webQuery && !web.length : lookupWanted),
     waitingOnline: (looked.offline && !offRecord) || undefined,
     momentId,
     media: recall?.chat?.length ? recall.chat : wantsRecording ? speechClipFor(sources) : undefined,

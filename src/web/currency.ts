@@ -5,7 +5,7 @@
  * the sum: not the amount, not the currencies (net.ts).
  */
 import SidekickNative from '../../modules/sidekick-native';
-import { getSettings } from '@/engine/settings';
+import { onlineAllowed } from '@/engine/online-access';
 
 import {
   convertCurrency,
@@ -44,7 +44,7 @@ function saved(): Saved | null {
 export async function currencyRates(
   now = Date.now(),
   doFetch?: Fetch,
-  online = () => !!getSettings().webLookup,
+  online = () => onlineAllowed(),
 ): Promise<Rates | null> {
   const have = saved();
   if (have && now - have.fetchedAt < RATES_FRESH_MS) return have;
@@ -82,7 +82,7 @@ export async function currencyReply(
   to: string,
   now = Date.now(),
   doFetch?: Fetch,
-  online = () => !!getSettings().webLookup,
+  online = () => onlineAllowed(),
 ): Promise<string> {
   const rates = await currencyRates(now, doFetch, online);
   if (!rates) return online() ? NO_RATES_OFFLINE : NO_RATES_OFF;

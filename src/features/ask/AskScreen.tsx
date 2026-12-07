@@ -139,7 +139,7 @@ import {
 import { captionsOn } from '@/engine/captions-state';
 import { READ_BACK_REPLY_MS } from '@/engine/readback-logic';
 import { opensReplyWindow, replyWindowLabel } from '@/engine/reply-window';
-import { getSettings } from '@/engine/settings';
+import { getSettings, onSettingsChange, updateSettings } from '@/engine/settings';
 import { StreamingSpeaker } from '@/engine/speaker';
 import { Conversation } from '@/engine/conversation';
 import { IPHONE, onIphone, platformText } from '@/engine/platform-text';
@@ -205,7 +205,7 @@ import {
   withoutQueued,
   withOwed,
 } from './send-queue';
-import { keepDraft, keepWaiting, keptWaiting, takeDraft } from './waiting-kept';
+import { DRAFT_KEEP_MS, keepDraft, keepWaiting, keptWaiting, takeDraft } from './waiting-kept';
 import { startTimes } from '@/engine/start-times';
 import { ChatHeader } from './ChatHeader';
 import { chatBridge, chatTail } from './chat-bridge';
@@ -405,6 +405,9 @@ export function AskScreen({
   const offRecordRef = useRef(false);
   /** The answer being read out (its bubble shows a mute button). */
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  /** The header's speaker button shows the "Speak answers" setting, whoever changes it. */
+  const [speakOn, setSpeakOn] = useState(() => !!getSettings().speakAnswers);
+  useEffect(() => onSettingsChange((s) => setSpeakOn(!!s.speakAnswers)), []);
   const [webUsed, setWebUsed] = useState(false);
   const captureRef = useRef<{
     photo: Promise<string | null>;
@@ -646,11 +649,22 @@ export function AskScreen({
   useEffect(() => {
     startTimes.mark('chat on screen');
     const sub = AppState.addEventListener('change', (st) => {
-      // Back in front, they are in the box itself again (kept ones would outlive their send).
-      keepDraft(st === 'active' || editingQueuedRef.current ? '' : questionRef.current);
+      // Kept as they are at every change of state; a send or an emptied box clears them.
+      if (st !== 'active') keepDraft(editingQueuedRef.current ? '' : questionRef.current);
     });
     return () => sub.remove();
   }, []);
+
+  // Words typed and not sent survive the app being killed, not only a short absence: written a
+  // moment after the last key (waiting-kept.ts), cleared by a send or an emptied box. Off the
+  // record nothing is kept.
+  useEffect(() => {
+    const t = setTimeout(
+      () => keepDraft(editingQueuedRef.current || offRecordRef.current ? '' : question),
+      DRAFT_KEEP_MS,
+    );
+    return () => clearTimeout(t);
+  }, [question]);
 
   // Warm the model up in the background so the first question is quicker.
   useEffect(() => {
@@ -2102,7 +2116,10 @@ export function AskScreen({
       // So is a text the user asked to hear ("read this screen to me").
       const readBack = !!r.readBackId || !!r.speakAloud;
       awaitingVoiceRef.current =
-        (speak || readBack) && Platform.OS === 'android' && r.text.trim().length > 0;
+        (speak || readBack) &&
+        Platform.OS === 'android' &&
+        r.text.trim().length > 0 &&
+        !(r.quiet && !voiced);
       readBackRef.current = r.readBackId && Platform.OS === 'android' ? r.readBackId : null;
       if (!awaitingVoiceRef.current) setSpeakingId(null);
       if (readBack && !speak) {
@@ -2112,7 +2129,12 @@ export function AskScreen({
         rb.finish(r.text);
       } else
         sp.finish(
-          r.parts ? `${saidBefore}${skippedText(r.parts)}`.trimEnd() : (card?.text ?? r.text),
+          r.parts
+            ? `${saidBefore}${skippedText(r.parts)}`.trimEnd()
+            : // A self-evident action typed or tapped is not read out; one asked aloud is.
+              r.quiet && !voiced
+              ? ''
+              : (card?.text ?? r.text),
         );
       // What is said next is taken as a reply, with no wake word (reply-window.ts): after a
       // spoken answer the voice's end opens the window; with nothing said (answers not spoken,
@@ -2144,7 +2166,11 @@ export function AskScreen({
             ? [{ id: `${replyId}s`, role: 'assistant' as const, text: skipped, at: Date.now() }]
             : []),
         ]);
-      else {
+      else if (r.quiet) {
+        // The tool's own status line (with Undo) says it: no answer bubble for the question.
+        setMessages((m) => m.filter((x) => x.id !== replyId));
+        setSpeakingId(null);
+      } else {
         const patch = resultPatch(r, q);
         recordOffers(patch);
         setMessages((m) =>
@@ -2402,6 +2428,30 @@ export function AskScreen({
       setEditing(x);
       return;
     }
+    if (action === 'delete') {
+      showDialog(
+        'Delete this exchange?',
+        'The question and its answer leave the chat and memory.',
+        [
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: () => {
+              haptic('tap');
+              void (async () => {
+                if (!x.reply.failed)
+                  await forgetLastExchange(x.reply.text, x.reply.momentId).catch((e) =>
+                    console.log(`[chat] forgetting the exchange failed: ${errorLabel(e)}`),
+                  );
+                setMessages((all) => withoutExchange(all, x));
+              })();
+            },
+          },
+          { text: 'Cancel', style: 'cancel' },
+        ],
+      );
+      return;
+    }
     const spokenText = x.question.spoken ? x.question.text : undefined;
     void ask(spokenText, false, offRecordRef.current, {
       ...againOf(x),
@@ -2564,6 +2614,20 @@ export function AskScreen({
   };
 
   /**
+   * The header's speaker button: while an answer is read out it stops the voice and turns spoken
+   * answers off (a mute); otherwise it switches "Speak answers" on or off.
+   */
+  const toggleSpeaker = () => {
+    haptic('tap');
+    if (speakingId !== null) {
+      mute();
+      updateSettings({ speakAnswers: false });
+      return;
+    }
+    updateSettings({ speakAnswers: !getSettings().speakAnswers });
+  };
+
+  /**
    * New chat (header menu): the screen clears and the model starts a fresh chat; memories stay
    * and nothing saved is deleted (assistant.ts startNewChat). An answer being written stops.
    */
@@ -2711,6 +2775,9 @@ export function AskScreen({
             live={live}
             onStopLive={stopLiveCamera}
             onNewChat={newChat}
+            speakOn={speakOn}
+            speaking={speakingId !== null}
+            onSpeaker={toggleSpeaker}
           />
 
           {/* The screen from top to bottom, always in this order (each part only when in use):
