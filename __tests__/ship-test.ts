@@ -372,6 +372,18 @@ describe('ship', () => {
       'my-change',
     );
     expect(r2.started).toEqual(['android-emu.yml']);
+    // Nor is a finished run that ran no flows (a push run that stood aside for an earlier one).
+    const aside: Run = { ...there, id: 6, script: ['success'], jobs: [{ id: 61, name: 'plan' }] };
+    const r3 = ship(
+      {
+        sha: SHA,
+        pr: prOf(),
+        files: ['src/ui/Button.tsx'],
+        runs: [ci(), codeql(), aside, emu()],
+      },
+      'my-change',
+    );
+    expect(r3.started).toEqual(['android-emu.yml']);
   });
 
   it('CI that had failed earlier on the commit is started again; a failure while waiting is not', () => {

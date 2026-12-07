@@ -45,8 +45,14 @@ on:
 permissions:
   contents: read
   actions: read
+# One run per branch head: on an android-emu/ branch every run (push or dispatch) shares one group,
+# so a newer head cancels the run of the head it replaces, and a dispatch (chosen flows, or the whole
+# check from ship.mjs --heavy) cancels the push run of the same commit: the explicit run wins. A push
+# run also stands aside (the plan's "same commit" step) when an older run of this commit, on any
+# branch, is going or has finished. main keeps its group per flow choice: main-heavy.yml starts the
+# runs there and waits for them, so a hand-started run of some flows must not cancel its run.
 concurrency:
-  group: android-emu-${{ github.ref }}-${{ inputs.flows }}
+  group: ${{ github.ref == 'refs/heads/main' && format('android-emu-{0}-{1}', github.ref, inputs.flows) || format('android-emu-{0}', github.ref) }}
   cancel-in-progress: true
 jobs:
   plan:
@@ -60,6 +66,23 @@ jobs:
       release: ${{ steps.groups.outputs.release }}
       video: ${{ steps.groups.outputs.video }}
     steps:
+      # A push run when this commit already has a run (a dispatch, or a push of the same commit to
+      # another android-emu/ branch) that is going or finished with a result: nothing more runs.
+      # Only older runs count, so of two that start together the newer stands aside. A dispatch
+      # always runs: it is asked for.
+      - name: Same commit already checked
+        id: same
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          older=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-emu.yml/runs?head_sha=$SHA&per_page=100" \
+            --jq "[.workflow_runs[] | select(.id < $GITHUB_RUN_ID and (.status != \"completed\" or .conclusion == \"success\" or .conclusion == \"failure\"))] | map(.html_url) | join(\" \")")
+          if [ -n "$older" ]; then
+            echo "::notice::this commit already has an emulator run: $older"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Everything that goes into the APK (the app's code and assets, the native module, the
       # config plugins, packages, the bench cases the app carries); not the tests, docs or scripts.
@@ -72,6 +95,7 @@ jobs:
           key: ${{ steps.key.outputs.key }}
           lookup-only: true
       - id: groups
+        if: steps.same.outputs.skip != 'true'
         env:
           FLOWS: ${{ inputs.flows }}
           HEAD_MSG: ${{ github.event_name == 'push' && github.event.head_commit.message || '' }}
