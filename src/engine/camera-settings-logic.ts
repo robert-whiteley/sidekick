@@ -68,6 +68,22 @@ export function cameraChangeFor(args: Record<string, unknown>, question: string)
   return {};
 }
 
+/**
+ * The low-power camera is one of Sidekick's own settings (camera_low_power), which the sorter
+ * sends to camera_setting by its words, where the argument step picked image detail or the
+ * self-timer (emulator, 7 Dec). Such a question is turned into the app setting it names:
+ * the app_setting arguments, or null when the question is about something else.
+ */
+export function lowPowerSettingFor(question: string): Record<string, unknown> | null {
+  const q = question.toLowerCase();
+  if (!/\blow[- ]?power\b|\bpower[- ]saving\b/.test(q)) return null;
+  const off = /\b(off|stop|disable|no longer|normal)\b/.test(q);
+  const on = /\b(on|start|enable|use|switch|turn|set|put|go)\b/.test(q);
+  const asking = /^\s*(is|are|was|what|does|do|how)\b/.test(q) || /\?\s*$/.test(q);
+  const op = asking ? 'get' : off ? 'off' : on ? 'on' : 'get';
+  return { do: op, setting: 'camera_low_power' };
+}
+
 const DETAILS: ImageDetail[] = ['low', 'medium', 'high'];
 
 const rateWords = (fps: number) =>
