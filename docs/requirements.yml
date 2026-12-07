@@ -739,6 +739,17 @@ requirements:
       - 'test: __tests__/net-test.ts'
       - 'test: __tests__/no-network-test.ts'
     note: 'Built in PR #222.'
+  - id: app-web-lookup-honest
+    req: 'With Online on, the model looks up what it is not sure of or what changes (no user data sent), answers from the sources with their numbers, and says when the search did not find it; with Online off it says it cannot check and offers to go online'
+    source: '2026-12-07T00:00:00Z'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/web-lookup-test.ts'
+      - 'file: bench/llm/lookup.ts'
+      - 'doc: docs/BENCH.md'
+      - 'retest: docs/retest/feat-web-lookup-quality.md'
+    note: 'Measured on SimpleQA, FreshQA and own multi-hop, recent, conditional and ambiguous sets in the cloud; not tried on a phone.'
   - id: app-currency-rates
     req: 'Money conversions from the ECB daily reference rates'
     source: '2026-12-05T12:52:20Z'

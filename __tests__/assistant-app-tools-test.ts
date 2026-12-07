@@ -150,6 +150,8 @@ const UNRELATED = [
   { id: 1, kind: 'note', at: 1, text: 'UNRELATED-NOTE about the garden', photoPath: null },
 ];
 let mockMoments: object[] = UNRELATED;
+/** The model replied LOOKUP to a plain answer with Online off (lookup.ts offAsked). */
+let mockOffAsked = false;
 jest.mock('@/web/lookup', () => ({
   askWithLookup: async (
     _q: string,
@@ -157,7 +159,11 @@ jest.mock('@/web/lookup', () => ({
     build: (web: string) => string,
     ask: (p: string, t: (x: string) => void) => Promise<object>,
     onText: (x: string) => void,
-  ) => ({ ...(await ask(build(''), onText)), web: [] }),
+  ) => ({
+    ...(await ask(build(''), onText)),
+    web: [],
+    ...(mockOffAsked ? { text: 'OFF', offAsked: true } : {}),
+  }),
 }));
 jest.mock('@/web/research', () => ({ research: jest.fn() }));
 
@@ -550,6 +556,20 @@ describe('a web search with Online off', () => {
     );
     expect(r.webLink).toBe(true);
     expect(mockAskLlm).not.toHaveBeenCalled();
+  });
+
+  it('the model not sure after a plain answer gets the same Approve card', async () => {
+    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+    mockOffAsked = true;
+    try {
+      const r = await answer('Who won the Penny Crane Award in 2014?', null, () => {});
+      expect(r.text).toBe(
+        'That needs the internet, and Online lookup is off. Tap Approve below to turn it on.',
+      );
+      expect(r.webLink).toBe(true);
+    } finally {
+      mockOffAsked = false;
+    }
   });
 });
 
