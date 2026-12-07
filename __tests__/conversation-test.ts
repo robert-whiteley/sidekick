@@ -6,6 +6,13 @@ import {
   compact,
   Conversation,
   fitQuestion,
+  FOLD_AFTER_TOKENS,
+  foldPrompt,
+  SUMMARIES_MAX_TOKENS,
+  HARD_LIMIT_TOKENS,
+  ANSWER_RESERVE_TOKENS,
+  WINDOW_TOKENS,
+  tokensOf,
   FOLLOW_UP_MS,
   historyBudgetTokens,
   MAX_QUESTION_CHARS,
@@ -407,4 +414,115 @@ test('the chat’s own last exchanges are left out of the memory notes', () => {
   const small = new Conversation(undefined, 0);
   for (const q of ['a', 'b', 'c']) turn(small, q, 1);
   expect(small.held().map((t) => t.q)).toEqual(['b', 'c']);
+});
+
+describe('whole-life context: the runtime count and two summary tiers', () => {
+  test("the runtime's token count replaces the estimate", () => {
+    const c = new Conversation();
+    c.started(800);
+    c.record('a', 'b', 400, 1000, undefined, 1234);
+    expect(c.usedTokens()).toBe(1234);
+    // Unknown (-1, absent): the estimate adds up as before.
+    c.record('c', 'd', 400, 2000, undefined, -1);
+    expect(c.usedTokens()).toBe(1234 + tokensOf(400 + 1));
+  });
+
+  test('a chat whose measured size leaves no room for the next question starts fresh', () => {
+    const c = new Conversation();
+    c.started(800);
+    c.record('a', 'b', 400, 1000, undefined, HARD_LIMIT_TOKENS - ANSWER_RESERVE_TOKENS - 10);
+    expect(c.fitOrRestart(400)).toBe(true);
+  });
+
+  test('the summaries, the turns kept word for word and the answer fit the window', () => {
+    for (const ram of [3000, 6000, 12000]) {
+      const budget = historyBudgetTokens(ram);
+      // The system prompt with its tool catalogue is ~1,100 tokens, notes for a question ~500.
+      const fixed = 1100 + 500;
+      expect(
+        fixed + SUMMARIES_MAX_TOKENS + verbatimTokens(budget) + ANSWER_RESERVE_TOKENS,
+      ).toBeLessThan(WINDOW_TOKENS);
+    }
+  });
+
+  test('the system prompt holds both tiers, long past first', () => {
+    const sys = chatSystem('BASE', { summary: 'recent bit', earlier: 'old bit', turns: [] });
+    expect(sys.indexOf('old bit')).toBeGreaterThan(0);
+    expect(sys.indexOf('old bit')).toBeLessThan(sys.indexOf('recent bit'));
+    expect(chatSystem('BASE', { summary: '', turns: [] })).toBe('BASE');
+    expect(chatSystem('BASE', { summary: '', earlier: 'old', turns: [] })).toContain('old');
+  });
+
+  test('a saved chat from before the tiers loads, and the tiers survive a save', () => {
+    expect(parseChatState('{"summary":"s","turns":[]}')).toEqual({ summary: 's', turns: [] });
+    const st = { summary: 's', earlier: 'e', absorbed: 99, turns: [] };
+    expect(parseChatState(JSON.stringify(st))).toEqual(st);
+  });
+
+  const filled = (c: Conversation, n: number) => {
+    for (let i = 0; i < n; i++)
+      c.record(`question ${i} ${'x'.repeat(400)}`, `answer ${'y'.repeat(400)}`, 900, i * 1000);
+  };
+
+  test('a small compaction only rewrites the recent summary', async () => {
+    const c = new Conversation({ summary: 'recent', turns: [] });
+    filled(c, 12);
+    const prompts: string[] = [];
+    const deps: CompactDeps = {
+      summarise: async (p) => (prompts.push(p), 'new recent summary'),
+      preemptions: () => 0,
+      save: jest.fn(),
+    };
+    expect(await compact(c, deps, 'BASE')).toBe(true);
+    expect(prompts).toHaveLength(1);
+    expect(c.state.summary).toBe('new recent summary');
+    expect(c.state.earlier).toBeUndefined();
+    expect(c.state.absorbed ?? 0).toBeGreaterThan(0);
+  });
+
+  test('once the recent summary has absorbed enough it folds into the long past', async () => {
+    const c = new Conversation({
+      summary: 'recent that grew stale',
+      earlier: 'the long past',
+      absorbed: FOLD_AFTER_TOKENS,
+      turns: [],
+    });
+    filled(c, 12);
+    const seen: { p: string; system?: string }[] = [];
+    const deps: CompactDeps = {
+      summarise: async (p, system) => {
+        seen.push({ p, system });
+        return system ? 'folded long past' : 'fresh recent';
+      },
+      preemptions: () => 0,
+      save: jest.fn(),
+    };
+    expect(await compact(c, deps, 'BASE')).toBe(true);
+    expect(seen).toHaveLength(2);
+    expect(seen[0].p).toBe(foldPrompt('the long past', 'recent that grew stale'));
+    // The recent summary starts again from the turns summarised now, not from the stale one.
+    expect(seen[1].p).not.toContain('recent that grew stale');
+    expect(c.state.earlier).toBe('folded long past');
+    expect(c.state.summary).toBe('fresh recent');
+    expect(c.state.absorbed).toBeLessThan(FOLD_AFTER_TOKENS);
+  });
+
+  test('a fold that is interrupted changes nothing', async () => {
+    const c = new Conversation({
+      summary: 'r',
+      earlier: 'e',
+      absorbed: FOLD_AFTER_TOKENS,
+      turns: [],
+    });
+    filled(c, 12);
+    let n = 0;
+    const deps: CompactDeps = {
+      summarise: async () => 'x',
+      preemptions: () => n++,
+      save: jest.fn(),
+    };
+    expect(await compact(c, deps, 'BASE')).toBe(false);
+    expect(c.state.earlier).toBe('e');
+    expect(c.state.summary).toBe('r');
+  });
 });

@@ -264,6 +264,21 @@ class OwnerReplyTest {
   }
 
   @Test
+  fun aStopTakenFromContextEndsTheOwnersExchange() {
+    // Phone, 7 Dec 2026: a second voice's "Stop." stopped the answer (from context), then its
+    // "What's the weather?" at 0.16 was taken as the owner's short reply.
+    val r = OwnerReply()
+    r.ownerAsked(1_000)
+    r.stoppedByContext(6_000)
+    assertFalse(r.accepts(9_000))
+    assertFalse(OwnerAsk.acceptsLine(at(0.16f), owner, short = true, reply = true, ownerContext = r.accepts(9_000)))
+    // The owner's own voice is still taken, and asking again starts a new exchange.
+    assertTrue(OwnerAsk.acceptsLine(at(0.35f), owner, short = true, reply = true, ownerContext = false))
+    r.ownerAsked(12_000)
+    assertTrue(r.accepts(15_000))
+  }
+
+  @Test
   fun noOwnersAskMeansNoShortReplies() {
     val r = OwnerReply()
     assertFalse(r.accepts(9_000))
