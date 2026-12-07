@@ -794,21 +794,25 @@ export function decidePrompt(
     ? 'heard by the microphone just after your answer'
     : 'heard by the microphone';
   const also = lines.length ? `Also for this request:\n${lines.join('')}` : '';
+  // The state of the app goes with a heard line too: "Hey Sidekick, what does this sign say?"
+  // with the live camera on was sorted with no word of the camera and ignored, 3 of 3 (Pixel 5,
+  // 7 Dec 2026), while the same line typed was told "with the camera on".
+  const state = card
+    ? CARD_STATE
+    : screen
+      ? 'with a screenshot of my screen'
+      : photo
+        ? 'with a photo'
+        : file
+          ? 'with a file attached'
+          : camera
+            ? 'with the camera on'
+            : '';
   const line =
     also +
     (heard
-      ? `Request (${how}${VOICE_WORDS[heard.voice]}${card ? `, ${CARD_STATE}` : ''}): ${heard.line}`
-      : card
-        ? `Request (${CARD_STATE}): ${question}`
-        : screen
-          ? `Request (with a screenshot of my screen): ${question}`
-          : photo
-            ? `Request (with a photo): ${question}`
-            : file
-              ? `Request (with a file attached): ${question}`
-              : camera
-                ? `Request (with the camera on): ${question}`
-                : `Request: ${question}`);
+      ? `Request (${how}${VOICE_WORDS[heard.voice]}${state ? `, ${state}` : ''}): ${heard.line}`
+      : `Request${state ? ` (${state})` : ''}: ${question}`);
   if (!previous) return line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (
