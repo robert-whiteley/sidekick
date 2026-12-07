@@ -19,6 +19,8 @@ import {
   refillBudget,
   splitFileText,
   updateCost,
+  answerManyPrompt,
+  parsePicks,
 } from '@/memory/gallery-logic';
 import { fileItems, fileKeyPrefix } from '@/memory/sources-logic';
 
@@ -201,4 +203,20 @@ describe('slow photo work budget', () => {
   it('on a full battery a photo costs about 8 s, so about 9 photos an hour', () => {
     expect(Math.round((3_600_000 * photoDuty(cool)) / 8000)).toBe(9);
   });
+});
+
+test('parsePicks: every file the model names, valid and once', () => {
+  expect(parsePicks('1, 2', 3)).toEqual([0, 1]);
+  expect(parsePicks('2 and 2, 9', 3)).toEqual([1]);
+  expect(parsePicks('0', 3)).toEqual([]);
+});
+
+test('answerManyPrompt lists each file with its amounts', () => {
+  const f = (title: string) => ({ kind: 'file' as const, ref: title, title, at: 0, excerpt: '' });
+  const p = answerManyPrompt('Which is bigger?', [
+    { f: f('a.txt'), body: 'Total £96.20' },
+    { f: f('b.txt'), body: 'Total £184.50' },
+  ]);
+  expect(p).toContain('File 2: b.txt');
+  expect(p).toContain('184.50');
 });

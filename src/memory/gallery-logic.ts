@@ -257,7 +257,29 @@ export function pickPrompt(request: string, found: Found[], newest: boolean): st
 Found on the phone${newest ? ', newest first' : ''}:
 ${foundList(found)}
 
-Which one does the request mean${newest ? ' (the newest that fits)' : ''}? Reply with its number, or 0 if none fits.`;
+Which one does the request mean${newest ? ' (the newest that fits)' : ''}? Reply with its number, or 0 if none fits. If it compares or adds up several, reply with their numbers separated by commas.`;
+}
+
+/** The model's pick as every index it names (a request about several files), in order, no repeats. */
+export function parsePicks(reply: string, count: number): number[] {
+  const out: number[] = [];
+  for (const m of reply.matchAll(/\d+/g)) {
+    const n = Number(m[0]);
+    if (n >= 1 && n <= count && !out.includes(n - 1)) out.push(n - 1);
+  }
+  return out;
+}
+
+/** The answer prompt for several found files at once ("which invoice is bigger"). */
+export function answerManyPrompt(request: string, files: { f: Found; body: string }[]): string {
+  const parts = files.map(({ f, body }, i) => {
+    const amounts = amountsIn(body);
+    return `File ${i + 1}: ${f.title}, saved ${dateLabel(f.at)}.\n${body.trim().slice(0, 1500)}${amounts.length ? `\nAmounts written in it: ${amounts.join(', ')}` : ''}`;
+  });
+  return `${parts.join('\n\n')}
+
+Request: ${JSON.stringify(request)}
+Answer in one or two short sentences, using exact figures from the files. If they don't say, say so.`;
 }
 
 /** The model's pick → an index into the list, or -1. */

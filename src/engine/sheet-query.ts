@@ -502,8 +502,15 @@ export async function answerSheetQuestion(
           const changed = sheets.map((s, i) => (i === sheet ? r.sheet : s));
           const shown = r.values.slice(0, 5).map(formatValue).join(', ');
           const more = r.values.length > 5 ? ', …' : '';
+          // A column of numbers also gets its total, summed here: "add 20% VAT and give me the new
+          // total" answered with the rows only, no total (emulator h2h F04).
+          const nums = r.values.filter((x): x is number => typeof x === 'number' && isFinite(x));
+          const total =
+            nums.length > 1 && nums.length === r.values.length
+              ? ` Total: ${formatValue(Math.round(nums.reduce((a, b) => a + b, 0) * 1e6) / 1e6)}.`
+              : '';
           const text = sheetAnswerText(
-            `Added the column "${column}" (${r.values.length} rows: ${shown}${more}). Save the sheet to keep it.`,
+            `Added the column "${column}" (${r.values.length} rows: ${shown}${more}).${total} Save the sheet to keep it.`,
             formula,
           );
           return { kind: 'answer', text, formula: asFormula(formula), sheets: changed };
