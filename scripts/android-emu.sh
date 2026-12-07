@@ -791,12 +791,15 @@ flow_fresh_view() {
   local fail=0 t0 t_start hist
   t0=$(A shell date +%s | tr -d '\r')
   t_start=$SECONDS
+  # The phone-assistant offer can open the system's page a moment after the chat is up: let it, then go back.
+  sleep 20
   home >/dev/null 2>&1 || true
   idle 120
   wait_for "$ASK_FIELD" 60 || note 'the question box is not on screen'
   ask 'What is a zebra?' || fail=1
   if ! has 'What is a zebra'; then
-    note "the question is not in the chat; screen: $(texts | tr '\n' '|' | cut -c1-300)"
+    note "the question is not in the chat; screen: $(texts | tr '\n' '|' | cut -c1-300); focus: $(A shell dumpsys window | grep -m1 mCurrentFocus | tr -d '\r')"
+    shot fresh_view_noask
     home >/dev/null 2>&1 || true
     ask 'What is a zebra?' || fail=1
     has 'What is a zebra' || { note 'the question is still not in the chat'; fail=1; }
