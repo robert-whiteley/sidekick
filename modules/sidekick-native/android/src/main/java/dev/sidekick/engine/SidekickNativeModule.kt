@@ -113,11 +113,6 @@ class SidekickNativeModule : Module() {
     }
     OnActivityEntersForeground { MicLoop.appAlive = true }
 
-    // Ask from the watch (WearRelay.kt): the answer's words (or why there are none) go back.
-    Function("wearReply") { node: String, id: String, status: String, text: String ->
-      WearRelay.send(context, node, WearWire.reply(id, WearWire.status(status), text))
-    }
-
     // Entry points: phone assistant role, Quick Settings tile, home-screen widget (EntryPoints.kt).
     Function("assistantIsDefault") { EntryPoints.isDefaultAssistant(context) }
     Function("openAssistantSettings") { EntryPoints.openAssistantSettings(context) }
@@ -369,11 +364,6 @@ class SidekickNativeModule : Module() {
     // opens as after a spoken answer, so the owner's spoken reply goes to the card.
     Function("listenForReply") { Voice.listenForReply(context) }
 
-    // Live captions (the captions screen, while it is in front): see Captions.kt.
-    Function("captionsStart") { MicLoop.startCaptions(context) }
-
-    Function("captionsStop") { MicLoop.stopCaptions() }
-
     Function("voiceEngine") { Voice.engineName(context) }
 
     // The one voice this phone uses (decided once, see Voice.kt) and the owner's override.
@@ -398,23 +388,6 @@ class SidekickNativeModule : Module() {
     AsyncFunction("videoFramesAt") { path: String, timesMs: List<Double>, outDir: String, maxEdge: Int ->
       VideoFrames.extractAt(context, path, timesMs, outDir, maxEdge)
     }
-
-    // A page that needs JavaScript: loaded in a browser view nobody sees, with nothing kept and
-    // no way into the app, and its text handed back (PageRender.kt). Null when it can't be shown.
-    AsyncFunction("renderPage") { url: String, userAgent: String, timeoutMs: Int, maxChars: Int, promise: Promise ->
-      PageRender.render(context, appContext.currentActivity, url, userAgent, timeoutMs, maxChars) {
-        promise.resolve(it)
-      }
-    }
-
-    // A video the user gave a link to, read in a player nobody sees (VideoPlayer.kt): captions and
-    // pictures, nothing downloaded. The app asks (step) and reads back (poll); the page never calls.
-    AsyncFunction("videoPlayerStart") { url: String, userAgent: String, script: String, timeoutMs: Int, promise: Promise ->
-      VideoPlayer.start(context, appContext.currentActivity, url, userAgent, script, timeoutMs) { promise.resolve(it) }
-    }
-    Function("videoPlayerStep") { name: String, args: String -> VideoPlayer.step(name, args) }
-    AsyncFunction("videoPlayerPoll") { promise: Promise -> VideoPlayer.poll { promise.resolve(it) } }
-    Function("videoPlayerStop") { VideoPlayer.stop() }
 
     // Wi-Fi from a QR code: the system "Save this network?" sheet (Android 11+); false if not shown.
     Function("wifiAddNetwork") { ssid: String, password: String?, security: String -> Codes.addWifi(context, ssid, password, security) }
@@ -471,16 +444,6 @@ class SidekickNativeModule : Module() {
       mapOf("text" to text, "ms" to (android.os.SystemClock.elapsedRealtime() - t0).toDouble())
     }
 
-    // Subtitles for what the phone is playing (PlaybackCapture.kt): Android's capture prompt,
-    // then lines as "onPlaybackLine". Resolves "started", "denied", "unsupported",
-    // "no_mic_permission" or "failed".
-    Function("playbackCaptureSupported") { PlaybackCapture.supported }
-    AsyncFunction("playbackCaptureStart") { kind: String, dir: String, language: String, promise: expo.modules.kotlin.Promise ->
-      PlaybackCapture.start(appContext.currentActivity, kind, dir, language) { promise.resolve(it) }
-    }
-    Function("playbackCaptureStop") { PlaybackCapture.stop(context, "stopped") }
-    OnActivityResult { _, payload -> PlaybackCapture.onResult(context, payload.requestCode, payload.resultCode, payload.data) }
-
     // Frees the interpreter's speech model (the conversation ended).
     AsyncFunction("interpretUnload") { InterpretAsr.unload() }
 
@@ -524,40 +487,6 @@ class SidekickNativeModule : Module() {
     }
 
     AsyncFunction("embedUnload") { Embedder.unload() }
-
-    // --- The Ask screen camera's lenses, zoom, focus and brightness (CameraReach.kt) ---
-    AsyncFunction("askCameraInfo") { front: Boolean, lens: String, promise: Promise ->
-      val owner = appContext.currentActivity as? androidx.lifecycle.LifecycleOwner
-      dev.sidekick.engine.camera.CameraReach.withShared<Map<String, Any?>>(context, owner, front, { promise.resolve(it) }) {
-        dev.sidekick.engine.camera.CameraReach.abilities(context, it, lens)
-      }
-    }
-
-    AsyncFunction("askCameraApply") { front: Boolean, lens: String, zoom: Double, exposure: Int, steps: Int, promise: Promise ->
-      val owner = appContext.currentActivity as? androidx.lifecycle.LifecycleOwner
-      dev.sidekick.engine.camera.CameraReach.withShared<Boolean>(context, owner, front, { promise.resolve(it == true) }) {
-        dev.sidekick.engine.camera.CameraReach.apply(context, it, lens, zoom, exposure, steps)
-        true
-      }
-    }
-
-    AsyncFunction("askCameraFocus") { front: Boolean, lens: String, x: Double, y: Double, promise: Promise ->
-      val owner = appContext.currentActivity as? androidx.lifecycle.LifecycleOwner
-      dev.sidekick.engine.camera.CameraReach.withShared<Boolean>(context, owner, front, { promise.resolve(it == true) }) {
-        val (sx, sy) = dev.sidekick.engine.camera.CameraReach.sensorPoint(x.toFloat(), y.toFloat(), it.cameraInfo.sensorRotationDegrees, front)
-        dev.sidekick.engine.camera.CameraReach.focus(it, sx, sy)
-        true
-      }
-    }
-
-    // --- A photo's size and a part of it at full detail (closer-look.ts) ---
-    Function("imageSize") { path: String ->
-      ModelImage.size(path)?.let { (w, h) -> mapOf("width" to w, "height" to h) }
-    }
-
-    AsyncFunction("imageRegion") { path: String, x: Double, y: Double, w: Double, h: Double, maxEdge: Int, outPath: String ->
-      ModelImage.region(path, x, y, w, h, maxEdge, outPath)
-    }
 
     // Text in a photo (PP-OCRv6 small), in reading order; ~sub-second, so it runs on every save.
     AsyncFunction("ocrPhoto") { detPath: String, recPath: String, dictPath: String, photoPath: String ->
@@ -773,6 +702,7 @@ class SidekickNativeModule : Module() {
     Function("cameraStatus") { dev.sidekick.engine.camera.LiveCapture.status() }
     Function("cameraHold") { hold: Boolean -> dev.sidekick.engine.camera.LiveCapture.holdForAnswer(hold) }
     cameraFrameFunctions { context }
+    moreFunctions({ context }, { appContext.currentActivity })
     frameFastFunctions()
     Function("cameraFramesDrain") { max: Int? -> dev.sidekick.engine.camera.FrameJournal.drain(context, max ?: Int.MAX_VALUE) }
     Function("cameraLatestFrames") { n: Int -> dev.sidekick.engine.camera.LiveCapture.latestFrames(context, n) }
