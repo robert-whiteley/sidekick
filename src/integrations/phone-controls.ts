@@ -258,10 +258,15 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
       if (!n.dndAccess || !n.setDnd) return reply(NOT_HERE);
       // The Allow card opens the phone's screen for it; back in Sidekick the request carries on.
       if (!n.dndAccess()) return needAccess('dnd', 'change Do Not Disturb');
-      n.setDnd(c.on);
+      const until = c.on && c.until && c.until > Date.now() ? c.until : 0;
+      n.setDnd(c.on, until);
       return did(
         true,
-        c.on ? 'Do Not Disturb is on (priority only).' : 'Do Not Disturb is off.',
+        c.on
+          ? until
+            ? `Do Not Disturb is on (priority only) until ${new Date(until).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.`
+            : 'Do Not Disturb is on (priority only).'
+          : 'Do Not Disturb is off.',
         '',
       );
     }

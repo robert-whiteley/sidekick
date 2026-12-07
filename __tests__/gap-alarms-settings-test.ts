@@ -60,4 +60,26 @@ describe('gap alarms and settings', () => {
     expect(validateCall({ tool: 'alarm', args: { do: 'next' } })).toMatchObject({ ok: true });
     expect(toolByName('alarm')?.desc).toMatch(/the next/);
   });
+
+  it('Do Not Disturb until a time hands the native side its end', async () => {
+    const setDnd = jest.fn(() => true);
+    setIntegrationsNative({ dndAccess: () => true, setDnd } as never);
+    const now = new Date(2026, 11, 7, 22, 0);
+    await runTool(
+      'phone_setting',
+      { setting: 'dnd', on: true },
+      'Turn on Do Not Disturb until 8 tomorrow morning',
+      { log: () => {} } as never,
+      now,
+    );
+    expect(setDnd).toHaveBeenCalledWith(true, new Date(2026, 11, 8, 8, 0).getTime());
+    await runTool(
+      'phone_setting',
+      { setting: 'dnd', on: true },
+      'Do not disturb',
+      { log: () => {} } as never,
+      now,
+    );
+    expect(setDnd).toHaveBeenLastCalledWith(true, 0);
+  });
 });
