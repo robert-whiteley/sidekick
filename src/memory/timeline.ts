@@ -63,7 +63,7 @@ export async function ensureFramesVec2(
 }
 
 /** A fast vector in the form its table stores: int8 tables take the rounded numbers. */
-function vec2Param(v: number[], shape: string | null): Float32Array | Int8Array {
+export function vec2Param(v: number[], shape: string | null): Float32Array | Int8Array {
   return shape?.startsWith('int8:')
     ? Int8Array.from(v, (x) => Math.max(-128, Math.min(127, Math.round(x))))
     : vecParam(v);

@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 
 import SidekickNative, { type FrameJournalEntry } from '../../modules/sidekick-native';
 import { EMBED_DIMS, getDb, vecParam } from './db';
-import { ensureFramesVec2, insertFrames } from './timeline';
+import { ensureFramesVec2, framesVec2Shape, insertFrames, vec2Param } from './timeline';
 import type { FrameInput, FrameSrc } from './video-contract';
 import { FAST_DIMS, FAST_VEC_TYPE } from '@/engine/fast-embed';
 import { placeForFrame } from '@/engine/place-logic';
@@ -247,9 +247,12 @@ export async function nearestSeenFast(
 ): Promise<FrameHit[]> {
   try {
     const db = await getDb();
+    // The table's own form (int8 numbers for TinyCLIP): a float vector would match nothing.
+    const shape = await framesVec2Shape(db);
+    if (!shape) return [];
     const r = await db.execute(
       'SELECT id, distance FROM frames_vec2 WHERE embedding MATCH ? AND k = ? ORDER BY distance',
-      [vecParam(qv), k],
+      [vec2Param(qv, shape), k],
     );
     const dist = new Map(r.rows.map((x) => [x.id as number, x.distance as number]));
     if (!dist.size) return [];

@@ -40,6 +40,7 @@ import {
   type LookArgs,
   type SortMode,
 } from './recall-logic';
+import { embedTextFast } from '@/engine/fast-embed';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { embedQuery, timeWindow } from './search-logic';
 
@@ -330,8 +331,6 @@ export async function recallContext(
 // The question vector is reused for a few seconds (assistant search embeds the same question).
 let lastEmbed: { text: string; at: number; v: number[] } | null = null;
 
-type FastText = { embedTextFast?: (text: string) => Promise<number[]> | number[] };
-
 const phoneDeps: RecallDeps = {
   async embed(text) {
     if (!isDownloaded(EMBEDDER_FILE)) return null;
@@ -346,13 +345,9 @@ const phoneDeps: RecallDeps = {
     return v;
   },
   nearest: (qv, win) => nearestSeen(qv, win ? 400 : 200, win),
-  // The fast frame model (Area B): used only where the phone has it.
-  embedFast: (SidekickNative as unknown as FastText).embedTextFast
-    ? async (text) => {
-        const v = await (SidekickNative as unknown as FastText).embedTextFast!(text);
-        return Array.isArray(v) ? v : null;
-      }
-    : undefined,
+  // The fast frame model (TinyCLIP, fast-embed.ts): the question as the int8 vector frames_vec2
+  // stores; null where the phone has no such model (the frames then use EmbeddingGemma alone).
+  embedFast: (text) => embedTextFast(text),
   nearestFast: (qv, win) => nearestSeenFast(qv, win ? 400 : 200, win),
   words: (query, win) => wordsSeen(query, win),
   between: (from, to) => seenBetween(from, to),
