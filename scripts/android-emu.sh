@@ -668,21 +668,23 @@ capture_answer() {
 # base64 lines in the log (FRAMEB64 <tag>-<i> <name> <bytes>, then the data in 3000-character lines), to be
 # decoded and looked at: `grep '^FRAMEB64 <tag>-0 ' log | cut -d' ' -f3- | base64 -d > x.jpg`.
 ROOTAPP=''
-# inapp <shell command>: run in the app's data folder (run-as on a debuggable build, else as root).
-inapp() {
-  local b
-  b=$(printf '%s' "$*" | base64 -w0) # the command travels encoded, so the phone's shell sees no quotes of ours
-  if [ -n "$ROOTAPP" ]; then A exec-out sh -c "'cd /data/data/$PKG && echo $b | base64 -d | sh'"
-  else A exec-out run-as "$PKG" sh -c "'echo $b | base64 -d | sh'"; fi
+# inapp <command and arguments>: run in the app's data folder (run-as on a debuggable build, else as root).
+# Paths come from apath, which is relative for run-as and absolute for root.
+inapp() { if [ -n "$ROOTAPP" ]; then A exec-out "$@"; else A exec-out run-as "$PKG" "$@"; fi; }
+apath() { if [ -n "$ROOTAPP" ]; then echo "/data/data/$PKG/$1"; else echo "$1"; fi; }
+# app_pictures [n]: the newest n pictures of the camera memory and the live look (by the time in the name).
+app_pictures() {
+  inapp find "$(apath files/camera/frames)" "$(apath cache/camera-live)" -type f -name "'*.jpg'" 2>/dev/null | tr -d '\r' |
+    awk -F/ '{print $NF, $0}' | sort -n | tail -n "${1:-3}" | cut -d' ' -f2-
 }
 dump_frames() {
   local tag=$1 n=${2:-3} f i=0 out
-  if [ -z "$ROOTAPP" ] && ! inapp true >/dev/null 2>&1; then
+  if [ -z "$ROOTAPP" ] && [ -z "$(inapp ls . 2>/dev/null | head -1)" ]; then
     A root >/dev/null 2>&1 && sleep 3 && ROOTAPP=1
   fi
-  for f in $(inapp "ls -t \$(find files/camera/frames cache/camera-live -type f -name '*.jpg' 2>/dev/null) 2>/dev/null | head -$n" | tr -d '\r'); do
+  for f in $(app_pictures "$n"); do
     out="$LOGS/frame-$tag-$i.jpg"
-    inapp "cat $f" >"$out" 2>/dev/null
+    inapp cat "$f" >"$out" 2>/dev/null
     echo "FRAMEB64 $tag-$i $f $(stat -c %s "$out")"
     base64 -w 3000 "$out" | sed "s/^/FRAMEB64 $tag-$i /"
     i=$((i + 1))
@@ -691,9 +693,12 @@ dump_frames() {
 }
 # diag_memory: what the camera memory holds after a group (for reading a recall miss), and what the look tool did.
 diag_memory() {
-  echo "MEMDIAG $1: stored pictures $(inapp 'find files/camera/frames -type f -name "*.jpg" | wc -l' | tr -d '\r'), waiting $(inapp 'ls files/camera/pending 2>/dev/null | wc -l' | tr -d '\r')"
-  echo "MEMDIAG $1: journal lines $(inapp 'wc -l < files/data/frames.jsonl' | tr -d '\r'), with a big-model vector $(inapp 'grep -c "\"vector\":\[" files/data/frames.jsonl' | tr -d '\r'), with a fast vector $(inapp 'grep -c "\"vec2\":\[" files/data/frames.jsonl' | tr -d '\r')"
-  grep -aE '\[look\]|\[recall\]|\[decide\]' "$LOGS/app.log" 2>/dev/null | tail -12 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
+  local pics
+  if [ -z "$ROOTAPP" ] && [ -z "$(inapp ls . 2>/dev/null | head -1)" ]; then A root >/dev/null 2>&1 && sleep 3 && ROOTAPP=1; fi
+  pics=$(inapp find "$(apath files/camera/frames)" -type f 2>/dev/null | tr -d '\r' | wc -l)
+  echo "MEMDIAG $1: stored pictures $pics, waiting $(inapp ls "$(apath files/camera/pending)" 2>/dev/null | tr -d '\r' | wc -l), journal lines for JS $(inapp cat "$(apath files/data/frames.jsonl)" 2>/dev/null | wc -l)"
+  echo "MEMDIAG $1: capture passes $(grep -ac 'journaled' "$VLOG"), frames with a big-model vector $(grep -a 'journaled' "$VLOG" | sed -n 's/.*(\([0-9]*\) embedded.*/\1/p' | paste -sd+ | bc), fast $(grep -a 'journaled' "$VLOG" | sed -n 's/.*embedded, \([0-9]*\) fast.*/\1/p' | paste -sd+ | bc)"
+  grep -aE '\[look\]|\[recall\]|\[decide\] look|\[frames\]|\[sampler\]' "$LOGS/app.log" 2>/dev/null | tail -14 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
 }
 video_ask() {
   local id=$1 q=$2 before
