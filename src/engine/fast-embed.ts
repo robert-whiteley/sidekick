@@ -53,8 +53,13 @@ export function fetchFastEmbedderInBackground(): void {
 
 let tokenizer: ClipTokenizer | null = null;
 
+/** expo-file-system takes a URI: the app's folders come as plain paths, which it does not read. */
+export const fileUri = (path: string): string => (path.includes('://') ? path : `file://${path}`);
+
 async function clipTokenizer(): Promise<ClipTokenizer> {
-  tokenizer ??= new ClipTokenizer(await new File(modelPath(FAST_EMBED_FILES.merges)).text());
+  tokenizer ??= new ClipTokenizer(
+    await new File(fileUri(modelPath(FAST_EMBED_FILES.merges))).text(),
+  );
   return tokenizer;
 }
 

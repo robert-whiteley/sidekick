@@ -36,3 +36,16 @@ describe('the fast frame vectors are searched in the table’s own form', () => 
     expect(await nearestSeenFast([1, 2], 10)).toEqual([]);
   });
 });
+
+describe('the fast text model reads its merge list by URI', () => {
+  // expo-file-system's File takes a URI; the app's model folder is a plain path, so a question
+  // never got its fast vector (recall searched the big vectors alone: "fastq=none" in the log).
+  test('a plain path becomes a file URI, a URI stays as it is', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { fileUri } = require('@/engine/fast-embed');
+    expect(fileUri('/sdcard/Android/data/app/files/models/clip-bpe-merges.txt')).toBe(
+      'file:///sdcard/Android/data/app/files/models/clip-bpe-merges.txt',
+    );
+    expect(fileUri('file:///data/x.txt')).toBe('file:///data/x.txt');
+  });
+});

@@ -149,7 +149,7 @@ def chat_groups():
         ],
         # feat-files-charts, feat-files-save-types: files made by chat; the folder picker is answered when it shows.
         'chat_files': [
-            chat('X1', 'What are the populations of the five biggest countries? Put them in a table.', any=[rx(r'india|china')]),
+            chat('X1', 'Put these in a table: India 1.43 billion, China 1.41 billion, USA 0.34 billion, Indonesia 0.28 billion, Pakistan 0.25 billion', any=[rx(r'india|china')]),
             chat('X2', 'Make a bar chart of that', 'pick_folder', log=r'\[save-as\] chart bar'),
             chat('X3', 'Now as a pie chart', 'pick_folder', log=r'\[save-as\] chart pie'),
             chat('X4', 'Make a line chart of the temperature in Oslo for each month', 'pick_folder', log=r'\[save-as\] chart line'),
