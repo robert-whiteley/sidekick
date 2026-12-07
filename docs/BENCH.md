@@ -3,6 +3,35 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Open to typeable, and the latest messages (7 Dec 2026, branch claude/instant-open)
+
+Owner: the app took about 10 s to open on a Pixel 5 and a few seconds to show the chat. Not yet
+measured after the change: nothing here ran on a phone or on the emulator (the rules for this work
+forbid dispatching the emulator from a branch). What exists to measure it: `[start] input ready +N ms`
+(the box is drawn, the model is not needed), `[start] chat history shown +N ms` (latest messages
+drawn), `[start] deferred start done +N ms`, all in ms from the start of the app's JavaScript; and
+the emulator flow `cold_start` (scripts/android-emu.sh, in the `trust` group), which force-stops and
+starts the app three times, prints `am start -W` TotalTime and WaitTime beside those marks in
+results.txt, then types at once and checks the words are in the box. Targets: input ready under 1 s,
+latest messages under 300 ms after it. Set `COLD_INPUT_MAX_MS` / `COLD_HISTORY_MAX_MS` to fail on them.
+
+Measured here: the Android Hermes bytecode bundle (`expo export --platform android --no-minify`) is 7.6 MB. Not changed by this work; the 1 s target is about what runs at start, not the bundle's size.
+
+What was on the startup path (read from the code), and what changed:
+
+| Work                                                                                                                                                         | Before                                                                                  | Now                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 13 services (updates, quick fixes, storage, memory sampler, integrations, steps, routines, online queue, location, wave 2, wear relay, obsolete-model sweep) | all started in the home screen's first effect, on the JS thread, before the first touch | `runAfterFirstFrame` (when idle, one step per 40 ms)                                                                  |
+| Database schema (about 100 statements) and a `PRAGMA table_info` per column step                                                                             | run at every open                                                                       | run once per build: skipped when `PRAGMA user_version` holds this build's schema fingerprint                          |
+| Chat history                                                                                                                                                 | 30 exchanges (60 bubbles, all drawn) at open                                            | latest 10 exchanges first; the rest of the page when idle; older ones on scroll to the top                            |
+| Chat model load                                                                                                                                              | started in AskScreen's first effect                                                     | after first interactions (1.5 s at most); messages sent before it are queued and answered when it is ready, as before |
+| Splash                                                                                                                                                       | no `preventAutoHide` anywhere; expo-router hides it with the first frame                | unchanged                                                                                                             |
+| Send queue                                                                                                                                                   | kept across a kill for 10 minutes (waiting-kept.ts)                                     | unchanged                                                                                                             |
+
+Left as it was, on purpose: the chat model is not unloaded by a timer. Android frees it on real
+memory pressure (MemoryWatch.kt); a timer would put the 35 s sorter-prompt read back in front of the
+next question on a Pixel 5 (phone, vc18).
+
 ## What the app showed, in the model's context (6 Dec 2026)
 
 **What is measured.** Cases added to `bench/llm/`: decide (`app-card-said`, `app-why-failed`, `app-notice-what`: the `help` tool is chosen), fill (the same three: `about: 'recent'`) and context (`app-note-update`, `app-note-failed`: a given turn carries an `[app] …` line and the question after it is answered from that line, kept and after a reload). Three more cases per bench ask what is on the screen (`app-screen-now`, `app-banner`, `app-dialog-what`: `help` with `about: 'screen'`). Not yet run: the scores come from the checks `scripts/ship.mjs` starts on the pull request and are added here when they are in.
@@ -2749,3 +2778,30 @@ Decision: **no-go**, recorded with these numbers.
   route (sightings by meaning, which also counts gates and lamp posts).
   Re-run the script once recall answers the video_count group (and on photographed rather than drawn
   fixtures) before reconsidering. Nothing of the detector is in the app.
+
+### Charts and forgetting a span of minutes in the catalog (android-emu/video-fix, 7 Dec 2026)
+
+Tried and not kept (below): `save_as` naming charts ("a file or a chart (bar, pie, line)"),
+`app_setting` forgetting what Sidekick saved, heard or saw over the last minutes, `remember` "not a
+span of time", and made-up examples (`make_picture` "not a chart" is kept). Cloud runner, one run each, main's three latest runs: decide 201/219, fill
+354–357/413, context 95–96/106, multi 44/53, sheet 20/20.
+
+| Run (head)                                      | decide  | own life | state tools | fill    | context | multi | sheet   | charts (4) | forget (4) |
+| ----------------------------------------------- | ------- | -------- | ----------- | ------- | ------- | ----- | ------- | ---------- | ---------- |
+| 47833713026 (4eac998, before)                   | 201/219 | 217/252  | 52/63       | 357/413 | not run | 44/53 | not run | 0          | 0          |
+| 47859965861 (5455205, wording + 2 examples)     | 198/219 | 220/252  | 57/63       | 357/413 | 98/106  | 44/53 | 20/20   | 4          | 3          |
+| 47866599809 (eaecd40, wording only)             | 201/219 | 217/252  | 56/63       | 356/413 | 96/106  | 42/53 | 20/20   | 3          | 0          |
+| 47873344511 (c647347, wording + forget example) | 200/219 | 214/252  | 57/63       | 359/413 | 94/106  | 43/53 | 20/20   | 4          | 3          |
+
+The two made-up examples ("Forget what you picked up in the last quarter hour" → app_setting, "Plot
+those figures as a graph" → save_as) fixed the chart and forget cases but flipped unrelated ones
+(Brazil's language to lookup, "write a text I could send" to message), so they were taken out. The forget example alone (last row) cost decide and multi too, so it was
+taken out as well and the gap is open in `docs/requirements.yml` (`app-forget-span-sorter`). With
+wording alone "Forget the last 10 minutes" still goes to `remember` and the line chart to
+`make_picture`.
+
+Not kept: on both wording-only runs multi was 42/53 against main's 44, so the catalog lines are
+as on 4eac998 (only `make_picture` "not a chart"); the chart and forget gaps stay open
+(`app-forget-span-sorter`). Kept: the `look` argument `earlier` says a question about the past is
+true (fill only; 369/419 with 6 new past-tense cases, run 47895201735; the past-tense look misses
+fell from 10 to 6).

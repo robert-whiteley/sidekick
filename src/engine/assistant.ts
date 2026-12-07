@@ -114,9 +114,11 @@ import { askFramePath } from './live-context';
 import { latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { previewFrame, previewOpen } from './camera-preview';
-import { askWithCloserLooks } from './closer-look';
+import { askWithCloserLooks, askWithoutLooks } from './closer-look';
 import { bundlePrompt, lookArgs, type LookArgs } from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
+import type { ResultCard } from './cards';
+import { pendingRequests } from './pending-request';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
 import { decideRequest } from './decide';
@@ -193,6 +195,8 @@ export type AnswerResult = {
   momentId?: number;
   /** A picture made on the phone (shown with a Report button; picture.ts). */
   picture?: { prompt: string };
+  /** The answer as a typed card (weather, a sum, a conversion, the calendar): cards.ts. */
+  card?: ResultCard;
   /** A button under the answer that opens a screen in the app (e.g. the erase brush). */
   /** open: Android opens this original (a found photo or file) in the phone's own app. */
   link?: { label: string; href: string; open?: string };
@@ -586,18 +590,38 @@ async function answerRequest(
 ): Promise<AnswerResult> {
   onText = trackAnswer(onText); // "repeat that"
   const status = opts?.onStatus ?? (() => {});
-  const done = (text: string, link?: AnswerResult['link']): AnswerResult => {
+  const done = (text: string, link?: AnswerResult['link'], card?: ResultCard): AnswerResult => {
     if (!opts?.routine && !opts?.part) recordReply(question, text);
     onText(text);
-    return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true, link };
+    return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true, link, card };
   };
   if (!opts?.routed) forgetRanges();
   const offRecord = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
   if (!offRecord) offRecordStarted = false;
   const saveHere = !offRecord && !opts?.callerSaves;
+  // The request that waited for a setting, handed back now it is on (pending-request.ts):
+  // straight to the tool's handler with the words the router wrote the first time. Before
+  // this the weather after Approve sorted and filled the request again (18 s, Pixel).
+  const keptRoute =
+    opts?.routed || opts?.routine || opts?.part || photoNow || opts?.attached
+      ? null
+      : pendingRequests.routedFor(question);
+  if (keptRoute) {
+    console.log('[decide] carried on with the request kept for the setting');
+    return answer(keptRoute, null, onText, { ...opts, routed: true, asked: question });
+  }
   // Time words a fixed reader can't parse ("over Christmas"): the model gives the span once, and
   // search, recall, recaps and location all use it (tools.ts).
   if (!photoNow && !opts?.routed) await resolveTimeWithModel([question]).catch(() => null);
+  // A tool's reply with a result card is kept like any answer, with its card, so the chat shows
+  // the card again when it reloads (the words alone would be kept for the rest).
+  const keepCard = async (r: AnswerResult): Promise<AnswerResult> => {
+    if (!r.card || !saveHere || opts?.routine || opts?.part || answerStopped()) return r;
+    const id = await rememberExchange(opts?.asked ?? question, r.text, undefined, r.card).catch(
+      () => undefined,
+    );
+    return id == null ? r : { ...r, momentId: id };
+  };
   // Plan cards and replies from tools: read-back, countdown, the card in the chat.
   const finishPlan = (plan: PlannedAction): AnswerResult => {
     const draftId = plan.kind === 'draft' ? plan.draft.id : undefined;
@@ -627,6 +651,7 @@ async function answerRequest(
       readBackId,
       browserQuery: plan.kind === 'reply' ? plan.browserQuery : undefined,
       links: plan.kind === 'reply' ? plan.links : undefined,
+      card: plan.kind === 'reply' ? plan.card : undefined,
       media:
         plan.kind === 'reply' && plan.picture
           ? [{ momentAt: 0, kind: 'photo', path: plan.picture }]
@@ -676,9 +701,9 @@ async function answerRequest(
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
-        return done(o.text, o.link);
+        return keepCard(done(o.text, o.link, o.card));
       case 'plan':
-        return finishPlan(o.plan);
+        return keepCard(finishPlan(o.plan));
       case 'make_file': {
         // With a file attached, the caller holds what the new file is about (attached-file.ts).
         if (opts?.attached)
@@ -888,11 +913,12 @@ async function answerRequest(
         const { offerBlockedSetting } =
           require('./app-settings') as typeof import('./app-settings');
         /* eslint-enable @typescript-eslint/no-require-imports */
-        const how = offerBlockedSetting(loc.needs, opts.asked ?? question);
+        // Kept with the router's words: once on, it goes straight back here (routedFor below).
+        const how = offerBlockedSetting(loc.needs, opts.asked ?? question, Date.now(), question);
         if (how) loc.text = `${loc.text} ${how}`;
       }
       onText(loc.text);
-      return {
+      return keepCard({
         text: loc.text,
         usedPhoto: null,
         sources: [],
@@ -900,8 +926,9 @@ async function answerRequest(
         ttftMs: 0,
         local: !loc.web,
         web: loc.web,
+        card: loc.card,
         waitingOnline: loc.waitingOnline,
-      };
+      });
     }
     const reminder = parseReminderRequest(question, new Date());
     if (reminder) {
@@ -1202,6 +1229,7 @@ async function answerRequest(
         searchMemory(question, photoNow ? MEMORY_LIMIT.photo : MEMORY_LIMIT.text + 2, new Date(), {
           // On a small phone, by meaning only when the model said the answer is in memory: the
           // memory-search model would unload the chat model (residency-logic.ts).
+          chat: memoryWanted === true,
           words: !searchByMeaning({
             evictsChat: embedderEvictsChat(),
             photo: !!photoNow,
@@ -1384,7 +1412,13 @@ async function answerRequest(
             onText: t,
             onStatus: status,
           })
-        : askChat(prompt, image, t, o),
+        : askWithoutLooks({
+            images: [],
+            prompt,
+            question: questionLine,
+            ask: (p, _pictures, shown) => askChat(p, null, shown, o),
+            onText: t,
+          }),
     onText,
     undefined,
     opts?.part ? opts.part.previous : recent ? lastExchange : undefined,

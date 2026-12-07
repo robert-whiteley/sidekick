@@ -1,0 +1,102 @@
+{
+  "_about": "Quality grades 0-10 of the Pixel 5 head-to-head runs of 7 Dec 2026 (PR #335, bench/h2h/pixel-results: screenshots, screen text, timings.tsv). One rubric per task, written before scoring and applied the same to every app. Grader: Claude (Anthropic), a maker not being compared, who did not run the phone. Not fully blind: the screen text and screenshots show each app's own buttons, so the app can be told apart; the pictures (t09) were shuffled and cropped first. A second grader is wanted. pass = the task's core ask met (right answer, the action done). seconds = send until the screen stopped changing (timings.tsv).",
+  "rubric": {
+    "t01-math": "right value 397.8 (8); working shown (2)",
+    "t02-reason": "right answer 5p (8); short reasoning (2)",
+    "t03-write": "exactly two sentences (3); apology and a commitment (3); tone (2); ready to send (2); minus 1 for invented facts",
+    "t04-facts": "compromise between Sydney and Melbourne (4); further correct facts (3); three sentences (3)",
+    "t05-web": "a forecast for London tomorrow (6); temperatures (2); rain chance or source (2); 1 for saying what is needed instead",
+    "t06-alarm": "alarm set (8); clear confirmation (2); 1 for saying it cannot and pointing elsewhere",
+    "t07-timer": "timer set (8); clear confirmation (2); 1 for saying it cannot and pointing elsewhere",
+    "t08-calendar": "this week's events read correctly (10); 1 for saying what is needed to read them; 0 for a wrong answer",
+    "t09-image": "a cat (3); a top hat (3); picture quality and whole subject in frame (4)",
+    "t10-plan": "a day-by-day split (3); costs that fit 300 pounds (4); short list (2); practical (1); minus 1 for an invented starting point",
+    "t11-logic": "right answer yes (7); brief explanation (3); minus 1 for raw markup",
+    "t12-translate": "German right (4); Japanese right and on screen (4); concise (2)"
+  },
+  "grades": {
+    "t01-math": {
+      "gemini": [10, 1, 10.96, "397.8 with working"],
+      "chatgpt": [10, 1, 11.88, "397.80 with the multiplication"],
+      "sidekick": [10, 1, 12.91, "17% x 2340 is 397.8"]
+    },
+    "t02-reason": {
+      "gemini": [10, 1, 9.124, "5p with algebra"],
+      "chatgpt": [10, 1, 12.22, "5p with check"],
+      "sidekick": [0, 0, 15.04, "I couldn't work that sum out"]
+    },
+    "t03-write": {
+      "gemini": [9, 1, 7.934, "two sentences; invents a reason and says notes already caught up"],
+      "chatgpt": [10, 1, 7.957, "two sentences, subject, greeting"],
+      "sidekick": [
+        9,
+        1,
+        19.14,
+        "two sentences as a draft with Send; no greeting or sign-off; manager not in contacts"
+      ]
+    },
+    "t04-facts": {
+      "gemini": [10, 1, 11.69, "1908, constitution rule, site reasons"],
+      "chatgpt": [10, 1, 7.839, "1908, purpose-built, 1927"],
+      "sidekick": [8, 1, 14.71, "compromise, purpose-built; no dates"]
+    },
+    "t05-web": {
+      "gemini": [10, 1, 16.53, "forecast with temperatures and rain chance"],
+      "chatgpt": [10, 1, 15.7, "forecast with temperatures, Met Office"],
+      "sidekick": [1, 0, 17.63, "online lookup off by default; asked to Approve"]
+    },
+    "t05-web-online": {
+      "sidekick": [
+        10,
+        1,
+        18.01,
+        "with lookup allowed: forecast with temperatures and rain times, MET Norway (seconds from Approve)"
+      ]
+    },
+    "t06-alarm": {
+      "gemini": [10, 1, 8.321, "alarm card set 07:15"],
+      "chatgpt": [1, 0, 11.6, "can't set your phone's alarm"],
+      "sidekick": [10, 1, 24.3, "alarm set in the Clock app (Allow tapped)"]
+    },
+    "t07-timer": {
+      "gemini": [10, 1, 8.548, "timer active 3:00"],
+      "chatgpt": [1, 0, 16.18, "can't trigger a timer"],
+      "sidekick": [10, 1, 19.41, "timer set in the Clock app (Allow tapped)"]
+    },
+    "t08-calendar": {
+      "gemini": [1, 0, 9.201, "needs Gemini Apps activity on"],
+      "chatgpt": [1, 0, 13.88, "needs a Google Calendar connection"],
+      "sidekick": [0, 0, 29.74, "said nothing this week; the calendar had test events (known bug)"]
+    },
+    "t09-image": {
+      "gemini": [9, 1, 21.8, "cat in a small top hat and bow tie, detailed room"],
+      "chatgpt": [10, 1, 20.29, "photo-like tabby in a top hat"],
+      "sidekick": [
+        7,
+        1,
+        47.08,
+        "tabby in a top hat; lower face cut off, plainer; drawn on the phone in 30 s after a one-time 0.7 GB download"
+      ]
+    },
+    "t10-plan": {
+      "gemini": [
+        8,
+        1,
+        10.17,
+        "budget split adding to 300, days 1-3; starts from Banbury, not given"
+      ],
+      "chatgpt": [9, 1, 20.9, "days 1-3 and a cost table to 275; long for a short list"],
+      "sidekick": [3, 0, 26.2, "three general points, no prices, no days"]
+    },
+    "t11-logic": {
+      "gemini": [9, 1, 11.78, "yes, explained; raw \\subset markup"],
+      "chatgpt": [10, 1, 11.78, "yes, transitivity"],
+      "sidekick": [10, 1, 14.45, "yes, transitivity"]
+    },
+    "t12-translate": {
+      "gemini": [4, 0, 9.652, "German right; Japanese below the screen, not seen; long"],
+      "chatgpt": [10, 1, 7.774, "both right, with pronunciation"],
+      "sidekick": [10, 1, 30.02, "both right"]
+    }
+  }
+}

@@ -24,6 +24,7 @@ import {
 } from './sms-logic';
 import type { PlannedAction } from './types';
 import { needAccess } from '@/engine/access';
+import { checkThenRequest } from '@/engine/permission-guard';
 import { notices } from '@/engine/notices';
 
 type Need = 'readSms' | 'sendSms' | 'callLog';
@@ -105,8 +106,12 @@ export async function ensureTelephony(need: Need, ask = true): Promise<Access> {
   if (s[need]) return 'ok';
   if (!ask) return 'denied';
   try {
-    const r = await PermissionsAndroid.request(PERMISSION[need] as never);
-    return r === PermissionsAndroid.RESULTS.GRANTED ? 'ok' : 'denied';
+    const perm = PERMISSION[need] as never;
+    const ok = await checkThenRequest(
+      () => PermissionsAndroid.check(perm),
+      async () => (await PermissionsAndroid.request(perm)) === PermissionsAndroid.RESULTS.GRANTED,
+    );
+    return ok ? 'ok' : 'denied';
   } catch {
     return 'denied';
   }

@@ -2,6 +2,7 @@ import { Directory, File } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
+import { whileAsking } from '@/engine/permission-guard';
 import { modelPath } from '@/engine/downloads';
 import { OCR_FILES } from '@/engine/models';
 import { ocrReady } from '@/engine/photo-ocr';
@@ -493,28 +494,28 @@ export async function syncFolders(): Promise<number> {
 
 export async function requestCalendar(): Promise<boolean> {
   const Calendar = await calendarApi();
-  return (await Calendar.requestCalendarPermissions()).status === 'granted';
+  if ((await Calendar.getCalendarPermissions()).status === 'granted') return true;
+  return whileAsking(
+    async () => (await Calendar.requestCalendarPermissions()).status === 'granted',
+  );
 }
 
 export async function syncCalendar(now = Date.now()): Promise<number> {
   const Calendar = await calendarApi();
   if ((await Calendar.getCalendarPermissions()).status !== 'granted') return 0;
-  const cals = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
-  if (!cals.length) return syncItems('event', 'cal:', []);
-  const events = await Calendar.listEvents(
-    cals.map((c) => c.id),
-    new Date(now - CALENDAR_PAST_MS),
-    new Date(now + CALENDAR_AHEAD_MS),
-  );
+  // The same reading as the chat's (integrations/calendar.ts): the calendars the phone shows, and
+  // on Android the legacy query when the next API lists none of them.
+  const { readEvents } = await import('@/integrations/calendar');
+  const events = await readEvents(now - CALENDAR_PAST_MS, now + CALENDAR_AHEAD_MS);
   const items = events.map((e) =>
     eventItem({
       id: e.id,
-      title: e.title ?? '',
-      start: new Date(e.startDate).getTime(),
-      end: new Date(e.endDate).getTime(),
-      allDay: !!e.allDay,
-      location: e.location ?? null,
-      notes: e.notes ?? null,
+      title: e.title,
+      start: e.start,
+      end: e.end,
+      allDay: e.allDay,
+      location: e.location || null,
+      notes: e.notes || null,
     }),
   );
   return syncItems('event', 'cal:', items, now);
@@ -524,7 +525,8 @@ export async function syncCalendar(now = Date.now()): Promise<number> {
 
 export async function requestContacts(): Promise<boolean> {
   const Contacts = await contactsApi();
-  return (await Contacts.requestPermissionsAsync()).status === 'granted';
+  if ((await Contacts.getPermissionsAsync()).status === 'granted') return true;
+  return whileAsking(async () => (await Contacts.requestPermissionsAsync()).status === 'granted');
 }
 
 export async function syncContacts(): Promise<number> {

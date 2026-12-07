@@ -1,0 +1,41 @@
+Menu
+
+Offline: answers come only from this phone. Tap to allow online lookup.
+Offline
+Listen in the background
+
+Settings
+
+Instructions only
+Only hear what I say to Sidekick
+Instructions only
+Show conversation
+Show what is heard, here
+Show conversation
+Here's the email. Tap Send or say "send it" when it looks right. I couldn't find manager in your contacts, so add the address first.
+Here's the email. Tap Send or say "send it" when it looks right. I couldn't find manager in your contacts, so add the address first.
+Copy
+
+Read aloud
+
+Share
+
+Email to manager
+To: manager
+Subject: Apology for Missing Morning Meeting
+Please accept my sincere apologies for missing this morning's meeting. I understand the importance of that discussion and I will catch up on any missed information immediately.
+Send
+Send
+Edit
+Edit
+Cancel
+Cancel
+Scroll to the latest message
+
+Camera
+
+Ask Sidekick
+Attach a file
+
+Talk
+

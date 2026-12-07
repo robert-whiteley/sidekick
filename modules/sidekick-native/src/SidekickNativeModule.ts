@@ -482,6 +482,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * the phone's own fonts. What to draw is decided in JS (a chart: src/files/chart.ts).
    */
   drawPicture?(ops: string, width: number, height: number, outPath: string): Promise<string>;
+  /**
+   * Android 10+: copies the file at [path] into the Downloads folder as [name] with no picker, and
+   * returns its content address; null when the phone cannot (the app then asks for a folder).
+   */
+  saveToDownloads?(path: string, name: string, mime: string): Promise<string | null>;
   /** Android: whether this phone's CPU can make pictures (64-bit ARM with dot product, FP16). */
   pictureSupported?(): boolean;
   /**

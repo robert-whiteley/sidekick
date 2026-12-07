@@ -50,7 +50,10 @@ jest.mock('../modules/sidekick-native', () => ({
 }));
 jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p) } }));
 jest.mock('expo-camera', () => ({
-  Camera: { requestMicrophonePermissionsAsync: async () => ({ granted: mockPhone.mic }) },
+  Camera: {
+    getMicrophonePermissionsAsync: async () => ({ granted: mockPhone.mic }),
+    requestMicrophonePermissionsAsync: async () => ({ granted: mockPhone.mic }),
+  },
 }));
 jest.mock('@/engine/llm', () => ({
   askLlm: (prompt: string, _i: null, onText: (t: string) => void, opts: unknown) =>

@@ -164,7 +164,7 @@ describe('every kind of note the chat shows becomes an entry', () => {
     })!;
     expect(e.type).toBe('offer');
     expect(e.text).toContain('Search the web in your browser');
-    expect(e.text).toContain('From your memory · Saved fact');
+    expect(e.text).toContain('Sources');
     expect(e.text.length).toBeLessThanOrEqual(LINE_MAX + 40);
   });
 
@@ -347,6 +347,9 @@ describe('every source of user-visible words reaches the model', () => {
       web: 'tool',
       webAsk: 'recent',
       media: 'tool',
+      // A card draws the answer's own words.
+      card: 'text-in-chat',
+      timing: 'layout',
       // What is drawn under an answer: recorded as an 'offer' line (offersEntry).
       source: 'recent',
       lookupOffer: 'recent',

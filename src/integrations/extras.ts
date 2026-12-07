@@ -43,6 +43,7 @@ import { iosExtra } from './ios-links';
 import { isOn } from './prefs';
 import type { PlannedAction } from './types';
 import { errorLabel } from '@/engine/log';
+import { whileAsking } from '@/engine/permission-guard';
 
 /** What the Ask screen's Online/Offline button shows: lookup on and the internet reachable. */
 async function sidekickOnline(): Promise<boolean> {
@@ -264,6 +265,11 @@ export const STEPS_ASK_WAIT_MS = 45_000;
 
 /** Play's prominent disclosure for activity data, then Android's own prompt. */
 async function askActivity(): Promise<'yes' | 'no' | 'unanswered'> {
+  const perm = 'android.permission.ACTIVITY_RECOGNITION' as Parameters<
+    typeof PermissionsAndroid.request
+  >[0];
+  // Already given: no disclosure and no system question.
+  if (await PermissionsAndroid.check(perm)) return 'yes';
   const said = await askOrGiveUp(
     'Count your steps?',
     'Sidekick reads the step count from your phone’s step counter to answer "how many steps today". The count stays on this phone and is never sent anywhere.',
@@ -272,10 +278,10 @@ async function askActivity(): Promise<'yes' | 'no' | 'unanswered'> {
     STEPS_ASK_WAIT_MS,
   );
   if (said !== 'yes') return said;
-  const r = await PermissionsAndroid.request(
-    'android.permission.ACTIVITY_RECOGNITION' as Parameters<typeof PermissionsAndroid.request>[0],
+  const ok = await whileAsking(
+    async () => (await PermissionsAndroid.request(perm)) === PermissionsAndroid.RESULTS.GRANTED,
   );
-  return r === PermissionsAndroid.RESULTS.GRANTED ? 'yes' : 'no';
+  return ok ? 'yes' : 'no';
 }
 
 /**
@@ -287,7 +293,9 @@ async function iosStepsLine(day: 'today' | 'yesterday', now: number): Promise<st
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { Pedometer } = require('expo-sensors') as typeof import('expo-sensors');
     if (!(await Pedometer.isAvailableAsync())) return 'This phone has no step counter.';
-    const perm = await Pedometer.requestPermissionsAsync();
+    const perm = (await Pedometer.getPermissionsAsync()).granted
+      ? { granted: true }
+      : await whileAsking(() => Pedometer.requestPermissionsAsync());
     if (!perm.granted)
       return 'I need Motion & Fitness access to count steps (iPhone Settings → Sidekick).';
     const w = stepWindow(day, now);

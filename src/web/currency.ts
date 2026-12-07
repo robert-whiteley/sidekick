@@ -4,6 +4,7 @@
  * offline (it then says which day's rates it used). The request says nothing about the user or
  * the sum: not the amount, not the currencies (net.ts).
  */
+import type { ConvertCard } from '@/engine/cards';
 import SidekickNative from '../../modules/sidekick-native';
 import { getSettings } from '@/engine/settings';
 
@@ -75,7 +76,22 @@ export async function currencyRates(
   }
 }
 
-/** The reply to a money conversion between two currency codes. */
+/** The converted sum in words, and as a card when the rates gave one. */
+export async function currencyResult(
+  amount: number,
+  from: string,
+  to: string,
+  now = Date.now(),
+  doFetch?: Fetch,
+  online = () => !!getSettings().webLookup,
+): Promise<{ text: string; card?: ConvertCard }> {
+  const rates = await currencyRates(now, doFetch, online);
+  if (!rates) return { text: online() ? NO_RATES_OFFLINE : NO_RATES_OFF };
+  const r = convertCurrency(amount, from, to, rates);
+  return 'text' in r ? r : { text: missingCurrency(r.missing) };
+}
+
+/** [currencyResult]'s words alone. */
 export async function currencyReply(
   amount: number,
   from: string,
@@ -84,10 +100,7 @@ export async function currencyReply(
   doFetch?: Fetch,
   online = () => !!getSettings().webLookup,
 ): Promise<string> {
-  const rates = await currencyRates(now, doFetch, online);
-  if (!rates) return online() ? NO_RATES_OFFLINE : NO_RATES_OFF;
-  const r = convertCurrency(amount, from, to, rates);
-  return 'text' in r ? r.text : missingCurrency(r.missing);
+  return (await currencyResult(amount, from, to, now, doFetch, online)).text;
 }
 
 /** Test hook. */
