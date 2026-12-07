@@ -89,6 +89,32 @@ heard and then turned away as not the owner's voice), no impostor or near-miss a
 phone's own noise suppressor on the mic input (`NoiseSuppressor`, log `mic noise suppressor: on`)
 can only be measured on the phone.
 
+## Short replies and the owner's voice (7 Dec 2026, branch claude/quiet-hours-owner-voice)
+
+**Why.** On the phone (build d00fc85) the owner's "Sam Lee." scored 0.16 against their voiceprint, under the short-line floor
+of 0.20, and was dropped as "not the owner's voice".
+
+**How.** `bench/voice/short_clips.py`: CAM++ (as in the app) on 12 two-word and one-word replies by 6 Kokoro owners
+(taught from 3 clean asks, light room echo, 0.4 s lead-in as the VAD clip has) and by 6 other Kokoro voices each (72 owner
+clips, 432 other clips), scored the way MicLoop does (repeated to 0.5 s). Rerun:
+`python bench/voice/short_clips.py MODELS_DIR` (about 8 minutes on 4 cores). Synthetic voices separate better than real
+ones: the lowest owner score here is 0.30, the phone's were 0.11 to 0.16, so read the false-accept column as a floor, not as
+the phone's number.
+
+| policy on a short reply                            | owner turned away | other voice taken                                                                                       |
+| -------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------- |
+| floor 0.35 (a full line's floor)                   | 5.6%              | 1.9%                                                                                                    |
+| floor 0.20 (the short-line floor, main)            | 0.0%              | 16.9%                                                                                                   |
+| floor 0.15                                         | 0.0%              | 27.3%                                                                                                   |
+| floor 0.10                                         | 0.0%              | 47.9%                                                                                                   |
+| clip pooled with the owner's wake word, floor 0.35 | 0.0%              | 99.8%                                                                                                   |
+| the owner's exchange (this branch)                 | 0.0%              | 0% once another voice has spoken a full line; 100% for a bystander whose only words are the short reply |
+
+Pooling with the owner's own audio drags every other voice to 0.33 to 0.80 (median 0.62), so it was dropped. A lower floor
+trades the owner's misses for other voices one for one on real data (owner 0.11 to 0.16, others up to 0.25). So a short reply
+is judged by the exchange (`OwnerReply`): after a question or a lone wake word in the owner's voice, until another voice is
+heard saying a full line. The last two rows of the table are the logic of that rule, not a measurement.
+
 ## Voices and transcription (26 Nov 2026)
 
 **What is measured.** Eight made-up scenes with 2–4 people (book club, flat, meeting, neighbours, café,

@@ -1924,3 +1924,24 @@ requirements:
       - 'doc: docs/research/kv-cache-and-continuous-context.md'
     device: 'docs/retest/claude-kv-cache.md: time every hardware option'
     note: 'LiteRT-LM 0.20.0 has one backend for read and write together, so GPU read plus CPU write is not available; the model backend is already chosen by measurement (backend-choice.ts).'
+  - id: settings-fields-save-on-blur
+    req: 'Settings text and number boxes keep valid input when left or when the keyboard closes (not only on Enter), and show invalid input in place instead of silently reverting it; every settings field checked'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/save-on-blur-test.tsx'
+      - 'file: src/ui/save-on-blur.ts'
+    device: 'docs/retest/claude-quiet-hours-owner-voice.md: quiet hours time box'
+    note: 'Phone, build d00fc85: the quiet-hours time was kept only on Enter and closing the keyboard put the old time back (Android closes the keyboard without a blur, so onEndEditing never ran). Fixed in quiet hours, wake word, SearXNG address, news feed address, place rename, person name and notes. Left as they were: the new-note draft and the album name (each has its own Save or Add button and is a draft, not a setting) and the chat composer.'
+  - id: voice-owner-short-clips
+    req: "Short replies in the owner's own voice are not rejected as another voice (the owner's check on short clips), while other voices are still rejected"
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/TurnsTest.kt'
+      - 'file: bench/voice/short_clips.py'
+      - 'doc: docs/BENCH.md'
+    device: 'docs/retest/claude-quiet-hours-owner-voice.md: owner voice on short replies'
+    note: 'Phone, build d00fc85: the owner''s "Sam Lee." after the wake word scored 0.16 against the short-line floor of 0.20 and was dropped. The reply after a lone wake word the owner said now counts as a reply in the owner''s exchange (OwnerReply), and replies up to 2 s (lead-in included) are judged by that exchange, not by their own voiceprint. Pooling the clip with the wake word was measured and rejected (it lets other voices through). Gap: another person whose only words after the owner''s lone wake word are one short word is taken as the owner.'
