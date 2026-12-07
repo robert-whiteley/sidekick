@@ -467,7 +467,7 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
           done: false,
           text: opened
             ? 'No timer is ringing. Android doesn’t let apps cancel a timer that is counting ' +
-              'down, so your timers are open: cancel it there.'
+              'down, so your timers are open: cancel each one there.'
             : 'Your phone has no timer app I can use.',
         };
       }

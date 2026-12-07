@@ -603,7 +603,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'timer',
-    desc: 'start or cancel a countdown that rings after some minutes',
+    desc: 'start or cancel countdowns of minutes or seconds',
     kind: 'action',
     args: {
       minutes: num(0.1, 1440, false, 'may be a fraction, e.g. 1.5 for 90 seconds'),
@@ -646,7 +646,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'media',
-    desc: 'control playback (pause, skip, go back, stop), or say what plays',
+    desc: 'control playback (pause, skip, jump seconds, stop), or say what plays',
     kind: 'action',
     args: {
       command: {

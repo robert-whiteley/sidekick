@@ -530,6 +530,25 @@ describe('running a tool', () => {
       error: 'minutes missing',
     });
   });
+  // Phone check (Pixel 5, d00fc85): a jump of 30 seconds was set as a timer, "go back 15 seconds" repeated
+  // the last reply, "cancel all my timers" turned off an alarm. The filled call decides; the app maps it.
+  it('a seek is the media tool with its seconds; a timer of seconds stays a timer', async () => {
+    jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'Done.' } as never);
+    await runTool(
+      'media',
+      { command: 'forward', seconds: 30 },
+      'jump forward 30 seconds',
+      quiet,
+      NOW,
+    );
+    await runTool('media', { command: 'back', seconds: 15 }, 'go back 15 seconds', quiet, NOW);
+    await runTool('timer', { minutes: 0.5 }, 'set a timer for 30 seconds', quiet, NOW);
+    expect(jest.mocked(planIntent).mock.calls.map((c) => c[0])).toEqual([
+      { type: 'media', cmd: 'forward', seconds: 30 },
+      { type: 'media', cmd: 'back', seconds: 15 },
+      { type: 'timer', seconds: 30, label: '' },
+    ]);
+  });
   // Pixel 5, 7 Dec 2026: "Put my phone on silent" came as setting=ringer alone (the ringer went
   // on) and "Brightness to 30 percent" as camera_setting with nothing set. The schema asks the
   // model again with the reason; nothing is guessed from the words.

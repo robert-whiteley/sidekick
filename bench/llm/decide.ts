@@ -86,6 +86,17 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['bug-plumber', 'What did Tom say about the plumber?', ['answer', 'do:recap']],
   ['bug-skip', 'Skip this song', ['do:media']],
   ['int-jump', 'Jump forward 30 seconds', ['do:media']],
+  // From the phone (Pixel 5, build d00fc85): "Jump forward 30 seconds" set a 30 s timer, "Go back
+  // 15 seconds" repeated the last reply, "Cancel all my timers" turned off an alarm. The near
+  // misses next to them (a timer of 30 seconds, "repeat that", an alarm) keep their tool.
+  ['seek-back', 'Go back 15 seconds', ['do:media']],
+  ['seek-ahead', 'Skip ahead 30 seconds', ['do:media']],
+  ['seek-rewind', 'Rewind 10 seconds', ['do:media']],
+  ['seek-near-timer', 'Set a timer for 30 seconds', ['do:timer']],
+  ['seek-near-repeat', 'Repeat that', ['do:repeat']],
+  ['timers-all', 'Cancel all my timers', ['do:timer']],
+  ['timers-stop-all', 'Stop all the timers', ['do:timer']],
+  ['timers-near-alarm', 'Turn off all my alarms', ['do:alarm']],
   ['int-yt', 'Play Despacito on YouTube', ['do:play']],
   ['bug-cancel-timer', 'Cancel the timer', ['do:timer']],
   ['bug-keep', 'What is the keep period for recordings?', ['do:app_setting']],

@@ -363,6 +363,34 @@ requirements:
       - 'test: __tests__/media-apps-test.ts'
       - 'retest: docs/retest/feat-int-media.md'
     note: 'Built in PR #259. Retest steps untagged.'
+  - id: int-media-seek
+    req: 'Jump forward or back some seconds in what plays ("Jump forward 30 seconds", "Go back 15 seconds") goes to the media tool, not to a timer or the repeat tool'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'file: bench/llm/decide.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 1, the jump in a playing song'
+    note: 'The seek itself was built in PR #259 (MediaController seekTo from the current position). Phone check d00fc85 failed because the sorter picked timer and repeat, so the fix is the tool wording.'
+  - id: int-timers-cancel-all
+    req: '"Cancel all my timers" reaches the timer tool (not the alarm tool); Android cannot cancel a running Clock timer, so Sidekick says so and opens the Clock timers'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/integrations-actions-test.ts'
+      - 'file: bench/llm/fill.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 2, cancel all timers'
+    note: 'AlarmClock.ACTION_DISMISS_TIMER only dismisses a ringing timer (API 28) and Google Clock ignores it; no public intent cancels a running countdown, so it opens the timers.'
+  - id: digest-skip-own-ongoing
+    req: 'The "what did I miss" digest skips Sidekick''s own notifications and ongoing or progress notifications (a model download)'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/integrations/NotificationFilterTest.kt'
+    device: 'docs/retest/claude-media-seek-timers.md: step 3, the digest during a model download'
   - id: app-int-pim-depth
     req: 'Calendar, contacts, reminders and clock depth: create, read, update and delete inside the integrated apps from Sidekick'
     source: '2026-11-29T15:08:00Z'
