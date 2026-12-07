@@ -4,8 +4,11 @@
 //
 // Fails (exit 1) when an `app` or `release` requirement is `open`, a `done` one has no evidence
 // (or names a file that does not exist), a `needs-device` one does not point at a [DEVICE] row
-// of docs/retest, a `declined-by-owner` one has no quote, or an entry is malformed. --list prints
-// every open and needs-device requirement. Used by CI (__tests__/requirements-check-test.ts) and
+// of docs/retest, a `declined-by-owner` one has no quote, an `owner-step` one does not say what
+// the owner must do (owner_action), a `needs-hardware` one does not name the hardware, or an
+// entry is malformed. `owner-step` (only the owner can do it: a store form, a console click) and
+// `needs-hardware` (no phone we have can test it) never fail it, so they cannot deadlock the
+// release gate. --list prints every requirement that is not done or declined. Used by CI (__tests__/requirements-check-test.ts) and
 // by release.yml's gate, which runs before anything is built, uploaded or updated, so it needs
 // nothing installed: the file is a strict YAML subset read here.
 import { existsSync, readFileSync } from 'node:fs';
@@ -13,10 +16,30 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const KINDS = ['app', 'release', 'process', 'device-test'];
-export const STATUSES = ['done', 'open', 'needs-device', 'declined-by-owner'];
+export const STATUSES = [
+  'done',
+  'open',
+  'needs-device',
+  'needs-hardware',
+  'owner-step',
+  'declined-by-owner',
+];
+/** Statuses --list prints: everything still to do, by us, on a phone or by the owner. */
+export const PENDING = ['open', 'needs-device', 'needs-hardware', 'owner-step'];
 /** Kinds that block a release while open. */
 export const BLOCKING = ['app', 'release'];
-const SCALARS = ['id', 'req', 'source', 'kind', 'status', 'device', 'quote', 'note'];
+const SCALARS = [
+  'id',
+  'req',
+  'source',
+  'kind',
+  'status',
+  'device',
+  'hardware',
+  'owner_action',
+  'quote',
+  'note',
+];
 const LISTS = ['evidence'];
 
 /** A YAML scalar: 'single' (with '' for a quote), "double" (JSON escapes) or plain. */
@@ -153,6 +176,14 @@ export function checkLedger(ledger, root) {
     } else if (r.device) bad('device is only for needs-device');
     if (r.status === 'declined-by-owner' && !r.quote)
       bad("declined-by-owner needs the owner's quote");
+    if (r.status === 'owner-step' && !r.owner_action)
+      bad('owner-step needs owner_action: what the owner must do, and where');
+    else if (r.status !== 'owner-step' && r.owner_action)
+      bad('owner_action is only for owner-step');
+    if (r.status === 'needs-hardware' && !r.hardware)
+      bad('needs-hardware needs hardware: the device it waits for');
+    else if (r.status !== 'needs-hardware' && r.hardware)
+      bad('hardware is only for needs-hardware');
   }
   return problems;
 }
@@ -181,10 +212,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       `requirements: ${ledger.requirements.length} (${STATUSES.map((s) => `${count(s)} ${s}`).join(', ')})`,
     );
     if (argv.includes('--list'))
-      for (const r of ledger.requirements.filter((x) =>
-        ['open', 'needs-device'].includes(x.status),
-      ))
-        console.log(`${r.status.padEnd(12)} ${r.kind.padEnd(11)} ${r.id}: ${r.req}`);
+      for (const r of ledger.requirements.filter((x) => PENDING.includes(x.status))) {
+        console.log(`${r.status.padEnd(14)} ${r.kind.padEnd(11)} ${r.id}: ${r.req}`);
+        if (r.owner_action) console.log(`${''.padEnd(27)}owner: ${r.owner_action}`);
+        if (r.hardware) console.log(`${''.padEnd(27)}waits for: ${r.hardware}`);
+      }
   }
   for (const p of problems) console.error(`${p.id}: ${p.problem}`);
   if (problems.length) {

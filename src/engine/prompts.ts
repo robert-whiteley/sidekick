@@ -44,18 +44,6 @@ export function systemPrompt(os: Os = currentOs(), language?: string): string {
 /** How Sidekick talks. Kept short: every token costs seconds on older phones. */
 export const SYSTEM_PROMPT = systemPrompt();
 
-/** Longest "How Sidekick answers" text (Settings > Assistant): it is in every chat's prompt. */
-export const ANSWER_STYLE_MAX = 300;
-
-/**
- * The chat's system prompt: the usual one plus the user's own "How Sidekick answers" text
- * (e.g. "keep answers short, call me Rob, metric units"), if any.
- */
-export function withAnswerStyle(base: string, style: string | null | undefined): string {
-  const own = (style ?? '').replace(/\s+/g, ' ').trim().slice(0, ANSWER_STYLE_MAX);
-  return own ? `${base}\nHow the user wants you to answer: ${own}` : base;
-}
-
 /** The answer's prompt when memory was wanted and holds nothing about the question. */
 export const NOTHING_KEPT =
   "Nothing kept on this phone is about this. If it asks about the user's own life, say you " +

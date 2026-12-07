@@ -6,7 +6,6 @@ import SidekickNative from '../../modules/sidekick-native';
 import { closeDb } from '@/memory/db';
 import { deleteEverything, exportEverything } from '@/memory/store';
 import { forgetConversation } from './assistant';
-import { updateSettings } from './settings';
 import { dataDir, modelsDir } from './paths';
 import { mediaDirs } from './storage-monitor';
 import { errorLabel } from './log';
@@ -102,8 +101,6 @@ export async function deleteAllData(): Promise<void> {
     // Not listening.
   }
   forgetConversation();
-  // "How Sidekick answers" goes too (settings are wiped below; this covers every path).
-  updateSettings({ answerStyle: '' });
   // The smart-home address and token live in the keystore, which an iPhone keeps across a wipe.
   /* eslint-disable @typescript-eslint/no-require-imports */
   const { forgetHomeAssistant } =

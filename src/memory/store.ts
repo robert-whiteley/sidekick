@@ -1567,8 +1567,6 @@ export async function exportEverything(): Promise<string> {
       people,
       facts,
       followups,
-      // Settings > Assistant: the user's own words.
-      howSidekickAnswers: getSettings().answerStyle,
     },
     null,
     2,
