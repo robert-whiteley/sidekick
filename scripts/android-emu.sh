@@ -93,7 +93,18 @@ wait_gone() {
 }
 shot() { A exec-out screencap -p >"$LOGS/$1.png" 2>/dev/null || true; }
 type_text() {
-  # adb's input text: spaces as %s, shell characters escaped (as scripts/phone-input.sh does).
+  # Plain characters go with adb's input text (spaces as %s, shell characters escaped, as
+  # scripts/phone-input.sh does). That command throws a NullPointerException on anything outside
+  # ASCII, so such text goes the way a shared text does: pushed as a UTF-8 file and handed to the
+  # app by the share intent, which puts it in the chat box as it is (flow_pasted_table's path).
+  if printf '%s' "$1" | LC_ALL=C grep -q '[^ -~]'; then
+    printf '%s' "$1" >"$LOGS/typed.txt"
+    A push "$LOGS/typed.txt" "$TEST/sk-typed.txt" >/dev/null || return 1
+    A shell "am start -a android.intent.action.SEND -t text/plain -n $PKG/.MainActivity \
+      --es android.intent.extra.TEXT \"\$(cat $TEST/sk-typed.txt)\"" >/dev/null
+    sleep 2
+    return 0
+  fi
   A shell input text "$(printf '%s' "$1" | sed "s/ /%s/g; s/['\"&|;<>()\$\`\\\\?*]/\\\\&/g")"
 }
 keyboard_down() {
@@ -522,8 +533,8 @@ chat_step() {
   esac
   before=$(ftexts 2>/dev/null)
   case $pre in
-    pick_folder) ask_pick "$q" || note "$id: no answer in time" ;;
-    double_send) send_double "$q" || note "$id: double send" ;;
+    pick_folder) ask_pick "$q" || { note "$id: no answer in time"; STEP_FAIL=1; } ;;
+    double_send) send_double "$q" || { note "$id: double send"; STEP_FAIL=1; } ;;
     leave_and_return)
       # Sent, then the app is swept away before the answer; opened again, the question waits there.
       send "$q" && sleep 2
@@ -536,7 +547,7 @@ chat_step() {
       A shell "am start -a android.intent.action.VIEW -d 'sidekick://?entry=interpret&t=$(date +%s)'" >/dev/null
       wait_for "$q" 60 || true
       ;;
-    *) ask "$q" || note "$id: no answer in time" ;;
+    *) ask "$q" || { note "$id: no answer in time"; STEP_FAIL=1; } ;;
   esac
   sleep 4
   capture_answer "$id" "$q" "$before"
@@ -554,8 +565,14 @@ run_chat_group() {
   local g=$1 id mode video at q fail=0
   mkdir -p "$ANS"
   [ -f "$META" ] || echo '{"startedAtMs":{},"tzSeconds":0}' >"$META"
+  local fails=0
   while IFS=$'\t' read -r id mode video at q <&3; do
+    STEP_FAIL=0
     chat_step "$id" "$at" "$q"
+    # A send that fails or an answer that never comes twice in a row: the rest would only wait
+    # their full time each (the flow once hung for an hour), so the group stops and is scored as it is.
+    if [ "$STEP_FAIL" = 1 ]; then fails=$((fails + 1)); else fails=0; fi
+    [ "$fails" -ge 2 ] && { note "stopping $g: $fails questions in a row got no answer"; fail=1; break; }
   done 3< <(python3 "$EMU_SCORE" plan "$g")
   APP_LOG="$LOGS/app.log" python3 "$EMU_SCORE" score "$g" "$ANS" "$META" "$LOGS/$g.jsonl" | tee -a "$LOGS/results.txt"
   [ "${PIPESTATUS[0]}" = 0 ] || fail=1
@@ -705,7 +722,7 @@ video_ask() {
   local id=$1 q=$2 before
   note "ask $id: $q"
   before=$(ftexts 2>/dev/null)
-  ask "$q" || note "$id: no answer in time"
+  ask "$q" || { note "$id: no answer in time"; STEP_FAIL=1; }
   sleep 4
   capture_answer "$id" "$q" "$before"
   # The video second the replay was at when the question was sent (for reading the log).
@@ -731,7 +748,12 @@ run_video_group() {
   local g=$1 id mode video at q played='' on='' shared='' fail=0
   video_log_start
   [ "$g" = video_live ] && { camera_on || return 1; rig_checks || fail=1; }
+  local vfails=0
   while IFS=$'\t' read -r id mode video at q <&3; do
+    # Two questions in a row with no answer: stop, as in run_chat_group.
+    if [ "${STEP_FAIL:-0}" = 1 ]; then vfails=$((vfails + 1)); else vfails=0; fi
+    STEP_FAIL=0
+    [ "$vfails" -ge 2 ] && { note "stopping $g: $vfails questions in a row got no answer"; fail=1; break; }
     case $mode in
       live)
         [ -n "$on" ] || { camera_on || return 1; on=1; }

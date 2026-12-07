@@ -79,6 +79,18 @@ describe('video emulator flows', () => {
     expect(r.status).toBe(1);
   });
 
+  test('text outside ASCII is shared in, not typed (adb input text throws on it), and a group stops after two silent steps', () => {
+    const sh = fs.readFileSync(`${root}/scripts/android-emu.sh`, 'utf8');
+    const typeText = sh.slice(sh.indexOf('type_text() {'), sh.indexOf('keyboard_down() {'));
+    expect(typeText).toContain("grep -q '[^ -~]'");
+    expect(typeText).toContain('android.intent.action.SEND');
+    expect(typeText).toContain('sk-typed.txt');
+    // The Japanese chart labels of chat_files stay in the plan.
+    const plan = fs.readFileSync(`${root}/scripts/video-fixtures/emu-score.py`, 'utf8');
+    expect(plan).toContain('東京 14');
+    expect(sh).toContain('questions in a row got no answer');
+  });
+
   test('every CLOUD tag in the retest files names a flow or a workflow that exists', () => {
     const sh = fs.readFileSync(`${root}/scripts/android-emu.sh`, 'utf8');
     let seen = 0;
