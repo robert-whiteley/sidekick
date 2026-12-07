@@ -36,6 +36,8 @@ class GenerateOptionsRecord : Record {
   @Field val cacheSystem: Boolean = false
   /** The chat's earlier turns, for a chat that starts again. */
   @Field val turns: List<ChatTurnRecord>? = null
+  /** More photos for the same message, after the first. */
+  @Field val images: List<String>? = null
 }
 
 class LlmTuningRecord : Record {
@@ -159,7 +161,7 @@ class SidekickNativeModule : Module() {
       imagePath: String?,
       opts: GenerateOptionsRecord?,
       promise: Promise ->
-      val options = GenerateOptions(opts?.maxTokens, opts?.keepHistory ?: false, opts?.system, opts?.scratch ?: false, opts?.undoable ?: false, opts?.offRecord ?: false, opts?.thinkingBudget, opts?.cacheSystem ?: false, opts?.turns.toTurns())
+      val options = GenerateOptions(opts?.maxTokens, opts?.keepHistory ?: false, opts?.system, opts?.scratch ?: false, opts?.undoable ?: false, opts?.offRecord ?: false, opts?.thinkingBudget, opts?.cacheSystem ?: false, opts?.turns.toTurns(), opts?.images.orEmpty())
       llmCalls.execute {
         try {
           llm.generate(
@@ -524,6 +526,15 @@ class SidekickNativeModule : Module() {
     AsyncFunction("embedUnload") { Embedder.unload() }
 
     // Text in a photo (PP-OCRv6 small), in reading order; ~sub-second, so it runs on every save.
+    // --- A photo's size and a part of it at full detail (closer-look.ts) ---
+    Function("imageSize") { path: String ->
+      ModelImage.size(path)?.let { (w, h) -> mapOf("width" to w, "height" to h) }
+    }
+
+    AsyncFunction("imageRegion") { path: String, x: Double, y: Double, w: Double, h: Double, maxEdge: Int, outPath: String ->
+      ModelImage.region(path, x, y, w, h, maxEdge, outPath)
+    }
+
     AsyncFunction("ocrPhoto") { detPath: String, recPath: String, dictPath: String, photoPath: String ->
       val t0 = android.os.SystemClock.elapsedRealtime()
       val lines = Ocr.read(detPath, recPath, dictPath, photoPath)

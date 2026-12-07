@@ -111,6 +111,7 @@ import { askFramePath } from './live-context';
 import { latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { previewFrame, previewOpen } from './camera-preview';
+import { askWithCloserLooks } from './closer-look';
 import { bundlePrompt, lookArgs, type LookArgs } from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
@@ -1360,13 +1361,48 @@ async function answerRequest(
   /** The question reached the model's chat (Stop before that leaves the chat untouched). */
   let reachedModel = false;
   const recent = conv.idleFor(Date.now()) < IDLE_COMPACT_MS;
+  const questionLine = questionPart(
+    fitQuestion(
+      recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question,
+    ) + (opts?.fileShape ? `\n${opts.fileShape}` : ''),
+    new Date(),
+    !!opts?.voiceAnswer,
+  );
   // Online lookup (when on) sends only the question text; the prompt itself stays on the phone.
   const looked = await askWithLookup(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionPart(fitQuestion(recall?.modelQuestion ?? (useClipboard ? withClipboard(question) : null) ?? question) + (opts?.fileShape ? `\n${opts.fileShape}` : ''), new Date(), !!opts?.voiceAnswer)}`,
-    async (prompt, t, o) => {
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionLine}`,
+    // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
+    // another turn of the same chat.
+    async (prompt, t, o) =>
+      image
+        ? askWithCloserLooks({
+            image,
+            prompt,
+            question: questionLine,
+            ask: (p, pictures, shown) => askChat(p, pictures[0], shown, o, pictures.slice(1)),
+            onText: t,
+            onStatus: status,
+          })
+        : askChat(prompt, image, t, o),
+    onText,
+    undefined,
+    opts?.part ? opts.part.previous : recent ? lastExchange : undefined,
+    status,
+    { force: lookupWanted, news: newsWanted, follows: continuesChat },
+  );
+  /** One turn of the model's chat: the prompt, with a picture or none. */
+  async function askChat(
+    prompt: string,
+    picture: string | null,
+    t: (full: string) => void,
+    o?: { undoable?: boolean },
+    /** More pictures for the same turn: the other parts of a closer look. */
+    parts: string[] = [],
+  ) {
+    {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.
       if (keep && !offRecord && conv.fitOrRestart(prompt.length)) {
@@ -1375,7 +1411,7 @@ async function answerRequest(
       }
       if (!answerStopped()) reachedModel = true;
       const ask = () =>
-        askLlm(prompt, image, t, {
+        askLlm(prompt, picture, t, {
           system: start.system,
           // Only a chat that starts again takes them; a kept one already holds its turns. Off
           // the record, its own exchanges so far follow the main chat's.
@@ -1383,6 +1419,7 @@ async function answerRequest(
           keepHistory: keep,
           undoable: o?.undoable,
           offRecord,
+          ...(parts.length ? { images: parts } : {}),
         });
       let r: Awaited<ReturnType<typeof ask>>;
       try {
@@ -1406,13 +1443,8 @@ async function answerRequest(
       }
       promptChars += prompt.length;
       return r;
-    },
-    onText,
-    undefined,
-    opts?.part ? opts.part.previous : recent ? lastExchange : undefined,
-    status,
-    { force: lookupWanted, news: newsWanted, follows: continuesChat },
-  );
+    }
+  }
   const { stats, web, webQuery } = looked;
   let { text } = looked;
   // Stopped before a word of the answer: nothing is kept, so the question can be asked again

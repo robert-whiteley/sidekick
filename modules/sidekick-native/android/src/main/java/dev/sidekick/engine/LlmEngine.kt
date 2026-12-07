@@ -54,6 +54,8 @@ data class GenerateOptions(
    * [ChatSeed]). Whole exchanges, oldest first.
    */
   val turns: List<ChatTurn> = emptyList(),
+  /** More photos for the same message, after [LlmEngine.generate]'s imagePath (several photos, one question). */
+  val images: List<String> = emptyList(),
 )
 
 /**
@@ -250,7 +252,10 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
     var thoughtChars = 0
     try {
       val parts = buildList {
-        if (imagePath != null) add(Content.ImageFile(ModelImage.prepare(imagePath, tuning.maxImageEdge)))
+        // Each photo gets its own shrunk copy: they are read after this list is built.
+        (listOfNotNull(imagePath) + opts.images).forEachIndexed { i, p ->
+          add(Content.ImageFile(ModelImage.prepare(p, tuning.maxImageEdge, if (i == 0) "model-input.jpg" else "model-input-$i.jpg")))
+        }
         add(Content.Text(prompt))
       }
       conv.sendMessageAsync(

@@ -1867,6 +1867,33 @@ saved as an exchange), so they are scored apart.
 - Made up by the author of the bench; each way ran once. Nothing here was tried on a phone
   (docs/retest/feat-trust-proactive.md).
 
+### A closer look at photos (5 Dec 2026, cloud vision bench)
+
+`bench/llm/vision.ts` (`model-benches.yml`, `bench=vision`; run 47534699462 on 306c1dc): 24 made-up
+12 MP garden photos, each with one white sign that answers the question; 18 with the sign 2 to 4.5 %
+of the photo's width ("small"), 6 at 35 % ("big", controls). Seconds are the median per question
+on the runner's CPU, all 24 photos. No OCR here, so text signs are harder than on a phone.
+
+| Way                                                      | Small | Big | Seconds | Looks asked (small / big) |
+| -------------------------------------------------------- | ----- | --- | ------- | ------------------------- |
+| now: 768 px, 140 image tokens, one look (the app before) | 6/18  | 5/6 | 3.2     | –                         |
+| t280: 1024 px, 280 tokens                                | 10/18 | 5/6 | 5.7     | –                         |
+| tiles: the photo and its four quarters, 140 tokens each  | 13/18 | 5/6 | 9.9     | –                         |
+| closer: now, then LOOK for the four parts (the app)      | 9/18  | 5/6 | 6.1     | 9/18 / 0/6                |
+| closer280: t280, then LOOK                               | 12/18 | 5/6 | 5.7     | 5/18 / 0/6                |
+
+- The four parts held the whole sign in 8 of 9 looks (13 of 14 over both closer ways). The box the
+  model drew itself (run 47526472568 on d517fa0) held it 2 times in 9, and the place named in
+  words 4 in 11, so the app now chooses the parts and the model chooses only whether and which.
+- No big sign ever brought a look: the closer look costs nothing on a photo the model can read.
+- The first look is kept at 140 tokens. 280 reads more (12/18 with the closer look) at about 1.8×
+  the time of every photo question, and on a Pixel 5 140 answers in 18 s against 28 s; the closer
+  look only costs time on the photos that need it. Owner's call; one constant
+  (`DEFAULT_VISUAL_TOKENS`, `visualTokenBudget`) and `MODEL_EDGE`.
+- Tiles always: best on small signs (13/18) but 3× the time on every photo, so not used.
+- Three photos with one question (big signs): 1/2 right, each photo described in order. No
+  closer look with several photos in one message.
+
 ### Thinking
 
 Gemma 4's thinking mode (`thinkingBudget` per turn: off, a token budget, or -1 for no limit) is

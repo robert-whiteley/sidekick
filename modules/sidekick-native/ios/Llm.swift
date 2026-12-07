@@ -396,8 +396,11 @@ actor Llm {
     }
 
     var contents: [Content] = []
-    if let p = imagePath {
-      contents.append(.imageFile(VisionText.prepare(p, maxEdge: tuning.maxImageEdge, name: "llm-input.jpg")))
+    // Several photos with one question: each gets its own shrunk copy.
+    let photos = (imagePath.map { [$0] } ?? []) + (opts["images"] as? [String] ?? [])
+    for (i, p) in photos.enumerated() {
+      let name = i == 0 ? "llm-input.jpg" : "llm-input-\(i).jpg"
+      contents.append(.imageFile(VisionText.prepare(p, maxEdge: tuning.maxImageEdge, name: name)))
     }
     contents.append(.text(prompt))
     let message = Message(contents: contents)

@@ -46,6 +46,8 @@ export type GenerateOptions = {
    * system prompt, as if they had been said in it.
    */
   turns?: ChatTurn[];
+  /** More photos for the same message, after the first (several photos, one question). */
+  images?: string[];
 };
 
 /** The one voice this phone uses (see Voice.kt). */
