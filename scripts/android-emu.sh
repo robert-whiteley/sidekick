@@ -767,6 +767,8 @@ capture_answer() {
   local id=$1 q=$2 before=$3
   mkdir -p "$ANS"
   ftexts 2>/dev/null >"$ANS/$id.all"
+  # The last lines on screen, in the log (the screenshots are artifacts; this reads without them).
+  tail -12 "$ANS/$id.all" | cut -c1-200 | sed "s/^/  screen $id: /"
   comm -13 <(printf '%s\n' "$before" | sort -u) <(sort -u "$ANS/$id.all") | grep -vxF "$q" >"$ANS/$id.txt"
   [ -s "$ANS/$id.txt" ] || rm -f "$ANS/$id.txt"
   shot "video-$id"
