@@ -61,3 +61,14 @@ test('the passes a question stops are waited on only so long (phone, vc17)', asy
     jest.useRealTimers();
   }
 });
+
+test("a card waiting for the user's tap is not a stall; the clock starts again after it", () => {
+  const w = new AnswerWatch(0);
+  w.step('Thinking…', 0);
+  // The card is up for longer than STALL_MS: never stalled meanwhile.
+  expect(w.stalled(STALL_MS - 1, true)).toBe(false);
+  expect(w.stalled(STALL_MS * 2, true)).toBe(false);
+  // Answered at STALL_MS * 2: the full STALL_MS runs from there.
+  expect(w.stalled(STALL_MS * 3 - 1)).toBe(false);
+  expect(w.stalled(STALL_MS * 3)).toBe(true);
+});

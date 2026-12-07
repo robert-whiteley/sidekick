@@ -105,7 +105,6 @@ const table: Record<string, string> = {
   'Hands-free': 'Mani libere',
   'Health: Read health data when asked': 'Salute: Leggi i dati sulla salute quando richiesto',
   'Home-screen widget': 'Widget della schermata Home',
-  'How Sidekick answers': 'Come risponde Sidekick',
   'How Sidekick talks, listens and answers.': 'Come Sidekick parla, ascolta e risponde.',
   'Image detail': 'Dettaglio immagine',
   'Inputs and outputs': 'Ingressi e uscite',

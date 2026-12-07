@@ -24,6 +24,7 @@ import { type ChatBridge, chatBridge, DEFAULT_ABOUT_QUESTION } from './chat-brid
 import { Icon } from './Icon';
 import { focusWhenSheetGone } from './keyboard-focus';
 import { MessageBubble } from './MessageBubble';
+import { NoticeItem, useNotices } from './NoticeLines';
 import { DARK, LIGHT } from './theme';
 
 /**
@@ -42,12 +43,15 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
   useSyncExternalStore(bridge.subscribe, () => snapshot(bridge));
   const subject = bridge.subject;
   const tail = bridge.tail;
+  // A card asking to allow a tool call shows here too: asked from this bar, it was only in the
+  // full chat, so nobody saw it (7 Dec 2026, Pixel 5).
+  const cards = useNotices().filter((n) => n.kind === 'decision' && !!n.approval);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   // "Ask about this" on a setting opens the bar with that setting as the subject, ready to type
   // (an empty field with a hint, and the usual question as a chip to tap, like ChatGPT's).
-  const shown = open || !!subject;
+  const shown = open || !!subject || cards.length > 0;
   // The keyboard opens by itself, once the setting's sheet has gone (focus asked for while it
   // was still closing opened nothing: phone, vc16).
   useEffect(
@@ -99,12 +103,15 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
               }}
             />
           </View>
-          {tail.question || tail.reply ? (
+          {tail.question || tail.reply || cards.length ? (
             <ScrollView style={styles.tail} contentContainerStyle={styles.tailBody}>
               {tail.question ? <MessageBubble m={tail.question} theme={theme} /> : null}
               {tail.reply ? (
                 <MessageBubble m={tail.reply} theme={theme} progress={tail.progress} />
               ) : null}
+              {cards.map((n) => (
+                <NoticeItem key={n.key} n={n} theme={theme} />
+              ))}
             </ScrollView>
           ) : null}
           {tail.queued ? (

@@ -102,7 +102,6 @@ jest.mock('@/engine/routines-store', () => ({
 jest.mock('@/engine/settings', () => ({
   getSettings: () => ({
     webLookup: false,
-    answerStyle: '',
     offTheRecord: mockOffRecord,
     retentionDays: 0,
   }),

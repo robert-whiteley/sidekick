@@ -7,7 +7,7 @@
  */
 
 import type { ChatTurn } from '../../modules/sidekick-native';
-import { questionPart, withAnswerStyle } from './prompts';
+import { questionPart } from './prompts';
 import { errorLabel } from './log';
 
 /** How long after Sidekick stops talking a new question still counts as a spoken follow-up (Turns.kt). */
@@ -146,13 +146,9 @@ export type CompactReason = 'size' | 'idle' | 'end';
 export type ChatStart = { system: string; turns: ChatTurn[] };
 
 /** The model's system prompt for a fresh chat: the usual one plus the summary of what came before. */
-export function chatSystem(base: string, state: ChatState, style?: string): string {
-  if (!state.summary) return withAnswerStyle(base, style);
-  // The owner's "How Sidekick answers" goes last, after everything else the prompt says.
-  return withAnswerStyle(
-    `${base}\n\nThis is one continuing conversation with the user.\nEarlier in it (summary): ${state.summary}`,
-    style,
-  );
+export function chatSystem(base: string, state: ChatState): string {
+  if (!state.summary) return base;
+  return `${base}\n\nThis is one continuing conversation with the user.\nEarlier in it (summary): ${state.summary}`;
 }
 
 /**
@@ -183,10 +179,9 @@ export function chatTurns(
 export function chatStart(
   base: string,
   state: ChatState,
-  style?: string,
   keepTokens = verbatimTokens(DEFAULT_BUDGET_TOKENS),
 ): ChatStart {
-  return { system: chatSystem(base, state, style), turns: chatTurns(state, keepTokens) };
+  return { system: chatSystem(base, state), turns: chatTurns(state, keepTokens) };
 }
 
 /** Characters a fresh chat starts with (its system prompt and its turns), for [Conversation.started]. */
@@ -420,7 +415,6 @@ export async function compact(
   conv: Conversation,
   deps: CompactDeps,
   base: string,
-  style?: string,
 ): Promise<boolean> {
   if (conv.compacting) return false;
   conv.compacting = true;
@@ -436,7 +430,7 @@ export async function compact(
     }
     conv.compacted(summary, older.length);
     deps.save(conv.state);
-    deps.prepare?.(chatStart(base, conv.state, style, conv.keepTokens()));
+    deps.prepare?.(chatStart(base, conv.state, conv.keepTokens()));
     return true;
   } catch (e) {
     console.log(`[chat] compaction failed: ${errorLabel(e)}`);

@@ -1,0 +1,12 @@
+# GitGuardian (the GitHub app and ggshield) reads this file. gitleaks in CI (.gitleaks.toml) is the
+# scanner this repo relies on; this only stops a known false alarm from coming back.
+version: 2
+secret:
+  # "not-a-backup" is the restore error code for a file that is not a Sidekick backup
+  # (src/backup/backup-logic.ts, the native BackupFile.kt / Backup.swift and BackupFileTest.kt). It sits
+  # next to a passphrase, so GitGuardian's Generic Password detector took it for one (incident
+  # 42746097, PR #215). GitGuardian matches an ignore by value, not by value and path together;
+  # this exact value is ignored and nothing else, so a real password anywhere is still reported.
+  ignored_matches:
+    - name: not-a-backup error code (src/backup/backup-logic.ts, BackupFile.kt, Backup.swift)
+      match: not-a-backup

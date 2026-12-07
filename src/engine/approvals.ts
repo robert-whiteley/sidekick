@@ -60,6 +60,14 @@ const audit = (r: ApprovalRequest, d: Decision, routine: boolean) => {
 
 let seq = 0;
 let grantedForRequest = false;
+let waiting = 0;
+
+/**
+ * A card is up and waits for the user's tap. The answer's stall clock (answer-watch.ts) does not
+ * run meanwhile: the card's own expiry decides (7 Dec 2026, Pixel 5: every tool call that needed
+ * a tap ended as "that took too long on this phone" when nobody tapped within 2 minutes).
+ */
+export const approvalWaiting = (): boolean => waiting > 0;
 const userNamed = new Set<string>();
 
 /** A request starts: nothing is allowed yet, and these attachments are the ones the user gave. */
@@ -91,12 +99,14 @@ export function requestApproval(
     const done = (d: Decision) => {
       if (settled) return;
       settled = true;
+      waiting--;
       if (timer) clearTimeout(timer);
       stop?.();
       if (d === 'allowed-request') grantedForRequest = true;
       audit(req, d, routine);
       resolve(d);
     };
+    waiting++;
     notices.post(
       {
         key,

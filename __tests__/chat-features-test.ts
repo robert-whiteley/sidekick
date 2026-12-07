@@ -1,5 +1,5 @@
 import { Conversation } from '@/engine/conversation';
-import { ANSWER_STYLE_MAX, questionPart, SYSTEM_PROMPT, withAnswerStyle } from '@/engine/prompts';
+import { questionPart, SYSTEM_PROMPT } from '@/engine/prompts';
 import { forSpeech } from '@/engine/sentences';
 import { type ChatMessage, lastExchange, withoutExchange } from '@/features/ask/chat-logic';
 import {
@@ -69,18 +69,6 @@ test('a different last answer is left alone (the chat still restarts)', () => {
   expect(c.dropLast('something else')).toBe(false);
   expect(c.state.turns).toHaveLength(1);
   expect(c.keepHistory()).toBe(false);
-});
-
-// --- How Sidekick answers ---
-
-test("the user's own instructions join the chat prompt, trimmed and capped", () => {
-  expect(withAnswerStyle(SYSTEM_PROMPT, '')).toBe(SYSTEM_PROMPT);
-  expect(withAnswerStyle(SYSTEM_PROMPT, '  ')).toBe(SYSTEM_PROMPT);
-  const p = withAnswerStyle(SYSTEM_PROMPT, '  call me Rob,\n metric units ');
-  expect(p.startsWith(SYSTEM_PROMPT)).toBe(true);
-  expect(p).toContain('How the user wants you to answer: call me Rob, metric units');
-  const long = withAnswerStyle('', 'x'.repeat(1000));
-  expect(long.length).toBeLessThan(ANSWER_STYLE_MAX + 50);
 });
 
 // --- Answer length ---

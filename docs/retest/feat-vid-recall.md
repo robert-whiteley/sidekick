@@ -37,19 +37,19 @@ Per question, find these in `adb logcat -s ReactNativeJS:I`:
   `[look] plan recall …` then `[recall] N hits sightings=S, N images, N lines, media photo|video`
   for earlier ones.
 
-| Plan id     | Ask                                                              | Pass                                                                              |
-| ----------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| L1, L2      | "What does this sign say?" with a sign on                        | plan live; the exact text                                                         |
-| R1          | "When did I see the permit sign?" (after the video, 2 min)       | plan recall; the time within 5 s; a photo shown                                   |
-| R2          | "Show me the video of the permit sign."                          | `media video`; the clip opens at the moment                                       |
-| R4          | "How many gates did I pass?"                                     | `sightings=5`; five evidence photos under the answer, oldest first                |
-| R6          | "What was I looking at when I said I needed to buy oat milk?"    | `look args` includes `during`; `N lines` is 1 or more; no sign or object invented |
-| R8          | "Did I see a giraffe?"                                           | `none=matched`; no media; "no" in words                                           |
-| R9          | camera off 5 minutes, "What did I see ten minutes ago?"          | `none=kept`; says the camera kept nothing then                                    |
-| R10, R11    | "When did I last pass a gate?" / "What's the first thing I saw?" | `order newest` / `order oldest` in the args line                                  |
-| D1          | "Where did I leave my keys?"                                     | the pocket named; a photo of that moment                                          |
-| F5          | after a live look, "What was that tree you told me about?"       | the earlier exchange and its picture found (a live look is saved with its frame)  |
-| iPhone (P1) | "What am I looking at?" with no photo                            | the chat opens its camera and says so; the shutter then asks                      |
+| Plan id     | Ask                                                              | Pass                                                                              | Where                    |
+| ----------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------ |
+| L1, L2      | "What does this sign say?" with a sign on                        | plan live; the exact text                                                         | **[CLOUD: video_live]**  |
+| R1          | "When did I see the permit sign?" (after the video, 2 min)       | plan recall; the time within 5 s; a photo shown                                   | **[CLOUD: video_walk]**  |
+| R2          | "Show me the video of the permit sign."                          | `media video`; the clip opens at the moment                                       | **[EMU]**                |
+| R4          | "How many gates did I pass?"                                     | `sightings=5`; five evidence photos under the answer, oldest first                | **[CLOUD: video_walk]**  |
+| R6          | "What was I looking at when I said I needed to buy oat milk?"    | `look args` includes `during`; `N lines` is 1 or more; no sign or object invented | **[EMU]**                |
+| R8          | "Did I see a giraffe?"                                           | `none=matched`; no media; "no" in words                                           | **[CLOUD: video_walk]**  |
+| R9          | camera off 5 minutes, "What did I see ten minutes ago?"          | `none=kept`; says the camera kept nothing then                                    | **[CLOUD: video_more]**  |
+| R10, R11    | "When did I last pass a gate?" / "What's the first thing I saw?" | `order newest` / `order oldest` in the args line                                  | **[CLOUD: video_walk]**  |
+| D1          | "Where did I leave my keys?"                                     | the pocket named; a photo of that moment                                          | **[CLOUD: video_desk]**  |
+| F5          | after a live look, "What was that tree you told me about?"       | the earlier exchange and its picture found (a live look is saved with its frame)  | **[CLOUD: video_signs]** |
+| iPhone (P1) | "What am I looking at?" with no photo                            | the chat opens its camera and says so; the shutter then asks                      | **[DEVICE: iPhone]**     |
 
 Not covered: several pictures to the model at once (one picture reaches it until the closer-look
 change lands), the fast frame model's search (it joins when `frames_vec2` and `embedTextFast` exist;
@@ -57,15 +57,15 @@ until then the log shows one space), and the dark or covered picture notice (nee
 
 ## 3. The answer shows the moment, and "Not this one"
 
-1. With the camera on, leave keys on a table, walk to another room, then ask "Where did I leave my keys?".
-2. Pass: the answer card shows the photo with its time and place (for example "14:32, Kitchen"). Tap "Not this
+1. **[DEVICE: real keys and the real camera in two rooms]** With the camera on, leave keys on a table, walk to another room, then ask "Where did I leave my keys?".
+2. **[DEVICE: real keys and the real camera in two rooms]** Pass: the answer card shows the photo with its time and place (for example "14:32, Kitchen"). Tap "Not this
    one": the next place the keys were seen replaces it, and so on until none are left.
-3. "How many gates did I pass?" shows one picture per sighting beside the count.
-4. Ask a camera question while a picture is slow to read: the chat gives up the text read after 15 s
+3. **[EMU]** "How many gates did I pass?" shows one picture per sighting beside the count.
+4. **[EMU]** Ask a camera question while a picture is slow to read: the chat gives up the text read after 15 s
    (`[ocr] gave up after 15 s`) and answers; it no longer stays on "Reading the text in the picture…".
 
 ## 4. Camera off, stored frames
 
-1. Switch Live off after a few minutes of filming. Ask "Where did I leave my keys?" and "How many gates did I pass?".
-2. Pass: the log shows `[look] plan recall` (the sorter picked look, not memory) and the answer shows the
+1. **[EMU]** Switch Live off after a few minutes of filming. Ask "Where did I leave my keys?" and "How many gates did I pass?".
+2. **[EMU]** Pass: the log shows `[look] plan recall` (the sorter picked look, not memory) and the answer shows the
    stored photo. With nothing stored it says the camera kept nothing, or nothing matched.

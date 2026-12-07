@@ -104,7 +104,6 @@ const table: Record<string, string> = {
   'Hands-free': 'ハンズフリー',
   'Health: Read health data when asked': 'ヘルスケア: 頼まれたら健康データを読む',
   'Home-screen widget': 'ホーム画面のウィジェット',
-  'How Sidekick answers': 'Sidekick の答え方',
   'How Sidekick talks, listens and answers.': 'Sidekick の話し方、聞き方、答え方。',
   'Image detail': '画像の細かさ',
   'Inputs and outputs': '入力と出力',

@@ -56,7 +56,6 @@ import {
   questionPart,
   SYSTEM_PROMPT,
   systemPrompt,
-  withAnswerStyle,
 } from './prompts';
 import type { ChatTurn } from '../../modules/sidekick-native';
 import { keptFile } from '@/memory/media-files';
@@ -281,13 +280,13 @@ export { NOTHING_KEPT, NOTES_MAY_MISS };
  * tool fills, summaries) keep the English prompt: their replies are read by code.
  */
 export const chatSystemPrompt = () => systemPrompt(currentOs(), englishName(currentLanguage()));
-export const answerSystem = () => withAnswerStyle(chatSystemPrompt(), getSettings().answerStyle);
+export const answerSystem = () => chatSystemPrompt();
 /**
  * What a fresh model chat starts with: the chat's instructions (the summary of what came before
- * in them, the owner's own text last) and the last turns, as the turns they were.
+ * in them) and the last turns, as the turns they were.
  */
 const chatPrompt = (state: ChatState) =>
-  chatStart(chatSystemPrompt(), state, getSettings().answerStyle, verbatimTokens(chatBudget()));
+  chatStart(chatSystemPrompt(), state, verbatimTokens(chatBudget()));
 
 /** The one continuous conversation (loaded from the phone on first use). */
 export function conversation(): Conversation {
@@ -309,17 +308,6 @@ onSettingsChange((st) => {
   if (!!st.smartHome === smartHomeNow) return;
   smartHomeNow = !!st.smartHome;
   prepareKept();
-});
-
-// New "How Sidekick answers" text: the model's chat starts again with it (from the summary and
-// the last turns, so nothing said is lost).
-let styleNow = getSettings().answerStyle;
-onSettingsChange((st) => {
-  if (st.answerStyle === styleNow) return;
-  styleNow = st.answerStyle;
-  if (!chat) return;
-  chat.restart();
-  prepareChat(chatPrompt(chat.state));
 });
 
 /** The running summary and recent turns (for a "what we talked about" view). */
@@ -344,7 +332,6 @@ export function compactChat(reason: CompactReason) {
       prepare: prepareChat,
     },
     chatSystemPrompt(),
-    getSettings().answerStyle,
   );
 }
 

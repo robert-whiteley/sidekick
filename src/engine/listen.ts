@@ -8,7 +8,7 @@ import { MODEL_FILES, OPTIONAL_SPEECH_FILES } from './models';
 import { modelsDir } from './paths';
 import { askLocationPermission, pushPauseRules } from './places';
 import { currentOs, IPHONE } from './platform-text';
-import { ALL_SPOKEN, systemPrompt, withAnswerStyle } from './prompts';
+import { ALL_SPOKEN, systemPrompt } from './prompts';
 import { currentLanguage } from '@/i18n';
 import { englishName } from '@/i18n/language-logic';
 import { getSettings } from './settings';
@@ -50,10 +50,7 @@ export function wakeLine(phrase: string): { line: string; phrase: string } {
 export function pushAssistantPrompt() {
   SidekickNative.kvSet(
     'assistant.system',
-    withAnswerStyle(
-      systemPrompt(currentOs(), englishName(currentLanguage())) + ALL_SPOKEN,
-      getSettings().answerStyle,
-    ),
+    systemPrompt(currentOs(), englishName(currentLanguage())) + ALL_SPOKEN,
   );
 }
 

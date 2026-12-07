@@ -11,11 +11,6 @@
 
 export const SETTING_DETAIL: Record<string, string> = {
   // Assistant
-  answer_style:
-    'A short note of your own, up to 300 characters, such as "keep answers short, call me Rob, ' +
-    'metric units". It is added to the instructions of every answer and stays on the phone. ' +
-    'Changing it starts the AI’s chat again, which takes a moment. Empty means no note. ' +
-    'Suggest it when someone wants answers shorter, longer, in another tone or to be called by a name.',
   wake_word:
     'The words that start a question while Listen is on, "Hey Sidekick" unless changed. They ' +
     'are spotted on the phone; nothing is sent anywhere. Only letters the speech model knows ' +

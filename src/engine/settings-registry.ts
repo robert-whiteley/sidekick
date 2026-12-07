@@ -86,7 +86,6 @@ export type EffectId =
   | 'pauseRules'
   | 'retention'
   | 'speechModel'
-  | 'answerStyle'
   | 'appLock'
   | 'contacts'
   | 'calendar'
@@ -236,16 +235,6 @@ export const INTERNAL_KEYS: Partial<Record<keyof Settings, string>> = {
 
 const STATIC: SettingDef[] = [
   // Assistant
-  s('answerStyle', {
-    id: 'answer_style',
-    name: 'How Sidekick answers',
-    desc: 'your own short instructions for every answer (empty for none)',
-    section: 'assistant',
-    type: 'text',
-    maxLength: 300,
-    risk: 'normal',
-    effect: 'answerStyle',
-  }),
   s('wakePhrase', {
     id: 'wake_word',
     name: 'Wake word',
