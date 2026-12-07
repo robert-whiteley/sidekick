@@ -153,3 +153,29 @@ test('a new file that still cannot be read fails plainly, without a new-memory n
   await expect(getDb()).rejects.toThrow(/could not be opened either/);
   expect(notices.all.map((n) => n.key)).not.toContain('memory-reset');
 });
+
+test('a file already made by this build skips the schema and column steps', async () => {
+  mockKeychain = 'aa'.repeat(32);
+  const { getDb, schemaVersion } = loadDb();
+  const made = fakeDb({ readable: true });
+  made.executeSync.mockImplementation((sql: string) =>
+    sql === 'PRAGMA user_version' ? { rows: [{ user_version: schemaVersion() }] } : { rows: [] },
+  );
+  mockOpen.mockReturnValue(made);
+  await getDb();
+  const sqls = made.executeSync.mock.calls.map((c) => String(c[0]));
+  expect(sqls.some((s) => s.startsWith('CREATE TABLE'))).toBe(false);
+  expect(sqls.some((s) => s.startsWith('PRAGMA table_info'))).toBe(false);
+  expect(sqls.some((s) => s.startsWith('PRAGMA user_version ='))).toBe(false);
+});
+
+test('a new or older file runs them once and records the version', async () => {
+  mockKeychain = 'bb'.repeat(32);
+  const { getDb, schemaVersion } = loadDb();
+  const fresh = fakeDb({ readable: true });
+  mockOpen.mockReturnValue(fresh);
+  await getDb();
+  const sqls = fresh.executeSync.mock.calls.map((c) => String(c[0]));
+  expect(sqls.some((s) => s.startsWith('CREATE TABLE'))).toBe(true);
+  expect(sqls).toContain(`PRAGMA user_version = ${schemaVersion()}`);
+});

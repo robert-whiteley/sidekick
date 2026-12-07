@@ -649,6 +649,28 @@ requirements:
       - 'PR #241'
       - 'test: __tests__/pending-request-test.ts'
     device: 'docs/retest/perf-instant-queue.md: DEVICE rows'
+  - id: app-instant-open-ms
+    req: 'Open to typeable in under 1 s on a Pixel 5: the box, camera, mic and attach work before any model loads; start-up services run after the first frame'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/engine/after-first-frame.ts'
+      - 'file: src/memory/db.ts'
+      - 'test: __tests__/after-first-frame-test.ts'
+      - 'test: __tests__/db-open-test.ts'
+      - 'flow: cold_start'
+    device: 'docs/retest/perf-instant-queue.md: DEVICE rows'
+  - id: app-instant-chat-load
+    req: 'The latest messages of the chat show in under 300 ms after the box; the rest loads lazily'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: src/features/ask/chat-history.ts'
+      - 'test: __tests__/start-times-test.ts'
+      - 'flow: cold_start'
+    device: 'docs/retest/perf-instant-queue.md: DEVICE rows'
   - id: app-instant-stt
     req: 'Speech to text ready with the mic while the chat model loads'
     source: '2026-12-05T12:52:20Z'

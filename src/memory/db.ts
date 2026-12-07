@@ -346,6 +346,23 @@ export const MIGRATIONS: { table: string; column: string; ddl: string; after?: s
   },
 ];
 
+/** A fingerprint of every schema statement and column step of this build (a 31-bit number). */
+export function schemaVersion(): number {
+  let h = 5381;
+  for (const part of [...SCHEMA, ...MIGRATIONS.map((m) => `${m.ddl};${m.after ?? ''}`)])
+    for (let i = 0; i < part.length; i++) h = ((h << 5) + h + part.charCodeAt(i)) & 0x7fffffff;
+  return h || 1;
+}
+
+function storedVersion(d: DB): number {
+  try {
+    const v = d.executeSync('PRAGMA user_version').rows?.[0]?.user_version;
+    return typeof v === 'number' ? v : -1;
+  } catch {
+    return -1;
+  }
+}
+
 function migrate(d: DB) {
   for (const m of MIGRATIONS) {
     const cols = d.executeSync(`PRAGMA table_info(${m.table})`).rows.map((r) => r.name);
@@ -404,8 +421,14 @@ async function openDb(): Promise<DB> {
   d.executeSync('PRAGMA secure_delete = ON');
   // A second connection (if one is ever opened) waits for a lock instead of failing at once.
   d.executeSync('PRAGMA busy_timeout = 5000');
-  for (const sql of SCHEMA) d.executeSync(sql);
-  migrate(d);
+  // The schema and column steps are about a hundred statements: run only when this build's
+  // differ from what the file was last made with (PRAGMA user_version holds a fingerprint of them).
+  const want = schemaVersion();
+  if (storedVersion(d) !== want) {
+    for (const sql of SCHEMA) d.executeSync(sql);
+    migrate(d);
+    d.executeSync(`PRAGMA user_version = ${want}`);
+  }
   db = d;
   return d;
 }
