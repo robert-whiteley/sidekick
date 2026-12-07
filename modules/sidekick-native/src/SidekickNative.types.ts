@@ -166,6 +166,8 @@ export type SidekickNativeModuleEvents = {
   onUsbCamera: (event: UsbCameraEvent) => void;
   /** Audio inputs or outputs changed (headphones, Bluetooth, USB mic). */
   onAudioDevices: (event: AudioDevices) => void;
+  /** A question from the Sidekick watch app (WearRelay.kt): answer it with wearReply. */
+  onWearAsk: (event: { id: string; node: string; text: string }) => void;
   /** Headset / Bluetooth button while media buttons are on. */
   onMediaButton: (event: { action: 'ask' | 'next' | 'previous' }) => void;
 };

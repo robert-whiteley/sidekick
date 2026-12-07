@@ -79,7 +79,7 @@ class SidekickNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SidekickNative")
 
-    Events("onLlmText", "onWake", "onTranscript", "onPartialTranscript", "onQuestion", "onCaption", "onPlaybackLine", "onPlaybackState", "onListenError", "onBargeIn", "onVoiceIdle", "onUsbCamera", "onAudioDevices", "onMediaButton", "onCamera", "onMemoryPressure", "onPicture")
+    Events("onLlmText", "onWake", "onTranscript", "onPartialTranscript", "onQuestion", "onCaption", "onPlaybackLine", "onPlaybackState", "onListenError", "onBargeIn", "onVoiceIdle", "onUsbCamera", "onAudioDevices", "onMediaButton", "onCamera", "onMemoryPressure", "onPicture", "onWearAsk")
 
     OnCreate {
       MicLoop.listener = { name, body -> sendEvent(name, body) }
@@ -94,6 +94,7 @@ class SidekickNativeModule : Module() {
       dev.sidekick.engine.usb.AudioRoutes.listener = { name, body -> sendEvent(name, body) }
       dev.sidekick.engine.usb.MediaButtons.listener = { name, body -> sendEvent(name, body) }
       appContext.reactContext?.let { dev.sidekick.engine.usb.AudioRoutes.init(it) }
+      WearRelay.listener = { body -> sendEvent("onWearAsk", body) }
       // Measure Pocket once in the background (if downloaded and not yet decided).
       runCatching { Voice.decideSoon(context) }
     }
@@ -109,6 +110,11 @@ class SidekickNativeModule : Module() {
       PlaybackCapture.stop(context, "screen closed")
     }
     OnActivityEntersForeground { MicLoop.appAlive = true }
+
+    // Ask from the watch (WearRelay.kt): the answer's words (or why there are none) go back.
+    Function("wearReply") { node: String, id: String, status: String, text: String ->
+      WearRelay.send(context, node, WearWire.reply(id, WearWire.status(status), text))
+    }
 
     // Entry points: phone assistant role, Quick Settings tile, home-screen widget (EntryPoints.kt).
     Function("assistantIsDefault") { EntryPoints.isDefaultAssistant(context) }
@@ -856,6 +862,7 @@ class SidekickNativeModule : Module() {
       PlaybackCapture.listener = null
       PlaybackCapture.stop(context, "app closed")
       MemoryWatch.listener = null
+      WearRelay.listener = null
       Voice.onIdle = null
       dev.sidekick.engine.usb.UsbCameras.listener = null
       dev.sidekick.engine.usb.AudioRoutes.listener = null

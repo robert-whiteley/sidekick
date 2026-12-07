@@ -333,6 +333,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   journalTake?(): { lines: string[]; replayed: number };
   /** Android: the last [journalTake] is saved. */
   journalAck?(): void;
+  /**
+   * Android: sends an answer (status "answer"), or why there is none ("closed", "failed"), back
+   * to the watch that asked (onWearAsk gave [node] and [id]).
+   */
+  wearReply?(node: string, id: string, status: string, text: string): void;
   /** Android: Sidekick holds the phone's assistant role. */
   assistantIsDefault(): boolean;
   /** Android: opens the system "Digital assistant app" settings. */
