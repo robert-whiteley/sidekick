@@ -6,6 +6,7 @@ import { Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import {
   AppText,
   IconButton,
+  plainText,
   makeStyles,
   radius,
   space,
@@ -24,8 +25,20 @@ import { type ChatBridge, chatBridge, DEFAULT_ABOUT_QUESTION } from './chat-brid
 import { Icon } from './Icon';
 import { focusWhenSheetGone } from './keyboard-focus';
 import { MessageBubble } from './MessageBubble';
+import type { Notice } from '@/engine/notices';
 import { NoticeItem, useNotices } from './NoticeLines';
 import { DARK, LIGHT } from './theme';
+
+let barInput: { current: ComponentRef<typeof TextInput> | null } | null = null;
+/** A touch on the page above puts the bar's keyboard away (only the bar's own field: other fields stay). */
+export function dismissBarKeyboard() {
+  const i = barInput?.current;
+  if (i?.isFocused()) i.blur();
+}
+
+/** A notice the bar shows: a card waiting for a tap, or a short line of what was just done. */
+export const isBarCard = (n: Notice): boolean =>
+  n.kind === 'decision' || (n.kind === 'info' && (!!n.actions?.length || !!n.fadeMs));
 
 /**
  * "Ask Sidekick", docked at the bottom of every page that isn't the chat. It is the main chat,
@@ -45,10 +58,22 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
   const tail = bridge.tail;
   // A card asking to allow a tool call shows here too: asked from this bar, it was only in the
   // full chat, so nobody saw it (7 Dec 2026, Pixel 5).
-  const cards = useNotices().filter((n) => n.kind === 'decision' && !!n.approval);
+  // Every card that waits for a tap shows here: a tool approval, an Approve / "Just this once"
+  // consent card, an Allow card for a permission, a draft's Not now. So do the short status lines
+  // of an action just done (Undo) and the "looked up online once" line.
+  const cards = useNotices().filter(isBarCard);
+  // The answer shows as a line or two; a tap opens it in full (it covered the page's own button,
+  // 7 Dec 2026, Pixel 5). A card waiting for a tap is always shown in full.
+  const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    barInput = input;
+    return () => {
+      if (barInput === input) barInput = null;
+    };
+  }, []);
   // "Ask about this" on a setting opens the bar with that setting as the subject, ready to type
   // (an empty field with a hint, and the usual question as a chip to tap, like ChatGPT's).
   const shown = open || !!subject || cards.length > 0;
@@ -68,6 +93,10 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
     if (!bridge.send(words)) return;
     setText('');
     setOpen(true);
+    setExpanded(false);
+    // A page is not a conversation: the keyboard goes once the question is sent.
+    input.current?.blur();
+    Keyboard.dismiss();
     // The page was opened by a link and the chat screen isn't there: the message waits in the
     // bridge, and opening the chat delivers it.
     if (!bridge.available) router.dismissTo('/');
@@ -104,15 +133,31 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
             />
           </View>
           {tail.question || tail.reply || cards.length ? (
-            <ScrollView style={styles.tail} contentContainerStyle={styles.tailBody}>
-              {tail.question ? <MessageBubble m={tail.question} theme={theme} /> : null}
-              {tail.reply ? (
-                <MessageBubble m={tail.reply} theme={theme} progress={tail.progress} />
-              ) : null}
-              {cards.map((n) => (
-                <NoticeItem key={n.key} n={n} theme={theme} />
-              ))}
-            </ScrollView>
+            !expanded && tail.reply && !tail.reply.pending && tail.reply.text && !cards.length ? (
+              <Tappable
+                feedback="dim"
+                style={styles.compact}
+                onPress={() => setExpanded(true)}
+                accessibilityRole="button"
+                accessibilityLabel={t('Show the whole answer')}
+                accessibilityHint={plainText(tail.reply.text)}
+              >
+                <AppText variant="bodySmall" numberOfLines={2} style={styles.flex}>
+                  {plainText(tail.reply.text)}
+                </AppText>
+                <Icon name="chevron" size={18} color={theme.faint} />
+              </Tappable>
+            ) : (
+              <ScrollView style={styles.tail} contentContainerStyle={styles.tailBody}>
+                {tail.question ? <MessageBubble m={tail.question} theme={theme} /> : null}
+                {tail.reply ? (
+                  <MessageBubble m={tail.reply} theme={theme} progress={tail.progress} />
+                ) : null}
+                {cards.map((n) => (
+                  <NoticeItem key={n.key} n={n} theme={theme} />
+                ))}
+              </ScrollView>
+            )
           ) : null}
           {tail.queued ? (
             <AppText variant="bodySmall" tone="muted">
@@ -153,7 +198,7 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
             placeholderTextColor={c.faint}
             accessibilityLabel={t('Ask Sidekick')}
             multiline
-            submitBehavior="submit"
+            submitBehavior="blurAndSubmit"
             returnKeyType="send"
             onSubmitEditing={() => send()}
           />
@@ -216,6 +261,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   head: { flexDirection: 'row', alignItems: 'center' },
   tail: { maxHeight: 220 },
+  compact: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.xs },
   tailBody: { gap: space.sm, paddingBottom: space.sm },
   about: { gap: space.sm, alignItems: 'flex-start' },
   chip: {

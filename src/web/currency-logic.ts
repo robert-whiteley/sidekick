@@ -4,6 +4,8 @@
  * knowing a currency by its code, sign or name, and the sum itself are code; the model only
  * hands over the amount and the two currencies. Pure; tested in __tests__/currency-test.ts.
  */
+import type { ConvertCard } from '@/engine/cards';
+
 export const ECB_RATES_URL = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml';
 
 /** Rates of one day: units of each currency per euro (EUR itself is 1). */
@@ -76,13 +78,18 @@ export function currencyCode(unit: string): string | null {
 /** Currencies that are not counted in hundredths in everyday use. */
 const WHOLE = new Set(['JPY', 'KRW', 'HUF', 'IDR', 'ISK']);
 
-function money(n: number, code: string): string {
+function moneyParts(n: number, code: string): { value: string; unit: string } {
   const fixed = n.toFixed(WHOLE.has(code) || Number.isInteger(n) ? 0 : 2);
   const [whole, part] = fixed.split('.');
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const names = CURRENCIES[code];
   const name = names ? (Math.abs(Number(fixed)) === 1 ? names[0] : names[1]) : code;
-  return `${part ? `${grouped}.${part}` : grouped} ${name}`;
+  return { value: part ? `${grouped}.${part}` : grouped, unit: name };
+}
+
+function money(n: number, code: string): string {
+  const p = moneyParts(n, code);
+  return `${p.value} ${p.unit}`;
 }
 
 const MONTHS = [
@@ -106,7 +113,7 @@ export function rateDay(date: string): string {
   return `${d} ${MONTHS[m - 1] ?? ''} ${y}`;
 }
 
-export type CurrencyAnswer = { text: string } | { missing: string };
+export type CurrencyAnswer = { text: string; card: ConvertCard } | { missing: string };
 
 /**
  * [amount] of one currency in another at [rates], with the day the rates are from; or the code
@@ -125,6 +132,12 @@ export function convertCurrency(
   const value = (amount / f) * t;
   return {
     text: `${money(amount, from)} is about ${money(value, to)}, at the European Central Bank's reference rate of ${rateDay(rates.date)}.`,
+    card: {
+      type: 'convert',
+      from: moneyParts(amount, from),
+      to: moneyParts(value, to),
+      note: `European Central Bank rate of ${rateDay(rates.date)}`,
+    },
   };
 }
 

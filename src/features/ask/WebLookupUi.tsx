@@ -1,9 +1,9 @@
 import { useNetworkState } from 'expo-network';
 import { useEffect, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet } from 'react-native';
 
 import { getSettings, onSettingsChange, updateSettings } from '@/engine/settings';
-import { browserSearchQuery, type WebSource } from '@/web/lookup';
+import { browserSearchQuery } from '@/web/lookup';
 import { searchUrl, type SearchEngine } from '@/web/search-engine';
 import { AppText, makeStyles, radius, space, Tappable } from '@/ui';
 
@@ -43,43 +43,6 @@ export function OnlineBadge({ used }: { used: boolean }) {
         {!online && enabled ? 'Offline · no internet' : label}
       </AppText>
     </Tappable>
-  );
-}
-
-/** "Source: GDELT — Headline · reuters.com · 2026-11-23". */
-export function sourceLabel(s: WebSource): string {
-  const extra = [s.domain, s.date].filter(Boolean).join(' · ');
-  return `${s.ref ? `[${s.ref}] ` : ''}Source: ${s.name} — ${s.title}${extra ? ` · ${extra}` : ''}${s.licence ? ` (${s.licence})` : ''}`;
-}
-
-/** "Searched the web · 3 sources": says plainly that this answer used the internet. */
-export function searchedLabel(count: number): string {
-  return `Searched the web · ${count} source${count === 1 ? '' : 's'}`;
-}
-
-/** Links to the pages an answer used, with their licence (Wikipedia: CC BY-SA 4.0). */
-export function WebSources({ sources }: { sources: WebSource[] }) {
-  if (!sources.length) return null;
-  return (
-    <View style={styles.sources}>
-      <AppText variant="bodySmall" tone="muted" accessibilityRole="header">
-        {searchedLabel(sources.length)}
-      </AppText>
-      {sources.map((s) => (
-        <Tappable
-          key={s.url || s.title}
-          feedback="dim"
-          hitSlop={4}
-          accessibilityRole="link"
-          disabled={!s.url}
-          onPress={() => void Linking.openURL(s.url).catch(() => {})}
-        >
-          <AppText variant="bodySmall" tone="primary">
-            {sourceLabel(s)}
-          </AppText>
-        </Tappable>
-      ))}
-    </View>
   );
 }
 
@@ -143,6 +106,5 @@ const useStyles = makeStyles((c) => ({
 }));
 
 const styles = StyleSheet.create({
-  sources: { gap: space.sm, marginTop: space.sm },
   link: { alignSelf: 'flex-start', paddingVertical: space.xs },
 });

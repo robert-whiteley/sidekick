@@ -9,7 +9,7 @@ import type { ChatTheme } from './theme';
 
 /**
  * Inside the answer being written, before its first words: what Sidekick is doing now
- * ("Thinking…", "Searching memory… 12 s") beside a softly pulsing dot. Still when the phone
+ * ("Thinking…", "Searching memory… 12 s") in quiet grey text that shimmers softly (no dot, no time for the first 3 s, then "Thinking · 7 s"). Still when the phone
  * asks for reduced motion, and when nothing is being answered ([still]): the pulse runs on the
  * UI thread every frame, even scrolled out of sight where it draws nothing.
  */
@@ -49,14 +49,15 @@ export function ReplyProgress({
   }, [pulse, still]);
   return (
     <View style={styles.progress}>
-      <Animated.View
-        style={[styles.dot, { backgroundColor: theme.faint, opacity: pulse }]}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      />
-      <AppText variant="bodySmall" style={{ color: theme.faint }} accessibilityLiveRegion="polite">
-        {line}
-      </AppText>
+      <Animated.View style={{ opacity: pulse }}>
+        <AppText
+          variant="bodySmall"
+          style={{ color: theme.muted }}
+          accessibilityLiveRegion="polite"
+        >
+          {line}
+        </AppText>
+      </Animated.View>
     </View>
   );
 }
@@ -98,7 +99,6 @@ export function ReplyError({
 const styles = StyleSheet.create({
   flex: { flexShrink: 1 },
   progress: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 24 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
   error: {
     borderWidth: 1,
     borderRadius: radius.lg,

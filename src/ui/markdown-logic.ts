@@ -20,6 +20,8 @@ export type Block =
   | { kind: 'para'; spans: Span[] }
   | { kind: 'heading'; spans: Span[] }
   | { kind: 'item'; marker: string; spans: Span[]; indent: number }
+  /** A "> quoted" line: drawn with a bar beside it. */
+  | { kind: 'quote'; spans: Span[] }
   | { kind: 'table'; header: Span[][]; rows: Span[][][] }
   /** A fenced ``` block: monospace, kept exactly (no inline marks). lang '' when not given. */
   | { kind: 'code'; lang: string; text: string };
@@ -29,6 +31,8 @@ const BULLET = /^(\s*)[-*+•]\s+(.*)$/;
 const NUMBERED = /^(\s*)(\d{1,3})[.)]\s+(.*)$/;
 const TABLE_ROW = /^\s*\|.*\|?\s*$/;
 const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const QUOTE = /^\s{0,3}>\s?(.*)$/;
+const TASK = /^\[( |x|X)\]\s+(.*)$/;
 const FENCE = /^\s{0,3}(`{3,}|~{3,})\s*([\w+#.-]*)/;
 
 /** Only these open from a tap (in the phone's browser or mail app); anything else stays text. */
@@ -124,6 +128,15 @@ export function parseMarkdown(text: string): Block[] {
       blocks.push({ kind: 'table', header, rows });
       continue;
     }
+    const qt = QUOTE.exec(line);
+    if (qt) {
+      flush();
+      const quoted = [qt[1]];
+      while (i + 1 < lines.length && QUOTE.test(lines[i + 1]))
+        quoted.push(QUOTE.exec(lines[++i])![1]);
+      blocks.push({ kind: 'quote', spans: parseInline(quoted.join('\n').trim()) });
+      continue;
+    }
     const h = HEADING.exec(line);
     if (h) {
       flush();
@@ -134,7 +147,14 @@ export function parseMarkdown(text: string): Block[] {
     // "**Bold** start" is not a bullet: the marker needs a space after one star.
     if (b && !/^\s*\*\*/.test(line)) {
       flush();
-      blocks.push({ kind: 'item', marker: '•', spans: parseInline(b[2]), indent: indentOf(b[1]) });
+      // "- [ ] buy milk" / "- [x] done": a checklist, with a box in place of the dot.
+      const task = TASK.exec(b[2]);
+      blocks.push({
+        kind: 'item',
+        marker: task ? (task[1] === ' ' ? '☐' : '☑') : '•',
+        spans: parseInline(task ? task[2] : b[2]),
+        indent: indentOf(b[1]),
+      });
       continue;
     }
     const n = NUMBERED.exec(line);
@@ -168,6 +188,7 @@ export function plainText(text: string): string {
       switch (b.kind) {
         case 'para':
         case 'heading':
+        case 'quote':
           return spanText(b.spans);
         case 'item':
           return `${b.marker} ${spanText(b.spans)}`;

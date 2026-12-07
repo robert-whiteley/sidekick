@@ -2,6 +2,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
 import { geoPack } from './geo';
+import { whileAsking } from './permission-guard';
 import { packNearest, packRegion } from './geo-pack';
 import { DEFAULT_PAUSE_RADIUS_M, type LatLon, type PausePlace } from './place-logic';
 import { setPlaceRegion } from './region';
@@ -56,11 +57,13 @@ export async function askLocationPermission(): Promise<boolean> {
   }
   if (Platform.OS !== 'android') return false;
   if (SidekickNative.hasLocationPermission()) return true;
-  const r = await PermissionsAndroid.requestMultiple([
-    PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
-    PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-  ]);
-  return Object.values(r).some((v) => v === PermissionsAndroid.RESULTS.GRANTED);
+  return whileAsking(async () => {
+    const r = await PermissionsAndroid.requestMultiple([
+      PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+      PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+    ]);
+    return Object.values(r).some((v) => v === PermissionsAndroid.RESULTS.GRANTED);
+  });
 }
 
 /** Sends quiet hours and paused places to the native listener. */

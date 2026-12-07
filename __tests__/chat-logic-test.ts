@@ -15,6 +15,7 @@ import {
   settlePending,
   shouldSpeak,
   withoutOffRecord,
+  timingLine,
   type ChatMessage,
 } from '@/features/ask/chat-logic';
 
@@ -182,4 +183,18 @@ test('the memory tick backs off while idle and comes back after work', () => {
   expect(nextMemoryTickMs(60_000, false)).toBe(120_000);
   expect(nextMemoryTickMs(120_000, false)).toBe(120_000);
   expect(nextMemoryTickMs(120_000, true)).toBe(30_000);
+});
+
+describe('timingLine: the long-press details line', () => {
+  test('thinking and answer time, in whole seconds', () => {
+    expect(timingLine({ thoughtMs: 7_400, answerMs: 12_000 })).toBe(
+      'Thought 7 s · answered in 12 s',
+    );
+    expect(timingLine({ thoughtMs: 300, answerMs: 600 })).toBe('Thought <1 s · answered in <1 s');
+  });
+  test('no thinking time known: the answer time alone; nothing timed: no line', () => {
+    expect(timingLine({ thoughtMs: 0, answerMs: 5_000 })).toBe('Answered in 5 s');
+    expect(timingLine(undefined)).toBeUndefined();
+    expect(timingLine({ thoughtMs: 0, answerMs: 0 })).toBeUndefined();
+  });
 });

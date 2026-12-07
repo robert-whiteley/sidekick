@@ -27,6 +27,7 @@ import {
   switchState,
   timeoutText,
 } from './phone-controls-logic';
+import { whileAsking } from '@/engine/permission-guard';
 import { parseStatus } from './phone-status-logic';
 
 type Native = NonNullable<ReturnType<typeof integrationsNative>>;
@@ -237,9 +238,13 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
       if (c.on === true && n.requestBluetoothOn) {
         let r = n.requestBluetoothOn();
         if (r === 0) {
-          const asked = await PermissionsAndroid.request(BLUETOOTH_CONNECT as never).catch(
-            () => 'denied',
-          );
+          const asked = (await PermissionsAndroid.check(BLUETOOTH_CONNECT as never).catch(
+            () => false,
+          ))
+            ? PermissionsAndroid.RESULTS.GRANTED
+            : await whileAsking(() => PermissionsAndroid.request(BLUETOOTH_CONNECT as never)).catch(
+                () => 'denied',
+              );
           if (asked === PermissionsAndroid.RESULTS.GRANTED) r = n.requestBluetoothOn();
         }
         if (r === 2) return reply('Bluetooth is already on.');

@@ -3,6 +3,7 @@ import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   AppState,
+  Linking,
   Platform,
   ScrollView,
   type ScrollViewInstance,
@@ -16,12 +17,14 @@ import {
   captionPrefs,
   captions,
   keepCaptions,
+  needsSettings,
   saveCaptionPrefs,
   startCaptions,
   stopCaptions,
 } from '@/engine/captions';
 import { CAPTION_SIZES, captionsFooter, stepSize } from '@/engine/captions-logic';
 import { captionSource, setCaptionSource } from '@/engine/captions-state';
+import { askingPermission } from '@/engine/permission-guard';
 import { interpretLanguage } from '@/engine/interpreter-logic';
 import {
   canSubtitlePlaying,
@@ -102,7 +105,10 @@ function Captions({
           setProblem('Captions could not start.');
         });
     start();
+    // Our own microphone question puts the app behind for a moment: that is the dialog, not
+    // the user leaving, so it neither stops nor starts anything (it would loop, and ask again).
     const sub = AppState.addEventListener('change', (s) => {
+      if (askingPermission()) return;
       if (s === 'active') start();
       else stopCaptions();
     });
@@ -218,6 +224,12 @@ function Captions({
           <AppText style={[words, st.waiting]}>
             {!playing ? 'Listening…' : running ? 'Waiting for sound…' : 'Subtitles are off.'}
           </AppText>
+        ) : null}
+        {problem && !playing && needsSettings(problem) ? (
+          <TextButton
+            title="Open settings"
+            onPress={() => void Linking.openSettings().catch(() => {})}
+          />
         ) : null}
         {blocks.map((b) => (
           <View key={b.key} style={st.block}>

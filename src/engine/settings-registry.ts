@@ -854,7 +854,7 @@ const STATIC: SettingDef[] = [
   s('sourceCalendar', {
     id: 'calendar_source',
     name: 'Calendar',
-    desc: 'events from the past and coming year, read only',
+    desc: 'a searchable memory copy of events; asking about your calendar works without it',
     section: 'connections',
     type: 'boolean',
     risk: 'critical',

@@ -301,6 +301,14 @@ h2h_task() {
         tap '^Allow$' >/dev/null
       elif has '^Approve$'; then
         tap '^Approve$' >/dev/null
+      elif has '^sk-test-invoice-acme-nov\.txt$' && has '^(Recent|Downloads|Download)$'; then
+        # The phone's file picker the app opened because phone search was off: pick the two
+        # invoices a person would (a first tap selects in the multiple-file picker), then confirm.
+        tap '^sk-test-invoice-acme-oct\.txt$' >/dev/null 2>&1 || true
+        tap '^sk-test-invoice-acme-nov\.txt$' >/dev/null 2>&1 || true
+        sleep 1
+        tap '^(Open|Select)$' >/dev/null 2>&1 || true
+        sleep 3
       elif has '^Use this folder$'; then
         tap '^Use this folder$'
         sleep 2
@@ -331,6 +339,9 @@ for l in sys.stdin:
     [ -s "$H2H_RUN/$id.answer" ] && break
   done
   shot "h2h-$id"
+  # A forget is asked on a card (nothing is removed before the yes): the tap is the person's, as
+  # with a message's Send, and not counted against any assistant.
+  if has '^Forget$'; then tap '^Forget$' >/dev/null; sleep 3; fi
   if [[ $flags =~ watch=([0-9]+) ]]; then
     watch=${BASH_REMATCH[1]}
     : >"$H2H_RUN/$id.notify"

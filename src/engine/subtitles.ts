@@ -15,7 +15,6 @@
  * What it can't do, said on the screen and in the reply: calls (Android gives call sound to no
  * app), apps that block capture, and anything on an iPhone.
  */
-import { Camera } from 'expo-camera';
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
 
@@ -42,6 +41,7 @@ import {
 } from './interpreter-logic';
 import { askLlm, ensureLlm } from './llm';
 import { errorLabel } from './log';
+import { ensureMicrophone } from './permission-guard';
 import { pendingQuestions } from './pending-question';
 import {
   LineQueue,
@@ -126,8 +126,7 @@ export async function startSubtitles(): Promise<string | null> {
   const translate = language.code !== mine.code;
   if (translate && sttFilesFor(language).some((f) => !isDownloaded(f)))
     return `The ${language.name} speech model isn’t on this phone yet. Open the interpreter for ${language.name} once to download it, then come back.`;
-  const mic = await Camera.requestMicrophonePermissionsAsync();
-  if (!mic.granted) return startProblem('no_mic_permission');
+  if ((await ensureMicrophone()) !== 'granted') return startProblem('no_mic_permission');
   const { kind, dir } = translate ? sttEngine(language) : { kind: 'main', dir: '' };
   const mineRun = ++run;
   const result = await SidekickNative.playbackCaptureStart!(kind, dir, language.code).catch((e) => {
