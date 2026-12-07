@@ -52,6 +52,69 @@ export function chooseReads<T>(
 }
 
 /**
+ * Pages read from the first search (the request's own words, sent while the model plans) before
+ * the plan is in: half of [MAX_PAGES]. The other half is kept for the planned searches (one or
+ * more each), so every part of the plan is still read, in one round of reads after it.
+ */
+export const EARLY_READS = 3;
+
+/**
+ * Which result to read next, while searches are still coming in (research.ts reads a search's
+ * pages as soon as it answers, instead of after the last one). The order is the one the reads
+ * had when they waited for every search: each search's first result, then each one's second,
+ * and so on; among the same rank, the earlier search first. Pure; tested in research-test.ts.
+ */
+export class ReadPlan<T> {
+  private waiting: { item: T; k: number; qi: number; wiki: boolean }[] = [];
+  private perSearch = new Map<number, number>();
+  private wikiTaken = 0;
+  /** Results chosen for reading, in the order they were chosen. */
+  readonly chosen: T[] = [];
+  constructor(readonly max: number) {}
+
+  /** The results of search number [qi], best first. */
+  add(items: T[], qi: number, isWiki: (x: T) => boolean) {
+    items.forEach((item, k) => this.waiting.push({ item, k, qi, wiki: isWiki(item) }));
+    this.waiting.sort((a, b) => a.k - b.k || a.qi - b.qi);
+  }
+
+  /**
+   * The next result to read, or null: at most [cap] per search, Wikipedia pages only while
+   * [wikiLeft] Wikimedia requests are left, [max] in all.
+   */
+  next(cap: number, wikiLeft: number): T | null {
+    if (this.chosen.length >= this.max) return null;
+    const i = this.waiting.findIndex(
+      (w) => (this.perSearch.get(w.qi) ?? 0) < cap && (!w.wiki || wikiLeft > 0),
+    );
+    if (i < 0) return null;
+    const [w] = this.waiting.splice(i, 1);
+    this.perSearch.set(w.qi, (this.perSearch.get(w.qi) ?? 0) + 1);
+    if (w.wiki) this.wikiTaken++;
+    this.chosen.push(w.item);
+    return w.item;
+  }
+
+  /** Wikipedia pages chosen so far (each one Wikimedia request). */
+  get wikiReads(): number {
+    return this.wikiTaken;
+  }
+
+  /** Results not read, in reading order (their search snippets fill the places left). */
+  left(): T[] {
+    return this.waiting.map((w) => w.item);
+  }
+}
+
+/**
+ * How many of [n] planned searches fit, with [wikiLeft] Wikimedia requests left and [wikiRead]
+ * Wikipedia pages already read: those count towards [MIN_WIKI_READS]'s room (at least 1).
+ */
+export function plannedWithin(n: number, wikiLeft: number, wikiRead: number): number {
+  return searchesWithin(n, wikiLeft + Math.min(wikiRead, MIN_WIKI_READS));
+}
+
+/**
  * Characters of source text in the report prompt (~1,100 tokens). On the Pixel 5 every prompt
  * token is read before the first word, and the model's window is 4,096 tokens for prompt + answer.
  */

@@ -41,7 +41,7 @@ export function wakeLine(phrase: string): { line: string; phrase: string } {
     if (line) return { line, phrase };
   }
   return {
-    line: '▁HE Y ▁ SIDE K IC K :2.0 #0.25 @HEY_SIDEKICK\n▁ SIDE K IC K :2.0 #0.25 @SIDEKICK',
+    line: '▁HE Y ▁ SIDE K IC K :2.0 #0.15 @HEY_SIDEKICK\n▁ SIDE K IC K :2.0 #0.15 @SIDEKICK',
     phrase: DEFAULT_WAKE_PHRASE,
   };
 }

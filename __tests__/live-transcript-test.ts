@@ -64,6 +64,6 @@ test('the wake word works with or without its greeting', () => {
   ]);
   // Same tokens as the gigaspeech model's own segmentation (checked against its bpe.model).
   expect(wakeKeywordLines('Hey Sidekick', vocab)).toBe(
-    '▁HE Y ▁ SIDE K IC K :2.0 #0.25 @HEY_SIDEKICK\n▁ SIDE K IC K :2.0 #0.25 @SIDEKICK',
+    '▁HE Y ▁ SIDE K IC K :2.0 #0.15 @HEY_SIDEKICK\n▁ SIDE K IC K :2.0 #0.15 @SIDEKICK',
   );
 });

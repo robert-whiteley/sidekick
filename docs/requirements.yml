@@ -694,8 +694,13 @@ requirements:
     req: 'Spoken answers to research questions start without a long wait (28 to 38 s measured on 1 Dec)'
     source: '2026-11-30T11:28:27Z'
     kind: app
-    status: open
-    note: 'Found in the 1 Dec phone tests and left for later (ROADMAP.md). Device check: docs/retest/owner-device-checks.md step 8.'
+    status: done
+    evidence:
+      - 'test: __tests__/research-latency-test.ts'
+      - 'test: __tests__/research-test.ts'
+      - 'retest: docs/retest/fix-research-latency.md'
+      - 'doc: ARCHITECTURE.md'
+    note: "Measured in the cloud on the phone's delays (plan 6 s, search 1.5 s, page 2.5 s): the report pass starts 10.2 s into research instead of 16.2 s (8.3 s instead of 12.3 s on a faster network, 13.1 s instead of 23.2 s on a slower one), so about 6 s off the 28 to 38 s. The searches and reads overlap the plan pass; no prompt or routing change. Phone confirmation: docs/retest/owner-device-checks.md step 8."
 
   # ---------------------------------------------------------------- voice and Listen
   - id: app-quiet-at-night-removed
@@ -775,7 +780,7 @@ requirements:
     source: '2026-11-30T11:28:27Z'
     kind: app
     status: open
-    note: 'Found in the 1 Dec phone tests (0/3 at noise 0.4, 0/3 with talk-over) and left for later (ROADMAP.md). Device check: docs/retest/owner-device-checks.md step 6.'
+    note: "Found in the 1 Dec phone tests (0/3 at noise 0.4, 0/3 with talk-over). Still open after the 7 Dec cloud bench (bench/voice/wake_noise.py, docs/BENCH.md): asks at white 0 dB 8/36 and talked over 0/36 before and after; the small wake-word spotter and Parakeet both lose the wake word there. Done in fix/noise-overlap-research-latency: spotter threshold 0.15, owner check over windows (babble 10 dB 25 to 30/36, 5 dB 12 to 14/36, no more false accepts), the phone's noise suppressor on the mic. GTCRN enhancement and VoxLock isolation measured and dropped. Needs a stronger wake-word path (a bigger spotter, or a speech-to-text check of every line in Instructions only, which the owner must allow). Device check: docs/retest/owner-device-checks.md step 6 and docs/retest/fix-noise-overlap-research-latency.md."
   - id: app-people-contextual-labels
     req: 'Unknown speakers get contextual labels such as "Person (asked for bread)", names update as they are learned, and people build up into profiles'
     source: '2026-11-30T13:01:04Z'
