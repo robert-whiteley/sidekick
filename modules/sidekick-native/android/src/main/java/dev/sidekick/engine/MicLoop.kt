@@ -633,7 +633,10 @@ object MicLoop {
               // A lone short word that isn't Sidekick's own voice stops its output from context
               // (OwnerBarge.verified); not as the owner's, so what follows is checked as usual.
               if (ownerGate.verified(isOwner, notSidekick)) {
-                if (ownerGate.byContext) bargeIn("short word over Sidekick, taken from context", byOwner = false)
+                if (ownerGate.byContext) {
+                  ownerReply.stoppedByContext(System.currentTimeMillis())
+                  bargeIn("short word over Sidekick, taken from context", byOwner = false)
+                }
                 else bargeIn("owner's voice", byOwner = true)
               } else barge.reset()
             }
