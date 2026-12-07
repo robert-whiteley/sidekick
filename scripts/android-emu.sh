@@ -674,7 +674,7 @@ inapp() { if [ -n "$ROOTAPP" ]; then A exec-out "$@"; else A exec-out run-as "$P
 apath() { if [ -n "$ROOTAPP" ]; then echo "/data/data/$PKG/$1"; else echo "$1"; fi; }
 # app_pictures [n]: the newest n pictures of the camera memory and the live look (by the time in the name).
 app_pictures() {
-  inapp find "$(apath files/camera/frames)" "$(apath cache/camera-live)" -type f -name "'*.jpg'" 2>/dev/null | tr -d '\r' |
+  inapp find "$(apath files/camera/frames)" "$(apath cache/camera-live)" -type f 2>&1 | tr -d '\r' | grep -E '/[0-9]+\.jpg$' |
     awk -F/ '{print $NF, $0}' | sort -n | tail -n "${1:-3}" | cut -d' ' -f2-
 }
 dump_frames() {

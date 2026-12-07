@@ -428,6 +428,14 @@ def frames(path, since_ms=0):
     return out
 
 
+def last_run(f):
+    """Frames of an earlier replay may still come first when a new one starts: keep only the last run."""
+    for i in range(len(f) - 1, 0, -1):
+        if f[i][1] < f[i - 1][1] - 1:
+            return f[i:]
+    return f
+
+
 def cmd_rig(log, kind, args):
     since = int(args[0]) if args else 0
     f = frames(log, since)
@@ -440,6 +448,7 @@ def cmd_rig(log, kind, args):
         return 0 if want - 1 <= f[0][1] <= want + 6 else 1
     if kind == 'speed':  # G15: the video moves `want` times as fast as the clock
         want = float(args[1])
+        f = last_run(f)
         if len(f) < 3:
             print('too few replay frames')
             return 1
@@ -450,11 +459,7 @@ def cmd_rig(log, kind, args):
         if len(f) < 3:
             print('too few replay frames')
             return 1
-        # Frames of an earlier replay still running when this one started come first: keep only the last run.
-        for i in range(len(f) - 1, 0, -1):
-            if f[i][1] < f[i - 1][1] - 1:
-                f = f[i:]
-                break
+        f = last_run(f)
         if len(f) < 3:
             print('too few replay frames')
             return 1
@@ -477,6 +482,8 @@ def selftest():
         if not cond:
             fails.append(name)
 
+    check('last_run drops an earlier replay', last_run([(1, 10.0), (2, 50.0), (3, 0.5), (4, 1.5)]) == [(3, 0.5), (4, 1.5)])
+    check('last_run keeps one run', last_run([(1, 1.0), (2, 2.0)]) == [(1, 1.0), (2, 2.0)])
     g = groups()
     check('twelve groups', len(g) == 13)
     ids = [s['id'] for steps in g.values() for s in steps]
