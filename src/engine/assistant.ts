@@ -46,13 +46,16 @@ import {
 import { getSettings, onSettingsChange } from './settings';
 import { forgetShown, recordReply, shown } from './shown-state';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
-import { IPHONE, onIphone, platformText } from './platform-text';
+import { currentOs, IPHONE, onIphone, platformText } from './platform-text';
+import { currentLanguage } from '@/i18n';
+import { englishName } from '@/i18n/language-logic';
 import {
   lengthPart,
   NOTES_MAY_MISS,
   NOTHING_KEPT,
   questionPart,
   SYSTEM_PROMPT,
+  systemPrompt,
   withAnswerStyle,
 } from './prompts';
 import type { ChatTurn } from '../../modules/sidekick-native';
@@ -272,14 +275,19 @@ function chatBudget(): number {
 
 export { NOTHING_KEPT, NOTES_MAY_MISS };
 
-/** The chat's instructions: the usual ones plus the user's "How Sidekick answers" text. */
-export const answerSystem = () => withAnswerStyle(SYSTEM_PROMPT, getSettings().answerStyle);
+/**
+ * The chat's instructions in the language the app is in: the usual prompt (unchanged for
+ * English), with "Answer in German" and so on for another language. Side tasks (the sorter,
+ * tool fills, summaries) keep the English prompt: their replies are read by code.
+ */
+export const chatSystemPrompt = () => systemPrompt(currentOs(), englishName(currentLanguage()));
+export const answerSystem = () => withAnswerStyle(chatSystemPrompt(), getSettings().answerStyle);
 /**
  * What a fresh model chat starts with: the chat's instructions (the summary of what came before
  * in them, the owner's own text last) and the last turns, as the turns they were.
  */
 const chatPrompt = (state: ChatState) =>
-  chatStart(SYSTEM_PROMPT, state, getSettings().answerStyle, verbatimTokens(chatBudget()));
+  chatStart(chatSystemPrompt(), state, getSettings().answerStyle, verbatimTokens(chatBudget()));
 
 /** The one continuous conversation (loaded from the phone on first use). */
 export function conversation(): Conversation {
@@ -335,7 +343,7 @@ export function compactChat(reason: CompactReason) {
       save: saveChatState,
       prepare: prepareChat,
     },
-    SYSTEM_PROMPT,
+    chatSystemPrompt(),
     getSettings().answerStyle,
   );
 }

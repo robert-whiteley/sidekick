@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 
+import { t } from '@/i18n';
 import SidekickNative from '../../../modules/sidekick-native';
 import { type LiveLine, liveTranscript, ORPHAN_WAIT_MS } from '@/engine/live-transcript';
 import { captionsOn } from '@/engine/captions-state';
@@ -200,12 +201,12 @@ export function LiveConversation({
               value={renaming.name}
               onChangeText={(name) => setRenaming({ ...renaming, name })}
               onSubmitEditing={() => void saveName()}
-              placeholder="Name"
-              accessibilityLabel="Name"
+              placeholder={t('Name')}
+              accessibilityLabel={t('Name')}
               autoFocus
             />
-            <TextButton title="Save" onPress={() => void saveName()} />
-            <TextButton title="Cancel" onPress={() => setRenaming(null)} />
+            <TextButton title={t('Save')} onPress={() => void saveName()} />
+            <TextButton title={t('Cancel')} onPress={() => setRenaming(null)} />
           </View>
         )}
         <ScrollView

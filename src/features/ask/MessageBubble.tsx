@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 
+import { t, useLanguage } from '@/i18n';
 import { openOriginal } from '@/memory/gallery';
 import { goneSnapshot, hrefOf, isGone, onGone, openItem } from '@/integrations/open-item';
 import {
@@ -94,7 +95,7 @@ function VersionSwitch({
         color={theme.faint}
         disabled={i <= 0 || !onAction}
         onPress={() => onAction?.(m, 'previous')}
-        accessibilityLabel="Previous version"
+        accessibilityLabel={t('Previous version')}
       />
       <AppText
         variant="bodySmall"
@@ -109,7 +110,7 @@ function VersionSwitch({
         color={theme.faint}
         disabled={i >= n - 1 || !onAction}
         onPress={() => onAction?.(m, 'next')}
-        accessibilityLabel="Next version"
+        accessibilityLabel={t('Next version')}
       />
     </View>
   );
@@ -154,7 +155,7 @@ function AnswerActions({
           size={18}
           color={theme.faint}
           onPress={() => onAction(m, 'retry')}
-          accessibilityLabel="Try again"
+          accessibilityLabel={t('Try again')}
         />
       ) : null}
       {speaking && onMute ? (
@@ -163,7 +164,7 @@ function AnswerActions({
           size={18}
           color={theme.faint}
           onPress={onMute}
-          accessibilityLabel="Stop reading aloud"
+          accessibilityLabel={t('Stop reading aloud')}
         />
       ) : onAction ? (
         <IconButton
@@ -171,7 +172,7 @@ function AnswerActions({
           size={18}
           color={theme.faint}
           onPress={() => onAction(m, 'read')}
-          accessibilityLabel="Read aloud"
+          accessibilityLabel={t('Read aloud')}
         />
       ) : null}
       <IconButton
@@ -179,7 +180,7 @@ function AnswerActions({
         size={18}
         color={theme.faint}
         onPress={() => share(m.text)}
-        accessibilityLabel="Share"
+        accessibilityLabel={t('Share')}
       />
     </View>
   );
@@ -215,6 +216,7 @@ export const MessageBubble = memo(function MessageBubble({
 }) {
   const user = m.role === 'user';
   const text = m.text;
+  useLanguage();
   // An event or contact deleted since: its button would open nothing, so it goes.
   useSyncExternalStore(onGone, goneSnapshot);
   const links = (m.links ?? []).filter((l) => !isGone(l.open));
@@ -349,7 +351,7 @@ export const MessageBubble = memo(function MessageBubble({
         </View>
       ) : null}
       {selecting && !user ? (
-        <TextButton title="Done selecting" onPress={() => setSelecting(false)} />
+        <TextButton title={t('Done selecting')} onPress={() => setSelecting(false)} />
       ) : null}
       {actions ? (
         <AnswerActions
@@ -429,7 +431,7 @@ export const MessageBubble = memo(function MessageBubble({
           onPress={onMute}
           style={[styles.mute, { borderColor: theme.border }]}
           accessibilityRole="button"
-          accessibilityLabel="Mute this answer"
+          accessibilityLabel={t('Mute this answer')}
         >
           <Icon name="mute" size={18} color={theme.faint} />
         </Tappable>

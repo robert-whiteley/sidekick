@@ -2,6 +2,7 @@ import { type Href, router } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 
+import { t } from '@/i18n';
 import { type ApprovalRequest } from '@/engine/approval-logic';
 import { actionable, dismissLabel, type Notice, notices } from '@/engine/notices';
 import { openItem } from '@/integrations/open-item';
@@ -56,7 +57,11 @@ export function NoticeItem({ n, theme }: { n: Notice; theme: ChatTheme }) {
             onPress={() => notices.act(n.key, a.id)}
           />
         ))}
-        <Button variant="text" title={dismissLabel(n)} onPress={() => notices.decline(n.key)} />
+        <Button
+          variant="text"
+          title={dismissLabel(n) === 'Cancel' ? t('Cancel') : t('Not now')}
+          onPress={() => notices.decline(n.key)}
+        />
       </View>
     </View>
   );
@@ -176,7 +181,11 @@ function ApprovalCard({ n, theme }: { n: Notice; theme: ChatTheme }) {
         ) : null}
       </View>
       <View style={styles.actions}>
-        <Button variant="text" title={dismissLabel(n)} onPress={() => notices.decline(n.key)} />
+        <Button
+          variant="text"
+          title={dismissLabel(n) === 'Cancel' ? t('Cancel') : t('Not now')}
+          onPress={() => notices.decline(n.key)}
+        />
       </View>
     </View>
   );

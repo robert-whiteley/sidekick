@@ -2,6 +2,7 @@
 import { type GestureResponderEvent, Keyboard, StyleSheet, TextInput, View } from 'react-native';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 
+import { t } from '@/i18n';
 import { AppText, radius, space, Tappable, TOUCH, type as typeScale } from '@/ui';
 
 import type { Point } from './chat-logic';
@@ -202,7 +203,7 @@ export function Composer({
             style={[button, { backgroundColor: cameraOn ? theme.accent : theme.field }]}
             accessibilityRole="switch"
             accessibilityState={{ checked: cameraOn }}
-            accessibilityLabel="Camera"
+            accessibilityLabel={t('Camera')}
           >
             <Icon
               name={cameraOn ? 'cameraOff' : 'camera'}
@@ -233,7 +234,7 @@ export function Composer({
               onPress={onAttach}
               style={button}
               accessibilityRole="button"
-              accessibilityLabel="Attach a file"
+              accessibilityLabel={t('Attach a file')}
               accessibilityHint="A document, spreadsheet, picture, recording, video or any file to ask about"
             >
               <Icon name="attach" size={size.icon} color={theme.icon} />
@@ -250,7 +251,7 @@ export function Composer({
             style={[button, { borderColor: stopLive ? theme.accent : theme.border }, styles.stop]}
             accessibilityRole="button"
             accessibilityState={{ disabled: !stopLive }}
-            accessibilityLabel="Stop"
+            accessibilityLabel={t('Stop')}
             accessibilityHint={stopLive ? 'Stops the answer being written' : undefined}
           >
             <Icon name="stop" size={size.icon - 4} color={stopLive ? theme.accent : theme.faint} />
@@ -263,7 +264,7 @@ export function Composer({
             onPress={onStopDictating}
             style={[button, { backgroundColor: theme.field }]}
             accessibilityRole="button"
-            accessibilityLabel="Stop dictating"
+            accessibilityLabel={t('Stop dictating')}
             accessibilityHint="Stops listening. Your words stay in the box to edit or send."
           >
             <Icon name="stop" size={size.icon} color={theme.danger} />
@@ -318,7 +319,7 @@ export function Composer({
             onPress={onSend}
             style={[primary, { backgroundColor: theme.accent }]}
             accessibilityRole="button"
-            accessibilityLabel="Send"
+            accessibilityLabel={t('Send')}
             accessibilityHint={answering ? 'It waits until this answer is finished' : undefined}
           >
             <Icon name="send" size={size.icon} color={theme.bg} />

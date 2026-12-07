@@ -1,5 +1,6 @@
 import { View } from 'react-native';
 
+import { t } from '@/i18n';
 import { AppText, makeStyles, radius, space, TextButton, useOnScreen } from '@/ui';
 
 /**
@@ -13,7 +14,7 @@ export function ListenIntro({ text, onDismiss }: { text: string; onDismiss: () =
     <View style={st.box} accessibilityRole="alert">
       <AppText variant="bodySmall">{text}</AppText>
       <View style={st.actions}>
-        <TextButton title="Got it" onPress={onDismiss} />
+        <TextButton title={t('Got it')} onPress={onDismiss} />
       </View>
     </View>
   );

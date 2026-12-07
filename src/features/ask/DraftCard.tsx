@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Image, Platform, StyleSheet, View } from 'react-native';
 
+import { t } from '@/i18n';
 import { type Draft, drafts, holdDraft, runAction } from '@/engine/actions';
 import { fileCardNote } from '@/integrations/share';
 import { requestForDraft } from '@/engine/approval-logic';
@@ -156,7 +157,7 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
             onChangeText={setText}
             multiline
             autoFocus
-            accessibilityLabel="Draft text"
+            accessibilityLabel={t('Draft text')}
           />
         ) : (
           <AppText style={{ color: theme.text }}>{mainText(d)}</AppText>
