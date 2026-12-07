@@ -182,6 +182,7 @@ const SAFE: RegExp[] = [
 const REVIEWED: Record<string, string[]> = {
   'src/engine/store-update.ts': ['state.state'], // newer | current | unknown
   'src/engine/long-read.ts': ['read'], // parts read: a count
+  'src/engine/location.ts': ['posMs'], // ms the position took
   'src/engine/save-as.ts': ['spec.kind'], // bar | line | pie | scatter
   // Counts: pages in the PDF, pages straightened, lines of words read.
   'src/engine/scan.ts': ['pdf.pages', 'photos.length - asTaken', 'words'],

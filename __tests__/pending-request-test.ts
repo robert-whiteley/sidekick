@@ -64,4 +64,18 @@ describe('a request waiting for a setting', () => {
     p.remember('again', 'online_lookup', 30);
     expect(p.settingOn('online_lookup', 40)).toBe(false);
   });
+
+  it("hands back the router's words with the request, once, for that request only", () => {
+    const p = new PendingRequests();
+    p.remember('when will it next rain', 'online_lookup', 0, "what's the weather today");
+    expect(p.routedFor('when will it next rain', 5)).toBeNull(); // not handed back yet
+    p.onRun(() => {});
+    expect(p.settingOn('online_lookup', 10)).toBe(true);
+    expect(p.routedFor('something else', 11)).toBeNull();
+    expect(p.routedFor('when will it next rain', 12)).toBe("what's the weather today");
+    expect(p.routedFor('when will it next rain', 13)).toBeNull();
+    p.remember('call Mum', 'access:contacts', 20);
+    expect(p.take('access:contacts', 21)).toBe('call Mum');
+    expect(p.routedFor('call Mum', 22)).toBeNull();
+  });
 });
