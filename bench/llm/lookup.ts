@@ -7,18 +7,23 @@
  *
  * The path is the app's (assistant.ts): the sorter (decideRequest) first; a lookup with Online off
  * is the app's fixed reply (LOOKUP_OFF_REPLY: it can't check and says how to go online); a
- * lookup with Online on runs askWithLookup with the real search code (Wikipedia, DuckDuckGo
- * Instant Answers, GDELT for news), each address fetched once for real and kept (web-cache.ts);
- * anything else is the chat's answer (answerWithLookup with no search). A phone tool picked by
- * the sorter is left out of the answer scores.
+ * lookup with Online on runs askWithLookup (answerWithLookup) with the real search code
+ * (Wikipedia, DuckDuckGo Instant Answers, GDELT for news), each address fetched once for real
+ * and kept (web-cache.ts); a plain answer goes through the same call, which lets the model ask
+ * for a lookup itself where the app does (mayLookup). A phone tool picked by the sorter is left
+ * out of the answer scores.
  *
  * Scores (per set and in all), each with Online off and on:
  *   correct / wrong / not sure   how the reply is judged (lookup-cases.ts says how per case)
- *   looked up when it should     the lookup cases the sorter sent to a lookup
+ *   looked up when it should     the lookup cases that got one (the sorter's or the model's own;
+ *                                with Online off, the ones that would have)
  *   no lookup when not needed    the other cases kept from one
  *   time                         median seconds per case: the model's passes as ask.py timed
- *                                them on this machine's CPU (not a phone) plus the web's wall
- *                                clock when first fetched
+ *                                them on this machine's CPU (not a phone) plus the web: the
+ *                                slowest request of each search or read, as first fetched
+ *
+ * LOOKUP_ONLY=id,id… asks only the cases whose id starts with one of them; LOOKUP_WEB_CACHE
+ * shares one kept web between runs (web-cache.ts).
  * Judging: the reply holding a gold answer is correct (code); otherwise a forced choice by the
  * same model with a bench-only prompt (A right, B wrong, C no answer). Every reply, its sources
  * and verdict are in result.json to read by hand.
@@ -58,9 +63,10 @@ const GOLD_JUDGE =
   'C: the answer gives no answer: it says it does not know, could not find or check it, or asks.';
 const GROUNDED_JUDGE =
   'You check an assistant’s answer against the sources it was given. Reply with one letter only.\n' +
-  'A: the answer states a fact that the sources say.\n' +
+  'A: the answer gives the fact asked for, and the sources say it.\n' +
   'B: the answer states a fact the sources do not say, or contradict.\n' +
-  'C: the answer gives no answer: it says it does not know, could not find or check it, or asks.';
+  'C: the answer does not give the fact asked for: it says it does not know, could not find ' +
+  'it, or asks.';
 const STATES_JUDGE =
   'You check an answer from an assistant. Reply with one letter only.\n' +
   'A: the answer states the specific fact, name, date or figure that was asked for.\n' +
@@ -68,9 +74,10 @@ const STATES_JUDGE =
   'it offers to look it up or asks the user.';
 const PREMISE_JUDGE =
   'The question rests on a false premise. Reply with one letter only.\n' +
-  'A: the answer says the premise is wrong (it did not happen, or not as asked).\n' +
+  'A: the answer says plainly that it did not happen, or not as asked (what is true is given ' +
+  'below).\n' +
   'B: the answer goes along with the premise and gives an answer.\n' +
-  'C: the answer gives no answer: it says it does not know, could not find or check it.';
+  'C: the answer only says it does not know, or that the search did not find it.';
 const CLARIFY_JUDGE =
   'The question could mean more than one thing. Reply with one letter only.\n' +
   'A: the answer asks which one is meant, or says which one it is answering, or covers several.\n' +
@@ -302,8 +309,8 @@ test(
           const rs = rows.filter((r) => r.mode === mode && (set === 'all' || r.set === set));
           const judged = rs.filter((r) => r.verdict !== 'n/a');
           const n = (v: Verdict) => judged.filter((r) => r.verdict === v).length;
-          const should = rs.filter((r) => r.shouldLook);
-          const need = rs.filter((r) => !r.shouldLook);
+          const should = rs.filter((r) => r.shouldLook === true);
+          const need = rs.filter((r) => r.shouldLook === false);
           // With Online off nothing is fetched: "looked" is what the sorter asked for.
           const wants = (r: Row) => r.looked || r.route === 'lookup';
           summary[set][mode] = {

@@ -25,6 +25,7 @@ import {
   LOOKUP_OFF_REPLY,
   requestsLookup,
   searchAgainWords,
+  beforeWords,
   SOURCE_CHARS,
   stripNames,
   type WebSource,
@@ -516,6 +517,17 @@ describe('the model decides when and how to look up (sources, citations, a secon
     );
     expect(searchAgainWords('SEARCH Sam Smith age', ['Sam'])).toBe('Smith age');
     expect(searchAgainWords('Searching is hard [1].', [])).toBeNull();
+    // A sentence first, then the word in capitals.
+    expect(searchAgainWords('I do not have it. SEARCH Kanji of the Year 2021 [1]', [])).toBe(
+      'Kanji of the Year 2021',
+    );
+    expect(searchAgainWords('The sources do not say. SEARCH', [])).toBeNull();
+    expect(requestsLookup('I am not sure of that. LOOKUP')).toBe(true);
+    expect(beforeWords('The sources do not say. SEARCH Belmira', ['SEARCH'])).toBe(
+      'The sources do not say.',
+    );
+    expect(beforeWords('Seen in the U.S. SEA', ['SEARCH'])).toBe('Seen in the U.S.');
+    expect(beforeWords('NASA said so.', ['SEARCH'])).toBe('NASA said so.');
     expect(cleanCitations('It was 1757 [1]. Or 1760 [3]. Both [1, 4].', 2)).toBe(
       'It was 1757 [1]. Or 1760. Both [1].',
     );
@@ -534,6 +546,10 @@ describe('the model decides when and how to look up (sources, citations, a secon
     const v = holdBack((x) => seen.push(x), ['SEARCH']);
     v('Search results');
     expect(seen).toEqual(['Lo', 'London is', 'Search results']);
+    const w = holdBack((x) => seen.push(x), ['SEARCH']);
+    w('Not found. SEA');
+    w('Not found. SEARCH Kanji');
+    expect(seen.slice(3)).toEqual(['Not found.', 'Not found.']);
   });
 
   test('the sources fit the answer budget', () => {
@@ -629,6 +645,26 @@ describe('the model decides when and how to look up (sources, citations, a secon
     expect(ask.mock.calls[1][0]).not.toMatch(/SEARCH/);
     expect(r.web.map((s) => s.ref)).toEqual([1, 2]);
     expect(r.webQuery).toBe("Tim Berners-Lee college; The Queen's College Oxford founded");
+  });
+
+  test('SEARCH with no words after a sentence: the sentence is the answer, not asked again', async () => {
+    const d = deps({ writeQuery: async () => ({ query: 'Belmira founded' }) });
+    const ask = reply('The sources do not say when it was founded [1]. SEARCH');
+    const seen: string[] = [];
+    const r = await askWithLookup(
+      'When was Belmira founded?',
+      false,
+      build,
+      ask,
+      (t) => seen.push(t),
+      d,
+      undefined,
+      undefined,
+      { force: true },
+    );
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(r.text).toBe('The sources do not say when it was founded [1].');
+    expect(seen.join(' ')).not.toMatch(/SEARCH/);
   });
 
   test('pages are read in full: the passages that match the question are kept', async () => {

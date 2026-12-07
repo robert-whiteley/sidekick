@@ -21,6 +21,7 @@ import {
   LOOKUP_OFF_REPLY,
   requestsLookup,
   searchAgainWords,
+  beforeWords,
   duckDuckGoUrl,
   type Earlier,
   followUpQuery,
@@ -533,17 +534,23 @@ export async function askWithLookup<T extends Asked>(
     // The second search's sources first: they hold the step the first ones lacked.
     web = fitSources(mergeSources([more, web], MAX_SOURCES + 2));
     shown = withEarlier(web);
-    asked = await ask(build(part(shown, false)), onText);
-  } else if (shown.length && /^\W*SEARCH\b/.test(asked.text)) {
-    // SEARCH with no usable words: answered again without the choice.
-    deps.undoLast?.();
-    asked = await ask(build(part(shown, false)), onText);
+    asked = await ask(build(part(shown, false)), holdBack(onText, ['SEARCH']));
+  } else if (shown.length && beforeWords(asked.text, ['SEARCH']) !== asked.text.trimEnd()) {
+    // SEARCH with no usable words: what was written before it is the answer (it says what was
+    // not found), or with nothing before it, answered again without the choice.
+    const said = beforeWords(asked.text, ['SEARCH']);
+    if (!said) {
+      deps.undoLast?.();
+      asked = await ask(build(part(shown, false)), holdBack(onText, ['SEARCH']));
+    } else asked = { ...asked, text: said };
   }
   if (shown.length) keepSources(shown, deps.now());
   const refs = shown.map((s, i) => ({ ...s, ref: i + 1 }));
   return {
     ...asked,
-    text: shown.length ? cleanCitations(asked.text, shown.length) : asked.text,
+    text: shown.length
+      ? cleanCitations(beforeWords(asked.text, ['SEARCH']), shown.length)
+      : asked.text,
     web: refs,
     webQuery,
     offline,

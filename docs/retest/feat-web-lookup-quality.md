@@ -18,8 +18,9 @@ for one more search. A follow-up gets the last lookup's sources again. Measured 
    The log has `[lookup] words by model in … ms; … sources (Wikipedia…) in … ms; read in … ms`.
 2. **[DEVICE: Online on, the model not sure after the sorter answered]** Type "Who received the
    Penny Crane Award for Distinguished Service in 2014?".
-   Pass: no answer is shown first; the log has `[lookup] the model was not sure: looking it up`,
-   and the word LOOKUP never appears in the chat or is spoken. The answer either names the person
+   Pass: no answer is shown first; the log has either the sorter's lookup or
+   `[lookup] the model was not sure: looking it up`, and the word LOOKUP never appears in the
+   chat or is spoken. The answer either names the person
    with a [n] or says the search did not find it (never a made-up name).
 3. **[DEVICE: Online on, two steps]** Type "In what year was the Oxford college where Tim
    Berners-Lee studied founded?".
@@ -28,8 +29,8 @@ for one more search. A follow-up gets the last lookup's sources again. Measured 
    The word SEARCH never appears in the chat.
 4. **[DEVICE: Online off, a niche fact]** Turn Online off. Type the question from step 2.
    Pass: the reply is "I'm offline, so tap Offline above the chat to go Online and I'll search
-   the web." with the browser link under it; the log has `[lookup] the model was not sure:
-Online is off`. No made-up name.
+   the web." with the browser link under it; the log has
+   `[lookup] the model was not sure: Online is off`. No made-up name.
 5. **[DEVICE: Online on or off, something it knows]** Type "Who wrote Romeo and Juliet?" and
    "Write a haiku about autumn leaves".
    Pass: answered at once, no "Looking it up online…", no `[lookup]` log line.

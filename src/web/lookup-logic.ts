@@ -248,7 +248,9 @@ export function webContext(sources: WebSource[], today: Date, again = false): st
     `Today is ${today.toISOString().slice(0, 10)}. A web search for this question just ran and ` +
     `found these sources (they may be incomplete or out of date):\n${sources.map(sourceLine).join('\n')}\n` +
     'Answer from these sources only, and put the number of each source you use in brackets, ' +
-    'like [1]. If they disagree, say so and give the newest. ' +
+    'like [1]. Use only what they say about the very thing asked, not about something else ' +
+    'with a similar name, nor an older year when it asks about now. ' +
+    'If they disagree, say so and give the newest. ' +
     (again
       ? 'If they do not hold the answer but show what to search for next, reply with only ' +
         'SEARCH and the words. '
@@ -260,8 +262,27 @@ export function webContext(sources: WebSource[], today: Date, again = false): st
 
 /** The model's "one more search" reply (webContext with again): its words, or null. */
 export function searchAgainWords(text: string, knownNames: string[]): string | null {
-  const m = /^\W*SEARCH\b[:\s]*(.*)$/s.exec(text.trim());
-  return m ? cleanModelQuery(m[1], knownNames) : null;
+  // The small model often writes a sentence first ("I do not have it. SEARCH Kanji 2021"): the
+  // capital word asks for the search wherever it is, and its line holds the words.
+  const m = /(?:^|[^\p{L}])SEARCH(?!\p{L})[:\s]*([^\n]*)/u.exec(text);
+  const words = m?.[1].replace(/\s*\[[\d,\s]*\]/g, '').trim();
+  return words ? cleanModelQuery(words, knownNames) : null;
+}
+
+/**
+ * [text] up to the first of [words] written in capitals (LOOKUP, SEARCH: a request for the app,
+ * never shown), and without a capital word at its end that could still become one of them.
+ */
+export function beforeWords(text: string, words: string[]): string {
+  let out = text;
+  for (const w of words) {
+    const m = new RegExp(`(^|[^\\p{L}])${w}(?!\\p{Ll})`, 'u').exec(out);
+    if (m) out = out.slice(0, m.index + m[1].length);
+  }
+  const tail = /(^|[^\p{L}])(\p{Lu}+)$/u.exec(out);
+  if (tail && words.some((w) => w.startsWith(tail[2])))
+    out = out.slice(0, tail.index + tail[1].length);
+  return out.trimEnd();
 }
 
 /**
@@ -273,8 +294,9 @@ export function searchAgainWords(text: string, knownNames: string[]): string | n
 export const LOOKUP_HINT =
   'If you are not sure of a fact this needs, reply with only the word LOOKUP.\n';
 
-/** The model asked for a lookup (LOOKUP_HINT), allowing for punctuation after it. */
-export const requestsLookup = (text: string) => /^\W*LOOKUP\W*$/i.test(text.trim());
+/** The model asked for a lookup (LOOKUP_HINT): the whole reply, or the word in capitals in it. */
+export const requestsLookup = (text: string) =>
+  /^\W*LOOKUP\W*$/i.test(text.trim()) || /(?:^|[^\p{L}])LOOKUP(?!\p{Ll})/u.test(text);
 
 /**
  * What is shown and spoken while the model writes: held back while the reply so far could
@@ -294,7 +316,9 @@ export function holdBack(onText: (full: string) => void, words: string[]) {
         return;
       open = true;
     }
-    onText(full);
+    // A sentence and then the word ("I am not sure. SEARCH …"): only the sentence is shown.
+    const shown = beforeWords(full, words);
+    if (shown) onText(shown);
   };
 }
 
@@ -313,8 +337,8 @@ export function cleanCitations(text: string, sourceCount: number): string {
 }
 
 /**
- * The sources within [budget] characters of text, in order: each keeps at least its first
- * SOURCE_CHARS / 2, then the rest of the room goes to them in turn.
+ * The sources within [budget] characters of text, in order: each is clipped to the room left,
+ * and none is added once less than 120 characters are left.
  */
 export function fitSources(sources: WebSource[], budget = ANSWER_SOURCE_CHARS): WebSource[] {
   const out: WebSource[] = [];

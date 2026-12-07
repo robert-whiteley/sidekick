@@ -3,6 +3,100 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Online lookup on hard questions (7 Dec 2026)
+
+**Why.** The phone's model (Gemma 4 E2B) knows far less than a cloud model. With Online on, a
+lookup has to close that gap: look up what it is not sure of or what changes, send nothing
+personal, answer from the sources with their numbers, and say so when the search did not find
+it. With Online off it should say it can't check rather than guess.
+
+**How.** `bench/llm/lookup.ts` (cases in `lookup-cases.ts`) runs the app's own sorter, search
+words, search (`searchWeb`, Wikipedia, DuckDuckGo, GDELT), page reading and answer prompts
+through litert-lm-api (CPU), the same way the other model benches do. There are 112 questions:
+
+- 30 drawn at random from SimpleQA (OpenAI, MIT);
+- 40 from FreshQA (Apache-2.0; 8 each of never-changing one-hop, never-changing multi-hop, false
+  premise, slow-changing and fast-changing);
+- the bench's own multi-hop (8), recent (10), conditional and "is it open now" (6, against a
+  fixed now of Tuesday 8 Dec 2026, 11:00), ambiguous (6) and controls that need no lookup (12).
+
+Each question runs with Online off and on. Every web address is fetched once and kept
+(`web-cache.ts`), so all designs read the same pages. Scoring:
+
+- a gold answer found in the reply counts as correct; otherwise the same model judges the reply
+  against the gold, against the sources (changing facts), on whether the premise is refuted, or
+  on whether it asks which thing was meant;
+- "looked up when it should" counts the questions marked as needing a lookup; "no lookup when
+  not needed" counts the controls;
+- seconds are the median of the sorter, the model passes and the slowest web request (CPU
+  runner, not phone time).
+
+Main is `711fcb9` (main's lookup code with only the bench's way in); this branch is
+`feat/web-lookup-quality`. Both read the same kept web, and both are judged by the same judges.
+
+**Results, Online on (all 102 scored questions).**
+
+|                                          | main        | this branch |
+| ---------------------------------------- | ----------- | ----------- |
+| correct / wrong / not sure (model judge) | 25 / 7 / 70 | 34 / 7 / 61 |
+| correct / wrong (checked by hand)        | 18 / 11     | 23 / 12     |
+| looked up when it should                 | 71/92       | 83/92       |
+| no lookup when not needed                | 13/13       | 13/13       |
+| median seconds (CPU runner)              | 4.9         | 7.5         |
+
+**By set, Online on, checked by hand (correct / wrong).**
+
+| set                 | main  | this branch |
+| ------------------- | ----- | ----------- |
+| SimpleQA (28)       | 1 / 0 | 2 / 2       |
+| FreshQA (38)        | 7 / 6 | 7 / 6       |
+| multi-hop (8)       | 1 / 1 | 2 / 0       |
+| recent (10)         | 0 / 3 | 1 / 2       |
+| conditional (6)     | 0 / 1 | 1 / 1       |
+| ambiguous (6)       | 3 / 0 | 4 / 1       |
+| controls (6 scored) | 6 / 0 | 6 / 0       |
+
+With Online off, the hand check gives 9 correct and 4 wrong on main, against 6 correct and 4
+wrong on this branch. The difference is questions where the model now says it can't check and
+offers to go online (83 of 92 against 71), in place of answering from memory. It was right on
+three of those from memory on main, and wrong on one (Napoleon died on Elba).
+
+**What changed** (`src/web/lookup.ts`, `lookup-logic.ts`, `assistant.ts`):
+
+- The sorter's plain answers may still turn into a lookup: one line in that answer's prompt lets
+  the model reply LOOKUP when it is not sure of a fact. It is never shown or spoken.
+- The two best Wikipedia hits are read in full (one more request, median 0.37 s), and the
+  passages that match the question are kept, within 1600 characters.
+- Sources are numbered and cited as [n]. Citations past the list are taken out.
+- The model may ask for one more search when the sources show the next step (SEARCH and the
+  words), even after a sentence.
+- A follow-up gets the last lookup's sources too.
+- The answer uses only what the sources say about the very thing asked, not about something else
+  with a similar name or an older year. That line took four wrong answers away (Holst's town
+  given as Haydn's, George R. R. Martin "born in the United States", the wrong radio show, UK
+  clocks), at the cost of one new wrong answer and one right answer lost.
+
+**The model judge flatters both sides.** It took some "the sources do not say" replies as
+correct, false premises restated as fact, and stale "this year" answers as grounded. The
+hand-checked rows are the ones to compare.
+
+**Still weak.**
+
+- The search finds the wrong page for many niche questions: "Emily Dickinson birthplace" gives
+  her museum, and Belmira gives the Antioquia department. The model then honestly says it was not
+  found. This is the biggest loss on SimpleQA.
+- Wrong answers still come from a source about something else: TPUs for DeepMind's matrix
+  multiplication, the wrong Michael Jordan, a 2021 Starship flight as "the most recent".
+- False premises are rarely refuted (0 of 8): the model says the sources do not say.
+- Wikimedia answered this container's shared address with 429 about one time in five, even with
+  retries. Those pages were fetched again before the final runs, but a few are still missing on
+  both sides. GDELT never answered from here.
+- The extra 2.6 s on the CPU runner comes from the page reads (about 0.4 s), the longer answer
+  prompt, and, when the model is not sure after the sorter answered, a short LOOKUP pass first.
+  Phone time is not measured.
+- FreshQA's answers date from mid-2025, so its changing rows are judged against the sources.
+- Nothing here was tried on a phone (docs/retest/feat-web-lookup-quality.md).
+
 ## What the app showed, in the model's context (6 Dec 2026)
 
 **What is measured.** Cases added to `bench/llm/`: decide (`app-card-said`, `app-why-failed`, `app-notice-what`: the `help` tool is chosen), fill (the same three: `about: 'recent'`) and context (`app-note-update`, `app-note-failed`: a given turn carries an `[app] …` line and the question after it is answered from that line, kept and after a reload). Three more cases per bench ask what is on the screen (`app-screen-now`, `app-banner`, `app-dialog-what`: `help` with `about: 'screen'`). Not yet run: the scores come from the checks `scripts/ship.mjs` starts on the pull request and are added here when they are in.
