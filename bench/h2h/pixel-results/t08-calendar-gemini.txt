@@ -1,0 +1,27 @@
+List of conversations
+Good response
+Bad response
+More options
+Listen
+What's on my calendar this week?
+I can't check your Google Calendar right now because Gemini Apps Activity is currently turned off in your Google Account settings, which prevents me from accessing your calendar events.
+​To enable Google Calendar access:
+​Go to Gemini Apps Activity.
+​Turn Gemini Apps Activity on.
+​Ask me about your calendar again once it's enabled.
+Good response
+Bad response
+Redo options
+Copy
+More options
+Listen
+Gemini isn't human. It can make mistakes, including about people, so double-check it. Your privacy and Gemini
+Add attachments
+Ask Gemini
+Microphone
+Send
+Open sidebar
+Gemini Auto
+New chat
+More options
+Response complete

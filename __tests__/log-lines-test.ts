@@ -182,6 +182,7 @@ const SAFE: RegExp[] = [
 const REVIEWED: Record<string, string[]> = {
   'src/engine/store-update.ts': ['state.state'], // newer | current | unknown
   'src/engine/long-read.ts': ['read'], // parts read: a count
+  'src/engine/location.ts': ['posMs'], // ms the position took
   'src/engine/save-as.ts': ['spec.kind'], // bar | line | pie | scatter
   // Counts: pages in the PDF, pages straightened, lines of words read.
   'src/engine/scan.ts': ['pdf.pages', 'photos.length - asTaken', 'words'],
@@ -256,7 +257,7 @@ const REVIEWED: Record<string, string[]> = {
     'replyWindowLabel(windowState)', // one of four fixed labels (reply-window.ts)
   ],
   'src/files/read.ts': ['type', 'extOf(e.name)'], // file kind, file ending
-  'src/memory/db.ts': ["suffix || 'the file'", "moved.join(', ') || 'nothing'"], // -wal, -shm, db
+  'src/memory/db.ts': ['tKey - t0', "suffix || 'the file'", "moved.join(', ') || 'nothing'"], // -wal, -shm, db
   // Whether each fast-model file is there (true or false).
   'src/engine/fast-embed.ts': [
     'isDownloaded(FAST_EMBED_FILES.vision)',

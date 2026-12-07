@@ -5,7 +5,7 @@ Nothing here was tried on a real phone; jest covers the logic. Do both Android a
 ## 1. First-run picker
 
 1. **[EMU]** Fresh install (or clear data). While the models download, the page shows "What should Sidekick be able to use?" with Contacts, Calendar, Photos, Messages and notifications, Email, Music and video, Location, Phone calls.
-2. **[DEVICE: the phone's permission prompts]** Tick only Contacts and Location, tap Allow ticked. Pass: the phone asks for contacts, then location, nothing else; the rows say "Allowed". Calendar, photos and the others were not asked.
+2. **[DEVICE: the phone's permission prompts]** Result 7 Dec 2026 (Pixel 5): **PARTIAL**. prompts came in order contacts then location, nothing else (pass part). The prompts' own buttons can't be tapped from adb here (input only with Sidekick in front); answered by pm grant + Home, so the rows read "Not allowed": needs a person for the Allowed rows Tick only Contacts and Location, tap Allow ticked. Pass: the phone asks for contacts, then location, nothing else; the rows say "Allowed". Calendar, photos and the others were not asked.
 3. **[DEVICE: the phone's permission prompts]** Tick Calendar, tap Allow, and choose "Don't allow" (Android: twice). Pass: the row says it was not allowed; after the second refusal ("don't ask again") it says the phone will not ask again and "Open phone settings" opens Sidekick's page in the phone's settings. Allow it there and return: the row turns to Allowed.
 4. **[EMU]** Tap Not now on a fresh install: nothing is asked. Later "what is Mia's number?" shows the Allow card (at first use), then the phone's prompt, then the request carries on.
 5. **[EMU]** The chat opens only after both the download and the picker are done.

@@ -10,6 +10,7 @@ const cp = jest.requireActual<{
 const fs = jest.requireActual<{
   mkdtempSync: (p: string) => string;
   mkdirSync: (p: string) => void;
+  writeFileSync: (p: string, d: string) => void;
 }>('fs');
 const os = jest.requireActual<{ tmpdir: () => string }>('os');
 
@@ -160,6 +161,144 @@ describe('claude-guard: Bash', () => {
   it('needs the phone lock for phone commands', () => {
     expect(bash('"$ADB" shell dumpsys battery', lockFree)).toBe('deny');
     expect(bash('"$ADB" devices', lockFree)).toBe('ok');
+  });
+});
+
+describe('claude-guard: scripts that run adb are read, not just named', () => {
+  const dir = `${tmp}/scripts-under-test`;
+  fs.mkdirSync(dir);
+  const write = (name: string, body: string) => {
+    fs.writeFileSync(`${dir}/${name}`, body);
+    return `${dir}/${name}`;
+  };
+  const inDir = (command: string, lock?: string) =>
+    run({ tool_name: 'Bash', cwd: dir, tool_input: { command } }, lock);
+  const other = '#!/usr/bin/env bash\nadb shell am start -n com.android.chrome/.Main\n';
+  const forceStop = 'adb shell am force-stop com.other\nadb shell input tap 1 2\n';
+  write('other.sh', other);
+  write('input.sh', forceStop);
+  write('fine.sh', 'adb shell am start -n app.ondevice.sidekick/.MainActivity\nadb devices\n');
+  write('quiet.sh', 'echo hello\nls\n');
+  write(
+    'vars.sh',
+    'ADB=adb\nPKG=app.ondevice.sidekick\n"$ADB" shell am start -n "$PKG/.MainActivity"\n',
+  );
+  write('varsbad.sh', 'ADB=adb\nPKG=com.other\n"${ADB}" shell am start -n "$PKG/.Main"\n');
+  write('func.sh', 'A() { adb -s X "$@"; }\nA shell am start -n com.other/.Main\n');
+  write('funcfine.sh', 'A() { adb -s X "$@"; }\nA shell dumpsys battery\n');
+  write('cont.sh', 'adb shell \\\n  input tap 1 2\n');
+  write('heredoc.sh', "adb shell <<'EOF'\ninput tap 1 2\nEOF\n");
+  write('lib.sh', 'run() { "$ADB" shell am start -n com.other/.Main; }\nrun\n');
+  write('uses-lib.sh', 'ADB=adb\nsource ./lib.sh\n');
+  write('chain1.sh', 'bash ./chain2.sh\n');
+  write('chain2.sh', 'bash ./chain3.sh\n');
+  write('chain3.sh', 'bash ./chain4.sh\n');
+  write('chain4.sh', 'bash ./chain5.sh\n');
+  write('chain5.sh', 'adb shell input tap 1 2\n');
+  write(
+    'bad.py',
+    "import subprocess\nsubprocess.run(['adb', 'shell', 'am', 'start', '-n', 'com.other/.Main'])\n",
+  );
+  write('multi.py', "subprocess.run([\n  'adb',\n  'shell',\n  'input',\n  'tap', '1', '2',\n])\n");
+  write(
+    'ok.py',
+    "subprocess.run(['adb', 'shell', 'am', 'start', '-n', 'app.ondevice.sidekick/.MainActivity'])\n",
+  );
+  write(
+    'bad.mjs',
+    "import { execSync } from 'node:child_process';\nexecSync(`adb shell am force-stop com.other; adb shell input tap 1 2`);\n",
+  );
+  write('bad2.mjs', "execSync('adb shell am start -n com.other/.Main');\n");
+  write(
+    'ok.mjs',
+    "const pkg = 'app.ondevice.sidekick';\nexecSync(`adb shell am start -n ${pkg}/.MainActivity`);\n",
+  );
+  write('big.sh', `${'# padding\n'.repeat(30000)}adb shell am start -n com.other/.Main\n`);
+  write('big-quiet.sh', '# padding\n'.repeat(30000));
+  write('noshebang', 'adb shell input tap 1 2\n');
+  write('exec.sh', other);
+  fs.writeFileSync(`${dir}/unreadable.sh`, 'adb shell input tap 1 2\n');
+  cp.spawnSync('chmod', ['000', `${dir}/unreadable.sh`], {});
+  const asRoot = typeof process.getuid === 'function' && process.getuid() === 0;
+
+  const cases: [string, Result][] = [
+    // the gap: a script written earlier, run later
+    ['bash other.sh', 'deny'],
+    ['sh other.sh', 'deny'],
+    ['zsh -x other.sh', 'deny'],
+    ['./other.sh', 'deny'],
+    [`${dir}/other.sh`, 'deny'],
+    ['source other.sh', 'deny'],
+    ['. ./other.sh', 'deny'],
+    ['cd /tmp && bash other.sh', 'deny'],
+    ['sudo bash other.sh', 'deny'],
+    ['bash -c "bash other.sh"', 'deny'],
+    ['bash < other.sh', 'deny'],
+    ['bash input.sh', 'deny'],
+    ['bash cont.sh', 'deny'],
+    ['bash heredoc.sh', 'deny'],
+    ['bash varsbad.sh', 'deny'],
+    ['bash func.sh', 'deny'],
+    ['bash uses-lib.sh', 'deny'],
+    ['bash chain1.sh', 'deny'], // too many levels deep that still run adb
+    ['python3 bad.py', 'deny'],
+    ['python3 -u multi.py', 'deny'],
+    ['node bad.mjs', 'deny'],
+    ['node bad2.mjs', 'deny'],
+    ['python3 -c "import os; os.system(\'adb shell input tap 1 2\')"', 'deny'],
+    ['node -e "execSync(\'adb shell am start -n com.other/.Main\')"', 'deny'],
+    // too large to read, or unreadable, and it runs adb
+    ['bash big.sh', 'deny'],
+    ['bash missing-script.sh && adb devices', 'deny'],
+    // written and run in the same command
+    ["cat > w.sh <<'EOF'\nadb shell am start -n com.other/.Main\nEOF\nbash w.sh", 'deny'],
+    ["echo 'adb shell input tap 1 2' > w.sh && bash w.sh", 'deny'],
+    ['bash "$S"; adb devices', 'deny'],
+    // fine
+    ['bash fine.sh', 'ok'],
+    ['bash vars.sh', 'ok'],
+    ['bash funcfine.sh', 'ok'],
+    ['bash quiet.sh', 'ok'],
+    ['bash big-quiet.sh', 'ok'],
+    ['python3 ok.py', 'ok'],
+    ['node ok.mjs', 'ok'],
+    ['bash missing-script.sh', 'ok'],
+    ['bash -c "echo hi"', 'ok'],
+    ['python3 -c "print(1)"', 'ok'],
+    // the repo's own phone scripts stay allowed
+    [`bash ${root}/scripts/phone-input.sh tap 10 20`, 'ok'],
+    [`${root}/scripts/phone-input.sh tap 10 20`, 'ok'],
+    [`bash ${root}/scripts/phone-lock.sh status`, 'ok'],
+    [`source ${root}/scripts/phone-lock.sh`, 'ok'],
+    [`bash ${root}/scripts/phone.sh`, 'ok'],
+    ['bash scripts/phone-input.sh key KEYCODE_BACK', 'ok'],
+  ];
+  it.each(cases)('%s → %s', (cmd, want) => expect(inDir(cmd)).toBe(want));
+  it('a file with a trusted name outside scripts/ is not trusted', () => {
+    write('phone-input.sh', forceStop);
+    expect(inDir('bash phone-input.sh tap 1 2')).toBe('deny');
+  });
+  it('applies the lock rule to what a script runs', () => {
+    expect(inDir('bash fine.sh', lockFree)).toBe('deny');
+    expect(inDir('bash quiet.sh', lockFree)).toBe('ok');
+  });
+  (asRoot ? it.skip : it)('refuses an unreadable script', () => {
+    expect(inDir('bash unreadable.sh')).toBe('deny');
+  });
+  it('a script found by cd in the same command', () => {
+    expect(bash(`cd ${dir} && bash exec.sh`)).toBe('deny');
+  });
+  it('says why', () => {
+    const r = cp.spawnSync('python3', [`${root}/scripts/claude-guard.py`], {
+      input: JSON.stringify({
+        cwd: dir,
+        tool_name: 'Bash',
+        tool_input: { command: 'bash big.sh' },
+      }),
+      encoding: 'utf8',
+      env: { ...process.env, SIDEKICK_PHONE_LOCK: lockHeld, CLAUDE_PROJECT_DIR: root },
+    });
+    expect(r.stderr).toMatch(/too large.*runs adb/);
   });
 });
 
