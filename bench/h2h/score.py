@@ -456,6 +456,9 @@ def summarise(tasks, rows, keys):
         g, why = grade(t, r, keys)
         m = r.get('meta', {})
         tf, td = num(m.get('t_first_s')), num(m.get('t_done_s'))
+        if not tf and td is not None:
+            # No text was streamed (a card or an action): the first useful output is the finished answer.
+            tf = td
         kind = None
         if g == 'fail' and t['area'] in ('web', 'knowledge', 'recall') and not t['check'].get('state'):
             kind = 'not_attempted' if (not r.get('answer') or ABSTAIN.search(r['answer'])) else 'incorrect'

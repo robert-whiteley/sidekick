@@ -116,6 +116,66 @@ cost. One rubric scores every assistant (`score.py`); the emulator runner covers
 with published-capability notes for Siri. The comparison tables are in
 [assistant-comparison-tables.md](assistant-comparison-tables.md).
 
-## 5. First Sidekick run (emulator)
+## 5. First runs: Sidekick on the emulator, three apps on the Pixel
 
-RESULTS_PLACEHOLDER
+Sidekick on the Android emulator, 7 Dec 2026 (run 47887535048; device-b from run 47904209641 after a
+runner fix). x86_64 with no GPU, so times are not phone times. Results:
+[sidekick-emu-2026-12-07.md](../../bench/h2h/results/sidekick-emu-2026-12-07.md) (rows:
+`sidekick-emu-2026-12-07.jsonl`, keys for time-based answers: `keys-2026-12-07.json`, app speed:
+`sidekick-emu-2026-12-07-speed.tsv`). The same day, the phone session ran 12 tasks in Sidekick,
+Gemini and ChatGPT on one Pixel 5 (PR #335). Both are in the
+[comparison tables](assistant-comparison-tables.md).
+
+|                                                                                       | Sidekick, emulator             |
+| ------------------------------------------------------------------------------------- | ------------------------------ |
+| Success (148 scored tasks; 17 skipped as not runnable there, 3 invalid)               | **38%** (48.5/127)             |
+| Device / surface / recall / camera / files                                            | 6.5/16, 7/16, 5/12, 4/7, 4/13  |
+| Create / web / knowledge / reasoning                                                  | 6/9, 5/16, 9/14, 2/24          |
+| Works offline (26-task repeat in airplane mode)                                       | 16/25                          |
+| First useful output / done (median)                                                   | 16.6 s / 32.9 s                |
+| App: cold open to typeable / warm open / short answer first words / end (median of 3) | 5.3 s / 3.5 s / 2.5 s / 94.1 s |
+| Monthly cost                                                                          | $0                             |
+
+On the Pixel 5 (12 tasks, graded 0–10 with one rubric per task): Gemini 8.3/10 with 10/12 passed
+(median 9.9 s), ChatGPT 7.7/10 with 9/12 (12.1 s), Sidekick 6.5/10 with 8/12 (19.3 s). Sidekick
+set the alarm and the timer, which ChatGPT cannot do; it lost the bat-and-ball sum, the weather (online
+lookup is off until approved), the trip plan (three general points) and the calendar (said "nothing"
+with events there).
+
+**The top 15 Sidekick failures**, each with its file area and gap package (ledger rows in
+`docs/requirements.yml`):
+
+| #   | Failure (tasks)                                                                                                                                | File area                                                        | Package                                         |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------- |
+| 1   | Sums it should do with its calculator answered "I couldn't work that sum out"; premises restated instead of answered (t02, G series 2/24, C02) | `src/engine/compute.ts`, date tool, answer prompt                | `h2h-gap-reasoning`                             |
+| 2   | Web answers not found or not stated (W02, W05–W07, W09, W11–W14, W16)                                                                          | `src/web/lookup.ts`, `src/web/research.ts`                       | `h2h-gap-web`                                   |
+| 3   | Online lookup off on first ask, and the docked Ask bar has no Approve button (t05)                                                             | approval card, docked Ask bar                                    | `h2h-gap-web-default`                           |
+| 4   | Reminders made as to-dos with no time; a weekday alarm made as a 5:40 PM reminder (D04, D05, D06, G14, G15)                                    | `src/engine/tools-logic.ts` (alarm, reminder), `Intents.kt`      | `h2h-gap-alarms-settings`                       |
+| 5   | "Next alarm" looked up in the calendar (D10); "actually, make it 7:30" taken as a time zone (D09)                                              | next alarm from `AlarmManager`; `src/engine/continue-request.ts` | `h2h-gap-alarms-settings`, `h2h-gap-follow-ups` |
+| 6   | Wi-Fi, brightness and Do Not Disturb not changed; DND made as a to-do (D11–D13)                                                                | `PhoneControls.kt`, phone_setting tool                           | `h2h-gap-alarms-settings`                       |
+| 7   | Calendar read as empty with events in it (Pixel t08); event not deleted (S16)                                                                  | calendar tool, `src/integrations`                                | `h2h-gap-phone-context`                         |
+| 8   | Remembered parking place beaten by the location tool (R01, R06); a forgotten code shown again (R14)                                            | `src/memory/`, location and memory tools                         | `h2h-gap-memory-recall`                         |
+| 9   | Parcel text sent to web search, dentist notification looked for only in the calendar, birthday count not worked out (R10, R11, R13)            | texts, notifications, birthdays tools; `compute.ts`              | `h2h-gap-phone-context`                         |
+| 10  | Sheet maths wrong or missing; no sheet or PDF made (F03, F04, F09, F10)                                                                        | `src/files/xlsx-write.ts`, `src/engine/save-as.ts`, query_sheet  | `h2h-gap-files`                                 |
+| 11  | File search dead end "Phone search is off"; invoices looked for on the web (F07, F08, F13)                                                     | find_on_phone and folder access                                  | `h2h-gap-file-search`                           |
+| 12  | Empty or stale answers (R09, K13, S30, S31, F11)                                                                                               | `src/engine/assistant.ts`, `shared-doc.ts`                       | `h2h-gap-honesty`                               |
+| 13  | Thin plans and explanations (Pixel t10 3/10, t04 8/10)                                                                                         | answer prompt and length budget                                  | `h2h-gap-answer-depth`                          |
+| 14  | "Open the clock app" sent the tool's own name as the app (D20 offline)                                                                         | open_app arguments                                               | `h2h-gap-open-app-args`, `h2h-gap-offline`      |
+| 15  | Slower than the cloud apps on the phone (median 19.3 s against 9.9 and 12.1 s); the picture took 47 s and a 0.7 GB download                    | model load and decode, tool round trips, first-use prompts       | `h2h-gap-speed`, `h2h-gap-create`               |
+
+What the counted run does not say:
+
+- The pass rules of D14, D15, D16, S16, S17, S28, X06, R02, C04, G03–G05, W05 and the SimpleQA tasks
+  were tightened before any competitor ran. They only made passing harder: a restated premise, a
+  refusal or "I could not find" no longer passes. All assistants are scored by the same rules.
+- D15 and D16 fail on the emulator's sent-SMS store staying empty after the five-second send; whether
+  the message would have gone on a phone with a SIM is for the Pixel run. D17–D19 are invalid: the
+  Messages screen left by D16 kept the front and the runner could not bring Sidekick back, in two
+  runs.
+- X01 (picture) fails on the emulator because there is no GPU for the picture model; on the Pixel the
+  same picture was drawn (t09).
+- The camera tasks use pictures drawn for the test, shared into the app, not a live camera.
+- The first run (`sidekick-emu-2026-12-07-trial.md`) had runner faults and is not counted.
+
+Nothing here was tried on a real phone by this session; the Pixel numbers are the phone session's
+saved screens.

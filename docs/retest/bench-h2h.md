@@ -18,3 +18,7 @@ Nothing in the app changed; this is a benchmark. The phone part is the protocol 
 6. Tasks marked `skip:` for the emulator (wake word, lock screen, keyboard, widget, shortcuts, car,
    watch, notification reply, ringing call, smart home, music, voice chat, interpreter, TalkBack)
    are run by hand on the phone as `PIXEL-PROTOCOL.md` section 4 says.
+7. Pixel grades: `bench/h2h/results/pixel-2026-12-07-grades.json` holds the 0–10 grades of the 7 Dec
+   Pixel runs (PR #335) with the rubric. A person who did not run the phone re-grades from the saved
+   screens in `bench/h2h/pixel-results/` without looking at the file first; pass: no grade differs by
+   more than 2, else the two talk it through and the file is corrected.
