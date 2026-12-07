@@ -289,6 +289,7 @@ requirements:
       - 'PR #247'
       - 'test: __tests__/integration-picker-test.ts'
     device: "docs/retest/feat-int-core.md: step 2, the phone's permission prompts"
+    note: '7 Dec Pixel 5 session: PARTIAL (feat-int-core.md line 8): the prompts came in order, Contacts then Location, nothing else. The Allow buttons of the system prompts cannot be tapped over adb here, so the Allowed rows need a person (devtest-phone-by-hand).'
   - id: app-approval-gate
     req: "Every access to another app or person needs approval, decided by code from the tool's risk; approval cards show exactly the target, recipients and content"
     source: '2026-12-05T18:10:47Z'
@@ -357,23 +358,24 @@ requirements:
     req: 'Play on any music, podcast or video app, seek, the iPhone Music app, photo albums'
     source: '2026-12-05T18:10:47Z'
     kind: app
-    status: done
+    status: open
     evidence:
       - 'PR #302'
       - 'test: __tests__/media-apps-test.ts'
       - 'retest: docs/retest/feat-int-media.md'
-    note: 'Built in PR #259. Retest steps untagged.'
+    note: '7 Dec Pixel 5 session: FAIL (feat-int-media.md step 6): with YouTube Music playing, "Jump forward 30 seconds" made a 30 s timer and "Go back 15 seconds" repeated it; no seek. Fix in progress (media seek and cancel-all timers, per the coordinator). PASS: step 7 (what is playing). Built in PR #259.'
   - id: app-int-pim-depth
     req: 'Calendar, contacts, reminders and clock depth: create, read, update and delete inside the integrated apps from Sidekick'
     source: '2026-11-29T15:08:00Z'
     kind: app
-    status: done
+    status: open
     evidence:
       - 'PR #250'
       - 'PR #105'
       - 'test: __tests__/pim-depth-test.ts'
       - 'retest: docs/retest/feat-int-pim.md'
-    note: 'Retest steps untagged.'
+      - 'doc: docs/phone-results/2026-12-07-local-session.md'
+    note: '7 Dec Pixel 5 session: FAIL (phone-results doc, Calendar): "What''s on my calendar this week?" said "Nothing in your calendar this week" although events exist on 8, 9, 10 and 12 Dec, and adding an event said "No calendar on this phone accepts new events" (pickCalendar found none writable), with calendar sync on and READ/WRITE_CALENDAR granted. Fix in progress (calendar read and write, per the coordinator). The same read was wrong in the head-to-head run (bench/h2h/pixel-results, t08).'
   - id: app-int-apps-ios
     req: 'Maps, directions, rides, app search, open app and calls through links on iPhone'
     source: '2026-12-05T18:10:47Z'
@@ -529,35 +531,38 @@ requirements:
       - 'test: __tests__/app-status-test.ts'
       - 'flow: chat_phone'
     device: 'docs/retest/feat-phone-1-about.md: "Is my app up to date?"'
+    note: '7 Dec Pixel 5 session: only the "a day later" row was tried (feat-phone-1-about.md): it needs a Play-installed copy and a second day (devtest-phone-by-hand). The other rows are not run yet.'
   - id: app-phone-status
     req: 'Reads every useful phone state: memory, storage, Bluetooth, Wi-Fi, mobile network, airplane mode, NFC, sound, display, battery health'
     source: '2026-12-05T12:52:20Z'
     kind: app
-    status: needs-device
+    status: open
     evidence:
       - 'PR #219'
       - 'test: __tests__/phone-status-test.ts'
-    device: 'docs/retest/feat-phone-2-status.md: "Is Bluetooth on?"'
+      - 'retest: docs/retest/feat-phone-2-status.md'
+    note: '7 Dec Pixel 5 session: FAIL (feat-phone-2-status.md): "Is airplane mode on?" went to phone_setting and opened Android''s network page instead of answering from phone_info. No fix in progress. PASS: Wi-Fi name, NFC on. PARTIAL: Bluetooth on (off not tried), battery health (1863 cycles right, temperature not said). Needs a person: see devtest-phone-by-hand and devtest-sim-and-accessories.'
   - id: app-phone-control
     req: 'Changes the phone where allowed: Bluetooth on and off, every volume, ringer, rotation, screen timeout, torch, brightness, Do Not Disturb, settings pages'
     source: '2026-12-05T12:52:20Z'
     kind: app
-    status: needs-device
+    status: open
     evidence:
       - 'PR #220'
       - 'test: __tests__/phone-control-more-test.ts'
-    device: 'docs/retest/feat-phone-3-control.md: "Turn Bluetooth on"'
+      - 'retest: docs/retest/feat-phone-3-control.md'
+    note: '7 Dec Pixel 5 session: FAIL (feat-phone-3-control.md): "Put my phone on silent" gave "The ringer is on." (ringer with no mode) and "Brightness to 30 percent" went to camera_setting with no arguments. Both fixed in merged PR #315 (the model half-filled phone settings), not rechecked on the phone. PASS: Bluetooth already on, Bluetooth off page, mobile data and NFC panels, torch on and off, output switcher. Needs a person: devtest-phone-by-hand.'
   - id: app-tts-voice-install
     req: 'Everything a user would have to do happens through the app, e.g. installing a missing text-to-speech voice for the interpreter'
     source: '2026-12-02T15:33:39Z'
     kind: app
-    status: needs-device
+    status: done
     evidence:
       - 'PR #193'
       - 'PR #196'
-    device: 'docs/retest/owner-device-checks.md: step 3, interpreter voice download'
-
-  # ---------------------------------------------------------------- camera and photos
+      - 'retest: docs/retest/owner-device-checks.md'
+      - 'doc: docs/phone-results/2026-12-07-local-session.md'
+    note: '7 Dec Pixel 5 session: PASS, owner-device-checks.md line 8 (step 3): no German voice, the interpreter offered Get voice, Google voice list opened, German installed (about 16 MB), then "Wo ist der Bahnhof, bitte?" was spoken, first sentence after 6.4 s.'
   - id: app-photo-closer-look
     req: 'Crop and zoom into a photo to get a better look before answering; several photos with one question'
     source: '2026-12-05T12:19:24Z'
@@ -658,14 +663,16 @@ requirements:
       - 'PR #213'
       - 'PR #217'
     device: 'docs/retest/perf-instant-stt.md: DEVICE rows'
+    note: '7 Dec Pixel 5 session: PASS: perf-instant-stt.md steps 1, 2 and 4 and the Listen row (speech models loaded at start in 2.7 to 3.4 s, one load, released after 180 s idle). PARTIAL step 3: tapped the mic as soon as it showed (+7.6 s), the whole sentence came out right but no words showed in the box 3.5 s into speaking.'
   - id: app-wake-during-start
     req: 'The wake word works while the app starts; audio heard during the load is used'
     source: '2026-12-05T12:52:20Z'
     kind: app
-    status: needs-device
+    status: open
     evidence:
       - 'PR #237'
-    device: 'docs/retest/fix-listen2-wake-prefill.md: DEVICE rows'
+      - 'retest: docs/retest/fix-listen2-wake-prefill.md'
+    note: '7 Dec Pixel 5 session: FAIL (fix-listen2-wake-prefill.md step 2): a wake ask said 2.1 s after launch is never heard, because the listening service opens the mic only once the app JavaScript runs (5 to 6 s on the Pixel 5). No fix in progress (PR #326 opens the chat sooner but does not start the mic earlier). PASS: steps 1, 3 and 5 (ask 8 to 17 s after launch is used before prefill ends). Step 4 needs a person.'
   - id: app-cold-start-first-ask
     req: 'The first ask after a cold start is answered quickly (sorter prompt read in at load)'
     source: '2026-12-05T12:52:20Z'
@@ -696,7 +703,7 @@ requirements:
       - 'test: __tests__/idle-cpu-test.ts'
       - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/IdleFramesLogicTest.kt'
       - 'retest: docs/retest/android-emu-idle-cpu.md'
-    note: 'Emulator idle minute, main thread: 0.63 s/min on main before, 0.01 s/min after (process 0.72 to 0.10, 0 frames drawn; Settings open and still 0); flow idle_cpu fails over 0.1. React Native re-posted four frame callbacks every vsync (Fabric DISPATCH_UI, batched events, Animated, JavaTimerManager timers); IdleFrames pauses them while nothing is pending. Pixel 5 was 4.86 s/min before (docs/phone-results-2026-12-04b.md); phone check: docs/retest/owner-device-checks.md step 7.'
+    note: 'Emulator idle minute, main thread: 0.63 s/min on main before, 0.01 s/min after (process 0.72 to 0.10, 0 frames drawn; Settings open and still 0); flow idle_cpu fails over 0.1. React Native re-posted four frame callbacks every vsync (Fabric DISPATCH_UI, batched events, Animated, JavaTimerManager timers); IdleFrames pauses them while nothing is pending. Pixel 5 was 4.86 s/min before (docs/phone-results-2026-12-04b.md); phone check: docs/retest/owner-device-checks.md step 7. 7 Dec Pixel 5 session: owner-device-checks.md line 12 FAILED on a debug build: main thread 7.73 s/min (dev-mode JavaScript and a Metro reconnect every few seconds inflate it); re-measure on a release build before reopening.'
   - id: app-research-latency
     req: 'Spoken answers to research questions start without a long wait (28 to 38 s measured on 1 Dec)'
     source: '2026-11-30T11:28:27Z'
@@ -707,9 +714,7 @@ requirements:
       - 'test: __tests__/research-test.ts'
       - 'retest: docs/retest/fix-research-latency.md'
       - 'doc: ARCHITECTURE.md'
-    note: "Measured in the cloud on the phone's delays (plan 6 s, search 1.5 s, page 2.5 s): the report pass starts 10.2 s into research instead of 16.2 s (8.3 s instead of 12.3 s on a faster network, 13.1 s instead of 23.2 s on a slower one), so about 6 s off the 28 to 38 s. The searches and reads overlap the plan pass; no prompt or routing change. Phone confirmation: docs/retest/owner-device-checks.md step 8."
-
-  # ---------------------------------------------------------------- voice and Listen
+    note: "Measured in the cloud on the phone's delays (plan 6 s, search 1.5 s, page 2.5 s): the report pass starts 10.2 s into research instead of 16.2 s (8.3 s instead of 12.3 s on a faster network, 13.1 s instead of 23.2 s on a slower one), so about 6 s off the 28 to 38 s. The searches and reads overlap the plan pass; no prompt or routing change. Phone confirmation: docs/retest/owner-device-checks.md step 8. 7 Dec Pixel 5 session: PASS on the Pixel (owner-device-checks.md line 13): first spoken word 31.4 s and full text 43.7 s after the speech ended (research total 31.9 s)."
   - id: app-quiet-at-night-removed
     req: 'Remove "Quiet at night": spoken answers are never silenced by the clock or Do Not Disturb'
     source: '2026-12-05T12:19:24Z'
@@ -734,24 +739,28 @@ requirements:
       - 'PR #214'
       - 'test: __tests__/reply-window-test.ts'
     device: "docs/retest/feat-listen-followups.md: Listen, wake word, the room's sound"
+    note: '7 Dec Pixel 5 session: PASS on rows 1, 3, 6 and 7 of feat-listen-followups.md (lines 6, 14, 24, 26); rows 2, 4 and 5 not run yet. Row 7 with spoken answers off is the app-card-reply-heard failure.'
   - id: app-stop-by-voice
     req: 'A spoken "Stop" from the owner stops the answer, including a lone short "Stop."'
     source: '2026-12-05 (docs/phone-results-2026-12-05.md)'
     kind: app
-    status: needs-device
+    status: open
     evidence:
       - 'PR #238'
       - 'PR #267'
-    device: 'docs/retest/fix-listen2-stop.md: DEVICE rows'
+      - 'retest: docs/retest/fix-listen2-stop.md'
+      - 'retest: docs/retest/fix-listen2-lone-stop.md'
+    note: '7 Dec Pixel 5 session: FAIL: fix-listen2-stop.md step 5 (owner "Stop, please stop" with background talk playing: five clips at 0.22 to 0.29, all under 0.30, not stopped; no fix in progress) and step 4 (a second voice''s "Stop." did stop it, by the design accepted in fix-listen2-lone-stop step 2, so the row text needs updating). fix-listen2-lone-stop.md step 5 FAIL (another voice''s question taken as the owner''s exchange) fixed in merged PR #327, not rechecked. PASS: stop steps 3 and 6, lone-stop steps 1 to 4. PARTIAL: stop steps 1 and 2.'
   - id: app-card-reply-heard
     req: "A card's question is said and the spoken reply is heard, also with spoken answers off"
     source: '2026-12-05 (docs/phone-results-2026-12-05.md)'
     kind: app
-    status: needs-device
+    status: open
     evidence:
       - 'PR #186'
       - 'PR #235'
-    device: 'docs/retest/fix-listen2-reply.md: DEVICE rows'
+      - 'retest: docs/retest/fix-listen2-reply.md'
+    note: '7 Dec Pixel 5 session: FAIL (fix-listen2-reply.md steps 2, 3 and 4): with spoken answers off, 5 of 5 spoken "Yes." replies were lost (Smart Turn says the turn is complete but the VAD on the call input never closes a segment). Fix in progress: PR #329 (open). PASS: steps 1 and 5 (spoken answers on).'
   - id: app-card-cancel
     req: "A card's own Cancel never confirms a delete"
     source: '2026-12-05 (docs/phone-results-2026-12-05.md)'
@@ -760,6 +769,7 @@ requirements:
     evidence:
       - 'PR #234'
     device: 'docs/retest/fix-card-cancel.md: DEVICE row'
+    note: '7 Dec Pixel 5 session: PARTIAL (fix-card-cancel.md line 14): spoken "Cancel." gave card do=no in 1 ms when the card existed (speak answers on). With the row''s wording ("to-dos about the test plants") the title filled wrongly and no card was made, so the row is not a clean pass; "delete my to-do to water the test plants" made the card.'
   - id: app-listen-cpu-budget
     req: 'Listen does not burn the battery: background model passes are budgeted and checked as each starts'
     source: '2026-12-02 (docs/phone-results-2026-12-02.md)'
@@ -787,7 +797,7 @@ requirements:
     source: '2026-11-30T11:28:27Z'
     kind: app
     status: open
-    note: "Found in the 1 Dec phone tests (0/3 at noise 0.4, 0/3 with talk-over). Still open after the 7 Dec cloud bench (bench/voice/wake_noise.py, docs/BENCH.md): asks at white 0 dB 8/36 and talked over 0/36 before and after; the small wake-word spotter and Parakeet both lose the wake word there. Done in fix/noise-overlap-research-latency: spotter threshold 0.15, owner check over windows (babble 10 dB 25 to 30/36, 5 dB 12 to 14/36, no more false accepts), the phone's noise suppressor on the mic. GTCRN enhancement and VoxLock isolation measured and dropped. Needs a stronger wake-word path (a bigger spotter, or a speech-to-text check of every line in Instructions only, which the owner must allow). Device check: docs/retest/owner-device-checks.md step 6 and docs/retest/fix-noise-overlap-research-latency.md."
+    note: "Found in the 1 Dec phone tests (0/3 at noise 0.4, 0/3 with talk-over). Still open after the 7 Dec cloud bench (bench/voice/wake_noise.py, docs/BENCH.md): asks at white 0 dB 8/36 and talked over 0/36 before and after; the small wake-word spotter and Parakeet both lose the wake word there. Done in fix/noise-overlap-research-latency: spotter threshold 0.15, owner check over windows (babble 10 dB 25 to 30/36, 5 dB 12 to 14/36, no more false accepts), the phone's noise suppressor on the mic. GTCRN enhancement and VoxLock isolation measured and dropped. Needs a stronger wake-word path (a bigger spotter, or a speech-to-text check of every line in Instructions only, which the owner must allow). Device check: docs/retest/owner-device-checks.md step 6 and docs/retest/fix-noise-overlap-research-latency.md. 7 Dec Pixel 5 session: FAIL again on the phone (owner-device-checks.md line 11): 0/3 with white noise 0.4 and 0/3 with a second voice, no [wake] at all; control without noise 1/1. Rig caveat: noise and the question come from the one laptop speaker."
   - id: app-people-contextual-labels
     req: 'Unknown speakers get contextual labels such as "Person (asked for bread)", names update as they are learned, and people build up into profiles'
     source: '2026-11-30T13:01:04Z'
@@ -995,13 +1005,14 @@ requirements:
     req: 'Live video assistant: questions about what the camera sees now are answered from the frames at the time of asking'
     source: '2026-12-05T18:53:52Z'
     kind: app
-    status: needs-device
+    status: open
     evidence:
       - 'PR #256'
       - 'PR #261'
       - 'PR #274'
       - 'test: __tests__/live-camera-frames-test.ts'
-    device: 'docs/retest/feat-vid-capture.md: DEVICE rows'
+      - 'retest: docs/retest/feat-vid-capture.md'
+    note: '7 Dec Pixel 5 session: FAIL (feat-vid-capture.md steps 1 and 2): answers are right now (typed 3 of 3, spoken 2 of 2) but take 39 to 48 s against the 28 s target; the wake word was not heard once (laptop speaker, 1 try). No fix in progress. Fast frame vectors also stopped after the camera restarted itself at 2 fps (see app-live-camera-fast-vectors).'
   - id: app-vid-fast-embedder
     req: 'Frames searchable within seconds: a fast on-device image embedder (TinyCLIP) used as soon as it downloads'
     source: '2026-12-05T18:53:52Z'
@@ -1016,13 +1027,14 @@ requirements:
     req: 'Instant recall of anything seen with the photo or clip of the moment ("where did I leave my keys", when last seen, how many, what a sign said)'
     source: '2026-12-05T18:53:52Z'
     kind: app
-    status: needs-device
+    status: open
     evidence:
       - 'PR #263'
       - 'PR #290'
       - 'PR #303'
       - 'test: __tests__/recall-logic-test.ts'
-    device: 'docs/retest/feat-vid-recall.md: DEVICE rows'
+      - 'retest: docs/retest/feat-vid-recall.md'
+    note: '7 Dec Pixel 5 session: FAIL (feat-vid-recall.md steps 2 and 3): right answers (the school sign and head teacher 3 of 3) but 39 to 53 s from the wake word, over the 28 s target. PASS: step 1 (fast vectors 190 to 290 ms per frame with Listen and Live on). No fix in progress.'
   - id: app-vid-media-cards
     req: 'Answers show the photo, clip, strip of frames or link passage, with a fallback when the video has expired; a picture grid for "show me"'
     source: '2026-12-05T18:53:52Z'
@@ -1686,15 +1698,21 @@ requirements:
     req: 'Set Sidekick as the default digital assistant on the Pixel and test it end to end with every integration'
     source: '2026-12-07T11:09:31Z'
     kind: device-test
-    status: needs-device
-    device: 'docs/retest/owner-device-checks.md: steps 1 and 2, assistant role'
+    status: open
+    evidence:
+      - 'retest: docs/retest/owner-device-checks.md'
+      - 'doc: docs/phone-results/2026-12-07-local-session.md'
+    note: '7 Dec Pixel 5 session: PARTIAL/FAIL (owner-device-checks.md lines 6 and 7). PASS: role held by Sidekick, Settings page says so, corner swipe opens the screenshot session (about 3 min to a full answer), alarm, timer, reminder, to-do, note, navigation, play, message, call and email drafts, ride refused. FAIL: asked 2 min or more after the swipe, the screenshot has expired and the question goes to look (minor, no fix in progress); calendar and the other routing misses are in app-int-phone-routing-misses. Gesture-only parts need a person (devtest-phone-by-hand).'
   - id: devtest-int-all-accounts
     req: 'On the reset test phone with test accounts, test every integration'
     source: '2026-12-05T18:10:47Z'
     kind: device-test
-    status: needs-device
-    device: "docs/retest/feat-int-core.md: the phone's permission prompts"
-    note: 'feat-int-send, -media, -pim, -home, -notify and -apps steps are untagged, so they are not on docs/NEXT-LOCAL-SESSION.md.'
+    status: open
+    evidence:
+      - 'retest: docs/retest/feat-int-core.md'
+      - 'retest: docs/retest/feat-int-notify.md'
+      - 'retest: docs/retest/feat-int-media.md'
+    note: '7 Dec Pixel 5 session: PASS: notification access page, per-app list, revoke explanation, what is playing. PARTIAL: the first-run permission prompts (feat-int-core.md line 8; the Allowed rows need a person) and the per-app notification switch (no chat app, no SIM). FAIL: media seek (app-int-media), calendar read and add (app-int-pim-depth), the routing misses in app-int-phone-routing-misses.'
   - id: devtest-speed-memory
     req: 'Phone session: speed and memory with the model loaded'
     source: '2026-11-29T00:40:12Z'
@@ -1713,10 +1731,11 @@ requirements:
     req: "Phone session: talking over a spoken answer in the owner's voice"
     source: '2026-11-29T00:40:12Z'
     kind: device-test
-    status: needs-device
+    status: open
     evidence:
       - 'doc: docs/phone-results-2026-12-05.md'
-    device: 'docs/retest/fix-listen2-stop.md: DEVICE rows'
+      - 'retest: docs/retest/fix-listen2-stop.md'
+    note: "7 Dec Pixel 5 session: same result as app-stop-by-voice: stops at once in the owner's voice (0.39 and 0.62 similarity) but not with talk playing over it (steps 4 and 5 FAIL, step 5 without a fix in progress)."
   - id: devtest-saved-recording
     req: 'Phone session: a saved recording plays'
     source: '2026-11-29T00:40:12Z'
@@ -1743,8 +1762,11 @@ requirements:
     req: 'Phone session: the camera reading a printed sign'
     source: '2026-11-29T00:40:12Z'
     kind: device-test
-    status: needs-device
-    device: 'docs/retest/feat-vid-rig.md: real camera rows'
+    status: open
+    evidence:
+      - 'retest: docs/retest/feat-vid-rig.md'
+      - 'retest: docs/retest/feat-vid-recall.md'
+    note: '7 Dec Pixel 5 session: the sign text was read right 3 of 3 (feat-vid-recall.md step 3) but the whole answer took 39 to 41 s; feat-vid-rig.md L7 FAIL (39 to 48 s against 28 s). Same latency failure as app-vid-live-questions; no fix in progress.'
   - id: devtest-battery-gating
     req: 'Phone session: battery gating of background work'
     source: '2026-11-29T00:40:12Z'
@@ -1770,6 +1792,7 @@ requirements:
     kind: device-test
     status: needs-device
     device: 'docs/retest/perf-instant-stt.md: DEVICE rows'
+    note: '7 Dec Pixel 5 session: no memory figure was taken for the new speech models; the load-time rows of perf-instant-stt.md passed.'
   - id: devtest-voices-de-ja
     req: 'German and Japanese voices installed and used on the phone, done by the agent through the app'
     source: '2026-12-02T15:38:45Z'
@@ -1778,6 +1801,7 @@ requirements:
     evidence:
       - 'doc: docs/phone-results-2026-12-04b.md'
     device: 'docs/retest/owner-device-checks.md: step 3, interpreter voice download'
+    note: '7 Dec Pixel 5 session: German voice installed and spoken through the app (owner-device-checks.md line 8, PASS). Japanese not run yet.'
   - id: devtest-battery-2h
     req: 'The 2-hour battery run, done by the agent'
     source: '2026-11-30T10:45:54Z'
@@ -1816,14 +1840,16 @@ requirements:
     evidence:
       - 'doc: docs/phone-results/2026-12-06-video-baseline.md'
     device: 'docs/retest/feat-vid-rig.md: real camera rows'
-    note: 'The 6 Dec run saw the wallpaper, not the video (the tab closed early).'
+    note: 'The 6 Dec run saw the wallpaper, not the video (the tab closed early). 7 Dec Pixel 5 session: the replay build (app.ondevice.sidekick.replay) was installed and the videos pushed (feat-vid-rig.md G8 to G10 PASS, line 63 on); L7 FAILED on latency (see app-vid-live-questions). Filming the laptop screen with the real camera is not repeated yet.'
   - id: devtest-unattended-phone
     req: 'Set the test phone up to run unattended for ever: Do Not Disturb schedules and Bedtime mode off, screen kept on'
     source: '2026-12-07T10:40:26Z'
     kind: device-test
-    status: needs-device
-    device: 'docs/retest/owner-device-checks.md: step 5, unattended runs'
-    note: 'docs/phone-results/2026-12-06-video-baseline.md: Bedtime-mode Do Not Disturb still on.'
+    status: done
+    evidence:
+      - 'retest: docs/retest/owner-device-checks.md'
+      - 'doc: docs/phone-results/2026-12-07-local-session.md'
+    note: '7 Dec Pixel 5 session: PASS, owner-device-checks.md line 10 (step 5): Bedtime and Do Not Disturb schedules off, screen timeout at the maximum, stay awake while plugged in, lock screen off; the screen stayed on all morning. The 60-minute unattended run itself is covered by the other soak rows.'
   - id: devtest-iphone
     req: 'Run the iPhone build on the iPhone (memory with the model loaded, speed, download, live camera, widgets)'
     source: '2026-11-26 (docs/PLAN-v2.md)'
@@ -1836,6 +1862,7 @@ requirements:
     kind: device-test
     status: needs-device
     device: "docs/retest/feat-int-core.md: the phone's permission prompts"
+    note: '7 Dec Pixel 5 session: PARTIAL: first-run prompt order passed (feat-int-core.md line 8). Observed once, not reproduced: the first-run screen stayed on "100% · Checking file…" for about 20 min with every model file on disk; force-stop and reopen went straight to the chat (phone-results doc, First run). The log was lost.'
   - id: devtest-model-compare
     req: 'Model comparison on a graded set (E2B vs E4B, int4 vs int8) and camera pipeline measurements'
     source: '2026-11-25 (docs/PLAN-v2.md)'
@@ -1843,3 +1870,66 @@ requirements:
     status: needs-hardware
     hardware: 'a newer test phone that runs E4B and int8 (the Pixel 5 runs only E2B on CPU)'
     note: 'ROADMAP.md Future. No retest row until that phone exists.'
+  - id: app-int-phone-routing-misses
+    req: 'Everyday asks reach the right tool: calls made, phone numbers, steps, photo and file search, a changed contact number'
+    source: '2026-12-07T21:00:00Z'
+    kind: app
+    status: open
+    evidence:
+      - 'retest: docs/retest/owner-device-checks.md'
+    note: '7 Dec Pixel 5 session: FAIL (owner-device-checks.md line 7): "Who called me today?" went to texts ("I can''t read your texts"); "What''s Sam Okafor''s phone number?" went to a web search; "How many steps" went to activity ("The record shows nothing like that"); "Find my photos of the beach" and "Find the PDF in my downloads" answered "no access" with no tool (phone search folders not set: a system folder picker); "Change Test Person''s number" became a draft do=send of an older call draft. No fix in progress.'
+  - id: app-live-camera-fast-vectors
+    req: 'The live camera keeps embedding frames with the fast vectors after the camera restarts itself'
+    source: '2026-12-07T21:00:00Z'
+    kind: app
+    status: open
+    evidence:
+      - 'doc: docs/phone-results/2026-12-07-local-session.md'
+    note: '7 Dec Pixel 5 session: FAIL (phone-results doc, Live camera fast vectors): on build c2e36d9, after the camera restarted itself at 2 fps, "journaled 1 frames (0 embedded, 0 fast)" for 35 min until Live was switched off and on. FastEmbedder''s runCatching drops the error without a log line, so the cause is unknown. No fix in progress.'
+  - id: app-docked-ask-bar-cards
+    req: 'The docked Ask bar shows approval and answer cards like the chat'
+    source: '2026-12-07T21:00:00Z'
+    kind: app
+    status: open
+    note: '7 Dec Pixel 5 session: reported FAIL by the phone session through the coordinator (not in the results files). Fix in progress: PR #331 (open).'
+  - id: app-timers-cancel-all
+    req: 'Cancel all timers cancels every running timer'
+    source: '2026-12-07T21:00:00Z'
+    kind: app
+    status: open
+    note: '7 Dec Pixel 5 session: reported FAIL by the phone session through the coordinator (not in the results files). Fix in progress, together with media seek (app-int-media).'
+  - id: process-kotlin-unit-tests-in-ci
+    req: 'The Kotlin unit tests of the native module run in CI'
+    source: '2026-12-07T21:00:00Z'
+    kind: process
+    status: open
+    evidence:
+      - 'doc: docs/phone-results/2026-12-07-local-session.md'
+    note: '7 Dec Pixel 5 session: ci.yml runs only ./gradlew assembleRelease, so modules/sidekick-native/android/src/test is never run; they could not be run on the laptop either (no Gradle or kotlinc), so Kotlin fixes such as PR #327 are checked only by compiling. No fix in progress.'
+  - id: devtest-camera-by-hand
+    req: 'Camera checks that need a person: pinch zoom, tap to focus, flash in a dark room'
+    source: '2026-12-07T21:00:00Z'
+    kind: device-test
+    status: owner-step
+    evidence:
+      - 'retest: docs/retest/feat-camera-control.md'
+    owner_action: 'On the Pixel with the camera open: pinch with two fingers and check the zoom follows and its number shows (step 3); tap the picture and check the square and the focus settle (step 4); in a dark room set Flash to when-dark or on and take a photo (step 6). Write PASS or FAIL on those rows of docs/retest/feat-camera-control.md.'
+    note: '7 Dec Pixel 5 session: feat-camera-control.md lines 9, 10 and 12 (steps 3, 4 and 6). Lenses, wide, torch and full-size photo PASSED (steps 1, 2, 5, 10).'
+  - id: devtest-phone-by-hand
+    req: 'Phone checks that need a person at the phone: system dialogs, assistant gesture, Play-installed copy, Show conversation mode'
+    source: '2026-12-07T21:00:00Z'
+    kind: device-test
+    status: owner-step
+    evidence:
+      - 'doc: docs/phone-results/2026-12-07-local-session.md'
+    owner_action: "Work through those rows on the Pixel by hand and write PASS or FAIL beside each in docs/retest/ (see docs/NEXT-LOCAL-SESSION.md for the steps). Turn Listen's Show conversation mode on only for the wake-prefill step."
+    note: "7 Dec Pixel 5 session: adb input reaches only Sidekick in front, not system dialogs or two-finger gestures. Rows: feat-int-core step 2 (tap Allow on the prompts), feat-phone-3-control (Bluetooth Nearby-devices and refusal dialogs, Do Not Disturb access), owner-device-checks 1 and 2 (long-press home or corner swipe per integration), feat-phone-1-about (a day later, Play-installed copy), fix-listen2-wake-prefill step 4 (Listen's Show conversation mode), perf-instant-races step 3 (tap behind the permission prompt)."
+  - id: devtest-sim-and-accessories
+    req: 'Checks that need hardware the test Pixel does not have: a SIM, Bluetooth earbuds or a headset, a second phone, a charger-free phone'
+    source: '2026-12-07T21:00:00Z'
+    kind: device-test
+    status: needs-hardware
+    evidence:
+      - 'doc: docs/phone-results/2026-12-07-local-session.md'
+    hardware: 'a test phone with a SIM and a chat app, Bluetooth earbuds or a headset, a second phone for a second voice, and a way to run the Pixel off its charger and cable'
+    note: '7 Dec Pixel 5 session: feat-phone-2-status.md "Am I on 5G?" (no SIM), "How long will my battery last?" unplugged (the phone stays on the laptop USB for adb), Bluetooth off and earbuds named; feat-int-notify.md steps 3 and 4 (a chat app posting; no SIM); a second person or phone as the second voice for the bystander rows of fix-listen2-stop.md; feat-data-restore.md step 4 (a second Android phone).'
