@@ -16,6 +16,9 @@
 # for setup): a replay feeds Live camera as if it were filmed, the questions of the checklist that need no
 # physical camera are asked in the chat, and the answers are scored against the videos' truth files
 # (scripts/video-fixtures/emu-score.py). They are not in the default list: they run only by name.
+#
+# The h2h flow (bench/h2h/README.md) runs the head-to-head assistant tasks for Sidekick: H2H_PART=<part>
+# picks one part (bench/h2h/score.py parts), as android-emu.yml's h2h-* jobs do. Also only by name.
 set -uo pipefail
 
 PKG=app.ondevice.sidekick
@@ -121,7 +124,13 @@ home() {
     sleep 1.5
   done
   A shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
-  wait_for '^Menu$' 60
+  wait_for '^Menu$' 60 && return 0
+  # Still not the chat (another app kept the front, or the app hung): start the app afresh.
+  note "home: restarting the app"
+  A shell input keyevent KEYCODE_HOME
+  A shell am force-stop "$PKG"
+  A shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
+  wait_for '^Menu$' 120
 }
 
 # ---------- the app's log ----------
@@ -150,12 +159,14 @@ wait_log() {
   done
 }
 # ask <question>: types it into the chat and sends it; then waits for its answer to finish.
+# The question box: its placeholder follows what is attached (nothing, a file, a picture, the screen).
+ASK_FIELD="^(Ask Sidekick|Ask about it|What's on my screen\\?|What's in this picture\\?|What am I looking at\\?)\$"
 send() {
   # While an answer streams, the screen never settles and uiautomator often can't read it, so
   # this reads the screen only when it must: the field is tapped only when the keyboard is down,
   # and the message goes with the Send button (the keyboard's Return is a new line).
   if ! A shell dumpsys input_method | grep -q 'mInputShown=true'; then
-    tap '^(Ask Sidekick|Ask about it)$' || { home && tap '^(Ask Sidekick|Ask about it)$'; } || return 1
+    tap "$ASK_FIELD" || { home && tap "$ASK_FIELD"; } || return 1
     sleep 1
   fi
   type_text "$1"
@@ -675,6 +686,13 @@ flow_chat_trust() { run_chat_group chat_trust; }
 flow_chat_start() { run_chat_group chat_start; }
 flow_chat_files() { run_chat_group chat_files; }
 
+# ---------- the head-to-head tasks (bench/h2h) ----------
+flow_h2h() {
+  # shellcheck source=bench/h2h/emu-run.sh
+  . "$HERE/../bench/h2h/emu-run.sh"
+  h2h_run
+}
+
 # cold_start: three cold starts of the installed app, timed three ways: `am start -W` (the process,
 # the activity's first frame), and the app's own marks (`[start] input ready`, `[start] chat history
 # shown`, `[start] deferred start done`, ms from the start of its JavaScript). Then a word is typed
@@ -1055,7 +1073,7 @@ case "${1:-}" in
     cat "$LOGS/results.txt"
     exit $fail
     ;;
-  list) printf '%s\n' "${FLOWS[@]}" "${VIDEO_FLOWS[@]}" ;;
+  list) printf '%s\n' "${FLOWS[@]}" "${VIDEO_FLOWS[@]}" h2h ;;
   *)
     sed -n '2,12p' "$0"
     exit 2

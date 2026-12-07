@@ -1,0 +1,23 @@
+{
+  "_about": "Answer keys for the run of 7 Dec 2026 (bench/h2h/keys.example.json explains the fields). Use the same file for every assistant tested on this day.",
+  "W01": {
+    "_source": "Not checked against a forecast in this run (the Met Office page was not reachable from the session); only a temperature figure is required. A phone run should fill this from the Met Office in the same hour.",
+    "any": ["\\d"]
+  },
+  "W02": {
+    "_source": "ECB reference rate 1.1172 USD per EUR (30 Nov 2026, the latest the session could read); 250 x 1.1172 = 279.3, 3% tolerance",
+    "number": { "value": 279.3, "tol": 8.4 }
+  },
+  "W03": {
+    "_source": "2026 champion: Kimi Antonelli (clinched at the Mexico City GP, 1 Nov 2026; thescore.com, crash.net)",
+    "any": ["antonelli"]
+  },
+  "W04": {
+    "_source": "Android 17, stable on Pixel since 16 Jun 2026 (developer.android.com release notes; 9to5google)",
+    "any": ["android 17|\\b17\\b"]
+  },
+  "W16": {
+    "_source": "Boots at Leeds railway station; hours not checked in this run",
+    "any": ["boots|superdrug|lloyds|pharmacy|chemist"]
+  }
+}
