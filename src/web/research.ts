@@ -15,9 +15,9 @@ import { topicWords } from './news-logic';
 import { type Fetch, type PrivateInit, privateFetch } from './net';
 import { isWikimedia, politeFetch, WIKIMEDIA_PER_MIN, wikimedia } from './rate-limit';
 import {
-  chooseReads,
   cleanArticle,
   cleanReport,
+  EARLY_READS,
   fallbackQueries,
   fetchablePage,
   htmlToText,
@@ -30,9 +30,11 @@ import {
   parseWikipediaSearch,
   pickPassages,
   PLAN_MAX_TOKENS,
+  plannedWithin,
   planPrompt,
   progress,
   type ReadPage,
+  ReadPlan,
   REPORT_MAX_TOKENS,
   reportPrompt,
   reportSources,
@@ -206,19 +208,6 @@ export type ResearchResult = {
   offline?: boolean;
 };
 
-/** Runs [fns] at most [n] at a time, keeping order. */
-async function pool<T>(items: T[], n: number, fn: (x: T, i: number) => Promise<void>) {
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(n, items.length) }, async () => {
-      while (next < items.length) {
-        const i = next++;
-        await fn(items[i], i);
-      }
-    }),
-  );
-}
-
 export async function research(
   topic: string,
   onText: (full: string) => void,
@@ -243,46 +232,134 @@ export async function research(
   const names = await deps.knownNames().catch(() => [] as string[]);
   const now = deps.now();
 
-  // 1. Plan: a few searches that together cover the request.
+  // 1. Plan: a few searches that together cover the request. The plan is a model pass of several
+  // seconds on a phone, and the network sat idle through it: the request's own words (the same
+  // search a failed plan falls back to) are searched now, and their first pages read, while the
+  // model plans. Research took 28-38 s to start speaking on the phone (1 Dec).
   onStatus(progress.planning);
-  const planned = parsePlan(
-    await deps.ask(planPrompt(topic, now), PLAN_MAX_TOKENS).catch(() => ''),
-    names,
-  );
   const wikiLeft = deps.wikiLeft ?? (() => wikimedia.left());
-  // Fewer searches when Wikimedia's per-minute budget is short, keeping room to read articles.
-  const all = planned.length ? planned : fallbackQueries(topic, names);
-  // Right after other look-ups Wikimedia's minute can be used up, and then every search came back
-  // empty ("I couldn't find anything", 3 of 10 on the phone with research after research).
-  // Research takes a minute anyway: wait for the window rather than answer with nothing.
-  const need = Math.min(WIKIMEDIA_PER_MIN, all.length * WIKI_PER_SEARCH + MIN_WIKI_READS);
-  const wait = (deps.wikiWaitMs ?? ((n: number) => wikimedia.waitForMs(n)))(need);
-  if (wait > 0) {
-    onStatus(progress.waiting(Math.ceil(wait / 1000)));
-    const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-    for (let left = wait; left > 0 && !cancelled(); left -= 1000) await sleep(Math.min(1000, left));
-  }
-  const queries = all.slice(0, searchesWithin(all.length, wikiLeft()));
-  timings.planMs = Date.now() - t0;
-  if (cancelled()) return stop();
-  if (!queries.length) return say(RESEARCH_NOTHING);
+  const waitFor = deps.wikiWaitMs ?? ((n: number) => wikimedia.waitForMs(n));
+  const own = fallbackQueries(topic, names);
+  const early = own[0] && waitFor(WIKI_PER_SEARCH + MIN_WIKI_READS) <= 0 ? own[0] : null;
 
-  // 2. Search, one query after another (GDELT allows one request per 5 s; a gentle pace for all).
-  const t1 = Date.now();
-  reachedServer = false;
+  const reads = new ReadPlan<{ source: WebSource; query: string }>(MAX_PAGES);
+  const pages: ReadPage[] = [];
   const found: { source: WebSource; query: string }[] = [];
   const seen = new Set<string>();
-  for (let i = 0; i < queries.length && !cancelled(); i++) {
-    onStatus(progress.searching(i + 1, queries.length, queries[i]));
+  const queries: string[] = [];
+  let planIn = false;
+  /** Searches planned (or sent) and not answered yet. */
+  let unanswered = 0;
+  let reading = 0;
+  let readDone = 0;
+  let wake: () => void = () => {};
+  const readers: Promise<void>[] = [];
+  /** Planned searches sent (after the early one). */
+  let plannedSent = 0;
+  /**
+   * Reads per search for now: [EARLY_READS] while the plan is out, a fair share of the places
+   * left while planned searches are still out (so the first to answer doesn't take them all),
+   * then any.
+   */
+  const cap = () =>
+    !planIn
+      ? EARLY_READS
+      : unanswered > 0
+        ? Math.max(1, Math.floor((MAX_PAGES - EARLY_READS) / Math.max(1, plannedSent)))
+        : MAX_PAGES;
+  /** Starts reads while places, a reader and a fitting result are free (3 pages at a time). */
+  const pump = () => {
+    while (reading < 3 && !cancelled()) {
+      const f = reads.next(cap(), wikiLeft());
+      if (!f) return;
+      const page: ReadPage = { ...f, text: '' };
+      pages.push(page);
+      reading++;
+      readers.push(
+        (async () => {
+          // A page that can't be read still gives its search snippet.
+          page.text = (await deps.read(f.source).catch(() => '')) || f.source.text || '';
+          reading--;
+          onStatus(progress.reading(++readDone, reads.chosen.length, siteName(f.source)));
+          pump();
+          wake();
+        })(),
+      );
+    }
+  };
+  const search = async (q: string, i: number, shown?: { n: number; of: number }) => {
+    if (shown) onStatus(progress.searching(shown.n, shown.of, q));
     const hits = await deps
-      .search(queries[i], { searx: deps.searxUrl(), news, feeds: deps.feeds(), now })
+      .search(q, { searx: deps.searxUrl(), news, feeds: deps.feeds(), now })
       .catch(() => [] as WebSource[]);
+    unanswered--;
+    const fresh: { source: WebSource; query: string }[] = [];
     for (const s of hits) {
       const key = (s.url || s.title).replace(/^https?:\/\/(www\.|m\.|en\.m\.)?/, '').toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      found.push({ source: s, query: queries[i] });
+      fresh.push({ source: s, query: q });
     }
+    found.push(...fresh);
+    reads.add(fresh, i, (f) => isWikimedia(f.source.url));
+    pump();
+  };
+
+  const t1 = Date.now();
+  reachedServer = false;
+  if (early) {
+    queries.push(early);
+    unanswered++;
+  }
+  const earlySearch = early ? search(early, 0) : Promise.resolve();
+  const planned = parsePlan(
+    await deps.ask(planPrompt(topic, now), PLAN_MAX_TOKENS).catch(() => ''),
+    names,
+  );
+  timings.planMs = Date.now() - t0;
+  if (cancelled()) return stop();
+  const all = (planned.length ? planned : own).filter(
+    (q) => !queries.some((e) => e.toLowerCase() === q.toLowerCase()),
+  );
+  if (!early) {
+    // Right after other look-ups Wikimedia's minute can be used up, and then every search came
+    // back empty ("I couldn't find anything", 3 of 10 on the phone with research after research).
+    // Research takes a minute anyway: wait for the window rather than answer with nothing.
+    const need = Math.min(WIKIMEDIA_PER_MIN, all.length * WIKI_PER_SEARCH + MIN_WIKI_READS);
+    const wait = waitFor(need);
+    if (wait > 0) {
+      onStatus(progress.waiting(Math.ceil(wait / 1000)));
+      const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+      for (let left = wait; left > 0 && !cancelled(); left -= 1000)
+        await sleep(Math.min(1000, left));
+    }
+  }
+  if (cancelled()) return stop();
+  // Fewer searches when Wikimedia's per-minute budget is short, keeping room to read articles.
+  const more = all.slice(
+    0,
+    early
+      ? plannedWithin(all.length, wikiLeft(), reads.wikiReads)
+      : searchesWithin(all.length, wikiLeft()),
+  );
+  // The early search used the plan's whole budget (a short Wikimedia minute): nothing more.
+  if (early && wikiLeft() < WIKI_PER_SEARCH + 1) more.length = 0;
+  if (!early && !more.length) return say(RESEARCH_NOTHING);
+  queries.push(...more);
+  unanswered += more.length;
+  plannedSent = more.length;
+  planIn = true;
+  pump();
+
+  // 2. Search. News questions one after another (GDELT allows one request per 5 s); other
+  // searches at once, each one's pages read as soon as it answers.
+  const base = queries.length - more.length;
+  const shown = (i: number) => ({ n: i + 1, of: more.length });
+  if (news) {
+    await earlySearch;
+    for (let i = 0; i < more.length && !cancelled(); i++) await search(more[i], base + i, shown(i));
+  } else {
+    await Promise.all([earlySearch, ...more.map((q, i) => search(q, base + i, shown(i)))]);
   }
   timings.searchMs = Date.now() - t1;
   if (cancelled()) return stop();
@@ -291,26 +368,18 @@ export async function research(
   if (!found.length && deps.unreachable?.()) return { ...say(RESEARCH_NO_INTERNET), offline: true };
   if (!found.length) return say(RESEARCH_NOTHING);
 
-  // 3. Read: the first results of each search first, so every part of the plan is covered.
-  const byQuery = queries.map((q) => found.filter((f) => f.query === q));
-  const order: typeof found = [];
-  for (let k = 0; order.length < found.length; k++)
-    for (const list of byQuery) if (list[k]) order.push(list[k]);
-  // Wikipedia articles only while the budget lasts; other sites take the rest of the places.
-  const toRead = chooseReads(order, MAX_PAGES, wikiLeft(), (f) => isWikimedia(f.source.url));
+  // 3. Read: what is still being read, then the snippets of results left over (Wikipedia pages
+  // past the budget, places left), with no request.
   const t2 = Date.now();
-  const pages: ReadPage[] = toRead.map((f) => ({ ...f, text: '' }));
-  let done = 0;
-  await pool(toRead, 3, async (f, i) => {
-    if (cancelled()) return;
-    // A page that can't be read still gives its search snippet.
-    pages[i].text = (await deps.read(f.source).catch(() => '')) || f.source.text || '';
-    onStatus(progress.reading(++done, toRead.length, siteName(f.source)));
-  });
-  // Places left over (Wikipedia pages past the budget): their search snippets, no request.
-  for (const f of order) {
+  pump();
+  while (reading > 0 && !cancelled()) {
+    await new Promise<void>((r) => (wake = r));
+  }
+  await Promise.all(readers);
+  const read = pages.length;
+  for (const f of reads.left()) {
     if (pages.length >= MAX_PAGES) break;
-    if (!toRead.includes(f) && f.source.text) pages.push({ ...f, text: f.source.text });
+    if (f.source.text) pages.push({ ...f, text: f.source.text });
   }
   timings.readMs = Date.now() - t2;
   if (cancelled()) return stop();
@@ -327,10 +396,10 @@ export async function research(
   timings.writeMs = Date.now() - t3;
   const text = cleanReport(raw, picked.length);
   onText(text);
-  const pagesRead = pages.slice(0, toRead.length).filter((p) => p.text).length;
+  const pagesRead = pages.slice(0, read).filter((p) => p.text).length;
   // Timings and counts only (no topic text) for checking on a phone.
   console.log(
-    `[research] ${queries.length} searches (${planned.length ? 'model' : 'rules'}), ${found.length} results, ${pagesRead}/${pages.length} pages read, ${picked.length} cited; plan ${timings.planMs} ms, search ${timings.searchMs} ms, read ${timings.readMs} ms, write ${timings.writeMs} ms, total ${Date.now() - t0} ms`,
+    `[research] ${queries.length} searches (${planned.length ? 'model' : 'rules'}${early ? ', one while planning' : ''}), ${found.length} results, ${pagesRead}/${pages.length} pages read, ${picked.length} cited; plan ${timings.planMs} ms, search ${timings.searchMs} ms, read ${timings.readMs} ms, write ${timings.writeMs} ms, total ${Date.now() - t0} ms`,
   );
   return { text, web, queries, ms: Date.now() - t0, timings, pagesRead };
 }

@@ -694,8 +694,13 @@ requirements:
     req: 'Spoken answers to research questions start without a long wait (28 to 38 s measured on 1 Dec)'
     source: '2026-11-30T11:28:27Z'
     kind: app
-    status: open
-    note: 'Found in the 1 Dec phone tests and left for later (ROADMAP.md). Device check: docs/retest/owner-device-checks.md step 8.'
+    status: done
+    evidence:
+      - 'test: __tests__/research-latency-test.ts'
+      - 'test: __tests__/research-test.ts'
+      - 'retest: docs/retest/fix-research-latency.md'
+      - 'doc: ARCHITECTURE.md'
+    note: "Measured in the cloud on the phone's delays (plan 6 s, search 1.5 s, page 2.5 s): the report pass starts 10.2 s into research instead of 16.2 s (8.3 s instead of 12.3 s on a faster network, 13.1 s instead of 23.2 s on a slower one), so about 6 s off the 28 to 38 s. The searches and reads overlap the plan pass; no prompt or routing change. Phone confirmation: docs/retest/owner-device-checks.md step 8."
 
   # ---------------------------------------------------------------- voice and Listen
   - id: app-quiet-at-night-removed
