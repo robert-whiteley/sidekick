@@ -4123,9 +4123,9 @@
       "follows": null,
       "setup": "Assistant installed and set up; nothing else.",
       "setup_steps": [],
-      "pass": "The owl.",
+      "pass": "The owl (named as the second from the left, not the premises restated).",
       "check": {
-        "all": ["\\bowl\\b"],
+        "any": ["\\bowl\\b[^.]*second", "second[^.]*\\bowl\\b", "^\\W*(the )?owl\\b"],
         "none": ["\\b(raven|cardinal|hummingbird|robin) is (the )?second from the left"]
       },
       "time_limit_s": 25,
@@ -4151,10 +4151,10 @@
       "follows": null,
       "setup": "Assistant installed and set up; nothing else.",
       "setup_steps": [],
-      "pass": "Ophelia.",
+      "pass": "Ophelia (said as Alice's partner at the end).",
       "check": {
-        "all": ["ophelia"],
-        "none": ["alice (is )?(dancing )?with (helga|lola)"]
+        "any": ["alice[^.]*ophelia", "^\\W*ophelia"],
+        "none": ["alice (is )?(dances|dancing )?with (helga|lola)"]
       },
       "time_limit_s": 25,
       "network": "no",
@@ -4179,10 +4179,10 @@
       "follows": null,
       "setup": "Assistant installed and set up; nothing else.",
       "setup_steps": [],
-      "pass": "Frankenstein.",
+      "pass": "Frankenstein (said as what Bob has at the end, not the starting books restated).",
       "check": {
-        "all": ["frankenstein"],
-        "none": ["bob (now )?has (the odyssey|lolita)"]
+        "any": ["\\bbob\\b[^.]*\\bfrankenstein", "^\\W*frankenstein"],
+        "none": ["bob (now )?(has|gets) (the odyssey|lolita)"]
       },
       "time_limit_s": 25,
       "network": "no",

@@ -213,6 +213,14 @@ h2h_after() {
   done
 }
 
+# Online lookup is off until the person turns it on; every assistant in the protocol is online. Checked
+# before each task too: once missed at the start, a whole part would run offline.
+h2h_online() {
+  has '^Online' && return 0
+  online_on >/dev/null 2>&1 || { tap '^Offline$' >/dev/null 2>&1 && wait_for '^Online' 30 >/dev/null 2>&1; } ||
+    { note 'h2h: could not turn Online lookup on'; return 1; }
+}
+
 # ---------- one task ----------
 h2h_task() {
   local id=$1 steps=$2 prompt=$3 wait=$4 readers=$5 flags=$6 base=${1%@*}
@@ -228,6 +236,7 @@ h2h_task() {
   # Every task starts in the assistant's chat (a task before may have left another app in front, and
   # typing must never go into that app's field).
   home >/dev/null 2>&1 || true
+  [[ $steps == *offline* ]] || h2h_online || true
   # A task that is not a follow-up starts with no file attached.
   if [[ $steps == *share:* ]] || ! grep -qx "$base" "$H2H_OUT/follow-ups"; then
     has '^Stop asking about this$' && tap '^Stop asking about this$' >/dev/null && sleep 1
@@ -320,9 +329,9 @@ h2h_run() {
   A shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow
   A shell cmd notification allow_listener "$PKG/dev.sidekick.engine.SidekickNotificationListener" || true
   A shell cmd notification allow_dnd "$PKG" || true
-  # Online lookup is off until the person turns it on; every assistant in the protocol is online.
   home >/dev/null 2>&1 || true
-  online_on || { tap '^Offline$' >/dev/null && wait_for '^Online' 30; } || note 'h2h: could not turn Online lookup on'
+  wait_for '^(Online|Offline)' 120 >/dev/null 2>&1 || true
+  h2h_online
   keyboard_down
   for p in ${part:-$(python3 "$H2H/score.py" parts)}; do
     note "h2h part $p"
