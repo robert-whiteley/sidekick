@@ -157,43 +157,6 @@ describe('running a tool', () => {
       null,
     );
   });
-  it('the screen brightness said to the camera setting goes to the phone (Pixel 5, 7 Dec 2026)', async () => {
-    const { runControl } = jest.requireMock('@/integrations/phone-controls') as {
-      runControl: jest.Mock;
-    };
-    const { runParsedCommand } = jest.requireMock('@/engine/quick-commands') as {
-      runParsedCommand: jest.Mock;
-    };
-    runControl.mockClear();
-    runParsedCommand.mockClear();
-    runControl.mockResolvedValue('Brightness 30%.');
-    await runTool('camera_setting', {}, 'Brightness to 30 percent', quiet, NOW);
-    expect(runControl).toHaveBeenCalledWith({ type: 'brightness', percent: 30 });
-    expect(runParsedCommand).not.toHaveBeenCalled();
-    // The camera's own brightness stays the camera's.
-    runParsedCommand.mockResolvedValue('Brighter.');
-    await runTool(
-      'camera_setting',
-      { brightness: 'brighter' },
-      'make the camera brighter',
-      quiet,
-      NOW,
-    );
-    expect(runParsedCommand).toHaveBeenCalled();
-  });
-  it('the ringer with no mode takes it from the words: "on silent" is silent', async () => {
-    const { runControl } = jest.requireMock('@/integrations/phone-controls') as {
-      runControl: jest.Mock;
-    };
-    runControl.mockClear();
-    runControl.mockResolvedValue('Silent.');
-    await runTool('phone_setting', { setting: 'ringer' }, 'Put my phone on silent', quiet, NOW);
-    expect(runControl).toHaveBeenLastCalledWith({ type: 'ringer', mode: 'silent' });
-    await runTool('phone_setting', { setting: 'ringer' }, 'put it on vibrate', quiet, NOW);
-    expect(runControl).toHaveBeenLastCalledWith({ type: 'ringer', mode: 'vibrate' });
-    await runTool('phone_setting', { setting: 'ringer', change: 'ring' }, 'on silent', quiet, NOW);
-    expect(runControl).toHaveBeenLastCalledWith({ type: 'ringer', mode: 'ring' });
-  });
   it('fills and runs app_setting: the model names the setting by id, any wording', async () => {
     const ask = replies('{"do":"on","setting":"online_lookup"}');
     const pick = await fillTool('let it look things up on the internet', 'app_setting', {
@@ -566,6 +529,45 @@ describe('running a tool', () => {
       ok: false,
       error: 'minutes missing',
     });
+  });
+  // Pixel 5, 7 Dec 2026: "Put my phone on silent" came as setting=ringer alone (the ringer went
+  // on) and "Brightness to 30 percent" as camera_setting with nothing set. The schema asks the
+  // model again with the reason; nothing is guessed from the words.
+  it('the ringer needs its mode, the brightness its level, a camera setting something to change', () => {
+    expect(validateCall({ tool: 'phone_setting', args: { setting: 'ringer' } })).toEqual({
+      ok: false,
+      error: 'change missing: ring, vibrate or silent for the ringer',
+    });
+    expect(
+      validateCall({ tool: 'phone_setting', args: { setting: 'ringer', change: 'silent' } }).ok,
+    ).toBe(true);
+    expect(validateCall({ tool: 'phone_setting', args: { setting: 'ringer', on: false } }).ok).toBe(
+      true,
+    );
+    expect(validateCall({ tool: 'phone_setting', args: { setting: 'brightness' } })).toEqual({
+      ok: false,
+      error: 'level missing: a percent, or change up, down or auto, for brightness',
+    });
+    expect(
+      validateCall({ tool: 'phone_setting', args: { setting: 'brightness', level: 30 } }).ok,
+    ).toBe(true);
+    expect(
+      validateCall({ tool: 'phone_setting', args: { setting: 'brightness', change: 'down' } }).ok,
+    ).toBe(true);
+    expect(validateCall({ tool: 'phone_setting', args: { setting: 'torch', on: true } }).ok).toBe(
+      true,
+    );
+    expect(validateCall({ tool: 'camera_setting', args: {} }).ok).toBe(false);
+    expect(validateCall({ tool: 'camera_setting', args: { lens: 'front' } }).ok).toBe(true);
+  });
+  it('a ringer call the model left without a mode is asked again and takes the corrected mode', async () => {
+    const ask = replies('{"setting":"ringer"}', '{"setting":"ringer","change":"silent"}');
+    const pick = await fillTool('Put my phone on silent', 'phone_setting', { ask, now: NOW });
+    expect(pick).toMatchObject({
+      tool: 'phone_setting',
+      args: { setting: 'ringer', change: 'silent' },
+    });
+    expect(ask).toHaveBeenCalledTimes(2);
   });
   it('the clipboard is added to a normal answer', async () => {
     expect(await runTool('clipboard', {}, 'what did I copy?', quiet, NOW)).toEqual({

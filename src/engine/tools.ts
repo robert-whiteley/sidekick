@@ -51,8 +51,6 @@ import {
   type Control,
   type PanelKind,
   RINGER_MODES,
-  ringerModeInWords,
-  screenBrightnessInWords,
   type RingerMode,
   VOLUME_STREAMS,
   type VolumeStream,
@@ -700,7 +698,7 @@ async function toolOutcome(
     case 'open_app':
       return control({ type: 'openApp', name: str(a.name) });
     case 'phone_setting':
-      return control(settingControl(a, question));
+      return control(settingControl(a));
     case 'phone_info': {
       const day = str(a.day);
       const what = str(a.what);
@@ -817,20 +815,12 @@ async function toolOutcome(
           },
         });
       return command({ type: 'camera', on: a.on === true });
-    case 'camera_setting': {
-      // Nothing about the camera set, and the words ask for the screen's brightness: that is the
-      // phone's setting (phone-controls-logic.ts screenBrightnessInWords).
-      const cameraArgs = ['frames', 'lens', 'zoom', 'flash', 'brightness', 'timer', 'detail'];
-      const screen = cameraArgs.some((k) => a[k] !== undefined && a[k] !== null && a[k] !== '')
-        ? null
-        : screenBrightnessInWords(question);
-      if (screen !== null) return control({ type: 'brightness', percent: screen });
+    case 'camera_setting':
       return command({
         type: 'cameraSetting',
         change: cameraChangeFor(a, question),
         ask: cameraAskFor(a),
       });
-    }
     case 'app_setting': {
       // Loaded on use: it reaches every part of the app the settings touch.
       // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -988,7 +978,7 @@ async function toolOutcome(
   }
 }
 
-function settingControl(a: Record<string, unknown>, question = ''): Control {
+function settingControl(a: Record<string, unknown>): Control {
   const setting = str(a.setting);
   const on = typeof a.on === 'boolean' ? a.on : null;
   const level = a.level as number | undefined;
@@ -1006,7 +996,7 @@ function settingControl(a: Record<string, unknown>, question = ''): Control {
             ? Math.round(level)
             : change === 'auto' || change === 'up' || change === 'down'
               ? change
-              : (screenBrightnessInWords(question) ?? 'up'),
+              : 'up',
       };
     case 'volume': {
       const stream = (VOLUME_STREAMS as readonly string[]).includes(str(a.stream))
@@ -1030,7 +1020,7 @@ function settingControl(a: Record<string, unknown>, question = ''): Control {
           ? (change as RingerMode)
           : change === 'mute' || on === false
             ? 'silent'
-            : (ringerModeInWords(question) ?? 'ring'),
+            : 'ring',
       };
     case 'auto_rotate':
       // "Lock the rotation" is auto-rotate off.

@@ -1584,6 +1584,35 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
     const n = typeof raw === 'string' ? Number(raw.trim()) : raw;
     if (typeof n === 'number' && Number.isFinite(n) && n <= 0) out.minutes = n;
   }
+  // The ringer needs its mode and the brightness its level: asked again with the reason, so the
+  // model fills it ("Put my phone on silent" came as setting=ringer alone and turned the ringer
+  // on; Pixel 5, 7 Dec 2026). Not guessed from the words (docs/requirements.yml app-no-phrase-rules).
+  if (
+    call.tool === 'phone_setting' &&
+    out.setting === 'ringer' &&
+    out.on === undefined &&
+    !['ring', 'vibrate', 'silent', 'mute', 'unmute'].includes(String(out.change ?? ''))
+  )
+    return { ok: false, error: 'change missing: ring, vibrate or silent for the ringer' };
+  if (
+    call.tool === 'phone_setting' &&
+    out.setting === 'brightness' &&
+    out.level === undefined &&
+    !['up', 'down', 'auto', 'max'].includes(String(out.change ?? ''))
+  )
+    return {
+      ok: false,
+      error: 'level missing: a percent, or change up, down or auto, for brightness',
+    };
+  // A camera setting with nothing set changes nothing: asked again, the model names what to
+  // change, or says none ("Brightness to 30 percent" came here with no arguments; it is the
+  // phone's brightness, phone_setting).
+  if (call.tool === 'camera_setting' && !Object.keys(out).length)
+    return {
+      ok: false,
+      error:
+        'nothing to change: name the camera setting, or none (the screen brightness is phone_setting)',
+    };
   // A timer needs its length, unless it is being cancelled.
   if (call.tool === 'timer' && out.do !== 'cancel' && out.minutes === undefined)
     return { ok: false, error: 'minutes missing' };
