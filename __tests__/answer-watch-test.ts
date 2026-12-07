@@ -13,18 +13,18 @@ import {
 } from '@/features/ask/answer-watch';
 
 test('a slow step shows its seconds; a quick one stays plain', () => {
-  expect(progressLine('Looking at the picture…', 2_000)).toBe('Looking at the picture…');
-  expect(progressLine('Looking at the picture…', 23_400)).toBe('Looking at the picture… 23 s');
+  expect(progressLine('Looking at the picture…', 2_900)).toBe('Looking at the picture…');
+  expect(progressLine('Looking at the picture…', 23_400)).toBe('Looking at the picture · 23 s');
   expect(progressLine('', 60_000)).toBe('');
 });
 
 test('each new step starts its own count', () => {
   const w = new AnswerWatch(0);
   w.step('Loading the model…', 0);
-  expect(w.line(30_000)).toBe('Loading the model… 30 s');
+  expect(w.line(30_000)).toBe('Loading the model · 30 s');
   w.step('Looking at the picture…', 30_000);
   expect(w.line(30_000 + SHOW_SECONDS_AFTER_MS - 1)).toBe('Looking at the picture…');
-  expect(w.line(42_000)).toBe('Looking at the picture… 12 s');
+  expect(w.line(42_000)).toBe('Looking at the picture · 12 s');
 });
 
 test('stalled only after STALL_MS with no step and no words', () => {
@@ -71,4 +71,9 @@ test("a card waiting for the user's tap is not a stall; the clock starts again a
   // Answered at STALL_MS * 2: the full STALL_MS runs from there.
   expect(w.stalled(STALL_MS * 3 - 1)).toBe(false);
   expect(w.stalled(STALL_MS * 3)).toBe(true);
+});
+
+test('Thinking shows no number for 3 s, then "Thinking · 7 s"', () => {
+  expect(progressLine('Thinking…', 2_999)).toBe('Thinking…');
+  expect(progressLine('Thinking…', 7_400)).toBe('Thinking · 7 s');
 });

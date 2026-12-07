@@ -291,21 +291,43 @@ function fromCelsius(v: number, u: 'c' | 'f' | 'k') {
 const unitName = (u: Unit, n: number) =>
   Math.abs(n) === 1 ? u.name : (u.plural ?? (u.name.includes('(') ? u.name : `${u.name}s`));
 
-/** [amount] [from] in [to] units ("2.5", "litres", "ml"), or null when the units don't fit. */
-export function convertAmount(amount: number, from: string, to: string): string | null {
+/** What a conversion works out to: both sides as they are said ("2.5" "litres" … "250" "ml"). */
+export type Conversion = {
+  from: { value: string; unit: string };
+  to: { value: string; unit: string };
+};
+
+/** [amount] [from] in [to] units, as its two sides; null when the units don't fit. */
+export function convertParts(amount: number, from: string, to: string): Conversion | null {
   const f = from.trim();
   const t = to.trim().replace(/^(?:degrees? )/, 'degrees ');
   const tf = TEMPS[f] ?? TEMPS[f.replace(/^degrees? /, '')];
   const tt = TEMPS[t] ?? TEMPS[t.replace(/^degrees? /, '')];
   if (tf && tt) {
     const v = fromCelsius(toCelsius(amount, tf), tt);
-    return `${formatNumber(amount)}${TEMP_NAME[tf]} is ${formatNumber(Math.round(v * 10) / 10)}${TEMP_NAME[tt]}.`;
+    return {
+      from: { value: formatNumber(amount), unit: TEMP_NAME[tf] },
+      to: { value: formatNumber(Math.round(v * 10) / 10), unit: TEMP_NAME[tt] },
+    };
   }
   const uf = UNITS[f];
   const ut = UNITS[t];
   if (!uf || !ut || uf.dim !== ut.dim) return null;
   const v = (amount * uf.factor) / ut.factor;
-  return `${formatNumber(amount)} ${unitName(uf, amount)} is ${formatNumber(v)} ${unitName(ut, v)}.`;
+  return {
+    from: { value: formatNumber(amount), unit: unitName(uf, amount) },
+    to: { value: formatNumber(v), unit: unitName(ut, v) },
+  };
+}
+
+/** [amount] [from] in [to] units ("2.5", "litres", "ml"), or null when the units don't fit. */
+export function convertAmount(amount: number, from: string, to: string): string | null {
+  const c = convertParts(amount, from, to);
+  if (!c) return null;
+  // Temperatures are written close up ("20°C is 68°F"), other units with a space.
+  const join = (x: Conversion['from']) =>
+    /^[°K]/.test(x.unit) ? `${x.value}${x.unit}` : `${x.value} ${x.unit}`;
+  return `${join(c.from)} is ${join(c.to)}.`;
 }
 
 // --- Time zones ---
@@ -471,8 +493,11 @@ export function zoneOffsetMinutes(zone: string, now: Date): number | null {
   }
 }
 
-/** The time now in a ZONES place ("tokyo"), or null when it isn't known. */
-export function timeInZone(place: string, now: Date): string | null {
+/** The time now in a ZONES place ("tokyo"), in parts, or null when it isn't known. */
+export function timeInParts(
+  place: string,
+  now: Date,
+): { place: string; time: string; day?: string; ahead: string } | null {
   const zone = ZONES[place];
   if (!zone) return null;
   const there = zoneOffsetMinutes(zone, now);
@@ -483,11 +508,17 @@ export function timeInZone(place: string, now: Date): string | null {
   const mm = String(shifted.getUTCMinutes()).padStart(2, '0');
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const localDay = new Date(now.getTime() + here * 60000).getUTCDay();
-  const day = shifted.getUTCDay() !== localDay ? ` on ${days[shifted.getUTCDay()]}` : '';
+  const day = shifted.getUTCDay() !== localDay ? days[shifted.getUTCDay()] : undefined;
   const diff = (there - here) / 60;
   const ahead =
     diff === 0
       ? 'the same as here'
       : `${formatNumber(Math.abs(diff))} hour${Math.abs(diff) === 1 ? '' : 's'} ${diff > 0 ? 'ahead of' : 'behind'} you`;
-  return `It's ${hh}:${mm}${day} in ${title(place)}, ${ahead}.`;
+  return { place: title(place), time: `${hh}:${mm}`, day, ahead };
+}
+
+/** The time now in a ZONES place ("tokyo"), or null when it isn't known. */
+export function timeInZone(place: string, now: Date): string | null {
+  const p = timeInParts(place, now);
+  return p ? `It's ${p.time}${p.day ? ` on ${p.day}` : ''} in ${p.place}, ${p.ahead}.` : null;
 }

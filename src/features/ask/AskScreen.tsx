@@ -1990,6 +1990,7 @@ export function AskScreen({
         picture: x.picture,
         link: x.link,
         links: x.links,
+        card: x.card,
       });
       holdLiveCamera(true);
       // The screen asked about, for the screen_text tool (its exact words, on demand).

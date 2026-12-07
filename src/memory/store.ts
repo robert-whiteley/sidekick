@@ -1,3 +1,4 @@
+import type { ResultCard } from '@/engine/cards';
 import { reclaimSpace, scheduleReclaim } from './reclaim';
 import { oneRunAtATime } from './one-run';
 import { contradicts, isStaleSuggestion, newFacts } from './fact-extraction';
@@ -1001,12 +1002,14 @@ export async function rememberExchange(
   question: string,
   answer: string,
   at = Date.now(),
+  card?: ResultCard,
 ): Promise<number> {
   const db = await getDb();
-  const r = await db.execute('INSERT INTO moments (kind, at, text) VALUES (?, ?, ?)', [
+  const r = await db.execute('INSERT INTO moments (kind, at, text, card) VALUES (?, ?, ?, ?)', [
     'answer',
     at,
     exchangeText(question, answer),
+    card ? JSON.stringify(card) : null,
   ]);
   await tagPlace(r.insertId!, here());
   return r.insertId!;
@@ -1015,10 +1018,11 @@ export async function rememberExchange(
 /** Another version of a saved answer is shown (Try again kept both): memory holds that one. */
 export async function rewriteExchange(id: number, question: string, answer: string) {
   const db = await getDb();
-  await db.execute("UPDATE moments SET text = ?, embedded = 0 WHERE id = ? AND kind = 'answer'", [
-    exchangeText(question, answer),
-    id,
-  ]);
+  // Another version's words: the card kept with the first one no longer matches.
+  await db.execute(
+    "UPDATE moments SET text = ?, card = NULL, embedded = 0 WHERE id = ? AND kind = 'answer'",
+    [exchangeText(question, answer), id],
+  );
 }
 
 /**
