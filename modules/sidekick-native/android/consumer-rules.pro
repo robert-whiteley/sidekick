@@ -16,3 +16,23 @@
 # The picture library (src/main/cpp/sd_jni.cpp) calls the progress callback's onProgress by name.
 # Renamed by R8, every picture failed with NoSuchMethodError on the phone (release build).
 -keep interface dev.sidekick.engine.ImageGen$Progress { *; }
+
+# IdleFrames.kt reads and swaps these React Native fields by name (no frames while nothing changes).
+# Renamed by R8 it would find none and leave React Native's per-frame callbacks as they are.
+-keepclassmembers class com.facebook.react.fabric.FabricUIManager {
+  private *** mMountItemDispatcher;
+  private boolean mDriveCxxAnimations;
+}
+-keepclassmembers class com.facebook.react.fabric.mounting.MountItemDispatcher {
+  private java.util.Queue viewCommandMountItems;
+  private java.util.Queue mountItems;
+  private java.util.Queue preMountItems;
+}
+-keepclassmembers class com.facebook.react.animated.NativeAnimatedModule {
+  private *** operations;
+  private *** preOperations;
+}
+-keepclassmembers class com.facebook.react.animated.NativeAnimatedModule$ConcurrentOperationQueue {
+  private java.util.Queue queue;
+  private *** peekedOperation;
+}

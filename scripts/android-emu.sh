@@ -455,7 +455,7 @@ cpu_snap() {
   A shell "for f in /proc/$1/stat /proc/$1/task/*/stat; do echo \"==> \$f <==\"; cat \$f; done" 2>/dev/null
 }
 flow_idle_cpu() {
-  local pid i s0 s1 max=${IDLE_CPU_MAX:-0.6} out="$LOGS/idle-cpu.txt"
+  local pid i s0 s1 max=${IDLE_CPU_MAX:-0.25} out="$LOGS/idle-cpu.txt"
   home || return 1
   keyboard_down
   pid=$(A shell pidof "$PKG" | tr -d '\r' | awk '{print $1}')
