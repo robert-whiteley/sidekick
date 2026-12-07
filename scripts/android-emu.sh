@@ -198,7 +198,7 @@ share() {
 # ---------- flows ----------
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
-  chat_phone chat_control chat_trust chat_start chat_files)
+  chat_phone chat_control chat_trust chat_start chat_files chat_calendar)
 
 flow_first_run() {
   local i
@@ -616,6 +616,7 @@ chat_step() {
   note "chat $id: $q"
   case $pre in
     truth_*) "pre_$pre" "$id" ;;
+    calendar_setup) calendar_setup ;;
     cold_start)
       A shell am force-stop "$PKG"
       sleep 2
@@ -640,6 +641,12 @@ chat_step() {
       ;;
     *) ask "$q" || { note "$id: no answer in time"; STEP_FAIL=1; } ;;
   esac
+  # An event card: Add is tapped, as a person would, and the event is saved (or the log says why not).
+  if [ "$pre" = tap_add ]; then
+    tap '^Add$' >/dev/null || { note "$id: no Add button on the card"; STEP_FAIL=1; }
+    wait_log '\[calendar\] adding to|Error' 90 || STEP_FAIL=1
+    sleep 5
+  fi
   sleep 4
   capture_answer "$id" "$q" "$before"
   case $pre in
@@ -674,6 +681,85 @@ flow_chat_control() { run_chat_group chat_control; }
 flow_chat_trust() { run_chat_group chat_trust; }
 flow_chat_start() { run_chat_group chat_start; }
 flow_chat_files() { run_chat_group chat_files; }
+
+# ---------- calendar (fix-calendar) ----------
+# cal_add <account> <type> <name> <access> <primary> <visible>: a calendar in the phone's calendar
+# provider, put in the way a sync adapter does (adb has no account to sync); prints its row id.
+cal_add() {
+  local out
+  out=$(A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=$1&account_type=$2' --bind account_name:s:$1 --bind account_type:s:$2 --bind name:s:$3 --bind calendar_displayName:s:$3 --bind calendar_color:i:-16776961 --bind calendar_access_level:i:$4 --bind visible:i:$6 --bind sync_events:i:1 --bind ownerAccount:s:$1 --bind calendar_timezone:s:UTC --bind allowedReminders:s:0,1,2 --bind allowedAvailability:s:0,1,2 --bind allowedAttendeeTypes:s:0,1,2 --bind isPrimary:i:$5" 2>&1)
+  if grep -qiE 'exception|error' <<<"$out"; then
+    note "calendar $3 without isPrimary ($(head -c 160 <<<"$out" | tr '\n' ' '))"
+    A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=$1&account_type=$2' --bind account_name:s:$1 --bind account_type:s:$2 --bind name:s:$3 --bind calendar_displayName:s:$3 --bind calendar_color:i:-16776961 --bind calendar_access_level:i:$4 --bind visible:i:$6 --bind sync_events:i:1 --bind ownerAccount:s:$1 --bind calendar_timezone:s:UTC --bind allowedReminders:s:0,1,2 --bind allowedAvailability:s:0,1,2 --bind allowedAttendeeTypes:s:0,1,2" >/dev/null 2>&1
+  fi
+}
+# cal_id <name>: the provider's row id of a calendar made above.
+cal_id() {
+  A shell "content query --uri content://com.android.calendar/calendars --projection _id:name" 2>/dev/null |
+    sed -n "s/.*_id=\([0-9]*\), name=$1\r\?\$/\1/p" | head -1
+}
+# cal_event <calendar id> <title> <start ms> <end ms>
+cal_event() {
+  A shell "content insert --uri content://com.android.calendar/events --bind calendar_id:i:$1 --bind title:s:'$2' --bind dtstart:l:$3 --bind dtend:l:$4 --bind eventTimezone:s:UTC" 2>&1 | head -c 200
+}
+# calendar_setup: what a phone with a Google account has: a read-only holiday calendar, the primary
+# calendar that takes events, and a local one, each with an event today (this week's answer must list
+# all three). Their rows are kept in $LOGS/calendar-provider.txt.
+calendar_setup() {
+  local base off now h hol loc pri
+  A shell pm grant "$PKG" android.permission.READ_CALENDAR >/dev/null 2>&1
+  A shell pm grant "$PKG" android.permission.WRITE_CALENDAR >/dev/null 2>&1
+  cal_add holidays@group.v.calendar.google.com com.google Holidays 200 0 1
+  cal_add sk.test@example.invalid LOCAL Phone 700 0 1
+  cal_add sk.test@example.invalid com.google SidekickPrimary 700 1 1
+  hol=$(cal_id Holidays)
+  loc=$(cal_id Phone)
+  pri=$(cal_id SidekickPrimary)
+  note "calendars: holidays=$hol local=$loc primary=$pri"
+  now=$(A shell date +%s | tr -d '\r')
+  off=$(A shell date +%z | tr -d '\r')
+  # Local midnight today on the phone, in ms.
+  base=$(python3 - "$now" "$off" <<'PY'
+import sys
+now, z = int(sys.argv[1]), sys.argv[2]
+off = (1 if z[0] == '+' else -1) * (int(z[1:3]) * 3600 + int(z[3:5]) * 60)
+print(((now + off) // 86400 * 86400 - off) * 1000)
+PY
+)
+  h=3600000
+  cal_event "$pri" 'Zebra planning' $((base + 9 * h)) $((base + 10 * h))
+  cal_event "$loc" 'Pelican review' $((base + 15 * h)) $((base + 16 * h))
+  cal_event "$hol" 'Otter day' $((base + 11 * h)) $((base + 12 * h))
+  {
+    echo "== calendars"
+    A shell "content query --uri content://com.android.calendar/calendars --projection _id:account_name:account_type:name:calendar_access_level:visible:sync_events:isPrimary:ownerAccount:allowedReminders:allowedAvailability:allowedAttendeeTypes"
+    echo "== events"
+    A shell "content query --uri content://com.android.calendar/events --projection _id:calendar_id:title:dtstart:dtend"
+  } >"$LOGS/calendar-provider.txt" 2>&1
+  sed 's/^/  provider: /' "$LOGS/calendar-provider.txt" | cut -c1-260
+  printf '%s' "$pri" >"$LOGS/calendar-primary-id"
+}
+# flow_chat_calendar: this week's calendar is read from all three, then an event is added; it must land
+# in the primary calendar (read back from the provider), not the read-only or the local one.
+flow_chat_calendar() {
+  local fail=0 pri id
+  run_chat_group chat_calendar || fail=1
+  pri=$(cat "$LOGS/calendar-primary-id" 2>/dev/null)
+  A shell "content query --uri content://com.android.calendar/events --projection _id:calendar_id:title" 2>&1 |
+    tee "$LOGS/calendar-events-after.txt" | sed 's/^/  event: /' | cut -c1-200
+  id=$(sed -n 's/.*calendar_id=\([0-9]*\), title=Walrus lunch.*/\1/p' "$LOGS/calendar-events-after.txt" | head -1)
+  if [ -z "$id" ]; then
+    note 'Walrus lunch is in no calendar'
+    fail=1
+  elif [ "$id" != "$pri" ]; then
+    note "Walrus lunch went to calendar $id, not the primary one ($pri)"
+    fail=1
+  else
+    note "Walrus lunch is in the primary calendar ($id)"
+  fi
+  grep -aE '\[calendar\]' "$LOGS/app.log" | cut -c1-200 | sed 's/^/  app: /' | head -40
+  return $fail
+}
 
 # ---------- the video flows ----------
 VIDEO_FLOWS=(video_live video_walk video_desk video_keys video_count video_signs video_files video_more)

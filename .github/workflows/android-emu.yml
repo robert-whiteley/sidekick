@@ -18,7 +18,7 @@ name: Android emulator checks
 # one emulator job per video group, which replays the videos as Live camera, asks the questions of the
 # checklist that need no physical camera in the chat and scores the answers against the videos' truth
 # files. `-f flows=video` runs only these; `-f flows="video_walk video_desk"` some of them.
-# The chat groups (chat_phone, chat_control, chat_trust, chat_start, chat_files) ask the chat questions of the
+# The chat groups (chat_phone, chat_control, chat_trust, chat_start, chat_files, chat_calendar) ask the chat questions of the
 # retest files that need no phone hardware, on the release build, and score them by the answer, the app's log
 # or what adb reads from the phone (scripts/video-fixtures/emu-score.py).
 # Runners: 8 flow jobs at once (free public runners: about 20 jobs at a time for the whole
@@ -123,7 +123,7 @@ jobs:
                   ('search', 'folder_search send_queue'),
                   ('phone', 'chat_phone chat_control'),
                   ('trust', 'chat_trust chat_start'),
-                  ('chatfiles', 'chat_files'),
+                  ('chatfiles', 'chat_files chat_calendar'),
                   ('screens', 'screens idle_cpu'),
               ]] + [{'name': f'decide-{k}', 'flows': 'decide', 'part': f'{k}/3'} for k in (1, 2, 3)]
           vgroups = [{'name': f, 'flows': f, 'part': ''} for f in vsel]

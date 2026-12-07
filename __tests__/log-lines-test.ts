@@ -165,7 +165,7 @@ function interpolations(text: string): string[] {
 
 /** Safe whatever the values: a helper's output, a count, a number, or one of two fixed words. */
 const SAFE: RegExp[] = [
-  /^(errorLabel|logWord|logLabel|fileKind|argsLabel)\([^()]*(\([^()]*\)[^()]*)*\)$/,
+  /^(errorLabel|logWord|logLabel|fileKind|argsLabel|calendarLine)\([^()]*(\([^()]*\)[^()]*)*\)$/,
   /^[\w.?!()[\]]+\.length$/,
   /^.+ \? '[^'$]*' : '[^'$]*'$/,
   /^Date\.now\(\) - [\w. -]+$/,
@@ -181,6 +181,7 @@ const SAFE: RegExp[] = [
  */
 const REVIEWED: Record<string, string[]> = {
   'src/engine/store-update.ts': ['state.state'], // newer | current | unknown
+  'src/integrations/calendar.ts': ['via', 'loaded.via'], // next | legacy: the API that answered
   'src/engine/long-read.ts': ['read'], // parts read: a count
   'src/engine/save-as.ts': ['spec.kind'], // bar | line | pie | scatter
   // Counts: pages in the PDF, pages straightened, lines of words read.

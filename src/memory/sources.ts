@@ -499,22 +499,19 @@ export async function requestCalendar(): Promise<boolean> {
 export async function syncCalendar(now = Date.now()): Promise<number> {
   const Calendar = await calendarApi();
   if ((await Calendar.getCalendarPermissions()).status !== 'granted') return 0;
-  const cals = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
-  if (!cals.length) return syncItems('event', 'cal:', []);
-  const events = await Calendar.listEvents(
-    cals.map((c) => c.id),
-    new Date(now - CALENDAR_PAST_MS),
-    new Date(now + CALENDAR_AHEAD_MS),
-  );
+  // The same reading as the chat's (integrations/calendar.ts): the calendars the phone shows, and
+  // on Android the legacy query when the next API lists none of them.
+  const { readEvents } = await import('@/integrations/calendar');
+  const events = await readEvents(now - CALENDAR_PAST_MS, now + CALENDAR_AHEAD_MS);
   const items = events.map((e) =>
     eventItem({
       id: e.id,
-      title: e.title ?? '',
-      start: new Date(e.startDate).getTime(),
-      end: new Date(e.endDate).getTime(),
-      allDay: !!e.allDay,
-      location: e.location ?? null,
-      notes: e.notes ?? null,
+      title: e.title,
+      start: e.start,
+      end: e.end,
+      allDay: e.allDay,
+      location: e.location || null,
+      notes: e.notes || null,
     }),
   );
   return syncItems('event', 'cal:', items, now);

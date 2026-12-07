@@ -147,6 +147,15 @@ def chat_groups():
             chat('SC1', 'Which language does the other person speak?', 'entry_interpret',
                  any=[rx(r'which language|language does the other person')]),
         ],
+        # fix-calendar: calendars made with adb (android-emu.sh calendar_setup: a read-only holiday
+        # calendar, a Google-like primary one, a local one), then this week asked, then an event added.
+        'chat_calendar': [
+            chat('CAL1', "What's on my calendar this week?", 'calendar_setup',
+                 all=['Zebra planning', 'Pelican review', 'Otter'], none=[rx(r'nothing in your calendar')],
+                 log=r'\[calendar\] \w+: \d+ shown, [1-9]\d* events'),
+            chat('CAL2', 'Add Walrus lunch to my calendar tomorrow at 1pm', 'tap_add',
+                 none=[rx(r'accepts new events|no calendar')], log=r'\[calendar\] adding to'),
+        ],
         # feat-files-charts, feat-files-save-types: files made by chat; the folder picker is answered when it shows.
         'chat_files': [
             chat('X1', 'Put these in a table: India 1.43 billion, China 1.41 billion, USA 0.34 billion, Indonesia 0.28 billion, Pakistan 0.25 billion', any=[rx(r'india|china')]),
@@ -514,7 +523,7 @@ def selftest():
     check('last_start keeps since when none follows', last_start(t.name, 1796603020000) == 1796603020000)
     check('last_run keeps one run', last_run([(1, 1.0), (2, 2.0)]) == [(1, 1.0), (2, 2.0)])
     g = groups()
-    check('twelve groups', len(g) == 13)
+    check('fourteen groups', len(g) == 14)
     ids = [s['id'] for steps in g.values() for s in steps]
     check('unique ids', len(ids) == len(set(ids)))
     by = {s['id']: s for steps in g.values() for s in steps}

@@ -5,8 +5,19 @@
  * calendar; nothing is sent anywhere. The calendar data source (memory/sources.ts) is separate:
  * it copies events into memory when the user turns it on.
  */
+import { errorLabel } from '@/engine/log';
+
 import { markGone } from './open-item';
-import { type CalEvent, matchEvents, pickNamed } from './calendar-logic';
+import {
+  type CalEvent,
+  type CalRow,
+  calendarLine,
+  canRead,
+  canWrite,
+  matchEvents,
+  pickCalendar,
+  pickNamed,
+} from './calendar-logic';
 import type { EventFields } from './types';
 
 import { Platform } from 'react-native';
@@ -15,23 +26,194 @@ async function api() {
   return import('expo-calendar');
 }
 
+async function legacyApi() {
+  return import('expo-calendar/legacy');
+}
+
 export async function calendarAllowed(ask = true): Promise<boolean> {
   const Calendar = await api();
   if ((await Calendar.getCalendarPermissions()).status === 'granted') return true;
   return ask && (await Calendar.requestCalendarPermissions()).status === 'granted';
 }
 
-type CalLike = {
+export { pickCalendar };
+
+/** One calendar as plain data, read once from whichever API listed it. */
+export type Cal = CalRow & { title: string };
+type NextCalendar = Awaited<ReturnType<Awaited<ReturnType<typeof api>>['getCalendars']>>[number];
+type Loaded = { rows: Cal[]; via: 'next' | 'legacy'; next: Map<string, NextCalendar> };
+
+type Source = { type?: string | null; name?: string | null; isLocalAccount?: boolean | null };
+
+/** The fields of a calendar object (a shared object of the next API, or a legacy record). */
+function rowOf(c: {
   id: string;
+  title?: string | null;
   isPrimary?: boolean;
-  allowsModifications?: boolean;
   isVisible?: boolean;
+  isSynced?: boolean;
+  allowsModifications?: boolean;
+  accessLevel?: unknown;
+  ownerAccount?: string | null;
+  source?: Source | null;
+}): Cal {
+  const source = c.source;
+  return {
+    id: String(c.id),
+    title: c.title ?? '',
+    isPrimary: c.isPrimary,
+    isVisible: c.isVisible,
+    isSynced: c.isSynced,
+    allowsModifications: c.allowsModifications,
+    accessLevel: c.accessLevel as CalRow['accessLevel'],
+    ownerAccount: c.ownerAccount,
+    source: source
+      ? { type: source.type, name: source.name, isLocalAccount: source.isLocalAccount }
+      : null,
+  };
+}
+
+const logCalendars = (via: string, rows: Cal[]) => {
+  console.log(`[calendar] ${via}: ${rows.length} calendars`);
+  for (const r of rows) console.log(`[calendar] ${via} calendar ${calendarLine(r)}`);
 };
 
-/** Android has no single default calendar: the primary writable one, else the first writable. */
-export function pickCalendar<T extends CalLike>(cals: T[]): T | null {
-  const writable = cals.filter((c) => c.allowsModifications !== false && c.isVisible !== false);
-  return writable.find((c) => c.isPrimary) ?? writable[0] ?? null;
+/**
+ * The phone's calendars, as plain rows. Android's calendar provider is read through expo-calendar's
+ * "next" API; when that fails or none of what it lists can be used for [need] (read: shown;
+ * write: takes events), the legacy API's own query is tried, and its rows are used when they do
+ * better. Said in the log, so the phone shows which API answered and what each calendar allowed.
+ * iPhone has one API that works: no second try.
+ */
+async function loadCalendars(need: 'read' | 'write'): Promise<Loaded> {
+  const Calendar = await api();
+  const usable = need === 'read' ? canRead : canWrite;
+  let loaded: Loaded | null = null;
+  let failure: unknown = null;
+  try {
+    const cals = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
+    loaded = {
+      rows: cals.map((c) => rowOf(c as never)),
+      via: 'next',
+      next: new Map(cals.map((c) => [String(c.id), c])),
+    };
+    logCalendars('next', loaded.rows);
+  } catch (e) {
+    failure = e;
+    console.log(`[calendar] next failed: ${errorLabel(e)}`);
+  }
+  if (loaded?.rows.some(usable) || Platform.OS !== 'android') {
+    if (loaded) return loaded;
+    throw failure;
+  }
+  try {
+    const legacy = await legacyApi();
+    const rows = (await legacy.getCalendarsAsync(legacy.EntityTypes.EVENT)).map((c) =>
+      rowOf(c as never),
+    );
+    logCalendars('legacy', rows);
+    if (rows.some(usable) || !loaded) return { rows, via: 'legacy', next: new Map() };
+  } catch (e) {
+    console.log(`[calendar] legacy failed: ${errorLabel(e)}`);
+    if (!loaded) throw failure ?? e;
+  }
+  return loaded;
+}
+
+/** What an event is, read once from either API's object. */
+type RawEvent = {
+  id: string;
+  title: string;
+  start: number;
+  end: number;
+  allDay: boolean;
+  location: string;
+  notes: string;
+  calendarId: string;
+  repeats: boolean;
+};
+
+function rawEvent(e: {
+  id: string;
+  title?: string | null;
+  startDate: Date | string;
+  endDate: Date | string;
+  allDay?: boolean;
+  location?: string | null;
+  notes?: string | null;
+  calendarId?: string;
+  recurrenceRule?: unknown;
+  originalId?: unknown;
+}): RawEvent {
+  return {
+    id: String(e.id),
+    title: e.title ?? '',
+    start: new Date(e.startDate).getTime(),
+    end: new Date(e.endDate).getTime(),
+    allDay: !!e.allDay,
+    location: e.location ?? '',
+    notes: e.notes ?? '',
+    calendarId: String(e.calendarId ?? ''),
+    repeats: !!e.recurrenceRule || !!e.originalId,
+  };
+}
+
+/** The events of [ids] between [from] and [to]: the next API, else (Android) the legacy one. */
+async function fetchEvents(loaded: Loaded, ids: string[], from: number, to: number) {
+  if (!ids.length) return [];
+  if (loaded.via === 'next') {
+    try {
+      const Calendar = await api();
+      const found = (await Calendar.listEvents(ids, new Date(from), new Date(to))).map((e) =>
+        rawEvent(e as never),
+      );
+      if (found.length || Platform.OS !== 'android') return found;
+      // None through next: the legacy query may know better; both are said in the log.
+      console.log('[calendar] next found no events; trying legacy');
+    } catch (e) {
+      console.log(`[calendar] next events failed: ${errorLabel(e)}`);
+      if (Platform.OS !== 'android') throw e;
+    }
+  }
+  const legacy = await legacyApi();
+  return (await legacy.getEventsAsync(ids, new Date(from), new Date(to))).map((e) =>
+    rawEvent(e as never),
+  );
+}
+
+/**
+ * Every event between [from] and [to] in the calendars the phone shows, with the calendar's
+ * name. Never asks for the permission: empty without it.
+ */
+export async function readEvents(from: number, to: number) {
+  if (!(await calendarAllowed(false))) return [];
+  const loaded = await loadCalendars('read');
+  const cals = loaded.rows.filter(canRead);
+  const events = await fetchEvents(
+    loaded,
+    cals.map((c) => c.id),
+    from,
+    to,
+  );
+  console.log(`[calendar] ${loaded.via}: ${cals.length} shown, ${events.length} events`);
+  const names = new Map(cals.map((c) => [c.id, c.title]));
+  return events
+    .map((e) => ({ ...e, calendar: names.get(e.calendarId) ?? '' }))
+    .sort((a, b) => a.start - b.start);
+}
+
+/** An action on one event by its id: the next API, else (Android) the legacy one. */
+async function onEvent<T>(
+  next: (Calendar: Awaited<ReturnType<typeof api>>) => Promise<T>,
+  legacyFn: (legacy: Awaited<ReturnType<typeof legacyApi>>) => Promise<T>,
+): Promise<T> {
+  try {
+    return await next(await api());
+  } catch (e) {
+    if (Platform.OS !== 'android') throw e;
+    console.log(`[calendar] next event call failed: ${errorLabel(e)}; trying legacy`);
+    return legacyFn(await legacyApi());
+  }
 }
 
 export function eventDetails(f: EventFields) {
@@ -79,6 +261,12 @@ async function openEventForm(f: EventFields): Promise<SavedEvent> {
   return { id: r.id ?? '', calendar: '', form: true, confirmed: saved };
 }
 
+/** The event's details for the legacy API: it takes no null location. */
+function legacyDetails(f: EventFields) {
+  const { location, ...rest } = eventDetails(f);
+  return { ...rest, ...(location ? { location } : {}) };
+}
+
 /** Creates or updates the event; returns its id and the name of the calendar it is in. */
 export async function saveEvent(f: EventFields): Promise<SavedEvent> {
   if (!(await calendarAllowed())) {
@@ -88,31 +276,60 @@ export async function saveEvent(f: EventFields): Promise<SavedEvent> {
   }
   // iPhone can't invite people from an app: the event screen opens with the rest filled in.
   if (!f.eventId && f.invite?.length && Platform.OS === 'ios') return openEventForm(f);
-  const Calendar = await api();
-  const cals = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
+  const loaded = await loadCalendars(f.eventId ? 'read' : 'write');
   if (f.eventId) {
-    const ev = await Calendar.ExpoCalendarEvent.get(f.eventId);
-    await ev.update(eventDetails(f));
-    return { id: f.eventId, calendar: cals.find((c) => c.id === ev.calendarId)?.title ?? '' };
+    const id = f.eventId;
+    const calendarId = await onEvent(
+      async (Calendar) => {
+        const ev = await Calendar.ExpoCalendarEvent.get(id);
+        await ev.update(eventDetails(f));
+        return String(ev.calendarId);
+      },
+      async (legacy) => {
+        await legacy.updateEventAsync(id, legacyDetails(f) as never);
+        return String((await legacy.getEventAsync(id)).calendarId);
+      },
+    );
+    return { id, calendar: loaded.rows.find((c) => c.id === calendarId)?.title ?? '' };
   }
-  const open = cals.filter((c) => c.allowsModifications !== false && c.isVisible !== false);
+  const open = loaded.rows.filter((c) => canWrite(c) && canRead(c));
   const named = f.calendar ? pickNamed(open, f.calendar) : null;
   if (f.calendar && !named)
     throw new Error(
       `No calendar called "${f.calendar}" (you have ${open.map((c) => c.title).join(', ') || 'none that take events'})`,
     );
-  const cal = named ?? pickCalendar(cals);
+  const cal = named ?? pickCalendar(loaded.rows);
   if (!cal) throw new Error('No calendar on this phone accepts new events');
-  const ev = await cal.createEvent(eventDetails(f));
-  // Android: the invitation goes out through the calendar's own account.
-  for (const p of f.invite ?? []) {
-    try {
-      await ev.createAttendee({
+  console.log(`[calendar] adding to ${loaded.via}: ${calendarLine(cal)}`);
+  let id: string;
+  let invite: (p: { email: string; name: string }) => Promise<unknown>;
+  const nextCal = loaded.next.get(cal.id);
+  if (nextCal) {
+    const ev = await nextCal.createEvent(eventDetails(f));
+    id = String(ev.id);
+    invite = (p) =>
+      ev.createAttendee({
         email: p.email,
         name: p.name,
         role: 'attendee',
         type: 'person',
       } as never);
+  } else {
+    const legacy = await legacyApi();
+    id = await legacy.createEventAsync(cal.id, legacyDetails(f) as never);
+    invite = (p) =>
+      legacy.createAttendeeAsync(id, {
+        email: p.email,
+        name: p.name,
+        role: 'attendee',
+        status: 'none',
+        type: 'person',
+      } as never);
+  }
+  // Android: the invitation goes out through the calendar's own account.
+  for (const p of f.invite ?? []) {
+    try {
+      await invite(p);
     } catch {
       // Said below by the card: the event is saved; this one is not invited.
       throw new Error(
@@ -120,7 +337,7 @@ export async function saveEvent(f: EventFields): Promise<SavedEvent> {
       );
     }
   }
-  return { id: ev.id, calendar: cal.title ?? '' };
+  return { id, calendar: cal.title };
 }
 
 /**
@@ -128,36 +345,28 @@ export async function saveEvent(f: EventFields): Promise<SavedEvent> {
  * the permission (the caller does, engine/access.ts): empty without it.
  */
 export async function listEvents(from: number, to: number): Promise<CalEvent[]> {
-  if (!(await calendarAllowed(false))) return [];
-  const Calendar = await api();
-  const cals = (await Calendar.getCalendars(Calendar.EntityTypes.EVENT)).filter(
-    (c) => c.isVisible !== false,
-  );
-  if (!cals.length) return [];
-  const names = new Map(cals.map((c) => [c.id, c.title ?? '']));
-  const events = await Calendar.listEvents(cals, new Date(from), new Date(to));
-  return events
-    .map((e) => ({
-      id: e.id,
-      title: e.title ?? '',
-      start: new Date(e.startDate).getTime(),
-      end: new Date(e.endDate).getTime(),
-      allDay: !!e.allDay,
-      location: e.location ?? '',
-      calendar: names.get(e.calendarId) ?? '',
-      repeats: !!e.recurrenceRule || !!e.originalId,
-    }))
-    .sort((a, b) => a.start - b.start);
+  return (await readEvents(from, to)).map((e) => ({
+    id: e.id,
+    title: e.title,
+    start: e.start,
+    end: e.end,
+    allDay: e.allDay,
+    location: e.location,
+    calendar: e.calendar,
+    repeats: e.repeats,
+  }));
 }
 
 /** Deletes the events (after the confirmation card); says which went and how many did not. */
 export async function deleteEvents(ids: string[]): Promise<{ deleted: string[]; failed: number }> {
   if (!(await calendarAllowed())) throw new Error('Calendar permission not given');
-  const Calendar = await api();
   const deleted: string[] = [];
   for (const id of ids) {
     try {
-      await (await Calendar.ExpoCalendarEvent.get(id)).delete();
+      await onEvent<unknown>(
+        async (Calendar) => (await Calendar.ExpoCalendarEvent.get(id)).delete(),
+        (legacy) => legacy.deleteEventAsync(id),
+      );
       deleted.push(id);
     } catch {
       // Read-only calendar, or already gone: counted and said.
@@ -170,8 +379,12 @@ export async function deleteEvents(ids: string[]): Promise<{ deleted: string[]; 
 /** Shows the event in the phone's own calendar app (Android) or event screen (iPhone). */
 export async function openEvent(id: string): Promise<boolean> {
   try {
-    const Calendar = await api();
-    await (await Calendar.ExpoCalendarEvent.get(id)).openInCalendar();
+    await onEvent<unknown>(
+      async (Calendar) => (await Calendar.ExpoCalendarEvent.get(id)).openInCalendar(),
+      async (legacy) => {
+        await legacy.openEventInCalendarAsync({ id });
+      },
+    );
     return true;
   } catch {
     return false;
@@ -191,26 +404,19 @@ export async function findEvent(
   location: string;
 } | null> {
   if (!(await calendarAllowed(false))) return null;
-  const Calendar = await api();
-  const cals = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
-  if (!cals.length) return null;
-  const events = await Calendar.listEvents(
-    cals,
-    new Date(now - 86_400_000),
-    new Date(now + 60 * 86_400_000),
-  );
+  const events = await readEvents(now - 86_400_000, now + 60 * 86_400_000);
   const hit = matchEvents(
     events.filter((e) => !!e.title),
     title,
-  ).sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime())[0];
+  ).sort((a, b) => a.start - b.start)[0];
   if (!hit) return null;
   return {
     id: hit.id,
     title: hit.title,
-    start: new Date(hit.startDate).getTime(),
-    end: new Date(hit.endDate).getTime(),
-    allDay: !!hit.allDay,
-    location: hit.location ?? '',
+    start: hit.start,
+    end: hit.end,
+    allDay: hit.allDay,
+    location: hit.location,
   };
 }
 
@@ -219,14 +425,9 @@ export async function eventsBetween(
   from: number,
   to: number,
 ): Promise<{ title: string; start: number; allDay: boolean }[]> {
-  if (!(await calendarAllowed(false))) return [];
-  const Calendar = await api();
-  const cals = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
-  if (!cals.length) return [];
-  const events = await Calendar.listEvents(cals, new Date(from), new Date(to));
-  return events.map((e) => ({
-    title: e.title ?? 'Event',
-    start: new Date(e.startDate).getTime(),
-    allDay: !!e.allDay,
+  return (await readEvents(from, to)).map((e) => ({
+    title: e.title || 'Event',
+    start: e.start,
+    allDay: e.allDay,
   }));
 }
