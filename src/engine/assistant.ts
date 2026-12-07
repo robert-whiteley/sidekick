@@ -116,6 +116,7 @@ import { previewFrame, previewOpen } from './camera-preview';
 import { askWithCloserLooks } from './closer-look';
 import { bundlePrompt, lookArgs, type LookArgs } from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
+import { pendingRequests } from './pending-request';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
 import { decideRequest } from './decide';
@@ -594,6 +595,17 @@ async function answerRequest(
   const offRecord = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
   if (!offRecord) offRecordStarted = false;
   const saveHere = !offRecord && !opts?.callerSaves;
+  // The request that waited for a setting, handed back now it is on (pending-request.ts):
+  // straight to the tool's handler with the words the router wrote the first time. Before
+  // this the weather after Approve sorted and filled the request again (18 s, Pixel).
+  const keptRoute =
+    opts?.routed || opts?.routine || opts?.part || photoNow || opts?.attached
+      ? null
+      : pendingRequests.routedFor(question);
+  if (keptRoute) {
+    console.log('[decide] carried on with the request kept for the setting');
+    return answer(keptRoute, null, onText, { ...opts, routed: true, asked: question });
+  }
   // Time words a fixed reader can't parse ("over Christmas"): the model gives the span once, and
   // search, recall, recaps and location all use it (tools.ts).
   if (!photoNow && !opts?.routed) await resolveTimeWithModel([question]).catch(() => null);
@@ -887,7 +899,8 @@ async function answerRequest(
         const { offerBlockedSetting } =
           require('./app-settings') as typeof import('./app-settings');
         /* eslint-enable @typescript-eslint/no-require-imports */
-        const how = offerBlockedSetting(loc.needs, opts.asked ?? question);
+        // Kept with the router's words: once on, it goes straight back here (routedFor below).
+        const how = offerBlockedSetting(loc.needs, opts.asked ?? question, Date.now(), question);
         if (how) loc.text = `${loc.text} ${how}`;
       }
       onText(loc.text);
