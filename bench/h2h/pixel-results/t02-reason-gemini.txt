@@ -1,0 +1,32 @@
+List of conversations
+Good response
+Bad response
+Copy
+More options
+Listen
+A bat and a ball cost 1.10 pounds in total. The bat costs 1 pound more than the ball. How much does the ball cost?
+Let the cost of the ball be x.
+​Since the bat costs 1 pound more than the ball, the cost of the bat is x + 1.00.
+​Together, they cost 1.10 pounds:
+
+x + (x + 1.00) = 1.10
+2x + 1.00 = 1.10
+2x = 0.10
+x = 0.05
+The ball costs 5 pence (£0.05), and the bat costs £1.05.
+Good response
+Bad response
+Redo options
+Copy
+More options
+Listen
+Gemini isn't human. It can make mistakes, including about people, so double-check it. Your privacy and Gemini
+Add attachments
+Ask Gemini
+Microphone
+Send
+Open sidebar
+Gemini Auto
+New chat
+More options
+Response complete

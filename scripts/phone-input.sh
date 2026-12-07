@@ -47,7 +47,8 @@ fi
 # Sidekick must be in front (a short system popup is waited out; nothing is sent meanwhile).
 for i in 1 2 3 4; do
   focus=$("$ADB" shell dumpsys window 2>/dev/null | tr -d '\r' | grep -m1 mCurrentFocus)
-  case "$focus" in *"$PKG/"*) break ;; esac
+  # The replay debug build (app.ondevice.sidekick.replay, feat-vid-rig G8) counts as Sidekick too.
+  case "$focus" in *"$PKG/"* | *"$PKG.replay/"*) break ;; esac
   # The voice keyboard test types into a blank new message (no recipient, so nothing can be sent):
   # PHONE_INPUT_MESSAGES=1 also allows Google Messages in front (owner's go-ahead, 30 Nov 2026).
   [ "${PHONE_INPUT_MESSAGES:-0}" = 1 ] && case "$focus" in *com.google.android.apps.messaging/*) break ;; esac
