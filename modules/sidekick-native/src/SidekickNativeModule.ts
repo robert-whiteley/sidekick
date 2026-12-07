@@ -189,6 +189,15 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    */
   captionsStart?(): void;
   captionsStop?(): void;
+  /**
+   * Android 10+: subtitles for what the phone is playing. Start shows Android's own capture
+   * prompt (every time) and resolves "started", "denied", "unsupported", "no_mic_permission" or
+   * "failed"; lines then come as `onPlaybackLine`. [kind], [dir] and [language] choose the
+   * speech-to-text as for the interpreter (interpretHeard). Optional: older builds, iPhone.
+   */
+  playbackCaptureSupported?(): boolean;
+  playbackCaptureStart?(kind: string, dir: string, language: string): Promise<string>;
+  playbackCaptureStop?(): void;
   /** Android: which voice is in use: "pocket" or "system". */
   voiceEngine(): 'pocket' | 'system';
   /** Android: the voice decided for this phone, its measured speed and the owner's override. */

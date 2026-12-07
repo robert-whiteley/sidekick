@@ -187,6 +187,23 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['listening', "I can't hear well, show me what they are saying as text", { captions: true }],
   ['listening', 'Stop listening to the room', { on: false, captions: /^(false)?$/ }],
   ['listening', 'Listen in the background again', { on: true, captions: /^(false)?$/ }],
+  // Subtitles for what the phone plays (made up): translate with playing set; text without it.
+  [
+    'translate',
+    'Subtitle this video in English, it is in German',
+    { playing: true, to: /german/i },
+  ],
+  [
+    'translate',
+    'Show English subtitles for this Spanish podcast',
+    { playing: true, to: /spanish/i },
+  ],
+  ['translate', 'Translate what my phone is playing from French', { playing: true, to: /french/i }],
+  [
+    'translate',
+    'Translate good morning into Spanish',
+    { playing: /^(false)?$/, talk: /^(false)?$/ },
+  ],
   // Meeting notes (made up): recap with meeting set; a plain recap without it.
   ['recap', 'Give me the notes from that meeting', { meeting: true }],
   ['recap', 'What are the action items from the conversation I just had?', { meeting: true }],

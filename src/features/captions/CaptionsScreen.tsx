@@ -21,6 +21,16 @@ import {
   stopCaptions,
 } from '@/engine/captions';
 import { CAPTION_SIZES, captionsFooter, stepSize } from '@/engine/captions-logic';
+import { captionSource, setCaptionSource } from '@/engine/captions-state';
+import { interpretLanguage } from '@/engine/interpreter-logic';
+import {
+  canSubtitlePlaying,
+  onSubtitlesChange,
+  startSubtitles,
+  stopSubtitles,
+  subtitlesOn,
+} from '@/engine/subtitles';
+import { type CaptionSource, PLAYING_NOTE, subtitlesTitle } from '@/engine/subtitles-logic';
 import { errorLabel } from '@/engine/log';
 import { getSettings } from '@/engine/settings';
 import { AppText, ForceScheme, IconButton, space, TextButton, useColors } from '@/ui';
@@ -41,6 +51,10 @@ const useCaptions = () =>
  * hearing. The screen stays awake, the text size is the user's (A− / A+), high contrast is white
  * on black, and a change of speaker starts a new paragraph with who is talking. It hears only
  * while it is in front; nothing is saved unless Keep is tapped.
+ *
+ * The same screen shows subtitles of what the phone is playing (subtitles.ts) when it was opened
+ * for that, or switched to "Phone audio" below: Android asks each time it starts, so it starts
+ * from the user's request or tap only, never again by itself after the app was left.
  */
 export function CaptionsScreen() {
   const [prefs, setPrefs] = useState(captionPrefs);
@@ -73,9 +87,13 @@ function Captions({
   const [kept, setKept] = useState<'no' | 'saving' | 'yes'>('no');
   const ios = Platform.OS === 'ios';
   const offRecord = getSettings().offTheRecord;
+  const [source, setSource] = useState<CaptionSource>(captionSource);
+  const playing = source.kind === 'playing';
+  const running = useSyncExternalStore(onSubtitlesChange, subtitlesOn);
 
   // Hears only while the screen is in front: leaving it, or the app, stops the microphone.
   useEffect(() => {
+    if (playing) return;
     const start = () =>
       void startCaptions()
         .then(setProblem)
@@ -92,7 +110,37 @@ function Captions({
       sub.remove();
       stopCaptions();
     };
-  }, []);
+  }, [playing]);
+
+  const startPlaying = () => {
+    setProblem(null);
+    beginPlaying();
+  };
+  const beginPlaying = () =>
+    void startSubtitles()
+      .then(setProblem)
+      .catch((e) => {
+        console.log(`[subtitles] did not start: ${errorLabel(e)}`);
+        setProblem('Subtitles could not start. Tap Start to try again.');
+      });
+  // What the phone plays: started once when the screen opens for it (Android then asks). With
+  // the app left behind, it stops and stays stopped: starting again means asking again, which
+  // only the user's tap does. (Android's prompt itself puts the app behind for a moment: nothing
+  // runs yet then, so there is nothing to stop.)
+  useEffect(() => {
+    if (!playing) return;
+    setCaptionSource(source);
+    beginPlaying();
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active' && subtitlesOn()) stopSubtitles('the app was left');
+    });
+    return () => {
+      sub.remove();
+      stopSubtitles('the screen was closed');
+      setCaptionSource({ kind: 'mic' });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing]);
 
   const bg = prefs.highContrast ? c.media : c.bg;
   const fg = prefs.highContrast ? c.onMedia : c.text;
@@ -129,8 +177,15 @@ function Captions({
           accessibilityLabel="Close captions"
         />
         <AppText variant="label" style={[st.title, { color: fg }]} accessibilityRole="header">
-          Live captions
+          {playing ? subtitlesTitle(source.language, interpretLanguage('en')!) : 'Live captions'}
         </AppText>
+        {playing ? (
+          <TextButton
+            title={running ? 'Stop' : 'Start'}
+            accessibilityLabel={running ? 'Stop subtitles' : 'Start subtitles'}
+            onPress={() => (running ? stopSubtitles() : startPlaying())}
+          />
+        ) : null}
         <TextButton
           title="A−"
           accessibilityLabel="Smaller text"
@@ -160,7 +215,9 @@ function Captions({
             {problem}
           </AppText>
         ) : captions.empty ? (
-          <AppText style={[words, st.waiting]}>Listening…</AppText>
+          <AppText style={[words, st.waiting]}>
+            {!playing ? 'Listening…' : running ? 'Waiting for sound…' : 'Subtitles are off.'}
+          </AppText>
         ) : null}
         {blocks.map((b) => (
           <View key={b.key} style={st.block}>
@@ -190,10 +247,28 @@ function Captions({
           {ios
             ? 'On iPhone the speakers can’t be told apart, and captions stop when you leave this screen. '
             : ''}
-          {offRecord
-            ? 'Off the record: shown here only, and can’t be kept.'
-            : captionsFooter({ ios, listening: SidekickNative.listenActive(), offRecord })}
+          {playing
+            ? PLAYING_NOTE
+            : offRecord
+              ? 'Off the record: shown here only, and can’t be kept.'
+              : captionsFooter({ ios, listening: SidekickNative.listenActive(), offRecord })}
         </AppText>
+        {canSubtitlePlaying() ? (
+          <TextButton
+            title={playing ? 'Source: phone audio' : 'Source: microphone'}
+            accessibilityLabel={
+              playing
+                ? 'Showing what the phone plays. Switch to the microphone'
+                : 'Showing what the microphone hears. Switch to what the phone plays'
+            }
+            onPress={() => {
+              setProblem(null);
+              setSource(
+                playing ? { kind: 'mic' } : { kind: 'playing', language: interpretLanguage('en')! },
+              );
+            }}
+          />
+        ) : null}
         {!offRecord && !captions.empty ? (
           <TextButton
             title={kept === 'yes' ? 'Kept in Notes' : 'Keep'}

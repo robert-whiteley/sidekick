@@ -267,6 +267,10 @@ const APP: [
   ['cap-subs', 'Put up subtitles of what the people around me are saying', ['do:listening']],
   ['cap-hear', "I'm hard of hearing, show what my friend says as big text", ['do:listening']],
   ['cap-open', 'Open captions', ['do:listening']],
+  // Subtitles for what the phone plays (made up): the translate tool's, as the interpreter is.
+  ['sub-video', 'Subtitle this video in English, it is in German', ['do:translate']],
+  ['sub-playing', 'Translate what my phone is playing into English', ['do:translate']],
+  ['sub-podcast', 'Show English subtitles for this Spanish podcast', ['do:translate']],
   // Meeting notes (made up): the recap tool's, as a time span's or a topic's summary is.
   ['meet-notes', 'Give me the notes from that meeting', ['do:recap']],
   ['meet-actions', 'What were the action items from the conversation I just had?', ['do:recap']],

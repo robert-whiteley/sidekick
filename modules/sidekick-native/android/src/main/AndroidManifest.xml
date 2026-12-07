@@ -8,6 +8,11 @@
   <!-- A shared recording is turned into text on the phone (local file processing) while the
        progress notification shows; it can take a while for a long meeting. -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <!-- Subtitles for what the phone is playing (PlaybackCapture.kt): Android's playback capture
+       needs a media-projection foreground service; the user agrees on Android's prompt each
+       time. Sound only, turned into text on the phone, nothing saved
+       (docs/store/permissions-declaration.md). -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <!-- Offline place names for memories, and auto-pause at places you choose. Optional. -->
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -126,6 +131,12 @@
       android:name="dev.sidekick.engine.RecordingService"
       android:exported="false"
       android:foregroundServiceType="dataSync" />
+    <!-- Subtitles for playing audio (PlaybackCapture.kt): runs only between the user's yes on
+         Android's capture prompt and Stop. -->
+    <service
+      android:name="dev.sidekick.engine.PlaybackCaptureService"
+      android:exported="false"
+      android:foregroundServiceType="mediaProjection" />
     <!-- "Sidekick" in other apps' text selection menu: proofread, rewrite, summarise, reply. -->
     <activity
       android:name="dev.sidekick.engine.integrations.ProcessTextActivity"

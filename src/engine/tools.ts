@@ -842,6 +842,12 @@ async function toolOutcome(
     case 'translate': {
       if (a.talk === true && !ctx.routine)
         return { kind: 'reply', text: openInterpreter(str(a.to)) };
+      // Subtitles for what the phone plays: the captions screen opens, where Android asks.
+      if (a.playing === true && !ctx.routine) {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { openSubtitles } = require('./subtitles') as typeof import('./subtitles');
+        return { kind: 'reply', text: openSubtitles(str(a.to)) };
+      }
       // A made-up or unknown language: said plainly, not an invented translation.
       const no = translateRefusal(str(a.to));
       if (no) return { kind: 'reply', text: no };

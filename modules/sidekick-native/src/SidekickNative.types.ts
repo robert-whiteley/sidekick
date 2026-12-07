@@ -136,6 +136,13 @@ export type SidekickNativeModuleEvents = {
    * speakers apart on screen), whether it was a question to Sidekick and whether Listen kept it.
    */
   onCaption: (event: CaptionEvent) => void;
+  /**
+   * Android, subtitles for what the phone is playing (PlaybackCapture.kt): one line of it as
+   * text, in the language it was spoken in; [at] is when the line began.
+   */
+  onPlaybackLine: (event: { at: number; text: string }) => void;
+  /** The capture of what is playing began or ended ([reason]: why it ended, for the log). */
+  onPlaybackState: (event: { on: boolean; reason: string }) => void;
   /** followUp: said during or right after an answer (no wake word), so the chat continues. */
   /**
    * [heard]: the whole line as heard; [called]: it named Sidekick (the wake word); [voice]: whose

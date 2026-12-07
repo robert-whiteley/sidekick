@@ -79,10 +79,11 @@ class SidekickNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SidekickNative")
 
-    Events("onLlmText", "onWake", "onTranscript", "onPartialTranscript", "onQuestion", "onCaption", "onListenError", "onBargeIn", "onVoiceIdle", "onUsbCamera", "onAudioDevices", "onMediaButton", "onCamera", "onMemoryPressure", "onPicture")
+    Events("onLlmText", "onWake", "onTranscript", "onPartialTranscript", "onQuestion", "onCaption", "onPlaybackLine", "onPlaybackState", "onListenError", "onBargeIn", "onVoiceIdle", "onUsbCamera", "onAudioDevices", "onMediaButton", "onCamera", "onMemoryPressure", "onPicture")
 
     OnCreate {
       MicLoop.listener = { name, body -> sendEvent(name, body) }
+      PlaybackCapture.listener = { name, body -> sendEvent(name, body) }
       // Android's low-memory signals free the big models (they reload on demand); JS drops caches.
       appContext.reactContext?.let { MemoryWatch.install(it) }
       MemoryWatch.listener = { body -> sendEvent("onMemoryPressure", body) }
@@ -104,6 +105,8 @@ class SidekickNativeModule : Module() {
       MicLoop.appAlive = false
       // The captions screen went with the activity: nothing is heard for it any more.
       MicLoop.stopCaptions()
+      // So did the subtitles screen: the capture of what is playing ends with it.
+      PlaybackCapture.stop(context, "screen closed")
     }
     OnActivityEntersForeground { MicLoop.appAlive = true }
 
@@ -459,6 +462,16 @@ class SidekickNativeModule : Module() {
       val text = InterpretAsr.hear(context, kind, dir, language, audio)
       mapOf("text" to text, "ms" to (android.os.SystemClock.elapsedRealtime() - t0).toDouble())
     }
+
+    // Subtitles for what the phone is playing (PlaybackCapture.kt): Android's capture prompt,
+    // then lines as "onPlaybackLine". Resolves "started", "denied", "unsupported",
+    // "no_mic_permission" or "failed".
+    Function("playbackCaptureSupported") { PlaybackCapture.supported }
+    AsyncFunction("playbackCaptureStart") { kind: String, dir: String, language: String, promise: expo.modules.kotlin.Promise ->
+      PlaybackCapture.start(appContext.currentActivity, kind, dir, language) { promise.resolve(it) }
+    }
+    Function("playbackCaptureStop") { PlaybackCapture.stop(context, "stopped") }
+    OnActivityResult { _, payload -> PlaybackCapture.onResult(context, payload.requestCode, payload.resultCode, payload.data) }
 
     // Frees the interpreter's speech model (the conversation ended).
     AsyncFunction("interpretUnload") { InterpretAsr.unload() }
@@ -840,6 +853,8 @@ class SidekickNativeModule : Module() {
 
     OnDestroy {
       MicLoop.listener = null
+      PlaybackCapture.listener = null
+      PlaybackCapture.stop(context, "app closed")
       MemoryWatch.listener = null
       Voice.onIdle = null
       dev.sidekick.engine.usb.UsbCameras.listener = null

@@ -957,7 +957,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'translate',
-    desc: 'translate text into another language, or interpret a spoken conversation with someone who speaks it',
+    desc: 'translate text into another language, or interpret a spoken conversation with someone who speaks it, or subtitle the video or audio my phone is playing',
     kind: 'action',
     args: {
       text: s('the text, or empty for the text in the photo'),
@@ -969,6 +969,10 @@ export const TOOLS: ToolSpec[] = [
       talk: {
         type: 'boolean',
         desc: 'true if I want help talking with a person in that language (to open the interpreter: interpreting between us, both ways, out loud); false for a text to translate',
+      },
+      playing: {
+        type: 'boolean',
+        desc: 'true for subtitles of the video or audio my phone is playing',
       },
     },
   },
