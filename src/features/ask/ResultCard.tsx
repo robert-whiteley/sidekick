@@ -42,7 +42,7 @@ function Weather({ c, theme }: { c: WeatherCard; theme: ChatTheme }) {
               </AppText>
             ) : null}
             {c.lo != null ? (
-              <AppText variant="bodySmall" style={{ color: theme.faint }}>
+              <AppText variant="bodySmall" style={{ color: theme.muted }}>
                 {`low ${deg(c.lo)}`}
               </AppText>
             ) : null}
@@ -51,7 +51,7 @@ function Weather({ c, theme }: { c: WeatherCard; theme: ChatTheme }) {
             {c.words}
           </AppText>
         </View>
-        <AppText variant="bodySmall" style={[styles.where, { color: theme.faint }]}>
+        <AppText variant="bodySmall" style={[styles.where, { color: theme.muted }]}>
           {[c.place, c.when].filter(Boolean).join(' · ')}
         </AppText>
       </View>
@@ -64,7 +64,7 @@ function Weather({ c, theme }: { c: WeatherCard; theme: ChatTheme }) {
         <View style={[styles.strip, { borderTopColor: theme.border }]}>
           {c.hours.map((h, i) => (
             <View key={i} style={styles.cell}>
-              <AppText variant="caption" style={{ color: theme.faint }}>
+              <AppText variant="caption" style={{ color: theme.muted }}>
                 {h.at}
               </AppText>
               <Icon name={skyIcon(h.sky)} size={22} color={theme.text} />
@@ -79,14 +79,14 @@ function Weather({ c, theme }: { c: WeatherCard; theme: ChatTheme }) {
         <View style={[styles.strip, { borderTopColor: theme.border }]}>
           {c.days.map((d, i) => (
             <View key={i} style={styles.cell}>
-              <AppText variant="caption" style={{ color: theme.faint }}>
+              <AppText variant="caption" style={{ color: theme.muted }}>
                 {d.day}
               </AppText>
               <Icon name={skyIcon(d.sky)} size={22} color={theme.text} />
               <AppText variant="bodySmall" style={{ color: theme.text }}>
                 {deg(d.hi)}
               </AppText>
-              <AppText variant="caption" style={{ color: theme.faint }}>
+              <AppText variant="caption" style={{ color: theme.muted }}>
                 {deg(d.lo)}
               </AppText>
             </View>
@@ -100,7 +100,7 @@ function Weather({ c, theme }: { c: WeatherCard; theme: ChatTheme }) {
 function Sum({ c, theme }: { c: MathCard; theme: ChatTheme }) {
   return (
     <Frame theme={theme}>
-      <AppText variant="bodySmall" style={{ color: theme.faint }}>
+      <AppText variant="bodySmall" style={{ color: theme.muted }}>
         {c.expression}
       </AppText>
       <AppText variant="title" style={{ color: theme.text }} selectable>
@@ -122,18 +122,18 @@ function Convert({ c, theme }: { c: ConvertCard; theme: ChatTheme }) {
             {c.to.unit}
           </AppText>
         </View>
-        <Icon name="convert" size={20} color={theme.faint} />
+        <Icon name="convert" size={20} color={theme.muted} />
         <View style={styles.right}>
           <AppText variant="body" style={{ color: theme.text }}>
             {c.from.value}
           </AppText>
-          <AppText variant="bodySmall" style={{ color: theme.faint }}>
+          <AppText variant="bodySmall" style={{ color: theme.muted }}>
             {c.from.unit}
           </AppText>
         </View>
       </View>
       {c.note ? (
-        <AppText variant="caption" style={{ color: theme.faint }}>
+        <AppText variant="caption" style={{ color: theme.muted }}>
           {c.note}
         </AppText>
       ) : null}
@@ -155,7 +155,7 @@ function Time({ c, theme }: { c: TimeCard; theme: ChatTheme }) {
           </AppText>
         </View>
       </View>
-      <AppText variant="caption" style={{ color: theme.faint }}>
+      <AppText variant="caption" style={{ color: theme.muted }}>
         {c.note}
       </AppText>
     </Frame>
@@ -174,8 +174,8 @@ function Events({
   return (
     <Frame theme={theme}>
       <View style={styles.baseline}>
-        <Icon name="calendar" size={20} color={theme.faint} />
-        <AppText variant="bodySmall" style={{ color: theme.faint }}>
+        <Icon name="calendar" size={20} color={theme.muted} />
+        <AppText variant="bodySmall" style={{ color: theme.muted }}>
           {c.heading}
         </AppText>
       </View>
@@ -184,11 +184,11 @@ function Events({
           <>
             <View style={styles.when}>
               {r.day ? (
-                <AppText variant="caption" style={{ color: theme.faint }}>
+                <AppText variant="caption" style={{ color: theme.muted }}>
                   {r.day}
                 </AppText>
               ) : null}
-              <AppText variant="bodySmall" style={{ color: theme.faint }}>
+              <AppText variant="bodySmall" style={{ color: theme.muted }}>
                 {r.time}
               </AppText>
             </View>
@@ -197,7 +197,7 @@ function Events({
                 {r.title}
               </AppText>
               {r.place ? (
-                <AppText variant="caption" style={{ color: theme.faint }}>
+                <AppText variant="caption" style={{ color: theme.muted }}>
                   {r.place}
                 </AppText>
               ) : null}
@@ -222,7 +222,7 @@ function Events({
         );
       })}
       {c.more ? (
-        <AppText variant="caption" style={{ color: theme.faint }}>
+        <AppText variant="caption" style={{ color: theme.muted }}>
           {`…and ${c.more} more`}
         </AppText>
       ) : null}

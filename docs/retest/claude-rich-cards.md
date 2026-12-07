@@ -21,13 +21,13 @@ cover the data, the card for each type and the source rule. Turn Online lookup o
 
 ## Sources
 
-7. **[DEVICE: the phone's browser]** After the weather answer, a small "Sources · 1" chip shows under the answer and nothing else.
+7. **[DEVICE: the phone's browser]** After the weather answer, a small "Sources · 1" link shows under the answer and nothing else.
    Tap it: MET Norway is listed; tapping opens www.met.no in the browser and it loads (before
    this change the link went to api.met.no and showed 403 Forbidden).
-8. **[DEVICE: real web answers]** Ask a question that is looked up on Wikipedia, and a news question. The chip shows "Sources · N",
+8. **[DEVICE: real web answers]** Ask a question that is looked up on Wikipedia, and a news question. The link shows "Sources · N",
    closed. Open it and tap two sources: each loads a normal page. A source that is a service
    address shows its name with no link (nothing to tap).
-9. Ask something answered from a saved note: the same chip, listing "From your memory", with its
+9. Ask something answered from a saved note: the same link, listing "From your memory", with its
    words and (for a saved fact) "Open saved facts".
 
 ## Pass

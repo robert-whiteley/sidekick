@@ -5,9 +5,8 @@ import { Linking, StyleSheet, View } from 'react-native';
 import type { AnswerSource } from '@/engine/answer-source';
 import { humanSourceUrl } from '@/web/source-link';
 import type { WebSource } from '@/web/lookup';
-import { AppText, radius, space, Tappable } from '@/ui';
+import { AppText, space, Tappable } from '@/ui';
 
-import { Icon } from './Icon';
 import type { ChatTheme } from './theme';
 
 /** "Sources · 3": the chip's words. */
@@ -23,8 +22,8 @@ export function sourceMeta(s: WebSource): string {
 const open = (url: string) => void Linking.openURL(url).catch(() => {});
 
 /**
- * Where an answer came from, out of the way: a small "Sources · N" chip that opens the list when
- * tapped (as Perplexity, ChatGPT and Gemini do). Web sources link to their page only when that
+ * Where an answer came from, out of the way: a small underlined "Sources · N" text link in the
+ * secondary colour that opens the list inline when tapped (as Perplexity, ChatGPT and Gemini do). Web sources link to their page only when that
  * is a page a person can read in a browser (source-link.ts); any other is named with no link.
  * The note from memory an answer was drawn from is the same chip: its words, and for a saved
  * fact a way to the Memory page where it can be changed.
@@ -45,16 +44,16 @@ export const SourcesChip = memo(function SourcesChip({
     <View style={styles.wrap}>
       <Tappable
         feedback="dim"
-        style={[styles.chip, { borderColor: theme.border }]}
+        style={styles.link}
+        hitSlop={8}
         onPress={() => setShown((v) => !v)}
         accessibilityRole="button"
         accessibilityState={{ expanded: shown }}
         accessibilityLabel={`${sourcesLabel(count)}. ${shown ? 'Hide' : 'Show'} the sources`}
       >
-        <AppText variant="caption" style={{ color: theme.faint }}>
+        <AppText variant="caption" style={[styles.linkText, { color: theme.muted }]}>
           {sourcesLabel(count)}
         </AppText>
-        <Icon name={shown ? 'collapse' : 'expand'} size={16} color={theme.faint} />
       </Tappable>
       {shown ? (
         <View style={styles.list}>
@@ -87,7 +86,7 @@ export const SourcesChip = memo(function SourcesChip({
                 <AppText variant="bodySmall" tone={url ? 'primary' : undefined} numberOfLines={2}>
                   {s.title}
                 </AppText>
-                <AppText variant="caption" style={{ color: theme.faint }} numberOfLines={1}>
+                <AppText variant="caption" style={{ color: theme.muted }} numberOfLines={1}>
                   {sourceMeta(s)}
                 </AppText>
               </>
@@ -118,16 +117,9 @@ export const SourcesChip = memo(function SourcesChip({
 
 const styles = StyleSheet.create({
   wrap: { alignSelf: 'flex-start', gap: space.xs },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.xxs,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.lg,
-    paddingLeft: space.sm,
-    paddingRight: space.xs,
-    paddingVertical: space.xxs,
-  },
+  // A quiet text link, not a button: small, secondary colour, underlined.
+  link: { alignSelf: 'flex-start', paddingVertical: space.xxs },
+  linkText: { textDecorationLine: 'underline' },
   list: { gap: space.sm, paddingTop: space.xs },
   item: { gap: space.xxs },
   line: { alignSelf: 'flex-start', paddingVertical: space.xs },

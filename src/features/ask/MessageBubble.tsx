@@ -101,7 +101,7 @@ function VersionSwitch({
       />
       <AppText
         variant="bodySmall"
-        style={{ color: theme.faint }}
+        style={{ color: theme.muted }}
         accessibilityLabel={`Version ${i + 1} of ${n}`}
       >
         {`${i + 1}/${n}`}
@@ -285,7 +285,7 @@ export const MessageBubble = memo(function MessageBubble({
       ) : null}
       {!user && m.part ? (
         // One of several things asked at once: which part this reply is for.
-        <AppText variant="bodySmall" style={{ color: theme.faint }}>
+        <AppText variant="bodySmall" style={{ color: theme.muted }}>
           {`${m.part.index + 1} of ${m.part.of} · ${m.part.question}`}
         </AppText>
       ) : null}
@@ -380,7 +380,7 @@ export const MessageBubble = memo(function MessageBubble({
         />
       ) : null}
       {!user && m.stopped && !m.pending ? (
-        <AppText variant="bodySmall" style={{ color: theme.faint }}>
+        <AppText variant="bodySmall" style={{ color: theme.muted }}>
           Stopped
         </AppText>
       ) : null}
@@ -391,7 +391,7 @@ export const MessageBubble = memo(function MessageBubble({
           accessibilityRole="button"
           accessibilityHint="Tell the developer this picture is harmful or wrong"
         >
-          <AppText variant="bodySmall" style={{ color: theme.faint }}>
+          <AppText variant="bodySmall" style={{ color: theme.muted }}>
             Report this picture
           </AppText>
         </Tappable>
