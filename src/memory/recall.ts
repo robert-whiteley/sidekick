@@ -35,6 +35,7 @@ import {
   sortOf,
   spread,
   verifyKeeps,
+  verifySays,
   type Bundle,
   type HeardLine,
   type LookArgs,
@@ -182,12 +183,17 @@ export async function recallContext(
   const fastVec = what && deps.embedFast ? await deps.embedFast(what).catch(() => null) : null;
   const hitsB: FrameHit[] = fastVec && deps.nearestFast ? await deps.nearestFast(fastVec, win) : [];
   const worded: FrameHit[] = what && deps.words ? await deps.words(what, win).catch(() => []) : [];
-  // Each space is gated on its own crowd of similarities (their numbers aren't comparable).
-  const gate = (hits: FrameHit[]) =>
-    confidentMatches(
-      hits.slice(0, 60),
-      hits.map((h) => h.sim),
-    );
+  // Each space is gated on its own crowd of similarities (their numbers aren't comparable). A
+  // count keeps every frame above the threshold, not only those near the best match: the gates
+  // passed one after another are not all as like the words as the clearest one (video_walk R4
+  // counted 1 of 5 gates, 7 Dec).
+  const counting = plan.includes('count');
+  const gate = (hits: FrameHit[]) => {
+    const sims = hits.map((h) => h.sim);
+    if (!counting) return confidentMatches(hits.slice(0, 60), sims);
+    const threshold = confidenceThreshold(sims);
+    return hits.slice(0, 60).filter((h) => h.sim >= threshold);
+  };
   const spaces = [gate(hitsA), gate(hitsB), worded].filter((l) => l.length);
   const threshold = confidenceThreshold((hitsA.length ? hitsA : hitsB).map((h) => h.sim));
   const best = Math.max(0, ...hitsA.map((h) => h.sim), ...hitsB.map((h) => h.sim));
@@ -195,6 +201,20 @@ export async function recallContext(
     `[recall] search ingested=${ingested} big=${hitsA.length} fastq=${fastVec ? 'ok' : 'none'} fast=${hitsB.length} words=${worded.length} best=${best.toFixed(2)} confident=${spaces.map((l) => l.length).join('/') || 'none'}`,
   );
   let matches: FrameHit[] = spaces.length > 1 ? mergeSpaces(spaces) : (spaces[0] ?? []);
+  // Nothing stood out from the crowd: in a small store where the thing is in many frames (the
+  // keys in most of a short video) nothing can stand out, though the best frames hold it. The
+  // nearest few are then checked by Gemma looking at them, which decides (video_keys K1–K3,
+  // video_desk D1: best 0.76, confident none, 7 Dec).
+  let unsure = false;
+  if (!matches.length && what && plan.includes('verify')) {
+    const seen = new Set<number>();
+    matches = [...hitsA, ...hitsB]
+      .sort((a, b) => b.sim - a.sim)
+      .filter((h) => h.path && !seen.has(h.id) && !!seen.add(h.id))
+      .slice(0, VERIFY_MAX);
+    unsure = matches.length > 0;
+    if (unsure) console.log(`[recall] none stood out: checking the nearest ${matches.length}`);
+  }
 
   // Browse by time: "what did I see this morning" with nothing to find. These are picked by
   // time, not by a match, so there is nothing for Gemma to check.
@@ -221,7 +241,7 @@ export async function recallContext(
 
   // Gemma checks the top matches by looking at them, only when the search was unsure.
   let looked = 0;
-  if (plan.includes('verify') && !browsed && what && needsVerify(ranked, threshold)) {
+  if (plan.includes('verify') && !browsed && what && (unsure || needsVerify(ranked, threshold))) {
     const checked: FrameHit[] = [];
     const rejected = new Set<number>();
     looked = Math.min(VERIFY_MAX, ranked.filter((m) => m.path).length);
@@ -232,8 +252,8 @@ export async function recallContext(
       }
       const keep = await deps
         .look(m.path, what)
-        .then(verifyKeeps)
-        .catch(() => true);
+        .then(unsure ? verifySays : verifyKeeps)
+        .catch(() => !unsure);
       if (keep) checked.push(m);
       else rejected.add(m.id);
     }
@@ -274,7 +294,6 @@ export async function recallContext(
     };
   }
   const top = ranked[0];
-  const counting = plan.includes('count');
   const count = counting ? groups.length : undefined;
 
   let images: string[];

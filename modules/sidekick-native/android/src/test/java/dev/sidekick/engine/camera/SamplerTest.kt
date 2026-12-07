@@ -254,17 +254,26 @@ class SamplerTest {
 
   @Test fun aLiveLookGetsTheSharpestRecentFramesNotJustTheNewest() {
     val r = FrameRing<String>()
-    // Frames each second; the newest two are blurred (a moving hand), f6 is sharp.
-    for (i in 0..9) r.add(i * 1_000L, 10, if (i == 6) 100f else if (i >= 8) 2f else 10f, "f$i")
-    assertEquals(listOf("f6"), r.sharpest(1, 9_000).map { it.payload })
-    val two = r.sharpest(2, 9_000).map { it.payload }
-    assertTrue("f6" in two && "f8" !in two && "f9" !in two)
+    // Frames each half second; the newest two are blurred (a moving hand), f16 a second older is sharp.
+    for (i in 0..19) r.add(i * 500L, 10, if (i == 16) 100f else if (i >= 18) 2f else 10f, "f$i")
+    assertEquals(listOf("f16"), r.sharpest(1, 9_500).map { it.payload })
+    val two = r.sharpest(2, 9_500).map { it.payload }
+    assertTrue("f16" in two && "f18" !in two && "f19" !in two)
     // Older than the window is not considered; too few recent frames are filled with the newest.
     val few = FrameRing<String>()
     few.add(0, 10, 50f, "old")
     few.add(20_000, 10, 1f, "new")
     assertEquals(listOf("old", "new"), few.sharpest(2, 20_000).map { it.payload })
     assertTrue(few.sharpest(0, 0).isEmpty())
+  }
+
+  @Test fun aLiveLookShowsWhatIsInViewNowNotASharperSceneSecondsBefore() {
+    val r = FrameRing<String>()
+    // A sign (sharp text) 3 s and 5 s ago, then plain grass and sky (few edges) now.
+    r.add(4_000, 10, 90f, "sign")
+    r.add(6_000, 10, 95f, "sign2")
+    r.add(9_000, 10, 8f, "grass")
+    assertEquals(listOf("grass"), r.sharpest(1, 9_000).map { it.payload })
   }
 
   @Test

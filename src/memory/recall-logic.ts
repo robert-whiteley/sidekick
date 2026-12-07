@@ -198,6 +198,11 @@ export function verifyKeeps(reply: string): boolean {
   return !/^\W*no\b/i.test(reply.trim());
 }
 
+/** For frames that did not stand out (recall's nearest, checked): only a clear yes keeps one. */
+export function verifySays(reply: string): boolean {
+  return /^\W*yes\b/i.test(reply.trim());
+}
+
 /**
  * The matches of two embedding spaces (EmbeddingGemma's, and the fast frame model's when the
  * phone has it) as one list. Each list was gated on its own crowd of similarities (a match must

@@ -272,7 +272,11 @@ const REVIEWED: Record<string, string[]> = {
     'dist.size',
   ],
   // Counts of matches in each search space, and the best similarity (a number).
-  'src/memory/recall.ts': ['ingested', "spaces.map((l) => l.length).join('/') || 'none'"],
+  'src/memory/recall.ts': [
+    'ingested',
+    "spaces.map((l) => l.length).join('/') || 'none'",
+    'matches.length', // how many of the nearest frames Gemma checks
+  ],
   'src/memory/photo-ocr.ts': ['momentId'],
   'src/memory/retention.ts': ['deleted'], // a count of small pictures
   'src/memory/scenes.ts': ['made'], // a count of scenes

@@ -113,7 +113,7 @@ import { askFramePath } from './live-context';
 import { latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { previewFrame, previewOpen } from './camera-preview';
-import { askWithCloserLooks } from './closer-look';
+import { askWithCloserLooks, askWithoutLooks } from './closer-look';
 import { bundlePrompt, lookArgs, type LookArgs } from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
@@ -1383,7 +1383,13 @@ async function answerRequest(
             onText: t,
             onStatus: status,
           })
-        : askChat(prompt, image, t, o),
+        : askWithoutLooks({
+            images: [],
+            prompt,
+            question: questionLine,
+            ask: (p, _pictures, shown) => askChat(p, null, shown, o),
+            onText: t,
+          }),
     onText,
     undefined,
     opts?.part ? opts.part.previous : recent ? lastExchange : undefined,

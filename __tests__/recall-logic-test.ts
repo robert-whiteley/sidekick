@@ -346,7 +346,8 @@ test('recall: nothing matched says so, and a camera that kept nothing says that'
   const miss = await recallContext(
     'Did I see a giraffe?',
     asked({ thing: 'giraffe', earlier: true }),
-    deps({ nearest: async () => crowd }),
+    // Nothing stands out, so the nearest two are checked by looking: no giraffe in them.
+    deps({ nearest: async () => crowd, look: async () => 'no' }),
   );
   expect(miss.none).toBe('matched');
   expect(miss.media).toBeUndefined();

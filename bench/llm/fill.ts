@@ -463,6 +463,14 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
     { earlier: true, during: /oat milk/i },
   ],
   ['look', 'What did I see when Sam was talking about the garden?', { during: /garden/i }],
+  // Past-tense questions the video flows asked: look earlier=false sent them to the live camera
+  // (android-emu video_desk and video_count, 7 Dec).
+  ['look', 'What was in the red box?', { thing: /box/i, earlier: true }],
+  ['look', 'What number was on the card?', { thing: /card/i, earlier: true }],
+  ['look', 'How many mugs were there at most?', { thing: /mug/i, earlier: true, count: true }],
+  ['look', 'How many cars crossed the road?', { thing: /car/i, earlier: true, count: true }],
+  ['look', 'How many traffic cones were there?', { thing: /cone/i, earlier: true, count: true }],
+  ['look', 'Did I pick anything up?', { earlier: true }],
 ];
 
 type Item = {

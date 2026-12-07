@@ -17,6 +17,7 @@ import {
   mayBeLook,
   mayLookAgain,
   MODEL_EDGE,
+  noLookPrompt,
   parseLook,
   partsOf,
   type Region,
@@ -99,7 +100,7 @@ export async function askWithCloserLooks<T extends Pass>(o: {
   }
   // Nothing more in the original than the model is shown: asked as before, no offer.
   if (!size || !canLookCloser(size.width, size.height))
-    return { ...(await o.ask(o.prompt, [o.image], o.onText)), looks: 0 };
+    return { ...(await askWithoutLooks({ ...o, images: [o.image] })), looks: 0 };
   const { width, height } = size;
 
   const shown = (full: string) => {
@@ -165,6 +166,38 @@ export async function askWithCloserLooks<T extends Pass>(o: {
     stats: { ...r.stats, totalMs: spentMs + r.stats.totalMs, ttftMs: spentMs + r.stats.ttftMs },
     looks,
   };
+}
+
+/**
+ * One pass where no closer look can be given ([images] empty: no photo; or one too small). A
+ * reply that still asks for one (LOOK) is never shown: the question is asked once more, told
+ * there is nothing to enlarge, and if it asks again the reply is NOT_SEEN.
+ */
+export async function askWithoutLooks<T extends Pass>(o: {
+  images: string[];
+  prompt: string;
+  question: string;
+  ask: CloserAsk<T>;
+  onText: (full: string) => void;
+}): Promise<T> {
+  const shown = (full: string) => {
+    if (!mayBeLook(full)) o.onText(full);
+  };
+  const r = await o.ask(o.prompt, o.images, shown);
+  if (!parseLook(r.text)) {
+    // A reply that was held back while it might have been LOOK ("LO…") and then was not.
+    if (mayBeLook(r.text)) o.onText(r.text);
+    return r;
+  }
+  console.log(`[look] a closer look asked with none to give: asked again`);
+  const again = await o.ask(noLookPrompt(o.question, o.images.length > 0), o.images, shown);
+  const total = r.stats.totalMs + again.stats.totalMs;
+  if (!parseLook(again.text)) {
+    if (mayBeLook(again.text)) o.onText(again.text);
+    return { ...again, stats: { ...again.stats, totalMs: total } };
+  }
+  o.onText(NOT_SEEN);
+  return { ...again, text: NOT_SEEN, stats: { ...again.stats, totalMs: total } };
 }
 
 /** Every part cut from the original, or null (and nothing left behind) when one can't be. */
