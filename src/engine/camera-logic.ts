@@ -5,14 +5,21 @@ import type { Notice } from './notices';
 /** Video height per image-detail level. */
 const HEIGHT = { low: 480, medium: 720, high: 1080 } as const;
 
+/**
+ * The low-power profile (live-video plan 2.1 #6): 480p at 600 kbit/s is about 0.27 GB an hour
+ * (storage.ts VIDEO_BYTES_PER_HOUR '480p'), and at most one frame looked at a second.
+ */
+export const LOW_POWER = { videoHeight: 480, videoBitrate: 600_000, maxSampleFps: 1 } as const;
+
 /** The live camera's settings from the values in force (Recommended unless changed). */
 export function cameraConfigFor(
   t: Pick<Tuning, 'fps' | 'imageDetail' | 'videoKeepHours'>,
   whileLocked = true,
   lens: 'back' | 'front' | 'wide' | 'tele' = 'back',
   zoom = 1,
+  lowPower = false,
 ) {
-  return {
+  const base = {
     source: 'auto',
     lens,
     zoom,
@@ -21,20 +28,30 @@ export function cameraConfigFor(
     keepVideoHours: t.videoKeepHours,
     whileLocked,
   } satisfies CameraConfig;
+  if (!lowPower) return base;
+  return {
+    ...base,
+    sampleFps: Math.min(t.fps, LOW_POWER.maxSampleFps),
+    videoHeight: Math.min(base.videoHeight, LOW_POWER.videoHeight),
+    videoBitrate: LOW_POWER.videoBitrate,
+    lowPower: true,
+  } satisfies CameraConfig;
 }
 
 /**
  * The iPhone's live camera (LiveCamera.swift): two frames a second, about 1,000 px on the long
  * side (what the chat model reads from a photo), the four newest on hand for "what do you see?".
- * No video and nothing kept, so the rest of the settings do not apply.
+ * No video; the keyframes it keeps while in front become memories ([keepFrames]: not off the
+ * record). The rest of the settings do not apply.
  */
-export function iphoneCameraConfig(lens: 'back' | 'front' = 'back') {
+export function iphoneCameraConfig(lens: 'back' | 'front' = 'back', keepFrames = true) {
   return {
     source: 'phone',
     lens,
     sampleFps: 2,
     keyframeEdge: 1024,
     liveFrames: 4,
+    keepFrames,
   } satisfies CameraConfig;
 }
 

@@ -38,7 +38,7 @@ import {
 import { runParsedCommand } from './quick-commands';
 import { editCall, type EditCall } from './photo-edit-logic';
 import { cameraAskFor } from './ask-camera-logic';
-import { cameraChangeFor } from './camera-settings-logic';
+import { cameraChangeFor, lowPowerSettingFor } from './camera-settings-logic';
 import { runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { runControl } from '@/integrations/phone-controls';
@@ -815,12 +815,19 @@ async function toolOutcome(
           },
         });
       return command({ type: 'camera', on: a.on === true });
-    case 'camera_setting':
+    case 'camera_setting': {
+      const lowPower = lowPowerSettingFor(question);
+      if (lowPower) {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { appSettingTool } = require('./app-settings') as typeof import('./app-settings');
+        return { kind: 'reply', text: await appSettingTool(lowPower) };
+      }
       return command({
         type: 'cameraSetting',
         change: cameraChangeFor(a, question),
         ask: cameraAskFor(a),
       });
+    }
     case 'app_setting': {
       // Loaded on use: it reaches every part of the app the settings touch.
       // eslint-disable-next-line @typescript-eslint/no-require-imports

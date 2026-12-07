@@ -266,4 +266,16 @@ class SamplerTest {
     assertEquals(listOf("old", "new"), few.sharpest(2, 20_000).map { it.payload })
     assertTrue(few.sharpest(0, 0).isEmpty())
   }
+
+  @Test
+  fun lowPowerProfileAnalysesASmallerPictureAndKeepsOneFramePerLongerWindow() {
+    assertEquals(1280 to 960, CaptureProfile.analysisSize(false))
+    assertEquals(640 to 480, CaptureProfile.analysisSize(true))
+    assertTrue(CaptureProfile.windowMs(true) > CaptureProfile.windowMs(false))
+    assertEquals(FrameSampler<Int>().windowMs, CaptureProfile.windowMs(false))
+    // The config reads the flag from JS, off unless asked.
+    assertFalse(CaptureConfig.from(emptyMap()).lowPower)
+    assertTrue(CaptureConfig.from(mapOf("lowPower" to true, "videoHeight" to 480, "videoBitrate" to 600_000)).lowPower)
+    assertEquals(600_000, CaptureConfig.from(mapOf("videoBitrate" to 600_000)).videoBitrate)
+  }
 }

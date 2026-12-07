@@ -59,7 +59,11 @@ jest.mock('@/engine/device-profile', () => ({
     storageReserveGB: 4,
   }),
 }));
-jest.mock('@/engine/settings', () => ({ updateSettings: jest.fn() }));
+const mockSettings: { cameraLowPower?: boolean } = {};
+jest.mock('@/engine/settings', () => ({
+  updateSettings: jest.fn(),
+  getSettings: () => mockSettings,
+}));
 jest.mock('@/engine/storage-guard', () => ({
   forgetSpaceLevel: jest.fn(),
   spaceLevel: () => 'ok',
@@ -146,5 +150,19 @@ describe('the hours filmed', () => {
   it('are the defaults before a whole day is known', () => {
     expect(keepRates().filmHoursPerDay).toBe(8);
     expect(keepRates().measured).toBe(false);
+  });
+});
+
+describe('the low-power camera profile', () => {
+  test('keep estimates use 480p video (about 0.27 GB an hour) while it is on', () => {
+    const { keepRates } = jest.requireActual('@/engine/storage-monitor');
+    const { VIDEO_BYTES_PER_HOUR } = jest.requireActual('@/engine/storage');
+    expect(keepRates().videoBytesPerHour).toBe(VIDEO_BYTES_PER_HOUR['720p']);
+    mockSettings.cameraLowPower = true;
+    try {
+      expect(keepRates().videoBytesPerHour).toBe(VIDEO_BYTES_PER_HOUR['480p']);
+    } finally {
+      mockSettings.cameraLowPower = false;
+    }
   });
 });

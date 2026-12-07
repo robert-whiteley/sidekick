@@ -26,7 +26,8 @@ import { FEED_TAIL_FRAMES } from './recent-view-logic';
  *
  * iPhone: the live camera runs only while Sidekick is in front (LiveCamera.swift). Its newest
  * frames answer "what do you see?" and feed camera watches (frames.ts feedLiveFrame); nothing is
- * filmed, and no frame is kept as a memory.
+ * filmed, and the keyframes it kept while in front become memories like Android's (drained here
+ * every 30 s, given a vector by the idle pass).
  */
 
 const android = Platform.OS === 'android';
@@ -36,6 +37,8 @@ const supported = android || ios;
 const INGEST_MS = 30_000;
 
 let ingestTimer: ReturnType<typeof setInterval> | null = null;
+/** iPhone: the newest frame to the camera watches every 2 s (its kept frames have no vector yet). */
+let watchTimer: ReturnType<typeof setInterval> | null = null;
 const listeners = new Set<(live: boolean) => void>();
 
 export function liveCameraOn(): boolean {
@@ -64,9 +67,9 @@ export function setFastIngest(on: boolean) {
 }
 
 function setIngest(on: boolean) {
-  // iPhone: frames are not memories. Only a running watch needs them, every 2 s.
-  if (ios) return setWatchFeed(on && fast);
-  const every = fast ? FAST_INGEST_MS : INGEST_MS;
+  // iPhone: kept frames are drained every 30 s; a running watch gets the newest frame every 2 s.
+  if (ios) setWatchFeed(on && fast);
+  const every = fast && !ios ? FAST_INGEST_MS : INGEST_MS;
   if (on && ingestTimer && ingestEvery !== every) {
     clearInterval(ingestTimer);
     ingestTimer = null;
@@ -84,17 +87,21 @@ function setIngest(on: boolean) {
 
 /** iPhone: the newest frame goes to the watches while one runs and Live is on. */
 function setWatchFeed(on: boolean) {
-  if (on && !ingestTimer)
-    ingestTimer = setInterval(() => void feedLiveFrame().catch(() => 0), FAST_INGEST_MS);
-  if (!on && ingestTimer) {
-    clearInterval(ingestTimer);
-    ingestTimer = null;
+  if (on && !watchTimer)
+    watchTimer = setInterval(() => void feedLiveFrame().catch(() => 0), FAST_INGEST_MS);
+  if (!on && watchTimer) {
+    clearInterval(watchTimer);
+    watchTimer = null;
   }
 }
 
 /** The recorder's settings plus the on-phone models it embeds and reads text with. */
 function config() {
-  if (ios) return iphoneCameraConfig(getSettings().cameraLens === 'front' ? 'front' : 'back');
+  if (ios)
+    return iphoneCameraConfig(
+      getSettings().cameraLens === 'front' ? 'front' : 'back',
+      !getSettings().offTheRecord,
+    );
   const ocr =
     isDownloaded(OCR_FILES.det) && isDownloaded(OCR_FILES.rec) && isDownloaded(OCR_FILES.dict);
   return {
@@ -103,6 +110,7 @@ function config() {
       getSettings().cameraWhileLocked !== false,
       liveLens(getSettings()),
       getSettings().cameraLens === 'front' ? 1 : (getSettings().cameraZoom ?? 1),
+      getSettings().cameraLowPower === true,
     ),
     embedModelPath: isDownloaded(EMBEDDER_FILE) ? modelPath(EMBEDDER_FILE) : null,
     dims: EMBED_DIMS,

@@ -12,6 +12,7 @@ import {
   noteAlert,
   scoreFrame,
   type Watch,
+  watchMedia,
 } from './focus-logic';
 import { askLlmInBackground, llmBusy } from './llm';
 import { EMBEDDER_FILE } from './models';
@@ -129,7 +130,7 @@ async function onFrames(frames: { at: number; path: string; vector: number[] }[]
         const confirmed = await confirm(w, f.path, v === 'strong');
         if (confirmed === null) continue;
         const keep = noteAlert(w, f.vector, f.at);
-        say(w, f.at, confirmed);
+        say(w, f.at, f.path, confirmed);
         if (!keep) removeWatches([w.id]);
       } finally {
         checking = false;
@@ -157,14 +158,19 @@ async function confirm(w: Watch, path: string, strong: boolean): Promise<boolean
   }
 }
 
-function say(w: Watch, at: number, confirmed: boolean) {
+function say(w: Watch, at: number, path: string, confirmed: boolean) {
   const text = alertText(w.what, confirmed);
+  // The card ends with the moment: a clip from a few seconds before, while video is kept
+  // (Android; the iPhone camera keeps no video, so its card shows the frame).
+  const video = Platform.OS === 'android' && (getSettings().videoKeepHours ?? 1) > 0;
+  console.log(`[watch] seen confirmed=${confirmed ? '1' : '0'} clip=${video ? 'video' : 'photo'}`);
   notices.post(
     {
       key: `focus:${w.id}:${at}`,
       app: true,
       kind: 'decision',
       text,
+      media: watchMedia(at, path, video),
       actions: w.every
         ? [{ label: 'Stop watching', id: 'stop' }]
         : [{ label: 'Keep watching', id: 'again' }],

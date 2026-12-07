@@ -441,3 +441,35 @@ export function whenText(t: number, now: Date): string {
     return `on ${WEEKDAYS[d.getDay()][0].toUpperCase()}${WEEKDAYS[d.getDay()].slice(1)} at ${time}`;
   return `on ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} at ${time}`;
 }
+
+// --- Speed and heading as context for what the camera saw (live-video plan 2.2 #15) ---
+
+/** Fixes this close to a moment tell how the phone was moving then. */
+export const MOTION_REACH_MS = 5 * MIN;
+/** Less than this between the first and last fix: no heading (GPS wander). */
+const HEADING_MIN_M = 30;
+
+/**
+ * How the phone was moving around [t], from the location fixes (maths only): "about 5 km/h,
+ * heading north-east", "not moving", or null when there are too few fixes. Numbers, not
+ * activities: the model reads "5 km/h" as walking itself.
+ */
+export function motionText(fixes: Fix[], t: number): string | null {
+  const near = fixes
+    .filter((f) => f.source !== 'parked' && Math.abs(f.at - t) <= MOTION_REACH_MS)
+    .sort((a, b) => a.at - b.at);
+  if (!near.length) return null;
+  const reported = near.map((f) => f.speedMs).filter((s): s is number => s != null && s >= 0);
+  const a = near[0];
+  const b = near[near.length - 1];
+  const dist = near.length > 1 ? haversineM(a, b) : 0;
+  const dt = (b.at - a.at) / 1000;
+  let speed: number | null = null;
+  if (reported.length) speed = [...reported].sort((x, y) => x - y)[Math.floor(reported.length / 2)];
+  else if (dt >= 20) speed = dist / dt;
+  if (speed == null) return null;
+  const kmh = Math.round(speed * 3.6);
+  if (kmh < 1) return 'not moving';
+  const heading = dist >= HEADING_MIN_M ? `, heading ${bearingWord(a, b)}` : '';
+  return `about ${kmh} km/h${heading}`;
+}

@@ -81,7 +81,9 @@ class PhoneCameraSource(private val ctx: Context, private val cfg: CaptureConfig
       ImageAnalysis.Builder()
         // 4:3 is the sensor's whole field of view; 16:9 cuts a quarter of it off top and bottom (the
         // phone check found frames tighter than the Camera app's picture and signs cut off).
-        .setResolutionSelector(selectorFor(Size(1280, 960), fullView = true))
+        .setResolutionSelector(
+          CaptureProfile.analysisSize(cfg.lowPower).let { (w, h) -> selectorFor(Size(w, h), fullView = true) },
+        )
         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
         .build()

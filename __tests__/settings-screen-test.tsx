@@ -118,7 +118,7 @@ test('camera page marks Recommended values for this phone', async () => {
 test('on iPhone the camera page says the live camera works while the app is open', async () => {
   await render(<CameraAudioSettings />);
   expect(screen.getByText(/live camera works while Sidekick is open/)).toBeTruthy();
-  expect(screen.getByText(/nothing is recorded/)).toBeTruthy();
+  expect(screen.getByText(/nothing is recorded while it is closed/)).toBeTruthy();
   expect(screen.getByText('Remember photos')).toBeTruthy();
 });
 

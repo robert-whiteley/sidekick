@@ -3,6 +3,7 @@ import {
   parseFrames,
   planCameraChange,
   type CameraState,
+  lowPowerSettingFor,
 } from '../src/engine/camera-settings-logic';
 import { NOT_IN_ROUTINES, validateCall } from '../src/engine/tools-logic';
 
@@ -101,4 +102,19 @@ describe('cameraChangeFor', () => {
     );
     expect(plan?.reply).toBe('Already at the fewest frames, 1 frame every 2 seconds.');
   });
+});
+
+test('the low-power camera, sent to camera_setting, becomes the app setting it names', () => {
+  expect(lowPowerSettingFor('Turn on the low-power camera')).toEqual({
+    do: 'on',
+    setting: 'camera_low_power',
+  });
+  expect(lowPowerSettingFor('Turn off the low-power camera')).toEqual({
+    do: 'off',
+    setting: 'camera_low_power',
+  });
+  expect(lowPowerSettingFor('Switch the camera to low power')?.do).toBe('on');
+  expect(lowPowerSettingFor('Is the low power camera on?')?.do).toBe('get');
+  expect(lowPowerSettingFor('Use the selfie camera')).toBeNull();
+  expect(lowPowerSettingFor('Lower the image detail')).toBeNull();
 });
