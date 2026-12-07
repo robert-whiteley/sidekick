@@ -96,6 +96,7 @@ import {
   readBackText,
 } from './readback-logic';
 import { askLlm } from './llm';
+import { checkThenRequest } from './permission-guard';
 import { getSettings } from './settings';
 import { noteDraft, record } from './activity';
 
@@ -1230,9 +1231,10 @@ export async function runAction(id: string): Promise<Draft> {
         let direct = isOn('calls', 'direct');
         if (direct) {
           const p = 'android.permission.CALL_PHONE' as const;
-          direct =
-            (await PermissionsAndroid.check(p)) ||
-            (await PermissionsAndroid.request(p)) === 'granted';
+          direct = await checkThenRequest(
+            () => PermissionsAndroid.check(p),
+            async () => (await PermissionsAndroid.request(p)) === 'granted',
+          );
         }
         if (!native.call(d.fields.to, direct)) return finish(d, 'failed', 'No phone app');
         return finish(d, 'sent', direct ? 'Calling' : 'Opened the dialler: tap Call');

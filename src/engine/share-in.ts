@@ -9,6 +9,7 @@ import { AppState, Platform } from 'react-native';
 
 import { integrationsNative } from '@/integrations/native';
 import { isJustLink } from './shared-doc-logic';
+import { askingPermission } from './permission-guard';
 
 export type SharedItem = {
   text?: string;
@@ -109,7 +110,7 @@ export function watchShares(onItem: (item: SharedItem) => void): () => void {
   check();
   const sub = n?.addListener?.('onShared', check);
   const app = AppState.addEventListener('change', (s) => {
-    if (s === 'active') check();
+    if (s === 'active' && !askingPermission()) check();
   });
   return () => {
     sub?.remove();

@@ -34,7 +34,10 @@ jest.mock('../modules/sidekick-native', () => ({
 }));
 jest.mock('expo-keep-awake', () => ({ useKeepAwake: () => mockKeepAwake() }));
 jest.mock('expo-camera', () => ({
-  Camera: { requestMicrophonePermissionsAsync: async () => ({ granted: true }) },
+  Camera: {
+    getMicrophonePermissionsAsync: async () => ({ granted: true }),
+    requestMicrophonePermissionsAsync: async () => ({ granted: true }),
+  },
 }));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: () => true, replace: jest.fn() },

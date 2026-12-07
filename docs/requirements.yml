@@ -2069,3 +2069,14 @@ requirements:
       - 'doc: docs/research/kv-cache-and-continuous-context.md'
     device: 'docs/retest/claude-kv-cache.md: time every hardware option'
     note: 'LiteRT-LM 0.20.0 has one backend for read and write together, so GPU read plus CPU write is not available; the model backend is already chosen by measurement (backend-choice.ts).'
+  - id: perm-no-request-loop
+    req: 'Opening a screen that needs a permission already granted never starts the system permission screen, and our own permission question never makes the app stop and start itself again (Live captions looped on/off and closed the app on the Pixel 5)'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/captions-permission-loop-test.tsx'
+      - 'test: __tests__/permission-check-first-test.ts'
+      - 'file: src/engine/permission-guard.ts'
+    device: 'docs/retest/feat-listen-captions.md: open Live captions with the microphone allowed'
+    note: 'Every request*PermissionsAsync / PermissionsAndroid.request call looks first (checkThenRequest, ensureMicrophone), and AppState handlers that start or stop work ignore changes while our own question is open (askingPermission).'
