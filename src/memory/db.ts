@@ -501,7 +501,7 @@ async function rekeyToRaw(old: DB, key: string, raw: string, where: object): Pro
     // Re-keying does not work in WAL mode: everything is folded into the file first.
     old.executeSync('PRAGMA journal_mode = DELETE');
     if (backup.exists) backup.delete();
-    file.copy(backup);
+    await file.copy(backup);
     copied = true;
     old.executeSync(`PRAGMA rekey = "${raw}"`);
     closeQuietly(old);
@@ -525,7 +525,7 @@ async function rekeyToRaw(old: DB, key: string, raw: string, where: object): Pro
       try {
         const file = new File(uri(path));
         if (file.exists) file.delete();
-        backup.move(file);
+        await backup.move(file);
       } catch (e2) {
         console.log(`[db] the copy could not be put back: ${errorLabel(e2)}`);
       }
