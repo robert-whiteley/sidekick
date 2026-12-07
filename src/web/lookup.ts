@@ -246,7 +246,8 @@ const writeAside = (prompt: string) => askLlmAside(prompt, MODEL_QUERY_MAX_TOKEN
  * searched by the rules with its question alone), with a short system prompt to read.
  */
 const writeForAnswer = (prompt: string) => askLlmSide(prompt, QUERY_SYSTEM, MODEL_QUERY_MAX_TOKENS);
-const QUERY_SYSTEM = 'You write web searches for a phone assistant. Reply with one line only.';
+export const QUERY_SYSTEM =
+  'You write web searches for a phone assistant. Reply with one line only.';
 
 /**
  * The words for the "Search the web in your browser" link, worked out when it is tapped: Gemma's
@@ -294,6 +295,25 @@ export type LookupDeps = {
   ) => Promise<ModelQuery | null>;
   now: () => Date;
 };
+
+/**
+ * Gemma's search plan for [question] through [write] (a side pass with its own system prompt),
+ * with no time budget: the bench's way in, the app's passes go through LookupDeps.writeQuery.
+ */
+export async function writeQueryWith(
+  question: string,
+  names: string[],
+  previous: Earlier | string | undefined,
+  today: Date,
+  write: (prompt: string, system: string, maxTokens: number) => Promise<string>,
+): Promise<ModelQuery | null> {
+  const text = await write(
+    modelQueryPrompt(question, previous, today),
+    QUERY_SYSTEM,
+    MODEL_QUERY_MAX_TOKENS,
+  ).catch(() => '');
+  return text ? parseModelQuery(text, names) : null;
+}
 
 async function knownNames(): Promise<string[]> {
   return (await listSpeakers().catch(() => []))
@@ -419,4 +439,33 @@ export async function askWithLookup<T extends Asked>(
     webQuery,
     offline,
   };
+}
+
+/**
+ * askWithLookup with named arguments (the bench's way in, bench/llm/lookup.ts): [lookup] is the
+ * sorter's choice of a lookup, [news] its news reading.
+ */
+export function answerWithLookup<T extends Asked>(a: {
+  question: string;
+  build: (webPart: string) => string;
+  ask: (prompt: string, onText: (full: string) => void) => Promise<T>;
+  deps: LookupDeps;
+  lookup: boolean;
+  news?: boolean;
+  previous?: Earlier | string;
+  follows?: boolean;
+  onText?: (full: string) => void;
+  onStatus?: (line: string) => void;
+}) {
+  return askWithLookup(
+    a.question,
+    false,
+    a.build,
+    (p, t) => a.ask(p, t),
+    a.onText ?? (() => {}),
+    a.deps,
+    a.previous,
+    a.onStatus,
+    { force: a.lookup, news: a.news, follows: a.follows },
+  );
 }

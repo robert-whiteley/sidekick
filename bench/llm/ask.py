@@ -21,8 +21,8 @@ its photos: each is shrunk to the item's "edge" px (the app's ModelImage.kt; "#x
 name first cuts that part from the file's own pixels, the app's imageRegion) and read at the
 item's "visual_tokens" image tokens (LlmEngine.kt's visual token budget). A history turn may
 carry the photo it was asked with as a third entry. Needs Pillow; the engine then loads its
-vision encoder too. BENCH_DIR/times.json gets, per prompt, the seconds it took and the tokens
-read and written.
+vision encoder too. BENCH_DIR/times.json gets, per prompt, the seconds it took (every bench) and, with photos, the
+tokens read and written.
 
 Reading the system prompt once: the package's Conversation has no way to read its system prompt
 before the first message (the app's Kotlin API has: prefillPrefaceOnInit), so a copy of an unread
@@ -235,11 +235,12 @@ for n, it in enumerate(items):
             reply = ask_fast(it) if prefill else None
             fast += reply is not None
             out.append(ask_conversation(it) if reply is None else reply)
+            # Seconds only (the lookup bench's time per case); the token counts are the photos'.
+            timings[it['id']] = {'secs': round(time.time() - t0, 2), 'prefill': 0, 'decode': 0}
         times.append(time.time() - t0)
     replies[it['id']] = out if runs > 1 else out[0]
     json.dump(replies, open(path, 'w'), ensure_ascii=False)
-    if photos:
-        json.dump(timings, open(times_path, 'w'))
+    json.dump(timings, open(times_path, 'w'))
     if (n + 1) % 100 == 0:
         print(f'  {n + 1}/{len(items)} after {time.time() - t_start:.0f} s', flush=True)
 print(f'asked {len(items)} x {runs}, median {statistics.median(times) if times else 0:.2f} s'
