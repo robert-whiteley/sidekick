@@ -82,4 +82,16 @@ describe('gap alarms and settings', () => {
     );
     expect(setDnd).toHaveBeenLastCalledWith(true, 0);
   });
+
+  it('"When is my next alarm?" with time unknown reads the next alarm (Pixel D19)', async () => {
+    const out = await runTool(
+      'alarm',
+      { time: 'unknown' },
+      'When is my next alarm?',
+      { log: () => {} } as never,
+      new Date(),
+    );
+    expect(out).not.toBeNull();
+    expect(JSON.stringify(out)).not.toContain('"intent"');
+  });
 });

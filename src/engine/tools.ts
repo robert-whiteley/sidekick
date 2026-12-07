@@ -580,9 +580,13 @@ async function toolOutcome(
     case 'alarm': {
       const m = /^(\d{1,2})[:.](\d{2})$/.exec(str(a.time));
       const bad = !m || +m[1] > 23 || +m[2] > 59;
+      const asksNext =
+        !m &&
+        !['cancel', 'snooze', 'show'].includes(str(a.do)) &&
+        /\b(when|what time|next)\b.*\balarm/i.test(question);
       if (a.do === 'show') return intent({ type: 'showAlarms' });
       // The next alarm is read from the phone (AlarmManager.getNextAlarmClock), not the calendar.
-      if (a.do === 'next') {
+      if (a.do === 'next' || asksNext) {
         /* eslint-disable @typescript-eslint/no-require-imports */
         const status =
           require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
