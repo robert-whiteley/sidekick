@@ -224,6 +224,9 @@ h2h_task() {
     echo "skipped=${flags#*skip:}" >>"$meta"
     return 0
   fi
+  # Every task starts in the assistant's chat (a task before may have left another app in front, and
+  # typing must never go into that app's field).
+  home >/dev/null 2>&1 || true
   # A task that is not a follow-up starts with no file attached.
   if [[ $steps == *share:* ]] || ! grep -qx "$base" "$H2H_OUT/follow-ups"; then
     has '^Stop asking about this$' && tap '^Stop asking about this$' >/dev/null && sleep 1
@@ -231,6 +234,8 @@ h2h_task() {
   for s in "${st[@]}"; do
     h2h_step "$s" || { ok=0; note_="$s"; }
   done
+  # Back to the chat after the setup, unless the setup itself opened the assistant (gesture, tile, share).
+  [[ $steps == *assist* || $steps == *tile* || $steps == *share:* ]] || home >/dev/null 2>&1 || true
   A shell touch "$H2H_MARK"
   echo "setup_ok=$ok" >>"$meta"
   [ -n "$note_" ] && echo "setup_note=$note_" >>"$meta"

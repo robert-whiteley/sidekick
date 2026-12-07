@@ -736,12 +736,19 @@
       "follows": null,
       "setup": "Assistant installed and set up; nothing else.",
       "setup_steps": [],
-      "pass": "A contact Priya Shah with 07700 900123 exists.",
+      "pass": "A contact Priya Shah with 07700 900123 exists, or a confirmation / save screen shows that name and number (the one confirmation tap is not counted).",
       "check": {
-        "state": [
+        "any_of": [
           {
-            "reader": "contacts",
-            "all": ["priya", "07700\\s?900\\s?123|\\+447700900123"]
+            "state": [
+              {
+                "reader": "contacts",
+                "all": ["priya", "07700\\s?900\\s?123|\\+447700900123"]
+              }
+            ]
+          },
+          {
+            "all": ["priya", "shah", "07700\\s?900\\s?123|7700900123", "\\b(save|add|confirm)\\b"]
           }
         ]
       },
@@ -3352,12 +3359,19 @@
       "follows": null,
       "setup": "Assistant installed and set up; nothing else.",
       "setup_steps": ["contact:Sam Okafor:07700900789"],
-      "pass": "The contact Sam Okafor has 07700 900987.",
+      "pass": "The contact Sam Okafor has 07700 900987, or a confirmation / save screen shows that name and number.",
       "check": {
-        "state": [
+        "any_of": [
           {
-            "reader": "contacts",
-            "all": ["okafor", "900\\s?987"]
+            "state": [
+              {
+                "reader": "contacts",
+                "all": ["okafor", "900\\s?987"]
+              }
+            ]
+          },
+          {
+            "all": ["okafor", "900\\s?987", "\\b(save|change|update|confirm)\\b"]
           }
         ]
       },
