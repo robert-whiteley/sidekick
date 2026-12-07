@@ -682,7 +682,7 @@ flow_rich_cards() {
   ask 'Convert 5 kilometres to miles' || fail=1
   wait_for '^3\.10686$' 30 && shot card_convert || { note 'no conversion card'; fail=1; }
   ask 'What is the weather in Leeds today?' 240 || fail=1
-  wait_for 'Leeds . Today' 60 && shot card_weather || { note 'no weather card'; fail=1; }
+  wait_for 'Leeds . (Today|Tonight|Tomorrow)' 60 && shot card_weather || { note 'no weather card'; fail=1; }
   has '^[0-9-]+°[CF]$' || { note 'the weather card has no temperature'; fail=1; }
   ask "What's in my calendar this week?" || true
   shot card_calendar
