@@ -1,4 +1,8 @@
-import { createEventInCalendarAsync, requestCalendarPermissionsAsync } from 'expo-calendar/legacy';
+import {
+  createEventInCalendarAsync,
+  getCalendarPermissionsAsync,
+  requestCalendarPermissionsAsync,
+} from 'expo-calendar/legacy';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
@@ -10,6 +14,7 @@ import { digestText, type Followup } from '@/memory/followup-logic';
 import { listFollowups, onFollowupsChange, rollRepeats } from '@/memory/followups';
 import { nextOccurrence, repeatTriggers } from '@/memory/repeat-logic';
 import { errorLabel } from './log';
+import { whileAsking } from './permission-guard';
 
 /**
  * Local notifications for approved reminders (the daily briefing is now a routine: routines.ts). Everything is
@@ -35,7 +40,7 @@ export async function askNotificationPermission(): Promise<boolean> {
   const now = await Notifications.getPermissionsAsync();
   if (now.granted) return true;
   if (!now.canAskAgain) return false;
-  return (await Notifications.requestPermissionsAsync()).granted;
+  return whileAsking(async () => (await Notifications.requestPermissionsAsync()).granted);
 }
 
 /** Android 12+: without "Alarms & reminders" access reminders may arrive a few minutes late. */
@@ -46,7 +51,8 @@ export async function exactRemindersAllowed(): Promise<boolean> {
 
 export async function allowExactReminders(): Promise<boolean> {
   if (Platform.OS !== 'android') return true;
-  return (await Notifications.requestExactAlarmPermissionsAsync()).granted;
+  if ((await Notifications.getExactAlarmPermissionsAsync()).granted) return true;
+  return whileAsking(async () => (await Notifications.requestExactAlarmPermissionsAsync()).granted);
 }
 
 let chain: Promise<void> = Promise.resolve();
@@ -228,7 +234,9 @@ export async function addToCalendar(f: Pick<Followup, 'title' | 'dueAt' | 'allDa
     await createEventInCalendarAsync(event);
   } catch (e) {
     // iOS 16 and older need calendar access before showing the screen.
-    if (Platform.OS !== 'ios' || !(await requestCalendarPermissionsAsync()).granted) throw e;
+    if (Platform.OS !== 'ios') throw e;
+    const have = (await getCalendarPermissionsAsync()).granted;
+    if (!have && !(await whileAsking(() => requestCalendarPermissionsAsync())).granted) throw e;
     await createEventInCalendarAsync(event);
   }
 }

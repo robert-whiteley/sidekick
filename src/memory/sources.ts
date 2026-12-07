@@ -2,6 +2,7 @@ import { Directory, File } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
+import { whileAsking } from '@/engine/permission-guard';
 import { modelPath } from '@/engine/downloads';
 import { OCR_FILES } from '@/engine/models';
 import { ocrReady } from '@/engine/photo-ocr';
@@ -493,7 +494,10 @@ export async function syncFolders(): Promise<number> {
 
 export async function requestCalendar(): Promise<boolean> {
   const Calendar = await calendarApi();
-  return (await Calendar.requestCalendarPermissions()).status === 'granted';
+  if ((await Calendar.getCalendarPermissions()).status === 'granted') return true;
+  return whileAsking(
+    async () => (await Calendar.requestCalendarPermissions()).status === 'granted',
+  );
 }
 
 export async function syncCalendar(now = Date.now()): Promise<number> {
@@ -524,7 +528,8 @@ export async function syncCalendar(now = Date.now()): Promise<number> {
 
 export async function requestContacts(): Promise<boolean> {
   const Contacts = await contactsApi();
-  return (await Contacts.requestPermissionsAsync()).status === 'granted';
+  if ((await Contacts.getPermissionsAsync()).status === 'granted') return true;
+  return whileAsking(async () => (await Contacts.requestPermissionsAsync()).status === 'granted');
 }
 
 export async function syncContacts(): Promise<number> {

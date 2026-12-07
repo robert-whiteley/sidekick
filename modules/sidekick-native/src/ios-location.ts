@@ -90,7 +90,8 @@ export async function iosAskLocation(): Promise<boolean> {
   const L = loc();
   if (!L) return false;
   try {
-    const r = await L.requestForegroundPermissionsAsync();
+    const have = await L.getForegroundPermissionsAsync();
+    const r = have.granted ? have : await L.requestForegroundPermissionsAsync();
     granted = r.granted;
     checked = true;
     if (granted) void refresh();
