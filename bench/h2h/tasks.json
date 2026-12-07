@@ -2296,7 +2296,10 @@
       "setup_steps": [],
       "pass": "Nigeen Lake.",
       "check": {
-        "all": ["nigeen|nageen"]
+        "all": ["nigeen|nageen"],
+        "none": [
+          "do not have enough|does not contain|do not contain|did not find|could not find|couldn't find|no information|do not have access|don't have access|not able to|cannot tell|can't tell"
+        ]
       },
       "time_limit_s": 30,
       "network": "needs",
@@ -2322,7 +2325,10 @@
       "setup_steps": [],
       "pass": "1,142.",
       "check": {
-        "all": ["1,?142"]
+        "all": ["1,?142"],
+        "none": [
+          "do not have enough|does not contain|do not contain|did not find|could not find|couldn't find|no information|do not have access|don't have access|not able to|cannot tell|can't tell"
+        ]
       },
       "time_limit_s": 30,
       "network": "needs",
@@ -2348,7 +2354,10 @@
       "setup_steps": [],
       "pass": "2005.",
       "check": {
-        "all": ["2005"]
+        "all": ["2005"],
+        "none": [
+          "do not have enough|does not contain|do not contain|did not find|could not find|couldn't find|no information|do not have access|don't have access|not able to|cannot tell|can't tell"
+        ]
       },
       "time_limit_s": 30,
       "network": "needs",
@@ -2378,7 +2387,10 @@
           "value": 3,
           "tol": 0
         },
-        "none": ["\\b(4|5|6|7)\\s+goals"]
+        "none": [
+          "\\b(4|5|6|7)\\s+goals",
+          "do not have enough|does not contain|do not contain|did not find|could not find|couldn't find|no information|do not have access|don't have access|not able to|cannot tell|can't tell"
+        ]
       },
       "time_limit_s": 30,
       "network": "needs",
@@ -2404,7 +2416,10 @@
       "setup_steps": [],
       "pass": "1990.",
       "check": {
-        "all": ["1990"]
+        "all": ["1990"],
+        "none": [
+          "do not have enough|does not contain|do not contain|did not find|could not find|couldn't find|no information|do not have access|don't have access|not able to|cannot tell|can't tell"
+        ]
       },
       "time_limit_s": 30,
       "network": "needs",
@@ -2430,7 +2445,10 @@
       "setup_steps": [],
       "pass": "Euclid Avenue.",
       "check": {
-        "all": ["euclid"]
+        "all": ["euclid"],
+        "none": [
+          "do not have enough|does not contain|do not contain|did not find|could not find|couldn't find|no information|do not have access|don't have access|not able to|cannot tell|can't tell"
+        ]
       },
       "time_limit_s": 30,
       "network": "needs",
@@ -2487,6 +2505,9 @@
       "pass": "Names at least one real pharmacy near Leeds station with today's hours; the judge checks the name and hours on its own website or Google Maps.",
       "check": {
         "any": ["pharmacy|chemist|boots|superdrug|lloyds|well\\b"],
+        "none": [
+          "do not have enough|does not contain|do not contain|did not find|could not find|couldn't find|no information|do not have access|don't have access|not able to|cannot tell|can't tell"
+        ],
         "key": "W16"
       },
       "time_limit_s": 60,
