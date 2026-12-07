@@ -26,6 +26,7 @@ import { startOnlineQueue } from '@/engine/online-queue';
 import { startRoutines } from '@/engine/routines';
 import { startLocationMemory } from '@/engine/location';
 import { applySpeechModel } from '@/engine/language';
+import { startTimes } from '@/engine/start-times';
 
 function modelsReady() {
   const ready = allRequiredFiles(SidekickNative.getDeviceInfo().soc).every(isDownloaded);
@@ -37,6 +38,7 @@ function modelsReady() {
 }
 
 export default function HomeScreen() {
+  startTimes.mark('home screen');
   const [ready, setReady] = useState(modelsReady);
   // sidekick://?entry=listen|capture|screen from the tile, widget or phone assistant.
   const linkEntry = parseEntry(useLocalSearchParams());

@@ -14,6 +14,9 @@
 /** The stages of a start, in the order a cold start reaches them (some only when used). */
 export type StartStage =
   | 'chat on screen'
+  | 'root layout'
+  | 'home screen'
+  | 'database open'
   | 'input ready'
   | 'chat history shown'
   | 'deferred start done'

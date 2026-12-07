@@ -700,6 +700,8 @@ flow_cold_start() {
     input=$(start_mark 'input ready')
     hist=$(start_mark 'chat history shown')
     deferred=$(start_mark 'deferred start done')
+    echo "  marks (ms from the JS runtime's start): root layout $(start_mark 'root layout'), home screen $(start_mark 'home screen'), database open $(start_mark 'database open'), model ready $(start_mark 'model ready')" | tee -a "$LOGS/results.txt"
+    grep -a '\[db\] opened' "$LOGS/app.log" | tail -1 | sed 's/^.*\[db\]/  [db]/' | tee -a "$LOGS/results.txt"
     echo "cold start $i: am start -W total ${total:-?} ms (wait ${wait:-?} ms); input ready ${input:-?} ms; latest messages ${hist:-?} ms; deferred start done ${deferred:-?} ms (JS clock)" | tee -a "$LOGS/results.txt"
     [ -n "${COLD_INPUT_MAX_MS:-}" ] && [ "${input:-999999}" -gt "$COLD_INPUT_MAX_MS" ] && fail=1
     [ -n "${COLD_HISTORY_MAX_MS:-}" ] && [ "${hist:-999999}" -gt "$COLD_HISTORY_MAX_MS" ] && fail=1
