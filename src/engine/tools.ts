@@ -542,6 +542,15 @@ async function toolOutcome(
       const m = /^(\d{1,2})[:.](\d{2})$/.exec(str(a.time));
       const bad = !m || +m[1] > 23 || +m[2] > 59;
       if (a.do === 'show') return intent({ type: 'showAlarms' });
+      // The next alarm is read from the phone (AlarmManager.getNextAlarmClock), not the calendar.
+      if (a.do === 'next') {
+        /* eslint-disable @typescript-eslint/no-require-imports */
+        const status =
+          require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        const r = await status.phoneStatusData('sound' as PhoneStatusKind, '', now.getTime());
+        return 'data' in r ? { kind: 'answer', data: r.data } : { kind: 'reply', text: r.text };
+      }
       if (a.do === 'snooze') return intent({ type: 'snoozeAlarm' });
       // "Turn off my 7am alarm": the Clock app is asked to dismiss it (no time: the next one).
       if (a.do === 'cancel')
@@ -1001,9 +1010,11 @@ function settingControl(a: Record<string, unknown>): Control {
         percent:
           level !== undefined
             ? Math.round(level)
-            : change === 'auto' || change === 'up' || change === 'down'
-              ? change
-              : 'up',
+            : change === 'max'
+              ? 100
+              : change === 'auto' || change === 'up' || change === 'down'
+                ? change
+                : 'up',
       };
     case 'volume': {
       const stream = (VOLUME_STREAMS as readonly string[]).includes(str(a.stream))
