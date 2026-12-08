@@ -734,6 +734,23 @@ describe('finding the right page', () => {
     expect(top.map((h) => h.title)).toEqual(['Belmira', 'Antioquia Department']);
   });
 
+  test('words standing together as in the question count (W09: the jewel in the ring)', () => {
+    const hits = [
+      hit('Nigeen Lake', 'Nigeen Lake is sometimes referred to as "the jewel in the ring".'),
+      hit(
+        'Dal Lake',
+        'Dal Lake is a lake in Srinagar, known as the "Jewel in the crown of Kashmir".',
+      ),
+      hit('Wular Lake', 'Wular Lake is one of the largest fresh water lakes in Asia, in Kashmir.'),
+    ];
+    const top = rankCandidates(
+      hits,
+      'Which lake in Kashmir, India, is known as "the jewel in the ring"?',
+      'Kashmir lake jewel in the ring',
+    );
+    expect(top[0].title).toBe('Nigeen Lake');
+  });
+
   test("with nothing to tell them apart, Wikipedia's order stays", () => {
     const hits = [hit('A', 'x'), hit('B', 'y'), hit('C', 'z')];
     expect(rankCandidates(hits, 'the', 'of').map((h) => h.title)).toEqual(['A', 'B']);

@@ -401,7 +401,7 @@ const tag = (heading: string, text: string) =>
   `${heading ? `(${heading}) ` : ''}${clipText(text.trim(), PASSAGE_CHARS)}`;
 
 const STOP = new Set(
-  'the and are was were what when where which who why how you your for with that this did does have has from about into than then them they their there these those its can could would should will more most much many some any also not but all out over under after before between research report find look tell give write short deep compare comparison versus best good bad pros cons'.split(
+  'the and are was were what when where which who why how you your for with that this did does have has from about into than then them they their there these those its can could would should will more most much many some any also not but all out over under after before between research report find look tell give write short deep compare comparison versus best good bad pros cons known called named referred'.split(
     ' ',
   ),
 );
@@ -583,11 +583,32 @@ export const RESEARCH_OFFLINE =
 export const RESEARCH_NO_INTERNET = "There's no internet right now, so I can't research that.";
 export const RESEARCH_NOTHING = "I couldn't find anything online for that. Try other words.";
 
+/** The question's topic words in their order, without the extra singular forms of termsOf. */
+function wordsInOrder(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length >= 3 && !STOP.has(w));
+}
+
+/** How many of the question's word pairs ("jewel ring") stand next to each other in [text]. */
+function pairsIn(text: string, pairs: Set<string>): number {
+  const w = wordsInOrder(text);
+  const seen = new Set<string>();
+  for (let i = 1; i < w.length; i++) {
+    const p = `${w[i - 1]} ${w[i]}`;
+    if (pairs.has(p)) seen.add(p);
+  }
+  return seen.size;
+}
+
 /**
  * [candidates] (Wikipedia's order) reranked by how well each title and matched passage fit the
- * question and the search words. A title whose words all come from the question gets a head
- * start (it is usually the page asked about), and the engine's order a small one that breaks
- * ties. Runs on the phone: the question itself never leaves it.
+ * question and the search words: its words, the question's words standing together as in the
+ * question ("the jewel in the ring" beats "the jewel in the crown of Kashmir"), and a title whose
+ * words all come from the question (usually the page asked about). Wikipedia's own order, which
+ * already weighs phrases, keeps a head start. Runs on the phone: the question itself never
+ * leaves it.
  */
 export function rankCandidates(
   candidates: WebSource[],
@@ -597,6 +618,9 @@ export function rankCandidates(
 ): WebSource[] {
   const terms = [...new Set([...termsOf(question), ...termsOf(query)])];
   if (!terms.length) return candidates.slice(0, max);
+  const pairs = new Set<string>();
+  for (const words of [wordsInOrder(question), wordsInOrder(query)])
+    for (let i = 1; i < words.length; i++) pairs.add(`${words[i - 1]} ${words[i]}`);
   return candidates
     .map((c, i) => {
       const titleTerms = termsOf(c.title);
@@ -606,7 +630,10 @@ export function rankCandidates(
       return {
         c,
         s:
-          passageScore(`${c.title} ${c.text}`, terms) + 1.5 * inQuestion + Math.max(0, 1 - i * 0.2),
+          passageScore(`${c.title} ${c.text}`, terms) +
+          1.5 * inQuestion +
+          1.5 * pairsIn(`${c.title} ${c.text}`, pairs) +
+          Math.max(0, 2 - i * 0.4),
       };
     })
     .sort((a, b) => b.s - a.s)
