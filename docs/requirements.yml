@@ -760,7 +760,7 @@ requirements:
       - 'PR #219'
       - 'test: __tests__/phone-status-test.ts'
       - 'retest: docs/retest/feat-phone-2-status.md'
-    note: '7 Dec Pixel 5 session: FAIL (feat-phone-2-status.md): "Is airplane mode on?" went to phone_setting and opened Android''s network page instead of answering from phone_info. fix-retest-rest: phone_info''s line names airplane mode (room made by tightening the notifications and routines lines); decide bench cases ph-airplane-q and ph-nfc-q added; battery health, temperature and cycles are one data line. PASS: Wi-Fi name, NFC on. PARTIAL: Bluetooth on (off not tried), battery health (1863 cycles right, temperature not said). Needs a person: see devtest-phone-by-hand and devtest-sim-and-accessories.'
+    note: '7 Dec Pixel 5 session: FAIL (feat-phone-2-status.md): "Is airplane mode on?" went to phone_setting and opened Android''s network page instead of answering from phone_info. fix-retest-rest: tried naming airplane mode in the phone_info line (room made by tightening other lines): decide bench 201/223 with two new cases ph-airplane-q and ph-nfc-q, both still phone_setting, so reverted; not fixed. Battery health, temperature and cycles are now one data line. PASS: Wi-Fi name, NFC on. PARTIAL: Bluetooth on (off not tried), battery health (1863 cycles right, temperature not said). Needs a person: see devtest-phone-by-hand and devtest-sim-and-accessories.'
   - id: app-phone-control
     req: 'Changes the phone where allowed: Bluetooth on and off, every volume, ringer, rotation, screen timeout, torch, brightness, Do Not Disturb, settings pages'
     source: '2026-12-05T12:52:20Z'

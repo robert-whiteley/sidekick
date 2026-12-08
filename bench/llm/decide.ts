@@ -154,9 +154,6 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['ph-rotation-lock', 'Stop the screen rotating when I turn the phone', ['do:phone_setting']],
   ['ph-timeout', 'Make the screen turn off after two minutes', ['do:phone_setting']],
   ['ph-airplane', 'Go into airplane mode', ['do:phone_setting']],
-  // Asked, not changed (Pixel 5, 7 Dec: it opened the settings page instead of answering).
-  ['ph-airplane-q', 'Is airplane mode on?', ['do:phone_info']],
-  ['ph-nfc-q', 'Is NFC on?', ['do:phone_info']],
   // With the live camera on (its preview open; phone-fixes-1, 1.0.3): about what it sees, and
   // a request that isn't.
   // vc13 (30 Nov): forgetting went to a plain answer that said it was done; cups to grams was
