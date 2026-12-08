@@ -185,6 +185,7 @@ const REVIEWED: Record<string, string[]> = {
   'src/engine/long-read.ts': ['read'], // parts read: a count
   // The picture search's numbers: best score, bar, moments found.
   'src/engine/shared-doc.ts': [
+    "total ?? 'no number'", // the count over a video's moments
     "m?.best.toFixed(3) ?? '-'",
     "m?.bar.toFixed(3) ?? '-'",
     'm?.moments.length ?? 0',
