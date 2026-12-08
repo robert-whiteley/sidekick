@@ -395,7 +395,9 @@ export async function askLlm(
   // second pass) get nothing, so no action runs and nothing more is written after Stop.
   if (stopping && !background) return { text: '', stats: NO_STATS };
   await ensureLlm();
+  const queuedAt = Date.now();
   return queue.run(background, async () => {
+    const queuedMs = Date.now() - queuedAt;
     // Dropped while it waited in the queue: it gives the model up unread.
     if (pass && pass.drops !== backgroundDrops) throw new BackgroundCancelled();
     // Checked again right before it starts: its caller asked when it queued, but passes queued
@@ -405,6 +407,7 @@ export async function askLlm(
     const t0 = Date.now();
     try {
       const r = await generateOrReload(prompt, imagePath, onText, opts);
+      r.stats = { ...r.stats, queuedMs };
       // Counted before the queue lets the next job in, so that job's check sees this one.
       if (pass) {
         const end = Date.now();

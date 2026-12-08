@@ -13,6 +13,7 @@ import { heardNotTheirs } from './interpreter-heard';
 import {
   interpretText,
   interpreter,
+  interpretTuning,
   lastTurnTiming,
   startInterpreter,
   stopInterpreter,
@@ -116,25 +117,38 @@ export async function runInterpreterLatencyBench(log: Log) {
   const out = (o: Record<string, unknown>) => log(`[interp-lat] ${JSON.stringify(o)}`);
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  // 1. The session as the owner meets it: opened, then a turn after 5 s, then one after 40 s.
+  // 1. The session as the owner meets it, with the speech model downloaded and loaded as the
+  // screen opens: a turn after 5 s, one after 35 s more, one 5 s after that. Once with the turns
+  // as they were ("before") and once as they are. A first session only gets the speech model
+  // downloaded and the prompts read in, as an earlier visit to the screen would have.
   startInterpreter('de');
-  for (const [i, gap] of [5000, 35000, 5000].entries()) {
-    await wait(gap);
-    const line = LAT_LINES[i % LAT_LINES.length];
-    const t0 = Date.now();
-    await interpretText('me', line.en);
-    const said = interpreter.get().turns.at(-1)?.said ?? '';
-    out({
-      path: 'session',
-      turn: i + 1,
-      ms: Date.now() - t0,
-      timing: lastTurnTiming(),
-      ok: line.want.test(said),
-      said,
-    });
-  }
+  for (let i = 0; i < 60 && interpreter.get().stt !== 'ready'; i++) await wait(10000);
+  out({ path: 'setup', stt: interpreter.get().stt });
+  await wait(60000);
   stopInterpreter();
-  await wait(2000);
+  for (const legacy of [true, false]) {
+    await wait(100000);
+    interpretTuning.legacy = legacy;
+    startInterpreter('de');
+    for (const [i, gap] of [5000, 35000, 5000].entries()) {
+      await wait(gap);
+      const line = LAT_LINES[i % LAT_LINES.length];
+      const t0 = Date.now();
+      await interpretText('me', line.en);
+      const said = interpreter.get().turns.at(-1)?.said ?? '';
+      out({
+        path: legacy ? 'session before' : 'session now',
+        turn: i + 1,
+        ms: Date.now() - t0,
+        timing: lastTurnTiming(),
+        ok: line.want.test(said),
+        said,
+      });
+    }
+    stopInterpreter();
+    interpretTuning.legacy = false;
+  }
+  await wait(100000);
 
   // 2. The options, same lines, three turns each (the first of a kept prompt is its reading in).
   const options: {

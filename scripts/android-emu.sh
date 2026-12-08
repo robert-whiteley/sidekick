@@ -586,7 +586,7 @@ flow_interp_turns() {
   local n
   n=$(grep -ac '\[bench\] interpreter-turns done' "$LOGS/app.log")
   bench 'run=interpreter-turns'
-  local end=$((SECONDS + 1500))
+  local end=$((SECONDS + 2700))
   until [ "$(grep -ac '\[bench\] interpreter-turns done' "$LOGS/app.log")" -gt "$n" ]; do
     logged 'interpreter-turns failed' && { note 'the interpreter speed bench failed'; return 1; }
     [ $SECONDS -ge $end ] && { note 'the interpreter speed bench did not finish'; return 1; }
@@ -594,7 +594,7 @@ flow_interp_turns() {
   done
   grep -ao '\[interp-lat\] {.*' "$LOGS/app.log" | cut -c14- >"$LOGS/interp-lat.jsonl"
   # What the model was doing meanwhile (reads of prompts, loads), for reading beside the times.
-  grep -aE '\[(llm|interpret)\]' "$LOGS/app.log" | cut -c1-200 | tail -80 | sed 's/^/interp log: /' | tee -a "$LOGS/results.txt"
+  grep -aE '\[(llm|interpret|download)\]' "$LOGS/app.log" | cut -c1-200 | tail -80 | sed 's/^/interp log: /' | tee -a "$LOGS/results.txt"
   python3 - "$LOGS/interp-lat.jsonl" <<'PY' | tee -a "$LOGS/results.txt"
 import json, sys
 rows = [json.loads(l) for l in open(sys.argv[1])]
