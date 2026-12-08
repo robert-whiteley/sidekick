@@ -1,0 +1,43 @@
+What does this Python print: print([x*X for X in range(5) if x % 2])
+It raises a NameError:
+It raises a NameError:
+NameError: name 'x' is not defined
+Code block
+Python
+Copy code
+Why?
+Why?
+X (uppercase) is the loop variable.
+X (uppercase) is the loop variable.
+x (lowercase) is used in the condition and multiplication.
+x (lowercase) is used in the condition and multiplication.
+Python is case-sensitive, so x and X are different variables.
+Python is case-sensitive, so x and X are different variables.
+Corrected version:
+Corrected version:
+print([X * X for X in range(5) if X % 2])
+Code block
+Python
+Copy code
+Output:
+Output:
+[1, 9]
+Code block
+Python
+Copy code
+Only odd numbers (1 and 3) are included, and each is squared.
+Only odd numbers (1 and 3) are included, and each is squared.
+Copy
+Good response
+Bad response
+Read aloud
+Share
+More actions
+Navigation menu
+New chat
+Edit Menu
+Reply to ChatGPT
+Message
+Attachment
+Dictation
+Start a voice conversation
