@@ -93,6 +93,7 @@ export const IOS_FALLBACKS: Record<string, unknown> = {
   listenWanted: no,
   listenActive: no,
   listenStart: noop,
+  listenJsReady: noop,
   listenStop: noop,
   listenConfigure: noop,
   listenPauseRules: noop,
