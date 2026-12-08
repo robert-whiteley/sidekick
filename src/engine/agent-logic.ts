@@ -52,7 +52,7 @@ export type PlanStep = {
 };
 
 /** Tools that take the photo sent with the request themselves: no plan is asked for them. */
-export const PHOTO_TOOLS = new Set(['edit_photo', 'lens_search', 'translate']);
+export const PHOTO_TOOLS = new Set(['edit_photo', 'translate']);
 
 /**
  * Tools whose result is photos or files (what each tool gives is a fact about the tool): a plan
@@ -200,7 +200,7 @@ export const AGENT_SYSTEM =
   'is a step. When the request is one step, reply only 1.\n' +
   '"tool" is one of the tools below. "do" is that step as a short request in my own words and ' +
   'language. Steps are numbered from 1. Where a step needs the words an earlier step gave, ' +
-  'write {N} in its "do". Other keys, only when needed: "each":N runs the step once for every ' +
+  'write that step\'s number in braces in its "do", like {1}. Other keys, only when needed: "each":N runs the step once for every ' +
   'photo, file or line step N gave. "attach":N sends the photos or files a find step gave with a ' +
   'message or email (never use it for words). "on":N shows an ask step the photos step N gave. ' +
   '"list":true makes each line of an ask reply an item. "after":N with "is":"…" runs the step ' +
@@ -270,7 +270,15 @@ function dropRepeats(list: unknown[]): unknown[] {
   for (const raw of list) {
     const o = raw as Record<string, unknown>;
     const last = out[out.length - 1];
-    if (last && o && JSON.stringify(o) === JSON.stringify(last)) {
+    const same = (x: Record<string, unknown>, y: Record<string, unknown>) =>
+      JSON.stringify(x) === JSON.stringify(y) ||
+      // Another asking of the same photos (the model writing the question twice): one step.
+      (x.tool === 'ask' &&
+        y.tool === 'ask' &&
+        x.each !== undefined &&
+        x.each === y.each &&
+        x.on === y.on);
+    if (last && o && same(o, last)) {
       at.push(out.length);
       continue;
     }

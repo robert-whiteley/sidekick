@@ -173,7 +173,15 @@ export async function runPlan<R>(plan: PlanStep[], o: AgentRun<R>): Promise<Step
       halted = true;
       continue;
     }
-    const gathered = step.attach !== undefined ? kept(results[step.attach]?.items ?? []) : [];
+    // The photos a step sends are the ones that were found; where a later step went through them
+    // and let some go (a photo that was not of the thing asked), the ones it kept.
+    const itemsOf = (r: number): Item[] => {
+      for (let j = k; j > r; j--)
+        if (plan[j - 1].each === r && plan[j - 1].tool === 'ask' && results[j]?.items.length)
+          return results[j]!.items;
+      return results[r]?.items ?? [];
+    };
+    const gathered = step.attach !== undefined ? kept(itemsOf(step.attach)) : [];
     const shown = step.on !== undefined ? kept(results[step.on]?.items ?? []) : gathered;
     const cardsBefore = o.cards?.() ?? 0;
     const waiting = () => (o.cards?.() ?? 0) > cardsBefore;
