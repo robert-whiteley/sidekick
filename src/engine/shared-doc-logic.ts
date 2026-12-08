@@ -405,12 +405,21 @@ export function videoText(
   return parts.join('\n\n');
 }
 
-/** "[0:12] Speaker 1: …" with one speaker's lines in a row joined. */
+/** One speaker's lines are joined into one stamped line while they start within this (ms). */
+export const TRANSCRIPT_JOIN_MS = 10_000;
+
+/**
+ * "[0:12] Speaker 1: …" with one speaker's lines in a row joined, but never over more than
+ * TRANSCRIPT_JOIN_MS: joined without limit, a video with one voice became one line stamped [0:02],
+ * and "When is Priya mentioned?" (said at 0:52) was answered "at [0:02]" (video_files W2, 8 Dec
+ * 2026).
+ */
 export function transcriptText(lines: TranscriptLine[]): string {
   const merged: TranscriptLine[] = [];
   for (const l of lines) {
     const last = merged[merged.length - 1];
-    if (last && last.speaker === l.speaker) last.text = `${last.text} ${l.text}`;
+    if (last && last.speaker === l.speaker && l.at - last.at < TRANSCRIPT_JOIN_MS)
+      last.text = `${last.text} ${l.text}`;
     else merged.push({ ...l });
   }
   return merged.map((l) => `[${clockOf(l.at)}] ${l.speaker}: ${l.text}`).join('\n');
