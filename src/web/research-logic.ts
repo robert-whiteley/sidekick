@@ -7,7 +7,13 @@
  * page reading (choosing what goes in the prompt) is plain code, so 6 pages cost seconds, not a
  * model pass each. Tested in __tests__/research-test.ts.
  */
-import { cleanModelQuery, clipText, stripNames, type WebSource } from './lookup-logic';
+import {
+  cleanModelQuery,
+  clipText,
+  stripNames,
+  WIKI_RESULTS,
+  type WebSource,
+} from './lookup-logic';
 
 /** At most this many searches per research request (each runs every enabled source). */
 export const MAX_QUERIES = 4;
@@ -411,7 +417,8 @@ export function termsOf(text: string): string[] {
   return [...out];
 }
 
-function score(passage: string, terms: string[]): number {
+/** How well [passage] matches [terms] (research and the quick lookup's reranking). */
+export function passageScore(passage: string, terms: string[]): number {
   const p = ` ${passage.toLowerCase()} `;
   let s = 0;
   for (const t of terms) {
@@ -461,7 +468,7 @@ export function pickPassages(
     // The opening of an article is its summary: a small head start.
     const scored = pieces
       .map((text, i) => {
-        const s = score(text, terms);
+        const s = passageScore(text, terms);
         return { text, s: s > 0 ? s + (i === 0 ? 0.8 : i < 3 ? 0.3 : 0) : 0 };
       })
       .filter((x) => x.s > 0.5)
@@ -575,3 +582,34 @@ export const RESEARCH_OFFLINE =
   'found are fetched; nothing about you is sent.';
 export const RESEARCH_NO_INTERNET = "There's no internet right now, so I can't research that.";
 export const RESEARCH_NOTHING = "I couldn't find anything online for that. Try other words.";
+
+/**
+ * [candidates] (Wikipedia's order) reranked by how well each title and matched passage fit the
+ * question and the search words. A title whose words all come from the question gets a head
+ * start (it is usually the page asked about), and the engine's order a small one that breaks
+ * ties. Runs on the phone: the question itself never leaves it.
+ */
+export function rankCandidates(
+  candidates: WebSource[],
+  question: string,
+  query: string,
+  max = WIKI_RESULTS,
+): WebSource[] {
+  const terms = [...new Set([...termsOf(question), ...termsOf(query)])];
+  if (!terms.length) return candidates.slice(0, max);
+  return candidates
+    .map((c, i) => {
+      const titleTerms = termsOf(c.title);
+      const inQuestion = titleTerms.length
+        ? titleTerms.filter((t) => terms.includes(t)).length / titleTerms.length
+        : 0;
+      return {
+        c,
+        s:
+          passageScore(`${c.title} ${c.text}`, terms) + 1.5 * inQuestion + Math.max(0, 1 - i * 0.2),
+      };
+    })
+    .sort((a, b) => b.s - a.s)
+    .slice(0, max)
+    .map((x) => x.c);
+}
