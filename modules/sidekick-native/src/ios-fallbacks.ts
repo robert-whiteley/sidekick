@@ -82,6 +82,7 @@ export const IOS_FALLBACKS: Record<string, unknown> = {
   embedTextFast: async () => [],
   embedImageFast: async () => null,
   cameraRingFrames: none,
+  cameraGlances: none,
   cameraClipBetween: async () => null,
   cameraLenses: none,
   cameraStorageUsage: async () => noStorage,
