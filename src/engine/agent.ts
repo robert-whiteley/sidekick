@@ -65,9 +65,10 @@ export async function nextStep(
   let reply = await ask(prompt);
   let next = parseNext(reply, soFar, !!sent);
   if (next.kind === 'bad') {
-    reply = await ask(
-      `${prompt}\n${reply.slice(0, 200)}\nThat is not one step. Reply with one JSON line whose "tool" is from the list, or DONE:`,
-    );
+    // Once more, with the reply begun for it: it can only go on as a step, so it cannot come
+    // back as a placeholder or a sentence (the next best thing to a grammar-constrained reply).
+    const begun = '{"tool":"';
+    reply = begun + (await ask(`${prompt} ${begun}`));
     next = parseNext(reply, soFar, !!sent);
   }
   return { next, ms: Date.now() - t0, reply };
