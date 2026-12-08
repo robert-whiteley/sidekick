@@ -1053,7 +1053,13 @@ export async function answerReadBack(
     return { kind: 'reply', text: 'Cancelled.' };
   }
   const d = drafts.get(id)!;
-  const fields = editedFields(d, r);
+  // A call has no text to change: a new name there is a different person to call ("Sam Lee"
+  // after "Call Sam?", Pixel 5, feat-listen-followups 5).
+  let fields = editedFields(d, r);
+  if (!fields && d.kind === 'call' && (r.kind === 'replace' || r.kind === 'append')) {
+    const c = await findContact(r.text).catch(() => null);
+    fields = { name: c?.name ?? r.text, to: c?.phones[0] ?? null };
+  }
   if (!fields) return { kind: 'reply', text: "I can't change that one by voice. Tap Edit." };
   drafts.update(id, fields);
   const text = beginReadBack(id, now) ?? 'Changed.';

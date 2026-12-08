@@ -19,7 +19,8 @@ jest.mock('@/integrations/google-tasks', () => ({ syncGoogleTasks: async () => 0
 jest.mock('@/memory/followups', () => ({ onFollowupsChange: () => () => {} }));
 jest.mock('@/integrations/contacts', () => ({
   contactNameList: async () => [],
-  findContact: async () => null,
+  findContact: async (n: string) =>
+    n === 'Sam Lee' ? { name: 'Sam Lee', phones: ['+441111'], emails: [] } : null,
 }));
 jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
 jest.mock('@/integrations/native', () => ({
@@ -143,4 +144,21 @@ test('scheduled send: queued until its time, then sent; cancel removes it', asyn
   await flushOutbox({ scheduledOnly: true, now: now + 61 * 60_000 });
   expect(sendMessage).toHaveBeenCalledTimes(1);
   expect(drafts.get('x')?.status).toBe('cancelled');
+});
+
+test('read-back: naming another person for a call changes who is called', async () => {
+  drafts.put({
+    id: 'c',
+    kind: 'call',
+    title: 'Call Sam',
+    fields: { name: 'Sam', to: '+440000' },
+    integration: 'calls',
+    status: 'draft',
+    at: 0,
+  } as Draft);
+  beginReadBack('c');
+  modelSays({ answer: 'replace', text: 'Sam Lee' });
+  const r = await answerReadBack('Sam Lee.');
+  expect(r?.kind === 'reply' && r.text).toBe('Call Sam Lee?');
+  expect(drafts.get('c')?.fields).toEqual({ name: 'Sam Lee', to: '+441111' });
 });
