@@ -7,6 +7,7 @@
  * All inactive until the owner's OAuth client id is in app.json `expo.extra.google.androidClientId`.
  */
 import Constants from 'expo-constants';
+import { errorLabel, logWord } from '@/engine/log';
 import { type Fetch, type PrivateInit, signedInFetch } from '@/web/net';
 import { integrationsNative } from './native';
 import { setSwitch } from './prefs';
@@ -49,18 +50,48 @@ export async function clearGoogleToken(token: string) {
 }
 
 /**
- * Settings switch turned on: ask Google for that one scope, then save the switch. Returns false
- * (switch stays off) when not set up or the user declined.
+ * Google's refusal in plain words for the person who turned the switch on. The phone's error
+ * starts with "status N" (GoogleAuth.kt). 10 is Google not knowing this build: the app's package
+ * name and signing key are not on the OAuth client (docs/store/oauth-verification.md).
  */
-export async function connectGoogle(feature: GoogleFeature): Promise<boolean> {
+export function googleProblem(e: unknown): string {
+  const text = e instanceof Error ? e.message : String(e);
+  const code = /status (\d+)/.exec(text)?.[1];
+  if (!integrationsNative()) return 'Google sign-in is not available on this phone.';
+  if (!googleConfigured()) return 'Google sign-in is not set up in this build.';
+  if (code === '10')
+    return 'Google does not recognise this build of Sidekick (its app name and signing key are not registered for Google sign-in), so it cannot connect. Builds from the store can.';
+  if (code === '12501' || code === '16' || /cancel/i.test(text))
+    return 'Google sign-in was cancelled, so it stays off.';
+  if (code === '7' || code === '8')
+    return 'Google could not be reached. Check the internet and try again.';
+  if (/E_NO_ACTIVITY|Open Sidekick/.test(text)) return 'Open Sidekick on screen, then try again.';
+  return code
+    ? `Google sign-in failed (error ${code}), so it stays off.`
+    : 'Google sign-in failed, so it stays off.';
+}
+
+export type GoogleConnect = { ok: true } | { ok: false; why: string };
+
+/**
+ * Settings switch turned on: ask Google for that one scope, then save the switch. When it can't
+ * (not set up, declined, refused by Google) the switch stays off, the real error goes to the log
+ * and `why` says what happened in plain words.
+ */
+export async function connectGoogleResult(feature: GoogleFeature): Promise<GoogleConnect> {
   try {
     await googleToken(feature);
-  } catch {
-    return false;
+  } catch (e) {
+    console.log(`[google] ${logWord(feature)} sign-in failed: ${errorLabel(e)}`);
+    return { ok: false, why: googleProblem(e) };
   }
   const [id, sw] = FEATURE_SWITCH[feature];
   setSwitch(id, sw, true);
-  return true;
+  return { ok: true };
+}
+
+export async function connectGoogle(feature: GoogleFeature): Promise<boolean> {
+  return (await connectGoogleResult(feature)).ok;
 }
 
 export class OfflineError extends Error {}

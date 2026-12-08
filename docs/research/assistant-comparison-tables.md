@@ -286,3 +286,26 @@ and the numbers. The rows that are partly limits, with today's numbers:
   so they are packaged as work, not as limits.
 - **Android Auto**: Google Play has no assistant category for third-party apps
   (`docs/decisions/0011-android-auto.md`).
+
+## Blind second grading (Pixel, 7 December 2026)
+
+A second grader scored the 37 Pixel answers (t01-t12, Gemini, ChatGPT, Sidekick, plus the Sidekick
+online-lookup re-run of t05) without knowing which app wrote which. `bench/h2h/blind-pixel.py`
+stripped app names, branding and self-references from the answer text, shuffled each task's answers
+to labels with a fixed seed, and gave the grader only the answer text and the rubric. The key was
+read after grading (`bench/h2h/unblind-pixel.py`). t09 (picture) was graded from the screen text only,
+since no shuffled crops exist, so picture quality was not seen. Scores: `bench/h2h/results/pixel-2026-12-07-grades-blind.json`.
+
+| App                                | Blind mean (0-10) | Blind passes (>= 7) | First grader mean | First grader passes |
+| ---------------------------------- | ----------------- | ------------------- | ----------------- | ------------------- |
+| Gemini                             | 7.75              | 9/12                | 8.33              | 10/12               |
+| ChatGPT                            | 6.67              | 8/12                | 7.67              | 9/12                |
+| Sidekick                           | 7.00              | 8/12                | 6.50              | 8/12                |
+| Sidekick, online lookup (t05 only) | 10.00             | 1/1                 | 10.00             | 1/1                 |
+
+Agreement: mean absolute difference 0.84 points over 37 answers; the same pass/fail verdict on 33 of 37.
+Disagreements of 2 or more (blind vs first): t01 Sidekick 8 vs 10, t08 Sidekick 7 vs 0, t09 ChatGPT 7
+vs 10, t09 Gemini 6 vs 9, t11 ChatGPT 5 vs 10. The blind grader moved Sidekick up and Gemini and
+ChatGPT down, so the ranking changes from Gemini > ChatGPT > Sidekick to Gemini > Sidekick > ChatGPT, but
+the gaps are within the grading noise of one task. The t08 gap is a calendar read the blind grader could not
+check against the phone's real events.

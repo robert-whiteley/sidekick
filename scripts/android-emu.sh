@@ -209,7 +209,8 @@ share() {
 # ---------- flows ----------
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
-  chat_phone chat_control chat_trust chat_start chat_files cold_start interp_turns)
+  chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol)
+# Only by name (not in the default list): backup, interp_turns.
 
 flow_first_run() {
   local i
@@ -448,6 +449,66 @@ flow_delete_confirm() {
   wait_gone 'Type DELETE to confirm' 60
 }
 
+# Settings → Backup and restore: set a passphrase, Save a backup file, pick a folder in the system
+# picker; the log must show every format check ok (src/backup/self-check.ts), then "made:".
+# Docs: docs/retest/feat-data-restore.md rows 1 to 4. Run by name: `-f flows=backup` on android-emu/backup.
+flow_backup() {
+  local pass='emulator passphrase 1'
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/backup'" >/dev/null
+  wait_for '^Backup and restore$' 60 || return 1
+  if has '^Passphrase$'; then
+    tap '^Passphrase$' || return 1
+    type_text "$pass"
+    # Tab to the next field: a tap on its label lands in the first field again.
+    A shell input keyevent KEYCODE_TAB
+    sleep 1
+    type_text "$pass"
+    keyboard_down
+    tap '^Set passphrase$' || return 1
+    wait_for 'Passphrase set' 30 || return 1
+  fi
+  tap '^Save a backup file$' || return 1
+  # The system folder picker: "Use this folder", then the "Allow" of its dialog.
+  wait_for '(?-i:USE THIS FOLDER|Use this folder)' 60 && tap '(?-i:USE THIS FOLDER|Use this folder)'
+  sleep 2
+  has '^(Allow|ALLOW)$' && tap '^(Allow|ALLOW)$'
+  wait_log '\[backup\] format check (passed|FAILED)' 300 || return 1
+  grep -a '\[backup\] check ' "$LOGS/app.log" | cut -c1-200 | sed 's/^/  backup: /'
+  logged '\[backup\] format check passed' || return 1
+  wait_log '\[backup\] made: ' 300
+}
+
+# The quiet action chip, "Just this once" and the speaker toggle (docs/retest/claude-qol-actions.md).
+flow_qol() {
+  local fail=0
+  # 1. A setting changed at once: a small line with Undo, and no answer in the chat.
+  online_on || return 1
+  ask 'Turn off online lookup' || return 1
+  wait_for 'Online lookup: off' 30 || { note 'no status chip for the setting change'; fail=1; }
+  shot qol_chip
+  has '^Undo$' || note 'the chip has no Undo'
+  has 'Online lookup is now|I turned off|has been turned off' && { note 'a chat answer came with the chip'; fail=1; }
+  # 2. Online is off now: a request that needs it offers the one-off card; "Just this once"
+  # answers it and leaves Online off.
+  has '^Offline: answers come only' || { note 'online is not off after the change'; fail=1; }
+  ask "What's the weather in Leeds?" || return 1
+  wait_for '^Just this once$' 30 || { note 'no Just this once card'; return 1; }
+  has '^Always allow online$' || { note 'no Always allow online button'; fail=1; }
+  shot qol_once_card
+  sleep 2 # the card's buttons work only after a short wait
+  tap '^Just this once$' || return 1
+  wait_for 'Looked up online once; online stays off' 180 || { note 'no "looked up online once" line'; fail=1; }
+  has '^Offline: answers come only' || { note 'Online turned on by Just this once'; fail=1; }
+  # 3. The speaker switch in the header: off, then on.
+  keyboard_down
+  home
+  tap 'Spoken answers on. Tap to mute' || { note 'no speaker switch'; return 1; }
+  wait_for 'Spoken answers off. Tap to turn on' 15 || { note 'speaker did not turn off'; fail=1; }
+  shot qol_speaker_off
+  tap 'Spoken answers off. Tap to turn on' && wait_for 'Spoken answers on. Tap to mute' 15 || fail=1
+  return $fail
+}
+
 flow_screens() {
   # Every settings and app page, opened by link: a screenshot and the text of each; fails when a
   # page doesn't open in Sidekick or shows nothing.
@@ -657,6 +718,8 @@ chat_step() {
   note "chat $id: $q"
   case $pre in
     truth_*) "pre_$pre" "$id" ;;
+    calendar_setup) calendar_setup ;;
+    calendar_setup_odd) calendar_setup_odd ;;
     cold_start)
       A shell am force-stop "$PKG"
       sleep 2
@@ -681,6 +744,12 @@ chat_step() {
       ;;
     *) ask "$q" || { note "$id: no answer in time"; STEP_FAIL=1; } ;;
   esac
+  # An event card: Add is tapped, as a person would, and the event is saved (or the log says why not).
+  if [ "$pre" = tap_add ]; then
+    tap '^Add$' >/dev/null || { note "$id: no Add button on the card"; STEP_FAIL=1; }
+    wait_log '\[calendar\] adding to|Error' 90 || STEP_FAIL=1
+    sleep 5
+  fi
   sleep 4
   capture_answer "$id" "$q" "$before"
   case $pre in
@@ -710,11 +779,167 @@ run_chat_group() {
   [ "${PIPESTATUS[0]}" = 0 ] || fail=1
   return $fail
 }
+# Result cards (docs/retest/claude-rich-cards.md): a sum, a conversion and the weather are drawn as
+# cards (their own texts are on screen, not only the sentence), and a card is still there after the
+# app is closed and opened again. The calendar is asked too, and what it shows is only noted: the
+# emulator has no calendar account.
+flow_rich_cards() {
+  local fail=0
+  online_on || return 1
+  A shell pm grant "$PKG" android.permission.READ_CALENDAR >/dev/null 2>&1 || true
+  ask 'What is 17 times 23?' || fail=1
+  wait_for '^= 391$' 30 && shot card_math || { note 'no maths card'; fail=1; }
+  ask 'Convert 5 kilometres to miles' || fail=1
+  wait_for '^3\.10686$' 30 && shot card_convert || { note 'no conversion card'; fail=1; }
+  ask 'What is the weather in Leeds today?' 240 || fail=1
+  wait_for 'Leeds . (Today|Tonight|Tomorrow)' 60 && shot card_weather || { note 'no weather card'; fail=1; }
+  has '^[0-9-]+°[CF]$' || { note 'the weather card has no temperature'; fail=1; }
+  ask "What's in my calendar this week?" || true
+  shot card_calendar
+  note "calendar: $(python3 "$UI" texts "$DUMP" | grep -m2 -i 'calendar' | tr '\n' '|')"
+  # Closed and opened again: the saved cards are drawn from history.
+  A shell am force-stop "$PKG"
+  sleep 2
+  A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  wait_for '^Menu$' 120 || fail=1
+  wait_for '^= 391$' 60 && shot card_after_reload || { note 'the maths card is gone after a restart'; fail=1; }
+  return $fail
+}
 flow_chat_phone() { run_chat_group chat_phone; }
 flow_chat_control() { run_chat_group chat_control; }
 flow_chat_trust() { run_chat_group chat_trust; }
 flow_chat_start() { run_chat_group chat_start; }
 flow_chat_files() { run_chat_group chat_files; }
+
+# ---------- calendar (fix-calendar) ----------
+# cal_add <account> <type> <name> <access> <primary> <visible>: a calendar in the phone's calendar
+# provider, put in the way a sync adapter does (adb has no account to sync); prints its row id.
+cal_add() {
+  local out
+  out=$(A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=$1&account_type=$2' --bind account_name:s:$1 --bind account_type:s:$2 --bind name:s:$3 --bind calendar_displayName:s:$3 --bind calendar_color:i:-16776961 --bind calendar_access_level:i:$4 --bind visible:i:$6 --bind sync_events:i:1 --bind ownerAccount:s:$1 --bind calendar_timezone:s:UTC --bind allowedReminders:s:0,1,2 --bind allowedAvailability:s:0,1,2 --bind allowedAttendeeTypes:s:0,1,2 --bind isPrimary:i:$5" 2>&1)
+  if grep -qiE 'exception|error' <<<"$out"; then
+    note "calendar $3 without isPrimary ($(head -c 160 <<<"$out" | tr '\n' ' '))"
+    A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=$1&account_type=$2' --bind account_name:s:$1 --bind account_type:s:$2 --bind name:s:$3 --bind calendar_displayName:s:$3 --bind calendar_color:i:-16776961 --bind calendar_access_level:i:$4 --bind visible:i:$6 --bind sync_events:i:1 --bind ownerAccount:s:$1 --bind calendar_timezone:s:UTC --bind allowedReminders:s:0,1,2 --bind allowedAvailability:s:0,1,2 --bind allowedAttendeeTypes:s:0,1,2" >/dev/null 2>&1
+  fi
+}
+# cal_id <name>: the provider's row id of a calendar made above.
+cal_id() {
+  A shell "content query --uri content://com.android.calendar/calendars --projection _id:name" 2>/dev/null |
+    sed -n "s/.*_id=\([0-9]*\), name=$1\r\?\$/\1/p" | head -1
+}
+# cal_event <calendar id> <title> <start ms> <end ms>
+cal_event() {
+  A shell "content insert --uri content://com.android.calendar/events --bind calendar_id:i:$1 --bind title:s:'$2' --bind dtstart:l:$3 --bind dtend:l:$4 --bind eventTimezone:s:UTC" 2>&1 | head -c 200
+}
+# calendar_setup: what a phone with a Google account has: a read-only holiday calendar, the primary
+# calendar that takes events, and a local one, each with an event today (this week's answer must list
+# all three). Their rows are kept in $LOGS/calendar-provider.txt.
+calendar_setup() {
+  local base off now h hol loc pri
+  A shell pm grant "$PKG" android.permission.READ_CALENDAR >/dev/null 2>&1
+  A shell pm grant "$PKG" android.permission.WRITE_CALENDAR >/dev/null 2>&1
+  cal_add holidays@group.v.calendar.google.com com.google Holidays 200 0 1
+  cal_add sk.test@example.invalid LOCAL Phone 700 0 1
+  cal_add sk.test@example.invalid com.google SidekickPrimary 700 1 1
+  hol=$(cal_id Holidays)
+  loc=$(cal_id Phone)
+  pri=$(cal_id SidekickPrimary)
+  note "calendars: holidays=$hol local=$loc primary=$pri"
+  now=$(A shell date +%s | tr -d '\r')
+  off=$(A shell date +%z | tr -d '\r')
+  # Local midnight today on the phone, in ms.
+  base=$(python3 - "$now" "$off" <<'PY'
+import sys
+now, z = int(sys.argv[1]), sys.argv[2]
+off = (1 if z[0] == '+' else -1) * (int(z[1:3]) * 3600 + int(z[3:5]) * 60)
+print(((now + off) // 86400 * 86400 - off) * 1000)
+PY
+)
+  h=3600000
+  cal_event "$pri" 'Zebra planning' $((base + 9 * h)) $((base + 10 * h))
+  cal_event "$loc" 'Pelican review' $((base + 15 * h)) $((base + 16 * h))
+  cal_event "$hol" 'Otter day' $((base + 11 * h)) $((base + 12 * h))
+  {
+    echo "== calendars"
+    A shell "content query --uri content://com.android.calendar/calendars --projection _id:account_name:account_type:name:calendar_access_level:visible:sync_events:isPrimary:ownerAccount:allowedReminders:allowedAvailability:allowedAttendeeTypes"
+    echo "== events"
+    A shell "content query --uri content://com.android.calendar/events --projection _id:calendar_id:title:dtstart:dtend"
+  } >"$LOGS/calendar-provider.txt" 2>&1
+  sed 's/^/  provider: /' "$LOGS/calendar-provider.txt" | cut -c1-260
+  printf '%s' "$pri" >"$LOGS/calendar-primary-id"
+}
+# calendar_setup_odd: two more calendars of the kind other sync adapters make: one the phone has switched
+# off (its event must not be listed: the calendar app does not show it either) and one with no allowed
+# reminders, availabilities or attendee types (nothing sets them, as with some Exchange and CalDAV adapters).
+calendar_setup_odd() {
+  local base now off h hid nul
+  [ -s "$LOGS/calendar-primary-id" ] || calendar_setup
+  A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=hidden@example.invalid&account_type=com.google' --bind account_name:s:hidden@example.invalid --bind account_type:s:com.google --bind name:s:HiddenCal --bind calendar_displayName:s:HiddenCal --bind calendar_color:i:-65536 --bind calendar_access_level:i:700 --bind visible:i:0 --bind sync_events:i:1 --bind ownerAccount:s:hidden@example.invalid --bind calendar_timezone:s:UTC --bind allowedReminders:s:0,1,2 --bind allowedAvailability:s:0,1,2 --bind allowedAttendeeTypes:s:0,1,2" 2>&1 | head -c 200
+  A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=null@example.invalid&account_type=com.example.sync' --bind account_name:s:null@example.invalid --bind account_type:s:com.example.sync --bind name:s:NullCal --bind calendar_displayName:s:NullCal --bind calendar_color:i:-65536 --bind calendar_access_level:i:700 --bind visible:i:1 --bind sync_events:i:1 --bind ownerAccount:s:null@example.invalid --bind calendar_timezone:s:UTC" 2>&1 | head -c 200
+  hid=$(cal_id HiddenCal)
+  nul=$(cal_id NullCal)
+  note "odd calendars: hidden=$hid nulls=$nul"
+  now=$(A shell date +%s | tr -d '\r')
+  off=$(A shell date +%z | tr -d '\r')
+  base=$(python3 - "$now" "$off" <<'PY'
+import sys
+now, z = int(sys.argv[1]), sys.argv[2]
+off = (1 if z[0] == '+' else -1) * (int(z[1:3]) * 3600 + int(z[3:5]) * 60)
+print(((now + off) // 86400 * 86400 - off) * 1000)
+PY
+)
+  h=3600000
+  cal_event "$hid" 'Hidden meeting' $((base + 12 * h)) $((base + 13 * h))
+  cal_event "$nul" 'Heron checkup' $((base + 17 * h)) $((base + 18 * h))
+  # What Google's sync adapter writes: an all-day event (midnight UTC to midnight UTC, no time of day) and a
+  # repeating one (a rule with WKST, a duration and no end).
+  local utc=$((now / 86400 * 86400 * 1000))
+  A shell "content insert --uri content://com.android.calendar/events --bind calendar_id:i:$nul --bind title:s:'Lynx offsite' --bind dtstart:l:$utc --bind dtend:l:$((utc + 86400000)) --bind allDay:i:1 --bind eventTimezone:s:UTC" 2>&1 | head -c 200
+  A shell "content insert --uri content://com.android.calendar/events --bind calendar_id:i:$nul --bind title:s:'Puffin daily' --bind dtstart:l:$((base + 20 * h)) --bind duration:s:PT1H --bind rrule:s:'FREQ=DAILY;WKST=SU;COUNT=40' --bind eventTimezone:s:UTC" 2>&1 | head -c 200
+  {
+    echo "== calendars (odd)"
+    A shell "content query --uri content://com.android.calendar/calendars --projection _id:account_type:name:calendar_access_level:visible:allowedReminders:allowedAvailability:allowedAttendeeTypes"
+  } >"$LOGS/calendar-provider-odd.txt" 2>&1
+  sed 's/^/  provider: /' "$LOGS/calendar-provider-odd.txt" | cut -c1-260
+}
+# flow_chat_calendar: this week's calendar is read from all three, then an event is added; it must land
+# in the primary calendar (read back from the provider), not the read-only or the local one.
+# group_ok <group>: the group's last summary line says every question was right (the chat groups pass
+# on any answer; this flow wants them all right).
+group_ok() {
+  local line
+  line=$(grep -a "^$1: [0-9]*/[0-9]* right" "$LOGS/results.txt" | tail -1)
+  [ -n "$line" ] && [ "$(sed -n 's/^[a-z_]*: \([0-9]*\)\/[0-9]* right.*/\1/p' <<<"$line")" = "$(sed -n 's/^[a-z_]*: [0-9]*\/\([0-9]*\) right.*/\1/p' <<<"$line")" ]
+}
+flow_chat_calendar() {
+  local fail=0 pri id
+  run_chat_group chat_calendar || fail=1
+  group_ok chat_calendar || fail=1
+  pri=$(cat "$LOGS/calendar-primary-id" 2>/dev/null)
+  A shell "content query --uri content://com.android.calendar/events --projection _id:calendar_id:title" 2>&1 |
+    tee "$LOGS/calendar-events-after.txt" | sed 's/^/  event: /' | cut -c1-200
+  id=$(sed -n 's/.*calendar_id=\([0-9]*\), title=Walrus lunch.*/\1/p' "$LOGS/calendar-events-after.txt" | head -1)
+  if [ -z "$id" ]; then
+    note 'Walrus lunch is in no calendar'
+    fail=1
+  elif [ "$id" != "$pri" ]; then
+    note "Walrus lunch went to calendar $id, not the primary one ($pri)"
+    fail=1
+  else
+    note "Walrus lunch is in the primary calendar ($id)"
+  fi
+  grep -aE '\[calendar\]' "$LOGS/app.log" | cut -c1-200 | sed 's/^/  app: /' | head -40
+  return $fail
+}
+# flow_chat_calendar_odd: the same week once more, after flow_chat_calendar, with the odd calendars added:
+# the answer must still list everything the phone shows.
+flow_chat_calendar_odd() {
+  local fail=0
+  run_chat_group chat_calendar_odd || fail=1
+  group_ok chat_calendar_odd || fail=1
+  grep -aE '\[calendar\]' "$LOGS/app.log" | tail -30 | cut -c1-200 | sed 's/^/  app: /'
+  return $fail
+}
 
 # ---------- the head-to-head tasks (bench/h2h) ----------
 flow_h2h() {

@@ -5,6 +5,8 @@ export type ChatTheme = {
   bg: string;
   text: string;
   faint: string;
+  /** Secondary text that must stay readable (4.5:1): sources, notes, labels. */
+  muted: string;
   userBubble: string;
   userText: string;
   field: string;
@@ -20,6 +22,7 @@ function chat(c: Colors): ChatTheme {
     bg: c.bg,
     text: c.text,
     faint: c.faint,
+    muted: c.muted,
     userBubble: c.surfaceHigh,
     userText: c.text,
     field: c.surface,

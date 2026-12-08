@@ -17,8 +17,18 @@ import {
   parseSearx,
   parseWikipedia,
   parseWikipediaPages,
+  ANSWER_SOURCE_CHARS,
+  cleanCitations,
+  fitSources,
+  holdBack,
+  LOOKUP_HINT,
+  LOOKUP_OFF_REPLY,
+  requestsLookup,
+  searchAgainWords,
+  beforeWords,
   SOURCE_CHARS,
   stripNames,
+  type WebSource,
   webContext,
   wikipediaUrl,
 } from '@/web/lookup-logic';
@@ -31,12 +41,16 @@ jest.mock('@/engine/llm', () => ({
   askLlmSide: jest.fn(),
   cancelLlm: jest.fn(),
   ensureLlm: jest.fn(),
+  undoLastTurn: jest.fn(),
 }));
 
 // eslint-disable-next-line import/first
 import {
   askWithLookup,
+  earlierSources,
   fetchJson,
+  keepSources,
+  readPages,
   type LookupDeps,
   onServerReachedAgain,
   searchWeb,
@@ -158,7 +172,7 @@ describe('parsing recorded responses', () => {
   test('prompt part names the source and date', () => {
     const p = webContext([parseWikipedia(wiki)!], new Date('2026-11-23T10:00:00Z'));
     expect(p).toContain('Today is 2026-11-23');
-    expect(p).toContain('[Wikipedia: President of France]');
+    expect(p).toContain('[1] President of France (Wikipedia):');
     expect(webContext([], new Date())).toBe('');
   });
 
@@ -238,7 +252,7 @@ describe('fetch and orchestration', () => {
     );
     expect(r.webQuery).toBe('president of France');
     expect(r.web[0].name).toBe('Wikipedia');
-    expect((ask.mock.calls[0] as unknown[])[0]).toContain('[Wikipedia: President of France]');
+    expect((ask.mock.calls[0] as unknown[])[0]).toContain('[1] President of France (Wikipedia):');
   });
 
   test('online by Android but no server reached: marked offline (kept for later)', async () => {
@@ -451,5 +465,248 @@ describe('follow-up search words (phone check, 30 Nov: "its population" searched
       { force: true, follows: true },
     );
     expect((search.mock.calls[0] as unknown[])[0]).toMatch(/Peru.*population/);
+  });
+});
+
+describe('the model decides when and how to look up (sources, citations, a second search)', () => {
+  const now = new Date('2026-12-08T11:00:00Z');
+  const src = (title: string, text: string, name = 'Wikipedia'): WebSource => ({
+    name,
+    title,
+    url: `https://en.wikipedia.org/wiki/${title.replace(/ /g, '_')}`,
+    text,
+  });
+  const deps = (over: Partial<LookupDeps> = {}): LookupDeps => ({
+    enabled: () => true,
+    searxUrl: () => '',
+    feeds: () => [],
+    knownNames: async () => [],
+    online: async () => true,
+    search: jest.fn(async () => [src('Belmira', 'Belmira is a town in Antioquia.')]),
+    writeQuery: async () => ({ query: 'Belmira founded' }),
+    now: () => now,
+    undoLast: jest.fn(),
+    ...over,
+  });
+  const reply = (...texts: string[]) => {
+    let i = 0;
+    return jest.fn(async (p: string, onText: (t: string) => void) => {
+      const text = texts[Math.min(i++, texts.length - 1)];
+      onText(text);
+      return { text, stats: { totalMs: 1, ttftMs: 1 }, prompt: p };
+    });
+  };
+  const build = (w: string) => `${w}Question: q`;
+
+  test('sources are numbered to cite; the second-search choice only when allowed', () => {
+    const p = webContext([src('A', 'aa'), src('B', 'bb')], now, true);
+    expect(p).toContain('[1] A (Wikipedia): aa\n[2] B (Wikipedia): bb');
+    expect(p).toMatch(/number of each source you use in brackets/);
+    expect(p).toMatch(/disagree/);
+    expect(p).toMatch(/never guess/);
+    expect(p).toMatch(/SEARCH/);
+    expect(webContext([src('A', 'aa')], now)).not.toMatch(/SEARCH/);
+  });
+
+  test('replies read by code: LOOKUP, SEARCH words, citations past the list', () => {
+    expect(requestsLookup('LOOKUP')).toBe(true);
+    expect(requestsLookup(' lookup.')).toBe(true);
+    expect(requestsLookup('Lookup tables store values.')).toBe(false);
+    expect(searchAgainWords("SEARCH: The Queen's College Oxford founded", [])).toBe(
+      "The Queen's College Oxford founded",
+    );
+    expect(searchAgainWords('SEARCH Sam Smith age', ['Sam'])).toBe('Smith age');
+    expect(searchAgainWords('Searching is hard [1].', [])).toBeNull();
+    // A sentence first, then the word in capitals.
+    expect(searchAgainWords('I do not have it. SEARCH Kanji of the Year 2021 [1]', [])).toBe(
+      'Kanji of the Year 2021',
+    );
+    expect(searchAgainWords('The sources do not say. SEARCH', [])).toBeNull();
+    expect(requestsLookup('I am not sure of that. LOOKUP')).toBe(true);
+    expect(beforeWords('The sources do not say. SEARCH Belmira', ['SEARCH'])).toBe(
+      'The sources do not say.',
+    );
+    expect(beforeWords('Seen in the U.S. SEA', ['SEARCH'])).toBe('Seen in the U.S.');
+    expect(beforeWords('NASA said so.', ['SEARCH'])).toBe('NASA said so.');
+    expect(cleanCitations('It was 1757 [1]. Or 1760 [3]. Both [1, 4].', 2)).toBe(
+      'It was 1757 [1]. Or 1760. Both [1].',
+    );
+  });
+
+  test('a LOOKUP or SEARCH reply is never shown while it is written', () => {
+    const seen: string[] = [];
+    const t = holdBack((x) => seen.push(x), ['LOOKUP']);
+    t('LOO');
+    t('LOOKUP');
+    expect(seen).toEqual([]);
+    const u = holdBack((x) => seen.push(x), ['LOOKUP']);
+    u('Lo');
+    u('London is');
+    expect(seen).toEqual(['Lo', 'London is']);
+    const v = holdBack((x) => seen.push(x), ['SEARCH']);
+    v('Search results');
+    expect(seen).toEqual(['Lo', 'London is', 'Search results']);
+    const w = holdBack((x) => seen.push(x), ['SEARCH']);
+    w('Not found. SEA');
+    w('Not found. SEARCH Kanji');
+    expect(seen.slice(3)).toEqual(['Not found.', 'Not found.']);
+  });
+
+  test('the sources fit the answer budget', () => {
+    const many = [1, 2, 3, 4].map((i) => src(`P${i}`, 'word '.repeat(200)));
+    const fit = fitSources(many);
+    expect(fit.reduce((n, s) => n + s.text.length, 0)).toBeLessThanOrEqual(ANSWER_SOURCE_CHARS);
+    expect(fit.length).toBeGreaterThan(1);
+  });
+
+  test('a plain answer: the model may ask for a lookup when not sure', async () => {
+    const d = deps();
+    const ask = reply('LOOKUP', 'Belmira was founded in 1757 [1].');
+    const shown: string[] = [];
+    const r = await askWithLookup(
+      'When was Belmira founded?',
+      false,
+      build,
+      ask,
+      (t) => shown.push(t),
+      d,
+      undefined,
+      undefined,
+      { mayLookup: true },
+    );
+    expect(ask.mock.calls[0][0]).toContain(LOOKUP_HINT);
+    expect(d.undoLast).toHaveBeenCalledTimes(1);
+    expect(d.search).toHaveBeenCalledWith('Belmira founded', expect.anything());
+    expect(r.text).toBe('Belmira was founded in 1757 [1].');
+    expect(r.web[0].ref).toBe(1);
+    expect(shown).not.toContain('LOOKUP');
+  });
+
+  test('a plain answer it is sure of: one ask, nothing searched', async () => {
+    const d = deps();
+    const ask = reply('Paris.');
+    const r = await askWithLookup(
+      'Capital of France?',
+      false,
+      build,
+      ask,
+      () => {},
+      d,
+      undefined,
+      undefined,
+      { mayLookup: true },
+    );
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(d.search).not.toHaveBeenCalled();
+    expect(r.text).toBe('Paris.');
+  });
+
+  test('Online off and not sure: says it cannot check and how to go online', async () => {
+    const d = deps({ enabled: () => false });
+    const ask = reply('LOOKUP');
+    const r = await askWithLookup(
+      'When was Belmira founded?',
+      false,
+      build,
+      ask,
+      () => {},
+      d,
+      undefined,
+      undefined,
+      { mayLookup: true },
+    );
+    expect(r.text).toBe(LOOKUP_OFF_REPLY);
+    expect(r.offAsked).toBe(true);
+    expect(d.search).not.toHaveBeenCalled();
+  });
+
+  test('a second step: the model asks for one more search, and both are cited', async () => {
+    const search = jest
+      .fn()
+      .mockResolvedValueOnce([src('Tim Berners-Lee', "He studied at The Queen's College, Oxford.")])
+      .mockResolvedValueOnce([src("The Queen's College, Oxford", 'Founded in 1341.')]);
+    const d = deps({ search, writeQuery: async () => ({ query: 'Tim Berners-Lee college' }) });
+    const ask = reply("SEARCH The Queen's College Oxford founded", 'It was founded in 1341 [1].');
+    const r = await askWithLookup(
+      'When was his college founded?',
+      false,
+      build,
+      ask,
+      () => {},
+      d,
+      undefined,
+      undefined,
+      { force: true },
+    );
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(search.mock.calls[1][0]).toBe("The Queen's College Oxford founded");
+    expect(d.undoLast).toHaveBeenCalledTimes(1);
+    expect(ask.mock.calls[1][0]).toMatch(/\[1\] The Queen's College, Oxford/);
+    expect(ask.mock.calls[1][0]).not.toMatch(/SEARCH/);
+    expect(r.web.map((s) => s.ref)).toEqual([1, 2]);
+    expect(r.webQuery).toBe("Tim Berners-Lee college; The Queen's College Oxford founded");
+  });
+
+  test('SEARCH with no words after a sentence: the sentence is the answer, not asked again', async () => {
+    const d = deps({ writeQuery: async () => ({ query: 'Belmira founded' }) });
+    const ask = reply('The sources do not say when it was founded [1]. SEARCH');
+    const seen: string[] = [];
+    const r = await askWithLookup(
+      'When was Belmira founded?',
+      false,
+      build,
+      ask,
+      (t) => seen.push(t),
+      d,
+      undefined,
+      undefined,
+      { force: true },
+    );
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(r.text).toBe('The sources do not say when it was founded [1].');
+    expect(seen.join(' ')).not.toMatch(/SEARCH/);
+  });
+
+  test('pages are read in full: the passages that match the question are kept', async () => {
+    const article = {
+      query: {
+        pages: [
+          {
+            extract:
+              'Belmira is a town and municipality in Antioquia.\n== History ==\nThe town was founded in 1757 by settlers.\n== Geography ==\nIt lies in the mountains north of Medellín.',
+          },
+        ],
+      },
+    };
+    const read = jest.fn(async () => article);
+    const found = [
+      src('Belmira', 'Belmira is a town and municipality in Antioquia.'),
+      src('Other', 'other', 'DuckDuckGo'),
+    ];
+    const out = await readPages(found, 'What year was Belmira founded?', 'Belmira founded', read);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect((read.mock.calls[0] as unknown[])[0]).toMatch(/titles=Belmira/);
+    expect(out[0].text).toMatch(/founded in 1757/);
+    expect(out.reduce((n, s) => n + s.text.length, 0)).toBeLessThanOrEqual(ANSWER_SOURCE_CHARS);
+  });
+
+  test("a follow-up offers the last lookup's sources again", async () => {
+    keepSources([src('Peru', 'Peru, capital Lima.')], now);
+    expect(earlierSources(now)[0].title).toBe('Peru');
+    expect(earlierSources(new Date(now.getTime() + 11 * 60_000))).toEqual([]);
+    const d = deps({ search: jest.fn(async () => [src('Lima', 'Lima has 10 million people.')]) });
+    const ask = reply('About 10 million [1].');
+    await askWithLookup(
+      'And its population?',
+      false,
+      build,
+      ask,
+      () => {},
+      d,
+      { q: 'Capital of Peru?', a: 'Lima.' },
+      undefined,
+      { force: true, follows: true },
+    );
+    expect(ask.mock.calls[0][0]).toMatch(/\[1\] Lima .*\n\[2\] Peru/);
   });
 });

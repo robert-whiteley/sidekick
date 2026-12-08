@@ -36,6 +36,8 @@ export function Page({ title, children }: { title: string; children: ReactNode }
           { paddingLeft: space.lg + inset.left, paddingRight: space.lg + inset.right },
         ]}
         keyboardShouldPersistTaps="handled"
+        // Dragging the page puts the docked bar's keyboard away.
+        keyboardDismissMode="on-drag"
       >
         {children}
       </ScrollView>

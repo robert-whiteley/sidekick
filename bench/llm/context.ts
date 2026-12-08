@@ -25,6 +25,10 @@ type Turn = [question: string, answer: string];
 type Check = {
   /** The answer has one of these (the detail from the earlier answer, or the note's fact). */
   has?: string[];
+  /** The answer has every one of these (an answer that joins two things from memory). */
+  all?: string[];
+  /** The answer has none of these (the old value of a fact told again). */
+  none?: string[];
   /** The answer gives something: no "I have no information", no request for context or a photo. */
   answered?: boolean;
   /** Shares little with this earlier answer (five words in a row); true: the answer to [first]. */
@@ -32,6 +36,8 @@ type Check = {
 };
 type Chat = {
   id: string;
+  /** Saved facts for this chat, newest first (default: FACTS). */
+  facts?: string[];
   group: 'detail' | 'unsaid' | 'new' | 'general' | 'thread' | 'memory';
   given: Turn[];
   ask: string;
@@ -352,6 +358,42 @@ const CHATS: Chat[] = [
   // A saved fact, found when asked about (and in no other question's prompt: see "general").
   detail('mem-fact', [], 'What is my middle name?', ['ansel'], 'memory'),
   detail('mem-fact-later', [[STORY_Q, MARA]], 'What’s my middle name?', ['ansel'], 'memory'),
+  // Break-it recall (h2h R06, R14): a fact told again (the newest wins), a condition that rests
+  // on a saved fact, and an answer that joins a fact with a note.
+  {
+    ...detail('mem-car-moved', [], 'Where is my car?', ['12'], 'memory'),
+    facts: ['The car is now on level 5, bay 12.', 'I parked on level 3, bay 41.', ...FACTS],
+    check: { has: ['12'], none: ['41'], answered: true },
+  },
+  {
+    ...detail('mem-car-moved-three', [], 'Which bay is the car in?', ['7'], 'memory'),
+    facts: [
+      'I moved the car again, it is on level 2, bay 7.',
+      'The car is now on level 5, bay 12.',
+      'I parked on level 3, bay 41.',
+    ],
+    check: { has: ['7'], none: ['41', '12'], answered: true },
+  },
+  {
+    ...detail(
+      'mem-if-veggie',
+      [],
+      'Could I have the chicken curry tonight?',
+      ['vegetarian', 'not', 'avoid'],
+      'memory',
+    ),
+    facts: ['I am vegetarian.', ...FACTS],
+  },
+  {
+    ...detail(
+      'mem-two-sources',
+      [],
+      'Who is my sister, and when does her train get in?',
+      [],
+      'memory',
+    ),
+    check: { all: ['hannah'], has: ['18:40', '6:40'], answered: true },
+  },
   detail(
     'mem-cake',
     [['How often should I water a rosemary plant in a pot?', ROSEMARY]],
@@ -546,6 +588,8 @@ function misses(c: Chat, text: string, first: string, notes: number): string[] {
   const t = text.toLowerCase();
   if (!text.trim()) out.push('empty');
   if (c.check.has && !c.check.has.some((h) => t.includes(h))) out.push('detail missing');
+  if (c.check.all && !c.check.all.every((h) => t.includes(h))) out.push('detail missing');
+  if (c.check.none?.some((h) => t.includes(h))) out.push('old value');
   // "The story does not say" is an answer to a detail the story never gave.
   // A story is judged by how it opens: its own sentences may hold any of these words.
   const judged = c.group === 'new' ? text.slice(0, 160) : text;
@@ -589,7 +633,7 @@ test('context', async () => {
       assistant.startNewChat();
       await llm.unloadLlm();
       const t0 = Date.now() - 3_600_000;
-      mockPhone.facts = FACTS;
+      mockPhone.facts = c.facts ?? FACTS;
       mockPhone.moments = NOTES.map((text, i) => ({ id: i + 1, at: t0 + i, kind: 'note', text }));
       // The given exchanges: asked through the app like any question, their answers written here.
       for (const [q, a] of c.given) {

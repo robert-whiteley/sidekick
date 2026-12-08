@@ -45,6 +45,7 @@ import {
   type AnswerResult as Answer,
   chooseAnswerVersion,
   DEFAULT_PHOTO_QUESTION,
+  forgetExchange,
   forgetLastExchange,
   leaveOffTheRecord,
   startNewChat,
@@ -139,7 +140,7 @@ import {
 import { captionsOn } from '@/engine/captions-state';
 import { READ_BACK_REPLY_MS } from '@/engine/readback-logic';
 import { opensReplyWindow, replyWindowLabel } from '@/engine/reply-window';
-import { getSettings } from '@/engine/settings';
+import { getSettings, onSettingsChange, updateSettings } from '@/engine/settings';
 import { StreamingSpeaker } from '@/engine/speaker';
 import { Conversation } from '@/engine/conversation';
 import { IPHONE, onIphone, platformText } from '@/engine/platform-text';
@@ -201,6 +202,8 @@ import {
   BARGE_WAIT_MS,
   shouldSpeak,
   withoutExchange,
+  exchangeOf,
+  exchangesShown,
   withoutOffRecord,
   withVersion,
   MEMORY_TICK_MS,
@@ -217,7 +220,7 @@ import {
   withoutQueued,
   withOwed,
 } from './send-queue';
-import { keepDraft, keepWaiting, keptWaiting, takeDraft } from './waiting-kept';
+import { DRAFT_KEEP_MS, keepDraft, keepWaiting, keptWaiting, takeDraft } from './waiting-kept';
 import { startTimes } from '@/engine/start-times';
 import { whenIdle } from '@/engine/after-first-frame';
 import { ChatHeader } from './ChatHeader';
@@ -439,6 +442,9 @@ export function AskScreen({
   const offRecordRef = useRef(false);
   /** The answer being read out (its bubble shows a mute button). */
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  /** The header's speaker button shows the "Speak answers" setting, whoever changes it. */
+  const [speakOn, setSpeakOn] = useState(() => !!getSettings().speakAnswers);
+  useEffect(() => onSettingsChange((s) => setSpeakOn(!!s.speakAnswers)), []);
   const [webUsed, setWebUsed] = useState(false);
   const captureRef = useRef<{
     photo: Promise<string | null>;
@@ -681,11 +687,22 @@ export function AskScreen({
   useEffect(() => {
     startTimes.mark('chat on screen');
     const sub = AppState.addEventListener('change', (st) => {
-      // Back in front, they are in the box itself again (kept ones would outlive their send).
-      keepDraft(st === 'active' || editingQueuedRef.current ? '' : questionRef.current);
+      // Kept as they are at every change of state; a send or an emptied box clears them.
+      if (st !== 'active') keepDraft(editingQueuedRef.current ? '' : questionRef.current);
     });
     return () => sub.remove();
   }, []);
+
+  // Words typed and not sent survive the app being killed, not only a short absence: written a
+  // moment after the last key (waiting-kept.ts), cleared by a send or an emptied box. Off the
+  // record nothing is kept.
+  useEffect(() => {
+    const t = setTimeout(
+      () => keepDraft(editingQueuedRef.current || offRecordRef.current ? '' : question),
+      DRAFT_KEEP_MS,
+    );
+    return () => clearTimeout(t);
+  }, [question]);
 
   // Warm the model up in the background so the first question is quicker.
   // It starts once the chat has been drawn and the first touches handled (the load runs natively,
@@ -1990,6 +2007,7 @@ export function AskScreen({
         picture: x.picture,
         link: x.link,
         links: x.links,
+        card: x.card,
       });
       holdLiveCamera(true);
       // The screen asked about, for the screen_text tool (its exact words, on demand).
@@ -2159,7 +2177,10 @@ export function AskScreen({
       // So is a text the user asked to hear ("read this screen to me").
       const readBack = !!r.readBackId || !!r.speakAloud;
       awaitingVoiceRef.current =
-        (speak || readBack) && Platform.OS === 'android' && r.text.trim().length > 0;
+        (speak || readBack) &&
+        Platform.OS === 'android' &&
+        r.text.trim().length > 0 &&
+        !(r.quiet && !voiced);
       readBackRef.current = r.readBackId && Platform.OS === 'android' ? r.readBackId : null;
       if (!awaitingVoiceRef.current) setSpeakingId(null);
       if (readBack && !speak) {
@@ -2169,7 +2190,12 @@ export function AskScreen({
         rb.finish(r.text);
       } else
         sp.finish(
-          r.parts ? `${saidBefore}${skippedText(r.parts)}`.trimEnd() : (card?.text ?? r.text),
+          r.parts
+            ? `${saidBefore}${skippedText(r.parts)}`.trimEnd()
+            : // A self-evident action typed or tapped is not read out; one asked aloud is.
+              r.quiet && !voiced
+              ? ''
+              : (card?.text ?? r.text),
         );
       // What is said next is taken as a reply, with no wake word (reply-window.ts): after a
       // spoken answer the voice's end opens the window; with nothing said (answers not spoken,
@@ -2201,13 +2227,18 @@ export function AskScreen({
             ? [{ id: `${replyId}s`, role: 'assistant' as const, text: skipped, at: Date.now() }]
             : []),
         ]);
-      else {
+      else if (r.quiet) {
+        // The tool's own status line (with Undo) says it: no answer bubble for the question.
+        setMessages((m) => m.filter((x) => x.id !== replyId));
+        setSpeakingId(null);
+      } else {
         const patch = resultPatch(r, q);
         recordOffers(patch);
         setMessages((m) =>
           patchMessage(m, replyId, {
             ...patch,
             stopped,
+            timing: r.ms > 0 ? { thoughtMs: r.ttftMs, answerMs: r.ms } : undefined,
             // A picture is saved with its drawing, so it is not a version of a written answer.
             ...(r.picture ? { versions: undefined, version: undefined } : {}),
           }),
@@ -2419,6 +2450,59 @@ export function AskScreen({
     });
   };
   // Long-press on a message: Edit, Try again (last exchange only) or Read aloud.
+  /**
+   * Delete a message and the other half of its exchange, whichever exchange it is: out of the
+   * chat and memory, and out of the model's chat, which starts fresh from what is left
+   * (assistant.ts forgetExchange). An older exchange may be inside the chat's running summary; it
+   * is rebuilt from the other exchanges shown, and the dialog says so.
+   */
+  const deleteMessage = (m: ChatMessage) => {
+    const all = messagesRef.current;
+    const gone = new Set(exchangeOf(all, m.id).map((x) => x.id));
+    if (!gone.size) return;
+    const q = all.find((x) => gone.has(x.id) && x.role === 'user');
+    const a = all.find((x) => gone.has(x.id) && x.role === 'assistant');
+    const latest = lastExchange(all);
+    const isLast = !!latest && gone.has(latest.reply.id);
+    showDialog(
+      'Delete this exchange?',
+      'The question and its answer leave the chat and memory.' +
+        (isLast
+          ? ''
+          : ' If the chat’s running summary held it, the summary is written again from what is left.'),
+      [
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            haptic('tap');
+            void (async () => {
+              const ids = [q?.momentId, a?.momentId].filter((x): x is number => x != null);
+              let how: Awaited<ReturnType<typeof forgetExchange>> = 'kept';
+              if (q && a && !a.failed && !a.pending)
+                how = await forgetExchange(
+                  { q: q.text, a: a.text, momentIds: [...new Set(ids)] },
+                  exchangesShown(all.filter((x) => !gone.has(x.id))),
+                ).catch(() => 'kept' as const);
+              setMessages((cur) => cur.filter((x) => !gone.has(x.id)));
+              if (how !== 'kept')
+                notices.post({
+                  key: 'deleted-summary',
+                  kind: 'info',
+                  fadeMs: 10_000,
+                  text:
+                    how === 'rebuilt'
+                      ? 'Deleted. The chat’s summary is being written again without it.'
+                      : 'Deleted. The chat’s summary was cleared, as it could have held it.',
+                });
+            })();
+          },
+        },
+        { text: 'Cancel', style: 'cancel' },
+      ],
+    );
+  };
+
   const onMessageAction = (m: ChatMessage, action: MessageAction) => {
     if (action === 'shareFrom') {
       // The chat from this message to its end, as it stands now: as text or as a PDF.
@@ -2450,6 +2534,10 @@ export function AskScreen({
     }
     if (action === 'previous' || action === 'next') {
       flipVersion(m.id, action === 'next' ? 1 : -1);
+      return;
+    }
+    if (action === 'delete') {
+      deleteMessage(m);
       return;
     }
     const x = lastExchange(messagesRef.current);
@@ -2619,6 +2707,20 @@ export function AskScreen({
       awaitingVoiceRef.current = false;
       if (!busyRef.current) releaseBackground();
     }
+  };
+
+  /**
+   * The header's speaker button: while an answer is read out it stops the voice and turns spoken
+   * answers off (a mute); otherwise it switches "Speak answers" on or off.
+   */
+  const toggleSpeaker = () => {
+    haptic('tap');
+    if (speakingId !== null) {
+      mute();
+      updateSettings({ speakAnswers: false });
+      return;
+    }
+    updateSettings({ speakAnswers: !getSettings().speakAnswers });
   };
 
   /**
@@ -2834,6 +2936,9 @@ export function AskScreen({
             live={live}
             onStopLive={stopLiveCamera}
             onNewChat={newChat}
+            speakOn={speakOn}
+            speaking={speakingId !== null}
+            onSpeaker={toggleSpeaker}
           />
 
           {/* The screen from top to bottom, always in this order (each part only when in use):

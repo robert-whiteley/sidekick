@@ -7,7 +7,7 @@
 import { File } from 'expo-file-system';
 
 import SidekickNative from '../../modules/sidekick-native';
-import { errorLabel } from '@/engine/log';
+import { errorLabel, logLabel } from '@/engine/log';
 
 export const REFERENCE_BACKUP =
   'U0lERUtJQ0stQkFDS1VQCgEBAAAD6AABAgMEBQYHCAkKCwwNDg+goaKjpKWmAAAAQDECC7FZmdtPG+6BByJeotptraEBLgqmIXwAtg4RbMIwUpADOBwJedwJ34AVayAvnAUv4BLMQo5h4OotEYdsC+eM1tXvCsUhHBx12U/HRfbNFBCZW0o9eJ8JlnP+YZyYwGMy5+6BSMxZfueMfwxQlU5HUkj0SW1hgsA149LDd/wXtNwE2GN3X3UkVwq/9A0tmvIWYn8Fh4yOYi8kn+tL1z0yupfXhjhHEEgHd+AM9jF/GUcm6oWbpjg2EUSUHuoHbXr5bbqVFRy2fN6X0X2ZxaZC8MJaVLdp20fE2aoxjVQl3wQH6xfxeJoqg5oCE/KyxuZ9V46qVIxa6A3INdEuAaJn/McIirtP1YX4RHr15qxP';
@@ -16,6 +16,37 @@ export const REFERENCE_PASSPHRASE = 'correct horse – ö';
 export const REFERENCE_MANIFEST = '{"check":"sidekick"}';
 
 let checked: boolean | null = null;
+
+type Step = { ok: boolean; code?: string; files?: number; detail?: string };
+
+/** One line per check, so a failure says which one and why (never the passphrase or a path). */
+function log(name: string, ok: boolean, reason = '') {
+  console.log(`[backup] check ${logLabel(name)}: ${ok ? 'ok' : 'FAILED'} ${logLabel(reason)}`);
+  return ok;
+}
+
+const why = (r: Step) =>
+  r.ok ? `ok, ${r.files} files` : `code ${r.code}${r.detail ? `, ${logLabel(r.detail)}` : ''}`;
+
+/**
+ * Each check of the reference file, logged by name. Pure over the two read results and the
+ * manifest text so a test can try every way it fails.
+ */
+export function judge(wrong: Step, right: Step, manifest: string | null): boolean {
+  const refused = log(
+    'wrong passphrase refused',
+    !wrong.ok && wrong.code === 'wrong-passphrase',
+    why(wrong),
+  );
+  const opened = log('right passphrase opens', right.ok, why(right));
+  const files = log('file count is 2', !!right.ok && right.files === 2, `${right.files ?? 'none'}`);
+  const text = log(
+    'manifest text matches',
+    manifest === REFERENCE_MANIFEST,
+    manifest === null ? 'not found' : `${manifest.length} characters`,
+  );
+  return refused && opened && files && text;
+}
 
 /** True when this build reads the reference file right, and refuses it with a wrong passphrase. */
 export async function formatWorks(): Promise<boolean> {
@@ -26,17 +57,13 @@ export async function formatWorks(): Promise<boolean> {
     if (src.exists) src.delete();
     src.create({ intermediates: true });
     src.write(Uint8Array.from(atob(REFERENCE_BACKUP), (c) => c.charCodeAt(0)));
+    log('reference file written', true);
     const path = `${dir}/reference.sidekick`;
     const wrong = await SidekickNative.backupRead!(path, 'not the passphrase', `${dir}/wrong`);
     const right = await SidekickNative.backupRead!(path, REFERENCE_PASSPHRASE, `${dir}/out`);
-    checked =
-      !wrong.ok &&
-      wrong.code === 'wrong-passphrase' &&
-      right.ok &&
-      right.files === 2 &&
-      SidekickNative.readText(`${dir}/out/manifest.json`) === REFERENCE_MANIFEST;
+    checked = judge(wrong, right, SidekickNative.readText(`${dir}/out/manifest.json`));
   } catch (e) {
-    console.log(`[backup] format check: ${errorLabel(e)}`);
+    log('run', false, errorLabel(e));
     checked = false;
   } finally {
     SidekickNative.deleteFile(dir);
