@@ -65,6 +65,9 @@ describe('gap alarms and settings', () => {
     const setDnd = jest.fn(() => true);
     setIntegrationsNative({ dndAccess: () => true, setDnd } as never);
     const now = new Date(2026, 11, 7, 22, 0);
+    // The code compares the end with the clock: with the real clock past 8:00 on 8 Dec 2026 the end
+    // is "in the past" and the test fails (it did from 8 Dec 2026, 08:00).
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now.getTime());
     await runTool(
       'phone_setting',
       { setting: 'dnd', on: true },
@@ -81,6 +84,7 @@ describe('gap alarms and settings', () => {
       now,
     );
     expect(setDnd).toHaveBeenLastCalledWith(true, 0);
+    clock.mockRestore();
   });
 
   it('"When is my next alarm?" with time unknown reads the next alarm (Pixel D19)', async () => {
