@@ -197,7 +197,8 @@ const lazy = {
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 /** A word standing for what the request never said ("it", "that"), or nothing. */
-const STAND_IN = /^(?:|it|there|here|that|this|them|something|stuff|a thing|the thing)\W*$/i;
+const STAND_IN =
+  /^(?:about |to do |)?(?:|it|there|here|that|this|them|something|stuff|a thing|the thing)\W*$/i;
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const computed = (text: string | null, fail: string): RouteOutcome => ({
@@ -886,7 +887,21 @@ async function toolOutcome(
     }
     case 'date': {
       // A date that can't be read (10/16/1924, a puzzle's own dates) goes on to be answered.
-      const when = dateTool(a as DateArgs, now);
+      const args = { ...(a as DateArgs) };
+      const said = /\b\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9}\.?\s+\d{4}\b/i.exec(question)?.[0];
+      // "What day of the week is 29 February 2028?" came as a leap-year question (emu h2h K03).
+      if (args.ask === 'leap_year' && /\b(?:day of the week|weekday|what day)\b/i.test(question)) {
+        args.ask = 'weekday';
+        args.date = args.date || said;
+      }
+      // "100 days from today" came as "today"; a date written 10/16/1924 is a puzzle's own (G01, G17).
+      const n = /\b(\d{1,5})\s+days?\s+(from|after|before)\b/i.exec(question);
+      if (args.ask === 'today' && n) {
+        args.ask = 'add_days';
+        args.days = n[2].toLowerCase() === 'before' ? -Number(n[1]) : Number(n[1]);
+      }
+      if (args.ask === 'today' && /\b\d{1,2}\/\d{1,2}\/\d{4}\b/.test(question)) return null;
+      const when = dateTool(args, now);
       return when === null || /^I couldn't work out which date/.test(when)
         ? null
         : computed(when, '');
