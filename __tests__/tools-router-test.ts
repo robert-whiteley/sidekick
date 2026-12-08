@@ -364,7 +364,9 @@ describe('running a tool', () => {
     });
     jest.mocked(listSpeakers).mockResolvedValue([] as never);
     expect(await runTool('show_saved', { page: 'people' }, 'q', quiet, NOW)).toMatchObject({
-      text: 'No people are saved yet.',
+      // Nobody saved: the full overview (it may be "what do you know about me?").
+      text: expect.stringContaining('Facts I have saved about you'),
+      link: { href: '/memory?tab=people' },
     });
     expect(await runTool('show_saved', { page: 'facts' }, 'q', quiet, NOW)).toMatchObject({
       // Everything kept, in full, with how to take something out (about-you.ts).

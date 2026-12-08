@@ -241,13 +241,14 @@ async function showSaved(page: string): Promise<RouteOutcome> {
       .filter((n): n is string => !!n);
     const shown = people.slice(0, 20);
     const more = people.length - shown.length;
-    return {
-      kind: 'reply',
-      text: people.length
-        ? `People saved (${people.length}): ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`
-        : 'No people are saved yet.',
-      link,
-    };
+    // None saved: the question may have been "what do you know about me?", so the full overview
+    // follows instead of a bare "no people".
+    if (people.length)
+      return {
+        kind: 'reply',
+        text: `People saved (${people.length}): ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`,
+        link,
+      };
   }
   // Any other page (the model may name Saved or Timeline for "what do you know about me?"): the
   // same full overview, with the button to the page it named, never just "X is a page of Memory".
