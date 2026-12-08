@@ -7,3 +7,10 @@
 - D15–D19 in a fresh chat, H2H_STILL_S=20 (a first try in an old chat is replaced). ChatGPT has no phone
   actions: it drafts the text (D15), asks for Priya's number (D16), says it can't call (D17), asks which
   calendar to connect (D18), and says it can't see alarms (D19).
+- Files part: the Attachment button often needs two taps, and once a misplaced tap opened the Images view, so
+  F03 and F05–F13 ran in new chats (F03 alone; F05–F10 together; F11–F13 together). F13 therefore asked in a
+  chat that never had the letter: not a fair recall test for ChatGPT. F09/F10 made a spreadsheet and a PDF
+  as downloads inside ChatGPT; nothing was saved on the phone (`state` new_files empty). F07/F08 asked to
+  connect Gmail (the invoices are files in Download).
+- Recall: the account shows "Memory off"; ChatGPT remembered within the chat only and said it can't store
+  the bike lock code long term. After the force-stop (new chat) it had no birthday (R04).
