@@ -1260,6 +1260,9 @@ diag_memory() {
   # Counts over the glances (one small picture a second): each question's totals, its looks, and their cost.
   grep -aE '\[recall\] glance|\[recall\] count look|\[recall\] [0-9]+ hits' "$LOGS/app.log" 2>/dev/null | tail -100 | cut -c1-200 | sed "s/^/MEMDIAG $1: /"
   grep -a '\[glance\]' "$VLOG" 2>/dev/null | tail -3 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
+  # How the pictures were indexed (the pace, the wait from capture to searchable) and any description the idle pass wrote.
+  grep -a '\[index\]' "$VLOG" 2>/dev/null | tail -3 | cut -c1-260 | sed "s/^/MEMDIAG $1: /"
+  grep -aE '\[frames\] captioned|\[bg\] photos pass' "$LOGS/app.log" 2>/dev/null | tail -5 | cut -c1-200 | sed "s/^/MEMDIAG $1: /"
 }
 video_ask() {
   local id=$1 q=$2 before from vfrom

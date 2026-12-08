@@ -27,6 +27,7 @@ TARGETS = {  # metric: (limit, unit), plan 5.5
     'look first word p50': (8000, 'ms'), 'look done p50': (22000, 'ms'),
     'recall retrieval p50': (1000, 'ms'), 'recall retrieval p95': (2000, 'ms'),
     'replay frame lag max': (1000, 'ms'),
+    'index lag p95': (5000, 'ms'),
 }
 TEST_TARGETS = {  # test id: (first word ms, done ms) from bench/video/questions.ts PHONE_TESTS
     'L1': (8000, 22000), 'L2': (8000, 22000), 'L3': (8000, 22000), 'L4': (8000, 22000), 'L5': (8000, 22000),
@@ -35,7 +36,7 @@ TEST_TARGETS = {  # test id: (first word ms, done ms) from bench/video/questions
     'D5': (None, 20000), 'K1': (None, 12000), 'C1': (None, 30000), 'W1': (None, 25000),
 }
 
-LINE = re.compile(r'^(?:(?P<t>\d{9,10}\.\d+)\s+)?.*?(?P<msg>\[(?:frame|sampler|wake|look|recall|retention|video|replay)\].*)$')
+LINE = re.compile(r'^(?:(?P<t>\d{9,10}\.\d+)\s+)?.*?(?P<msg>\[(?:frame|sampler|wake|look|recall|retention|video|replay|index)\].*)$')
 
 
 def pct(v, p):
@@ -83,6 +84,21 @@ def measure(ev):
         r['look done p50'], r['look done p95'] = pct(done, 50), pct(done, 95)
     if rec:
         r['recall retrieval p50'], r['recall retrieval p95'] = pct(rec, 50), pct(rec, 95)
+    idx = [
+        m
+        for _, msg in ev
+        for m in [
+            re.search(
+                r'\[index\] sustainable=([\d.]+) fps avgMs=(\d+) .* window=(\d+) ms waiting=(\d+) lag p50=(\d+) p95=(\d+) ms dropped=(\d+)',
+                msg,
+            )
+        ]
+        if m
+    ]
+    if idx:
+        last = idx[-1]
+        r['index sustainable fps'], r['index avg embed ms'], r['index window ms'] = float(last[1]), int(last[2]), int(last[3])
+        r['index lag p50'], r['index lag p95'], r['index dropped'] = int(last[5]), int(last[6]), int(last[7])
     wake = [int(m[1]) for _, msg in ev for m in [re.search(r'\[wake\] mark at \S+, frames=(\d+)', msg)] if m]
     if wake:
         r['wake marks'], r['wake frames min'] = len(wake), min(wake)
