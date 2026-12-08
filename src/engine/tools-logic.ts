@@ -572,7 +572,10 @@ export const TOOLS: ToolSpec[] = [
     desc: 'my to-do and reminders list: read out what is on it, add to it, tick one off as done, change a reminder on it, or delete some (I confirm on a card first)',
     kind: 'action',
     args: {
-      do: oneOf(['show', 'add', 'done', 'change', 'delete'], true),
+      do: {
+        ...oneOf(['show', 'add', 'done', 'change', 'delete'], true),
+        desc: 'done: tick off, check off or mark as done',
+      },
       when: s('its new time words, only when it moves'),
       // "Only the thing": the whole request came as the title (cloud bench, 29 Nov). Several
       // things: "Add apples, bread and cheese to my shopping list" kept only "cheese" (vc13).
@@ -636,7 +639,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'ride',
     desc: 'order a taxi or ride (only when a taxi, cab or ride app is said)',
     kind: 'action',
-    args: { destination: s(), app: oneOf(['uber', 'bolt', 'lyft', 'freenow']) },
+    args: { destination: s('where to, as said'), app: oneOf(['uber', 'bolt', 'lyft', 'freenow']) },
   },
   {
     name: 'app_search',
@@ -1179,9 +1182,9 @@ export const TOOLS: ToolSpec[] = [
     // list", "Recap my day" and "What did I do yesterday?" (cloud bench, 29 Nov): the line
     // now says it is a question about the assistant's own past actions.
     desc:
-      'did you do it, and what have you done: whether or what you already added, sent, set, ' +
-      'changed or deleted for me, from your own record (not what I did myself or my day, not ' +
-      'doing it now)',
+      'your own record of what you already added, sent, set, changed or deleted for me, and ' +
+      'whether you did (a question about the past; not what I did myself or my day, not ' +
+      'something to do now)',
     kind: 'info',
     args: {
       from: when('start, if a time is meant'),
@@ -1542,6 +1545,46 @@ export type Validated = { ok: true; args: Record<string, unknown> } | { ok: fals
  * Checks a call against its schema: known tool, required arguments present, types and values
  * right. Unknown arguments are dropped; empty strings count as missing.
  */
+/**
+ * A choice written as the reply's key instead of the argument's value: {"bluetooth": "off"},
+ * {"hotspot": {"on": true}}, {"text_size": {"level": "up"}} for {"setting": "bluetooth", "on":
+ * false} (seen on every retry, expectations bench e2e). When the tool's required choice is
+ * missing and exactly one key is one of its values, that key is the choice, an object under it
+ * gives the other arguments, and a flag or on/off under it is the tool's `on`. The model's own
+ * JSON read in the shape it meant, nothing from the request.
+ */
+export function choiceKeyed(
+  spec: ToolSpec,
+  args: Record<string, unknown>,
+): Record<string, unknown> {
+  // Only for a tool with an on/off argument, where the flag's value means something; the other
+  // tools' flags are read in validateCall, and a choice with details is not guessed (edit_photo).
+  if (spec.args.on?.type !== 'boolean') return args;
+  for (const [name, a] of Object.entries(spec.args)) {
+    if (
+      !a.required ||
+      !a.values ||
+      (args[name] !== undefined && args[name] !== null && args[name] !== '')
+    )
+      continue;
+    const keys = Object.keys(args).filter((k) => a.values!.includes(k.toLowerCase()));
+    if (keys.length !== 1) continue;
+    const x = args[keys[0]];
+    const out: Record<string, unknown> = { ...args };
+    delete out[keys[0]];
+    out[name] = keys[0].toLowerCase();
+    if (x && typeof x === 'object') {
+      for (const [k, v] of Object.entries(x as Record<string, unknown>))
+        if (k in spec.args && out[k] === undefined) out[k] = v;
+    } else if (spec.args.on?.type === 'boolean' && out.on === undefined) {
+      if (x === true || /^(on|true|yes)$/i.test(String(x))) out.on = true;
+      else if (x === false || /^(off|false|no)$/i.test(String(x))) out.on = false;
+    }
+    return out;
+  }
+  return args;
+}
+
 export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validated {
   const spec = tools.find((t) => t.name === call.tool);
   if (!spec) return { ok: false, error: `unknown tool ${call.tool}` };
@@ -1574,6 +1617,7 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
     if (typeof c === 'string' && /[\s,;:\d]/.test(c.trim()) && c.trim().length > 8)
       call = { tool: 'save_as', args: { ...call.args, content: 'new' } };
   }
+  call = { tool, args: choiceKeyed(spec, call.args) };
   const out: Record<string, unknown> = {};
   for (const [name, a] of Object.entries(spec.args)) {
     let v = call.args[name];
