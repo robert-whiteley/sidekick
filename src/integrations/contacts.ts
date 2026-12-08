@@ -43,6 +43,20 @@ export function bestContact(said: string, list: ContactMatch[]): ContactMatch | 
 }
 
 /**
+ * The one contact whose first name or nickname is a word of [text] ("Ines's birthday" → Ines);
+ * null when none or several are. For an argument that was not a date but holds a person.
+ */
+export function contactNamedIn(text: string, list: ContactMatch[]): ContactMatch | null {
+  const words = norm(text.replace(/['\u2019]s\b/gi, '')).split(' ');
+  const hits = list.filter((c) => {
+    const first = norm(c.name).split(' ')[0];
+    const nick = norm(c.nickname ?? '');
+    return (first.length >= 2 && words.includes(first)) || (!!nick && words.includes(nick));
+  });
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/**
  * The contacts that match [said] equally well and best: one is the answer, several are a
  * question to the user ("Which Sam: Sam Lee or Sam Okafor?"), none is not found.
  */

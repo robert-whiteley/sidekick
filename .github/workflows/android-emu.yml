@@ -163,7 +163,7 @@ jobs:
         id: js
         run: |
           scripts/android-repack.sh bundle "$RUNNER_TEMP/js"
-          echo "base=emu-base-$(scripts/android-repack.sh fingerprint)-$(sha256sum < "$RUNNER_TEMP/js/assets.txt" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "base=emu-base-$(scripts/android-repack.sh fingerprint)-$(sha256sum < "$RUNNER_TEMP/js/assets.txt" | cut -c1-16)${SIDEKICK_EMU_TELEPHONY:+-sms}" >> "$GITHUB_OUTPUT"
       - id: base
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

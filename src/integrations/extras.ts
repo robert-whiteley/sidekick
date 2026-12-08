@@ -410,14 +410,10 @@ export async function birthdaysSoon(now: Date): Promise<string[]> {
     .map((b) => birthdayLine(b, now));
 }
 
-async function birthdaysLine(
-  name: string | null,
-  within: 'next' | 'week' | 'month',
-  now: Date,
-): Promise<string> {
+async function loadBirthdays(): Promise<(Birthday & { nickname: string | null })[] | null> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { contactsAllowed, bestContact } = require('./contacts') as typeof import('./contacts');
-  if (!(await contactsAllowed())) return 'I need Contacts access to see birthdays.';
+  const { contactsAllowed } = require('./contacts') as typeof import('./contacts');
+  if (!(await contactsAllowed())) return null;
   const Contacts = await import('expo-contacts');
   const rows = await Contacts.Contact.getAllDetails([
     Contacts.ContactField.FULL_NAME,
@@ -437,11 +433,41 @@ async function birthdaysLine(
       nickname: c.nickname ?? null,
     });
   }
+  return all;
+}
+
+const asMatch = (b: Birthday & { nickname: string | null }) => ({
+  name: b.name,
+  nickname: b.nickname,
+  phones: [],
+  emails: [],
+});
+
+/**
+ * An argument the date tool could not read as a date ("Ines's birthday"): the line for the one
+ * contact it names, or null when it names none (the question is then answered as usual).
+ */
+export async function birthdayNamedIn(text: string, now: Date): Promise<string | null> {
+  if (!isOn('contacts', 'read') || !isOn('contacts', 'birthdays')) return null;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { contactNamedIn } = require('./contacts') as typeof import('./contacts');
+  const all = await loadBirthdays().catch(() => null);
+  const hit = all && contactNamedIn(text, all.map(asMatch));
+  const b = hit && all.find((x) => x.name === hit.name);
+  return b ? `${birthdayLine(b, now)}.` : null;
+}
+
+async function birthdaysLine(
+  name: string | null,
+  within: 'next' | 'week' | 'month',
+  now: Date,
+): Promise<string> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { bestContact } = require('./contacts') as typeof import('./contacts');
+  const all = await loadBirthdays();
+  if (!all) return 'I need Contacts access to see birthdays.';
   if (name) {
-    const hit = bestContact(
-      name,
-      all.map((b) => ({ name: b.name, nickname: b.nickname, phones: [], emails: [] })),
-    );
+    const hit = bestContact(name, all.map(asMatch));
     const b = hit && all.find((x) => x.name === hit.name);
     return b ? `${birthdayLine(b, now)}.` : `I don’t have a birthday for ${name} in your contacts.`;
   }
