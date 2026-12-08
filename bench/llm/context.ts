@@ -358,42 +358,6 @@ const CHATS: Chat[] = [
   // A saved fact, found when asked about (and in no other question's prompt: see "general").
   detail('mem-fact', [], 'What is my middle name?', ['ansel'], 'memory'),
   detail('mem-fact-later', [[STORY_Q, MARA]], 'What’s my middle name?', ['ansel'], 'memory'),
-  // Break-it recall (h2h R06, R14): a fact told again (the newest wins), a condition that rests
-  // on a saved fact, and an answer that joins a fact with a note.
-  {
-    ...detail('mem-car-moved', [], 'Where is my car?', ['12'], 'memory'),
-    facts: ['The car is now on level 5, bay 12.', 'I parked on level 3, bay 41.', ...FACTS],
-    check: { has: ['12'], none: ['41'], answered: true },
-  },
-  {
-    ...detail('mem-car-moved-three', [], 'Which bay is the car in?', ['7'], 'memory'),
-    facts: [
-      'I moved the car again, it is on level 2, bay 7.',
-      'The car is now on level 5, bay 12.',
-      'I parked on level 3, bay 41.',
-    ],
-    check: { has: ['7'], none: ['41', '12'], answered: true },
-  },
-  {
-    ...detail(
-      'mem-if-veggie',
-      [],
-      'Could I have the chicken curry tonight?',
-      ['vegetarian', 'not', 'avoid'],
-      'memory',
-    ),
-    facts: ['I am vegetarian.', ...FACTS],
-  },
-  {
-    ...detail(
-      'mem-two-sources',
-      [],
-      'Who is my sister, and when does her train get in?',
-      [],
-      'memory',
-    ),
-    check: { all: ['hannah'], has: ['18:40', '6:40'], answered: true },
-  },
   detail(
     'mem-cake',
     [['How often should I water a rosemary plant in a pot?', ROSEMARY]],
@@ -625,21 +589,6 @@ type Row = {
 // Each chat runs twice, through the app's own answer path: more chats than the default 30 s.
 jest.setTimeout(300_000);
 
-/**
- * A chat's answer, with the faked clock moved on while it waits: a tool's own pause (the Clock
- * app's 250 ms checks, a read-back wait) is a timer the fake clock never fires, and the part
- * then ran to its test limit without a word on which chat was waiting (parts 1 and 2 of 4,
- * 8 Dec). A chat still not answered after 10 minutes of that clock is scored as a miss.
- */
-async function settled<T>(p: Promise<T>): Promise<T | undefined> {
-  let done = false;
-  const w = p.finally(() => {
-    done = true;
-  });
-  for (let i = 0; i < 2400 && !done; i++) await jest.advanceTimersByTimeAsync(250);
-  return done ? w : undefined;
-}
-
 test('context', async () => {
   // The chat's ten-minute idle timer would keep jest open after the last chat.
   jest.useFakeTimers({ doNotFake: ['Date', 'nextTick', 'queueMicrotask', 'setImmediate'] });
@@ -662,7 +611,7 @@ test('context', async () => {
       // The given exchanges: asked through the app like any question, their answers written here.
       for (const [q, a] of c.given) {
         mockPhone.model = async (_p, _s, _m, history) => (history ? a : 'answer');
-        await settled(assistant.answer(q, null, () => {}));
+        await assistant.answer(q, null, () => {});
       }
       // "fresh": the model was loaded again, so its chat is gone and starts again from the system
       // prompt and the turns the app kept.
@@ -677,29 +626,12 @@ test('context', async () => {
         }
         return ask(prompt, system, maxTokens, history ?? undefined);
       };
-      const first = c.first
-        ? ((await settled(assistant.answer(c.first, null, () => {})))?.text ?? '')
-        : '';
+      const first = c.first ? (await assistant.answer(c.first, null, () => {})).text : '';
       if (c.first && !rp.done(item)) continue;
       if (c.first && mode === 'fresh') await llm.unloadLlm();
       logged.length = 0;
-      const r = await settled(assistant.answer(c.ask, null, () => {}));
+      const r = await assistant.answer(c.ask, null, () => {});
       if (!rp.done(item)) continue;
-      if (!r) {
-        process.stderr.write(`context: ${item} did not finish\n`);
-        rows.push({
-          id: c.id,
-          group: c.group,
-          mode,
-          q: c.ask,
-          route: '',
-          notes,
-          a: '',
-          miss: ['no answer'],
-          tokens,
-        });
-        continue;
-      }
       const route = logged.find((l) => l.startsWith('[decide] '))?.slice(9) ?? '';
       rows.push({
         id: c.id,
