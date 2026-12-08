@@ -135,9 +135,10 @@ export const LENS_TOOL: ToolSpec = {
  */
 export const PICTURE_TOOL: ToolSpec = {
   name: 'make_picture',
-  desc: 'draw or paint a still picture or image (not a chart, never a video or animation)',
+  desc: 'draw or paint a picture or image, or a video or animation asked for (not a chart)',
   kind: 'info',
   args: {
+    kind: oneOf(['picture', 'video'], false, 'video for a video or animation'),
     prompt: req('what to draw, in English, with style words (photo, cartoon, watercolour…)'),
   },
 };
@@ -1375,6 +1376,33 @@ Arguments:
 ${args.join('\n') || '(none)'}
 
 A reply was refused (${error}). Reply with one JSON object of this tool's arguments, keyed by the argument names above (for example ${requiredExample(tool)}), only those said or implied by the request. If this tool does not fit the request, reply {"none":true}.`;
+}
+
+/**
+ * "Text Sam Lee Priya's number" came back as one recipient, "Sam Lee Priya", and no text. When
+ * `to` is not a contact itself but splits into two names that each are exactly one contact, the
+ * first is the recipient and the second the contact whose number is shared (`with_contact`); a
+ * text left out becomes "<second>'s number". [count] says how many contacts match a name.
+ * Returns null when nothing is split.
+ */
+export async function splitSharedContact(
+  args: Record<string, unknown>,
+  count: (name: string) => Promise<number>,
+): Promise<Record<string, unknown> | null> {
+  const to = typeof args.to === 'string' ? args.to.trim() : '';
+  if (args.with_contact || !to) return null;
+  const words = to.split(/\s+/);
+  if (words.length < 2 || (await count(to)) > 0) return null;
+  for (let k = 1; k < words.length; k++) {
+    const first = words.slice(0, k).join(' ');
+    const second = words.slice(k).join(' ');
+    if ((await count(first)) === 1 && (await count(second)) === 1) {
+      const text =
+        typeof args.text === 'string' && args.text.trim() ? args.text : `${second}’s number`;
+      return { ...args, to: first, with_contact: second, text };
+    }
+  }
+  return null;
 }
 
 /**
