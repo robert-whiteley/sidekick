@@ -402,11 +402,12 @@ export function planPrompt(
   sent: 'photo' | 'file' | null,
   guess: string[] = [],
   done?: Done[],
+  full = false,
 ): string {
   const asked = agentPrompt(question, sent, guess);
   // The first turn shows three worked traces; later turns have their own trace to go on and
   // read one (each pass re-reads them: a Pixel 5 reads about 58 tokens a second).
-  const examples = pickExamples(question, sent, guess, done?.length ? 1 : 3);
+  const examples = pickExamples(question, sent, guess, done?.length && !full ? 1 : 3);
   if (!done) return `${examples.map(shown).join('\n\n')}\n\n${asked}`;
   // One step at a time: the same trace the examples show, left open at the next step.
   return `${examples.map(traced).join('\n\n')}\n\n${asked}\n${[
