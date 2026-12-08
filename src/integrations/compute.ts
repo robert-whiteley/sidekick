@@ -102,6 +102,8 @@ export type DateArgs = {
   ask: string;
   date?: string;
   days?: number;
+  /** Months added with the days (a notice period, a lease): the day of the month is kept, or the month's last. */
+  months?: number;
   year?: number;
   month?: number;
 };
@@ -140,14 +142,26 @@ export function dateTool(a: DateArgs, now: Date): string | null {
       return `${days(n)} since ${longDate(date)}.`;
     }
     case 'add_days': {
-      if (a.days === undefined || !Number.isInteger(a.days)) return null;
+      const n = a.days ?? 0;
+      const m = a.months ?? 0;
+      if (!Number.isInteger(n) || !Number.isInteger(m) || (a.days === undefined && !m)) return null;
       const from = date ?? midnight(now);
-      const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + a.days);
-      if (!a.days) return `That's ${longDate(d)}.`;
+      // Months first, the day of the month kept or cut to the month's last (31 Dec + 2 months
+      // is 28 February), then the days.
+      const first = new Date(from.getFullYear(), from.getMonth() + m, 1);
+      const day = Math.min(from.getDate(), daysInMonth(first.getFullYear(), first.getMonth()));
+      const d = new Date(first.getFullYear(), first.getMonth(), day + n);
+      if (!n && !m) return `That's ${longDate(d)}.`;
       const start = date ? longDate(from) : 'today';
-      return a.days > 0
-        ? `${days(a.days)} after ${start} is ${longDate(d)}.`
-        : `${days(-a.days)} before ${start} is ${longDate(d)}.`;
+      const span = [
+        m ? `${Math.abs(m)} month${Math.abs(m) === 1 ? '' : 's'}` : '',
+        n ? days(Math.abs(n)) : '',
+      ]
+        .filter(Boolean)
+        .join(' and ');
+      return n > 0 || (!n && m > 0)
+        ? `${span} after ${start} is ${longDate(d)}.`
+        : `${span} before ${start} is ${longDate(d)}.`;
     }
     case 'leap_year':
       return isLeapYear(year)

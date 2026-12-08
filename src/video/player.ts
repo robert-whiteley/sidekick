@@ -343,7 +343,7 @@ export async function phoneDeps(): Promise<PlayerDeps> {
         if (!dir.exists) dir.create({ intermediates: true });
         const f = new File(dir, name);
         f.create();
-        f.write(bytes);
+        f.writeSync(bytes);
         return f.uri.replace(/^file:\/\//, '');
       } catch {
         return null;

@@ -578,3 +578,21 @@ describe('summaryPictures: what stands for a span', () => {
     expect(summaryPictures(items, 1)[0].at).toBe(at(2));
   });
 });
+
+describe('counting: Gemma’s reply and the count', () => {
+  const { countReply, seenCount } = jest.requireActual('../src/memory/recall-logic');
+  test.each([
+    ['8', 8],
+    ['Eight.', 8],
+    ['There are 12.', 12],
+    ['There are eight cones.', 8],
+    ['none', 0],
+    ['No', 0],
+    ['I am not sure', null],
+  ])('%s → %s', (reply, n) => expect(countReply(reply)).toBe(n));
+  test('the larger of the sightings and the most in one picture', () => {
+    expect(seenCount(2, 12)).toBe(12);
+    expect(seenCount(5, 1)).toBe(5);
+    expect(seenCount(3, null)).toBe(3);
+  });
+});

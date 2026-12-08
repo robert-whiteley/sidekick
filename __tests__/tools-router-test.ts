@@ -1,6 +1,8 @@
 /** Tool calls: how the model's arguments are checked, and what each tool does with them. */
 import { planIntent, planTelephony, readCalendar } from '@/engine/actions';
 import { resolveAttach } from '@/integrations/share';
+import { findContact, findContacts } from '@/integrations/contacts';
+import { pendingQuestions } from '@/engine/pending-question';
 import { fillTool, locationPhrase, resolveTimeWithModel, runTool } from '@/engine/tools';
 import { NEW_CHAT_CARD, onNewChatRequest } from '@/engine/new-chat';
 import { gateTool } from '@/engine/approvals';
@@ -30,6 +32,10 @@ jest.mock('@/engine/actions', () => ({
     plan?.kind === 'draft' ? { kind: 'draft', draft: { ...plan.draft, scheduledAt: at } } : plan,
 }));
 jest.mock('@/integrations/share', () => ({ resolveAttach: jest.fn() }));
+jest.mock('@/integrations/contacts', () => ({
+  findContact: jest.fn(async () => null),
+  findContacts: jest.fn(async () => []),
+}));
 // The approval gate is tested in approval-test.ts; here it lets every call through unless asked.
 jest.mock('@/engine/approvals', () => ({
   gateTool: jest.fn(async () => ({ ok: true, request: null })),
@@ -364,7 +370,9 @@ describe('running a tool', () => {
     });
     jest.mocked(listSpeakers).mockResolvedValue([] as never);
     expect(await runTool('show_saved', { page: 'people' }, 'q', quiet, NOW)).toMatchObject({
-      text: 'No people are saved yet.',
+      // Nobody saved: the full overview (it may be "what do you know about me?").
+      text: expect.stringContaining('Facts I have saved about you'),
+      link: { href: '/memory?tab=people' },
     });
     expect(await runTool('show_saved', { page: 'facts' }, 'q', quiet, NOW)).toMatchObject({
       // Everything kept, in full, with how to take something out (about-you.ts).
@@ -542,6 +550,68 @@ describe('running a tool', () => {
       ok: false,
       error: 'minutes missing',
     });
+  });
+  // Pixel 5, d00fc85: "couldn't find Sam" with a Sam Lee and a Sam Okafor in the contacts, and the
+  // text "Priya's number" instead of the number.
+  it('two contacts match a first name: it asks which, and the reply goes back to the tool', async () => {
+    jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'Done.' } as never);
+    jest.mocked(findContacts).mockResolvedValueOnce([
+      { name: 'Sam Lee', phones: ['1'], emails: [] },
+      { name: 'Sam Okafor', phones: ['2'], emails: [] },
+    ]);
+    const r = await runTool('message', { to: 'Sam', text: 'Running late' }, 'text Sam', quiet, NOW);
+    expect(r).toEqual({ kind: 'reply', text: 'Which Sam: Sam Lee or Sam Okafor?' });
+    expect(planIntent).not.toHaveBeenCalled();
+    expect(pendingQuestions.take('Sam Okafor.')).toEqual({
+      tool: 'message',
+      args: { to: 'Sam Okafor.', text: 'Running late' },
+    });
+    // A reply that names neither, or both, is not an answer.
+    jest.mocked(findContacts).mockResolvedValueOnce([
+      { name: 'Sam Lee', phones: ['1'], emails: [] },
+      { name: 'Sam Okafor', phones: ['2'], emails: [] },
+    ]);
+    await runTool('call', { to: 'Sam' }, 'call Sam', quiet, NOW);
+    expect(pendingQuestions.take("What's the weather?")).toBeNull();
+  });
+
+  it("a shared contact's number goes into the text", async () => {
+    jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'Done.' } as never);
+    jest
+      .mocked(findContact)
+      .mockResolvedValueOnce({ name: 'Priya', phones: ['07700 900123'], emails: [] });
+    await runTool(
+      'message',
+      { to: 'Sam', text: "Priya's number", with_contact: 'Priya' },
+      "text Sam Priya's number",
+      quiet,
+      NOW,
+    );
+    expect(jest.mocked(planIntent).mock.calls[0][0]).toMatchObject({
+      type: 'message',
+      name: 'Sam',
+      text: "Priya's number: 07700 900123",
+    });
+  });
+
+  // Phone check (Pixel 5, d00fc85): a jump of 30 seconds was set as a timer, "go back 15 seconds" repeated
+  // the last reply, "cancel all my timers" turned off an alarm. The filled call decides; the app maps it.
+  it('a seek is the media tool with its seconds; a timer of seconds stays a timer', async () => {
+    jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'Done.' } as never);
+    await runTool(
+      'media',
+      { command: 'forward', seconds: 30 },
+      'jump forward 30 seconds',
+      quiet,
+      NOW,
+    );
+    await runTool('media', { command: 'back', seconds: 15 }, 'go back 15 seconds', quiet, NOW);
+    await runTool('timer', { minutes: 0.5 }, 'set a timer for 30 seconds', quiet, NOW);
+    expect(jest.mocked(planIntent).mock.calls.map((c) => c[0])).toEqual([
+      { type: 'media', cmd: 'forward', seconds: 30 },
+      { type: 'media', cmd: 'back', seconds: 15 },
+      { type: 'timer', seconds: 30, label: '' },
+    ]);
   });
   // Pixel 5, 7 Dec 2026: "Put my phone on silent" came as setting=ringer alone (the ringer went
   // on) and "Brightness to 30 percent" as camera_setting with nothing set. The schema asks the
@@ -808,5 +878,39 @@ describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
       expect.objectContaining({ type: 'birthday', name: 'Ines' }),
       expect.anything(),
     );
+  });
+  it('the name left out of the date arguments is read from the question', async () => {
+    const { runExtra } = jest.requireMock('@/integrations/extras');
+    runExtra.mockClear();
+    await runTool(
+      'date',
+      { ask: 'days_until' },
+      'How many days until Ines\u2019s birthday?',
+      quiet,
+      NOW,
+    );
+    expect(runExtra).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'birthday', name: 'Ines' }),
+      expect.anything(),
+    );
+  });
+  it('where is my car goes the parked way whichever value the model filled', async () => {
+    mockParkedMark.mockResolvedValue(null);
+    const store = jest.requireMock('@/memory/store');
+    store.savedFacts.mockResolvedValueOnce([
+      { id: 1, text: 'The car is on level 5, bay 12', status: 'saved', at: 1 },
+    ]);
+    const out = await runTool('location', { question: 'where_now' }, "Where's my car?", quiet, NOW);
+    expect(out).toMatchObject({ kind: 'answer', data: expect.stringContaining('level 5') });
+  });
+  it('"what do you know about me" is the full overview whichever Memory page the model named', async () => {
+    const out = await runTool(
+      'show_saved',
+      { page: 'saved' },
+      'What do you know about me?',
+      quiet,
+      NOW,
+    );
+    expect(out).toMatchObject({ kind: 'reply', text: expect.stringContaining('likes tea') });
   });
 });

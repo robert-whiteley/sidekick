@@ -233,6 +233,19 @@ describe('from the chat', () => {
     ]);
   });
 
+  // Pixel 5, d00fc85: a second change to a contact's number must make its own card, not reuse the
+  // first one's (its number, or the card left from before).
+  it('a second change builds a new card with its own number; the first card is gone', async () => {
+    await planChangeContact('Sam Taylor', { phone: '07700 900456' });
+    const first = card()!.key;
+    const p = await planChangeContact('Sam Taylor', { phone: '07700 900789' });
+    expect(p).toMatchObject({ text: expect.stringContaining('07700 900123 → 07700 900789') });
+    expect(card()!.key).not.toBe(first);
+    expect(notices.all.filter((n) => n.actions?.some((x) => x.label === 'Change'))).toHaveLength(1);
+    await tap();
+    expect(mockPhone.calls).toEqual(['updatePhone 7 p0 07700 900789']);
+  });
+
   it('a delete names the one contact, and deletes only after the tap', async () => {
     const p = await planDeleteContact('Jo Marsh');
     expect(p).toMatchObject({

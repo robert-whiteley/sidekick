@@ -229,6 +229,18 @@ describe('stop the timer (phone check, 30 Nov: the Firing notification stayed)',
     expect(n.showClock).toHaveBeenCalledWith('timers');
   });
 
+  it('cancel all timers: Android cannot cancel a running one, so it says so and opens the timers', async () => {
+    const n = withClock([0]);
+    const r = await planIntent({ type: 'cancelTimer' }, now);
+    // Not claimed as done: only the Clock app can cancel a countdown that is running.
+    expect(r).toMatchObject({ kind: 'reply', done: false });
+    expect(r && 'text' in r && r.text).toMatch(
+      /doesn’t let apps cancel a timer.*cancel each one there/,
+    );
+    expect(n.showClock).toHaveBeenCalledWith('timers');
+    expect(n.dismissAlarm).not.toHaveBeenCalled();
+  });
+
   it('turns off a ringing alarm through its notification', async () => {
     const n = withClock([1, 1, 0], 1);
     const p = planIntent({ type: 'cancelAlarm', hour: null, minute: null }, now);

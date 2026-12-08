@@ -70,8 +70,10 @@ import {
   resolveInvitees,
 } from '@/integrations/calendar-logic';
 import { parseDays } from '@/integrations/alarm-logic';
-import { findContact } from '@/integrations/contacts';
+import { findContact, findContacts } from '@/integrations/contacts';
+import { pendingQuestions } from './pending-question';
 import { isOn } from '@/integrations/prefs';
+import { parseLocationQuestion } from './location-logic';
 import { phoneRows } from './phone-rows';
 import { NO_PHONE_ROWS } from './phone-rows-logic';
 import { parkedRows } from './parked-rows';
@@ -240,15 +242,18 @@ async function showSaved(page: string): Promise<RouteOutcome> {
       .filter((n): n is string => !!n);
     const shown = people.slice(0, 20);
     const more = people.length - shown.length;
-    return {
-      kind: 'reply',
-      text: people.length
-        ? `People saved (${people.length}): ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`
-        : 'No people are saved yet.',
-      link,
-    };
+    // None saved: the question may have been "what do you know about me?", so the full overview
+    // follows instead of a bare "no people".
+    if (people.length)
+      return {
+        kind: 'reply',
+        text: `People saved (${people.length}): ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`,
+        link,
+      };
   }
-  if (page === 'facts') {
+  // Any other page (the model may name Saved or Timeline for "what do you know about me?"): the
+  // same full overview, with the button to the page it named, never just "X is a page of Memory".
+  {
     // "What do you know about me?": every saved fact (not the first ten), what waits for a yes,
     // what else is kept and where, and how to take something out.
     const all = await savedFacts().catch(() => []);
@@ -279,7 +284,6 @@ async function showSaved(page: string): Promise<RouteOutcome> {
       link,
     };
   }
-  return { kind: 'reply', text: `${label} is a page of Memory.`, link };
 }
 
 /**
@@ -361,6 +365,56 @@ export async function runTool(
   const outcome = await toolOutcome(name, a, question, ctx, now);
   noteToolResult(name, a, outcome, ctx, now.getTime());
   return outcome;
+}
+
+/**
+ * "Text Sam" with two Sams in the contacts: the app asks which, and keeps the question
+ * (pending-question.ts) so the reply ("Sam Lee.") goes back to this tool as the person.
+ * Contacts are read only when allowed; no match at all falls through to the card.
+ */
+async function askWhichContact(
+  tool: string,
+  a: Record<string, unknown>,
+): Promise<RouteOutcome | null> {
+  const said = str(a.to);
+  if (!said) return null;
+  const found = await findContacts(said).catch(() => []);
+  if (found.length < 2) return null;
+  const names = [...new Set(found.map((c) => c.name))];
+  if (names.length < 2) return null;
+  const plain = (x: string) =>
+    x
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N} ]/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  pendingQuestions.ask({
+    tool,
+    args: a,
+    arg: 'to',
+    // Exactly one of the contacts is named by the reply.
+    answers: (reply) => {
+      const r = plain(reply);
+      return !!r && names.filter((n) => plain(n).includes(r) || r.includes(plain(n))).length === 1;
+    },
+  });
+  const list =
+    names.length === 2
+      ? `${names[0]} or ${names[1]}`
+      : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
+  return { kind: 'reply', text: `Which ${said.trim()}: ${list}?` };
+}
+
+/**
+ * "Text Sam Priya's number": the contact the model named is looked up and the number (or the
+ * email, with no number) goes after its words. Left as the model wrote it when nobody is found.
+ */
+async function withSharedContact(text: string, who: string): Promise<string> {
+  if (!who) return text;
+  const c = await findContact(who).catch(() => null);
+  const detail = c?.phones[0] ?? c?.emails[0];
+  if (!detail || text.includes(detail)) return text;
+  return `${text.trim().replace(/[.:]$/, '')}: ${detail}`;
 }
 
 async function toolOutcome(
@@ -516,6 +570,8 @@ async function toolOutcome(
     }
     case 'message':
     case 'email': {
+      const which = await askWhichContact(name, a);
+      if (which) return which;
       // "Text Sam at 6pm …": the draft waits in the outbox until then.
       const at = str(a.at) ? parseWhen(str(a.at), now) : null;
       if (str(a.at) && (!at || at.at <= now.getTime()))
@@ -529,12 +585,13 @@ async function toolOutcome(
         if ('refusal' in got) return { kind: 'reply', text: got.refusal, done: false };
         attachments = got.items;
       }
+      const text = await withSharedContact(str(a.text), str(a.with_contact));
       const i: Intent =
         name === 'message'
           ? {
               type: 'message',
               name: str(a.to),
-              text: str(a.text),
+              text,
               app: (str(a.app) || 'auto') as MessageApp,
               ...(attachments ? { attachments } : {}),
             }
@@ -542,7 +599,8 @@ async function toolOutcome(
               type: 'email',
               name: str(a.to),
               subject: str(a.subject),
-              body: str(a.body),
+              body:
+                name === 'email' ? await withSharedContact(str(a.body), str(a.with_contact)) : '',
               ...(attachments ? { attachments } : {}),
             };
       const plan = await planIntent(i, now);
@@ -596,8 +654,11 @@ async function toolOutcome(
             text: 'Reading texts and calls needs Sidekick as the default assistant.',
           };
     }
-    case 'call':
+    case 'call': {
+      const which = await askWhichContact(name, a);
+      if (which) return which;
       return intent({ type: 'call', name: str(a.to) });
+    }
     case 'event': {
       const w = parseWhen(str(a.when), now);
       if (!w)
@@ -879,14 +940,19 @@ async function toolOutcome(
           ? { kind: 'answer', data: near.data }
           : { kind: 'reply', text: near.text };
       }
-      if (a.question === 'parked') {
+      if (a.question === 'parked' || parseLocationQuestion(question, now)?.kind === 'parked') {
         try {
           // What I was told about the car and the spot the car's Bluetooth marked, newest first:
           // told "it is now on level 5" after "level 3", the newer wins (the model reads the dates).
           // eslint-disable-next-line @typescript-eslint/no-require-imports
           const { parkedMark } = require('./location') as typeof import('./location');
+          // A note saved from "I moved the car…" is told as well as a fact.
+          const notes = await (async () => lazy.notesStore().listNotes(8))().catch(() => []);
           const data = parkedRows(
-            (await savedFacts().catch(() => [])).filter((f) => f.status === 'saved'),
+            [
+              ...(await savedFacts().catch(() => [])).filter((f) => f.status === 'saved'),
+              ...notes.map((n) => ({ text: n.text, at: n.at })),
+            ],
             await parkedMark(now).catch(() => null),
           );
           if (data) return { kind: 'answer', data };
@@ -1013,14 +1079,17 @@ async function toolOutcome(
       }
       if (args.ask === 'today' && /\b\d{1,2}\/\d{1,2}\/\d{4}\b/.test(question)) return null;
       const out = dateTool(args, now);
-      // A person's birthday given as the date ("Ines's birthday"): not a date the tool can read,
-      // so it is looked up in the contacts instead.
-      const bday = str(a.date);
-      if (out?.startsWith("I couldn't work out which date") && /birthday/i.test(bday)) {
-        const name = bday
-          .replace(/^\s*(?:the|my)\s+/i, '')
-          .replace(/(?:['’]s)?\s+birthday.*$/i, '')
-          .trim();
+      // A person's birthday asked as a date ("Ines's birthday", or the name left out of the
+      // arguments): not a date the tool can read, so it is looked up in the contacts instead.
+      const told = str(a.date) || question;
+      if (
+        (out === null || out.startsWith("I couldn't work out which date")) &&
+        /birthday/i.test(told)
+      ) {
+        const name = (
+          told.match(/(?:until|till|to|for)\s+(?:my\s+|the\s+)?(.+?)(?:['’]s)?\s+birthday/i)?.[1] ??
+          told.replace(/^\s*(?:the|my)\s+/i, '').replace(/(?:['’]s)?\s+birthday.*$/i, '')
+        ).trim();
         if (name) return extra({ type: 'birthday', name, within: 'next' });
       }
       return out === null || out.startsWith("I couldn't work out which date")
