@@ -1,0 +1,12 @@
+Ask Gemini
+Copy code
+List of conversations
+More options
+NameError: name 'x' is not defined
+New chat
+Response complete
+Scroll to bottom
+This code will raise a NameError because of a case mismatch between the loop variable and the variables used inside the list comprehension. ​Specifically, Python is case-sensitive, so defining the loop with for X in range(5) means X is uppercase, but you used lowercase x in x*x and if x % 2. Unless x was already defined somewhere earlier in your code, Python will throw this error:
+What does this Python print: print([x*x for X in range(5) if x % 2])
+What it would print if fixed: ​If you change the X to a lowercase x so the variables match—like this:
+python

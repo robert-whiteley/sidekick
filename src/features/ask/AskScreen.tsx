@@ -45,6 +45,7 @@ import {
   type AnswerResult as Answer,
   chooseAnswerVersion,
   DEFAULT_PHOTO_QUESTION,
+  forgetExchange,
   forgetLastExchange,
   leaveOffTheRecord,
   startNewChat,
@@ -92,6 +93,7 @@ import {
   type EntryRequest,
   HANDS_FREE_MAX_MS,
   parseScreenGrab,
+  SCREEN_MAX_AGE_MS,
   SCREEN_QUESTION,
   SHARED_QUESTION,
   type ScreenGrab,
@@ -139,7 +141,7 @@ import {
 import { captionsOn } from '@/engine/captions-state';
 import { READ_BACK_REPLY_MS } from '@/engine/readback-logic';
 import { opensReplyWindow, replyWindowLabel } from '@/engine/reply-window';
-import { getSettings } from '@/engine/settings';
+import { getSettings, onSettingsChange, updateSettings } from '@/engine/settings';
 import { StreamingSpeaker } from '@/engine/speaker';
 import { Conversation } from '@/engine/conversation';
 import { IPHONE, onIphone, platformText } from '@/engine/platform-text';
@@ -193,6 +195,7 @@ import {
   mediaForAnswer,
   nearBottom,
   nearTop,
+  type ScrollMetrics,
   oldestSavedAt,
   partialStatus,
   patchMessage,
@@ -201,23 +204,30 @@ import {
   BARGE_WAIT_MS,
   shouldSpeak,
   withoutExchange,
+  exchangeOf,
+  exchangesShown,
   withoutOffRecord,
   withVersion,
   MEMORY_TICK_MS,
   nextMemoryTickMs,
 } from './chat-logic';
+import { onActionStarted } from '@/engine/action-started';
 import {
+  askAgainOf,
   editQueued,
   enqueue,
+  INTERRUPTED_TEXT,
+  interruptedOf,
   type QueuedMessage,
   type StopReason,
   takeNext,
   toFront,
   unansweredAfter,
   withoutQueued,
+  withInflight,
   withOwed,
 } from './send-queue';
-import { keepDraft, keepWaiting, keptWaiting, takeDraft } from './waiting-kept';
+import { DRAFT_KEEP_MS, keepDraft, keepWaiting, keptWaiting, takeDraft } from './waiting-kept';
 import { startTimes } from '@/engine/start-times';
 import { whenIdle } from '@/engine/after-first-frame';
 import { ChatHeader } from './ChatHeader';
@@ -307,9 +317,6 @@ const MIC_HINT = {
   send: 'Tap Send when done',
   release: 'Let go to send, slide away to keep',
 };
-
-/** How long a screenshot from the assist key is used for questions. */
-const SCREEN_TTL_MS = 2 * 60_000;
 
 const stripFile = (uri?: string) => uri?.replace(/^file:\/\//, '') ?? null;
 /** The preview needs about this long to change between photos and filming. */
@@ -439,6 +446,9 @@ export function AskScreen({
   const offRecordRef = useRef(false);
   /** The answer being read out (its bubble shows a mute button). */
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  /** The header's speaker button shows the "Speak answers" setting, whoever changes it. */
+  const [speakOn, setSpeakOn] = useState(() => !!getSettings().speakAnswers);
+  useEffect(() => onSettingsChange((s) => setSpeakOn(!!s.speakAnswers)), []);
   const [webUsed, setWebUsed] = useState(false);
   const captureRef = useRef<{
     photo: Promise<string | null>;
@@ -467,12 +477,43 @@ export function AskScreen({
   // Sent while answering (typed, said or from the wake word): waits its turn (send-queue.ts).
   // Those the last open never started on are back, asked in turn once the model is ready
   // (waiting-kept.ts); each change is kept, so one that has started is never asked twice.
-  const [queue, setQueueState] = useState<QueuedMessage[]>(keptWaiting);
+  const keptAtOpen = useRef<QueuedMessage[] | null>(null);
+  if (!keptAtOpen.current) keptAtOpen.current = keptWaiting();
+  const [queue, setQueueState] = useState<QueuedMessage[]>(() => askAgainOf(keptAtOpen.current!));
   const queueRef = useRef<QueuedMessage[]>(queue);
+  // The message being asked until its answer begins: kept with the waiting ones, so a kill while
+  // the model is still getting ready (or reading the prompt in) loses nothing; it is asked again
+  // by the next open. Once words come, the answer is the chat's own and it is let go.
+  const inflightRef = useRef<QueuedMessage | null>(null);
+  const keepAll = () => keepWaiting(withInflight(inflightRef.current, queueRef.current));
+  const setInflight = (m: QueuedMessage | null) => {
+    if (!m && !inflightRef.current) return;
+    inflightRef.current = m;
+    keepAll();
+  };
+  // An action started for the message being asked: it must never be asked again after a restart.
+  useEffect(
+    () =>
+      onActionStarted(() => {
+        if (!inflightRef.current || inflightRef.current.acted) return;
+        inflightRef.current = { ...inflightRef.current, acted: true };
+        keepAll();
+      }),
+
+    [],
+  );
+  // What the last open was asking when its action had started: said once, and not asked again.
+  useEffect(() => {
+    if (interruptedOf(keptAtOpen.current ?? []).length) {
+      console.log('[ask] an interrupted message with a started action is not asked again');
+      notices.post({ key: 'ask-interrupted', kind: 'info', text: INTERRUPTED_TEXT });
+    }
+    keepAll();
+  }, []);
   const setQueue = (f: (q: QueuedMessage[]) => QueuedMessage[]) => {
     queueRef.current = f(queueRef.current);
     setQueueState(queueRef.current);
-    keepWaiting(queueRef.current);
+    keepAll();
   };
   /** The queued message whose text is in the box: it doesn't start until the edit ends. */
   const [editingQueued, setEditingQueuedState] = useState<string | null>(null);
@@ -681,11 +722,22 @@ export function AskScreen({
   useEffect(() => {
     startTimes.mark('chat on screen');
     const sub = AppState.addEventListener('change', (st) => {
-      // Back in front, they are in the box itself again (kept ones would outlive their send).
-      keepDraft(st === 'active' || editingQueuedRef.current ? '' : questionRef.current);
+      // Kept as they are at every change of state; a send or an emptied box clears them.
+      if (st !== 'active') keepDraft(editingQueuedRef.current ? '' : questionRef.current);
     });
     return () => sub.remove();
   }, []);
+
+  // Words typed and not sent survive the app being killed, not only a short absence: written a
+  // moment after the last key (waiting-kept.ts), cleared by a send or an emptied box. Off the
+  // record nothing is kept.
+  useEffect(() => {
+    const t = setTimeout(
+      () => keepDraft(editingQueuedRef.current || offRecordRef.current ? '' : question),
+      DRAFT_KEEP_MS,
+    );
+    return () => clearTimeout(t);
+  }, [question]);
 
   // Warm the model up in the background so the first question is quicker.
   // It starts once the chat has been drawn and the first touches handled (the load runs natively,
@@ -914,7 +966,7 @@ export function AskScreen({
       }),
       SidekickNative.addListener('onQuestion', (e) => {
         clearBargeWait();
-        askRef.current(e.text, e.followUp, heardLine(e));
+        askRef.current(e.text, e.followUp, heardLine(e, getSettings().wakePhrase));
       }),
       // Talking over the answer stops it (natively): what is said next is asked first.
       SidekickNative.addListener('onBargeIn', () => {
@@ -991,6 +1043,9 @@ export function AskScreen({
     const appState = AppState.addEventListener('change', (st) => {
       if (st === 'active') noteUserActive();
     });
+    // The listeners are in: what the mic heard since the app's screen opened (a wake word and
+    // question said during start-up) is handed over now, in order.
+    SidekickNative.listenJsReady?.();
     void loop();
     return () => {
       ended = true;
@@ -1695,7 +1750,8 @@ export function AskScreen({
       // A queued message whose turn came while something else had just started: it goes back to
       // the front of the queue (never dropped).
       if (from) return setQueue((qq) => toFront(enqueue(qq, from), from.id));
-      if ((!text && !photoNow) || again) return;
+      if ((!text && !photoNow) || again)
+        return void console.log('[ask] send ignored: nothing to send');
       if (typed) {
         setQuestion('');
         if (editingRef.current) setEditing(null);
@@ -1725,7 +1781,7 @@ export function AskScreen({
     // A photo sent with this message is what it is about (a file attached earlier waits).
     const att = photoNow || manyNow ? null : attachmentRef.current;
     const grab =
-      !att && !photoNow && screen && Date.now() - screen.at < SCREEN_TTL_MS ? screen : null;
+      !att && !photoNow && screen && Date.now() - screen.at < SCREEN_MAX_AGE_MS ? screen : null;
     if (screen && !grab && !photoNow) setScreen(null);
     // The words as sent: nothing typed with a photo or file shows just the photo or file.
     const said = (from?.text ?? again?.text ?? spoken ?? questionRef.current).trim();
@@ -1738,7 +1794,7 @@ export function AskScreen({
         !!manyNow,
       ) ||
       (grab ? (grab.shared ? SHARED_QUESTION : SCREEN_QUESTION) : '');
-    if (!q) return;
+    if (!q) return void console.log('[ask] send ignored: nothing to send');
     // Edit (the typed question sent from the box) or Try again: replaces the last exchange, if
     // it still is the last one. Anything else asked meanwhile ends the edit.
     const target = again?.replace ?? (typed ? editingRef.current : null);
@@ -1772,8 +1828,6 @@ export function AskScreen({
     // A failed background pass must not leave the chat busy for ever (every later message would
     // wait in the queue with no answer).
     // Nor one that never ends: the question goes on after STOP_WAIT_MS whatever it does.
-    if (!(await endsWithin(yieldToQuestion(), STOP_WAIT_MS)))
-      console.log(`[ask] a photo description is still ending; asking anyway`);
     const at = Date.now();
     const userId = `u${at}`;
     const replyId = `a${at}`;
@@ -1812,6 +1866,8 @@ export function AskScreen({
         spoken: voiced,
         offRecord: offRecordNow,
         ...(photoNow ? { media: [{ momentAt: at, kind: 'photo', path: photoNow.path }] } : {}),
+        // A screenshot asked about stays with its question, as a photo does.
+        ...(grab?.shot ? { media: [{ momentAt: at, kind: 'photo', path: grab.shot }] } : {}),
         ...(manyNow?.some((i) => i.kind === 'photo')
           ? {
               media: manyNow.flatMap((i) =>
@@ -1848,7 +1904,30 @@ export function AskScreen({
       const why = notSpokenWhy(getSettings().speakAnswers || hf);
       console.log(`[ask] asked aloud, not answered aloud: ${why}`);
     }
+    // Kept for the next open until the answer begins (see inflightRef). Not for Off the record, a
+    // routine, a file or a Try again.
+    if (!offRecordNow && !routine && !fileNow && !again)
+      setInflight(
+        from ?? {
+          id: `q${at}`,
+          text: q,
+          at,
+          spoken: voiced,
+          followUp,
+          offRecord: false,
+          ...(heard ? { heard } : {}),
+          ...(photoNow ? { photo: photoNow } : {}),
+          ...(manyNow ? { inputs: manyNow } : {}),
+          ...(label ? { label } : {}),
+          ...(where ? { where } : {}),
+          ...(setting ? { setting } : {}),
+        },
+      );
     setProgress('');
+    // A photo description still running ends first (the model must be free). After the question
+    // is drawn, so a send is never invisible while this waits.
+    if (!(await endsWithin(yieldToQuestion(), STOP_WAIT_MS)))
+      console.log(`[ask] a photo description is still ending; asking anyway`);
     let tick: ReturnType<typeof setInterval> | undefined;
     // A request that holds several things gets a bubble for each part (assistant.ts answerParts):
     // the one being written, and what the parts before it said (for the voice).
@@ -2000,6 +2079,7 @@ export function AskScreen({
         watch.alive(Date.now());
         if (!answered) setProgress('');
         answered = true;
+        setInflight(null);
         written = saidBefore + full;
         setPhase('answering');
         const id = bubbleId;
@@ -2067,6 +2147,8 @@ export function AskScreen({
         answerQuestion(modelQ, null, onAnswerText, {
           ...opts,
           attached: true,
+          // The request was not about the file: it is undocked and the next questions are plain.
+          onLeftFile: () => closeAttachment(),
           // What "send this" attaches: the kept file, or the picture itself (share.ts).
           attachedFile: att?.keptPath
             ? { path: att.keptPath, name: att.name }
@@ -2092,14 +2174,29 @@ export function AskScreen({
             }
             return set;
           })
-        : att
-          ? about(async () => att)
-          : answerQuestion(
-              grab ? screenQuestion(modelQ, grab) : modelQ,
-              imagePath,
-              onAnswerText,
-              opts,
-            );
+        : att?.error
+          ? // A file that could not be read: said plainly, whatever the request was sorted as (it was
+            // sorted to "make a PDF" and answered with a stale line; emulator h2h F11).
+            Promise.resolve().then(() => {
+              const text = `${att.error} Close it with the ✕ to ask about something else.`;
+              onAnswerText(text);
+              return {
+                text,
+                usedPhoto: null,
+                sources: [],
+                ms: 0,
+                ttftMs: 0,
+                local: true,
+              } as Awaited<ReturnType<typeof answerQuestion>>;
+            })
+          : att
+            ? about(async () => att)
+            : answerQuestion(
+                grab ? screenQuestion(modelQ, grab) : modelQ,
+                imagePath,
+                onAnswerText,
+                opts,
+              );
       const first = await Promise.race([answering, stalled]);
       watch.finish();
       if (first === 'stalled') {
@@ -2160,7 +2257,10 @@ export function AskScreen({
       // So is a text the user asked to hear ("read this screen to me").
       const readBack = !!r.readBackId || !!r.speakAloud;
       awaitingVoiceRef.current =
-        (speak || readBack) && Platform.OS === 'android' && r.text.trim().length > 0;
+        (speak || readBack) &&
+        Platform.OS === 'android' &&
+        r.text.trim().length > 0 &&
+        !(r.quiet && !voiced);
       readBackRef.current = r.readBackId && Platform.OS === 'android' ? r.readBackId : null;
       if (!awaitingVoiceRef.current) setSpeakingId(null);
       if (readBack && !speak) {
@@ -2170,7 +2270,12 @@ export function AskScreen({
         rb.finish(r.text);
       } else
         sp.finish(
-          r.parts ? `${saidBefore}${skippedText(r.parts)}`.trimEnd() : (card?.text ?? r.text),
+          r.parts
+            ? `${saidBefore}${skippedText(r.parts)}`.trimEnd()
+            : // A self-evident action typed or tapped is not read out; one asked aloud is.
+              r.quiet && !voiced
+              ? ''
+              : (card?.text ?? r.text),
         );
       // What is said next is taken as a reply, with no wake word (reply-window.ts): after a
       // spoken answer the voice's end opens the window; with nothing said (answers not spoken,
@@ -2202,7 +2307,11 @@ export function AskScreen({
             ? [{ id: `${replyId}s`, role: 'assistant' as const, text: skipped, at: Date.now() }]
             : []),
         ]);
-      else {
+      else if (r.quiet) {
+        // The tool's own status line (with Undo) says it: no answer bubble for the question.
+        setMessages((m) => m.filter((x) => x.id !== replyId));
+        setSpeakingId(null);
+      } else {
         const patch = resultPatch(r, q);
         recordOffers(patch);
         setMessages((m) =>
@@ -2262,6 +2371,7 @@ export function AskScreen({
       if (!stopped) recordFailure(errorLabel(e), () => errorDetailsFor('answer', e));
       if (!stopped) announce(FAILED_TEXT);
     } finally {
+      setInflight(null);
       if (tick) clearInterval(tick);
       holdLiveCamera(false);
       endAsk();
@@ -2421,6 +2531,59 @@ export function AskScreen({
     });
   };
   // Long-press on a message: Edit, Try again (last exchange only) or Read aloud.
+  /**
+   * Delete a message and the other half of its exchange, whichever exchange it is: out of the
+   * chat and memory, and out of the model's chat, which starts fresh from what is left
+   * (assistant.ts forgetExchange). An older exchange may be inside the chat's running summary; it
+   * is rebuilt from the other exchanges shown, and the dialog says so.
+   */
+  const deleteMessage = (m: ChatMessage) => {
+    const all = messagesRef.current;
+    const gone = new Set(exchangeOf(all, m.id).map((x) => x.id));
+    if (!gone.size) return;
+    const q = all.find((x) => gone.has(x.id) && x.role === 'user');
+    const a = all.find((x) => gone.has(x.id) && x.role === 'assistant');
+    const latest = lastExchange(all);
+    const isLast = !!latest && gone.has(latest.reply.id);
+    showDialog(
+      'Delete this exchange?',
+      'The question and its answer leave the chat and memory.' +
+        (isLast
+          ? ''
+          : ' If the chat’s running summary held it, the summary is written again from what is left.'),
+      [
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            haptic('tap');
+            void (async () => {
+              const ids = [q?.momentId, a?.momentId].filter((x): x is number => x != null);
+              let how: Awaited<ReturnType<typeof forgetExchange>> = 'kept';
+              if (q && a && !a.failed && !a.pending)
+                how = await forgetExchange(
+                  { q: q.text, a: a.text, momentIds: [...new Set(ids)] },
+                  exchangesShown(all.filter((x) => !gone.has(x.id))),
+                ).catch(() => 'kept' as const);
+              setMessages((cur) => cur.filter((x) => !gone.has(x.id)));
+              if (how !== 'kept')
+                notices.post({
+                  key: 'deleted-summary',
+                  kind: 'info',
+                  fadeMs: 10_000,
+                  text:
+                    how === 'rebuilt'
+                      ? 'Deleted. The chat’s summary is being written again without it.'
+                      : 'Deleted. The chat’s summary was cleared, as it could have held it.',
+                });
+            })();
+          },
+        },
+        { text: 'Cancel', style: 'cancel' },
+      ],
+    );
+  };
+
   const onMessageAction = (m: ChatMessage, action: MessageAction) => {
     if (action === 'shareFrom') {
       // The chat from this message to its end, as it stands now: as text or as a PDF.
@@ -2452,6 +2615,10 @@ export function AskScreen({
     }
     if (action === 'previous' || action === 'next') {
       flipVersion(m.id, action === 'next' ? 1 : -1);
+      return;
+    }
+    if (action === 'delete') {
+      deleteMessage(m);
       return;
     }
     const x = lastExchange(messagesRef.current);
@@ -2624,6 +2791,20 @@ export function AskScreen({
   };
 
   /**
+   * The header's speaker button: while an answer is read out it stops the voice and turns spoken
+   * answers off (a mute); otherwise it switches "Speak answers" on or off.
+   */
+  const toggleSpeaker = () => {
+    haptic('tap');
+    if (speakingId !== null) {
+      mute();
+      updateSettings({ speakAnswers: false });
+      return;
+    }
+    updateSettings({ speakAnswers: !getSettings().speakAnswers });
+  };
+
+  /**
    * New chat (header menu): the screen clears and the model starts a fresh chat; memories stay
    * and nothing saved is deleted (assistant.ts startNewChat). An answer being written stops.
    */
@@ -2754,10 +2935,23 @@ export function AskScreen({
     if (bottom) followRef.current = true;
     else if (draggingRef.current) followRef.current = false;
     setShowJump(!followRef.current);
-    if (draggingRef.current && nearTop(at) && at.contentHeight > at.viewHeight) {
-      if (freshFromRef.current !== null) showEarlier();
-      else loadOlder();
-    }
+    if (draggingRef.current) loadAtTop(at);
+  };
+  /** At the top of a chat longer than the screen: older messages load (or "Earlier conversation"). */
+  const loadAtTop = (at: ScrollMetrics) => {
+    if (!nearTop(at) || at.contentHeight <= at.viewHeight) return;
+    if (freshFromRef.current !== null) showEarlier();
+    else loadOlder();
+  };
+  // A fling that stops at the top is often not seen by onScroll (it is throttled, and the last
+  // event can come after the drag flag is off), so the end of the drag or fling checks again.
+  const scrolledTo = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    loadAtTop({
+      offsetY: contentOffset.y,
+      contentHeight: contentSize.height,
+      viewHeight: layoutMeasurement.height,
+    });
   };
   const jumpToEnd = () => {
     followRef.current = true;
@@ -2836,6 +3030,9 @@ export function AskScreen({
             live={live}
             onStopLive={stopLiveCamera}
             onNewChat={newChat}
+            speakOn={speakOn}
+            speaking={speakingId !== null}
+            onSpeaker={toggleSpeaker}
           />
 
           {/* The screen from top to bottom, always in this order (each part only when in use):
@@ -2926,9 +3123,15 @@ export function AskScreen({
               onScroll={onScroll}
               scrollEventThrottle={100}
               onScrollBeginDrag={() => (draggingRef.current = true)}
-              onScrollEndDrag={() => (draggingRef.current = false)}
+              onScrollEndDrag={(e) => {
+                draggingRef.current = false;
+                scrolledTo(e);
+              }}
               onMomentumScrollBegin={() => (draggingRef.current = true)}
-              onMomentumScrollEnd={() => (draggingRef.current = false)}
+              onMomentumScrollEnd={(e) => {
+                draggingRef.current = false;
+                scrolledTo(e);
+              }}
               // Older history added above keeps what is being read in place.
               maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
               keyboardShouldPersistTaps="handled"

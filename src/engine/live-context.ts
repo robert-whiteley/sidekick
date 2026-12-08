@@ -44,6 +44,8 @@ type Deps = {
   frameWindow: () => number;
   /** Frames near a time, from the recorder's ring (or its keyframes). */
   framesNear: (at: number, n: number) => Promise<TimedFrame[]>;
+  /** The running camera's newest frames now (a typed question: what is in view when Send is pressed). */
+  framesNow: (n: number) => Promise<TimedFrame[]>;
   /** Tell the recorder to keep the sharp frame at this time (when it can). */
   mark: (at: number) => void;
   lines: () => Parameters<typeof linesAround>[0];
@@ -72,6 +74,10 @@ const defaults: Deps = {
     if (near.length) return near;
     return SidekickNative.cameraLatestFrames(n);
   },
+  framesNow: async (n) => {
+    if (!android || !liveCameraOn()) return [];
+    return SidekickNative.cameraLatestFrames(n);
+  },
   mark: (at) => {
     const native = SidekickNative as unknown as Native;
     if (android && typeof native.cameraMarkWake === 'function') native.cameraMarkWake(at);
@@ -89,15 +95,19 @@ type Mark = { at: number; frames: Promise<TimedFrame[]> };
 let current: Mark | null = null;
 
 /** The question is being asked now: note the time and fetch the pictures from it. */
-export function markAsk(at?: number, deps: Partial<Deps> = {}): void {
+export function markAsk(at?: number, deps: Partial<Deps> = {}, typed = false): void {
   const d = { ...defaults, ...deps };
   const when = at ?? d.now();
   let frames: Promise<TimedFrame[]> = Promise.resolve([]);
   try {
     d.mark(when);
     const n = Math.max(1, d.frameWindow());
-    frames = d
-      .framesNear(when, n)
+    // Spoken: the frames around the wake word, some of them still to come while the question is
+    // said. Typed: the question is already written, so the camera's newest frames now; the frames
+    // "around" the send were filled from older ones when none came after it, and a typed question
+    // after a bare wake word missed PERMIT HOLDERS ONLY on screen (Pixel 5, feat-vid-media step
+    // 13, 7 Dec).
+    frames = (typed ? d.framesNow(n) : d.framesNear(when, n))
       .then((f) => pickWakeFrames(f, when, n))
       .catch((e) => {
         console.log(`[wake] frames failed: ${errorLabel(e)}`);
@@ -150,7 +160,7 @@ export function endAsk(): void {
 export function markTypedAsk(at?: number, deps: Partial<Deps> = {}): void {
   endAsk();
   if (android && !liveCameraOn()) return;
-  markAsk(at, deps);
+  markAsk(at, deps, true);
 }
 
 /** For tests. */

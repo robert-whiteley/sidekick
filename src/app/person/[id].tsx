@@ -31,7 +31,7 @@ import {
   undoAutoName,
 } from '@/memory/people';
 import { Page } from '@/features/settings/Page';
-import { AppText, TextButton, TextField } from '@/ui';
+import { AppText, TextButton, TextField, useSaveOnBlur } from '@/ui';
 import { errorLabel } from '@/engine/log';
 
 type Person = NonNullable<Awaited<ReturnType<typeof getSpeaker>>>;
@@ -84,6 +84,16 @@ export default function PersonScreen() {
     }, [reload]),
   );
 
+  // Kept when a box is left or the keyboard closes, not only on Enter or the Save button.
+  const nameOnBlur = useSaveOnBlur(() => {
+    if (!person || person.isOwner || name === (person.name ?? '')) return;
+    void nameSpeaker(person.id, name).then(reload);
+  });
+  const notesOnBlur = useSaveOnBlur(() => {
+    if (!person || person.isOwner || notes === (person.notes ?? '')) return;
+    void setPersonNotes(person.id, notes).then(reload);
+  });
+
   if (!loaded) return null;
   if (!person) {
     return (
@@ -109,7 +119,7 @@ export default function PersonScreen() {
               containerStyle={styles.flex}
               value={name}
               onChangeText={setName}
-              onSubmitEditing={() => void saveName()}
+              {...nameOnBlur}
               placeholder="Name"
               accessibilityLabel="Name"
             />
@@ -185,7 +195,7 @@ export default function PersonScreen() {
             style={local.notes}
             value={notes}
             onChangeText={setNotes}
-            onEndEditing={() => void setPersonNotes(person.id, notes)}
+            {...notesOnBlur}
             placeholder={`Anything to remember about ${label}`}
             accessibilityLabel="Notes"
             multiline

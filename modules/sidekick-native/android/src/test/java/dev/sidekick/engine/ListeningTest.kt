@@ -486,15 +486,6 @@ class WhisperMelTest {
   }
 }
 
-class ResidencyTest {
-  @org.junit.Test
-  fun bothStayLoadedOnlyOnBigPhonesWithMemoryToSpare() {
-    org.junit.Assert.assertTrue(Residency.alone(3700, false)) // iPhone 13 mini-class / 4 GB
-    org.junit.Assert.assertFalse(Residency.alone(7461, false)) // Pixel 5
-    org.junit.Assert.assertTrue(Residency.alone(7461, true)) // Pixel 5 short of memory
-  }
-}
-
 class EchoWindowTest {
   private val need = 1000L
 
@@ -710,5 +701,24 @@ class BacklogTest {
     b.clear()
     assertEquals(0, b.samples)
     assertNull(b.take(FloatArray(512)))
+  }
+}
+
+class TurnCutTest {
+  @Test
+  fun aFinishedTurnWithASegmentIsFlushed() {
+    assertEquals(TurnCut.How.FLUSH, TurnCut.decide(complete = true, stillPaused = true, vadSpeech = true))
+  }
+
+  /** vc24: Smart Turn p=0.99 on a short "Yes.", the main VAD had no segment: the line is cut. */
+  @Test
+  fun aFinishedTurnTheMainVadNeverOpenedIsCutFromTheMic() {
+    assertEquals(TurnCut.How.CUT, TurnCut.decide(complete = true, stillPaused = true, vadSpeech = false))
+  }
+
+  @Test
+  fun anUnfinishedTurnOrOneThatResumedWaits() {
+    assertEquals(TurnCut.How.WAIT, TurnCut.decide(complete = false, stillPaused = true, vadSpeech = false))
+    assertEquals(TurnCut.How.WAIT, TurnCut.decide(complete = true, stillPaused = false, vadSpeech = true))
   }
 }

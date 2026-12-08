@@ -124,7 +124,7 @@ jobs:
           else:
               vsel = video
               groups = [{'name': n, 'flows': f, 'part': ''} for n, f in [
-                  ('chat', 'interpreter_closed pasted_table settings_by_voice delete_confirm recording_play'),
+                  ('chat', 'interpreter_closed pasted_table settings_by_voice delete_confirm recording_play qol'),
                   ('files', 'file_types'),
                   ('online', 'web_no offline_queue'),
                   ('search', 'folder_search send_queue'),

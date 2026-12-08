@@ -77,6 +77,21 @@ export function cameraStartTook(
   return runningNow || appActive;
 }
 
+/**
+ * Whether the camera is shown (and said) as on. On Android the start and the camera opening are
+ * apart: the first Live switch-on on a Pixel 5 said "Live camera on" while the device stayed
+ * closed. So on only once a frame came ([seeing], or frames already seen); iPhone as before.
+ */
+export function liveShown(
+  e: { running: boolean; seeing?: boolean },
+  framesSeen: number,
+  android: boolean,
+): boolean {
+  if (!e.running) return false;
+  if (!android) return true;
+  return !!e.seeing || framesSeen > 0;
+}
+
 const rate = (fps: number) =>
   fps >= 1
     ? `${Math.round(fps * 10) / 10} frame${fps === 1 ? '' : 's'} a second`
@@ -110,6 +125,13 @@ export function cameraNotice(e: CameraEvent): NoticeDraft | null {
     };
   }
   if (e.kind === 'lost') {
+    // Tried again a few times and still not opened (LiveCapture.openFailed).
+    if (e.reason.startsWith('open failed'))
+      return {
+        key: 'camera-lost',
+        kind: 'info',
+        text: 'The live camera could not start: the camera is in use by another app or not available. Live is off; try again in a moment.',
+      };
     return {
       key: 'camera-lost',
       kind: 'info',

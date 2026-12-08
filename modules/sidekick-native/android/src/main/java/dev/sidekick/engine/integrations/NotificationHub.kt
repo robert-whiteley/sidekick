@@ -68,7 +68,7 @@ object NotificationHub {
         ctx.packageName,
         blocked,
         n.visibility,
-        sbn.isOngoing,
+        NotificationFilter.ongoing(sbn.isOngoing, n.flags, n.category, n.extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0) ?: 0),
         n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
       )
     }

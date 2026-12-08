@@ -53,3 +53,11 @@ export async function phoneStatusData(
   }
   return { data: phoneStatusPart(kind, statusLines(kind, raw, os, { now, app })) };
 }
+
+/** The next alarm's time (epoch ms), 0 for none, undefined when it cannot be read. */
+export function nextAlarmAt(): number | undefined {
+  const json = readRaw('sound');
+  if (json === null) return undefined;
+  const n = Number(parseStatus(json).nextAlarmAt);
+  return Number.isFinite(n) ? n : 0;
+}

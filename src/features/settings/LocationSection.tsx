@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import type { NamedPlace } from '@/engine/location-logic';
@@ -15,7 +15,32 @@ import {
 } from '@/memory/places-store';
 import { st } from './registry-text';
 import { Button, Row, Section, styles } from './ui';
-import { AppText, TextButton, TextField } from '@/ui';
+import { AppText, TextButton, TextField, useSaveOnBlur } from '@/ui';
+
+/** The box for a place's new name: kept when it is left or the keyboard closes, as on Enter. */
+function RenameField({ place, onDone }: { place: NamedPlace; onDone: (renamed: boolean) => void }) {
+  const [name, setName] = useState(place.name);
+  const done = useRef(false);
+  const save = useSaveOnBlur(() => {
+    if (done.current) return;
+    done.current = true;
+    const n = name.trim();
+    if (!n || n === place.name) return onDone(false);
+    renamePlace(place.id, n)
+      .catch(() => {})
+      .finally(() => onDone(true));
+  });
+  return (
+    <TextField
+      containerStyle={styles.flex}
+      value={name}
+      onChangeText={setName}
+      {...save}
+      autoFocus
+      accessibilityLabel={`New name for ${place.name}`}
+    />
+  );
+}
 
 /** Location memory: the switch, the permission, places you named, and deleting the history. */
 export function LocationSection() {
@@ -61,19 +86,13 @@ export function LocationSection() {
       {places.map((p) =>
         editing?.id === p.id ? (
           <View key={p.id} style={styles.itemRow}>
-            <TextField
-              containerStyle={styles.flex}
-              value={editing.name}
-              onChangeText={(name) => setEditing({ id: p.id, name })}
-              onEndEditing={async () => {
-                const name = editing.name.trim();
-                if (name) await renamePlace(p.id, name);
+            <RenameField
+              place={p}
+              onDone={() => {
                 setEditing(null);
                 refreshPlaces();
                 load();
               }}
-              autoFocus
-              accessibilityLabel={`New name for ${p.name}`}
             />
           </View>
         ) : (

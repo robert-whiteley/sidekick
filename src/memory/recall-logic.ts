@@ -54,6 +54,36 @@ export function lookArgs(raw: unknown): LookArgs {
   };
 }
 
+/**
+ * Words that name no thing in a look's `thing` argument: seeing, time and filler words, as the
+ * model fills it for a summary ("what I saw today", "everything this morning").
+ */
+const NO_THING = new Set(
+  (
+    'what whatever which i me my we us you saw see seen seeing looked look at did do does have has ' +
+    'had been was were is are the a an all everything anything something things stuff around ' +
+    'today yesterday tonight this that morning afternoon evening night earlier ago last past ' +
+    'hour hours minute minutes day days week so far recap summary of in on during camera'
+  ).split(' '),
+);
+
+/** Whether a look's `thing` names something to find (not only seeing and time words). */
+export function namesThing(thing: string): boolean {
+  return thing
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .some((w) => w && !NO_THING.has(w));
+}
+
+/**
+ * A look over a span with nothing particular to find: what was seen then, as a whole (a recap
+ * of the camera). Decided from the arguments alone: the past, no count, no clip, no line heard,
+ * and a `thing` that names nothing. Its answer carries the recap's pictures (recap-logic.ts).
+ */
+export function spanSummary(a: LookArgs): boolean {
+  return a.earlier && !a.count && a.show !== 'clip' && !a.during && !namesThing(a.thing);
+}
+
 /** What a look does, from its arguments and from the time window the words parsed to. */
 export type RecallStep = 'live' | 'lines' | 'search' | 'browse' | 'verify' | 'count';
 
@@ -167,6 +197,111 @@ export function sightings<T extends Candidate>(matches: T[], gapMs = SIGHTING_GA
 }
 
 /**
+ * The time spans of the sightings (the same grouping as [sightings]): where a count looks at the
+ * glances. Each span is padded by `padMs` (a kept frame can come up to 8 s after a thing came into
+ * view) and overlapping spans are joined.
+ */
+export function sightingSpans(
+  matches: { at: number }[],
+  padMs: number,
+  gapMs = SIGHTING_GAP_MS,
+): { from: number; to: number }[] {
+  const times = matches.map((m) => m.at).sort((a, b) => a - b);
+  const out: { from: number; to: number }[] = [];
+  for (const t of times) {
+    const last = out[out.length - 1];
+    if (last && t - padMs <= last.to + gapMs) last.to = t + padMs;
+    else out.push({ from: t - padMs, to: t + padMs });
+  }
+  return out;
+}
+
+/** One small picture a second (the camera's glances): its time, file and change since the one before. */
+export type Glance = { at: number; path: string; change: number };
+
+/** Below this change from the glance before, the view is held (the same things again). */
+export const GLANCE_STILL = 0.02;
+/** Glances further apart than this are not one stretch of looking. */
+const GLANCE_GAP_MS = 2_500;
+
+/**
+ * Views in a run of glances: a held view (3 or more glances, each barely changed from the one
+ * before) or a single moving glance. Returned as lists of glances, oldest first.
+ */
+export function glanceViews(glances: Glance[]): Glance[][] {
+  const out: Glance[][] = [];
+  for (const [i, g] of glances.entries()) {
+    const prev = glances[i - 1];
+    const still = !!prev && g.change < GLANCE_STILL && g.at - prev.at <= GLANCE_GAP_MS;
+    if (still) out[out.length - 1].push(g);
+    else out.push([g]);
+  }
+  // Short still runs are motion that paused for a moment: each glance stands alone.
+  return out.flatMap((v) => (v.length >= 3 ? [v] : v.map((g) => [g])));
+}
+
+/**
+ * The glances a count looks at, within `budget` model looks: up to 3 from each held view (the
+ * middle of the view and its ends' insides), then the moving glances spread over what is left.
+ */
+export function glancePicks(glances: Glance[], budget: number): Glance[] {
+  const views = glanceViews(glances);
+  const held = views.filter((v) => v.length >= 3).map((v) => spread(v.slice(1, -1), 3));
+  const left = Math.max(0, budget - held.reduce((n, v) => n + v.length, 0));
+  const moving = spread(
+    views.filter((v) => v.length < 3).map((v) => v[0]),
+    left,
+  );
+  const picked = [...held.flat(), ...moving].sort((a, b) => a.at - b.at);
+  return spread(picked, budget);
+}
+
+/**
+ * How many things were seen over the glances, from Gemma's count in each picked one (null: no
+ * number): a held view counts once, as the median of its pictures (one picture's miscount does
+ * not carry); along the way, things are added only when more are in view than the picture before
+ * (the ones still in view are the same ones), and a gap with nothing glanced starts afresh.
+ * Null when no picture had a number.
+ */
+export function glanceCount(
+  glances: Glance[],
+  counted: { at: number; n: number | null }[],
+): number | null {
+  const views = glanceViews(glances);
+  const viewOf = (at: number) => views.findIndex((v) => v.some((g) => g.at === at));
+  const byTime = counted.filter((c) => c.n != null).sort((a, b) => a.at - b.at);
+  if (!byTime.length) return null;
+  // One item per held view (its median), one per moving glance.
+  const items: { at: number; end: number; n: number }[] = [];
+  let i = 0;
+  while (i < byTime.length) {
+    const v = viewOf(byTime[i].at);
+    const same: number[] = [];
+    let j = i;
+    while (j < byTime.length && viewOf(byTime[j].at) === v) same.push(byTime[j++].n!);
+    const sorted = same.sort((a, b) => a - b);
+    const view = views[v];
+    items.push({
+      at: view ? view[0].at : byTime[i].at,
+      end: view ? view[view.length - 1].at : byTime[j - 1].at,
+      n: sorted[Math.floor((sorted.length - 1) / 2)],
+    });
+    i = j;
+  }
+  let total = 0;
+  let prev = 0;
+  let prevEnd = -Infinity;
+  for (const it of items) {
+    // Nothing glanced for a while (another sighting): what is in view now is all new.
+    if (it.at - prevEnd > 3 * GLANCE_GAP_MS) prev = 0;
+    total += Math.max(0, it.n - prev);
+    prev = it.n;
+    prevEnd = it.end;
+  }
+  return total;
+}
+
+/**
  * Times of `n` frames centred on a moment, `spacingMs` apart (oldest first): e.g. 3 frames 1 s
  * apart for "was it moving".
  */
@@ -184,6 +319,25 @@ export function spread<T>(items: T[], n: number): T[] {
 }
 
 /**
+ * The pictures that stand for a span in a summary, best first: from a dozen spread through it,
+ * the sharpest (a blank or blurred frame says nothing; the camera measures sharpness), and
+ * without that number the ones nearest the middle (the ends of a span are often the camera
+ * starting or being put down). Picked by time and sharpness only, never by what they show.
+ */
+export function summaryPictures<T extends { at: number; sharp?: number | null }>(
+  items: T[],
+  n: number,
+): T[] {
+  const pool = spread(items, Math.max(12, n));
+  const mid = pool.length ? (pool[0].at + pool[pool.length - 1].at) / 2 : 0;
+  return [...pool]
+    .sort(
+      (a, b) => (b.sharp ?? -1) - (a.sharp ?? -1) || Math.abs(a.at - mid) - Math.abs(b.at - mid),
+    )
+    .slice(0, n);
+}
+
+/**
  * Gemma looking at a match only pays when the search was unsure: the best match is close to the
  * threshold, or the runner-up is about as good (which one is it?).
  */
@@ -196,6 +350,50 @@ export function needsVerify(ranked: Candidate[], threshold: number): boolean {
 /** Parses Gemma's one-word check ("yes" / "no"); anything unclear keeps the match. */
 export function verifyKeeps(reply: string): boolean {
   return !/^\W*no\b/i.test(reply.trim());
+}
+
+const NUMBER_WORDS = [
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+  'thirteen',
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+  'twenty',
+];
+
+/** Gemma's count of a thing in one picture ("8", "Eight.", "none"), or null when it gave none. */
+export function countReply(reply: string): number | null {
+  const r = reply.trim().toLowerCase();
+  const digits = /\d+/.exec(r);
+  if (digits) return Number(digits[0]);
+  if (/^\W*(no|none)\b/.test(r)) return 0;
+  const word = (r.match(/[a-z]+/g) ?? []).find((w) => NUMBER_WORDS.includes(w));
+  return word ? NUMBER_WORDS.indexOf(word) : null;
+}
+
+/**
+ * How many were seen: separate sightings count things passed one after another (gates, posts),
+ * the most counted in one picture counts a group seen together (a flock, a row of cones). The
+ * larger is the answer; neither alone covers both (video_count C3s answered "two sheep" from
+ * two sightings of a flock of 12, 7 Dec).
+ */
+export function seenCount(sightings: number, mostInOnePicture: number | null): number {
+  return Math.max(sightings, mostInOnePicture ?? 0);
 }
 
 /** For frames that did not stand out (recall's nearest, checked): only a clear yes keeps one. */
@@ -268,8 +466,13 @@ export type Bundle = {
   frames: number;
   consecutive?: boolean;
   what?: string;
-  /** Separate sightings, for a count. */
+  /** How many were seen, for a count (seenCount). */
   count?: number;
+  /** Separate sightings, and the most Gemma counted in one picture, behind `count`. */
+  sightings?: number;
+  inOnePicture?: number | null;
+  /** A count made over the glances (one small picture a second): how many were counted. */
+  glanced?: number;
   /** The text read in the best frame (exact characters). */
   read?: string | null;
   place?: string | null;
@@ -316,7 +519,25 @@ export function bundlePrompt(b: Bundle, now: number = Date.now()): string {
   }
   const lines: string[] = [];
   const first = b.at[0];
-  if (b.count != null)
+  if (b.count != null && b.glanced)
+    lines.push(
+      `Camera memory: about ${b.count} ${b.what ?? 'of it'} seen (counted in ${b.glanced} pictures taken a second or two apart, new ones added as they came into view, at ${b.at
+        .slice(0, 12)
+        .map((t) => whenText(t, now))
+        .join(
+          ', ',
+        )}${b.at.length > 12 ? ', …' : ''}). Answer with this count as "about ${b.count}".`,
+    );
+  else if (b.count != null && b.inOnePicture != null)
+    lines.push(
+      `Camera memory: ${b.count} ${b.what ?? 'of it'} seen (the most in one picture: ${b.inOnePicture}; ${b.sightings ?? b.at.length} separate sighting${(b.sightings ?? b.at.length) === 1 ? '' : 's'}, at ${b.at
+        .slice(0, 12)
+        .map((t) => whenText(t, now))
+        .join(
+          ', ',
+        )}${b.at.length > 12 ? ', …' : ''}). Answer with this count; say "about" if unsure.`,
+    );
+  else if (b.count != null)
     lines.push(
       `Camera memory: ${b.count} separate sighting${b.count === 1 ? '' : 's'} of ${b.what ?? 'it'}, at ${b.at
         .slice(0, 12)

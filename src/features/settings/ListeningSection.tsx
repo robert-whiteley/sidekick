@@ -9,7 +9,7 @@ import { type ConsentChoice, lawRequiresConsent } from '@/memory/consent-region'
 import { forgetOwnerVoice, ownerVoice } from '@/memory/store';
 import { st } from './registry-text';
 import { Button, Row, Section } from './ui';
-import { AppText, PickerRow, TextField } from '@/ui';
+import { AppText, PickerRow, TextField, useSaveOnBlur } from '@/ui';
 
 const CONSENT_OPTIONS: { value: ConsentChoice; label: string }[] = [
   { value: 'auto', label: 'Automatic' },
@@ -58,18 +58,24 @@ export function ListeningSection({
 
   const saveWake = () => {
     const p = phrase.trim();
-    if (!p) return;
+    if (p === s.wakePhrase) return;
+    if (!p) {
+      setMsg(`The wake word can't be empty. Keeping "${s.wakePhrase}".`);
+      return;
+    }
     const r = wakeLine(p);
     if (r.phrase.toLowerCase() !== p.toLowerCase()) {
+      // Shown where it is typed, and kept as typed so it can be corrected, not put back.
       setMsg(
         `"${p}" can't be used as a wake word (unsupported letters). Keeping "${s.wakePhrase}".`,
       );
-      setPhrase(s.wakePhrase);
       return;
     }
     set({ wakePhrase: p });
     setMsg(`Wake word set to "${p}".`);
   };
+  // Saved when the field is left or the keyboard closes, as well as on Enter.
+  const saveOnBlur = useSaveOnBlur(saveWake);
 
   // iPhone: no background listening or wake word (ADR 0006). Push-to-talk only takes the
   // owner's own question, so consent and "Instructions only" have nothing to act on there.
@@ -95,7 +101,7 @@ export function ListeningSection({
                 label={st('wake_word').label}
                 value={phrase}
                 onChangeText={setPhrase}
-                onSubmitEditing={saveWake}
+                {...saveOnBlur}
                 placeholder="Hey Sidekick"
                 autoCapitalize="words"
               />

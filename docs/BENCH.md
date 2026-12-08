@@ -3,6 +3,114 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Online lookup on hard questions (7 Dec 2026)
+
+**Why.** The phone's model (Gemma 4 E2B) knows far less than a cloud model. With Online on, a
+lookup has to close that gap: look up what it is not sure of or what changes, send nothing
+personal, answer from the sources with their numbers, and say so when the search did not find
+it. With Online off it should say it can't check rather than guess.
+
+**How.** `bench/llm/lookup.ts` (cases in `lookup-cases.ts`) runs the app's own sorter, search
+words, search (`searchWeb`, Wikipedia, DuckDuckGo, GDELT), page reading and answer prompts
+through litert-lm-api (CPU), the same way the other model benches do. There are 112 questions:
+
+- 30 drawn at random from SimpleQA (OpenAI, MIT);
+- 40 from FreshQA (Apache-2.0; 8 each of never-changing one-hop, never-changing multi-hop, false
+  premise, slow-changing and fast-changing);
+- the bench's own multi-hop (8), recent (10), conditional and "is it open now" (6, against a
+  fixed now of Tuesday 8 Dec 2026, 11:00), ambiguous (6) and controls that need no lookup (12).
+
+Each question runs with Online off and on. Every web address is fetched once and kept
+(`web-cache.ts`), so all designs read the same pages. Scoring:
+
+- a gold answer found in the reply counts as correct; otherwise the same model judges the reply
+  against the gold, against the sources (changing facts), on whether the premise is refuted, or
+  on whether it asks which thing was meant;
+- "looked up when it should" counts the questions marked as needing a lookup; "no lookup when
+  not needed" counts the controls;
+- seconds are the median of the sorter, the model passes and the slowest web request (CPU
+  runner, not phone time).
+
+Main is `711fcb9` (main's lookup code with only the bench's way in); this branch is
+`feat/web-lookup-quality`. Both read the same kept web, and both are judged by the same judges.
+
+**Results, Online on (all 102 scored questions).**
+
+|                                          | main        | this branch |
+| ---------------------------------------- | ----------- | ----------- |
+| correct / wrong / not sure (model judge) | 25 / 7 / 70 | 34 / 7 / 61 |
+| correct / wrong (checked by hand)        | 18 / 11     | 23 / 12     |
+| looked up when it should                 | 71/92       | 83/92       |
+| no lookup when not needed                | 13/13       | 13/13       |
+| median seconds (CPU runner)              | 4.9         | 7.5         |
+
+**By set, Online on, checked by hand (correct / wrong).**
+
+| set                 | main  | this branch |
+| ------------------- | ----- | ----------- |
+| SimpleQA (28)       | 1 / 0 | 2 / 2       |
+| FreshQA (38)        | 7 / 6 | 7 / 6       |
+| multi-hop (8)       | 1 / 1 | 2 / 0       |
+| recent (10)         | 0 / 3 | 1 / 2       |
+| conditional (6)     | 0 / 1 | 1 / 1       |
+| ambiguous (6)       | 3 / 0 | 4 / 1       |
+| controls (6 scored) | 6 / 0 | 6 / 0       |
+
+With Online off, the hand check gives 9 correct and 4 wrong on main, against 6 correct and 4
+wrong on this branch. The difference is questions where the model now says it can't check and
+offers to go online (83 of 92 against 71), in place of answering from memory. It was right on
+three of those from memory on main, and wrong on one (Napoleon died on Elba).
+
+**What changed** (`src/web/lookup.ts`, `lookup-logic.ts`, `assistant.ts`):
+
+- The sorter's plain answers may still turn into a lookup: one line in that answer's prompt lets
+  the model reply LOOKUP when it is not sure of a fact. It is never shown or spoken.
+- The two best Wikipedia hits are read in full (one more request, median 0.37 s), and the
+  passages that match the question are kept, within 1600 characters.
+- Sources are numbered and cited as [n]. Citations past the list are taken out.
+- The model may ask for one more search when the sources show the next step (SEARCH and the
+  words), even after a sentence.
+- A follow-up gets the last lookup's sources too.
+- The answer uses only what the sources say about the very thing asked, not about something else
+  with a similar name or an older year. That line took four wrong answers away (Holst's town
+  given as Haydn's, George R. R. Martin "born in the United States", the wrong radio show, UK
+  clocks), at the cost of one new wrong answer and one right answer lost.
+
+**The model judge flatters both sides.** It took some "the sources do not say" replies as
+correct, false premises restated as fact, and stale "this year" answers as grounded. The
+hand-checked rows are the ones to compare.
+
+**Still weak.**
+
+- The search finds the wrong page for many niche questions: "Emily Dickinson birthplace" gives
+  her museum, and Belmira gives the Antioquia department. The model then honestly says it was not
+  found. This is the biggest loss on SimpleQA.
+- Wrong answers still come from a source about something else: TPUs for DeepMind's matrix
+  multiplication, the wrong Michael Jordan, a 2021 Starship flight as "the most recent".
+- False premises are rarely refuted (0 of 8): the model says the sources do not say.
+- Wikimedia answered this container's shared address with 429 about one time in five, even with
+  retries. Those pages were fetched again before the final runs, but a few are still missing on
+  both sides. GDELT never answered from here.
+- The extra 2.6 s on the CPU runner comes from the page reads (about 0.4 s), the longer answer
+  prompt, and, when the model is not sure after the sorter answered, a short LOOKUP pass first.
+  Phone time is not measured.
+- FreshQA's answers date from mid-2025, so its changing rows are judged against the sources.
+- Nothing here was tried on a phone (docs/retest/feat-web-lookup-quality.md).
+
+**The cloud run** (model-benches run 47916124955, this branch, live web from GitHub's runner):
+
+- lookup, Online on: 32 correct, 8 wrong, 61 not sure of 101 (model judge); looked up when it
+  should 83/92; no lookup when not needed 13/13; median 10.4 s on that slower runner;
+- decide 201/219 (main the same day: 201/219);
+- fill 356/413 after the retry, 321 on the first try (main: 353, 325);
+- context 95/106 (main: 97/106; the misses that differ are not ones with the new line, which
+  adds 9 tokens to a plain answer's question prompt);
+- sheet 20/20;
+- honest: path 30/30, known 13/15, tools 5/5, the same as main's code run here on the same day
+  (k-ocean is sent to a lookup by the sorter, and k-poem fails its check, on both);
+- webno: check alone held 12/14, held2 13/16 (main 13/14, 14/16; the check's prompt is
+  unchanged, and the app samples), through the sorter the same as main.
+
 ## Open to typeable, and the latest messages (7 Dec 2026, branch claude/instant-open)
 
 Owner: the app took about 10 s to open on a Pixel 5 and a few seconds to show the chat. Not yet
@@ -31,6 +139,23 @@ What was on the startup path (read from the code), and what changed:
 Left as it was, on purpose: the chat model is not unloaded by a timer. Android frees it on real
 memory pressure (MemoryWatch.kt); a timer would put the 35 s sorter-prompt read back in front of the
 next question on a Pixel 5 (phone, vc18).
+
+## Phone-check routing: seek, timers, contacts, calls, files (8 Dec 2026)
+
+**What changed.** Wording only, no phrase rules: `media` says go back or forward some seconds, `timer` says timers (all or one, minutes or seconds), `calls` says who called, `phone_info` includes airplane mode, `contact_number` says my contacts and the lookup line leaves a contact's number out, `make_picture` says not a video; the delete pass has a timer kind; seven made-up examples in the kept prompt (+485 characters over main on every sorter row; the four sorter budgets were raised, `__tests__/prompt-sizes-test.ts`). In code: the wake phrase that opens a heard line is cut before the sorter reads it (`withoutWake`), a tool's reply is the last exchange for the follow-up passes (`lastAction`), a read-back answer can name a new recipient, a first name matching several contacts asks which, and a message can carry a contact's number (`with_contact`).
+
+**Bench cases added** (`bench/llm/decide.ts`, `fill.ts`): seek back and ahead, rewind, "Set a timer for 30 seconds" and "Repeat that" as near misses, cancel all and stop all timers with "Turn off all my alarms" as the near miss, which contacts are called Sam and a contact's number with "Read my texts from Sam" and "Look up the phone number of Heathrow airport" as near misses, "Make it ten" after a timer, a heard "Hey Sidekick, text Sam ...", airplane mode state, who called, steps, "Find my photos" and "Find the PDF", and a video request.
+
+**Result** (model-benches on this branch, run 47974650033; main run 47898743057 in brackets):
+
+| bench   | this branch                                                                                          | main                                           |
+| ------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| decide  | 201/223 (held out 40/46), 18 misses on old cases                                                     | 201/219 (held out 40/45), 18                   |
+| fill    | 387/444 (362 on the first try)                                                                       | 353/413 (325)                                  |
+| multi   | 42/53                                                                                                | 44/53 (43/53 on today's main, run 47976654471) |
+| context | not scored: part 1 of 4 times out at the 30 s test limit, as it does on main today (run 47976654471) | 97/106                                         |
+
+The old decide cases are the same 18 misses as main (`int-jump` now right). Of the new decide cases four still miss: "What is Sam Lee's phone number?" and "What is Priya Shah's mobile number?" go to lookup, "Make a 5-second video ..." to make_picture, and the heard "text Sam ..." is called ignore by the sorter. Multi: one more miss than main's run of today (`remind-event`), within the run-to-run difference seen between the two main runs.
 
 ## What the app showed, in the model's context (6 Dec 2026)
 
@@ -88,6 +213,99 @@ alone, no more false wakes. The owner check over 1.5 s windows of a line that ca
 heard and then turned away as not the owner's voice), no impostor or near-miss accepted. The
 phone's own noise suppressor on the mic input (`NoiseSuppressor`, log `mic noise suppressor: on`)
 can only be measured on the phone.
+
+## Short replies and the owner's voice (7 Dec 2026, branch claude/quiet-hours-owner-voice)
+
+**Why.** On the phone (build d00fc85) the owner's "Sam Lee." scored 0.16 against their voiceprint, under the short-line floor
+of 0.20, and was dropped as "not the owner's voice".
+
+**How.** `bench/voice/short_clips.py`: CAM++ (as in the app) on 12 two-word and one-word replies by 6 Kokoro owners
+(taught from 3 clean asks, light room echo, 0.4 s lead-in as the VAD clip has) and by 6 other Kokoro voices each (72 owner
+clips, 432 other clips), scored the way MicLoop does (repeated to 0.5 s). Rerun:
+`python bench/voice/short_clips.py MODELS_DIR` (about 8 minutes on 4 cores). Synthetic voices separate better than real
+ones: the lowest owner score here is 0.30, the phone's were 0.11 to 0.16, so read the false-accept column as a floor, not as
+the phone's number.
+
+| policy on a short reply                            | owner turned away | other voice taken                                                                                       |
+| -------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------- |
+| floor 0.35 (a full line's floor)                   | 5.6%              | 1.9%                                                                                                    |
+| floor 0.20 (the short-line floor, main)            | 0.0%              | 16.9%                                                                                                   |
+| floor 0.15                                         | 0.0%              | 27.3%                                                                                                   |
+| floor 0.10                                         | 0.0%              | 47.9%                                                                                                   |
+| clip pooled with the owner's wake word, floor 0.35 | 0.0%              | 99.8%                                                                                                   |
+| the owner's exchange (this branch)                 | 0.0%              | 0% once another voice has spoken a full line; 100% for a bystander whose only words are the short reply |
+
+Pooling with the owner's own audio drags every other voice to 0.33 to 0.80 (median 0.62), so it was dropped. A lower floor
+trades the owner's misses for other voices one for one on real data (owner 0.11 to 0.16, others up to 0.25). So a short reply
+is judged by the exchange (`OwnerReply`): after a question or a lone wake word in the owner's voice, until another voice is
+heard saying a full line. The last two rows of the table are the logic of that rule, not a measurement.
+
+## Stop over talk, and the wake word again in noise (8 Dec 2026)
+
+**Why.** Pixel 5, 7 Dec: the owner's "Stop, please stop." with background talk playing was not
+heard (five voice checks of 0.22 to 0.29, floor 0.30), and asks in noise or over other talk still
+failed (0/3).
+
+**Stop: `bench/voice/stop_talk.py`.** Rebuilds the clip the app checks: the owner (6 Kokoro voices,
+enrolled from 3 clean asks) or a bystander (6 other voices) saying "Stop." / "Stop, please stop." /
+"Stop, stop." / "Hey, stop!" over Sidekick's answer (Piper voice, 8 dB under, light room) and
+background talk (one other voice, or five Piper voices) at -10, -5, 0 and +5 dB against the stop;
+or the talk alone (the false stop). The clip is the first 0.6 to 1.5 s of the stop, repeated to
+1.5 s (`OwnerAsk.clip`), CAM++ against the owner, scored as the app does (`OwnerBarge.score`). An
+echo canceller is modelled as ERLE dB taken off Sidekick's part of the mix. 1296 clips.
+
+Accepted at the app's floor 0.30, owner / bystander / talk alone, levels -10, -5, 0 dB (talk at or
+under the owner) and, in brackets, with +5 dB (talk louder):
+
+| echo cancelling (ERLE) | owner     | bystander | talk alone |
+| ---------------------- | --------- | --------- | ---------- |
+| none                   | 42 % (33) | 1 %       | 3 %        |
+| 10 dB                  | 60 % (46) | 1 %       | 0 %        |
+| 20 dB                  | 56 % (44) | 3 %       | 6 %        |
+
+- **Echo cancelling matters most.** Owner accepted, babble at -10 dB: 58 % with none, 92 % with
+  10 dB. The app already opens the call-style input with the platform canceller whenever a spoken
+  turn is on (`mic input: call (platform echo canceller on)`), so there was nothing to add.
+- **The score does not separate the owner from the talk when the talk is louder.** At +5 dB the
+  owner is accepted 0 to 17 % and the AUC (owner against the others) is 0.58 to 0.77; at -10 to 0 dB
+  it is 0.74 to 0.99. A lone word is 0.3 to 0.6 s of voice; CAM++ was not trained for that.
+- **Floor.** Lowering 0.30 to 0.25 gives the owner +11 points (all levels, ERLE 0/10/20: 41 to
+  52 %) for +4 points of bystanders and +3 of false stops from talk alone (2 to 5 %); to 0.22,
+  59 % against 8 % and 8 %. No knee in the curve, so it stays the owner's choice; not changed.
+- **Trimming** the clip to its speech (Silero) before the voiceprint: about +5 points on average at 0.30, no new false accepts; not adopted (the clip is already built from speech chunks, and
+  the gain is inside what a phone's rooms will vary).
+- Taking the talk's own voice out of the clip first (`bg_removed`, which needs a sample of the talk
+  alone): no gain.
+- **Rig.** On 7 Dec the laptop played the background talk and the question with one voice. The
+  talk alone then scored 0.21 to 0.24 against the owner (a voice like the owner's), the same as the
+  owner over it: no score can tell those apart. With a different voice the talk alone is 0 to 3 %.
+
+**Asks in noise: `bench/voice/wake_noise.py`, same 36 asks per cell, regenerated from the seed.**
+
+| condition                    | now (threshold 0.15, windows) | VAD 0.35         | spotter 0.05     |
+| ---------------------------- | ----------------------------- | ---------------- | ---------------- |
+| clean                        | 36                            | 36               | 36               |
+| white 10 / 5 / 0 / -5 dB     | 33 / 21 / 6 / 1               | 33 / 21 / 7 / 1  | 33 / 21 / 6 / 1  |
+| pink 10 / 5 / 0 / -5 dB      | 32 / 21 / 15 / 2              | 33 / 21 / 15 / 2 | 32 / 21 / 15 / 2 |
+| babble 10 / 5 / 0 / -5 dB    | 31 / 15 / 2 / 0               | 30 / 15 / 1 / 0  | 31 / 15 / 2 / 0  |
+| talked over, same / +3 dB    | 0 / 0                         | 0 / 0            | 0 / 0            |
+| false: near misses, 4 noises | 2, 1, 2, 1 of 14              | same             | same             |
+| false: other owner's voice   | 2, 1, 0 of 36                 | same             | same             |
+
+VAD 0.25 (not in the table): white 30 / 20 / 6 / 1, pink 33 / 23 / 15 / 0, babble 30 / 15 / 1 / 0, talked over 0 / 0; no better.
+
+The spotter's threshold and the voice detector's are not what loses the ask: the spotter does not
+fire, and Parakeet writes "Besides it" for "Hey Sidekick" at about 0 dB or writes the other voice when
+two talk at once (already seen on 7 Dec). The owner check is not the limit either (it already runs over
+windows). Together with the 7 Dec measurements (GTCRN enhancement, VoxLock target-speaker extraction:
+talked over 0 to 6/36 at best, white 0 dB 7 to 0/36, 0.24 of real time on two laptop cores so seconds
+of wait on a phone), this is a limit of the small on-device wake-word spotter and speech-to-text.
+What could lift it, and is not available small and commercially licensed: a bigger spotter or a
+speech-to-text that is told whose voice to follow. The AEC idea does not apply: nothing of Sidekick's
+own voice is in the mic when the wake word is asked.
+
+**Early start, no bench.** Nothing to measure in the cloud: the phone's log lines are in
+docs/retest/claude-voice-early-mic-stop.md.
 
 ## Voices and transcription (26 Nov 2026)
 
@@ -2815,3 +3033,54 @@ the patched library answers the same is what the emulator flow `kv_cold` checks 
 sorted the same way and answered 391 with and without the saved memory; research doc section 8).
 The emulator: sorter prompt read in 36.5 s, loaded from the file in 133 ms; opening the app to the
 answer 83 s, then 14 s.
+
+### Reasoning, depth and honesty gap package (8 Dec 2026, PR 349)
+
+Emulator h2h (Gemma E2B, CPU), before and after: reasoning G01-G22 3/25 to 7/24; know (K) 9/14 to 12/14
+(K01, K03, K08 fixed; K09, K13 are web and are not part of this package); G01-G12 stay 0/12. Fixed in code: a
+sum is calculated only from numbers the request gave (`numbersFromRequest`), unreadable dates and word
+problems go on to be answered, a weekday asked as a leap year, "N days from today", a reminder or route with
+no subject ask back, sums written in the working are re-computed (`fixArithmetic`), an empty answer is asked
+again once. Model benches (branch vs main, 8 Dec, after merging main's answer-first prompt): decide 206/223 vs 199/223, fill 379/427 vs 375/427, multi 42/53 vs 43/53 (context: before that merge 96/106 vs 97/106; its part 1/4 fails on main too): held. The prompt line asking the model to ask back cost
+context 5 points (97 to 92) and was dropped; code asks now.
+
+Prompt budgets: chat system prompt 1,306 characters with the answer-first line already on main (budget 1,340); iPhone 1,543 (1,580).
+
+### Recall and phone data: sorter wording (8 Dec 2026, model-benches on claude/gap-memory-context-2)
+
+**What changed.** `remember`, `note`, `texts` and `missed` say how a stated fact differs from a note and that a question can be looked up in texts and notifications (`about`); the birthdays line and the date line say which is which. The four sorter rows grew by 245 characters (12,684 / 11,745 / 11,980 / 12,377 from 12,325 / 11,386 / 11,621 / 12,018; `__tests__/prompt-sizes-test.ts`, 7 Dec). 13 decide cases (`own-park` to `own-lastweek`) and 4 fill cases were added, and 4 chats to the context bench.
+
+**Scores against main (same day, 1 run each).**
+
+| Bench   | main (c1c967d)                     | this branch                                                             |
+| ------- | ---------------------------------- | ----------------------------------------------------------------------- |
+| decide  | 201/219; own life and bugs 218/252 | 200/223; own life and bugs 222/262 (4 of 13 new cases missed)           |
+| fill    | 361/419 after the retry            | 367/427 after the retry                                                 |
+| multi   | 44/53 (single 23/24)               | 43/53 (single 22/24)                                                    |
+| context | 97/106 (memory 12/18)              | 95/106 (memory 10/18), on main after the merge, 8 Dec (run 47998693784) |
+
+The one-case differences in decide and multi are inside the run-to-run spread of the sampled model. The app-forget cases that missed on main (`app-forget-*`, `app-backup-file`, `app-restore`, `app-uptodate`) pass here.
+
+**Reading.** decide, fill and multi hold (one case either way on a sampled model). context is two cases lower, both in the memory group; the notes header now also says that of two disagreeing saved facts the newer is right, and picked facts are listed newest first. Kept, on the strength of the emulator recall runs where a moved car and a forgotten code now come out right; to be watched on the next context run. The four break-it chats first added to the context bench hung parts of it in CI and were taken out (#381); decide and fill carry those cases.
+
+### Thinking on request, tried and not kept (9 Dec 2026)
+
+A `think` tool in the sorter's catalog ("work out carefully: a logic puzzle, who swapped what, a date
+riddle, a several-step word problem") ran that one answer in its own chat with thinking on (768 tokens, then
+1,536); every other answer stayed as it was. Emulator h2h, Gemma E2B on CPU, reasoning part 1 (G01-G12,
+logic chains, shuffles, word problems): 0/12 before, 0/12 with 768 and 0/12 with 1,536. The sorter picked
+`think` for 3 of 12 (G06, G07, G08) at 768 and for 1 at 1,536 after two worked examples were added; those
+answers took 80 to 100 s (against 30 to 40 s) and were wrong or cut off ("Christie tells the truth, Ka tells
+the truth, and Delbert is lying. What is your question about these statements?"). The sorter rows grew by
+about 400 characters with the tool and its examples. Same as the 27 Nov Pixel finding (Thinking above):
+at this model size, thinking costs 2 to 3 times the time and does not move the puzzles, so the tool was
+removed and G01-G12 stay a documented limit of Gemma E2B on the phone's CPU. Model benches with the tool
+(branch vs main, 1 run): fill 383/433 vs 377/427, honest equal, multi 42/53 both.
+
+Also: an attached file that could not be read is said so whatever the request was sorted as (F11 failed,
+now passes; R09, "what's my passport number", passes). A line in the web answer prompt telling it to say
+when a question takes something untrue for granted (iPhone 15 Mini, Ireland in NATO) did not move the
+lookup bench's false-premise rows (17/38 against 18/38 correct) and cost its ambiguous rows (0/5/1 against
+3/2/1 correct/wrong/not sure), so it was dropped; W15 and K09 stay failing (the sources are quoted, the
+premise is not challenged). The h2h emulator run now starts a new chat for tasks whose setup says fresh
+conversation (K01, G16), as the tasks say; before, the task before it was read as what "it" and "there" meant.

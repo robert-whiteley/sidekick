@@ -188,6 +188,7 @@ const REVIEWED: Record<string, string[]> = {
   // Counts: pages in the PDF, pages straightened, lines of words read.
   'src/engine/scan.ts': ['pdf.pages', 'photos.length - asTaken', 'words'],
   'src/engine/assistant.ts': [
+    'i + 1', // a part's place in a several-part request
     'reason', // why the chat is being shortened: 'idle' | 'full' | …
     'c.usedTokens()',
     'decisionLabel(decision)', // answer | lookup | do:<tool> …
@@ -196,6 +197,8 @@ const REVIEWED: Record<string, string[]> = {
     'decision.tool',
     'pending.tool', // a tool name (pending-question.ts)
     "fill?.error ?? fill?.tool ?? 'none'", // "<argument name> missing", a tool name
+    'fill?.ms ?? 0', // the argument step's time
+    'stages.text(stats.ttftMs)', // fixed stage names and times (answer-stages.ts)
     'recall.mode', // live | recall
     'recall.verified ?? 0', // how many matches Gemma looked at
     "recall.count != null ? ` sightings=${recall.count}` : ''", // the number of separate sightings
@@ -232,7 +235,17 @@ const REVIEWED: Record<string, string[]> = {
   ],
   // A backend name, a load time, a kept prompt's place in the list and its state (kept | reading |
   // none | ?).
-  'src/engine/llm.ts': ['c.backend', 'r.backend', 'r.initMs', 'i + 1', 'before'],
+  'src/engine/llm.ts': [
+    'c.backend',
+    'r.backend',
+    'r.initMs',
+    'i + 1',
+    'before',
+    'saved.backend', // cpu | gpu | npu | tensor
+    'speeds', // those, with their measured speeds
+    'best.candidate.backend',
+    'tried',
+  ],
   'src/engine/memory-pressure.ts': ['why', 'e.level', "e.freed.join(', ') || 'caches'"],
   'src/engine/model-updates.ts': ['name'], // a model file of the catalog
   'src/engine/photo-edit.ts': ['r.ms', 'r.segMs', 'r.width', 'r.height'],
@@ -278,6 +291,10 @@ const REVIEWED: Record<string, string[]> = {
     'ingested',
     "spaces.map((l) => l.length).join('/') || 'none'",
     'matches.length', // how many of the nearest frames Gemma checks
+    'looked', // which of the checked pictures
+    "n ?? 'no number'", // how many Gemma counted in it
+    'i + 1', // which glance a count looked at
+    "total ?? 'none'", // the count over the glances
   ],
   'src/memory/photo-ocr.ts': ['momentId'],
   'src/memory/retention.ts': ['deleted'], // a count of small pictures
@@ -297,6 +314,7 @@ const REVIEWED: Record<string, string[]> = {
   'src/video/player.ts': ['d.now() - t0', 'd.now() - f0', 'd.now() - a0'], // times, from an injected clock
   'src/web/lookup.ts': [
     'tWords',
+    'searchMs', // time the search took
     "[...new Set(found.map((w) => w.name))].join(', ')", // Wikipedia, DuckDuckGo …: the app's sources
   ],
   'src/web/research.ts': [

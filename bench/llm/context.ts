@@ -25,6 +25,10 @@ type Turn = [question: string, answer: string];
 type Check = {
   /** The answer has one of these (the detail from the earlier answer, or the note's fact). */
   has?: string[];
+  /** The answer has every one of these (an answer that joins two things from memory). */
+  all?: string[];
+  /** The answer has none of these (the old value of a fact told again). */
+  none?: string[];
   /** The answer gives something: no "I have no information", no request for context or a photo. */
   answered?: boolean;
   /** Shares little with this earlier answer (five words in a row); true: the answer to [first]. */
@@ -32,6 +36,8 @@ type Check = {
 };
 type Chat = {
   id: string;
+  /** Saved facts for this chat, newest first (default: FACTS). */
+  facts?: string[];
   group: 'detail' | 'unsaid' | 'new' | 'general' | 'thread' | 'memory';
   given: Turn[];
   ask: string;
@@ -484,7 +490,8 @@ jest.mock('@/memory/store', () => {
           place: null,
         }));
     },
-    savedFacts: async () => mockPhone.facts.map((text, id) => ({ id, text, status: 'saved' })),
+    savedFacts: async () =>
+      mockPhone.facts.map((text, id) => ({ id, text, status: 'saved', at: 1_000_000 - id })),
     // Saved as store.ts rememberExchange saves it.
     rememberExchange: async (q: string, a: string, at = Date.now()) => {
       const id = mockPhone.moments.length + 1;
@@ -499,6 +506,11 @@ jest.mock('@/memory/store', () => {
   };
 });
 jest.mock('@/memory/recall', () => ({ recallContext: async () => null }));
+// Where the car is: nothing marked, no notes (the real ones open the database).
+jest.mock('@/engine/location', () => ({ parkedMark: async () => null }));
+// Texts and notifications: not read in this bench (the real ones ask the phone).
+jest.mock('@/engine/phone-rows', () => ({ phoneRows: async () => null }));
+jest.mock('@/memory/notes', () => ({ listNotes: async () => [], searchNotes: async () => [] }));
 jest.mock('@/memory/people', () => ({ personPromptContext: async () => '' }));
 jest.mock('@/memory/followups', () => ({ listFollowups: async () => [], addFollowup: jest.fn() }));
 
@@ -546,6 +558,8 @@ function misses(c: Chat, text: string, first: string, notes: number): string[] {
   const t = text.toLowerCase();
   if (!text.trim()) out.push('empty');
   if (c.check.has && !c.check.has.some((h) => t.includes(h))) out.push('detail missing');
+  if (c.check.all && !c.check.all.every((h) => t.includes(h))) out.push('detail missing');
+  if (c.check.none?.some((h) => t.includes(h))) out.push('old value');
   // "The story does not say" is an answer to a detail the story never gave.
   // A story is judged by how it opens: its own sentences may hold any of these words.
   const judged = c.group === 'new' ? text.slice(0, 160) : text;
@@ -572,6 +586,9 @@ type Row = {
   miss: string[];
 };
 
+// Each chat runs twice, through the app's own answer path: more chats than the default 30 s.
+jest.setTimeout(300_000);
+
 test('context', async () => {
   // The chat's ten-minute idle timer would keep jest open after the last chat.
   jest.useFakeTimers({ doNotFake: ['Date', 'nextTick', 'queueMicrotask', 'setImmediate'] });
@@ -589,7 +606,7 @@ test('context', async () => {
       assistant.startNewChat();
       await llm.unloadLlm();
       const t0 = Date.now() - 3_600_000;
-      mockPhone.facts = FACTS;
+      mockPhone.facts = c.facts ?? FACTS;
       mockPhone.moments = NOTES.map((text, i) => ({ id: i + 1, at: t0 + i, kind: 'note', text }));
       // The given exchanges: asked through the app like any question, their answers written here.
       for (const [q, a] of c.given) {

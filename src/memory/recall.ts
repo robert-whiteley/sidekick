@@ -32,7 +32,15 @@ import {
   needsVerify,
   rank,
   sightings,
+  countReply,
+  glanceCount,
+  glancePicks,
+  sightingSpans,
+  type Glance,
+  seenCount,
   sortOf,
+  spanSummary,
+  summaryPictures,
   spread,
   verifyKeeps,
   verifySays,
@@ -113,6 +121,12 @@ export type RecallDeps = {
   moving?: (at: number) => Promise<string | null>;
   /** Whether the camera kept any frame between two times. */
   anyFrames?: (from: number, to: number) => Promise<boolean>;
+  /** The recap's strip of pictures over a span (scene key frames, then frames), if any. */
+  strip?: (from: number, to: number) => Promise<ChatMedia[] | undefined>;
+  /** Gemma counts one thing in one image: "how many X?" → its reply (for a count). */
+  count?: (imagePath: string, what: string) => Promise<string>;
+  /** The camera's glances (one small picture a second, the last hour) between two times. */
+  glances?: (from: number, to: number) => Promise<Glance[]>;
   /** Gemma looks at one image: "does it show X?" → its reply. */
   look: (imagePath: string, what: string) => Promise<string>;
   frameWindow: () => number;
@@ -135,6 +149,14 @@ const EMPTY = (mode: 'live' | 'recall', sort: SortMode): RecallResult => ({
 /** Matches shown/considered per question; the model sees at most frameWindow images. */
 const TOP_K = 6;
 const VERIFY_MAX = 2;
+/** Model looks a count spends on the glances (seconds each on a phone). */
+const GLANCE_LOOKS = 12;
+/**
+ * Glances this long before and after the sightings: a change is kept at once, so a few seconds
+ * cover a thing coming into view (8 s, the sampler's longest gap on a still scene, reached into
+ * the flock before and counted birds as sheep: video_count C3s, 8 Dec).
+ */
+const GLANCE_PAD_MS = 4_000;
 /** Lines heard this long before and after a moment go with it. */
 const HEARD_MS = 30_000;
 /** A count's evidence shows at most this many frames. */
@@ -144,12 +166,21 @@ export async function recallContext(
   question: string,
   look: LookArgs,
   deps: RecallDeps = phoneDeps,
+  /** A new step's status line (each count look in the glances is one). */
+  onStep?: (line: string) => void,
 ): Promise<RecallResult> {
   const now = deps.now();
   const sort = sortOf(look);
   // The time words are the model's `when` (the question's own are read when it left it empty):
   // date parsing, in code (time-range.ts).
   let win = timeWindow(look.when || question, now);
+  // A summary of a span ("recap what I saw today"): browsed by time, never searched for its
+  // filler words, over today when no time was given, and shown with the recap's pictures.
+  const summary = spanSummary(look);
+  if (summary) {
+    look = { ...look, thing: '' };
+    win ??= { from: new Date(now).setHours(0, 0, 0, 0), to: now.getTime() + 1 };
+  }
   // What was said then (when I said …): the moment is that line's, the pictures are around it.
   let anchor: number | null = null;
   if (look.during && deps.lineAt) {
@@ -227,7 +258,9 @@ export async function recallContext(
         ? [...inWindow]
             .sort((a, b) => Math.abs(a.at - anchor!) - Math.abs(b.at - anchor!))
             .slice(0, n)
-        : spread(inWindow, n);
+        : summary
+          ? summaryPictures(inWindow, n)
+          : spread(inWindow, n);
     browsed = matches.length > 0;
   }
 
@@ -241,24 +274,98 @@ export async function recallContext(
 
   // Gemma checks the top matches by looking at them, only when the search was unsure.
   let looked = 0;
-  if (plan.includes('verify') && !browsed && what && (unsure || needsVerify(ranked, threshold))) {
-    const checked: FrameHit[] = [];
+  // A count looks at its best sightings every time, asking how many are in each: a picture that
+  // holds none drops out (as a "no" would) and the most in one picture counts a group seen
+  // together. No more looks than a check makes (VERIFY_MAX).
+  // With the camera's glances (one small picture a second, kept an hour) a count is made over
+  // them instead (below): the kept frames are one per scene and miss things that pass in a few
+  // seconds (7 cars counted as 3, video_count C3, 8 Dec).
+  const spans =
+    counting && deps.count && deps.glances && what && !browsed
+      ? sightingSpans(matches, GLANCE_PAD_MS)
+      : [];
+  const glances: Glance[] = [];
+  for (const sp of spans)
+    glances.push(...((await deps.glances!(sp.from, sp.to).catch(() => [])) ?? []));
+  const glancing = glances.length >= 2;
+  const countLooks = counting && !!deps.count && !glancing;
+  let inOnePicture: number | null = null;
+  if (
+    plan.includes('verify') &&
+    !browsed &&
+    what &&
+    !glancing &&
+    (countLooks || unsure || needsVerify(ranked, threshold))
+  ) {
     const rejected = new Set<number>();
-    looked = Math.min(VERIFY_MAX, ranked.filter((m) => m.path).length);
+    const checked: FrameHit[] = [];
+    looked = 0;
+    // One frame confirmed answers where or when; a count needs each one looked at. Each look is
+    // a model pass over a picture, seconds on the Pixel 5, where answers took 39 to 53 s against
+    // a 28 s target (7 Dec 2026).
+    let confirmed = false;
     for (const [i, m] of ranked.entries()) {
+      if (confirmed && !plan.includes('count')) {
+        if (!unsure) checked.push(m);
+        continue;
+      }
       if (i >= VERIFY_MAX || !m.path) {
         checked.push(m);
         continue;
       }
-      const keep = await deps
-        .look(m.path, what)
-        .then(unsure ? verifySays : verifyKeeps)
-        .catch(() => !unsure);
+      looked++;
+      const keep = countLooks
+        ? await deps.count!(m.path, what)
+            .then((reply) => {
+              const n = countReply(reply);
+              // Each picture's count, for reading a count miss on the emulator (video_count C3*).
+              console.log(`[recall] count look ${looked}: ${n ?? 'no number'}`);
+              if (n != null && n > 0) inOnePicture = Math.max(inOnePicture ?? 0, n);
+              return n == null ? !unsure : n > 0;
+            })
+            .catch(() => !unsure)
+        : await deps
+            .look(m.path, what)
+            .then(unsure ? verifySays : verifyKeeps)
+            .catch(() => !unsure);
       if (keep) checked.push(m);
       else rejected.add(m.id);
+      confirmed ||= keep;
     }
     if (groups.length) groups = groups.filter((g) => !rejected.has(g.id));
     ranked = checked;
+  }
+
+  // A count over the glances (one small picture a second, kept an hour): the kept frames are one
+  // per scene and miss things that pass in a few seconds (7 cars counted as 3, video_count C3,
+  // 8 Dec). Gemma counts in pictures spread over the sightings' spans; held views count once and
+  // new ones are added as more come into view (glanceCount).
+  // Gemma counts in glances spread over the sightings' spans: held views count once and new
+  // ones are added as more come into view (glanceCount); none in any of them is none seen. Each
+  // look is a step of its own on the status line (the chat stops an answer silent for 2 minutes).
+  let glanced = 0;
+  if (glancing) {
+    const all = glances;
+    const picks = glancePicks(all, GLANCE_LOOKS);
+    const counted: { at: number; n: number | null }[] = [];
+    for (const [i, g] of picks.entries()) {
+      onStep?.(`Counting in picture ${i + 1} of ${picks.length}…`);
+      const n = countReply(await deps.count!(g.path, what).catch(() => ''));
+      console.log(`[recall] glance look ${i + 1}: ${n ?? 'no number'}`);
+      counted.push({ at: g.at, n });
+    }
+    const total = picks.length >= 2 ? glanceCount(all, counted) : null;
+    console.log(
+      `[recall] glances spans=${spans.length} glances=${all.length} looked=${picks.length} total=${total ?? 'none'}`,
+    );
+    if (total != null && total > 0) {
+      inOnePicture = total;
+      glanced = picks.length;
+    } else if (total === 0) {
+      // Not one in any of them: nothing seen (the matches were like the words, not the thing).
+      ranked = [];
+      groups = [];
+    }
   }
 
   if (!ranked.length) {
@@ -294,7 +401,12 @@ export async function recallContext(
     };
   }
   const top = ranked[0];
-  const count = counting ? groups.length : undefined;
+  // Over the glances the count is theirs (they see what the sightings saw, and more).
+  const count = counting
+    ? glanced
+      ? inOnePicture!
+      : seenCount(groups.length, inOnePicture)
+    : undefined;
 
   let images: string[];
   let consecutive = false;
@@ -328,6 +440,9 @@ export async function recallContext(
     consecutive,
     what,
     count,
+    sightings: counting ? groups.length : undefined,
+    inOnePicture: counting ? inOnePicture : undefined,
+    glanced: glanced || undefined,
     read,
     place,
     moving,
@@ -340,6 +455,10 @@ export async function recallContext(
         .slice(0, EVIDENCE_MAX)
         .map((g) => ({ kind: 'photo' as const, at: g.at, path: g.path ?? undefined }))
     : [];
+  const strip =
+    summary && win && deps.strip
+      ? await deps.strip(win.from, win.to).catch(() => undefined)
+      : undefined;
   return {
     promptPart: bundlePrompt(bundle, now.getTime()),
     images,
@@ -348,14 +467,21 @@ export async function recallContext(
       at: top.at,
       path: top.path ?? undefined,
     },
-    chat: chatMedia({
-      top: { id: top.id, at: top.at, path: top.path ?? null, place },
-      clip: look.show === 'clip' && video,
-      alternates: alternatesOf(
-        ranked.map((m) => ({ id: m.id, at: m.at, path: m.path ?? null, place: m.place ?? null })),
-      ),
-      evidence,
-    }),
+    chat: strip?.length
+      ? strip
+      : chatMedia({
+          top: { id: top.id, at: top.at, path: top.path ?? null, place },
+          clip: look.show === 'clip' && video,
+          alternates: alternatesOf(
+            ranked.map((m) => ({
+              id: m.id,
+              at: m.at,
+              path: m.path ?? null,
+              place: m.place ?? null,
+            })),
+          ),
+          evidence,
+        }),
     evidence,
     refs: ranked.map((m) => ({ id: m.id, at: m.at, path: m.path, sim: m.sim })),
     mode: 'recall',
@@ -400,10 +526,37 @@ const phoneDeps: RecallDeps = {
   latest: latestFramePaths,
   readText: textOfFrame,
   hasVideo: async (at) => (await videoSegments(at - 2000, at + 2000)).length > 0,
+  strip(from, to) {
+    // Loaded on use: recap.ts reaches the scenes and the chat's notes.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { recapStrip } = require('@/engine/recap') as typeof import('@/engine/recap');
+    return recapStrip(from, to);
+  },
   lineAt: lineHeard,
   heard: heardBetween,
   anyFrames: anyFramesBetween,
   moving: movingAt,
+  // Android's live camera keeps them (GlanceStore.kt); none elsewhere.
+  glances: async (from, to) => {
+    try {
+      return (SidekickNative.cameraGlances?.(from, to, 0) ?? []).map((g) => ({
+        at: g.at,
+        path: g.path,
+        change: g.change,
+      }));
+    } catch {
+      return [];
+    }
+  },
+  async count(path, what) {
+    const { text } = await askLlm(
+      `How many ${what} are in this image? Answer with one number only.`,
+      path,
+      () => {},
+      { system: SYSTEM_PROMPT, maxTokens: 4, scratch: true },
+    );
+    return text;
+  },
   async look(path, what) {
     const { text } = await askLlm(
       `Does this image show ${what}? Answer only yes or no.`,

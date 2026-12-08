@@ -43,15 +43,15 @@ Setup: Live camera on, Listen on, the SK-WALK-01 video on the laptop in front of
 
 Setup: Listen on, Live camera on, SK-WALK-01 playing in front of the phone (M2).
 
-11. **[DEVICE: wake word, sound in a room]** While the permit sign (38 to 44 s) is up, say "Hey Sidekick, what does the sign say?" and
+11. **[DEVICE: wake word, sound in a room]** Result 7 Dec 2026 (Pixel 5): **FAIL**. SK-WALK-01 looping on the laptop, Live on, said at video 38.9 s. `[wake] mark … frames=1` and `[wake] frames … n=3 from=ring`, but `[decide] answer` (13.2 s), not `look`: "Please provide the sign you are referring to…". No `[wake] ask context` line. While the permit sign (38 to 44 s) is up, say "Hey Sidekick, what does the sign say?" and
     keep the video playing so a gate passes before you finish the question.
     Pass: the log has `[wake] ask context frames=N lines=M` with N at least 1 about when you said
     the name, and the answer is about PERMIT HOLDERS ONLY, not the scene after it [L6, 8 of 10].
-12. **[DEVICE: wake word, sound in a room]** Same with the camera off.
+12. **[DEVICE: wake word, sound in a room]** Result 7 Dec 2026 (Pixel 5): **FAIL**. Camera sheet closed and Live stopped: `[wake] mark … frames=0`, but `[decide] do:look` (56 s, sorter prompt miss after a restart), `[look] plan live frames=1`, and the answer described an old frame ("a screen with colored horizontal bars and a keyboard"). It did not say the camera is off. Same with the camera off.
     Pass: `frames=0`, and the answer says the camera is off; it does not describe an old frame.
-13. **[DEVICE: wake word]** Type a question a few seconds after a wake word that did not lead to a question.
+13. **[DEVICE: wake word]** Result 7 Dec 2026 (Pixel 5): **FAIL**. "Hey Sidekick." alone at video 38.7 s, then typed "What does the sign say?": the typed ask logged a new `[wake] mark` and `[wake] ask context frames=3 lines=0` (should have none); the answer said there is no sign, though PERMIT HOLDERS ONLY was on screen. "Phone is hot: camera slowed to 1 frame every 2 seconds" was shown. Type a question a few seconds after a wake word that did not lead to a question.
     Pass: the typed question uses the camera's newest picture (no `[wake] ask context` line).
-14. **[DEVICE: speech and consent mode]** Say "Hey Sidekick, what was I saying a moment ago, and what is this?" after speaking a line.
+14. **[DEVICE: speech and consent mode]** Result 7 Dec 2026 (Pixel 5): **NEEDS A PERSON**. Needs speech memory (Instructions only off), which would also record anyone in the room; kept off by the session's privacy rule. Say "Hey Sidekick, what was I saying a moment ago, and what is this?" after speaking a line.
     Pass: `lines` is 1 or more; a line said by someone who has not agreed to be remembered (consent
     mode, greyed "not saved" in the live conversation) is never quoted.
 

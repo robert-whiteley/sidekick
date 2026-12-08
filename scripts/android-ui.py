@@ -3,6 +3,7 @@
 
   android-ui.py find <dump.xml> <regex>    centre "X Y" of the first node whose text or
                                            content-desc matches (whole, case-insensitive)
+  android-ui.py field <dump.xml> <regex>   the same, a text box (EditText) before anything else
   android-ui.py has <dump.xml> <regex>     exit 0 when any node's text or desc contains a match
   android-ui.py texts <dump.xml>           every text and desc on the screen, one per line
   android-ui.py fulltexts <dump.xml>       the same without cutting long texts (an answer's whole text)
@@ -60,10 +61,14 @@ def main(argv):
                 print(c[0], c[1], len(hits))
                 return 0
         return 1
-    if cmd == 'find':
+    if cmd in ('find', 'field'):
         # Enabled nodes first: a disabled button is skipped while an enabled match exists.
         hits = [n for n in all_nodes if any(rx.fullmatch(v) for v in labels(n))]
         hits.sort(key=lambda n: n.get('enabled') != 'true')
+        # The question box before a button with the same words: the first-run hello's "What am I
+        # looking at?" chip matches the box's photo placeholder, and tapping it asks that aloud.
+        if cmd == 'field':
+            hits.sort(key=lambda n: not (n.get('class') or '').endswith('EditText'))
         for n in hits:
             c = centre(n)
             if c:

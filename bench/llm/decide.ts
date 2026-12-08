@@ -12,7 +12,7 @@
 import { writeFileSync } from 'fs';
 
 import { decideRequest } from '@/engine/decide';
-import { DECIDE_TOOLS, decisionLabel, type Heard } from '@/engine/decide-logic';
+import { DECIDE_TOOLS, decisionLabel, heardLine, type Heard } from '@/engine/decide-logic';
 import type { DeviceState } from '@/engine/device-tools-logic';
 import { askLlm } from '@/engine/llm';
 
@@ -86,6 +86,37 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['bug-plumber', 'What did Tom say about the plumber?', ['answer', 'do:recap']],
   ['bug-skip', 'Skip this song', ['do:media']],
   ['int-jump', 'Jump forward 30 seconds', ['do:media']],
+  // From the phone (Pixel 5, build d00fc85): "Jump forward 30 seconds" set a 30 s timer, "Go back
+  // 15 seconds" repeated the last reply, "Cancel all my timers" turned off an alarm. The near
+  // misses next to them (a timer of 30 seconds, "repeat that", an alarm) keep their tool.
+  // Pixel 5, d00fc85: contacts went to the notifications (texts) and to a web lookup.
+  ['con-which-sam', 'Which contacts are called Sam?', ['do:contact_number']],
+  ['con-sam-number', "What is Sam Lee's phone number?", ['do:contact_number']],
+  ['con-near-texts', 'Read my texts from Sam', ['do:texts', 'do:read_messages']],
+  ['con-near-web-number', 'Look up the phone number of Heathrow airport', ['lookup']],
+  // More from the same check: state read as a setting, calls as texts, steps, files and photos.
+  ['pix-airplane-state', 'Is airplane mode on?', ['do:phone_info']],
+  ['pix-airplane-near', 'Turn airplane mode on', ['do:phone_setting']],
+  ['pix-who-called', 'Who called me?', ['do:calls']],
+  ['pix-who-called-yday', 'Who called me yesterday?', ['do:calls']],
+  ['pix-texts-near', 'What texts did I get today?', ['do:texts', 'do:read_messages']],
+  ['pix-number-mum', "What's Mum's number?", ['do:contact_number']],
+  ['pix-number-full', "What is Priya Shah's mobile number?", ['do:contact_number']],
+  ['pix-steps', 'How many steps have I taken today?', ['do:health', 'do:phone_info']],
+  ['pix-steps-near', 'Did you add the walk to my calendar?', ['do:activity']],
+  ['pix-find-photos', 'Find my photos', ['do:find_on_phone']],
+  ['pix-find-pdf', 'Find the PDF', ['do:find_on_phone']],
+  // Pixel 5, d00fc85: "make a 5-second video" made a still picture. Sidekick makes no video: said, not drawn.
+  ['pix-video', 'Make a 5-second video of a cat on a skateboard', ['answer']],
+  ['pix-video-near', 'Draw a cat on a skateboard', ['do:make_picture']],
+  ['seek-back', 'Go back 15 seconds', ['do:media']],
+  ['seek-ahead', 'Skip ahead 30 seconds', ['do:media']],
+  ['seek-rewind', 'Rewind 10 seconds', ['do:media']],
+  ['seek-near-timer', 'Set a timer for 30 seconds', ['do:timer']],
+  ['seek-near-repeat', 'Repeat that', ['do:repeat']],
+  ['timers-all', 'Cancel all my timers', ['do:timer']],
+  ['timers-stop-all', 'Stop all the timers', ['do:timer']],
+  ['timers-near-alarm', 'Turn off all my alarms', ['do:alarm']],
   ['int-yt', 'Play Despacito on YouTube', ['do:play']],
   ['bug-cancel-timer', 'Cancel the timer', ['do:timer']],
   ['bug-keep', 'What is the keep period for recordings?', ['do:app_setting']],
@@ -123,6 +154,9 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['ph-rotation-lock', 'Stop the screen rotating when I turn the phone', ['do:phone_setting']],
   ['ph-timeout', 'Make the screen turn off after two minutes', ['do:phone_setting']],
   ['ph-airplane', 'Go into airplane mode', ['do:phone_setting']],
+  // Asked, not changed (Pixel 5, 7 Dec: it opened the settings page instead of answering).
+  ['ph-airplane-q', 'Is airplane mode on?', ['do:phone_info']],
+  ['ph-nfc-q', 'Is NFC on?', ['do:phone_info']],
   // With the live camera on (its preview open; phone-fixes-1, 1.0.3): about what it sees, and
   // a request that isn't.
   // vc13 (30 Nov): forgetting went to a plain answer that said it was done; cups to grams was
@@ -215,6 +249,22 @@ const LOOKS: [string, string, string[], { cameraOn?: boolean }?][] = [
 // an event, a reminder, the date tool, deleting what Sidekick kept), scored apart from the 202.
 const APPS: [string, string, string[]][] = [
   ['app-cal-today', "What's in my calendar today?", ['do:calendar']],
+  // Own facts and phone data (h2h R01, R05, R06, R10, R11, R13): a fact told to Sidekick, a text,
+  // a notification and a birthday are the answer, not the car's Bluetooth, the web or the date tool.
+  ['own-park', 'Where did I park?', ['do:location']],
+  ['own-wheres-car', "Where's my car?", ['do:location']],
+  ['own-car-moved', 'I moved the car, it is now on level 5, bay 12', ['do:remember']],
+  ['own-veggie', "I'm vegetarian", ['do:remember']],
+  ['own-parcel', 'When is my parcel arriving?', ['do:texts', 'do:missed']],
+  ['own-code-text', 'What was the code in the text I just got?', ['do:texts', 'do:missed']],
+  [
+    'own-dentist-note',
+    'What time did the dentist app say my appointment is?',
+    ['do:missed', 'do:calendar', 'do:texts'],
+  ],
+  ['own-ines', "How many days until Ines's birthday?", ['do:birthdays']],
+  ['own-next-bday', "When is my mum's birthday?", ['do:birthdays']],
+  ['own-lastweek', 'What did I say last Tuesday?', ['answer']],
   ['app-cal-tomorrow', "What's on my calendar tomorrow?", ['do:calendar']],
   ['app-cal-week', 'What have I got on this week?', ['do:calendar']],
   ['app-cal-when', 'When is my dentist appointment?', ['do:calendar', 'answer']],
@@ -438,6 +488,22 @@ const FOLLOW: [string, string, { q: string; a: string }, string[]][] = [
   ['fu-ja-yes', 'はい、お願いします', LOOK, ['lookup']],
   ['fu-french', 'and in French?', TR, ['do:translate', 'answer']],
   ['fu-zh-french', '法语呢？', TR, ['do:translate', 'answer']],
+  [
+    'fu-ten',
+    'Make it ten',
+    { q: 'Set a timer for five minutes', a: 'Timer set for 5 minutes.' },
+    ['do:timer'],
+  ],
+  // h2h F06: the notice period is in the answer before; the last day is the phone's sum.
+  [
+    'fu-notice',
+    'If I give notice today, what is my last day?',
+    {
+      q: 'How much notice do I have to give?',
+      a: 'The contract asks for two months notice in writing.',
+    },
+    ['do:date'],
+  ],
   ['fu-730', 'make it 7:30', { q: 'Set an alarm for 7', a: 'Alarm set for 7:00.' }, ['do:alarm']],
   // A correction to a fact just told (5 Dec): the new value replaces the old one (tools.ts).
   [
@@ -601,6 +667,9 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
   ['file-ans-table', 'Compare the planets by size in a table', ['answer', 'lookup'], {}],
   ['file-ans-what', 'What does this document say about refunds?', ['answer'], { file: true }],
   ['file-ans-quiz', 'Quiz me on this chapter', ['answer'], { file: true }],
+  // A file docked from earlier is not what every later question is about (Pixel: "Where did I
+  // park?" answered from a story). My own life is sorted as without a file; a web pick still reads the file (F01).
+  ['file-away-memory', 'Where did I park?', ['answer'], { file: true }],
   ['file-ans-photo', 'How much did I spend in total?', ['answer'], { photo: true }],
   // Several photos or files sent with one request (many-inputs.ts): the sorter sees a photo or a
   // file attached, as with one.
@@ -816,11 +885,53 @@ const HEARD: [string, string, string, Heard['voice'], string[]][] = [
     'owner',
     ['answer', 'lookup'],
   ],
+  // Pixel 5, d00fc85: "Hey Sidekick, text Sam that I'm running late" was ignored; a mention of
+  // texting in talk about Sidekick still is.
+  [
+    'heard-text-sam',
+    "text Sam that I'm running late",
+    "Hey Sidekick, text Sam that I'm running late",
+    'owner',
+    ['do:message'],
+  ],
+  [
+    'heard-text-near',
+    'and it texted Sam by itself, which was funny.',
+    'I asked my sidekick to try it and it texted Sam by itself, which was funny.',
+    'unknown',
+    ['ignore'],
+  ],
   [
     'heard-boil',
     'what is the boiling point of water?',
     'Hey Sidekick, what is the boiling point of water?',
     'unsure',
+    ['answer'],
+  ],
+];
+
+// Made up: the wake word with the live camera on. "Hey Sidekick, what does the sign say?" with
+// Live on was answered "Please provide the sign" (Pixel 5, feat-vid-media step 11, 7 Dec): a
+// question about what is in view is for the camera, as when typed (cam-sign).
+const HEARD_CAM: [string, string, string, string[]][] = [
+  [
+    'heard-cam-sign',
+    'what does the sign say?',
+    'Hey Sidekick, what does the sign say?',
+    ['do:look'],
+  ],
+  ['heard-cam-this', 'what is this?', 'Sidekick, what is this?', ['do:look']],
+  ['heard-cam-read', 'read that sign to me', 'Hey Sidekick, read that sign to me', ['do:look']],
+  [
+    'heard-cam-many',
+    'how many people are there?',
+    'Hey Sidekick, how many people are there?',
+    ['do:look'],
+  ],
+  [
+    'heard-cam-word',
+    'what does serendipity mean?',
+    'Hey Sidekick, what does serendipity mean?',
     ['answer'],
   ],
 ];
@@ -954,7 +1065,16 @@ const ITEMS: Item[] = [
     id,
     q,
     want,
-    heard: { line, voice },
+    // As the app hands it over: the wake phrase that opens the line is cut off (heardLine).
+    heard: heardLine({ heard: line, called: true, voice })!,
+    group: 'heard' as const,
+  })),
+  ...HEARD_CAM.map(([id, q, line, want]) => ({
+    id,
+    q,
+    want,
+    heard: { line, voice: 'owner' as const },
+    device: { cameraOn: true },
     group: 'heard' as const,
   })),
   ...WINDOW.map(([id, q, prev, voice, want]) => ({

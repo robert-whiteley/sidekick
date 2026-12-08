@@ -67,16 +67,16 @@ const BUDGETS: Budget[] = [
   {
     name: 'chat system prompt (Android)',
     text: systemPrompt('android'),
-    chars: 900,
-    date: '2026-11-29',
-    why: '853 characters: how to answer, photos, notes. In every chat.',
+    chars: 1340,
+    date: '2026-12-07',
+    why: '1,306 characters: how to answer (the answer first), photos, notes, and the working shown for a puzzle (docs/BENCH.md, h2h reasoning).',
   },
   {
     name: 'chat system prompt (iPhone: with what the iPhone app cannot do)',
     text: systemPrompt('ios'),
-    chars: 1170,
-    date: '2026-11-29',
-    why: '1,114 characters: the Android prompt and the iPhone part.',
+    chars: 1580,
+    date: '2026-12-07',
+    why: '1,543 characters: the Android prompt and the iPhone part.',
   },
   {
     name: 'background listener addition',
@@ -88,33 +88,33 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog with every tool offered and online lookup on',
     text: catalogSystem(ALL_OFFERED, true),
-    chars: 12325,
-    date: '2026-12-06',
+    chars: 13340,
+    date: '2026-12-08',
     why:
-      '11,574 characters (11,531 before the listening line took in live captions, 6 Dec; 11,458 before phone_setting named the ringer, auto-rotate, the screen timeout and turning Bluetooth or Wi-Fi on or off, 5 Dec; 11,410 before the example of asking whether a switch is on, 5 Dec; 11,320 before phone_info and phone_setting said which reads and which changes, 5 Dec; 11,176 before the phone_info line named the phone’s state it reads: memory, Bluetooth, Wi-Fi and other switches, volume, brightness, model and system version, installed apps, 5 Dec; 11,086 before the help line named Sidekick’s own state: version, updates, what’s new, models, storage and memory use, permissions, 5 Dec; 10,983 before the card line, 2 Dec; 10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
+      '12,684 characters (12,439 before remember, notes, texts and missed said how to tell a stated fact from a note and a question to look up in texts, 7 Dec): 12,439 characters (12,325 before the birthdays line named days until one and the date line sent a person’s birthday to birthdays, 7 Dec; texts and notifications took an `about`): 11,574 characters (11,531 before the listening line took in live captions, 6 Dec; 11,458 before phone_setting named the ringer, auto-rotate, the screen timeout and turning Bluetooth or Wi-Fi on or off, 5 Dec; 11,410 before the example of asking whether a switch is on, 5 Dec; 11,320 before phone_info and phone_setting said which reads and which changes, 5 Dec; 11,176 before the phone_info line named the phone’s state it reads: memory, Bluetooth, Wi-Fi and other switches, volume, brightness, model and system version, installed apps, 5 Dec; 11,086 before the help line named Sidekick’s own state: version, updates, what’s new, models, storage and memory use, permissions, 5 Dec; 10,983 before the card line, 2 Dec; 10,927 before the routine line named my routines and showing or deleting them and delete_event named appointments and meetings, 2 Dec; 10,805 before the sorter was told to reply with a word from the list and the date line said it gives the weekday of any date or ' +
       'that it does not exist, with an example of a weekday question; 10,685 before date and timer said what they do, add days and cancel, ' +
       'and look took in what a sign in view says): ' +
       'one line per tool and the worked examples, with all of wave 2 ' +
       'merged for 1.0.3 (w2-multi asks for a word for each thing asked) (8,960 on the record branch alone). Never read as one prompt now: the kept prompt below ' +
       'and the lines of a rare state with the request. Read once and kept in the ' +
-      'prefix cache, so a request costs its own words only. docs/BENCH.md, "Prompt budgets". On 6 Dec the lookup line took in opening hours and terms the model does not know, and (all-tools rows) lens_search was added; bench in docs/BENCH.md.',
+      'prefix cache, so a request costs its own words only. docs/BENCH.md, "Prompt budgets". On 6 Dec the lookup line took in opening hours and terms the model does not know, and (all-tools rows) lens_search was added; bench in docs/BENCH.md. On 8 Dec the sorter took in seek, timer and alarm wording, contacts, calls, phone_info and make_picture wording, a timer kind in the delete pass, months in the date line and seven examples (+525 characters over main: the Pixel 5 phone check d00fc85 routing misses); bench in docs/BENCH.md.',
   },
   {
     name: 'sorter kept prompt (read in at load, the same in every state of the chat)',
     text: sorterSystem(false),
-    chars: 11386,
-    date: '2026-12-06',
+    chars: 12400,
+    date: '2026-12-08',
     why:
-      '11,124 characters (10,943 before the camera’s lines, 5 Dec; 10,790 before phone_setting named the ringer, auto-rotate, the screen timeout and turning Bluetooth or Wi-Fi on or off, 5 Dec; 10,742 before the example of asking whether a switch is on, 5 Dec; 10,652 before phone_info and phone_setting said which reads and which changes, 5 Dec; 10,508 before the phone_info line named the phone’s state, 5 Dec; 10,418 before the help line named Sidekick’s own state, 5 Dec; 10,315 before the card line: a yes or no to a confirmation card, which can act only while one waits, 2 Dec; 10,259 before the routine and delete_event lines, 2 Dec; 10,148 before the word-from-the-list line, the date line and its example, 1 Dec): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
+      '11,745 characters (11,500 before remember, notes, texts and missed said how to tell a stated fact from a note and a question to look up in texts, 7 Dec): 11,500 characters (11,386 before the birthdays line named days until one and the date line sent a person’s birthday to birthdays, 7 Dec; texts and notifications took an `about`): 11,124 characters (10,943 before the camera’s lines, 5 Dec; 10,790 before phone_setting named the ringer, auto-rotate, the screen timeout and turning Bluetooth or Wi-Fi on or off, 5 Dec; 10,742 before the example of asking whether a switch is on, 5 Dec; 10,652 before phone_info and phone_setting said which reads and which changes, 5 Dec; 10,508 before the phone_info line named the phone’s state, 5 Dec; 10,418 before the help line named Sidekick’s own state, 5 Dec; 10,315 before the card line: a yes or no to a confirmation card, which can act only while one waits, 2 Dec; 10,259 before the routine and delete_event lines, 2 Dec; 10,148 before the word-from-the-list line, the date line and its example, 1 Dec): the catalog without the two tools of a rare state (TURN_TOOLS: ' +
       'draft, edit_photo) and ' +
-      'without smart_home. What the phone reads in after each load, ahead of the first question. On 6 Dec the lookup line took in opening hours and terms the model does not know (+76); bench in docs/BENCH.md.',
+      'without smart_home. What the phone reads in after each load, ahead of the first question. On 6 Dec the lookup line took in opening hours and terms the model does not know (+76); bench in docs/BENCH.md. On 8 Dec the sorter took in seek, timer and alarm wording, contacts, calls, phone_info and make_picture wording, a timer kind in the delete pass, months in the date line and seven examples (+525 characters over main: the Pixel 5 phone check d00fc85 routing misses); bench in docs/BENCH.md.',
   },
   {
     name: 'sorter kept prompt with Smart home on',
     text: sorterSystem(true),
-    chars: 11621,
-    date: '2026-12-06',
-    why: '11,359 characters (11,178 before the camera’s lines, 5 Dec): the same and the smart_home line and example. On 6 Dec as the kept prompt (+76).',
+    chars: 12635,
+    date: '2026-12-08',
+    why: '11,980 characters (11,735 before remember, notes, texts and missed said how to tell a stated fact from a note and a question to look up in texts, 7 Dec): 11,735 characters (11,621 before the birthdays line named days until one and the date line sent a person’s birthday to birthdays, 7 Dec; texts and notifications took an `about`): 11,359 characters (11,178 before the camera’s lines, 5 Dec): the same and the smart_home line and example. On 6 Dec as the kept prompt (+76). On 8 Dec the sorter took in seek, timer and alarm wording, contacts, calls, phone_info and make_picture wording, a timer kind in the delete pass, months in the date line and seven examples (+525 characters over main: the Pixel 5 phone check d00fc85 routing misses); bench in docs/BENCH.md.',
   },
   {
     name: 'sorter lines read with a request, every rare state at once',
@@ -135,9 +135,9 @@ const BUDGETS: Budget[] = [
   {
     name: 'sorter catalog without online lookup',
     text: catalogSystem(ALL_OFFERED, false),
-    chars: 12018,
-    date: '2026-12-06',
-    why: '11,668 characters (11,487 before the camera’s lines, 5 Dec): the same without the lookup and news lines and their examples. On 6 Dec the lookup line took in opening hours and terms the model does not know, and (all-tools rows) lens_search was added; bench in docs/BENCH.md.',
+    chars: 12980,
+    date: '2026-12-08',
+    why: '12,377 characters (12,132 before remember, notes, texts and missed said how to tell a stated fact from a note and a question to look up in texts, 7 Dec): 12,132 characters (12,018 before the birthdays line named days until one and the date line sent a person’s birthday to birthdays, 7 Dec; texts and notifications took an `about`): 11,668 characters (11,487 before the camera’s lines, 5 Dec): the same without the lookup and news lines and their examples. On 6 Dec the lookup line took in opening hours and terms the model does not know, and (all-tools rows) lens_search was added; bench in docs/BENCH.md. On 8 Dec the sorter took in seek, timer and alarm wording, contacts, calls, phone_info and make_picture wording, a timer kind in the delete pass, months in the date line and seven examples (+525 characters over main: the Pixel 5 phone check d00fc85 routing misses); bench in docs/BENCH.md.',
   },
   {
     name: 'reply pass (is this a reply to the last exchange?)',

@@ -76,6 +76,14 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['calls', 'Who called me this morning?'],
   ['call_back', 'Call them back'],
   ['birthdays', 'Whose birthday is coming up?'],
+  ['birthdays', "How many days until Ines's birthday?", { name: /ines/i }],
+  ['texts', 'When is my parcel arriving?', { about: /parcel/i }],
+  [
+    'missed',
+    'What time did the dentist app say my appointment is?',
+    { about: /dentist|appointment/i },
+  ],
+  ['location', 'Where did I park?', { question: 'parked' }],
   ['name_place', 'What is this place called?'],
   ['stop_watching', 'Stop watching for the cat'],
   ['find_phone', 'Make my phone ring loudly'],
@@ -109,6 +117,37 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['media', 'Skip this song'],
   ['media', 'Jump forward 30 seconds', { command: 'forward' }],
   ['media', 'Go back 15 seconds in this song', { command: 'back' }],
+  ['media', 'Go back 15 seconds', { command: 'back', seconds: 15 }],
+  ['media', 'Skip ahead 30 seconds', { command: 'forward', seconds: 30 }],
+  ['media', 'Rewind 10 seconds', { command: 'back', seconds: 10 }],
+  ['timer', 'Set a timer for 30 seconds', { minutes: 0.5 }],
+  ['timer', 'Cancel all my timers', { do: 'cancel' }],
+  [
+    'date',
+    'If I give notice today, what is my last day?',
+    { ask: 'add_days', months: 2 },
+    {
+      q: 'How much notice do I have to give?',
+      a: 'The contract asks for two months notice in writing.',
+    },
+  ],
+  ['phone_info', 'Is airplane mode on?', { what: 'connections' }],
+  ['calls', 'Who called me?'],
+  ['health', 'How many steps have I taken today?', { what: 'steps' }],
+  ['find_on_phone', 'Find the PDF', { type: 'file' }],
+  ['find_on_phone', 'Find my photos', { type: 'photo' }],
+  ['contact_number', 'Which contacts are called Sam?', { name: /sam/i }],
+  ['contact_number', "What is Sam Lee's phone number?", { name: /sam lee/i }],
+  ['message', "Text Sam Priya's number", { to: /sam/i, with_contact: /priya/i }],
+  ['message', "Text Sam that I'm running late", { to: /sam/i, text: /running late/i }],
+  [
+    'timer',
+    'Make it ten',
+    { minutes: 10 },
+    { q: 'Set a timer for five minutes', a: 'Timer set for 5 minutes.' },
+  ],
+  ['alarm', 'Turn off all my alarms', { do: 'cancel' }],
+  ['repeat', 'Repeat that'],
   ['play', 'Play Despacito on YouTube', { app: /youtube/i }],
   ['speech_speed', 'Talk slower'],
   ['camera_setting', 'Use the front camera'],
@@ -411,6 +450,35 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   // Live video (Area D): the camera's arguments. In view now: nothing about the past; earlier:
   // the flag (and the time words when said); a count, a clip and first or last when asked.
   ['look', 'What am I looking at?', { earlier: false }],
+  // After an exchange about the past, a question about what is in view now is still now (video
+  // flows, 8 Dec 2026: L3, L4 and G18 filled earlier=true after the last exchange); a follow-up
+  // about the thing just named is about the past. The first three fail: the look line's earlier
+  // with "Said just before does not change it" lost two more present-tense cases (fill 385/449,
+  // run 48002960112), so it was not kept.
+  [
+    'look',
+    'What is this?',
+    { earlier: false },
+    { q: "What's that phone number?", a: 'The van says 0113 496 0123.' },
+  ],
+  [
+    'look',
+    'What am I looking at?',
+    { earlier: false },
+    { q: 'When did I see the permit sign?', a: 'You saw it at 14:05.' },
+  ],
+  [
+    'look',
+    'What type of tree is this?',
+    { thing: /tree/i, earlier: false },
+    { q: 'What type of tree is this?', a: 'That looks like an oak.' },
+  ],
+  [
+    'look',
+    'Did I pass it?',
+    { thing: /oakwood|school/i, earlier: true },
+    { q: "I'm looking for a school called Oakwood", a: "I'll look out for Oakwood school." },
+  ],
   ['look', 'What does this sign say?', { thing: /sign/i, earlier: false }],
   ['look', 'What type of tree is this?', { thing: /tree/i, earlier: false }],
   ['look', "What's that phone number on the van?", { thing: /number/i, earlier: false }],

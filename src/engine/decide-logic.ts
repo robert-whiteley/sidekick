@@ -8,6 +8,7 @@
  * Pure; tested in __tests__/decide-test.ts.
  */
 import { TOOLS, type ToolSpec } from './tools-logic';
+import { DEFAULT_WAKE_PHRASE, wakeVariants } from './wake-word';
 
 /**
  * Tools the model can name: everything that acts or reads the phone, and recaps (their own
@@ -173,10 +174,11 @@ export const DELETE_KINDS: [string, string | null, string][] = [
   ['E', 'delete_contact', 'a contact'],
   ['F', 'alarm', 'an alarm'],
   ['G', 'app_setting', 'what you, the assistant, saved or kept (from some time, or all of it)'],
-  ['H', null, 'something else'],
+  ['H', 'timer', 'a timer or all my timers'],
+  ['I', null, 'something else'],
 ];
 
-const DELETE_QUESTION = 'What kind of thing is to go? Answer with one letter, A to H.';
+const DELETE_QUESTION = 'What kind of thing is to go? Answer with one letter, A to I.';
 
 const deleteCase = (request: string) => `Request: "${request}"\n${DELETE_QUESTION}`;
 
@@ -200,7 +202,7 @@ export const deletePrompt = (request: string) =>
 
 /** The delete pass's letter as the tool that deletes that kind; null: something else, or unread. */
 export function parseDeleteKind(text: string): string | null {
-  const m = /^\W*([A-H])\b/.exec(text.trim());
+  const m = /^\W*([A-I])\b/.exec(text.trim());
   return DELETE_KINDS.find(([letter]) => letter === m?.[1])?.[1] ?? null;
 }
 
@@ -325,15 +327,18 @@ export type Heard = {
  * The sorter's way to decline a heard line that only names Sidekick: "Hey sidekicks are really
  * useful in films", in another voice, was taken as a question and answered "Please provide more
  * context" (phone, vc18). Offered only with such a line, as lines read with the request, so the
- * kept prompt stays the same in every state. The examples are made up (not bench lines).
+ * kept prompt stays the same in every state. The examples are made up (not bench lines). They
+ * are in the sentence, not as request and word pairs: given as pairs, the sorter wrote their words
+ * back before its own ("ignore, answer, look") and the first was taken, so every heard camera
+ * question was ignored (decide bench, 8 Dec 2026, main and branch).
  */
 export const IGNORE_LINE =
   'ignore: the microphone heard your name (Sidekick) in talk that is not a request to you: the ' +
   'name only comes up in what someone says, or they are talking to someone else. Nothing is ' +
   'asked of you and there is nothing for you to do. A question or a task said to you after your ' +
-  'name is never ignore, whoever says it.\n' +
-  'Request (heard by the microphone): I reckon Sidekick is a daft name for a dog\nignore\n' +
-  'Request (heard by the microphone): Hey Sidekick, how far away is the moon?\nanswer\n';
+  'name is never ignore, whoever says it: it is sorted as if typed. For example, "I reckon ' +
+  'Sidekick is a daft name for a dog" is ignore; "Hey Sidekick, how far away is the moon?" is ' +
+  'not.\n';
 
 /**
  * The same choice for a line heard with no name in the reply window (after an answer, a card or
@@ -351,17 +356,40 @@ export const REPLY_IGNORE_LINE =
   'answer\n';
 
 /**
+ * "Hey Sidekick, text Sam that I'm running late" -> "text Sam that I'm running late": the wake
+ * phrase that opens a heard line is the call itself, not part of the request (left in, the
+ * sorter took the line for talk to someone else and ignored it, Pixel 5 d00fc85). The whole
+ * phrase may be followed by anything; the bare name only by a comma or colon ("Sidekick, what
+ * ..."), so "Sidekick is a daft name for a dog" stays whole for the sorter. A line that is the
+ * call and nothing more is kept.
+ */
+export function withoutWake(line: string, wakePhrase = DEFAULT_WAKE_PHRASE): string {
+  const esc = (x: string) =>
+    x
+      .trim()
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/\s+/g, '\\s+');
+  const [full, name] = wakeVariants(wakePhrase);
+  const alt = [`${esc(full)}\\b[\\s,.!?:;-]*`, ...(name ? [`${esc(name)}\\b\\s*[,:]\\s*`] : [])];
+  const rest = line.replace(new RegExp(`^(?:${alt.join('|')})`, 'i'), '').trim();
+  return rest || line;
+}
+
+/**
  * The heard line of a spoken question (the native onQuestion event): one that named Sidekick,
  * or (no name) one heard in the reply window after Sidekick answered or asked. Both are given
  * the ignore choice; a line the app itself took (push-to-talk) has no heard line.
  */
-export function heardLine(e: {
-  heard?: string;
-  called?: boolean;
-  followUp?: boolean;
-  voice?: string;
-}): Heard | undefined {
-  const line = e.heard?.trim();
+export function heardLine(
+  e: {
+    heard?: string;
+    called?: boolean;
+    followUp?: boolean;
+    voice?: string;
+  },
+  wakePhrase?: string,
+): Heard | undefined {
+  const line = withoutWake(e.heard?.trim() ?? '', wakePhrase);
   if (!line || (!e.called && !e.followUp)) return undefined;
   const voice = e.voice === 'owner' || e.voice === 'unsure' ? e.voice : 'unknown';
   return e.called ? { line, voice } : { line, voice, reply: true };
@@ -498,7 +526,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'memory: a question about my own life that my saved memories answer: what I heard, said, ' +
     'did or noted, people I know, and recaps.\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know).\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not the number or email of someone in my contacts.\n' +
         'news: the latest news or headlines, in general or on a topic.\n'
       : '') +
     'Or the phone tool that does what I ask (only when I want the phone to do that now):\n' +
@@ -538,15 +566,15 @@ const COLD_GLOSS: Record<string, string> = {
   reminder: 'remind me at a time, or a to-do',
   todo_list: 'my to-do and reminders list: read, add, tick off, change or delete one',
   routine: 'you tell me or do something for me at a time, or again and again; my routines',
-  alarm: 'alarm clock (wake me), or turn alarms off',
-  timer: 'countdown timer',
+  alarm: 'alarm clock at a clock time (wake me), or turn alarms off',
+  timer: 'countdown timer for a length of time; cancel my timers',
   navigate: 'directions',
   ride: 'order a taxi',
   open_app: 'open an app',
   stop_watching: 'stop a camera watch',
   app_search: 'search inside an app or the web',
   play: 'play music, a podcast or a video',
-  media: "pause, skip, stop, what's playing",
+  media: "pause, skip, stop, jump forward or back seconds, what's playing",
   run_automation: 'run my Shortcuts shortcut or Tasker task',
   phone_setting: "torch, volume, do not disturb, brightness, the phone's settings pages",
   phone_info:
@@ -580,7 +608,7 @@ const COLD_GLOSS: Record<string, string> = {
   scan: 'read a QR code or barcode',
   list_watches: 'what the camera watches for',
   add_contact: 'save a new contact',
-  contact_number: "a contact's number or email",
+  contact_number: "who is in my contacts; a contact's number or email",
   change_contact: 'change a contact',
   delete_contact: 'delete a contact',
   note: 'my notes: write, read, find, add to, delete',
@@ -635,7 +663,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
     'memory: about my own life from my saved memories (what I said, did or noted, people I ' +
     'know).\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not facts that stay the same.\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not facts that stay the same, not the number or email of someone in my contacts.\n' +
         'news: the latest news or headlines.\n'
       : '') +
     'Or the phone tool that does what I ask now:\n' +
@@ -696,6 +724,16 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ["Don't listen in for a while", 'listening'],
   ['Let me know when a dog comes into view', 'watch'],
   ['Repeat that please', 'repeat'],
+  // Phone check (Pixel 5, d00fc85): a jump of seconds set a timer or repeated the last reply, "cancel
+  // all my timers" turned off an alarm, a contact's number went to a web lookup.
+  ['Go back half a minute in this song', 'media'],
+  ['Switch off every alarm I have', 'alarm'],
+  ['Delete every timer I have', 'timer'],
+  ["What is Tom Baker's mobile number?", 'contact_number'],
+  // Phone check (Pixel 5, d00fc85): airplane mode read as a setting to change, "Who called me" as texts,
+  // "Find the PDF" as a thing Sidekick cannot reach.
+  ['Is airplane mode switched on?', 'phone_info'],
+  ['Find the latest PDF from my landlord', 'find_on_phone'],
   ['Play back what Tom said in the meeting', 'play_recording'],
   ['Get me a taxi to the station', 'ride'],
   // Asking whether a switch is on reads it; it went to phone_setting (cloud bench, 5 Dec).
@@ -715,6 +753,9 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['What is the price of gold right now?', 'lookup'],
   ["What's in the news about AI today?", 'news'],
   ['When does my insurance renew?', 'memory'],
+  // Files read earlier or on the phone are not the web (emulator h2h F08, F13: both went to lookup).
+  ['Which of my two Acme invoices is bigger?', 'find_on_phone'],
+  ['What did that rowing club letter say the fee was?', 'memory'],
   ['Email me a list of fun facts', 'answer'],
   ['My timer went off late yesterday', 'answer'],
   ['What does the word reminder mean?', 'answer'],
@@ -763,6 +804,13 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
  * with it is said, from the app's state: without it "What is this?" read as a question about
  * what is playing.
  */
+/**
+ * The state of a request made with a file docked in the chat: answer is then for what the file
+ * says; a question about my own life (memory) is sorted as it would be without it, and the file is let go (assistant.ts onLeftFile).
+ */
+export const FILE_STATE =
+  'with a file attached; a question about what the file says or shows (what is said in it, who or what it mentions, and when) is answer, one about my own life outside it is memory';
+
 export function decidePrompt(
   question: string,
   previous?: { q: string; a: string },
@@ -804,7 +852,7 @@ export function decidePrompt(
       : photo
         ? 'with a photo'
         : file
-          ? 'with a file attached'
+          ? FILE_STATE
           : camera
             ? 'with the camera on'
             : '';

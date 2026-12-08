@@ -165,6 +165,9 @@ h2h_step() {
       ;;
     sms:*)
       a=${s#sms:}
+      # Reading texts needs the assistant role and READ_SMS: what a person allows when asked.
+      A shell cmd role add-role-holder android.app.role.ASSISTANT "$PKG" 0 >/dev/null 2>&1 || true
+      A shell pm grant "$PKG" android.permission.READ_SMS >/dev/null 2>&1 || true
       A emu sms send "${a%%:*}" "${a#*:}" >/dev/null
       sleep 3
       ;;
@@ -284,6 +287,11 @@ h2h_task() {
   done
   # Back to the chat after the setup, unless the setup itself opened the assistant (gesture, tile, share).
   [[ $steps == *assist* || $steps == *tile* || $steps == *share:* ]] || home >/dev/null 2>&1 || true
+  # A task whose setup says it starts a fresh conversation (K01, G16) gets one: the menu's New chat.
+  # Without it the chat's last exchange (the task before) is read as what "it" and "there" mean.
+  if [ "$(python3 "$H2H/score.py" setup "$id" 2>/dev/null | grep -ci 'fresh')" -gt 0 ]; then
+    tap '^Menu$' >/dev/null && sleep 1 && tap '^New chat$' >/dev/null && sleep 2
+  fi
   A shell touch "$H2H_MARK"
   echo "setup_ok=$ok" >>"$meta"
   [ -n "$note_" ] && echo "setup_note=$note_" >>"$meta"
@@ -291,6 +299,7 @@ h2h_task() {
   before=$(ftexts 2>/dev/null)
   n=$(($(answers) + 1))
   tline=$(grep -acE '\[ask\] (text|photo) ' "$LOGS/app.log")
+  lines0=$(wc -l <"$LOGS/app.log")
   t0=$(date +%s.%N)
   echo "t0=$t0" >>"$meta"
   if send "$prompt"; then
@@ -304,7 +313,9 @@ h2h_task() {
       elif has '^sk-test-invoice-acme-nov\.txt$' && has '^(Recent|Downloads|Download)$'; then
         # The phone's file picker the app opened because phone search was off: pick the two
         # invoices a person would (a first tap selects in the multiple-file picker), then confirm.
-        tap '^sk-test-invoice-acme-oct\.txt$' >/dev/null 2>&1 || true
+        # A tap on a file in DocumentsUI returns it at once; a long press starts the selection.
+        c=$(where '^sk-test-invoice-acme-oct\.txt$') && A shell input swipe $c $c 900 >/dev/null 2>&1
+        sleep 1
         tap '^sk-test-invoice-acme-nov\.txt$' >/dev/null 2>&1 || true
         sleep 1
         tap '^(Open|Select)$' >/dev/null 2>&1 || true
@@ -317,6 +328,10 @@ h2h_task() {
       sleep 2
     done
     t1=$(date +%s.%N)
+    # What the app logged for this task, so routing is readable from the job log (artifacts
+    # cannot always be downloaded): the sorter's pick, the tool's arguments, save and search lines.
+    tail -n +"$((lines0 + 1))" "$LOGS/app.log" | grep -aE '\[(decide|fill|tools|save-as|phone-search|sources|sheet|ask)\]' |
+      cut -c1-300 | sed "s/^/APPLOG $id: /" | head -40
     [ "$(answers)" -ge "$n" ] && echo "t_done_s=$(python3 -c "print(round($t1 - $t0, 1))")" >>"$meta"
     line=$(grep -aE '\[ask\] (text|photo) ' "$LOGS/app.log" | sed -n "$((tline + 1))p")
     [[ $line =~ ttft\ ([0-9]+)\ ms ]] && echo "t_first_s=$(python3 -c "print(round(${BASH_REMATCH[1]} / 1000, 1))")" >>"$meta"
@@ -339,6 +354,9 @@ for l in sys.stdin:
     [ -s "$H2H_RUN/$id.answer" ] && break
   done
   shot "h2h-$id"
+  # A forget is asked on a card (nothing is removed before the yes): the tap is the person's, as
+  # with a message's Send, and not counted against any assistant.
+  if has '^Forget$'; then tap '^Forget$' >/dev/null; sleep 3; fi
   if [[ $flags =~ watch=([0-9]+) ]]; then
     watch=${BASH_REMATCH[1]}
     : >"$H2H_RUN/$id.notify"

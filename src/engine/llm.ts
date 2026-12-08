@@ -20,8 +20,11 @@ import {
   CALIBRATION_MAX_TOKENS,
   CALIBRATION_PROMPT,
   type Measurement,
+  choiceFrom,
   orderBySaved,
+  parseChoice,
   pickFastest,
+  typicalMs,
 } from './backend-choice';
 import type { ChatStart } from './conversation';
 import { llmCandidates } from './llm-candidates';
@@ -30,7 +33,10 @@ import { SYSTEM_PROMPT } from './prompts';
 import { errorLabel } from './log';
 import { startTimes } from './start-times';
 
-const SAVED_KEY = 'llm.backend.v1';
+// v2 holds a JSON record with the chip and model it was measured on (backend-choice.ts). v1 held
+// the bare backend name, measured when the GPU could not load on a Pixel 5; it is not read again.
+const SAVED_KEY = 'llm.backend.v2';
+const OLD_SAVED_KEY = 'llm.backend.v1';
 
 let loaded: LlmLoadResult | null = null;
 let loading: Promise<LlmLoadResult> | null = null;
@@ -176,6 +182,21 @@ export function sidePromptCold(system: string): boolean {
   return sidePromptState(system) === 'none';
 }
 
+/**
+ * Reads [system] in now and keeps it (a side pass asked with `cacheSystem` then reads only its own
+ * words): a short background job, ahead of the sorter's long read. False where side prompts
+ * aren't kept (iPhone, older builds) or the read failed; such a pass reads it itself.
+ */
+export async function keepSidePrompt(system: string): Promise<boolean> {
+  const aside = SidekickNative.llmPrepareAside;
+  if (Platform.OS !== 'android' || !aside) return false;
+  await ensureLlm();
+  const load = loads;
+  const ok = await queue.run(true, () => aside.call(SidekickNative, system));
+  if (ok && load === loads) keptHere.add(system);
+  return ok;
+}
+
 /** Reads the kept side prompts in, in the background (a prompt already kept costs nothing). */
 export function prepareKept() {
   if (!loaded || !SidekickNative.llmIsLoaded()) return;
@@ -234,12 +255,19 @@ export const llmLoadCount = () => loads;
 
 /** Which backend this phone settled on, if it has calibrated. */
 export function savedBackend(): LlmBackend | null {
-  return SidekickNative.kvGet(SAVED_KEY) as LlmBackend | null;
+  const raw = SidekickNative.kvGet(SAVED_KEY);
+  if (!raw) return null;
+  try {
+    return (JSON.parse(raw) as { backend: LlmBackend }).backend ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Forget the calibration so the next load measures every chip again. */
 export function resetBackendChoice() {
   SidekickNative.kvSet(SAVED_KEY, null);
+  SidekickNative.kvSet(OLD_SAVED_KEY, null);
 }
 
 /**
@@ -297,11 +325,15 @@ export function ensureLlm(onStatus?: (s: string) => void): Promise<LlmLoadResult
 async function load(onStatus?: (s: string) => void): Promise<LlmLoadResult> {
   const { soc } = SidekickNative.getDeviceInfo();
   const cands = llmCandidates(soc, modelsDir());
-  const saved = savedBackend();
+  const raw = SidekickNative.kvGet(SAVED_KEY);
+  const saved = parseChoice(raw, soc, cands);
   if (saved) {
     onStatus?.('Loading model…');
-    return SidekickNative.llmLoad(orderBySaved(cands, saved));
+    const speeds = saved.tried.map((t) => `${t.backend} ${t.read}/${t.write}`).join(' ');
+    console.log(`[llm] saved choice ${saved.backend} (read/s write/s: ${speeds})`);
+    return SidekickNative.llmLoad(orderBySaved(cands, saved.backend));
   }
+  if (raw) console.log('[llm] saved chip choice is for another phone or model; testing again');
   const results: Measurement[] = [];
   for (const c of cands) {
     if (!SidekickNative.fileExists(c.modelPath)) continue;
@@ -313,7 +345,7 @@ async function load(onStatus?: (s: string) => void): Promise<LlmLoadResult> {
       });
       results.push({ candidate: c, stats });
       console.log(
-        `[llm] ${c.backend}: read ${stats.prefillTokensPerSec.toFixed(0)}/s write ${stats.decodeTokensPerSec.toFixed(1)}/s`,
+        `[llm] ${c.backend}: read ${stats.prefillTokensPerSec.toFixed(0)}/s write ${stats.decodeTokensPerSec.toFixed(1)}/s typical ${Math.round(typicalMs(stats))} ms`,
       );
     } catch (e) {
       console.log(`[llm] ${c.backend} unusable: ${errorLabel(e)}`);
@@ -322,7 +354,9 @@ async function load(onStatus?: (s: string) => void): Promise<LlmLoadResult> {
   }
   const best = pickFastest(results);
   if (!best) throw new Error('No chip on this phone could run the model.');
-  SidekickNative.kvSet(SAVED_KEY, best.candidate.backend);
+  SidekickNative.kvSet(SAVED_KEY, JSON.stringify(choiceFrom(results, best, soc, Date.now())));
+  const tried = results.map((r) => r.candidate.backend).join(' ');
+  console.log(`[llm] chosen ${best.candidate.backend} of ${tried}`);
   onStatus?.('Loading model…');
   return SidekickNative.llmLoad(orderBySaved(cands, best.candidate.backend));
 }
@@ -380,7 +414,9 @@ export async function askLlm(
   // second pass) get nothing, so no action runs and nothing more is written after Stop.
   if (stopping && !background) return { text: '', stats: NO_STATS };
   await ensureLlm();
+  const queuedAt = Date.now();
   return queue.run(background, async () => {
+    const queuedMs = Date.now() - queuedAt;
     // Dropped while it waited in the queue: it gives the model up unread.
     if (pass && pass.drops !== backgroundDrops) throw new BackgroundCancelled();
     // Checked again right before it starts: its caller asked when it queued, but passes queued
@@ -390,6 +426,7 @@ export async function askLlm(
     const t0 = Date.now();
     try {
       const r = await generateOrReload(prompt, imagePath, onText, opts);
+      r.stats = { ...r.stats, queuedMs };
       // Counted before the queue lets the next job in, so that job's check sees this one.
       if (pass) {
         const end = Date.now();

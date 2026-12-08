@@ -49,6 +49,7 @@ import { type NearPlace, packFind, placesNear } from './geo-pack';
 import { haversineM, type LatLon } from './place-logic';
 import { askLocationPermission, currentRegion, placeName } from './places';
 import { platformText } from './platform-text';
+import { onlineAllowed } from './online-access';
 import { getSettings } from './settings';
 import { record } from './activity';
 import { parseTimeRange } from '@/memory/time-range';
@@ -211,6 +212,16 @@ async function needPermission(): Promise<string | null> {
   return ok
     ? null
     : 'I need location access for that. You can allow it in Settings → Privacy → Location.';
+}
+
+/**
+ * The spot the car's Bluetooth marked (the last three days), for a question about where the car
+ * is: its place and when. Null when there is none.
+ */
+export async function parkedMark(now: Date): Promise<{ at: number; place: string } | null> {
+  const fixes = await fixesBetween(now.getTime() - 3 * DAY, now.getTime() + 1);
+  const spot = parkedSpot(fixes);
+  return spot ? { at: spot.at, place: await where(spot, true) } : null;
 }
 
 /** Answers a location or weather question, or null when it isn't one. */
@@ -411,7 +422,7 @@ async function weatherAnswer(
   now: Date,
   question: string | null,
 ): Promise<LocationAnswer> {
-  if (!getSettings().webLookup)
+  if (!onlineAllowed())
     return {
       text: 'The weather needs Online lookup, which is off. It sends only your rough location, to about 1 km, to MET Norway.',
       needs: 'online_lookup',

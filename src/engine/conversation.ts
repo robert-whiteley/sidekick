@@ -335,6 +335,35 @@ export class Conversation {
   }
 
   /**
+   * Delete any exchange the owner removed. Its turn goes when it is among the held turns
+   * ('turn'). Otherwise it was folded into the running summary, which may still say something from
+   * it, so the summary is cleared ('summary': the caller rebuilds it from what is left) or there
+   * is nothing of it here ('none'). The model's chat starts fresh from what remains, so it never
+   * sees the deleted words again.
+   */
+  forget(q: string, a: string): 'turn' | 'summary' | 'none' {
+    const turns = this.state.turns;
+    const i = turns.findLastIndex((t) => t.a.trim() === a.trim() && t.q.trim() === q.trim());
+    let out: 'turn' | 'summary' | 'none' = 'none';
+    if (i >= 0) {
+      turns.splice(i, 1);
+      out = 'turn';
+    } else if (this.state.summary) {
+      this.state.summary = '';
+      out = 'summary';
+    }
+    this.lastAt = turns.at(-1)?.at ?? -Infinity;
+    this.restart();
+    return out;
+  }
+
+  /** The summary rebuilt after [forget] cleared it ([summary] null: nothing usable, stays empty). */
+  rebuilt(summary: string | null) {
+    if (summary) this.state.summary = summary;
+    this.restart();
+  }
+
+  /**
    * Answer versions (Try again keeps the earlier answers): the one now shown becomes the turn's
    * answer. [from]: the answer stored now (undefined: none, a failed attempt); [to]: the one to
    * store (undefined: none). The turn is found by its answer, newest first; a turn

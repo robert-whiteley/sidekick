@@ -11,6 +11,7 @@ import { answer, conversation, NOTES_MAY_MISS, startNewChat } from '@/engine/ass
 import { beginRequest, continueAfter, endRequest } from '@/engine/continue-request';
 import { pendingRequests } from '@/engine/pending-request';
 import { FORGOTTEN_NOTE, FORGOTTEN_NOTE_MS, noteForgotten } from '@/integrations/forget-logic';
+import { rememberFound } from '@/engine/found-item';
 
 const mockAskLlm = jest.fn(
   async (_prompt: string, _image: string | null, onText: (t: string) => void, _o?: unknown) => {
@@ -150,6 +151,8 @@ const UNRELATED = [
   { id: 1, kind: 'note', at: 1, text: 'UNRELATED-NOTE about the garden', photoPath: null },
 ];
 let mockMoments: object[] = UNRELATED;
+/** The model replied LOOKUP to a plain answer with Online off (lookup.ts offAsked). */
+let mockOffAsked = false;
 jest.mock('@/web/lookup', () => ({
   askWithLookup: async (
     _q: string,
@@ -157,7 +160,11 @@ jest.mock('@/web/lookup', () => ({
     build: (web: string) => string,
     ask: (p: string, t: (x: string) => void) => Promise<object>,
     onText: (x: string) => void,
-  ) => ({ ...(await ask(build(''), onText)), web: [] }),
+  ) => ({
+    ...(await ask(build(''), onText)),
+    web: [],
+    ...(mockOffAsked ? { text: 'OFF', offAsked: true } : {}),
+  }),
 }));
 jest.mock('@/web/research', () => ({ research: jest.fn() }));
 
@@ -525,6 +532,50 @@ describe('several things in one request', () => {
     expect(mockDecide.mock.calls.at(-1)![1]).toMatchObject({ file: true, previous: undefined });
   });
 
+  it('with a file docked, a request sorted as my own life lets the file go and is answered plainly', async () => {
+    const left = jest.fn();
+    mockDecide.mockResolvedValue({
+      decision: { kind: 'answer', memory: true },
+      ms: 0,
+      reply: 'memory',
+    });
+    const r = await answer('Where did I park?', null, () => {}, {
+      attached: true,
+      onLeftFile: left,
+    });
+    expect(left).toHaveBeenCalledTimes(1);
+    expect(r.notTool).toBeUndefined();
+    left.mockClear();
+    // A web pick for a question that reads general ("who do I pay?" about a letter) still reads the file.
+    mockDecide.mockResolvedValue({ decision: { kind: 'lookup' }, ms: 0, reply: 'lookup' });
+    const web = await answer('Who do I pay?', null, () => {}, { attached: true, onLeftFile: left });
+    expect(web.notTool).toBe(true);
+    expect(left).not.toHaveBeenCalled();
+    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+    const about = await answer('What is the total?', null, () => {}, {
+      attached: true,
+      onLeftFile: left,
+    });
+    expect(about.notTool).toBe(true);
+    expect(left).not.toHaveBeenCalled();
+  });
+
+  it('a file found earlier is not offered while a file is docked: "this file" is the docked one', async () => {
+    rememberFound({
+      kind: 'file',
+      ref: 'content://x',
+      name: 'invoice.txt',
+      library: false,
+      at: Date.now(),
+    });
+    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+    await answer('What is in this file?', null, () => {}, { attached: true });
+    expect(mockDecide.mock.calls.at(-1)![1].device.found).toBe(false);
+    await answer('Share that file', null, () => {});
+    expect(mockDecide.mock.calls.at(-1)![1].device.found).toBe(true);
+    rememberFound(null);
+  });
+
   it('said to be one thing after all, it runs as the sorter first read it', async () => {
     mockDecide.mockResolvedValue({
       decision: { kind: 'do', tool: 'timer' },
@@ -544,11 +595,26 @@ describe('a web search with Online off', () => {
   it('says it is offline and where to go Online, in one sentence, without the model', async () => {
     mockDecide.mockResolvedValue({ decision: { kind: 'lookup' }, ms: 0, reply: 'lookup' });
     const r = await answer("Search the web for today's news", null, () => {});
+    // The same Approve card as the weather's ("Just this once" / "Always allow online").
     expect(r.text).toBe(
-      "I'm offline, so tap Offline above the chat to go Online and I'll search the web.",
+      'That needs the internet, and Online lookup is off. Tap Approve below to turn it on.',
     );
     expect(r.webLink).toBe(true);
     expect(mockAskLlm).not.toHaveBeenCalled();
+  });
+
+  it('the model not sure after a plain answer gets the same Approve card', async () => {
+    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+    mockOffAsked = true;
+    try {
+      const r = await answer('Who won the Penny Crane Award in 2014?', null, () => {});
+      expect(r.text).toBe(
+        'That needs the internet, and Online lookup is off. Tap Approve below to turn it on.',
+      );
+      expect(r.webLink).toBe(true);
+    } finally {
+      mockOffAsked = false;
+    }
   });
 });
 

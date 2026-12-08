@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.Process
 import android.os.StatFs
+import android.os.SystemClock
 import android.util.Log
 import dev.sidekick.engine.Embedder
 import dev.sidekick.engine.Engines
@@ -109,11 +110,18 @@ object LiveCapture {
   @Volatile private var framesKept = 0
   @Volatile private var framesSeen = 0
   @Volatile private var startedAt = 0L
+  /** Tries to open the camera again since its last frame ([OpenRetry]). */
+  @Volatile private var openTries = 0
+  /** Frames from the current source (0: not open yet, or opened but silent). */
+  @Volatile private var sourceFrames = 0
+  private var firstFrameCheck: ScheduledFuture<*>? = null
   private val dedupe = FrameDedupe()
   private val sampler = FrameSampler<Bitmap>(dedupe)
   /** The last [RING_MS] of samples as 768 px JPEGs in RAM. */
   private val ring = FrameRing<ByteArray>(RING_MS, RING_BYTES)
   @Volatile private var prevSignature: FloatArray? = null
+  /** One small picture a second for the last hour, for counts ([GlanceStore]); made at the first frame. */
+  @Volatile private var glances: GlanceStore? = null
   /** Kept frames are written one at a time, whether the source's thread or the window timer closes them. */
   private val commitLock = Any()
   private var flusher: ScheduledFuture<*>? = null
@@ -171,8 +179,10 @@ object LiveCapture {
     startedAt = System.currentTimeMillis()
     framesKept = 0
     framesSeen = 0
+    openTries = 0
     sampler.reset()
     ring.clear()
+    glances?.restart()
     prevSignature = null
     lastSamplerLogAt = 0L
     governor.reset()
@@ -281,6 +291,8 @@ object LiveCapture {
   private fun restartSource() {
     val ctx = app ?: return
     stopSource()
+    // The fast embedder starts afresh with the camera: its session is opened again on the next frame.
+    embedExec.execute { FastEmbedder.unload() }
     if (!running) return
     val r = rates ?: ThrottlePolicy.rates(config.sampleFps, config.videoFps, config.recordVideo, DeviceState()).also { rates = it }
     if (r.paused || !CaptureLogicLock.shouldFilm(userPaused, lockPaused)) return
@@ -297,6 +309,7 @@ object LiveCapture {
     }
     src.onLost = { reason ->
       work.execute {
+        if (source !== src) return@execute // an older source, already replaced
         if (reason == UsbCameraAdapter.NO_PICTURE) {
           // Open but silent: film with the phone camera until the USB camera is plugged in again.
           usbNoPicture = true
@@ -304,11 +317,17 @@ object LiveCapture {
           activeSource = "phone" // so the restart doesn't report it again as unplugged
           restartSource()
         } else {
-          lost(reason)
+          openFailed(src, reason)
         }
       }
     }
     source = src
+    sourceFrames = 0
+    // Opened with no error but no picture either: the same as a failed open.
+    firstFrameCheck?.cancel(false)
+    firstFrameCheck = work.schedule({
+      if (running && source === src && sourceFrames == 0) openFailed(src, "no picture from the camera")
+    }, OpenRetry.FIRST_FRAME_MS, TimeUnit.MILLISECONDS)
     Log.i(TAG, "camera source $now: sample ${r.sampleFps} fps, video ${if (r.recordVideo) "${r.videoFps} fps ${cfg.videoHeight}p ${cfg.videoBitrate / 1000} kbit/s" else "off"}${if (cfg.lowPower) ", low power" else ""}")
     src.start { frame -> safely { onFrame(ctx, frame) } }
   }
@@ -322,10 +341,26 @@ object LiveCapture {
     if (rec != null) work.schedule({ rec.close() }, 2, TimeUnit.SECONDS)
   }
 
-  private fun lost(reason: String) {
-    Log.w(TAG, "camera lost: $reason")
+  /**
+   * On [work]. The camera did not open, or sent nothing: try again after a growing wait; when the
+   * tries are used up, stop and say so (the status goes off, so nothing shows the camera as on).
+   */
+  private fun openFailed(src: FrameSource, reason: String) {
+    if (!running || source !== src) return
+    val wait = OpenRetry.nextDelayMs(openTries)
+    if (wait != null) {
+      openTries++
+      Log.w(TAG, "camera open failed ($reason): try $openTries in $wait ms")
+      stopSource()
+      work.schedule({ if (running && source == null) restartSource() }, wait, TimeUnit.MILLISECONDS)
+      return
+    }
+    Log.w(TAG, "camera open failed ($reason): giving up after $openTries tries")
     stopSource()
-    emit(mapOf("kind" to "lost", "reason" to reason))
+    emit(mapOf("kind" to "lost", "reason" to "open failed: $reason"))
+    // Off for real (the service too), so nothing goes on showing the camera as on.
+    val ctx = app
+    if (ctx != null) dev.sidekick.engine.ListenService.stopCamera(ctx) else stop()
   }
 
   private fun onSegment(seg: Segment) {
@@ -339,6 +374,12 @@ object LiveCapture {
   private fun onFrame(ctx: Context, frame: Frame) {
     if (!running) return
     framesSeen++
+    if (sourceFrames++ == 0) {
+      openTries = 0
+      firstFrameCheck?.cancel(false)
+      // The camera is really on only now: JS says "Live camera on" on this, not on the start.
+      if (framesSeen == 1) emit(mapOf("kind" to "status", "running" to true, "seeing" to true))
+    }
     val bmp = frame.bitmap
     val at = frame.atMs
     val grid = lumaGrid(bmp)
@@ -350,6 +391,7 @@ object LiveCapture {
     // Every sample is in the ring, kept as a memory or not: a question is shown what was in view
     // when the wake word was heard, which is rarely a kept frame.
     addToRing(bmp, at, sharp)
+    addGlance(ctx, bmp, at, sig)
     val step = sampler.offer(Sample(at, sharp, Quality.dark(grid), motion, sig, bmp))
     step.dropped.forEach { runCatching { it.payload.recycle() } }
     step.keep?.let { commit(ctx, it) }
@@ -432,6 +474,7 @@ object LiveCapture {
     lastSamplerLogAt = now
     val dropped = sampler.droppedRepeat + sampler.droppedBlurred
     Log.i(TAG, "[sampler] kept=${sampler.kept} dropped=$dropped reason=repeat:${sampler.droppedRepeat},blurred:${sampler.droppedBlurred} of $framesSeen")
+    logGlances()
   }
 
   @Volatile private var lastFullEventAt = 0L
@@ -452,6 +495,36 @@ object LiveCapture {
     if (small !== bmp) small.recycle()
     val bytes = out.toByteArray()
     ring.add(at, bytes.size, sharp, bytes)
+  }
+
+  private fun addGlance(ctx: Context, bmp: Bitmap, at: Long, sig: FloatArray) {
+    val g = glances ?: GlanceStore(File(ctx.cacheDir, "camera-glance")).also { glances = it }
+    if (!g.due(at)) return
+    val t0 = SystemClock.elapsedRealtime()
+    val small = scaled(bmp, GlanceStore.EDGE)
+    val out = ByteArrayOutputStream(32 * 1024)
+    small.compress(Bitmap.CompressFormat.JPEG, GlanceStore.QUALITY, out)
+    if (small !== bmp) small.recycle()
+    safely { g.add(at, sig, out.toByteArray(), SystemClock.elapsedRealtime() - t0) }
+  }
+
+  /** The glances between two times (at most [n], spread; all when [n] ≤ 0), oldest first: {at, path, change}. */
+  fun glanceFrames(fromMs: Long, toMs: Long, n: Int): List<Map<String, Any>> {
+    safely { logGlances() }
+    val inside = glances?.between(fromMs, toMs) ?: emptyList()
+    val picked =
+      if (n <= 0 || inside.size <= n) inside
+      else List(n) { i -> inside[(i * (inside.size - 1).toDouble() / (n - 1).coerceAtLeast(1)).toInt()] }.distinct()
+    return picked.map { mapOf("at" to it.at, "path" to it.path, "change" to it.change.toDouble()) }
+  }
+
+  /** Cost of the glances: size per picture, per hour at one a second, and the CPU to scale and encode one. */
+  private fun logGlances() {
+    val g = glances ?: return
+    if (g.written == 0L) return
+    val (files, onDisk) = g.usage()
+    val kb = g.bytes / 1024.0 / g.written
+    Log.i(TAG, "[glance] written=${g.written} kb/frame=${"%.1f".format(kb)} mb/hour=${"%.0f".format(kb * 3600 / 1024)} encode ms/frame=${g.encodeMs / g.written} window=$files files ${onDisk / 1024} KB")
   }
 
   /** 32×18 brightness grid for [FrameDedupe]. */
@@ -533,7 +606,13 @@ object LiveCapture {
       }
       if (fast != null) {
         val tf = System.currentTimeMillis()
-        val v2 = runCatching { FastEmbedder.embedImageFile(fast, FAST_THREADS, e.getString("path")) }.getOrNull()
+        val v2 = runCatching { FastEmbedder.embedImageFile(fast, FAST_THREADS, e.getString("path")) }
+          .onFailure {
+            // Said, and a fresh session next frame: a failure here used to vanish without a word.
+            Log.w(TAG, "[frame] fast embed failed: ${it.javaClass.simpleName}: ${it.message}")
+            FastEmbedder.unload()
+          }
+          .getOrNull()
         e.put("vec2", v2?.let { JSONArray().apply { it.forEach { x -> put(x) } } } ?: JSONObject.NULL)
         if (v2 != null) {
           fastDone++

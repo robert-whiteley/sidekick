@@ -7,7 +7,7 @@ import { MAX_FEEDS, normaliseFeedUrl } from '@/web/news-logic';
 import { st } from './registry-text';
 import { Button, ChoiceRow, Row, Section, styles } from './ui';
 import { ENGINE_NAMES, SEARCH_ENGINES, type SearchEngine } from '@/web/search-engine';
-import { AppText, TextField } from '@/ui';
+import { AppText, TextField, useSaveOnBlur } from '@/ui';
 
 /** Online lookup: off by default; what is sent and to whom is spelled out here and in PRIVACY.md. */
 export function OnlineSection() {
@@ -25,6 +25,12 @@ export function OnlineSection() {
     if (!s.newsFeeds.includes(feedUrl)) updateSettings({ newsFeeds: [...s.newsFeeds, feedUrl] });
     setFeed('');
   };
+
+  // Kept when the field is left or the keyboard closes, not only on Enter.
+  const saveUrl = useSaveOnBlur(() =>
+    updateSettings({ searxngUrl: normaliseSearxUrl(url) === null ? '' : url.trim() }),
+  );
+  const saveFeed = useSaveOnBlur(addFeed);
 
   return (
     <Section title="Online lookup">
@@ -46,9 +52,7 @@ export function OnlineSection() {
             label={st('searxng_server').label}
             value={url}
             onChangeText={setUrl}
-            onEndEditing={() =>
-              updateSettings({ searxngUrl: normaliseSearxUrl(url) === null ? '' : url.trim() })
-            }
+            {...saveUrl}
             placeholder="https://searx.example.org"
             autoCapitalize="none"
             autoCorrect={false}
@@ -83,7 +87,7 @@ export function OnlineSection() {
               <TextField
                 value={feed}
                 onChangeText={setFeed}
-                onSubmitEditing={addFeed}
+                {...saveFeed}
                 placeholder="https://example.org/feed.xml"
                 autoCapitalize="none"
                 autoCorrect={false}

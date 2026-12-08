@@ -24,6 +24,7 @@ import {
   sendBackup,
   sharedBackup,
 } from '@/backup/backup-ui';
+import { errorLabel } from '@/engine/log';
 import { driveBackupOn } from '@/engine/drive-backup-schedule';
 import { Page } from '@/features/settings/Page';
 import { Button, formatTime, Section } from '@/features/settings/ui';
@@ -71,7 +72,13 @@ export default function BackupSettings() {
 
   const savePassphrase = async () => {
     if (problem) return;
-    await setPassphrase(p1);
+    try {
+      await setPassphrase(p1);
+    } catch (e) {
+      console.log(`[backup] passphrase not kept: ${errorLabel(e)}`);
+      setMsg('The passphrase could not be kept on this phone.');
+      return;
+    }
     setP1('');
     setP2('');
     setChanging(false);

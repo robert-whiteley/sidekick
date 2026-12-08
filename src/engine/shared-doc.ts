@@ -33,7 +33,7 @@ import { canReadVideo, readVideoLink, rememberVideo } from './video-link';
 import { videoReading } from './video-reading';
 import { answerStopped, askLlm } from './llm';
 import { queueOnline } from './online-queue';
-import { getSettings } from './settings';
+import { onlineAllowed } from './online-access';
 import type { SharedItem } from './share-in';
 import {
   ATTACHED_PDF_CHARS,
@@ -786,7 +786,7 @@ const linksOf = (question: string, url?: string) => {
 
 /** Reads the link(s) now and answers; throws while still offline (the online queue retries). */
 export async function answerPageNow(url: string, question: string): Promise<string> {
-  if (!getSettings().webLookup || !(await isOnline())) throw new Error('offline');
+  if (!onlineAllowed() || !(await isOnline())) throw new Error('offline');
   const urls = linksOf(question, url);
   const a = await answerLinks(
     urls,
@@ -834,8 +834,7 @@ export async function answerAboutLinks(
     );
     return { ...a, web: [pageSource(urls[0], page.title, page.text)], page };
   }
-  if (!getSettings().webLookup)
-    return later('Reading a web page needs Online (the button at the top).');
+  if (!onlineAllowed()) return later('Reading a web page needs Online (the button at the top).');
   onStatus('Reading the page…');
   if (!(await isOnline())) return later("There's no internet right now.");
   const a = await answerLinks(urls, question, onText, onStatus, offRecord, true);
@@ -1157,7 +1156,7 @@ export async function shareSheet(a: Attachment): Promise<boolean> {
   const file = new File(Paths.cache, `${base} (changed).${as.ext}`);
   if (file.exists) file.delete();
   file.create();
-  file.write(as.ext === 'xlsx' ? toXlsx(sheets) : toCsv(sheets[0]));
+  await file.write(as.ext === 'xlsx' ? toXlsx(sheets) : toCsv(sheets[0]));
   if (!(await Sharing.isAvailableAsync())) return false;
   await Sharing.shareAsync(file.uri, { mimeType: as.mime, dialogTitle: `Save ${base}` });
   record({

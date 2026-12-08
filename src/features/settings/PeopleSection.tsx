@@ -11,7 +11,7 @@ import {
 } from '@/memory/store';
 import { broadcastSummary, speakerLabel, splitBroadcast } from '@/memory/people-logic';
 import { confirm, Section, styles } from './ui';
-import { AppText, Tappable, TextButton, TextField } from '@/ui';
+import { AppText, Tappable, TextButton, TextField, useSaveOnBlur } from '@/ui';
 
 export type Person = Awaited<ReturnType<typeof listSpeakers>>[number];
 
@@ -76,6 +76,10 @@ function PersonRow({ person, onChanged }: { person: Person; onChanged: () => voi
     setEditing(false);
     onChanged();
   };
+  // Kept when the box is left or the keyboard closes, not only on Enter or Save.
+  const saveOnBlur = useSaveOnBlur(() => {
+    if (editing && name !== (person.name ?? '')) void save();
+  });
 
   return (
     <View style={styles.item}>
@@ -85,7 +89,7 @@ function PersonRow({ person, onChanged }: { person: Person; onChanged: () => voi
             containerStyle={styles.flex}
             value={name}
             onChangeText={setName}
-            onSubmitEditing={() => void save()}
+            {...saveOnBlur}
             placeholder="Name"
             autoFocus
           />

@@ -101,7 +101,7 @@ async function saveToChosenFolder(file: File, mime: string): Promise<string | nu
     return null;
   }
   const out = dir.createFile(file.name, mime);
-  out.write(await file.bytes());
+  await out.write(await file.bytes());
   return out.uri;
 }
 
@@ -339,7 +339,7 @@ export async function deliver(
     file = new File(dir, fileName);
     if (file.exists) file.delete();
     file.create();
-    file.write(bytes);
+    await file.write(bytes);
   } catch (e) {
     console.log(`[save-as] write: ${errorLabel(e)}`);
     return say(`I couldn't make “${fileName}”.`);

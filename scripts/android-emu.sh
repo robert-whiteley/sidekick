@@ -161,12 +161,19 @@ wait_log() {
 # ask <question>: types it into the chat and sends it; then waits for its answer to finish.
 # The question box: its placeholder follows what is attached (nothing, a file, a picture, the screen).
 ASK_FIELD="^(Ask Sidekick|Ask about it|What's on my screen\\?|What's in this picture\\?|What am I looking at\\?)\$"
+# tap_field: the question box itself (a chip or a bubble with the same words is not it).
+tap_field() {
+  local c
+  c=$(dump && python3 "$UI" field "$DUMP" "$ASK_FIELD") || { note "no question box on screen"; return 1; }
+  # shellcheck disable=SC2086
+  A shell input tap $c
+}
 send() {
   # While an answer streams, the screen never settles and uiautomator often can't read it, so
   # this reads the screen only when it must: the field is tapped only when the keyboard is down,
   # and the message goes with the Send button (the keyboard's Return is a new line).
   if ! A shell dumpsys input_method | grep -q 'mInputShown=true'; then
-    tap "$ASK_FIELD" || { home && tap "$ASK_FIELD"; } || return 1
+    tap_field || { home && tap_field; } || return 1
     sleep 1
   fi
   type_text "$1"
@@ -209,7 +216,8 @@ share() {
 # ---------- flows ----------
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
-  chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd)
+  chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol)
+# Only by name (not in the default list): backup, interp_turns.
 
 flow_first_run() {
   local i
@@ -448,6 +456,87 @@ flow_delete_confirm() {
   wait_gone 'Type DELETE to confirm' 60
 }
 
+# Settings → Backup and restore: set a passphrase, Save a backup file, pick a folder in the system
+# picker; the log must show every format check ok (src/backup/self-check.ts), then "made:".
+# Docs: docs/retest/feat-data-restore.md rows 1 to 4. Run by name: `-f flows=backup` on android-emu/backup.
+flow_backup() {
+  local pass='emulatorpassphrase1' i
+  # What a stage looks like and what the app logged, in the job log (no artefact needed).
+  stage() {
+    note "backup: $1"
+    texts 2>/dev/null | tr '\n' ' ' | cut -c1-700 | sed 's/^/  screen: /'
+    grep -a '\[backup\]\|\[google\]' "$LOGS/app.log" | cut -c1-220 | tail -12 | sed 's/^/  log: /'
+  }
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/backup'" >/dev/null
+  wait_for '^Backup and restore$' 60 || return 1
+  if has '^Set passphrase$'; then
+    tap '^Passphrase$' || return 1
+    type_text "$pass"
+    # Tab to the next field: a tap on its label lands in the first field again.
+    A shell input keyevent KEYCODE_TAB
+    sleep 1
+    type_text "$pass"
+    keyboard_down
+    sleep 2
+    # The emulator is busy loading the model: the keystore and the screen can take a while.
+    for i in 1 2 3; do
+      tap '^Set passphrase$'
+      wait_for '^Change passphrase$' 60 && break
+    done
+    sleep 5
+    stage 'after Set passphrase'
+    has '^Change passphrase$' || return 1
+  fi
+  tap '^Save a backup file$' || return 1
+  sleep 5
+  stage 'after Save a backup file'
+  # The system folder picker: "Use this folder", then the "Allow" of its dialog.
+  if wait_for '(?-i:USE THIS FOLDER|Use this folder)' 60; then
+    # The picker opens at the storage root, which it refuses: go into Documents first.
+    tap '^Documents$'
+    sleep 3
+    tap '(?-i:USE THIS FOLDER|Use this folder)'
+    sleep 2
+    has '^(Allow|ALLOW)$' && tap '^(Allow|ALLOW)$'
+  fi
+  wait_log '\[backup\] format check (passed|FAILED)' 300
+  stage 'format check'
+  logged '\[backup\] format check passed' || return 1
+  wait_log '\[backup\] made: ' 300
+  stage 'made'
+}
+
+# The quiet action chip, "Just this once" and the speaker toggle (docs/retest/claude-qol-actions.md).
+flow_qol() {
+  local fail=0
+  # 1. A setting changed at once: a small line with Undo, and no answer in the chat.
+  online_on || return 1
+  ask 'Turn off online lookup' || return 1
+  wait_for 'Online lookup: off' 30 || { note 'no status chip for the setting change'; fail=1; }
+  shot qol_chip
+  has '^Undo$' || note 'the chip has no Undo'
+  has 'Online lookup is now|I turned off|has been turned off' && { note 'a chat answer came with the chip'; fail=1; }
+  # 2. Online is off now: a request that needs it offers the one-off card; "Just this once"
+  # answers it and leaves Online off.
+  has '^Offline: answers come only' || { note 'online is not off after the change'; fail=1; }
+  ask "What's the weather in Leeds?" || return 1
+  wait_for '^Just this once$' 30 || { note 'no Just this once card'; return 1; }
+  has '^Always allow online$' || { note 'no Always allow online button'; fail=1; }
+  shot qol_once_card
+  sleep 2 # the card's buttons work only after a short wait
+  tap '^Just this once$' || return 1
+  wait_for 'Looked up online once; online stays off' 180 || { note 'no "looked up online once" line'; fail=1; }
+  has '^Offline: answers come only' || { note 'Online turned on by Just this once'; fail=1; }
+  # 3. The speaker switch in the header: off, then on.
+  keyboard_down
+  home
+  tap 'Spoken answers on. Tap to mute' || { note 'no speaker switch'; return 1; }
+  wait_for 'Spoken answers off. Tap to turn on' 15 || { note 'speaker did not turn off'; fail=1; }
+  shot qol_speaker_off
+  tap 'Spoken answers off. Tap to turn on' && wait_for 'Spoken answers on. Tap to mute' 15 || fail=1
+  return $fail
+}
+
 flow_screens() {
   # Every settings and app page, opened by link: a screenshot and the text of each; fails when a
   # page doesn't open in Sidekick or shows nothing.
@@ -646,6 +735,36 @@ flow_kv_cold() {
   [ $ok = 1 ]
 }
 
+flow_interp_turns() {
+  # Translation speed of the interpreter (src/engine/interpreter-bench.ts runInterpreterLatencyBench):
+  # turns given as text through the session's own path, then the options for a faster turn; each
+  # result is an [interp-lat] line, and `ok` is a silent check of the translation's words.
+  local n
+  n=$(grep -ac '\[bench\] interpreter-turns done' "$LOGS/app.log")
+  bench 'run=interpreter-turns'
+  local end=$((SECONDS + 2700))
+  until [ "$(grep -ac '\[bench\] interpreter-turns done' "$LOGS/app.log")" -gt "$n" ]; do
+    logged 'interpreter-turns failed' && { note 'the interpreter speed bench failed'; return 1; }
+    [ $SECONDS -ge $end ] && { note 'the interpreter speed bench did not finish'; return 1; }
+    sleep 10
+  done
+  grep -ao '\[interp-lat\] {.*' "$LOGS/app.log" | cut -c14- >"$LOGS/interp-lat.jsonl"
+  # What the model was doing meanwhile (reads of prompts, loads), for reading beside the times.
+  grep -aE '\[(llm|interpret|download)\]' "$LOGS/app.log" | cut -c1-200 | tail -80 | sed 's/^/interp log: /' | tee -a "$LOGS/results.txt"
+  python3 - "$LOGS/interp-lat.jsonl" <<'PY' | tee -a "$LOGS/results.txt"
+import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1])]
+# A wrong translation fails; so does a decision the rules in the system prompt get wrong that the
+# question's own rules got right.
+now = {r["decision"]: r["ok"] for r in rows if r.get("option") == "now" and "decision" in r}
+bad = [r for r in rows if r.get("ok") is False and ("said" in r or (r.get("option") == "kept-rules" and now.get(r.get("decision")) is True))]
+for r in rows:
+    print("interp-lat", json.dumps(r, ensure_ascii=False)[:230])
+print("interp-lat: %d rows, %d with the wrong words" % (len(rows), len(bad)))
+sys.exit(1 if bad or not rows else 0)
+PY
+}
+
 # ---------- the chat flows ----------
 # Questions asked in the chat on their own, scored by scripts/video-fixtures/emu-score.py (the groups
 # chat_*): what the answer says, a line in the app's log, or the phone's own value read with adb.
@@ -677,7 +796,7 @@ ask_pick() {
 send_double() {
   local c n
   n=$(($(answers) + 1))
-  tap '^(Ask Sidekick|Ask about it)$' || return 1
+  tap_field || return 1
   sleep 1
   type_text "$1"
   sleep 2
@@ -848,13 +967,19 @@ PY
 # off (its event must not be listed: the calendar app does not show it either) and one with no allowed
 # reminders, availabilities or attendee types (nothing sets them, as with some Exchange and CalDAV adapters).
 calendar_setup_odd() {
-  local base now off h hid nul
+  local base now off h hid nul tsk
   [ -s "$LOGS/calendar-primary-id" ] || calendar_setup
   A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=hidden@example.invalid&account_type=com.google' --bind account_name:s:hidden@example.invalid --bind account_type:s:com.google --bind name:s:HiddenCal --bind calendar_displayName:s:HiddenCal --bind calendar_color:i:-65536 --bind calendar_access_level:i:700 --bind visible:i:0 --bind sync_events:i:1 --bind ownerAccount:s:hidden@example.invalid --bind calendar_timezone:s:UTC --bind allowedReminders:s:0,1,2 --bind allowedAvailability:s:0,1,2 --bind allowedAttendeeTypes:s:0,1,2" 2>&1 | head -c 200
   A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=null@example.invalid&account_type=com.example.sync' --bind account_name:s:null@example.invalid --bind account_type:s:com.example.sync --bind name:s:NullCal --bind calendar_displayName:s:NullCal --bind calendar_color:i:-65536 --bind calendar_access_level:i:700 --bind visible:i:1 --bind sync_events:i:1 --bind ownerAccount:s:null@example.invalid --bind calendar_timezone:s:UTC" 2>&1 | head -c 200
+  # A Google Tasks-like calendar whose allowed-reminders, availability and attendee-types columns are
+  # NULL (set after the insert, which the provider fills in with defaults): the row that makes
+  # expo-calendar's whole calendar list throw. Its columns are shown in $LOGS/calendar-provider-odd.txt.
+  A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=tasks@example.invalid&account_type=com.google.tasks' --bind account_name:s:tasks@example.invalid --bind account_type:s:com.google.tasks --bind name:s:TasksCal --bind calendar_displayName:s:TasksCal --bind calendar_color:i:-65536 --bind calendar_access_level:i:700 --bind visible:i:1 --bind sync_events:i:1 --bind ownerAccount:s:tasks@example.invalid --bind calendar_timezone:s:UTC" 2>&1 | head -c 200
+  A shell "content update --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=tasks@example.invalid&account_type=com.google.tasks' --bind allowedReminders:n: --bind allowedAvailability:n: --bind allowedAttendeeTypes:n: --where \"name='TasksCal'\"" 2>&1 | head -c 200
+  tsk=$(cal_id TasksCal)
   hid=$(cal_id HiddenCal)
   nul=$(cal_id NullCal)
-  note "odd calendars: hidden=$hid nulls=$nul"
+  note "odd calendars: hidden=$hid nulls=$nul tasks=$tsk"
   now=$(A shell date +%s | tr -d '\r')
   off=$(A shell date +%z | tr -d '\r')
   base=$(python3 - "$now" "$off" <<'PY'
@@ -866,6 +991,7 @@ PY
 )
   h=3600000
   cal_event "$hid" 'Hidden meeting' $((base + 12 * h)) $((base + 13 * h))
+  cal_event "$tsk" 'Tern errand' $((base + 18 * h)) $((base + 19 * h))
   cal_event "$nul" 'Heron checkup' $((base + 17 * h)) $((base + 18 * h))
   # What Google's sync adapter writes: an all-day event (midnight UTC to midnight UTC, no time of day) and a
   # repeating one (a rule with WKST, a duration and no end).
@@ -914,6 +1040,14 @@ flow_chat_calendar_odd() {
   run_chat_group chat_calendar_odd || fail=1
   group_ok chat_calendar_odd || fail=1
   grep -aE '\[calendar\]' "$LOGS/app.log" | tail -30 | cut -c1-200 | sed 's/^/  app: /'
+  # Which path answered: the expo APIs failing on the NULL columns and the provider read answering is the
+  # fix at work; both expo APIs answering is said too (this emulator's provider may fill the columns in).
+  if grep -aqE '\[calendar\] native: [0-9]+ events' "$LOGS/app.log"; then
+    note 'PROOF: expo-calendar gave no events here and the native provider read answered'
+  else
+    note 'expo-calendar answered on this emulator (the native read was not needed)'
+  fi
+  grep -aE '\[calendar\] (next|legacy) (events )?failed' "$LOGS/app.log" | head -4 | cut -c1-200 | sed 's/^/  expo failure: /'
   return $fail
 }
 
@@ -1063,7 +1197,16 @@ live_start() {
 capture_answer() {
   local id=$1 q=$2 before=$3
   mkdir -p "$ANS"
+  # An answer with pictures can leave the chat short of its end (the jump button shows): go to
+  # the latest message first, as a person would, or the words are below the screen (video_count
+  # C3b/C3s/C3l, 8 Dec: only the picture labels were read).
+  if has '^Scroll to the latest message$'; then
+    tap '^Scroll to the latest message$' >/dev/null
+    sleep 2
+  fi
   ftexts 2>/dev/null >"$ANS/$id.all"
+  # The last lines on screen, in the log (the screenshots are artifacts; this reads without them).
+  grep -v "^\s*$" "$ANS/$id.all" | tail -14 | cut -c1-300 | sed "s/^/  screen $id: /"
   comm -13 <(printf '%s\n' "$before" | sort -u) <(sort -u "$ANS/$id.all") | grep -vxF "$q" >"$ANS/$id.txt"
   [ -s "$ANS/$id.txt" ] || rm -f "$ANS/$id.txt"
   shot "video-$id"
@@ -1106,14 +1249,23 @@ diag_memory() {
   echo "MEMDIAG $1: capture passes $(grep -ac 'journaled' "$VLOG"), frames with a big-model vector $(grep -a 'journaled' "$VLOG" | sed -n 's/.*(\([0-9]*\) embedded.*/\1/p' | paste -sd+ | bc), fast $(grep -a 'journaled' "$VLOG" | sed -n 's/.*embedded, \([0-9]*\) fast.*/\1/p' | paste -sd+ | bc)"
   grep -aE '\[frame\] fast|\[recall\] fast search|\[frames\] drained' "$LOGS/app.log" 2>/dev/null | tail -8 | cut -c1-260 | sed "s/^/MEMDIAG $1: /"
   grep -aE '\[look\]|\[recall\]|\[decide\] look|\[frames\]|\[sampler\]' "$LOGS/app.log" 2>/dev/null | tail -14 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
+  grep -aE '\[ask\]|\[recap\]|\[watch\]' "$LOGS/app.log" 2>/dev/null | tail -12 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
+  # Counts over the glances (one small picture a second): each question's totals, its looks, and their cost.
+  grep -aE '\[recall\] glance|\[recall\] count look|\[recall\] [0-9]+ hits' "$LOGS/app.log" 2>/dev/null | tail -100 | cut -c1-200 | sed "s/^/MEMDIAG $1: /"
+  grep -a '\[glance\]' "$VLOG" 2>/dev/null | tail -3 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
 }
 video_ask() {
-  local id=$1 q=$2 before
+  local id=$1 q=$2 before from
   note "ask $id: $q"
   before=$(ftexts 2>/dev/null)
+  from=$(wc -l <"$LOGS/app.log" 2>/dev/null || echo 0)
   ask "$q" || { note "$id: no answer in time"; STEP_FAIL=1; }
   sleep 4
   capture_answer "$id" "$q" "$before"
+  # How this question went (routing, arguments, frames found, the answer's time), so each miss can
+  # be put down to its cause from the job log alone.
+  tail -n +"$((from + 1))" "$LOGS/app.log" 2>/dev/null |
+    grep -aE '\[(decide|look|recall|wake|stages|ask\] text)' | cut -c1-240 | sed "s/^/  how $id: /"
   # The video second the replay was at when the question was sent (for reading the log).
   grep -a '\[replay\] frame' "$VLOG" 2>/dev/null | tail -1 | sed -n 's/.*video=\([0-9.]*\).*/\1/p' >"$ANS/$id.video"
 }
@@ -1291,7 +1443,7 @@ case "${1:-}" in
     done
     kill "$applog" "$syslog" 2>/dev/null
     video_log_stop
-    grep -aE '\[(ask|decide|flows|bench|interpret|download|setup|llm)\]' "$LOGS/app.log" \
+    grep -aE '\[(ask|decide|flows|bench|interpret|interp-lat|download|setup|llm)\]' "$LOGS/app.log" \
       >"$LOGS/summary.log" || true
     fail=0
     grep -q '^FAIL' "$LOGS/results.txt" && fail=1

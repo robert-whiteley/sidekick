@@ -41,13 +41,16 @@ import { cameraAskFor } from './ask-camera-logic';
 import { cameraChangeFor, lowPowerSettingFor } from './camera-settings-logic';
 import { runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
+import { alarmFromWords } from './alarm-words-logic';
 import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { gateTool } from './approvals';
+import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
 import {
+  dndUntilPhrase,
   type Control,
   type PanelKind,
   RINGER_MODES,
@@ -68,8 +71,13 @@ import {
   resolveInvitees,
 } from '@/integrations/calendar-logic';
 import { parseDays } from '@/integrations/alarm-logic';
-import { findContact } from '@/integrations/contacts';
+import { findContact, findContacts } from '@/integrations/contacts';
+import { pendingQuestions } from './pending-question';
 import { isOn } from '@/integrations/prefs';
+import { parseLocationQuestion } from './location-logic';
+import { phoneRows } from './phone-rows';
+import { NO_PHONE_ROWS } from './phone-rows-logic';
+import { parkedRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
@@ -95,6 +103,7 @@ import {
   timerRefusal,
   type DateArgs,
 } from '@/integrations/compute';
+import { numbersFromRequest } from './answer-check';
 import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
 import { translateRefusal } from '@/integrations/translate';
 import { addedThings, namedList, withListMark } from '@/integrations/reminders-logic';
@@ -120,6 +129,12 @@ export type RouteOutcome =
       text: string;
       link?: { label: string; href: string };
       done?: boolean;
+      /**
+       * The action's result is self-evident and the tool showed its own transient line (a chip
+       * with Undo): the chat adds no answer bubble, and the model writes nothing. Set by the
+       * tool from what it did, never from words.
+       */
+      quiet?: boolean;
       /** The same answer as a typed card the chat draws (cards.ts); the text stays its words. */
       card?: ResultCard;
     }
@@ -206,6 +221,10 @@ const lazy = {
 };
 /* eslint-enable @typescript-eslint/no-require-imports */
 
+/** A word standing for what the request never said ("it", "that"), or nothing. */
+const STAND_IN =
+  /^(?:about |to do |)?(?:|it|there|here|that|this|them|something|stuff|a thing|the thing)\W*$/i;
+
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const computed = (text: string | null, fail: string, card?: ResultCard | null): RouteOutcome => ({
   kind: 'reply',
@@ -224,15 +243,18 @@ async function showSaved(page: string): Promise<RouteOutcome> {
       .filter((n): n is string => !!n);
     const shown = people.slice(0, 20);
     const more = people.length - shown.length;
-    return {
-      kind: 'reply',
-      text: people.length
-        ? `People saved (${people.length}): ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`
-        : 'No people are saved yet.',
-      link,
-    };
+    // None saved: the question may have been "what do you know about me?", so the full overview
+    // follows instead of a bare "no people".
+    if (people.length)
+      return {
+        kind: 'reply',
+        text: `People saved (${people.length}): ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`,
+        link,
+      };
   }
-  if (page === 'facts') {
+  // Any other page (the model may name Saved or Timeline for "what do you know about me?"): the
+  // same full overview, with the button to the page it named, never just "X is a page of Memory".
+  {
     // "What do you know about me?": every saved fact (not the first ten), what waits for a yes,
     // what else is kept and where, and how to take something out.
     const all = await savedFacts().catch(() => []);
@@ -263,7 +285,6 @@ async function showSaved(page: string): Promise<RouteOutcome> {
       link,
     };
   }
-  return { kind: 'reply', text: `${label} is a page of Memory.`, link };
 }
 
 /**
@@ -342,9 +363,60 @@ export async function runTool(
   // The one approval gate: every tool call passes it before its handler runs (approvals.ts).
   const gate = await gateTool(name, a, ctx, toolByName(name)?.risk);
   if (!gate.ok) return { kind: 'reply', text: gate.text };
+  noteToolStarting(name, a, toolByName(name)?.risk);
   const outcome = await toolOutcome(name, a, question, ctx, now);
   noteToolResult(name, a, outcome, ctx, now.getTime());
   return outcome;
+}
+
+/**
+ * "Text Sam" with two Sams in the contacts: the app asks which, and keeps the question
+ * (pending-question.ts) so the reply ("Sam Lee.") goes back to this tool as the person.
+ * Contacts are read only when allowed; no match at all falls through to the card.
+ */
+async function askWhichContact(
+  tool: string,
+  a: Record<string, unknown>,
+): Promise<RouteOutcome | null> {
+  const said = str(a.to);
+  if (!said) return null;
+  const found = await findContacts(said).catch(() => []);
+  if (found.length < 2) return null;
+  const names = [...new Set(found.map((c) => c.name))];
+  if (names.length < 2) return null;
+  const plain = (x: string) =>
+    x
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N} ]/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  pendingQuestions.ask({
+    tool,
+    args: a,
+    arg: 'to',
+    // Exactly one of the contacts is named by the reply.
+    answers: (reply) => {
+      const r = plain(reply);
+      return !!r && names.filter((n) => plain(n).includes(r) || r.includes(plain(n))).length === 1;
+    },
+  });
+  const list =
+    names.length === 2
+      ? `${names[0]} or ${names[1]}`
+      : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
+  return { kind: 'reply', text: `Which ${said.trim()}: ${list}?` };
+}
+
+/**
+ * "Text Sam Priya's number": the contact the model named is looked up and the number (or the
+ * email, with no number) goes after its words. Left as the model wrote it when nobody is found.
+ */
+async function withSharedContact(text: string, who: string): Promise<string> {
+  if (!who) return text;
+  const c = await findContact(who).catch(() => null);
+  const detail = c?.phones[0] ?? c?.emails[0];
+  if (!detail || text.includes(detail)) return text;
+  return `${text.trim().replace(/[.:]$/, '')}: ${detail}`;
 }
 
 async function toolOutcome(
@@ -354,6 +426,39 @@ async function toolOutcome(
   ctx: RouteContext,
   now: Date,
 ): Promise<RouteOutcome | null> {
+  // An alarm asked in words the sorter sent to the reminder list or the calendar.
+  if (!ctx.routine && ['reminder', 'todo_list', 'event', 'move_event', 'answer'].includes(name)) {
+    const w = alarmFromWords(question);
+    if (w?.do === 'set')
+      return toolOutcome('alarm', { do: 'set', time: w.time, days: w.days }, question, ctx, now);
+    if (w?.do === 'moveIfBefore') {
+      /* eslint-disable @typescript-eslint/no-require-imports */
+      const at = (
+        require('@/integrations/phone-status') as typeof import('@/integrations/phone-status')
+      ).nextAlarmAt();
+      /* eslint-enable @typescript-eslint/no-require-imports */
+      if (at === undefined) return toolOutcome('alarm', { do: 'next' }, question, ctx, now);
+      if (!at || at <= now.getTime())
+        return { kind: 'reply', text: 'You have no alarm set, so I changed nothing.' };
+      const d = new Date(at);
+      if (d.getHours() * 60 + d.getMinutes() >= w.before)
+        return {
+          kind: 'reply',
+          text: `Your next alarm is at ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}, not before that, so I left it.`,
+        };
+      await toolOutcome(
+        'alarm',
+        {
+          do: 'cancel',
+          time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
+        },
+        question,
+        ctx,
+        now,
+      );
+      return toolOutcome('alarm', { do: 'set', time: w.time }, question, ctx, now);
+    }
+  }
   const intent = (i: Intent) =>
     planIntent(i, now).then((p): RouteOutcome | null => (p ? { kind: 'plan', plan: p } : null));
   const extra = (e: Extra) =>
@@ -365,6 +470,15 @@ async function toolOutcome(
       t ? { kind: 'reply', text: t } : null,
     );
   const rules = (text: string): RouteOutcome => ({ kind: 'rules', text: text.trim() });
+  const phoneAnswer = async (): Promise<RouteOutcome> => {
+    const data = await phoneRows(now.getTime());
+    return data === null
+      ? {
+          kind: 'reply',
+          text: 'I can’t read your texts or notifications yet. Allow it in Settings → Connections.',
+        }
+      : { kind: 'answer', data: data || `${NO_PHONE_ROWS}\n` };
+  };
   // Off the record nothing is saved, but the chat is answered from as usual: something to
   // remember goes to the answer, so the off-the-record chat holds it ("what's my locker code?"
   // asked a moment later in it found nothing, phone vc13).
@@ -385,6 +499,7 @@ async function toolOutcome(
           what: str(a.what) || question,
           type: type === 'photo' || type === 'file' ? type : 'any',
           newest: a.newest === true,
+          several: a.several === true,
           from: a.from as number | undefined,
           to: a.to as number | undefined,
         },
@@ -457,6 +572,8 @@ async function toolOutcome(
     }
     case 'message':
     case 'email': {
+      const which = await askWhichContact(name, a);
+      if (which) return which;
       // "Text Sam at 6pm …": the draft waits in the outbox until then.
       const at = str(a.at) ? parseWhen(str(a.at), now) : null;
       if (str(a.at) && (!at || at.at <= now.getTime()))
@@ -470,12 +587,13 @@ async function toolOutcome(
         if ('refusal' in got) return { kind: 'reply', text: got.refusal, done: false };
         attachments = got.items;
       }
+      const text = await withSharedContact(str(a.text), str(a.with_contact));
       const i: Intent =
         name === 'message'
           ? {
               type: 'message',
               name: str(a.to),
-              text: str(a.text),
+              text,
               app: (str(a.app) || 'auto') as MessageApp,
               ...(attachments ? { attachments } : {}),
             }
@@ -483,7 +601,8 @@ async function toolOutcome(
               type: 'email',
               name: str(a.to),
               subject: str(a.subject),
-              body: str(a.body),
+              body:
+                name === 'email' ? await withSharedContact(str(a.body), str(a.with_contact)) : '',
               ...(attachments ? { attachments } : {}),
             };
       const plan = await planIntent(i, now);
@@ -496,6 +615,12 @@ async function toolOutcome(
       return { kind: 'answer', recording: true };
     case 'calendar': {
       const p = await readCalendar(str(a.when), str(a.about), now);
+      // A named appointment the calendar doesn't have may be in a text or a notification (an
+      // appointment confirmed by the dentist's app): their rows go to the answer instead.
+      if (p?.kind === 'reply' && !p.links?.length && (str(a.about).trim() || !str(a.when).trim())) {
+        const rows = await phoneRows(now.getTime()).catch(() => null);
+        if (rows) return { kind: 'answer', data: `Nothing in my calendar matched.\n${rows}` };
+      }
       return p ? { kind: 'plan', plan: p } : null;
     }
     case 'delete_event':
@@ -512,6 +637,8 @@ async function toolOutcome(
     case 'texts':
     case 'calls':
     case 'call_back': {
+      // A question to answer from them: their rows go to the answer (the model finds it).
+      if (name === 'texts' && str(a.about).trim()) return phoneAnswer();
       const range = str(a.when) ? parseTimeRangeRules(str(a.when), now) : null;
       const who = str(a.from) || null;
       const p = await planTelephony(
@@ -529,8 +656,11 @@ async function toolOutcome(
             text: 'Reading texts and calls needs Sidekick as the default assistant.',
           };
     }
-    case 'call':
+    case 'call': {
+      const which = await askWhichContact(name, a);
+      if (which) return which;
       return intent({ type: 'call', name: str(a.to) });
+    }
     case 'event': {
       const w = parseWhen(str(a.when), now);
       if (!w)
@@ -553,7 +683,20 @@ async function toolOutcome(
     case 'alarm': {
       const m = /^(\d{1,2})[:.](\d{2})$/.exec(str(a.time));
       const bad = !m || +m[1] > 23 || +m[2] > 59;
+      const asksNext =
+        !m &&
+        !['cancel', 'snooze', 'show'].includes(str(a.do)) &&
+        /\b(when|what time|next)\b.*\balarm/i.test(question);
       if (a.do === 'show') return intent({ type: 'showAlarms' });
+      // The next alarm is read from the phone (AlarmManager.getNextAlarmClock), not the calendar.
+      if (a.do === 'next' || asksNext) {
+        /* eslint-disable @typescript-eslint/no-require-imports */
+        const status =
+          require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        const r = await status.phoneStatusData('sound' as PhoneStatusKind, '', now.getTime());
+        return 'data' in r ? { kind: 'answer', data: r.data } : { kind: 'reply', text: r.text };
+      }
       if (a.do === 'snooze') return intent({ type: 'snoozeAlarm' });
       // "Turn off my 7am alarm": the Clock app is asked to dismiss it (no time: the next one).
       if (a.do === 'cancel')
@@ -583,6 +726,9 @@ async function toolOutcome(
     }
     case 'navigate': {
       const destination = str(a.destination);
+      // "How long does it take to get there?" with no place named: ask where (emulator h2h K01).
+      if (!ctx.routine && STAND_IN.test(destination.trim()))
+        return { kind: 'reply', text: 'Where do you want to go?' };
       const mode = (str(a.mode) || 'driving') as 'driving';
       // Offline: a place known on the phone starts Maps now; anything else waits for the
       // internet (online-queue.ts), with Open Maps now on its card.
@@ -615,6 +761,13 @@ async function toolOutcome(
     case 'read_messages':
       return intent({ type: 'readMessages', name: str(a.from) || null });
     case 'reminder': {
+      // "Remind me about it tomorrow" with nothing earlier saying what "it" is: ask, never a
+      // reminder with a stand-in for its subject (emulator h2h G16).
+      if (!ctx.routine && STAND_IN.test(str(a.what).trim()))
+        return { kind: 'reply', text: 'What should I remind you about?' };
+      // "Remind me in 2 minutes to stretch" came with the time inside the thing and no when, so
+      // it was an undated to-do (h2h D04): the request's own words say when.
+      if (!ctx.routine && parseReminderRequest(question, now)?.dueAt) return rules(question);
       // iPhone with Apple Reminders chosen: added there; else Sidekick's own list, as before.
       const apple = await lazy.reminders().addToAppleReminders(str(a.what), str(a.when), now);
       if (apple) return { kind: 'plan', plan: apple };
@@ -710,7 +863,7 @@ async function toolOutcome(
     case 'open_app':
       return control({ type: 'openApp', name: str(a.name) });
     case 'phone_setting':
-      return control(settingControl(a));
+      return control(settingControl(a, question, now));
     case 'phone_info': {
       const day = str(a.day);
       const what = str(a.what);
@@ -765,6 +918,7 @@ async function toolOutcome(
     case 'find_phone':
       return extra(a.stop === true ? { type: 'stopRing' } : { type: 'findPhone' });
     case 'missed':
+      if (str(a.about).trim() && a.do !== 'clear' && a.do !== 'snooze') return phoneAnswer();
       // Clearing or snoozing acts on the shade; a summary only reads it (actions.ts).
       return a.do === 'clear' || a.do === 'snooze'
         ? intent({
@@ -787,6 +941,26 @@ async function toolOutcome(
         return 'data' in near
           ? { kind: 'answer', data: near.data }
           : { kind: 'reply', text: near.text };
+      }
+      if (a.question === 'parked' || parseLocationQuestion(question, now)?.kind === 'parked') {
+        try {
+          // What I was told about the car and the spot the car's Bluetooth marked, newest first:
+          // told "it is now on level 5" after "level 3", the newer wins (the model reads the dates).
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const { parkedMark } = require('./location') as typeof import('./location');
+          // A note saved from "I moved the car…" is told as well as a fact.
+          const notes = await (async () => lazy.notesStore().listNotes(8))().catch(() => []);
+          const data = parkedRows(
+            [
+              ...(await savedFacts().catch(() => [])).filter((f) => f.status === 'saved'),
+              ...notes.map((n) => ({ text: n.text, at: n.at })),
+            ],
+            await parkedMark(now).catch(() => null),
+          );
+          if (data) return { kind: 'answer', data };
+        } catch {
+          // Nothing told and no mark can be read: the car sensor answers alone.
+        }
       }
       return rules(locationPhrase(str(a.question), str(a.place), str(a.when)));
     }
@@ -843,8 +1017,9 @@ async function toolOutcome(
     case 'app_setting': {
       // Loaded on use: it reaches every part of the app the settings touch.
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { appSettingTool } = require('./app-settings') as typeof import('./app-settings');
-      return { kind: 'reply', text: await appSettingTool(a) };
+      const { appSettingResult } = require('./app-settings') as typeof import('./app-settings');
+      const r = await appSettingResult(a);
+      return { kind: 'reply', text: r.text, ...(r.quiet ? { quiet: true } : {}) };
     }
     case 'feedback':
       // Asked to send it to the makers: the email draft. Otherwise the model replies, told
@@ -862,11 +1037,14 @@ async function toolOutcome(
     case 'calculate':
       // Cups of flour in grams handed to the sum tool: the request's own amount, units and
       // ingredient (cooking.ts), else the sum.
-      return computed(
-        ingredientFromQuestion(question) ?? calculateTool(str(a.expression)),
-        "I couldn't work that sum out.",
-        ingredientFromQuestion(question) ? null : calculateCard(str(a.expression)),
-      );
+      // Not a sum the calculator can read (a word problem, a wrong expression, a number the
+      // request never gave): no refusal, the request goes on to be answered with its working
+      // shown (emulator h2h G11, G12, G19b).
+      const ingredient = ingredientFromQuestion(question);
+      const expression = str(a.expression);
+      if (!ingredient && !numbersFromRequest(expression, question)) return null;
+      const sum = ingredient ?? calculateTool(expression);
+      return sum === null ? null : computed(sum, '', ingredient ? null : calculateCard(expression));
     case 'convert': {
       const units = convertTool(a.amount as number, str(a.from), str(a.to), question);
       const [from, to] = [currencyCode(str(a.from)), currencyCode(str(a.to))];
@@ -886,8 +1064,40 @@ async function toolOutcome(
         convertCard(a.amount as number, str(a.from), str(a.to)),
       );
     }
-    case 'date':
-      return computed(dateTool(a as DateArgs, now), "I couldn't work that date out.");
+    case 'date': {
+      // A date that can't be read (10/16/1924, a puzzle's own dates) goes on to be answered.
+      const args = { ...(a as DateArgs) };
+      const said = /\b\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9}\.?\s+\d{4}\b/i.exec(question)?.[0];
+      // "What day of the week is 29 February 2028?" came as a leap-year question (emu h2h K03).
+      if (args.ask === 'leap_year' && /\b(?:day of the week|weekday|what day)\b/i.test(question)) {
+        args.ask = 'weekday';
+        args.date = args.date || said;
+      }
+      // "100 days from today" came as "today"; a date written 10/16/1924 is a puzzle's own (G01, G17).
+      const n = /\b(\d{1,5})\s+days?\s+(from|after|before)\b/i.exec(question);
+      if (args.ask === 'today' && n) {
+        args.ask = 'add_days';
+        args.days = n[2].toLowerCase() === 'before' ? -Number(n[1]) : Number(n[1]);
+      }
+      if (args.ask === 'today' && /\b\d{1,2}\/\d{1,2}\/\d{4}\b/.test(question)) return null;
+      const out = dateTool(args, now);
+      // A person's birthday asked as a date ("Ines's birthday", or the name left out of the
+      // arguments): not a date the tool can read, so it is looked up in the contacts instead.
+      const told = str(a.date) || question;
+      if (
+        (out === null || out.startsWith("I couldn't work out which date")) &&
+        /birthday/i.test(told)
+      ) {
+        const name = (
+          told.match(/(?:until|till|to|for)\s+(?:my\s+|the\s+)?(.+?)(?:['’]s)?\s+birthday/i)?.[1] ??
+          told.replace(/^\s*(?:the|my)\s+/i, '').replace(/(?:['’]s)?\s+birthday.*$/i, '')
+        ).trim();
+        if (name) return extra({ type: 'birthday', name, within: 'next' });
+      }
+      return out === null || out.startsWith("I couldn't work out which date")
+        ? null
+        : computed(out, '');
+    }
     case 'time_in':
       return computed(
         timeInTool(str(a.place), now),
@@ -1002,7 +1212,7 @@ async function toolOutcome(
   }
 }
 
-function settingControl(a: Record<string, unknown>): Control {
+function settingControl(a: Record<string, unknown>, question = '', now = new Date()): Control {
   const setting = str(a.setting);
   const on = typeof a.on === 'boolean' ? a.on : null;
   const level = a.level as number | undefined;
@@ -1010,17 +1220,24 @@ function settingControl(a: Record<string, unknown>): Control {
   switch (setting) {
     case 'torch':
       return { type: 'torch', on };
-    case 'dnd':
-      return { type: 'dnd', on: on ?? true };
+    case 'dnd': {
+      // "Until 8 tomorrow morning": the end is read from the words, not a tool argument (the
+      // sorter prompt is at its budget).
+      const phrase = dndUntilPhrase(question);
+      const end = on !== false && phrase ? parseWhen(phrase, now) : null;
+      return { type: 'dnd', on: on ?? true, ...(end ? { until: end.at } : {}) };
+    }
     case 'brightness':
       return {
         type: 'brightness',
         percent:
           level !== undefined
             ? Math.round(level)
-            : change === 'auto' || change === 'up' || change === 'down'
-              ? change
-              : 'up',
+            : change === 'max'
+              ? 100
+              : change === 'auto' || change === 'up' || change === 'down'
+                ? change
+                : 'up',
       };
     case 'volume': {
       const stream = (VOLUME_STREAMS as readonly string[]).includes(str(a.stream))

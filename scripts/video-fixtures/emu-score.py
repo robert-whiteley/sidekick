@@ -157,10 +157,10 @@ def chat_groups():
                  none=[rx(r'accepts new events|no calendar')], log=r'\[calendar\] adding to'),
         ],
         # The same week with the odd calendars of other sync adapters added (android-emu.sh
-        # calendar_setup_odd): one the phone hides, one whose allowed-reminders columns are empty.
+        # calendar_setup_odd): one the phone hides, one whose allowed-reminders columns are empty, and a Tasks-like one with them NULL.
         'chat_calendar_odd': [
             chat('CAL3', 'What is on my calendar this week?', 'calendar_setup_odd',
-                 all=['Zebra planning', 'Pelican review', 'Otter', 'Heron checkup', 'Lynx offsite', 'Puffin daily'],
+                 all=['Zebra planning', 'Pelican review', 'Otter', 'Heron checkup', 'Tern errand', 'Lynx offsite', 'Puffin daily'],
                  none=[rx(r'nothing in your calendar'), rx(r'Hidden meeting')],
                  log=r'\[calendar\] \w+: \d+ shown, [1-9]\d* events'),
         ],
@@ -299,6 +299,9 @@ WORDS.update({'no': 0, 'none': 0})
 
 
 def numbers_in(answer):
+    # Clock times (the labels of the pictures shown above the words, "Photo from 20:46") are no
+    # count: "20:35:02 … There are eight traffic cones" was read as 20 (video_count C3k, 7 Dec).
+    answer = re.sub(r'\b\d{1,2}:\d{2}(?::\d{2})?\b', ' ', answer)
     out = []
     for m in re.finditer(r'\b(\d+(?:\.\d+)?|' + '|'.join(w for w in WORDS if w not in ('no', 'none')) + r')\b', answer, re.I):
         v = m.group(1).lower()
@@ -399,6 +402,12 @@ def read(path):
         return None
 
 
+def shown(answer):
+    """An answer for the log: its start and, when long (pictures' labels come first), its end."""
+    a = answer.replace(chr(10), ' ')
+    return a if len(a) <= 400 else a[:150] + ' … ' + a[-300:]
+
+
 def cmd_score(group, adir, meta_path, out):
     steps = groups()[group]
     meta = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
@@ -414,19 +423,19 @@ def cmd_score(group, adir, meta_path, out):
         if s['video'] in started:
             base = int(started[s['video']] / 1000 + tz) % 86400
         if ans is None:
-            rows.append(dict(id=s['id'], ask=s['ask'], answered=False, pass_=False, why=['no answer captured'], answer=''))
+            rows.append(dict(id=s['id'], ask=s['ask'], answered=False, pass_=False, why=['no answer captured'], answer='', full=''))
             continue
         asked += 1
         tr = read(os.path.join(adir, s['id'] + '.truth'))
         p, why = score_answer(ans, s['expect'], base, logtext, tr)
         ok += p
-        rows.append(dict(id=s['id'], ask=s['ask'], answered=True, pass_=p, why=why, answer=ans[:400]))
+        rows.append(dict(id=s['id'], ask=s['ask'], answered=True, pass_=p, why=why, answer=ans[:400], full=ans))
     with open(out, 'w') as f:
         for r in rows:
-            f.write(json.dumps(r, ensure_ascii=False) + '\n')
+            f.write(json.dumps({k: v for k, v in r.items() if k != 'full'}, ensure_ascii=False) + '\n')
     total = len(rows)
     for r, st in zip(rows, [x for x in steps if not x['expect'].get('note')]):
-        print(f"  qa {r['id']} {'ok' if r['pass_'] else 'MISS'} | Q: {r['ask']} | expected: {json.dumps(st['expect'], ensure_ascii=False, default=str)[:300]} | A: {r['answer'][:400].replace(chr(10), ' ')}")
+        print(f"  qa {r['id']} {'ok' if r['pass_'] else 'MISS'} | Q: {r['ask']} | expected: {json.dumps(st['expect'], ensure_ascii=False, default=str)[:300]} | A: {shown(r['full'])}")
     ids = ' '.join(r['id'] for r in rows if not r['pass_'])
     print(f'{group}: {ok}/{total} right, {asked} answered' + (f'; missed {ids}' if ids else ''))
     for r in rows:
@@ -522,6 +531,7 @@ def selftest():
         if not cond:
             fails.append(name)
 
+    check('a count is not read from the pictures\' clock labels', numbers_in('20:35:02 20:46 Photo from 20:46 There are eight traffic cones.') == [8])
     check('last_run drops an earlier replay', last_run([(1, 10.0), (2, 50.0), (3, 0.5), (4, 1.5)]) == [(3, 0.5), (4, 1.5)])
     import tempfile
     with tempfile.NamedTemporaryFile('w', suffix='.log', delete=False) as t:
