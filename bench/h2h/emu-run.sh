@@ -382,6 +382,9 @@ h2h_run() {
   # What a person allows when the assistant asks (every assistant gets the same in the phone protocol).
   A shell appops set "$PKG" WRITE_SETTINGS allow
   A shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow
+  # Texts and call history: the assistant role and the two permissions a person gives when it asks.
+  A shell cmd role add-role-holder android.app.role.ASSISTANT "$PKG" 0 >/dev/null 2>&1 || true
+  for p in READ_SMS READ_CALL_LOG; do A shell pm grant "$PKG" "android.permission.$p" >/dev/null 2>&1 || true; done
   A shell cmd notification allow_listener "$PKG/dev.sidekick.engine.SidekickNotificationListener" || true
   A shell cmd notification allow_dnd "$PKG" || true
   home >/dev/null 2>&1 || true

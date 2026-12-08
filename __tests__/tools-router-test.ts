@@ -809,4 +809,28 @@ describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
       expect.anything(),
     );
   });
+  it('the name left out of the date arguments is read from the question', async () => {
+    const { runExtra } = jest.requireMock('@/integrations/extras');
+    runExtra.mockClear();
+    await runTool(
+      'date',
+      { ask: 'days_until' },
+      'How many days until Ines\u2019s birthday?',
+      quiet,
+      NOW,
+    );
+    expect(runExtra).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'birthday', name: 'Ines' }),
+      expect.anything(),
+    );
+  });
+  it('where is my car goes the parked way whichever value the model filled', async () => {
+    mockParkedMark.mockResolvedValue(null);
+    const store = jest.requireMock('@/memory/store');
+    store.savedFacts.mockResolvedValueOnce([
+      { id: 1, text: 'The car is on level 5, bay 12', status: 'saved', at: 1 },
+    ]);
+    const out = await runTool('location', { question: 'where_now' }, "Where's my car?", quiet, NOW);
+    expect(out).toMatchObject({ kind: 'answer', data: expect.stringContaining('level 5') });
+  });
 });
