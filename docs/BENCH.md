@@ -3019,3 +3019,18 @@ context 96/106 vs 97/106, multi 43/53 vs 44/53: held. The prompt line asking the
 context 5 points (97 to 92) and was dropped; code asks now.
 
 Prompt budgets: chat system prompt 1,306 characters with the answer-first line already on main (budget 1,340); iPhone 1,543 (1,580).
+
+### Recall and phone data: sorter wording (8 Dec 2026, model-benches on claude/gap-memory-context-2)
+
+**What changed.** `remember`, `note`, `texts` and `missed` say how a stated fact differs from a note and that a question can be looked up in texts and notifications (`about`); the birthdays line and the date line say which is which. The four sorter rows grew by 245 characters (12,684 / 11,745 / 11,980 / 12,377 from 12,325 / 11,386 / 11,621 / 12,018; `__tests__/prompt-sizes-test.ts`, 7 Dec). 13 decide cases (`own-park` to `own-lastweek`) and 4 fill cases were added, and 4 chats to the context bench.
+
+**Scores against main (same day, 1 run each).**
+
+| Bench   | main (c1c967d)                     | this branch                                                                            |
+| ------- | ---------------------------------- | -------------------------------------------------------------------------------------- |
+| decide  | 201/219; own life and bugs 218/252 | 200/223; own life and bugs 222/262 (4 of 13 new cases missed)                          |
+| fill    | 361/419 after the retry            | 367/427 after the retry                                                                |
+| multi   | 44/53 (single 23/24)               | 43/53 (single 22/24)                                                                   |
+| context | 97/106                             | not scored: parts 1 and 2 timed out in the replay stage (30 s, then 300 s); see the PR |
+
+The one-case differences in decide and multi are inside the run-to-run spread of the sampled model. The app-forget cases that missed on main (`app-forget-*`, `app-backup-file`, `app-restore`, `app-uptodate`) pass here.

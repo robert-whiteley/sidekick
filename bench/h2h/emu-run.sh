@@ -165,6 +165,9 @@ h2h_step() {
       ;;
     sms:*)
       a=${s#sms:}
+      # Reading texts needs the assistant role and READ_SMS: what a person allows when asked.
+      A shell cmd role add-role-holder android.app.role.ASSISTANT "$PKG" 0 >/dev/null 2>&1 || true
+      A shell pm grant "$PKG" android.permission.READ_SMS >/dev/null 2>&1 || true
       A emu sms send "${a%%:*}" "${a#*:}" >/dev/null
       sleep 3
       ;;

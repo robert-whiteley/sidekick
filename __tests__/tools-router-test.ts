@@ -364,7 +364,9 @@ describe('running a tool', () => {
     });
     jest.mocked(listSpeakers).mockResolvedValue([] as never);
     expect(await runTool('show_saved', { page: 'people' }, 'q', quiet, NOW)).toMatchObject({
-      text: 'No people are saved yet.',
+      // Nobody saved: the full overview (it may be "what do you know about me?").
+      text: expect.stringContaining('Facts I have saved about you'),
+      link: { href: '/memory?tab=people' },
     });
     expect(await runTool('show_saved', { page: 'facts' }, 'q', quiet, NOW)).toMatchObject({
       // Everything kept, in full, with how to take something out (about-you.ts).
@@ -808,5 +810,39 @@ describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
       expect.objectContaining({ type: 'birthday', name: 'Ines' }),
       expect.anything(),
     );
+  });
+  it('the name left out of the date arguments is read from the question', async () => {
+    const { runExtra } = jest.requireMock('@/integrations/extras');
+    runExtra.mockClear();
+    await runTool(
+      'date',
+      { ask: 'days_until' },
+      'How many days until Ines\u2019s birthday?',
+      quiet,
+      NOW,
+    );
+    expect(runExtra).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'birthday', name: 'Ines' }),
+      expect.anything(),
+    );
+  });
+  it('where is my car goes the parked way whichever value the model filled', async () => {
+    mockParkedMark.mockResolvedValue(null);
+    const store = jest.requireMock('@/memory/store');
+    store.savedFacts.mockResolvedValueOnce([
+      { id: 1, text: 'The car is on level 5, bay 12', status: 'saved', at: 1 },
+    ]);
+    const out = await runTool('location', { question: 'where_now' }, "Where's my car?", quiet, NOW);
+    expect(out).toMatchObject({ kind: 'answer', data: expect.stringContaining('level 5') });
+  });
+  it('"what do you know about me" is the full overview whichever Memory page the model named', async () => {
+    const out = await runTool(
+      'show_saved',
+      { page: 'saved' },
+      'What do you know about me?',
+      quiet,
+      NOW,
+    );
+    expect(out).toMatchObject({ kind: 'reply', text: expect.stringContaining('likes tea') });
   });
 });
