@@ -163,4 +163,13 @@ class WakeCutTest {
     // Within the audio.
     assertEquals(SAMPLE_RATE, WakeCut.cutBefore(words("a" to 0f, "Hey" to 5f), 1, SAMPLE_RATE, SAMPLE_RATE))
   }
+
+  @Test
+  fun aRequestAfterTheWakeWordIsAddressedToSidekickWhateverItSays() {
+    // Instructions only: the line is read for its opening, never for a list of phrases.
+    val raw = "Hey Sidekick, text Sam that I'm running late."
+    assertTrue(WakeCut.startsWithWake(raw, "Hey Sidekick"))
+    assertEquals("text Sam that I'm running late.", WakeCut.strip(raw, "Hey Sidekick"))
+    assertFalse(WakeCut.startsWithWake("I told Sam to text Sidekick later", "Hey Sidekick"))
+  }
 }

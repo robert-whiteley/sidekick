@@ -153,6 +153,8 @@ object MicLoop {
   private const val MIN_LINE_VOICEPRINT_SEC = 0.5f
   /** How much of Sidekick's voice, alone in the mic, its own voiceprint is taken from. */
   private const val ECHO_PRINT_SEC = 1.5f
+  /** How much of a line is read to see whether it opens with the wake word (Instructions only). */
+  private const val OPENING_SEC = 3f
   /**
    * Sidekick counts as talking from when its first sentence is handed to the voice; its sound
    * reaches the mic later (the system voice's start-up, the speaker). Its own voiceprint is not
@@ -719,6 +721,7 @@ object MicLoop {
           if (questionPartials.due(nowMs, qn, Partials.isBusy)) {
             questionPartials.started(nowMs, qn)
             Partials.offer(heard.last(qn), "question", { engine }, { raw -> if (startsWithWake(raw)) WakeCut.strip(raw, wakePhrase) else raw.trim() }) {
+              partialShown = true
               emit("onPartialTranscript", it)
             }
           }
@@ -895,7 +898,10 @@ object MicLoop {
    * over an answer went unanswered. In the owner's voice (the barge-in floor: the line still holds
    * Sidekick's voice) it stops Sidekick if it still talks and is the next question; else dropped.
    */
-  private fun handleHeldLine(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, at: Int) {
+  private fun handleHeldLine(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, at: Int) =
+    clearingBubble { heldLine(ctx, engine, audio, atMs, at) }
+
+  private fun heldLine(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, at: Int) {
     try {
       val owner = OwnerVoice.centroid
       if (owner == null) {
@@ -926,7 +932,31 @@ object MicLoop {
    * [wake]: how the line relates to the last wake word (decided on the mic thread), or null.
    * [ownerHeard]: the barge-in check found the owner's voice in this line.
    */
-  private fun handleSegment(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, wake: WakeCut.Tag?, ownerHeard: Boolean = false) {
+  private fun handleSegment(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, wake: WakeCut.Tag?, ownerHeard: Boolean = false) =
+    clearingBubble { segment(ctx, engine, audio, atMs, wake, ownerHeard) }
+
+  /**
+   * Runs a line's handling; a line that ended without a question taken (dropped as echo, not the
+   * owner's, too short, ...) clears the live words shown for it, which would stay on screen otherwise.
+   */
+  /** Live words of a spoken question were sent to the screen and no question has replaced them yet. */
+  @Volatile private var partialShown = false
+
+  private fun clearingBubble(job: () -> Unit) {
+    val before = Partials.current()
+    try {
+      job()
+    } finally {
+      val shown = partialShown
+      partialShown = false
+      if (shown && Partials.current() == before) {
+        Partials.next() // a partial still being decoded must not bring the words back
+        emit("onPartialTranscript", mapOf("text" to "", "source" to "question"))
+      }
+    }
+  }
+
+  private fun segment(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, wake: WakeCut.Tag?, ownerHeard: Boolean) {
     try {
       val t = System.currentTimeMillis()
       val asked = wake != null && wake.id != wakeTaken
@@ -937,7 +967,14 @@ object MicLoop {
         return
       }
       if (commandsOnly && !questionLikely && !captions) {
-        Log.i(TAG, "line not transcribed: Instructions only, and not a question")
+        // Whatever follows the wake word is for Sidekick, but the spotter can miss it (the line
+        // then has no wake tag): the first seconds are read for the name, once, and kept only then.
+        if (!startsWithWake(openingWords(engine, audio))) {
+          Log.i(TAG, "line not transcribed: Instructions only, and not a question")
+          return
+        }
+        Log.i(TAG, "wake word read at the start of the line (the spotter missed it): taken as a question")
+        handleLine(ctx, engine, audio, atMs, ownerHeard = ownerHeard)
         return
       }
       // The phone is hot (thermal status severe or worse): talk around it is not transcribed
@@ -1031,7 +1068,7 @@ object MicLoop {
       val now = System.currentTimeMillis()
       val followUp = Voice.turns.isFollowUp(atMs, now)
       // Sidekick's own voice that got past the echo canceller (not a line in the owner's voice).
-      if (followUp && !ownerHeard && Voice.turns.isEcho(raw)) {
+      if (followUp && !ownerHeard && Voice.turns.isEcho(raw, atMs)) {
         Log.i(TAG, "line dropped: Sidekick's own words coming back (echo, ${raw.split(' ').size} words)")
         return
       }
@@ -1289,6 +1326,12 @@ object MicLoop {
   }
 
   // The greeting is optional: "Sidekick, …" counts as well as "Hey Sidekick, …".
+  /** The first seconds of a line as text (to see whether it opens with the wake word), never kept. */
+  private fun openingWords(engine: SpeechEngine, audio: FloatArray): String {
+    val n = minOf(audio.size, (OPENING_SEC * SAMPLE_RATE).toInt())
+    return runCatching { engine.transcribe(SttPad.pad(audio.copyOfRange(0, n), (SttPad.MIN_SEC * SAMPLE_RATE).toInt())) }.getOrDefault("")
+  }
+
   private fun startsWithWake(raw: String): Boolean = WakeCut.startsWithWake(raw, wakePhrase)
 
   /** What was found before the JS had its listeners in (the early start: [EarlyListen]). */
