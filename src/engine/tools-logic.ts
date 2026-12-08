@@ -124,7 +124,7 @@ export const LENS_TOOL: ToolSpec = {
   name: 'lens_search',
   desc:
     'search Google Lens with the photo to name a particular thing in it (which train, plant, ' +
-    'product, landmark) that cannot be told for sure; not for describing or reading it',
+    'product, landmark) that cannot be told for sure; not for describing or reading text or labels',
   kind: 'action',
   args: {},
 };
@@ -457,7 +457,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'reply_message',
-    desc: 'reply to a chat message I got (just read out, or from someone)',
+    desc: 'reply to a chat message I got (just read out, or from someone), not reading or rewriting',
     kind: 'action',
     args: { text: req('reply, written as me'), to: s('person, if said') },
   },
@@ -532,7 +532,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'call_back',
-    desc: 'phone back whoever called me last',
+    desc: 'phone back whoever called me last (call them back)',
     kind: 'action',
     args: {},
   },
@@ -624,7 +624,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'navigate',
-    desc: 'start turn-by-turn directions',
+    desc: 'start turn-by-turn directions (take me home, go to a place)',
     kind: 'action',
     args: {
       destination: req(),
@@ -633,7 +633,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'ride',
-    desc: 'order a taxi/ride',
+    desc: 'order a taxi or ride (only when a taxi, cab or ride app is said)',
     kind: 'action',
     args: { destination: s(), app: oneOf(['uber', 'bolt', 'lyft', 'freenow']) },
   },
@@ -657,7 +657,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'media',
-    desc: 'control what plays: pause, skip, stop, go back or forward some seconds, or say what plays',
+    desc: 'control what plays: pause, resume, skip, stop, go back or forward some seconds, or say what plays (not subtitles)',
     kind: 'action',
     args: {
       command: {
@@ -690,7 +690,7 @@ export const TOOLS: ToolSpec[] = [
       'only when I want a setting switched or opened: torch, volume, ringer (silent, vibrate), ' +
       'do not disturb, brightness, auto-rotate, screen timeout, Bluetooth or Wi-Fi on or off; or a ' +
       'page of the phone’s own settings (airplane mode, hotspot, battery saver, location, ' +
-      'display, sound; not the camera or listening)',
+      'display, text size, sound; not the camera or listening)',
     kind: 'action',
     args: {
       setting: oneOf(
@@ -1006,7 +1006,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'translate',
-    desc: 'translate text into another language, or interpret a spoken conversation in it, or subtitle the video or sound my phone is playing, or download a language pack ("get French")',
+    desc: 'translate text into another language, or interpret a spoken conversation in it (help me talk to them), or subtitle the video or sound my phone is playing, or download a language pack ("get French")',
     kind: 'action',
     args: {
       text: s('the text, or empty for the text in a photo (sent now or earlier in this chat)'),
@@ -1043,7 +1043,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'repeat',
-    desc: 'say the last answer again',
+    desc: 'say the last answer again, or read it out loud',
     kind: 'action',
     args: {},
   },
@@ -1180,7 +1180,7 @@ export const TOOLS: ToolSpec[] = [
     desc:
       'did you do it, and what have you done: whether or what you already added, sent, set, ' +
       'changed or deleted for me, from your own record (not what I did myself or my day, not ' +
-      'doing it now)',
+      'doing it now or ticking off a to-do)',
     kind: 'info',
     args: {
       from: when('start, if a time is meant'),

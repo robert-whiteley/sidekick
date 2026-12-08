@@ -21,6 +21,7 @@ import { viewLine } from '@/memory/photo-text';
 
 import { CASES } from '../answers/cases';
 import { DECIDE_CASES } from '../answers/decide-cases';
+import { EXPECT_CAPS, EXPECT_CASES, type ExpectCap } from '../answers/expect-cases';
 import { benchDir, frac, heldOut, Replay } from './replay';
 
 // DECIDE_COLD=1 (bench decide-cold): every request sorted with the short prompt a request gets
@@ -52,7 +53,18 @@ type Item = {
   q: string;
   want: string[];
   group:
-    'referent' | 'bench' | 'extra' | 'follow' | 'after' | 'device' | 'card' | 'heard' | 'window';
+    | 'referent'
+    | 'bench'
+    | 'extra'
+    | 'follow'
+    | 'after'
+    | 'device'
+    | 'card'
+    | 'heard'
+    | 'window'
+    | 'expect';
+  /** The expectations bench's capability (bench/answers/expect-cases.ts). */
+  cap?: ExpectCap;
   prev?: { q: string; a: string };
   /** The list of things the chat dealt with lately (referents-logic.ts). */
   recent?: string;
@@ -1298,6 +1310,22 @@ const ITEMS: Item[] = [
     device: { cameraOn: true },
     group: 'heard' as const,
   })),
+  // What people expect of an assistant (bench/answers/expect-cases.ts), by capability.
+  ...EXPECT_CASES.map((c) => ({
+    id: c.id,
+    q: c.q,
+    want: c.want,
+    cap: c.cap,
+    ...(c.prev ? { prev: c.prev } : {}),
+    ...(c.photo ? { photo: true } : {}),
+    ...(c.file ? { file: true } : {}),
+    device: {
+      ...(c.prev ? { answer: true } : {}),
+      ...(c.screen ? { screen: true, answer: true } : {}),
+      ...(c.cameraOn ? { cameraOn: true } : {}),
+    },
+    group: 'expect' as const,
+  })),
   ...WINDOW.map(([id, q, prev, voice, want]) => ({
     id,
     q,
@@ -1381,6 +1409,14 @@ test('decide', async () => {
     const cards = ITEMS.filter((it) => it.group === 'card');
     const heard = ITEMS.filter((it) => it.group === 'heard');
     const inWindow = ITEMS.filter((it) => it.group === 'window');
+    const expect = ITEMS.filter((it) => it.group === 'expect');
+    const byCap = (r: number) =>
+      (Object.keys(EXPECT_CAPS) as ExpectCap[])
+        .map((k) => {
+          const xs = expect.filter((it) => it.cap === k);
+          return `${k} ${frac(count(xs, r), xs.length)}`;
+        })
+        .join(', ');
     const runs = picks[ITEMS[0].id].length;
     const per = [...Array(runs).keys()].map(
       (r) =>
@@ -1392,7 +1428,8 @@ test('decide', async () => {
         `state tools ${frac(count(device, r), device.length)}, ` +
         `with a card waiting ${frac(count(cards, r), cards.length)}, ` +
         `heard with its name ${frac(count(heard, r), heard.length)}, ` +
-        `heard in the reply window ${frac(count(inWindow, r), inWindow.length)}`,
+        `heard in the reply window ${frac(count(inWindow, r), inWindow.length)}, ` +
+        `expectations ${frac(count(expect, r), expect.length)} (${byCap(r)})`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
       id: it.id,
