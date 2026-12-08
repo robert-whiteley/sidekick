@@ -875,6 +875,12 @@ describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
     const out = await runTool('calendar', {}, 'when is my dentist', quiet, NOW);
     expect(out).toMatchObject({ kind: 'answer' });
   });
+  it('the time with no place is the time here, from the phone clock', async () => {
+    const out = await runTool('time_in', {}, 'what time is it?', quiet, NOW);
+    expect(out).toMatchObject({ kind: 'reply' });
+    expect(JSON.stringify(out)).toMatch(/It is \d/);
+    expect(JSON.stringify(out)).not.toContain("don't know the time zone");
+  });
   it('"Ines\u2019s birthday" given to the date tool is looked up as a birthday', async () => {
     const { runExtra } = jest.requireMock('@/integrations/extras');
     runExtra.mockResolvedValue({ kind: 'reply', text: 'Ines Varga on 19 December, in 12 days.' });
