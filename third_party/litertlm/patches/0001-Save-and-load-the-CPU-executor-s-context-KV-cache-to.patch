@@ -1,4 +1,4 @@
-From 82e330ea8b14c96ddababa1d518a095825fb28e6 Mon Sep 17 00:00:00 2001
+From 978e56fff4c48336f5a7888bcfa423ee0b2a8d14 Mon Sep 17 00:00:00 2001
 From: robert-whiteley <152287704+robert-whiteley@users.noreply.github.com>
 Date: Mon, 7 Dec 2026 19:55:33 +0000
 Subject: [PATCH 1/2] Save and load the CPU executor's context (KV cache,
@@ -15,7 +15,7 @@ SaveContextToFile/RestoreContextFromFile.
  runtime/executor/BUILD                        |  22 ++
  runtime/executor/litert/state.cc              | 243 ++++++++++++++++++
  runtime/executor/litert/state.h               |  22 +-
- runtime/executor/llm_context_serialization.cc | 225 ++++++++++++++++
+ runtime/executor/llm_context_serialization.cc | 227 ++++++++++++++++
  runtime/executor/llm_context_serialization.h  |  49 ++++
  runtime/framework/resource_management/BUILD   |   7 +-
  .../resource_management/execution_manager.h   |  18 ++
@@ -23,7 +23,7 @@ SaveContextToFile/RestoreContextFromFile.
  .../serial_execution_manager.h                |  10 +
  .../threaded_execution_manager.cc             |  18 ++
  .../threaded_execution_manager.h              |  10 +
- 14 files changed, 734 insertions(+), 8 deletions(-)
+ 14 files changed, 736 insertions(+), 8 deletions(-)
  create mode 100644 runtime/executor/llm_context_serialization.cc
  create mode 100644 runtime/executor/llm_context_serialization.h
 
@@ -489,10 +489,10 @@ index e420458..a918bbb 100644
                                   int batch_index) override;
 diff --git a/runtime/executor/llm_context_serialization.cc b/runtime/executor/llm_context_serialization.cc
 new file mode 100644
-index 0000000..02f97bd
+index 0000000..1c81201
 --- /dev/null
 +++ b/runtime/executor/llm_context_serialization.cc
-@@ -0,0 +1,225 @@
+@@ -0,0 +1,227 @@
 +// Copyright 2026 The ODML Authors.
 +//
 +// Licensed under the Apache License, Version 2.0 (the "License");
@@ -620,7 +620,9 @@ index 0000000..02f97bd
 +  out.append(key.data(), key.size());
 +  Put<int32_t>(out, context->runtime_state().current_step);
 +  Put<uint8_t>(out, processed->ran_decode() ? 1 : 0);
-+  const std::vector<int>& ids = tokens.GetTokensUnsafe();
++  // The processed ids only: the pending token is saved separately below.
++  std::vector<int> ids = tokens.GetCopyOfTokens()[0];
++  if (tokens.HasPendingInputToken()) ids.pop_back();
 +  Put<uint32_t>(out, static_cast<uint32_t>(ids.size()));
 +  for (int id : ids) Put<int32_t>(out, id);
 +  const auto pending = tokens.GetNextUnprocessedToken().token;
@@ -976,3 +978,6 @@ index 6f9a566..0d7a474 100644
    // Returns the audio executor properties.
    absl::StatusOr<AudioExecutorProperties> GetAudioExecutorProperties()
        const override;
+-- 
+2.43.0
+
