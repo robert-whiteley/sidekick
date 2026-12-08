@@ -1103,6 +1103,13 @@ async function toolOutcome(
         : computed(out, '');
     }
     case 'time_in':
+      // No place: the time here, from the phone's clock.
+      if (!str(a.place).trim()) {
+        return computed(
+          `It is ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`,
+          '',
+        );
+      }
       return computed(
         timeInTool(str(a.place), now),
         `I don't know the time zone of ${str(a.place)}.`,

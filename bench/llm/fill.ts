@@ -98,6 +98,7 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['convert', 'How much is 250 Swiss francs in US dollars?'],
   ['date', 'How many days until 3 March?'],
   ['time_in', 'What time is it in Tokyo?'],
+  ['time_in', 'what time is it?'],
   ['translate', 'How do you say good night in Italian?'],
   ['interpreter', 'Stop interpreting'],
   ['scan', 'Scan this QR code'],

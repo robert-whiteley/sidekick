@@ -975,9 +975,9 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'time_in',
-    desc: 'the time now in another city or country',
+    desc: 'the time now, here or in another city or country',
     kind: 'info',
-    args: { place: req() },
+    args: { place: s('city or country; left out for the time here') },
   },
   {
     name: 'remember',
@@ -1507,11 +1507,19 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
   if (!spec) return { ok: false, error: `unknown tool ${call.tool}` };
   // The tool's own name written as an argument's value (open_app got "open_app" as the app, h2h D20):
   // missing, so it is asked again.
+  // Not a choice argument that has that word among its values: the remember tool's {"do":
+  // "remember"} was dropped as missing, so nothing was saved (emulator h2h recall R00a-d, R05).
+  const tool = call.tool;
   call = {
-    tool: call.tool,
+    tool,
     args: Object.fromEntries(
       Object.entries(call.args).filter(
-        ([, v]) => !(typeof v === 'string' && v.trim().toLowerCase() === call.tool),
+        ([k, v]) =>
+          !(
+            typeof v === 'string' &&
+            v.trim().toLowerCase() === tool &&
+            !spec.args[k]?.values?.includes(v.trim().toLowerCase())
+          ),
       ),
     ),
   };
