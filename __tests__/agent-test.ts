@@ -337,15 +337,15 @@ describe('how many photos are read at once', () => {
   });
 
   it('asks for the first step, then the next with what was done', () => {
-    expect(planPrompt('x', null, [], [])).toContain('First step');
+    expect(planPrompt('x', null, [], [])).toMatch(/Request: x\nStep 1:$/);
     const p = planPrompt(
       'x',
       null,
       [],
       [{ step: { tool: 'weather', do: 'w' }, text: 'Rain', items: [] }],
     );
-    expect(p).toContain('Done so far:\n1. {"tool":"weather","do":"w"} -> "Rain"');
-    expect(p).toContain('Next step, or DONE:');
+    expect(p).toMatch(/Step 1: \{"tool":"weather","do":"w"\} -> "Rain"\nStep 2:$/);
+    expect(p).toContain('Step 3: DONE');
   });
 
   it('runs the next steps one at a time until the model says done', async () => {

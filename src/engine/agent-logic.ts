@@ -159,10 +159,18 @@ export function planToolLines(tools: ToolSpec[] = PLAN_TOOLS): string[] {
   ];
 }
 
-type Example = { q: string; steps: string[]; sent?: 'photo'; tools: string[] };
+type Example = {
+  q: string;
+  steps: string[];
+  /** What each step gave, as the next step's prompt shows it. */
+  obs: string[];
+  sent?: 'photo';
+  tools: string[];
+};
 const ex = (q: string, steps: string[], sent?: 'photo'): Example => ({
   q,
   steps,
+  obs: [],
   sent,
   tools: steps.flatMap((l) => /"tool":"(\w+)"/.exec(l)?.[1] ?? []),
 });
@@ -172,7 +180,7 @@ const ex = (q: string, steps: string[], sent?: 'photo'): Example => ({
  * prompt, picked for the request ([pickExamples]), so the prompt holds the ones that help and
  * the library can grow without the prompt doing so.
  */
-export const AGENT_LIBRARY: Example[] = [
+const LIBRARY: Example[] = [
   ex('Look for my photos of broken fences from this week and email Ola the sizes written on them', [
     '{"tool":"find_on_phone","do":"photos of broken fences from this week"}',
     '{"tool":"ask","each":1,"do":"What size is written on this? Reply NONE if there is no fence"}',
@@ -238,6 +246,28 @@ export const AGENT_LIBRARY: Example[] = [
   ex('Remind me to call the bank at 3', ['1']),
 ];
 
+const OBSERVED: string[][] = [
+  [
+    '3 photos (fence1.jpg, fence2.jpg, fence3.jpg)',
+    '"fence1.jpg: 2 m\\nfence3.jpg: 3 m"',
+    '"Draft ready"',
+  ],
+  ['"Friday: snow, -1 C"', '"Reminder drafted"'],
+  ['"3 May: rent due\\n9 May: tax"', '"2 reminders drafted"'],
+  ['"Ben Ray: 07700 900555"', '"Draft ready"'],
+  ['"Monday: dentist 9:00, lunch 12:30"', '"Draft ready"'],
+  ['"500 g"', '"Added"'],
+  ['"07:42 to Leeds"', '"Event drafted"'],
+  ['1 photo (garage.jpg)', '"Draft ready"'],
+  ['4 photos (mon1.jpg, mon2.jpg, mon3.jpg, mon4.jpg)', '"mon2.jpg: yes, a red car"'],
+  ['"30 GBP is about 5700 JPY"', '"Draft ready"'],
+  ['"Buy oat milk"', '"Saved"', '"Draft ready"'],
+  ['"Tomorrow: windy, 12 C"', '"Draft ready"'],
+  ['"Reminder set"'],
+];
+
+export const AGENT_LIBRARY: Example[] = LIBRARY.map((e, i) => ({ ...e, obs: OBSERVED[i] }));
+
 const STOP_WORDS = new Set(
   'the and for with that this from what then them they their have has are was were will not '.split(
     ' ',
@@ -273,6 +303,19 @@ export function pickExamples(
     .reverse();
 }
 
+/**
+ * A worked example as the step-by-step prompt shows it: each step with what it gave, then DONE.
+ * (The example of one request has one step, then DONE.)
+ */
+const traced = (e: Example) => {
+  const steps =
+    e.steps[0] === '1' ? [`{"tool":"reminder","do":"Remind me to call the bank at 3"}`] : e.steps;
+  return `${agentPrompt(e.q, e.sent ?? null)}\n${[
+    ...steps.map((st, i) => `Step ${i + 1}: ${st} -> ${e.obs[i] ?? 'done'}`),
+    `Step ${steps.length + 1}: DONE`,
+  ].join('\n')}`;
+};
+
 const shown = (e: Example) => `${agentPrompt(e.q, e.sent ?? null)}\n${e.steps.join('\n')}`;
 
 export const AGENT_SYSTEM =
@@ -286,9 +329,9 @@ export const AGENT_SYSTEM =
   'message or email (never use it for words). "on":N shows an ask step the photos step N gave. ' +
   '"list":true makes each line of an ask reply an item. "after":N with "is":"…" runs the step ' +
   'only if step N shows that is true. Number 0 is the photo or file sent with the request. ' +
-  'A line of tools the phone first guessed may help; it can be wrong. When the request lists ' +
-  '"Done so far" with what each step gave, reply with only the next step, or DONE when ' +
-  'everything asked is done; with no steps done yet, reply with only the first step.\n\n' +
+  'A line of tools the phone first guessed may help; it can be wrong. When "Step N:" ' +
+  'lines follow the request, they are the steps done and what each gave: reply with only the ' +
+  'next step, or DONE when everything asked is done.\n\n' +
   'Tools:\n' +
   planToolLines().join('\n');
 
@@ -356,12 +399,13 @@ export function planPrompt(
   done?: Done[],
 ): string {
   const asked = agentPrompt(question, sent, guess);
-  const tail = !done
-    ? ''
-    : done.length
-      ? `\nDone so far:\n${done.map((d, i) => `${i + 1}. ${stepJson(d.step)} -> ${observed(d)}`).join('\n')}\nNext step, or DONE:`
-      : '\nFirst step, or 1 if it is one request:';
-  return `${pickExamples(question, sent, guess).map(shown).join('\n\n')}\n\n${asked}${tail}`;
+  const examples = pickExamples(question, sent, guess);
+  if (!done) return `${examples.map(shown).join('\n\n')}\n\n${asked}`;
+  // One step at a time: the same trace the examples show, left open at the next step.
+  return `${examples.map(traced).join('\n\n')}\n\n${asked}\n${[
+    ...done.map((d, i) => `Step ${i + 1}: ${stepJson(d.step)} -> ${observed(d)}`),
+    `Step ${done.length + 1}:`,
+  ].join('\n')}`;
 }
 
 /** What the next-step reply holds: a step, DONE, or something that is neither. */

@@ -338,13 +338,13 @@ test('agent', async () => {
     const beforeFlow = await before();
     const singleFlow = await single();
     const fallback = () =>
-      d.several && !c.photo && !/^\W*1\b/.test(planned.reply) ? beforeFlow : singleFlow;
+      d.several && !c.photo && !/^\W*(1|done)\b/i.test(planned.reply) ? beforeFlow : singleFlow;
     const planFlow = d.several && planned.plan ? await withPlan(planned.plan, 'plan') : fallback();
     const stepReplies: string[] = [first.reply];
     const stepsFlow =
       d.several && first.plan
         ? await withPlan(first.plan, 'steps', stepReplies)
-        : d.several && !c.photo && !/^\W*1\b/.test(first.reply)
+        : d.several && !c.photo && !/^\W*(1|done)\b/i.test(first.reply)
           ? beforeFlow
           : singleFlow;
     planFlow.plan = d.several ? (planFlow.plan ?? null) : null;

@@ -1604,7 +1604,7 @@ async function answerRequest(
               }
             : undefined,
         );
-      if (!photoNow && !(planned && /^\W*1\b/.test(planned.reply))) {
+      if (!photoNow && !(planned && /^\W*(1|done)\b/i.test(planned.reply))) {
         const split = await splitRequest(question).catch(() => null);
         if (split) console.log(`[multi] ${split.parts.length} part(s) in ${split.ms} ms`);
         if (split && split.parts.length > 1)
