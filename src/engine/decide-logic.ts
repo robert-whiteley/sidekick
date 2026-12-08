@@ -806,8 +806,7 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
  */
 /**
  * The state of a request made with a file docked in the chat: answer is then for what the file
- * says; a question about my own life (memory) or the web (lookup) is sorted as it would be without
- * it, and the file is let go (assistant.ts onLeftFile).
+ * says; a question about my own life (memory) is sorted as it would be without it, and the file is let go (assistant.ts onLeftFile).
  */
 export const FILE_STATE =
   'with a file attached; a question about what the file says or shows (what is said in it, who or what it mentions, and when) is answer, one about my own life outside it is memory';

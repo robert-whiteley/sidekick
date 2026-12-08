@@ -760,6 +760,9 @@ def main(a):
     elif cmd == 'plan':
         for row in plan_rows(load(), a[1]):
             print('\t'.join(x.replace('\t', ' ').replace('\n', ' ') for x in row))
+    elif cmd == 'setup':
+        # The setup sentence of one task (id may carry @offline): the emulator run reads it to start a fresh chat.
+        print(next((t['setup'] for t in load() if t['id'] == a[1].split('@')[0]), ''))
     elif cmd == 'collect':
         collect(a[1], a[2], a[3], a[4])
     elif cmd == 'score':

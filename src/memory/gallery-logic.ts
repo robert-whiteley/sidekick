@@ -323,7 +323,11 @@ export function answerPrompt(request: string, f: Found, body: string): string {
   const text = body.trim()
     ? `\n${f.kind === 'photo' ? 'Text read from the photo' : 'Its text'}:\n${body.trim()}`
     : '';
-  return `${head}${text}${amounts.length ? `\nAmounts written in it: ${amounts.join(', ')}` : ''}
+  // The figure it calls its total, found here, so the answer states it (h2h F07: "the request asks
+  // for the total due" with no figure).
+  const labelled = /total[^\d£$€]{0,20}[£$€]?\s?(\d[\d.,]*)/i.exec(body);
+  const total = labelled ? `\nIts total: ${labelled[1].replace(/[.,]$/, '')}` : '';
+  return `${head}${text}${amounts.length ? `\nAmounts written in it: ${amounts.join(', ')}` : ''}${total}
 
 Request: ${JSON.stringify(request)}
 Answer in one or two short sentences: say which ${f.kind} it is (its date) and what the request asks, using exact figures from it. If it doesn't say, say so.`;
