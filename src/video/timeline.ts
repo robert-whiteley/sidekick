@@ -14,7 +14,26 @@ export const TIMELINE = {
   maxFrames: 48,
   /** Pictures are cut at this size: large enough to read a sign. */
   edge: 1024,
+  /**
+   * Small pictures for the picture search, this often: a thing in view for 4 s is in two of them
+   * (the five gates of SK-WALK-01 cross in 4 s each; a picture every 5 s caught three).
+   */
+  pictureEveryMs: 2_000,
+  /** At most this many (a fraction of a second each for the fast picture model). */
+  pictureMax: 90,
+  /** Their size: the fast model sees 224 px. */
+  pictureEdge: 256,
 };
+
+/**
+ * A question that asks for nothing in particular. The picture search scores each picture by how
+ * much more it looks like the question than like this: what any question about a video shares
+ * ("in this video", a sign's words) drops out and the thing asked about stands out. On the six
+ * SK test videos (1 picture a second, 11 questions) this found more of the right pictures and
+ * fewer wrong ones than the question alone (gates 16 of 16 right against 17 of 23; sheep, the red
+ * box and the palm tree found at all), 8 Dec 2026.
+ */
+export const NEUTRAL_QUESTION = 'What is in this video?';
 
 /**
  * When to take the pictures: every [everyMs], spread wider when that would be more than
@@ -58,6 +77,36 @@ export function screenTextLines(reads: { atMs: number; text: string | null }[]):
 export type PictureVector = { atMs: number; v: number[] };
 
 /**
+ * The picture search's pieces, for the line and the log: each picture's score (its likeness to the
+ * question less its likeness to [neutral], NEUTRAL_QUESTION's vector, when given), the bar a
+ * picture must pass (the camera recall's threshold over the scores), the best score and the
+ * moments (pictures within [gapMs] of each other are one).
+ */
+export function pictureMatches(
+  pictures: PictureVector[],
+  question: number[],
+  neutral: number[] | null = null,
+  gapMs = TIMELINE.pictureEveryMs * 2,
+): { moments: number[]; bar: number; best: number } {
+  if (pictures.length < 3 || !question.length) return { moments: [], bar: Infinity, best: 0 };
+  const sims = pictures.map((p) => ({
+    atMs: p.atMs,
+    sim: cosine(p.v, question) - (neutral?.length ? cosine(p.v, neutral) : 0),
+  }));
+  const scores = sims.map((x) => x.sim);
+  // The recall threshold (median + 3 MADs); its floor is for likenesses, not their differences.
+  const bar = neutral?.length ? confidenceThreshold(scores, -1) : confidenceThreshold(scores);
+  const hits = sims.filter((x) => x.sim >= bar).sort((a, b) => a.atMs - b.atMs);
+  const moments: number[] = [];
+  let last = -Infinity;
+  for (const h of hits) {
+    if (h.atMs - last > gapMs) moments.push(h.atMs);
+    last = h.atMs;
+  }
+  return { moments, bar, best: Math.max(...scores) };
+}
+
+/**
  * Where through a video the pictures look most like what is asked, by the fast picture search:
  * the pictures that stand out from the rest (the camera recall's threshold), pictures within
  * [gapMs] of each other as one moment. "How many gates are in this video?" had only four still
@@ -67,20 +116,12 @@ export type PictureVector = { atMs: number; v: number[] };
 export function pictureMatchLine(
   pictures: PictureVector[],
   question: number[],
-  gapMs = TIMELINE.everyMs * 1.5,
+  neutral: number[] | null = null,
+  gapMs = TIMELINE.pictureEveryMs * 2,
 ): string {
-  if (pictures.length < 3 || !question.length) return '';
-  const sims = pictures.map((p) => ({ atMs: p.atMs, sim: cosine(p.v, question) }));
-  const bar = confidenceThreshold(sims.map((x) => x.sim));
-  const hits = sims.filter((x) => x.sim >= bar).sort((a, b) => a.atMs - b.atMs);
-  if (!hits.length) return '';
-  const moments: number[] = [];
-  let last = -Infinity;
-  for (const h of hits) {
-    if (h.atMs - last > gapMs) moments.push(h.atMs);
-    last = h.atMs;
-  }
+  const { moments } = pictureMatches(pictures, question, neutral, gapMs);
   const n = moments.length;
+  if (!n) return '';
   return `Pictures through the video that look most like what is asked (picture search, not certain): at ${moments
     .map(clockMs)
     .join(', ')}: ${n} separate moment${n === 1 ? '' : 's'}.`;

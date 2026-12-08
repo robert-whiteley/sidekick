@@ -221,7 +221,8 @@ export function toChatMedia(
   const stored = (f: FrameRef | undefined) => f?.path ?? f?.thumb ?? undefined;
   const base = {
     momentAt: am.at,
-    momentId: first?.momentId,
+    // A glance (negative id, a small picture kept an hour) is no stored moment to delete.
+    momentId: first && first.momentId >= 0 ? first.momentId : undefined,
     place: extra.place ?? null,
     alternates: extra.alternates?.length ? extra.alternates : undefined,
   };

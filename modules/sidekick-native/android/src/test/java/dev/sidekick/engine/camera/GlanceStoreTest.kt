@@ -47,4 +47,41 @@ class GlanceStoreTest {
     assertEquals(null, GlanceStore.parse("12.jpg"))
     assertEquals(null, GlanceStore.parse("12_34.jpg.tmp"))
   }
+
+  @Test
+  fun aNewViewGetsAVectorAndTheGlancesAreSearchedByIt() {
+    val s = GlanceStore(dir())
+    s.add(1_000, still, ByteArray(10), 1)
+    assertTrue(s.wantVector(1_000, still))
+    // The same view again, or too soon: no vector.
+    s.add(2_000, other, ByteArray(10), 1)
+    assertFalse(s.wantVector(2_000, other))
+    s.add(4_000, still, ByteArray(10), 1)
+    assertFalse(s.wantVector(4_000, still))
+    s.add(6_000, other, ByteArray(10), 1)
+    assertTrue(s.wantVector(6_000, other))
+    assertEquals(2, s.waiting())
+    // Taken oldest first, within a span when given.
+    assertEquals(6_000L, s.nextWanted(5_500, 7_000)!!.at)
+    assertEquals(1_000L, s.nextWanted()!!.at)
+    assertEquals(null, s.nextWanted())
+    s.putVector(1_000, intArrayOf(127, 0, 0))
+    s.putVector(6_000, intArrayOf(0, 127, 0))
+    val near = s.nearest(floatArrayOf(0.1f, 0.9f, 0f), 0, 10_000, 5)
+    assertEquals(listOf(6_000L, 1_000L), near.map { it.first.at })
+    assertTrue(near[0].second > 0.9f)
+    assertEquals(listOf(1_000L), s.nearest(floatArrayOf(1f, 0f, 0f), 0, 2_000, 5).map { it.first.at })
+    assertEquals(2L, s.vectors)
+  }
+
+  @Test
+  fun vectorsGoWithTheirGlances() {
+    val d = dir()
+    val s = GlanceStore(d, keepMs = 10_000)
+    s.add(1_000, still, ByteArray(10), 1)
+    s.putVector(1_000, intArrayOf(1, 2, 3))
+    s.add(70_000, other, ByteArray(10), 1)
+    assertTrue(java.io.File(d, "70000_1000.jpg").exists() || d.list()!!.any { it.startsWith("70000_") })
+    assertFalse(java.io.File(d, "1000.v2").exists())
+  }
 }

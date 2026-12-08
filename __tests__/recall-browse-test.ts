@@ -301,3 +301,57 @@ describe('a count over the glances (one small picture a second)', () => {
     expect(r.promptPart).toContain('the most in one picture: 2');
   });
 });
+
+describe('the glances are searched by their picture vectors beside the kept frames', () => {
+  // The kept frames are one per scene: none shows the keys clearly; a glance between them does.
+  const field = Array.from({ length: 12 }, (_, i) => ({
+    id: 100 + i,
+    at: now.getTime() - 300_000 + i * 20_000,
+    sim: 0.2 + (i % 3) * 0.01,
+    path: `/f/${100 + i}.jpg`,
+    text: '',
+  }));
+  const glance = {
+    id: -(now.getTime() - 90_000),
+    at: now.getTime() - 90_000,
+    sim: 0.42,
+    path: '/g/keys.jpg',
+    text: '',
+  };
+  const glanceField = Array.from({ length: 30 }, (_, i) => ({
+    id: -(now.getTime() - 400_000 + i * 10_000),
+    at: now.getTime() - 400_000 + i * 10_000,
+    sim: 0.2 + (i % 4) * 0.01,
+    path: `/g/${i}.jpg`,
+    text: '',
+  }));
+
+  test('a glance that stands out is the moment shown, with no stored moment to delete', async () => {
+    const readText = jest.fn(async () => '');
+    const r = await recallContext(
+      'where did I leave my keys?',
+      lookArgs({ earlier: true, thing: 'keys' }),
+      deps({
+        embedFast: async () => [1, 0],
+        nearestFast: async () => field,
+        nearestGlances: async () => [glance, ...glanceField],
+        readText,
+        look: jest.fn(async () => 'Yes'),
+      }),
+    );
+    expect(r.refs[0].at).toBe(glance.at);
+    expect(r.images).toEqual(['/g/keys.jpg']);
+    expect(readText).not.toHaveBeenCalled();
+    expect(r.chat?.[0].momentId).toBeUndefined();
+  });
+
+  test('a count leaves the glance search alone (it counts over the glances its own way)', async () => {
+    const nearestGlances = jest.fn(async () => [glance]);
+    await recallContext(
+      'how many keys?',
+      lookArgs({ earlier: true, thing: 'keys', count: true }),
+      deps({ embedFast: async () => [1, 0], nearestFast: async () => field, nearestGlances }),
+    );
+    expect(nearestGlances).not.toHaveBeenCalled();
+  });
+});
