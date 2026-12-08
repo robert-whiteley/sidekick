@@ -781,7 +781,17 @@ async function toolOutcome(
         if (!str(a.title)) return { kind: 'reply', text: 'What should I add to your list?' };
         // The model often gives the whole request as the title ("Put eggs on my to-do list",
         // cloud bench, 29 Nov): the reminder reader takes the thing out of it.
-        const thing = parseReminderRequest(str(a.title), now)?.title ?? str(a.title);
+        // The title came with the request's own command ("Add water the test plants": no list
+        // named, so the reader found nothing): the whole request is read instead, and its thing
+        // is used when the title is that thing with something in front (Pixel 5, 8 Dec: the
+        // item was kept as "Add water the test plants").
+        const asked = parseReminderRequest(question, now)?.title;
+        const given = str(a.title);
+        const thing =
+          parseReminderRequest(given, now)?.title ??
+          (asked && given.length > asked.length && given.toLowerCase().endsWith(asked.toLowerCase())
+            ? asked
+            : given);
         // "Add eggs to my shopping list": kept in the to-do list with the list's mark, so asking
         // what is on the shopping list finds it.
         const list = namedList(question) ?? namedList(str(a.title));
@@ -871,6 +881,14 @@ async function toolOutcome(
       // The phone's state: read now, and the model answers from the readings
       // (phone-status.ts). The battery with the phone locked, or on a build that cannot read
       // the rest, keeps its one-line reply.
+      // How healthy the battery is: health, temperature and charge cycles said in code, so none
+      // is left out (Pixel 5, 8 Dec).
+      if (what === 'battery_health') {
+        const status =
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
+        return { kind: 'reply', text: status.batteryHealthText() };
+      }
       if ((PHONE_STATUS_KINDS as readonly string[]).includes(what)) {
         /* eslint-disable @typescript-eslint/no-require-imports */
         const status =

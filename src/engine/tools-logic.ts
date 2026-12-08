@@ -538,7 +538,7 @@ export const TOOLS: ToolSpec[] = [
     desc: 'add an appointment or meeting to my calendar (not an alarm or a reminder)',
     kind: 'action',
     args: {
-      title: req(),
+      title: req('the event itself, not the command (no "put" or "add")'),
       when: req('time words, e.g. Friday at 3pm'),
       // "3pm for 30 minutes" got an hour (owner's phone, 30 Nov).
       minutes: num(1, 10080, false, 'how long it lasts, if said, e.g. 30 or 90'),
@@ -718,7 +718,14 @@ export const TOOLS: ToolSpec[] = [
     args: {
       what: {
         type: 'string',
-        values: [...PHONE_STATUS_KINDS, 'storage', 'steps', 'screen_time', 'clipboard'],
+        values: [
+          ...PHONE_STATUS_KINDS,
+          'battery_health',
+          'storage',
+          'steps',
+          'screen_time',
+          'clipboard',
+        ],
         required: true,
         desc: PHONE_INFO_HINT,
       },
@@ -1631,6 +1638,10 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
       ok: false,
       error: 'level missing: a percent, or change up, down or auto, for brightness',
     };
+  // The camera with neither on nor take set was read as "off" ("take a photo" came as a bare
+  // camera call and said "The camera is already off"; Pixel 5, 8 Dec): asked again with the reason.
+  if (call.tool === 'camera' && out.on === undefined && out.take === undefined)
+    return { ok: false, error: 'on or take missing: on true or false, or take photo or video' };
   // A camera setting with nothing set changes nothing: asked again, the model names what to
   // change, or says none ("Brightness to 30 percent" came here with no arguments; it is the
   // phone's brightness, phone_setting).

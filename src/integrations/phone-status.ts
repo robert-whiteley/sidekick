@@ -8,7 +8,13 @@ import { Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
 import { integrationsNative } from './native';
-import { parseStatus, phoneStatusPart, type StatusKind, statusLines } from './phone-status-logic';
+import {
+  batteryHealthReply,
+  parseStatus,
+  phoneStatusPart,
+  type StatusKind,
+  statusLines,
+} from './phone-status-logic';
 import { isOn } from './prefs';
 
 /** Whether this build can read the phone's state at all (builds after 1.0.5). */
@@ -52,6 +58,18 @@ export async function phoneStatusData(
     }
   }
   return { data: phoneStatusPart(kind, statusLines(kind, raw, os, { now, app })) };
+}
+
+/** Battery health, temperature and charge cycles, said in code (phone-status-logic.ts). */
+export function batteryHealthText(): string {
+  if (!isOn('phoneInfo', 'battery'))
+    return 'Phone status is off in Settings → Connections → Phone info.';
+  const json = readRaw('battery');
+  if (json === null) return "That isn't possible on this phone yet.";
+  return (
+    batteryHealthReply(parseStatus(json), Platform.OS === 'ios' ? 'ios' : 'android') ??
+    'The phone did not give its battery health.'
+  );
 }
 
 /** The next alarm's time (epoch ms), 0 for none, undefined when it cannot be read. */

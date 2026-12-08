@@ -616,6 +616,11 @@ describe('running a tool', () => {
   // Pixel 5, 7 Dec 2026: "Put my phone on silent" came as setting=ringer alone (the ringer went
   // on) and "Brightness to 30 percent" as camera_setting with nothing set. The schema asks the
   // model again with the reason; nothing is guessed from the words.
+  it('the camera needs on or take: a bare call is asked again, not read as off', () => {
+    expect(validateCall({ tool: 'camera', args: {} }).ok).toBe(false);
+    expect(validateCall({ tool: 'camera', args: { on: false } }).ok).toBe(true);
+    expect(validateCall({ tool: 'camera', args: { take: 'photo' } }).ok).toBe(true);
+  });
   it('the ringer needs its mode, the brightness its level, a camera setting something to change', () => {
     expect(validateCall({ tool: 'phone_setting', args: { setting: 'ringer' } })).toEqual({
       ok: false,
