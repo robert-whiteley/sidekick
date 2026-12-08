@@ -471,10 +471,10 @@ flow_backup() {
     type_text "$pass"
     keyboard_down
     sleep 2
+    # The emulator is busy loading the model: the keystore and the screen can take a while.
     for i in 1 2 3; do
       tap '^Set passphrase$'
-      sleep 3
-      has '^Change passphrase$' && break
+      wait_for '^Change passphrase$' 60 && break
     done
     stage 'after Set passphrase'
     has '^Change passphrase$' || return 1
