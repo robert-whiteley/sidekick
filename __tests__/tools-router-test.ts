@@ -854,7 +854,17 @@ describe('an appointment the calendar does not have (h2h R11)', () => {
       .mockResolvedValue({ kind: 'reply', text: 'Nothing in your calendar.' });
     mockPhoneRows.mockResolvedValue('Notification from Dental: Tuesday 15 December at 10:20\n');
     const out = await runTool('calendar', { when: 'this week', about: 'dentist' }, 'q', quiet, NOW);
-    expect(out).toEqual({ kind: 'answer', data: expect.stringContaining('10:20') });
+    expect(out).toMatchObject({ kind: 'answer', data: expect.stringContaining('10:20') });
+  });
+  it('a named thing with no day, not in the calendar (null), is looked for there too', async () => {
+    jest.mocked(readCalendar).mockResolvedValue(null);
+    mockPhoneRows.mockResolvedValue('Notification from Dental: Tuesday 15 December at 10:20\n');
+    const out = await runTool('calendar', { about: 'dentist' }, 'q', quiet, NOW);
+    expect(out).toEqual({
+      kind: 'answer',
+      data: expect.stringContaining('10:20'),
+      withMemory: true,
+    });
   });
   it('an event that is there is shown as it was', async () => {
     jest.mocked(readCalendar).mockResolvedValue({
