@@ -7,7 +7,7 @@
 import { rowTime } from './phone-rows-logic';
 
 /** Facts listed at most (newest first); the model picks the ones about the car. */
-export const PARKED_FACTS = 12;
+export const PARKED_FACTS = 6;
 
 export function parkedRows(
   facts: { text: string; at: number }[],

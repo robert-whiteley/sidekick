@@ -833,4 +833,14 @@ describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
     const out = await runTool('location', { question: 'where_now' }, "Where's my car?", quiet, NOW);
     expect(out).toMatchObject({ kind: 'answer', data: expect.stringContaining('level 5') });
   });
+  it('"what do you know about me" is the full overview whichever Memory page the model named', async () => {
+    const out = await runTool(
+      'show_saved',
+      { page: 'saved' },
+      'What do you know about me?',
+      quiet,
+      NOW,
+    );
+    expect(out).toMatchObject({ kind: 'reply', text: expect.stringContaining('likes tea') });
+  });
 });
