@@ -456,7 +456,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'reply_message',
-    desc: 'reply to a chat message I got (the one just read out, or from someone)',
+    desc: 'reply to a chat message I got (just read out, or from someone)',
     kind: 'action',
     args: { text: req('reply, written as me'), to: s('person, if said') },
   },
@@ -523,7 +523,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'calls',
-    desc: 'who called or phoned me: missed calls and call history',
+    desc: 'who called or phoned me, today or on a day: missed calls and call history',
     kind: 'info',
     args: { from: s('person, as said'), missed: bool(false), when: s('time words') },
   },
@@ -1039,7 +1039,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what a setting does or which to change for a goal (battery, speed, privacy), or its own state: version, updates, what’s new, models, storage use, permissions, what it just showed',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what a setting does or which to change for a goal (battery, speed), or its own state: version, updates, what’s new, models, storage use, permissions, what it just showed',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
