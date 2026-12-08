@@ -28,6 +28,7 @@ import {
   fillRetryPrompt,
   withFirstArgs,
   parseFillReply,
+  splitSharedContact,
   rangePrompt,
   ROUTER_SYSTEM,
   TO_USER,
@@ -550,6 +551,12 @@ async function toolOutcome(
     case 'lens_search':
       return { kind: 'lens_search' };
     case 'make_picture':
+      // The app draws still pictures only: a video ask is told so and offered a picture.
+      if (a.kind === 'video')
+        return {
+          kind: 'reply',
+          text: "I can't make videos, but I can draw you a picture of that. Want one?",
+        };
       return { kind: 'picture', prompt: str(a.prompt) };
     case 'recap': {
       const from = a.from as number | undefined;
@@ -1336,6 +1343,13 @@ export async function fillTool(
     const call = parseFillReply(reply, tool);
     if (!call) return { reply, error: 'unparsed' };
     if (call.tool === 'none') return { reply, none: true };
+    if (tool === 'message') {
+      const split = await splitSharedContact(
+        call.args,
+        async (n) => (await findContacts(n).catch(() => [])).length,
+      );
+      if (split) call.args = split;
+    }
     const v = validateCall(call, [spec]);
     return v.ok ? { reply, args: v.args } : { reply, error: v.error, args: call.args };
   };
