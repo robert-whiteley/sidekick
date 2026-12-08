@@ -143,9 +143,9 @@ const BUDGETS: Budget[] = [
   {
     name: 'plan pass (a request the sorter gave several words: the steps of a compound task)',
     text: AGENT_SYSTEM,
-    chars: 4480,
+    chars: 4560,
     date: '2026-12-08',
-    why: '4,441 characters (4,046 before the rules said every thing asked is a step and attach is for files only, and two examples more): the rules of a plan, a line for each tool a plan may name (the catalog shortened) and five examples. Read once and kept in the prefix cache like the sorter, and only for a request the sorter gave several words (the split pass, 1,516 characters, was in this place and is now asked only for a reply that is no plan). Bench in docs/BENCH.md, "Compound tasks".',
+    why: '4,508 characters (4,046 before the rules said every thing asked is a step and attach is for files only, and two examples more): the rules of a plan, a line for each tool a plan may name (the catalog shortened) and five examples. Read once and kept in the prefix cache like the sorter, and only for a request the sorter gave several words (the split pass, 1,516 characters, was in this place and is now asked only for a reply that is no plan). Bench in docs/BENCH.md, "Compound tasks".',
   },
   {
     name: 'plan pass: the yes or no of a step that runs only if (agent-logic.ts)',

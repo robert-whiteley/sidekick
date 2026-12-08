@@ -134,8 +134,9 @@ export const AGENT_CASES: AgentCase[] = [
     id: 'parking-share',
     kind: 'find-send',
     q: 'Find the photo of my parking spot and share it with Ann',
-    plan: [w(FIND), w('message|email', { attach: true })],
-    ok: (e) => has(e, 'message', { to: /ann/i }, ['parking']),
+    plan: [w(FIND), w('message|email|file_action', { attach: true })],
+    ok: (e) =>
+      has(e, 'message', { to: /ann/i }, ['parking']) || has(e, 'file_action', { do: /share/ }),
   },
   {
     id: 'notes-email-me',

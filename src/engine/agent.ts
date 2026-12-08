@@ -22,9 +22,10 @@ import { SYSTEM_PROMPT } from './prompts';
 export async function planRequest(
   question: string,
   sent: 'photo' | 'file' | null,
+  guess: string[] = [],
 ): Promise<{ plan: PlanStep[] | null; ms: number; reply: string }> {
   const t0 = Date.now();
-  const { text } = await askLlm(agentPrompt(question, sent), null, () => {}, {
+  const { text } = await askLlm(agentPrompt(question, sent, guess), null, () => {}, {
     system: AGENT_SYSTEM,
     maxTokens: AGENT_MAX_TOKENS,
     scratch: true,

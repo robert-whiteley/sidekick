@@ -59,7 +59,7 @@ export const PHOTO_TOOLS = new Set(['edit_photo', 'lens_search', 'translate']);
  * that loops over or attaches what one of them found, and it found none, stops there. A step
  * of any other tool gave words, and a reference to it as photos is read as the words.
  */
-export const ITEM_TOOLS = new Set(['find_on_phone', 'memory_search', 'last_photo', 'camera']);
+export const ITEM_TOOLS = new Set(['find_on_phone', 'memory_search', 'last_photo']);
 
 /** The step that is the model itself: reads photos or text and says what is in it. */
 export const ASK_TOOL = 'ask';
@@ -204,7 +204,8 @@ export const AGENT_SYSTEM =
   'photo, file or line step N gave. "attach":N sends the photos or files a find step gave with a ' +
   'message or email (never use it for words). "on":N shows an ask step the photos step N gave. ' +
   '"list":true makes each line of an ask reply an item. "after":N with "is":"…" runs the step ' +
-  'only if step N shows that is true. Number 0 is the photo or file sent with the request.\n\n' +
+  'only if step N shows that is true. Number 0 is the photo or file sent with the request. ' +
+  'A line of tools the phone first guessed may help; it can be wrong.\n\n' +
   'Tools:\n' +
   planToolLines().join('\n') +
   '\n\n' +
@@ -213,8 +214,24 @@ export const AGENT_SYSTEM =
   );
 
 /** The request as the plan pass reads it; [photo] when one came with it. */
-export function agentPrompt(question: string, sent: 'photo' | 'file' | null = null): string {
-  return `${sent ? `(A ${sent} came with the request: number 0.)\n` : ''}Request: ${question}`;
+export function agentPrompt(
+  question: string,
+  sent: 'photo' | 'file' | null = null,
+  guess: string[] = [],
+): string {
+  return `${sent ? `(A ${sent} came with the request: number 0.)\n` : ''}${
+    guess.length ? `(The phone first guessed these tools: ${guess.join(', ')}.)\n` : ''
+  }Request: ${question}`;
+}
+
+/** The tools the sorter named for a request that holds several ("weather, reminder"). */
+export function guessedTools(sorterReply: string): string[] {
+  const known = PLAN_TOOLS.map((t) => t.name);
+  return sorterReply
+    .split(/[,\n]/)
+    .map((w) => w.trim())
+    .filter((w) => known.includes(w))
+    .slice(0, MAX_STEPS);
 }
 
 /** Room for six short steps. */
@@ -223,20 +240,59 @@ export const AGENT_MAX_TOKENS = 330;
 const int = (v: unknown, max: number): number | undefined =>
   typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max ? v : undefined;
 
-/** The objects the reply holds, one per line, whatever fences or numbering surround them. */
-function objects(text: string): unknown[] {
+/**
+ * The steps the reply holds, one per line, whatever fences or numbering surround them. A line
+ * of the form "tool: request" (a plan written as a list) is read as a step with no keys.
+ */
+function objects(text: string, known: string[]): unknown[] {
   const out: unknown[] = [];
   for (const line of text.replace(/```[a-z]*/g, '').split('\n')) {
     const at = line.indexOf('{');
     const end = line.lastIndexOf('}');
-    if (at < 0 || end < at) continue;
-    try {
-      out.push(JSON.parse(line.slice(at, end + 1)));
-    } catch {
-      // Not a step.
+    if (at >= 0 && end > at) {
+      try {
+        out.push(JSON.parse(line.slice(at, end + 1)));
+        continue;
+      } catch {
+        // Not JSON: it may still be a "tool: request" line.
+      }
     }
+    const m = /^\s*(?:\d+[.)]\s*)?([a-z_]+)\s*:\s*(\S.*)$/.exec(line);
+    if (m && known.includes(m[1])) out.push({ tool: m[1], do: m[2].trim() });
   }
   return out;
+}
+
+/** A step written twice in a row (the model repeating a line) is one; later numbers close up. */
+function dropRepeats(list: unknown[]): unknown[] {
+  const out: Record<string, unknown>[] = [];
+  const at: number[] = []; // original number (1-based) -> number kept
+  for (const raw of list) {
+    const o = raw as Record<string, unknown>;
+    const last = out[out.length - 1];
+    if (last && o && JSON.stringify(o) === JSON.stringify(last)) {
+      at.push(out.length);
+      continue;
+    }
+    at.push(out.push(o));
+  }
+  const renumber = (v: unknown) =>
+    typeof v === 'number' && v >= 1 && v <= at.length ? at[v - 1] : v;
+  return out.map((o) =>
+    o && typeof o === 'object'
+      ? {
+          ...o,
+          each: renumber(o.each),
+          attach: renumber(o.attach),
+          on: renumber(o.on),
+          after: renumber(o.after),
+          do:
+            typeof o.do === 'string'
+              ? o.do.replace(/\{(\d+)\}/g, (_m, d: string) => `{${renumber(Number(d))}}`)
+              : o.do,
+        }
+      : o,
+  );
 }
 
 /**
@@ -251,7 +307,7 @@ export function parsePlan(
   sent = false,
 ): PlanStep[] | null {
   const steps: PlanStep[] = [];
-  for (const raw of objects(text).slice(0, MAX_STEPS)) {
+  for (const raw of dropRepeats(objects(text, known)).slice(0, MAX_STEPS)) {
     const o = raw as Record<string, unknown>;
     if (!o || typeof o !== 'object') continue;
     const tool = typeof o.tool === 'string' ? o.tool.trim() : '';

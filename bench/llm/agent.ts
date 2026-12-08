@@ -20,6 +20,7 @@ import { decisionLabel } from '@/engine/decide-logic';
 import { planRequest } from '@/engine/agent';
 import {
   ASK_TOOL,
+  guessedTools,
   isNone,
   JUDGE_SYSTEM,
   judgePrompt,
@@ -96,6 +97,18 @@ export const toolsRight = (want: PlanWant[] | null, tools: string[]) =>
         tools.length === want.filter((w) => w.tool !== ASK_TOOL).length
     : tools.length <= 1;
 
+/** A plan reply shortened for the log: each step's tool and keys, not its words. */
+const brief = (reply: string) =>
+  reply
+    .split('\n')
+    .map((l) =>
+      l
+        .replace(/"do":"[^"]*"/g, '')
+        .replace(/\{"tool":"(\w+)",?/g, '$1 {')
+        .slice(0, 70),
+    )
+    .join(' | ');
+
 test('agent', async () => {
   const rp = new Replay();
   // The model as the flows below ask it, each call counted in the flow's trace (for times).
@@ -149,7 +162,11 @@ test('agent', async () => {
     // The plan pass, once.
     trace = [];
     mark(`agent:${c.id}:plan`, 'plan');
-    const planned = await planRequest(c.q, c.photo ? 'photo' : null);
+    const planned = await planRequest(
+      c.q,
+      c.photo ? 'photo' : null,
+      d.several ? guessedTools(d.reply) : [],
+    );
     const planCalls = trace;
     if (!ok()) continue;
 
@@ -251,7 +268,12 @@ test('agent', async () => {
             ids.add(`agent:${c.id}:fill:${key}`);
             trace = f.calls;
             stage = 'fill';
-            const r = await fill(tracedRp.ask(`agent:${c.id}:fill:${key}`), request, step.tool);
+            const r = await fill(
+              tracedRp.ask(`agent:${c.id}:fill:${key}`),
+              request,
+              step.tool,
+              input.previous,
+            );
             if (!rp.done(`agent:${c.id}:fill:${key}`)) stuck = true;
             return r;
           })();
@@ -336,15 +358,15 @@ test('agent', async () => {
           .map((c) => ({
             id: c.id,
             sorter: results[c.id].sorter,
-            plan: results[c.id].planReply,
+            plan: brief(results[c.id].planReply),
             effects: results[c.id].app.effects.map(
               (x) => `${x.tool} ${JSON.stringify(x.args)} [${x.attach}]`,
             ),
             final: results[c.id].app.final.slice(0, 200),
           })),
-        wrongPlans: done
+        wrong: done
           .filter((c) => !planRight(c.plan, results[c.id].forced.plan ?? null))
-          .map((c) => ({ id: c.id, plan: results[c.id].planReply })),
+          .map((c) => ({ id: c.id, plan: brief(results[c.id].planReply) })),
         perCase: Object.fromEntries(
           done.map((c) => [
             c.id,

@@ -2,6 +2,8 @@ import { decideParallel, type Conditions, Width } from '@/engine/agent-concurren
 import {
   AGENT_EXAMPLES,
   AGENT_SYSTEM,
+  agentPrompt,
+  guessedTools,
   fillRequest,
   isNone,
   isYes,
@@ -49,9 +51,28 @@ describe('the plan', () => {
     expect(parsePlan(two, undefined, true)).toHaveLength(2);
   });
 
+  it('reads a list written as "tool: request", drops a repeated line, and reads the sorter\'s guess', () => {
+    expect(
+      parsePlan('1. calculate: 18% of 64\n2. message: Text Sam the tip')?.map((s) => s.tool),
+    ).toEqual(['calculate', 'message']);
+    const plan = parsePlan(
+      '{"tool":"find_on_phone","do":"x"}\n{"tool":"ask","each":1,"do":"y"}\n{"tool":"ask","each":1,"do":"y"}\n{"tool":"email","attach":3,"do":"mail {3}"}',
+    );
+    expect(plan?.map((s) => s.tool)).toEqual(['find_on_phone', 'ask', 'email']);
+    expect(plan?.[2]).toMatchObject({ attach: 2, do: 'mail {2}' });
+    expect(guessedTools('weather, reminder')).toEqual(['weather', 'reminder']);
+    expect(guessedTools('answer')).toEqual([]);
+    expect(agentPrompt('Do x', null, ['weather', 'email'])).toContain(
+      'guessed these tools: weather, email',
+    );
+  });
+
   it('cuts a long plan at the step limit', () => {
-    const line = '{"tool":"weather","do":"w"}\n'.repeat(MAX_STEPS + 3);
-    expect(parsePlan(line)).toHaveLength(MAX_STEPS);
+    const lines = Array.from(
+      { length: MAX_STEPS + 3 },
+      (_, i) => `{"tool":"weather","do":"w${i}"}`,
+    );
+    expect(parsePlan(lines.join('\n'))).toHaveLength(MAX_STEPS);
   });
 
   it('lists every tool of the catalog and the examples use only those', () => {

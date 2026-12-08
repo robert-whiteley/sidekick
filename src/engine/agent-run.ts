@@ -49,6 +49,11 @@ export type StepInput = {
   item?: Item;
   /** The photos and files the step sends (attach) or looks at (on). */
   items: Item[];
+  /**
+   * What the step before it that gave words said, for a step that names no earlier result with
+   * {N} (the argument step reads it as "said just before", as for any follow-up request).
+   */
+  previous?: { q: string; a: string };
   /** 1-based number of the step and of the item within it. */
   n: number;
   at: number;
@@ -87,6 +92,15 @@ export async function runPlan<R>(plan: PlanStep[], o: AgentRun<R>): Promise<Step
     o.sent ? { text: '', items: [o.sent] } : { text: '', items: [] },
   ];
   const outcomes: StepOutcome<R>[] = [];
+  /** The nearest step before [k] that ran and gave words. */
+  const earlier = (k: number) => {
+    for (let j = k - 1; j >= 0; j--) {
+      const x = outcomes.find((c) => c.n === j + 1);
+      if (x && x.state !== 'skipped' && x.state !== 'blocked' && x.result?.text.trim())
+        return { q: plan[j].do, a: x.result.text.trim() };
+    }
+    return undefined;
+  };
   const skipped = new Set<number>();
   let calls = 0;
   let halted = false;
@@ -178,6 +192,7 @@ export async function runPlan<R>(plan: PlanStep[], o: AgentRun<R>): Promise<Step
             items: kept([item]),
             n,
             at: i + 1,
+            previous: textRefs.length ? undefined : earlier(k),
           });
           return { item, r };
         };
@@ -207,7 +222,12 @@ export async function runPlan<R>(plan: PlanStep[], o: AgentRun<R>): Promise<Step
       }
       calls++;
       const request = fillRequest(step, results);
-      const r = await o.exec(step, request, { items: shown, n, at: 1 });
+      const r = await o.exec(step, request, {
+        items: shown,
+        n,
+        at: 1,
+        previous: textRefs.length ? undefined : earlier(k),
+      });
       const result =
         step.list && step.tool === 'ask'
           ? { text: r.result.text, items: r.result.items }

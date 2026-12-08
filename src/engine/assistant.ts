@@ -170,7 +170,14 @@ import { notices } from './notices';
 import { beginOnlineOnce, endOnlineOnce, onlineAllowed, ONLINE_ONCE_LINE } from './online-access';
 import { splitRequest } from './multi';
 import { askStep, judgeStep, planRequest } from './agent';
-import { ASK_TOOL, type Item, linesAsItems, PHOTO_TOOLS, type PlanStep } from './agent-logic';
+import {
+  ASK_TOOL,
+  guessedTools,
+  type Item,
+  linesAsItems,
+  PHOTO_TOOLS,
+  type PlanStep,
+} from './agent-logic';
 import { ENGINE_PARALLEL_CHATS, Width } from './agent-concurrency';
 import { batteryState } from './battery';
 import { readDeviceProfile, speedTier } from './device-profile';
@@ -729,7 +736,7 @@ async function answerAgent(
       } else {
         r = await answer(request, null, onText, {
           ...opts,
-          part: { previous: before },
+          part: { previous: input.previous ?? before },
           agentStep: { tool: step.tool, items: input.items },
         });
       }
@@ -1505,7 +1512,11 @@ async function answerRequest(
       // The model writes a plan of steps that may use each other's results (agent.ts); said to be
       // one step ("1"), the request goes on as usual. A reply that is no plan at all falls back
       // to the independent parts (multi.ts), which cannot be given a photo.
-      const planned = await planRequest(question, photoNow ? 'photo' : null).catch(() => null);
+      const planned = await planRequest(
+        question,
+        photoNow ? 'photo' : null,
+        several ? guessedTools(reply) : [],
+      ).catch(() => null);
       if (planned?.plan) console.log(`[agent] ${planned.plan.length} steps in ${planned.ms} ms`);
       else if (planned) console.log(`[agent] one request in ${planned.ms} ms`);
       if (planned?.plan)
