@@ -483,6 +483,15 @@ requirements:
       - 'file: bench/llm/fill.ts'
     device: 'docs/retest/claude-media-seek-timers.md: step 2, cancel all timers'
     note: 'AlarmClock.ACTION_DISMISS_TIMER only dismisses a ringing timer (API 28) and Google Clock ignores it; no public intent cancels a running countdown, so it opens the timers.'
+  - id: sorter-prompt-size
+    req: 'The kept sorter prompt stays small: its read-in costs about 3 s per 1,000 characters on the Pixel CPU, so each sorter budget only goes down unless a bench run says otherwise'
+    source: '2026-12-08'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/prompt-sizes-test.ts'
+      - 'file: docs/BENCH.md'
+    note: 'Tightened below the size before the phone-check change (kept 11,723 against 11,870); a phone number of a contact, a request for a video and a heard "text Sam ..." are said in the wording of contact_number, make_picture and the ignore line.'
   - id: digest-skip-own-ongoing
     req: 'The "what did I miss" digest skips Sidekick''s own notifications and ongoing or progress notifications (a model download)'
     source: '2026-12-07'
