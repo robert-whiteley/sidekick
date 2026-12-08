@@ -453,7 +453,7 @@ flow_delete_confirm() {
 # picker; the log must show every format check ok (src/backup/self-check.ts), then "made:".
 # Docs: docs/retest/feat-data-restore.md rows 1 to 4. Run by name: `-f flows=backup` on android-emu/backup.
 flow_backup() {
-  local pass='emulator passphrase 1' i
+  local pass='emulatorpassphrase1' i
   # What a stage looks like and what the app logged, in the job log (no artefact needed).
   stage() {
     note "backup: $1"
