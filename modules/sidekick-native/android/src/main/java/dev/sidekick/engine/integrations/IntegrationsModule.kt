@@ -50,6 +50,12 @@ class IntegrationsModule : Module() {
     Function("sendSms") { number: String, text: String -> Telephony.sendSms(context, number, text) }
     Function("callLog") { fromMs: Double, toMs: Double, max: Int -> Telephony.callLog(context, fromMs, toMs, max) }
 
+    // The calendar provider read directly, for when expo-calendar throws on one odd calendar (PhoneCalendar.kt).
+    Function("calendarList") { PhoneCalendar.calendars(context) }
+    Function("calendarEvents") { ids: List<String>, fromMs: Double, toMs: Double -> PhoneCalendar.events(context, ids, fromMs, toMs) }
+    Function("calendarInsert") { calendarId: String, fields: String -> PhoneCalendar.insert(context, calendarId, fields) }
+    Function("calendarDelete") { eventId: String -> PhoneCalendar.delete(context, eventId) }
+
     // Phone controls (PhoneControls.kt).
     Function("launchableApps") { PhoneControls.launchableApps(context) }
     Function("openApp") { pkg: String -> PhoneControls.openApp(context, activity, pkg) }

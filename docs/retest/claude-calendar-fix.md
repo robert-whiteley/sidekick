@@ -8,6 +8,7 @@ The emulator flow `chat_calendar` puts a read-only holiday calendar, a Google-ty
 2. **[DEVICE: a real Google account]** Ask "Add lunch with Sam tomorrow at 1pm to my calendar" and tap Add. Pass: the card says it was added to your own Google calendar (its name is your account's), the event shows in the Google Calendar app, and the log has `[calendar] adding to next: … primary=1 … write=1`. Not "No calendar on this phone accepts new events".
 3. **[EMU]** `scripts/android-emu.sh run chat_calendar` (the Android emulator workflow, group chatfiles): CAL1 lists "Zebra planning", "Pelican review" and "Otter day" from the three calendars; CAL2 adds "Walrus lunch" and the flow reads it back from the provider in the primary calendar, not in the read-only or the local one.
 4. **[DEVICE: a real Google account]** Ask "What's on my calendar tomorrow?" and "Move lunch with Sam to 2pm" (it asks to confirm), then delete it from the chat. Pass: each works; the log shows `next` calls only, or `legacy` ones if the log says `next failed` or `next found no events`.
+5. **[DEVICE: the Google account with Tasks and Birthdays calendars]** With the same phone, ask "What's on my calendar this week?" again. Pass: the events listed. If the log shows `[calendar] next failed` and `legacy failed` (an odd calendar breaking expo-calendar's list), it must then show `[calendar] native: N calendars` and `[calendar] native: M events` with M above 0, and adding an event logs `adding to native` and lands in the owner's calendar.
 
 ## If it still fails
 

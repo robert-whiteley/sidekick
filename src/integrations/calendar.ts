@@ -22,6 +22,7 @@ import {
 import type { EventFields } from './types';
 
 import { Platform } from 'react-native';
+import { integrationsNative } from './native';
 
 // Loaded on use (each reaches a native module), with require so logic tests can stand in for them.
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -48,7 +49,7 @@ export { pickCalendar };
 /** One calendar as plain data, read once from whichever API listed it. */
 export type Cal = CalRow & { title: string };
 type NextCalendar = Awaited<ReturnType<Awaited<ReturnType<typeof api>>['getCalendars']>>[number];
-type Loaded = { rows: Cal[]; via: 'next' | 'legacy'; next: Map<string, NextCalendar> };
+type Loaded = { rows: Cal[]; via: 'next' | 'legacy' | 'native'; next: Map<string, NextCalendar> };
 
 type Source = { type?: string | null; name?: string | null; isLocalAccount?: boolean | null };
 
@@ -78,6 +79,74 @@ function rowOf(c: {
       ? { type: source.type, name: source.name, isLocalAccount: source.isLocalAccount }
       : null,
   };
+}
+
+/** The provider read directly (Android only); null when this build has no such read. */
+function direct() {
+  const n = Platform.OS === 'android' ? integrationsNative() : null;
+  return n?.calendarList && n.calendarEvents ? n : null;
+}
+
+/** Calendars from the provider itself: each column on its own, so one odd calendar cannot spoil the list. */
+function nativeRows(): Cal[] | null {
+  const n = direct();
+  if (!n?.calendarList) return null;
+  try {
+    const list = JSON.parse(n.calendarList()) as {
+      id: string;
+      title: string;
+      accessLevel: string;
+      visible: boolean;
+      synced: boolean;
+      primary: boolean;
+      ownerAccount: string | null;
+      sourceType: string | null;
+      sourceName: string | null;
+    }[];
+    return list.map((c) => ({
+      id: String(c.id),
+      title: c.title,
+      isPrimary: c.primary,
+      isVisible: c.visible,
+      isSynced: c.synced,
+      allowsModifications:
+        c.accessLevel === 'owner' ||
+        c.accessLevel === 'editor' ||
+        c.accessLevel === 'contributor' ||
+        c.accessLevel === 'root',
+      accessLevel: c.accessLevel as CalRow['accessLevel'],
+      ownerAccount: c.ownerAccount,
+      source: { type: c.sourceType, name: c.sourceName, isLocalAccount: c.sourceType === 'LOCAL' },
+    }));
+  } catch (e) {
+    console.log(`[calendar] native failed: ${errorLabel(e)}`);
+    return null;
+  }
+}
+
+/** Adds the event through the provider; its id, or '' when refused. */
+function nativeInsert(calendarId: string, f: EventFields): string {
+  const n = direct();
+  if (!n?.calendarInsert) return '';
+  const d = eventDetails(f);
+  try {
+    return n.calendarInsert(
+      calendarId,
+      JSON.stringify({
+        title: f.title,
+        start: d.startDate.getTime(),
+        end: d.endDate.getTime(),
+        allDay: !!f.allDay,
+        location: f.location || '',
+        timeZone: d.timeZone,
+        repeat: f.repeat ?? '',
+        remind: f.remind ?? -1,
+      }),
+    );
+  } catch (e) {
+    console.log(`[calendar] native insert failed: ${errorLabel(e)}`);
+    return '';
+  }
 }
 
 const logCalendars = (via: string, rows: Cal[]) => {
@@ -119,12 +188,20 @@ async function loadCalendars(need: 'read' | 'write'): Promise<Loaded> {
       rowOf(c as never),
     );
     logCalendars('legacy', rows);
-    if (rows.some(usable) || !loaded) return { rows, via: 'legacy', next: new Map() };
+    if (rows.some(usable)) return { rows, via: 'legacy', next: new Map() };
+    if (!loaded) loaded = { rows, via: 'legacy', next: new Map() };
   } catch (e) {
     console.log(`[calendar] legacy failed: ${errorLabel(e)}`);
-    if (!loaded) throw failure ?? e;
+    failure = failure ?? e;
   }
-  return loaded;
+  // Both expo APIs failed or found nothing usable: the provider read directly.
+  const rows = nativeRows();
+  if (rows) {
+    logCalendars('native', rows);
+    if (rows.some(usable) || !loaded) return { rows, via: 'native', next: new Map() };
+  }
+  if (loaded) return loaded;
+  throw failure;
 }
 
 /** What an event is, read once from either API's object. */
@@ -165,13 +242,30 @@ function rawEvent(e: {
   };
 }
 
-/** The events of [ids] between [from] and [to]: the next API, else (Android) the legacy one. */
+/** What the provider's JSON rows are, as events. */
+function nativeEvents(ids: string[], from: number, to: number): RawEvent[] | null {
+  const n = direct();
+  if (!n?.calendarEvents) return null;
+  try {
+    return (JSON.parse(n.calendarEvents(ids, from, to)) as RawEvent[]).map((e) => ({
+      ...e,
+      id: String(e.id),
+      calendarId: String(e.calendarId),
+    }));
+  } catch (e) {
+    console.log(`[calendar] native events failed: ${errorLabel(e)}`);
+    return null;
+  }
+}
+
+/** The events of [ids] between [from] and [to]: the next API, else (Android) the legacy one, else the provider itself. */
 async function fetchEvents(loaded: Loaded, ids: string[], from: number, to: number) {
   if (!ids.length) return [];
+  let found: RawEvent[] = [];
   if (loaded.via === 'next') {
     try {
       const Calendar = await api();
-      const found = (await Calendar.listEvents(ids, new Date(from), new Date(to))).map((e) =>
+      found = (await Calendar.listEvents(ids, new Date(from), new Date(to))).map((e) =>
         rawEvent(e as never),
       );
       if (found.length || Platform.OS !== 'android') return found;
@@ -182,10 +276,23 @@ async function fetchEvents(loaded: Loaded, ids: string[], from: number, to: numb
       if (Platform.OS !== 'android') throw e;
     }
   }
-  const legacy = await legacyApi();
-  return (await legacy.getEventsAsync(ids, new Date(from), new Date(to))).map((e) =>
-    rawEvent(e as never),
-  );
+  if (loaded.via !== 'native') {
+    try {
+      const legacy = await legacyApi();
+      found = (await legacy.getEventsAsync(ids, new Date(from), new Date(to))).map((e) =>
+        rawEvent(e as never),
+      );
+      if (found.length || Platform.OS !== 'android') return found;
+      console.log('[calendar] legacy found no events; trying native');
+    } catch (e) {
+      console.log(`[calendar] legacy events failed: ${errorLabel(e)}`);
+      if (!direct()) throw e;
+    }
+  }
+  const direct_ = nativeEvents(ids, from, to);
+  if (!direct_) return found;
+  console.log(`[calendar] native: ${direct_.length} events`);
+  return direct_;
 }
 
 /**
@@ -213,13 +320,20 @@ export async function readEvents(from: number, to: number) {
 async function onEvent<T>(
   next: (Calendar: Awaited<ReturnType<typeof api>>) => Promise<T>,
   legacyFn: (legacy: Awaited<ReturnType<typeof legacyApi>>) => Promise<T>,
+  lastResort?: () => Promise<T>,
 ): Promise<T> {
   try {
     return await next(await api());
   } catch (e) {
     if (Platform.OS !== 'android') throw e;
     console.log(`[calendar] next event call failed: ${errorLabel(e)}; trying legacy`);
-    return legacyFn(await legacyApi());
+    try {
+      return await legacyFn(await legacyApi());
+    } catch (e2) {
+      if (!lastResort) throw e2;
+      console.log(`[calendar] legacy event call failed: ${errorLabel(e2)}; trying native`);
+      return lastResort();
+    }
   }
 }
 
@@ -312,27 +426,49 @@ export async function saveEvent(f: EventFields): Promise<SavedEvent> {
   let id: string;
   let invite: (p: { email: string; name: string }) => Promise<unknown>;
   const nextCal = loaded.next.get(cal.id);
-  if (nextCal) {
-    const ev = await nextCal.createEvent(eventDetails(f));
-    id = String(ev.id);
-    invite = (p) =>
-      ev.createAttendee({
-        email: p.email,
-        name: p.name,
-        role: 'attendee',
-        type: 'person',
-      } as never);
+  const viaProvider = () => {
+    const made = nativeInsert(cal.id, f);
+    if (!made) throw new Error('The phone would not save the event');
+    console.log('[calendar] native: event added');
+    // The calendar app's own invitations need the expo API; the event is saved without them.
+    return made;
+  };
+  const noInvites = () => Promise.reject(new Error('no invitations from here'));
+  if (loaded.via === 'native') {
+    id = viaProvider();
+    invite = noInvites;
   } else {
-    const legacy = await legacyApi();
-    id = await legacy.createEventAsync(cal.id, legacyDetails(f) as never);
-    invite = (p) =>
-      legacy.createAttendeeAsync(id, {
-        email: p.email,
-        name: p.name,
-        role: 'attendee',
-        status: 'none',
-        type: 'person',
-      } as never);
+    try {
+      if (nextCal) {
+        const ev = await nextCal.createEvent(eventDetails(f));
+        id = String(ev.id);
+        invite = (p) =>
+          ev.createAttendee({
+            email: p.email,
+            name: p.name,
+            role: 'attendee',
+            type: 'person',
+          } as never);
+      } else {
+        const legacy = await legacyApi();
+        const made = await legacy.createEventAsync(cal.id, legacyDetails(f) as never);
+        id = made;
+        invite = (p) =>
+          legacy.createAttendeeAsync(made, {
+            email: p.email,
+            name: p.name,
+            role: 'attendee',
+            status: 'none',
+            type: 'person',
+          } as never);
+      }
+    } catch (e) {
+      // Android: the provider itself takes the event when the expo call throws.
+      if (!direct()?.calendarInsert) throw e;
+      console.log(`[calendar] create failed: ${errorLabel(e)}; trying native`);
+      id = viaProvider();
+      invite = noInvites;
+    }
   }
   // Android: the invitation goes out through the calendar's own account.
   for (const p of f.invite ?? []) {
@@ -374,6 +510,9 @@ export async function deleteEvents(ids: string[]): Promise<{ deleted: string[]; 
       await onEvent<unknown>(
         async (Calendar) => (await Calendar.ExpoCalendarEvent.get(id)).delete(),
         (legacy) => legacy.deleteEventAsync(id),
+        async () => {
+          if (!integrationsNative()?.calendarDelete?.(id)) throw new Error('not deleted');
+        },
       );
       deleted.push(id);
     } catch {
