@@ -29,25 +29,18 @@ let mockBytes = 0;
 jest.mock('expo-crypto', () => ({
   getRandomBytes: (n: number) => new Uint8Array(n).fill(++mockBytes),
 }));
-const mockMove = jest.fn();
 let mockFiles: string[] = [];
-jest.mock('expo-file-system', () => ({
-  File: class {
-    uri: string;
-    exists: boolean;
-    constructor(uri: string) {
-      this.uri = uri;
-      this.exists = mockFiles.includes(uri);
-    }
-    move = (to: { uri: string }) => mockMove(this.uri, to.uri);
-    size = mockSize;
-    delete = () => mockDelete(this.uri);
-    copy = (to: { uri: string }) => mockCopy(this.uri, to.uri);
+let mockCopy = jest.fn();
+const mockDelete = jest.fn();
+// The native module's plain file steps (expo-file-system refuses the database folder on Android).
+jest.mock('../modules/sidekick-native', () => ({
+  default: {
+    fileExists: (p: string) => mockFiles.includes(p),
+    copyFile: (a: string, b: string) => mockCopy(a, b),
+    deleteFile: (p: string) => mockDelete(p),
   },
 }));
-let mockSize = 1000;
-const mockCopy = jest.fn();
-const mockDelete = jest.fn();
+let mockPages = 1000;
 
 function fakeDb(opts: { readable: boolean; path?: string }): FakeDb {
   return {
@@ -70,12 +63,11 @@ beforeEach(() => {
   jest.resetModules();
   mockOpen.mockReset();
   mockSetItem.mockClear();
-  mockMove.mockClear();
-  mockCopy.mockClear();
+  mockCopy = jest.fn();
   mockDelete.mockClear();
-  mockSize = 1000;
+  mockPages = 1000;
   mockKeychain = null;
-  mockFiles = ['file:///data/memory.db'];
+  mockFiles = ['/data/memory.db'];
 });
 
 test('first run: callers at the same moment share one open and one key', async () => {
@@ -115,10 +107,11 @@ test('a file its key cannot read is set aside and a new memory starts, with a no
   const { notices } = loadNotices();
   expect(await getDb()).toBe(good);
   expect(bad.close).toHaveBeenCalled();
-  expect(mockMove).toHaveBeenCalledWith(
-    'file:///data/memory.db',
-    expect.stringMatching(/^file:\/\/\/data\/memory\.db\.unreadable-\d+$/),
+  expect(mockCopy).toHaveBeenCalledWith(
+    '/data/memory.db',
+    expect.stringMatching(/^\/data\/memory\.db\.unreadable-\d+$/),
   );
+  expect(mockDelete).toHaveBeenCalledWith('/data/memory.db');
   expect(notices.all.map((n) => n.key)).toContain('memory-reset');
 });
 
@@ -132,7 +125,7 @@ test('other open errors are not mistaken for a lost key', async () => {
   }));
   const { getDb } = loadDb();
   await expect(getDb()).rejects.toThrow('disk I/O error');
-  expect(mockMove).not.toHaveBeenCalled();
+  expect(mockCopy).not.toHaveBeenCalled();
 });
 
 test('after closeDb (Delete all my data) nothing opens the file again', async () => {
@@ -147,7 +140,7 @@ test('after closeDb (Delete all my data) nothing opens the file again', async ()
 test('the file goes aside with its journal files, its path encoded (a space on iPhone)', async () => {
   mockKeychain = 'cd'.repeat(32);
   const dir = '/var/app/Library/Application Support/sidekick/data';
-  const enc = 'file:///var/app/Library/Application%20Support/sidekick/data/memory.db';
+  const enc = `${dir}/memory.db`;
   mockFiles = [enc, `${enc}-wal`, `${enc}-shm`];
   mockOpen
     .mockReturnValueOnce(fakeDb({ readable: false, path: `${dir}/memory.db` }))
@@ -156,9 +149,9 @@ test('the file goes aside with its journal files, its path encoded (a space on i
     .mockReturnValueOnce(fakeDb({ readable: true }));
   const { getDb } = loadDb();
   await getDb();
-  const moved = mockMove.mock.calls.map((c) => c[0]);
+  const moved = mockCopy.mock.calls.map((c) => c[0]);
   expect(moved).toEqual([enc, `${enc}-wal`, `${enc}-shm`]);
-  expect(mockMove.mock.calls[1][1]).toMatch(/memory\.db\.unreadable-\d+-wal$/);
+  expect(mockCopy.mock.calls[1][1]).toMatch(/memory\.db\.unreadable-\d+-wal$/);
 });
 
 test('a new file that still cannot be read fails plainly, without a new-memory notice', async () => {
@@ -201,6 +194,8 @@ function passphraseFile(rekeyed: { fresh: FakeDb | null }, freshOk = true) {
   const old = fakeDb({ readable: true, path: '/data/memory.db' });
   old.executeSync.mockImplementation((sql: string) => {
     if (sql.startsWith('SELECT count(*)')) return { rows: [{ n: 7 }] };
+    if (sql === 'PRAGMA page_count') return { rows: [{ page_count: mockPages }] };
+    if (sql === 'PRAGMA page_size') return { rows: [{ page_size: 1024 }] };
     if (sql === 'PRAGMA journal_mode') return { rows: [{ journal_mode: 'wal' }] };
     return { rows: [] };
   });
@@ -221,40 +216,35 @@ function passphraseFile(rekeyed: { fresh: FakeDb | null }, freshOk = true) {
 
 test('an older file is re-keyed to the raw key once, with a copy kept until it reads back', async () => {
   mockKeychain = 'ab'.repeat(32);
-  mockFiles = ['file:///data/memory.db'];
+  mockFiles = ['/data/memory.db'];
   const r = { fresh: null as FakeDb | null };
   const old = passphraseFile(r);
   const { getDb } = loadDb();
   expect(await getDb()).toBe(r.fresh);
   expect(old.executeSync).toHaveBeenCalledWith('PRAGMA journal_mode = DELETE');
   expect(old.executeSync).toHaveBeenCalledWith(`PRAGMA rekey = "x'${'ab'.repeat(32)}'"`);
-  expect(mockCopy).toHaveBeenCalledWith(
-    'file:///data/memory.db',
-    'file:///data/memory.db.pre-rekey',
-  );
+  expect(mockCopy).toHaveBeenCalledWith('/data/memory.db', '/data/memory.db.pre-rekey');
   // WAL put back; the copy removed only after the check.
   expect(r.fresh?.executeSync).toHaveBeenCalledWith('PRAGMA journal_mode = WAL');
-  expect(mockMove).not.toHaveBeenCalled();
+  expect(mockCopy).toHaveBeenCalledTimes(1);
+  expect(mockDelete).toHaveBeenCalledWith('/data/memory.db.pre-rekey');
 });
 
 test('a re-key that does not read back the same is undone from the copy', async () => {
   mockKeychain = 'ab'.repeat(32);
-  mockFiles = ['file:///data/memory.db', 'file:///data/memory.db.pre-rekey'];
+  mockFiles = ['/data/memory.db', '/data/memory.db.pre-rekey'];
   const r = { fresh: null as FakeDb | null };
   passphraseFile(r, false);
   const { getDb } = loadDb();
   await getDb();
   // The copy goes back over the file; nothing is set aside as unreadable.
-  expect(mockMove).toHaveBeenCalledWith(
-    'file:///data/memory.db.pre-rekey',
-    'file:///data/memory.db',
-  );
+  expect(mockCopy).toHaveBeenCalledWith('/data/memory.db.pre-rekey', '/data/memory.db');
 });
 
 test('a file too big to copy stays on its passphrase', async () => {
   mockKeychain = 'ab'.repeat(32);
-  mockFiles = ['file:///data/memory.db'];
-  mockSize = 500 * 1024 * 1024;
+  mockFiles = ['/data/memory.db'];
+  mockPages = 500 * 1024;
   const r = { fresh: null as FakeDb | null };
   const old = passphraseFile(r);
   const { getDb } = loadDb();

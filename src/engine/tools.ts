@@ -46,6 +46,7 @@ import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { gateTool } from './approvals';
+import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
 import {
@@ -362,6 +363,7 @@ export async function runTool(
   // The one approval gate: every tool call passes it before its handler runs (approvals.ts).
   const gate = await gateTool(name, a, ctx, toolByName(name)?.risk);
   if (!gate.ok) return { kind: 'reply', text: gate.text };
+  noteToolStarting(name, a, toolByName(name)?.risk);
   const outcome = await toolOutcome(name, a, question, ctx, now);
   noteToolResult(name, a, outcome, ctx, now.getTime());
   return outcome;
