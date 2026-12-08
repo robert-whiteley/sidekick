@@ -91,7 +91,7 @@ jobs:
       # Everything that goes into the APK (the app's code and assets, the native module, the
       # config plugins, packages, the bench cases the app carries); not the tests, docs or scripts.
       - id: key
-        run: echo "key=emu-apk-${{ hashFiles('src/**', 'modules/**', 'plugins/**', 'bench/**', '!bench/h2h/**', 'assets/**', 'app.json', 'package.json', 'package-lock.json', 'index.js', 'tsconfig.json', '.nvmrc') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=emu-apk-${{ hashFiles('src/**', 'modules/**', 'third_party/litertlm/maven/**', 'plugins/**', 'bench/**', '!bench/h2h/**', 'assets/**', 'app.json', 'package.json', 'package-lock.json', 'index.js', 'tsconfig.json', '.nvmrc') }}" >> "$GITHUB_OUTPUT"
       - id: apk
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -400,7 +400,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: key
-        run: echo "key=emu-vapk-${{ hashFiles('src/**', 'modules/**', 'plugins/**', 'bench/**', '!bench/h2h/**', 'assets/**', 'app.json', 'package.json', 'package-lock.json', 'index.js', 'tsconfig.json', '.nvmrc', 'scripts/video-fixtures/patch-debug-bundle.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=emu-vapk-${{ hashFiles('src/**', 'modules/**', 'third_party/litertlm/maven/**', 'plugins/**', 'bench/**', '!bench/h2h/**', 'assets/**', 'app.json', 'package.json', 'package-lock.json', 'index.js', 'tsconfig.json', '.nvmrc', 'scripts/video-fixtures/patch-debug-bundle.sh') }}" >> "$GITHUB_OUTPUT"
       - id: cache
         if: ${{ !inputs.rebuild }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
