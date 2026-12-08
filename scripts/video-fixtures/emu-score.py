@@ -299,6 +299,9 @@ WORDS.update({'no': 0, 'none': 0})
 
 
 def numbers_in(answer):
+    # Clock times (the labels of the pictures shown above the words, "Photo from 20:46") are no
+    # count: "20:35:02 … There are eight traffic cones" was read as 20 (video_count C3k, 7 Dec).
+    answer = re.sub(r'\b\d{1,2}:\d{2}(?::\d{2})?\b', ' ', answer)
     out = []
     for m in re.finditer(r'\b(\d+(?:\.\d+)?|' + '|'.join(w for w in WORDS if w not in ('no', 'none')) + r')\b', answer, re.I):
         v = m.group(1).lower()
@@ -528,6 +531,7 @@ def selftest():
         if not cond:
             fails.append(name)
 
+    check('a count is not read from the pictures\' clock labels', numbers_in('20:35:02 20:46 Photo from 20:46 There are eight traffic cones.') == [8])
     check('last_run drops an earlier replay', last_run([(1, 10.0), (2, 50.0), (3, 0.5), (4, 1.5)]) == [(3, 0.5), (4, 1.5)])
     import tempfile
     with tempfile.NamedTemporaryFile('w', suffix='.log', delete=False) as t:

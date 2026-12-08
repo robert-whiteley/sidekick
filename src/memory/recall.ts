@@ -32,6 +32,8 @@ import {
   needsVerify,
   rank,
   sightings,
+  countReply,
+  seenCount,
   sortOf,
   spanSummary,
   summaryPictures,
@@ -117,6 +119,8 @@ export type RecallDeps = {
   anyFrames?: (from: number, to: number) => Promise<boolean>;
   /** The recap's strip of pictures over a span (scene key frames, then frames), if any. */
   strip?: (from: number, to: number) => Promise<ChatMedia[] | undefined>;
+  /** Gemma counts one thing in one image: "how many X?" → its reply (for a count). */
+  count?: (imagePath: string, what: string) => Promise<string>;
   /** Gemma looks at one image: "does it show X?" → its reply. */
   look: (imagePath: string, what: string) => Promise<string>;
   frameWindow: () => number;
@@ -254,7 +258,17 @@ export async function recallContext(
 
   // Gemma checks the top matches by looking at them, only when the search was unsure.
   let looked = 0;
-  if (plan.includes('verify') && !browsed && what && (unsure || needsVerify(ranked, threshold))) {
+  // A count looks at its best sightings every time, asking how many are in each: a picture that
+  // holds none drops out (as a "no" would) and the most in one picture counts a group seen
+  // together. No more looks than a check makes (VERIFY_MAX).
+  const countLooks = counting && !!deps.count;
+  let inOnePicture: number | null = null;
+  if (
+    plan.includes('verify') &&
+    !browsed &&
+    what &&
+    (countLooks || unsure || needsVerify(ranked, threshold))
+  ) {
     const checked: FrameHit[] = [];
     const rejected = new Set<number>();
     looked = 0;
@@ -272,10 +286,20 @@ export async function recallContext(
         continue;
       }
       looked++;
-      const keep = await deps
-        .look(m.path, what)
-        .then(unsure ? verifySays : verifyKeeps)
-        .catch(() => !unsure);
+      const keep = countLooks
+        ? await deps.count!(m.path, what)
+            .then((reply) => {
+              const n = countReply(reply);
+              // Each picture's count, for reading a count miss on the emulator (video_count C3*).
+              console.log(`[recall] count look ${looked}: ${n ?? 'no number'}`);
+              if (n != null && n > 0) inOnePicture = Math.max(inOnePicture ?? 0, n);
+              return n == null ? !unsure : n > 0;
+            })
+            .catch(() => !unsure)
+        : await deps
+            .look(m.path, what)
+            .then(unsure ? verifySays : verifyKeeps)
+            .catch(() => !unsure);
       if (keep) checked.push(m);
       else rejected.add(m.id);
       confirmed ||= keep;
@@ -317,7 +341,7 @@ export async function recallContext(
     };
   }
   const top = ranked[0];
-  const count = counting ? groups.length : undefined;
+  const count = counting ? seenCount(groups.length, inOnePicture) : undefined;
 
   let images: string[];
   let consecutive = false;
@@ -351,6 +375,8 @@ export async function recallContext(
     consecutive,
     what,
     count,
+    sightings: counting ? groups.length : undefined,
+    inOnePicture: counting ? inOnePicture : undefined,
     read,
     place,
     moving,
@@ -444,6 +470,15 @@ const phoneDeps: RecallDeps = {
   heard: heardBetween,
   anyFrames: anyFramesBetween,
   moving: movingAt,
+  async count(path, what) {
+    const { text } = await askLlm(
+      `How many ${what} are in this image? Answer with one number only.`,
+      path,
+      () => {},
+      { system: SYSTEM_PROMPT, maxTokens: 4, scratch: true },
+    );
+    return text;
+  },
   async look(path, what) {
     const { text } = await askLlm(
       `Does this image show ${what}? Answer only yes or no.`,

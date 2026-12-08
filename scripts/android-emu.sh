@@ -161,12 +161,19 @@ wait_log() {
 # ask <question>: types it into the chat and sends it; then waits for its answer to finish.
 # The question box: its placeholder follows what is attached (nothing, a file, a picture, the screen).
 ASK_FIELD="^(Ask Sidekick|Ask about it|What's on my screen\\?|What's in this picture\\?|What am I looking at\\?)\$"
+# tap_field: the question box itself (a chip or a bubble with the same words is not it).
+tap_field() {
+  local c
+  c=$(dump && python3 "$UI" field "$DUMP" "$ASK_FIELD") || { note "no question box on screen"; return 1; }
+  # shellcheck disable=SC2086
+  A shell input tap $c
+}
 send() {
   # While an answer streams, the screen never settles and uiautomator often can't read it, so
   # this reads the screen only when it must: the field is tapped only when the keyboard is down,
   # and the message goes with the Send button (the keyboard's Return is a new line).
   if ! A shell dumpsys input_method | grep -q 'mInputShown=true'; then
-    tap "$ASK_FIELD" || { home && tap "$ASK_FIELD"; } || return 1
+    tap_field || { home && tap_field; } || return 1
     sleep 1
   fi
   type_text "$1"
@@ -722,7 +729,7 @@ ask_pick() {
 send_double() {
   local c n
   n=$(($(answers) + 1))
-  tap '^(Ask Sidekick|Ask about it)$' || return 1
+  tap_field || return 1
   sleep 1
   type_text "$1"
   sleep 2

@@ -247,6 +247,50 @@ export function verifyKeeps(reply: string): boolean {
   return !/^\W*no\b/i.test(reply.trim());
 }
 
+const NUMBER_WORDS = [
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+  'thirteen',
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+  'twenty',
+];
+
+/** Gemma's count of a thing in one picture ("8", "Eight.", "none"), or null when it gave none. */
+export function countReply(reply: string): number | null {
+  const r = reply.trim().toLowerCase();
+  const digits = /\d+/.exec(r);
+  if (digits) return Number(digits[0]);
+  if (/^\W*(no|none)\b/.test(r)) return 0;
+  const word = (r.match(/[a-z]+/g) ?? []).find((w) => NUMBER_WORDS.includes(w));
+  return word ? NUMBER_WORDS.indexOf(word) : null;
+}
+
+/**
+ * How many were seen: separate sightings count things passed one after another (gates, posts),
+ * the most counted in one picture counts a group seen together (a flock, a row of cones). The
+ * larger is the answer; neither alone covers both (video_count C3s answered "two sheep" from
+ * two sightings of a flock of 12, 7 Dec).
+ */
+export function seenCount(sightings: number, mostInOnePicture: number | null): number {
+  return Math.max(sightings, mostInOnePicture ?? 0);
+}
+
 /** For frames that did not stand out (recall's nearest, checked): only a clear yes keeps one. */
 export function verifySays(reply: string): boolean {
   return /^\W*yes\b/i.test(reply.trim());
@@ -317,8 +361,11 @@ export type Bundle = {
   frames: number;
   consecutive?: boolean;
   what?: string;
-  /** Separate sightings, for a count. */
+  /** How many were seen, for a count (seenCount). */
   count?: number;
+  /** Separate sightings, and the most Gemma counted in one picture, behind `count`. */
+  sightings?: number;
+  inOnePicture?: number | null;
   /** The text read in the best frame (exact characters). */
   read?: string | null;
   place?: string | null;
@@ -365,7 +412,16 @@ export function bundlePrompt(b: Bundle, now: number = Date.now()): string {
   }
   const lines: string[] = [];
   const first = b.at[0];
-  if (b.count != null)
+  if (b.count != null && b.inOnePicture != null)
+    lines.push(
+      `Camera memory: ${b.count} ${b.what ?? 'of it'} seen (the most in one picture: ${b.inOnePicture}; ${b.sightings ?? b.at.length} separate sighting${(b.sightings ?? b.at.length) === 1 ? '' : 's'}, at ${b.at
+        .slice(0, 12)
+        .map((t) => whenText(t, now))
+        .join(
+          ', ',
+        )}${b.at.length > 12 ? ', …' : ''}). Answer with this count; say "about" if unsure.`,
+    );
+  else if (b.count != null)
     lines.push(
       `Camera memory: ${b.count} separate sighting${b.count === 1 ? '' : 's'} of ${b.what ?? 'it'}, at ${b.at
         .slice(0, 12)
