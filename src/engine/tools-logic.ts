@@ -354,6 +354,7 @@ export const TOOLS: ToolSpec[] = [
       what: req('what to look for, in a few words'),
       type: oneOf(['photo', 'file', 'any']),
       newest: { type: 'boolean', desc: 'true if the latest or most recent one is wanted' },
+      several: { type: 'boolean', desc: 'true if the request compares or adds up several files' },
       from: when('start, if a time is meant'),
       to: when('end'),
     },

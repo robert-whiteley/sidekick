@@ -373,6 +373,7 @@ async function toolOutcome(
           what: str(a.what) || question,
           type: type === 'photo' || type === 'file' ? type : 'any',
           newest: a.newest === true,
+          several: a.several === true,
           from: a.from as number | undefined,
           to: a.to as number | undefined,
         },
