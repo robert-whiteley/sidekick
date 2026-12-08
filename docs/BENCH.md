@@ -3269,3 +3269,18 @@ routed to translate by the small sorter, so the phrase does not yet make the mod
 download a pack from voice. The language packs page and the automatic travel offer do not depend on
 it. No existing translate case regressed. Next: try a clearer example in the sorter map line, or
 accept the page as the main route.
+
+### Language packs: routing follow-up (8 Dec 2026)
+
+One sorter example ("Get Italian ready to use offline" -> translate) and a translate line that
+says "language pack"; two near-duplicate examples dropped ("How many cyclists did I pass?", "What
+else are you able to do?") so the prompt budgets stand. Cloud bench, branch
+`claude/language-packs-routing`: decide 200/223 (tune 163/177, held out 37/46), fill 396/452 after
+the retry (375 first try); before, on main with the packs: decide 198, fill 398. The three first
+`pack-*` cases (French, German pack, Japan trip) all route to translate. Three more phrasings,
+written after the example and not tuned on: Korean ("install Korean for offline translation")
+passes; "Get the Italian pack before my trip" (lookup) and "I'm flying to Madrid, can you grab
+Spanish ahead of time?" (answer) miss, so 4 of 6 overall. A run that dropped "Wake me at quarter
+past six" instead went to 194 with three alarm cases becoming reminders: that example stays.
+Spoken pack requests are still not reliable for every wording; the language packs page and the
+travel card are the dependable routes.
