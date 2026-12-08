@@ -355,6 +355,7 @@ object Voice {
     if (out.playState != AudioTrack.PLAYSTATE_PLAYING) out.flush()
     val start = System.nanoTime()
     var firstChunkMs = -1L
+    var playNs = 0L
     val audio =
       engine.generateWithConfigAndCallback(
         text,
@@ -363,7 +364,9 @@ object Voice {
           if (gen != generation.get()) return@TtsChunks 0 // stopped: end generation
           if (firstChunkMs < 0) firstChunkMs = (System.nanoTime() - start) / 1_000_000
           if (out.playState != AudioTrack.PLAYSTATE_PLAYING) out.play()
+          val w0 = System.nanoTime()
           out.write(chunk, 0, chunk.size, AudioTrack.WRITE_BLOCKING)
+          playNs += System.nanoTime() - w0
           1
         },
       )
@@ -372,6 +375,9 @@ object Voice {
     // the first sound took.
     val audioSec = audio.samples.size.toFloat() / audio.sampleRate
     Log.i(TAG, "pocket: ${"%.2f".format(audioSec)} s audio, first sound $firstChunkMs ms")
+    // Time spent making sound, without the waiting for the speaker to play what was written.
+    val synthMs = ((System.nanoTime() - start) - playNs) / 1_000_000
+    Hw.log("tts", "backend" to "cpu", "synthOnly" to "${synthMs}ms", "audio" to "${(audioSec * 1000).toLong()}ms", "firstSound" to "${firstChunkMs}ms")
     if (pending.get() <= 1) drain(out)
     return true
   }

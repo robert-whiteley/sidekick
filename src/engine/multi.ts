@@ -15,6 +15,10 @@ export async function splitRequest(
     system: SPLIT_SYSTEM,
     maxTokens: SPLIT_MAX_TOKENS,
     scratch: true,
+    // Kept read in like the other side prompts (the phone keeps five, LlmEngine MAX_BASES: the
+    // chat's, the sorter's, the reply pass's and this): read fresh each time it was ~600 tokens
+    // of prefill before the first part (Pixel 5, 7 Dec: the split took 51.9 s).
+    cacheSystem: true,
   });
   return { parts: parseSplit(text, question), ms: Date.now() - t0, reply: text.trim() };
 }

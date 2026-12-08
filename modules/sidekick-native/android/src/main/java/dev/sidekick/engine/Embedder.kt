@@ -25,7 +25,9 @@ object Embedder {
   fun embed(ctx: Context, modelPath: String, texts: List<String>, dims: Int): List<FloatArray> =
     withLoaded(ctx, modelPath) { e ->
       val opts = EmbeddingOptions(normalize = true, outputSize = dims)
+      val t0 = System.nanoTime()
       texts.map { e.computeEmbedding(listOf(InputData.Text(it)), opts).embedding }
+        .also { Hw.log("embed-text", "backend" to "cpu", "n" to texts.size, "ms" to (System.nanoTime() - t0) / 1_000_000) }
     }
 
   /** Photo vectors (same space as [embed]); each photo is shrunk to [IMAGE_EDGE] px first. */
@@ -33,8 +35,10 @@ object Embedder {
     withLoaded(ctx, modelPath) { e ->
       val opts = EmbeddingOptions(normalize = true, outputSize = dims)
       photoPaths.map { p ->
+        val t0 = System.nanoTime()
         val small = ModelImage.prepare(p, IMAGE_EDGE, "embed-input.jpg")
         e.computeEmbedding(listOf(InputData.Image(File(small).readBytes())), opts).embedding
+          .also { Hw.log("embed-photo", "backend" to "cpu", "ms" to (System.nanoTime() - t0) / 1_000_000) }
       }
     }
 
@@ -86,7 +90,9 @@ object Embedder {
     Ocr.unload() // small, but frees room for a big model; reloads on the next photo
     if (mustBeAlone(ctx)) Engines.llm(ctx).unload()
     val e = EmbeddingEngine(EmbeddingEngineConfig(modelPath = modelPath, backend = Backend.CPU(), visionBackend = Backend.CPU(), cacheDir = modelCacheDir(ctx)))
+    val t0 = System.nanoTime()
     e.initialize()
+    Hw.log("embedder", "backend" to "cpu", "init" to "${(System.nanoTime() - t0) / 1_000_000}ms")
     pruneModelCache(modelCacheDir(ctx), modelPath)
     engine = e
     path = modelPath

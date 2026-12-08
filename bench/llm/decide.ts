@@ -154,6 +154,9 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['ph-rotation-lock', 'Stop the screen rotating when I turn the phone', ['do:phone_setting']],
   ['ph-timeout', 'Make the screen turn off after two minutes', ['do:phone_setting']],
   ['ph-airplane', 'Go into airplane mode', ['do:phone_setting']],
+  // Asked, not changed (Pixel 5, 7 Dec: it opened the settings page instead of answering).
+  ['ph-airplane-q', 'Is airplane mode on?', ['do:phone_info']],
+  ['ph-nfc-q', 'Is NFC on?', ['do:phone_info']],
   // With the live camera on (its preview open; phone-fixes-1, 1.0.3): about what it sees, and
   // a request that isn't.
   // vc13 (30 Nov): forgetting went to a plain answer that said it was done; cups to grams was
@@ -665,9 +668,8 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
   ['file-ans-what', 'What does this document say about refunds?', ['answer'], { file: true }],
   ['file-ans-quiz', 'Quiz me on this chapter', ['answer'], { file: true }],
   // A file docked from earlier is not what every later question is about (Pixel: "Where did I
-  // park?" answered from a story). My own life or the web is sorted as without a file.
+  // park?" answered from a story). My own life is sorted as without a file; a web pick still reads the file (F01).
   ['file-away-memory', 'Where did I park?', ['answer'], { file: true }],
-  ['file-away-lookup', 'What is the price of gold right now?', ['lookup'], { file: true }],
   ['file-ans-photo', 'How much did I spend in total?', ['answer'], { photo: true }],
   // Several photos or files sent with one request (many-inputs.ts): the sorter sees a photo or a
   // file attached, as with one.

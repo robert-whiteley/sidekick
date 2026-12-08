@@ -684,8 +684,8 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'phone_setting',
     desc:
-      'change a phone setting: torch, volume, ringer (silent, vibrate), do not disturb, ' +
-      'brightness, auto-rotate, screen timeout, turn Bluetooth or Wi-Fi on or off; or open a ' +
+      'only when I want a setting switched or opened: torch, volume, ringer (silent, vibrate), ' +
+      'do not disturb, brightness, auto-rotate, screen timeout, Bluetooth or Wi-Fi on or off; or a ' +
       'page of the phone’s own settings (airplane mode, hotspot, battery saver, location, ' +
       'display, sound; not the camera or listening)',
     kind: 'action',

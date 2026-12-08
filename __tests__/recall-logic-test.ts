@@ -596,3 +596,68 @@ describe('counting: Gemma’s reply and the count', () => {
     expect(seenCount(3, null)).toBe(3);
   });
 });
+
+describe('counting over glances', () => {
+  const { glanceViews, glancePicks, glanceCount, sightingSpans } = jest.requireActual(
+    '../src/memory/recall-logic',
+  ) as typeof import('../src/memory/recall-logic');
+  const g = (at: number, change: number) => ({ at: at * 1000, path: `/g/${at}.jpg`, change });
+
+  test('sighting spans are padded and joined', () => {
+    expect(sightingSpans([{ at: 10_000 }, { at: 20_000 }, { at: 90_000 }], 5_000)).toEqual([
+      { from: 5_000, to: 25_000 },
+      { from: 85_000, to: 95_000 },
+    ]);
+  });
+
+  test('a held view is three or more barely changed glances; motion stands alone', () => {
+    const list = [g(0, 1), g(1, 0.2), g(2, 0.3), g(3, 0.001), g(4, 0.002), g(5, 0.001), g(6, 0.3)];
+    expect(glanceViews(list).map((v) => v.length)).toEqual([1, 1, 4, 1]);
+  });
+
+  test('picks: up to 3 inside each held view, the moving ones spread over what is left', () => {
+    const held = Array.from({ length: 12 }, (_, i) => g(i, i ? 0.001 : 0.5));
+    const moving = Array.from({ length: 20 }, (_, i) => g(20 + i, 0.2));
+    const picks = glancePicks([...held, ...moving], 8);
+    expect(picks.filter((p) => p.at < 12_000)).toHaveLength(3);
+    expect(picks).toHaveLength(8);
+  });
+
+  test('a held flock counts once, as the median (one miscount does not carry)', () => {
+    const held = [g(0, 0.5), ...Array.from({ length: 10 }, (_, i) => g(i + 1, 0.001))];
+    const counted = [
+      { at: 3000, n: 12 },
+      { at: 5000, n: 16 },
+      { at: 7000, n: 11 },
+    ];
+    expect(glanceCount(held, counted)).toBe(12);
+  });
+
+  test('fading in, then held: the held view adds only what the fade did not show', () => {
+    const list = [
+      g(0, 0.4),
+      g(1, 0.3),
+      g(2, 0.2),
+      ...Array.from({ length: 8 }, (_, i) => g(3 + i, 0.001)),
+    ];
+    const counted = [
+      { at: 0, n: 4 },
+      { at: 1000, n: 9 },
+      { at: 5000, n: 12 },
+      { at: 7000, n: 12 },
+    ];
+    expect(glanceCount(list, counted)).toBe(12);
+  });
+
+  test('a long gap starts afresh; no number anywhere is no count', () => {
+    const list = [g(0, 0.3), g(1, 0.3), g(60, 0.3)];
+    expect(
+      glanceCount(list, [
+        { at: 0, n: 2 },
+        { at: 1000, n: 2 },
+        { at: 60_000, n: 3 },
+      ]),
+    ).toBe(5);
+    expect(glanceCount(list, [{ at: 0, n: null }])).toBeNull();
+  });
+});

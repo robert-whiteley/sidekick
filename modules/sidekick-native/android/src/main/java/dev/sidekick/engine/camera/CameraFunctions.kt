@@ -14,6 +14,8 @@ fun ModuleDefinitionBuilder.cameraFrameFunctions(context: () -> Context) {
   Function("cameraFramesAt") { atMs: Double, n: Int -> LiveCapture.framesAt(context(), atMs.toLong(), n) }
   /** Up to [n] of the last 30 s of frames between two times, spread, as files; oldest first. */
   Function("cameraRingFrames") { fromMs: Double, toMs: Double, n: Int -> LiveCapture.ringFrames(context(), fromMs.toLong(), toMs.toLong(), n) }
+  /** One small picture a second from the last hour between two times (at most [n], spread; all when n <= 0): {at, path, change}. */
+  Function("cameraGlances") { fromMs: Double, toMs: Double, n: Int -> LiveCapture.glanceFrames(fromMs.toLong(), toMs.toLong(), n) }
   /** The lenses this phone really offers to apps: [{name: back|front|wide|tele, id, equivMm, facing}]. */
   Function("cameraLenses") { CameraLenses.list(context()) }
   /**

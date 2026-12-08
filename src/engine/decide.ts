@@ -212,7 +212,7 @@ export async function decideRequest(
       system: REPLY_SYSTEM,
       maxTokens: 3,
       scratch: true,
-      // Kept read in like the sorter's prompt (the phone keeps three: LlmEngine MAX_BASES). Read
+      // Kept read in like the sorter's prompt (the phone keeps five: LlmEngine MAX_BASES). Read
       // fresh each time it cost about 6 s a request on a Pixel 5; kept as a third prompt while
       // the phone kept two, it pushed the others out. Under the sorter's own prompt its examples
       // moved the sorter's picks.

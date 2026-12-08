@@ -12,3 +12,8 @@
    (sorter + arguments + action). Compare with the 7 Dec figures (split 51.9 s; parts' decides 13.6, 32.2, 12.6 s).
    Not yet cut: the cause is unconfirmed (the split prompt is read fresh each time, and a part's sorter taking 32 s
    suggests a kept prompt was evicted); these lines are for finding out.
+5. **[DEVICE: phone settings state]** Ask "Is airplane mode on?" and "Is NFC on?". Pass: `[decide] do:phone_info` and a
+   spoken answer; no settings page opens. "Go into airplane mode" still opens the page.
+6. **[DEVICE: Pixel 5 timing]** After a 3-part command, `[multi] N part(s) in X ms` (split) should drop well below
+   the 7 Dec 51.9 s on the second use (the split prompt is now kept read in); the first use still reads it.
+   Check `[decide]` of the next ordinary question is not slow (sorter prompt still kept: `[llm]` shows no new prefill).
