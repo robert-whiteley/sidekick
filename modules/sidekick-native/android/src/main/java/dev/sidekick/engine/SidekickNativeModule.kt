@@ -343,6 +343,9 @@ class SidekickNativeModule : Module() {
 
     Function("listenStart") { ListenService.startListening(context) }
 
+    // The JS has its listeners in: what the mic heard before that (early start) is handed over.
+    Function("listenJsReady") { MicLoop.jsReady() }
+
     // Listening was on when the app last ran (it stays on after the app is killed and reopened).
     Function("listenWanted") { ListenService.wanted(context) }
 

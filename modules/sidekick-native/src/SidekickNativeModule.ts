@@ -167,6 +167,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   listenSetOwnerVoice?(centroid: number[] | null): void;
   /** Starts the background listening service. Only call while the app is on screen. */
   listenStart(): void;
+  /**
+   * Android: the JS has its event listeners in. Listen's mic opens with the app's screen (before
+   * the JS runs); what it heard until now (wake word, question) is handed over in order.
+   */
+  listenJsReady?(): void;
   listenStop(): void;
   listenActive(): boolean;
   /** Android: starts a spoken answer; pass the id to voiceSay/voiceEnd. */

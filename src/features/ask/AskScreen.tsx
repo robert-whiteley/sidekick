@@ -1006,6 +1006,9 @@ export function AskScreen({
     const appState = AppState.addEventListener('change', (st) => {
       if (st === 'active') noteUserActive();
     });
+    // The listeners are in: what the mic heard since the app's screen opened (a wake word and
+    // question said during start-up) is handed over now, in order.
+    SidekickNative.listenJsReady?.();
     void loop();
     return () => {
       ended = true;
