@@ -3261,8 +3261,11 @@ counted. No model or host is new, so `THIRD_PARTY_NOTICES.md` is unchanged.
 
 Prompt budgets: the translate tool line took in "or download a language" so "download French"
 reaches it (`offline` argument, read only in the argument step). The four sorter rows grew by 24
-characters: 12,826 / 11,887 / 12,122 / 12,456 (`prompt-sizes-test.ts`). **The routing bench for
-this one phrase has not been run** (the cloud model-benches workflow needs the real model and was
-not started from this change): run `model-benches` (decide and fill) on the branch and record the
-scores here before this ships; if "download French" or any translate case regresses, drop the
-phrase and the tool still works from the language packs page.
+characters: 12,826 / 11,887 / 12,122 / 12,456 (`prompt-sizes-test.ts`). **Routing bench (model-benches, 8 Dec 2026):**
+decide 198/223 (earlier main run about 199), fill 398/452 after the retry (376 first try). The three
+new `pack-*` decide cases: 1 of 3 passes. `pack-offline` ("Can you download the German language
+pack?") and `pack-japan` ("get Japanese so it works offline") are answered or looked up instead of
+routed to translate by the small sorter, so the phrase does not yet make the model reliably
+download a pack from voice. The language packs page and the automatic travel offer do not depend on
+it. No existing translate case regressed. Next: try a clearer example in the sorter map line, or
+accept the page as the main route.
