@@ -37,6 +37,21 @@ describe('convert', () => {
 describe('date', () => {
   it('answers calendar facts', () => {
     expect(dateTool({ ask: 'today' }, now)).toBe('Today is Thursday 26 November 2026.');
+    // h2h F06: a notice period of two months, worked out in code (the day kept, or the month's last).
+    expect(dateTool({ ask: 'add_days', months: 2 }, now)).toBe(
+      '2 months after today is Tuesday 26 January 2027.',
+    );
+    expect(dateTool({ ask: 'add_days', months: 3, date: '31 December 2026' }, now)).toMatch(
+      /is Wednesday 31 March 2027\./,
+    );
+    expect(dateTool({ ask: 'add_days', months: 2, date: '31 December 2026' }, now)).toMatch(
+      /is Sunday 28 February 2027\./,
+    );
+    expect(dateTool({ ask: 'add_days', months: -1, days: -3 }, now)).toMatch(
+      /^1 month and 3 days before today is Friday 23 October 2026\./,
+    );
+    expect(dateTool({ ask: 'add_days', days: 10 }, now)).toMatch(/^10 days after today is /);
+    expect(dateTool({ ask: 'add_days' }, now)).toBeNull();
     expect(dateTool({ ask: 'days_until', date: '2026-12-25' }, now)).toMatch(/^29 days until/);
     expect(dateTool({ ask: 'days_since', date: '2026-11-20' }, now)).toMatch(/^6 days since/);
     expect(dateTool({ ask: 'weekday', date: '2027-01-01' }, now)).toMatch(/is a Friday/);

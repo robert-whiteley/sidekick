@@ -147,7 +147,7 @@ object Routines {
           ctx.packageName,
           dev.sidekick.engine.integrations.NotificationRules.blocked(ctx),
           n.visibility,
-          sbn.isOngoing,
+          dev.sidekick.engine.integrations.NotificationFilter.ongoing(sbn.isOngoing, n.flags, n.category, n.extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0) ?: 0),
           n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
         )
       ) return
