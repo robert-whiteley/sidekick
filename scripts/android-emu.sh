@@ -1130,6 +1130,13 @@ live_start() {
 capture_answer() {
   local id=$1 q=$2 before=$3
   mkdir -p "$ANS"
+  # An answer with pictures can leave the chat short of its end (the jump button shows): go to
+  # the latest message first, as a person would, or the words are below the screen (video_count
+  # C3b/C3s/C3l, 8 Dec: only the picture labels were read).
+  if has '^Scroll to the latest message$'; then
+    tap '^Scroll to the latest message$' >/dev/null
+    sleep 2
+  fi
   ftexts 2>/dev/null >"$ANS/$id.all"
   # The last lines on screen, in the log (the screenshots are artifacts; this reads without them).
   grep -v "^\s*$" "$ANS/$id.all" | tail -14 | cut -c1-300 | sed "s/^/  screen $id: /"
@@ -1176,14 +1183,22 @@ diag_memory() {
   grep -aE '\[frame\] fast|\[recall\] fast search|\[frames\] drained' "$LOGS/app.log" 2>/dev/null | tail -8 | cut -c1-260 | sed "s/^/MEMDIAG $1: /"
   grep -aE '\[look\]|\[recall\]|\[decide\] look|\[frames\]|\[sampler\]' "$LOGS/app.log" 2>/dev/null | tail -14 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
   grep -aE '\[ask\]|\[recap\]|\[watch\]' "$LOGS/app.log" 2>/dev/null | tail -12 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
+  # Counts over the glances (one small picture a second): each question's totals, its looks, and their cost.
+  grep -aE '\[recall\] glance|\[recall\] count look|\[recall\] [0-9]+ hits' "$LOGS/app.log" 2>/dev/null | tail -100 | cut -c1-200 | sed "s/^/MEMDIAG $1: /"
+  grep -a '\[glance\]' "$VLOG" 2>/dev/null | tail -3 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
 }
 video_ask() {
-  local id=$1 q=$2 before
+  local id=$1 q=$2 before from
   note "ask $id: $q"
   before=$(ftexts 2>/dev/null)
+  from=$(wc -l <"$LOGS/app.log" 2>/dev/null || echo 0)
   ask "$q" || { note "$id: no answer in time"; STEP_FAIL=1; }
   sleep 4
   capture_answer "$id" "$q" "$before"
+  # How this question went (routing, arguments, frames found, the answer's time), so each miss can
+  # be put down to its cause from the job log alone.
+  tail -n +"$((from + 1))" "$LOGS/app.log" 2>/dev/null |
+    grep -aE '\[(decide|look|recall|wake|stages|ask\] text)' | cut -c1-240 | sed "s/^/  how $id: /"
   # The video second the replay was at when the question was sent (for reading the log).
   grep -a '\[replay\] frame' "$VLOG" 2>/dev/null | tail -1 | sed -n 's/.*video=\([0-9.]*\).*/\1/p' >"$ANS/$id.video"
 }

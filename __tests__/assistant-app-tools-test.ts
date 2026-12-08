@@ -546,6 +546,11 @@ describe('several things in one request', () => {
     expect(left).toHaveBeenCalledTimes(1);
     expect(r.notTool).toBeUndefined();
     left.mockClear();
+    // A web pick for a question that reads general ("who do I pay?" about a letter) still reads the file.
+    mockDecide.mockResolvedValue({ decision: { kind: 'lookup' }, ms: 0, reply: 'lookup' });
+    const web = await answer('Who do I pay?', null, () => {}, { attached: true, onLeftFile: left });
+    expect(web.notTool).toBe(true);
+    expect(left).not.toHaveBeenCalled();
     mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
     const about = await answer('What is the total?', null, () => {}, {
       attached: true,

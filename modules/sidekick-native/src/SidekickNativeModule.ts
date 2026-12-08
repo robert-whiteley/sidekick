@@ -571,6 +571,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   /** Android: up to n of the last 30 s of frames between two times, spread, as files, oldest first. */
   cameraRingFrames(fromMs: number, toMs: number, n: number): FrameRef[];
   /**
+   * Android: one small picture a second from the last hour between two times (at most n, spread;
+   * all when n <= 0), oldest first, each with how much it changed since the one before (0..1).
+   */
+  cameraGlances(fromMs: number, toMs: number, n: number): (FrameRef & { change: number })[];
+  /**
    * Android: one video file of what happened between two times, from padBeforeMs before it to a
    * couple of seconds after (segments joined without re-encoding); null when no video covers it.
    */

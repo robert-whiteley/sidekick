@@ -1420,10 +1420,13 @@ requirements:
     req: 'A spoken "Hey Sidekick, what does this sign say?" with the live camera on is sorted to look, as the same words typed are'
     source: '2026-12-07 (Pixel 5, vid-media 11)'
     kind: app
-    status: open
+    status: needs-device
     evidence:
+      - 'PR #382'
       - 'file: bench/llm/decide.ts'
-    note: 'The heard line now carries "with the camera on" (PR #346), but the sorter still picks answer: in bench run 47926257317, heard-cam-sign went to ignore and heard-cam-this, heard-cam-read and heard-cam-many went to answer (decide 201/219). A heard-camera line in the sorter prompt fixed heard-cam-sign but sent the other three to ignore (run 47938255979: decide 203/219, multi 44/53), which is worse because nothing is answered, so it was reverted.'
+      - 'retest: docs/retest/fix-video-misses.md'
+    device: 'docs/retest/fix-video-misses.md: steps 1 and 2'
+    note: 'The heard line now carries "with the camera on" (PR #346), but the sorter still picks answer: in bench run 47926257317, heard-cam-sign went to ignore and heard-cam-this, heard-cam-read and heard-cam-many went to answer (decide 201/219). A heard-camera line in the sorter prompt fixed heard-cam-sign but sent the other three to ignore (run 47938255979: decide 203/219, multi 44/53), which is worse because nothing is answered, so it was reverted. Cause found 8 Dec: the heard examples were given as request and word pairs, and the sorter wrote their words back before its own ("ignore, answer, look"), so the first, ignore, was taken; main ignored all four heard camera cases. PR #382 puts the examples in a sentence: heard with its name 17/19 (main 14/19), heard-cam-sign, -this and -read go to look, heard-cam-many still goes to answer, and heard-told ("can you believe it?") now goes to answer instead of ignore (run 48002960112: decide 199/223, main 199 to 205; multi 42/53, main 42 to 43).'
   - id: app-forget-span-sorter
     req: '"Forget the last 10 minutes" (and "what the camera saw in the last half hour") reaches the app_setting forget, not remember or look; "make a bar chart of that" reaches save_as, not make_picture'
     source: '2026-12-07 (PR #320 review)'
