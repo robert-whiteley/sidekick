@@ -141,3 +141,40 @@ export function pictureMatchLine(
     .map(clockMs)
     .join(', ')}: ${n} separate moment${n === 1 ? '' : 's'}.`;
 }
+
+/** The most pictures Gemma counts in for one question about a video (about 3 s each on a Pixel 5). */
+export const VIDEO_COUNT_LOOKS = 8;
+
+/**
+ * Which pictures Gemma counts in: one at each moment the picture search found (the picture just
+ * after the moment's first, when there is one, as a thing is fully in view a moment after it
+ * enters), at most [max] spread through the video.
+ */
+export function countPictures<T extends { atMs: number }>(
+  pictures: T[],
+  moments: number[],
+  max = VIDEO_COUNT_LOOKS,
+  everyMs = TIMELINE.pictureEveryMs,
+): T[] {
+  const picks: T[] = [];
+  for (const at of moments) {
+    const near = pictures
+      .filter((p) => p.atMs >= at && p.atMs <= at + everyMs)
+      .sort((a, b) => b.atMs - a.atMs)[0];
+    if (near && !picks.includes(near)) picks.push(near);
+  }
+  if (picks.length <= max) return picks;
+  const step = (picks.length - 1) / (max - 1);
+  return Array.from({ length: max }, (_, i) => picks[Math.round(i * step)]);
+}
+
+/**
+ * The count over a video from Gemma's number in each moment's picture: moments are separate
+ * stretches (the search joins pictures a few seconds apart), so things in different moments add up,
+ * where the same thing in view across pictures was already one moment. Null when no picture gave a
+ * number; moments that read none add nothing.
+ */
+export function countAcrossMoments(counts: (number | null)[]): number | null {
+  const given = counts.filter((n): n is number => n != null);
+  return given.length ? given.reduce((a, b) => a + Math.max(0, b), 0) : null;
+}
