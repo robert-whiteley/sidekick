@@ -450,6 +450,33 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   // Live video (Area D): the camera's arguments. In view now: nothing about the past; earlier:
   // the flag (and the time words when said); a count, a clip and first or last when asked.
   ['look', 'What am I looking at?', { earlier: false }],
+  // After an exchange about the past, a question about what is in view now is still now (video
+  // flows, 8 Dec 2026: L3, L4 and G18 filled earlier=true after the last exchange); a follow-up
+  // about the thing just named is about the past.
+  [
+    'look',
+    'What is this?',
+    { earlier: false },
+    { q: "What's that phone number?", a: 'The van says 0113 496 0123.' },
+  ],
+  [
+    'look',
+    'What am I looking at?',
+    { earlier: false },
+    { q: 'When did I see the permit sign?', a: 'You saw it at 14:05.' },
+  ],
+  [
+    'look',
+    'What type of tree is this?',
+    { thing: /tree/i, earlier: false },
+    { q: 'What type of tree is this?', a: 'That looks like an oak.' },
+  ],
+  [
+    'look',
+    'Did I pass it?',
+    { thing: /oakwood|school/i, earlier: true },
+    { q: "I'm looking for a school called Oakwood", a: "I'll look out for Oakwood school." },
+  ],
   ['look', 'What does this sign say?', { thing: /sign/i, earlier: false }],
   ['look', 'What type of tree is this?', { thing: /tree/i, earlier: false }],
   ['look', "What's that phone number on the van?", { thing: /number/i, earlier: false }],
