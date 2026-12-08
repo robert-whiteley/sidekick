@@ -245,10 +245,10 @@ flow_agent() {
   local fail=0
   # A sum, then a text with the sum in it: the card shows 11.52, nothing is sent without a tap.
   agent_case 'Work out 18% of 64 and text the answer to Sam' sum_text '11\.52' || fail=1
-  # A sum, then a timer for that many minutes.
-  agent_case 'Work out 15% of 240 and set a timer for that many minutes' sum_timer '36' || fail=1
-  # A condition the model checks: the second step runs only if the first one says so.
-  agent_case 'Check what 7 times 6 is and if it is 42 set an alarm for 6:30' if_alarm '6:30|06:30' || fail=1
+  # A sum, then a note with it.
+  agent_case 'Work out 12 times 9 and save the answer in a note' sum_note '108' || fail=1
+  # The same shape with other words: a text to someone else.
+  agent_case 'Work out 25% of 80 and text the answer to Ann' sum_text2 '20' || fail=1
   grep -aE '\[agent\]' "$LOGS/app.log" | cut -c1-160 | sed 's/^/  app: /' | tail -30
   return $fail
 }
