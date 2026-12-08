@@ -393,36 +393,39 @@ export async function birthdaysSoon(now: Date): Promise<string[]> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { contactsAllowed } = require('./contacts') as typeof import('./contacts');
   if (!(await contactsAllowed(false))) return [];
-  const Contacts = await import('expo-contacts');
-  const rows = await Contacts.Contact.getAllDetails([
-    Contacts.ContactField.FULL_NAME,
-    Contacts.ContactField.BIRTHDAY,
-  ] as const);
-  const all: Birthday[] = [];
-  for (const c of rows) {
-    const b = c.birthday;
-    const full = (c.fullName ?? '').trim();
-    if (b && b.month && b.day && full)
-      all.push({ name: full, month: b.month, day: b.day, year: b.year });
-  }
+  const all = (await loadBirthdays(false).catch(() => null)) ?? [];
   return upcomingBirthdays(all, 'week', now)
     .slice(0, 5)
     .map((b) => birthdayLine(b, now));
 }
 
-async function loadBirthdays(): Promise<(Birthday & { nickname: string | null })[] | null> {
+/**
+ * Contacts with a birthday. Android has no birthday field in expo-contacts: it keeps the birthday
+ * as a dated entry labelled birthday (contact-edit.ts), and asking for `birthday` there rejects
+ * the whole call.
+ */
+async function loadBirthdays(
+  ask = true,
+): Promise<(Birthday & { nickname: string | null })[] | null> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { contactsAllowed } = require('./contacts') as typeof import('./contacts');
-  if (!(await contactsAllowed())) return null;
-  const Contacts = await import('expo-contacts');
-  const rows = await Contacts.Contact.getAllDetails([
-    Contacts.ContactField.FULL_NAME,
-    Contacts.ContactField.NICKNAME,
-    Contacts.ContactField.BIRTHDAY,
-  ] as const);
+  if (!(await contactsAllowed(ask))) return null;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Contacts = require('expo-contacts') as typeof import('expo-contacts');
+  const F = Contacts.ContactField;
+  const ios = Platform.OS === 'ios';
+  const rows = (await Contacts.Contact.getAllDetails(
+    (ios ? [F.FULL_NAME, F.NICKNAME, F.BIRTHDAY] : [F.FULL_NAME, F.DATES]) as never,
+    {},
+  )) as {
+    fullName?: string | null;
+    nickname?: string | null;
+    birthday?: { day?: number; month?: number; year?: number } | null;
+    dates?: { label?: string | null; date?: { day?: number; month?: number; year?: number } }[];
+  }[];
   const all: (Birthday & { nickname: string | null })[] = [];
   for (const c of rows) {
-    const b = c.birthday;
+    const b = ios ? c.birthday : c.dates?.find((d) => /birthday/i.test(d.label ?? ''))?.date;
     const full = (c.fullName ?? '').trim();
     if (!b || !b.month || !b.day || !full) continue;
     all.push({
