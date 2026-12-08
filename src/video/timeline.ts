@@ -94,8 +94,7 @@ export function pictureMatches(
     sim: cosine(p.v, question) - (neutral?.length ? cosine(p.v, neutral) : 0),
   }));
   const scores = sims.map((x) => x.sim);
-  // The recall threshold (median + 3 MADs); its floor is for likenesses, not their differences.
-  const bar = neutral?.length ? confidenceThreshold(scores, -1) : confidenceThreshold(scores);
+  const bar = neutral?.length ? differenceBar(scores) : confidenceThreshold(scores);
   const hits = sims.filter((x) => x.sim >= bar).sort((a, b) => a.atMs - b.atMs);
   const moments: number[] = [];
   let last = -Infinity;
@@ -104,6 +103,21 @@ export function pictureMatches(
     last = h.atMs;
   }
   return { moments, bar, best: Math.max(...scores) };
+}
+
+/**
+ * The bar over differences of likenesses: the recall threshold (median + 3 robust deviations)
+ * without its floor and its 0.01 stand-in, both made for likenesses. When most pictures score the
+ * same (a still sky between gates), the robust deviation is 0 and the mean deviation stands in:
+ * on the phone 0.01 put the bar at 0.051 over a best gate of 0.042 (video_files W4, 8 Dec 2026).
+ */
+function differenceBar(scores: number[]): number {
+  const s = [...scores].sort((a, b) => a - b);
+  const med = s[Math.floor(s.length / 2)];
+  const devs = s.map((x) => Math.abs(x - med)).sort((a, b) => a - b);
+  const mad = devs[Math.floor(devs.length / 2)];
+  const spread = mad || devs.reduce((a, b) => a + b, 0) / devs.length || 1e-6;
+  return med + 3 * 1.4826 * spread;
 }
 
 /**

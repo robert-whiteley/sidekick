@@ -544,7 +544,7 @@ object LiveCapture {
     val t0 = SystemClock.elapsedRealtime()
     val made = safely { embedGlances(GLANCE_VEC_CATCH_UP, fromMs, toMs, asked = true) } ?: 0
     val near = g.nearest(q, fromMs, toMs, k)
-    Log.i(TAG, "[glance] search vectors=${g.vectors} caught up=$made waiting=${g.waiting()} nearest=${near.size} in ${SystemClock.elapsedRealtime() - t0} ms")
+    Log.i(TAG, "[glance] search glances=${g.written} vectors=${g.vectors} caught up=$made waiting=${g.waiting()} nearest=${near.size} in ${SystemClock.elapsedRealtime() - t0} ms")
     return near.map { (x, sim) -> mapOf("at" to x.at, "path" to x.path, "change" to x.change.toDouble(), "sim" to sim.toDouble()) }
   }
 

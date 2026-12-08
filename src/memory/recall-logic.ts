@@ -114,13 +114,13 @@ export const sortOf = (a: LookArgs): SortMode => a.order;
  */
 export const SIM_FLOOR = 0.12;
 export const NEAR_TOP = 0.06;
-export function confidenceThreshold(sims: number[], floor = SIM_FLOOR): number {
+export function confidenceThreshold(sims: number[]): number {
   if (!sims.length) return Infinity;
   const s = [...sims].sort((a, b) => a - b);
   const med = s[Math.floor(s.length / 2)];
   const dev = [...s.map((x) => Math.abs(x - med))].sort((a, b) => a - b);
   const mad = dev[Math.floor(dev.length / 2)] || 0.01;
-  return Math.max(floor, med + 3 * 1.4826 * mad);
+  return Math.max(SIM_FLOOR, med + 3 * 1.4826 * mad);
 }
 
 /** Only confident matches: above the measured threshold and within NEAR_TOP of the best. */

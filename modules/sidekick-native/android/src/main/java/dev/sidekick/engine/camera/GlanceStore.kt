@@ -78,7 +78,7 @@ class GlanceStore(
    */
   fun wantVector(at: Long, sig: FloatArray): Boolean {
     val prev = lastVecSig
-    val changed = prev == null || prev.size != sig.size || FrameDedupe.difference(prev, sig) >= VEC_CHANGE
+    val changed = prev == null || prev.size != sig.size || FrameDedupe.difference(prev, sig) > VEC_CHANGE
     if (!changed || (prev != null && at - lastVecAt < VEC_EVERY_MS)) return false
     lastVecAt = at
     lastVecSig = sig
@@ -165,10 +165,11 @@ class GlanceStore(
     /**
      * A glance this changed from the last one with a vector gets one: anything moved at all. At
      * 0.02 (a new view) a desk filmed from one place had 7 vectors in 90 s and the keys walk 20 in
-     * 2 minutes, fewer than its kept frames (video flows, 8 Dec 2026): a hand moving keys on a desk
-     * changes little of the brightness grid. Only a view where nothing moves is skipped.
+     * 2 minutes, fewer than its kept frames, and at 0.003 still 19 and 25 (video flows, 8 Dec
+     * 2026): a hand moving keys on a desk changes little of the brightness grid. Only a view where
+     * nothing changed at all is skipped.
      */
-    const val VEC_CHANGE = 0.003f
+    const val VEC_CHANGE = 0f
     /** At most one glance vector this often (TinyCLIP, a fraction of a second each on a phone). */
     const val VEC_EVERY_MS = 2_000L
 
