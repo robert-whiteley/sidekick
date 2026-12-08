@@ -211,9 +211,13 @@ import {
   MEMORY_TICK_MS,
   nextMemoryTickMs,
 } from './chat-logic';
+import { onActionStarted } from '@/engine/action-started';
 import {
+  askAgainOf,
   editQueued,
   enqueue,
+  INTERRUPTED_TEXT,
+  interruptedOf,
   type QueuedMessage,
   type StopReason,
   takeNext,
@@ -473,7 +477,9 @@ export function AskScreen({
   // Sent while answering (typed, said or from the wake word): waits its turn (send-queue.ts).
   // Those the last open never started on are back, asked in turn once the model is ready
   // (waiting-kept.ts); each change is kept, so one that has started is never asked twice.
-  const [queue, setQueueState] = useState<QueuedMessage[]>(keptWaiting);
+  const keptAtOpen = useRef<QueuedMessage[] | null>(null);
+  if (!keptAtOpen.current) keptAtOpen.current = keptWaiting();
+  const [queue, setQueueState] = useState<QueuedMessage[]>(() => askAgainOf(keptAtOpen.current!));
   const queueRef = useRef<QueuedMessage[]>(queue);
   // The message being asked until its answer begins: kept with the waiting ones, so a kill while
   // the model is still getting ready (or reading the prompt in) loses nothing; it is asked again
@@ -485,6 +491,25 @@ export function AskScreen({
     inflightRef.current = m;
     keepAll();
   };
+  // An action started for the message being asked: it must never be asked again after a restart.
+  useEffect(
+    () =>
+      onActionStarted(() => {
+        if (!inflightRef.current || inflightRef.current.acted) return;
+        inflightRef.current = { ...inflightRef.current, acted: true };
+        keepAll();
+      }),
+
+    [],
+  );
+  // What the last open was asking when its action had started: said once, and not asked again.
+  useEffect(() => {
+    if (interruptedOf(keptAtOpen.current ?? []).length) {
+      console.log('[ask] an interrupted message with a started action is not asked again');
+      notices.post({ key: 'ask-interrupted', kind: 'info', text: INTERRUPTED_TEXT });
+    }
+    keepAll();
+  }, []);
   const setQueue = (f: (q: QueuedMessage[]) => QueuedMessage[]) => {
     queueRef.current = f(queueRef.current);
     setQueueState(queueRef.current);

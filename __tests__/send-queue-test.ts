@@ -11,6 +11,8 @@ import {
   draftFromKept,
   waitingFromKept,
   waitingToKeep,
+  askAgainOf,
+  interruptedOf,
   withInflight,
   withOwed,
 } from '@/features/ask/send-queue';
@@ -197,5 +199,16 @@ describe('the message being asked is kept until its answer begins', () => {
 
   it('is not kept Off the record', () => {
     expect(waitingToKeep(withInflight(msg('q1', 'secret', { offRecord: true }), []))).toBeNull();
+  });
+});
+
+describe('a started action is never repeated after a restart', () => {
+  it('a kept message whose action started is not asked again, only reported', () => {
+    const now = 1_000_000;
+    const sent = msg('q1', 'Text Sam I am late', { at: now - 5000, acted: true });
+    const plain = msg('q2', 'And Chile?', { at: now - 4000 });
+    const kept = waitingFromKept(waitingToKeep(withInflight(sent, [plain])), now);
+    expect(askAgainOf(kept).map((m) => m.id)).toEqual(['q2']);
+    expect(interruptedOf(kept).map((m) => m.id)).toEqual(['q1']);
   });
 });
