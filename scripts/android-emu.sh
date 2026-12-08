@@ -1178,12 +1178,17 @@ diag_memory() {
   grep -aE '\[ask\]|\[recap\]|\[watch\]' "$LOGS/app.log" 2>/dev/null | tail -12 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
 }
 video_ask() {
-  local id=$1 q=$2 before
+  local id=$1 q=$2 before from
   note "ask $id: $q"
   before=$(ftexts 2>/dev/null)
+  from=$(wc -l <"$LOGS/app.log" 2>/dev/null || echo 0)
   ask "$q" || { note "$id: no answer in time"; STEP_FAIL=1; }
   sleep 4
   capture_answer "$id" "$q" "$before"
+  # How this question went (routing, arguments, frames found, the answer's time), so each miss can
+  # be put down to its cause from the job log alone.
+  tail -n +"$((from + 1))" "$LOGS/app.log" 2>/dev/null |
+    grep -aE '\[(decide|look|recall|wake|stages|ask\] text)' | cut -c1-240 | sed "s/^/  how $id: /"
   # The video second the replay was at when the question was sent (for reading the log).
   grep -a '\[replay\] frame' "$VLOG" 2>/dev/null | tail -1 | sed -n 's/.*video=\([0-9.]*\).*/\1/p' >"$ANS/$id.video"
 }
