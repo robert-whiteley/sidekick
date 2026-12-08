@@ -1160,12 +1160,13 @@ requirements:
     kind: app
     status: open
     evidence:
+      - 'PR #358'
       - 'PR #256'
       - 'PR #261'
       - 'PR #274'
       - 'test: __tests__/live-camera-frames-test.ts'
       - 'retest: docs/retest/feat-vid-capture.md'
-    note: '7 Dec Pixel 5 session: FAIL (feat-vid-capture.md steps 1 and 2): answers are right now (typed 3 of 3, spoken 2 of 2) but take 39 to 48 s against the 28 s target; the wake word was not heard once (laptop speaker, 1 try). No fix in progress. Fast frame vectors also stopped after the camera restarted itself at 2 fps (see app-live-camera-fast-vectors). 7 Dec Pixel 5 session, part 2: feat-vid-capture.md step 4 PASS (mic button with Live on: fast frame vectors caught up by themselves).'
+    note: "7 Dec Pixel 5 session: FAIL (feat-vid-capture.md steps 1 and 2): answers are right now (typed 3 of 3, spoken 2 of 2) but take 39 to 48 s against the 28 s target; the wake word was not heard once (laptop speaker, 1 try). No fix in progress. Fast frame vectors also stopped after the camera restarted itself at 2 fps (see app-live-camera-fast-vectors). 7 Dec Pixel 5 session, part 2: feat-vid-capture.md step 4 PASS (mic button with Live on: fast frame vectors caught up by themselves). Stages from the 7 Dec logs: sorter 4.6 to 9.8 s, arguments 14 to 20 s (25 s once), frame pick 42 ms (emulator), answer text 14 to 15 s. PR #358: each camera answer logs a [stages] line, the argument step logs its time, and recall stops checking once Gemma confirms a frame, which saves one picture pass unless counting. The argument step is the biggest stage and is not cut yet; the next Pixel log's [stages] line will show whether it is a retry or the model waiting."
   - id: app-vid-fast-embedder
     req: 'Frames searchable within seconds: a fast on-device image embedder (TinyCLIP) used as soon as it downloads'
     source: '2026-12-05T18:53:52Z'
@@ -1182,12 +1183,13 @@ requirements:
     kind: app
     status: open
     evidence:
+      - 'PR #358'
       - 'PR #263'
       - 'PR #290'
       - 'PR #303'
       - 'test: __tests__/recall-logic-test.ts'
       - 'retest: docs/retest/feat-vid-recall.md'
-    note: '7 Dec Pixel 5 session: FAIL (feat-vid-recall.md steps 2 and 3): right answers (the school sign and head teacher 3 of 3) but 39 to 53 s from the wake word, over the 28 s target. PASS: step 1 (fast vectors 190 to 290 ms per frame with Listen and Live on). No fix in progress.'
+    note: "7 Dec Pixel 5 session: FAIL (feat-vid-recall.md steps 2 and 3): right answers (the school sign and head teacher 3 of 3) but 39 to 53 s from the wake word, over the 28 s target. PASS: step 1 (fast vectors 190 to 290 ms per frame with Listen and Live on). No fix in progress. Stages from the 7 Dec logs: sorter 4.6 to 9.8 s, arguments 14 to 20 s (25 s once), frame pick 42 ms (emulator), answer text 14 to 15 s. PR #358: each camera answer logs a [stages] line, the argument step logs its time, and recall stops checking once Gemma confirms a frame, which saves one picture pass unless counting. The argument step is the biggest stage and is not cut yet; the next Pixel log's [stages] line will show whether it is a retry or the model waiting."
   - id: app-vid-media-cards
     req: 'Answers show the photo, clip, strip of frames or link passage, with a fallback when the video has expired; a picture grid for "show me"'
     source: '2026-12-05T18:53:52Z'
@@ -2072,9 +2074,10 @@ requirements:
     kind: device-test
     status: open
     evidence:
+      - 'PR #358'
       - 'retest: docs/retest/feat-vid-rig.md'
       - 'retest: docs/retest/feat-vid-recall.md'
-    note: '7 Dec Pixel 5 session: the sign text was read right 3 of 3 (feat-vid-recall.md step 3) but the whole answer took 39 to 41 s; feat-vid-rig.md L7 FAIL (39 to 48 s against 28 s). Same latency failure as app-vid-live-questions; no fix in progress.'
+    note: "7 Dec Pixel 5 session: the sign text was read right 3 of 3 (feat-vid-recall.md step 3) but the whole answer took 39 to 41 s; feat-vid-rig.md L7 FAIL (39 to 48 s against 28 s). Same latency failure as app-vid-live-questions; no fix in progress. Stages from the 7 Dec logs: sorter 4.6 to 9.8 s, arguments 14 to 20 s (25 s once), frame pick 42 ms (emulator), answer text 14 to 15 s. PR #358: each camera answer logs a [stages] line, the argument step logs its time, and recall stops checking once Gemma confirms a frame, which saves one picture pass unless counting. The argument step is the biggest stage and is not cut yet; the next Pixel log's [stages] line will show whether it is a retry or the model waiting."
   - id: devtest-battery-gating
     req: 'Phone session: battery gating of background work'
     source: '2026-11-29T00:40:12Z'
