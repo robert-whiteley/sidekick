@@ -594,8 +594,9 @@ kv_dump() {
   A logcat -d -v time 2>&1 | grep -aE 'kv-persist|litert|Fatal|SIGSEGV|SIGABRT|backtrace|#0[0-9] pc|signal [0-9]+' | tail -60 | cut -c1-240 | sed "s/^/  kv_cold $1 log: /"
 }
 kv_open_and_ask() {
-  local tag=$1 q=$2 t0 n
-  A logcat -c
+  local tag=$1 q=$2 t0 n since
+  # No `logcat -c`: it would stall the log the flows read their answers from.
+  since=$(A shell date '+%m-%d %H:%M:%S.000' | tr -d '\r')
   A shell am force-stop "$PKG"
   sleep 2
   n=$(grep -ac '\[decide\]' "$LOGS/app.log")
@@ -603,7 +604,7 @@ kv_open_and_ask() {
   A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
   ask "$q" || { note "kv_cold $tag: no answer in time"; kv_dump "$tag"; return 1; }
   KV_WAIT=$((SECONDS - t0 - 3))
-  A logcat -d -v time SidekickLlm:I '*:S' >"$LOGS/kv-$tag-native.log" 2>&1
+  A logcat -d -v time -T "$since" SidekickLlm:I '*:S' >"$LOGS/kv-$tag-native.log" 2>&1
   grep -a '\[decide\]' "$LOGS/app.log" | tail -n +$((n + 1)) | cut -c1-300 >"$LOGS/kv-$tag-decide.log"
   texts >"$LOGS/kv-$tag-screen.txt" 2>/dev/null || true
   shot "kv_cold_$tag"
