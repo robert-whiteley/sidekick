@@ -968,12 +968,21 @@ object MicLoop {
       }
       if (commandsOnly && !questionLikely && !captions) {
         // Whatever follows the wake word is for Sidekick, but the spotter can miss it (the line
-        // then has no wake tag): the first seconds are read for the name, once, and kept only then.
-        if (!startsWithWake(openingWords(engine, audio))) {
+        // then has no wake tag). Other speech is ignored unprocessed: only a line in the owner's
+        // voice has its first seconds read for the name (kept only if it opens with it). The
+        // spotter's own score cannot tell these lines: a lower bar fires on the same lines only
+        // (bench/voice/wake_noise.py, docs/BENCH.md).
+        if (!ownerSpoke(engine, audio)) {
           Log.i(TAG, "line not transcribed: Instructions only, and not a question")
           return
         }
-        Log.i(TAG, "wake word read at the start of the line (the spotter missed it): taken as a question")
+        wakeReads++
+        if (!startsWithWake(openingWords(engine, audio))) {
+          Log.i(TAG, "owner's line read for a missed wake word: not it (read $wakeReads, $wakeFound found)")
+          return
+        }
+        wakeFound++
+        Log.i(TAG, "wake word read at the start of the owner's line (the spotter missed it): taken as a question (read $wakeReads, $wakeFound found)")
         handleLine(ctx, engine, audio, atMs, ownerHeard = ownerHeard)
         return
       }
@@ -1326,6 +1335,19 @@ object MicLoop {
   }
 
   // The greeting is optional: "Sidekick, …" counts as well as "Hey Sidekick, …".
+  /** How often an owner's untagged line was read for the wake word, and how often it opened with it (this run, for the log). */
+  private var wakeReads = 0
+  private var wakeFound = 0
+
+  /** Whether [audio] is in the owner's voice (the same floors as a question, OwnerAsk); true when no voice is known. */
+  private fun ownerSpoke(engine: SpeechEngine, audio: FloatArray): Boolean {
+    val owner = OwnerVoice.centroid ?: return true
+    val short = audio.size < MIN_VOICEPRINT_SEC * SAMPLE_RATE
+    val v = engine.voiceprint(OwnerAsk.clip(audio, (MIN_LINE_VOICEPRINT_SEC * SAMPLE_RATE).toInt()))
+      ?: engine.voiceprint(OwnerAsk.clip(audio, (MIN_VOICEPRINT_SEC * SAMPLE_RATE).toInt()))
+    return OwnerAsk.acceptsLine(v, owner, short, false, false)
+  }
+
   /** The first seconds of a line as text (to see whether it opens with the wake word), never kept. */
   private fun openingWords(engine: SpeechEngine, audio: FloatArray): String {
     val n = minOf(audio.size, (OPENING_SEC * SAMPLE_RATE).toInt())
