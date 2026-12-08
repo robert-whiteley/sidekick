@@ -3185,3 +3185,43 @@ lookup bench's false-premise rows (17/38 against 18/38 correct) and cost its amb
 3/2/1 correct/wrong/not sure), so it was dropped; W15 and K09 stay failing (the sources are quoted, the
 premise is not challenged). The h2h emulator run now starts a new chat for tasks whose setup says fresh
 conversation (K01, G16), as the tasks say; before, the task before it was read as what "it" and "there" meant.
+
+## Live camera on a card, captions, time zone (8 Dec 2026, Pixel 5 build 25 follow-up)
+
+Build 25 sent "What's the Wi-Fi password?" to `phone_setting` (C03), a menu price to the chat (C06) and
+a departure board to `location` (C07) with the live camera on, though CAMERA_STATE was already in the
+sorter's request. `decide` (laptop CPU, the app's model, 1 run, noise about ±7/223) did not
+reproduce it: with the state the new cases all passed, without it C03 went to `phone_setting` (as on the
+phone), the menu and board to `lookup`. So the sorter is also given what the camera shows, in code: the
+text read from the frame of the moment the question was sent (`camera-view.ts`, OCR, 2.5 s at most, read
+once and reused by the answer). Told as "context, not the request", it fixed the one case the state
+alone missed ("When is the next train to Cardiff and from which platform?") and left a timer, the
+weather, a fact and a word alone; one made-up case with a train board in view ("Where is the nearest
+train station?") now says look (was navigate). Told plainly ("text the camera shows") it pulled timer
+and weather to look as well, so the neutral wording stays.
+
+- decide: 199/223 (held out 39/46) before and after, the same 18 old misses (`cam2-video` among them,
+  PR #417 works on it). Own life and bugs, which holds the new cases (camera card: 4 Wi-Fi, 3 menu, 4 board,
+  warranty, 4 asked after another exchange, 9 near misses; captions: 6): 264/308 with the state alone
+  (before the captions cases and the camera text), 279/322 after (the misses are the old ones, the
+  Cardiff-station case above and `cap-hear`).
+- Captions: "What did I just hear?" right after Live captions went to `listening captions=true`. The
+  sorter is told, for 10 minutes after the captions heard something (or while open), that it did and that
+  a question about it is memory. The made-up captions text was left out: with it the model read the
+  captions as a message and chose `reply_message`.
+- C04: dates read from a picture carry how far they are from today (`photo-dates.ts`, "(already passed: 8
+  days ago)"), and a look is told to begin a yes-or-no answer with Yes or No (`VIEW_ANSWER_LINE`). The
+  2B model alone said Yes to an expired card in 2 of 3 wordings; with the distance 2 of 3 right, the 3rd
+  "Yes, the warranty has expired" (still not right). A card with months left still got "No" first in the
+  laptop check; the distance helps the past case, not the future one.
+- C01 time to first token: the model looked at the live frame and at an earlier picture found by a memory
+  search for every look about now. Two pictures cost 2.2 s against 1.3 s for one on the laptop (one
+  picture 1.3 s, one picture with OCR text 2.1 s, no picture 0.5 s); the Pixel is about 14 times slower, so
+  the second picture is most of the extra seconds. A look about now (`earlier` false) has no earlier
+  picture and no memory search any more; a look about the past still gets the live picture beside the
+  kept ones. Not measured on the phone.
+- `time_in`: a place the request never says ("now") is the time here.
+- Digest: the system downloader's "Download complete" for Sidekick's own downloads is not read
+  (`NotificationFilter.ownDownload`, titles recorded by `Downloads.start`); routines and the notification
+  tools use the same filter.
+- Live view: a frame older than when the view opened or the app came back to the front is not shown.

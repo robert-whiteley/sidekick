@@ -29,6 +29,7 @@ class Downloads(private val context: Context) {
     val dest = File(destPath)
     dest.parentFile?.let { openToDownloader(it) }
     File("$destPath.part").delete()
+    noteOwnTitle(title)
     val req =
       DownloadManager.Request(Uri.parse(url))
         .setTitle(title)
@@ -38,6 +39,12 @@ class Downloads(private val context: Context) {
         .setAllowedOverRoaming(false)
         .addRequestHeader("User-Agent", DOWNLOAD_USER_AGENT)
     return dm.enqueue(req)
+  }
+
+  private fun noteOwnTitle(title: String) {
+    val prefs = context.getSharedPreferences(OWN_PREFS, Context.MODE_PRIVATE)
+    val all = (prefs.getStringSet(OWN_TITLES, emptySet()) ?: emptySet()) + title.trim()
+    prefs.edit().putStringSet(OWN_TITLES, all).apply()
   }
 
   /**
@@ -156,6 +163,13 @@ class Downloads(private val context: Context) {
   }
 
   companion object {
+    private const val OWN_PREFS = "own_downloads"
+    private const val OWN_TITLES = "titles"
+
+    /** The titles Sidekick gave its downloads: the system's "Download complete" notices carry them. */
+    fun ownTitles(ctx: Context): Set<String> =
+      ctx.getSharedPreferences(OWN_PREFS, Context.MODE_PRIVATE).getStringSet(OWN_TITLES, emptySet()) ?: emptySet()
+
     fun sha256Of(file: File): String {
       val md = MessageDigest.getInstance("SHA-256")
       file.inputStream().use { input ->

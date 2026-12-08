@@ -190,6 +190,11 @@ export class CaptionSession {
     return out.map(({ key, label, text }) => ({ key, label, text }));
   }
 
+  /** When the newest line was said (0 when none). */
+  get lastAt(): number {
+    return Math.max(this.lines.at(-1)?.at ?? 0, this.live?.at ?? 0);
+  }
+
   /** The captions as text, to keep as a note: one paragraph per block, with who said it. */
   transcript(): string {
     return this.blocks()
@@ -225,4 +230,19 @@ export function captionsFooter(o: {
   if (o.listening && !o.offRecord)
     return 'Listen is on: it keeps what it usually keeps. These captions are not saved unless you tap Keep.';
   return 'Shown here only. Nothing is saved unless you tap Keep.';
+}
+
+/** Captions this old or newer are still "what I just heard". */
+export const RECENT_CAPTIONS_MS = 10 * 60_000;
+
+/**
+ * What the captions screen heard lately, as a line for the sorter: while it is open, or for a few
+ * minutes after. "What did I just hear?" right after Live captions reopened the captions
+ * screen (Pixel 5, 8 Dec): told what it holds, the model sees the question is about it. Empty
+ * when nothing was heard lately.
+ */
+export function captionsContext(text: string, lastAt: number, open: boolean, now: number): string {
+  const t = text.replace(/\s+/g, ' ').trim();
+  if (!t || (!open && now - lastAt > RECENT_CAPTIONS_MS)) return '';
+  return `Context, not the request: live captions ${open ? 'are open' : 'were just open'} and heard speech, which is in memory. A question about what was just said or heard is memory; asking to show or open the captions is still the listening tool.\n`;
 }

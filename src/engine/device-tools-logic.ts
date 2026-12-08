@@ -127,6 +127,10 @@ export type DeviceState = {
    * (camera-preview.ts): said with the request.
    */
   cameraOn?: boolean;
+  /** With the live camera on: the line telling the text read from its newest view (viewLine, camera-view.ts), if any. */
+  view?: string;
+  /** What the captions screen heard lately (captionsContext), if anything. */
+  captions?: string;
 };
 
 /**

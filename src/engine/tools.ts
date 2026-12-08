@@ -1119,8 +1119,13 @@ async function toolOutcome(
         : computed(out, '');
     }
     case 'time_in':
-      // No place: the time here, from the phone's clock.
-      if (!str(a.place).trim()) {
+      // No place: the time here, from the phone's clock. A place the request never says is not
+      // one ("What time is it?" came back with place "now": "I don't know the time zone of now",
+      // Pixel 5, 8 Dec): the time here.
+      if (
+        !str(a.place).trim() ||
+        !question.toLowerCase().includes(str(a.place).trim().toLowerCase())
+      ) {
         return computed(
           `It is ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`,
           '',
