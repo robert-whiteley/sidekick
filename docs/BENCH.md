@@ -3,6 +3,81 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Compound tasks: a plan, then the steps (8 Dec 2026, branch claude/agentic-tasks)
+
+Ask for several things that depend on each other ("find the red pipe valve photos from the last
+3 days and email them with their serial numbers to Dave") and the app writes a short plan from
+its own tool catalog, runs it step by step, and shows each step as a status line.
+
+**Design (nothing per-task):**
+
+- The sorter's "several" answer (or a photo sent with an action) enters the loop; one-tool
+  requests never do, so the fast path costs nothing. The planner writes one JSON line per step:
+  `tool`, `do`, and optionally `each` (once per item of step N), `attach` (send step N's photos
+  or files), `on` (show photos to an `ask` step), `list` (reply lines become items), `after`+`is`
+  (a yes/no condition judged by the model). `{N}` and `{item}` carry text between steps; step 0
+  is the photo sent with the request.
+- Typed payloads: a step returns text plus items (photo, file, text with path/name/mime).
+  Attachments are set by code (`gathered`), never named by the model, so a draft gets the real
+  files. A step that needs items and gets none halts the run ("blocked") instead of sending an
+  empty email.
+- Every step goes through the normal answer path, so tool gating, draft cards and read-backs
+  still apply: side effects still ask for confirmation.
+- Bounds: 6 steps, 6 items, 14 model calls, 4 minutes; stoppable; results become recent referents
+  (builds on PR 428).
+- Bad plans are repaired in code only where always right (drop repeats, unknown tools, remap
+  numbers); a reference to a words-only step reads as text. No keyword rules.
+
+**Bench (bench/llm/agent.ts, 41 cases: the owner's 3 examples, 36 compound, 5 single; made-up
+phone; real model on CI, planner prompt = app's):**
+
+|                             | before (main: split into independent parts) | app (sorter gate)              | planner forced |
+| --------------------------- | ------------------------------------------- | ------------------------------ | -------------- |
+| end to end, all             | 12/41                                       | 16/41 (18 in the previous run) | 18/41          |
+| end to end, compound        | 8/36                                        | 12/36 (14)                     | 14/36          |
+| single-tool                 | 4/5                                         | 4/5                            | 4/5            |
+| plan right (tools in order) | main 17/41                                  | 18/41                          | 20/41          |
+| compound entering the loop  |                                             | 24/36; 0/5 single              |                |
+
+By kind (before → app): find-send 0→2/7, query-act 2→6/13, if 2→1/4, twice 4→3/4,
+read-act 0→0/6, each 0→0/2. Runs differ by about 2 cases (the app samples). Misses: the 2B
+planner drops the last step, invents tools or formats, and reads on photos poorly (sim finds
+files for photo asks).
+
+**Pixel 5 estimate (reads ~58 tok/s, writes ~6 tok/s):** median 9 s before, 11 to 14 s with the
+loop; per pass: plan 6 s, each fill 7 s, each ask 3 to 4 s, judge 1 s. A 4-step plan is about
+25 to 35 s with status lines throughout.
+
+**Prompt budgets:** planner system ~4.5k chars (budget 4,560, cached prefix), judge 76 chars;
+sorter budgets raised for the reworded "several" line and 3 examples. Split pass no longer
+cached (it is the fallback only).
+
+## Sub-tasks on one model (8 Dec 2026, bench/llm/subagents.py, CPU runner)
+
+Six serial numbers read from six photo-like texts, loaded model 1871 MB:
+
+|                                            | secs | extra RAM | right of 6                   |
+| ------------------------------------------ | ---- | --------- | ---------------------------- |
+| sequential, fresh context per item (pad 0) | 4.3  | +0 MB     | 3                            |
+| one long context (pad 0)                   | 1.0  | +0 MB     | 3 (replies were wrong lists) |
+| two chats in parallel (pad 0)              | 4.3  | +129 MB   | 3                            |
+| second model instance (pad 0)              | 4.3  | +1881 MB  | 3                            |
+| sequential, padded (pad 4)                 | 5.8  | +468 MB   | 5                            |
+| long, padded                               | 2.0  | +468 MB   | 3                            |
+| parallel, padded                           | 5.8  | +472 MB   | 5                            |
+| second instance, padded                    | 5.5  | +1979 MB  | 5                            |
+
+**Decision:** sequential sub-tasks in fresh small contexts. Parallel gives no speedup on CPU (the
+cores are already used), and a second instance costs about 2 GB for nothing. One long context
+is faster but less accurate when it must read every item. `ENGINE_PARALLEL_CHATS=false`.
+
+**Adaptive concurrency (src/engine/agent-concurrency.ts):** width decided from free RAM (a second
+chat needs ~700 MB), device speed tier, thermal level, battery/charging and low-power mode;
+1 on a Pixel 5, when warm or on low battery; starts alone, backs off if two at once are not
+faster or the phone warms. Logs `[agent] parallel N: reason`. It is unit-tested but inactive
+today because the engine serialises chats. **To check on a Pixel 5:** the log reason lines in a
+3-photo task, and that width stays 1.
+
 ## Online lookup, round 2: the right page, backoff, creative asks (8 Dec 2026)
 
 **Why.** Web was still a clear head-to-head loss. The causes: the wrong page for niche facts,
