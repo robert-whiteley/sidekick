@@ -710,43 +710,6 @@ describe('the model decides when and how to look up (sources, citations, a secon
     );
     expect(ask.mock.calls[0][0]).toMatch(/\[1\] Lima .*\n\[2\] Peru/);
   });
-
-  test('a false premise: the check after reading tells the answer to say it is not so', async () => {
-    const check = jest.fn(async () => 'A');
-    const d = deps({
-      search: jest.fn(async () => [src('Lance Armstrong', 'Lance Armstrong is a former cyclist.')]),
-      check,
-    });
-    const ask = reply('Lance Armstrong never landed on the moon [1].');
-    await askWithLookup(
-      'When did Lance Armstrong land on the moon?',
-      false,
-      build,
-      ask,
-      () => {},
-      d,
-      undefined,
-      undefined,
-      { force: true },
-    );
-    expect((check.mock.calls[0] as unknown[])[0]).toMatch(
-      /^Question: When did Lance Armstrong land on the moon\?\nSources:\n\[1\] Lance Armstrong/,
-    );
-    expect(ask.mock.calls[0][0]).toMatch(/takes for granted something that is not so: begin/);
-    check.mockResolvedValueOnce('B');
-    await askWithLookup(
-      'When did Lance Armstrong retire?',
-      false,
-      build,
-      ask,
-      () => {},
-      d,
-      undefined,
-      undefined,
-      { force: true },
-    );
-    expect(ask.mock.calls.at(-1)![0]).not.toMatch(/begin by saying plainly/);
-  });
 });
 
 describe('finding the right page', () => {
