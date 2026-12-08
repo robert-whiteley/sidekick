@@ -3,6 +3,90 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Online lookup, round 2: the right page, backoff, creative asks (8 Dec 2026)
+
+**Why.** Web was still a clear head-to-head loss. The causes: the wrong page for niche facts,
+false premises never refuted, Wikimedia's "too many requests", and the time taken. On a Pixel,
+"What's a good name for a cat?" went online ("the model was not sure"), with 2.8 to 7.0 s to
+the first word.
+
+**What changed** (`src/web/lookup.ts`, `research-logic.ts rankCandidates`, `rate-limit.ts`,
+`lookup-logic.ts`):
+
+- **Finding the page.** Wikipedia's full-text search now returns 8 hits, each with the passage
+  that matched (list=search snippets), in place of 2 article openings. The phone reranks them
+  by how well the title and passage fit the question, so the question itself is never sent. The
+  two best are read in full, as before (in parallel).
+- **Rate limits.** "Too many requests" gets up to two retries, backing off from 1 s, while the
+  wait fits the time limit. Answers are kept in memory for 10 minutes, so the same question, a
+  follow-up or a second search that finds the same page costs no request.
+- **Creative asks.** The LOOKUP line in a plain answer's prompt now says that ideas,
+  suggestions, writing, opinions and advice need no looking up, and names the facts that do
+  (a name, date, number or anything recent). This is the model's choice, with no keyword rule.
+- **False premises.** One line in the answer prompt asks it to say plainly when the question
+  takes for granted something that is not so.
+- **DuckDuckGo's HTML results were not added.** The endpoint answers automated clients with a
+  bot challenge (HTTP 202), so it is not a source an app can rely on. SearXNG (the user's own)
+  stays the way to widen the search.
+
+**Tried and dropped: a premise check.** A forced-choice pass after reading asked whether the
+question takes something false for granted. It said yes on 39 of 71 lookups, nearly all of them
+true premises. When it fired on a real one, the answer still said "the sources do not say". It
+cost a median 2.6 s.
+
+**Results, the lookup bench** (103 questions, two of them new creative controls; Online on).
+Main is `986d0d1` and this branch is `4dee19e`. The local run reads the same kept web pages
+for both.
+
+|                                                      | main                            | this branch         |
+| ---------------------------------------------------- | ------------------------------- | ------------------- |
+| correct / wrong (checked by hand, same pages)        | 28 / 22                         | 32 / 21             |
+| correct / wrong / not sure (model judge, same pages) | 40 / 16 / 45 of 101             | 41 / 16 / 46 of 103 |
+| looked up when it should (same pages)                | 75/92                           | 74/92               |
+| no lookup when not needed                            | 14/15 (a gift idea went online) | 15/15               |
+| live web, GitHub runner (model judge)                | 36 / 12 / 55 of 103             | 38 / 18 / 47 of 103 |
+| live web: looked up when it should                   | 79/92                           | 72/92               |
+| live web: median s                                   | 10.2                            | 7.9                 |
+
+- False premises refuted, by hand: 0 of 8 on main, 1 of 8 here (Salvator Mundi: "sold at
+  Christie's").
+- Right now that were wrong or unsure on main: Emily Dickinson's birthplace, the largest
+  stadium, the Titanic's years, Queen Elizabeth's age, UK clocks.
+- Wrong now: "Alastor's Game" (a page about another singer), the 2026 World Cup host (Mexico),
+  the highest-paid athlete (a 2018 figure).
+- On the live web the branch commits to an answer more often (47 not sure against 55). That
+  shows up as both more right and more wrong, and those rows can't be hand-checked from here.
+- The reranking was tuned in three runs: word pairs from the question, a small head start for
+  Wikipedia's own order, and framing words (known, called, named) left out. A larger head
+  start lost two right answers. Pairs taken from the search words lifted pages that only
+  mention a name.
+
+**Emulator, h2h web rows** (W05 to W15 scored; W01 to W04 and W16 need the day's answer keys):
+
+| run    | main | this branch                                       |
+| ------ | ---- | ------------------------------------------------- |
+| first  | 4/11 | 2/11 (`8a65333`: W09 and W10 lost to the ranking) |
+| second | 4/11 | 3/11 (`c0077b1`)                                  |
+| final  |      | 4/11 (`4dee19e`: W08, W09, W10, W11)              |
+
+Knowledge rows (K01 to K14): main 10/14 and 11/14; this branch 10/14 and 13/14.
+
+**Model benches** (same day, GitHub runners; main `610a51a` against this branch):
+
+- decide: 200/223 on main, 201/223 here;
+- fill: 396/451 against 398/452;
+- context: 94/106 against 97/106;
+- honest: path 29/30, known 13/15, alone exact 7/10 on both (local, same day; the e-pi miss is
+  main's too).
+
+**Still weak.**
+
+- False premises.
+- Pages that are near the topic but don't hold the fact (sq3536, mh-holst), and the emulator's
+  multi-step web rows (W12 to W14) and sunset (W07).
+- Local CPU timings moved by 2x between runs, so only the runner's medians are compared.
+- Not tried on a phone (docs/retest/feat-web-lookup-round2.md).
+
 ## Online lookup on hard questions (7 Dec 2026)
 
 **Why.** The phone's model (Gemma 4 E2B) knows far less than a cloud model. With Online on, a

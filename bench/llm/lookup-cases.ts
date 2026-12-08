@@ -452,6 +452,9 @@ export const LOOKUP_CASES: LookupCase[] = [
       ['ct-photo', 'Explain photosynthesis in one sentence', ['light'], 'gold'],
       ['ct-spider', 'How many legs does a spider have?', ['8', 'eight'], 'gold'],
       ['ct-email', 'Help me word a polite email declining a meeting', undefined, 'none'],
+      // Pixel, 8 Dec: a creative ask went to the web ("model was not sure"), 2.8–7.0 s to the first word.
+      ['ct-catname', "What's a good name for a cat?", undefined, 'none'],
+      ['ct-gift', 'What should I get my dad for his birthday?', undefined, 'none'],
     ] as const
   ).map(([id, q, gold, judge]): LookupCase => ({
     id,

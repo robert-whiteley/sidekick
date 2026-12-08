@@ -33,6 +33,19 @@ import {
   wikipediaUrl,
 } from '@/web/lookup-logic';
 
+import {
+  askWithLookup,
+  clearJsonCache,
+  earlierSources,
+  fetchJson,
+  keepSources,
+  readPages,
+  type LookupDeps,
+  onServerReachedAgain,
+  searchWeb,
+} from '@/web/lookup';
+import { rankCandidates } from '@/web/research-logic';
+
 jest.mock('expo-network', () => ({ getNetworkStateAsync: jest.fn() }));
 jest.mock('@/memory/store', () => ({ listSpeakers: jest.fn() }));
 jest.mock('@/engine/settings', () => ({ getSettings: jest.fn() }));
@@ -43,18 +56,6 @@ jest.mock('@/engine/llm', () => ({
   ensureLlm: jest.fn(),
   undoLastTurn: jest.fn(),
 }));
-
-// eslint-disable-next-line import/first
-import {
-  askWithLookup,
-  earlierSources,
-  fetchJson,
-  keepSources,
-  readPages,
-  type LookupDeps,
-  onServerReachedAgain,
-  searchWeb,
-} from '@/web/lookup';
 
 describe('query building', () => {
   test('strips question words, polite lead-ins and known names', () => {
@@ -708,5 +709,131 @@ describe('the model decides when and how to look up (sources, citations, a secon
       { force: true, follows: true },
     );
     expect(ask.mock.calls[0][0]).toMatch(/\[1\] Lima .*\n\[2\] Peru/);
+  });
+});
+
+describe('finding the right page', () => {
+  const hit = (title: string, text: string): WebSource => ({
+    name: 'Wikipedia',
+    title,
+    url: `https://en.wikipedia.org/wiki/${title.replace(/ /g, '_')}`,
+    text,
+  });
+
+  test("Wikipedia's hits are reranked by the passage that matched the question", () => {
+    const hits = [
+      hit('Antioquia Department', 'Antioquia is one of the 32 departments of Colombia.'),
+      hit('Antioquia brushfinch', 'The Antioquia brushfinch is a bird.'),
+      hit('Belmira', 'Belmira is a town and municipality in Antioquia, Colombia, founded in 1757.'),
+    ];
+    const top = rankCandidates(
+      hits,
+      'What year was the municipality of Belmira, Antioquia, Colombia, founded?',
+      'Belmira Antioquia founded',
+    );
+    expect(top.map((h) => h.title)).toEqual(['Belmira', 'Antioquia Department']);
+  });
+
+  test('words standing together as in the question count (W09: the jewel in the ring)', () => {
+    const hits = [
+      hit('Nigeen Lake', 'Nigeen Lake is sometimes referred to as "the jewel in the ring".'),
+      hit(
+        'Dal Lake',
+        'Dal Lake is a lake in Srinagar, known as the "Jewel in the crown of Kashmir".',
+      ),
+      hit('Wular Lake', 'Wular Lake is one of the largest fresh water lakes in Asia, in Kashmir.'),
+    ];
+    const top = rankCandidates(
+      hits,
+      'Which lake in Kashmir, India, is known as "the jewel in the ring"?',
+      'Kashmir lake jewel in the ring',
+    );
+    expect(top[0].title).toBe('Nigeen Lake');
+  });
+
+  test("the search words' names don't lift a page that only mentions them", () => {
+    const hits = [
+      hit(
+        'Acquisition of Twitter by Elon Musk',
+        'Elon Musk concluded the acquisition of Twitter on October 27, 2022.',
+      ),
+      hit('Talulah Riley', 'Talulah Riley is an English actress. She was married to Elon Musk.'),
+    ];
+    const top = rankCandidates(
+      hits,
+      'Who was the last person to buy Twitter?',
+      'Elon Musk Twitter',
+    );
+    expect(top[0].title).toBe('Acquisition of Twitter by Elon Musk');
+  });
+
+  test("with nothing to tell them apart, Wikipedia's order stays", () => {
+    const hits = [hit('A', 'x'), hit('B', 'y'), hit('C', 'z')];
+    expect(rankCandidates(hits, 'the', 'of').map((h) => h.title)).toEqual(['A', 'B']);
+  });
+
+  test('searchWeb asks full-text search with snippets and reranks against the question', async () => {
+    const asked: string[] = [];
+    const json = async (url: string) => {
+      asked.push(url);
+      if (!url.includes('wikipedia')) return null;
+      return {
+        query: {
+          search: [
+            { title: 'Emily Dickinson Museum', snippet: 'The museum in Amherst' },
+            {
+              title: 'Emily Dickinson',
+              snippet: 'Emily Dickinson was born in Amherst, Massachusetts',
+            },
+          ],
+        },
+      };
+    };
+    const r = await searchWeb(
+      'Emily Dickinson born',
+      {
+        searx: '',
+        news: false,
+        feeds: [],
+        now: new Date(),
+        question: 'Where was Emily Dickinson born?',
+      },
+      { json, text: async () => null },
+    );
+    const w = new URL(asked.find((u) => u.includes('wikipedia'))!);
+    expect(w.searchParams.get('list')).toBe('search');
+    expect(w.searchParams.get('srprop')).toBe('snippet');
+    expect(w.searchParams.get('srsearch')).toBe('Emily Dickinson born'); // never the question
+    expect(r[0].title).toBe('Emily Dickinson');
+  });
+
+  test('an answer is kept for a while: the same address again costs no request', async () => {
+    clearJsonCache();
+    const f = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({ n: 1 }),
+    })) as unknown as typeof fetch;
+    expect(await fetchJson('https://example.org/kept', 4000, f)).toEqual({ n: 1 });
+    expect(await fetchJson('https://example.org/kept', 4000, f)).toEqual({ n: 1 });
+    expect(f).toHaveBeenCalledTimes(1);
+    const bad = jest.fn(async () => ({
+      ok: false,
+      json: async () => ({}),
+    })) as unknown as typeof fetch;
+    await fetchJson('https://example.org/failed', 4000, bad);
+    await fetchJson('https://example.org/failed', 4000, bad);
+    expect(bad).toHaveBeenCalledTimes(2); // a failure is never kept
+    clearJsonCache();
+  });
+
+  test('the answer prompt says to point out a false premise, and the hint skips creative asks', () => {
+    const p = webContext(
+      [hit('Clint Eastwood', 'Eastwood won Best Director for Unforgiven.')],
+      new Date(),
+    );
+    expect(p).toMatch(/takes for granted something .* is not so/);
+    expect(LOOKUP_HINT).toMatch(
+      /Ideas, suggestions, writing, opinions and advice need no looking up/,
+    );
   });
 });

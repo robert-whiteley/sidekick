@@ -120,11 +120,12 @@ describe('politeFetch', () => {
     expect(win.left()).toBe(1);
   });
 
-  test('429 with Retry-After: one wait and one retry', async () => {
+  test('429 with Retry-After: waits and retries, at most MAX_RETRIES', async () => {
     const c = fakeClock();
     const win = new RateWindow(9, 60_000, c.now);
     const f = jest
       .fn()
+      .mockResolvedValueOnce(ok(429, { 'retry-after': '2' }))
       .mockResolvedValueOnce(ok(429, { 'retry-after': '2' }))
       .mockResolvedValueOnce(ok(429, { 'retry-after': '2' }));
     const r = await politeFetch(
@@ -139,9 +140,9 @@ describe('politeFetch', () => {
       },
     );
     expect(c.sleep).toHaveBeenCalledWith(2000);
-    expect(f).toHaveBeenCalledTimes(2); // no second retry
+    expect(f).toHaveBeenCalledTimes(3); // MAX_RETRIES (2), then no more
     expect(r?.status).toBe(429);
-    expect(win.left()).toBe(7); // both tries counted
+    expect(win.left()).toBe(6); // every try counted
   });
 
   test('a wait longer than the deadline is not taken', async () => {
@@ -162,7 +163,7 @@ describe('politeFetch', () => {
     expect(c.sleep).not.toHaveBeenCalled();
   });
 
-  test('503 without Retry-After is not retried; 429 without it waits 2 s', async () => {
+  test('503 without Retry-After is not retried; 429 without it backs off from 1 s', async () => {
     const c = fakeClock();
     const f = jest.fn().mockResolvedValueOnce(ok(503)).mockResolvedValue(ok());
     await politeFetch(
@@ -187,8 +188,22 @@ describe('politeFetch', () => {
         deadline: c.now() + 9000,
       },
     );
-    expect(c.sleep).toHaveBeenCalledWith(2000);
+    expect(c.sleep).toHaveBeenCalledWith(1000);
     expect(r?.status).toBe(200);
+    const h = jest
+      .fn()
+      .mockResolvedValueOnce(ok(429))
+      .mockResolvedValueOnce(ok(429))
+      .mockResolvedValue(ok());
+    c.sleep.mockClear();
+    const r2 = await politeFetch(
+      h as unknown as typeof fetch,
+      'https://example.org/',
+      {},
+      { clock: c.now, sleep: c.sleep, deadline: c.now() + 9000 },
+    );
+    expect(c.sleep.mock.calls.map((x: number[]) => x[0])).toEqual([1000, 2000]);
+    expect(r2?.status).toBe(200);
   });
 });
 

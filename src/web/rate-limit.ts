@@ -3,7 +3,8 @@
  * details 10 requests a minute per IP (2026 limits); the app's User-Agent names only the app, so
  * every phone keeps under that with one shared per-minute window for all Wikimedia requests
  * (quick lookups and research alike). Any server's "too many requests" (429, or 503 with
- * Retry-After) gets one wait-and-retry when the wait fits the request's time limit. Tested in
+ * Retry-After) gets up to MAX_RETRIES waits-and-retries, backing off, while the wait fits the
+ * request's time limit. Tested in
  * __tests__/rate-limit-test.ts.
  */
 
@@ -11,7 +12,9 @@
 export const WIKIMEDIA_PER_MIN = 9;
 export const RATE_WINDOW_MS = 60_000;
 /** Wait used after a 429 without a Retry-After header. */
-export const DEFAULT_RETRY_MS = 2000;
+export const DEFAULT_RETRY_MS = 1000;
+/** Tries after the first "too many requests" (each only when its wait fits the time limit). */
+export const MAX_RETRIES = 2;
 
 export function isWikimedia(url: string): boolean {
   try {
@@ -85,7 +88,7 @@ export type PoliteOptions = {
 };
 
 /**
- * [doFetch] (the private request of net.ts) with the Wikimedia window and one retry after "too many requests". Null when the
+ * [doFetch] (the private request of net.ts) with the Wikimedia window and retries (backing off) after "too many requests". Null when the
  * request would have to wait past [deadline] (the caller treats it as no result).
  */
 export async function politeFetch<I>(
@@ -107,12 +110,17 @@ export async function politeFetch<I>(
   };
   // Other sites go straight out (no await first, so the caller's timeout covers the request).
   if (win && !(await turn())) return null;
-  const res = await doFetch(url, init);
-  const busy = res.status === 429 || (res.status === 503 && !!res.headers?.get?.('retry-after'));
-  if (!busy) return res;
-  const wait = retryAfterMs(res.headers?.get?.('retry-after'), clock()) ?? DEFAULT_RETRY_MS;
-  if (clock() + wait > opts.deadline) return res;
-  await sleep(wait);
-  if (!(await turn())) return res;
-  return doFetch(url, init);
+  let res = await doFetch(url, init);
+  // Backs off: Retry-After when the server gives one, else DEFAULT_RETRY_MS doubling each time.
+  for (let tries = 0; tries < MAX_RETRIES; tries++) {
+    const busy = res.status === 429 || (res.status === 503 && !!res.headers?.get?.('retry-after'));
+    if (!busy) return res;
+    const wait =
+      retryAfterMs(res.headers?.get?.('retry-after'), clock()) ?? DEFAULT_RETRY_MS * 2 ** tries;
+    if (clock() + wait > opts.deadline) return res;
+    await sleep(wait);
+    if (!(await turn())) return res;
+    res = await doFetch(url, init);
+  }
+  return res;
 }
