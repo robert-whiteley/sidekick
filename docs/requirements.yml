@@ -1780,14 +1780,24 @@ requirements:
     req: 'Make the file asked for (sheet, PDF) and finish sheet sums (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: "Rows: file_create: 0% (0/2) (failed: F09, F10); files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: src/files/xlsx-write.ts, src/engine/save-as.ts, src/engine/shared-doc.ts, query_sheet. Expected: win. Tables: docs/research/assistant-comparison-tables.md. Fix in claude/gap-files: a new numeric column's total is summed in code (sheet-query.ts); query_sheet says an overall rate is total over total; a made file is saved straight to Downloads on Android 10+ (SaveDownload.kt, no picker, which cannot choose Downloads); a request about several found files reads them all (parsePicks). Awaiting the emulator re-run of F03, F04, F09, F10, so the row stays open."
+    status: done
+    note: 'Emulator h2h files part, run 47970765099 (8 Dec 2026, commit 77761bc): F03 and F04 pass (the sheet rate and the VAT total worked out in code), F09 and F10 pass (files saved to Downloads). F06, a date from a clause, belongs to h2h-gap-follow-ups.'
+    evidence:
+      - 'PR #364'
+      - 'flow: h2h'
+      - 'test: __tests__/save-as-test.ts'
+      - 'test: __tests__/sheet-query-test.ts'
   - id: h2h-gap-file-search
     req: 'Find a file on the phone without a dead end ("Phone search is off") (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: "Rows: files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: find_on_phone and its permission flow (src/memory/gallery.ts, folder access). Expected: win. Tables: docs/research/assistant-comparison-tables.md. Fix in claude/gap-files: with phone search off, a file question opens the phone's file picker at Downloads at once (phone-search.ts) instead of the dead end; find_on_phone says files are never a web search; memory_search covers files shared earlier (F13). Awaiting the emulator re-run of F07, F08, F13, so the row stays open."
+    status: done
+    note: 'Emulator h2h files part, run 47970765099: F07 (the file picker opens instead of the dead end), F08 (both invoices read, difference 88.30) and F13 (the shared letter, from memory not the web) pass.'
+    evidence:
+      - 'PR #364'
+      - 'flow: h2h'
+      - 'test: __tests__/gallery-logic-test.ts'
+      - 'retest: docs/retest/claude-gap-files.md'
   - id: h2h-gap-web
     req: 'Web answers found and stated (SimpleQA, AssistantBench), sunset and weather in one step (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
