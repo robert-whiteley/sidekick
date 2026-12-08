@@ -452,7 +452,9 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['look', 'What am I looking at?', { earlier: false }],
   // After an exchange about the past, a question about what is in view now is still now (video
   // flows, 8 Dec 2026: L3, L4 and G18 filled earlier=true after the last exchange); a follow-up
-  // about the thing just named is about the past.
+  // about the thing just named is about the past. The first three fail: the look line's earlier
+  // with "Said just before does not change it" lost two more present-tense cases (fill 385/449,
+  // run 48002960112), so it was not kept.
   [
     'look',
     'What is this?',
