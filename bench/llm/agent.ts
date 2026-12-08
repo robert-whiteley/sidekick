@@ -19,7 +19,7 @@
 import { CHARS_PER_TOKEN } from '@/engine/conversation';
 import { decideRequest } from '@/engine/decide';
 import { decisionLabel } from '@/engine/decide-logic';
-import { firstStep, nextStep, planRequest } from '@/engine/agent';
+import { continueSteps, firstStep, planRequest } from '@/engine/agent';
 import {
   ASK_TOOL,
   guessedTools,
@@ -275,7 +275,7 @@ test('agent', async () => {
             ? async (done) => {
                 trace = f.calls;
                 mark(`agent:${c.id}:next${turn++}`, 'plan');
-                const r = await nextStep(
+                const r = await continueSteps(
                   c.q,
                   c.photo ? 'photo' : null,
                   guess,
@@ -286,9 +286,8 @@ test('agent', async () => {
                     state: x.state,
                   })),
                 );
-                replies.push(r.reply);
                 if (!rp.done(`agent:${c.id}:next${turn - 1}`)) stuck = true;
-                return r.next.kind === 'step' ? r.next.step : null;
+                return r.step;
               }
             : undefined,
         judge: async (text, cond) => {

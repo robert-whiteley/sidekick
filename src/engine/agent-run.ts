@@ -188,6 +188,18 @@ export async function runPlan<R>(first: PlanStep[], o: AgentRun<R>): Promise<Ste
       halted = true;
       continue;
     }
+    // An ask on several photos at once is one ask for each (a chat of its own for each photo: one
+    // photo read at a time is read better than several in one context, docs/BENCH.md "Sub-tasks").
+    if (
+      step.tool === 'ask' &&
+      step.each === undefined &&
+      step.on !== undefined &&
+      step.on > 0 &&
+      kept(results[step.on]?.items ?? []).length > 1
+    ) {
+      step.each = step.on;
+      step.on = undefined;
+    }
     // The photos a step sends are the ones that were found; where a later step went through them
     // and let some go (a photo that was not of the thing asked), the ones it kept.
     const itemsOf = (r: number): Item[] => {

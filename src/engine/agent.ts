@@ -14,6 +14,7 @@ import {
   type Next,
   type Item,
   isYes,
+  leftPrompt,
   JUDGE_SYSTEM,
   judgePrompt,
   parsePlan,
@@ -112,4 +113,33 @@ export async function firstStep(
 ): Promise<{ plan: PlanStep[] | null; ms: number; reply: string }> {
   const { next, ms, reply } = await nextStep(question, sent, guess, []);
   return { plan: next.kind === 'step' ? [next.step] : null, ms, reply };
+}
+
+/**
+ * After a step: whether anything the request asked for is still not done (a few tokens over the
+ * request and the trace, no worked plans), so a run is not called done after its first action
+ * ("remind me and text him") and, when it is done, the longer next-step pass is not read at all.
+ */
+export async function anythingLeft(question: string, done: Done[]): Promise<boolean> {
+  const { text } = await askLlm(leftPrompt(question, done), null, () => {}, {
+    system: JUDGE_SYSTEM,
+    maxTokens: 3,
+    scratch: true,
+    cacheSystem: true,
+  });
+  return isYes(text);
+}
+
+/** The step after [done], or null when nothing is left (or the model has no step for it). */
+export async function continueSteps(
+  question: string,
+  sent: 'photo' | 'file' | null,
+  guess: string[],
+  done: Done[],
+): Promise<{ step: PlanStep | null; ms: number }> {
+  const t0 = Date.now();
+  if (!(await anythingLeft(question, done).catch(() => false)))
+    return { step: null, ms: Date.now() - t0 };
+  const { next } = await nextStep(question, sent, guess, done);
+  return { step: next.kind === 'step' ? next.step : null, ms: Date.now() - t0 };
 }

@@ -119,7 +119,7 @@ const mockJudge = jest.fn(async () => true);
 jest.mock('@/engine/agent', () => ({
   planRequest: () => mockPlan(),
   firstStep: () => mockPlan(),
-  nextStep: async () => ({ next: { kind: 'done' }, ms: 0, reply: 'DONE' }),
+  continueSteps: async () => ({ step: null, ms: 0 }),
   askStep: (request: string, items: Item[]) => mockAskStep(request, items),
   judgeStep: () => mockJudge(),
 }));

@@ -404,7 +404,9 @@ export function planPrompt(
   done?: Done[],
 ): string {
   const asked = agentPrompt(question, sent, guess);
-  const examples = pickExamples(question, sent, guess);
+  // The first turn shows three worked traces; later turns have their own trace to go on and
+  // read one (each pass re-reads them: a Pixel 5 reads about 58 tokens a second).
+  const examples = pickExamples(question, sent, guess, done?.length ? 1 : 3);
   if (!done) return `${examples.map(shown).join('\n\n')}\n\n${asked}`;
   // One step at a time: the same trace the examples show, left open at the next step.
   return `${examples.map(traced).join('\n\n')}\n\n${asked}\n${[
@@ -599,6 +601,17 @@ export function linesAsItems(text: string): Item[] {
 
 /** An "ask" reply that says the item does not fit (the plan asked for NONE then). */
 export const isNone = (text: string) => /^\W*none\b/i.test(text.trim());
+
+/**
+ * The yes/no asked before a step-by-step run is called done: the request and what each step
+ * gave, and whether anything the request asked for is still not done (no word list: the model
+ * reads the request).
+ */
+export function leftPrompt(question: string, done: Done[]): string {
+  return `Request: ${question}\nDone so far:\n${done
+    .map((d, i) => `${i + 1}. ${d.step.do.replace(/\{\d+\}/g, '…')} -> ${observed(d)}`)
+    .join('\n')}\nIs anything the request asked for still not done?`;
+}
 
 export const JUDGE_SYSTEM =
   'You answer one question about a result with only yes or no. Reply yes or no.';

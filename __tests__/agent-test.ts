@@ -9,6 +9,7 @@ import {
   guessedTools,
   fillRequest,
   isNone,
+  leftPrompt,
   isYes,
   type Item,
   linesAsItems,
@@ -345,7 +346,7 @@ describe('how many photos are read at once', () => {
       [{ step: { tool: 'weather', do: 'w' }, text: 'Rain', items: [] }],
     );
     expect(p).toMatch(/Step 1: \{"tool":"weather","do":"w"\} -> "Rain"\nStep 2:$/);
-    expect(p).toContain('Step 3: DONE');
+    expect(p).toContain(': DONE');
   });
 
   it('runs the next steps one at a time until the model says done', async () => {
@@ -375,5 +376,35 @@ describe('how many photos are read at once', () => {
       true,
     );
     expect(plan?.[0].list).toBe(true);
+  });
+
+  it('asks about several photos one at a time, and asks what is left in the trace', async () => {
+    const seen: string[] = [];
+    const photos: Item[] = [
+      { kind: 'photo', text: 'a', path: '/a.jpg', name: 'a.jpg' },
+      { kind: 'photo', text: 'b', path: '/b.jpg', name: 'b.jpg' },
+    ];
+    const out = await runPlan<null>(
+      [
+        { tool: 'find_on_phone', do: 'photos' },
+        { tool: 'ask', on: 1, do: 'What is on it?' },
+      ],
+      {
+        stopped: () => false,
+        judge: async () => true,
+        exec: async (step, request, input) => {
+          if (step.tool === 'find_on_phone') return { result: { text: 'Found 2', items: photos } };
+          seen.push(`${request}|${input.items.map((i) => i.name).join(',')}`);
+          return { result: { text: 'x', items: [] } };
+        },
+      },
+    );
+    expect(seen).toEqual(['What is on it?|a.jpg', 'What is on it?|b.jpg']);
+    expect(out[1].state).toBe('done');
+    expect(
+      leftPrompt('Remind me and text Dan', [
+        { step: { tool: 'reminder', do: 'r' }, text: 'Set', items: [] },
+      ]),
+    ).toContain('1. r -> "Set"');
   });
 });

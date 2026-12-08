@@ -170,7 +170,7 @@ import {
 import { notices } from './notices';
 import { beginOnlineOnce, endOnlineOnce, onlineAllowed, ONLINE_ONCE_LINE } from './online-access';
 import { splitRequest } from './multi';
-import { askStep, firstStep, judgeStep, nextStep, planRequest } from './agent';
+import { askStep, continueSteps, firstStep, judgeStep, planRequest } from './agent';
 import {
   AGENT_STEPWISE,
   ASK_TOOL,
@@ -1601,9 +1601,9 @@ async function answerRequest(
           follow ? last : undefined,
           AGENT_STEPWISE
             ? async (done) => {
-                const r = await nextStep(question, sentKind, guess, done);
+                const r = await continueSteps(question, sentKind, guess, done);
                 console.log(`[agent] next step in ${r.ms} ms`);
-                return r.next.kind === 'step' ? r.next.step : null;
+                return r.step;
               }
             : undefined,
         );
