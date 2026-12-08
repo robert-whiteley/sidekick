@@ -3043,11 +3043,13 @@ Prompt budgets: chat system prompt 1,306 characters with the answer-first line a
 
 **Scores against main (same day, 1 run each).**
 
-| Bench   | main (c1c967d)                     | this branch                                                                            |
-| ------- | ---------------------------------- | -------------------------------------------------------------------------------------- |
-| decide  | 201/219; own life and bugs 218/252 | 200/223; own life and bugs 222/262 (4 of 13 new cases missed)                          |
-| fill    | 361/419 after the retry            | 367/427 after the retry                                                                |
-| multi   | 44/53 (single 23/24)               | 43/53 (single 22/24)                                                                   |
-| context | 97/106                             | not scored: parts 1 and 2 timed out in the replay stage (30 s, then 300 s); see the PR |
+| Bench   | main (c1c967d)                     | this branch                                                             |
+| ------- | ---------------------------------- | ----------------------------------------------------------------------- |
+| decide  | 201/219; own life and bugs 218/252 | 200/223; own life and bugs 222/262 (4 of 13 new cases missed)           |
+| fill    | 361/419 after the retry            | 367/427 after the retry                                                 |
+| multi   | 44/53 (single 23/24)               | 43/53 (single 22/24)                                                    |
+| context | 97/106 (memory 12/18)              | 95/106 (memory 10/18), on main after the merge, 8 Dec (run 47998693784) |
 
 The one-case differences in decide and multi are inside the run-to-run spread of the sampled model. The app-forget cases that missed on main (`app-forget-*`, `app-backup-file`, `app-restore`, `app-uptodate`) pass here.
+
+**Reading.** decide, fill and multi hold (one case either way on a sampled model). context is two cases lower, both in the memory group; the notes header now also says that of two disagreeing saved facts the newer is right, and picked facts are listed newest first. Kept, on the strength of the emulator recall runs where a moved car and a forgotten code now come out right; to be watched on the next context run. The four break-it chats first added to the context bench hung parts of it in CI and were taken out (#381); decide and fill carry those cases.
