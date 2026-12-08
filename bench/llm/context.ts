@@ -625,6 +625,21 @@ type Row = {
 // Each chat runs twice, through the app's own answer path: more chats than the default 30 s.
 jest.setTimeout(300_000);
 
+/**
+ * A chat's answer, with the faked clock moved on while it waits: a tool's own pause (the Clock
+ * app's 250 ms checks, a read-back wait) is a timer the fake clock never fires, and the part
+ * then ran to its test limit without a word on which chat was waiting (parts 1 and 2 of 4,
+ * 8 Dec). A chat still not answered after 10 minutes of that clock is scored as a miss.
+ */
+async function settled<T>(p: Promise<T>): Promise<T | undefined> {
+  let done = false;
+  const w = p.finally(() => {
+    done = true;
+  });
+  for (let i = 0; i < 2400 && !done; i++) await jest.advanceTimersByTimeAsync(250);
+  return done ? w : undefined;
+}
+
 test('context', async () => {
   // The chat's ten-minute idle timer would keep jest open after the last chat.
   jest.useFakeTimers({ doNotFake: ['Date', 'nextTick', 'queueMicrotask', 'setImmediate'] });
@@ -647,7 +662,7 @@ test('context', async () => {
       // The given exchanges: asked through the app like any question, their answers written here.
       for (const [q, a] of c.given) {
         mockPhone.model = async (_p, _s, _m, history) => (history ? a : 'answer');
-        await assistant.answer(q, null, () => {});
+        await settled(assistant.answer(q, null, () => {}));
       }
       // "fresh": the model was loaded again, so its chat is gone and starts again from the system
       // prompt and the turns the app kept.
@@ -662,12 +677,29 @@ test('context', async () => {
         }
         return ask(prompt, system, maxTokens, history ?? undefined);
       };
-      const first = c.first ? (await assistant.answer(c.first, null, () => {})).text : '';
+      const first = c.first
+        ? ((await settled(assistant.answer(c.first, null, () => {})))?.text ?? '')
+        : '';
       if (c.first && !rp.done(item)) continue;
       if (c.first && mode === 'fresh') await llm.unloadLlm();
       logged.length = 0;
-      const r = await assistant.answer(c.ask, null, () => {});
+      const r = await settled(assistant.answer(c.ask, null, () => {}));
       if (!rp.done(item)) continue;
+      if (!r) {
+        process.stderr.write(`context: ${item} did not finish\n`);
+        rows.push({
+          id: c.id,
+          group: c.group,
+          mode,
+          q: c.ask,
+          route: '',
+          notes,
+          a: '',
+          miss: ['no answer'],
+          tokens,
+        });
+        continue;
+      }
       const route = logged.find((l) => l.startsWith('[decide] '))?.slice(9) ?? '';
       rows.push({
         id: c.id,
