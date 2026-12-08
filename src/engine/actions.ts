@@ -197,10 +197,20 @@ export function titleFor(d: Draft): string {
  * One sentence the assistant says with the card. It matches what the sending setting does next
  * (autoSend): waits for the tap, counts down, or goes at once.
  */
-export function draftSummary(
-  d: Draft,
-  mode: 'countdown' | 'instant' | 'ask' = getSettings().actionSend ?? 'countdown',
-): string {
+export function draftSummary(d: Draft, asked?: 'countdown' | 'instant' | 'ask'): string {
+  // What autoSend will really do: a message, email or call waits for the tap whatever the
+  // sending setting says (approval-logic.ts confirmedMode), so the card must not promise a
+  // countdown (Pixel 5: "sent in 5 seconds" on a card that only a tap sent).
+  let mode: 'countdown' | 'instant' | 'ask' =
+    asked ??
+    (d.kind === 'lens'
+      ? 'ask'
+      : confirmedMode(
+          d.kind,
+          getSettings().actionSend ?? 'countdown',
+          getSettings().askBeforeApps !== false,
+          d.kind === 'event' && !!d.fields.invite?.length,
+        ));
   // A photo leaves the phone only on the tap: no countdown, no read-back, no "send it" by voice.
   if (d.kind === 'lens')
     return 'This sends the photo to Google Lens, outside your phone, to find out what it shows. Tap Search with Google Lens to go ahead, or Cancel.';
@@ -479,7 +489,7 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
           done: false,
           text: opened
             ? 'No timer is ringing. Android doesn’t let apps cancel a timer that is counting ' +
-              'down, so your timers are open: cancel it there.'
+              'down, so your timers are open: cancel each one there.'
             : 'Your phone has no timer app I can use.',
         };
       }
@@ -1063,6 +1073,17 @@ export async function answerReadBack(
     return { kind: 'reply', text: 'Cancelled.' };
   }
   const d = drafts.get(id)!;
+  if (r.kind === 'to') {
+    // Who it goes to ("Sam Lee."): looked up in the contacts, as when the card was made.
+    if (d.kind !== 'message' && d.kind !== 'email' && d.kind !== 'call')
+      return { kind: 'reply', text: "I can't change that one by voice. Tap Edit." };
+    const c = await findContact(r.text).catch(() => null);
+    const to = d.kind === 'email' ? c?.emails[0] : c?.phones[0];
+    if (!c || !to) return { kind: 'reply', text: `I can't find ${r.text} in your contacts.` };
+    drafts.update(id, { name: c.name, to });
+    const text = beginReadBack(id, now) ?? 'Changed.';
+    return { kind: 'reply', text, readBackId: id };
+  }
   const fields = editedFields(d, r);
   if (!fields) return { kind: 'reply', text: "I can't change that one by voice. Tap Edit." };
   drafts.update(id, fields);

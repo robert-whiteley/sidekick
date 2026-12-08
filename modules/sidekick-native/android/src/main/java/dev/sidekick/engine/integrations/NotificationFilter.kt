@@ -37,4 +37,20 @@ object NotificationFilter {
     groupSummary: Boolean,
   ): Boolean =
     pkg != own && pkg !in blocked && visibility != VISIBILITY_SECRET && !ongoing && !groupSummary
+
+  private const val FLAG_ONGOING_EVENT = 0x2
+  private const val FLAG_FOREGROUND_SERVICE = 0x40
+  private const val CATEGORY_PROGRESS = "progress"
+
+  /**
+   * True for a notification that is a running state, not news: flagged ongoing, kept by a
+   * foreground service, a progress bar ([progressMax] above 0), or the progress
+   * category. A download's progress is one (the "what did I miss" digest summarised Sidekick's own
+   * model download).
+   */
+  fun ongoing(isOngoing: Boolean, flags: Int, category: String?, progressMax: Int): Boolean =
+    isOngoing ||
+      flags and (FLAG_ONGOING_EVENT or FLAG_FOREGROUND_SERVICE) != 0 ||
+      category == CATEGORY_PROGRESS ||
+      progressMax > 0
 }

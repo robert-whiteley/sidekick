@@ -1,4 +1,4 @@
-import { bestContact } from '../src/integrations/contacts';
+import { bestContact, topContacts } from '../src/integrations/contacts';
 import { base64, gmailConfigured, rawEmail } from '../src/integrations/gmail';
 import { chooseApp, describeThreads, threadFor } from '../src/integrations/messages';
 import type { MessageThread } from '../src/integrations/native';
@@ -38,6 +38,12 @@ describe('contacts', () => {
     expect(bestContact('mom', list)?.phones[0]).toBe('3');
     expect(bestContact('jb', list)?.phones[0]).toBe('4');
     expect(bestContact('Nobody', list)).toBeNull();
+  });
+  it('a tie is a choice: every contact that matches equally well, to ask which', () => {
+    const two = [...list, { name: 'Sam Smith', phones: ['5'], emails: [] }];
+    expect(topContacts('Sam', two).map((c) => c.name)).toEqual(['Sam Taylor', 'Sam Smith']);
+    expect(topContacts('Sam Smith', two).map((c) => c.name)).toEqual(['Sam Smith']);
+    expect(topContacts('Nobody', two)).toEqual([]);
   });
   it('a tie is no match', () => {
     expect(

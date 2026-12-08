@@ -385,11 +385,24 @@ describe("a line the microphone heard with Sidekick's name", () => {
   });
   it('comes from a question that named Sidekick; a line the app took itself has none', () => {
     expect(heardLine({ heard: ' Hey Sidekick, hi ', called: true, voice: 'owner' })).toEqual({
-      line: 'Hey Sidekick, hi',
+      line: 'hi',
       voice: 'owner',
     });
     expect(heardLine({ heard: 'yes', called: false, voice: 'owner' })).toBeUndefined();
     expect(heardLine({ heard: 'Hey Sidekick', called: true })?.voice).toBe('unknown');
     expect(heardLine({})).toBeUndefined();
+  });
+  // Pixel 5, d00fc85: "Hey Sidekick, text Sam that I'm running late" was ignored with the call left in.
+  it('drops the wake phrase that opens the line, not a mention of the name inside it', () => {
+    const line = (heard: string, phrase?: string) =>
+      heardLine({ heard, called: true, voice: 'owner' }, phrase)?.line;
+    expect(line("Hey Sidekick, text Sam that I'm running late")).toBe(
+      "text Sam that I'm running late",
+    );
+    expect(line("hey sidekick text Sam I'm late")).toBe("text Sam I'm late");
+    expect(line("Sidekick, what's the weather?")).toBe("what's the weather?");
+    expect(line('Sidekick is a daft name for a dog')).toBe('Sidekick is a daft name for a dog');
+    expect(line('Hey Sidekick')).toBe('Hey Sidekick');
+    expect(line('Hi Jarvis, set a timer', 'Hi Jarvis')).toBe('set a timer');
   });
 });

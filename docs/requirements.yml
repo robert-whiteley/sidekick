@@ -463,6 +463,111 @@ requirements:
       - 'test: __tests__/media-apps-test.ts'
       - 'retest: docs/retest/feat-int-media.md'
     note: '7 Dec Pixel 5 session: FAIL (feat-int-media.md step 6): with YouTube Music playing, "Jump forward 30 seconds" made a 30 s timer and "Go back 15 seconds" repeated it; no seek. Fix in progress (media seek and cancel-all timers, per the coordinator). PASS: step 7 (what is playing). Built in PR #259.'
+  - id: int-media-seek
+    req: 'Jump forward or back some seconds in what plays ("Jump forward 30 seconds", "Go back 15 seconds") goes to the media tool, not to a timer or the repeat tool'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'file: bench/llm/decide.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 1, the jump in a playing song'
+    note: 'The seek itself was built in PR #259 (MediaController seekTo from the current position). Phone check d00fc85 failed because the sorter picked timer and repeat, so the fix is the tool wording.'
+  - id: int-timers-cancel-all
+    req: '"Cancel all my timers" reaches the timer tool (not the alarm tool); Android cannot cancel a running Clock timer, so Sidekick says so and opens the Clock timers'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/integrations-actions-test.ts'
+      - 'file: bench/llm/fill.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 2, cancel all timers'
+    note: 'AlarmClock.ACTION_DISMISS_TIMER only dismisses a ringing timer (API 28) and Google Clock ignores it; no public intent cancels a running countdown, so it opens the timers.'
+  - id: digest-skip-own-ongoing
+    req: 'The "what did I miss" digest skips Sidekick''s own notifications and ongoing or progress notifications (a model download)'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/integrations/NotificationFilterTest.kt'
+    device: 'docs/retest/claude-media-seek-timers.md: step 3, the digest during a model download'
+  - id: contacts-routing
+    req: '"Which contacts are called Sam?" and "What is Sam Lee''s phone number?" go to the contacts tool, not the notifications or a web lookup'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: bench/llm/decide.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 4, contacts by name'
+  - id: followup-after-action
+    req: 'A follow-up to what a tool just did ("Make it ten" after a timer) modifies it, and a spoken name changes who a call, text or email card goes to'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/readback-flow-test.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 5, make it ten and a changed recipient'
+  - id: heard-wake-stripped
+    req: 'The wake phrase that opens a heard line is cut off before the sorter reads it ("Hey Sidekick, text Sam ..." is a request, not ignored)'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/decide-test.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 6, a spoken text request'
+  - id: contacts-pick-which
+    req: 'A first name that matches several contacts asks which one ("Which Sam: Sam Lee or Sam Okafor?") and the reply completes the message, email or call'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'test: __tests__/integrations-logic-test.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 7, two contacts called Sam'
+  - id: message-share-contact
+    req: 'A message that carries a contact''s number ("Text Sam Priya''s number") holds the number, looked up in the contacts, not the name'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'file: bench/llm/fill.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 8, a shared number'
+  - id: send-card-needs-tap
+    req: 'A message, email or call card never promises or starts a countdown: only a tap or a spoken yes sends it while approvals are on'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/honest-replies-test.ts'
+      - 'test: __tests__/readback-flow-test.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 9, no countdown on a send card'
+  - id: pixel-routing-state-calls-files
+    req: 'Airplane mode state goes to phone_info, "Who called me" to calls, a contact''s number to contacts, steps to health, "Find my photos" and "Find the PDF" to the phone search; a second contact change builds its own card'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: bench/llm/decide.ts'
+      - 'test: __tests__/contact-edit-test.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 10, airplane mode state'
+  - id: pixel-video-not-picture
+    req: 'A request for a video is not answered with a still picture: Sidekick says it makes pictures only'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: bench/llm/decide.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 14, a video request'
+  - id: date-months-notice
+    req: 'A date some months after today or another date (a notice period, "If I give notice today, what is my last day?") is worked out in code by the date tool, not written by the model'
+    source: '2026-12-08'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/compute-test.ts'
+      - 'file: bench/llm/fill.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 15, a notice period'
   - id: app-int-pim-depth
     req: 'Calendar, contacts, reminders and clock depth: create, read, update and delete inside the integrated apps from Sidekick'
     source: '2026-11-29T15:08:00Z'
