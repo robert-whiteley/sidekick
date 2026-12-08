@@ -313,6 +313,7 @@ export const PHONE_PAGES = [
   'cast',
   'wallpaper',
   'night_light',
+  'text_size',
   'printing',
   'home_screen',
 ] as const;
@@ -690,7 +691,7 @@ export const TOOLS: ToolSpec[] = [
       'only when I want a setting switched or opened: torch, volume, ringer (silent, vibrate), ' +
       'do not disturb, brightness, auto-rotate, screen timeout, Bluetooth or Wi-Fi on or off; or a ' +
       'page of the phone’s own settings (airplane mode, hotspot, battery saver, location, ' +
-      'display, sound; not the camera or listening)',
+      'display, text size, sound; not the camera or listening)',
     kind: 'action',
     args: {
       setting: oneOf(
@@ -861,7 +862,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'camera',
-    desc: 'switch the live camera on or off, or film or photograph what is in front',
+    desc: 'switch the live camera on or off, or film or photograph what is in front (not a screenshot)',
     kind: 'action',
     args: {
       on: bool(false),

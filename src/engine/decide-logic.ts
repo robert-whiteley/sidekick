@@ -532,7 +532,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'answer: a question, a chat, advice, or a request to write, rewrite, explain or plan something, also ' +
     'about what a tool below does (what it is or how it works); also questions about a photo or ' +
     'file that comes with the request.\n' +
-    'memory: a question about my own life that my saved memories answer: what I heard, said, ' +
+    'memory: a question about my own life that my saved memories answer: what I saw, heard, said, ' +
     'did or noted, people I know, and recaps.\n' +
     (lookup
       ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not a person’s phone number or email (that is contact_number).\n' +
@@ -883,7 +883,7 @@ export function decidePrompt(
   if (!previous) return recent + line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (
-    `Earlier, for context only: I asked "${clip(previous.q, 200)}" and you replied ` +
+    `Earlier, for context only (a correction, "no, I said …", repeats it): I asked "${clip(previous.q, 200)}" and you replied ` +
     `"${clip(previous.a, 240)}"
 ${recent}${line}`
   );

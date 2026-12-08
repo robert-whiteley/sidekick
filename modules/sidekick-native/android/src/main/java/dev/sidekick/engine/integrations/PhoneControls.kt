@@ -315,6 +315,8 @@ object PhoneControls {
       "cast" -> listOf(Intent(Settings.ACTION_CAST_SETTINGS))
       "wallpaper" -> listOf(Intent(Intent.ACTION_SET_WALLPAPER), Intent(Settings.ACTION_DISPLAY_SETTINGS))
       "night_light" -> listOf(Intent(Settings.ACTION_NIGHT_DISPLAY_SETTINGS), Intent(Settings.ACTION_DISPLAY_SETTINGS))
+      // The font size page (Android 14 and later), else Accessibility, where "Font size" is on older phones.
+      "text_size" -> listOf(Intent("android.settings.TEXT_READING_SETTINGS"), Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
       "printing" -> listOf(Intent(Settings.ACTION_PRINT_SETTINGS))
       "home_screen" -> listOf(Intent(Settings.ACTION_HOME_SETTINGS), Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
       "sidekick_app" -> listOf(
