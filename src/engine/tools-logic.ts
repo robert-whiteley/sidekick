@@ -457,7 +457,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'reply_message',
-    desc: 'reply to a chat message I got (just read out, or from someone)',
+    desc: 'reply to a chat message I got (just read out, or from someone), not reading or rewriting',
     kind: 'action',
     args: { text: req('reply, written as me'), to: s('person, if said') },
   },
@@ -624,7 +624,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'navigate',
-    desc: 'start turn-by-turn directions',
+    desc: 'start turn-by-turn directions (take me home, go to a place)',
     kind: 'action',
     args: {
       destination: req(),
@@ -633,7 +633,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'ride',
-    desc: 'order a taxi/ride',
+    desc: 'order a taxi or ride (only when a taxi, cab or ride app is said)',
     kind: 'action',
     args: { destination: s(), app: oneOf(['uber', 'bolt', 'lyft', 'freenow']) },
   },
@@ -1006,7 +1006,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'translate',
-    desc: 'translate text into another language, or interpret a spoken conversation in it, or subtitle the video or sound my phone is playing, or download a language pack ("get French")',
+    desc: 'translate text into another language, or interpret a spoken conversation in it (help me talk to them), or subtitle the video or sound my phone is playing, or download a language pack ("get French")',
     kind: 'action',
     args: {
       text: s('the text, or empty for the text in a photo (sent now or earlier in this chat)'),
@@ -1043,7 +1043,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'repeat',
-    desc: 'say the last answer again',
+    desc: 'say the last answer again, or read it out loud',
     kind: 'action',
     args: {},
   },

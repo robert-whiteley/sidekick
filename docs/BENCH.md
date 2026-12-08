@@ -3,6 +3,82 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## What people expect of an assistant (8 Dec 2026, branch claude/expect-bench)
+
+**Why.** The owner's line: do everything someone would expect of an intelligent phone assistant.
+Cases from a trigger: after a photo, "Translate that to French" answered "ceci", and "what does
+the latest image say" described an older image. The existing benches test what was built; this
+one starts from what people ask ChatGPT, Gemini, Siri and the Pixel assistant every day.
+
+**The bench.** `bench/answers/expect-cases.ts`: 216 made-up requests in 16 capability groups
+(conversation, corrections, photo/screen/file, writing, translation, maths and units, time,
+calendar, contacts and texts, notes and lists, memory, phone settings, media, places, how-to and
+knowledge, accessibility). It is a group of the decide bench (`bench/llm/decide.ts`, the sorter on
+the real model), so it runs in the same workflow with no new harness:
+`gh workflow run model-benches.yml --ref <branch> -f bench=decide -f runs=2`. The score line
+has `expectations n/216 (group a/b, ...)`. It scores the sorter's pick only (answer, lookup or the
+tool); what the answer pass then says is covered by the answers, vision and context benches, and
+the "that / it / the latest" referents by the referent group (other branch).
+
+**Results** (cloud CPU, Gemma 4 E2B, 2 runs, first run scored). Main before = main at 659e59a with
+this bench added; after = this branch. Run to run the sampled model moves other groups by
+a few cases either way (the 223 routing cases went 195 to 200 on the same prompt), so only a
+miss that changed in both runs of the same direction is counted as a fix.
+
+| Capability group                | Before      | After       |
+| ------------------------------- | ----------- | ----------- |
+| Conversation and follow-ups     | 18/18       | 18/18       |
+| Corrections                     | 6/8         | 6/8         |
+| Photo, screen, file             | 26/27       | 26/27       |
+| Writing                         | 15/16       | 16/16       |
+| Translation and interpreting    | 9/10        | 10/10       |
+| Maths, units, money             | 16/16       | 16/16       |
+| Time, timers, alarms, reminders | 15/15       | 15/15       |
+| Calendar                        | 9/9         | 9/9         |
+| Contacts, texts, email          | 12/14       | 13/14       |
+| Notes and lists                 | 11/11       | 10/11       |
+| Memory recall                   | 8/10        | 8/10        |
+| Phone settings and state        | 16/16       | 15/16       |
+| Media control                   | 8/9         | 8/9         |
+| Navigation and places           | 9/10        | 10/10       |
+| How-to and knowledge            | 15/16       | 16/16       |
+| Accessibility                   | 8/11        | 8/11        |
+| **All**                         | **201/216** | **204/216** |
+
+Before the referent work was merged the same cases (210 then) scored 190/210.
+
+**Fixed (sorter wording, +155 characters).** "Take me home" and "Take me to X" went to `ride`
+(now directions unless a taxi, cab or ride app is said); "Who just texted me?" and "Make that
+friendlier" after a drafted email went to `reply_message` / `email` (reply_message is not for
+reading or rewriting, and answer names rewriting); "Help me talk to my Polish neighbour" was a
+plain answer (translate says it opens the interpreter for that); "Read that out loud" read the
+chat messages (repeat says it also reads the answer aloud). Tried and dropped, no gain on the
+bench: wording for call back, tick off, resume, text size, subtitles, reading a label with Lens.
+Budgets raised by the same +155 in `__tests__/prompt-sizes-test.ts` (12,979 / 12,040 / 12,275 /
+12,609 characters).
+
+**Still missing or failing (routing).**
+
+| Request                                            | Picks         | Should                    | Note                                        |
+| -------------------------------------------------- | ------------- | ------------------------- | ------------------------------------------- |
+| "No, I said call Mark not Mary"                    | reply_message | call                      | a correction of a command (referent branch) |
+| "Redo it but more formal" after a drafted email    | email         | answer                    | the email line wins over a rewrite          |
+| "Call them back"                                   | call          | call_back                 |                                             |
+| "Tick off the invoice", "Mark the milk as done"    | activity      | todo_list                 |                                             |
+| "Resume"                                           | answer/recap  | media                     |                                             |
+| "Read the label on this tin" (photo)               | lens_search   | answer                    |                                             |
+| "Reply to this saying I will be late" (screenshot) | screen_text   | reply_message             |                                             |
+| "What was the wifi password at that cafe?"         | lookup        | memory                    |                                             |
+| "How do I clear the cache on my phone?"            | help          | answer                    |                                             |
+| "Make the text bigger"                             | answer        | phone_setting/app_setting |                                             |
+| "What did I do yesterday?"                         | activity      | recap                     | known, see "Sorter prompt tightened"        |
+
+**Cannot be done on the phone, and why.** Live traffic, opening hours, sports scores, news and
+today's exchange rate need the internet (offline lookup says so; online lookup is opt-in).
+Naming a song playing in the room, a plant or a landmark for sure needs a recognition service
+(lens_search hands the photo to Google Lens only after a tap). An iPhone app cannot switch Wi-Fi or Bluetooth. Arithmetic by the model is not exact, so
+sums go to the calculate tool.
+
 ## Online lookup, round 2: the right page, backoff, creative asks (8 Dec 2026)
 
 **Why.** Web was still a clear head-to-head loss. The causes: the wrong page for niche facts,
