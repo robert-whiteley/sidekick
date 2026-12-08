@@ -195,6 +195,13 @@ const REVIEWED: Record<string, string[]> = {
   // Counts: pages in the PDF, pages straightened, lines of words read.
   'src/engine/scan.ts': ['pdf.pages', 'photos.length - asTaken', 'words'],
   'src/engine/assistant.ts': [
+    'n', // a width: 1 or 2
+    'why', // a fixed reason for it (agent-concurrency.ts)
+    'input.n', // a plan step's number
+    'input.at', // an item's number within it
+    'step.tool', // a tool name from the plan, checked against the catalog
+    'planned.plan.length', // steps in the plan
+    'planned.ms', // the plan pass's time
     'i + 1', // a part's place in a several-part request
     'reason', // why the chat is being shortened: 'idle' | 'full' | …
     'c.usedTokens()',

@@ -111,7 +111,7 @@ import { addedThings, namedList, withListMark } from '@/integrations/reminders-l
 import type { FindRequest } from './phone-search';
 import { lookArgs, type LookArgs } from '@/memory/recall-logic';
 import { resolveAttach, type AttachContext } from '@/integrations/share';
-import { isAttachChoice, type ShareItem } from '@/integrations/share-logic';
+import { GATHERED, isAttachChoice, type ShareItem } from '@/integrations/share-logic';
 import type { FileDo, SaveContent, SaveFormat, ScreenDo } from './device-tools-logic';
 import type { FileAsk } from './save-as';
 import type { HealthKind } from '@/integrations/health-logic';
@@ -591,7 +591,7 @@ async function toolOutcome(
       // Photos and files: only what the model's word stands for (share.ts resolveAttach); the
       // card then shows each one, and nothing is counted down or read back (actions.ts).
       let attachments: ShareItem[] | undefined;
-      if (isAttachChoice(a.attach)) {
+      if (isAttachChoice(a.attach) || a.attach === GATHERED) {
         if (at) return { kind: 'reply', text: "I can't schedule a photo or file to send later." };
         const got = await resolveAttach(a.attach, ctx.attach ?? {});
         if ('refusal' in got) return { kind: 'reply', text: got.refusal, done: false };

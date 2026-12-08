@@ -1,0 +1,215 @@
+/**
+ * Runs a plan (agent-logic.ts): the steps in order, each given what the earlier ones found,
+ * bounded by [MAX_STEPS], [MAX_ITEMS], [MAX_CALLS] and [MAX_MS], stopped at once by Stop. How a
+ * step ends is read from state, never from words: it returned, a card was asked for (a draft
+ * waits for the user's yes: nothing is sent here), it threw, it found nothing a later step needs
+ * (the run stops there and says so: a message is never drafted from nothing), or Stop was pressed.
+ *
+ * Pure: the app's tools, the model and the clock are passed in. Tested in __tests__/agent-test.ts.
+ */
+import {
+  type Item,
+  isNone,
+  itemRequest,
+  fillRequest,
+  MAX_CALLS,
+  MAX_ITEMS,
+  MAX_MS,
+  MISSING_LINE,
+  type PlanStep,
+  type StepResult,
+} from './agent-logic';
+
+export type StepState =
+  | 'done'
+  /** It returned and asked for the user's OK on a card first. */
+  | 'waiting'
+  | 'failed'
+  | 'stopped'
+  /** Its condition was not true, or a step it uses was skipped. */
+  | 'skipped'
+  /** A step it needs found nothing: it and the rest were not run. */
+  | 'blocked';
+
+export type StepOutcome<R> = {
+  /** 1-based, as the plan numbers it. */
+  n: number;
+  step: PlanStep;
+  state: StepState;
+  result?: StepResult;
+  /** What the app's own run of the step returned (the chat's bubble and card). */
+  raw?: R[];
+};
+
+/** What a step is run with besides its words. */
+export type StepInput = {
+  /** The one item an "each" step runs for. */
+  item?: Item;
+  /** The photos and files the step sends (attach) or looks at (on). */
+  items: Item[];
+  /** 1-based number of the step and of the item within it. */
+  n: number;
+  at: number;
+};
+
+export type AgentRun<R> = {
+  /** Runs one step (or one item of it) as the app would a request of its own. */
+  exec: (
+    step: PlanStep,
+    request: string,
+    input: StepInput,
+  ) => Promise<{ result: StepResult; raw?: R }>;
+  /** Whether [condition] is true of [text] (the model, asked yes or no). */
+  judge: (text: string, condition: string) => Promise<boolean>;
+  stopped: () => boolean;
+  /** Cards asked for so far (continue-request.ts): a rise marks a waiting step. */
+  cards?: () => number;
+  now?: () => number;
+  /** The photo or file sent with the request, step 0. */
+  sent?: Item | null;
+  begin?: (n: number, of: number, step: PlanStep, request: string) => void;
+  /** One item of an "each" step starts (a status line). */
+  progress?: (n: number, at: number, of: number) => void;
+  end?: (outcome: StepOutcome<R>) => void;
+  failed?: (step: PlanStep, e: unknown) => void;
+  /** How wide an "each" step may run (agent-concurrency.ts); one item at a time without it. */
+  width?: { next: () => number; took: (width: number, ms: number) => void };
+};
+
+const kept = (items: Item[]) => items.filter((i) => i.kind !== 'text');
+
+export async function runPlan<R>(plan: PlanStep[], o: AgentRun<R>): Promise<StepOutcome<R>[]> {
+  const now = o.now ?? Date.now;
+  const t0 = now();
+  const results: (StepResult | undefined)[] = [
+    o.sent ? { text: '', items: [o.sent] } : { text: '', items: [] },
+  ];
+  const outcomes: StepOutcome<R>[] = [];
+  const skipped = new Set<number>();
+  let calls = 0;
+  let halted = false;
+  for (let k = 0; k < plan.length; k++) {
+    const step = plan[k];
+    const n = k + 1;
+    const out = (state: StepState, result?: StepResult, raw?: R[]) => {
+      const x: StepOutcome<R> = { n, step, state, result, raw };
+      outcomes.push(x);
+      results[n] = result ?? { text: '', items: [] };
+      if (state === 'skipped') skipped.add(n);
+      o.end?.(x);
+      return x;
+    };
+    if (halted || o.stopped() || now() - t0 > MAX_MS || calls >= MAX_CALLS) {
+      outcomes.push({ n, step, state: 'stopped' });
+      continue;
+    }
+    o.begin?.(n, plan.length, step, fillRequest(step, results));
+    const refs = [step.each, step.attach, step.on, step.after].filter(
+      (r): r is number => r !== undefined,
+    );
+    const textRefs = [...step.do.matchAll(/\{(\d+)\}/g)].map((m) => Number(m[1]));
+    // A step that used a skipped step is skipped too.
+    if ([...refs, ...textRefs].some((r) => skipped.has(r))) {
+      out('skipped');
+      continue;
+    }
+    if (step.after !== undefined) {
+      const said = results[step.after]?.text ?? '';
+      const yes = await o.judge(said, step.is ?? '').catch(() => false);
+      if (!yes) {
+        out('skipped');
+        continue;
+      }
+    }
+    // Observe: what this step needs must exist, or nothing after it is drafted from nothing.
+    const needs = [step.each, step.attach, step.on].filter((r): r is number => r !== undefined);
+    const empty =
+      needs.some((r) => !results[r]?.items.length) ||
+      textRefs.some((r) => !results[r]?.text.trim() && !results[r]?.items.length);
+    if (empty) {
+      const src = [...needs, ...textRefs].find(
+        (r) => !results[r]?.items.length && !results[r]?.text.trim(),
+      );
+      const text = MISSING_LINE(plan[(src ?? n) - 1] ?? step);
+      outcomes.push({ n, step, state: 'blocked', result: { text, items: [] } });
+      o.end?.(outcomes[outcomes.length - 1]);
+      halted = true;
+      continue;
+    }
+    const gathered = step.attach !== undefined ? kept(results[step.attach]?.items ?? []) : [];
+    const shown = step.on !== undefined ? kept(results[step.on]?.items ?? []) : gathered;
+    const cardsBefore = o.cards?.() ?? 0;
+    const waiting = () => (o.cards?.() ?? 0) > cardsBefore;
+    try {
+      if (step.each !== undefined) {
+        const source = (results[step.each]?.items ?? []).slice(0, MAX_ITEMS);
+        const lines: string[] = [];
+        const keep: Item[] = [];
+        const raws: R[] = [];
+        const one = async (i: number) => {
+          o.progress?.(n, i + 1, source.length);
+          calls++;
+          const item = source[i];
+          const r = await o.exec(step, itemRequest(step, results, item), {
+            item,
+            items: kept([item]),
+            n,
+            at: i + 1,
+          });
+          return { item, r };
+        };
+        for (let i = 0; i < source.length;) {
+          if (o.stopped() || now() - t0 > MAX_MS || calls >= MAX_CALLS) break;
+          const w = Math.max(
+            1,
+            Math.min(o.width?.next() ?? 1, source.length - i, MAX_CALLS - calls),
+          );
+          const w0 = now();
+          const wave = await Promise.all(Array.from({ length: w }, (_, k) => one(i + k)));
+          o.width?.took(w, now() - w0);
+          i += w;
+          for (const { item, r } of wave) {
+            if (r.raw !== undefined) raws.push(r.raw);
+            // "NONE": this one does not fit what was asked (a photo of something else).
+            if (step.tool === 'ask' && isNone(r.result.text)) continue;
+            lines.push(
+              `${item.name ?? item.text.slice(0, 40)}: ${r.result.text.trim()}`.replace(/^: /, ''),
+            );
+            keep.push({ ...item, text: r.result.text.trim() || item.text });
+          }
+        }
+        const result: StepResult = { text: lines.join('\n'), items: keep };
+        out(o.stopped() ? 'stopped' : waiting() ? 'waiting' : 'done', result, raws);
+        continue;
+      }
+      calls++;
+      const request = fillRequest(step, results);
+      const r = await o.exec(step, request, { items: shown, n, at: 1 });
+      const result =
+        step.list && step.tool === 'ask'
+          ? { text: r.result.text, items: r.result.items }
+          : r.result;
+      out(
+        o.stopped() ? 'stopped' : waiting() ? 'waiting' : 'done',
+        result,
+        r.raw === undefined ? [] : [r.raw],
+      );
+    } catch (e) {
+      o.failed?.(step, e);
+      out(o.stopped() ? 'stopped' : 'failed');
+    }
+  }
+  return outcomes;
+}
+
+/** Where the plan ended early, said plainly ('' when it ran through). */
+export function haltedText<R>(outcomes: StepOutcome<R>[]): string {
+  const blocked = outcomes.find((x) => x.state === 'blocked');
+  const stopped = outcomes.filter((x) => x.state === 'stopped');
+  return [
+    blocked?.result?.text ?? '',
+    stopped.length ? `Stopped before step ${stopped[0].n} of ${outcomes.length}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}

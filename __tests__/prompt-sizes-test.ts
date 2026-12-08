@@ -23,6 +23,7 @@ import {
   sorterSystem,
   TURN_TOOLS,
 } from '@/engine/decide-logic';
+import { AGENT_SYSTEM, JUDGE_SYSTEM } from '@/engine/agent-logic';
 import { ALL_SPOKEN, systemPrompt } from '@/engine/prompts';
 import { EDIT_TOOL, PICTURE_TOOL, ROUTER_SYSTEM, SHEET_TOOL, TOOLS } from '@/engine/tools-logic';
 
@@ -138,6 +139,20 @@ const BUDGETS: Budget[] = [
     chars: 12432,
     date: '2026-12-08',
     why: '12,377 characters (12,132 before remember, notes, texts and missed said how to tell a stated fact from a note and a question to look up in texts, 7 Dec): 12,132 characters (12,018 before the birthdays line named days until one and the date line sent a person’s birthday to birthdays, 7 Dec; texts and notifications took an `about`): 11,668 characters (11,487 before the camera’s lines, 5 Dec): the same without the lookup and news lines and their examples. On 6 Dec the lookup line took in opening hours and terms the model does not know, and (all-tools rows) lens_search was added; bench in docs/BENCH.md. On 8 Dec the sorter took in seek, timer and alarm wording, contacts, calls, phone_info and make_picture wording, a timer kind in the delete pass, months in the date line and seven examples (+525 characters over main: the Pixel 5 phone check d00fc85 routing misses); bench in docs/BENCH.md. On 8 Dec (second change) the sorter’s wording was tightened across its tool lines and nine overlapping examples were dropped: 12,422 characters, below the 12,502 before the phone-check change; bench in docs/BENCH.md.',
+  },
+  {
+    name: 'plan pass (a request the sorter gave several words: the steps of a compound task)',
+    text: AGENT_SYSTEM,
+    chars: 4120,
+    date: '2026-12-08',
+    why: '4,046 characters: the rules of a plan, a line for each tool a plan may name (the catalog shortened) and four examples. Read once and kept in the prefix cache like the sorter, and only for a request the sorter gave several words (the split pass, 1,516 characters, was in this place and is now asked only for a reply that is no plan). Bench in docs/BENCH.md, "Compound tasks".',
+  },
+  {
+    name: 'plan pass: the yes or no of a step that runs only if (agent-logic.ts)',
+    text: JUDGE_SYSTEM,
+    chars: 90,
+    date: '2026-12-08',
+    why: '76 characters; a result and the condition follow, three tokens come back. Bench in docs/BENCH.md, "Compound tasks".',
   },
   {
     name: 'reply pass (is this a reply to the last exchange?)',

@@ -1,0 +1,265 @@
+import { decideParallel, type Conditions, Width } from '@/engine/agent-concurrency';
+import {
+  AGENT_EXAMPLES,
+  AGENT_SYSTEM,
+  fillRequest,
+  isNone,
+  isYes,
+  type Item,
+  linesAsItems,
+  MAX_STEPS,
+  NOT_PLANNED,
+  parsePlan,
+  planToolLines,
+  type StepResult,
+} from '@/engine/agent-logic';
+import { haltedText, runPlan } from '@/engine/agent-run';
+import { DECIDE_TOOLS } from '@/engine/decide-logic';
+
+const photo = (name: string, text = ''): Item => ({
+  kind: 'photo',
+  name,
+  text,
+  path: `/p/${name}.jpg`,
+});
+
+describe('the plan', () => {
+  it('reads a plan one object to a line, whatever surrounds it', () => {
+    const plan = parsePlan(
+      '```json\n1. {"tool":"find_on_phone","do":"red valves"}\n{"tool":"ask","each":1,"do":"serial?"}\n{"tool":"email","attach":2,"do":"Email Dave {2}"}\n```',
+    );
+    expect(plan?.map((s) => s.tool)).toEqual(['find_on_phone', 'ask', 'email']);
+    expect(plan?.[1].each).toBe(1);
+    expect(plan?.[2].attach).toBe(2);
+  });
+
+  it('reads 1, nothing, or one step as a single request', () => {
+    expect(parsePlan('1')).toBeNull();
+    expect(parsePlan('')).toBeNull();
+    expect(parsePlan('{"tool":"alarm","do":"alarm at 7"}')).toBeNull();
+  });
+
+  it('refuses a plan with an unknown tool or a reference to a later step', () => {
+    expect(parsePlan('{"tool":"weather","do":"w"}\n{"tool":"nope","do":"x"}')).toBeNull();
+    expect(parsePlan('{"tool":"weather","do":"w"}\n{"tool":"email","do":"mail {3}"}')).toBeNull();
+    expect(parsePlan('{"tool":"weather","do":"w"}\n{"tool":"ask","each":2,"do":"x"}')).toBeNull();
+    // Step 0 is the photo sent with the request, only when one came.
+    const two = '{"tool":"ask","on":0,"do":"read"}\n{"tool":"message","do":"Text Pat {1}"}';
+    expect(parsePlan(two)).toBeNull();
+    expect(parsePlan(two, undefined, true)).toHaveLength(2);
+  });
+
+  it('cuts a long plan at the step limit', () => {
+    const line = '{"tool":"weather","do":"w"}\n'.repeat(MAX_STEPS + 3);
+    expect(parsePlan(line)).toHaveLength(MAX_STEPS);
+  });
+
+  it('lists every tool of the catalog and the examples use only those', () => {
+    const lines = planToolLines().join('\n');
+    for (const t of DECIDE_TOOLS)
+      if (!NOT_PLANNED.has(t.name)) expect(lines).toContain(`\n${t.name}: `);
+    expect(lines).toContain('\nmemory_search: ');
+    for (const [, steps] of AGENT_EXAMPLES)
+      if (steps[0] !== '1') expect(parsePlan(steps.join('\n'), undefined, true)).not.toBeNull();
+    expect(AGENT_SYSTEM).toContain('reply only 1');
+  });
+
+  it('fills a request from earlier results and reads lines and answers', () => {
+    const results: (StepResult | undefined)[] = [undefined, { text: 'Sunny, 21', items: [] }];
+    expect(fillRequest({ tool: 'email', do: 'Email Dave: {1}' }, results)).toBe(
+      'Email Dave: Sunny, 21',
+    );
+    expect(linesAsItems('- 3 May: rent\n2) 9 May: tax\n\nnone').map((i) => i.text)).toEqual([
+      '3 May: rent',
+      '9 May: tax',
+    ]);
+    expect(isNone('None.')).toBe(true);
+    expect(isNone('NONE of these')).toBe(true);
+    expect(isNone('Nonetheless 4')).toBe(false);
+    expect(isYes('Yes.')).toBe(true);
+    expect(isYes('no')).toBe(false);
+  });
+});
+
+describe('running a plan', () => {
+  const base = { stopped: () => false, judge: async () => true };
+
+  it('passes each step what the earlier ones found: items, text and the attachments', async () => {
+    const plan = parsePlan(
+      '{"tool":"find_on_phone","do":"valves"}\n{"tool":"ask","each":1,"do":"serial?"}\n{"tool":"email","attach":2,"do":"Mail Dave {2}"}',
+    )!;
+    const seen: { tool: string; request: string; items: string[] }[] = [];
+    const out = await runPlan(plan, {
+      ...base,
+      exec: async (step, request, input) => {
+        seen.push({ tool: step.tool, request, items: input.items.map((i) => i.name ?? '') });
+        if (step.tool === 'find_on_phone')
+          return { result: { text: 'Found 3', items: [photo('a'), photo('b'), photo('c')] } };
+        if (step.tool === 'ask')
+          return {
+            result: {
+              text: input.item!.name === 'b' ? 'NONE' : `SN-${input.item!.name}`,
+              items: [],
+            },
+          };
+        return { result: { text: 'draft', items: [] } };
+      },
+    });
+    expect(out.map((o) => o.state)).toEqual(['done', 'done', 'done']);
+    // The photo that was not a valve is left out of the email.
+    expect(seen.at(-1)).toEqual({
+      tool: 'email',
+      request: 'Mail Dave a: SN-a\nc: SN-c',
+      items: ['a', 'c'],
+    });
+    expect(seen.filter((s) => s.tool === 'ask')).toHaveLength(3);
+  });
+
+  it('stops and says so when a step finds nothing the next one needs', async () => {
+    const plan = parsePlan(
+      '{"tool":"find_on_phone","do":"valves"}\n{"tool":"email","attach":1,"do":"Mail Dave"}',
+    )!;
+    const calls: string[] = [];
+    const out = await runPlan(plan, {
+      ...base,
+      exec: async (step) => {
+        calls.push(step.tool);
+        return { result: { text: "I couldn't find any", items: [] } };
+      },
+    });
+    expect(calls).toEqual(['find_on_phone']);
+    expect(out.map((o) => o.state)).toEqual(['done', 'blocked']);
+    expect(haltedText(out)).toMatch(/found nothing/);
+  });
+
+  it('skips a step whose condition is not true, and the steps that use it', async () => {
+    const plan = parsePlan(
+      '{"tool":"weather","do":"tomorrow"}\n{"tool":"reminder","after":1,"is":"rain","do":"umbrella"}\n{"tool":"message","do":"Text Jo {2}"}',
+    )!;
+    const ran: string[] = [];
+    const out = await runPlan(plan, {
+      ...base,
+      judge: async () => false,
+      exec: async (step) => {
+        ran.push(step.tool);
+        return { result: { text: 'dry', items: [] } };
+      },
+    });
+    expect(ran).toEqual(['weather']);
+    expect(out.map((o) => o.state)).toEqual(['done', 'skipped', 'skipped']);
+  });
+
+  it('marks a step that asked for a card as waiting, and a thrown one as failed', async () => {
+    const plan = parsePlan(
+      '{"tool":"weather","do":"w"}\n{"tool":"email","do":"mail {1}"}\n{"tool":"alarm","do":"a"}',
+    )!;
+    let cards = 0;
+    const out = await runPlan(plan, {
+      ...base,
+      cards: () => cards,
+      exec: async (step) => {
+        if (step.tool === 'email') cards++;
+        if (step.tool === 'alarm') throw new Error('x');
+        return { result: { text: 'ok', items: [] } };
+      },
+    });
+    expect(out.map((o) => o.state)).toEqual(['done', 'waiting', 'failed']);
+  });
+
+  it('stops at once on Stop, and at the limits of items and time', async () => {
+    const plan = parsePlan('{"tool":"find_on_phone","do":"x"}\n{"tool":"ask","each":1,"do":"y"}')!;
+    let n = 0;
+    const many = Array.from({ length: 12 }, (_, i) => photo(`p${i}`));
+    await runPlan(plan, {
+      ...base,
+      exec: async (step) =>
+        step.tool === 'ask'
+          ? (n++, { result: { text: 'v', items: [] } })
+          : { result: { text: 'f', items: many } },
+    });
+    expect(n).toBe(6);
+    let stop = false;
+    const out = await runPlan(plan, {
+      ...base,
+      stopped: () => stop,
+      exec: async () => ((stop = true), { result: { text: 'f', items: many } }),
+    });
+    expect(out.map((o) => o.state)).toEqual(['stopped', 'stopped']);
+    let t = 0;
+    const slow = await runPlan(plan, {
+      ...base,
+      now: () => t,
+      exec: async () => ((t += 5 * 60_000), { result: { text: 'f', items: many } }),
+    });
+    expect(slow.at(-1)?.state).toBe('stopped');
+  });
+
+  it('gives a step the photo sent with the request as step 0', async () => {
+    const plan = parsePlan(
+      '{"tool":"ask","on":0,"do":"read the sign"}\n{"tool":"message","do":"Text Pat {1}"}',
+      undefined,
+      true,
+    )!;
+    const got: string[] = [];
+    await runPlan(plan, {
+      ...base,
+      sent: photo('sent'),
+      exec: async (step, request, input) => {
+        got.push(`${step.tool}:${input.items.map((i) => i.name)}:${request}`);
+        return { result: { text: '12 Oak St', items: [] } };
+      },
+    });
+    expect(got).toEqual(['ask:sent:read the sign', 'message::Text Pat 12 Oak St']);
+  });
+});
+
+describe('how many photos are read at once', () => {
+  const fast: Conditions = {
+    engineParallel: true,
+    tier: 'high',
+    ramMb: 12_000,
+    freeRamMb: 4000,
+    thermal: 'cool',
+    batteryLevel: 0.8,
+    charging: false,
+    lowPower: false,
+  };
+  it('is one unless the engine, the phone and its state all allow more', () => {
+    expect(decideParallel(fast).n).toBe(2);
+    for (const [c, why] of [
+      [{ engineParallel: false }, /one chat/],
+      [{ thermal: 'warm' }, /warm/],
+      [{ lowPower: true }, /low-power/],
+      [{ batteryLevel: 0.2 }, /battery/],
+      [{ tier: 'mid' }, /mid/],
+      [{ ramMb: 8000 }, /GB/],
+      [{ freeRamMb: 900 }, /free/],
+    ] as [Partial<Conditions>, RegExp][]) {
+      const d = decideParallel({ ...fast, ...c });
+      expect(d.n).toBe(1);
+      expect(d.reason).toMatch(why);
+    }
+    expect(decideParallel({ ...fast, batteryLevel: 0.2, charging: true }).n).toBe(2);
+  });
+  it('starts alone, and backs off when two were not faster or the phone warms', () => {
+    let c = fast;
+    const lines: string[] = [];
+    const w = new Width(
+      () => c,
+      (n, why) => lines.push(`[agent] parallel ${n}: ${why}`),
+    );
+    expect(w.next()).toBe(1);
+    w.took(1, 1000);
+    expect(w.next()).toBe(2);
+    w.took(2, 1900);
+    expect(w.next()).toBe(1);
+    expect(lines.at(-1)).toMatch(/parallel 1: two at once/);
+    const w2 = new Width(() => c);
+    w2.next();
+    w2.took(1, 1000);
+    expect(w2.next()).toBe(2);
+    w2.took(2, 1100);
+    c = { ...fast, thermal: 'hot' };
+    expect(w2.next()).toBe(1);
+  });
+});

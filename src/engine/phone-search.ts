@@ -295,3 +295,33 @@ export async function findOnPhone(
       : undefined;
   return { text, ms: Date.now() - t0, photoPath, link: open };
 }
+
+/**
+ * The photos a compound request works on (agent-logic.ts): every indexed photo that matches
+ * [req] in its time span, newest first, a few of them, each with a copy the chat can show and
+ * attach. The model reads each one next (an "ask" step over the list), so which of them are
+ * really of the thing is its call, not the search's. Phone search must be on.
+ */
+export async function findPhotoList(
+  req: FindRequest,
+  status: (line: string) => void,
+  limit = 6,
+): Promise<{ text: string; photos: { path: string; name: string; at: number; text: string }[] }> {
+  if (!phoneSearchOn()) return { text: 'Phone search is off.', photos: [] };
+  status('Searching your phone…');
+  const range = { from: req.from, to: req.to };
+  await readRecentNow({ ...range, onProgress: () => {} }).catch(() => undefined);
+  const queryVec = await queryVector(req.what);
+  const hits = await searchPhotos(req.what, { ...range, k: limit, queryVec }).catch(() => []);
+  const photos: { path: string; name: string; at: number; text: string }[] = [];
+  for (const h of [...hits].sort((a, b) => b.at - a.at)) {
+    const path = await shownCopy(h.key).catch(() => null);
+    if (path) photos.push({ path, name: h.name, at: h.at, text: h.text });
+  }
+  return {
+    text: photos.length
+      ? `Found ${photos.length} photo${photos.length === 1 ? '' : 's'}: ${photos.map((p) => p.name).join(', ')}.`
+      : "I couldn't find any photos for that.",
+    photos,
+  };
+}
