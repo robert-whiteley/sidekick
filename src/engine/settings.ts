@@ -189,6 +189,12 @@ export type Settings = {
   speechRate: number | null;
   /** Languages the interpreter has downloaded speech-to-text for; that model is kept (null = none). */
   interpreterLanguages: string[] | null;
+  /**
+   * Language packs for the country the phone is in (language-packs.ts): 'auto' suggests the local
+   * language once and gets it on Wi-Fi by itself; 'ask' suggests it and waits for a tap; 'off' never
+   * suggests or fetches by itself.
+   */
+  languagePackPrefetch: 'auto' | 'ask' | 'off';
   /** Measured silently in the background; refine the Recommended values (null = not yet). */
   measuredTokPerSec: number | null;
   measuredVoiceFirstSoundMs: number | null;
@@ -276,6 +282,7 @@ export const DEFAULTS: Settings = {
   lastDriveBackupAt: null,
   speechRate: null,
   interpreterLanguages: null,
+  languagePackPrefetch: 'auto',
   measuredTokPerSec: null,
   measuredVoiceFirstSoundMs: null,
 };

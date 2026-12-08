@@ -119,6 +119,13 @@ const table: Record<string, string> = {
   'Keep video for': '動画の保存期間',
   Language: '言語',
   Languages: '言語',
+  'Language packs': '言語パック',
+  'Language packs when travelling': '旅行中の言語パック',
+  'Languages Sidekick can speak and hear without internet.':
+    'インターネットなしで Sidekick が話し、聞き取れる言語。',
+  'Languages your iPhone can speak and hear without internet.':
+    'インターネットなしで iPhone が話し、聞き取れる言語。',
+  'When you travel': '旅行するとき',
   'Large downloads on mobile data': 'モバイルデータでの大きなダウンロード',
   Licences: 'ライセンス',
   'Listen in the background': 'バックグラウンドで聞く',

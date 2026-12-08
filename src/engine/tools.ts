@@ -1152,6 +1152,12 @@ async function toolOutcome(
         };
       return rememberFact(str(a.fact).replace(/[.!]+$/, ''), ctx.ask ?? defaultAsk);
     case 'translate': {
+      // "Download French": the language's offline pack, on Wi-Fi unless the owner says otherwise.
+      if (a.offline === true && !ctx.routine) {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { getPackByName } = require('./language-packs') as typeof import('./language-packs');
+        return { kind: 'reply', text: await getPackByName(str(a.to)) };
+      }
       if (a.talk === true && !ctx.routine)
         return { kind: 'reply', text: openInterpreter(str(a.to)) };
       // Subtitles for what the phone plays: the captions screen opens, where Android asks.

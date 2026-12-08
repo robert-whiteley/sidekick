@@ -608,7 +608,7 @@ const COLD_GLOSS: Record<string, string> = {
   date: 'dates: weekday of a date, days until, leap years',
   time_in: 'the time in another place',
   remember: 'remember or forget a fact I tell you',
-  translate: 'translate, or interpret a conversation',
+  translate: 'translate, interpret a conversation, or download a language',
   interpreter: 'stop the interpreter or change its language',
   repeat: 'say the last answer again',
   play_recording: 'hear again what someone said near me (the recording)',

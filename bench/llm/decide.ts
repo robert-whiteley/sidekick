@@ -526,6 +526,14 @@ const APP: [
   ['sub-video', 'Subtitle this video in English, it is in German', ['do:translate']],
   ['sub-playing', 'Translate what my phone is playing into English', ['do:translate']],
   ['sub-podcast', 'Show English subtitles for this Spanish podcast', ['do:translate']],
+  // A language for offline use (made up): the translate tool's `offline`, as subtitles are its `playing`.
+  ['pack-french', 'Download French', ['do:translate']],
+  [
+    'pack-japan',
+    "I'm going to Tokyo next week, get Japanese so it works offline",
+    ['do:translate'],
+  ],
+  ['pack-offline', 'Can you download the German language pack?', ['do:translate']],
   // Meeting notes (made up): the recap tool's, as a time span's or a topic's summary is.
   ['meet-notes', 'Give me the notes from that meeting', ['do:recap']],
   ['meet-actions', 'What were the action items from the conversation I just had?', ['do:recap']],

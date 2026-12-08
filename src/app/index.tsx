@@ -12,6 +12,7 @@ import { modelsDir } from '@/engine/paths';
 import { AskScreen } from '@/features/ask/AskScreen';
 import { startIntegrations } from '@/engine/actions';
 import { onLlmLoaded } from '@/engine/llm';
+import { startLanguagePacks } from '@/engine/language-packs';
 import { noteLlmLoaded, startModelUpdates } from '@/engine/model-updates';
 import { startMemorySampler } from '@/engine/app-status';
 import { startQuickFixes } from '@/engine/quick-fixes';
@@ -71,6 +72,7 @@ export default function HomeScreen() {
         startStepSampler,
         startRoutines,
         startOnlineQueue,
+        startLanguagePacks,
         startLocationMemory,
         startWave2,
         startWearRelay,

@@ -120,6 +120,7 @@ export default function AssistantSettings() {
       <Section title="Model">
         <NavRow {...st('ai_model')} href="/settings/models" />
         <NavRow {...pageText('pictures')} href="/settings/pictures" />
+        <NavRow {...pageText('languagePacks')} href="/settings/language-packs" />
         <ChoiceRow<SmartDefault>
           {...st('better_models')}
           options={[
