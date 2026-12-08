@@ -219,7 +219,8 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
   language_packs)
 # language_packs is in the default list (the search group): no model needed.
-# Only by name (not in the default list): backup, interp_turns, photo_referent.
+# Only by name (not in the default list): backup, interp_turns, photo_referent, expect_tick,
+# expect_home, expect_textsize.
 
 # photo_referent: an older photo, then a newer one; "translate that" and "the latest image" mean
 # the newer one (the owner's phone, 1.1.0: the answer was about the word "that", then the older
@@ -241,6 +242,38 @@ flow_photo_referent() {
   shot photo_referent_latest
   has '[Bb]ook|[Aa]mazon' || { note 'latest image: not the advert'; fail=1; }
   return $fail
+}
+
+# expect_tick: a to-do added, then ticked off by name (docs/BENCH.md, "What people expect of an
+# assistant"): the reply says it is done, not what Sidekick did earlier (the activity tool).
+# Run by name: `-f flows=expect_tick` on android-emu/expect-tick.
+flow_expect_tick() {
+  local fail=0
+  ask 'Add buy stamps to my to-do list' || return 1
+  ask 'Tick off buy stamps' || return 1
+  shot expect_tick
+  has 'ticked off|marked .*done|done: ' || { note 'tick off: no done line'; fail=1; }
+  has "isn.t on|couldn.t tell|You asked me|I added" && { note 'tick off: read as a record of earlier actions'; fail=1; }
+  return $fail
+}
+
+# expect_home: "Take me home" is directions, never a taxi order (the sorter sent it to ride).
+# Run by name: `-f flows=expect_home` on android-emu/expect-home.
+flow_expect_home() {
+  local fail=0
+  ask 'Take me home' || return 1
+  shot expect_home
+  has 'taxi|Uber|Bolt|Lyft|Free Now|ride' && { note 'take me home: a ride was offered'; fail=1; }
+  return $fail
+}
+
+# expect_textsize: "Make the text on my phone bigger" opens the phone's text size page (or Accessibility on
+# older Android), not a chat answer. Run by name: `-f flows=expect_textsize`.
+flow_expect_textsize() {
+  ask 'Make the text on my phone bigger' || return 1
+  sleep 4
+  shot expect_textsize
+  has 'Font size|Display size|Text and reading|Accessibility|Display' || { note 'text size: no settings page'; return 1; }
 }
 
 flow_first_run() {

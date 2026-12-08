@@ -708,7 +708,7 @@ describe('filling one tool', () => {
     );
   });
   it('asks once more with the reason when the schema refuses the call', async () => {
-    const ask = replies('{"torch":true}', '{"setting":"torch","on":true}');
+    const ask = replies('{"light":true}', '{"setting":"torch","on":true}');
     const out = await fillTool('torch on', 'phone_setting', { ask, now: NOW });
     expect(out).toMatchObject({ tool: 'phone_setting', args: { setting: 'torch', on: true } });
     expect(ask).toHaveBeenCalledTimes(2);

@@ -243,3 +243,31 @@ describe('validateCall keeps a choice that is the tool name', () => {
     expect(validateCall({ tool: 'open_app', args: { app: 'open_app' } }).ok).toBe(false);
   });
 });
+
+describe('a choice written as the reply key', () => {
+  const ok = (args: Record<string, unknown>) =>
+    validateCall({ tool: 'phone_setting', args }, [toolByName('phone_setting')!]);
+  it('takes the key as the setting and its flag as on', () => {
+    expect(ok({ bluetooth: 'off' })).toEqual({
+      ok: true,
+      args: { setting: 'bluetooth', on: false },
+    });
+    expect(ok({ torch: true })).toEqual({ ok: true, args: { setting: 'torch', on: true } });
+  });
+  it('takes the key as the setting and its object as the other arguments', () => {
+    expect(ok({ hotspot: { on: true } })).toEqual({
+      ok: true,
+      args: { setting: 'hotspot', on: true },
+    });
+    expect(ok({ text_size: { level: 'up' } })).toEqual({
+      ok: true,
+      args: { setting: 'text_size' },
+    });
+  });
+  it('leaves a call that has its setting alone', () => {
+    expect(ok({ setting: 'torch', on: true })).toEqual({
+      ok: true,
+      args: { setting: 'torch', on: true },
+    });
+  });
+});
