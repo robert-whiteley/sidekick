@@ -499,3 +499,20 @@ export function chatMedia(r: {
     ...r.evidence.map((e) => ({ momentAt: e.at, kind: 'photo' as const, path: e.path })),
   ];
 }
+
+/**
+ * With the live camera on, a look gets both views: what the camera sees now and the best match in
+ * what it kept. The model's now-or-earlier argument alone was wrong for 7 of 28 video misses (8 Dec
+ * 2026): "What is this?" after a question about the past went to memory, "What number was on the
+ * card?" to the live view. The line says which attached picture is which; the question decides.
+ * [other] is the picture added last: the live frame ('now') or a past match ('earlier', at [at]).
+ */
+export function otherViewLine(
+  other: 'now' | 'earlier',
+  at?: number,
+  now: number = Date.now(),
+): string {
+  return other === 'now'
+    ? 'The last attached image is what the camera sees now. If the question is about what is in front of me now, answer from it; if it is about earlier, from the others.\n'
+    : `The last attached image is the best match in what the camera kept, from ${at != null ? whenText(at, now) : 'earlier'}; the first is what it sees now. Answer from the one the question is about: now or earlier.\n`;
+}

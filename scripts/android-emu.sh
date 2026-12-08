@@ -1131,6 +1131,13 @@ capture_answer() {
   local id=$1 q=$2 before=$3
   mkdir -p "$ANS"
   ftexts 2>/dev/null >"$ANS/$id.all"
+  # A tall answer (a photo card above its words) can leave only its buttons in view: then the
+  # chat is pulled down a little and read again (D2 and L5c came back empty, 8 Dec 2026).
+  if ! comm -13 <(printf '%s\n' "$before" | sort -u) <(sort -u "$ANS/$id.all") | grep -vxF "$q" | grep -q '.\{30,\}'; then
+    A shell input swipe 540 700 540 1300 400
+    sleep 1
+    ftexts 2>/dev/null >>"$ANS/$id.all"
+  fi
   # The last lines on screen, in the log (the screenshots are artifacts; this reads without them).
   grep -v "^\s*$" "$ANS/$id.all" | tail -14 | cut -c1-300 | sed "s/^/  screen $id: /"
   comm -13 <(printf '%s\n' "$before" | sort -u) <(sort -u "$ANS/$id.all") | grep -vxF "$q" >"$ANS/$id.txt"
@@ -1270,6 +1277,9 @@ run_video_group() {
         if [ -z "$shared" ]; then
           share "$video-cc.mp4" video/mp4
           wait_for '^Ask about it$' 120 || { note 'the video was not taken as a file'; return 1; }
+          # Its speech is read first (about a minute on the emulator): asked before that, the
+          # answer is "I'm still listening to the video (0%)" (P1, 8 Dec 2026).
+          wait_for 'is read \(' 400 || note 'the video was still being read when asked'
           shared=1
         fi
         video_ask "$id" "$q"

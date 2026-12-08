@@ -493,3 +493,15 @@ const phoneDeps: RecallDeps = {
   modelImages: () => 1,
   now: () => new Date(),
 };
+
+/**
+ * The phone's recall with no picture checks: only matches that stand out are kept (an unsure one
+ * needs a check, and gets none). For the other view beside a live look (assistant.ts), where a
+ * check would cost a model pass for a picture that may not be wanted.
+ */
+export const unCheckedDeps: RecallDeps = {
+  ...phoneDeps,
+  look: async () => {
+    throw new Error('not checked');
+  },
+};

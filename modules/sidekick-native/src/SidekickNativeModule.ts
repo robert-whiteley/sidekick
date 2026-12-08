@@ -376,6 +376,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * model, in the space of the live frames' fast vectors (FastEmbedder.kt).
    */
   embedTextFast(modelPath: string, ids: number[]): Promise<number[]>;
+  /**
+   * Android: a picture file's fast vector (512 int8 numbers, as frames_vec2 stores) from the fast
+   * vision model; null when it can't be read. For a shared video's pictures (shared-doc.ts).
+   */
+  embedImageFast(modelPath: string, path: string): Promise<number[] | null>;
   embedUnload(): Promise<void>;
   /**
    * Phone search: a small upright JPEG copy of an allowed photo (Android: content:// or file://;

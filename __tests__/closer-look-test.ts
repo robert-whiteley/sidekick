@@ -122,7 +122,12 @@ describe('asking with closer looks', () => {
   type Call = { prompt: string; images: string[] };
   const run = async (
     replies: string[],
-    o: { size?: { width: number; height: number } | null; passMs?: number; cut?: boolean } = {},
+    o: {
+      size?: { width: number; height: number } | null;
+      passMs?: number;
+      cut?: boolean;
+      extra?: string[];
+    } = {},
   ) => {
     const calls: Call[] = [];
     const shown: string[] = [];
@@ -142,6 +147,7 @@ describe('asking with closer looks', () => {
     };
     const r = await askWithCloserLooks({
       image: '/photo.jpg',
+      extra: o.extra,
       prompt: 'Question: what is on the label?',
       question: 'Question: what is on the label?',
       onText: (t) => shown.push(t),
@@ -158,6 +164,16 @@ describe('asking with closer looks', () => {
     });
     return { r, calls, shown, cuts, done };
   };
+
+  test('the other view goes with the photo on every whole-photo pass, never cut', async () => {
+    const { calls } = await run(['It is a robin.'], { extra: ['/now.jpg'] });
+    expect(calls[0].images).toEqual(['/photo.jpg', '/now.jpg']);
+    const small = await run(['It is a robin.'], {
+      extra: ['/now.jpg'],
+      size: { width: 300, height: 200 },
+    });
+    expect(small.calls[0].images).toEqual(['/photo.jpg', '/now.jpg']);
+  });
 
   test('an answer at once: one pass, with the offer, and its words shown as written', async () => {
     const { r, calls, shown } = await run(['It is a robin.']);

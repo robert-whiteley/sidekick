@@ -15,7 +15,7 @@ import { codePromptLine } from './codes-logic';
 import { fixArithmetic, NO_ANSWER } from './answer-check';
 import { forgetMeetingVoices, voicesToName } from './meeting-voices';
 import { answerRecap } from './recap';
-import { recallContext, type RecallResult } from '@/memory/recall';
+import { recallContext, type RecallResult, unCheckedDeps } from '@/memory/recall';
 import { postRoutineCard, routineRequest } from './routines-store';
 import SidekickNative from '../../modules/sidekick-native';
 import {
@@ -123,7 +123,7 @@ import { latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { previewFrame, previewOpen } from './camera-preview';
 import { askWithCloserLooks, askWithoutLooks } from './closer-look';
-import { bundlePrompt, lookArgs, type LookArgs } from '@/memory/recall-logic';
+import { bundlePrompt, lookArgs, type LookArgs, otherViewLine } from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
@@ -1441,6 +1441,30 @@ async function answerRequest(
   else if (liveFrame) image = liveFrame;
   else if (recall?.images.length) image = recall.images[0];
 
+  // Now or earlier: with the live camera on, the other view goes with the one the arguments chose
+  // (recall-logic.ts otherViewLine), and the answer picks by the question. Not for a count (its
+  // pictures are the sightings) or with a photo of the owner's own.
+  let other: { path: string; line: string } | null = null;
+  if (lookNow && recall && image && !lastPhotoPath && !lookWanted.count && liveNow()) {
+    const t1 = Date.now();
+    if (recall.mode === 'recall') {
+      const nowFrame = (await askFramePath()) ?? latestFramePaths(1).at(-1) ?? null;
+      if (nowFrame && nowFrame !== image) other = { path: nowFrame, line: otherViewLine('now') };
+    } else if (lookWanted.thing) {
+      const past = await recallContext(
+        question,
+        { ...lookWanted, earlier: true },
+        unCheckedDeps,
+      ).catch(() => null);
+      const top = past && past.mode === 'recall' && !past.none ? past.refs[0] : undefined;
+      if (top?.path && top.path !== image)
+        other = { path: top.path, line: otherViewLine('earlier', top.at) };
+    }
+    console.log(
+      `[look] other view ${other ? (recall.mode === 'recall' ? 'now' : 'earlier') : 'none'} in ${Date.now() - t1} ms`,
+    );
+  }
+
   // The chat's own last exchanges are in memory too; the model's chat holds them in full.
   if (!offRecord)
     sources = withoutHeld(
@@ -1483,12 +1507,15 @@ async function answerRequest(
   // A QR code or barcode in the photo: its content for the model, and a card with its buttons.
   if (codes.length) postCodeCards(codes);
   const seenText = ocrPromptLine(ocrText) + codePromptLine(codes);
-  const recallPart = lastPhotoPath
-    ? `The attached image is the last photo taken in this app, at ${new Date(lastShot!.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}. Answer from it.\n`
-    : kept
-      ? kept.line
-      : recall?.promptPart ||
-        (liveFrame ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now()) : '');
+  const recallPart =
+    (lastPhotoPath
+      ? `The attached image is the last photo taken in this app, at ${new Date(lastShot!.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}. Answer from it.\n`
+      : kept
+        ? kept.line
+        : recall?.promptPart ||
+          (liveFrame
+            ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
+            : '')) + (other?.line ?? '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
   // Where it was asked from (a setting's page) and Off the record go with it too.
@@ -1553,6 +1580,7 @@ async function answerRequest(
       image
         ? askWithCloserLooks({
             image,
+            extra: other ? [other.path] : undefined,
             prompt,
             question: questionLine,
             ask: (p, pictures, shown) => askChat(p, pictures[0], shown, o, pictures.slice(1)),
