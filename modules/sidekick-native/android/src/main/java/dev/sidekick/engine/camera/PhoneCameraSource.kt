@@ -19,6 +19,7 @@ import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -143,6 +144,23 @@ class PhoneCameraSource(private val ctx: Context, private val cfg: CaptureConfig
       }
     focusCentre(camera)
     zoomTo(camera)
+    watchState(camera)
+  }
+
+  /**
+   * The camera closed with an error after the bind (in use, unavailable, its graph closed):
+   * reported once, so the capture can open it again ([OpenRetry]). Before, a bind that went
+   * through but whose device never opened was never noticed (Pixel 5, first Live switch-on).
+   */
+  private fun watchState(camera: Camera) {
+    var reported = false
+    camera.cameraInfo.cameraState.observe(owner) { state ->
+      val err = state.error ?: return@observe
+      if (reported || stopped || state.type != CameraState.Type.CLOSED) return@observe
+      reported = true
+      Log.w(TAG, "camera closed with error ${err.code}")
+      onLost?.invoke("camera unavailable: error ${err.code}")
+    }
   }
 
   /** The lens and zoom asked for ([CaptureConfig.lens], [CaptureConfig.zoom]): a place in the camera's zoom range. */

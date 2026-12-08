@@ -1273,6 +1273,14 @@ requirements:
       - 'test: __tests__/recap-logic-test.ts'
       - 'retest: docs/retest/feat-vid-polish.md'
     note: 'Built (feat/vid-polish), not proven: emulator video_count row V27 misses (no [recap] pictures line; recall brings 0 frames on the emulator, 7 Dec). Done once V27 passes after the recall fix (PR #312).'
+  - id: app-heard-camera-look
+    req: 'A spoken "Hey Sidekick, what does this sign say?" with the live camera on is sorted to look, as the same words typed are'
+    source: '2026-12-07 (Pixel 5, vid-media 11)'
+    kind: app
+    status: open
+    evidence:
+      - 'file: bench/llm/decide.ts'
+    note: 'The heard line now carries "with the camera on" (PR #346), but the sorter still picks answer: in bench run 47926257317, heard-cam-sign went to ignore and heard-cam-this, heard-cam-read and heard-cam-many went to answer (decide 201/219). A heard-camera line in the sorter prompt fixed heard-cam-sign but sent the other three to ignore (run 47938255979: decide 203/219, multi 44/53), which is worse because nothing is answered, so it was reverted.'
   - id: app-forget-span-sorter
     req: '"Forget the last 10 minutes" (and "what the camera saw in the last half hour") reaches the app_setting forget, not remember or look; "make a bar chart of that" reaches save_as, not make_picture'
     source: '2026-12-07 (PR #320 review)'
