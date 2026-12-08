@@ -327,15 +327,18 @@ export type Heard = {
  * The sorter's way to decline a heard line that only names Sidekick: "Hey sidekicks are really
  * useful in films", in another voice, was taken as a question and answered "Please provide more
  * context" (phone, vc18). Offered only with such a line, as lines read with the request, so the
- * kept prompt stays the same in every state. The examples are made up (not bench lines).
+ * kept prompt stays the same in every state. The examples are made up (not bench lines). They
+ * are in the sentence, not as request and word pairs: given as pairs, the sorter wrote their words
+ * back before its own ("ignore, answer, look") and the first was taken, so every heard camera
+ * question was ignored (decide bench, 8 Dec 2026, main and branch).
  */
 export const IGNORE_LINE =
   'ignore: the microphone heard your name (Sidekick) in talk that is not a request to you: the ' +
   'name only comes up in what someone says, or they are talking to someone else. Nothing is ' +
   'asked of you and there is nothing for you to do. A question or a task said to you after your ' +
-  'name is never ignore, whoever says it.\n' +
-  'Request (heard by the microphone): I reckon Sidekick is a daft name for a dog\nignore\n' +
-  'Request (heard by the microphone): Hey Sidekick, how far away is the moon?\nanswer\n';
+  'name is never ignore, whoever says it: it is sorted as if typed. For example, "I reckon ' +
+  'Sidekick is a daft name for a dog" is ignore; "Hey Sidekick, how far away is the moon?" is ' +
+  'not.\n';
 
 /**
  * The same choice for a line heard with no name in the reply window (after an answer, a card or
@@ -343,15 +346,6 @@ export const IGNORE_LINE =
  * model has not already called the line a reply to the last exchange (decide.ts). Made-up
  * examples (not bench lines).
  */
-/**
- * With the live camera on, a heard example of a question about what is in view. A heard "Hey
- * Sidekick, what does this sign say?" was sorted answer or ignore, never look, 4 of 4 (bench, 7
- * Dec 2026), though the same words typed went to look: the heard examples above are both about
- * the world. A rule sentence instead sent 3 of 4 to ignore (run 47938255979).
- */
-export const HEARD_CAMERA_EXAMPLE =
-  'Request (heard by the microphone, in my voice, with the camera on): Hey Sidekick, what does that label say?\nlook\n';
-
 export const REPLY_IGNORE_LINE =
   'ignore: the microphone heard this just after you answered, with no name said. It is ignore ' +
   'only when it is plainly said to another person or is talk that is not for you. A question, ' +
@@ -844,9 +838,6 @@ export function decidePrompt(
   const lines = [
     ...extra.map((t) => `${t.name}: ${t.desc}\n`),
     ...(heard ? [heard.reply ? REPLY_IGNORE_LINE : IGNORE_LINE] : []),
-    ...(heard && !heard.reply && camera && !photo && !screen && !file && !card
-      ? [HEARD_CAMERA_EXAMPLE]
-      : []),
   ];
   const how = heard?.reply
     ? 'heard by the microphone just after your answer'
