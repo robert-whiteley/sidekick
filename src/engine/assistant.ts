@@ -277,13 +277,14 @@ let lastExchange: { q: string; a: string } | undefined;
 let lastUsedPicture = false;
 /** What the chat dealt with lately (photo, file, answer, tool reply), for "that" and "it". */
 let referents: Referent[] = [];
-const noteReferent = (kind: string, q: string, a: string, offRecord: boolean) => {
+const noteReferent = (kind: string, q: string, a: string, offRecord: boolean, picture = false) => {
   if (offRecord || !a.trim()) return;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   referents = addReferent(referents, {
     kind,
     at: Date.now(),
-    gist: `asked "${clip(q, 40)}", got "${clip(a, 60)}"`,
+    // A picture's gist leaves out the answer: the model copied it as the text to translate.
+    gist: picture ? `asked "${clip(q, 60)}"` : `asked "${clip(q, 40)}", got "${clip(a, 60)}"`,
   });
 };
 /** The picture the latest exchange used, when it still is kept and not off the record. */
@@ -1542,12 +1543,21 @@ async function answerRequest(
   // ("no, it's next to a train track, try again") looks at those pictures again (recent-view.ts).
   // The same when the last photo asked for was not kept (Remember photos is off): its copy is here.
   const lastMissing = lastPhotoWanted && !lastPhotoPath;
+  // A look back ("the latest image") that finds nothing in memory is about the picture the chat
+  // just dealt with, not a blind answer.
+  const recallFoundNothing =
+    recall?.mode === 'recall' &&
+    !recall.images.length &&
+    !recall.media &&
+    recall.count == null &&
+    !!chatPicture(offRecord);
+  const notRecall = recall?.mode !== 'recall' || recallFoundNothing;
   const kept =
-    !image && recall?.mode !== 'recall' && (lastMissing || (lookNow && !liveNow()))
+    !image && notRecall && (lastMissing || (lookNow && !liveNow()))
       ? recentViewImage(offRecord)
       : null;
   const liveFrame =
-    !image && (lookNow || lastMissing) && recall?.mode !== 'recall'
+    !image && (lookNow || lastMissing) && notRecall
       ? (kept?.path ??
         (await askFramePath()) ??
         recall?.images.at(-1) ??
@@ -1555,7 +1565,7 @@ async function answerRequest(
         (liveNow() ? null : await previewFrame()))
       : null;
   // Asked what the camera sees with nothing to look at: said, never answered blind.
-  if (lookNow && !image && recall?.mode !== 'recall' && !liveFrame)
+  if (lookNow && !image && notRecall && !liveFrame)
     return {
       ...done(
         onIphone() && !liveNow()
@@ -1909,6 +1919,7 @@ async function answerRequest(
       question,
       text,
       offRecord,
+      !!image && !opts?.attachedFile,
     );
   // Stopped part-way: LiteRT-LM fails every later turn of a chat whose answer was cancelled
   // ("Task cancelled" at once, phone check 28 Nov). The part-answer is kept below, and the next

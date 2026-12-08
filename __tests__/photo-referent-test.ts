@@ -282,3 +282,19 @@ describe('after a photo taken in the chat, a follow-up means that photo', () => 
     expect(r.text).toBeTruthy();
   });
 });
+
+describe('a look back with nothing in memory', () => {
+  it('"the latest image" (look, earlier) that finds nothing is about the chat’s photo', async () => {
+    mockRecall.mockResolvedValueOnce({
+      mode: 'recall',
+      promptPart: '',
+      images: [],
+      refs: [],
+      lines: [],
+    } as never);
+    sortedAs('look', true);
+    mockRunTool.mockResolvedValue({ kind: 'answer', look: { earlier: true } });
+    await answer('No, what does the latest image say', null, () => {});
+    expect(lastImage()).toMatch(/recent-view\/answer-/);
+  });
+});
