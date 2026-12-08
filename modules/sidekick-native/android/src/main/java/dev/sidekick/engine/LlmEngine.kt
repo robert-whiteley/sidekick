@@ -119,7 +119,8 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
   @Volatile private var before: Conversation? = null
   /** A conversation with only the system prompt read in; fresh questions start from a clone of it. */
   // Up to [MAX_BASES] system prompts stay read in (the chat's, the request sorter's and its
-  // reply pass's in decide-logic.ts), most recently used kept, so switching re-reads none.
+  // reply pass's in decide-logic.ts, and the interpreter's two sides', each only a few hundred
+  // tokens), most recently used kept, so switching re-reads none.
   private val bases = LinkedHashMap<String, Conversation>(4, 0.75f, true)
   /**
    * Which system prompts are kept read in ([bases]' keys) and which one is being read in now, for
@@ -597,7 +598,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
      * short reply pass's (decide-logic.ts REPLY_SYSTEM). With two, the reply pass was read fresh
      * on every request: about 6 s of the 8 s the sorter took on a Pixel 5 (store build, 29 Nov).
      */
-    private const val MAX_BASES = 3
+    private const val MAX_BASES = 5
     /** How long a new question or an unload waits for the running answer to stop. */
     private const val STOP_WAIT_MS = 60_000L
     private const val STOP_RETRY_MS = 5_000L

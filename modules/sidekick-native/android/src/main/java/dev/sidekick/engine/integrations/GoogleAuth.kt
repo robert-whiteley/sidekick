@@ -22,6 +22,16 @@ object GoogleAuth {
   )
   const val REQUEST_CODE = 0x5e1d
 
+  /**
+   * What the app is told when Google refuses: "status N" first (10 is DEVELOPER_ERROR: this
+   * package name and signing key are not on the OAuth client; 12501 / 16 the user backed out),
+   * then Google's own words. src/integrations/google.ts turns it into plain words.
+   */
+  fun describe(e: Exception): String {
+    val code = (e as? ApiException)?.statusCode
+    return (if (code != null) "status $code: " else "") + (e.message ?: e.javaClass.simpleName)
+  }
+
   @Volatile private var pending: Promise? = null
 
   fun authorize(activity: Activity, scopes: List<String>, promise: Promise) {
@@ -48,7 +58,7 @@ object GoogleAuth {
           if (token != null) promise.resolve(token) else promise.reject("E_GOOGLE_TOKEN", "No token", null)
         }
       }
-      .addOnFailureListener { e -> promise.reject("E_GOOGLE_AUTH", e.message ?: "Google sign-in failed", e) }
+      .addOnFailureListener { e -> promise.reject("E_GOOGLE_AUTH", describe(e), e) }
   }
 
   fun onActivityResult(activity: Activity, requestCode: Int, data: android.content.Intent?) {
@@ -60,7 +70,7 @@ object GoogleAuth {
       val token = r.accessToken
       if (token != null) p.resolve(token) else p.reject("E_GOOGLE_TOKEN", "No token", null)
     } catch (e: ApiException) {
-      p.reject("E_GOOGLE_CANCELLED", "Google sign-in was cancelled", e)
+      p.reject("E_GOOGLE_AUTH", describe(e), e)
     }
   }
 

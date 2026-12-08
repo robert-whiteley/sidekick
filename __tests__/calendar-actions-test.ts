@@ -24,7 +24,7 @@ const mockCal = {
   deleted: [] as string[],
   found: null as null | Record<string, unknown>,
 };
-const mockSettings = { actionSend: 'ask', sourceContacts: false };
+const mockSettings = { actionSend: 'ask', sourceContacts: false, sourceCalendar: false };
 
 jest.mock('../src/engine/llm', () => ({ askLlm: jest.fn() }));
 jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
@@ -129,6 +129,20 @@ it('with it: says what is on, with a button that opens each event', async () => 
     text: 'Nothing in your calendar today.',
     links: [],
   });
+});
+
+it('reads live once the permission is granted, whatever the memory data-source switch says', async () => {
+  // Settings › Connections › Calendar (sourceCalendar) only copies events into memory for search;
+  // it is off here, and the memory copy holds nothing.
+  mockCal.status = 'granted';
+  mockSettings.sourceCalendar = false;
+  const { syncNow } = jest.requireMock('../src/memory/sources');
+  syncNow.mockClear();
+  const r = await readCalendar('tomorrow', '', now);
+  if (r?.kind !== 'reply') throw new Error();
+  expect(r.text).toMatch(/Dentist/);
+  expect(syncNow).not.toHaveBeenCalled();
+  mockSettings.sourceCalendar = true;
 });
 
 it('deletes only after the card, which lists exactly what goes', async () => {

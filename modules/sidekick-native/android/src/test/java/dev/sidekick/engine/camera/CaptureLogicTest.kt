@@ -31,6 +31,22 @@ class CaptureLogicTest {
     assertTrue(d.keep(pattern(7), 61_000))
   }
 
+  @Test fun defaultsKeepEnoughFramesToRecallObjects() {
+    // The settings a phone runs with: a frame at least every 8 s of a still scene, and a small
+    // change (a few cells of the grid: keys set down) counts as new.
+    val cfg = CaptureConfig()
+    assertTrue(cfg.keyframeMaxGapSec <= 10)
+    assertTrue(cfg.dedupeThreshold <= 0.02f)
+    val d = FrameDedupe(cfg.dedupeThreshold, cfg.keyframeMaxGapSec * 1000L)
+    val a = IntArray(32 * 18) { (it * 37) % 200 }
+    assertTrue(d.keep(a, 0))
+    val small = a.copyOf().also { for (i in 0 until 40) it[i] = 255 - it[i] }
+    assertTrue(FrameDedupe.difference(FrameDedupe.signature(a), FrameDedupe.signature(small)) >= cfg.dedupeThreshold)
+    assertTrue(d.keep(small, 500))
+    assertFalse(d.keep(small, 4_000))
+    assertTrue(d.keep(small, 9_000))
+  }
+
   @Test fun uniformBrightnessShiftIsNotAChange() {
     val a = IntArray(100) { 50 + it }
     val b = IntArray(100) { 80 + it }
@@ -189,6 +205,24 @@ class CaptureLogicTest {
     assertEquals("auto", CaptureConfig().source)
   }
 
+  @Test fun configFromJsKeepsWhatAPartialUpdateLeavesOut() {
+    // The storage check sends only retention: the model paths, lens and rate must survive it.
+    val live = CaptureConfig.from(
+      mapOf("sampleFps" to 1.0, "lens" to "wide", "fastVisionPath" to "/tiny.onnx", "embedModelPath" to "/gemma"),
+    )
+    val after = CaptureConfig.from(mapOf("keepVideoHours" to 24, "keepStillsDays" to 30, "reserveMb" to 2000), live)
+    assertEquals("/tiny.onnx", after.fastVisionPath)
+    assertEquals("/gemma", after.embedModelPath)
+    assertEquals(1f, after.sampleFps)
+    assertEquals("wide", after.lens)
+    assertEquals(24, after.keepVideoHours)
+    assertEquals(2000L, after.reserveMb)
+    assertEquals(live.copy(keepVideoHours = 24, keepStillsDays = 30, reserveMb = 2000), after)
+    // A key sent as null clears its path (the model was deleted).
+    assertEquals(null, CaptureConfig.from(mapOf("fastVisionPath" to null), live).fastVisionPath)
+    assertEquals(live, CaptureConfig.from(null, live))
+  }
+
   @Test fun nv21Converts() {
     // 2×2 frame: Y = 0, 255, 128, 128; one V/U pair at 128 (no colour).
     val data = byteArrayOf(0, 255.toByte(), 128.toByte(), 128.toByte(), 128.toByte(), 128.toByte())
@@ -244,5 +278,14 @@ class CaptureLogicTest {
     assertEquals(12L, EmbedPace.restSec(6_000, 1, charging = true, throttled = true))
     assertEquals(0L, EmbedPace.restSec(6_000, 0, charging = false, throttled = false))
     assertEquals(7L, EmbedPace.restSec(6_100, 1, charging = false, throttled = false))
+  }
+
+  @Test fun aFailedOpenIsTriedAgainAFewTimesWithGrowingWaitsThenGivenUp() {
+    assertEquals(1_000L, OpenRetry.nextDelayMs(0))
+    assertEquals(2_000L, OpenRetry.nextDelayMs(1))
+    assertEquals(4_000L, OpenRetry.nextDelayMs(2))
+    assertNull(OpenRetry.nextDelayMs(3))
+    // All the tries and their waits end well inside a minute; a silent camera counts as failed.
+    assertTrue(OpenRetry.DELAYS_MS.sum() + 4 * OpenRetry.FIRST_FRAME_MS < 40_000)
   }
 }

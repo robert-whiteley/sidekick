@@ -76,7 +76,8 @@ export async function forgetTool(what: string, question: string, ask: Ask): Prom
         tool: 'remember',
         kind: 'note',
         app: 'Sidekick',
-        item: texts.join(', '),
+        // Never the fact itself: the record of what was done must not keep what was forgotten.
+        item: `${texts.length} saved fact${texts.length === 1 ? '' : 's'}`,
         open: null,
         status: n ? 'done' : 'failed',
         note: text,

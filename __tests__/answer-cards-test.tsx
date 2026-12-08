@@ -83,6 +83,8 @@ test('a strip lists its pictures with their times and opens one on tap', async (
   const m: ClipStripMedia = { momentAt: 0, kind: 'strip', frames: [f(12, 1), f(12, 5), f(12, 9)] };
   await render(<ClipStrip media={m} />);
   expect(screen.getByText('3 pictures, 12:01 to 12:09')).toBeTruthy();
+  // A few wrap in a row, never a sideways list inside the chat's scroll.
+  expect(screen.getByTestId('clip-row')).toBeTruthy();
   expect(screen.getByLabelText('Picture from 12:05:00')).toBeTruthy();
   expect(screen.queryByTestId('player')).toBeNull();
   await fireEvent.press(screen.getByLabelText('Picture from 12:05:00'));

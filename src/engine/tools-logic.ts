@@ -135,7 +135,7 @@ export const LENS_TOOL: ToolSpec = {
  */
 export const PICTURE_TOOL: ToolSpec = {
   name: 'make_picture',
-  desc: 'draw, paint or generate a new picture or image of something',
+  desc: 'draw, paint or make a new picture or image (not a chart)',
   kind: 'info',
   args: {
     prompt: req('what to draw, in English, with style words (photo, cartoon, watercolour…)'),
@@ -330,7 +330,7 @@ export const TOOLS: ToolSpec[] = [
   PICTURE_TOOL,
   {
     name: 'memory_search',
-    desc: 'what I saw, heard, said, was told, or have in notes, calendar or contacts',
+    desc: 'what I saw, heard, said, was told, or have in notes, calendar, contacts, shared files',
     kind: 'answer',
     args: {
       query: s('what to look for'),
@@ -354,6 +354,7 @@ export const TOOLS: ToolSpec[] = [
       what: req('what to look for, in a few words'),
       type: oneOf(['photo', 'file', 'any']),
       newest: { type: 'boolean', desc: 'true if the latest or most recent one is wanted' },
+      several: { type: 'boolean', desc: 'true if the request compares or adds up several files' },
       from: when('start, if a time is meant'),
       to: when('end'),
     },
@@ -509,9 +510,10 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'texts',
-    desc: 'read out my text messages (SMS): new ones, the last one, or those from someone',
+    desc: 'read out my text messages (SMS): new ones, the last one, or those from someone; or look in them for what I ask (when my parcel arrives, a code)',
     kind: 'info',
     args: {
+      about: s('what to find'),
       from: s('person, as said'),
       last: bool(false),
       unread: bool(false),
@@ -548,9 +550,13 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'reminder',
+    // Not for waking me or ringing at a clock time (that is alarm): a weekday "wake me up" became a PM reminder (h2h D06).
     desc: 'remind me of something with a notification at a time, or a to-do (if you are to do or tell me something then, that is routine)',
     kind: 'action',
-    args: { what: req('what to do'), when: s('time words, or empty for a to-do') },
+    args: {
+      what: req('what to do'),
+      when: s('time words, or empty for a to-do'),
+    },
   },
   {
     // The list the user chose (reminders-tool.ts): Sidekick's own, or Apple Reminders on iPhone.
@@ -589,14 +595,15 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'alarm',
-    desc: 'an alarm clock that rings at a time (e.g. to wake me up); also turn one off, snooze it, or show my alarms',
+    // Wake me up, ring at a time, once or repeating: reminders took these (h2h D06, G14, G15); "my next alarm" was looked up in the calendar (D10).
+    desc: 'an alarm clock that rings at a time (wake me up); also turn one off, snooze it, show alarms or the next',
     kind: 'action',
     args: {
       time: s('HH:MM, 24-hour'),
       label: s(),
       days: s('to repeat on days: e.g. weekdays, every day, Mon and Wed'),
       do: {
-        ...oneOf(['set', 'cancel', 'snooze', 'show']),
+        ...oneOf(['set', 'cancel', 'snooze', 'show', 'next']),
         desc: 'cancel turns an alarm off; show opens my alarms',
       },
     },
@@ -732,7 +739,7 @@ export const TOOLS: ToolSpec[] = [
   SMART_HOME_TOOL,
   {
     name: 'birthdays',
-    desc: 'birthdays from contacts',
+    desc: 'birthdays from contacts: when a person’s is, how many days until it, who has the next',
     kind: 'info',
     args: { name: s(), within: oneOf(['next', 'week', 'month']) },
   },
@@ -793,7 +800,7 @@ export const TOOLS: ToolSpec[] = [
       thing: s('what to find or read, in a few words'),
       earlier: bool(
         true,
-        'true only for the past: where I left something, when I saw it, how many I passed; false for what is in front of the camera now: what this says, what that is, is it moving, how many are there',
+        'true when I ask about the past (what I saw, did, left or passed, what something said or was): where I left something, when I saw it, how many I passed; false only for what is in front of the camera now: what this says, what that is, is it moving, how many are there',
       ),
       when: s(
         'the time words the request says (five minutes ago, this morning); leave out if none',
@@ -895,9 +902,10 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'missed',
-    desc: 'short summary of my unread notifications (what I missed), by person and app; or clear, snooze them',
+    desc: 'short summary of my unread notifications (what I missed), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
     kind: 'info',
     args: {
+      about: s('what to find'),
       do: oneOf(['summary', 'clear', 'snooze']),
       from: s('app or person; left out for all'),
       minutes: num(1, 1440),
@@ -942,7 +950,7 @@ export const TOOLS: ToolSpec[] = [
     // The phone works the weekday out; the model's own guess was a day off ("25 December 2026
     // is a Thursday", a Friday) and gave a weekday to 29 February 2025 (phone, vc16, 1 Dec).
     name: 'date',
-    desc: "today's date, which weekday any date is (or whether the date exists), the date some days before or after a date, days until or since a date, leap years, days in a month",
+    desc: "today's date, which weekday any date is (or whether the date exists), the date some days before or after a date, days until or since a date I give (not a person’s birthday: that is birthdays), leap years, days in a month",
     kind: 'info',
     args: {
       ask: oneOf(
@@ -967,7 +975,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'remember',
     // "Forget my test locker code" went to a plain answer that said it had forgotten (vc13):
     // forgetting is this tool's too, with a confirmation card (forget-tool.ts).
-    desc: 'remember or forget a fact I tell you',
+    desc: 'keep or forget a fact about me or my things that I state (I’m vegetarian, my sister is Lena, the car is now on level 5) or say to remember; “forget …”',
     kind: 'action',
     // `do` is required and says the choice in words. With an optional `forget` flag (example
     // {"fact": "..."}), "Forget my test locker code" said just after "Remember that my test locker
@@ -1115,7 +1123,7 @@ export const TOOLS: ToolSpec[] = [
     // "Make a note titled Test note…" went to Keep's share screen and stranded the user there
     // (phone, 30 Nov): notes now stay here unless that setting names an app.
     name: 'note',
-    desc: 'my notes: write one, read or search them, add to, change or delete them (I confirm deletes on a card); not a reminder or a fact to remember',
+    desc: 'my notes: write one, read or search them, add to, change or delete them (I confirm deletes on a card); not a reminder, nor a fact about me to keep',
     kind: 'action',
     // `do` is required and says the choice in words: with an optional `add|show|append|…`
     // (example {"do": "add"}) "Find my note about…" and "Add … to my note" each made a new note
@@ -1489,9 +1497,27 @@ export type Validated = { ok: true; args: Record<string, unknown> } | { ok: fals
 export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validated {
   const spec = tools.find((t) => t.name === call.tool);
   if (!spec) return { ok: false, error: `unknown tool ${call.tool}` };
+  // The tool's own name written as an argument's value (open_app got "open_app" as the app, h2h D20):
+  // missing, so it is asked again.
+  call = {
+    tool: call.tool,
+    args: Object.fromEntries(
+      Object.entries(call.args).filter(
+        ([, v]) => !(typeof v === 'string' && v.trim().toLowerCase() === call.tool),
+      ),
+    ),
+  };
   if (call.tool === 'help') call = { tool: 'help', args: helpArgs(call.args, spec) };
   if (call.tool === 'phone_info')
     call = { tool: 'phone_info', args: phoneInfoArgs(call.args, spec) };
+  // save_as: the model wrote the content itself where the source is asked for ("train 23.50, hotel
+  // 89…", emulator h2h F09, which then went unanswered as a file): that is new content.
+  if (call.tool === 'save_as') {
+    const c = call.args.content;
+    // Only text that reads as content (several words or figures), not a wrong one-word source.
+    if (typeof c === 'string' && /[\s,;:\d]/.test(c.trim()) && c.trim().length > 8)
+      call = { tool: 'save_as', args: { ...call.args, content: 'new' } };
+  }
   const out: Record<string, unknown> = {};
   for (const [name, a] of Object.entries(spec.args)) {
     let v = call.args[name];

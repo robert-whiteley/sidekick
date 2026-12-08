@@ -6,6 +6,7 @@
  */
 import { askLlm, ensureLlm } from '@/engine/llm';
 import { SYSTEM_PROMPT } from '@/engine/prompts';
+import { onlineAllowed } from '@/engine/online-access';
 import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
 
@@ -158,7 +159,7 @@ export async function researchSearch(
 let reachedServer = true;
 
 export const defaultDeps: ResearchDeps = {
-  enabled: () => getSettings().webLookup,
+  enabled: () => onlineAllowed(),
   online: isOnline,
   knownNames: async () =>
     (await listSpeakers().catch(() => []))
@@ -206,6 +207,8 @@ export type ResearchResult = {
   local?: boolean;
   /** Online lookup is on but there was no internet (the topic can wait: online-queue.ts). */
   offline?: boolean;
+  /** Online lookup is off (not just no internet): the caller can offer its Approve card. */
+  off?: boolean;
 };
 
 export async function research(
@@ -227,7 +230,7 @@ export async function research(
   // Stopped (Stop or Send now): no words at all, so the chat shows it as stopped and nothing else.
   // It used to say "I couldn't find anything online" (phone check, 28 Nov).
   const stop = () => say('');
-  if (!deps.enabled()) return say(RESEARCH_OFFLINE);
+  if (!deps.enabled()) return { ...say(RESEARCH_OFFLINE), off: true };
   if (!(await deps.online())) return { ...say(RESEARCH_NO_INTERNET), offline: true };
   const names = await deps.knownNames().catch(() => [] as string[]);
   const now = deps.now();

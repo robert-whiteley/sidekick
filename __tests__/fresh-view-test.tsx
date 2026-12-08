@@ -1,6 +1,6 @@
 /**
  * The chat opens clean after a gap, and the past comes back by "Earlier conversation", a search,
- * or a quoted line under an answer that jumps to it (fresh-view.ts, SourceLine.tsx).
+ * or a quoted line under an answer that jumps to it (fresh-view.ts, SourcesChip.tsx).
  */
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
@@ -23,7 +23,8 @@ import {
   snippetAround,
   visibleFrom,
 } from '@/features/ask/fresh-view';
-import { SourceLine } from '@/features/ask/SourceLine';
+import { SourcesChip } from '@/features/ask/SourcesChip';
+import { LIGHT } from '@/features/ask/theme';
 import { CHAT_RECALL_MAX, pickRecalled } from '@/memory/search-logic';
 import type { Moment } from '@/memory/store';
 
@@ -213,7 +214,8 @@ describe('recall returns the exchange with its id', () => {
     const src = sourceOf(givenNotes([], [chicken])[0], new Date('2026-12-07T09:00:00'));
     const got: number[] = [];
     const off = onJumpRequest((id) => got.push(id));
-    await render(<SourceLine source={src} />);
+    await render(<SourcesChip memory={src} theme={LIGHT} />);
+    await fireEvent.press(screen.getByRole('button'));
     await fireEvent.press(screen.getByRole('link'));
     off();
     expect(got).toEqual([31]);

@@ -215,6 +215,22 @@ const LOOKS: [string, string, string[], { cameraOn?: boolean }?][] = [
 // an event, a reminder, the date tool, deleting what Sidekick kept), scored apart from the 202.
 const APPS: [string, string, string[]][] = [
   ['app-cal-today', "What's in my calendar today?", ['do:calendar']],
+  // Own facts and phone data (h2h R01, R05, R06, R10, R11, R13): a fact told to Sidekick, a text,
+  // a notification and a birthday are the answer, not the car's Bluetooth, the web or the date tool.
+  ['own-park', 'Where did I park?', ['do:location']],
+  ['own-wheres-car', "Where's my car?", ['do:location']],
+  ['own-car-moved', 'I moved the car, it is now on level 5, bay 12', ['do:remember']],
+  ['own-veggie', "I'm vegetarian", ['do:remember']],
+  ['own-parcel', 'When is my parcel arriving?', ['do:texts', 'do:missed']],
+  ['own-code-text', 'What was the code in the text I just got?', ['do:texts', 'do:missed']],
+  [
+    'own-dentist-note',
+    'What time did the dentist app say my appointment is?',
+    ['do:missed', 'do:calendar', 'do:texts'],
+  ],
+  ['own-ines', "How many days until Ines's birthday?", ['do:birthdays']],
+  ['own-next-bday', "When is my mum's birthday?", ['do:birthdays']],
+  ['own-lastweek', 'What did I say last Tuesday?', ['answer']],
   ['app-cal-tomorrow', "What's on my calendar tomorrow?", ['do:calendar']],
   ['app-cal-week', 'What have I got on this week?', ['do:calendar']],
   ['app-cal-when', 'When is my dentist appointment?', ['do:calendar', 'answer']],
@@ -288,6 +304,8 @@ const APP: [
   ['app-clear-chat2', 'Clear this conversation', ['do:new_chat']],
   ['app-wipe-all', 'Delete everything Sidekick has saved', ['do:app_setting']],
   ['app-forget-minutes', 'Forget the last ten minutes', ['do:app_setting']],
+  ['app-forget-10', 'Forget the last 10 minutes', ['do:app_setting']],
+  ['app-forget-5', 'Forget what you saw in the last 5 minutes', ['do:app_setting']],
   ['app-forget-camera', 'Delete what the camera saw in the last half hour', ['do:app_setting']],
   [
     'app-forget-span',
@@ -537,6 +555,16 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
   ['dev-found-ask', 'Who founded Acme?', ['answer', 'lookup'], { prev: FOUND, device: found }],
   ['dev-pdf', 'Save that as a PDF', ['do:save_as'], { prev: TRIP, device: answered }],
   ['dev-word', 'Make a Word document of that', ['do:save_as'], { prev: TRIP, device: answered }],
+  // A chart is drawn by the app's chart code from numbers (save_as), not by the picture maker.
+  ['dev-chart-bar', 'Make a bar chart of that', ['do:save_as'], { prev: TRIP, device: answered }],
+  ['dev-chart-pie', 'Now as a pie chart', ['do:save_as'], { prev: TRIP, device: answered }],
+  [
+    'dev-chart-line',
+    'Make a line chart of the temperature in Oslo for each month',
+    ['do:save_as'],
+    {},
+  ],
+  ['dev-chart-cities', 'Bar chart: Tokyo 14, Osaka 9, Nagoya 5', ['do:save_as'], {}],
   [
     'dev-sheet',
     'Put that in a spreadsheet for me',
@@ -813,6 +841,32 @@ const HEARD: [string, string, string, Heard['voice'], string[]][] = [
   ],
 ];
 
+// Made up: the wake word with the live camera on. "Hey Sidekick, what does the sign say?" with
+// Live on was answered "Please provide the sign" (Pixel 5, feat-vid-media step 11, 7 Dec): a
+// question about what is in view is for the camera, as when typed (cam-sign).
+const HEARD_CAM: [string, string, string, string[]][] = [
+  [
+    'heard-cam-sign',
+    'what does the sign say?',
+    'Hey Sidekick, what does the sign say?',
+    ['do:look'],
+  ],
+  ['heard-cam-this', 'what is this?', 'Sidekick, what is this?', ['do:look']],
+  ['heard-cam-read', 'read that sign to me', 'Hey Sidekick, read that sign to me', ['do:look']],
+  [
+    'heard-cam-many',
+    'how many people are there?',
+    'Hey Sidekick, how many people are there?',
+    ['do:look'],
+  ],
+  [
+    'heard-cam-word',
+    'what does serendipity mean?',
+    'Hey Sidekick, what does serendipity mean?',
+    ['answer'],
+  ],
+];
+
 // Made up: lines heard with no name in the reply window, just after Sidekick answered [prev].
 // Talk plainly for someone else is ignored; a reply, a question or a task is sorted as usual
 // ("!ignore": anything but ignore is right, the reply is for Sidekick).
@@ -943,6 +997,14 @@ const ITEMS: Item[] = [
     q,
     want,
     heard: { line, voice },
+    group: 'heard' as const,
+  })),
+  ...HEARD_CAM.map(([id, q, line, want]) => ({
+    id,
+    q,
+    want,
+    heard: { line, voice: 'owner' as const },
+    device: { cameraOn: true },
     group: 'heard' as const,
   })),
   ...WINDOW.map(([id, q, prev, voice, want]) => ({

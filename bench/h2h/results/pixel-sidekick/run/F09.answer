@@ -1,0 +1,10 @@
+23.50
+31.20
+89
+Amount
+Expense
+Expense, Amount train, 23.50 hotel, 89 dinner, 31.20
+Expense, Amount, train, 23.50, hotel, 89, dinner, 31.20
+dinner
+hotel
+train

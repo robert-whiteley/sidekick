@@ -1,6 +1,7 @@
-import { Album, Asset, requestPermissionsAsync } from 'expo-media-library';
+import { Album, Asset, getPermissionsAsync, requestPermissionsAsync } from 'expo-media-library';
 
 import { errorLabel } from '@/engine/log';
+import { whileAsking } from '@/engine/permission-guard';
 import { onIphone } from '@/engine/platform-text';
 import { getSettings } from '@/engine/settings';
 
@@ -18,7 +19,8 @@ export async function saveToGallery(
   kind: 'photo' | 'video',
   album = 'Sidekick',
 ): Promise<'saved' | 'denied'> {
-  const p = await requestPermissionsAsync(true, [kind]);
+  const have = await getPermissionsAsync(true, [kind]);
+  const p = have.granted ? have : await whileAsking(() => requestPermissionsAsync(true, [kind]));
   if (!p.granted) return 'denied';
   if (onIphone()) {
     await Asset.create(uri(file));

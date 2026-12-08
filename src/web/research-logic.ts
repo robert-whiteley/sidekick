@@ -569,6 +569,7 @@ export const progress = {
 
 export const siteName = (s: WebSource) => s.domain || host(s.url) || s.name;
 
+export const RESEARCH_OFF_CARD = 'Researching needs the internet, and Online lookup is off.';
 export const RESEARCH_OFFLINE =
   'Research needs Online on (tap Offline above the chat). Only search words and the pages ' +
   'found are fetched; nothing about you is sent.';

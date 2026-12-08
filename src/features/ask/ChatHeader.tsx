@@ -19,6 +19,9 @@ export function ChatHeader({
   live = false,
   onStopLive,
   onNewChat,
+  speakOn,
+  speaking = false,
+  onSpeaker,
 }: {
   theme: ChatTheme;
   offRecord: boolean;
@@ -31,6 +34,12 @@ export function ChatHeader({
   onStopLive?: () => void;
   /** Clears the screen and starts the model on a fresh chat (memories stay). */
   onNewChat?: () => void;
+  /** "Speak answers" (Settings → Listening and voice) is on. */
+  speakOn?: boolean;
+  /** An answer is being read out now: the button stops it and mutes. */
+  speaking?: boolean;
+  /** Toggles spoken answers; while one is read out it stops it and turns them off. */
+  onSpeaker?: () => void;
 }) {
   const [menu, setMenu] = useState(false);
   const item = (label: string, run: () => void) => (
@@ -78,6 +87,23 @@ export function ChatHeader({
             </Tappable>
           ) : null}
           <View style={styles.right}>
+            {onSpeaker ? (
+              <IconButton
+                name={speakOn ? 'readAloud' : 'mute'}
+                size={20}
+                color={speaking ? theme.danger : theme.icon}
+                selected={!!speakOn}
+                role="switch"
+                onPress={onSpeaker}
+                accessibilityLabel={
+                  speaking
+                    ? t('Stop speaking and mute answers')
+                    : speakOn
+                      ? t('Spoken answers on. Tap to mute.')
+                      : t('Spoken answers off. Tap to turn on.')
+                }
+              />
+            ) : null}
             {/* iPhone apps can't listen in the background (ADR 0006): hold the mic instead. */}
             {Platform.OS !== 'ios' && (
               <IconButton

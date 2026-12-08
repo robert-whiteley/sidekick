@@ -291,6 +291,7 @@ h2h_task() {
   before=$(ftexts 2>/dev/null)
   n=$(($(answers) + 1))
   tline=$(grep -acE '\[ask\] (text|photo) ' "$LOGS/app.log")
+  lines0=$(wc -l <"$LOGS/app.log")
   t0=$(date +%s.%N)
   echo "t0=$t0" >>"$meta"
   if send "$prompt"; then
@@ -301,6 +302,16 @@ h2h_task() {
         tap '^Allow$' >/dev/null
       elif has '^Approve$'; then
         tap '^Approve$' >/dev/null
+      elif has '^sk-test-invoice-acme-nov\.txt$' && has '^(Recent|Downloads|Download)$'; then
+        # The phone's file picker the app opened because phone search was off: pick the two
+        # invoices a person would (a first tap selects in the multiple-file picker), then confirm.
+        # A tap on a file in DocumentsUI returns it at once; a long press starts the selection.
+        c=$(where '^sk-test-invoice-acme-oct\.txt$') && A shell input swipe $c $c 900 >/dev/null 2>&1
+        sleep 1
+        tap '^sk-test-invoice-acme-nov\.txt$' >/dev/null 2>&1 || true
+        sleep 1
+        tap '^(Open|Select)$' >/dev/null 2>&1 || true
+        sleep 3
       elif has '^Use this folder$'; then
         tap '^Use this folder$'
         sleep 2
@@ -309,6 +320,10 @@ h2h_task() {
       sleep 2
     done
     t1=$(date +%s.%N)
+    # What the app logged for this task, so routing is readable from the job log (artifacts
+    # cannot always be downloaded): the sorter's pick, the tool's arguments, save and search lines.
+    tail -n +"$((lines0 + 1))" "$LOGS/app.log" | grep -aE '\[(decide|fill|tools|save-as|phone-search|sources|sheet|ask)\]' |
+      cut -c1-300 | sed "s/^/APPLOG $id: /" | head -40
     [ "$(answers)" -ge "$n" ] && echo "t_done_s=$(python3 -c "print(round($t1 - $t0, 1))")" >>"$meta"
     line=$(grep -aE '\[ask\] (text|photo) ' "$LOGS/app.log" | sed -n "$((tline + 1))p")
     [[ $line =~ ttft\ ([0-9]+)\ ms ]] && echo "t_first_s=$(python3 -c "print(round(${BASH_REMATCH[1]} / 1000, 1))")" >>"$meta"
@@ -331,6 +346,9 @@ for l in sys.stdin:
     [ -s "$H2H_RUN/$id.answer" ] && break
   done
   shot "h2h-$id"
+  # A forget is asked on a card (nothing is removed before the yes): the tap is the person's, as
+  # with a message's Send, and not counted against any assistant.
+  if has '^Forget$'; then tap '^Forget$' >/dev/null; sleep 3; fi
   if [[ $flags =~ watch=([0-9]+) ]]; then
     watch=${BASH_REMATCH[1]}
     : >"$H2H_RUN/$id.notify"

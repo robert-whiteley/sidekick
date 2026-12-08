@@ -58,6 +58,23 @@ export const ICONS = {
   flashOff: { name: 'flash_off', code: 0xe3e6 },
   timer: { name: 'timer', code: 0xe425 },
   video: { name: 'videocam', code: 0xe04b },
+  // Result cards (features/ask/ResultCard.tsx): the sky, the wind and the calendar.
+  sky_clear: { name: 'sunny', code: 0xe81a },
+  sky_clearNight: { name: 'nightlight', code: 0xf03d },
+  sky_partly: { name: 'partly_cloudy_day', code: 0xf172 },
+  sky_partlyNight: { name: 'partly_cloudy_night', code: 0xf174 },
+  sky_cloud: { name: 'cloud', code: 0xe2bd },
+  sky_drizzle: { name: 'rainy_light', code: 0xf61e },
+  sky_rain: { name: 'rainy', code: 0xf176 },
+  sky_storm: { name: 'thunderstorm', code: 0xebdb },
+  sky_snow: { name: 'snowing', code: 0xe80f },
+  sky_sleet: { name: 'weather_mix', code: 0xf60b },
+  sky_fog: { name: 'foggy', code: 0xe818 },
+  convert: { name: 'swap_horiz', code: 0xe8d4 },
+  calendar: { name: 'event', code: 0xe878 },
+  clock: { name: 'schedule', code: 0xe8b5 },
+  expand: { name: 'expand_more', code: 0xe5cf },
+  collapse: { name: 'expand_less', code: 0xe5ce },
 } as const;
 
 export type IconName = keyof typeof ICONS;

@@ -1,3 +1,4 @@
+import { AnswerStages } from './answer-stages';
 import { beginApprovalRequest, endApprovalRequest } from '@/engine/approvals';
 import {
   answerReadBack,
@@ -40,7 +41,9 @@ import {
   historyBudgetTokens,
   IDLE_COMPACT_MS,
   isContextFull,
+  parseSummary,
   startChars,
+  summaryPrompt,
   SUMMARY_MAX_TOKENS,
   SUMMARY_SYSTEM,
   verbatimTokens,
@@ -65,6 +68,7 @@ import { clipCheckWanted, clipOf, speechClipFor } from './speech-clip';
 import { type AnswerSource, givenNotes, sourceOf, usedNote } from './answer-source';
 import {
   LOOKUP_OFF_REPLY,
+  LOOKUP_OFF_REPLY_CARD,
   WEB_OFFER_MAX_TOKENS,
   WEB_OFFER_SYSTEM,
   wantsWebOffer,
@@ -73,7 +77,9 @@ import {
 } from '@/web/lookup-logic';
 import type { Moment } from '@/memory/store';
 import { FACT_LIMIT, MEMORY_LIMIT, memoryContext, pickFacts } from './prompt-budget';
+import { scrubChat } from '@/memory/forget-scope-logic';
 import {
+  afterFactsForgotten,
   deleteMoment,
   rememberExchange,
   rememberPhotoQuestion,
@@ -106,6 +112,7 @@ import { type Attachment, pastedTable } from './shared-doc-logic';
 import { urlsIn } from '@/web/link-logic';
 import { askWithLookup, type WebSource } from '@/web/lookup';
 import { research } from '@/web/research';
+import { RESEARCH_OFF_CARD } from '@/web/research-logic';
 import { runPhotoEdit } from './photo-edit';
 import { makePicture } from './picture';
 import { answerLocation } from './location';
@@ -115,9 +122,10 @@ import { askFramePath } from './live-context';
 import { latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { previewFrame, previewOpen } from './camera-preview';
-import { askWithCloserLooks } from './closer-look';
+import { askWithCloserLooks, askWithoutLooks } from './closer-look';
 import { bundlePrompt, lookArgs, type LookArgs } from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
+import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
@@ -151,6 +159,7 @@ import {
   waitingCard,
 } from './continue-request';
 import { notices } from './notices';
+import { beginOnlineOnce, endOnlineOnce, onlineAllowed, ONLINE_ONCE_LINE } from './online-access';
 import { splitRequest } from './multi';
 import { partFailedText, type PartOutcome, partsText, runParts } from './multi-run';
 import { argsLabel, errorLabel, logWord } from './log';
@@ -171,6 +180,11 @@ export type AnswerResult = {
   webQuery?: string;
   /** Answered here without the model (a saved fact, reminder or contact); no web link. */
   local?: boolean;
+  /**
+   * A self-evident action (a setting changed) whose own status line says it all: the chat adds
+   * no answer bubble. The text is still what a spoken request hears.
+   */
+  quiet?: boolean;
   /** A phone action drafted for the user's OK (message, email, event, call): shown as a card. */
   draftId?: string;
   /**
@@ -195,6 +209,8 @@ export type AnswerResult = {
   momentId?: number;
   /** A picture made on the phone (shown with a Report button; picture.ts). */
   picture?: { prompt: string };
+  /** The answer as a typed card (weather, a sum, a conversion, the calendar): cards.ts. */
+  card?: ResultCard;
   /** A button under the answer that opens a screen in the app (e.g. the erase brush). */
   /** open: Android opens this original (a found photo or file) in the phone's own app. */
   link?: { label: string; href: string; open?: string };
@@ -301,6 +317,15 @@ export function conversation(): Conversation {
 }
 
 setChatStartSource(() => chatPrompt(conversation().state));
+// Forgetting a fact takes it out of the chat too: the turns that carry it and the summary's
+// sentences (memory/forget-scope-logic.ts); the model's chat starts again from what is left.
+afterFactsForgotten?.push((needles) => {
+  const c = conversation();
+  c.state = scrubChat(c.state, needles);
+  saveChatState(c.state);
+  prepareChat(chatPrompt(c.state));
+  lastExchange = c.state.turns.at(-1);
+});
 // The sorter's prompt reads the same in every state of the chat (decide-logic.ts keptTools), so
 // it and the reply pass's are read in once after each load, ahead of the first question.
 setKeptPromptsSource(() => [sorterSystem(!!getSettings().smartHome), REPLY_SYSTEM]);
@@ -402,6 +427,43 @@ export async function forgetLastExchange(answerText: string, momentId?: number):
 }
 
 /**
+ * Delete any exchange (long-press → Delete). Its saved memory goes, and its turn leaves the
+ * model's chat, which starts fresh from what is left. An older exchange was folded into the running
+ * summary, which could still say something from it: the summary is cleared at once and written
+ * again, in the background, from the other exchanges still shown that came before the held turns
+ * ([shown], oldest first). Returns what happened to the summary: 'kept' (no summary involved),
+ * 'rebuilt' or 'cleared' (nothing left to write it from).
+ */
+export async function forgetExchange(
+  x: { q: string; a: string; momentIds: number[] },
+  shown: { q: string; a: string; at: number }[] = [],
+): Promise<'kept' | 'rebuilt' | 'cleared'> {
+  const c = conversation();
+  const how = c.forget(x.q, x.a);
+  saveChatState(c.state);
+  prepareChat(chatPrompt(c.state));
+  lastExchange = c.state.turns.at(-1);
+  for (const id of x.momentIds) await deleteMoment(id);
+  if (how !== 'summary') return 'kept';
+  const first = c.state.turns[0]?.at ?? Infinity;
+  const turns = shown.filter((t) => t.at < first).map((t) => ({ q: t.q, a: t.a, at: t.at }));
+  if (!turns.length) return 'cleared';
+  void askLlmInBackground(summaryPrompt('', turns), null, {
+    system: SUMMARY_SYSTEM,
+    maxTokens: SUMMARY_MAX_TOKENS,
+  })
+    .then((r) => {
+      const s = parseSummary(r.text);
+      if (!s) return;
+      c.rebuilt(s);
+      saveChatState(c.state);
+      prepareChat(chatPrompt(c.state));
+    })
+    .catch(() => {});
+  return 'rebuilt';
+}
+
+/**
  * The chat shows another version of an answer (Try again keeps the earlier ones, chat-logic.ts
  * AnswerVersion): that version becomes the answer the model's chat and memory hold, so later
  * questions follow what is on screen. [from]: the version shown until now (undefined: a failed
@@ -433,6 +495,14 @@ export async function chooseAnswerVersion(o: {
   return o.from || o.to === undefined ? undefined : rememberExchange(o.question, o.to, o.at);
 }
 
+/** The Approve card for Online lookup ("Just this once" / "Always allow online"); what to tap. */
+function offerOnline(question: string): string {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { offerBlockedSetting } = require('./app-settings') as typeof import('./app-settings');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  return offerBlockedSetting('online_lookup', question);
+}
+
 /**
  * The request being answered is marked while it runs (continue-request.ts), so a tool that needs
  * a permission first can ask on a card and have the same request asked again after Allow.
@@ -441,6 +511,8 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   const [question, photoNow, , opts] = args;
   if (opts?.routed) return answerRequest(...args);
   beginRequest(question, !photoNow && !opts?.routine && !opts?.attached && !opts?.callerSaves);
+  // A one-off "Just this once" given for this question opens for this request only.
+  beginOnlineOnce(opts?.asked ?? question);
   // What the user allows for this request ends with it; a photo sent with it is theirs to share.
   beginApprovalRequest([photoNow]);
   try {
@@ -448,6 +520,9 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   } finally {
     endRequest();
     endApprovalRequest();
+    // Online stayed off: said once, briefly, when the one-off grant was used.
+    if (endOnlineOnce())
+      notices.post({ key: 'online-once', kind: 'info', text: ONLINE_ONCE_LINE, fadeMs: 8000 });
   }
 }
 
@@ -586,12 +661,14 @@ async function answerRequest(
     heard?: Heard;
   },
 ): Promise<AnswerResult> {
+  // Where a camera answer's time goes (answer-stages.ts): one line at its end.
+  const stages = new AnswerStages();
   onText = trackAnswer(onText); // "repeat that"
   const status = opts?.onStatus ?? (() => {});
-  const done = (text: string, link?: AnswerResult['link']): AnswerResult => {
+  const done = (text: string, link?: AnswerResult['link'], card?: ResultCard): AnswerResult => {
     if (!opts?.routine && !opts?.part) recordReply(question, text);
     onText(text);
-    return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true, link };
+    return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true, link, card };
   };
   if (!opts?.routed) forgetRanges();
   const offRecord = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
@@ -611,6 +688,15 @@ async function answerRequest(
   // Time words a fixed reader can't parse ("over Christmas"): the model gives the span once, and
   // search, recall, recaps and location all use it (tools.ts).
   if (!photoNow && !opts?.routed) await resolveTimeWithModel([question]).catch(() => null);
+  // A tool's reply with a result card is kept like any answer, with its card, so the chat shows
+  // the card again when it reloads (the words alone would be kept for the rest).
+  const keepCard = async (r: AnswerResult): Promise<AnswerResult> => {
+    if (!r.card || !saveHere || opts?.routine || opts?.part || answerStopped()) return r;
+    const id = await rememberExchange(opts?.asked ?? question, r.text, undefined, r.card).catch(
+      () => undefined,
+    );
+    return id == null ? r : { ...r, momentId: id };
+  };
   // Plan cards and replies from tools: read-back, countdown, the card in the chat.
   const finishPlan = (plan: PlannedAction): AnswerResult => {
     const draftId = plan.kind === 'draft' ? plan.draft.id : undefined;
@@ -640,6 +726,7 @@ async function answerRequest(
       readBackId,
       browserQuery: plan.kind === 'reply' ? plan.browserQuery : undefined,
       links: plan.kind === 'reply' ? plan.links : undefined,
+      card: plan.kind === 'reply' ? plan.card : undefined,
       media:
         plan.kind === 'reply' && plan.picture
           ? [{ momentAt: 0, kind: 'photo', path: plan.picture }]
@@ -689,9 +776,24 @@ async function answerRequest(
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
-        return done(o.text, o.link);
+        // A self-evident action's result is shown by the tool's own status line, not as an
+        // answer: no bubble, and no words from the model (the text is for the voice and the
+        // record only).
+        if (o.quiet) {
+          if (!opts?.routine && !opts?.part) recordReply(question, o.text);
+          return {
+            text: o.text,
+            usedPhoto: null,
+            sources: [],
+            ms: 0,
+            ttftMs: 0,
+            local: true,
+            quiet: true,
+          };
+        }
+        return keepCard(done(o.text, o.link, o.card));
       case 'plan':
-        return finishPlan(o.plan);
+        return keepCard(finishPlan(o.plan));
       case 'make_file': {
         // With a file attached, the caller holds what the new file is about (attached-file.ts).
         if (opts?.attached)
@@ -767,6 +869,11 @@ async function answerRequest(
       case 'research': {
         // Several searches, pages read on the phone, one report with numbered sources.
         const r = await research(o.topic, onText, status, undefined, !!o.news);
+        // Online lookup is off: the same card as every online tool ("Just this once" runs it).
+        if (r.off && !opts?.routine) {
+          const how = offerOnline(opts?.asked ?? question);
+          if (how) return done(`${RESEARCH_OFF_CARD} ${how}`);
+        }
         // No internet: the research waits and runs once back online (online-queue.ts).
         if (r.offline && !offRecord && !opts?.routine) {
           const text = queueOnline('research', o.topic, Date.now(), undefined, { news: o.news });
@@ -906,7 +1013,7 @@ async function answerRequest(
         if (how) loc.text = `${loc.text} ${how}`;
       }
       onText(loc.text);
-      return {
+      return keepCard({
         text: loc.text,
         usedPhoto: null,
         sources: [],
@@ -914,8 +1021,9 @@ async function answerRequest(
         ttftMs: 0,
         local: !loc.web,
         web: loc.web,
+        card: loc.card,
         waitingOnline: loc.waitingOnline,
-      };
+      });
     }
     const reminder = parseReminderRequest(question, new Date());
     if (reminder) {
@@ -1012,6 +1120,9 @@ async function answerRequest(
   let memoryWanted: boolean | undefined;
   // The model said the request is a reply to the chat's last exchange.
   let continuesChat = false;
+  // The sorter chose a plain answer (not memory, a tool or a lookup): the model may still ask
+  // for a lookup when it is not sure of a fact (lookup-logic LOOKUP_HINT).
+  let plainAnswer = false;
   if (!opts?.routed && !opts?.forceLookup) {
     // A spoken answer to the draft just read back ("yes", "change it to …"): only while one is
     // waiting, never from a routine run (its text isn't the user's reply).
@@ -1094,6 +1205,7 @@ async function answerRequest(
     console.log(
       `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms${sorterLabel(sorter)}`,
     );
+    stages.mark('sorter');
     // The microphone heard Sidekick's name in talk not said to it: nothing is answered or kept.
     if (decision.kind === 'ignore')
       return { text: '', usedPhoto: null, sources: [], ms, ttftMs: 0, notAddressed: true };
@@ -1129,8 +1241,9 @@ async function answerRequest(
       // and whether the last exchange went with it (phone, vc18: "remember args remember" did
       // not show that a forget came back as a remember).
       console.log(
-        `[decide] ${decision.tool} args ${fill?.error ?? fill?.tool ?? 'none'} ${argsLabel(fill?.args, toolByName(decision.tool))}${decision.previous ? ' (after the last exchange)' : ''}`,
+        `[decide] ${decision.tool} args ${fill?.error ?? fill?.tool ?? 'none'} ${argsLabel(fill?.args, toolByName(decision.tool))}${decision.previous ? ' (after the last exchange)' : ''} in ${fill?.ms ?? 0} ms`,
       );
+      stages.mark('args');
       if (fill && fill.tool === decision.tool && !fill.error) {
         if (locked && !lockSafe(fill.tool, fill.args)) return done(UNLOCK_FIRST);
         if (opts?.dryActions) return done(`[dry] ${fill.tool} ${JSON.stringify(fill.args)}`);
@@ -1151,11 +1264,15 @@ async function answerRequest(
     lookupWanted = decision.kind === 'lookup';
     newsWanted = decision.kind === 'lookup' && !!decision.news;
     // A web search with Online off: say so and where to switch it on (the browser link stays).
-    if (lookupWanted && !getSettings().webLookup && !photoNow)
-      return { ...done(LOOKUP_OFF_REPLY), webLink: true };
+    if (lookupWanted && !onlineAllowed() && !photoNow) {
+      // The same Approve card as the weather's: "Just this once" or "Always allow online".
+      const how = opts?.routine ? '' : offerOnline(opts?.asked ?? question);
+      return { ...done(how ? `${LOOKUP_OFF_REPLY_CARD} ${how}` : LOOKUP_OFF_REPLY), webLink: true };
+    }
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
+    plainAnswer = decision.kind === 'answer' && !decision.memory;
     continuesChat = follow;
   }
 
@@ -1248,6 +1365,7 @@ async function answerRequest(
       console.log(
         `[look] plan ${recall.mode} frames=${recall.images.length} verify=${recall.verified ?? 0} in ${Date.now() - t0} ms`,
       );
+    stages.mark('frames');
   }
   // The feed stopped (or its preview is open) and its last view is kept: a follow-up about it
   // ("no, it's next to a train track, try again") looks at those pictures again (recent-view.ts).
@@ -1313,6 +1431,7 @@ async function answerRequest(
     photoTextOrNull(image),
     photoNow ? scanCodes(photoNow) : Promise.resolve([]),
   ]);
+  if (lookNow) stages.mark('text read');
   // The slow steps get their own lines (the chat counts their seconds): loading the model again,
   // and the model looking at the picture (on the iPhone's CPU, tens of seconds).
   if (!SidekickNative.llmIsLoaded()) {
@@ -1399,12 +1518,36 @@ async function answerRequest(
             onText: t,
             onStatus: status,
           })
-        : askChat(prompt, image, t, o),
+        : askWithoutLooks({
+            images: [],
+            prompt,
+            question: questionLine,
+            ask: (p, _pictures, shown) => askChat(p, null, shown, o),
+            onText: t,
+          }),
     onText,
     undefined,
     opts?.part ? opts.part.previous : recent ? lastExchange : undefined,
     status,
-    { force: lookupWanted, news: newsWanted, follows: continuesChat },
+    {
+      force: lookupWanted,
+      news: newsWanted,
+      follows: continuesChat,
+      // Only a question answered from what the model knows: not one about the app, a tool's
+      // data, the owner's memory or day, a file or a photo, nor a reply to the chat's last
+      // exchange (the chat holds what it needs, a lookup's sources included).
+      mayLookup:
+        plainAnswer &&
+        !continuesChat &&
+        !aboutApp &&
+        !toolData &&
+        !agenda &&
+        !person &&
+        !chosenImage &&
+        !recall?.refs.length &&
+        !opts?.attachedFile &&
+        !opts?.fileShape,
+    },
   );
   /** One turn of the model's chat: the prompt, with a picture or none. */
   async function askChat(
@@ -1459,10 +1602,14 @@ async function answerRequest(
     }
   }
   const { stats, web, webQuery } = looked;
+  if (lookNow) {
+    stages.mark('answer');
+    console.log(`[stages] ${stages.text(stats.ttftMs)}`);
+  }
   let { text } = looked;
   // Nothing written (emulator h2h: blank answers): once more in a fresh scratch turn, then say so
   // plainly. Never a blank or a stale answer.
-  if (!text.trim() && !answerStopped() && !looked.offline) {
+  if (!text.trim() && !answerStopped() && !looked.offline && !looked.offAsked) {
     console.log('[ask] empty answer, asking once more');
     text = await askLlm(questionLine, image, onText, {
       system: answerSystem(),
@@ -1482,6 +1629,15 @@ async function answerRequest(
     console.log('[ask] a sum in the working was put right');
     text = checked;
     onText(text);
+  }
+  // The model was not sure with Online off: the same Approve card a sorter's lookup gets
+  // ("Just this once" / "Always allow online"), and the request carries on once it is on.
+  if (looked.offAsked && !opts?.routine) {
+    const how = offerOnline(opts?.asked ?? question);
+    if (how) {
+      text = `${LOOKUP_OFF_REPLY_CARD} ${how}`;
+      onText(text);
+    }
   }
   // Stopped before a word of the answer: nothing is kept, so the question can be asked again
   // (Send now asks it together with the new message). The model's chat may hold the question
@@ -1588,8 +1744,9 @@ async function answerRequest(
     !aboutApp &&
     !toolData &&
     webOfferCheckWanted({
-      lookupOn: !!getSettings().webLookup,
-      lookupWanted,
+      lookupOn: onlineAllowed(),
+      // The model asked for a lookup itself: looked up, or said Online is off (with the link).
+      lookupWanted: lookupWanted || webQuery !== undefined || !!looked.offAsked,
       memoryWanted,
       photo: !!image,
       queuedOffline: !!looked.offline,
@@ -1623,7 +1780,7 @@ async function answerRequest(
     webLink:
       !looked.offline &&
       !image &&
-      (getSettings().webLookup ? !!webQuery && !web.length : lookupWanted),
+      (onlineAllowed() ? !!webQuery && !web.length : lookupWanted || !!looked.offAsked),
     waitingOnline: (looked.offline && !offRecord) || undefined,
     momentId,
     media: recall?.chat?.length ? recall.chat : wantsRecording ? speechClipFor(sources) : undefined,
