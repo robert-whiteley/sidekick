@@ -260,6 +260,19 @@ export type AnswerResult = {
  * check, 30 Nov), so the answer ("Lima") goes with it.
  */
 let lastExchange: { q: string; a: string } | undefined;
+/**
+ * What a tool just did or said ("Timer set for 5 minutes."): the chat never holds a tool's reply,
+ * so "Make it ten" after it had nothing to follow. The sorter reads it as the last exchange when
+ * it is newer than the chat's own (lastTurnForFollowUp).
+ */
+let lastAction: { q: string; a: string; at: number } | undefined;
+
+/** The newest of the chat's last turn and the last tool reply, for the follow-up passes. */
+function lastTurnForFollowUp(
+  last: { q: string; a: string; at: number } | undefined,
+): { q: string; a: string; at: number } | undefined {
+  return lastAction && (!last || lastAction.at > last.at) ? lastAction : last;
+}
 
 let chat: Conversation | null = null;
 /** The model load the current chat was started under (another load means it is gone). */
@@ -384,6 +397,7 @@ export function forgetConversation() {
   forgetShown();
   prepareChat({ system: answerSystem(), turns: [] });
   lastExchange = undefined;
+  lastAction = undefined;
 }
 
 /**
@@ -400,6 +414,7 @@ export function startNewChat(now = Date.now()) {
   saveChatStart(now);
   prepareChat(chatPrompt(c.state));
   lastExchange = undefined;
+  lastAction = undefined;
   offRecordStarted = false;
   offTurns = [];
   rememberFound(null);
@@ -675,8 +690,12 @@ async function answerRequest(
   const stages = new AnswerStages();
   onText = trackAnswer(onText); // "repeat that"
   const status = opts?.onStatus ?? (() => {});
+  const noteAction = (q: string, a: string) => {
+    recordReply(q, a);
+    if (!offRecord && a.trim()) lastAction = { q, a, at: Date.now() };
+  };
   const done = (text: string, link?: AnswerResult['link'], card?: ResultCard): AnswerResult => {
-    if (!opts?.routine && !opts?.part) recordReply(question, text);
+    if (!opts?.routine && !opts?.part) noteAction(question, text);
     onText(text);
     return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true, link, card };
   };
@@ -723,7 +742,7 @@ async function answerRequest(
       if (said) [text, readBackId] = [said, draftId];
     }
     if (draftId && !readBackId && !opts?.routine) autoSend(draftId);
-    if (!opts?.routine && !opts?.part) recordReply(question, text);
+    if (!opts?.routine && !opts?.part) noteAction(question, text);
     onText(text);
     return {
       text,
@@ -1163,7 +1182,7 @@ async function answerRequest(
     // nor a part of a longer request (the card the part before it made is not its reply).
     const card = opts?.routine || opts?.part ? null : waitingCard();
     const chatNow = conversation();
-    const last = chatNow.state.turns.at(-1);
+    const last = lastTurnForFollowUp(chatNow.state.turns.at(-1));
     let gettingReady = false;
     const { decision, ms, reply, follow, several, cold, sorter } = await decideRequest(question, {
       // Not with a file attached: whether the request replies to the last exchange is one more

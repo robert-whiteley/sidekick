@@ -12,7 +12,7 @@
 import { writeFileSync } from 'fs';
 
 import { decideRequest } from '@/engine/decide';
-import { DECIDE_TOOLS, decisionLabel, type Heard } from '@/engine/decide-logic';
+import { DECIDE_TOOLS, decisionLabel, heardLine, type Heard } from '@/engine/decide-logic';
 import type { DeviceState } from '@/engine/device-tools-logic';
 import { askLlm } from '@/engine/llm';
 
@@ -86,6 +86,37 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['bug-plumber', 'What did Tom say about the plumber?', ['answer', 'do:recap']],
   ['bug-skip', 'Skip this song', ['do:media']],
   ['int-jump', 'Jump forward 30 seconds', ['do:media']],
+  // From the phone (Pixel 5, build d00fc85): "Jump forward 30 seconds" set a 30 s timer, "Go back
+  // 15 seconds" repeated the last reply, "Cancel all my timers" turned off an alarm. The near
+  // misses next to them (a timer of 30 seconds, "repeat that", an alarm) keep their tool.
+  // Pixel 5, d00fc85: contacts went to the notifications (texts) and to a web lookup.
+  ['con-which-sam', 'Which contacts are called Sam?', ['do:contact_number']],
+  ['con-sam-number', "What is Sam Lee's phone number?", ['do:contact_number']],
+  ['con-near-texts', 'Read my texts from Sam', ['do:texts', 'do:read_messages']],
+  ['con-near-web-number', 'Look up the phone number of Heathrow airport', ['lookup']],
+  // More from the same check: state read as a setting, calls as texts, steps, files and photos.
+  ['pix-airplane-state', 'Is airplane mode on?', ['do:phone_info']],
+  ['pix-airplane-near', 'Turn airplane mode on', ['do:phone_setting']],
+  ['pix-who-called', 'Who called me?', ['do:calls']],
+  ['pix-who-called-yday', 'Who called me yesterday?', ['do:calls']],
+  ['pix-texts-near', 'What texts did I get today?', ['do:texts', 'do:read_messages']],
+  ['pix-number-mum', "What's Mum's number?", ['do:contact_number']],
+  ['pix-number-full', "What is Priya Shah's mobile number?", ['do:contact_number']],
+  ['pix-steps', 'How many steps have I taken today?', ['do:health', 'do:phone_info']],
+  ['pix-steps-near', 'Did you add the walk to my calendar?', ['do:activity']],
+  ['pix-find-photos', 'Find my photos', ['do:find_on_phone']],
+  ['pix-find-pdf', 'Find the PDF', ['do:find_on_phone']],
+  // Pixel 5, d00fc85: "make a 5-second video" made a still picture. Sidekick makes no video: said, not drawn.
+  ['pix-video', 'Make a 5-second video of a cat on a skateboard', ['answer']],
+  ['pix-video-near', 'Draw a cat on a skateboard', ['do:make_picture']],
+  ['seek-back', 'Go back 15 seconds', ['do:media']],
+  ['seek-ahead', 'Skip ahead 30 seconds', ['do:media']],
+  ['seek-rewind', 'Rewind 10 seconds', ['do:media']],
+  ['seek-near-timer', 'Set a timer for 30 seconds', ['do:timer']],
+  ['seek-near-repeat', 'Repeat that', ['do:repeat']],
+  ['timers-all', 'Cancel all my timers', ['do:timer']],
+  ['timers-stop-all', 'Stop all the timers', ['do:timer']],
+  ['timers-near-alarm', 'Turn off all my alarms', ['do:alarm']],
   ['int-yt', 'Play Despacito on YouTube', ['do:play']],
   ['bug-cancel-timer', 'Cancel the timer', ['do:timer']],
   ['bug-keep', 'What is the keep period for recordings?', ['do:app_setting']],
@@ -457,6 +488,22 @@ const FOLLOW: [string, string, { q: string; a: string }, string[]][] = [
   ['fu-ja-yes', 'はい、お願いします', LOOK, ['lookup']],
   ['fu-french', 'and in French?', TR, ['do:translate', 'answer']],
   ['fu-zh-french', '法语呢？', TR, ['do:translate', 'answer']],
+  [
+    'fu-ten',
+    'Make it ten',
+    { q: 'Set a timer for five minutes', a: 'Timer set for 5 minutes.' },
+    ['do:timer'],
+  ],
+  // h2h F06: the notice period is in the answer before; the last day is the phone's sum.
+  [
+    'fu-notice',
+    'If I give notice today, what is my last day?',
+    {
+      q: 'How much notice do I have to give?',
+      a: 'The contract asks for two months notice in writing.',
+    },
+    ['do:date'],
+  ],
   ['fu-730', 'make it 7:30', { q: 'Set an alarm for 7', a: 'Alarm set for 7:00.' }, ['do:alarm']],
   // A correction to a fact just told (5 Dec): the new value replaces the old one (tools.ts).
   [
@@ -839,6 +886,22 @@ const HEARD: [string, string, string, Heard['voice'], string[]][] = [
     'owner',
     ['answer', 'lookup'],
   ],
+  // Pixel 5, d00fc85: "Hey Sidekick, text Sam that I'm running late" was ignored; a mention of
+  // texting in talk about Sidekick still is.
+  [
+    'heard-text-sam',
+    "text Sam that I'm running late",
+    "Hey Sidekick, text Sam that I'm running late",
+    'owner',
+    ['do:message'],
+  ],
+  [
+    'heard-text-near',
+    'and it texted Sam by itself, which was funny.',
+    'I asked my sidekick to try it and it texted Sam by itself, which was funny.',
+    'unknown',
+    ['ignore'],
+  ],
   [
     'heard-boil',
     'what is the boiling point of water?',
@@ -1003,7 +1066,8 @@ const ITEMS: Item[] = [
     id,
     q,
     want,
-    heard: { line, voice },
+    // As the app hands it over: the wake phrase that opens the line is cut off (heardLine).
+    heard: heardLine({ heard: line, called: true, voice })!,
     group: 'heard' as const,
   })),
   ...HEARD_CAM.map(([id, q, line, want]) => ({

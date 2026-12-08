@@ -44,4 +44,15 @@ class NotificationFilterTest {
     assertTrue("com.x8bit.bitwarden" in NotificationFilter.DEFAULT_BLOCKED)
     assertFalse("com.whatsapp" in NotificationFilter.DEFAULT_BLOCKED)
   }
+
+  @Test
+  fun aRunningStateIsNotNews() {
+    assertFalse(NotificationFilter.ongoing(false, 0, null, 0))
+    assertFalse(NotificationFilter.ongoing(false, 0, "msg", 0))
+    assertTrue(NotificationFilter.ongoing(true, 0, null, 0))
+    assertTrue(NotificationFilter.ongoing(false, 0x2, null, 0)) // FLAG_ONGOING_EVENT
+    assertTrue(NotificationFilter.ongoing(false, 0x40, null, 0)) // FLAG_FOREGROUND_SERVICE
+    assertTrue(NotificationFilter.ongoing(false, 0, "progress", 0))
+    assertTrue(NotificationFilter.ongoing(false, 0, null, 100)) // a progress bar
+  }
 }

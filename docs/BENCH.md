@@ -140,6 +140,23 @@ Left as it was, on purpose: the chat model is not unloaded by a timer. Android f
 memory pressure (MemoryWatch.kt); a timer would put the 35 s sorter-prompt read back in front of the
 next question on a Pixel 5 (phone, vc18).
 
+## Phone-check routing: seek, timers, contacts, calls, files (8 Dec 2026)
+
+**What changed.** Wording only, no phrase rules: `media` says go back or forward some seconds, `timer` says timers (all or one, minutes or seconds), `calls` says who called, `phone_info` includes airplane mode, `contact_number` says my contacts and the lookup line leaves a contact's number out, `make_picture` says not a video; the delete pass has a timer kind; seven made-up examples in the kept prompt (+485 characters over main on every sorter row; the four sorter budgets were raised, `__tests__/prompt-sizes-test.ts`). In code: the wake phrase that opens a heard line is cut before the sorter reads it (`withoutWake`), a tool's reply is the last exchange for the follow-up passes (`lastAction`), a read-back answer can name a new recipient, a first name matching several contacts asks which, and a message can carry a contact's number (`with_contact`).
+
+**Bench cases added** (`bench/llm/decide.ts`, `fill.ts`): seek back and ahead, rewind, "Set a timer for 30 seconds" and "Repeat that" as near misses, cancel all and stop all timers with "Turn off all my alarms" as the near miss, which contacts are called Sam and a contact's number with "Read my texts from Sam" and "Look up the phone number of Heathrow airport" as near misses, "Make it ten" after a timer, a heard "Hey Sidekick, text Sam ...", airplane mode state, who called, steps, "Find my photos" and "Find the PDF", and a video request.
+
+**Result** (model-benches on this branch, run 47974650033; main run 47898743057 in brackets):
+
+| bench   | this branch                                                                                          | main                                           |
+| ------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| decide  | 201/223 (held out 40/46), 18 misses on old cases                                                     | 201/219 (held out 40/45), 18                   |
+| fill    | 387/444 (362 on the first try)                                                                       | 353/413 (325)                                  |
+| multi   | 42/53                                                                                                | 44/53 (43/53 on today's main, run 47976654471) |
+| context | not scored: part 1 of 4 times out at the 30 s test limit, as it does on main today (run 47976654471) | 97/106                                         |
+
+The old decide cases are the same 18 misses as main (`int-jump` now right). Of the new decide cases four still miss: "What is Sam Lee's phone number?" and "What is Priya Shah's mobile number?" go to lookup, "Make a 5-second video ..." to make_picture, and the heard "text Sam ..." is called ignore by the sorter. Multi: one more miss than main's run of today (`remind-event`), within the run-to-run difference seen between the two main runs.
+
 ## What the app showed, in the model's context (6 Dec 2026)
 
 **What is measured.** Cases added to `bench/llm/`: decide (`app-card-said`, `app-why-failed`, `app-notice-what`: the `help` tool is chosen), fill (the same three: `about: 'recent'`) and context (`app-note-update`, `app-note-failed`: a given turn carries an `[app] …` line and the question after it is answered from that line, kept and after a reload). Three more cases per bench ask what is on the screen (`app-screen-now`, `app-banner`, `app-dialog-what`: `help` with `about: 'screen'`). Not yet run: the scores come from the checks `scripts/ship.mjs` starts on the pull request and are added here when they are in.

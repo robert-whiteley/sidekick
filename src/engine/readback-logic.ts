@@ -61,7 +61,9 @@ export type ConfirmReply =
   | { kind: 'yes' }
   | { kind: 'no' }
   | { kind: 'replace'; text: string }
-  | { kind: 'append'; text: string };
+  | { kind: 'append'; text: string }
+  /** A new recipient: "Sam Lee.", "no, to Priya". */
+  | { kind: 'to'; text: string };
 
 const cap = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 
@@ -70,7 +72,7 @@ const join = (a: string, b: string) => {
   return `${base} ${b.charAt(0).toUpperCase()}${b.slice(1)}`;
 };
 
-/** The draft's fields after "change it to …" / "add …". Calls can't be edited by voice. */
+/** The draft's fields after "change it to …" / "add …". Calls have only a person ('to', see changedRecipient). */
 export function editedFields(d: Draft, edit: ConfirmReply): Partial<Draft['fields']> | null {
   if (edit.kind !== 'replace' && edit.kind !== 'append') return null;
   const t = edit.kind === 'replace' ? cap(edit.text) : edit.text;
@@ -98,6 +100,7 @@ Reply with exactly one JSON object:
 {"answer":"no"} to cancel,
 {"answer":"replace","text":"<the new message text, written as the user>"} to change it,
 {"answer":"append","text":"<words to add>"} to add to it,
+{"answer":"to","text":"<the person>"} to send it to someone else (or call someone else),
 {"answer":"other"} if the user is asking something else.`;
 }
 
@@ -109,7 +112,8 @@ export function confirmFromModel(reply: string): ConfirmReply | null {
     const text = typeof o.text === 'string' ? o.text.trim() : '';
     if (o.answer === 'yes') return { kind: 'yes' };
     if (o.answer === 'no') return { kind: 'no' };
-    if ((o.answer === 'replace' || o.answer === 'append') && text) return { kind: o.answer, text };
+    if ((o.answer === 'replace' || o.answer === 'append' || o.answer === 'to') && text)
+      return { kind: o.answer, text };
   } catch {}
   return null;
 }
