@@ -5,7 +5,13 @@ import SidekickNative, {
   type ClipFile,
   type FrameRef,
 } from '../../modules/sidekick-native';
-import { cameraConfigFor, cameraNotice, cameraStartTook, iphoneCameraConfig } from './camera-logic';
+import {
+  cameraConfigFor,
+  cameraNotice,
+  cameraStartTook,
+  iphoneCameraConfig,
+  liveShown,
+} from './camera-logic';
 import { liveLens } from './ask-camera-logic';
 import { currentTuning } from './device-profile';
 import { isDownloaded, modelPath } from './downloads';
@@ -121,6 +127,15 @@ function config() {
   };
 }
 
+/** Frames the camera has seen since it started (0 when unknown). */
+function framesSeenNow(): number {
+  try {
+    return SidekickNative.cameraStatus().framesSeen ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** Starts live camera memory. Needs the camera permission already granted; false if it can't. */
 export function startLiveCamera(): boolean {
   if (!supported) return false;
@@ -144,7 +159,10 @@ export function startLiveCamera(): boolean {
     const ok = cameraStartTook(accepted, running, AppState.currentState === 'active');
     setIngest(ok);
     if (ok) noteFeedStarted();
-    listeners.forEach((l) => l(ok));
+    // Shown as on only once a frame came (the status event with `seeing`), not on the start.
+    const shown = ok && liveShown({ running: true }, framesSeenNow(), android);
+    if (!ok || shown) listeners.forEach((l) => l(shown));
+    else console.log('[camera] started: waiting for the first frame');
     return ok;
   } catch (e) {
     console.log(`[camera] start failed: ${errorLabel(e)}`);
@@ -274,7 +292,9 @@ export function watchLiveCamera(): () => void {
     if (e.kind === 'status') {
       if (!e.running) keepFeedTail();
       setIngest(e.running);
-      listeners.forEach((l) => l(e.running));
+      const shown = liveShown(e, framesSeenNow(), android);
+      // Running but no frame yet: nothing to say until the first one ("seeing").
+      if (shown || !e.running) listeners.forEach((l) => l(shown));
       return;
     }
     const n = cameraNotice(e);

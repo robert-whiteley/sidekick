@@ -91,6 +91,7 @@ describe('marking an ask', () => {
     now: () => 10_000,
     frameWindow: () => 2,
     framesNear: jest.fn(async () => [f(5000), f(8000), f(9800), f(14_000)]),
+    framesNow: jest.fn(async () => [f(9500), f(9900)]),
     mark: jest.fn(),
     lines: () => [
       { at: 7000, text: 'what is this', saved: true, isOwner: true, speakerId: null },
@@ -121,10 +122,14 @@ describe('marking an ask', () => {
     ctx().markTypedAsk(10_000, d);
     expect(ctx().askMarkedAt()).toBe(10_000);
     expect(d.mark).toHaveBeenLastCalledWith(10_000);
+    // The camera's newest frames at the send, not ones "around" it filled from older frames
+    // (a typed question after a bare wake word missed the sign in view, Pixel 5, 7 Dec).
+    expect(d.framesNow).toHaveBeenCalledWith(2);
     // The answer starts 8 s later: the pictures are still the ones fetched for the send.
     const c = await ctx().askContext({ ...d, now: () => 18_000 });
     expect(c?.at).toBe(10_000);
-    expect(c?.frames.map((x) => x.at)).toEqual([8000, 9800]);
+    expect(c?.frames.map((x) => x.at)).toEqual([9500, 9900]);
+    expect(await ctx().askFramePath({ ...d, now: () => 18_000 })).toBe('/f/9900.jpg');
   });
 
   test('nothing marked, a stale mark or a finished ask gives nothing', async () => {
