@@ -162,8 +162,8 @@ h2h_step() {
     contact:*)
       IFS=: read -r _ a b c <<<"$s"
       # Reading contacts is what a person allows when asked: granted here, as for texts.
-      A shell pm grant "$PKG" android.permission.READ_CONTACTS >/dev/null 2>&1 || true
-      echo "READ_CONTACTS: $(A shell dumpsys package "$PKG" 2>&1 | tr -d '\r' | grep -m1 'android.permission.READ_CONTACTS')"
+      echo "pm grant READ_CONTACTS: $(A shell pm grant "$PKG" android.permission.READ_CONTACTS 2>&1 | tr -d '\r' | head -2)"
+      echo "READ_CONTACTS: $(A shell dumpsys package "$PKG" 2>&1 | tr -d '\r' | grep 'android.permission.READ_CONTACTS' | tr -s ' ' | head -3 | tr '\n' '|')"
       h2h_contact "$a" "$b" "$c"
       ;;
     sms:*)
