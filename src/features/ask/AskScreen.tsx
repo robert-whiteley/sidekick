@@ -195,6 +195,7 @@ import {
   mediaForAnswer,
   nearBottom,
   nearTop,
+  type ScrollMetrics,
   oldestSavedAt,
   partialStatus,
   patchMessage,
@@ -210,15 +211,20 @@ import {
   MEMORY_TICK_MS,
   nextMemoryTickMs,
 } from './chat-logic';
+import { onActionStarted } from '@/engine/action-started';
 import {
+  askAgainOf,
   editQueued,
   enqueue,
+  INTERRUPTED_TEXT,
+  interruptedOf,
   type QueuedMessage,
   type StopReason,
   takeNext,
   toFront,
   unansweredAfter,
   withoutQueued,
+  withInflight,
   withOwed,
 } from './send-queue';
 import { DRAFT_KEEP_MS, keepDraft, keepWaiting, keptWaiting, takeDraft } from './waiting-kept';
@@ -471,12 +477,43 @@ export function AskScreen({
   // Sent while answering (typed, said or from the wake word): waits its turn (send-queue.ts).
   // Those the last open never started on are back, asked in turn once the model is ready
   // (waiting-kept.ts); each change is kept, so one that has started is never asked twice.
-  const [queue, setQueueState] = useState<QueuedMessage[]>(keptWaiting);
+  const keptAtOpen = useRef<QueuedMessage[] | null>(null);
+  if (!keptAtOpen.current) keptAtOpen.current = keptWaiting();
+  const [queue, setQueueState] = useState<QueuedMessage[]>(() => askAgainOf(keptAtOpen.current!));
   const queueRef = useRef<QueuedMessage[]>(queue);
+  // The message being asked until its answer begins: kept with the waiting ones, so a kill while
+  // the model is still getting ready (or reading the prompt in) loses nothing; it is asked again
+  // by the next open. Once words come, the answer is the chat's own and it is let go.
+  const inflightRef = useRef<QueuedMessage | null>(null);
+  const keepAll = () => keepWaiting(withInflight(inflightRef.current, queueRef.current));
+  const setInflight = (m: QueuedMessage | null) => {
+    if (!m && !inflightRef.current) return;
+    inflightRef.current = m;
+    keepAll();
+  };
+  // An action started for the message being asked: it must never be asked again after a restart.
+  useEffect(
+    () =>
+      onActionStarted(() => {
+        if (!inflightRef.current || inflightRef.current.acted) return;
+        inflightRef.current = { ...inflightRef.current, acted: true };
+        keepAll();
+      }),
+
+    [],
+  );
+  // What the last open was asking when its action had started: said once, and not asked again.
+  useEffect(() => {
+    if (interruptedOf(keptAtOpen.current ?? []).length) {
+      console.log('[ask] an interrupted message with a started action is not asked again');
+      notices.post({ key: 'ask-interrupted', kind: 'info', text: INTERRUPTED_TEXT });
+    }
+    keepAll();
+  }, []);
   const setQueue = (f: (q: QueuedMessage[]) => QueuedMessage[]) => {
     queueRef.current = f(queueRef.current);
     setQueueState(queueRef.current);
-    keepWaiting(queueRef.current);
+    keepAll();
   };
   /** The queued message whose text is in the box: it doesn't start until the edit ends. */
   const [editingQueued, setEditingQueuedState] = useState<string | null>(null);
@@ -1713,7 +1750,8 @@ export function AskScreen({
       // A queued message whose turn came while something else had just started: it goes back to
       // the front of the queue (never dropped).
       if (from) return setQueue((qq) => toFront(enqueue(qq, from), from.id));
-      if ((!text && !photoNow) || again) return;
+      if ((!text && !photoNow) || again)
+        return void console.log('[ask] send ignored: nothing to send');
       if (typed) {
         setQuestion('');
         if (editingRef.current) setEditing(null);
@@ -1756,7 +1794,7 @@ export function AskScreen({
         !!manyNow,
       ) ||
       (grab ? (grab.shared ? SHARED_QUESTION : SCREEN_QUESTION) : '');
-    if (!q) return;
+    if (!q) return void console.log('[ask] send ignored: nothing to send');
     // Edit (the typed question sent from the box) or Try again: replaces the last exchange, if
     // it still is the last one. Anything else asked meanwhile ends the edit.
     const target = again?.replace ?? (typed ? editingRef.current : null);
@@ -1790,8 +1828,6 @@ export function AskScreen({
     // A failed background pass must not leave the chat busy for ever (every later message would
     // wait in the queue with no answer).
     // Nor one that never ends: the question goes on after STOP_WAIT_MS whatever it does.
-    if (!(await endsWithin(yieldToQuestion(), STOP_WAIT_MS)))
-      console.log(`[ask] a photo description is still ending; asking anyway`);
     const at = Date.now();
     const userId = `u${at}`;
     const replyId = `a${at}`;
@@ -1868,7 +1904,30 @@ export function AskScreen({
       const why = notSpokenWhy(getSettings().speakAnswers || hf);
       console.log(`[ask] asked aloud, not answered aloud: ${why}`);
     }
+    // Kept for the next open until the answer begins (see inflightRef). Not for Off the record, a
+    // routine, a file or a Try again.
+    if (!offRecordNow && !routine && !fileNow && !again)
+      setInflight(
+        from ?? {
+          id: `q${at}`,
+          text: q,
+          at,
+          spoken: voiced,
+          followUp,
+          offRecord: false,
+          ...(heard ? { heard } : {}),
+          ...(photoNow ? { photo: photoNow } : {}),
+          ...(manyNow ? { inputs: manyNow } : {}),
+          ...(label ? { label } : {}),
+          ...(where ? { where } : {}),
+          ...(setting ? { setting } : {}),
+        },
+      );
     setProgress('');
+    // A photo description still running ends first (the model must be free). After the question
+    // is drawn, so a send is never invisible while this waits.
+    if (!(await endsWithin(yieldToQuestion(), STOP_WAIT_MS)))
+      console.log(`[ask] a photo description is still ending; asking anyway`);
     let tick: ReturnType<typeof setInterval> | undefined;
     // A request that holds several things gets a bubble for each part (assistant.ts answerParts):
     // the one being written, and what the parts before it said (for the voice).
@@ -2020,6 +2079,7 @@ export function AskScreen({
         watch.alive(Date.now());
         if (!answered) setProgress('');
         answered = true;
+        setInflight(null);
         written = saidBefore + full;
         setPhase('answering');
         const id = bubbleId;
@@ -2296,6 +2356,7 @@ export function AskScreen({
       if (!stopped) recordFailure(errorLabel(e), () => errorDetailsFor('answer', e));
       if (!stopped) announce(FAILED_TEXT);
     } finally {
+      setInflight(null);
       if (tick) clearInterval(tick);
       holdLiveCamera(false);
       endAsk();
@@ -2859,10 +2920,23 @@ export function AskScreen({
     if (bottom) followRef.current = true;
     else if (draggingRef.current) followRef.current = false;
     setShowJump(!followRef.current);
-    if (draggingRef.current && nearTop(at) && at.contentHeight > at.viewHeight) {
-      if (freshFromRef.current !== null) showEarlier();
-      else loadOlder();
-    }
+    if (draggingRef.current) loadAtTop(at);
+  };
+  /** At the top of a chat longer than the screen: older messages load (or "Earlier conversation"). */
+  const loadAtTop = (at: ScrollMetrics) => {
+    if (!nearTop(at) || at.contentHeight <= at.viewHeight) return;
+    if (freshFromRef.current !== null) showEarlier();
+    else loadOlder();
+  };
+  // A fling that stops at the top is often not seen by onScroll (it is throttled, and the last
+  // event can come after the drag flag is off), so the end of the drag or fling checks again.
+  const scrolledTo = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    loadAtTop({
+      offsetY: contentOffset.y,
+      contentHeight: contentSize.height,
+      viewHeight: layoutMeasurement.height,
+    });
   };
   const jumpToEnd = () => {
     followRef.current = true;
@@ -3034,9 +3108,15 @@ export function AskScreen({
               onScroll={onScroll}
               scrollEventThrottle={100}
               onScrollBeginDrag={() => (draggingRef.current = true)}
-              onScrollEndDrag={() => (draggingRef.current = false)}
+              onScrollEndDrag={(e) => {
+                draggingRef.current = false;
+                scrolledTo(e);
+              }}
               onMomentumScrollBegin={() => (draggingRef.current = true)}
-              onMomentumScrollEnd={() => (draggingRef.current = false)}
+              onMomentumScrollEnd={(e) => {
+                draggingRef.current = false;
+                scrolledTo(e);
+              }}
               // Older history added above keeps what is being read in place.
               maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
               keyboardShouldPersistTaps="handled"

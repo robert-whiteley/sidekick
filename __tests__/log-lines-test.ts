@@ -188,6 +188,7 @@ const REVIEWED: Record<string, string[]> = {
   // Counts: pages in the PDF, pages straightened, lines of words read.
   'src/engine/scan.ts': ['pdf.pages', 'photos.length - asTaken', 'words'],
   'src/engine/assistant.ts': [
+    'i + 1', // a part's place in a several-part request
     'reason', // why the chat is being shortened: 'idle' | 'full' | …
     'c.usedTokens()',
     'decisionLabel(decision)', // answer | lookup | do:<tool> …

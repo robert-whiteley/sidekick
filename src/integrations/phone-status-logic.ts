@@ -77,14 +77,15 @@ function batteryLines(r: Raw, os: Os): string[] {
       );
     }
   }
+  // Health, temperature and cycles are one line: asked how healthy the battery is, the answer
+  // reads all three together (Pixel 5, 7 Dec: the temperature was left out when on a line of its own).
   const health = text(r.health);
-  out.push(
-    `Battery health: ${health || (os === 'ios' ? `${APPS_CANNOT(os)}; it is in Settings → Battery → Battery Health` : 'the phone did not say')}`,
-  );
   const temp = num(r.tempC);
-  if (temp !== null) out.push(`Battery temperature: ${temp.toFixed(1)} °C`);
   const cycles = num(r.cycles);
-  if (cycles) out.push(`Charge cycles so far: ${cycles}`);
+  out.push(
+    `Battery health: ${health || (os === 'ios' ? `${APPS_CANNOT(os)}; it is in Settings → Battery → Battery Health` : 'the phone did not say')}` +
+      `${temp !== null ? `; temperature ${temp.toFixed(1)} °C` : ''}${cycles ? `; ${cycles} charge cycles so far` : ''}`,
+  );
   const thermal = num(r.thermal);
   if (thermal !== null && THERMAL[thermal])
     out.push(`Phone temperature state: ${THERMAL[thermal]}`);
