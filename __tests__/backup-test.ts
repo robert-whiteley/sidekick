@@ -64,7 +64,7 @@ jest.mock('expo-file-system', () => {
     delete() {
       nodeFs.rmSync(local(this.uri));
     }
-    write(data: string | Uint8Array) {
+    writeSync(data: string | Uint8Array) {
       nodeFs.writeFileSync(local(this.uri), data);
     }
     // Like the native module: done only when the promise settles.

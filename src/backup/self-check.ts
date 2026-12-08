@@ -56,7 +56,7 @@ export async function formatWorks(): Promise<boolean> {
     const src = new File(`file://${encodeURI(`${dir}/reference.sidekick`)}`);
     if (src.exists) src.delete();
     src.create({ intermediates: true });
-    src.write(Uint8Array.from(atob(REFERENCE_BACKUP), (c) => c.charCodeAt(0)));
+    src.writeSync(Uint8Array.from(atob(REFERENCE_BACKUP), (c) => c.charCodeAt(0)));
     log('reference file written', true);
     const path = `${dir}/reference.sidekick`;
     const wrong = await SidekickNative.backupRead!(path, 'not the passphrase', `${dir}/wrong`);
