@@ -1,3 +1,4 @@
+import { AnswerStages } from './answer-stages';
 import { beginApprovalRequest, endApprovalRequest } from '@/engine/approvals';
 import {
   answerReadBack,
@@ -659,6 +660,8 @@ async function answerRequest(
     heard?: Heard;
   },
 ): Promise<AnswerResult> {
+  // Where a camera answer's time goes (answer-stages.ts): one line at its end.
+  const stages = new AnswerStages();
   onText = trackAnswer(onText); // "repeat that"
   const status = opts?.onStatus ?? (() => {});
   const done = (text: string, link?: AnswerResult['link'], card?: ResultCard): AnswerResult => {
@@ -1201,6 +1204,7 @@ async function answerRequest(
     console.log(
       `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms${sorterLabel(sorter)}`,
     );
+    stages.mark('sorter');
     // The microphone heard Sidekick's name in talk not said to it: nothing is answered or kept.
     if (decision.kind === 'ignore')
       return { text: '', usedPhoto: null, sources: [], ms, ttftMs: 0, notAddressed: true };
@@ -1236,8 +1240,9 @@ async function answerRequest(
       // and whether the last exchange went with it (phone, vc18: "remember args remember" did
       // not show that a forget came back as a remember).
       console.log(
-        `[decide] ${decision.tool} args ${fill?.error ?? fill?.tool ?? 'none'} ${argsLabel(fill?.args, toolByName(decision.tool))}${decision.previous ? ' (after the last exchange)' : ''}`,
+        `[decide] ${decision.tool} args ${fill?.error ?? fill?.tool ?? 'none'} ${argsLabel(fill?.args, toolByName(decision.tool))}${decision.previous ? ' (after the last exchange)' : ''} in ${fill?.ms ?? 0} ms`,
       );
+      stages.mark('args');
       if (fill && fill.tool === decision.tool && !fill.error) {
         if (locked && !lockSafe(fill.tool, fill.args)) return done(UNLOCK_FIRST);
         if (opts?.dryActions) return done(`[dry] ${fill.tool} ${JSON.stringify(fill.args)}`);
@@ -1359,6 +1364,7 @@ async function answerRequest(
       console.log(
         `[look] plan ${recall.mode} frames=${recall.images.length} verify=${recall.verified ?? 0} in ${Date.now() - t0} ms`,
       );
+    stages.mark('frames');
   }
   // The feed stopped (or its preview is open) and its last view is kept: a follow-up about it
   // ("no, it's next to a train track, try again") looks at those pictures again (recent-view.ts).
@@ -1424,6 +1430,7 @@ async function answerRequest(
     photoTextOrNull(image),
     photoNow ? scanCodes(photoNow) : Promise.resolve([]),
   ]);
+  if (lookNow) stages.mark('text read');
   // The slow steps get their own lines (the chat counts their seconds): loading the model again,
   // and the model looking at the picture (on the iPhone's CPU, tens of seconds).
   if (!SidekickNative.llmIsLoaded()) {
@@ -1594,6 +1601,10 @@ async function answerRequest(
     }
   }
   const { stats, web, webQuery } = looked;
+  if (lookNow) {
+    stages.mark('answer');
+    console.log(`[stages] ${stages.text(stats.ttftMs)}`);
+  }
   let { text } = looked;
   // The model was not sure with Online off: the same Approve card a sorter's lookup gets
   // ("Just this once" / "Always allow online"), and the request carries on once it is on.

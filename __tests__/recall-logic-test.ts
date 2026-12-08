@@ -398,7 +398,8 @@ test('recall: the model’s `when` is parsed to a time window; nothing browsed w
 });
 
 test('recall: Gemma rejecting an unsure match removes it; no video → photo', async () => {
-  const look = jest.fn(async (p: string) => (p === 'f1.jpg' ? 'No' : 'Yes'));
+  // The newest (f2) comes first and is rejected; f1 is then looked at and kept.
+  const look = jest.fn(async (p: string) => (p === 'f2.jpg' ? 'No' : 'Yes'));
   const r = await recallContext(
     'Did I see a red car?',
     asked({ thing: 'red car', earlier: true }),
@@ -414,8 +415,28 @@ test('recall: Gemma rejecting an unsure match removes it; no video → photo', a
   );
   expect(look).toHaveBeenCalled();
   expect(r.verified).toBe(2);
-  expect(r.refs.map((x) => x.id)).toEqual([2]);
+  expect(r.refs.map((x) => x.id)).toEqual([1]);
   expect(r.media?.kind).toBe('photo');
+});
+
+test('recall: once Gemma confirms a frame, the next is not looked at (one model pass saved)', async () => {
+  const look = jest.fn(async () => 'Yes');
+  const r = await recallContext(
+    'Did I see a red car?',
+    asked({ thing: 'red car', earlier: true }),
+    deps({
+      nearest: async () => [
+        c(1, 0.2),
+        c(2, 0.199),
+        ...Array.from({ length: 50 }, (_, i) => c(9 + i, 0.05)),
+      ],
+      look,
+      hasVideo: async () => false,
+    }),
+  );
+  expect(look).toHaveBeenCalledTimes(1);
+  expect(r.verified).toBe(1);
+  expect(r.refs[0].id).toBe(2);
 });
 
 test('recall: "when I said …" finds the line, then the frames nearest it', async () => {
