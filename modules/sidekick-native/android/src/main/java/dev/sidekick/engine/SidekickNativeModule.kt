@@ -699,12 +699,12 @@ class SidekickNativeModule : Module() {
         androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) ==
           android.content.pm.PackageManager.PERMISSION_GRANTED
       if (!granted) throw CodedException("ERR_CAMERA_PERMISSION", "Camera permission not granted", null)
-      dev.sidekick.engine.camera.LiveCapture.configure(dev.sidekick.engine.camera.CaptureConfig.from(cfg))
+      dev.sidekick.engine.camera.LiveCapture.configure(dev.sidekick.engine.camera.CaptureConfig.from(cfg, dev.sidekick.engine.camera.LiveCapture.config))
       ListenService.startCamera(context)
       true
     }
     Function("cameraConfigure") { cfg: Map<String, Any?>? ->
-      val c = dev.sidekick.engine.camera.CaptureConfig.from(cfg)
+      val c = dev.sidekick.engine.camera.CaptureConfig.from(cfg, dev.sidekick.engine.camera.LiveCapture.config)
       StorageGuard.reserveMb = c.reserveMb
       dev.sidekick.engine.camera.LiveCapture.configure(c)
     }
