@@ -168,6 +168,10 @@ h2h_step() {
       # Reading texts needs the assistant role and READ_SMS: what a person allows when asked.
       A shell cmd role add-role-holder android.app.role.ASSISTANT "$PKG" 0 >/dev/null 2>&1 || true
       A shell pm grant "$PKG" android.permission.READ_SMS >/dev/null 2>&1 || true
+      # What the phone says about it, for the log when a row finds nothing.
+      echo "sms role holders: $(A shell cmd role get-role-holders android.app.role.ASSISTANT 2>&1 | tr -d '\r')"
+      echo "READ_SMS: $(A shell pm check-permission android.permission.READ_SMS "$PKG" 2>&1 | tr -d '\r')"
+      echo "listeners: $(A shell settings get secure enabled_notification_listeners 2>&1 | tr -d '\r')"
       A emu sms send "${a%%:*}" "${a#*:}" >/dev/null
       sleep 3
       ;;

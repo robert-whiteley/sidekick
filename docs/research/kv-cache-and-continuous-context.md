@@ -192,3 +192,40 @@ reading v0.20.0:
 | Shrink the sorter prompt                  | About 9,000 of the 11,386 characters are the tool lines (80 lines) and 2,260 the 45 examples. A cut of 15% would save about 5 s on the Pixel but needs the decide, fill, context and multi benches to hold; not changed without a bench run.                                                                                                                         |
 | Chunked prefill                           | `prefill_chunk_size` and `prefill_batch_sizes` are executor settings in the model file and are not in the Kotlin `EngineConfig` of 0.20.x.                                                                                                                                                                                                                           |
 | GPU read-in                               | One backend per engine. The sorter's reply is one to a few words, so its slow GPU writing does not matter; a second engine on the GPU only for the sorter would read the prompt fast, at the cost of a second copy of the model in memory and no way to move its KV to the chat engine. The emulator has no usable GPU, so this is a Pixel measurement (retest 4.6). |
+
+## 8. Done: the patched LiteRT-LM keeps the prompts' KV in a file (8 Dec)
+
+What section 7 called "not attempted" was built in CI: `third_party/litertlm` holds two patches on
+LiteRT-LM v0.20.0 (save and load the CPU executor's KV state, tokens and step; a `Conversation`
+that restores or saves its prefilled preface from a file) and `litertlm-aar.yml` builds the Android
+AAR with Bazel (NDK r28b, arm64-v8a and x86_64) and commits it to `third_party/litertlm/maven`
+(23 MB, so no LFS). The app (`KvPersist.kt`, `LlmEngine.baseFor`) names the file by a hash of the
+model file, backend, context size, prompt and library build, loads it on a cold open, and falls
+back to reading the prompt in when anything is wrong.
+
+Measured on the emulator (CPU, x86_64, one run of the flow `kv_cold`, same APK, same run, run
+48015018835 on `android-emu/kv-persist`):
+
+| Cold open, first question ("What is 17 times 23?") | Without the file | With the file |
+| -------------------------------------------------- | ---------------- | ------------- |
+| Sorter prompt (11,383 chars) read in / loaded      | 36,543 ms        | 133 ms        |
+| Opening the app to the answer on the screen        | 83 s             | 14 s          |
+| File written / read                                | 32 MB            | 32 MB         |
+
+The reply pass's prompt (881 chars, 20 MB) and the chat's start (1,185 chars, 21 MB) are saved
+the same way; the answer (391) and how the question was sorted were the same with and without the
+file (the flow compares both). The first open after an install or an update still reads the
+prompt in once (36.5 s here; 32-35 s on the Pixel 5) and writes the file (3 files, 73 MB, at most
+three are kept).
+
+What failed on the way, kept here so it is not repeated: the first saves aborted the app because
+`ProcessedTokens::GetTokensUnsafe()` checks that no token is pending (a prefill leaves one);
+the AAR also needs `libGemmaModelConstraintProvider.so` next to `liblitertlm_jni.so` (an LFS file
+in the upstream tree, which the JNI library links dynamically); and a native crash looks in the
+flow like a 10 minute wait, so `kv_cold` now dumps the crash buffer.
+
+Limits: CPU backend only (the GPU's state is not in host memory, so a GPU phone reads the prompt in
+as before and writes no file); iPhone is unchanged (the prebuilt CLiteRTLM xcframework's C API has
+no preface prefill, and a Swift fork would need an xcframework build); nothing was run on a real
+phone. The model benches (`bench/llm`) use the LiteRT-LM Python package, not this AAR, so they
+cannot show that answers are unchanged with the patched library; the emulator flow does that.

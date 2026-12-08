@@ -77,7 +77,7 @@ import { isOn } from '@/integrations/prefs';
 import { parseLocationQuestion } from './location-logic';
 import { phoneRows } from './phone-rows';
 import { NO_PHONE_ROWS } from './phone-rows-logic';
-import { parkedRows } from './parked-rows';
+import { parkedAnswerData } from './parked-data';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
@@ -961,24 +961,9 @@ async function toolOutcome(
           : { kind: 'reply', text: near.text };
       }
       if (a.question === 'parked' || parseLocationQuestion(question, now)?.kind === 'parked') {
-        try {
-          // What I was told about the car and the spot the car's Bluetooth marked, newest first:
-          // told "it is now on level 5" after "level 3", the newer wins (the model reads the dates).
-          // eslint-disable-next-line @typescript-eslint/no-require-imports
-          const { parkedMark } = require('./location') as typeof import('./location');
-          // A note saved from "I moved the car…" is told as well as a fact.
-          const notes = await (async () => lazy.notesStore().listNotes(8))().catch(() => []);
-          const data = parkedRows(
-            [
-              ...(await savedFacts().catch(() => [])).filter((f) => f.status === 'saved'),
-              ...notes.map((n) => ({ text: n.text, at: n.at })),
-            ],
-            await parkedMark(now).catch(() => null),
-          );
-          if (data) return { kind: 'answer', data };
-        } catch {
-          // Nothing told and no mark can be read: the car sensor answers alone.
-        }
+        // What I told it and the car's mark, newest first (parked-data.ts).
+        const data = await parkedAnswerData(now).catch(() => null);
+        if (data) return { kind: 'answer', data };
       }
       return rules(locationPhrase(str(a.question), str(a.place), str(a.when)));
     }
