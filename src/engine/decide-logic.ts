@@ -846,6 +846,8 @@ export function decidePrompt(
   view = '',
   /** What the captions screen heard lately (captionsContext), said before the request. */
   captions = '',
+  /** The few things the chat dealt with lately (referentsLine): what "that" can mean. */
+  recent = '',
 ): string {
   const lines = [
     ...extra.map((t) => `${t.name}: ${t.desc}\n`),
@@ -878,12 +880,12 @@ export function decidePrompt(
     (heard
       ? `Request (${how}${VOICE_WORDS[heard.voice]}${state ? `, ${state}` : ''}): ${heard.line}`
       : `Request${state ? ` (${state})` : ''}: ${question}`);
-  if (!previous) return line;
+  if (!previous) return recent + line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (
     `Earlier, for context only: I asked "${clip(previous.q, 200)}" and you replied ` +
     `"${clip(previous.a, 240)}"
-${line}`
+${recent}${line}`
   );
 }
 

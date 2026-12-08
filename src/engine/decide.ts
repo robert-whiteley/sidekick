@@ -96,6 +96,8 @@ export async function decideRequest(
     smartHome?: boolean;
     /** The chat's last exchange, when recent: read only when the model says the request replies to it. */
     previous?: { q: string; a: string };
+    /** The things the chat dealt with lately, one line each (referents-logic.ts). */
+    recent?: string;
     /**
      * A file was just found on the phone, the chat has an answer, a screenshot of the screen is
      * attached: file_action, save_as and screen_text are offered only then.
@@ -184,6 +186,7 @@ export async function decideRequest(
         false,
         opts.device?.view,
         opts.device?.captions,
+        opts.recent,
       ),
       null,
       () => {},
