@@ -453,10 +453,16 @@ flow_delete_confirm() {
 # picker; the log must show every format check ok (src/backup/self-check.ts), then "made:".
 # Docs: docs/retest/feat-data-restore.md rows 1 to 4. Run by name: `-f flows=backup` on android-emu/backup.
 flow_backup() {
-  local pass='emulator passphrase 1'
+  local pass='emulatorpassphrase1' i
+  # What a stage looks like and what the app logged, in the job log (no artefact needed).
+  stage() {
+    note "backup: $1"
+    texts 2>/dev/null | tr '\n' ' ' | cut -c1-700 | sed 's/^/  screen: /'
+    grep -a '\[backup\]\|\[google\]' "$LOGS/app.log" | cut -c1-220 | tail -12 | sed 's/^/  log: /'
+  }
   A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/backup'" >/dev/null
   wait_for '^Backup and restore$' 60 || return 1
-  if has '^Passphrase$'; then
+  if has '^Set passphrase$'; then
     tap '^Passphrase$' || return 1
     type_text "$pass"
     # Tab to the next field: a tap on its label lands in the first field again.
@@ -464,18 +470,33 @@ flow_backup() {
     sleep 1
     type_text "$pass"
     keyboard_down
-    tap '^Set passphrase$' || return 1
-    wait_for 'Passphrase set' 30 || return 1
+    sleep 2
+    # The emulator is busy loading the model: the keystore and the screen can take a while.
+    for i in 1 2 3; do
+      tap '^Set passphrase$'
+      wait_for '^Change passphrase$' 60 && break
+    done
+    sleep 5
+    stage 'after Set passphrase'
+    has '^Change passphrase$' || return 1
   fi
   tap '^Save a backup file$' || return 1
+  sleep 5
+  stage 'after Save a backup file'
   # The system folder picker: "Use this folder", then the "Allow" of its dialog.
-  wait_for '(?-i:USE THIS FOLDER|Use this folder)' 60 && tap '(?-i:USE THIS FOLDER|Use this folder)'
-  sleep 2
-  has '^(Allow|ALLOW)$' && tap '^(Allow|ALLOW)$'
-  wait_log '\[backup\] format check (passed|FAILED)' 300 || return 1
-  grep -a '\[backup\] check ' "$LOGS/app.log" | cut -c1-200 | sed 's/^/  backup: /'
+  if wait_for '(?-i:USE THIS FOLDER|Use this folder)' 60; then
+    # The picker opens at the storage root, which it refuses: go into Documents first.
+    tap '^Documents$'
+    sleep 3
+    tap '(?-i:USE THIS FOLDER|Use this folder)'
+    sleep 2
+    has '^(Allow|ALLOW)$' && tap '^(Allow|ALLOW)$'
+  fi
+  wait_log '\[backup\] format check (passed|FAILED)' 300
+  stage 'format check'
   logged '\[backup\] format check passed' || return 1
   wait_log '\[backup\] made: ' 300
+  stage 'made'
 }
 
 # The quiet action chip, "Just this once" and the speaker toggle (docs/retest/claude-qol-actions.md).

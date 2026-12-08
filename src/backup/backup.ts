@@ -91,7 +91,7 @@ function writeText(path: string, text: string) {
   const f = new File(uri(path));
   if (f.exists) f.delete();
   f.create({ intermediates: true });
-  f.write(text);
+  f.writeSync(text);
 }
 
 function freshDir(path: string) {

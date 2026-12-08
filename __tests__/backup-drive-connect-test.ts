@@ -7,6 +7,9 @@ import { REFERENCE_MANIFEST, judge } from '@/backup/self-check';
 import { connectGoogleResult, googleProblem } from '@/integrations/google';
 import { setSwitch } from '@/integrations/prefs';
 
+import * as fs from 'fs';
+import * as path from 'path';
+
 const mockNative: Record<string, unknown> = {};
 jest.mock('expo-file-system', () => ({}));
 jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
@@ -88,5 +91,16 @@ describe('Google connect', () => {
     expect(googleProblem(new Error('boom'))).toMatch(/failed/);
     mockNative.native = undefined;
     expect(googleProblem(new Error('x'))).toMatch(/not available/);
+  });
+});
+
+describe('files are written before they are read', () => {
+  // expo-file-system File.write returns a Promise; the format check read the file before it was
+  // written (Pixel 5 and emulator: "wrong passphrase refused" got code not-a-backup).
+  test('the backup code writes with writeSync', () => {
+    for (const f of ['backup.ts', 'self-check.ts']) {
+      const text = fs.readFileSync(path.join(__dirname, '..', 'src', 'backup', f), 'utf8');
+      expect(text).not.toMatch(/\b(?:src|f|file)\.write\(/);
+    }
   });
 });
