@@ -95,12 +95,24 @@ describe('Google connect', () => {
 });
 
 describe('files are written before they are read', () => {
-  // expo-file-system File.write returns a Promise; the format check read the file before it was
-  // written (Pixel 5 and emulator: "wrong passphrase refused" got code not-a-backup).
-  test('the backup code writes with writeSync', () => {
-    for (const f of ['backup.ts', 'self-check.ts']) {
-      const text = fs.readFileSync(path.join(__dirname, '..', 'src', 'backup', f), 'utf8');
-      expect(text).not.toMatch(/\b(?:src|f|file)\.write\(/);
+  // expo-file-system File.write returns a Promise; reading a file before it resolved gave the
+  // format check "not-a-backup" (Pixel 5 and emulator). Every write in src/ is awaited or sync.
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const p = path.join(dir, e.name);
+      return e.isDirectory() ? walk(p) : /\.tsx?$/.test(e.name) ? [p] : [];
+    });
+
+  test('no `x.write(` in src/ without await or return (use writeSync)', () => {
+    const bad: string[] = [];
+    for (const f of walk(path.join(__dirname, '..', 'src'))) {
+      fs.readFileSync(f, 'utf8')
+        .split('\n')
+        .forEach((line, i) => {
+          if (/\b\w+\.write\(/.test(line) && !/\b(await|return)\b[^;]*\.write\(/.test(line))
+            bad.push(`${path.relative(path.join(__dirname, '..'), f)}:${i + 1}  ${line.trim()}`);
+        });
     }
+    expect(bad).toEqual([]);
   });
 });
