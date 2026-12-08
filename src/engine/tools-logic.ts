@@ -859,7 +859,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'camera',
-    desc: 'switch the live camera on or off, or film or photograph what is in front of me',
+    desc: 'switch the live camera on or off, or film or photograph what is in front',
     kind: 'action',
     args: {
       on: bool(false),
