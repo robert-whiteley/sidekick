@@ -257,18 +257,28 @@ export async function recallContext(
   if (plan.includes('verify') && !browsed && what && (unsure || needsVerify(ranked, threshold))) {
     const checked: FrameHit[] = [];
     const rejected = new Set<number>();
-    looked = Math.min(VERIFY_MAX, ranked.filter((m) => m.path).length);
+    looked = 0;
+    // One frame confirmed answers where or when; a count needs each one looked at. Each look is
+    // a model pass over a picture, seconds on the Pixel 5, where answers took 39 to 53 s against
+    // a 28 s target (7 Dec 2026).
+    let confirmed = false;
     for (const [i, m] of ranked.entries()) {
+      if (confirmed && !plan.includes('count')) {
+        if (!unsure) checked.push(m);
+        continue;
+      }
       if (i >= VERIFY_MAX || !m.path) {
         checked.push(m);
         continue;
       }
+      looked++;
       const keep = await deps
         .look(m.path, what)
         .then(unsure ? verifySays : verifyKeeps)
         .catch(() => !unsure);
       if (keep) checked.push(m);
       else rejected.add(m.id);
+      confirmed ||= keep;
     }
     if (groups.length) groups = groups.filter((g) => !rejected.has(g.id));
     ranked = checked;

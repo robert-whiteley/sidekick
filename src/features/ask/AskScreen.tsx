@@ -93,6 +93,7 @@ import {
   type EntryRequest,
   HANDS_FREE_MAX_MS,
   parseScreenGrab,
+  SCREEN_MAX_AGE_MS,
   SCREEN_QUESTION,
   SHARED_QUESTION,
   type ScreenGrab,
@@ -310,9 +311,6 @@ const MIC_HINT = {
   send: 'Tap Send when done',
   release: 'Let go to send, slide away to keep',
 };
-
-/** How long a screenshot from the assist key is used for questions. */
-const SCREEN_TTL_MS = 2 * 60_000;
 
 const stripFile = (uri?: string) => uri?.replace(/^file:\/\//, '') ?? null;
 /** The preview needs about this long to change between photos and filming. */
@@ -1742,7 +1740,7 @@ export function AskScreen({
     // A photo sent with this message is what it is about (a file attached earlier waits).
     const att = photoNow || manyNow ? null : attachmentRef.current;
     const grab =
-      !att && !photoNow && screen && Date.now() - screen.at < SCREEN_TTL_MS ? screen : null;
+      !att && !photoNow && screen && Date.now() - screen.at < SCREEN_MAX_AGE_MS ? screen : null;
     if (screen && !grab && !photoNow) setScreen(null);
     // The words as sent: nothing typed with a photo or file shows just the photo or file.
     const said = (from?.text ?? again?.text ?? spoken ?? questionRef.current).trim();
@@ -1829,6 +1827,8 @@ export function AskScreen({
         spoken: voiced,
         offRecord: offRecordNow,
         ...(photoNow ? { media: [{ momentAt: at, kind: 'photo', path: photoNow.path }] } : {}),
+        // A screenshot asked about stays with its question, as a photo does.
+        ...(grab?.shot ? { media: [{ momentAt: at, kind: 'photo', path: grab.shot }] } : {}),
         ...(manyNow?.some((i) => i.kind === 'photo')
           ? {
               media: manyNow.flatMap((i) =>

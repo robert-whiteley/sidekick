@@ -261,4 +261,13 @@ class CaptureLogicTest {
     assertEquals(0L, EmbedPace.restSec(6_000, 0, charging = false, throttled = false))
     assertEquals(7L, EmbedPace.restSec(6_100, 1, charging = false, throttled = false))
   }
+
+  @Test fun aFailedOpenIsTriedAgainAFewTimesWithGrowingWaitsThenGivenUp() {
+    assertEquals(1_000L, OpenRetry.nextDelayMs(0))
+    assertEquals(2_000L, OpenRetry.nextDelayMs(1))
+    assertEquals(4_000L, OpenRetry.nextDelayMs(2))
+    assertNull(OpenRetry.nextDelayMs(3))
+    // All the tries and their waits end well inside a minute; a silent camera counts as failed.
+    assertTrue(OpenRetry.DELAYS_MS.sum() + 4 * OpenRetry.FIRST_FRAME_MS < 40_000)
+  }
 }

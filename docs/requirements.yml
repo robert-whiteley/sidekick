@@ -475,7 +475,7 @@ requirements:
       - 'retest: docs/retest/feat-int-pim.md'
       - 'doc: docs/phone-results/2026-12-07-local-session.md'
       - 'test: __tests__/calendar-android-test.ts'
-    device: 'docs/retest/claude-calendar-fix.md: step 1, the real Google calendar'
+    device: 'docs/retest/claude-calendar-fix.md: steps 1 and 5, the real Google calendar'
     note: '7 Dec Pixel 5 session: FAIL (phone-results doc, Calendar): "What''s on my calendar this week?" said "Nothing in your calendar this week" although events exist on 8, 9, 10 and 12 Dec, and adding an event said "No calendar on this phone accepts new events" (pickCalendar found none writable), with calendar sync on and READ/WRITE_CALENDAR granted. Fix in claude/calendar-fix (integration-calendar-read-write): needs the Pixel to confirm. The same read was wrong in the head-to-head run (bench/h2h/pixel-results, t08). 7 Dec Pixel 5 session, part 2: calendar reads are being fixed in merged PR #347 (every shown calendar, legacy API fallback) and PR #352 (open: read and write the provider directly when expo-calendar fails); recheck on the phone after both.'
   - id: integration-calendar-read-write
     req: "Sidekick reads the phone's calendar (the owner's Google events on 8, 9, 10 and 12 Dec were reported as 'Nothing in your calendar this week') and adds events to the primary writable calendar (it said 'No calendar on this phone accepts new events')"
@@ -485,6 +485,8 @@ requirements:
     evidence:
       - 'test: __tests__/calendar-android-test.ts'
       - 'flow: chat_calendar'
+      - 'flow: chat_calendar_odd'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/integrations/CalendarLogicTest.kt'
       - 'retest: docs/retest/claude-calendar-fix.md'
     device: 'docs/retest/claude-calendar-fix.md: step 1, the real Google calendar'
     note: 'Fixed against calendars put in the emulator with adb; the Pixel 5 with the owner’s Google account has not seen it.'
@@ -1160,12 +1162,13 @@ requirements:
     kind: app
     status: open
     evidence:
+      - 'PR #358'
       - 'PR #256'
       - 'PR #261'
       - 'PR #274'
       - 'test: __tests__/live-camera-frames-test.ts'
       - 'retest: docs/retest/feat-vid-capture.md'
-    note: '7 Dec Pixel 5 session: FAIL (feat-vid-capture.md steps 1 and 2): answers are right now (typed 3 of 3, spoken 2 of 2) but take 39 to 48 s against the 28 s target; the wake word was not heard once (laptop speaker, 1 try). No fix in progress. Fast frame vectors also stopped after the camera restarted itself at 2 fps (see app-live-camera-fast-vectors). 7 Dec Pixel 5 session, part 2: feat-vid-capture.md step 4 PASS (mic button with Live on: fast frame vectors caught up by themselves).'
+    note: "7 Dec Pixel 5 session: FAIL (feat-vid-capture.md steps 1 and 2): answers are right now (typed 3 of 3, spoken 2 of 2) but take 39 to 48 s against the 28 s target; the wake word was not heard once (laptop speaker, 1 try). No fix in progress. Fast frame vectors also stopped after the camera restarted itself at 2 fps (see app-live-camera-fast-vectors). 7 Dec Pixel 5 session, part 2: feat-vid-capture.md step 4 PASS (mic button with Live on: fast frame vectors caught up by themselves). Stages from the 7 Dec logs: sorter 4.6 to 9.8 s, arguments 14 to 20 s (25 s once), frame pick 42 ms (emulator), answer text 14 to 15 s. PR #358: each camera answer logs a [stages] line, the argument step logs its time, and recall stops checking once Gemma confirms a frame, which saves one picture pass unless counting. The argument step is the biggest stage and is not cut yet; the next Pixel log's [stages] line will show whether it is a retry or the model waiting."
   - id: app-vid-fast-embedder
     req: 'Frames searchable within seconds: a fast on-device image embedder (TinyCLIP) used as soon as it downloads'
     source: '2026-12-05T18:53:52Z'
@@ -1182,12 +1185,13 @@ requirements:
     kind: app
     status: open
     evidence:
+      - 'PR #358'
       - 'PR #263'
       - 'PR #290'
       - 'PR #303'
       - 'test: __tests__/recall-logic-test.ts'
       - 'retest: docs/retest/feat-vid-recall.md'
-    note: '7 Dec Pixel 5 session: FAIL (feat-vid-recall.md steps 2 and 3): right answers (the school sign and head teacher 3 of 3) but 39 to 53 s from the wake word, over the 28 s target. PASS: step 1 (fast vectors 190 to 290 ms per frame with Listen and Live on). No fix in progress.'
+    note: "7 Dec Pixel 5 session: FAIL (feat-vid-recall.md steps 2 and 3): right answers (the school sign and head teacher 3 of 3) but 39 to 53 s from the wake word, over the 28 s target. PASS: step 1 (fast vectors 190 to 290 ms per frame with Listen and Live on). No fix in progress. Stages from the 7 Dec logs: sorter 4.6 to 9.8 s, arguments 14 to 20 s (25 s once), frame pick 42 ms (emulator), answer text 14 to 15 s. PR #358: each camera answer logs a [stages] line, the argument step logs its time, and recall stops checking once Gemma confirms a frame, which saves one picture pass unless counting. The argument step is the biggest stage and is not cut yet; the next Pixel log's [stages] line will show whether it is a retry or the model waiting."
   - id: app-vid-media-cards
     req: 'Answers show the photo, clip, strip of frames or link passage, with a fallback when the video has expired; a picture grid for "show me"'
     source: '2026-12-05T18:53:52Z'
@@ -1271,6 +1275,14 @@ requirements:
       - 'flow: video_count'
       - 'retest: docs/retest/feat-vid-polish.md'
     note: 'Pictures whichever tool answers: the recap tool, or a camera look that summarises a span (recall-logic.ts spanSummary). Emulator video_count V27 passed 8 Dec (run 47939151812): 6 pictures under "You saw 10 sheep in the field."'
+  - id: app-heard-camera-look
+    req: 'A spoken "Hey Sidekick, what does this sign say?" with the live camera on is sorted to look, as the same words typed are'
+    source: '2026-12-07 (Pixel 5, vid-media 11)'
+    kind: app
+    status: open
+    evidence:
+      - 'file: bench/llm/decide.ts'
+    note: 'The heard line now carries "with the camera on" (PR #346), but the sorter still picks answer: in bench run 47926257317, heard-cam-sign went to ignore and heard-cam-this, heard-cam-read and heard-cam-many went to answer (decide 201/219). A heard-camera line in the sorter prompt fixed heard-cam-sign but sent the other three to ignore (run 47938255979: decide 203/219, multi 44/53), which is worse because nothing is answered, so it was reverted.'
   - id: app-forget-span-sorter
     req: '"Forget the last 10 minutes" (and "what the camera saw in the last half hour") reaches the app_setting forget, not remember or look; "make a bar chart of that" reaches save_as, not make_picture'
     source: '2026-12-07 (PR #320 review)'
@@ -2074,9 +2086,10 @@ requirements:
     kind: device-test
     status: open
     evidence:
+      - 'PR #358'
       - 'retest: docs/retest/feat-vid-rig.md'
       - 'retest: docs/retest/feat-vid-recall.md'
-    note: '7 Dec Pixel 5 session: the sign text was read right 3 of 3 (feat-vid-recall.md step 3) but the whole answer took 39 to 41 s; feat-vid-rig.md L7 FAIL (39 to 48 s against 28 s). Same latency failure as app-vid-live-questions; no fix in progress.'
+    note: "7 Dec Pixel 5 session: the sign text was read right 3 of 3 (feat-vid-recall.md step 3) but the whole answer took 39 to 41 s; feat-vid-rig.md L7 FAIL (39 to 48 s against 28 s). Same latency failure as app-vid-live-questions; no fix in progress. Stages from the 7 Dec logs: sorter 4.6 to 9.8 s, arguments 14 to 20 s (25 s once), frame pick 42 ms (emulator), answer text 14 to 15 s. PR #358: each camera answer logs a [stages] line, the argument step logs its time, and recall stops checking once Gemma confirms a frame, which saves one picture pass unless counting. The argument step is the biggest stage and is not cut yet; the next Pixel log's [stages] line will show whether it is a retry or the model waiting."
   - id: devtest-battery-gating
     req: 'Phone session: battery gating of background work'
     source: '2026-11-29T00:40:12Z'
@@ -2212,10 +2225,12 @@ requirements:
     req: 'The Kotlin unit tests of the native module run in CI'
     source: '2026-12-07T21:00:00Z'
     kind: process
-    status: open
+    status: done
     evidence:
       - 'doc: docs/phone-results/2026-12-07-local-session.md'
-    note: '7 Dec Pixel 5 session: ci.yml runs only ./gradlew assembleRelease, so modules/sidekick-native/android/src/test is never run; they could not be run on the laptop either (no Gradle or kotlinc), so Kotlin fixes such as PR #327 are checked only by compiling. No fix in progress.'
+      - 'file: .github/workflows/ci.yml'
+      - 'retest: docs/retest/claude-kotlin-tests-ci.md'
+    note: '8 Dec: ci.yml job kotlin-tests runs ./gradlew :sidekick-native:testDebugUnitTest (after expo prebuild, Gradle cached) when native Android files change, in parallel with android-build. First run on the PR; any failing test it shows is fixed in the code or the test, never skipped.'
   - id: devtest-camera-by-hand
     req: 'Camera checks that need a person: pinch zoom, tap to focus, flash in a dark room'
     source: '2026-12-07T21:00:00Z'
