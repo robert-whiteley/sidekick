@@ -33,6 +33,10 @@ import {
   rank,
   sightings,
   countReply,
+  glanceCount,
+  glancePicks,
+  sightingSpans,
+  type Glance,
   seenCount,
   sortOf,
   spanSummary,
@@ -121,6 +125,8 @@ export type RecallDeps = {
   strip?: (from: number, to: number) => Promise<ChatMedia[] | undefined>;
   /** Gemma counts one thing in one image: "how many X?" → its reply (for a count). */
   count?: (imagePath: string, what: string) => Promise<string>;
+  /** The camera's glances (one small picture a second, the last hour) between two times. */
+  glances?: (from: number, to: number) => Promise<Glance[]>;
   /** Gemma looks at one image: "does it show X?" → its reply. */
   look: (imagePath: string, what: string) => Promise<string>;
   frameWindow: () => number;
@@ -143,6 +149,10 @@ const EMPTY = (mode: 'live' | 'recall', sort: SortMode): RecallResult => ({
 /** Matches shown/considered per question; the model sees at most frameWindow images. */
 const TOP_K = 6;
 const VERIFY_MAX = 2;
+/** Model looks a count spends on the glances (seconds each on a phone). */
+const GLANCE_LOOKS = 12;
+/** A kept frame can come up to 8 s after a thing came into view (the sampler's longest gap). */
+const GLANCE_PAD_MS = 8_000;
 /** Lines heard this long before and after a moment go with it. */
 const HEARD_MS = 30_000;
 /** A count's evidence shows at most this many frames. */
@@ -263,6 +273,7 @@ export async function recallContext(
   // together. No more looks than a check makes (VERIFY_MAX).
   const countLooks = counting && !!deps.count;
   let inOnePicture: number | null = null;
+  const rejected = new Set<number>();
   if (
     plan.includes('verify') &&
     !browsed &&
@@ -270,7 +281,6 @@ export async function recallContext(
     (countLooks || unsure || needsVerify(ranked, threshold))
   ) {
     const checked: FrameHit[] = [];
-    const rejected = new Set<number>();
     looked = 0;
     // One frame confirmed answers where or when; a count needs each one looked at. Each look is
     // a model pass over a picture, seconds on the Pixel 5, where answers took 39 to 53 s against
@@ -308,6 +318,36 @@ export async function recallContext(
     ranked = checked;
   }
 
+  // A count over the glances (one small picture a second, kept an hour): the kept frames are one
+  // per scene and miss things that pass in a few seconds (7 cars counted as 3, video_count C3,
+  // 8 Dec). Gemma counts in pictures spread over the sightings' spans; held views count once and
+  // new ones are added as more come into view (glanceCount).
+  let glanced = 0;
+  if (countLooks && deps.glances && what && ranked.length) {
+    const spans = sightingSpans(
+      matches.filter((m) => !rejected.has(m.id)),
+      GLANCE_PAD_MS,
+    );
+    const all: Glance[] = [];
+    for (const sp of spans)
+      all.push(...((await deps.glances(sp.from, sp.to).catch(() => [])) ?? []));
+    const picks = glancePicks(all, GLANCE_LOOKS);
+    const counted: { at: number; n: number | null }[] = [];
+    for (const [i, g] of picks.entries()) {
+      const n = countReply(await deps.count!(g.path, what).catch(() => ''));
+      console.log(`[recall] glance look ${i + 1}: ${n ?? 'no number'}`);
+      counted.push({ at: g.at, n });
+    }
+    const total = picks.length >= 2 ? glanceCount(all, counted) : null;
+    console.log(
+      `[recall] glances spans=${spans.length} glances=${all.length} looked=${picks.length} total=${total ?? 'none'}`,
+    );
+    if (total != null && total > 0) {
+      inOnePicture = total;
+      glanced = picks.length;
+    }
+  }
+
   if (!ranked.length) {
     // Honest about why: the camera kept nothing then, or nothing it kept matches.
     const span = win ?? { from: 0, to: now.getTime() + 1 };
@@ -341,7 +381,12 @@ export async function recallContext(
     };
   }
   const top = ranked[0];
-  const count = counting ? seenCount(groups.length, inOnePicture) : undefined;
+  // Over the glances the count is theirs (they see what the sightings saw, and more).
+  const count = counting
+    ? glanced
+      ? inOnePicture!
+      : seenCount(groups.length, inOnePicture)
+    : undefined;
 
   let images: string[];
   let consecutive = false;
@@ -377,6 +422,7 @@ export async function recallContext(
     count,
     sightings: counting ? groups.length : undefined,
     inOnePicture: counting ? inOnePicture : undefined,
+    glanced: glanced || undefined,
     read,
     place,
     moving,
@@ -470,6 +516,18 @@ const phoneDeps: RecallDeps = {
   heard: heardBetween,
   anyFrames: anyFramesBetween,
   moving: movingAt,
+  // Android's live camera keeps them (GlanceStore.kt); none elsewhere.
+  glances: async (from, to) => {
+    try {
+      return (SidekickNative.cameraGlances?.(from, to, 0) ?? []).map((g) => ({
+        at: g.at,
+        path: g.path,
+        change: g.change,
+      }));
+    } catch {
+      return [];
+    }
+  },
   async count(path, what) {
     const { text } = await askLlm(
       `How many ${what} are in this image? Answer with one number only.`,

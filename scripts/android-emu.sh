@@ -1176,6 +1176,9 @@ diag_memory() {
   grep -aE '\[frame\] fast|\[recall\] fast search|\[frames\] drained' "$LOGS/app.log" 2>/dev/null | tail -8 | cut -c1-260 | sed "s/^/MEMDIAG $1: /"
   grep -aE '\[look\]|\[recall\]|\[decide\] look|\[frames\]|\[sampler\]' "$LOGS/app.log" 2>/dev/null | tail -14 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
   grep -aE '\[ask\]|\[recap\]|\[watch\]' "$LOGS/app.log" 2>/dev/null | tail -12 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
+  # Counts over the glances (one small picture a second): each question's totals, its looks, and their cost.
+  grep -aE '\[recall\] glance|\[recall\] count look|\[recall\] [0-9]+ hits' "$LOGS/app.log" 2>/dev/null | tail -100 | cut -c1-200 | sed "s/^/MEMDIAG $1: /"
+  grep -a '\[glance\]' "$VLOG" 2>/dev/null | tail -3 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
 }
 video_ask() {
   local id=$1 q=$2 before

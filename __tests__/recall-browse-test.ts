@@ -227,3 +227,59 @@ describe('a count asks Gemma how many are in its best pictures', () => {
     expect(r.refs.map((x) => x.id)).toEqual([301]);
   });
 });
+
+describe('a count over the glances (one small picture a second)', () => {
+  // Three cars crossed one after another, overlapping; the camera kept one frame of them.
+  const kept = [{ id: 500, at: now.getTime() - 60_000, sim: 0.5, path: '/f/c.jpg', text: '' }];
+  const field = Array.from({ length: 30 }, (_, i) => ({
+    id: 600 + i,
+    at: now.getTime() - 400_000 + i * 5_000,
+    sim: 0.1 + (i % 3) * 0.002,
+    path: `/f/y${i}.jpg`,
+    text: '',
+  }));
+  // A glance a second from 8 s before to 8 s after the kept frame: cars in view 1,1,2,2,1,2,2,1,…
+  const inView = [1, 1, 2, 2, 1, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+  const glanceList = inView.map((_, i) => ({
+    at: now.getTime() - 68_000 + i * 1_000,
+    path: `/g/${i}.jpg`,
+    change: 0.1,
+  }));
+  const glances = jest.fn(async (from: number, to: number) =>
+    glanceList.filter((g) => g.at >= from && g.at <= to),
+  );
+  const count = jest.fn(async (path: string) => {
+    const m = /\/g\/(\d+)\.jpg/.exec(path);
+    return m ? String(inView[Number(m[1])]) : '2';
+  });
+
+  test('new ones are added as they come into view, and the answer says about', async () => {
+    const r = await recallContext(
+      'how many cars crossed the road?',
+      lookArgs({ earlier: true, thing: 'car', count: true }),
+      deps({
+        nearest: async () => [...kept, ...field].sort((a, b) => b.sim - a.sim),
+        count,
+        glances,
+      }),
+    );
+    expect(glances).toHaveBeenCalledWith(kept[0].at - 8_000, kept[0].at + 8_000);
+    // 1 → 2 (+1), 2 → 1 → 2 (+1): three cars from the counts alone.
+    expect(r.count).toBe(3);
+    expect(r.promptPart).toContain('about 3 car seen (counted in 12 pictures');
+  });
+
+  test('no glances (an iPhone, or older than an hour): the kept frames count as before', async () => {
+    const r = await recallContext(
+      'how many cars crossed the road?',
+      lookArgs({ earlier: true, thing: 'car', count: true }),
+      deps({
+        nearest: async () => [...kept, ...field].sort((a, b) => b.sim - a.sim),
+        count: jest.fn(async () => '2'),
+        glances: async () => [],
+      }),
+    );
+    expect(r.count).toBe(2);
+    expect(r.promptPart).toContain('the most in one picture: 2');
+  });
+});

@@ -282,6 +282,8 @@ const REVIEWED: Record<string, string[]> = {
     'matches.length', // how many of the nearest frames Gemma checks
     'looked', // which of the checked pictures
     "n ?? 'no number'", // how many Gemma counted in it
+    'i + 1', // which glance a count looked at
+    "total ?? 'none'", // the count over the glances
   ],
   'src/memory/photo-ocr.ts': ['momentId'],
   'src/memory/retention.ts': ['deleted'], // a count of small pictures
