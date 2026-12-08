@@ -180,6 +180,8 @@ import {
   DICTATION_MAX_MS,
   MIC_TAP_MAX_MS,
   pausedLongEnough,
+  dictationIdle,
+  type DictationTrigger,
   dictationText,
   editedDuringDictation,
   type Exchange,
@@ -663,7 +665,14 @@ export function AskScreen({
   useEffect(() => {
     if (!holding) return;
     const t = setInterval(() => {
-      if (!getSettings().micStopsOnPause || !handsFree.current || !pttOnRef.current) return;
+      if (!pttOnRef.current) return;
+      // A dictation always ends when quiet (the words stay); other taps only with the setting.
+      if (dictationRef.current && dictationIdle({ ...heardRef.current, now: Date.now() })) {
+        console.log('[listen] dictation end: trigger=idle');
+        holdEndRef.current();
+        return;
+      }
+      if (!getSettings().micStopsOnPause || !handsFree.current) return;
       if (pausedLongEnough({ ...heardRef.current, now: Date.now() })) holdEndRef.current();
     }, 500);
     return () => clearInterval(t);
@@ -1142,8 +1151,21 @@ export function AskScreen({
   // the microphone starts right behind it. Only the first press of a session waits, for the
   // permission prompts: asking again on every press took several round trips before the button
   // changed.
-  const holdStart = async (free = false, maxMs = HANDS_FREE_MAX_MS, dictate = false) => {
+  const holdStart = async (
+    free = false,
+    maxMs = HANDS_FREE_MAX_MS,
+    dictate = false,
+    trigger?: DictationTrigger,
+  ) => {
     if (handsFree.current || holdingRef.current) return;
+    // Dictation opens only from a person's own action (the composer's mic).
+    if (dictate && !trigger) {
+      console.log('[listen] dictation start refused: no user action');
+      return;
+    }
+    if (dictate && trigger === 'mic-activate')
+      console.log('[listen] dictation start: trigger=mic-activate');
+    else if (dictate) console.log('[listen] dictation start: trigger=mic-press');
     clearBargeWait();
     dictationRef.current = dictate ? startDictation(questionRef.current) : null;
     const seq = ++holdSeqRef.current;
@@ -1257,7 +1279,7 @@ export function AskScreen({
       return;
     }
     micPress.current = { start: Date.now(), at };
-    void holdStart(false, HANDS_FREE_MAX_MS, !handsFreeMode);
+    void holdStart(false, HANDS_FREE_MAX_MS, !handsFreeMode, 'mic-press');
   };
   const micOut = (at: Point) => {
     const p = micPress.current;
@@ -1284,7 +1306,12 @@ export function AskScreen({
     if (dictationSendingRef.current) return;
     if (holdingRef.current || handsFree.current)
       return void holdEnd(dictationRef.current ? 'send' : 'keep');
-    void holdStart(true, handsFreeMode ? MIC_TAP_MAX_MS : DICTATION_MAX_MS, !handsFreeMode);
+    void holdStart(
+      true,
+      handsFreeMode ? MIC_TAP_MAX_MS : DICTATION_MAX_MS,
+      !handsFreeMode,
+      'mic-activate',
+    );
   };
 
   // Typing while dictating: the edit is kept and later words go after it.

@@ -341,6 +341,29 @@ export function pausedLongEnough(o: {
     : o.now - o.lastWordAt >= PAUSE_STOP_MS;
 }
 
+/**
+ * A dictation (the composer's mic, words into the field) ends by itself when quiet, whatever the
+ * "stop when I pause" setting says: on 8 Dec a dictation that nobody ended ran its whole 10
+ * minutes and wrote about 500 characters of room talk into the field. The words stay to edit.
+ */
+export const DICTATION_IDLE_MS = 30_000;
+/** With no word heard at all since it began, a dictation ends sooner. */
+export const DICTATION_NO_WORDS_MS = 15_000;
+
+/** What can open a dictation: only a person's own action (a press of the mic, a screen reader's activate). */
+export type DictationTrigger = 'mic-press' | 'mic-activate';
+
+/** Whether a dictation has been quiet long enough to end. */
+export function dictationIdle(o: {
+  startedAt: number;
+  lastWordAt: number | null;
+  now: number;
+}): boolean {
+  return o.lastWordAt === null
+    ? o.now - o.startedAt >= DICTATION_NO_WORDS_MS
+    : o.now - o.lastWordAt >= DICTATION_IDLE_MS;
+}
+
 const wordsOf = (t: string) => t.trim().split(/\s+/).filter(Boolean);
 
 export const startDictation = (field: string): Dictation => ({ base: field, skip: 0, heard: '' });
