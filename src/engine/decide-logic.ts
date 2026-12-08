@@ -818,7 +818,7 @@ export const CAMERA_STATE =
   'with the live camera on; a question about something in front of it (what it says, shows, costs or means, how many, whether) is look, even when it names a setting, a place or something said earlier';
 
 export const FILE_STATE =
-  'with a file attached; a question about what the file says or shows (what is said in it, who or what it mentions, and when) is answer, one about my own life outside it is memory';
+  'with a file attached; a question about what the file says or shows (what is said in it, who or what it mentions, when, how many or how much in total) is answer, even when it says "I" or "my" (my runs, my spending, my letter); memory only when no file could hold the answer';
 
 export function decidePrompt(
   question: string,
