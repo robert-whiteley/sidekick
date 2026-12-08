@@ -13,6 +13,7 @@ import {
   whenText,
   mmr,
   needsVerify,
+  otherViewLine,
   rank,
   sightings,
   spread,
@@ -595,6 +596,14 @@ describe('counting: Gemma’s reply and the count', () => {
     expect(seenCount(5, 1)).toBe(5);
     expect(seenCount(3, null)).toBe(3);
   });
+});
+
+test('the other view says which attached picture is now and which is earlier', () => {
+  const now = new Date(2026, 11, 8, 12, 0).getTime();
+  expect(otherViewLine('now')).toMatch(/last attached image is what the camera sees now/);
+  const past = otherViewLine('earlier', now - 5 * 60_000, now);
+  expect(past).toMatch(/best match in what the camera kept, from /);
+  expect(past).toMatch(/first is what it sees now/);
 });
 
 describe('counting over glances', () => {

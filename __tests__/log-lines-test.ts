@@ -198,6 +198,7 @@ const REVIEWED: Record<string, string[]> = {
     'pending.tool', // a tool name (pending-question.ts)
     "fill?.error ?? fill?.tool ?? 'none'", // "<argument name> missing", a tool name
     'fill?.ms ?? 0', // the argument step's time
+    "other ? (recall.mode === 'recall' ? 'now' : 'earlier') : 'none'", // which other view went with a look
     'stages.text(stats.ttftMs)', // fixed stage names and times (answer-stages.ts)
     'recall.mode', // live | recall
     'recall.verified ?? 0', // how many matches Gemma looked at

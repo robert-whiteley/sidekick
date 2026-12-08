@@ -65,7 +65,8 @@ describe('gap alarms and settings', () => {
     const setDnd = jest.fn(() => true);
     setIntegrationsNative({ dndAccess: () => true, setDnd } as never);
     const now = new Date(2026, 11, 7, 22, 0);
-    // The tool refuses an end in the past by the real clock (phone-controls.ts), so the clock is the test's own.
+    // The code compares the end with the clock: with the real clock past 8:00 on 8 Dec 2026 the end
+    // is "in the past" and the test fails (it did from 8 Dec 2026, 08:00).
     const clock = jest.spyOn(Date, 'now').mockReturnValue(now.getTime());
     await runTool(
       'phone_setting',
