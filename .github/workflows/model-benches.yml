@@ -27,6 +27,9 @@ on:
       no_recent:
         description: 'decide bench without the recent-things list in the referent cases (the run before it was added)'
         default: ''
+      recent_style:
+        description: 'How the recent-things list is worded in the decide bench: plain, clear, example, object'
+        default: ''
       parts:
         description: 'Parts per long bench (empty: decide 2, context 4, fill 2; 1: every bench in one job)'
         default: ''
@@ -107,6 +110,7 @@ jobs:
           PART: ${{ matrix.part }}
           RUNS: ${{ inputs.runs || '1' }}
           DECIDE_NO_RECENT: ${{ inputs.no_recent && '1' || '' }}
+          RECENT_STYLE: ${{ inputs.recent_style }}
         run: |
           PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/run.sh "$BENCH" \
             "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out/$BENCH" --runs "${RUNS:-1}"
