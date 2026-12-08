@@ -99,7 +99,7 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['pix-airplane-near', 'Turn airplane mode on', ['do:phone_setting']],
   ['pix-who-called', 'Who called me?', ['do:calls']],
   ['pix-who-called-yday', 'Who called me yesterday?', ['do:calls']],
-  ['pix-texts-near', 'What texts did I get today?', ['do:texts']],
+  ['pix-texts-near', 'What texts did I get today?', ['do:texts', 'do:read_messages']],
   ['pix-number-mum', "What's Mum's number?", ['do:contact_number']],
   ['pix-number-full', "What is Priya Shah's mobile number?", ['do:contact_number']],
   ['pix-steps', 'How many steps have I taken today?', ['do:health', 'do:phone_info']],

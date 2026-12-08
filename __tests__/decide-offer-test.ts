@@ -147,7 +147,7 @@ describe('what a delete request deletes (asked after the sorter picks delete_eve
   });
 
   test('a calendar event, something else or an unread reply stays with delete_event', async () => {
-    for (const said of ['A', 'H', 'hmm', '']) {
+    for (const said of ['A', 'I', 'hmm', '']) {
       mockAsk.mockClear();
       mockAsk.mockResolvedValueOnce({ text: 'delete_event' }).mockResolvedValueOnce({ text: said });
       const r = await decideRequest('Delete my dentist appointment on Friday');

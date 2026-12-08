@@ -653,7 +653,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'media',
-    desc: 'control what plays: pause, skip, stop, rewind or fast-forward some seconds, or say what plays',
+    desc: 'control what plays: pause, skip, stop, go back or forward some seconds, or say what plays',
     kind: 'action',
     args: {
       command: {

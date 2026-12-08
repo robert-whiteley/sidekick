@@ -174,10 +174,11 @@ export const DELETE_KINDS: [string, string | null, string][] = [
   ['E', 'delete_contact', 'a contact'],
   ['F', 'alarm', 'an alarm'],
   ['G', 'app_setting', 'what you, the assistant, saved or kept (from some time, or all of it)'],
-  ['H', null, 'something else'],
+  ['H', 'timer', 'a timer or all my timers'],
+  ['I', null, 'something else'],
 ];
 
-const DELETE_QUESTION = 'What kind of thing is to go? Answer with one letter, A to H.';
+const DELETE_QUESTION = 'What kind of thing is to go? Answer with one letter, A to I.';
 
 const deleteCase = (request: string) => `Request: "${request}"\n${DELETE_QUESTION}`;
 
@@ -201,7 +202,7 @@ export const deletePrompt = (request: string) =>
 
 /** The delete pass's letter as the tool that deletes that kind; null: something else, or unread. */
 export function parseDeleteKind(text: string): string | null {
-  const m = /^\W*([A-H])\b/.exec(text.trim());
+  const m = /^\W*([A-I])\b/.exec(text.trim());
   return DELETE_KINDS.find(([letter]) => letter === m?.[1])?.[1] ?? null;
 }
 
@@ -522,7 +523,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'memory: a question about my own life that my saved memories answer: what I heard, said, ' +
     'did or noted, people I know, and recaps.\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know).\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not the number or email of someone in my contacts.\n' +
         'news: the latest news or headlines, in general or on a topic.\n'
       : '') +
     'Or the phone tool that does what I ask (only when I want the phone to do that now):\n' +
@@ -659,7 +660,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
     'memory: about my own life from my saved memories (what I said, did or noted, people I ' +
     'know).\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not facts that stay the same.\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not facts that stay the same, not the number or email of someone in my contacts.\n' +
         'news: the latest news or headlines.\n'
       : '') +
     'Or the phone tool that does what I ask now:\n' +
@@ -722,7 +723,8 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Repeat that please', 'repeat'],
   // Phone check (Pixel 5, d00fc85): a jump of seconds set a timer or repeated the last reply, "cancel
   // all my timers" turned off an alarm, a contact's number went to a web lookup.
-  ['Skip back 20 seconds in this song', 'media'],
+  ['Go back half a minute in this song', 'media'],
+  ['Switch off every alarm I have', 'alarm'],
   ['Delete every timer I have', 'timer'],
   ["What is Tom Baker's mobile number?", 'contact_number'],
   // Phone check (Pixel 5, d00fc85): airplane mode read as a setting to change, "Who called me" as texts,
