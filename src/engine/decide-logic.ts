@@ -726,7 +726,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Ring at 5:45 tomorrow so I wake up', 'alarm'],
   ['Remind me to call the bank at 3', 'reminder'],
   ['At 8 tonight read me the headlines', 'routine'],
-  ['Switch the camera on', 'camera'],
+  ['Film a clip of the garden', 'camera'],
   ['Use the back camera and lower the frame rate', 'camera_setting'],
   // The Ask camera's zoom and self-timer went to look and timer (cloud bench, 5 Dec).
   ['Zoom out and set a 10 second self-timer', 'camera_setting'],
@@ -755,7 +755,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   // A word problem about times is answered, not a calendar or a sum (with all of wave 2 the
   // meeting-end and train questions went to calendar and calculate; cloud bench, 30 Nov).
   ['A flight leaves at 6:10 and takes 3 hours. When does it land?', 'answer'],
-  ['Make a 10 second video of a dragon', 'answer'],
+  ['Make a 10 second dragon video', 'make_picture'],
   ['What is the price of gold right now?', 'lookup'],
   ["What's in the news about AI today?", 'news'],
   ['When does my insurance renew?', 'memory'],

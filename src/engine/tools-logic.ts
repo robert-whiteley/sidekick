@@ -135,7 +135,7 @@ export const LENS_TOOL: ToolSpec = {
  */
 export const PICTURE_TOOL: ToolSpec = {
   name: 'make_picture',
-  desc: 'draw or paint a picture or image, or a video or animation asked for (not a chart)',
+  desc: 'draw a picture or invent a video or animation (not a chart or real footage)',
   kind: 'info',
   args: {
     kind: oneOf(['picture', 'video'], false, 'video for a video or animation'),
@@ -861,7 +861,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'camera',
-    desc: 'switch the live camera on or off, or take a photo or a short video with it',
+    desc: 'switch the live camera on or off, or film or photograph what is in front',
     kind: 'action',
     args: {
       on: bool(false),
