@@ -1509,6 +1509,14 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
   if (call.tool === 'help') call = { tool: 'help', args: helpArgs(call.args, spec) };
   if (call.tool === 'phone_info')
     call = { tool: 'phone_info', args: phoneInfoArgs(call.args, spec) };
+  // save_as: the model wrote the content itself where the source is asked for ("train 23.50, hotel
+  // 89…", emulator h2h F09, which then went unanswered as a file): that is new content.
+  if (call.tool === 'save_as') {
+    const c = call.args.content;
+    // Only text that reads as content (several words or figures), not a wrong one-word source.
+    if (typeof c === 'string' && /[\s,;:\d]/.test(c.trim()) && c.trim().length > 8)
+      call = { tool: 'save_as', args: { ...call.args, content: 'new' } };
+  }
   const out: Record<string, unknown> = {};
   for (const [name, a] of Object.entries(spec.args)) {
     let v = call.args[name];
