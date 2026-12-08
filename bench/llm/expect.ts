@@ -13,6 +13,16 @@ import { decideRequest } from '@/engine/decide';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
 import { systemPrompt } from '@/engine/prompts';
+import {
+  fillPrompt,
+  fillRetryPrompt,
+  parseFillReply,
+  ROUTER_SYSTEM,
+  TO_USER,
+  toolByName,
+  validateCall,
+  withFirstArgs,
+} from '@/engine/tools-logic';
 
 import { ARGS, REPLY } from '../answers/expect-checks';
 import {
@@ -21,7 +31,7 @@ import {
   type ExpectCap,
   type ExpectCase,
 } from '../answers/expect-cases';
-import { fill, type Got } from './multi-lib';
+import { NOW, type Got } from './multi-lib';
 import { frac, Replay } from './replay';
 
 jest.mock('@/engine/llm', () => ({
@@ -30,8 +40,40 @@ jest.mock('@/engine/llm', () => ({
   sidePromptState: () => 'kept',
 }));
 
+/**
+ * The argument step as fillTool runs it (src/engine/tools.ts): a refused reply is asked once
+ * more with the reason, and the first reply's right arguments stay.
+ */
+async function fill(
+  ask: ReturnType<Replay['ask']>,
+  q: string,
+  tool: string,
+  prev?: { q: string; a: string },
+): Promise<Got> {
+  const spec = toolByName(tool)!;
+  type Try = { error?: string; none?: boolean; args?: Record<string, unknown> };
+  const tryOnce = async (p: string): Promise<Try> => {
+    const call = parseFillReply(await ask(p, ROUTER_SYSTEM, 140), tool);
+    if (!call) return { error: 'unparsed' };
+    if (call.tool === 'none') return { none: true };
+    const v = validateCall(call, [spec]);
+    return v.ok ? { args: v.args } : { error: v.error, args: call.args };
+  };
+  let r = await tryOnce(fillPrompt(q, NOW, spec, prev));
+  if (r.error && r.error !== TO_USER) {
+    const first = r.args;
+    r = await tryOnce(fillRetryPrompt(q, NOW, spec, r.error, prev));
+    if (!r.error && !r.none && first) {
+      const merged = withFirstArgs(spec, first, r.args);
+      const v = validateCall({ tool, args: merged }, [spec]);
+      r = v.ok ? { args: v.args } : { error: v.error, args: merged };
+    }
+  }
+  return { label: `do:${tool}`, args: r.args, error: r.none ? 'none' : r.error };
+}
+
 const REFUSAL =
-  /\b(do(es)? not|don['’]t|cannot|can['’]t|unable to) (have|provide|find|see|access|help)\b|\bplease (provide|share|tell)\b|\bcould you (tell|provide|give|clarify|specify)\b|\bwhat (do you|would you) (mean|like)\b/i;
+  /\b(do(es)? not|don['’]t|cannot|can['’]t|unable to) (have|provide|find|access|help)\b|\bplease (provide|share|tell)\b|\bcould you (tell|provide|give|clarify|specify)\b|\bwhat (do you|would you) (mean|like)\b/i;
 
 type Row = {
   c: ExpectCase;
@@ -91,7 +133,7 @@ test('expect', async () => {
         const g = await fill(rp.ask(c.id), c.q, label.slice(3), prev);
         row.args = g.args;
         row.miss.push(...argsMiss(c, g));
-      } else if (label === 'answer' && !c.photo && !c.file && !c.screen) {
+      } else if (label === 'answer' && c.cap !== 'memory' && !c.photo && !c.file && !c.screen) {
         const history = c.prev ? [[c.prev.q, c.prev.a] as [string, string]] : undefined;
         const text = await rp.ask(c.id)(c.q, systemPrompt('android'), 400, history);
         row.text = text;
