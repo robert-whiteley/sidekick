@@ -3031,8 +3031,7 @@ Emulator h2h (Gemma E2B, CPU), before and after: reasoning G01-G22 3/25 to 7/24;
 sum is calculated only from numbers the request gave (`numbersFromRequest`), unreadable dates and word
 problems go on to be answered, a weekday asked as a leap year, "N days from today", a reminder or route with
 no subject ask back, sums written in the working are re-computed (`fixArithmetic`), an empty answer is asked
-again once. Model benches (runs=3, branch vs main): decide 200/219 vs 201/219, fill 356/413 vs 361/419,
-context 96/106 vs 97/106, multi 43/53 vs 44/53: held. The prompt line asking the model to ask back cost
+again once. Model benches (branch vs main, 8 Dec, after merging main's answer-first prompt): decide 206/223 vs 199/223, fill 379/427 vs 375/427, multi 42/53 vs 43/53 (context: before that merge 96/106 vs 97/106; its part 1/4 fails on main too): held. The prompt line asking the model to ask back cost
 context 5 points (97 to 92) and was dropped; code asks now.
 
 Prompt budgets: chat system prompt 1,306 characters with the answer-first line already on main (budget 1,340); iPhone 1,543 (1,580).
