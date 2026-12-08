@@ -7,6 +7,7 @@
  */
 import { decideRequest } from '@/engine/decide';
 import {
+  FILE_STATE,
   coldSorterSystem,
   DELETE_KINDS,
   DELETE_SYSTEM,
@@ -237,7 +238,7 @@ test('the sorter is told when a photo comes with the request (from app state, no
 test('the sorter is told when a file is attached, so a setting request is still a tool', async () => {
   mockAsk.mockClear();
   await decideRequest('turn off spoken answers', { file: true });
-  expect(mockAsk.mock.calls[0][0]).toBe('Request (with a file attached): turn off spoken answers');
+  expect(mockAsk.mock.calls[0][0]).toBe(`Request (${FILE_STATE}): turn off spoken answers`);
   expect((mockAsk.mock.calls[0][3] as { system: string }).system).toMatch(/^app_setting: /m);
 });
 

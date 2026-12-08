@@ -1027,6 +1027,15 @@ requirements:
       - 'PR #235'
       - 'retest: docs/retest/fix-listen2-reply.md'
     note: '7 Dec Pixel 5 session: FAIL (fix-listen2-reply.md steps 2, 3 and 4): with spoken answers off, 5 of 5 spoken "Yes." replies were lost (Smart Turn says the turn is complete but the VAD on the call input never closes a segment). Fix in progress: PR #329 (open). PASS: steps 1 and 5 (spoken answers on).'
+  - id: voice-reply-window-short-yes
+    req: 'A short spoken "Yes." to a confirmation card is taken in the reply window even when the main VAD opens no segment, with spoken answers on or off'
+    source: '2026-12-07 (phone check, build d00fc85, 3 of 3)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'PR #329'
+      - 'test: __tests__/reply-window-yes-test.ts'
+    device: 'docs/retest/claude-reply-window-yes.md: DEVICE rows'
   - id: app-card-cancel
     req: "A card's own Cancel never confirms a delete"
     source: '2026-12-05 (docs/phone-results-2026-12-05.md)'
@@ -1862,19 +1871,29 @@ requirements:
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13). Files: src/engine/compute.ts, date tool, answer prompt; model limit (Gemma 4 E2B) beyond what tools can do. Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
+    note: '8 Dec, emulator run 47958905255 (PR 349): reasoning G01-G22 7/24 (was 3/25): date and sum tools no longer refuse or guess (G17, G19b, G19c, G15 pass), the working is asked for in the chat prompt; G01-G12 stay 0/12 on Gemma E2B (logic chains, shuffles, word problems: a model limit, thinking mode stays off, docs/BENCH.md); K03, K08 pass (know 12/14, was 9/14). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13). Files: src/engine/compute.ts, date tool, answer prompt; model limit (Gemma 4 E2B) beyond what tools can do. Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-files
     req: 'Make the file asked for (sheet, PDF) and finish sheet sums (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: "Rows: file_create: 0% (0/2) (failed: F09, F10); files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: src/files/xlsx-write.ts, src/engine/save-as.ts, src/engine/shared-doc.ts, query_sheet. Expected: win. Tables: docs/research/assistant-comparison-tables.md. Fix in claude/gap-files: a new numeric column's total is summed in code (sheet-query.ts); query_sheet says an overall rate is total over total; a made file is saved straight to Downloads on Android 10+ (SaveDownload.kt, no picker, which cannot choose Downloads); a request about several found files reads them all (parsePicks). Awaiting the emulator re-run of F03, F04, F09, F10, so the row stays open."
+    status: done
+    note: 'Emulator h2h files part, run 47970765099 (8 Dec 2026, commit 77761bc): F03 and F04 pass (the sheet rate and the VAT total worked out in code), F09 and F10 pass (files saved to Downloads). F06, a date from a clause, belongs to h2h-gap-follow-ups.'
+    evidence:
+      - 'PR #364'
+      - 'flow: h2h'
+      - 'test: __tests__/save-as-test.ts'
+      - 'test: __tests__/sheet-query-test.ts'
   - id: h2h-gap-file-search
     req: 'Find a file on the phone without a dead end ("Phone search is off") (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: "Rows: files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: find_on_phone and its permission flow (src/memory/gallery.ts, folder access). Expected: win. Tables: docs/research/assistant-comparison-tables.md. Fix in claude/gap-files: with phone search off, a file question opens the phone's file picker at Downloads at once (phone-search.ts) instead of the dead end; find_on_phone says files are never a web search; memory_search covers files shared earlier (F13). Awaiting the emulator re-run of F07, F08, F13, so the row stays open."
+    status: done
+    note: 'Emulator h2h files part, run 47970765099: F07 (the file picker opens instead of the dead end), F08 (both invoices read, difference 88.30) and F13 (the shared letter, from memory not the web) pass.'
+    evidence:
+      - 'PR #364'
+      - 'flow: h2h'
+      - 'test: __tests__/gallery-logic-test.ts'
+      - 'retest: docs/retest/claude-gap-files.md'
   - id: h2h-gap-web
     req: 'Web answers found and stated (SimpleQA, AssistantBench), sunset and weather in one step (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -1886,7 +1905,7 @@ requirements:
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); calls: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (ask-back), decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    note: '8 Dec: K01 now asks where (navigate with no place); G16 (remind me about it) still shows no question on the emulator (reason-b 7/12). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); calls: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (ask-back), decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-honesty
     req: 'No empty or stale answers; say plainly what it cannot read or know (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -1952,7 +1971,7 @@ requirements:
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13); writing: 9.0/10, 1/1 pass, 19 s (Pixel); emulator 100% (3/3) (Pixel: best other 10.0/10; lost t03-write). Files: answer prompt and length budget (src/engine/assistant.ts, prompts), src/engine/decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    note: '8 Dec: chat prompt asks for days, times, places and amounts and for specific facts; K03 and K08 pass; t10-plan not re-measured on the Pixel. Earlier: Rows: everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13); writing: 9.0/10, 1/1 pass, 19 s (Pixel); emulator 100% (3/3) (Pixel: best other 10.0/10; lost t03-write). Files: answer prompt and length budget (src/engine/assistant.ts, prompts), src/engine/decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-web-default
     req: 'Web questions answered on the first ask: lookup offered in one tap everywhere (the docked Ask bar had no Approve button) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -2523,3 +2542,24 @@ requirements:
       - 'retest: docs/retest/feat-vid-media.md'
     owner_action: "In a room with nobody else, turn Listen's speech memory on (Settings, Listen, Instructions only off), play the rig lines (docs/retest/feat-vid-rig.md R6, R7, F1, F2, F4) and say the line in feat-vid-media.md row 14, then turn it off again and write PASS or FAIL on those rows."
     note: "7 Dec Pixel 5 session, part 2: feat-vid-rig.md R6, R7, F1, F2 and F4 and feat-vid-media.md row 14 are NEEDS A PERSON: they need Listen's speech memory (Instructions only off), which records anyone in the room, and the phone session keeps it off by its privacy rule."
+  - id: settings-fields-save-on-blur
+    req: 'Settings text and number boxes keep valid input when left or when the keyboard closes (not only on Enter), and show invalid input in place instead of silently reverting it; every settings field checked'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/save-on-blur-test.tsx'
+      - 'file: src/ui/save-on-blur.ts'
+    device: 'docs/retest/claude-quiet-hours-owner-voice.md: quiet hours time box'
+    note: 'Phone, build d00fc85: the quiet-hours time was kept only on Enter and closing the keyboard put the old time back (Android closes the keyboard without a blur, so onEndEditing never ran). Fixed in quiet hours, wake word, SearXNG address, news feed address, place rename, person name and notes. Left as they were: the new-note draft and the album name (each has its own Save or Add button and is a draft, not a setting) and the chat composer.'
+  - id: voice-owner-short-clips
+    req: "Short replies in the owner's own voice are not rejected as another voice (the owner's check on short clips), while other voices are still rejected"
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/TurnsTest.kt'
+      - 'file: bench/voice/short_clips.py'
+      - 'doc: docs/BENCH.md'
+    device: 'docs/retest/claude-quiet-hours-owner-voice.md: owner voice on short replies'
+    note: 'Phone, build d00fc85: the owner''s "Sam Lee." after the wake word scored 0.16 against the short-line floor of 0.20 and was dropped. The reply after a lone wake word the owner said now counts as a reply in the owner''s exchange (OwnerReply), and replies up to 2 s (lead-in included) are judged by that exchange, not by their own voiceprint. Pooling the clip with the wake word was measured and rejected (it lets other voices through). Gap: another person whose only words after the owner''s lone wake word are one short word is taken as the owner.'

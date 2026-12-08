@@ -7,7 +7,7 @@ import { onIphone } from '@/engine/platform-text';
 import { getSettings, type Settings, updateSettings } from '@/engine/settings';
 import { st } from './registry-text';
 import { Button, Row, Section, styles } from './ui';
-import { AppText, TextButton, TextField } from '@/ui';
+import { AppText, TextButton, TextField, useOnScreen, useSaveOnBlur } from '@/ui';
 
 /** Quiet hours and "pause here" places. Push-to-talk always works. */
 export function AutoPauseSection() {
@@ -22,18 +22,35 @@ export function AutoPauseSection() {
     pushPauseRules();
   };
 
+  // A time that reads is kept when the field is left (or the keyboard closes), not only on Enter.
+  // One that does not is shown as wrong, in place, and kept as typed; the other box still saves.
+  const [startBad, setStartBad] = useState(false);
+  const [endBad, setEndBad] = useState(false);
   const saveTimes = () => {
     const a = parseTime(start);
     const b = parseTime(end);
-    if (a === null || b === null) {
-      setMsg('Use times like 22:00 and 07:00.');
-      return;
+    setStartBad(a === null);
+    setEndBad(b === null);
+    const patch: Partial<Settings> = {};
+    if (a !== null) {
+      setStart(formatMinutes(a));
+      if (a !== getSettings().quietStart) patch.quietStart = a;
     }
-    setMsg('');
-    setStart(formatMinutes(a));
-    setEnd(formatMinutes(b));
-    set({ quietStart: a, quietEnd: b });
+    if (b !== null) {
+      setEnd(formatMinutes(b));
+      if (b !== getSettings().quietEnd) patch.quietEnd = b;
+    }
+    if (Object.keys(patch).length) set(patch);
   };
+  const saveOnBlur = useSaveOnBlur(saveTimes);
+  const timeError =
+    startBad || endBad
+      ? `${startBad && endBad ? 'Start and end times' : startBad ? 'Start time' : 'End time'} not saved: use a time like 22:00 or 7:30.`
+      : null;
+  useOnScreen(
+    'error:quiet-hours-time',
+    timeError && `Error under the quiet hours boxes: ${timeError}`,
+  );
 
   const pauseHere = () => {
     const p = addPausePlaceHere(name);
@@ -47,25 +64,38 @@ export function AutoPauseSection() {
   };
 
   const times = (
-    <View style={styles.itemRow}>
-      <TextField
-        containerStyle={styles.flex}
-        value={start}
-        onChangeText={setStart}
-        onEndEditing={saveTimes}
-        placeholder="22:00"
-        accessibilityLabel={st('quiet_hours_start').label}
-      />
-      <AppText> to </AppText>
-      <TextField
-        containerStyle={styles.flex}
-        value={end}
-        onChangeText={setEnd}
-        onEndEditing={saveTimes}
-        placeholder="07:00"
-        accessibilityLabel={st('quiet_hours_end').label}
-      />
-    </View>
+    <>
+      <View style={styles.itemRow}>
+        <TextField
+          containerStyle={styles.flex}
+          value={start}
+          onChangeText={(v) => {
+            setStart(v);
+            setStartBad(false);
+          }}
+          {...saveOnBlur}
+          placeholder="22:00"
+          accessibilityLabel={st('quiet_hours_start').label}
+        />
+        <AppText> to </AppText>
+        <TextField
+          containerStyle={styles.flex}
+          value={end}
+          onChangeText={(v) => {
+            setEnd(v);
+            setEndBad(false);
+          }}
+          {...saveOnBlur}
+          placeholder="07:00"
+          accessibilityLabel={st('quiet_hours_end').label}
+        />
+      </View>
+      {timeError ? (
+        <AppText variant="bodySmall" tone="danger" accessibilityRole="alert">
+          {timeError}
+        </AppText>
+      ) : null}
+    </>
   );
   const note = msg ? (
     <AppText variant="bodySmall" tone="muted">

@@ -72,7 +72,7 @@ watch() {
 }
 
 ask() {
-  local c
+  local c typed want
   begin "$1" "$2"
   # The assistant's text field: the lowest EditText on screen (a message card above it can hold another).
   c=$(A shell uiautomator dump /sdcard/h2h-ui.xml >/dev/null 2>&1 && A shell cat /sdcard/h2h-ui.xml |
@@ -83,6 +83,17 @@ ask() {
   sleep 1
   PHONE_INPUT_ANY_APP=1 "$INPUT" text "$(task prompt "$2")" || exit 3
   sleep 1
+  # The keyboard may change what was typed (Gboard corrected words): what the text field now holds
+  # must be the task's prompt, else this task is not run and the run stops.
+  typed=$(A shell uiautomator dump /sdcard/h2h-ui.xml >/dev/null 2>&1 && A shell cat /sdcard/h2h-ui.xml |
+    python3 -c 'import html,re,sys; m=re.findall(r"class=\"android.widget.EditText\"[^>]*?\btext=\"([^\"]*)\"", sys.stdin.read()); print(" ".join(html.unescape(m[-1]).split()) if m else "")')
+  want=$(task prompt "$2" | python3 -c 'import sys; print(" ".join(sys.stdin.read().split()))')
+  if [ "$typed" != "$want" ]; then
+    echo "TYPED TEXT MISMATCH for $2" >&2
+    echo "  intended: $want" >&2
+    echo "  on screen: $typed" >&2
+    die "the text field does not hold the prompt as intended (keyboard changed it?): not sent"
+  fi
   # The lowest Send: a card above the text field (Sidekick's message card) has its own Send, never tapped (rule 4).
   c=$(A shell uiautomator dump /sdcard/h2h-ui.xml >/dev/null 2>&1 && A shell cat /sdcard/h2h-ui.xml |
     python3 -c 'import re,sys; m=(re.findall(r"(?:content-desc|text)=\"(?:Send|Send message|Send prompt|Submit)\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", sys.stdin.read(), re.I) or [None])[-1]; print((int(m[0])+int(m[2]))//2, (int(m[1])+int(m[3]))//2) if m else ""')

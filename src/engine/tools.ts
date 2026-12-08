@@ -101,6 +101,7 @@ import {
   timerRefusal,
   type DateArgs,
 } from '@/integrations/compute';
+import { numbersFromRequest } from './answer-check';
 import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
 import { translateRefusal } from '@/integrations/translate';
 import { addedThings, namedList, withListMark } from '@/integrations/reminders-logic';
@@ -217,6 +218,10 @@ const lazy = {
   health: () => require('@/integrations/health') as typeof import('@/integrations/health'),
 };
 /* eslint-enable @typescript-eslint/no-require-imports */
+
+/** A word standing for what the request never said ("it", "that"), or nothing. */
+const STAND_IN =
+  /^(?:about |to do |)?(?:|it|there|here|that|this|them|something|stuff|a thing|the thing)\W*$/i;
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const computed = (text: string | null, fail: string, card?: ResultCard | null): RouteOutcome => ({
@@ -716,6 +721,9 @@ async function toolOutcome(
     }
     case 'navigate': {
       const destination = str(a.destination);
+      // "How long does it take to get there?" with no place named: ask where (emulator h2h K01).
+      if (!ctx.routine && STAND_IN.test(destination.trim()))
+        return { kind: 'reply', text: 'Where do you want to go?' };
       const mode = (str(a.mode) || 'driving') as 'driving';
       // Offline: a place known on the phone starts Maps now; anything else waits for the
       // internet (online-queue.ts), with Open Maps now on its card.
@@ -748,6 +756,10 @@ async function toolOutcome(
     case 'read_messages':
       return intent({ type: 'readMessages', name: str(a.from) || null });
     case 'reminder': {
+      // "Remind me about it tomorrow" with nothing earlier saying what "it" is: ask, never a
+      // reminder with a stand-in for its subject (emulator h2h G16).
+      if (!ctx.routine && STAND_IN.test(str(a.what).trim()))
+        return { kind: 'reply', text: 'What should I remind you about?' };
       // "Remind me in 2 minutes to stretch" came with the time inside the thing and no when, so
       // it was an undated to-do (h2h D04): the request's own words say when.
       if (!ctx.routine && parseReminderRequest(question, now)?.dueAt) return rules(question);
@@ -1015,11 +1027,14 @@ async function toolOutcome(
     case 'calculate':
       // Cups of flour in grams handed to the sum tool: the request's own amount, units and
       // ingredient (cooking.ts), else the sum.
-      return computed(
-        ingredientFromQuestion(question) ?? calculateTool(str(a.expression)),
-        "I couldn't work that sum out.",
-        ingredientFromQuestion(question) ? null : calculateCard(str(a.expression)),
-      );
+      // Not a sum the calculator can read (a word problem, a wrong expression, a number the
+      // request never gave): no refusal, the request goes on to be answered with its working
+      // shown (emulator h2h G11, G12, G19b).
+      const ingredient = ingredientFromQuestion(question);
+      const expression = str(a.expression);
+      if (!ingredient && !numbersFromRequest(expression, question)) return null;
+      const sum = ingredient ?? calculateTool(expression);
+      return sum === null ? null : computed(sum, '', ingredient ? null : calculateCard(expression));
     case 'convert': {
       const units = convertTool(a.amount as number, str(a.from), str(a.to), question);
       const [from, to] = [currencyCode(str(a.from)), currencyCode(str(a.to))];
@@ -1040,18 +1055,35 @@ async function toolOutcome(
       );
     }
     case 'date': {
-      const out = dateTool(a as DateArgs, now);
+      // A date that can't be read (10/16/1924, a puzzle's own dates) goes on to be answered.
+      const args = { ...(a as DateArgs) };
+      const said = /\b\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9}\.?\s+\d{4}\b/i.exec(question)?.[0];
+      // "What day of the week is 29 February 2028?" came as a leap-year question (emu h2h K03).
+      if (args.ask === 'leap_year' && /\b(?:day of the week|weekday|what day)\b/i.test(question)) {
+        args.ask = 'weekday';
+        args.date = args.date || said;
+      }
+      // "100 days from today" came as "today"; a date written 10/16/1924 is a puzzle's own (G01, G17).
+      const n = /\b(\d{1,5})\s+days?\s+(from|after|before)\b/i.exec(question);
+      if (args.ask === 'today' && n) {
+        args.ask = 'add_days';
+        args.days = n[2].toLowerCase() === 'before' ? -Number(n[1]) : Number(n[1]);
+      }
+      if (args.ask === 'today' && /\b\d{1,2}\/\d{1,2}\/\d{4}\b/.test(question)) return null;
+      const out = dateTool(args, now);
       // A person's birthday given as the date ("Ines's birthday"): not a date the tool can read,
       // so it is looked up in the contacts instead.
-      const said = str(a.date);
-      if (out?.startsWith("I couldn't work out which date") && /birthday/i.test(said)) {
-        const name = said
+      const bday = str(a.date);
+      if (out?.startsWith("I couldn't work out which date") && /birthday/i.test(bday)) {
+        const name = bday
           .replace(/^\s*(?:the|my)\s+/i, '')
           .replace(/(?:['’]s)?\s+birthday.*$/i, '')
           .trim();
         if (name) return extra({ type: 'birthday', name, within: 'next' });
       }
-      return computed(out, "I couldn't work that date out.");
+      return out === null || out.startsWith("I couldn't work out which date")
+        ? null
+        : computed(out, '');
     }
     case 'time_in':
       return computed(

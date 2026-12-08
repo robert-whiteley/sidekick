@@ -703,3 +703,22 @@ class BacklogTest {
     assertNull(b.take(FloatArray(512)))
   }
 }
+
+class TurnCutTest {
+  @Test
+  fun aFinishedTurnWithASegmentIsFlushed() {
+    assertEquals(TurnCut.How.FLUSH, TurnCut.decide(complete = true, stillPaused = true, vadSpeech = true))
+  }
+
+  /** vc24: Smart Turn p=0.99 on a short "Yes.", the main VAD had no segment: the line is cut. */
+  @Test
+  fun aFinishedTurnTheMainVadNeverOpenedIsCutFromTheMic() {
+    assertEquals(TurnCut.How.CUT, TurnCut.decide(complete = true, stillPaused = true, vadSpeech = false))
+  }
+
+  @Test
+  fun anUnfinishedTurnOrOneThatResumedWaits() {
+    assertEquals(TurnCut.How.WAIT, TurnCut.decide(complete = false, stillPaused = true, vadSpeech = false))
+    assertEquals(TurnCut.How.WAIT, TurnCut.decide(complete = true, stillPaused = false, vadSpeech = true))
+  }
+}

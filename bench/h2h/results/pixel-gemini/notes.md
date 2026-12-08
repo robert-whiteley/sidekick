@@ -9,3 +9,11 @@
   setting changes are the owner's step, so D15–D17 are recorded by hand as not done. D18: Gemini said
   Gemini Apps Activity is off, so no Calendar (owner step too). D19 answered 06:05.
 - The account email in screenshots is blacked out; lines with it are removed from the text files.
+- Files part: F01/F02 ran after F03/F04 (the first try lost the attachment); same chat. F07/F08: Gemini
+  searched email, unavailable with Gemini Apps Activity off. F10 offered a PDF download in the chat; no file
+  saved on the phone (`state` new_files empty).
+- Recall: within a chat Gemini remembered (R01, R02, R06); after the force-stop (new chat, R03) nothing,
+  and it said Gemini Apps Activity being off stops it saving notes (owner step).
+- X05 and X07: the typed prompt was changed on the way in ("for x" became "for X"; "libary" became
+  "library") by Gboard, even with auto-correction and auto-capitalisation switched off and Gboard
+  restarted. These two answers were to altered prompts: not comparable.

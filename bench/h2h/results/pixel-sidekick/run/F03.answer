@@ -1,0 +1,8 @@
+Camera
+Date → AVERAGE of Minutes 23 Nov 2026: 63 9 Nov 2026: 44 2 Nov 2026: 31 16 Nov 2026: 20 All rows: 39.5 (=AVERAGE([Minutes]))
+Date → AVERAGE of Minutes 23 Nov 2026: 63 9 Nov 2026: 44 2 Nov 2026: 31 16 Nov 2026: 20 All rows: 39.5 (=AVERAGE([Minutes])) Formula: =SORT(GROUPBY([Date],[Minutes],AVERAGE),2,-1)
+Formula: =SORT(GROUPBY([Date],[Minutes],AVERAGE),2,-1)
+Summarise
+Totals
+What's in it
+

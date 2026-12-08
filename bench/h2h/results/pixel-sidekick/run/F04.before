@@ -1,0 +1,34 @@
+Menu
+
+Online: questions may be looked up on Wikipedia and DuckDuckGo. Tap to go offline.
+Online
+Listen in the background
+
+Settings
+
+Instructions only
+Only hear what I say to Sidekick
+Instructions only
+Show conversation
+Show what is heard, here
+Show conversation
+Date → AVERAGE of Minutes 23 Nov 2026: 63 9 Nov 2026: 44 2 Nov 2026: 31 16 Nov 2026: 20 All rows: 39.5 (=AVERAGE([Minutes])) Formula: =SORT(GROUPBY([Date],[Minutes],AVERAGE),2,-1)
+Date → AVERAGE of Minutes 23 Nov 2026: 63 9 Nov 2026: 44 2 Nov 2026: 31 16 Nov 2026: 20 All rows: 39.5 (=AVERAGE([Minutes]))
+Formula: =SORT(GROUPBY([Date],[Minutes],AVERAGE),2,-1)
+Copy
+
+Read aloud
+
+Share
+
+
+Spreadsheet · sk-test-prices.xlsx
+Remove Spreadsheet · sk-test-prices.xlsx
+
+Ask about it
+Attach a file
+
+Talk
+
+Send
+
