@@ -808,6 +808,15 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
  * The state of a request made with a file docked in the chat: answer is then for what the file
  * says; a question about my own life (memory) is sorted as it would be without it, and the file is let go (assistant.ts onLeftFile).
  */
+/**
+ * The state of a request made with the live camera on: a question about something in view is look.
+ * Told only "with the camera on", the frame lost to other tools and the chat on the Pixel 5 (1.1.0):
+ * a Wi-Fi password on a card opened the Wi-Fi settings, a train board went to location, a menu
+ * price was answered from an earlier exchange.
+ */
+export const CAMERA_STATE =
+  'with the live camera on; a question about something in front of it (what it says, shows, costs or means, how many, whether) is look, even when it names a setting, a place or something said earlier';
+
 export const FILE_STATE =
   'with a file attached; a question about what the file says or shows (what is said in it, who or what it mentions, and when) is answer, one about my own life outside it is memory';
 
@@ -856,7 +865,7 @@ export function decidePrompt(
         : file
           ? FILE_STATE
           : camera
-            ? 'with the camera on'
+            ? CAMERA_STATE
             : '';
   const line =
     also +

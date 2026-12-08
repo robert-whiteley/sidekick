@@ -630,15 +630,26 @@ describe('several things in one request', () => {
 });
 
 describe('a web search with Online off', () => {
-  it('says it is offline and where to go Online, in one sentence, without the model', async () => {
+  it('the model asks for the web itself: the Approve card, where to go Online, in one sentence', async () => {
     mockDecide.mockResolvedValue({ decision: { kind: 'lookup' }, ms: 0, reply: 'lookup' });
-    const r = await answer("Search the web for today's news", null, () => {});
-    // The same Approve card as the weather's ("Just this once" / "Always allow online").
-    expect(r.text).toBe(
-      'That needs the internet, and Online lookup is off. Tap Approve below to turn it on.',
-    );
-    expect(r.webLink).toBe(true);
-    expect(mockAskLlm).not.toHaveBeenCalled();
+    mockOffAsked = true;
+    try {
+      const r = await answer("Search the web for today's news", null, () => {});
+      // The same Approve card as the weather's ("Just this once" / "Always allow online").
+      expect(r.text).toBe(
+        'That needs the internet, and Online lookup is off. Tap Approve below to turn it on.',
+      );
+      expect(r.webLink).toBe(true);
+    } finally {
+      mockOffAsked = false;
+    }
+  });
+
+  it('sorted as a lookup but answerable on the phone: answered there, no card (Pixel 5 noise tests)', async () => {
+    mockDecide.mockResolvedValue({ decision: { kind: 'lookup' }, ms: 0, reply: 'lookup' });
+    const r = await answer('How many legs does a spider have?', null, () => {});
+    expect(r.text).not.toMatch(/Online lookup is off/);
+    expect(mockAskLlm).toHaveBeenCalled();
   });
 
   it('the model not sure after a plain answer gets the same Approve card', async () => {

@@ -48,7 +48,7 @@ object LiveCapture {
   private const val FAST_THREADS = 2
   /** Glance vectors made per background run, and at most before a search of the glances. */
   private const val GLANCE_VEC_RUN = 2
-  private const val GLANCE_VEC_CATCH_UP = 40
+  private const val GLANCE_VEC_CATCH_UP = 8
   private const val THUMB_EDGE = 320
   private const val SHARP_EDGE = 160
   /** The frames a question is shown: 768 px (what the answer pass reads), the last 30 s, at most 8 MB. */

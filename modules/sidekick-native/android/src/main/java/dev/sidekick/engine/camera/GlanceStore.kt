@@ -78,7 +78,7 @@ class GlanceStore(
    */
   fun wantVector(at: Long, sig: FloatArray): Boolean {
     val prev = lastVecSig
-    val changed = prev == null || prev.size != sig.size || FrameDedupe.difference(prev, sig) > VEC_CHANGE
+    val changed = prev == null || prev.size != sig.size || FrameDedupe.difference(prev, sig) >= VEC_CHANGE
     if (!changed || (prev != null && at - lastVecAt < VEC_EVERY_MS)) return false
     lastVecAt = at
     lastVecSig = sig
@@ -163,13 +163,12 @@ class GlanceStore(
     const val EDGE = 384
     const val QUALITY = 60
     /**
-     * A glance this changed from the last one with a vector gets one: anything moved at all. At
-     * 0.02 (a new view) a desk filmed from one place had 7 vectors in 90 s and the keys walk 20 in
-     * 2 minutes, fewer than its kept frames, and at 0.003 still 19 and 25 (video flows, 8 Dec
-     * 2026): a hand moving keys on a desk changes little of the brightness grid. Only a view where
-     * nothing changed at all is skipped.
+     * A glance this changed from the last one with a vector is a new view, and gets one. Lower
+     * costs more than it finds: with one every 2 s whatever moved (video flows, 8 Dec 2026), the
+     * embedding fell behind (a question first caught up 20 to 39 glances, 9 to 19 s), the sorter
+     * took 14 to 23 s instead of 2 to 7, and the live flow went from 6 of 6 to 1 of 6.
      */
-    const val VEC_CHANGE = 0f
+    const val VEC_CHANGE = 0.02f
     /** At most one glance vector this often (TinyCLIP, a fraction of a second each on a phone). */
     const val VEC_EVERY_MS = 2_000L
 

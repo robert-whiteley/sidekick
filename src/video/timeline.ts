@@ -107,16 +107,17 @@ export function pictureMatches(
 
 /**
  * The bar over differences of likenesses: the recall threshold (median + 3 robust deviations)
- * without its floor and its 0.01 stand-in, both made for likenesses. When most pictures score the
- * same (a still sky between gates), the robust deviation is 0 and the mean deviation stands in:
- * on the phone 0.01 put the bar at 0.051 over a best gate of 0.042 (video_files W4, 8 Dec 2026).
+ * without its floor (made for likenesses). When most pictures score the same, the robust deviation
+ * is 0 and 0.01 stands in, which can hide a weak match (W4's gates: bar 0.051, best 0.042 on the
+ * emulator, 8 Dec 2026). The mean deviation instead let nearly every picture through (bar below the
+ * median: the whole video one "moment"), a worse claim than none.
  */
 function differenceBar(scores: number[]): number {
   const s = [...scores].sort((a, b) => a - b);
   const med = s[Math.floor(s.length / 2)];
   const devs = s.map((x) => Math.abs(x - med)).sort((a, b) => a - b);
   const mad = devs[Math.floor(devs.length / 2)];
-  const spread = mad || devs.reduce((a, b) => a + b, 0) / devs.length || 1e-6;
+  const spread = mad || 0.01;
   return med + 3 * 1.4826 * spread;
 }
 

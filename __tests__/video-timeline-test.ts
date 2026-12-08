@@ -63,11 +63,3 @@ describe('the picture search over small pictures, against a neutral question', (
     expect(m.moments.length).not.toBe(5);
   });
 });
-
-test('most pictures scoring the same (a still sky) do not lift the bar over the gates', () => {
-  // 30 identical sky pictures and five gates a little more like the question than the neutral one.
-  const sky = Array.from({ length: 30 }, (_, i) => ({ atMs: i * 2000, v: [0.2, 0.2, 0.9592] }));
-  const gates = [70, 80, 90, 100, 110].map((s) => ({ atMs: s * 1000, v: [0.24, 0.2, 0.9497] }));
-  const m = pictureMatches([...sky, ...gates], [1, 0, 0], [0, 1, 0]);
-  expect(m.moments.map((x) => x / 1000)).toEqual([70, 80, 90, 100, 110]);
-});
