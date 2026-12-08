@@ -12,7 +12,7 @@ import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
 import { codePromptLine } from './codes-logic';
-import { fixArithmetic, NO_ANSWER } from './answer-check';
+import { claimsSave, fixArithmetic, NO_ANSWER, NOT_SAVED } from './answer-check';
 import { forgetMeetingVoices, voicesToName } from './meeting-voices';
 import { answerRecap } from './recap';
 import { recallContext, type RecallResult, unCheckedDeps } from '@/memory/recall';
@@ -1702,6 +1702,12 @@ async function answerRequest(
   if (checked !== text) {
     console.log('[ask] a sum in the working was put right');
     text = checked;
+    onText(text);
+  }
+  // Written as if it kept something: no tool did (a tool's reply never comes through here).
+  if (!toolData && !agenda && claimsSave(text)) {
+    console.log('[ask] the answer claimed a save no tool made');
+    text = NOT_SAVED;
     onText(text);
   }
   // The model was not sure with Online off: the same Approve card a sorter's lookup gets

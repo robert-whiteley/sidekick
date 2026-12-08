@@ -35,5 +35,6 @@ export async function phoneRows(now = Date.now()): Promise<string | null> {
     read = true;
     notes = notificationRows(messageThreads(false));
   }
+  console.log(`[phone-rows] texts=${texts.length} notifications=${notes.length}`);
   return read ? phoneRowsData(texts, notes) : null;
 }

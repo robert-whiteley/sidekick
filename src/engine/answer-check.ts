@@ -12,6 +12,18 @@ const EQUATION = new RegExp(
   'g',
 );
 
+/** "I have saved/updated/noted …", "I'll remember that", "I will keep this in mind". */
+const SAVE_CLAIM =
+  /\bI(?:'ve|\u2019ve| have|'ll|\u2019ll| will)?\s+(?:just\s+|now\s+|also\s+)?(?:saved|updated|noted|stored|recorded|remembered|added|logged|remember|note|save|keep (?:this|that|it) in mind)\b/i;
+
+/**
+ * The model wrote that it kept something. Only the remember and notes tools keep anything, and
+ * their replies never come through the model: a claim in a written answer is false.
+ */
+export const claimsSave = (text: string): boolean => SAVE_CLAIM.test(text);
+
+export const NOT_SAVED = "I haven't saved that. To keep it, say \u201cremember that \u2026\u201d.";
+
 const decimals = (s: string) => (s.split('.')[1] ?? '').length;
 
 /**
