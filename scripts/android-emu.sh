@@ -1073,6 +1073,8 @@ capture_answer() {
   local id=$1 q=$2 before=$3
   mkdir -p "$ANS"
   ftexts 2>/dev/null >"$ANS/$id.all"
+  # The last lines on screen, in the log (the screenshots are artifacts; this reads without them).
+  grep -v "^\s*$" "$ANS/$id.all" | tail -14 | cut -c1-300 | sed "s/^/  screen $id: /"
   comm -13 <(printf '%s\n' "$before" | sort -u) <(sort -u "$ANS/$id.all") | grep -vxF "$q" >"$ANS/$id.txt"
   [ -s "$ANS/$id.txt" ] || rm -f "$ANS/$id.txt"
   shot "video-$id"
@@ -1115,6 +1117,7 @@ diag_memory() {
   echo "MEMDIAG $1: capture passes $(grep -ac 'journaled' "$VLOG"), frames with a big-model vector $(grep -a 'journaled' "$VLOG" | sed -n 's/.*(\([0-9]*\) embedded.*/\1/p' | paste -sd+ | bc), fast $(grep -a 'journaled' "$VLOG" | sed -n 's/.*embedded, \([0-9]*\) fast.*/\1/p' | paste -sd+ | bc)"
   grep -aE '\[frame\] fast|\[recall\] fast search|\[frames\] drained' "$LOGS/app.log" 2>/dev/null | tail -8 | cut -c1-260 | sed "s/^/MEMDIAG $1: /"
   grep -aE '\[look\]|\[recall\]|\[decide\] look|\[frames\]|\[sampler\]' "$LOGS/app.log" 2>/dev/null | tail -14 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
+  grep -aE '\[ask\]|\[recap\]|\[watch\]' "$LOGS/app.log" 2>/dev/null | tail -12 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
 }
 video_ask() {
   local id=$1 q=$2 before

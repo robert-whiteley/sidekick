@@ -1279,12 +1279,14 @@ requirements:
     req: 'The daily recap ("my day") includes scene captions and a few keyframes'
     source: '2026-12-05 (live-video plan 2.3 item 27)'
     kind: app
-    status: open
+    status: done
     evidence:
       - 'file: src/memory/recap-logic.ts'
       - 'test: __tests__/recap-logic-test.ts'
+      - 'test: __tests__/recall-browse-test.ts'
+      - 'flow: video_count'
       - 'retest: docs/retest/feat-vid-polish.md'
-    note: 'Built (feat/vid-polish), not proven: emulator video_count row V27 misses (no [recap] pictures line; recall brings 0 frames on the emulator, 7 Dec). Done once V27 passes after the recall fix (PR #312).'
+    note: 'Pictures whichever tool answers: the recap tool, or a camera look that summarises a span (recall-logic.ts spanSummary). Emulator video_count V27 passed 8 Dec (run 47939151812): 6 pictures under "You saw 10 sheep in the field."'
   - id: app-heard-camera-look
     req: 'A spoken "Hey Sidekick, what does this sign say?" with the live camera on is sorted to look, as the same words typed are'
     source: '2026-12-07 (Pixel 5, vid-media 11)'
