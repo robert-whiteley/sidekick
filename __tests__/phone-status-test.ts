@@ -34,9 +34,7 @@ describe('the phone’s state as lines', () => {
       'Battery level: 62%',
       'Charging: no, running on battery',
       'Time left on battery: about 6 hours 30 min at the drain of the last minutes (an estimate)',
-      'Battery health: good',
-      'Battery temperature: 28.4 °C',
-      'Charge cycles so far: 211',
+      'Battery health: good; temperature 28.4 °C; 211 charge cycles so far',
       'Phone temperature state: normal',
       'Battery saver: off',
     ]);

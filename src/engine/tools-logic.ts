@@ -585,7 +585,7 @@ export const TOOLS: ToolSpec[] = [
     // todo_list or delete_event sent reminder deletes to the calendar instead, and "; list or
     // delete them" after the line cost 3 of the 202 (30 Nov). Setting one up and deleting wait
     // for a card (routines-tool.ts).
-    desc: 'my routines: you carry out an instruction for me later or again and again (e.g. tell me the weather every morning, read out messages from someone), or show or delete them',
+    desc: 'my routines: you do an instruction for me later or repeatedly (e.g. tell me the weather every morning, read out messages from someone), or show or delete them',
     kind: 'action',
     args: {
       do: oneOf(['add', 'show', 'delete'], true),
@@ -712,7 +712,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'phone_info',
     // Steps moved to the health tool's line; asked here they are still answered (tools.ts).
-    desc: 'read the phone’s state, changing nothing: battery, storage, memory, is Bluetooth, Wi-Fi, dark mode or another switch on, volume and brightness levels, phone model and Android version, which apps are installed, screen time, or what I copied',
+    desc: 'read the phone’s state, changing nothing: battery, storage, memory, is Bluetooth, Wi-Fi, airplane mode, dark mode or another switch on, volume and brightness levels, phone model and Android version, which apps are installed, screen time, or what I copied',
     kind: 'info',
     args: {
       what: {
@@ -902,7 +902,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'missed',
-    desc: 'short summary of my unread notifications (what I missed), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
+    desc: 'summary of my unread notifications (what I missed), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
     kind: 'info',
     args: {
       about: s('what to find'),

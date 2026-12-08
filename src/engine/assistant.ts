@@ -539,14 +539,22 @@ async function answerParts(
   before?: { q: string; a: string },
 ): Promise<AnswerResult> {
   const t0 = Date.now();
+  const answerPart = (q: string, i: number, previous?: { q: string; a: string }) =>
+    answer(q, null, onText, {
+      ...opts,
+      part: { previous },
+      onWebOffer: opts?.onPartWebOffer ? () => opts.onPartWebOffer?.(i, q) : undefined,
+    });
   const outcomes = await runParts<AnswerResult>(parts, {
     before,
-    run: (q, i, previous) =>
-      answer(q, null, onText, {
-        ...opts,
-        part: { previous },
-        onWebOffer: opts?.onPartWebOffer ? () => opts.onPartWebOffer?.(i, q) : undefined,
-      }),
+    run: async (q, i, previous) => {
+      // Where the time of a request with several things goes: the split (logged where it is
+      // made), then each part's own total (its sorter and argument lines are logged as usual).
+      const p0 = Date.now();
+      const r = await answerPart(q, i, previous);
+      console.log(`[multi] part ${i + 1} of ${parts.length} done in ${Date.now() - p0} ms`);
+      return r;
+    },
     begin: opts?.onPart,
     end: opts?.onPartDone,
     stopped: answerStopped,
