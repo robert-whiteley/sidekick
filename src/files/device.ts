@@ -6,6 +6,7 @@
 import { File, FileMode } from 'expo-file-system';
 
 import { currentRegion } from '@/engine/region';
+import { MONTH_FIRST_COUNTRIES } from '@/integrations/date-words';
 import { errorLabel, logLabel } from '@/engine/log';
 import { type ByteSource, memorySource } from './bytes';
 import { readFile, type FileRead, type ReadOptions } from './read';
@@ -45,7 +46,7 @@ export async function withFileSource<T>(
 }
 
 /** Countries that write dates month first (3/4 is 4 March elsewhere). */
-const MONTH_FIRST = new Set(['US', 'PH', 'FM', 'MH', 'PW']);
+const MONTH_FIRST = MONTH_FIRST_COUNTRIES;
 
 /** Up to this size a file that failed to read in pieces is read again whole. */
 const WHOLE_READ_BYTES = 60_000_000;

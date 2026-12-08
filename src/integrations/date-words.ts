@@ -162,11 +162,19 @@ function shift(now: Date, n: number, unit: string): Date {
   return day(y, m, Math.min(t.getDate(), daysInMonth(y, m)));
 }
 
-/** [text] as a day, relative to [now]; null when it can't be read. */
+/** Countries that write dates month first (3/4 is 4 March elsewhere). */
+export const MONTH_FIRST_COUNTRIES = new Set(['US', 'PH', 'FM', 'MH', 'PW']);
+
+/**
+ * [text] as a day, relative to [now]; null when it can't be read. A date of numbers with the
+ * year last (1/1/2027, 13.2.27) is day first, or month first with [monthFirst] (the phone's
+ * region); a number above 12 settles which is the day.
+ */
 export function readDate(
   text: string | undefined,
   now: Date,
   lean: Lean = 'future',
+  monthFirst = false,
 ): DateRead | null {
   if (typeof text !== 'string') return null;
   const s = text
@@ -190,6 +198,14 @@ export function readDate(
   // 2026-12-25 (also with a time after it), 2026/12/25
   let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:$|[t\s])/.exec(s);
   if (m) return exact(+m[1], +m[2] - 1, +m[3], now, lean);
+  // 1/1/2027, 13.2.27: day and month by the region's order, unless one of them can't be a month
+  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})$/.exec(s);
+  if (m) {
+    const [a, b] = [+m[1], +m[2]];
+    const y = m[3].length === 2 ? 2000 + +m[3] : +m[3];
+    const first = a > 12 ? false : b > 12 ? true : monthFirst;
+    return first ? exact(y, a - 1, b, now, lean) : exact(y, b - 1, a, now, lean);
+  }
   // 12-25 or --12-25: month and day, no year
   m = /^(?:--)?(\d{1,2})-(\d{1,2})$/.exec(s);
   if (m) return exact(null, +m[1] - 1, +m[2], now, lean);
