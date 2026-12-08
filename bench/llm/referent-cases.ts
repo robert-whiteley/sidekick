@@ -50,13 +50,20 @@ export const REFERENT_CASES: ReferentCase[] = [
   ],
   ['rf-photo-german', 'Can you put the text in German', ADVERT, L(PHOTO), ['do:translate']],
   ['rf-photo-read', 'Read that out', ADVERT, L(PHOTO), ['do:last_photo', 'answer']],
-  ['rf-photo-it-say', 'What does it say?', ADVERT, L(PHOTO, OLD_SIGN), ['do:last_photo', 'answer']],
+  // look: with the live camera off the app looks at the chat's picture (assistant.ts), so it is right too.
+  [
+    'rf-photo-it-say',
+    'What does it say?',
+    ADVERT,
+    L(PHOTO, OLD_SIGN),
+    ['do:last_photo', 'do:look', 'answer'],
+  ],
   [
     'rf-photo-again',
     'Look at the picture again, the small print',
     ADVERT,
     L(PHOTO),
-    ['do:last_photo'],
+    ['do:last_photo', 'do:look'],
   ],
   ['rf-photo-send', 'Send that to Chloe', ADVERT, L(PHOTO), ['do:message']],
   [

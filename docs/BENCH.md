@@ -3284,3 +3284,24 @@ Spanish ahead of time?" (answer) miss, so 4 of 6 overall. A run that dropped "Wa
 past six" instead went to 194 with three alarm cases becoming reminders: that example stays.
 Spoken pack requests are still not reliable for every wording; the language packs page and the
 travel card are the dependable routes.
+
+### Recent things for "that", "it", "the latest" (8 Dec 2026)
+
+The sorter and the argument step read a short list of what the chat dealt with lately
+(`src/engine/referents-logic.ts`). Real model, 2 runs, laptop-equivalent CI runner (model-benches):
+
+| Bench                        | Main before (4efd88e) | Without the list (`DECIDE_NO_RECENT=1`) | With the list |
+| ---------------------------- | --------------------- | --------------------------------------- | ------------- |
+| decide                       | 196/223               | 199/223                                 | 200/223       |
+| decide, "that/it/the latest" | no such cases         | 26/36                                   | 27/36         |
+| fill, after the retry        | 397/452               | not run                                 | 398/452       |
+| fill, first try              | 373                   | not run                                 | 380           |
+
+No regression in decide or fill. The 36 referent cases (`bench/llm/referent-cases.ts`) gain only one
+case from the list: the small sorter often picks a tool by the request's verb whatever the list
+says ("Read that out" after a photo goes to `read_messages`, "Reply to the one from Ana" and
+"Read the latest one again" to `reply_message`, "Send that to Chloe" is answered). Two photo cases
+that pick `look` are now counted right: with the live camera off the app looks at the chat's own
+picture. The photo cases that matter most (translate that, the latest image) are fixed in code and
+the emulator flow `photo_referent` passes on the real model; the list helps the sorter less than
+the code does. Not tried: a clearer header line, or example lines in the list.
