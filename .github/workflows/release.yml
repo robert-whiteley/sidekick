@@ -210,7 +210,8 @@ jobs:
 
   android:
     needs: plan
-    if: needs.plan.outputs.kind == 'build' && needs.plan.outputs.android != '-'
+    # A skipped gate (skip_gate) would skip this job too without the explicit status check.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.kind == 'build' && needs.plan.outputs.android != '-' }}
     runs-on: ubuntu-latest
     # All four ABIs of the C++ (llama.cpp, stable-diffusion.cpp, ggml); GitHub's limit is 6 h.
     timeout-minutes: 330
@@ -317,7 +318,7 @@ jobs:
 
   ios:
     needs: plan
-    if: needs.plan.outputs.kind == 'build' && needs.plan.outputs.ios != '-'
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.kind == 'build' && needs.plan.outputs.ios != '-' }}
     # Free for public repositories (standard runner); its Xcode is the one ci.yml builds with.
     runs-on: macos-26
     timeout-minutes: 300
