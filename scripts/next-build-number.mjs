@@ -142,12 +142,15 @@ async function main() {
       return null;
     }),
   ]);
-  if (!play || !apple) process.exit(1);
+  // A given number for one platform only needs that platform's store; the next number needs both.
+  const needPlay = !(given !== null && platform === 'ios');
+  const needApple = !(given !== null && platform === 'android');
+  if ((needPlay && !play) || (needApple && !apple)) process.exit(1);
   const sources = {
-    'Play tracks': play.onTracks,
-    'Play uploads': play.uploaded,
-    'App Store builds': apple.builds,
-    'App Store build uploads': apple.uploads,
+    'Play tracks': play?.onTracks ?? [],
+    'Play uploads': play?.uploaded ?? [],
+    'App Store builds': apple?.builds ?? [],
+    'App Store build uploads': apple?.uploads ?? [],
   };
   // A given number is checked against the stores this run uploads to.
   const checked = Object.fromEntries(
@@ -167,10 +170,9 @@ async function main() {
     process.exit(1);
   }
   console.error(
-    `Google Play: highest versionCode ${highest([...play.onTracks, ...play.uploaded])} ` +
-      `(${play.uploaded.length} uploads). App Store Connect: highest build ` +
-      `${highest([...apple.builds, ...apple.uploads])} (${apple.builds.length} builds, ` +
-      `${apple.uploads.length} uploads). ${given !== null ? 'Given' : 'Next'} build number: ${n}`,
+    `Google Play: ${play ? `highest versionCode ${highest([...play.onTracks, ...play.uploaded])} (${play.uploaded.length} uploads)` : 'not read'}. ` +
+      `App Store Connect: ${apple ? `highest build ${highest([...apple.builds, ...apple.uploads])} (${apple.builds.length} builds, ${apple.uploads.length} uploads)` : 'not read'}. ` +
+      `${given !== null ? 'Given' : 'Next'} build number: ${n}`,
   );
   console.log(n);
 }
