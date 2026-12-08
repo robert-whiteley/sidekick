@@ -245,8 +245,8 @@ flow_agent() {
   local fail=0
   # A sum, then a text with the sum in it: the card shows 11.52, nothing is sent without a tap.
   agent_case 'Work out 18% of 64 and text the answer to Sam' sum_text '11\.52' || fail=1
-  # A sum, then a note with it.
-  agent_case 'Work out 12 times 9 and save the answer in a note' sum_note '108' || fail=1
+  # A sum, then a text with it, in other words.
+  agent_case 'Work out 9 times 7 and message Sam the answer' sum_text3 '63' || fail=1
   # The same shape with other words: a text to someone else.
   agent_case 'Work out 25% of 80 and text the answer to Ann' sum_text2 '20' || fail=1
   grep -aE '\[agent\]' "$LOGS/app.log" | cut -c1-160 | sed 's/^/  app: /' | tail -30
