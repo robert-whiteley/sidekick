@@ -232,7 +232,7 @@ const REVIEWED: Record<string, string[]> = {
   ],
   // How many closer looks, their time, and each part's size and place in percent of the photo.
   'src/engine/closer-look.ts': ['looks', 'ms', 'sizes'],
-  'src/engine/describe-photos.ts': ['next.id'],
+  'src/engine/describe-photos.ts': ['next.id', 'plan'], // plan: load | run (a label)
   'src/engine/downloads.ts': ['f.name', 'st.reason', 'attempt + 1'], // a model file of the catalog
   'src/engine/interpreter.ts': [
     'c.kind',
@@ -296,9 +296,8 @@ const REVIEWED: Record<string, string[]> = {
   // Counts of matches in each search space, and the best similarity (a number).
   'src/memory/recall.ts': [
     'ingested',
-    "spaces.map((l) => l.length).join('/') || 'none'",
     'matches.length', // how many of the nearest frames Gemma checks
-    'looked', // which of the checked pictures
+    'fused.confident[0]?.votes ?? 0', // how many spaces agree on the best frame
     "n ?? 'no number'", // how many Gemma counted in it
     'i + 1', // which glance a count looked at
     "total ?? 'none'", // the count over the glances
