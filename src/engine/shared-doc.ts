@@ -21,6 +21,10 @@ import type { ItemLink } from '@/integrations/types';
 import { toXlsx } from '@/files/xlsx-write';
 import { DESCRIBE_PROMPT, parseDescription } from '@/memory/photo-text';
 import {
+  NEUTRAL_QUESTION,
+  pictureMatches,
+  countPictures,
+  countAcrossMoments,
   pictureMatchLine,
   type PictureVector,
   sampleTimes,
@@ -35,6 +39,7 @@ import { fetchLink } from '@/web/page';
 import { siteOf } from '@/web/page-logic';
 import { renderInBrowser } from '@/web/render';
 import { openAtLink, youtubeId } from '@/video/links';
+import { countReply } from '@/memory/recall-logic';
 import { canReadVideo, readVideoLink, rememberVideo } from './video-link';
 import { videoReading } from './video-reading';
 import { answerStopped, askLlm } from './llm';
@@ -279,12 +284,35 @@ async function startVideo(path: string, name: string, at: number): Promise<Attac
   } catch (e) {
     console.log(`[video] pictures failed: ${errorLabel(e)}`);
   }
+  // The fast picture model, fetched now if this phone has not got it yet (the live camera fetches
+  // it too): without it the small pictures wait (video_files W4 had none, 8 Dec 2026).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  (require('./fast-embed') as typeof import('./fast-embed')).fetchFastEmbedderInBackground();
+  // Small pictures closer together for the picture search: a thing in view for a few seconds
+  // falls between pictures 5 s apart (two of five gates did, video_files W4, 8 Dec 2026).
+  let pictureFrames: { path: string; atMs: number }[] = [];
+  try {
+    const times = sampleTimes(durationMs, TIMELINE.pictureEveryMs, TIMELINE.pictureMax);
+    if (times.length)
+      pictureFrames =
+        (
+          await SidekickNative.videoFramesAt?.(
+            path,
+            times,
+            frameDir(at, 'pictures'),
+            TIMELINE.pictureEdge,
+          )
+        )?.frames ?? [];
+  } catch (e) {
+    console.log(`[video] small pictures failed: ${errorLabel(e)}`);
+  }
   const speech = startRecording(path, name, at);
   // Another recording still being read: try again after it.
   if (speech.error && integrationsNative()?.recordingStart) {
     SidekickNative.deleteFile(path);
     frames.forEach((f) => SidekickNative.deleteFile(f.path));
     screenFrames.forEach((f) => SidekickNative.deleteFile(f.path));
+    pictureFrames.forEach((f) => SidekickNative.deleteFile(f.path));
     return { ...speech, kind: 'video' };
   }
   const noSpeech = !speech.recordingId;
@@ -298,6 +326,7 @@ async function startVideo(path: string, name: string, at: number): Promise<Attac
     typeLabel: 'Video',
     frames,
     screenFrames: screenFrames.length ? screenFrames : undefined,
+    pictureFrames: pictureFrames.length ? pictureFrames : undefined,
     recordingId: speech.recordingId,
     progress: noSpeech ? 1 : 0,
     noSpeech: noSpeech || undefined,
@@ -306,11 +335,12 @@ async function startVideo(path: string, name: string, at: number): Promise<Attac
 
 /**
  * The text on screen through a video: each picture read once (and given its fast vector, for
- * questions about what is seen), then deleted.
+ * questions about what is seen, when there are no small pictures for that), then deleted.
  */
 async function readScreenText(
   frames: { path: string; atMs: number }[],
   onStatus: (line: string) => void,
+  embed = true,
 ): Promise<{ text: string; vectors: PictureVector[] }> {
   // Loaded when a video is asked about (it brings the model files' paths with it).
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -328,7 +358,7 @@ async function readScreenText(
     } catch (e) {
       console.log(`[video] ocr failed: ${errorLabel(e)}`);
     }
-    const v = answerStopped() ? null : await embedImageFast(frames[i].path);
+    const v = !embed || answerStopped() ? null : await embedImageFast(frames[i].path);
     if (v) vectors.push({ atMs: frames[i].atMs, v });
     SidekickNative.deleteFile(frames[i].path);
   }
@@ -338,6 +368,65 @@ async function readScreenText(
     `[video] screen text pictures=${frames.length} lines=${lines.length} vectors=${vectors.length} in ${Date.now() - t0} ms`,
   );
   return { text, vectors };
+}
+
+/** The small pictures' fast vectors (each a fraction of a second), then the pictures deleted. */
+async function pictureVectors(
+  frames: { path: string; atMs: number }[],
+  onStatus: (line: string) => void,
+): Promise<PictureVector[]> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { embedImageFast } = require('./fast-embed') as typeof import('./fast-embed');
+  const t0 = Date.now();
+  onStatus('Looking through the video…');
+  const vectors: PictureVector[] = [];
+  for (const f of frames) {
+    const v = answerStopped() ? null : await embedImageFast(f.path).catch(() => null);
+    if (v) vectors.push({ atMs: f.atMs, v });
+  }
+  console.log(
+    `[video] small pictures=${frames.length} vectors=${vectors.length} in ${Date.now() - t0} ms`,
+  );
+  return vectors;
+}
+
+/**
+ * "How many gates are in this video?": Gemma counts in the pictures at the moments the search
+ * found, and the numbers add across moments (video_files W4 answered from the speech and four
+ * stills; with the picture search alone it found where, not how many). A reply that is no number
+ * (the question was not a count) adds nothing, so the model decides, not a word list.
+ */
+async function countInVideo(
+  pictures: { path: string; atMs: number }[],
+  vectors: PictureVector[],
+  asked: number[],
+  neutral: number[] | null,
+  q: string,
+  onStatus: (line: string) => void,
+): Promise<string> {
+  const { moments } = pictureMatches(vectors, asked, neutral);
+  const picks = countPictures(pictures, moments);
+  if (!picks.length) return '';
+  const t0 = Date.now();
+  const counts: (number | null)[] = [];
+  for (const [i, p] of picks.entries()) {
+    if (answerStopped()) break;
+    onStatus(`Counting in picture ${i + 1} of ${picks.length}…`);
+    const r = await askLlm(
+      `This is one picture from a video. The question about the video: "${q}" How many of the things the question asks about are in this picture? Answer with one number only.`,
+      p.path,
+      () => {},
+      { maxTokens: 4, scratch: true },
+    ).catch(() => null);
+    counts.push(r ? countReply(r.text) : null);
+  }
+  const total = countAcrossMoments(counts);
+  console.log(
+    `[video] counted in ${picks.length} pictures in ${Date.now() - t0} ms: ${total ?? 'no number'}`,
+  );
+  return total != null && total > 0
+    ? `\n\nCounted by looking at ${picks.length} pictures, one at each moment: ${total} in all (add up the moments; say "about" if unsure).`
+    : '';
 }
 
 /** What a video's still pictures show (the chat model looks at each; once per video). */
@@ -1137,18 +1226,38 @@ async function answerVideo(
     frameNotes = await describeFrames(a.frames, onStatus);
   let screenText = a.screenText;
   let screenVectors = a.screenVectors;
-  if (screenText === undefined && a.screenFrames?.length)
-    ({ text: screenText, vectors: screenVectors } = await readScreenText(a.screenFrames, onStatus));
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const fastText = () => require('./fast-embed') as typeof import('./fast-embed');
+  // The small pictures wait for the picture model (still downloading): kept for the next question.
+  const pending = screenVectors === undefined && !!a.pictureFrames?.length;
+  const small = pending && fastText().fastVisionReady();
+  if (pending && !small)
+    console.log('[video] small pictures wait: the picture model is not in yet');
+  if (screenText === undefined && a.screenFrames?.length) {
+    const r = await readScreenText(a.screenFrames, onStatus, !pending);
+    screenText = r.text;
+    if (!pending && r.vectors.length) screenVectors = r.vectors;
+  }
+  if (small) screenVectors = await pictureVectors(a.pictureFrames!, onStatus);
+  const pictures = a.pictureFrames;
   // Where the pictures look like what is asked ("How many gates are in this video?"): the fast
   // picture search over the pictures read for their text, beside the speech and the stills.
-  const asked = screenVectors?.length
-    ? // eslint-disable-next-line @typescript-eslint/no-require-imports
-      await (require('./fast-embed') as typeof import('./fast-embed')).embedTextFast(q)
-    : null;
-  const seen = asked && screenVectors ? pictureMatchLine(screenVectors, asked) : '';
-  if (screenVectors?.length)
-    console.log(`[video] picture search ${seen ? 'found' : 'none stood out'}`);
-  const body = videoText({ ...a, frameNotes, screenText }) + (seen ? `\n\n${seen}` : '');
+  const asked = screenVectors?.length ? await fastText().embedTextFast(q) : null;
+  const neutral = asked ? await fastText().embedTextFast(NEUTRAL_QUESTION) : null;
+  const seen = asked && screenVectors ? pictureMatchLine(screenVectors, asked, neutral) : '';
+  if (screenVectors?.length) {
+    const m = asked ? pictureMatches(screenVectors, asked, neutral) : null;
+    console.log(
+      `[video] picture search pictures=${screenVectors.length} query=${asked ? 'ok' : 'none'} neutral=${neutral ? 'ok' : 'none'} best=${m?.best.toFixed(3) ?? '-'} bar=${m?.bar.toFixed(3) ?? '-'} moments=${m?.moments.length ?? 0} ${seen ? 'found' : 'none stood out'}`,
+    );
+  }
+  // A count is made by the model that can read a picture, in the pictures at the moments the
+  // search found (the search alone finds where, not how many).
+  const counted =
+    seen && screenVectors && asked && pictures?.length
+      ? await countInVideo(pictures, screenVectors, asked, neutral, q, onStatus)
+      : '';
+  const body = videoText({ ...a, frameNotes, screenText }) + (seen ? `\n\n${seen}` : '') + counted;
   if (!body.trim()) {
     const text =
       "I couldn't find anything to go on in this video: no speech, and the pictures couldn't be read.";
@@ -1161,11 +1270,19 @@ async function answerVideo(
   }
   const r = await answerFromText(docLabel(a), body, q, onText, onStatus);
   await remember(a, q, r.text, offRecord);
-  const read = frameNotes !== a.frameNotes || screenText !== a.screenText;
+  const read =
+    frameNotes !== a.frameNotes || screenText !== a.screenText || screenVectors !== a.screenVectors;
   return {
     ...r,
     update: read
-      ? { frameNotes, frames: [], screenText, screenFrames: [], screenVectors }
+      ? {
+          frameNotes,
+          frames: [],
+          screenText,
+          screenFrames: [],
+          pictureFrames: a.pictureFrames,
+          screenVectors,
+        }
       : undefined,
   };
 }

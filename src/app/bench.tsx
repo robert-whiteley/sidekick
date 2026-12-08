@@ -153,6 +153,8 @@ export default function BenchScreen() {
         );
       else if (what === 'recall-load') await loadRecallData(size ?? 100, quiet);
       else if (what === 'recall') await runRecallBench(quiet, only);
+      else if (what === 'recall-wild-load') await loadRecallData(size ?? 100, quiet, 'wild');
+      else if (what === 'recall-wild') await runRecallBench(quiet, only, 'wild');
       else if (what === 'recall-search') await runRecallSearchOnly(quiet);
       else if (what === 'recall-clear') await clearRecallData(quiet);
       else if (what === 'research') await runResearchBench(quiet, only);

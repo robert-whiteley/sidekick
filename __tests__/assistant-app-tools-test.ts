@@ -570,32 +570,43 @@ describe('several things in one request', () => {
     expect(mockDecide.mock.calls.at(-1)![1]).toMatchObject({ file: true, previous: undefined });
   });
 
-  it('with a file docked, a request sorted as my own life lets the file go and is answered plainly', async () => {
-    const left = jest.fn();
+  it("a question about my own life with a file attached gets the file's matches beside the notes", async () => {
     mockDecide.mockResolvedValue({
       decision: { kind: 'answer', memory: true },
       ms: 0,
       reply: 'memory',
     });
-    const r = await answer('Where did I park?', null, () => {}, {
-      attached: true,
-      onLeftFile: left,
+    const part =
+      'From the attached file "walk.mp4" (the parts that best match the question).\n[0:52] Speaker 1: call Priya at 5\n\n';
+    const fileMatches = jest.fn(() => part);
+    await answer('When is Priya mentioned?', null, () => {}, { attached: true, fileMatches });
+    expect(fileMatches).toHaveBeenCalledWith('When is Priya mentioned?');
+    expect(lastPrompt()).toContain(part);
+    // The file answers it, so the prompt never says nothing is kept.
+    expect(lastPrompt()).not.toMatch(/nothing (is )?(kept|saved)/i);
+  });
+
+  it('with a file docked, a request sorted as my own life is answered plainly and the file stays', async () => {
+    mockDecide.mockResolvedValue({
+      decision: { kind: 'answer', memory: true },
+      ms: 0,
+      reply: 'memory',
     });
-    expect(left).toHaveBeenCalledTimes(1);
+    const r = await answer('When is Priya mentioned?', null, () => {}, { attached: true });
+    // Answered here (not handed back to be read from the file), and nothing asks to undock it.
     expect(r.notTool).toBeUndefined();
-    left.mockClear();
+    expect(Object.keys(mockDecide.mock.calls.at(-1)![1])).not.toContain('onLeftFile');
+    // The next question is still sorted with the file attached and goes to it.
+    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+    const next = await answer('What does the sign at the end say?', null, () => {}, {
+      attached: true,
+    });
+    expect(next.notTool).toBe(true);
+    expect(mockDecide.mock.calls.at(-1)![1]).toMatchObject({ file: true });
     // A web pick for a question that reads general ("who do I pay?" about a letter) still reads the file.
     mockDecide.mockResolvedValue({ decision: { kind: 'lookup' }, ms: 0, reply: 'lookup' });
-    const web = await answer('Who do I pay?', null, () => {}, { attached: true, onLeftFile: left });
+    const web = await answer('Who do I pay?', null, () => {}, { attached: true });
     expect(web.notTool).toBe(true);
-    expect(left).not.toHaveBeenCalled();
-    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
-    const about = await answer('What is the total?', null, () => {}, {
-      attached: true,
-      onLeftFile: left,
-    });
-    expect(about.notTool).toBe(true);
-    expect(left).not.toHaveBeenCalled();
   });
 
   it('a file found earlier is not offered while a file is docked: "this file" is the docked one', async () => {
@@ -630,15 +641,26 @@ describe('several things in one request', () => {
 });
 
 describe('a web search with Online off', () => {
-  it('says it is offline and where to go Online, in one sentence, without the model', async () => {
+  it('the model asks for the web itself: the Approve card, where to go Online, in one sentence', async () => {
     mockDecide.mockResolvedValue({ decision: { kind: 'lookup' }, ms: 0, reply: 'lookup' });
-    const r = await answer("Search the web for today's news", null, () => {});
-    // The same Approve card as the weather's ("Just this once" / "Always allow online").
-    expect(r.text).toBe(
-      'That needs the internet, and Online lookup is off. Tap Approve below to turn it on.',
-    );
-    expect(r.webLink).toBe(true);
-    expect(mockAskLlm).not.toHaveBeenCalled();
+    mockOffAsked = true;
+    try {
+      const r = await answer("Search the web for today's news", null, () => {});
+      // The same Approve card as the weather's ("Just this once" / "Always allow online").
+      expect(r.text).toBe(
+        'That needs the internet, and Online lookup is off. Tap Approve below to turn it on.',
+      );
+      expect(r.webLink).toBe(true);
+    } finally {
+      mockOffAsked = false;
+    }
+  });
+
+  it('sorted as a lookup but answerable on the phone: answered there, no card (Pixel 5 noise tests)', async () => {
+    mockDecide.mockResolvedValue({ decision: { kind: 'lookup' }, ms: 0, reply: 'lookup' });
+    const r = await answer('How many legs does a spider have?', null, () => {});
+    expect(r.text).not.toMatch(/Online lookup is off/);
+    expect(mockAskLlm).toHaveBeenCalled();
   });
 
   it('the model not sure after a plain answer gets the same Approve card', async () => {

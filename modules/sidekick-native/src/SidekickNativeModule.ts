@@ -580,6 +580,13 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * all when n <= 0), oldest first, each with how much it changed since the one before (0..1).
    */
   cameraGlances(fromMs: number, toMs: number, n: number): (FrameRef & { change: number })[];
+  /** The glances between two times most like a fast (TinyCLIP) vector, best first (Android). */
+  cameraGlancesNear?(
+    q: number[],
+    fromMs: number,
+    toMs: number,
+    k: number,
+  ): Promise<(FrameRef & { change: number; sim: number })[]>;
   /**
    * Android: one video file of what happened between two times, from padBeforeMs before it to a
    * couple of seconds after (segments joined without re-encoding); null when no video covers it.
