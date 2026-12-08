@@ -387,6 +387,7 @@ describe("a line the microphone heard with Sidekick's name", () => {
     expect(heardLine({ heard: ' Hey Sidekick, hi ', called: true, voice: 'owner' })).toEqual({
       line: 'hi',
       voice: 'owner',
+      named: true,
     });
     expect(heardLine({ heard: 'yes', called: false, voice: 'owner' })).toBeUndefined();
     expect(heardLine({ heard: 'Hey Sidekick', called: true })?.voice).toBe('unknown');
@@ -404,5 +405,18 @@ describe("a line the microphone heard with Sidekick's name", () => {
     expect(line('Sidekick is a daft name for a dog')).toBe('Sidekick is a daft name for a dog');
     expect(line('Hey Sidekick')).toBe('Hey Sidekick');
     expect(line('Hi Jarvis, set a timer', 'Hi Jarvis')).toBe('set a timer');
+  });
+  // The cut name is said, in the line's own words: the model reads a bare "text Sam ..." as talk
+  // to someone else otherwise (Pixel 5 bench, heard-text-sam).
+  it('says a line whose wake phrase was cut was said to Sidekick by name', () => {
+    const named = heardLine({ heard: 'Hey Sidekick, text Sam hi', called: true, voice: 'owner' });
+    expect(decidePrompt('', undefined, false, false, false, [], false, named)).toContain(
+      'said to you by name',
+    );
+    const bare = heardLine({ heard: 'Sidekick is a daft name', called: true, voice: 'owner' });
+    expect(bare?.named).toBeUndefined();
+    expect(decidePrompt('', undefined, false, false, false, [], false, bare)).not.toContain(
+      'said to you by name',
+    );
   });
 });

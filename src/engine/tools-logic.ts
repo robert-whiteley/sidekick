@@ -135,7 +135,7 @@ export const LENS_TOOL: ToolSpec = {
  */
 export const PICTURE_TOOL: ToolSpec = {
   name: 'make_picture',
-  desc: 'draw, paint or make a still picture or image (not a chart; a video or animation is answer)',
+  desc: 'draw or paint a still picture or image (not a chart; not a video or animation: that is answer)',
   kind: 'info',
   args: {
     prompt: req('what to draw, in English, with style words (photo, cartoon, watercolour…)'),

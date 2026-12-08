@@ -321,6 +321,8 @@ export type Heard = {
    * follow-up window): the line is taken as said to Sidekick unless the model says otherwise.
    */
   reply?: boolean;
+  /** The line opened with the wake phrase, which was cut (withoutWake): said to Sidekick by name. */
+  named?: boolean;
 };
 
 /**
@@ -386,10 +388,13 @@ export function heardLine(
   },
   wakePhrase?: string,
 ): Heard | undefined {
-  const line = withoutWake(e.heard?.trim() ?? '', wakePhrase);
+  const raw = e.heard?.trim() ?? '';
+  const line = withoutWake(raw, wakePhrase);
   if (!line || (!e.called && !e.followUp)) return undefined;
   const voice = e.voice === 'owner' || e.voice === 'unsure' ? e.voice : 'unknown';
-  return e.called ? { line, voice } : { line, voice, reply: true };
+  return e.called
+    ? { line, voice, ...(line !== raw ? { named: true } : {}) }
+    : { line, voice, reply: true };
 }
 
 /**
@@ -523,7 +528,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'memory: a question about my own life that my saved memories answer: what I heard, said, ' +
     'did or noted, people I know, and recaps.\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not the number or email of someone in my contacts.\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not a person’s phone number or email (that is contact_number).\n' +
         'news: the latest news or headlines, in general or on a topic.\n'
       : '') +
     'Or the phone tool that does what I ask (only when I want the phone to do that now):\n' +
@@ -660,7 +665,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
     'memory: about my own life from my saved memories (what I said, did or noted, people I ' +
     'know).\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not facts that stay the same, not the number or email of someone in my contacts.\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not facts that stay the same, not a person’s phone number or email (that is contact_number).\n' +
         'news: the latest news or headlines.\n'
       : '') +
     'Or the phone tool that does what I ask now:\n' +
@@ -732,6 +737,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Find the latest PDF from my landlord', 'find_on_phone'],
   ['Play back what Tom said in the meeting', 'play_recording'],
   ['Get me a taxi to the station', 'ride'],
+  ['Text me a short poem', 'answer'],
   ['How does a timer app work?', 'answer'],
   ['How do I work out the area of a circle?', 'answer'],
   ["What's 15% of 80?", 'calculate'],
@@ -827,7 +833,9 @@ export function decidePrompt(
   ];
   const how = heard?.reply
     ? 'heard by the microphone just after your answer'
-    : 'heard by the microphone';
+    : heard?.named
+      ? 'heard by the microphone, said to you by name'
+      : 'heard by the microphone';
   const also = lines.length ? `Also for this request:\n${lines.join('')}` : '';
   // The state of the app goes with a heard line too: "Hey Sidekick, what does this sign say?"
   // with the live camera on was sorted with no word of the camera and ignored, 3 of 3 (Pixel 5,
