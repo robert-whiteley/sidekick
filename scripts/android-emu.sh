@@ -184,7 +184,13 @@ send() {
     sleep 1
   done
   [ -n "$c" ] && SEND_AT=$c
-  [ -n "${SEND_AT:-}" ] || { note 'no Send button found'; return 1; }
+  [ -n "${SEND_AT:-}" ] || {
+    note 'no Send button found'
+    # What the screen holds then (which field has the words, what has the focus).
+    dump && python3 "$UI" nodes "$DUMP" | head -40 | sed 's/^/  screen node: /'
+    shot send_missing
+    return 1
+  }
   # shellcheck disable=SC2086
   A shell input tap $SEND_AT
 }

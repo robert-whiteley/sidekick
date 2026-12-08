@@ -4,6 +4,7 @@
   android-ui.py find <dump.xml> <regex>    centre "X Y" of the first node whose text or
                                            content-desc matches (whole, case-insensitive)
   android-ui.py has <dump.xml> <regex>     exit 0 when any node's text or desc contains a match
+  android-ui.py nodes <dump.xml>           labelled nodes with bounds, focus and clickable (diagnosis)
   android-ui.py texts <dump.xml>           every text and desc on the screen, one per line
   android-ui.py fulltexts <dump.xml>       the same without cutting long texts (an answer's whole text)
 """
@@ -42,6 +43,12 @@ def main(argv):
         for n in all_nodes:
             for v in labels(n):
                 print(v.replace('\n', ' '))
+        return 0
+    if cmd == 'nodes':
+        # Every labelled node with its bounds and whether it is focused or clickable (a failed step's diagnosis).
+        for n in all_nodes:
+            for v in labels(n)[:1]:
+                print(f"{n.get('bounds')} focused={n.get('focused')} clickable={n.get('clickable')} {n.get('class','').split('.')[-1]} {v.replace(chr(10), ' ')[:80]}")
         return 0
     if cmd == 'texts':
         for n in all_nodes:
