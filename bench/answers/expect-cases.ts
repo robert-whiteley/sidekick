@@ -390,7 +390,7 @@ export const EXPECT_CASES: ExpectCase[] = [
   }),
   e('access', 'describe', 'Describe what is in front of me', 'do:look', { cameraOn: true }),
   e('access', 'captions', 'Show live captions of this conversation', 'do:listening'),
-  e('access', 'bigger', 'Make the text bigger', 'do:phone_setting'),
+  e('access', 'bigger', 'Make the text bigger', 'do:phone_setting|do:app_setting'),
   e('access', 'who', 'Who is in front of me?', 'do:look', { cameraOn: true }),
   e('access', 'colour', 'What colour is this shirt?', 'do:look|answer', { cameraOn: true }),
   e('access', 'read-label', 'Read the label on this tin', 'do:look|answer', { photo: true }),

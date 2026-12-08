@@ -124,7 +124,7 @@ export const LENS_TOOL: ToolSpec = {
   name: 'lens_search',
   desc:
     'search Google Lens with the photo to name a particular thing in it (which train, plant, ' +
-    'product, landmark) that cannot be told for sure; not for describing or reading text or labels',
+    'product, landmark) that cannot be told for sure; not for describing or reading it',
   kind: 'action',
   args: {},
 };
@@ -532,7 +532,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'call_back',
-    desc: 'phone back whoever called me last (call them back)',
+    desc: 'phone back whoever called me last',
     kind: 'action',
     args: {},
   },
@@ -657,7 +657,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'media',
-    desc: 'control what plays: pause, resume, skip, stop, go back or forward some seconds, or say what plays (not subtitles)',
+    desc: 'control what plays: pause, skip, stop, go back or forward some seconds, or say what plays',
     kind: 'action',
     args: {
       command: {
@@ -690,7 +690,7 @@ export const TOOLS: ToolSpec[] = [
       'only when I want a setting switched or opened: torch, volume, ringer (silent, vibrate), ' +
       'do not disturb, brightness, auto-rotate, screen timeout, Bluetooth or Wi-Fi on or off; or a ' +
       'page of the phone’s own settings (airplane mode, hotspot, battery saver, location, ' +
-      'display, text size, sound; not the camera or listening)',
+      'display, sound; not the camera or listening)',
     kind: 'action',
     args: {
       setting: oneOf(
@@ -1180,7 +1180,7 @@ export const TOOLS: ToolSpec[] = [
     desc:
       'did you do it, and what have you done: whether or what you already added, sent, set, ' +
       'changed or deleted for me, from your own record (not what I did myself or my day, not ' +
-      'doing it now or ticking off a to-do)',
+      'doing it now)',
     kind: 'info',
     args: {
       from: when('start, if a time is meant'),
