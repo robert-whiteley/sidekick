@@ -931,6 +931,15 @@ requirements:
       - 'PR #235'
       - 'retest: docs/retest/fix-listen2-reply.md'
     note: '7 Dec Pixel 5 session: FAIL (fix-listen2-reply.md steps 2, 3 and 4): with spoken answers off, 5 of 5 spoken "Yes." replies were lost (Smart Turn says the turn is complete but the VAD on the call input never closes a segment). Fix in progress: PR #329 (open). PASS: steps 1 and 5 (spoken answers on).'
+  - id: voice-reply-window-short-yes
+    req: 'A short spoken "Yes." to a confirmation card is taken in the reply window even when the main VAD opens no segment, with spoken answers on or off'
+    source: '2026-12-07 (phone check, build d00fc85, 3 of 3)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'PR #329'
+      - 'test: __tests__/reply-window-yes-test.ts'
+    device: 'docs/retest/claude-reply-window-yes.md: DEVICE rows'
   - id: app-card-cancel
     req: "A card's own Cancel never confirms a delete"
     source: '2026-12-05 (docs/phone-results-2026-12-05.md)'
