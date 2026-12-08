@@ -41,6 +41,7 @@ object Voice {
   private const val KEY_LANGUAGE = "voice.language"
   private const val TEST_SENTENCE = "Sure, here is what I found."
   private const val DUCK_VOLUME = 0.25f
+  private const val HOLD_GRACE_MS = 300L
   /** How long a sentence waits for the system voice's engine to bind before it is dropped. */
   private const val SYSTEM_BIND_MS = 8_000L
   /** A system voice engine not bound by then is replaced (Google's process may have been frozen). */
@@ -231,6 +232,7 @@ object Voice {
     val app = ctx.applicationContext
     endRequested = false
     pending.incrementAndGet()
+    focusCtx = app
     syncSession()
     turns.speaking(text, System.currentTimeMillis())
     MicLoop.startConversation(app)
@@ -275,7 +277,7 @@ object Voice {
     runCatching { system.ready()?.stop() }
     systemPending.set(0)
     volume = 1f
-    syncSession()
+    hold.stop()
     turns.finished(System.currentTimeMillis())
     onIdle?.invoke()
   }
@@ -301,7 +303,56 @@ object Voice {
   }
 
   /** The headset-button media session says PLAYING only while we speak (errors included). */
-  private fun syncSession() = dev.sidekick.engine.usb.MediaButtons.setPlaying(speaking())
+  private fun syncSession() = hold.update(speaking())
+
+  @Volatile private var focusCtx: Context? = null
+  private var focusRequest: android.media.AudioFocusRequest? = null
+  private val graceExec = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+    Thread(r, "voice-hold").apply { isDaemon = true }
+  }
+
+  /**
+   * Audio focus (music ducks under the answer) and the media session's PLAYING state are held
+   * across the sentences of an answer, with a short grace period, and let go when it ends.
+   */
+  private val hold =
+    SpeechHold(
+      graceMs = HOLD_GRACE_MS,
+      schedule = { ms, task ->
+        val f = graceExec.schedule({ runCatching(task) }, ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+        ({ f.cancel(false); Unit })
+      },
+      acquire = {
+        dev.sidekick.engine.usb.MediaButtons.setPlaying(true)
+        runCatching {
+          val am = focusCtx?.getSystemService(android.media.AudioManager::class.java)
+          val req =
+            android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+              .setAudioAttributes(
+                AudioAttributes.Builder()
+                  .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                  .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                  .build()
+              )
+              .setOnAudioFocusChangeListener {}
+              .build()
+          if (am != null) {
+            am.requestAudioFocus(req)
+            focusRequest = req
+          }
+        }
+      },
+      release = {
+        dev.sidekick.engine.usb.MediaButtons.setPlaying(false)
+        runCatching {
+          focusRequest?.let { focusCtx?.getSystemService(android.media.AudioManager::class.java)?.abandonAudioFocusRequest(it) }
+        }
+        focusRequest = null
+      },
+    )
+
+  /** Whether the voice holds focus now (the media session reads this). */
+  fun holding(): Boolean = hold.isHeld
 
   private fun maybeIdle() {
     if (!endRequested || speaking()) return

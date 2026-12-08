@@ -50,7 +50,7 @@ object MediaButtons {
       },
     )
     // Holding the session for the button is not playing: PAUSED until Sidekick actually speaks.
-    playing = Voice.speaking()
+    playing = Voice.holding()
     applyState(s)
     s.isActive = true
     session = s
