@@ -1,7 +1,7 @@
 /** Reads the texts and notifications a question may be answered from (phone-rows-logic.ts). */
 import { integrationsNative, messageThreads } from '@/integrations/native';
 import { isOn } from '@/integrations/prefs';
-import { ensureTelephony, readTexts } from '@/integrations/sms';
+import { ensureTelephony, readTexts, telephonyStatus } from '@/integrations/sms';
 
 import { notificationRows, phoneRowsData, TEXT_DAYS, textRows } from './phone-rows-logic';
 
@@ -35,6 +35,8 @@ export async function phoneRows(now = Date.now()): Promise<string | null> {
     read = true;
     notes = notificationRows(messageThreads(false));
   }
-  console.log(`[phone-rows] texts=${texts.length} notifications=${notes.length}`);
+  console.log(
+    `[phone-rows] texts=${texts.length} notifications=${notes.length} sms=${isOn('messages', 'sms')} status=${JSON.stringify(telephonyStatus())}`,
+  );
   return read ? phoneRowsData(texts, notes) : null;
 }
