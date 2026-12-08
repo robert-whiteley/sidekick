@@ -229,3 +229,11 @@ test('answerManyPrompt works out the difference between the files totals', () =>
   ]);
   expect(p).toContain('Largest minus smallest: 88.30.');
 });
+
+test('answerPrompt gives the figure a file calls its total', () => {
+  const f = { kind: 'file' as const, ref: 'a', title: 'nov.txt', at: 0, excerpt: '' };
+  expect(answerPrompt('the total?', f, 'Acme invoice\nTotal due: £184.50')).toContain(
+    'Its total: 184.50',
+  );
+  expect(answerPrompt('the total?', f, 'no figure here')).not.toContain('Its total');
+});
