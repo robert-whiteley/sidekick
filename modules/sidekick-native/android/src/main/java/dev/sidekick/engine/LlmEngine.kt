@@ -56,6 +56,8 @@ data class GenerateOptions(
   val turns: List<ChatTurn> = emptyList(),
   /** More photos for the same message, after [LlmEngine.generate]'s imagePath (several photos, one question). */
   val images: List<String> = emptyList(),
+  /** Which step of a request this pass is (sorter, arguments, answer), only to label its log line. */
+  val pass: String? = null,
 )
 
 /**
@@ -264,7 +266,11 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     val finish = { turn.finish() }
     val start = System.nanoTime()
     var firstTextMs = 0L
+    // The first output of THIS pass, thought or text, measured here: the runtime's own figure is
+    // kept per conversation, so every later pass of a chat repeated the first one's (phone, 7 Dec).
+    var firstTokenMs = 0L
     var thoughtChars = 0
+    val passLabel = opts.pass ?: if (opts.scratch) "side" else "answer"
     try {
       val parts = buildList {
         // Each photo gets its own shrunk copy: they are read after this list is built.
@@ -279,6 +285,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
           override fun onMessage(message: Message) {
             message.channels["thought"]?.let { thoughtChars += it.length }
             val text = message.toString()
+            if (firstTokenMs == 0L) firstTokenMs = (System.nanoTime() - start) / 1_000_000
             if (text.isNotEmpty()) {
               if (firstTextMs == 0L) firstTextMs = (System.nanoTime() - start) / 1_000_000
               onText(text)
@@ -297,8 +304,9 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
               if (b != null) {
                 Hw.log(
                   "llm-answer",
+                  "pass" to passLabel,
                   "backend" to (loaded?.backend ?: "-"),
-                  "ttft" to "${(b.timeToFirstTokenInSecond * 1000).toLong()}ms",
+                  "ttft" to "${firstTokenMs}ms",
                   "prefill" to "${b.lastPrefillTokenCount}tok@${Hw.rate(b.lastPrefillTokensPerSecond)}/s",
                   "decode" to "${b.lastDecodeTokenCount}tok@${Hw.rate(b.lastDecodeTokensPerSecond)}/s",
                 )
@@ -306,7 +314,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
               if (b == null) return onFinish(LlmStats(0.0, 0, 0.0, 0, 0.0, totalMs, firstTextMs, thoughtChars, held))
               onFinish(
                 LlmStats(
-                  ttftMs = b.timeToFirstTokenInSecond * 1000,
+                  ttftMs = firstTokenMs.toDouble(),
                   prefillTokens = b.lastPrefillTokenCount,
                   prefillTokensPerSec = b.lastPrefillTokensPerSecond,
                   decodeTokens = b.lastDecodeTokenCount,

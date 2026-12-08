@@ -1,4 +1,9 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import {
+  dictationIdle,
+  DICTATION_IDLE_MS,
+  DICTATION_NO_WORDS_MS,
   exchangeToMessages,
   historyToMessages,
   dictationText,
@@ -196,5 +201,39 @@ describe('timingLine: the long-press details line', () => {
     expect(timingLine({ thoughtMs: 0, answerMs: 5_000 })).toBe('Answered in 5 s');
     expect(timingLine(undefined)).toBeUndefined();
     expect(timingLine({ thoughtMs: 0, answerMs: 0 })).toBeUndefined();
+  });
+});
+
+describe('dictation never runs unattended', () => {
+  test('ends when quiet, sooner with no words at all', () => {
+    expect(dictationIdle({ startedAt: 0, lastWordAt: null, now: DICTATION_NO_WORDS_MS - 1 })).toBe(
+      false,
+    );
+    expect(dictationIdle({ startedAt: 0, lastWordAt: null, now: DICTATION_NO_WORDS_MS })).toBe(
+      true,
+    );
+    expect(
+      dictationIdle({ startedAt: 0, lastWordAt: 5000, now: 5000 + DICTATION_IDLE_MS - 1 }),
+    ).toBe(false);
+    expect(dictationIdle({ startedAt: 0, lastWordAt: 5000, now: 5000 + DICTATION_IDLE_MS })).toBe(
+      true,
+    );
+  });
+
+  test('only the composer mic opens a dictation, and the start is logged with its trigger', () => {
+    const src: string = readFileSync(
+      join(__dirname, '..', 'src/features/ask/AskScreen.tsx'),
+      'utf8',
+    );
+    // Every call that sets dictate (the 3rd argument) names a trigger; no other caller dictates.
+    const calls = [...src.matchAll(/holdStart\(([^;]*?)\);/gs)].map((m) =>
+      m[1].replace(/\s+/g, ' '),
+    );
+    const dictating = calls.filter((c) => c.includes('!handsFreeMode'));
+    expect(dictating).toHaveLength(2);
+    expect(dictating.every((c) => /'mic-(press|activate)'/.test(c))).toBe(true);
+    expect(src).toContain('[listen] dictation start: trigger=mic-press');
+    expect(src).toContain('[listen] dictation start: trigger=mic-activate');
+    expect(src).toContain('dictation start refused: no user action');
   });
 });

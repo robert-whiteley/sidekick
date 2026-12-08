@@ -11,6 +11,7 @@ import {
   fillRetryPrompt,
   withFirstArgs,
   parseFillReply,
+  splitSharedContact,
   ROUTER_SYSTEM,
   TO_USER,
   toolByName,
@@ -22,6 +23,11 @@ import { CASES } from '../answers/cases';
 import { DECIDE_CASES } from '../answers/decide-cases';
 import { frac, Replay } from './replay';
 
+// Made-up contacts: how many match a name, as findContacts would say.
+const BENCH_CONTACTS = (n: string) =>
+  ['sam lee', 'sam park', 'priya shah', 'jo'].filter((c) =>
+    c.split(' ').join(' ').includes(n.toLowerCase()),
+  ).length;
 const RENAMED: Record<string, string> = { contact: 'contact_number' };
 // Made up: one or more requests for each catalog tool, the on/off and settings ones twice.
 // A value that is a RegExp must match the argument (as text), any other must equal it. A fourth
@@ -98,6 +104,8 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['convert', 'How much is 250 Swiss francs in US dollars?'],
   ['date', 'How many days until 3 March?'],
   ['time_in', 'What time is it in Tokyo?'],
+  ['time_in', 'what time is it?'],
+  ['make_picture', 'Make a 5-second video of a dragon', { kind: 'video' }],
   ['translate', 'How do you say good night in Italian?'],
   ['interpreter', 'Stop interpreting'],
   ['scan', 'Scan this QR code'],
@@ -593,6 +601,11 @@ test('fill', async () => {
       const call = parseFillReply(reply, it.spec.name);
       if (!call) return { reply, error: 'unparsed' };
       if (call.tool === 'none') return { reply, error: 'none' };
+      // As fillTool does (contacts here are made up).
+      if (it.spec.name === 'message') {
+        const split = await splitSharedContact(call.args, async (n) => BENCH_CONTACTS(n));
+        if (split) call.args = split;
+      }
       const v = validateCall(call, [it.spec]);
       return v.ok ? { reply, error: '', args: v.args } : { reply, error: v.error, args: call.args };
     };

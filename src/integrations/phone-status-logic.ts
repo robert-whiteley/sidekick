@@ -350,3 +350,24 @@ export function parseStatus(json: string | null | undefined): Raw {
     return {};
   }
 }
+
+/**
+ * A battery-health question answered in code, so every figure is said (Pixel 5, 7-8 Dec: the
+ * model worded "good, 1863 cycles" and left the temperature out). Null when the phone gave none
+ * of the three.
+ */
+export function batteryHealthReply(r: Raw, os: Os): string | null {
+  const health = text(r.health);
+  const temp = num(r.tempC);
+  const cycles = num(r.cycles);
+  const parts = [
+    health ? `health ${health}` : '',
+    temp !== null ? `temperature ${temp.toFixed(1)} °C` : '',
+    cycles ? `${cycles} charge cycles so far` : '',
+  ].filter(Boolean);
+  if (!parts.length)
+    return os === 'ios'
+      ? `${APPS_CANNOT(os)}; battery health is in Settings → Battery → Battery Health.`
+      : 'The phone did not give its battery health.';
+  return `Your battery: ${parts.join(', ')}.`;
+}

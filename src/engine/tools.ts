@@ -28,6 +28,7 @@ import {
   fillRetryPrompt,
   withFirstArgs,
   parseFillReply,
+  splitSharedContact,
   rangePrompt,
   ROUTER_SYSTEM,
   TO_USER,
@@ -203,7 +204,8 @@ export type RouteContext = {
 };
 
 const defaultAsk = async (prompt: string, system: string, maxTokens: number) =>
-  (await askLlm(prompt, null, () => {}, { system, maxTokens, scratch: true })).text;
+  (await askLlm(prompt, null, () => {}, { system, maxTokens, scratch: true, pass: 'arguments' }))
+    .text;
 
 // Wave 2 tools, loaded on use: each reaches its own native module or the network.
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -549,6 +551,12 @@ async function toolOutcome(
     case 'lens_search':
       return { kind: 'lens_search' };
     case 'make_picture':
+      // The app draws still pictures only: a video ask is told so and offered a picture.
+      if (a.kind === 'video')
+        return {
+          kind: 'reply',
+          text: "I can't make videos, but I can draw you a picture of that. Want one?",
+        };
       return { kind: 'picture', prompt: str(a.prompt) };
     case 'recap': {
       const from = a.from as number | undefined;
@@ -780,7 +788,17 @@ async function toolOutcome(
         if (!str(a.title)) return { kind: 'reply', text: 'What should I add to your list?' };
         // The model often gives the whole request as the title ("Put eggs on my to-do list",
         // cloud bench, 29 Nov): the reminder reader takes the thing out of it.
-        const thing = parseReminderRequest(str(a.title), now)?.title ?? str(a.title);
+        // The title came with the request's own command ("Add water the test plants": no list
+        // named, so the reader found nothing): the whole request is read instead, and its thing
+        // is used when the title is that thing with something in front (Pixel 5, 8 Dec: the
+        // item was kept as "Add water the test plants").
+        const asked = parseReminderRequest(question, now)?.title;
+        const given = str(a.title);
+        const thing =
+          parseReminderRequest(given, now)?.title ??
+          (asked && given.length > asked.length && given.toLowerCase().endsWith(asked.toLowerCase())
+            ? asked
+            : given);
         // "Add eggs to my shopping list": kept in the to-do list with the list's mark, so asking
         // what is on the shopping list finds it.
         const list = namedList(question) ?? namedList(str(a.title));
@@ -870,6 +888,14 @@ async function toolOutcome(
       // The phone's state: read now, and the model answers from the readings
       // (phone-status.ts). The battery with the phone locked, or on a build that cannot read
       // the rest, keeps its one-line reply.
+      // How healthy the battery is: health, temperature and charge cycles said in code, so none
+      // is left out (Pixel 5, 8 Dec).
+      if (what === 'battery_health') {
+        const status =
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
+        return { kind: 'reply', text: status.batteryHealthText() };
+      }
       if ((PHONE_STATUS_KINDS as readonly string[]).includes(what)) {
         /* eslint-disable @typescript-eslint/no-require-imports */
         const status =
@@ -1084,6 +1110,13 @@ async function toolOutcome(
         : computed(out, '');
     }
     case 'time_in':
+      // No place: the time here, from the phone's clock.
+      if (!str(a.place).trim()) {
+        return computed(
+          `It is ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`,
+          '',
+        );
+      }
       return computed(
         timeInTool(str(a.place), now),
         `I don't know the time zone of ${str(a.place)}.`,
@@ -1310,6 +1343,13 @@ export async function fillTool(
     const call = parseFillReply(reply, tool);
     if (!call) return { reply, error: 'unparsed' };
     if (call.tool === 'none') return { reply, none: true };
+    if (tool === 'message') {
+      const split = await splitSharedContact(
+        call.args,
+        async (n) => (await findContacts(n).catch(() => [])).length,
+      );
+      if (split) call.args = split;
+    }
     const v = validateCall(call, [spec]);
     return v.ok ? { reply, args: v.args } : { reply, error: v.error, args: call.args };
   };

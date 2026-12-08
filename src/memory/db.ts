@@ -339,6 +339,9 @@ export const MIGRATIONS: { table: string; column: string; ddl: string; after?: s
   // person), 'met' (took turns with the owner in a real conversation), or null (not known yet).
   // A saved answer's result card (engine/cards.ts), as JSON: drawn again when the chat reloads.
   { table: 'moments', column: 'card', ddl: 'ALTER TABLE moments ADD COLUMN card TEXT' },
+  // What a tool's reply showed besides its words (a draft card in its last state, a quiet line,
+  // buttons, a picture), as JSON: the chat draws it again when it reloads (chat-logic.ts).
+  { table: 'moments', column: 'shown', ddl: 'ALTER TABLE moments ADD COLUMN shown TEXT' },
   { table: 'speakers', column: 'heard_as', ddl: 'ALTER TABLE speakers ADD COLUMN heard_as TEXT' },
   // Two people in one conversation described alike: the later one's number, "Person (…) 2".
   {

@@ -48,6 +48,8 @@ export type GenerateOptions = {
   turns?: ChatTurn[];
   /** More photos for the same message, after the first (several photos, one question). */
   images?: string[];
+  /** Which step of a request this pass is: only labels its log line (Android). */
+  pass?: 'sorter' | 'arguments' | 'answer';
 };
 
 /** The one voice this phone uses (see Voice.kt). */

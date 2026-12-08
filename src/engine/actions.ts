@@ -14,6 +14,7 @@
  *   and Google Tasks sync runs (when switched on).
  * Nothing is sent to anyone without a Send tap or "send it" on a visible draft.
  */
+import { keptDraftChanged } from './draft-keep';
 import { Linking, PermissionsAndroid, Platform } from 'react-native';
 import { parseWhen } from '@/memory/followup-logic';
 import { onFollowupsChange } from '@/memory/followups';
@@ -124,6 +125,7 @@ class Drafts {
   put(d: Draft) {
     this.items = [...this.items.filter((x) => x.id !== d.id), d];
     this.emit();
+    keptDraftChanged(d.id, d);
   }
   update<K extends DraftKind>(
     id: string,

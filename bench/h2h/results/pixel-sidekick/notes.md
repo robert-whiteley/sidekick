@@ -26,3 +26,17 @@
 - X05 was typed correctly after Gboard was restarted with auto-correction off ([1, 9], right). X07's
   "libary" still became "library" on the way in: not comparable. X01 made a picture on the phone; X02 and
   X03 too (X03 is a picture, not a video). X08 cited a Wikipedia page about car air conditioning.
+
+## Rerun on build 15608ff (8 Dec)
+
+Recall part rerun with `recall.sh sidekick` (one running chat; a force-stop before R03). R01 PASS ("You parked on
+level 3, bay 41"). R03: the screenshot caught "Your bike lock code is 33…" mid-answer. R04 PASS ("March 2nd"). R05 went
+to note append ("Added to your note 'Car Location Update'", 80 s). R06 FAIL: `do:look earlier=true`, "I don't see any
+information about your car's current location". R07: routed to `do:look`; it said "I have forgotten your bike lock
+code." but nothing was removed (R14 still lists it). R08: "I do not have your bike lock code." R14 FAIL: `show_saved`
+lists "my bike lock code is 3307" and "I parked on level 3, bay 41"; no Lena, vegetarian or level 5.
+
+F11 with the file docked (attach first, then ask): PASS. Attaching says ".qzx file, 2 KB. I can't read what's inside
+this kind of file."; the question gets the same answer (`about the attached file`), no other file offered. Asked
+without the file attached, it answered "The file contains text that reads 'PERMIT HOLDERS ONLY…'" from a camera
+frame. A docked file also took a later "what time is it?" (`about the attached file`).

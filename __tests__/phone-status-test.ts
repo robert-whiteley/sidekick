@@ -1,4 +1,5 @@
 import {
+  batteryHealthReply,
   parseStatus,
   phoneStatusPart,
   span,
@@ -227,4 +228,12 @@ describe('the phone_info tool', () => {
     expect(got({ what: 'screen time', app: 'Maps' })).toEqual({ what: 'screen_time', app: 'Maps' });
     expect(typeof got({ what: 'the weather' })).toBe('string');
   });
+});
+
+test('battery health is said in code with every figure the phone gave', () => {
+  expect(batteryHealthReply({ health: 'good', tempC: 28.4, cycles: 1863 }, 'android')).toBe(
+    'Your battery: health good, temperature 28.4 °C, 1863 charge cycles so far.',
+  );
+  expect(batteryHealthReply({ health: 'good' }, 'android')).toBe('Your battery: health good.');
+  expect(batteryHealthReply({}, 'android')).toBe('The phone did not give its battery health.');
 });

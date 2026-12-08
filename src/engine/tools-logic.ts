@@ -135,9 +135,10 @@ export const LENS_TOOL: ToolSpec = {
  */
 export const PICTURE_TOOL: ToolSpec = {
   name: 'make_picture',
-  desc: 'draw or paint a still picture or image (not a chart, never a video or animation)',
+  desc: 'draw or paint a picture or image, or a video or animation asked for (not a chart)',
   kind: 'info',
   args: {
+    kind: oneOf(['picture', 'video'], false, 'video for a video or animation'),
     prompt: req('what to draw, in English, with style words (photo, cartoon, watercolour…)'),
   },
 };
@@ -538,7 +539,7 @@ export const TOOLS: ToolSpec[] = [
     desc: 'add an appointment or meeting to my calendar (not an alarm or a reminder)',
     kind: 'action',
     args: {
-      title: req(),
+      title: req('the event itself, not the command (no "put" or "add")'),
       when: req('time words, e.g. Friday at 3pm'),
       // "3pm for 30 minutes" got an hour (owner's phone, 30 Nov).
       minutes: num(1, 10080, false, 'how long it lasts, if said, e.g. 30 or 90'),
@@ -718,7 +719,14 @@ export const TOOLS: ToolSpec[] = [
     args: {
       what: {
         type: 'string',
-        values: [...PHONE_STATUS_KINDS, 'storage', 'steps', 'screen_time', 'clipboard'],
+        values: [
+          ...PHONE_STATUS_KINDS,
+          'battery_health',
+          'storage',
+          'steps',
+          'screen_time',
+          'clipboard',
+        ],
         required: true,
         desc: PHONE_INFO_HINT,
       },
@@ -968,9 +976,9 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'time_in',
-    desc: 'the time now in another city or country',
+    desc: 'the time now, here or in another city or country',
     kind: 'info',
-    args: { place: req() },
+    args: { place: s('city or country; left out for the time here') },
   },
   {
     name: 'remember',
@@ -1371,6 +1379,33 @@ A reply was refused (${error}). Reply with one JSON object of this tool's argume
 }
 
 /**
+ * "Text Sam Lee Priya's number" came back as one recipient, "Sam Lee Priya", and no text. When
+ * `to` is not a contact itself but splits into two names that each are exactly one contact, the
+ * first is the recipient and the second the contact whose number is shared (`with_contact`); a
+ * text left out becomes "<second>'s number". [count] says how many contacts match a name.
+ * Returns null when nothing is split.
+ */
+export async function splitSharedContact(
+  args: Record<string, unknown>,
+  count: (name: string) => Promise<number>,
+): Promise<Record<string, unknown> | null> {
+  const to = typeof args.to === 'string' ? args.to.trim() : '';
+  if (args.with_contact || !to) return null;
+  const words = to.split(/\s+/);
+  if (words.length < 2 || (await count(to)) > 0) return null;
+  for (let k = 1; k < words.length; k++) {
+    const first = words.slice(0, k).join(' ');
+    const second = words.slice(k).join(' ');
+    if ((await count(first)) === 1 && (await count(second)) === 1) {
+      const text =
+        typeof args.text === 'string' && args.text.trim() ? args.text : `${second}’s number`;
+      return { ...args, to: first, with_contact: second, text };
+    }
+  }
+  return null;
+}
+
+/**
  * The retry's arguments with what the refused first reply already had right: the retry asked
  * for the missing or wrong argument and often returned only that one, dropping the rest
  * (`earlier` came back without `thing`, vc23 bench). The retry wins where both have a value.
@@ -1500,11 +1535,19 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
   if (!spec) return { ok: false, error: `unknown tool ${call.tool}` };
   // The tool's own name written as an argument's value (open_app got "open_app" as the app, h2h D20):
   // missing, so it is asked again.
+  // Not a choice argument that has that word among its values: the remember tool's {"do":
+  // "remember"} was dropped as missing, so nothing was saved (emulator h2h recall R00a-d, R05).
+  const tool = call.tool;
   call = {
-    tool: call.tool,
+    tool,
     args: Object.fromEntries(
       Object.entries(call.args).filter(
-        ([, v]) => !(typeof v === 'string' && v.trim().toLowerCase() === call.tool),
+        ([k, v]) =>
+          !(
+            typeof v === 'string' &&
+            v.trim().toLowerCase() === tool &&
+            !spec.args[k]?.values?.includes(v.trim().toLowerCase())
+          ),
       ),
     ),
   };
@@ -1631,6 +1674,10 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
       ok: false,
       error: 'level missing: a percent, or change up, down or auto, for brightness',
     };
+  // The camera with neither on nor take set was read as "off" ("take a photo" came as a bare
+  // camera call and said "The camera is already off"; Pixel 5, 8 Dec): asked again with the reason.
+  if (call.tool === 'camera' && out.on === undefined && out.take === undefined)
+    return { ok: false, error: 'on or take missing: on true or false, or take photo or video' };
   // A camera setting with nothing set changes nothing: asked again, the model names what to
   // change, or says none ("Brightness to 30 percent" came here with no arguments; it is the
   // phone's brightness, phone_setting).
