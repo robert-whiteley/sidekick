@@ -170,6 +170,11 @@ def design_engine2(eng, rows):
 
 eng = litert_lm.Engine(model, backend=cpu, max_num_tokens=4096)
 ask(eng, SYSTEM, 'Photo: a red pipe valve; a plate reads SN-1.\nWhat is it?', 8)  # warm up
+# Each context length is read once before anything is measured, so memory the runtime keeps for it
+# (buffers, KV) is already counted in the loaded size, and a design is not charged for it.
+for pad in (0, 4):
+    design_seq(eng, items(0, pad))
+    design_long(eng, items(0, pad))
 loaded = rss_mb()
 result = {'loaded_mb': round(loaded), 'designs': {}}
 designs = {'seq': design_seq, 'long': design_long, 'parallel': design_parallel, 'engine2': design_engine2}
@@ -186,7 +191,8 @@ for pad in (0, 4):
                     ok = sum((r['serial'] in replies[0]) == r['red'] for r in rows)
                 else:
                     ok = score_each(rows, replies)
-                runs.append({'secs': w.secs, 'peak': w.peak, 'start': w.start, 'end': w.end, 'right': ok})
+                runs.append({'secs': w.secs, 'peak': w.peak, 'start': w.start, 'end': w.end, 'right': ok,
+                             'replies': [r.strip()[:60] for r in replies[:6]]})
             except Exception as e:  # pylint: disable=broad-exception-caught
                 runs.append({'error': str(e)[-160:]})
                 break
@@ -198,6 +204,7 @@ for pad in (0, 4):
             'peak_mb': round(max(r['peak'] for r in good)) if good else None,
             'above_loaded_mb': round(max(r['peak'] for r in good) - loaded) if good else None,
             'right_of_6': round(statistics.mean(r['right'] for r in good), 2) if good else None,
+            'sample_replies': good[0]['replies'] if good else None,
         }
         print(tag, result['designs'][tag], flush=True)
 result['process_peak_mb'] = round(peak_mb())

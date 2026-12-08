@@ -149,4 +149,22 @@ with wave.open(os.path.join(out, 'sk-test-heard.wav'), 'w') as w:
     w.writeframes(b''.join(struct.pack('<h', int(3000 * math.sin(2 * math.pi * 440 * i / 16000)))
                            for i in range(16000 * 2)))
 
+# Two made-up photos of printed words (Pillow, when there is one): an older sign and a newer
+# advert, for the photo_referent flow ("translate that" means the newest, never the older).
+try:
+    from PIL import Image, ImageDraw, ImageFont
+    try:
+        font = ImageFont.load_default(size=44)
+    except TypeError:
+        font = ImageFont.load_default()
+    for name, lines in [('sk-test-sign.jpg', ['Please keep to', 'the public footpath']),
+                        ('sk-test-advert.jpg', ['Bring a book', 'to life', 'amazon'])]:
+        img = Image.new('RGB', (900, 600), 'white')
+        d = ImageDraw.Draw(img)
+        for i, t in enumerate(lines):
+            d.text((60, 80 + i * 120), t, fill='black', font=font)
+        img.save(os.path.join(out, name), quality=92)
+except ImportError:
+    pass
+
 print('\n'.join(sorted(os.listdir(out))))

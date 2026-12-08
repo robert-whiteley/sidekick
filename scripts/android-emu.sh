@@ -217,7 +217,7 @@ share() {
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol)
-# Only by name (not in the default list): backup, interp_turns, agent.
+# Only by name (not in the default list): backup, interp_turns, photo_referent, agent.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
 # one before it gave. Text tools only (the emulator has no gallery photos): each ends with the second
@@ -246,6 +246,28 @@ flow_agent() {
   # A condition the model checks: the second step runs only if the first one says so.
   agent_case 'Check what 7 times 6 is and if it is 42 set an alarm for 6:30' if_alarm '6:30|06:30' || fail=1
   grep -aE '\[agent\]' "$LOGS/app.log" | cut -c1-160 | sed 's/^/  app: /' | tail -30
+  return $fail
+}
+
+# photo_referent: an older photo, then a newer one; "translate that" and "the latest image" mean
+# the newer one (the owner's phone, 1.1.0: the answer was about the word "that", then the older
+# photo). Run by name: `-f flows=photo_referent` on android-emu/photo-referent.
+flow_photo_referent() {
+  local fail=0
+  share sk-test-sign.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || return 1
+  ask 'What does the sign say?' || return 1
+  share sk-test-advert.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || return 1
+  ask 'What is this?' || return 1
+  ask 'Translate that to French' || return 1
+  shot photo_referent_translate
+  # Some of the advert's words in French, never the older sign's and never a one-word "ceci".
+  has '[Ll]ivre|[Vv]ie|[Aa]mazon' || { note 'translate that: not the advert text'; fail=1; }
+  has 'sentier|chemin|footpath' && { note 'translate that: the older sign'; fail=1; }
+  ask 'No, what does the latest image say' || return 1
+  shot photo_referent_latest
+  has '[Bb]ook|[Aa]mazon' || { note 'latest image: not the advert'; fail=1; }
   return $fail
 }
 
