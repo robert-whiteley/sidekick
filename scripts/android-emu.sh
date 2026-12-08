@@ -224,11 +224,11 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
 # step's own words on the screen. By name only: `-f flows=agent` on android-emu/agent-<topic>.
 agent_case() {
   local n
-  n=$(grep -ac '\[agent\] [0-9]* steps' "$LOGS/app.log")
+  n=$(grep -aEc '\[agent\] [0-9]+ (first )?steps' "$LOGS/app.log")
   ask "$1" || return 1
   idle 120 || true
   local seen=0
-  [ "$(grep -ac '\[agent\] [0-9]* steps' "$LOGS/app.log")" -gt "$n" ] && seen=1
+  [ "$(grep -aEc '\[agent\] [0-9]+ (first )?steps' "$LOGS/app.log")" -gt "$n" ] && seen=1
   shot "agent_$2"
   if [ $seen = 0 ]; then
     note "agent $2: no plan was written for it"
@@ -236,6 +236,10 @@ agent_case() {
   fi
   texts 2>/dev/null | grep -qE "$3" || { note "agent $2: the screen lacks /$3/"; return 1; }
   note "agent $2: plan run, the second step used the first one's result"
+  # The draft card (a message or a timer) is answered first: its own Send would be tapped
+  # for the next question's Send otherwise.
+  tap '^Cancel$' >/dev/null 2>&1 || true
+  sleep 1
 }
 flow_agent() {
   local fail=0
