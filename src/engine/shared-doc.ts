@@ -1156,7 +1156,7 @@ export async function shareSheet(a: Attachment): Promise<boolean> {
   const file = new File(Paths.cache, `${base} (changed).${as.ext}`);
   if (file.exists) file.delete();
   file.create();
-  file.write(as.ext === 'xlsx' ? toXlsx(sheets) : toCsv(sheets[0]));
+  await file.write(as.ext === 'xlsx' ? toXlsx(sheets) : toCsv(sheets[0]));
   if (!(await Sharing.isAvailableAsync())) return false;
   await Sharing.shareAsync(file.uri, { mimeType: as.mime, dialogTitle: `Save ${base}` });
   record({
