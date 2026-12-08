@@ -323,6 +323,22 @@ object Retention {
 }
 
 /** Whether the camera should be filming now (besides heat / battery throttling). */
+/**
+ * Opening the camera again after it failed to open or sent no picture (pure, for tests). On a
+ * Pixel 5 the first Live switch-on reported the camera on while the device stayed closed
+ * (CameraUnavailable, graph closed) and nothing tried again; off and on fixed it. So: a few tries
+ * with growing waits, then a plain failure. [attempt] counts the tries made since the last frame.
+ */
+object OpenRetry {
+  val DELAYS_MS = longArrayOf(1_000, 2_000, 4_000)
+
+  /** How long until the next try, or null when the tries are used up (say it failed). */
+  fun nextDelayMs(attempt: Int): Long? = DELAYS_MS.getOrNull(attempt)
+
+  /** How long a started camera may stay silent before it counts as not opened. */
+  const val FIRST_FRAME_MS = 6_000L
+}
+
 object CaptureLogicLock {
   fun shouldFilm(userPaused: Boolean, lockPaused: Boolean) = !userPaused && !lockPaused
 }

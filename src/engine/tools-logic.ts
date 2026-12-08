@@ -509,7 +509,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'texts',
-    desc: 'read out my text messages (SMS): new ones, the last one, or those from someone',
+    desc: 'read out my text messages (SMS): new ones, the last one, or those from someone; or look in them for what I ask (when my parcel arrives, a code)',
     kind: 'info',
     args: {
       about: s('what to find'),
@@ -901,7 +901,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'missed',
-    desc: 'short summary of my unread notifications (what I missed), by person and app; or clear, snooze them',
+    desc: 'short summary of my unread notifications (what I missed), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
     kind: 'info',
     args: {
       about: s('what to find'),
@@ -974,7 +974,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'remember',
     // "Forget my test locker code" went to a plain answer that said it had forgotten (vc13):
     // forgetting is this tool's too, with a confirmation card (forget-tool.ts).
-    desc: 'remember or forget a fact I tell you',
+    desc: 'keep or forget a fact about me or my things that I state (I’m vegetarian, my sister is Lena, the car is now on level 5) or say to remember; “forget …”',
     kind: 'action',
     // `do` is required and says the choice in words. With an optional `forget` flag (example
     // {"fact": "..."}), "Forget my test locker code" said just after "Remember that my test locker
@@ -1122,7 +1122,7 @@ export const TOOLS: ToolSpec[] = [
     // "Make a note titled Test note…" went to Keep's share screen and stranded the user there
     // (phone, 30 Nov): notes now stay here unless that setting names an app.
     name: 'note',
-    desc: 'my notes: write one, read or search them, add to, change or delete them (I confirm deletes on a card); not a reminder or a fact to remember',
+    desc: 'my notes: write one, read or search them, add to, change or delete them (I confirm deletes on a card); not a reminder, nor a fact about me to keep',
     kind: 'action',
     // `do` is required and says the choice in words: with an optional `add|show|append|…`
     // (example {"do": "add"}) "Find my note about…" and "Add … to my note" each made a new note

@@ -197,6 +197,73 @@ heard and then turned away as not the owner's voice), no impostor or near-miss a
 phone's own noise suppressor on the mic input (`NoiseSuppressor`, log `mic noise suppressor: on`)
 can only be measured on the phone.
 
+## Stop over talk, and the wake word again in noise (8 Dec 2026)
+
+**Why.** Pixel 5, 7 Dec: the owner's "Stop, please stop." with background talk playing was not
+heard (five voice checks of 0.22 to 0.29, floor 0.30), and asks in noise or over other talk still
+failed (0/3).
+
+**Stop: `bench/voice/stop_talk.py`.** Rebuilds the clip the app checks: the owner (6 Kokoro voices,
+enrolled from 3 clean asks) or a bystander (6 other voices) saying "Stop." / "Stop, please stop." /
+"Stop, stop." / "Hey, stop!" over Sidekick's answer (Piper voice, 8 dB under, light room) and
+background talk (one other voice, or five Piper voices) at -10, -5, 0 and +5 dB against the stop;
+or the talk alone (the false stop). The clip is the first 0.6 to 1.5 s of the stop, repeated to
+1.5 s (`OwnerAsk.clip`), CAM++ against the owner, scored as the app does (`OwnerBarge.score`). An
+echo canceller is modelled as ERLE dB taken off Sidekick's part of the mix. 1296 clips.
+
+Accepted at the app's floor 0.30, owner / bystander / talk alone, levels -10, -5, 0 dB (talk at or
+under the owner) and, in brackets, with +5 dB (talk louder):
+
+| echo cancelling (ERLE) | owner     | bystander | talk alone |
+| ---------------------- | --------- | --------- | ---------- |
+| none                   | 42 % (33) | 1 %       | 3 %        |
+| 10 dB                  | 60 % (46) | 1 %       | 0 %        |
+| 20 dB                  | 56 % (44) | 3 %       | 6 %        |
+
+- **Echo cancelling matters most.** Owner accepted, babble at -10 dB: 58 % with none, 92 % with
+  10 dB. The app already opens the call-style input with the platform canceller whenever a spoken
+  turn is on (`mic input: call (platform echo canceller on)`), so there was nothing to add.
+- **The score does not separate the owner from the talk when the talk is louder.** At +5 dB the
+  owner is accepted 0 to 17 % and the AUC (owner against the others) is 0.58 to 0.77; at -10 to 0 dB
+  it is 0.74 to 0.99. A lone word is 0.3 to 0.6 s of voice; CAM++ was not trained for that.
+- **Floor.** Lowering 0.30 to 0.25 gives the owner +11 points (all levels, ERLE 0/10/20: 41 to
+  52 %) for +4 points of bystanders and +3 of false stops from talk alone (2 to 5 %); to 0.22,
+  59 % against 8 % and 8 %. No knee in the curve, so it stays the owner's choice; not changed.
+- **Trimming** the clip to its speech (Silero) before the voiceprint: about +5 points on average at 0.30, no new false accepts; not adopted (the clip is already built from speech chunks, and
+  the gain is inside what a phone's rooms will vary).
+- Taking the talk's own voice out of the clip first (`bg_removed`, which needs a sample of the talk
+  alone): no gain.
+- **Rig.** On 7 Dec the laptop played the background talk and the question with one voice. The
+  talk alone then scored 0.21 to 0.24 against the owner (a voice like the owner's), the same as the
+  owner over it: no score can tell those apart. With a different voice the talk alone is 0 to 3 %.
+
+**Asks in noise: `bench/voice/wake_noise.py`, same 36 asks per cell, regenerated from the seed.**
+
+| condition                    | now (threshold 0.15, windows) | VAD 0.35         | spotter 0.05     |
+| ---------------------------- | ----------------------------- | ---------------- | ---------------- |
+| clean                        | 36                            | 36               | 36               |
+| white 10 / 5 / 0 / -5 dB     | 33 / 21 / 6 / 1               | 33 / 21 / 7 / 1  | 33 / 21 / 6 / 1  |
+| pink 10 / 5 / 0 / -5 dB      | 32 / 21 / 15 / 2              | 33 / 21 / 15 / 2 | 32 / 21 / 15 / 2 |
+| babble 10 / 5 / 0 / -5 dB    | 31 / 15 / 2 / 0               | 30 / 15 / 1 / 0  | 31 / 15 / 2 / 0  |
+| talked over, same / +3 dB    | 0 / 0                         | 0 / 0            | 0 / 0            |
+| false: near misses, 4 noises | 2, 1, 2, 1 of 14              | same             | same             |
+| false: other owner's voice   | 2, 1, 0 of 36                 | same             | same             |
+
+VAD 0.25 (not in the table): white 30 / 20 / 6 / 1, pink 33 / 23 / 15 / 0, babble 30 / 15 / 1 / 0, talked over 0 / 0; no better.
+
+The spotter's threshold and the voice detector's are not what loses the ask: the spotter does not
+fire, and Parakeet writes "Besides it" for "Hey Sidekick" at about 0 dB or writes the other voice when
+two talk at once (already seen on 7 Dec). The owner check is not the limit either (it already runs over
+windows). Together with the 7 Dec measurements (GTCRN enhancement, VoxLock target-speaker extraction:
+talked over 0 to 6/36 at best, white 0 dB 7 to 0/36, 0.24 of real time on two laptop cores so seconds
+of wait on a phone), this is a limit of the small on-device wake-word spotter and speech-to-text.
+What could lift it, and is not available small and commercially licensed: a bigger spotter or a
+speech-to-text that is told whose voice to follow. The AEC idea does not apply: nothing of Sidekick's
+own voice is in the mic when the wake word is asked.
+
+**Early start, no bench.** Nothing to measure in the cloud: the phone's log lines are in
+docs/retest/claude-voice-early-mic-stop.md.
+
 ## Voices and transcription (26 Nov 2026)
 
 **What is measured.** Eight made-up scenes with 2–4 people (book club, flat, meeting, neighbours, café,

@@ -58,8 +58,12 @@ export const SCREEN_QUESTION = "What's on my screen?";
 /** Asked when a shared picture is sent with an empty composer. */
 export const SHARED_QUESTION = "What's in this picture?";
 
-/** A grab older than this is stale (e.g. left over from an earlier launch). */
-export const SCREEN_MAX_AGE_MS = 2 * 60_000;
+/**
+ * A grab older than this is stale (e.g. left over from an earlier launch). It lives as long as
+ * the kept view (recent-view-logic VIEW_LIFE_MS, 2 hours): a screenshot is something to come
+ * back to ("what was on that screenshot"), not only something to ask about within minutes.
+ */
+export const SCREEN_MAX_AGE_MS = 2 * 3_600_000;
 
 /** Kinds a link may ask for. A question never travels in a link (any app can open one). */
 const KINDS: readonly EntryKind[] = [

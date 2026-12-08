@@ -343,6 +343,9 @@ class SidekickNativeModule : Module() {
 
     Function("listenStart") { ListenService.startListening(context) }
 
+    // The JS has its listeners in: what the mic heard before that (early start) is handed over.
+    Function("listenJsReady") { MicLoop.jsReady() }
+
     // Listening was on when the app last ran (it stays on after the app is killed and reopened).
     Function("listenWanted") { ListenService.wanted(context) }
 
@@ -696,12 +699,12 @@ class SidekickNativeModule : Module() {
         androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) ==
           android.content.pm.PackageManager.PERMISSION_GRANTED
       if (!granted) throw CodedException("ERR_CAMERA_PERMISSION", "Camera permission not granted", null)
-      dev.sidekick.engine.camera.LiveCapture.configure(dev.sidekick.engine.camera.CaptureConfig.from(cfg))
+      dev.sidekick.engine.camera.LiveCapture.configure(dev.sidekick.engine.camera.CaptureConfig.from(cfg, dev.sidekick.engine.camera.LiveCapture.config))
       ListenService.startCamera(context)
       true
     }
     Function("cameraConfigure") { cfg: Map<String, Any?>? ->
-      val c = dev.sidekick.engine.camera.CaptureConfig.from(cfg)
+      val c = dev.sidekick.engine.camera.CaptureConfig.from(cfg, dev.sidekick.engine.camera.LiveCapture.config)
       StorageGuard.reserveMb = c.reserveMb
       dev.sidekick.engine.camera.LiveCapture.configure(c)
     }

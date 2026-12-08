@@ -39,4 +39,11 @@ class ResidencyTest {
     workers.forEach { it.join() }
     assertEquals(1, most.get())
   }
+
+  @Test
+  fun bothStayLoadedOnlyOnBigPhonesWithMemoryToSpare() {
+    assertTrue(Residency.alone(3700, false)) // iPhone 13 mini-class / 4 GB
+    assertFalse(Residency.alone(7461, false)) // Pixel 5
+    assertTrue(Residency.alone(7461, true)) // Pixel 5 short of memory
+  }
 }
