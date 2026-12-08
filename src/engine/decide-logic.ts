@@ -343,6 +343,15 @@ export const IGNORE_LINE =
  * model has not already called the line a reply to the last exchange (decide.ts). Made-up
  * examples (not bench lines).
  */
+/**
+ * With the live camera on, a heard example of a question about what is in view. A heard "Hey
+ * Sidekick, what does this sign say?" was sorted answer or ignore, never look, 4 of 4 (bench, 7
+ * Dec 2026), though the same words typed went to look: the heard examples above are both about
+ * the world. A rule sentence instead sent 3 of 4 to ignore (run 47938255979).
+ */
+export const HEARD_CAMERA_EXAMPLE =
+  'Request (heard by the microphone, in my voice, with the camera on): Hey Sidekick, what does that label say?\nlook\n';
+
 export const REPLY_IGNORE_LINE =
   'ignore: the microphone heard this just after you answered, with no name said. It is ignore ' +
   'only when it is plainly said to another person or is talk that is not for you. A question, ' +
@@ -807,7 +816,7 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
  * it, and the file is let go (assistant.ts onLeftFile).
  */
 export const FILE_STATE =
-  'with a file attached; a question about what the file says is answer, one about my own life is memory';
+  'with a file attached; a question about what the file says or shows (what is said in it, who or what it mentions, and when) is answer, one about my own life outside it is memory';
 
 export function decidePrompt(
   question: string,
@@ -835,6 +844,9 @@ export function decidePrompt(
   const lines = [
     ...extra.map((t) => `${t.name}: ${t.desc}\n`),
     ...(heard ? [heard.reply ? REPLY_IGNORE_LINE : IGNORE_LINE] : []),
+    ...(heard && !heard.reply && camera && !photo && !screen && !file && !card
+      ? [HEARD_CAMERA_EXAMPLE]
+      : []),
   ];
   const how = heard?.reply
     ? 'heard by the microphone just after your answer'
