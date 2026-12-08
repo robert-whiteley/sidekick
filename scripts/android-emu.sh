@@ -273,7 +273,8 @@ flow_expect_textsize() {
   ask 'Make the text on my phone bigger' || return 1
   sleep 4
   shot expect_textsize
-  has 'Font size|Display size|Text and reading|Accessibility|Display' || { note 'text size: no settings page'; return 1; }
+  # The phone's Settings app in front (Sidekick's own screens also say Display).
+  A shell dumpsys window | grep -a mCurrentFocus | grep -aq 'settings' || { note 'text size: the phone settings are not open'; return 1; }
 }
 
 flow_first_run() {
