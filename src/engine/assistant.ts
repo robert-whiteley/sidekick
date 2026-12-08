@@ -1401,7 +1401,7 @@ async function answerRequest(
   let recall: RecallResult | null = null;
   if (lookNow && !image) {
     const t0 = Date.now();
-    recall = await recallContext(question, lookWanted).catch(() => null);
+    recall = await recallContext(question, lookWanted, undefined, status).catch(() => null);
     if (recall)
       console.log(
         `[look] plan ${recall.mode} frames=${recall.images.length} verify=${recall.verified ?? 0} in ${Date.now() - t0} ms`,

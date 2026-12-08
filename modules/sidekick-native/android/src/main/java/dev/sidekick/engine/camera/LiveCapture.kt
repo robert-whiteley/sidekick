@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.Process
 import android.os.StatFs
+import android.os.SystemClock
 import android.util.Log
 import dev.sidekick.engine.Embedder
 import dev.sidekick.engine.Engines
@@ -119,6 +120,8 @@ object LiveCapture {
   /** The last [RING_MS] of samples as 768 px JPEGs in RAM. */
   private val ring = FrameRing<ByteArray>(RING_MS, RING_BYTES)
   @Volatile private var prevSignature: FloatArray? = null
+  /** One small picture a second for the last hour, for counts ([GlanceStore]); made at the first frame. */
+  @Volatile private var glances: GlanceStore? = null
   /** Kept frames are written one at a time, whether the source's thread or the window timer closes them. */
   private val commitLock = Any()
   private var flusher: ScheduledFuture<*>? = null
@@ -179,6 +182,7 @@ object LiveCapture {
     openTries = 0
     sampler.reset()
     ring.clear()
+    glances?.restart()
     prevSignature = null
     lastSamplerLogAt = 0L
     governor.reset()
@@ -387,6 +391,7 @@ object LiveCapture {
     // Every sample is in the ring, kept as a memory or not: a question is shown what was in view
     // when the wake word was heard, which is rarely a kept frame.
     addToRing(bmp, at, sharp)
+    addGlance(ctx, bmp, at, sig)
     val step = sampler.offer(Sample(at, sharp, Quality.dark(grid), motion, sig, bmp))
     step.dropped.forEach { runCatching { it.payload.recycle() } }
     step.keep?.let { commit(ctx, it) }
@@ -469,6 +474,7 @@ object LiveCapture {
     lastSamplerLogAt = now
     val dropped = sampler.droppedRepeat + sampler.droppedBlurred
     Log.i(TAG, "[sampler] kept=${sampler.kept} dropped=$dropped reason=repeat:${sampler.droppedRepeat},blurred:${sampler.droppedBlurred} of $framesSeen")
+    logGlances()
   }
 
   @Volatile private var lastFullEventAt = 0L
@@ -489,6 +495,36 @@ object LiveCapture {
     if (small !== bmp) small.recycle()
     val bytes = out.toByteArray()
     ring.add(at, bytes.size, sharp, bytes)
+  }
+
+  private fun addGlance(ctx: Context, bmp: Bitmap, at: Long, sig: FloatArray) {
+    val g = glances ?: GlanceStore(File(ctx.cacheDir, "camera-glance")).also { glances = it }
+    if (!g.due(at)) return
+    val t0 = SystemClock.elapsedRealtime()
+    val small = scaled(bmp, GlanceStore.EDGE)
+    val out = ByteArrayOutputStream(32 * 1024)
+    small.compress(Bitmap.CompressFormat.JPEG, GlanceStore.QUALITY, out)
+    if (small !== bmp) small.recycle()
+    safely { g.add(at, sig, out.toByteArray(), SystemClock.elapsedRealtime() - t0) }
+  }
+
+  /** The glances between two times (at most [n], spread; all when [n] ≤ 0), oldest first: {at, path, change}. */
+  fun glanceFrames(fromMs: Long, toMs: Long, n: Int): List<Map<String, Any>> {
+    safely { logGlances() }
+    val inside = glances?.between(fromMs, toMs) ?: emptyList()
+    val picked =
+      if (n <= 0 || inside.size <= n) inside
+      else List(n) { i -> inside[(i * (inside.size - 1).toDouble() / (n - 1).coerceAtLeast(1)).toInt()] }.distinct()
+    return picked.map { mapOf("at" to it.at, "path" to it.path, "change" to it.change.toDouble()) }
+  }
+
+  /** Cost of the glances: size per picture, per hour at one a second, and the CPU to scale and encode one. */
+  private fun logGlances() {
+    val g = glances ?: return
+    if (g.written == 0L) return
+    val (files, onDisk) = g.usage()
+    val kb = g.bytes / 1024.0 / g.written
+    Log.i(TAG, "[glance] written=${g.written} kb/frame=${"%.1f".format(kb)} mb/hour=${"%.0f".format(kb * 3600 / 1024)} encode ms/frame=${g.encodeMs / g.written} window=$files files ${onDisk / 1024} KB")
   }
 
   /** 32×18 brightness grid for [FrameDedupe]. */
