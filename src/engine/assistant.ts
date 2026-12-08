@@ -702,6 +702,11 @@ async function answerRequest(
      * about the file.
      */
     attached?: boolean;
+    /**
+     * With [attached]: the file's parts that best match a question (labelled, with its times),
+     * for a question answered from memory while the file is attached (shared-doc-logic.ts).
+     */
+    fileMatches?: (question: string) => string;
     /** The attached file itself, if it is kept: what "send this" attaches (share.ts). */
     attachedFile?: { path: string; name: string };
     /**
@@ -1355,7 +1360,9 @@ async function answerRequest(
         console.log(`[decide] about the attached file`);
         return { text: '', usedPhoto: null, sources: [], ms: 0, ttftMs: 0, notTool: true };
       }
-      console.log(`[decide] about my own life: answered plainly, the file stays attached`);
+      console.log(
+        `[decide] about my own life: answered with the file's matches, the file stays attached`,
+      );
     }
     lookupWanted = decision.kind === 'lookup';
     newsWanted = decision.kind === 'lookup' && !!decision.news;
@@ -1615,7 +1622,13 @@ async function answerRequest(
   // Saved facts forgotten lately: the answer knows something is gone (never what), so asked
   // about it again it says it isn't saved any more (forget-logic.ts).
   const forgotten = photoNow || aboutApp || toolData ? '' : forgottenNote(Date.now());
-  const nothingKept = (onlyMemory ? (notes ? NOTES_MAY_MISS : NOTHING_KEPT) : '') + forgotten;
+  // A question about my own life with a file attached: the file's best matching parts go with
+  // the memory notes, each under its own label, and the answer takes whichever answers it.
+  const filePart = opts?.attached && memoryWanted ? (opts.fileMatches?.(question) ?? '') : '';
+  if (opts?.attached && memoryWanted)
+    console.log(`[ask] the attached file's matches ${filePart ? 'go with the notes' : 'none'}`);
+  const nothingKept =
+    (onlyMemory && !filePart ? (notes ? NOTES_MAY_MISS : NOTHING_KEPT) : '') + forgotten;
   const conv = conversation();
   if (conv.keepHistory() && chatLoad !== llmLoadCount()) conv.restart(); // the model was reloaded
   const idleBefore = conv.compactReason(Date.now()) === 'idle';
@@ -1639,7 +1652,7 @@ async function answerRequest(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionLine}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionLine}`,
     // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
     // another turn of the same chat.
     async (prompt, t, o) =>

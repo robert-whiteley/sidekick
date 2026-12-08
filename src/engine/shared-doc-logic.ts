@@ -8,6 +8,7 @@ import { extForMime, extOf, type FileType } from '@/files/kinds';
 import type { Sheet } from '@/files/sheet';
 import {
   combinePrompt,
+  lookupPassages,
   notesPrompt,
   NOTHING_FOUND,
   READ_LIMITS,
@@ -365,6 +366,30 @@ export function clockOf(ms: number): string {
   const m = Math.floor((s % 3600) / 60);
   const ss = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+/** Room for the attached file's matches beside the memory notes (characters). */
+export const FILE_MATCH_CHARS = 1_500;
+
+/**
+ * The attached file's passages that best match a question answered from memory, labelled with the
+ * file and what its times are: a question about my own life still has the file in front of it
+ * ("When is Priya mentioned?" about a shared video went to memory and was answered "at 5
+ * o'clock" from a note, video_files W2, 8 Dec 2026). '' when nothing in it matches.
+ */
+export function fileMatchesPart(a: Attachment, question: string): string {
+  const text = a.kind === 'video' ? videoText(a) : (a.text ?? '');
+  if (!text.trim()) return '';
+  const found = lookupPassages([{ label: a.name, text }], question, FILE_MATCH_CHARS);
+  if (!found) return '';
+  const times =
+    a.kind === 'video' || a.kind === 'audio'
+      ? ' A time in [m:ss] is how far into the file it is said or seen, not a time of day.'
+      : '';
+  return `From the attached file "${a.name}" (the parts that best match the question).${times}
+${found.text}
+
+`;
 }
 
 /** A video as text: what its still pictures show, then what is said. */
