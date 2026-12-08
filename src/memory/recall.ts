@@ -290,6 +290,8 @@ export async function recallContext(
         ? await deps.count!(m.path, what)
             .then((reply) => {
               const n = countReply(reply);
+              // Each picture's count, for reading a count miss on the emulator (video_count C3*).
+              console.log(`[recall] count look ${looked}: ${n ?? 'no number'}`);
               if (n != null && n > 0) inOnePicture = Math.max(inOnePicture ?? 0, n);
               return n == null ? !unsure : n > 0;
             })
