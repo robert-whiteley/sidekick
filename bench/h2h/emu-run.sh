@@ -354,6 +354,8 @@ for l in sys.stdin:
     [ -s "$H2H_RUN/$id.answer" ] && break
   done
   shot "h2h-$id"
+  # What was on screen at the end, in the job log (artifacts cannot always be downloaded).
+  sed "s/^/SCREEN $id: /" "$H2H_RUN/$id.screen" | cut -c1-200 | head -60
   # A forget is asked on a card (nothing is removed before the yes): the tap is the person's, as
   # with a message's Send, and not counted against any assistant.
   if has '^Forget$'; then tap '^Forget$' >/dev/null; sleep 3; fi
