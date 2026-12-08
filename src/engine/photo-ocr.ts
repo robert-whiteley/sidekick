@@ -30,6 +30,24 @@ export async function readPhotoText(photoPath: string): Promise<string | null> {
   return formatOcr(r.lines);
 }
 
+/**
+ * Reads under way or done for the camera's view (camera-view.ts), by frame file: the sorter asks
+ * for the frame's text first, and the answer to the same question, with the same frame, takes
+ * that read instead of making it again (the first word of a look took 21.7 s on a Pixel 5).
+ * Each is used once; a few at most.
+ */
+const viewReads = new Map<string, Promise<string | null>>();
+
+/** [readPhotoText] of a live frame, kept for the answer that follows (photoTextOrNull). */
+export function readViewText(photoPath: string): Promise<string | null> {
+  const old = viewReads.get(photoPath);
+  if (old) return old;
+  const read = readPhotoText(photoPath).catch(() => null);
+  viewReads.set(photoPath, read);
+  while (viewReads.size > 3) viewReads.delete(viewReads.keys().next().value as string);
+  return read;
+}
+
 /** The longest a question waits for the text: OCR is a help, never a reason to hang (vc23: 10+ min). */
 export const OCR_WAIT_MS = 15_000;
 
@@ -45,7 +63,9 @@ export async function photoTextOrNull(photoPath: string | null): Promise<string 
       }, OCR_WAIT_MS);
     });
     try {
-      return await Promise.race([readPhotoText(photoPath), late]);
+      const kept = viewReads.get(photoPath);
+      viewReads.delete(photoPath);
+      return await Promise.race([kept ?? readPhotoText(photoPath), late]);
     } finally {
       clearTimeout(timer);
     }

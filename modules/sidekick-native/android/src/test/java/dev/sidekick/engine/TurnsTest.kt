@@ -64,6 +64,29 @@ class TurnsTest {
   }
 
   @Test
+  fun anAnswerAfterTheVoiceStoppedIsNotEchoEvenIfItRepeatsTheChoices() {
+    val t = Turns()
+    t.speaking("Which Sam: Sam Okafor or Sam Lee?", 0)
+    // While it talks, the same words are its own voice.
+    assertTrue(t.isEcho("Sam Lee", 1_000))
+    t.finished(3_000)
+    // Just after it stopped, still the room's tail.
+    assertTrue(t.isEcho("Sam Lee", 3_300))
+    // The user's reply, started after the tail: taken.
+    assertFalse(t.isEcho("Sam Lee.", 4_000))
+    assertFalse(t.isEcho("Sam Okafor", 3_000 + Turns.ECHO_TAIL_MS + 1))
+  }
+
+  @Test
+  fun aNewAnswerBringsEchoSuppressionBack() {
+    val t = Turns()
+    t.speaking("Which Sam: Sam Okafor or Sam Lee?", 0)
+    t.finished(3_000)
+    t.speaking("Texting Sam Lee now.", 10_000)
+    assertTrue(t.isEcho("texting Sam Lee", 12_000))
+  }
+
+  @Test
   fun bargeInDucksOnOnsetAndStopsAfter300ms() {
     val b = BargeIn()
     assertEquals(BargeIn.Action.NONE, b.feed(0.2f))

@@ -216,8 +216,32 @@ share() {
 # ---------- flows ----------
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
-  chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol)
-# Only by name (not in the default list): backup, interp_turns.
+  chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
+  language_packs)
+# language_packs is in the default list (the search group): no model needed.
+# Only by name (not in the default list): backup, interp_turns, photo_referent.
+
+# photo_referent: an older photo, then a newer one; "translate that" and "the latest image" mean
+# the newer one (the owner's phone, 1.1.0: the answer was about the word "that", then the older
+# photo). Run by name: `-f flows=photo_referent` on android-emu/photo-referent.
+flow_photo_referent() {
+  local fail=0
+  share sk-test-sign.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || return 1
+  ask 'What does the sign say?' || return 1
+  share sk-test-advert.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || return 1
+  ask 'What is this?' || return 1
+  ask 'Translate that to French' || return 1
+  shot photo_referent_translate
+  # Some of the advert's words in French, never the older sign's and never a one-word "ceci".
+  has '[Ll]ivre|[Vv]ie|[Aa]mazon' || { note 'translate that: not the advert text'; fail=1; }
+  has 'sentier|chemin|footpath' && { note 'translate that: the older sign'; fail=1; }
+  ask 'No, what does the latest image say' || return 1
+  shot photo_referent_latest
+  has '[Bb]ook|[Aa]mazon' || { note 'latest image: not the advert'; fail=1; }
+  return $fail
+}
 
 flow_first_run() {
   local i
@@ -256,6 +280,30 @@ flow_first_run() {
 flow_interpreter_closed() {
   ask 'Stop the interpreter' || return 1
   wait_for "interpreter isn.t open" 60
+}
+
+# The language packs (src/engine/language-packs.ts): the bench's made-up trip to France (Ask me
+# first: nothing is fetched) gives no card before the stay is long enough, one card with its two
+# buttons after it, none again, and the list holds the real sizes (French 154 MB shared with
+# Spanish and German, Japanese 656 MB); then the page opens and shows what the packs take.
+flow_language_packs() {
+  bench 'run=flows&only=packs'
+  wait_log '\[flows\] \{"step":"packs","ok":true' 120 || { note 'the packs step did not finish'; return 1; }
+  local line fail=0 want
+  line=$(grep -a '\[flows\] {"step":"packs"' "$LOGS/app.log" | tail -1)
+  for want in '"early":true' '"offered":"fr"' '"card":"decision"' '"buttons":\["yes","no"\]' \
+    '"queued":0' '"again":true' '"fr":"154 MB, shared with Spanish, German"' '"ja":"656 MB"'; do
+    echo "$line" | grep -q "$want" || { note "packs: no $want in: $line"; fail=1; }
+  done
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/language-packs'" >/dev/null
+  wait_for 'Language packs use' 60 || fail=1
+  # (Alphabetical with nothing installed: the first rows are on screen, French and Japanese below.)
+  for want in 'Arabic' '250 MB' 'Bulgarian' 'When you travel' 'Automatic'; do
+    has "$want" || { note "the page does not show /$want/"; fail=1; }
+  done
+  shot language_packs
+  home
+  return $fail
 }
 
 flow_pasted_table() {
@@ -543,7 +591,7 @@ flow_screens() {
   local p fail=0
   for p in settings settings/assistant settings/features settings/models settings/phone-search \
     settings/pictures settings/privacy settings/routines settings/camera settings/advanced \
-    settings/connections about storage memory whats-new; do
+    settings/connections settings/language-packs about storage memory whats-new; do
     A shell "am start -a android.intent.action.VIEW -d 'sidekick://$p'" >/dev/null
     sleep 4
     local name=screen-${p//\//-}
@@ -1260,6 +1308,9 @@ diag_memory() {
   # Counts over the glances (one small picture a second): each question's totals, its looks, and their cost.
   grep -aE '\[recall\] glance|\[recall\] count look|\[recall\] [0-9]+ hits' "$LOGS/app.log" 2>/dev/null | tail -100 | cut -c1-200 | sed "s/^/MEMDIAG $1: /"
   grep -a '\[glance\]' "$VLOG" 2>/dev/null | tail -3 | cut -c1-220 | sed "s/^/MEMDIAG $1: /"
+  # How the pictures were indexed (the pace, the wait from capture to searchable) and any description the idle pass wrote.
+  grep -a '\[index\]' "$VLOG" 2>/dev/null | tail -3 | cut -c1-260 | sed "s/^/MEMDIAG $1: /"
+  grep -aE '\[frames\] captioned|\[bg\] photos pass' "$LOGS/app.log" 2>/dev/null | tail -5 | cut -c1-200 | sed "s/^/MEMDIAG $1: /"
 }
 video_ask() {
   local id=$1 q=$2 before from vfrom

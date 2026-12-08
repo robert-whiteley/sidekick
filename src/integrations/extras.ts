@@ -454,21 +454,8 @@ export async function birthdayNamedIn(text: string, now: Date): Promise<string |
   if (!isOn('contacts', 'read') || !isOn('contacts', 'birthdays')) return null;
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { contactNamedIn } = require('./contacts') as typeof import('./contacts');
-  const all = await loadBirthdays().catch((e) => {
-    const m = (
-      e instanceof Error
-        ? `${e.message} ${String((e as { cause?: unknown }).cause ?? '')}`
-        : String(e)
-    )
-      .replace(/\s+/g, ' ')
-      .slice(0, 160);
-    console.log(`[tools] contacts read failed: ${m}`);
-    return null;
-  });
+  const all = await loadBirthdays().catch(() => null);
   const hit = all && contactNamedIn(text, all.map(asMatch));
-  console.log(
-    `[tools] date argument names a contact: ${all?.length ?? 'no contacts access'} with birthdays, ${hit ? 'one named' : 'none named'}`,
-  );
   const b = hit && all.find((x) => x.name === hit.name);
   return b ? `${birthdayLine(b, now)}.` : null;
 }

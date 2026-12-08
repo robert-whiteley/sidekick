@@ -41,6 +41,13 @@ export const MAX_SOURCES = 3;
  * "List of Formula One drivers").
  */
 export const WIKI_RESULTS = 2;
+/**
+ * Wikipedia full-text hits looked at for a quick lookup: each comes with the passage that matched
+ * (list=search snippets), and they are reranked on the phone by how well that passage and the
+ * title match the question (rankCandidates), so a niche fact's page wins over the topic's
+ * best-known page ("Belmira" over "Antioquia Department").
+ */
+export const WIKI_CANDIDATES = 8;
 const QUERY_CHARS = 120;
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -251,6 +258,9 @@ export function webContext(sources: WebSource[], today: Date, again = false): st
     'like [1]. Use only what they say about the very thing asked, not about something else ' +
     'with a similar name, nor an older year when it asks about now. ' +
     'If they disagree, say so and give the newest. ' +
+    'If the question takes for granted something the sources or plain facts show is not so ' +
+    '(a thing that never happened, the wrong person, place or event), say plainly first that ' +
+    'it is not so, and what is. ' +
     (again
       ? 'If they do not hold the answer but show what to search for next, reply with only ' +
         'SEARCH and the words. '
@@ -292,7 +302,9 @@ export function beforeWords(text: string, words: string[]): string {
  * (LOOKUP_OFF_REPLY) in place of a guess.
  */
 export const LOOKUP_HINT =
-  'If you are not sure of a fact this needs, reply with only the word LOOKUP.\n';
+  'If you are not sure of a fact this needs (a name, date, number or anything recent), reply ' +
+  'with only the word LOOKUP. Ideas, suggestions, writing, opinions and advice need no ' +
+  'looking up: answer those yourself.\n';
 
 /** The model asked for a lookup (LOOKUP_HINT): the whole reply, or the word in capitals in it. */
 export const requestsLookup = (text: string) =>

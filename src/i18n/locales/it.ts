@@ -120,6 +120,13 @@ const table: Record<string, string> = {
   'Keep video for': 'Conserva il video per',
   Language: 'Lingua',
   Languages: 'Lingue',
+  'Language packs': 'Pacchetti lingua',
+  'Language packs when travelling': 'Pacchetti lingua in viaggio',
+  'Languages Sidekick can speak and hear without internet.':
+    'Lingue che Sidekick può parlare e capire senza internet.',
+  'Languages your iPhone can speak and hear without internet.':
+    'Lingue che il tuo iPhone può parlare e capire senza internet.',
+  'When you travel': 'Quando viaggi',
   'Large downloads on mobile data': 'Download grandi con dati mobili',
   Licences: 'Licenze',
   'Listen in the background': 'Ascolta in background',

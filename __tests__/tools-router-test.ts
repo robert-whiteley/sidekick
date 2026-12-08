@@ -919,6 +919,19 @@ describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
     expect(JSON.stringify(out)).toMatch(/It is \d/);
     expect(JSON.stringify(out)).not.toContain("don't know the time zone");
   });
+  it('a place the request never says (the model wrote "now") is the time here', async () => {
+    const out = await runTool('time_in', { place: 'now' }, 'What time is it?', quiet, NOW);
+    expect(JSON.stringify(out)).toMatch(/It is \d/);
+    expect(JSON.stringify(out)).not.toContain("don't know the time zone");
+    const tokyo = await runTool(
+      'time_in',
+      { place: 'Tokyo' },
+      'What time is it in Tokyo?',
+      quiet,
+      NOW,
+    );
+    expect(JSON.stringify(tokyo)).toContain('Tokyo');
+  });
   it('a date argument the tool cannot read that names a contact gives their birthday', async () => {
     const { birthdayNamedIn } = jest.requireMock('@/integrations/extras');
     birthdayNamedIn.mockResolvedValue('Ines Varga on 19 December, in 11 days.');

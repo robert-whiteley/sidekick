@@ -8,6 +8,7 @@ import { extForMime, extOf, type FileType } from '@/files/kinds';
 import type { Sheet } from '@/files/sheet';
 import {
   combinePrompt,
+  lookupPassages,
   notesPrompt,
   NOTHING_FOUND,
   READ_LIMITS,
@@ -367,6 +368,30 @@ export function clockOf(ms: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
+/** Room for the attached file's matches beside the memory notes (characters). */
+export const FILE_MATCH_CHARS = 1_500;
+
+/**
+ * The attached file's passages that best match a question answered from memory, labelled with the
+ * file and what its times are: a question about my own life still has the file in front of it
+ * ("When is Priya mentioned?" about a shared video went to memory and was answered "at 5
+ * o'clock" from a note, video_files W2, 8 Dec 2026). '' when nothing in it matches.
+ */
+export function fileMatchesPart(a: Attachment, question: string): string {
+  const text = a.kind === 'video' ? videoText(a) : (a.text ?? '');
+  if (!text.trim()) return '';
+  const found = lookupPassages([{ label: a.name, text }], question, FILE_MATCH_CHARS);
+  if (!found) return '';
+  const times =
+    a.kind === 'video' || a.kind === 'audio'
+      ? ' A time in [m:ss] is how far into the file it is said or seen, not a time of day.'
+      : '';
+  return `From the attached file "${a.name}" (the parts that best match the question).${times}
+${found.text}
+
+`;
+}
+
 /** A video as text: what its still pictures show, then what is said. */
 export function videoText(
   a: Pick<Attachment, 'frameNotes' | 'text' | 'noSpeech' | 'screenText' | 'about'>,
@@ -380,12 +405,21 @@ export function videoText(
   return parts.join('\n\n');
 }
 
-/** "[0:12] Speaker 1: …" with one speaker's lines in a row joined. */
+/** One speaker's lines are joined into one stamped line while they start within this (ms). */
+export const TRANSCRIPT_JOIN_MS = 10_000;
+
+/**
+ * "[0:12] Speaker 1: …" with one speaker's lines in a row joined, but never over more than
+ * TRANSCRIPT_JOIN_MS: joined without limit, a video with one voice became one line stamped [0:02],
+ * and "When is Priya mentioned?" (said at 0:52) was answered "at [0:02]" (video_files W2, 8 Dec
+ * 2026).
+ */
 export function transcriptText(lines: TranscriptLine[]): string {
   const merged: TranscriptLine[] = [];
   for (const l of lines) {
     const last = merged[merged.length - 1];
-    if (last && last.speaker === l.speaker) last.text = `${last.text} ${l.text}`;
+    if (last && last.speaker === l.speaker && l.at - last.at < TRANSCRIPT_JOIN_MS)
+      last.text = `${last.text} ${l.text}`;
     else merged.push({ ...l });
   }
   return merged.map((l) => `[${clockOf(l.at)}] ${l.speaker}: ${l.text}`).join('\n');

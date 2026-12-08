@@ -6,6 +6,7 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
 import android.view.KeyEvent
+import dev.sidekick.engine.Voice
 
 /**
  * Headphone / Bluetooth button → ask. While on (walk mode, or Listen with headphones), Sidekick
@@ -30,6 +31,7 @@ object MediaButtons {
         release()
       }
       session = null
+      playing = false
       return
     }
     if (session != null) return
@@ -47,16 +49,38 @@ object MediaButtons {
         }
       },
     )
+    // Holding the session for the button is not playing: PAUSED until Sidekick actually speaks.
+    playing = Voice.holding()
+    applyState(s)
+    s.isActive = true
+    session = s
+  }
+
+  private fun applyState(s: MediaSession) {
     s.setPlaybackState(
       PlaybackState.Builder()
         .setActions(PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
           PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS)
-        .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
+        .setState(stateFor(playing), PlaybackState.PLAYBACK_POSITION_UNKNOWN, speedFor(playing))
         .build(),
     )
-    s.isActive = true
-    session = s
   }
+
+  /**
+   * Keeps the session honest: PLAYING only while Sidekick's own voice is speaking, PAUSED the
+   * rest of the time (answer ended, stopped, errored, or only forwarding keys to another app).
+   */
+  @Synchronized
+  fun setPlaying(on: Boolean) {
+    playing = on
+    session?.let { applyState(it) }
+  }
+
+  @Volatile private var playing = false
+
+  fun stateFor(playing: Boolean): Int = if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
+
+  fun speedFor(playing: Boolean): Float = if (playing) 1f else 0f
 
   fun actionFor(keyCode: Int): String? =
     when (keyCode) {

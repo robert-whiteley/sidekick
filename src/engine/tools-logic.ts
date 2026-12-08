@@ -135,7 +135,7 @@ export const LENS_TOOL: ToolSpec = {
  */
 export const PICTURE_TOOL: ToolSpec = {
   name: 'make_picture',
-  desc: 'draw or paint a picture or image, or a video or animation asked for (not a chart)',
+  desc: 'draw a picture or invent a video or animation (not a chart or real footage)',
   kind: 'info',
   args: {
     kind: oneOf(['picture', 'video'], false, 'video for a video or animation'),
@@ -861,7 +861,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'camera',
-    desc: 'switch the live camera on or off, or take a photo or a short video with it',
+    desc: 'switch the live camera on or off, or film or photograph what is in front',
     kind: 'action',
     args: {
       on: bool(false),
@@ -980,7 +980,9 @@ export const TOOLS: ToolSpec[] = [
     name: 'time_in',
     desc: 'the time now, here or in another city or country',
     kind: 'info',
-    args: { place: s('city or country; left out for the time here') },
+    args: {
+      place: s('a city or country the request names; leave out when it names none (the time here)'),
+    },
   },
   {
     name: 'remember',
@@ -1004,10 +1006,10 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'translate',
-    desc: 'translate text into another language, or interpret a spoken conversation with someone who speaks it, or subtitle the video or audio my phone is playing',
+    desc: 'translate text into another language, or interpret a spoken conversation in it, or subtitle the video or sound my phone is playing, or download a language pack ("get French")',
     kind: 'action',
     args: {
-      text: s('the text, or empty for the text in the photo'),
+      text: s('the text, or empty for the text in a photo (sent now or earlier in this chat)'),
       // "Open the interpreter, Japanese and English": both are passed and the phone keeps the
       // one that isn't the owner's (interpreter-logic.ts theirLanguage).
       to: req('language; to talk with someone, every language named'),
@@ -1020,6 +1022,11 @@ export const TOOLS: ToolSpec[] = [
       playing: {
         type: 'boolean',
         desc: 'true for subtitles of the video or audio my phone is playing',
+      },
+      // "Download French": the language's offline pack (language-packs.ts), nothing to translate.
+      offline: {
+        type: 'boolean',
+        desc: 'true to download the language for offline use (nothing to translate)',
       },
     },
   },
@@ -1330,9 +1337,10 @@ export function fillPrompt(
   now: Date,
   tool: ToolSpec,
   previous?: { q: string; a: string },
+  recent = '',
 ): string {
   return `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
-${previous ? `${earlierLine(previous)}\n` : ''}Request: ${JSON.stringify(question)}
+${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(question)}
 Tool: ${catalogText([tool])}
 
 Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say. If this tool does not fit the request, reply {"none":true}.`;
@@ -1366,13 +1374,14 @@ export function fillRetryPrompt(
   tool: ToolSpec,
   error: string,
   previous?: { q: string; a: string },
+  recent = '',
 ): string {
   const args = Object.entries(tool.args).map(
     ([n, a]) =>
       `- ${argLine(n, a).replace(/^(\w+)\?/, '$1')}, ${a.required ? 'required' : 'optional'}`,
   );
   return `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
-${previous ? `${earlierLine(previous)}\n` : ''}Request: ${JSON.stringify(question)}
+${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(question)}
 Tool ${tool.name}, to ${tool.desc}.
 Arguments:
 ${args.join('\n') || '(none)'}

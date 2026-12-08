@@ -9,12 +9,15 @@
  * Also writes dump.json (the system prompt and each case's prompt as the app built them, with
  * the tool lines) for the sorter variants in flows/ (sorter_flows.py).
  */
+import { REFERENT_CASES } from './referent-cases';
 import { writeFileSync } from 'fs';
 
 import { decideRequest } from '@/engine/decide';
 import { DECIDE_TOOLS, decisionLabel, heardLine, type Heard } from '@/engine/decide-logic';
 import type { DeviceState } from '@/engine/device-tools-logic';
 import { askLlm } from '@/engine/llm';
+import { captionsContext } from '@/engine/captions-logic';
+import { viewLine } from '@/memory/photo-text';
 
 import { CASES } from '../answers/cases';
 import { DECIDE_CASES } from '../answers/decide-cases';
@@ -48,8 +51,11 @@ type Item = {
   id: string;
   q: string;
   want: string[];
-  group: 'bench' | 'extra' | 'follow' | 'after' | 'device' | 'card' | 'heard' | 'window';
+  group:
+    'referent' | 'bench' | 'extra' | 'follow' | 'after' | 'device' | 'card' | 'heard' | 'window';
   prev?: { q: string; a: string };
+  /** The list of things the chat dealt with lately (referents-logic.ts). */
+  recent?: string;
   /** The app state the request comes in (decide.ts `device`), and a screenshot or photo with it. */
   device?: DeviceState;
   photo?: boolean;
@@ -63,6 +69,29 @@ type Item = {
   heard?: Heard;
 };
 
+// What the captions screen heard just before (captionsContext, as assistant.ts tells the sorter).
+const HEARD_CAPTIONS = captionsContext(
+  'You: Can we move the review to Thursday? Speaker 2: Thursday works, but the room is booked until noon so make it two o clock.',
+  1,
+  false,
+  2,
+);
+
+// What the camera's text read gives the sorter for the cards of the h2h camera rows (OCR of the
+// card, as the app's camera-view.ts reads it).
+const VIEW = {
+  wifi: viewLine('Guest Wi-Fi · Network: Harbour-Guest · Password: kelp-7731'),
+  menu: viewLine(
+    'Café du Port · Croissant 2,80 · Croque-monsieur 9,00 · Soupe du jour 6,50 · Tarte aux pommes 5,00',
+  ),
+  board: viewLine(
+    'Departures · 14:50 Bristol Temple Meads Platform 3 · 15:05 Cardiff Central Platform 7 · 15:20 Swansea Platform 2',
+  ),
+  warranty: viewLine(
+    'WARRANTY CARD · Kettle model KT-200 · Warranty valid until 30 November 2026 · Keep this card with your receipt',
+  ),
+  sign: viewLine('FIRE EXIT · KEEP CLEAR'),
+};
 // Made up. Own-life questions the web check once sent to a lookup: memory, so an answer.
 const OWN: [string, string][] = [
   ['own-passport', 'Is my passport still valid?'],
@@ -109,8 +138,8 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['pix-steps-near', 'Did you add the walk to my calendar?', ['do:activity']],
   ['pix-find-photos', 'Find my photos', ['do:find_on_phone']],
   ['pix-find-pdf', 'Find the PDF', ['do:find_on_phone']],
-  // Pixel 5, d00fc85: "make a 5-second video" made a still picture. Sidekick makes no video: said, not drawn.
-  ['pix-video', 'Make a 5-second video of a cat on a skateboard', ['answer']],
+  // Pixel 5, d00fc85: "make a 5-second video" made a still picture. make_picture takes kind video and says plainly it can't (tools.ts).
+  ['pix-video', 'Make a 5-second video of a cat on a skateboard', ['do:make_picture']],
   ['pix-video-near', 'Draw a cat on a skateboard', ['do:make_picture']],
   ['seek-back', 'Go back 15 seconds', ['do:media']],
   ['seek-ahead', 'Skip ahead 30 seconds', ['do:media']],
@@ -301,7 +330,7 @@ const APP: [
   string,
   string,
   string[],
-  { prev?: { q: string; a: string }; device?: { cameraOn?: boolean } }?,
+  { prev?: { q: string; a: string }; device?: DeviceState }?,
 ][] = [
   // After the live feed stopped its last view is kept, so the sorter is told the camera is on
   // (assistant.ts): a hint on the answer before is the camera looking again, not a phone search.
@@ -323,6 +352,175 @@ const APP: [
       device: { cameraOn: true },
     },
   ],
+  // Live camera pointed at a card on a screen (Pixel 5, build 25, 8 Dec): a Wi-Fi password went to
+  // the Wi-Fi settings, a menu price was answered from the chat, a platform to the location tool.
+  // Made up in other words; the settings, places and chat stay theirs with the camera on.
+  ...(
+    [
+      ["What's the Wi-Fi password?", 'do:look'],
+      ['What is the network name and password for the guest Wi-Fi?', 'do:look'],
+      ['Can you read me the wifi code?', 'do:look'],
+      ['What is the SSID?', 'do:look'],
+    ] as [string, string][]
+  ).map(([q, w], i): [string, string, string[], { device: DeviceState }] => [
+    `card-wifi${i + 1}`,
+    q,
+    [w],
+    { device: { cameraOn: true, view: VIEW.wifi } },
+  ]),
+  ...(
+    [
+      ['How much is the croque-monsieur and what is it?', 'What is the price of a croissant?'],
+      ['What does the soup of the day cost?', 'How much is the croissant?'],
+      ['How much is the tarte and what is in it?', 'What does the croissant cost?'],
+    ] as [string, string][]
+  ).map(
+    (
+      [q, pq],
+      i,
+    ): [
+      string,
+      string,
+      string[],
+      { prev: { q: string; a: string }; device: { cameraOn: boolean } },
+    ] => [
+      `card-menu${i + 1}`,
+      q,
+      ['do:look'],
+      {
+        prev: { q: pq, a: 'The croissant costs 2.80 euros.' },
+        device: { cameraOn: true },
+      },
+    ],
+  ),
+  ...(
+    [
+      ['Which platform for Cardiff, and when does it leave?'],
+      ['What platform is the Bristol train on?'],
+      ['When is the next train to Cardiff and from which platform?'],
+      ['Which gate is my flight and when does it board?'],
+    ] as [string][]
+  ).map(([q], i): [string, string, string[], { device: DeviceState }] => [
+    `card-board${i + 1}`,
+    q,
+    ['do:look'],
+    { device: { cameraOn: true, view: VIEW.board } },
+  ]),
+  // The same asked straight after the exchange before it in the run (the earlier one is in the
+  // sorter's prompt when the reply pass says this answers it).
+  [
+    'card-wifi-after',
+    "What's the Wi-Fi password?",
+    ['do:look'],
+    {
+      prev: { q: 'Split that between three people', a: 'Each person pays about 2.07.' },
+      device: { cameraOn: true, view: VIEW.wifi },
+    },
+  ],
+  [
+    'card-wifi-after2',
+    'What is the guest network called and what is its password?',
+    ['do:look'],
+    {
+      prev: { q: 'What is the total on this receipt?', a: 'The total on the receipt is 6.20.' },
+      device: { cameraOn: true, view: VIEW.wifi },
+    },
+  ],
+  [
+    'card-board-after',
+    'Which platform for Cardiff, and when does it leave?',
+    ['do:look'],
+    {
+      prev: {
+        q: 'How much is the croque-monsieur and what is it?',
+        a: 'The croque-monsieur costs 9 euros. It is a toasted ham and cheese sandwich.',
+      },
+      device: { cameraOn: true, view: VIEW.board },
+    },
+  ],
+  [
+    'card-board-after2',
+    'What time does the next train leave and from which platform?',
+    ['do:look'],
+    {
+      prev: { q: 'How many stars are there?', a: 'There are 5 stars.' },
+      device: { cameraOn: true, view: VIEW.board },
+    },
+  ],
+  [
+    'card-warranty',
+    'Is this still under warranty?',
+    ['do:look'],
+    { device: { cameraOn: true, view: VIEW.warranty } },
+  ],
+  // Near misses with the camera on: the phone's settings, places near me and the chat stay theirs.
+  [
+    'card-neg-wifi',
+    'Turn off the Wi-Fi',
+    ['do:phone_setting'],
+    { device: { cameraOn: true, view: VIEW.wifi } },
+  ],
+  [
+    'card-neg-wifi2',
+    'Open the Wi-Fi settings',
+    ['do:phone_setting'],
+    { device: { cameraOn: true, view: VIEW.wifi } },
+  ],
+  [
+    'card-neg-places',
+    'Where is the nearest train station?',
+    ['do:location', 'do:navigate', 'lookup'],
+    { device: { cameraOn: true, view: VIEW.board } },
+  ],
+  [
+    'card-neg-timer',
+    'Set a timer for 5 minutes',
+    ['do:timer'],
+    { device: { cameraOn: true, view: VIEW.sign } },
+  ],
+  [
+    'card-neg-fact',
+    'How many legs does a spider have?',
+    ['answer'],
+    { device: { cameraOn: true, view: VIEW.wifi } },
+  ],
+  [
+    'card-neg-word',
+    'What does the word serendipity mean?',
+    ['answer'],
+    { device: { cameraOn: true, view: VIEW.menu } },
+  ],
+  [
+    'card-neg-weather',
+    "What's the weather like in Leeds tomorrow?",
+    ['do:weather', 'lookup'],
+    { device: { cameraOn: true, view: VIEW.board } },
+  ],
+  [
+    'card-neg-chat',
+    'And how much was that again?',
+    ['answer', 'do:repeat'],
+    {
+      prev: { q: 'What is the price of a croissant?', a: 'The croissant costs 2.80 euros.' },
+      device: { cameraOn: false },
+    },
+  ],
+  // Right after Live captions (Pixel 5, 8 Dec): "What did I just hear?" reopened the captions screen.
+  ...(
+    [
+      ['What did I just hear?', ['answer', 'do:recap', 'do:play_recording']],
+      ['What did they just say?', ['answer', 'do:recap', 'do:play_recording']],
+      ['What was the time they agreed on?', ['answer', 'do:recap']],
+      ['Show live captions', ['do:listening']],
+      ['Open the captions screen', ['do:listening']],
+      ['Set a timer for 5 minutes', ['do:timer']],
+    ] as [string, string[]][]
+  ).map(([q, want], i): [string, string, string[], { device: DeviceState }] => [
+    `cap-after${i + 1}`,
+    q,
+    want,
+    { device: { captions: HEARD_CAPTIONS } },
+  ]),
   // Live captions (made up): the captions screen is the listening tool's.
   ['cap-live', 'Show live captions', ['do:listening']],
   ['cap-subs', 'Put up subtitles of what the people around me are saying', ['do:listening']],
@@ -332,6 +530,17 @@ const APP: [
   ['sub-video', 'Subtitle this video in English, it is in German', ['do:translate']],
   ['sub-playing', 'Translate what my phone is playing into English', ['do:translate']],
   ['sub-podcast', 'Show English subtitles for this Spanish podcast', ['do:translate']],
+  // A language for offline use (made up): the translate tool's `offline`, as subtitles are its `playing`.
+  ['pack-french', 'Download French', ['do:translate']],
+  [
+    'pack-japan',
+    "I'm going to Tokyo next week, get Japanese so it works offline",
+    ['do:translate'],
+  ],
+  ['pack-offline', 'Can you download the German language pack?', ['do:translate']],
+  ['pack-ita', 'Get the Italian pack before my trip', ['do:translate']],
+  ['pack-korean', 'Please install Korean for offline translation', ['do:translate']],
+  ['pack-spanish', "I'm flying to Madrid, can you grab Spanish ahead of time?", ['do:translate']],
   // Meeting notes (made up): the recap tool's, as a time span's or a topic's summary is.
   ['meet-notes', 'Give me the notes from that meeting', ['do:recap']],
   ['meet-actions', 'What were the action items from the conversation I just had?', ['do:recap']],
@@ -1062,6 +1271,15 @@ const ITEMS: Item[] = [
     device: answered,
     group: 'follow' as const,
   })),
+  ...REFERENT_CASES.map(([id, q, prev, recent, want]) => ({
+    id,
+    q,
+    want,
+    prev,
+    ...(process.env.DECIDE_NO_RECENT === '1' ? {} : { recent }),
+    device: answered,
+    group: 'referent' as const,
+  })),
   ...DEVICE.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'device' as const })),
   ...CARD.map(([id, q, want, card]) => ({ id, q, want, card, group: 'card' as const })),
   ...HEARD.map(([id, q, line, voice, want]) => ({
@@ -1111,6 +1329,7 @@ test('decide', async () => {
       rp.reset(it.id);
       const r = await decideRequest(it.q, {
         ...(it.prev ? { previous: it.prev } : {}),
+        ...(it.recent ? { recent: it.recent } : {}),
         ...(it.device ? { device: it.device } : {}),
         ...(it.photo ? { photo: true } : {}),
         ...(it.file ? { file: true } : {}),
@@ -1157,6 +1376,7 @@ test('decide', async () => {
     const extra = ITEMS.filter((it) => it.group === 'extra');
     const follow = ITEMS.filter((it) => it.group === 'follow');
     const after = ITEMS.filter((it) => it.group === 'after');
+    const referent = ITEMS.filter((it) => it.group === 'referent');
     const device = ITEMS.filter((it) => it.group === 'device');
     const cards = ITEMS.filter((it) => it.group === 'card');
     const heard = ITEMS.filter((it) => it.group === 'heard');
@@ -1168,6 +1388,7 @@ test('decide', async () => {
         `held out ${frac(count(held, r), held.length)}), own life and bugs ` +
         `${frac(count(extra, r), extra.length)}, follow-ups ${frac(count(follow, r), follow.length)}, ` +
         `after an unrelated exchange ${frac(count(after, r), after.length)}, ` +
+        `"that"/"it"/"the latest" ${frac(count(referent, r), referent.length)}, ` +
         `state tools ${frac(count(device, r), device.length)}, ` +
         `with a card waiting ${frac(count(cards, r), cards.length)}, ` +
         `heard with its name ${frac(count(heard, r), heard.length)}, ` +

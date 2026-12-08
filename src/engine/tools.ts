@@ -1126,8 +1126,13 @@ async function toolOutcome(
         : computed(out, '');
     }
     case 'time_in':
-      // No place: the time here, from the phone's clock.
-      if (!str(a.place).trim()) {
+      // No place: the time here, from the phone's clock. A place the request never says is not
+      // one ("What time is it?" came back with place "now": "I don't know the time zone of now",
+      // Pixel 5, 8 Dec): the time here.
+      if (
+        !str(a.place).trim() ||
+        !question.toLowerCase().includes(str(a.place).trim().toLowerCase())
+      ) {
         return computed(
           `It is ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`,
           '',
@@ -1154,6 +1159,12 @@ async function toolOutcome(
         };
       return rememberFact(str(a.fact).replace(/[.!]+$/, ''), ctx.ask ?? defaultAsk);
     case 'translate': {
+      // "Download French": the language's offline pack, on Wi-Fi unless the owner says otherwise.
+      if (a.offline === true && !ctx.routine) {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { getPackByName } = require('./language-packs') as typeof import('./language-packs');
+        return { kind: 'reply', text: await getPackByName(str(a.to)) };
+      }
       if (a.talk === true && !ctx.routine)
         return { kind: 'reply', text: openInterpreter(str(a.to)) };
       // Subtitles for what the phone plays: the captions screen opens, where Android asks.
@@ -1346,13 +1357,17 @@ export type ToolPick = {
 export async function fillTool(
   question: string,
   tool: string,
-  ctx: Pick<RouteContext, 'now' | 'ask'> & { previous?: { q: string; a: string } } = {},
+  ctx: Pick<RouteContext, 'now' | 'ask'> & {
+    previous?: { q: string; a: string };
+    /** What the chat dealt with lately (referents-logic.ts), for "that" and "it". */
+    recent?: string;
+  } = {},
 ): Promise<ToolPick | null> {
   const spec = toolByName(tool);
   if (!spec) return null;
   const t0 = Date.now();
   const ask = ctx.ask ?? defaultAsk;
-  const prompt = fillPrompt(question, ctx.now ?? new Date(), spec, ctx.previous);
+  const prompt = fillPrompt(question, ctx.now ?? new Date(), spec, ctx.previous, ctx.recent);
   type Try = { reply: string; none?: boolean; args?: Record<string, unknown>; error?: string };
   const tryOnce = async (p: string): Promise<Try> => {
     const reply = await ask(p, ROUTER_SYSTEM, 140).catch(() => '');
@@ -1375,7 +1390,7 @@ export async function fillTool(
   if (r.error && r.error !== TO_USER) {
     const first = r.args;
     r = await tryOnce(
-      fillRetryPrompt(question, ctx.now ?? new Date(), spec, r.error, ctx.previous),
+      fillRetryPrompt(question, ctx.now ?? new Date(), spec, r.error, ctx.previous, ctx.recent),
     );
     // The retry may answer only the argument it was asked about: the first reply's others stay.
     if (r.error === 'unparsed' || r.none) {

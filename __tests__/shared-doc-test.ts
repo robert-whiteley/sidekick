@@ -3,6 +3,7 @@ import { parseShared, sharedKind } from '@/engine/share-in';
 import {
   combinePrompt,
   clockOf,
+  fileMatchesPart,
   DOC_LIMITS,
   docLabel,
   docParts,
@@ -128,6 +129,15 @@ describe('who said what in a recording', () => {
       'Someone',
     ]);
     expect(transcriptText(t).split('\n')[0]).toBe('[0:00] Speaker 1: Hello all.');
+    // One voice all through keeps its times: lines more than 10 s apart are stamped on their own.
+    const one = [0, 3_000, 30_000, 52_000].map((at, i) => ({
+      at,
+      speaker: 'Speaker 1',
+      text: `l${i}`,
+    }));
+    expect(transcriptText(one)).toBe(
+      '[0:00] Speaker 1: l0 l1\n[0:30] Speaker 1: l2\n[0:52] Speaker 1: l3',
+    );
     expect(recordingReadyLine('m.m4a', t, 65000)).toContain('1:05, 3 voices');
   });
   it('parses lines and skips bad ones', () => {
@@ -148,5 +158,27 @@ describe('web pages in the online queue', () => {
     expect(jobExpired(j, 2 * 86400_000)).toBe(false);
     expect(jobExpired(j, 4 * 86400_000)).toBe(true);
     expect(queuedLine('page')).toContain('online');
+  });
+});
+
+describe('the attached file beside a question answered from memory', () => {
+  const video = {
+    kind: 'video' as const,
+    name: 'walk.mp4',
+    at: 1,
+    text: '[0:08] Speaker 1: Turn left past the school.\n[0:30] Speaker 1: Remember to buy oat milk.\n[0:52] Speaker 1: I need to call Priya at 5.\n[1:10] Speaker 1: The dentist is ahead.',
+    screenText: '[0:38] PERMIT HOLDERS ONLY',
+  };
+
+  test('its best matching part with the time into the file, labelled as the file', () => {
+    const part = fileMatchesPart(video, 'When is Priya mentioned?');
+    expect(part).toMatch(/^From the attached file "walk.mp4"/);
+    expect(part).toContain('[0:52] Speaker 1: I need to call Priya at 5.');
+    expect(part).toContain('not a time of day');
+  });
+
+  test('nothing in it matches: nothing', () => {
+    expect(fileMatchesPart(video, 'Where did I park?')).toBe('');
+    expect(fileMatchesPart({ kind: 'text', name: 'n.txt', at: 1 }, 'Priya?')).toBe('');
   });
 });

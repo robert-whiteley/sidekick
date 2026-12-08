@@ -93,6 +93,13 @@ class UsbLogicTest {
     assertEquals(AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioRouteLogic.TYPE_BLE_SPEAKER)
   }
 
+  @Test fun mediaSessionOnlyPlayingWhileSpeaking() {
+    assertEquals(android.media.session.PlaybackState.STATE_PLAYING, MediaButtons.stateFor(true))
+    assertEquals(android.media.session.PlaybackState.STATE_PAUSED, MediaButtons.stateFor(false))
+    assertEquals(1f, MediaButtons.speedFor(true), 0f)
+    assertEquals(0f, MediaButtons.speedFor(false), 0f)
+  }
+
   @Test fun mediaKeys() {
     assertEquals("ask", MediaButtons.actionFor(android.view.KeyEvent.KEYCODE_HEADSETHOOK))
     assertEquals("ask", MediaButtons.actionFor(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))

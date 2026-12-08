@@ -594,7 +594,7 @@ const COLD_GLOSS: Record<string, string> = {
   look: 'what the live camera sees now, or look again at its last view',
   watch: 'tell me when the camera sees something',
   find_phone: 'ring this phone',
-  speech_speed: 'how fast you speak (speech speed)',
+  speech_speed: 'how fast you speak',
   listening: 'start or stop listening around me',
   camera: 'live camera on or off, or take a photo or video with it',
   camera_setting:
@@ -608,7 +608,7 @@ const COLD_GLOSS: Record<string, string> = {
   date: 'dates: weekday of a date, days until, leap years',
   time_in: 'the time in another place',
   remember: 'remember or forget a fact I tell you',
-  translate: 'translate, or interpret a conversation',
+  translate: 'translate, interpret a conversation, or download a language pack',
   interpreter: 'stop the interpreter or change its language',
   repeat: 'say the last answer again',
   play_recording: 'hear again what someone said near me (the recording)',
@@ -726,7 +726,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Ring at 5:45 tomorrow so I wake up', 'alarm'],
   ['Remind me to call the bank at 3', 'reminder'],
   ['At 8 tonight read me the headlines', 'routine'],
-  ['Switch the camera on', 'camera'],
+  ['Film a clip of the garden', 'camera'],
   ['Use the back camera and lower the frame rate', 'camera_setting'],
   // The Ask camera's zoom and self-timer went to look and timer (cloud bench, 5 Dec).
   ['Zoom out and set a 10 second self-timer', 'camera_setting'],
@@ -755,7 +755,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   // A word problem about times is answered, not a calendar or a sum (with all of wave 2 the
   // meeting-end and train questions went to calendar and calculate; cloud bench, 30 Nov).
   ['A flight leaves at 6:10 and takes 3 hours. When does it land?', 'answer'],
-  ['Make a 10 second video of a dragon', 'answer'],
+  ['Make a 10 second dragon video', 'make_picture'],
   ['What is the price of gold right now?', 'lookup'],
   ["What's in the news about AI today?", 'news'],
   ['When does my insurance renew?', 'memory'],
@@ -767,6 +767,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Delete everything from today', 'app_setting'],
   ['What did I eat on Sunday?', 'memory'],
   ['Wake me at quarter past six', 'alarm'],
+  ['Get Italian ready to use offline', 'translate'],
   ['Have I got anything on this Thursday?', 'calendar'],
   // The app's own chat, data and controls (phone feedback on 1.0.1; docs/BENCH.md).
   ['Wipe this conversation off the screen', 'new_chat'],
@@ -775,8 +776,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['List the people you have saved', 'show_saved'],
   ['What was in the picture I sent a minute ago?', 'last_photo'],
   ['What can you see at the moment?', 'look'],
-  ['How many cyclists did I pass?', 'look'],
-  ['What else are you able to do?', 'help'],
   // Its own settings for a goal, and itself as the phone's assistant (sorter misses, wave 1).
   ['Which of your settings should I change so you answer faster?', 'help'],
   ['Be this phone’s assistant app from now on', 'app_setting'],
@@ -842,6 +841,12 @@ export function decidePrompt(
   heard?: Heard,
   /** A confirmation card waits for the user's OK (CARD_STATE). */
   card = false,
+  /** With the live camera on: what its view shows (viewLine), said before the request. */
+  view = '',
+  /** What the captions screen heard lately (captionsContext), said before the request. */
+  captions = '',
+  /** The few things the chat dealt with lately (referentsLine): what "that" can mean. */
+  recent = '',
 ): string {
   const lines = [
     ...extra.map((t) => `${t.name}: ${t.desc}\n`),
@@ -869,15 +874,17 @@ export function decidePrompt(
             : '';
   const line =
     also +
+    (camera && !card && !screen && !photo && !file ? view : '') +
+    (!card && !screen && !photo && !file ? captions : '') +
     (heard
       ? `Request (${how}${VOICE_WORDS[heard.voice]}${state ? `, ${state}` : ''}): ${heard.line}`
       : `Request${state ? ` (${state})` : ''}: ${question}`);
-  if (!previous) return line;
+  if (!previous) return recent + line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (
     `Earlier, for context only: I asked "${clip(previous.q, 200)}" and you replied ` +
     `"${clip(previous.a, 240)}"
-${line}`
+${recent}${line}`
   );
 }
 

@@ -127,7 +127,7 @@ jobs:
                   ('chat', 'interpreter_closed pasted_table settings_by_voice delete_confirm recording_play qol'),
                   ('files', 'file_types'),
                   ('online', 'web_no offline_queue'),
-                  ('search', 'folder_search send_queue'),
+                  ('search', 'folder_search send_queue language_packs'),
                   ('phone', 'chat_phone chat_control'),
                   ('trust', 'chat_trust chat_start cold_start'),
                   ('chatfiles', 'chat_files chat_calendar chat_calendar_odd'),

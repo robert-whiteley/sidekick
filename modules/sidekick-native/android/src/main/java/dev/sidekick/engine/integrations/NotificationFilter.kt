@@ -35,8 +35,14 @@ object NotificationFilter {
     visibility: Int,
     ongoing: Boolean,
     groupSummary: Boolean,
+    ownDownload: Boolean = false,
   ): Boolean =
-    pkg != own && pkg !in blocked && visibility != VISIBILITY_SECRET && !ongoing && !groupSummary
+    pkg != own &&
+      pkg !in blocked &&
+      visibility != VISIBILITY_SECRET &&
+      !ongoing &&
+      !groupSummary &&
+      !ownDownload
 
   private const val FLAG_ONGOING_EVENT = 0x2
   private const val FLAG_FOREGROUND_SERVICE = 0x40
@@ -53,4 +59,16 @@ object NotificationFilter {
       flags and (FLAG_ONGOING_EVENT or FLAG_FOREGROUND_SERVICE) != 0 ||
       category == CATEGORY_PROGRESS ||
       progressMax > 0
+
+  /** The system downloader's package: it posts "Download complete" for every app's downloads. */
+  private const val DOWNLOADS_PKG = "com.android.providers.downloads"
+
+  /**
+   * True for the system downloader's notice of a download Sidekick started itself (a model file):
+   * the downloader posts it, not Sidekick, so the own-package rule misses it and "What did I miss"
+   * listed "Download complete" for every model file. [ownTitles] are the titles Sidekick gave its
+   * downloads (Downloads.ownTitles).
+   */
+  fun ownDownload(pkg: String, title: String?, ownTitles: Set<String>): Boolean =
+    pkg.startsWith(DOWNLOADS_PKG) && title != null && title.trim() in ownTitles
 }

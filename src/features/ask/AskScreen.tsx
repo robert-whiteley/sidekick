@@ -274,7 +274,7 @@ import {
   shareSheet,
   watchRecordings,
 } from '@/engine/shared-doc';
-import type { Attachment } from '@/engine/shared-doc-logic';
+import { fileMatchesPart, type Attachment } from '@/engine/shared-doc-logic';
 import { askCameraState, setAskShot, setShooter } from '@/engine/ask-camera';
 import {
   clipName,
@@ -1473,6 +1473,7 @@ export function AskScreen({
     // The kept copy of a PDF, text or sheet (what "send this" would attach).
     if (a?.keptPath) SidekickNative.deleteFile(a.keptPath);
     a?.screenFrames?.forEach((f) => SidekickNative.deleteFile(f.path));
+    a?.pictureFrames?.forEach((f) => SidekickNative.deleteFile(f.path));
     // A long PDF's copy, kept until all of it was read.
     if (a?.kind === 'pdf' && a.path && a.path !== a.keptPath) SidekickNative.deleteFile(a.path);
     // Selected text: the other app gets nothing back, and its waiting step closes.
@@ -2174,6 +2175,8 @@ export function AskScreen({
         answerQuestion(modelQ, null, onAnswerText, {
           ...opts,
           attached: true,
+          // A question answered from memory still has the file's best matching parts with it.
+          fileMatches: att ? (q: string) => fileMatchesPart(att, q) : undefined,
           // What "send this" attaches: the kept file, or the picture itself (share.ts).
           attachedFile: att?.keptPath
             ? { path: att.keptPath, name: att.name }

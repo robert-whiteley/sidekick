@@ -115,7 +115,7 @@ const crowd = Array.from({ length: 30 }, (_, i) => ({
   text: '',
 }));
 
-test('nothing stood out: the nearest two are checked by Gemma, and a clear yes is the answer', async () => {
+test('nothing stood out: the nearest three are checked by Gemma, and a clear yes is the answer', async () => {
   const look = jest.fn(async (path: string) => (path === '/f/112.jpg' ? 'Yes' : 'No'));
   const r = await recallContext(
     'where did I leave my keys?',
@@ -134,7 +134,7 @@ test('nothing stood out and Gemma sees it in neither: still an honest no match',
     lookArgs({ earlier: true, thing: 'giraffe' }),
     deps({ nearest: async () => crowd, look }),
   );
-  expect(look).toHaveBeenCalledTimes(2);
+  expect(look).toHaveBeenCalledTimes(3);
   expect(r.none).toBe('matched');
 });
 
@@ -167,10 +167,10 @@ test('a count keeps every frame above the threshold, not only those near the bes
 });
 
 describe('a count asks Gemma how many are in its best pictures', () => {
-  // A flock held in view for 12 s and kept as two frames 9 s apart: two sightings, 12 sheep.
+  // A flock held in view for 6 s and kept as two frames 4 s apart: still in view, so 12 sheep, not 22.
   const flock = [0.5, 0.48].map((sim, i) => ({
     id: 300 + i,
-    at: now.getTime() - 120_000 + i * 9_000,
+    at: now.getTime() - 120_000 + i * 4_000,
     sim,
     path: `/f/s${i}.jpg`,
     text: '',
@@ -194,7 +194,7 @@ describe('a count asks Gemma how many are in its best pictures', () => {
     expect(count).toHaveBeenCalledTimes(2);
     expect(r.count).toBe(12);
     expect(r.promptPart).toContain(
-      '12 sheep seen (the most in one picture: 12; 2 separate sightings',
+      '12 sheep seen (the most in one picture: 12; 1 separate sighting',
     );
   });
 
@@ -221,7 +221,14 @@ describe('a count asks Gemma how many are in its best pictures', () => {
     const r = await recallContext(
       'how many sheep did I see?',
       lookArgs({ earlier: true, thing: 'sheep', count: true }),
-      deps({ nearest, count: jest.fn(async (p: string) => (p === '/f/s0.jpg' ? '0' : '3')) }),
+      deps({
+        // Two sightings far apart, so each is its own group.
+        nearest: async () =>
+          [...flock.map((f, i) => ({ ...f, at: f.at + i * 26_000 })), ...field].sort(
+            (a, b) => b.sim - a.sim,
+          ),
+        count: jest.fn(async (p: string) => (p === '/f/s0.jpg' ? '0' : '3')),
+      }),
     );
     expect(r.count).toBe(3);
     expect(r.refs.map((x) => x.id)).toEqual([301]);

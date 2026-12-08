@@ -183,8 +183,11 @@ const REVIEWED: Record<string, string[]> = {
   'src/engine/store-update.ts': ['state.state'], // newer | current | unknown
   'src/integrations/calendar.ts': ['via', 'loaded.via'], // next | legacy: the API that answered
   'src/engine/long-read.ts': ['read'], // parts read: a count
+  // A speech model's id (canary | parakeet-v3 | …, not which language) and why it was fetched (travel | user | chat).
+  'src/engine/language-packs.ts': ['p.bundle', 'q.by'],
   // The picture search's numbers: best score, bar, moments found.
   'src/engine/shared-doc.ts': [
+    "total ?? 'no number'", // the count over a video's moments
     "m?.best.toFixed(3) ?? '-'",
     "m?.bar.toFixed(3) ?? '-'",
     'm?.moments.length ?? 0',
@@ -232,7 +235,7 @@ const REVIEWED: Record<string, string[]> = {
   ],
   // How many closer looks, their time, and each part's size and place in percent of the photo.
   'src/engine/closer-look.ts': ['looks', 'ms', 'sizes'],
-  'src/engine/describe-photos.ts': ['next.id'],
+  'src/engine/describe-photos.ts': ['next.id', 'plan'], // plan: load | run (a label)
   'src/engine/downloads.ts': ['f.name', 'st.reason', 'attempt + 1'], // a model file of the catalog
   'src/engine/interpreter.ts': [
     'c.kind',
@@ -296,9 +299,8 @@ const REVIEWED: Record<string, string[]> = {
   // Counts of matches in each search space, and the best similarity (a number).
   'src/memory/recall.ts': [
     'ingested',
-    "spaces.map((l) => l.length).join('/') || 'none'",
     'matches.length', // how many of the nearest frames Gemma checks
-    'looked', // which of the checked pictures
+    'fused.confident[0]?.votes ?? 0', // how many spaces agree on the best frame
     "n ?? 'no number'", // how many Gemma counted in it
     'i + 1', // which glance a count looked at
     "total ?? 'none'", // the count over the glances

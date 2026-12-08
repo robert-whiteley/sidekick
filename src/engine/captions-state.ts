@@ -24,3 +24,15 @@ export const captionSource = () => source;
 export function setCaptionSource(s: CaptionSource) {
   source = s;
 }
+
+/**
+ * What the captions screen heard, for the sorter (assistant.ts): registered by captions.ts when
+ * it loads, so the chat never loads the captions engine to ask. None registered: nothing heard.
+ */
+let heard: () => { text: string; lastAt: number } = () => ({ text: '', lastAt: 0 });
+
+export const captionsHeard = () => heard();
+
+export function setCaptionsHeard(f: () => { text: string; lastAt: number }) {
+  heard = f;
+}

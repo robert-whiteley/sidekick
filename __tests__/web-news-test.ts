@@ -251,7 +251,7 @@ describe('searchWeb with news', () => {
     expect(g.asked.some((u) => u.includes('gdeltproject'))).toBe(true);
     expect(
       g.asked.some((u) =>
-        u.includes('wikipedia.org/w/api.php?action=query&format=json&formatversion=2&generator'),
+        u.includes('wikipedia.org/w/api.php?action=query&format=json&formatversion=2&list=search'),
       ),
     ).toBe(true);
     expect(g.asked).toContain('https://news.example.org/feed.xml');
@@ -266,7 +266,9 @@ describe('searchWeb with news', () => {
   test('no topic: no encyclopedia lookups, the day’s events', async () => {
     const g = getters();
     const r = await searchWeb('what happened today', { ...opts, feeds: [] }, g);
-    expect(g.asked.every((u) => !u.includes('duckduckgo') && !u.includes('generator'))).toBe(true);
+    expect(g.asked.every((u) => !u.includes('duckduckgo') && !u.includes('list=search'))).toBe(
+      true,
+    );
     expect(g.asked.some((u) => u.includes('gdeltproject'))).toBe(false);
     expect(r.length).toBe(2);
     expect(r.every((x) => x.name === 'Wikipedia Current events')).toBe(true);
@@ -422,6 +424,7 @@ describe('Gemma writes the search words', () => {
       news: true,
       feeds: ['https://news.example.org/feed.xml'],
       now: NOW,
+      question: 'What happened at COP31?',
     });
     expect(r.webQuery).toBe('COP31 climate talks outcome');
   });

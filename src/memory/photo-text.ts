@@ -51,6 +51,21 @@ export function ocrPromptLine(read: string | null): string {
   return read ? `Text read from the photo by OCR (exact): "${read}"\n` : '';
 }
 
+/** Longest text of the camera's view told to the sorter (its prompt is read for every request). */
+export const VIEW_CHARS = 240;
+
+/**
+ * What the live camera shows, for the sorter: the text read from its newest frame. A request
+ * about a card, a menu or a board in view is then plainly about it; sorted without, "What's the
+ * Wi-Fi password?" opened the Wi-Fi settings and a platform went to the location tool (Pixel 5,
+ * 8 Dec). Empty when nothing was read.
+ */
+export function viewLine(read: string | null | undefined): string {
+  const text = read?.replace(/\s+/g, ' ').trim();
+  if (!text) return '';
+  return `Context, not the request: the live camera is showing text "${text.length > VIEW_CHARS ? `${text.slice(0, VIEW_CHARS - 1)}…` : text}". Only a question about it is look; a timer, the weather, a place or a setting is still its own tool.\n`;
+}
+
 /** Adds the description to a moment's text (once). */
 export function appendSeen(text: string, description: string): string {
   const base = text.replace(/\n?Seen: .*$/s, '').trim();

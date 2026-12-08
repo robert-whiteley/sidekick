@@ -23,6 +23,8 @@ import { DESCRIBE_PROMPT, parseDescription } from '@/memory/photo-text';
 import {
   NEUTRAL_QUESTION,
   pictureMatches,
+  countPictures,
+  countAcrossMoments,
   pictureMatchLine,
   type PictureVector,
   sampleTimes,
@@ -37,6 +39,7 @@ import { fetchLink } from '@/web/page';
 import { siteOf } from '@/web/page-logic';
 import { renderInBrowser } from '@/web/render';
 import { openAtLink, youtubeId } from '@/video/links';
+import { countReply } from '@/memory/recall-logic';
 import { canReadVideo, readVideoLink, rememberVideo } from './video-link';
 import { videoReading } from './video-reading';
 import { answerStopped, askLlm } from './llm';
@@ -380,12 +383,50 @@ async function pictureVectors(
   for (const f of frames) {
     const v = answerStopped() ? null : await embedImageFast(f.path).catch(() => null);
     if (v) vectors.push({ atMs: f.atMs, v });
-    SidekickNative.deleteFile(f.path);
   }
   console.log(
     `[video] small pictures=${frames.length} vectors=${vectors.length} in ${Date.now() - t0} ms`,
   );
   return vectors;
+}
+
+/**
+ * "How many gates are in this video?": Gemma counts in the pictures at the moments the search
+ * found, and the numbers add across moments (video_files W4 answered from the speech and four
+ * stills; with the picture search alone it found where, not how many). A reply that is no number
+ * (the question was not a count) adds nothing, so the model decides, not a word list.
+ */
+async function countInVideo(
+  pictures: { path: string; atMs: number }[],
+  vectors: PictureVector[],
+  asked: number[],
+  neutral: number[] | null,
+  q: string,
+  onStatus: (line: string) => void,
+): Promise<string> {
+  const { moments } = pictureMatches(vectors, asked, neutral);
+  const picks = countPictures(pictures, moments);
+  if (!picks.length) return '';
+  const t0 = Date.now();
+  const counts: (number | null)[] = [];
+  for (const [i, p] of picks.entries()) {
+    if (answerStopped()) break;
+    onStatus(`Counting in picture ${i + 1} of ${picks.length}…`);
+    const r = await askLlm(
+      `This is one picture from a video. The question about the video: "${q}" How many of the things the question asks about are in this picture? Answer with one number only.`,
+      p.path,
+      () => {},
+      { maxTokens: 4, scratch: true },
+    ).catch(() => null);
+    counts.push(r ? countReply(r.text) : null);
+  }
+  const total = countAcrossMoments(counts);
+  console.log(
+    `[video] counted in ${picks.length} pictures in ${Date.now() - t0} ms: ${total ?? 'no number'}`,
+  );
+  return total != null && total > 0
+    ? `\n\nCounted by looking at ${picks.length} pictures, one at each moment: ${total} in all (add up the moments; say "about" if unsure).`
+    : '';
 }
 
 /** What a video's still pictures show (the chat model looks at each; once per video). */
@@ -1198,6 +1239,7 @@ async function answerVideo(
     if (!pending && r.vectors.length) screenVectors = r.vectors;
   }
   if (small) screenVectors = await pictureVectors(a.pictureFrames!, onStatus);
+  const pictures = a.pictureFrames;
   // Where the pictures look like what is asked ("How many gates are in this video?"): the fast
   // picture search over the pictures read for their text, beside the speech and the stills.
   const asked = screenVectors?.length ? await fastText().embedTextFast(q) : null;
@@ -1209,7 +1251,13 @@ async function answerVideo(
       `[video] picture search pictures=${screenVectors.length} query=${asked ? 'ok' : 'none'} neutral=${neutral ? 'ok' : 'none'} best=${m?.best.toFixed(3) ?? '-'} bar=${m?.bar.toFixed(3) ?? '-'} moments=${m?.moments.length ?? 0} ${seen ? 'found' : 'none stood out'}`,
     );
   }
-  const body = videoText({ ...a, frameNotes, screenText }) + (seen ? `\n\n${seen}` : '');
+  // A count is made by the model that can read a picture, in the pictures at the moments the
+  // search found (the search alone finds where, not how many).
+  const counted =
+    seen && screenVectors && asked && pictures?.length
+      ? await countInVideo(pictures, screenVectors, asked, neutral, q, onStatus)
+      : '';
+  const body = videoText({ ...a, frameNotes, screenText }) + (seen ? `\n\n${seen}` : '') + counted;
   if (!body.trim()) {
     const text =
       "I couldn't find anything to go on in this video: no speech, and the pictures couldn't be read.";
@@ -1232,7 +1280,7 @@ async function answerVideo(
           frames: [],
           screenText,
           screenFrames: [],
-          pictureFrames: small ? [] : a.pictureFrames,
+          pictureFrames: a.pictureFrames,
           screenVectors,
         }
       : undefined,
