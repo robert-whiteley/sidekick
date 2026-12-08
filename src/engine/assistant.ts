@@ -842,6 +842,7 @@ async function answerRequest(
   // Rows a tool read for this question (what Sidekick did, the places around here): in this
   // answer's prompt only, and the model answers from them.
   let toolData = '';
+  let toolWithMemory = false;
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
@@ -934,6 +935,7 @@ async function answerRequest(
         lookWanted = lookArgs(o.look === true ? {} : o.look);
         lastPhotoWanted = !!o.lastPhoto && !photoNow;
         toolData = o.data ?? '';
+        toolWithMemory = !!o.withMemory;
         return null;
       case 'research': {
         // Several searches, pages read on the phone, one report with numbered sources.
@@ -1411,6 +1413,8 @@ async function answerRequest(
   const lastPhotoPath = lastShot ? keptFile(lastShot.photoPath) : null;
   // Memory is searched only when the model said the request needs it (decide-logic.ts
   // usesMemory): the chat holds its own turns and nothing else by default.
+  // A calendar miss: the rows came first, the saved notes follow (a few) and the model chooses.
+  if (toolWithMemory) memoryWanted = true;
   const useMemory = usesMemory({
     routed: !!opts?.routed,
     memory: memoryWanted,
@@ -1585,9 +1589,14 @@ async function answerRequest(
   // A camera frame answers the question: unrelated notes would only pull the model away from it
   // ("I have no information about what you saw"), so they stay out of the prompt.
   const notes =
-    recall?.images.length || chosenImage || aboutApp || toolData
+    recall?.images.length || chosenImage || aboutApp || (toolData && !toolWithMemory)
       ? ''
-      : memoryContext(sources, facts, sources.length, question);
+      : memoryContext(
+          sources,
+          facts,
+          toolData ? Math.min(sources.length, 3) : sources.length,
+          question,
+        );
   // The model said the answer is in the user's memory and nothing kept answers it (a fact
   // forgotten, never said): said plainly, or the model answered "I do not have access to your
   // personal information" (phone, vc16).

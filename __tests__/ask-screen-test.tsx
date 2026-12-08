@@ -532,16 +532,19 @@ test('the first-run tips go once a message is sent, and do not come back', async
   expect(screen.queryByText('Not now')).toBeNull();
 });
 
+// A fresh install starts with Instructions only on, so the first notice says so.
 test('the first press on Listen explains it once, above the chat; a message sent then is answered', async () => {
   Platform.OS = 'android';
   try {
     await render(<AskScreen />);
     await screen.findByText('Level 2, by the lift.');
     await fireEvent.press(screen.getByLabelText('Listen in the background'));
-    expect(await screen.findByText(/^Listen is on: /)).toBeTruthy();
+    expect(await screen.findByText(/^Listen is on with Instructions only: /)).toBeTruthy();
     // Fixed above the chat, not among the messages.
     const drawn = JSON.stringify(screen.toJSON());
-    expect(drawn.indexOf('Listen is on: ')).toBeLessThan(drawn.indexOf('Level 2, by the lift.'));
+    expect(drawn.indexOf('Listen is on with Instructions only: ')).toBeLessThan(
+      drawn.indexOf('Level 2, by the lift.'),
+    );
     await fireEvent.changeText(
       screen.getByPlaceholderText('Ask Sidekick'),
       'is that where conversations are recorded?',
@@ -549,7 +552,7 @@ test('the first press on Listen explains it once, above the chat; a message sent
     await fireEvent.press(screen.getByLabelText('Send'));
     expect(await screen.findByText('A red car.')).toBeTruthy();
     await fireEvent.press(screen.getByText('Got it'));
-    expect(screen.queryByText(/^Listen is on: /)).toBeNull();
+    expect(screen.queryByText(/^Listen is on with Instructions only: /)).toBeNull();
   } finally {
     Platform.OS = 'ios';
   }

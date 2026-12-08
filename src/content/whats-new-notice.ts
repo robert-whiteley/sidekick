@@ -2,6 +2,7 @@ import * as Application from 'expo-application';
 
 import SidekickNative from '../../modules/sidekick-native';
 import { notices } from '@/engine/notices';
+import { getSettings } from '@/engine/settings';
 import { shouldShowWhatsNew } from './whats-new';
 
 const KEY = 'whatsNew.lastSeenVersion';
@@ -13,6 +14,8 @@ const KEY = 'whatsNew.lastSeenVersion';
  */
 export function checkWhatsNew(current: string | null = Application.nativeApplicationVersion): void {
   if (!current) return;
+  // Decides this install's privacy defaults (fresh or carried over) before the version is recorded.
+  getSettings();
   const lastSeen = SidekickNative.kvGet(KEY);
   if (shouldShowWhatsNew(lastSeen, current)) {
     notices.post({

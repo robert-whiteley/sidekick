@@ -1,0 +1,33 @@
+name: Apple capabilities
+# Turns on the capabilities app.json's iOS entitlements need (HealthKit, HomeKit, App Groups, ...)
+# for the app's and the Share extension's bundle ids, and deletes their old provisioning profiles
+# so EAS makes new ones in the next release. release.yml runs the same script before an iOS build;
+# this is for doing it on its own, without a build:
+#   gh workflow run apple-capabilities.yml [-f refresh_profiles=true]
+# Uses the App Store Connect key secrets (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8). Changes no app.
+on:
+  workflow_dispatch:
+    inputs:
+      refresh_profiles:
+        description: Delete the profiles even when no capability was missing
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: apple-capabilities
+jobs:
+  capabilities:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Capabilities
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          REFRESH_PROFILES: ${{ inputs.refresh_profiles && '1' || '0' }}
+        run: node scripts/asc-capabilities.mjs | tee -a "$GITHUB_STEP_SUMMARY"

@@ -125,6 +125,11 @@ it('with it: says what is on, with a button that opens each event', async () => 
   expect(named).toMatchObject({ text: expect.stringMatching(/in the coming year for "dentist/) });
   // A named thing that is not in the calendar: left to the normal answer (memory).
   expect(await readCalendar('', 'car registration', now)).toBeNull();
+  // A day said and a name that matches nothing: the day's events are listed.
+  const day = await readCalendar('tomorrow', "what's on my calendar", now);
+  expect(day).toMatchObject({
+    text: expect.stringMatching(/Nothing in my calendar matched.*Dentist/s),
+  });
   expect(await readCalendar('today', '', now)).toMatchObject({
     text: 'Nothing in your calendar today.',
     links: [],

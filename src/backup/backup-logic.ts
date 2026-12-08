@@ -114,6 +114,8 @@ export const KV_THIS_PHONE: Record<string, string> = {
   'language.speechNoticed': 'a notice already shown',
   'assist.last': 'the last assistant gesture',
   'listen.intro.v1': 'a notice already shown',
+  'listen.active': 'whether Listen is on now: a restored phone never starts listening by itself',
+  'settings.privacyDefaults.v1': 'whether this install pinned its privacy defaults',
   'settings.helpHint.v1': 'a hint already shown',
   'onboarding.intro.v1': 'first-run state',
   'onboarding.speed.v1': 'speed measured on this phone',

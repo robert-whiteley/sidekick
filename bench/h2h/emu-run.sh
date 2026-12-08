@@ -167,13 +167,21 @@ h2h_step() {
       a=${s#sms:}
       # Reading texts needs the assistant role and READ_SMS: what a person allows when asked.
       A shell cmd role add-role-holder android.app.role.ASSISTANT "$PKG" 0 >/dev/null 2>&1 || true
-      A shell pm grant "$PKG" android.permission.READ_SMS >/dev/null 2>&1 || true
+      # A sideloaded app's SMS permissions are "restricted settings" from Android 13: allowed first.
+      A shell appops set "$PKG" ACCESS_RESTRICTED_SETTINGS allow >/dev/null 2>&1 || true
+      echo "pm grant READ_SMS: $(A shell pm grant "$PKG" android.permission.READ_SMS 2>&1 | tr -d '\r' | head -2)"
       # What the phone says about it, for the log when a row finds nothing.
       echo "sms role holders: $(A shell cmd role get-role-holders android.app.role.ASSISTANT 2>&1 | tr -d '\r')"
-      echo "READ_SMS: $(A shell pm check-permission android.permission.READ_SMS "$PKG" 2>&1 | tr -d '\r')"
+      echo "READ_SMS: $(A shell dumpsys package "$PKG" 2>&1 | tr -d '\r' | grep -m1 'android.permission.READ_SMS')"
       echo "listeners: $(A shell settings get secure enabled_notification_listeners 2>&1 | tr -d '\r')"
       A emu sms send "${a%%:*}" "${a#*:}" >/dev/null
-      sleep 3
+      # The text is delivered asynchronously: the row waits until the inbox holds it.
+      for _ in $(seq 1 30); do
+        A shell content query --uri content://sms/inbox --projection body 2>/dev/null | grep -qF "${a#*:}" && break
+        sleep 1
+      done
+      echo "sms in inbox: $(A shell content query --uri content://sms/inbox --projection body 2>&1 | tr -d '\r' | grep -cF "${a#*:}")"
+      sleep 2
       ;;
     notify:*)
       IFS=: read -r _ a b c <<<"$s"
@@ -334,7 +342,7 @@ h2h_task() {
     t1=$(date +%s.%N)
     # What the app logged for this task, so routing is readable from the job log (artifacts
     # cannot always be downloaded): the sorter's pick, the tool's arguments, save and search lines.
-    tail -n +"$((lines0 + 1))" "$LOGS/app.log" | grep -aE '\[(decide|fill|tools|save-as|phone-search|sources|sheet|ask)\]' |
+    tail -n +"$((lines0 + 1))" "$LOGS/app.log" | grep -aE '\[(decide|fill|tools|save-as|phone-search|phone-rows|sources|sheet|ask)\]' |
       cut -c1-300 | sed "s/^/APPLOG $id: /" | head -40
     [ "$(answers)" -ge "$n" ] && echo "t_done_s=$(python3 -c "print(round($t1 - $t0, 1))")" >>"$meta"
     line=$(grep -aE '\[ask\] (text|photo) ' "$LOGS/app.log" | sed -n "$((tline + 1))p")
