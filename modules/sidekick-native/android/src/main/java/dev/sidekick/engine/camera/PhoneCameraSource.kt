@@ -53,9 +53,16 @@ class PhoneCameraSource(private val ctx: Context, private val cfg: CaptureConfig
   private var capture: ImageCapture? = null
   @Volatile private var lastFrameAt = 0L
   @Volatile private var stopped = false
+  private var onFrameCb: ((Frame) -> Unit)? = null
+  private var bound: List<UseCase> = emptyList()
+  private var rebinds = 0
+  private var startedAt = 0L
+  private var silentLogged = false
 
   override fun start(onFrame: (Frame) -> Unit) {
     stopped = false
+    onFrameCb = onFrame
+    startedAt = System.currentTimeMillis()
     val future = ProcessCameraProvider.getInstance(ctx)
     future.addListener(
       {
@@ -73,6 +80,9 @@ class PhoneCameraSource(private val ctx: Context, private val cfg: CaptureConfig
 
   private fun bind(p: ProcessCameraProvider, onFrame: (Frame) -> Unit) {
     provider = p
+    // A rebind replaces what is left of an earlier bind; the first bind takes the camera from the
+    // Ask preview with unbindAll.
+    if (bound.isNotEmpty()) runCatching { p.unbind(*bound.toTypedArray()) }
     val selector = if (cfg.lens == "front") CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
     val info = selector.filter(p.availableCameraInfos).firstOrNull() ?: throw IllegalStateException("no ${cfg.lens} camera")
     val rotation = info.sensorRotationDegrees
@@ -92,6 +102,8 @@ class PhoneCameraSource(private val ctx: Context, private val cfg: CaptureConfig
     analysis.setAnalyzer(analysisExecutor) { image ->
       try {
         val now = System.currentTimeMillis()
+        rebinds = 0
+        silentLogged = false
         if (!stopped && now - lastFrameAt >= intervalMs) {
           lastFrameAt = now
           onFrame(Frame(now, upright(image)))
@@ -142,9 +154,52 @@ class PhoneCameraSource(private val ctx: Context, private val cfg: CaptureConfig
         camera = p.bindToLifecycle(owner, selector, *useCases.toTypedArray())
         null
       }
+    bound = if (capture != null) useCases + still else useCases
     focusCentre(camera)
     zoomTo(camera)
     watchState(camera)
+    scheduleCheck()
+  }
+
+  /**
+   * Live must keep seeing for as long as it is on, whatever happens to the screen: the Ask preview's
+   * teardown unbinds every use case of the app's one camera provider (see [UnbindWatch]). Every
+   * second: if ours are no longer bound, say so in the log and bind them again.
+   */
+  private fun scheduleCheck() {
+    main.removeCallbacks(check)
+    if (!stopped) main.postDelayed(check, UnbindWatch.CHECK_MS)
+  }
+
+  private val check = Runnable {
+    val p = provider
+    val cb = onFrameCb
+    if (stopped || p == null || cb == null) return@Runnable
+    val isBound = bound.isNotEmpty() && bound.all { p.isBound(it) }
+    when (UnbindWatch.decide(isBound, rebinds)) {
+      UnbindWatch.Action.NONE -> {
+        val now = System.currentTimeMillis()
+        if (UnbindWatch.silent(now, lastFrameAt, startedAt) && !silentLogged) {
+          silentLogged = true
+          Log.w(TAG, "camera stall: bound but no frame for ${(now - maxOf(lastFrameAt, startedAt)) / 1000} s")
+        }
+        scheduleCheck()
+      }
+      UnbindWatch.Action.REBIND -> {
+        rebinds++
+        Log.w(TAG, "camera stall: use cases unbound (preview surface gone?), rebinding ($rebinds/${UnbindWatch.MAX_REBINDS})")
+        try {
+          bind(p, cb)
+        } catch (e: Exception) {
+          Log.w(TAG, "camera rebind failed", e)
+          scheduleCheck()
+        }
+      }
+      UnbindWatch.Action.GIVE_UP -> {
+        Log.w(TAG, "camera stall: unbound again ${UnbindWatch.MAX_REBINDS} times with no frame, giving up")
+        onLost?.invoke("camera unavailable: taken by another part of the app")
+      }
+    }
   }
 
   /**
@@ -208,6 +263,7 @@ class PhoneCameraSource(private val ctx: Context, private val cfg: CaptureConfig
   override fun stop() {
     stopped = true
     main.post {
+      main.removeCallbacks(check)
       runCatching { provider?.unbindAll() }
       owner.destroy()
       capture = null
