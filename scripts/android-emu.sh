@@ -218,8 +218,30 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
   language_packs)
-# Only by name (not in the default list): backup, interp_turns.
 # language_packs is in the default list (the search group): no model needed.
+# Only by name (not in the default list): backup, interp_turns, photo_referent.
+
+# photo_referent: an older photo, then a newer one; "translate that" and "the latest image" mean
+# the newer one (the owner's phone, 1.1.0: the answer was about the word "that", then the older
+# photo). Run by name: `-f flows=photo_referent` on android-emu/photo-referent.
+flow_photo_referent() {
+  local fail=0
+  share sk-test-sign.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || return 1
+  ask 'What does the sign say?' || return 1
+  share sk-test-advert.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || return 1
+  ask 'What is this?' || return 1
+  ask 'Translate that to French' || return 1
+  shot photo_referent_translate
+  # Some of the advert's words in French, never the older sign's and never a one-word "ceci".
+  has '[Ll]ivre|[Vv]ie|[Aa]mazon' || { note 'translate that: not the advert text'; fail=1; }
+  has 'sentier|chemin|footpath' && { note 'translate that: the older sign'; fail=1; }
+  ask 'No, what does the latest image say' || return 1
+  shot photo_referent_latest
+  has '[Bb]ook|[Aa]mazon' || { note 'latest image: not the advert'; fail=1; }
+  return $fail
+}
 
 flow_first_run() {
   local i

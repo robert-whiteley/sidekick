@@ -1009,7 +1009,7 @@ export const TOOLS: ToolSpec[] = [
     desc: 'translate text into another language, or interpret a spoken conversation in it, or subtitle the video or sound my phone is playing, or download a language pack ("get French")',
     kind: 'action',
     args: {
-      text: s('the text, or empty for the text in the photo'),
+      text: s('the text, or empty for the text in a photo (sent now or earlier in this chat)'),
       // "Open the interpreter, Japanese and English": both are passed and the phone keeps the
       // one that isn't the owner's (interpreter-logic.ts theirLanguage).
       to: req('language; to talk with someone, every language named'),
@@ -1337,9 +1337,10 @@ export function fillPrompt(
   now: Date,
   tool: ToolSpec,
   previous?: { q: string; a: string },
+  recent = '',
 ): string {
   return `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
-${previous ? `${earlierLine(previous)}\n` : ''}Request: ${JSON.stringify(question)}
+${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(question)}
 Tool: ${catalogText([tool])}
 
 Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say. If this tool does not fit the request, reply {"none":true}.`;
@@ -1373,13 +1374,14 @@ export function fillRetryPrompt(
   tool: ToolSpec,
   error: string,
   previous?: { q: string; a: string },
+  recent = '',
 ): string {
   const args = Object.entries(tool.args).map(
     ([n, a]) =>
       `- ${argLine(n, a).replace(/^(\w+)\?/, '$1')}, ${a.required ? 'required' : 'optional'}`,
   );
   return `Now: ${now.toDateString()} ${localIso(now).slice(11)}.
-${previous ? `${earlierLine(previous)}\n` : ''}Request: ${JSON.stringify(question)}
+${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(question)}
 Tool ${tool.name}, to ${tool.desc}.
 Arguments:
 ${args.join('\n') || '(none)'}

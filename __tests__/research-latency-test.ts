@@ -2,6 +2,8 @@
  * How soon research starts writing its report: the searches and page reads no longer wait for
  * each other or for the model's plan (phone, 1 Dec: 28-38 s before a research answer was spoken).
  * Delays are the phone's, scaled down 50 times (a plan pass ~6 s, a search ~1.5 s, a page ~2.5 s).
+ * The clock is jest's fake one, so a loaded CI runner can't reorder them (PR #423: the third early
+ * read started after the plan was in).
  */
 import { EARLY_READS, plannedWithin, ReadPlan, searchesWithin } from '@/web/research-logic';
 import type { WebSource } from '@/web/lookup-logic';
@@ -67,12 +69,28 @@ function phoneDeps(news = false) {
   return { deps, events, mostAtOnce: () => mostAtOnce, news };
 }
 
+/** Runs research on the fake clock, a scaled millisecond at a time, until it settles. */
+async function onFakeClock<T>(run: Promise<T>): Promise<T> {
+  let done = false;
+  const out = run.finally(() => {
+    done = true;
+  });
+  for (let n = 0; !done; n++) {
+    if (n > 100_000) throw new Error('research never settled on the fake clock');
+    await jest.advanceTimersByTimeAsync(1);
+  }
+  return out;
+}
+
 const at = (events: { what: string; at: number }[], what: string) =>
   events.find((e) => e.what === what)?.at ?? NaN;
 
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => jest.useRealTimers());
+
 test('the request is searched and its pages read while the model plans', async () => {
   const p = phoneDeps();
-  await research('Research moon base', () => {}, undefined, p.deps);
+  await onFakeClock(research('Research moon base', () => {}, undefined, p.deps));
   const planEnd = at(p.events, 'plan end');
   const before = p.events.filter((e) => e.at < planEnd);
   expect(before.filter((e) => e.what === 'search start').map((e) => e.q)).toEqual(['moon base']);
@@ -82,7 +100,7 @@ test('the request is searched and its pages read while the model plans', async (
 
 test("the plan's searches run at once, and their pages are read as each one answers", async () => {
   const p = phoneDeps();
-  const r = await research('Research moon base', () => {}, undefined, p.deps);
+  const r = await onFakeClock(research('Research moon base', () => {}, undefined, p.deps));
   expect(r.queries).toHaveLength(4);
   expect(p.mostAtOnce()).toBe(3);
   // Six pages in all, every search read.
@@ -99,7 +117,7 @@ test("the plan's searches run at once, and their pages are read as each one answ
 
 test('news searches still go one after another (GDELT: one request per 5 s)', async () => {
   const p = phoneDeps(true);
-  await research('Research moon base news', () => {}, undefined, p.deps, true);
+  await onFakeClock(research('Research moon base news', () => {}, undefined, p.deps, true));
   expect(p.mostAtOnce()).toBe(1);
 });
 

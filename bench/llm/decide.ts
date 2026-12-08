@@ -9,6 +9,7 @@
  * Also writes dump.json (the system prompt and each case's prompt as the app built them, with
  * the tool lines) for the sorter variants in flows/ (sorter_flows.py).
  */
+import { REFERENT_CASES } from './referent-cases';
 import { writeFileSync } from 'fs';
 
 import { decideRequest } from '@/engine/decide';
@@ -50,8 +51,11 @@ type Item = {
   id: string;
   q: string;
   want: string[];
-  group: 'bench' | 'extra' | 'follow' | 'after' | 'device' | 'card' | 'heard' | 'window';
+  group:
+    'referent' | 'bench' | 'extra' | 'follow' | 'after' | 'device' | 'card' | 'heard' | 'window';
   prev?: { q: string; a: string };
+  /** The list of things the chat dealt with lately (referents-logic.ts). */
+  recent?: string;
   /** The app state the request comes in (decide.ts `device`), and a screenshot or photo with it. */
   device?: DeviceState;
   photo?: boolean;
@@ -1267,6 +1271,15 @@ const ITEMS: Item[] = [
     device: answered,
     group: 'follow' as const,
   })),
+  ...REFERENT_CASES.map(([id, q, prev, recent, want]) => ({
+    id,
+    q,
+    want,
+    prev,
+    ...(process.env.DECIDE_NO_RECENT === '1' ? {} : { recent }),
+    device: answered,
+    group: 'referent' as const,
+  })),
   ...DEVICE.map(([id, q, want, o]) => ({ id, q, want, ...o, group: 'device' as const })),
   ...CARD.map(([id, q, want, card]) => ({ id, q, want, card, group: 'card' as const })),
   ...HEARD.map(([id, q, line, voice, want]) => ({
@@ -1316,6 +1329,7 @@ test('decide', async () => {
       rp.reset(it.id);
       const r = await decideRequest(it.q, {
         ...(it.prev ? { previous: it.prev } : {}),
+        ...(it.recent ? { recent: it.recent } : {}),
         ...(it.device ? { device: it.device } : {}),
         ...(it.photo ? { photo: true } : {}),
         ...(it.file ? { file: true } : {}),
@@ -1362,6 +1376,7 @@ test('decide', async () => {
     const extra = ITEMS.filter((it) => it.group === 'extra');
     const follow = ITEMS.filter((it) => it.group === 'follow');
     const after = ITEMS.filter((it) => it.group === 'after');
+    const referent = ITEMS.filter((it) => it.group === 'referent');
     const device = ITEMS.filter((it) => it.group === 'device');
     const cards = ITEMS.filter((it) => it.group === 'card');
     const heard = ITEMS.filter((it) => it.group === 'heard');
@@ -1373,6 +1388,7 @@ test('decide', async () => {
         `held out ${frac(count(held, r), held.length)}), own life and bugs ` +
         `${frac(count(extra, r), extra.length)}, follow-ups ${frac(count(follow, r), follow.length)}, ` +
         `after an unrelated exchange ${frac(count(after, r), after.length)}, ` +
+        `"that"/"it"/"the latest" ${frac(count(referent, r), referent.length)}, ` +
         `state tools ${frac(count(device, r), device.length)}, ` +
         `with a card waiting ${frac(count(cards, r), cards.length)}, ` +
         `heard with its name ${frac(count(heard, r), heard.length)}, ` +

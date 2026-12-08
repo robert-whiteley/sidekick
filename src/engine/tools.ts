@@ -1350,13 +1350,17 @@ export type ToolPick = {
 export async function fillTool(
   question: string,
   tool: string,
-  ctx: Pick<RouteContext, 'now' | 'ask'> & { previous?: { q: string; a: string } } = {},
+  ctx: Pick<RouteContext, 'now' | 'ask'> & {
+    previous?: { q: string; a: string };
+    /** What the chat dealt with lately (referents-logic.ts), for "that" and "it". */
+    recent?: string;
+  } = {},
 ): Promise<ToolPick | null> {
   const spec = toolByName(tool);
   if (!spec) return null;
   const t0 = Date.now();
   const ask = ctx.ask ?? defaultAsk;
-  const prompt = fillPrompt(question, ctx.now ?? new Date(), spec, ctx.previous);
+  const prompt = fillPrompt(question, ctx.now ?? new Date(), spec, ctx.previous, ctx.recent);
   type Try = { reply: string; none?: boolean; args?: Record<string, unknown>; error?: string };
   const tryOnce = async (p: string): Promise<Try> => {
     const reply = await ask(p, ROUTER_SYSTEM, 140).catch(() => '');
@@ -1379,7 +1383,7 @@ export async function fillTool(
   if (r.error && r.error !== TO_USER) {
     const first = r.args;
     r = await tryOnce(
-      fillRetryPrompt(question, ctx.now ?? new Date(), spec, r.error, ctx.previous),
+      fillRetryPrompt(question, ctx.now ?? new Date(), spec, r.error, ctx.previous, ctx.recent),
     );
     // The retry may answer only the argument it was asked about: the first reply's others stay.
     if (r.error === 'unparsed' || r.none) {
