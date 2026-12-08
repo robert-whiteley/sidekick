@@ -214,9 +214,23 @@ object PhoneControls {
     start(ctx, activity, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
 
   /** Priority only (calls/messages from starred contacts and alarms) or everything. */
-  fun setDnd(ctx: Context, on: Boolean): Boolean {
+  fun setDnd(ctx: Context, on: Boolean, untilMs: Long = 0L): Boolean {
     val m = nm(ctx)
     if (!m.isNotificationPolicyAccessGranted) return false
+    // A timed Do Not Disturb ends by a WorkManager job (survives the app closing and a reboot; it
+    // may run a few minutes late under battery saver, which an exact alarm would not, but it
+    // needs no extra permission). Turning it on or off by hand drops the pending end.
+    val wm = androidx.work.WorkManager.getInstance(ctx)
+    wm.cancelUniqueWork("dnd-end")
+    if (on && untilMs > System.currentTimeMillis()) {
+      wm.enqueueUniqueWork(
+        "dnd-end",
+        androidx.work.ExistingWorkPolicy.REPLACE,
+        androidx.work.OneTimeWorkRequestBuilder<DndEndWorker>()
+          .setInitialDelay(untilMs - System.currentTimeMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
+          .build(),
+      )
+    }
     m.setInterruptionFilter(
       if (on) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL,
     )

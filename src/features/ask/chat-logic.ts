@@ -170,6 +170,30 @@ export function lastExchange(msgs: ChatMessage[]): Exchange | null {
 export const withoutExchange = (msgs: ChatMessage[], x: Exchange) =>
   msgs.filter((m) => m.id !== x.question.id && m.id !== x.reply.id);
 
+/**
+ * The messages of the exchange [id] belongs to: a question with the answer right after it, or an
+ * answer with the question right before it (several bubbles of one request are other exchanges'
+ * business: only the adjacent pair goes). Empty when [id] is not in [msgs].
+ */
+export function exchangeOf(msgs: ChatMessage[], id: string): ChatMessage[] {
+  const i = msgs.findIndex((m) => m.id === id);
+  if (i < 0) return [];
+  const m = msgs[i];
+  if (m.role === 'user') return msgs[i + 1]?.role === 'assistant' ? [m, msgs[i + 1]] : [m];
+  return msgs[i - 1]?.role === 'user' ? [msgs[i - 1], m] : [m];
+}
+
+/** The finished question and answer pairs on screen, oldest first (to write the summary again). */
+export function exchangesShown(msgs: ChatMessage[]): { q: string; a: string; at: number }[] {
+  const out: { q: string; a: string; at: number }[] = [];
+  msgs.forEach((m, i) => {
+    const q = msgs[i - 1];
+    if (m.role === 'assistant' && q?.role === 'user' && !m.pending && !m.failed && m.text && q.text)
+      out.push({ q: q.text, a: m.text, at: m.at });
+  });
+  return out;
+}
+
 /** How many past exchanges the chat shows when it opens (and loads each time it is scrolled to the top). */
 export const HISTORY_EXCHANGES = 30;
 

@@ -23,6 +23,29 @@ export function useNotices(): Notice[] {
  * 'decision': a card with its buttons.
  */
 export function NoticeItem({ n, theme }: { n: Notice; theme: ChatTheme }) {
+  if (n.kind === 'info' && n.actions?.length) {
+    // A done action's status chip ("Online lookup off · Undo"): small, goes by itself (fadeMs).
+    return (
+      <View style={styles.chip} accessibilityRole="alert">
+        <AppText variant="caption" style={{ color: theme.faint }}>
+          {n.text}
+        </AppText>
+        {n.actions.map((a) => (
+          <Tappable
+            key={a.id}
+            feedback="dim"
+            onPress={() => notices.act(n.key, a.id)}
+            accessibilityRole="button"
+            accessibilityLabel={a.label}
+          >
+            <AppText variant="caption" tone="primary">
+              {a.label}
+            </AppText>
+          </Tappable>
+        ))}
+      </View>
+    );
+  }
   if (n.kind === 'info') {
     return (
       <Tappable
@@ -183,6 +206,17 @@ function ApprovalCard({ n, theme }: { n: Notice; theme: ChatTheme }) {
         ) : null}
       </View>
       <View style={styles.actions}>
+        {/* The choices after the first (Online lookup: "Always allow online"). */}
+        {(n.actions ?? []).slice(1).map((a) => (
+          <Button
+            key={a.id}
+            variant="outlined"
+            title={a.label}
+            disabled={!ready}
+            accessibilityLabel={ready ? a.label : `${a.label}, available in a moment`}
+            onPress={() => notices.act(n.key, a.id)}
+          />
+        ))}
         <Button
           variant="text"
           title={dismissLabel(n) === 'Cancel' ? t('Cancel') : t('Not now')}
@@ -197,6 +231,13 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   flex: { flex: 1 },
   info: { alignSelf: 'center', paddingVertical: space.xxs },
+  chip: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingVertical: space.xs,
+  },
   infoText: { textAlign: 'center' },
   card: { borderWidth: 1, borderRadius: radius.lg, padding: space.md, gap: space.sm },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },

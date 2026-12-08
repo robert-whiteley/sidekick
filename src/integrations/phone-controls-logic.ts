@@ -86,6 +86,22 @@ export function screenBrightnessInWords(question: string): number | 'up' | 'down
   return 'up';
 }
 
+/**
+ * The time a "Do Not Disturb until …" request ends, as words parseWhen reads: a bare hour
+ * ("8 tomorrow morning", "7:30 tonight") becomes "tomorrow at 8am". Null when no "until" is said.
+ */
+export function dndUntilPhrase(question: string): string | null {
+  const m = /\buntil\s+(.+?)[.!?]*$/i.exec(question);
+  if (!m) return null;
+  const t = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b\s*(.*)$/i.exec(m[1].trim());
+  if (!t) return m[1].trim();
+  const rest = t[4];
+  const pm =
+    t[3]?.toLowerCase() ?? (/\b(afternoon|evening|night|tonight)\b/i.test(rest) ? 'pm' : 'am');
+  const day = rest.replace(/\b(in the )?(morning|afternoon|evening|night)\b/gi, '').trim();
+  return `${day} at ${t[1]}${t[2] ? ':' + t[2] : ''}${pm}`.trim();
+}
+
 export type Control =
   | { type: 'openApp'; name: string }
   | { type: 'torch'; on: boolean | null }
@@ -102,7 +118,7 @@ export type Control =
   /** How long until the screen turns off. */
   | { type: 'timeout'; seconds: number }
   | { type: 'bluetooth'; on: boolean | null }
-  | { type: 'dnd'; on: boolean }
+  | { type: 'dnd'; on: boolean; until?: number }
   | { type: 'brightness'; percent: number | 'auto' | 'up' | 'down' }
   | { type: 'panel'; kind: PanelKind; on: boolean | null }
   | { type: 'play'; query: string; app: string | null }

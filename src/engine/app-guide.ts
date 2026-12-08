@@ -21,7 +21,7 @@ import { MEMORY_PAGES, type MemoryPage } from './tools-logic';
 export type GuideControl = {
   id: string;
   /** One line for the model: where it is and what it does. */
-  says: string;
+  says?: string;
   /** More for the AI, kept with the line: how it works, what it costs, when to suggest it. */
   detail?: string;
   /** The screen's source file, and texts in it that show the control exists as described. */
@@ -120,6 +120,12 @@ export const CONTROLS: GuideControl[] = [
       "item('Live captions'",
       "'Off the record'",
     ],
+  },
+  {
+    id: 'speaker',
+    // No line in the prompt (its budget): Speak answers is in the settings guide.
+    file: HEADER,
+    marks: ["t('Stop speaking and mute answers')", "t('Spoken answers on. Tap to mute.')"],
   },
   {
     id: 'listen',

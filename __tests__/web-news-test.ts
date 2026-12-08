@@ -288,7 +288,7 @@ describe('searchWeb with news', () => {
 
   test('prompt lines carry source, site and date', () => {
     const p = webContext(parseGdelt(gdelt).slice(0, 1), NOW);
-    expect(p).toContain('- [GDELT, theadvocate.com.au, 2026-11-23] All is not lost');
+    expect(p).toMatch(/\[1\] All is not lost.* \(theadvocate\.com\.au, 2026-11-23\)\n/);
   });
 
   test('interleave drops repeated links', () => {

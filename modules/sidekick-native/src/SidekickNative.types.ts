@@ -437,4 +437,5 @@ export type FrameJournalEntry = JournalPlace & {
 };
 
 /** not-a-backup, newer, wrong-passphrase, damaged, or io (the phone could not read or write). */
-export type BackupStep = { ok: true; files: number } | { ok: false; code: string };
+/** `detail` (Android, code "io"): the kind of error the phone threw, for the log only. */
+export type BackupStep = { ok: true; files: number } | { ok: false; code: string; detail?: string };

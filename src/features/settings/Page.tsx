@@ -1,9 +1,9 @@
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { type ReactNode, useContext } from 'react';
-import { KeyboardAvoidingView, StyleSheet } from 'react-native';
+import { KeyboardAvoidingView, StyleSheet, View } from 'react-native';
 
 import { useLanguage } from '@/i18n';
-import { AskBar } from '@/features/ask/AskBar';
+import { AskBar, dismissBarKeyboard } from '@/features/ask/AskBar';
 import { Page as UiPage } from '@/ui/Layout';
 
 import { SettingHelpHost } from './SettingHelp';
@@ -21,7 +21,9 @@ export function Page({ title, children }: { title: string; children: ReactNode }
   return (
     <SettingHelpHost page={title}>
       <KeyboardAvoidingView style={styles.flex} behavior="padding" keyboardVerticalOffset={header}>
-        <UiPage title={title}>{children}</UiPage>
+        <View style={styles.flex} onTouchStart={dismissBarKeyboard}>
+          <UiPage title={title}>{children}</UiPage>
+        </View>
         <AskBar />
       </KeyboardAvoidingView>
     </SettingHelpHost>

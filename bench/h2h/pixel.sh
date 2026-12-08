@@ -18,6 +18,8 @@
 #   pixel.sh skip <assistant> <id> <why>     not run (say why: no such feature, setup not possible)
 #   pixel.sh speed <assistant> <package> <icon label>   cold open, warm open, first answer (3 times)
 #   pixel.sh score [<assistant> ...]         collect and grade (bench/h2h/results/pixel-<assistant>/)
+# H2H_STILL_S (default 8): seconds of a still screen that end a watch. Sidekick can think for longer than 8 s
+# with nothing changing on screen; a longer window does not change the times (done = the last change).
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
@@ -46,7 +48,7 @@ begin() {
 # watch: the screen is read about once a second. First useful output: the first read with at least 15 new
 # characters that are not a progress word; done: the last change, once nothing changed for 8 s.
 watch() {
-  local d id=$2 t0 limit end first='' last='' prev='' cur gained t
+  local d id=$2 t0 limit end first='' last='' prev='' cur gained='' t
   d=$(dir "$1")
   t0=$(sed -n 's/^t0=//p' "$d/$id.meta")
   limit=$(task time_limit_s "$id")
@@ -58,7 +60,7 @@ watch() {
       grep -viE '^(thinking|searching|working|loading|listening|analy[sz]ing|stop|getting ready)\b.{0,20}$')
     if [ -z "$first" ] && [ "$(printf '%s' "$gained" | wc -c)" -ge 15 ]; then first=$t; fi
     if [ "$cur" != "$prev" ]; then last=$t; prev=$cur; fi
-    if [ -n "$first" ] && python3 -c "import sys; sys.exit(0 if $t - $last >= 8 else 1)"; then break; fi
+    if [ -n "$first" ] && python3 -c "import sys; sys.exit(0 if $t - $last >= ${H2H_STILL_S:-8} else 1)"; then break; fi
     sleep 1
   done
   printf '%s\n' "$gained" >"$d/$id.answer"
@@ -72,17 +74,18 @@ watch() {
 ask() {
   local c
   begin "$1" "$2"
-  # The assistant's text field: the first EditText on screen.
+  # The assistant's text field: the lowest EditText on screen (a message card above it can hold another).
   c=$(A shell uiautomator dump /sdcard/h2h-ui.xml >/dev/null 2>&1 && A shell cat /sdcard/h2h-ui.xml |
-    python3 -c 'import re,sys; m=re.search(r"class=\"android.widget.EditText\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", sys.stdin.read()); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2) if m else ""')
+    python3 -c 'import re,sys; m=(re.findall(r"class=\"android.widget.EditText\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", sys.stdin.read()) or [None])[-1]; print((int(m[0])+int(m[2]))//2, (int(m[1])+int(m[3]))//2) if m else ""')
   [ -n "$c" ] || die "no text field on screen: open the assistant's chat first"
   # shellcheck disable=SC2086
   PHONE_INPUT_ANY_APP=1 "$INPUT" tap $c || exit 3
   sleep 1
   PHONE_INPUT_ANY_APP=1 "$INPUT" text "$(task prompt "$2")" || exit 3
   sleep 1
+  # The lowest Send: a card above the text field (Sidekick's message card) has its own Send, never tapped (rule 4).
   c=$(A shell uiautomator dump /sdcard/h2h-ui.xml >/dev/null 2>&1 && A shell cat /sdcard/h2h-ui.xml |
-    python3 -c 'import re,sys; m=re.search(r"(?:content-desc|text)=\"(?:Send|Send message|Submit)\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", sys.stdin.read(), re.I); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2) if m else ""')
+    python3 -c 'import re,sys; m=(re.findall(r"(?:content-desc|text)=\"(?:Send|Send message|Send prompt|Submit)\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", sys.stdin.read(), re.I) or [None])[-1]; print((int(m[0])+int(m[2]))//2, (int(m[1])+int(m[3]))//2) if m else ""')
   if [ -n "$c" ]; then
     # shellcheck disable=SC2086
     PHONE_INPUT_ANY_APP=1 "$INPUT" tap $c
@@ -108,6 +111,8 @@ open_time() { # <icon label> -> seconds from the icon tap to a text field, or no
   PHONE_INPUT_ANY_APP=1 "$INPUT" key KEYCODE_HOME
   sleep 2
   c=$(icon "$1")
+  # Not on the first home page: the same icon in the app drawer (swipe up), tapped the same way.
+  [ -n "$c" ] || { PHONE_INPUT_ANY_APP=1 "$INPUT" swipe 540 1500 540 300 300; sleep 2; c=$(icon "$1"); }
   [ -n "$c" ] || { echo "pixel.sh: no icon \"$1\" on the home screen" >&2; return 1; }
   t0=$(now)
   # shellcheck disable=SC2086

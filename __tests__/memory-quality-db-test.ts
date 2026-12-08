@@ -11,6 +11,7 @@ import {
   replaceFacts,
   nameSpeaker,
   pruneEmptyPeople,
+  momentsBetween,
   recentMoments,
   setSpeakerDescription,
   savedFacts,
@@ -20,6 +21,7 @@ import {
 } from '@/memory/store';
 import { collectPersonInfo } from '@/memory/people';
 import { MIGRATIONS } from '@/memory/db';
+import { parseTimeRange } from '@/memory/time-range';
 
 type Sqlite = {
   DatabaseSync: new (path: string) => {
@@ -305,5 +307,34 @@ describe('facts as stored', () => {
     texts = (await savedFacts()).filter((f) => f.status === 'saved').map((f) => f.text);
     expect(texts).toContain('My gate code is 3333');
     expect(texts).not.toContain('My gate code is 2222');
+  });
+});
+
+describe('recall that tries to break it', () => {
+  it('"what did I say last Tuesday" reads that day and no other (time-based)', async () => {
+    voice(1, { is_owner: 1 });
+    const mon = new Date(2026, 11, 7, 9, 0); // Monday 7 December 2026
+    const day = (d: number, h: number) => new Date(2026, 11, d, h, 0).getTime();
+    said(1, 'I will pay the plumber on Friday', day(1, 10)); // Tuesday
+    said(1, 'The parcel is coming on Thursday', day(2, 10)); // Wednesday
+    said(1, 'I booked the dentist', day(7, 8)); // today
+    const r = parseTimeRange('what did I say last Tuesday', mon)!;
+    expect(r.label).toMatch(/tuesday/i);
+    const got = await momentsBetween(r.from, r.to);
+    expect(got.map((m) => m.text)).toEqual(['I will pay the plumber on Friday']);
+  });
+
+  it('a fact told again: the newest is listed first, and a replaced one is gone (updated facts)', async () => {
+    await saveFact('I parked on level 3, bay 41', 'saved', SAID);
+    await saveFact('I am vegetarian', 'saved', SAID + 1000);
+    const old = (await savedFacts()).find((f) => f.text.includes('level 3'))!;
+    await replaceFacts([old.id], 'I moved the car, it is now on level 5, bay 12', SAID + 2000);
+    const facts = (await savedFacts()).map((f) => f.text);
+    expect(facts).toEqual(['I moved the car, it is now on level 5, bay 12', 'I am vegetarian']);
+    // Both told and kept (the model was not sure they are the same thing): newest first.
+    await saveFact('The car is now on level 2, bay 7', 'saved', SAID + 3000);
+    const all = await savedFacts();
+    expect(all[0].text).toMatch(/level 2/);
+    expect(all[0].at).toBeGreaterThan(all[1].at);
   });
 });
