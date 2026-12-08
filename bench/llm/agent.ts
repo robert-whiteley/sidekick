@@ -28,6 +28,7 @@ import {
   judgePrompt,
   isYes,
   linesAsItems,
+  PHOTO_TOOLS,
   type Item,
   type PlanStep,
 } from '@/engine/agent-logic';
@@ -168,6 +169,14 @@ test('agent', async () => {
     const d = await decideRequest(c.q, c.photo ? { photo: true } : {});
     const sorterCalls = trace;
     const label = decisionLabel(d.decision);
+    // The app enters the loop for several words, or for a photo with an action that is not one of
+    // the tools that take the photo themselves (assistant.ts).
+    const photoAction =
+      !!c.photo &&
+      label.startsWith('do:') &&
+      toolByName(label.slice(3))?.kind === 'action' &&
+      !PHOTO_TOOLS.has(label.slice(3));
+    const enter = d.several || photoAction;
 
     // The plan pass, once.
     trace = [];
@@ -342,7 +351,8 @@ test('agent', async () => {
     const planFlow = d.several && planned.plan ? await withPlan(planned.plan, 'plan') : fallback();
     const stepReplies: string[] = [first.reply];
     const stepsFlow =
-      d.several && first.plan
+      // A photo with one action that reads nothing first is one request (assistant.ts).
+      enter && first.plan && (d.several || first.plan[0].tool === ASK_TOOL)
         ? await withPlan(first.plan, 'steps', stepReplies)
         : d.several && !c.photo && !/^\W*(1|done)\b/i.test(first.reply)
           ? beforeFlow
@@ -355,7 +365,7 @@ test('agent', async () => {
       plan: planFlow,
       steps: stepsFlow,
       sorter: d.reply,
-      several: d.several,
+      several: enter,
       planReply: planned.reply,
       stepReplies,
     };

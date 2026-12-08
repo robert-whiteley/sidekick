@@ -243,6 +243,10 @@ const LIBRARY: Example[] = [
     '{"tool":"weather","do":"What is the weather tomorrow?"}',
     '{"tool":"message","after":1,"is":"it will be windy","do":"Text Kim to move the picnic"}',
   ]),
+  ex('Add milk to my to-do list and email Tom that I did', [
+    '{"tool":"todo_list","do":"Add milk to my to-do list"}',
+    '{"tool":"email","do":"Email Tom that I added milk to my to-do list"}',
+  ]),
   ex('Remind me to call the bank at 3', ['1']),
 ];
 
@@ -263,6 +267,7 @@ const OBSERVED: string[][] = [
   ['"30 GBP is about 5700 JPY"', '"Draft ready"'],
   ['"Buy oat milk"', '"Saved"', '"Draft ready"'],
   ['"Tomorrow: windy, 12 C"', '"Draft ready"'],
+  ['"Added"', '"Draft ready"'],
   ['"Reminder set"'],
 ];
 

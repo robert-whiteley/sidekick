@@ -1589,6 +1589,9 @@ async function answerRequest(
       if (planned?.plan)
         console.log(`[agent] ${planned.plan.length} first steps in ${planned.ms} ms`);
       else if (planned) console.log(`[agent] one request in ${planned.ms} ms`);
+      // A photo with one action that reads nothing first is one request: the usual path.
+      if (planned?.plan && !several && AGENT_STEPWISE && planned.plan[0].tool !== ASK_TOOL)
+        planned.plan = null;
       if (planned?.plan)
         return answerAgent(
           planned.plan,
