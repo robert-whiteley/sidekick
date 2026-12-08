@@ -3396,5 +3396,12 @@ form do not. Gains have flattened: the remaining misses are the sorter picking a
 (`read_messages` for "Read that out", `reply_message` for "Read the latest one again", `calendar`
 for "Move that to Friday"). "Send that to Chloe" after a photo gets `file_action`, a tool offered
 only with a file just found, so the pick is turned into a plain answer (decide.ts); the message
-tool's `attach` argument would handle it, but the sorter does not pick it. Not changed: a pick that
-cannot act now is not redirected in code, since the sorter's word is the model's decision.
+tool's `attach` argument would handle it, but the sorter does not pick it.
+
+**A pick that cannot act now is asked again (8 Dec 2026).** The sorter is asked once more with the
+tool named as not possible ("Not possible now: file_action. Choose another word."), instead of the
+request being answered plainly (decide.ts). Decide 195/223 unchanged (2 runs, clear header);
+"Send that to Chloe" after a photo now routes to the message tool; "No, what does the latest
+image say" moves from a plain answer (`screen_text`, offered only with a screenshot) to `look`,
+which the app answers from the chat's photo, so that case also accepts `look`. Referent cases 30/36
+by that count, 29/36 before the want was widened.
