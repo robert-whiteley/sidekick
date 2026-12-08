@@ -3,54 +3,76 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
-## Compound tasks: a plan, then the steps (8 Dec 2026, branch claude/agentic-tasks)
+## Compound tasks: one step at a time (8 Dec 2026, branch claude/agentic-tasks)
 
 Ask for several things that depend on each other ("find the red pipe valve photos from the last
-3 days and email them with their serial numbers to Dave") and the app writes a short plan from
-its own tool catalog, runs it step by step, and shows each step as a status line.
+3 days and email them with their serial numbers to Dave") and the app does them one step at a
+time from its own tool catalog, with a status line per step.
 
 **Design (nothing per-task):**
 
-- The sorter's "several" answer (or a photo sent with an action) enters the loop; one-tool
-  requests never do, so the fast path costs nothing. The planner writes one JSON line per step:
-  `tool`, `do`, and optionally `each` (once per item of step N), `attach` (send step N's photos
-  or files), `on` (show photos to an `ask` step), `list` (reply lines become items), `after`+`is`
-  (a yes/no condition judged by the model). `{N}` and `{item}` carry text between steps; step 0
-  is the photo sent with the request.
+- The sorter's "several" answer, or a photo sent with an action, enters the loop. One-tool
+  requests never do, so the fast path costs nothing. A photo with one action that reads nothing
+  first (the model's first step is not an ask) goes on as one request.
+- Step by step (`AGENT_STEPWISE`): each turn the model sees a few worked traces picked for the
+  request (word, guessed-tool and photo overlap; a library of 14, 3 in the prompt) and the
+  request's own trace so far, `Step 1: {json} -> what it gave`, and continues it with the next
+  step or `DONE`. Each choice is small and it cannot "forget" the last step: it is asked each
+  time. The whole-plan design (one reply with every step) is kept (`planRequest`) and benched.
+- A step is one JSON line: `tool`, `do`, and optionally `each` (once per item of step N),
+  `attach` (send step N's photos or files), `on` (show photos to an `ask` step), `list` (reply
+  lines become items), `after`+`is` (a yes/no condition judged by the model). `{N}` and
+  `{item}` carry text; step 0 is the photo sent with the request. An `each` over a plain `ask`
+  step reads it as a list, in code.
 - Typed payloads: a step returns text plus items (photo, file, text with path/name/mime).
-  Attachments are set by code (`gathered`), never named by the model, so a draft gets the real
-  files. A step that needs items and gets none halts the run ("blocked") instead of sending an
-  empty email.
+  Attachments are set by code (`gathered`), never named by the model. A step that needs items
+  and gets none halts the run ("blocked") instead of sending an empty draft. A photo sent after
+  a look-through is the ones that were kept.
 - Every step goes through the normal answer path, so tool gating, draft cards and read-backs
-  still apply: side effects still ask for confirmation.
-- Bounds: 6 steps, 6 items, 14 model calls, 4 minutes; stoppable; results become recent referents
-  (builds on PR 428).
-- Bad plans are repaired in code only where always right (drop repeats, unknown tools, remap
-  numbers); a reference to a words-only step reads as text. No keyword rules.
+  still apply: side effects still ask for confirmation. `each` runs sequential fresh-context
+  sub-tasks (see below).
+- Bounds: 6 steps, 6 items, 14 model calls, 4 minutes; stoppable; results become recent
+  referents (PR 428).
+- Output checks (no grammar yet): a reply that is no step (a placeholder, a sentence, an unknown
+  tool, a reference to a later step) is asked once more with the reply begun for it
+  (`{"tool":"`), so it can only go on as a step; two bad replies end the run. LiteRT-LM's Python
+  API has constrained decoding (`ResponseFormat` json or regex, `LL_GUIDANCE` provider); the
+  Android binding the app ships does not expose it that we found, so a grammar for the tool name
+  and keys is open work (the begun reply is the stand-in).
 
-**Bench (bench/llm/agent.ts, 41 cases: the owner's 3 examples, 36 compound, 5 single; made-up
-phone; real model on CI, planner prompt = app's):**
+**Bench (bench/llm/agent.ts: 41 cases the prompts were tuned on, and 15 held out, written after
+and not tuned on; made-up phone; real model on CI):**
 
-|                             | before (main: split into independent parts) | app (sorter gate)              | planner forced |
-| --------------------------- | ------------------------------------------- | ------------------------------ | -------------- |
-| end to end, all             | 12/41                                       | 16/41 (18 in the previous run) | 18/41          |
-| end to end, compound        | 8/36                                        | 12/36 (14)                     | 14/36          |
-| single-tool                 | 4/5                                         | 4/5                            | 4/5            |
-| plan right (tools in order) | main 17/41                                  | 18/41                          | 20/41          |
-| compound entering the loop  |                                             | 24/36; 0/5 single              |                |
+|                                   | before (main: split into independent parts) | whole plan | step by step |
+| --------------------------------- | ------------------------------------------- | ---------- | ------------ |
+| 41 tuned, end to end              | 12                                          | 12         | 24           |
+| 41 tuned, compound (36)           | 8                                           | 8          | 20           |
+| 41 tuned, single-tool (5)         | 4                                           | 4          | 4            |
+| 15 held out, end to end           | 2                                           | 2          | 10           |
+| Pixel 5 estimate, median per task | 9 s                                         | 9 s        | 33 s         |
 
-By kind (before → app): find-send 0→2/7, query-act 2→6/13, if 2→1/4, twice 4→3/4,
-read-act 0→0/6, each 0→0/2. Runs differ by about 2 cases (the app samples). Misses: the 2B
-planner drops the last step, invents tools or formats, and reads on photos poorly (sim finds
-files for photo asks).
+The first rows are the last run; the two runs before it with three worked plans gave 24 and 20
+of 41 and 9 and 7 of 15 (about 2 cases of sampling noise). Two worked plans instead of three
+were worse (20/41, 6/15) and no faster (32 s). Whole-plan with the sorter's gate went 15, 12, 12
+over runs. By kind, tuned set (before → whole → steps): find-send 0→1→2 of 7, query-act 2→3→8
+of 13, read-act 0→0→4 of 6, if 2→2→4 of 4, twice 4→2→2 of 4, each 0→0→0 of 2, single 4→4→4 of 5.
+Held out: find-send 0→0→1 of 3, query-act 0→0→3 of 4, read-act 0→0→2 of 4, if 1→2→2 of 2,
+each 0→0→1 of 1.
 
-**Pixel 5 estimate (reads ~58 tok/s, writes ~6 tok/s):** median 9 s before, 11 to 14 s with the
-loop; per pass: plan 6 s, each fill 7 s, each ask 3 to 4 s, judge 1 s. A 4-step plan is about
-25 to 35 s with status lines throughout.
+The bench entered the loop only for the sorter's "several" at first, which left photo cases out
+(read-act 0 of 6): it now enters as the app does, so part of the read-act gain is the bench
+matching the app. Remaining misses: the model says DONE after the first of two similar actions
+("remind me and text him"), picks `message` for `email`, stops after a find that returned
+nothing, and an `each` over photos is often not asked for.
 
-**Prompt budgets:** planner system ~4.5k chars (budget 4,560, cached prefix), judge 76 chars;
-sorter budgets raised for the reworded "several" line and 3 examples. Split pass no longer
-cached (it is the fallback only).
+**Pixel 5 estimate** (reads about 58 tok/s, writes about 6 tok/s): next-step pass 6 to 8 s
+(about 400 tokens of examples and trace read, a step written), fill 7 s, ask 3 s, judge 1 s.
+A 3-step task is about 30 to 35 s with a status line throughout; the whole-plan design is about
+10 s but gets it right half as often. The trace is not cached (only the system prompt is), so
+each turn re-reads the examples: a cache of the examples' prefix is the next saving.
+
+**Prompt budgets:** planner system (rules and catalog, cached) smaller than before as the worked
+plans moved to the request; sorter budgets raised for the reworded "several" line and 3 examples.
 
 ## Sub-tasks on one model (8 Dec 2026, bench/llm/subagents.py, CPU runner)
 
