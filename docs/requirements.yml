@@ -2193,6 +2193,7 @@ requirements:
     status: needs-device
     evidence:
       - 'doc: docs/phone-results/2026-12-07-local-session.md'
+      - 'PR #356'
       - 'retest: docs/retest/fix-fast-vectors-restart.md'
       - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/camera/CaptureLogicTest.kt'
     device: 'docs/retest/fix-fast-vectors-restart.md: steps 1 to 3'
