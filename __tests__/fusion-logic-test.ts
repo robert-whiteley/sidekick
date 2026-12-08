@@ -100,3 +100,20 @@ describe('countAcrossFrames', () => {
     expect(countAcrossFrames([])).toBeNull();
   });
 });
+
+describe('a count over a shared video', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { countPictures, countAcrossMoments } = require('@/video/timeline');
+  const pics = Array.from({ length: 20 }, (_, i) => ({ atMs: i * 2000 }));
+  test('one picture after each moment, spread when there are many', () => {
+    expect(countPictures(pics, [4000, 20000]).map((p: { atMs: number }) => p.atMs)).toEqual([
+      6000, 22000,
+    ]);
+    const many = countPictures(pics, pics.map((p) => p.atMs).slice(0, 18), 4);
+    expect(many).toHaveLength(4);
+  });
+  test('things in different moments add up; no number adds nothing', () => {
+    expect(countAcrossMoments([1, null, 2, 1, 0])).toBe(4);
+    expect(countAcrossMoments([null, null])).toBeNull();
+  });
+});
