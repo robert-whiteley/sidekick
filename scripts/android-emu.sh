@@ -1433,6 +1433,7 @@ case "${1:-}" in
     # The chat model and memory search as a finished download leaves them; the rest of the
     # first-run downloads come from the internet in first_run.
     for f in "$models"/*.litertlm; do A push "$f" "$EXT/models/" >/dev/null || exit 1; done
+    python3 -c "import PIL" 2>/dev/null || python3 -m pip install -q pillow >/dev/null 2>&1 || true
     python3 "$HERE/android-test-files.py" "$FILES" >/dev/null || exit 1
     for f in "$FILES"/sk-test-*; do A push "$f" "$TEST/" >/dev/null || exit 1; done
     # The video flows: the generated test videos, where the replay camera reads them and where a file
