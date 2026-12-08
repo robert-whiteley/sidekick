@@ -247,7 +247,13 @@ const sourceLine = (s: WebSource, i: number) => {
  * model may ask for one more search when these point to what it needs (a second step of a
  * question, "the college he went to"), by replying SEARCH and the words (searchAgainWords).
  */
-export function webContext(sources: WebSource[], today: Date, again = false): string {
+export function webContext(
+  sources: WebSource[],
+  today: Date,
+  again = false,
+  /** The premise check (premisePrompt) found the question takes something false for granted. */
+  notSo = false,
+): string {
   if (!sources.length) return '';
   // The search ran, whatever it found: with sources that did not hold the answer, the model
   // fell back to "I do not have real-time access…" under "Searched the web" (phone check, 29 Nov).
@@ -258,9 +264,12 @@ export function webContext(sources: WebSource[], today: Date, again = false): st
     'like [1]. Use only what they say about the very thing asked, not about something else ' +
     'with a similar name, nor an older year when it asks about now. ' +
     'If they disagree, say so and give the newest. ' +
-    'If the question takes for granted something the sources or plain facts show is not so ' +
-    '(a thing that never happened, the wrong person, place or event), say plainly first that ' +
-    'it is not so, and what is. ' +
+    (notSo
+      ? 'The question takes for granted something that is not so: begin by saying plainly ' +
+        'that it is not so, then say what is. '
+      : 'If the question takes for granted something the sources or plain facts show is not ' +
+        'so (a thing that never happened, the wrong person, place or event), say plainly ' +
+        'first that it is not so, and what is. ') +
     (again
       ? 'If they do not hold the answer but show what to search for next, reply with only ' +
         'SEARCH and the words. '
@@ -302,9 +311,8 @@ export function beforeWords(text: string, words: string[]): string {
  * (LOOKUP_OFF_REPLY) in place of a guess.
  */
 export const LOOKUP_HINT =
-  'Only when this asks for a fact with one right answer (a name, date, number, place or ' +
-  'something recent) and you are not sure of it, reply with only the word LOOKUP. Never for ' +
-  'ideas, suggestions, writing, opinions or advice: answer those yourself.\n';
+  'If you are not sure of a fact this needs, reply with only the word LOOKUP. Ideas, ' +
+  'suggestions, writing, opinions and advice need no looking up: answer those yourself.\n';
 
 /** The model asked for a lookup (LOOKUP_HINT): the whole reply, or the word in capitals in it. */
 export const requestsLookup = (text: string) =>
@@ -548,3 +556,32 @@ export function webOfferPrompt(question: string, answer: string): string {
 
 /** The check's reply: only WEB (any case, possibly with punctuation) offers the link; ME and NO don't. */
 export const wantsWebOffer = (reply: string) => /^\W*WEB\b/i.test(reply.trim());
+
+/**
+ * After the pages are read, a short forced choice checks what the question takes for granted
+ * ("When did Lance Armstrong land on the moon?"): the answer prompt alone left false premises
+ * stated as "the sources do not say" (0 of 8 in the lookup bench, W15 and K09 on the emulator).
+ * The model decides; no words are matched.
+ */
+export const PREMISE_SYSTEM =
+  'You check what a question takes for granted. Reply with one letter only.';
+export const PREMISE_MAX_TOKENS = 3;
+/** Source text shown to the premise check (the answer gets the full sources). */
+export const PREMISE_SOURCE_CHARS = 900;
+
+export function premisePrompt(question: string, sources: WebSource[]): string {
+  const lines = sources
+    .map((s, i) => `[${i + 1}] ${s.title}: ${s.text}`)
+    .join('\n')
+    .slice(0, PREMISE_SOURCE_CHARS);
+  return (
+    `Question: ${question}\nSources:\n${lines}\n` +
+    'Does the question take for granted something that is not so, by these sources or plain ' +
+    'facts (a thing that never happened or does not exist, the wrong person, place, event or ' +
+    'date)?\nA: yes, it takes something false for granted\nB: no\nC: cannot tell\n' +
+    'Reply with A, B or C.'
+  );
+}
+
+/** The premise check said A (the question takes something false for granted). */
+export const premiseNotSo = (reply: string) => /^\W*A\b/.test(reply.trim());

@@ -23,6 +23,10 @@ import {
   holdBack,
   LOOKUP_HINT,
   LOOKUP_OFF_REPLY,
+  PREMISE_MAX_TOKENS,
+  PREMISE_SYSTEM,
+  premiseNotSo,
+  premisePrompt,
   requestsLookup,
   searchAgainWords,
   beforeWords,
@@ -352,6 +356,11 @@ export type LookupDeps = {
   read?: (url: string) => Promise<unknown>;
   /** Drops the chat's last turn (a LOOKUP or SEARCH reply asked with undoable). */
   undoLast?: () => void;
+  /**
+   * A short side pass (its own system prompt, nothing kept): the premise check after the pages
+   * are read (premisePrompt). Absent: no check.
+   */
+  check?: (prompt: string, system: string, maxTokens: number) => Promise<string>;
 };
 
 /**
@@ -407,6 +416,7 @@ const defaultDeps: LookupDeps = {
   undoLast: () => {
     undoLastTurn();
   },
+  check: (prompt, system, maxTokens) => askLlmSide(prompt, system, maxTokens),
 };
 
 /**
@@ -553,9 +563,19 @@ export async function askWithLookup<T extends Asked>(
   let shown = withEarlier(web);
   // Three different things to tell the model: what was found, that the search found nothing, or
   // that no search could run. Only the last may be answered as "could not get online".
+  // What the question takes for granted, checked against what was read (one short pass).
+  const notSo =
+    shown.length && deps.check
+      ? premiseNotSo(
+          await deps
+            .check(premisePrompt(question, shown), PREMISE_SYSTEM, PREMISE_MAX_TOKENS)
+            .catch(() => ''),
+        )
+      : false;
+  if (notSo) console.log('[lookup] the question takes something false for granted');
   const part = (sources: WebSource[], again: boolean) =>
     sources.length
-      ? webContext(sources, deps.now(), again)
+      ? webContext(sources, deps.now(), again, notSo)
       : offline
         ? LOOKUP_OFFLINE_NOTE
         : lookupFailedNote(webQuery);

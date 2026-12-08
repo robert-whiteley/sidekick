@@ -180,6 +180,7 @@ test(
       },
       writeQuery: (question, names, previous) =>
         writeQueryWith(question, names, previous, NOW, llm.askLlmSide),
+      check: (prompt, system, maxTokens) => llm.askLlmSide(prompt, system, maxTokens),
       now: () => NOW,
     });
 
