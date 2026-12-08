@@ -3,6 +3,8 @@
  * (signs, slides, titles), as a timeline the model answers from like the speech. Pure parts
  * here; the phone's picture reader and the frame extraction are in engine/shared-doc.ts.
  */
+import { confidenceThreshold, cosine } from '@/memory/recall-logic';
+
 import { clockMs } from './captions';
 
 export const TIMELINE = {
@@ -50,4 +52,36 @@ export function screenTextLines(reads: { atMs: number; text: string | null }[]):
     out.push(`[${clockMs(r.atMs)}] ${text}`);
   }
   return out.join('\n');
+}
+
+/** A picture through a video with its fast vector (int8 numbers, fast-embed.ts). */
+export type PictureVector = { atMs: number; v: number[] };
+
+/**
+ * Where through a video the pictures look most like what is asked, by the fast picture search:
+ * the pictures that stand out from the rest (the camera recall's threshold), pictures within
+ * [gapMs] of each other as one moment. "How many gates are in this video?" had only four still
+ * pictures described and the speech, so it was answered "no gates are mentioned" (video flows,
+ * 8 Dec 2026). '' when none stands out.
+ */
+export function pictureMatchLine(
+  pictures: PictureVector[],
+  question: number[],
+  gapMs = TIMELINE.everyMs * 1.5,
+): string {
+  if (pictures.length < 3 || !question.length) return '';
+  const sims = pictures.map((p) => ({ atMs: p.atMs, sim: cosine(p.v, question) }));
+  const bar = confidenceThreshold(sims.map((x) => x.sim));
+  const hits = sims.filter((x) => x.sim >= bar).sort((a, b) => a.atMs - b.atMs);
+  if (!hits.length) return '';
+  const moments: number[] = [];
+  let last = -Infinity;
+  for (const h of hits) {
+    if (h.atMs - last > gapMs) moments.push(h.atMs);
+    last = h.atMs;
+  }
+  const n = moments.length;
+  return `Pictures through the video that look most like what is asked (picture search, not certain): at ${moments
+    .map(clockMs)
+    .join(', ')}: ${n} separate moment${n === 1 ? '' : 's'}.`;
 }

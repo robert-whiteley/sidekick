@@ -84,6 +84,8 @@ export const NOT_SEEN = 'I couldn’t make that out in the photo, even looking c
  */
 export async function askWithCloserLooks<T extends Pass>(o: {
   image: string;
+  /** More pictures given with [image] (the other view, now or earlier); never cut closer. */
+  extra?: string[];
   prompt: string;
   question: string;
   ask: CloserAsk<T>;
@@ -100,7 +102,10 @@ export async function askWithCloserLooks<T extends Pass>(o: {
   }
   // Nothing more in the original than the model is shown: asked as before, no offer.
   if (!size || !canLookCloser(size.width, size.height))
-    return { ...(await askWithoutLooks({ ...o, images: [o.image] })), looks: 0 };
+    return {
+      ...(await askWithoutLooks({ ...o, images: [o.image, ...(o.extra ?? [])] })),
+      looks: 0,
+    };
   const { width, height } = size;
 
   const shown = (full: string) => {
@@ -112,7 +117,7 @@ export async function askWithCloserLooks<T extends Pass>(o: {
   let parts: Region[] = [WHOLE];
   let looks = 0;
   const followed: string[] = [];
-  let r = await o.ask(LOOK_OFFER + o.prompt, [o.image], shown);
+  let r = await o.ask(LOOK_OFFER + o.prompt, [o.image, ...(o.extra ?? [])], shown);
   for (;;) {
     const look = parseLook(r.text);
     if (!look) break;
@@ -135,7 +140,7 @@ export async function askWithCloserLooks<T extends Pass>(o: {
     }
     if (!cuts) {
       // No look left (or the parts can't be cut): one plain answer, from the whole photo again.
-      r = await o.ask(answerNowPrompt(o.question), [o.image], shown);
+      r = await o.ask(answerNowPrompt(o.question), [o.image, ...(o.extra ?? [])], shown);
       if (parseLook(r.text)) {
         r = { ...r, text: NOT_SEEN };
         o.onText(NOT_SEEN);

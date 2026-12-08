@@ -8,4 +8,9 @@ fun ModuleDefinitionBuilder.frameFastFunctions() {
   AsyncFunction("embedTextFast") { modelPath: String, ids: List<Double> ->
     FastEmbedder.embedText(modelPath, FloatArray(ids.size) { ids[it].toFloat() }).map { it.toDouble() }
   }
+
+  /** A picture file's fast vector (int8 as numbers), for a shared video's pictures; null if unreadable. */
+  AsyncFunction("embedImageFast") { modelPath: String, path: String ->
+    FastEmbedder.embedImageFile(modelPath, 2, path)?.map { it.toDouble() }
+  }
 }

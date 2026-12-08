@@ -12,10 +12,10 @@ import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
 import { codePromptLine } from './codes-logic';
-import { fixArithmetic, NO_ANSWER } from './answer-check';
+import { claimsSave, fixArithmetic, NO_ANSWER, NOT_SAVED } from './answer-check';
 import { forgetMeetingVoices, voicesToName } from './meeting-voices';
 import { answerRecap } from './recap';
-import { recallContext, type RecallResult } from '@/memory/recall';
+import { recallContext, type RecallResult, unCheckedDeps } from '@/memory/recall';
 import { postRoutineCard, routineRequest } from './routines-store';
 import SidekickNative from '../../modules/sidekick-native';
 import {
@@ -95,6 +95,8 @@ import { exchangeText, withoutHeld } from '@/memory/search-logic';
 import { ocrPromptLine } from '@/memory/photo-text';
 import { photoTextOrNull } from './photo-ocr';
 import { GETTING_READY, memoryStatus } from './progress';
+import { parkedAnswerData } from './parked-data';
+import { parseLocationQuestion } from './location-logic';
 import { forgottenNote } from '@/integrations/forget-logic';
 import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
@@ -125,7 +127,7 @@ import { latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { previewFrame, previewOpen } from './camera-preview';
 import { askWithCloserLooks, askWithoutLooks } from './closer-look';
-import { bundlePrompt, lookArgs, type LookArgs } from '@/memory/recall-logic';
+import { bundlePrompt, lookArgs, type LookArgs, otherViewLine } from '@/memory/recall-logic';
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
@@ -1063,10 +1065,22 @@ async function answerRequest(
   // A tool's own handler, given the words tools.ts wrote for it ("remind me to call Jo at 17:00",
   // "what's the weather in Leeds tomorrow"): never the user's words, which the model read.
   let noPlace: string | null = null;
+  // A question about the car that the sorter sent to memory or chat: the same rows as above.
+  if (
+    !opts?.routed &&
+    !toolData &&
+    parseLocationQuestion(question, new Date())?.kind === 'parked'
+  ) {
+    toolData = (await parkedAnswerData(new Date()).catch(() => null)) ?? toolData;
+  }
   if (opts?.routed && !opts.fileShape) {
     const loc = await answerLocation(question, { offRecord }).catch(() => null);
-    noPlace = loc?.empty ? loc.text : null;
-    if (loc && !noPlace) {
+    // Where the car is: what I told it (facts, notes) and the location track are read together,
+    // the newest wins, whichever way the question got here (parked-data.ts).
+    const parkedData = loc?.parked ? await parkedAnswerData(new Date()).catch(() => null) : null;
+    if (parkedData) toolData = parkedData;
+    noPlace = loc?.empty && !parkedData ? loc.text : null;
+    if (loc && !noPlace && !parkedData) {
       // Refused because a setting is off (the weather without Online lookup): its Approve card
       // is offered here and the request runs again once it is on (pending-request.ts). A routine
       // has no chat to show a card in.
@@ -1482,6 +1496,30 @@ async function answerRequest(
   else if (liveFrame) image = liveFrame;
   else if (recall?.images.length) image = recall.images[0];
 
+  // Now or earlier: with the live camera on, the other view goes with the one the arguments chose
+  // (recall-logic.ts otherViewLine), and the answer picks by the question. Not for a count (its
+  // pictures are the sightings) or with a photo of the owner's own.
+  let other: { path: string; line: string } | null = null;
+  if (lookNow && recall && image && !lastPhotoPath && !lookWanted.count && liveNow()) {
+    const t1 = Date.now();
+    if (recall.mode === 'recall') {
+      const nowFrame = (await askFramePath()) ?? latestFramePaths(1).at(-1) ?? null;
+      if (nowFrame && nowFrame !== image) other = { path: nowFrame, line: otherViewLine('now') };
+    } else if (lookWanted.thing) {
+      const past = await recallContext(
+        question,
+        { ...lookWanted, earlier: true },
+        unCheckedDeps,
+      ).catch(() => null);
+      const top = past && past.mode === 'recall' && !past.none ? past.refs[0] : undefined;
+      if (top?.path && top.path !== image)
+        other = { path: top.path, line: otherViewLine('earlier', top.at) };
+    }
+    console.log(
+      `[look] other view ${other ? (recall.mode === 'recall' ? 'now' : 'earlier') : 'none'} in ${Date.now() - t1} ms`,
+    );
+  }
+
   // The chat's own last exchanges are in memory too; the model's chat holds them in full.
   if (!offRecord)
     sources = withoutHeld(
@@ -1524,12 +1562,15 @@ async function answerRequest(
   // A QR code or barcode in the photo: its content for the model, and a card with its buttons.
   if (codes.length) postCodeCards(codes);
   const seenText = ocrPromptLine(ocrText) + codePromptLine(codes);
-  const recallPart = lastPhotoPath
-    ? `The attached image is the last photo taken in this app, at ${new Date(lastShot!.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}. Answer from it.\n`
-    : kept
-      ? kept.line
-      : recall?.promptPart ||
-        (liveFrame ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now()) : '');
+  const recallPart =
+    (lastPhotoPath
+      ? `The attached image is the last photo taken in this app, at ${new Date(lastShot!.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}. Answer from it.\n`
+      : kept
+        ? kept.line
+        : recall?.promptPart ||
+          (liveFrame
+            ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
+            : '')) + (other?.line ?? '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
   // Where it was asked from (a setting's page) and Off the record go with it too.
@@ -1594,6 +1635,7 @@ async function answerRequest(
       image
         ? askWithCloserLooks({
             image,
+            extra: other ? [other.path] : undefined,
             prompt,
             question: questionLine,
             ask: (p, pictures, shown) => askChat(p, pictures[0], shown, o, pictures.slice(1)),
@@ -1712,6 +1754,12 @@ async function answerRequest(
   if (checked !== text) {
     console.log('[ask] a sum in the working was put right');
     text = checked;
+    onText(text);
+  }
+  // Written as if it kept something: no tool did (a tool's reply never comes through here).
+  if (!toolData && !agenda && claimsSave(text)) {
+    console.log('[ask] the answer claimed a save no tool made');
+    text = NOT_SAVED;
     onText(text);
   }
   // The model was not sure with Online off: the same Approve card a sorter's lookup gets

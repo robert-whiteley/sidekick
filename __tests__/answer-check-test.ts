@@ -1,4 +1,4 @@
-import { fixArithmetic, numbersFromRequest } from '@/engine/answer-check';
+import { claimsSave, fixArithmetic, numbersFromRequest } from '@/engine/answer-check';
 import { readDate } from '@/integrations/date-words';
 import { calculateTool } from '@/integrations/compute';
 
@@ -48,5 +48,16 @@ describe('numbersFromRequest', () => {
   });
   it('accepts spelled-out requests', () => {
     expect(numbersFromRequest('5*7', 'five times seven')).toBe(true);
+  });
+});
+
+describe('claimsSave', () => {
+  it('catches a written claim to have kept something', () => {
+    expect(claimsSave('I have updated your parking location to level 5, bay 12.')).toBe(true);
+    expect(claimsSave("Got it, I'll remember that.")).toBe(true);
+    expect(claimsSave('Understood. I will keep this in mind.')).toBe(true);
+    expect(claimsSave('I have forgotten your bike lock code.')).toBe(true);
+    expect(claimsSave('Level 5 is the fifth floor.')).toBe(false);
+    expect(claimsSave('You saved it yesterday.')).toBe(false);
   });
 });
