@@ -760,7 +760,7 @@ requirements:
       - 'PR #219'
       - 'test: __tests__/phone-status-test.ts'
       - 'retest: docs/retest/feat-phone-2-status.md'
-    note: '7 Dec Pixel 5 session: FAIL (feat-phone-2-status.md): "Is airplane mode on?" went to phone_setting and opened Android''s network page instead of answering from phone_info. No fix in progress. PASS: Wi-Fi name, NFC on. PARTIAL: Bluetooth on (off not tried), battery health (1863 cycles right, temperature not said). Needs a person: see devtest-phone-by-hand and devtest-sim-and-accessories.'
+    note: '7 Dec Pixel 5 session: FAIL (feat-phone-2-status.md): "Is airplane mode on?" went to phone_setting and opened Android''s network page instead of answering from phone_info. fix-retest-rest: tried naming airplane mode in the phone_info line (room made by tightening other lines): decide bench 201/223 with two new cases ph-airplane-q and ph-nfc-q, both still phone_setting, so reverted; not fixed. Battery health, temperature and cycles are now one data line. PASS: Wi-Fi name, NFC on. PARTIAL: Bluetooth on (off not tried), battery health (1863 cycles right, temperature not said). Needs a person: see devtest-phone-by-hand and devtest-sim-and-accessories.'
   - id: app-phone-control
     req: 'Changes the phone where allowed: Bluetooth on and off, every volume, ringer, rotation, screen timeout, torch, brightness, Do Not Disturb, settings pages'
     source: '2026-12-05T12:52:20Z'
@@ -1014,7 +1014,7 @@ requirements:
       - 'PR #214'
       - 'test: __tests__/reply-window-test.ts'
     device: "docs/retest/feat-listen-followups.md: Listen, wake word, the room's sound"
-    note: '7 Dec Pixel 5 session: PASS on rows 1, 3, 6 and 7 of feat-listen-followups.md (lines 6, 14, 24, 26); rows 2, 4 and 5 not run yet. Row 7 with spoken answers off is the app-card-reply-heard failure. 7 Dec Pixel 5 session, part 2: feat-listen-followups.md now has rows 1, 3, 4, 6 and 7 PASS; rows 2 and 5 PARTIAL (row 2: "Make it ten" after a timer lost the timer context and asked what to make 10 of; row 5: the reply "Sam Lee." was taken, but the answer was "I can''t change that one by voice. Tap Edit.").'
+    note: '7 Dec Pixel 5 session: PASS on rows 1, 3, 6 and 7 of feat-listen-followups.md (lines 6, 14, 24, 26); rows 2, 4 and 5 not run yet. Row 7 with spoken answers off is the app-card-reply-heard failure. 7 Dec Pixel 5 session, part 2: feat-listen-followups.md now has rows 1, 3, 4, 6 and 7 PASS; rows 2 and 5 PARTIAL (row 2: "Make it ten" after a timer lost the timer context and asked what to make 10 of; row 5: the reply "Sam Lee." was taken, but the answer was "I can''t change that one by voice. Tap Edit."; fix-retest-rest: a new name for a call read-back now changes who is called).'
   - id: app-stop-by-voice
     req: 'A spoken "Stop" from the owner stops the answer, including a lone short "Stop."'
     source: '2026-12-05 (docs/phone-results-2026-12-05.md)'

@@ -27,6 +27,7 @@ import {
   listOut,
   namedList,
   namesItem,
+  sharesTwoWords,
   onList,
   reminderLine,
   type ReminderItem,
@@ -264,6 +265,13 @@ export async function remindersTool(
     const fits = (r: ReminderItem) => namesItem(thing, r.title, named) === true;
     const picks = chosen.filter(fits);
     chosen = picks.length ? picks : items.filter(fits);
+    // No exact match for a delete, but exactly one item shares two or more of the thing's words (one is too few: "test bread" is not "Test cheese"): it goes on
+    // the confirm card (the user taps Delete or Cancel) instead of a dead end (Pixel 5, 7 Dec:
+    // "to-do about the test plants" for "water the test plants").
+    if (!chosen.length && a.do === 'delete') {
+      const close = items.filter((r) => sharesTwoWords(thing, r.title, named));
+      if (close.length === 1) chosen = close;
+    }
     if (!chosen.length) {
       const where = named ? `your ${named} list` : name;
       const nothing = a.do === 'done' ? 'nothing was ticked off' : 'nothing was deleted';
