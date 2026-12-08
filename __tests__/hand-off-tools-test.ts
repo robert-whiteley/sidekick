@@ -232,3 +232,14 @@ describe('what Sidekick did, and the places near here', () => {
     ]);
   });
 });
+
+describe('validateCall keeps a choice that is the tool name', () => {
+  it('remember with do=remember is valid, not "do missing"', () => {
+    expect(
+      validateCall({ tool: 'remember', args: { do: 'remember', fact: 'Parked on level 3' } }),
+    ).toEqual({ ok: true, args: { do: 'remember', fact: 'Parked on level 3' } });
+  });
+  it('still drops the tool name as a free-text value', () => {
+    expect(validateCall({ tool: 'open_app', args: { app: 'open_app' } }).ok).toBe(false);
+  });
+});
