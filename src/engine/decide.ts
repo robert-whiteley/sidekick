@@ -194,7 +194,7 @@ export async function decideRequest(
     );
     // Read against every tool's name, so a tool that can't act now ("file_action" with no file
     // found) is answered rather than taken for another one whose name is in it.
-    const picked = parseClassify(text, DECIDE_TOOLS, !!heard);
+    const picked = parseClassify(text, DECIDE_TOOLS, !!heard && !heard.named);
     return {
       decision:
         picked.kind === 'do' && !now.some((t) => t.name === picked.tool)

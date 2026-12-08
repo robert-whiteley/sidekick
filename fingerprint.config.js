@@ -6,5 +6,10 @@ module.exports = {
   extraSources: [
     { type: 'dir', filePath: 'app-intents', reasons: ['App Intents (app target)'] },
     { type: 'dir', filePath: 'targets', reasons: ['widget extension'] },
+    {
+      type: 'dir',
+      filePath: 'third_party/litertlm/maven',
+      reasons: ['patched LiteRT-LM (Android)'],
+    },
   ],
 };
