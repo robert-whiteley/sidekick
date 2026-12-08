@@ -320,7 +320,7 @@ describe('how many photos are read at once', () => {
 
   it('picks the worked plans nearest the request, a photo one for a photo', () => {
     const a = pickExamples('Email Jo the weather', null, ['weather', 'email']).map((e) => e.q);
-    expect(a).toHaveLength(2);
+    expect(a).toHaveLength(3);
     expect(a.join(' ')).toMatch(/snow|calendar|wind|email/i);
     const b = pickExamples('Text Sam what this sign says', 'photo', ['ask', 'message']);
     expect(b.some((e) => e.sent)).toBe(true);

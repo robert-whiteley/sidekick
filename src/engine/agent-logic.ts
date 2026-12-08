@@ -290,7 +290,7 @@ export function pickExamples(
   question: string,
   sent: 'photo' | 'file' | null,
   guess: string[] = [],
-  k = 2,
+  k = 3,
 ): Example[] {
   const q = wordsOf(question);
   const score = (e: Example) => {
