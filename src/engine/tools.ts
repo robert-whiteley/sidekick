@@ -244,7 +244,9 @@ async function showSaved(page: string): Promise<RouteOutcome> {
       link,
     };
   }
-  if (page === 'facts') {
+  // Any other page (the model may name Saved or Timeline for "what do you know about me?"): the
+  // same full overview, with the button to the page it named, never just "X is a page of Memory".
+  {
     // "What do you know about me?": every saved fact (not the first ten), what waits for a yes,
     // what else is kept and where, and how to take something out.
     const all = await savedFacts().catch(() => []);
@@ -275,7 +277,6 @@ async function showSaved(page: string): Promise<RouteOutcome> {
       link,
     };
   }
-  return { kind: 'reply', text: `${label} is a page of Memory.`, link };
 }
 
 /**
@@ -873,8 +874,13 @@ async function toolOutcome(
           // told "it is now on level 5" after "level 3", the newer wins (the model reads the dates).
           // eslint-disable-next-line @typescript-eslint/no-require-imports
           const { parkedMark } = require('./location') as typeof import('./location');
+          // A note saved from "I moved the car…" is told as well as a fact.
+          const notes = await (async () => lazy.notesStore().listNotes(8))().catch(() => []);
           const data = parkedRows(
-            (await savedFacts().catch(() => [])).filter((f) => f.status === 'saved'),
+            [
+              ...(await savedFacts().catch(() => [])).filter((f) => f.status === 'saved'),
+              ...notes.map((n) => ({ text: n.text, at: n.at })),
+            ],
             await parkedMark(now).catch(() => null),
           );
           if (data) return { kind: 'answer', data };
