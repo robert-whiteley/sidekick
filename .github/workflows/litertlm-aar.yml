@@ -115,6 +115,10 @@ jobs:
           so=bazel-bin/kotlin/java/com/google/ai/edge/litertlm/jni/liblitertlm_jni.so
           ls -l "$so"
           cp "$so" "$RUNNER_TEMP/out/${{ matrix.abi }}/liblitertlm_jni.so"
+          # The JNI library links this prebuilt (an LFS file in the upstream tree) dynamically.
+          gemma=$(find runtime/components -name libGemmaModelConstraintProvider.so -path '*${{ matrix.config }}*' | head -1)
+          echo "constraint provider: $gemma"
+          cp "$gemma" "$RUNNER_TEMP/out/${{ matrix.abi }}/"
           "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded "$RUNNER_TEMP/out/${{ matrix.abi }}/liblitertlm_jni.so"
           ls -l "$RUNNER_TEMP/out/${{ matrix.abi }}"
           if [ "${{ matrix.abi }}" = x86_64 ]; then

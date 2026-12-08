@@ -34,7 +34,7 @@ find "$work/aar/jni" -mindepth 1 -maxdepth 1 -type d ! -name arm64-v8a ! -name x
 for abi in arm64-v8a x86_64; do
   mkdir -p "$work/aar/jni/$abi"
   [ -f "$work/aar/jni/$abi/liblitertlm_jni.so" ] || echo "note: stock AAR had no jni/$abi/liblitertlm_jni.so"
-  cp "$built/$abi/liblitertlm_jni.so" "$work/aar/jni/$abi/liblitertlm_jni.so"
+  cp "$built/$abi/"*.so "$work/aar/jni/$abi/"
 done
 cp "$built/classes.jar" "$work/aar/classes.jar"
 out="$repo/$base/$PATCHED_VERSION"
