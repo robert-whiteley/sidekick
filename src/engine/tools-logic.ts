@@ -951,7 +951,7 @@ export const TOOLS: ToolSpec[] = [
     // The phone works the weekday out; the model's own guess was a day off ("25 December 2026
     // is a Thursday", a Friday) and gave a weekday to 29 February 2025 (phone, vc16, 1 Dec).
     name: 'date',
-    desc: "today's date, which weekday any date is (or whether the date exists), the date some days before or after a date, days until or since a date I give (not a person’s birthday: that is birthdays), leap years, days in a month",
+    desc: "today's date, which weekday any date is (or whether the date exists), the date some days or months before or after a date (a notice period, a lease), days until or since a date I give (not a person’s birthday: that is birthdays), leap years, days in a month",
     kind: 'info',
     args: {
       ask: oneOf(
@@ -962,6 +962,7 @@ export const TOOLS: ToolSpec[] = [
       // not exist; date-words.ts reads either and says when a date doesn't exist.
       date: s('the date as said (e.g. 25 December 2026), if a date is meant'),
       days: num(-100000, 100000),
+      months: num(-1200, 1200, false, 'months to add, with add_days'),
       year: num(1, 9999),
       month: num(1, 12),
     },

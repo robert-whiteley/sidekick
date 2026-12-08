@@ -122,6 +122,15 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['media', 'Rewind 10 seconds', { command: 'back', seconds: 10 }],
   ['timer', 'Set a timer for 30 seconds', { minutes: 0.5 }],
   ['timer', 'Cancel all my timers', { do: 'cancel' }],
+  [
+    'date',
+    'If I give notice today, what is my last day?',
+    { ask: 'add_days', months: 2 },
+    {
+      q: 'How much notice do I have to give?',
+      a: 'The contract asks for two months notice in writing.',
+    },
+  ],
   ['phone_info', 'Is airplane mode on?', { what: 'connections' }],
   ['calls', 'Who called me?'],
   ['health', 'How many steps have I taken today?', { what: 'steps' }],

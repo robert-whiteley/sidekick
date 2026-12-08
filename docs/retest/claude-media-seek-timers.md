@@ -16,3 +16,4 @@ Nothing here has been tried on a real phone. Pixel 5, Notification access on, Yo
 12. **[DEVICE: Phone search on]** "Find my photos" and "Find the PDF". Pass: `[decide]` picks `find_on_phone` and the reply is a result or "Phone search is off", never "I don't have access".
 13. **[DEVICE]** "Make a 5-second video of a cat on a skateboard". Pass: Sidekick says it can't make videos (and may offer a picture); no picture is made unasked. "Draw a cat on a skateboard" still makes a picture.
 14. **[DEVICE: Contacts allowed]** "Change Sam's number to 07700 900456" then, without tapping, "Change Sam's number to 07700 900789". Pass: one Change card, showing 900789; tapping it writes 900789.
+15. **[DEVICE or EMU]** With a contract that says two months' notice: ask "How much notice do I have to give?", then "If I give notice today, what is my last day?". Pass: the reply is a dated sentence two months from today ("2 months after today is ..."), the h2h F06 check.

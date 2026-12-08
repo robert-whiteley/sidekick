@@ -491,6 +491,16 @@ const FOLLOW: [string, string, { q: string; a: string }, string[]][] = [
     { q: 'Set a timer for five minutes', a: 'Timer set for 5 minutes.' },
     ['do:timer'],
   ],
+  // h2h F06: the notice period is in the answer before; the last day is the phone's sum.
+  [
+    'fu-notice',
+    'If I give notice today, what is my last day?',
+    {
+      q: 'How much notice do I have to give?',
+      a: 'The contract asks for two months notice in writing.',
+    },
+    ['do:date'],
+  ],
   ['fu-730', 'make it 7:30', { q: 'Set an alarm for 7', a: 'Alarm set for 7:00.' }, ['do:alarm']],
   // A correction to a fact just told (5 Dec): the new value replaces the old one (tools.ts).
   [
