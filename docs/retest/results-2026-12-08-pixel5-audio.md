@@ -74,3 +74,9 @@ Privacy: Instructions only ON, Show conversation OFF throughout.
 - S21: **PASS**. 4/4 turns answered, voice 7.5 to 11.1 s after the question. The interruption ("Wait, I don't have any tomatoes.") was taken as a barge-in 3.1 s after it was said (similarity 0.76, owner's voice), the voice stopped 0.1 s later, and the next answer used it.
 - RR1 / MS5 spoken: **FAIL**, 1/1 (a second try; the first wake request was logged "Instructions only, and not a question"). "Which Sam: Sam Okafor or Sam Lee?" was asked, then the reply "Sam Lee." was dropped as "Sidekick's own words coming back (echo, 2 words)". A stuck "Sam Lee.…" bubble stays. The echo check matches a reply that repeats one of the options Sidekick just offered.
 - Store: Foreground service declaration sent for review with the four build 25 demo videos. Health apps has nothing new to declare until a bundle has the Health Connect permissions.
+- Interpreter 3: **PARTIAL**. Canary de loaded ahead of the first turn in 3681 ms. First German hear 12.3 s, later turns 2.8 to 5.1 s; translate 8.2 to 18.2 s (1.1.0: 3.9 to 4.9 s). A second cold start had first hear 2.0 s, translate 4.1 s, so it varies. Phone 33.9 °C, thermal status 1.
+- Interpreter 4: **PARTIAL**, as on 1.1.0. `loading canary` logged once; the turn came after the 3.7 s load, so a turn during the load is still not hit.
+- Captions 1, 5, 6, 10: **PASS** (captions on with Listen off; Keep: "kept as a note (259 characters)"; the wake word is only shown; Home logs `captions off`, the mic is released, captions restart on return).
+- Captions 2: **PARTIAL**. Speaker split works, but the first Zira sentence "That sounds good." is put under the David "You" paragraph.
+- Captions 4: **PARTIAL**. Nothing quoted, but "What did I just hear?" went to `do:listening captions=true` and reopened Live captions (1.1.0: reply_message).
+- tts synthOnly: **NOT MEASURABLE** (no log line exists for it).
