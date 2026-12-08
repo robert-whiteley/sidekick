@@ -1,6 +1,5 @@
 import { type DB, open } from '@op-engineering/op-sqlite';
 import * as Crypto from 'expo-crypto';
-import { File } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
@@ -483,6 +482,28 @@ function contents(d: DB): string {
 export const REKEY_MAX_BYTES = 400 * 1024 * 1024;
 
 /**
+ * Plain file steps for the database folder, through the native module. expo-file-system refuses
+ * that folder on Android ("Missing … permission": it only serves the app's files and cache
+ * folders), which undid the re-key at every start and left every open paying the passphrase's
+ * slow key derivation.
+ */
+type Files = {
+  fileExists(p: string): boolean;
+  copyFile(a: string, b: string): boolean;
+  deleteFile(p: string): boolean;
+};
+function files(): Files {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return require('../../modules/sidekick-native').default as Files;
+}
+
+/** The size of the open database in bytes (pages times page size). */
+function sizeOf(d: DB): number {
+  const n = (sql: string, col: string) => Number(d.executeSync(sql).rows?.[0]?.[col] ?? 0);
+  return n('PRAGMA page_count', 'page_count') * n('PRAGMA page_size', 'page_size');
+}
+
+/**
  * Re-keys a file that opens with the key as a passphrase to the raw key. A copy of the file is
  * made first; the result is opened again with the raw key and must hold the same things, else the
  * copy is put back and the file stays as it was (the next start tries again). Returns the open
@@ -490,20 +511,19 @@ export const REKEY_MAX_BYTES = 400 * 1024 * 1024;
  */
 async function rekeyToRaw(old: DB, key: string, raw: string, where: object): Promise<DB> {
   const path = old.getDbPath();
-  const uri = (p: string) => `file://${encodeURI(p)}`;
-  const backup = new File(uri(`${path}.pre-rekey`));
+  const backup = `${path}.pre-rekey`;
+  const fs = files();
   const t0 = Date.now();
   const back = () => open({ name: 'memory.db', encryptionKey: key, ...where });
   let copied = false;
   try {
-    const file = new File(uri(path));
-    if (!file.exists || file.size > REKEY_MAX_BYTES) return old;
+    if (!fs.fileExists(path) || sizeOf(old) > REKEY_MAX_BYTES) return old;
     const before = contents(old);
     const wasMode = String(old.executeSync('PRAGMA journal_mode').rows?.[0]?.journal_mode ?? '');
     // Re-keying does not work in WAL mode: everything is folded into the file first.
     old.executeSync('PRAGMA journal_mode = DELETE');
-    if (backup.exists) backup.delete();
-    await file.copy(backup);
+    if (fs.fileExists(backup)) fs.deleteFile(backup);
+    fs.copyFile(path, backup);
     copied = true;
     old.executeSync(`PRAGMA rekey = "${raw}"`);
     closeQuietly(old);
@@ -511,7 +531,7 @@ async function rekeyToRaw(old: DB, key: string, raw: string, where: object): Pro
     if (readable(fresh) && contents(fresh) === before) {
       if (wasMode.toLowerCase() === 'wal') fresh.executeSync('PRAGMA journal_mode = WAL');
       try {
-        backup.delete();
+        fs.deleteFile(backup);
       } catch {
         // Kept until the next start; harmless.
       }
@@ -525,9 +545,8 @@ async function rekeyToRaw(old: DB, key: string, raw: string, where: object): Pro
     closeQuietly(old);
     if (copied) {
       try {
-        const file = new File(uri(path));
-        if (file.exists) file.delete();
-        await backup.move(file);
+        fs.copyFile(backup, path);
+        fs.deleteFile(backup);
       } catch (e2) {
         console.log(`[db] the copy could not be put back: ${errorLabel(e2)}`);
       }
@@ -550,24 +569,24 @@ function readable(d: DB): boolean {
 
 /**
  * Moves the file aside with its journal files: a -wal or -shm left behind belongs to the old key
- * and makes the new file unreadable too. The path is encoded: on iPhone it is under "Application
- * Support", and a bare space made the move miss the file (seen in the iPhone Simulator).
+ * and makes the new file unreadable too. Plain paths: on iPhone the folder is under "Application
+ * Support" (a space), which the native copy takes as it is.
  */
 async function setAside(path: string) {
   const stamp = Date.now();
-  const uri = (p: string) => `file://${encodeURI(p)}`;
+  const fs = files();
   const moved: string[] = [];
   for (const suffix of ['', '-wal', '-shm', '-journal']) {
-    const from = uri(`${path}${suffix}`);
+    const from = `${path}${suffix}`;
     try {
-      const f = new File(from);
-      if (!f.exists) continue;
-      await f.move(new File(uri(`${path}.unreadable-${stamp}${suffix}`)));
+      if (!fs.fileExists(from)) continue;
+      fs.copyFile(from, `${path}.unreadable-${stamp}${suffix}`);
+      fs.deleteFile(from);
       moved.push(suffix || 'db');
     } catch (e) {
       console.log(`[db] could not set ${suffix || 'the file'} aside: ${errorLabel(e)}`);
       try {
-        new File(from).delete();
+        fs.deleteFile(from);
       } catch {
         // Nothing more to do: the open below reports it.
       }

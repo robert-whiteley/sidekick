@@ -106,6 +106,14 @@ export function waitingToKeep(queue: QueuedMessage[]): string | null {
   return keep.length ? JSON.stringify(keep) : null;
 }
 
+/**
+ * What is kept for the next open: the message being asked until its answer begins, then the
+ * waiting ones. A kill while the model was still getting ready lost the first (the queue no
+ * longer held it), so it was neither asked on reopen nor in the chat.
+ */
+export const withInflight = (inflight: QueuedMessage | null, queue: QueuedMessage[]) =>
+  inflight ? [inflight, ...withoutQueued(queue, inflight.id)] : queue;
+
 const isQueued = (m: unknown): m is QueuedMessage =>
   !!m &&
   typeof (m as QueuedMessage).id === 'string' &&

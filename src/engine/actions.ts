@@ -207,6 +207,16 @@ export function draftSummary(
   // Photos and files are never counted down, read back or sent at once: the card says what goes
   // and who chooses the recipient, and waits for Send.
   if (hasFiles(d)) mode = 'ask';
+  // The card must say what autoSend really does: a message, email or call waits for the tap, and
+  // an event too while "Ask before using other apps" is on (it said "added in 5 seconds" and then
+  // never added it).
+  else
+    mode = confirmedMode(
+      d.kind,
+      mode,
+      getSettings().askBeforeApps !== false,
+      d.kind === 'event' && !!d.fields.invite?.length,
+    );
   const filesNote = fileCardNote(d);
   // Files to another app: the person picks the chat there, so no number is needed first.
   const picksThere =

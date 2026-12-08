@@ -11,6 +11,7 @@ import {
   draftFromKept,
   waitingFromKept,
   waitingToKeep,
+  withInflight,
   withOwed,
 } from '@/features/ask/send-queue';
 import { queuedLabel } from '@/features/ask/QueuedMessages';
@@ -178,5 +179,23 @@ describe('messages that never started, kept for the next open', () => {
     expect(queuedLabel(0, false, false)).toBe('Next');
     expect(queuedLabel(1, false, false)).toBe('Queued');
     expect(queuedLabel(0, true, true)).toBe('Editing');
+  });
+});
+
+describe('the message being asked is kept until its answer begins', () => {
+  it('goes first in what is kept, and comes back first after a kill, once', () => {
+    const now = 1_000_000;
+    const asking = msg('q1', 'What is the capital of Peru?', { at: now - 8000 });
+    const waiting = msg('q2', 'And Chile?', { at: now - 5000 });
+    const kept = waitingToKeep(withInflight(asking, [waiting]));
+    expect(waitingFromKept(kept, now).map((m) => m.id)).toEqual(['q1', 'q2']);
+    // Answer begun or done: nothing of it is kept any more.
+    expect(waitingToKeep(withInflight(null, []))).toBeNull();
+    // Never twice, even if it is also in the queue (a message put back in front).
+    expect(withInflight(asking, [asking, waiting]).map((m) => m.id)).toEqual(['q1', 'q2']);
+  });
+
+  it('is not kept Off the record', () => {
+    expect(waitingToKeep(withInflight(msg('q1', 'secret', { offRecord: true }), []))).toBeNull();
   });
 });
