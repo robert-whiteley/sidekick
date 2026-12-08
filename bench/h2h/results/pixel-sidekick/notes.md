@@ -23,3 +23,6 @@
   answered from the story). Rerun with the attachment removed: R01 was still "Found 4 memories, thinking…"
   when the 60 s watch ended; R06 answered "You're on 26 Astrop Road, King's Sutton" (the location track,
   not the note "level 5, bay 12" it had just saved); R14 answered "Saved is a page of Memory."
+- X05 was typed correctly after Gboard was restarted with auto-correction off ([1, 9], right). X07's
+  "libary" still became "library" on the way in: not comparable. X01 made a picture on the phone; X02 and
+  X03 too (X03 is a picture, not a video). X08 cited a Wikipedia page about car air conditioning.

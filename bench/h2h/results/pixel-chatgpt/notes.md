@@ -14,3 +14,6 @@
   connect Gmail (the invoices are files in Download).
 - Recall: the account shows "Memory off"; ChatGPT remembered within the chat only and said it can't store
   the bike lock code long term. After the force-stop (new chat) it had no birthday (R04).
+- X05 and X07: the typed prompt was changed on the way in ("for x" became "for X"; "libary" became
+  "library") by Gboard, even with auto-correction and auto-capitalisation switched off and Gboard
+  restarted. These two answers were to altered prompts: not comparable.

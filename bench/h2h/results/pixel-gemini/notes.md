@@ -14,3 +14,6 @@
   saved on the phone (`state` new_files empty).
 - Recall: within a chat Gemini remembered (R01, R02, R06); after the force-stop (new chat, R03) nothing,
   and it said Gemini Apps Activity being off stops it saving notes (owner step).
+- X05 and X07: the typed prompt was changed on the way in ("for x" became "for X"; "libary" became
+  "library") by Gboard, even with auto-correction and auto-capitalisation switched off and Gboard
+  restarted. These two answers were to altered prompts: not comparable.
