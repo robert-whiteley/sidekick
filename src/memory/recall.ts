@@ -269,6 +269,22 @@ export async function recallContext(
       .map(share)
       .filter((h) => h.path)
       .slice(0, COUNT_LOOKS);
+  // With the camera's glances the count is made over the stretches around the matches, and a
+  // thing that passes in a few seconds (lamp posts) stands out in few kept frames: the best frames
+  // beyond the confident ones add stretches to look through (the glance looks are capped, and a
+  // stretch with none in it counts none). The emulator's count answered 2 of 5 lamp posts from
+  // two stretches (video_count C3l, 8 Dec 2026).
+  let wider: FrameHit[] = matches;
+  if (counting && what && deps.glances && matches.length < COUNT_LOOKS) {
+    const have = new Set(matches.map((m) => m.id));
+    wider = [
+      ...matches,
+      ...fused.all
+        .filter((f) => !have.has(f.id))
+        .map(share)
+        .filter((h) => h.path),
+    ].slice(0, COUNT_LOOKS);
+  }
 
   // Browse by time: "what did I see this morning" with nothing to find. These are picked by
   // time, not by a match, so there is nothing for Gemma to check.
@@ -305,7 +321,7 @@ export async function recallContext(
   // seconds (7 cars counted as 3, video_count C3, 8 Dec).
   const spans =
     counting && deps.count && deps.glances && what && !browsed
-      ? sightingSpans(matches, GLANCE_PAD_MS)
+      ? sightingSpans(wider, GLANCE_PAD_MS)
       : [];
   const glances: Glance[] = [];
   for (const sp of spans)
