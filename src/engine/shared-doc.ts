@@ -281,6 +281,10 @@ async function startVideo(path: string, name: string, at: number): Promise<Attac
   } catch (e) {
     console.log(`[video] pictures failed: ${errorLabel(e)}`);
   }
+  // The fast picture model, fetched now if this phone has not got it yet (the live camera fetches
+  // it too): without it the small pictures wait (video_files W4 had none, 8 Dec 2026).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  (require('./fast-embed') as typeof import('./fast-embed')).fetchFastEmbedderInBackground();
   // Small pictures closer together for the picture search: a thing in view for a few seconds
   // falls between pictures 5 s apart (two of five gates did, video_files W4, 8 Dec 2026).
   let pictureFrames: { path: string; atMs: number }[] = [];
@@ -1181,17 +1185,21 @@ async function answerVideo(
     frameNotes = await describeFrames(a.frames, onStatus);
   let screenText = a.screenText;
   let screenVectors = a.screenVectors;
-  const small = screenVectors === undefined && !!a.pictureFrames?.length;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const fastText = () => require('./fast-embed') as typeof import('./fast-embed');
+  // The small pictures wait for the picture model (still downloading): kept for the next question.
+  const pending = screenVectors === undefined && !!a.pictureFrames?.length;
+  const small = pending && fastText().fastVisionReady();
+  if (pending && !small)
+    console.log('[video] small pictures wait: the picture model is not in yet');
   if (screenText === undefined && a.screenFrames?.length) {
-    const r = await readScreenText(a.screenFrames, onStatus, !small);
+    const r = await readScreenText(a.screenFrames, onStatus, !pending);
     screenText = r.text;
-    if (!small) screenVectors = r.vectors;
+    if (!pending && r.vectors.length) screenVectors = r.vectors;
   }
   if (small) screenVectors = await pictureVectors(a.pictureFrames!, onStatus);
   // Where the pictures look like what is asked ("How many gates are in this video?"): the fast
   // picture search over the pictures read for their text, beside the speech and the stills.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const fastText = () => require('./fast-embed') as typeof import('./fast-embed');
   const asked = screenVectors?.length ? await fastText().embedTextFast(q) : null;
   const neutral = asked ? await fastText().embedTextFast(NEUTRAL_QUESTION) : null;
   const seen = asked && screenVectors ? pictureMatchLine(screenVectors, asked, neutral) : '';
@@ -1219,7 +1227,14 @@ async function answerVideo(
   return {
     ...r,
     update: read
-      ? { frameNotes, frames: [], screenText, screenFrames: [], pictureFrames: [], screenVectors }
+      ? {
+          frameNotes,
+          frames: [],
+          screenText,
+          screenFrames: [],
+          pictureFrames: small ? [] : a.pictureFrames,
+          screenVectors,
+        }
       : undefined,
   };
 }

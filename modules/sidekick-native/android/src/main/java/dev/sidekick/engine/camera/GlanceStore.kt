@@ -162,8 +162,13 @@ class GlanceStore(
     /** Longest edge: big enough for Gemma to count a dozen sheep, small enough for ~20 KB. */
     const val EDGE = 384
     const val QUALITY = 60
-    /** A glance this changed from the last one with a vector is a new view, and gets one. */
-    const val VEC_CHANGE = 0.02f
+    /**
+     * A glance this changed from the last one with a vector gets one: anything moved at all. At
+     * 0.02 (a new view) a desk filmed from one place had 7 vectors in 90 s and the keys walk 20 in
+     * 2 minutes, fewer than its kept frames (video flows, 8 Dec 2026): a hand moving keys on a desk
+     * changes little of the brightness grid. Only a view where nothing moves is skipped.
+     */
+    const val VEC_CHANGE = 0.003f
     /** At most one glance vector this often (TinyCLIP, a fraction of a second each on a phone). */
     const val VEC_EVERY_MS = 2_000L
 
