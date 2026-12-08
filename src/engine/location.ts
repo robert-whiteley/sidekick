@@ -164,6 +164,8 @@ export type LocationAnswer = {
   waitingOnline?: boolean;
   /** Nothing recorded for this question: memory notes may still answer it (assistant.ts). */
   empty?: boolean;
+  /** A question about where the car is: told facts and the mark are read together (parked-data.ts). */
+  parked?: boolean;
   /**
    * Refused because this setting (a settings-registry id) is off: the chat offers its Approve
    * card and runs the request again once it is on (app-settings.ts offerBlockedSetting).
@@ -297,18 +299,19 @@ export async function answerLocation(
     case 'parked': {
       const fixes = await fixesBetween(now.getTime() - 3 * DAY, now.getTime() + 1);
       const spot = parkedSpot(fixes);
-      if (!spot) return { text: platformText('parkingUnknown'), empty: true };
+      if (!spot) return { text: platformText('parkingUnknown'), empty: true, parked: true };
       const w = await where(spot, true);
       const me = await fixNow();
       const when = whenText(spot.at, now);
       if (me) {
         const d = haversineM(me, spot);
-        if (d < 40) return { text: `You're right by where you parked (${when}).` };
+        if (d < 40) return { text: `You're right by where you parked (${when}).`, parked: true };
         return {
           text: `Your car is about ${distanceText(d)} ${bearingWord(me, spot)} of here, ${w} (parked ${when}).`,
+          parked: true,
         };
       }
-      return { text: `You parked ${w}, ${when}.` };
+      return { text: `You parked ${w}, ${when}.`, parked: true };
     }
     case 'whereAt': {
       const fixes = await fixesBetween(q.at - DAY / 24, q.at + DAY / 24);
