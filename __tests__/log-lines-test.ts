@@ -235,7 +235,17 @@ const REVIEWED: Record<string, string[]> = {
   ],
   // A backend name, a load time, a kept prompt's place in the list and its state (kept | reading |
   // none | ?).
-  'src/engine/llm.ts': ['c.backend', 'r.backend', 'r.initMs', 'i + 1', 'before'],
+  'src/engine/llm.ts': [
+    'c.backend',
+    'r.backend',
+    'r.initMs',
+    'i + 1',
+    'before',
+    'saved.backend', // cpu | gpu | npu | tensor
+    'speeds', // those, with their measured speeds
+    'best.candidate.backend',
+    'tried',
+  ],
   'src/engine/memory-pressure.ts': ['why', 'e.level', "e.freed.join(', ') || 'caches'"],
   'src/engine/model-updates.ts': ['name'], // a model file of the catalog
   'src/engine/photo-edit.ts': ['r.ms', 'r.segMs', 'r.width', 'r.height'],
