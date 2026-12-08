@@ -770,7 +770,7 @@ object MicLoop {
         } else {
           turnEnd.reset()
         }
-        val segs = ArrayList<Pair<Int, FloatArray>>()
+        val segs = ArrayList<Pair<Long, FloatArray>>()
         while (!vad.empty()) {
           val seg = vad.front()
           vad.pop()
@@ -780,7 +780,7 @@ object MicLoop {
         // short "Yes." on the call input, vc24): the line is cut from what the mic heard, once.
         if (cutMs > 0 && segs.isEmpty()) {
           val cut = heard.last(cutMs * (SAMPLE_RATE / 1000))
-          if (cut.isNotEmpty()) segs.add((heard.total - cut.size - vadBase).toInt() to cut)
+          if (cut.isNotEmpty()) segs.add((heard.total - cut.size - vadBase) to cut)
         }
         for ((segRel, segSamples) in segs) {
           // The line with a little audio from just before Silero noticed it (its first word).
