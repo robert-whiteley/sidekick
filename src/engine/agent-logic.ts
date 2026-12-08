@@ -159,40 +159,121 @@ export function planToolLines(tools: ToolSpec[] = PLAN_TOOLS): string[] {
   ];
 }
 
-/** Made up (not bench lines): a plan with a loop, one with a condition, one that is a single step. */
-export const AGENT_EXAMPLES: [string, string[], 'photo'?][] = [
-  [
-    'Look for my photos of broken fences from this week and email Ola the sizes written on them',
-    [
-      '{"tool":"find_on_phone","do":"photos of broken fences from this week"}',
-      '{"tool":"ask","each":1,"do":"What size is written on this? Reply NONE if there is no fence"}',
-      '{"tool":"email","attach":2,"do":"Email Ola these fence photos and their sizes: {2}"}',
-    ],
-  ],
-  [
-    'If it is going to snow on Friday, put a reminder in for 7 to buy salt',
-    [
-      '{"tool":"weather","do":"What is the weather on Friday?"}',
-      '{"tool":"reminder","after":1,"is":"it will snow","do":"Remind me at 7 on Friday to buy salt"}',
-    ],
-  ],
-  [
+type Example = { q: string; steps: string[]; sent?: 'photo'; tools: string[] };
+const ex = (q: string, steps: string[], sent?: 'photo'): Example => ({
+  q,
+  steps,
+  sent,
+  tools: steps.flatMap((l) => /"tool":"(\w+)"/.exec(l)?.[1] ?? []),
+});
+
+/**
+ * Made up (none is a bench line): worked plans for the kinds of chain there are. A few go in the
+ * prompt, picked for the request ([pickExamples]), so the prompt holds the ones that help and
+ * the library can grow without the prompt doing so.
+ */
+export const AGENT_LIBRARY: Example[] = [
+  ex('Look for my photos of broken fences from this week and email Ola the sizes written on them', [
+    '{"tool":"find_on_phone","do":"photos of broken fences from this week"}',
+    '{"tool":"ask","each":1,"do":"What size is written on this? Reply NONE if there is no fence"}',
+    '{"tool":"email","attach":2,"do":"Email Ola these fence photos and their sizes: {2}"}',
+  ]),
+  ex('If it is going to snow on Friday, put a reminder in for 7 to buy salt', [
+    '{"tool":"weather","do":"What is the weather on Friday?"}',
+    '{"tool":"reminder","after":1,"is":"it will snow","do":"Remind me at 7 on Friday to buy salt"}',
+  ]),
+  ex(
     'Put every date on this flyer in my reminders',
     [
       '{"tool":"ask","on":0,"list":true,"do":"List each date on this flyer with what it is for, one per line"}',
       '{"tool":"reminder","each":1,"do":"Remind me on that date: {item}"}',
     ],
     'photo',
-  ],
-  [
-    "Look up Ben's number and send it to Pat",
+  ),
+  ex("Look up Ben's number and send it to Pat", [
+    '{"tool":"contact_number","do":"What is Ben\'s number?"}',
+    '{"tool":"message","do":"Text Pat: {1}"}',
+  ]),
+  ex('Tell Mum what is in my calendar on Monday', [
+    '{"tool":"calendar","do":"What is in my calendar on Monday?"}',
+    '{"tool":"message","do":"Text Mum: {1}"}',
+  ]),
+  ex(
+    'Read the label on this jar and add the weight to my shopping note',
     [
-      '{"tool":"contact_number","do":"What is Ben\'s number?"}',
-      '{"tool":"message","do":"Text Pat: {1}"}',
+      '{"tool":"ask","on":0,"do":"What weight is written on this label?"}',
+      '{"tool":"note","do":"Add to my shopping note: {1}"}',
     ],
-  ],
-  ['Remind me to call the bank at 3', ['1']],
+    'photo',
+  ),
+  ex(
+    'Look at this timetable and put the first train in my calendar',
+    [
+      '{"tool":"ask","on":0,"do":"What is the first train on this timetable, with its time?"}',
+      '{"tool":"event","do":"Add to my calendar: {1}"}',
+    ],
+    'photo',
+  ),
+  ex('Find the picture of the garage door and send it to Kim', [
+    '{"tool":"find_on_phone","do":"picture of the garage door"}',
+    '{"tool":"message","attach":1,"do":"Text Kim the garage door picture"}',
+  ]),
+  ex('Go through my photos from Monday and tell me which have cars in them', [
+    '{"tool":"find_on_phone","do":"photos from Monday"}',
+    '{"tool":"ask","each":1,"do":"Is there a car in this photo? Reply NONE if not"}',
+  ]),
+  ex('Convert 30 pounds to yen and tell Rae', [
+    '{"tool":"convert","do":"Convert 30 pounds to yen"}',
+    '{"tool":"message","do":"Text Rae: {1}"}',
+  ]),
+  ex('Copy what I copied into a note and text Pip it is saved', [
+    '{"tool":"clipboard","do":"What did I copy?"}',
+    '{"tool":"note","do":"Write this in a note: {1}"}',
+    '{"tool":"message","do":"Text Pip that it is saved"}',
+  ]),
+  ex('If tomorrow is windy, text Kim to move the picnic', [
+    '{"tool":"weather","do":"What is the weather tomorrow?"}',
+    '{"tool":"message","after":1,"is":"it will be windy","do":"Text Kim to move the picnic"}',
+  ]),
+  ex('Remind me to call the bank at 3', ['1']),
 ];
+
+const STOP_WORDS = new Set(
+  'the and for with that this from what then them they their have has are was were will not '.split(
+    ' ',
+  ),
+);
+const wordsOf = (t: string) =>
+  new Set((t.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !STOP_WORDS.has(w)));
+
+/**
+ * The [k] library plans nearest the request: words they share, the tools the phone first guessed,
+ * and a photo where one came. Ties keep the library's order. Not a rule on any phrase: it only
+ * picks which worked plans the model sees.
+ */
+export function pickExamples(
+  question: string,
+  sent: 'photo' | 'file' | null,
+  guess: string[] = [],
+  k = 3,
+): Example[] {
+  const q = wordsOf(question);
+  const score = (e: Example) => {
+    let n = 0;
+    for (const w of wordsOf(e.q)) if (q.has(w)) n++;
+    for (const t of new Set(e.tools)) if (guess.includes(t)) n += 2;
+    if (!!e.sent === !!sent) n += 1;
+    if (e.sent && sent) n += 2;
+    return n;
+  };
+  return AGENT_LIBRARY.map((e, i) => ({ e, i, s: score(e) }))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .slice(0, k)
+    .map((x) => x.e)
+    .reverse();
+}
+
+const shown = (e: Example) => `${agentPrompt(e.q, e.sent ?? null)}\n${e.steps.join('\n')}`;
 
 export const AGENT_SYSTEM =
   'You plan what a phone assistant does for one request. Reply with the steps, one JSON object ' +
@@ -205,13 +286,11 @@ export const AGENT_SYSTEM =
   'message or email (never use it for words). "on":N shows an ask step the photos step N gave. ' +
   '"list":true makes each line of an ask reply an item. "after":N with "is":"…" runs the step ' +
   'only if step N shows that is true. Number 0 is the photo or file sent with the request. ' +
-  'A line of tools the phone first guessed may help; it can be wrong.\n\n' +
+  'A line of tools the phone first guessed may help; it can be wrong. When the request lists ' +
+  '"Done so far" with what each step gave, reply with only the next step, or DONE when ' +
+  'everything asked is done; with no steps done yet, reply with only the first step.\n\n' +
   'Tools:\n' +
-  planToolLines().join('\n') +
-  '\n\n' +
-  AGENT_EXAMPLES.map(([q, steps, sent]) => `${agentPrompt(q, sent)}\n${steps.join('\n')}`).join(
-    '\n\n',
-  );
+  planToolLines().join('\n');
 
 /** The request as the plan pass reads it; [photo] when one came with it. */
 export function agentPrompt(
@@ -222,6 +301,80 @@ export function agentPrompt(
   return `${sent ? `(A ${sent} came with the request: number 0.)\n` : ''}${
     guess.length ? `(The phone first guessed these tools: ${guess.join(', ')}.)\n` : ''
   }Request: ${question}`;
+}
+
+/**
+ * One step at a time (what was done so far goes to the model for each next step) rather than the
+ * whole plan at once: docs/BENCH.md, "Compound tasks".
+ */
+export const AGENT_STEPWISE = true;
+
+/** What a step did, as the next step's prompt reads it. */
+export type Done = { step: PlanStep; text: string; items: Item[]; state?: string };
+
+const stepJson = (st: PlanStep) =>
+  JSON.stringify({
+    tool: st.tool,
+    ...(st.each !== undefined ? { each: st.each } : {}),
+    ...(st.attach !== undefined ? { attach: st.attach } : {}),
+    ...(st.on !== undefined ? { on: st.on } : {}),
+    ...(st.list ? { list: true } : {}),
+    ...(st.after !== undefined ? { after: st.after, is: st.is } : {}),
+    do: st.do,
+  });
+
+/** One line of what a step gave: its words (cut short) and how many photos or files. */
+export function observed(d: Done): string {
+  const kept = d.items.filter((i) => i.kind !== 'text');
+  const names = kept
+    .slice(0, 4)
+    .map((i) => i.name)
+    .filter(Boolean)
+    .join(', ');
+  const text = d.text.replace(/\s+/g, ' ').trim().slice(0, 160);
+  if (d.state && d.state !== 'done' && d.state !== 'waiting') return d.state;
+  return (
+    [
+      text ? JSON.stringify(text) : '',
+      kept.length
+        ? `${kept.length} ${kept[0].kind}${kept.length > 1 ? 's' : ''}${names ? ` (${names})` : ''}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(', ') || 'nothing'
+  );
+}
+
+/**
+ * What the planner is asked: a few worked plans picked for the request, then the request, and,
+ * one step at a time, what the steps done so far gave. [done] undefined asks for the whole plan.
+ */
+export function planPrompt(
+  question: string,
+  sent: 'photo' | 'file' | null,
+  guess: string[] = [],
+  done?: Done[],
+): string {
+  const asked = agentPrompt(question, sent, guess);
+  const tail = !done
+    ? ''
+    : done.length
+      ? `\nDone so far:\n${done.map((d, i) => `${i + 1}. ${stepJson(d.step)} -> ${observed(d)}`).join('\n')}\nNext step, or DONE:`
+      : '\nFirst step, or 1 if it is one request:';
+  return `${pickExamples(question, sent, guess).map(shown).join('\n\n')}\n\n${asked}${tail}`;
+}
+
+/** What the next-step reply holds: a step, DONE, or something that is neither. */
+export type Next = { kind: 'step'; step: PlanStep } | { kind: 'done' } | { kind: 'bad' };
+
+export function parseNext(text: string, soFar: PlanStep[], sent = false): Next {
+  if (/^\W*(done|1)\W*$/i.test(text.trim())) return { kind: 'done' };
+  const lines = [...soFar.map(stepJson), text].join('\n');
+  const steps = parseSteps(lines, undefined, sent);
+  if (!steps) return { kind: 'bad' };
+  // The same step again (the model repeating itself) is the end.
+  if (steps.length <= soFar.length) return { kind: 'done' };
+  return steps.length > MAX_STEPS ? { kind: 'done' } : { kind: 'step', step: steps[soFar.length] };
 }
 
 /** The tools the sorter named for a request that holds several ("weather, reminder"). */
@@ -314,6 +467,16 @@ export function parsePlan(
   known: string[] = [ASK_TOOL, ...PLAN_TOOLS.map((t) => t.name)],
   sent = false,
 ): PlanStep[] | null {
+  const steps = parseSteps(text, known, sent);
+  return steps && steps.length >= 2 ? steps : null;
+}
+
+/** The steps the reply holds (one or more), or null when one of them is not a step. */
+export function parseSteps(
+  text: string,
+  known: string[] = [ASK_TOOL, ...PLAN_TOOLS.map((t) => t.name)],
+  sent = false,
+): PlanStep[] | null {
   const steps: PlanStep[] = [];
   for (const raw of dropRepeats(objects(text, known)).slice(0, MAX_STEPS)) {
     const o = raw as Record<string, unknown>;
@@ -342,7 +505,13 @@ export function parsePlan(
     }
     steps.push(step);
   }
-  return steps.length >= 2 ? steps : null;
+  // "For each" over an ask step that reads one photo or text is over its lines: the step says so
+  // whether or not the model wrote "list" (a loop over nothing else could not run).
+  for (const st of steps) {
+    const src = st.each !== undefined ? steps[st.each - 1] : undefined;
+    if (src && src.tool === ASK_TOOL && src.each === undefined) src.list = true;
+  }
+  return steps;
 }
 
 /** The step's request with each {N} replaced by step N's text and {item} by the item's text. */

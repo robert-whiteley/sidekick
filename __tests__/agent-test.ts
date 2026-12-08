@@ -1,6 +1,9 @@
 import { decideParallel, type Conditions, Width } from '@/engine/agent-concurrency';
 import {
-  AGENT_EXAMPLES,
+  AGENT_LIBRARY,
+  parseNext,
+  pickExamples,
+  planPrompt,
   AGENT_SYSTEM,
   agentPrompt,
   guessedTools,
@@ -13,6 +16,7 @@ import {
   NOT_PLANNED,
   parsePlan,
   planToolLines,
+  type PlanStep,
   type StepResult,
 } from '@/engine/agent-logic';
 import { haltedText, runPlan } from '@/engine/agent-run';
@@ -80,7 +84,7 @@ describe('the plan', () => {
     for (const t of DECIDE_TOOLS)
       if (!NOT_PLANNED.has(t.name)) expect(lines).toContain(`\n${t.name}: `);
     expect(lines).toContain('\nmemory_search: ');
-    for (const [, steps] of AGENT_EXAMPLES)
+    for (const { steps } of AGENT_LIBRARY)
       if (steps[0] !== '1') expect(parsePlan(steps.join('\n'), undefined, true)).not.toBeNull();
     expect(AGENT_SYSTEM).toContain('reply only 1');
   });
@@ -312,5 +316,64 @@ describe('how many photos are read at once', () => {
     w2.took(2, 1100);
     c = { ...fast, thermal: 'hot' };
     expect(w2.next()).toBe(1);
+  });
+
+  it('picks the worked plans nearest the request, a photo one for a photo', () => {
+    const a = pickExamples('Email Jo the weather', null, ['weather', 'email']).map((e) => e.q);
+    expect(a).toHaveLength(3);
+    expect(a.join(' ')).toMatch(/snow|calendar|wind/i);
+    const b = pickExamples('Text Sam what this sign says', 'photo', ['ask', 'message']);
+    expect(b.some((e) => e.sent)).toBe(true);
+  });
+
+  it('reads the next step, DONE, a repeat, and a bad reply', () => {
+    const one: PlanStep = { tool: 'weather', do: 'What is the weather?' };
+    expect(parseNext('{"tool":"email","do":"Email Dave: {1}"}', [one]).kind).toBe('step');
+    expect(parseNext('DONE', [one]).kind).toBe('done');
+    expect(parseNext(JSON.stringify(one), [one]).kind).toBe('done');
+    expect(parseNext('{"tool":"nope","do":"x"}', [one]).kind).toBe('bad');
+    expect(parseNext('{"tool":"email","do":"Email {3}"}', [one]).kind).toBe('bad');
+    expect(parseNext('1', []).kind).toBe('done');
+  });
+
+  it('asks for the first step, then the next with what was done', () => {
+    expect(planPrompt('x', null, [], [])).toContain('First step');
+    const p = planPrompt(
+      'x',
+      null,
+      [],
+      [{ step: { tool: 'weather', do: 'w' }, text: 'Rain', items: [] }],
+    );
+    expect(p).toContain('Done so far:\n1. {"tool":"weather","do":"w"} -> "Rain"');
+    expect(p).toContain('Next step, or DONE:');
+  });
+
+  it('runs the next steps one at a time until the model says done', async () => {
+    const seen: string[] = [];
+    const out = await runPlan<null>([], {
+      stopped: () => false,
+      judge: async () => true,
+      exec: async (_s, request) => {
+        seen.push(request);
+        return { result: { text: 'Rain', items: [] } };
+      },
+      next: async (done) =>
+        done.length === 0
+          ? { tool: 'weather', do: 'w' }
+          : done.length === 1
+            ? { tool: 'email', do: 'Email Dave: {1}' }
+            : null,
+    });
+    expect(seen).toEqual(['w', 'Email Dave: Rain']);
+    expect(out.map((o) => o.state)).toEqual(['done', 'done']);
+  });
+
+  it('reads "each" over a plain ask step as over its lines', () => {
+    const plan = parsePlan(
+      '{"tool":"ask","on":0,"do":"List the dates"}\n{"tool":"reminder","each":1,"do":"Remind me: {item}"}',
+      undefined,
+      true,
+    );
+    expect(plan?.[0].list).toBe(true);
   });
 });

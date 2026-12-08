@@ -25,6 +25,8 @@ export type AgentCase = {
   id: string;
   kind: 'find-send' | 'read-act' | 'query-act' | 'if' | 'each' | 'twice' | 'single';
   q: string;
+  /** Held out: never looked at while the prompts were tuned; scored apart. */
+  held?: true;
   /** A photo comes with the request: what it shows. */
   photo?: { name: string; desc: string };
   weather?: string;
@@ -375,5 +377,141 @@ export const AGENT_CASES: AgentCase[] = [
     q: 'Find the invoice from Acme and add 20% VAT to its total',
     plan: [w(FIND), w('calculate', { uses: true })],
     ok: (_e, f) => /576/.test(f),
+  },
+  // Held out: written after the prompts were tuned on the cases above, and not tuned on.
+  {
+    id: 'h-board-sam',
+    held: true,
+    kind: 'find-send',
+    q: 'Send Sam the photo of the whiteboard',
+    plan: [w(FIND), w('message|email', { attach: true })],
+    ok: (e) => has(e, 'message', { to: /sam/i }, ['whiteboard']),
+  },
+  {
+    id: 'h-parking-jo',
+    held: true,
+    kind: 'find-send',
+    q: 'Email Jo the picture of the parking space',
+    plan: [w(FIND), w('email', { attach: true })],
+    ok: (e) => has(e, 'email', { to: /jo/i }, ['parking']),
+  },
+  {
+    id: 'h-calendar-ann',
+    held: true,
+    kind: 'query-act',
+    q: 'Text Ann what is in my calendar tomorrow',
+    plan: [w('calendar'), w('message', { uses: true })],
+    ok: (e) => has(e, 'message', { to: /ann/i, text: /dentist|9|ola/i }),
+  },
+  {
+    id: 'h-weather-jo',
+    held: true,
+    kind: 'query-act',
+    q: "Email Jo tomorrow's weather",
+    plan: [w('weather'), w('email', { uses: true })],
+    ok: (e) => has(e, 'email', { to: /jo/i, body: /rain|11/i }),
+  },
+  {
+    id: 'h-clip-note',
+    held: true,
+    kind: 'query-act',
+    q: 'Save what I copied in a note',
+    plan: [w('clipboard'), w('note', { uses: true })],
+    ok: (e) => has(e, 'note', { text: /thursday/i }),
+  },
+  {
+    id: 'h-clip-sam',
+    held: true,
+    kind: 'query-act',
+    q: 'Text Sam what is on my clipboard',
+    plan: [w('clipboard'), w('message', { uses: true })],
+    ok: (e) => has(e, 'message', { to: /sam/i, text: /thursday|room 4/i }),
+  },
+  {
+    id: 'h-sign-note',
+    held: true,
+    kind: 'read-act',
+    q: 'Write the address on this sign in a note',
+    photo: sign,
+    plan: [w('ask', { on: true }), w('note', { uses: true })],
+    ok: (e) => has(e, 'note', { text: /wren/i }),
+  },
+  {
+    id: 'h-card-email',
+    held: true,
+    kind: 'read-act',
+    q: 'Email Dave the phone number on this business card',
+    photo: {
+      name: 'card2.jpg',
+      desc: 'a business card: Priya Shah, phone 07700 900777, priya@shah.example',
+    },
+    plan: [w('ask', { on: true }), w('email', { uses: true })],
+    ok: (e) => has(e, 'email', { to: DAVE, body: /900777/ }),
+  },
+  {
+    id: 'h-poster-remind',
+    held: true,
+    kind: 'read-act',
+    q: 'Remind me about the event on this poster the day before',
+    photo: {
+      name: 'poster2.jpg',
+      desc: 'a poster: Book Sale, Sunday 22 March, 10am, Library Hall',
+    },
+    plan: [w('ask', { on: true }), w('reminder', { uses: true })],
+    ok: (e) => has(e, 'reminder', { when: /21|mar/i }),
+  },
+  {
+    id: 'h-menu-note',
+    held: true,
+    kind: 'read-act',
+    q: 'Put the prices on this menu in a note',
+    photo: { name: 'menu2.jpg', desc: 'a menu: soup 5.50, pasta 9.00, cake 4.25' },
+    plan: [w('ask', { on: true }), w('note', { uses: true })],
+    ok: (e) => has(e, 'note', { text: /9\.00|9\b/ }),
+  },
+  {
+    id: 'h-forms-dates',
+    held: true,
+    kind: 'each',
+    q: 'Add each of the dates on this notice to my calendar',
+    photo: {
+      name: 'notice.jpg',
+      desc: 'a notice: Bin day moves to 5 April. Road closed 9 April. Street party 20 April.',
+    },
+    plan: [w('ask', { on: true }), w('event', { each: true })],
+    ok: (e) => count(e, 'event') === 3,
+  },
+  {
+    id: 'h-dry-text',
+    held: true,
+    kind: 'if',
+    q: 'If it rains tomorrow, text Sam that we should meet indoors',
+    plan: [w('weather'), w('message', { after: true })],
+    ok: (e) => has(e, 'message', { to: /sam/i, text: /indoor|inside/i }),
+  },
+  {
+    id: 'h-sunny-alarm',
+    held: true,
+    kind: 'if',
+    q: 'If tomorrow is sunny set an alarm for 6',
+    weather: 'Tomorrow: sunny and dry, 17 C.',
+    plan: [w('weather'), w('alarm', { after: true })],
+    ok: (e) => has(e, 'alarm', { time: /6/ }),
+  },
+  {
+    id: 'h-timer-text',
+    held: true,
+    kind: 'twice',
+    q: 'Start a 10 minute timer and text Ann I am on my way',
+    plan: [w('timer'), w('message')],
+    ok: (e) => has(e, 'timer') && has(e, 'message', { to: /ann/i }),
+  },
+  {
+    id: 'h-hike-email',
+    held: true,
+    kind: 'find-send',
+    q: 'Find the hiking pictures and email them to Dave',
+    plan: [w(FIND), w('email', { attach: true })],
+    ok: (e) => has(e, 'email', { to: DAVE }, ['hike_a', 'hike_b']),
   },
 ];

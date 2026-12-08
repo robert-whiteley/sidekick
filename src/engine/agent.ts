@@ -8,7 +8,10 @@ import { askLlm } from './llm';
 import {
   AGENT_MAX_TOKENS,
   AGENT_SYSTEM,
-  agentPrompt,
+  planPrompt,
+  parseNext,
+  type Done,
+  type Next,
   type Item,
   isYes,
   JUDGE_SYSTEM,
@@ -25,7 +28,7 @@ export async function planRequest(
   guess: string[] = [],
 ): Promise<{ plan: PlanStep[] | null; ms: number; reply: string }> {
   const t0 = Date.now();
-  const { text } = await askLlm(agentPrompt(question, sent, guess), null, () => {}, {
+  const { text } = await askLlm(planPrompt(question, sent, guess), null, () => {}, {
     system: AGENT_SYSTEM,
     maxTokens: AGENT_MAX_TOKENS,
     scratch: true,
@@ -33,6 +36,41 @@ export async function planRequest(
     cacheSystem: true,
   });
   return { plan: parsePlan(text, undefined, !!sent), ms: Date.now() - t0, reply: text.trim() };
+}
+
+/**
+ * The next single step of a request, given what the steps so far gave (none: the first step; the
+ * reply "1" is then a request of one step). A reply that is no step is asked once more, with
+ * what was wrong; two bad replies end the run ("done"), never a half-made step. Each choice is a
+ * small one for the model to make, and "DONE" is always one of them.
+ */
+export async function nextStep(
+  question: string,
+  sent: 'photo' | 'file' | null,
+  guess: string[],
+  done: Done[],
+): Promise<{ next: Next; ms: number; reply: string }> {
+  const t0 = Date.now();
+  const soFar = done.map((d) => d.step);
+  const prompt = planPrompt(question, sent, guess, done);
+  const ask = async (p: string) =>
+    (
+      await askLlm(p, null, () => {}, {
+        system: AGENT_SYSTEM,
+        maxTokens: 90,
+        scratch: true,
+        cacheSystem: true,
+      })
+    ).text.trim();
+  let reply = await ask(prompt);
+  let next = parseNext(reply, soFar, !!sent);
+  if (next.kind === 'bad') {
+    reply = await ask(
+      `${prompt}\n${reply.slice(0, 200)}\nThat is not one step. Reply with one JSON line whose "tool" is from the list, or DONE:`,
+    );
+    next = parseNext(reply, soFar, !!sent);
+  }
+  return { next, ms: Date.now() - t0, reply };
 }
 
 /**
@@ -63,4 +101,14 @@ export async function judgeStep(result: string, condition: string): Promise<bool
     cacheSystem: true,
   });
   return isYes(text);
+}
+
+/** The first step of a request, one step at a time (null: it is one request, or no step came). */
+export async function firstStep(
+  question: string,
+  sent: 'photo' | 'file' | null,
+  guess: string[] = [],
+): Promise<{ plan: PlanStep[] | null; ms: number; reply: string }> {
+  const { next, ms, reply } = await nextStep(question, sent, guess, []);
+  return { plan: next.kind === 'step' ? [next.step] : null, ms, reply };
 }

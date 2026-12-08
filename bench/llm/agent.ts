@@ -6,9 +6,11 @@
  * Three designs run on every case, from the same sorter replies:
  *  - before: main as it was: the sorter's several words, the split into independent parts (each
  *    sorted and filled with only the part before it, as text), no plan, no photo with several.
- *  - app: the plan pass (src/engine/agent.ts) when the sorter says several (as the app enters
- *    it), else one request.
- *  - forced: the plan pass for every request, to see the planner apart from the sorter's gate.
+ *  - plan: the whole plan written at once (planRequest) when the sorter says several (as the app
+ *    enters it), else one request.
+ *  - steps: one step at a time (firstStep, then nextStep with what the steps so far gave), the
+ *    same gate. The app's choice is AGENT_STEPWISE.
+ * Cases marked `held` were written after the prompts were tuned and are scored apart.
  * A case's plan is right when its steps match the wanted tools, loops, attachments, references
  * and conditions (extra "ask" steps allowed, counted); it ends right when what the tools were
  * made to do (effects) is what the task asks for. Step times are estimated for a Pixel 5 from the
@@ -17,7 +19,7 @@
 import { CHARS_PER_TOKEN } from '@/engine/conversation';
 import { decideRequest } from '@/engine/decide';
 import { decisionLabel } from '@/engine/decide-logic';
-import { planRequest } from '@/engine/agent';
+import { firstStep, nextStep, planRequest } from '@/engine/agent';
 import {
   ASK_TOOL,
   guessedTools,
@@ -132,7 +134,15 @@ test('agent', async () => {
 
   const results: Record<
     string,
-    { before: Flow; app: Flow; forced: Flow; sorter: string; several: boolean; planReply: string }
+    {
+      before: Flow;
+      plan: Flow;
+      steps: Flow;
+      sorter: string;
+      several: boolean;
+      planReply: string;
+      stepReplies: string[];
+    }
   > = {};
 
   for (const c of AGENT_CASES) {
@@ -168,6 +178,12 @@ test('agent', async () => {
       d.several ? guessedTools(d.reply) : [],
     );
     const planCalls = trace;
+    // The first step, for the step-by-step design.
+    trace = [];
+    mark(`agent:${c.id}:first`, 'plan');
+    const guess = d.several ? guessedTools(d.reply) : [];
+    const first = await firstStep(c.q, c.photo ? 'photo' : null, guess);
+    const firstCalls = trace;
     if (!ok()) continue;
 
     /** One request, as the app runs it with no plan: the sorter's word, filled, run. */
@@ -222,10 +238,13 @@ test('agent', async () => {
     };
 
     /** The plan, run with the model for each step as the app runs it. */
-    const withPlan = async (plan: PlanStep[]): Promise<Flow> => {
+    const withPlan = async (
+      plan: PlanStep[],
+      tag: 'plan' | 'steps',
+      replies: string[] = [],
+    ): Promise<Flow> => {
       const f = mk();
-      f.plan = plan;
-      f.calls = [...(f === f ? sorterCalls : []), ...planCalls];
+      f.calls = [...sorterCalls, ...(tag === 'plan' ? planCalls : firstCalls)];
       const s = base();
       let stuck = false;
       const texts: string[] = [];
@@ -238,12 +257,34 @@ test('agent', async () => {
         if (!rp.done(id)) stuck = true;
         return reply;
       };
+      let turn = 0;
       const out = await runPlan<null>(plan, {
         sent: s.sent ?? null,
         stopped: () => stuck,
+        next:
+          tag === 'steps'
+            ? async (done) => {
+                trace = f.calls;
+                mark(`agent:${c.id}:next${turn++}`, 'plan');
+                const r = await nextStep(
+                  c.q,
+                  c.photo ? 'photo' : null,
+                  guess,
+                  done.map((x) => ({
+                    step: x.step,
+                    text: x.result?.text ?? '',
+                    items: x.result?.items ?? [],
+                    state: x.state,
+                  })),
+                );
+                replies.push(r.reply);
+                if (!rp.done(`agent:${c.id}:next${turn - 1}`)) stuck = true;
+                return r.next.kind === 'step' ? r.next.step : null;
+              }
+            : undefined,
         judge: async (text, cond) => {
           const r = await model(
-            `agent:${c.id}:judge:${text.length}`,
+            `agent:${c.id}:${tag}:judge:${text.length}`,
             'judge',
             judgePrompt(text, cond),
             JUDGE_SYSTEM,
@@ -259,22 +300,22 @@ test('agent', async () => {
             const seen = input.items.map((i) => i.text).join(' | ');
             const prompt = seen ? `${request}\n(The photo shows: ${seen})` : request;
             const reply = (
-              await model(`agent:${c.id}:ask:${key}`, 'ask', prompt, SYSTEM_PROMPT, 160)
+              await model(`agent:${c.id}:${tag}:ask:${key}`, 'ask', prompt, SYSTEM_PROMPT, 160)
             ).trim();
             return { result: { text: reply, items: step.list ? linesAsItems(reply) : [] } };
           }
           const spec = toolByName(step.tool);
           const g = await (async () => {
-            ids.add(`agent:${c.id}:fill:${key}`);
+            ids.add(`agent:${c.id}:${tag}:fill:${key}`);
             trace = f.calls;
             stage = 'fill';
             const r = await fill(
-              tracedRp.ask(`agent:${c.id}:fill:${key}`),
+              tracedRp.ask(`agent:${c.id}:${tag}:fill:${key}`),
               request,
               step.tool,
               input.previous,
             );
-            if (!rp.done(`agent:${c.id}:fill:${key}`)) stuck = true;
+            if (!rp.done(`agent:${c.id}:${tag}:fill:${key}`)) stuck = true;
             return r;
           })();
           if (stuck || !g.args) return empty;
@@ -287,6 +328,7 @@ test('agent', async () => {
         },
       });
       f.done = !stuck;
+      f.plan = out.map((o) => o.step);
       f.tools = out.filter((o) => o.state !== 'skipped').map((o) => o.step.tool);
       f.effects = s.effects;
       f.final = out.map((o) => o.result?.text ?? '').join('\n');
@@ -295,87 +337,106 @@ test('agent', async () => {
 
     const beforeFlow = await before();
     const singleFlow = await single();
-    const appPlan = d.several && planned.plan ? planned.plan : null;
-    const app = appPlan
-      ? await withPlan(appPlan)
-      : d.several && !c.photo && !/^\W*1\b/.test(planned.reply)
-        ? beforeFlow
-        : singleFlow;
-    const forced = planned.plan ? await withPlan(planned.plan) : singleFlow;
-    app.plan = appPlan;
-    forced.plan = planned.plan;
-    if (![beforeFlow, app, forced].every((f) => f.done) || !ok()) continue;
+    const fallback = () =>
+      d.several && !c.photo && !/^\W*1\b/.test(planned.reply) ? beforeFlow : singleFlow;
+    const planFlow = d.several && planned.plan ? await withPlan(planned.plan, 'plan') : fallback();
+    const stepReplies: string[] = [first.reply];
+    const stepsFlow =
+      d.several && first.plan
+        ? await withPlan(first.plan, 'steps', stepReplies)
+        : d.several && !c.photo && !/^\W*1\b/.test(first.reply)
+          ? beforeFlow
+          : singleFlow;
+    planFlow.plan = d.several ? (planFlow.plan ?? null) : null;
+    stepsFlow.plan = d.several ? (stepsFlow.plan ?? null) : null;
+    if (![beforeFlow, planFlow, stepsFlow].every((f) => f.done) || !ok()) continue;
     results[c.id] = {
       before: beforeFlow,
-      app,
-      forced,
+      plan: planFlow,
+      steps: stepsFlow,
       sorter: d.reply,
       several: d.several,
       planReply: planned.reply,
+      stepReplies,
     };
   }
 
   rp.finish(() => {
-    const done = AGENT_CASES.filter((c) => results[c.id]);
-    const multi = done.filter((c) => c.plan);
-    const single = done.filter((c) => !c.plan);
-    const e2e = (cs: AgentCase[], k: 'before' | 'app' | 'forced') =>
+    type K = 'before' | 'plan' | 'steps';
+    const all = AGENT_CASES.filter((c) => results[c.id]);
+    const e2e = (cs: AgentCase[], k: K) =>
       cs.filter((c) => c.ok(results[c.id][k].effects, results[c.id][k].final)).length;
-    const planOk = (cs: AgentCase[], k: 'app' | 'forced') =>
+    const planOk = (cs: AgentCase[], k: 'plan' | 'steps') =>
       cs.filter((c) => planRight(c.plan, results[c.id][k].plan ?? null)).length;
     const toolsOk = (cs: AgentCase[]) =>
       cs.filter((c) => toolsRight(c.plan, results[c.id].before.tools)).length;
-    const kinds = [...new Set(done.map((c) => c.kind))];
-    const byKind = kinds
-      .map((k) => {
-        const xs = done.filter((c) => c.kind === k);
-        return `${k} ${e2e(xs, 'before')}→${e2e(xs, 'app')}/${xs.length}`;
-      })
-      .join(', ');
-    const entered = (cs: AgentCase[]) => cs.filter((c) => results[c.id].several).length;
-    const estimate = (k: 'before' | 'app') =>
-      median(done.map((c) => Math.round(secs(results[c.id][k].calls))));
-    const stepSecs = (st: string) =>
+    const estimate = (cs: AgentCase[], k: K) =>
+      median(cs.map((c) => Math.round(secs(results[c.id][k].calls))));
+    const stepSecs = (cs: AgentCase[], st: string) =>
       median(
-        done.flatMap((c) =>
-          results[c.id].forced.calls
+        cs.flatMap((c) =>
+          results[c.id].steps.calls
             .filter((x) => x.stage === st)
             .map((x) => Math.round(x.read / READ_TPS + x.wrote / WRITE_TPS)),
         ),
       );
+    const kinds = [...new Set(all.map((c) => c.kind))];
+    const byKind = (cs: AgentCase[]) =>
+      kinds
+        .map((k) => {
+          const xs = cs.filter((c) => c.kind === k);
+          return xs.length
+            ? `${k} ${e2e(xs, 'before')}→${e2e(xs, 'plan')}→${e2e(xs, 'steps')}/${xs.length}`
+            : '';
+        })
+        .filter(Boolean)
+        .join(', ');
+    const line = (name: string, done: AgentCase[]) => {
+      const multi = done.filter((c) => c.plan);
+      const single = done.filter((c) => !c.plan);
+      return (
+        `${name}: ${done.length} cases. End to end (before main → whole plan → step by step): ` +
+        `all ${e2e(done, 'before')} → ${e2e(done, 'plan')} → ${e2e(done, 'steps')} of ${done.length}; ` +
+        `compound ${e2e(multi, 'before')} → ${e2e(multi, 'plan')} → ${e2e(multi, 'steps')} of ${multi.length}; ` +
+        `single ${e2e(single, 'before')} → ${e2e(single, 'plan')} → ${e2e(single, 'steps')} of ${single.length}. ` +
+        `Plan right: whole ${frac(planOk(done, 'plan'), done.length)}, step by step ${frac(planOk(done, 'steps'), done.length)}, main's tools in order ${frac(toolsOk(done), done.length)}. ` +
+        `Sorter entered the loop for ${frac(multi.filter((c) => results[c.id].several).length, multi.length)} compound and ${frac(single.filter((c) => results[c.id].several).length, single.length)} single. ` +
+        `By kind ${byKind(done)}. Pixel 5 estimate median ${estimate(done, 'before')} s before, ${estimate(done, 'plan')} s whole plan, ${estimate(done, 'steps')} s step by step.`
+      );
+    };
+    const tuned = all.filter((c) => !c.held);
+    const held = all.filter((c) => c.held);
+    const mine = (c: AgentCase) => !c.ok(results[c.id].steps.effects, results[c.id].steps.final);
     return {
-      line:
-        `agent: ${done.length}/${AGENT_CASES.length} cases. End to end (before main → app, ` +
-        `planner forced): all ${e2e(done, 'before')} → ${e2e(done, 'app')} (${e2e(done, 'forced')}) of ${done.length}; ` +
-        `compound ${e2e(multi, 'before')} → ${e2e(multi, 'app')} (${e2e(multi, 'forced')}) of ${multi.length}; ` +
-        `single ${e2e(single, 'before')} → ${e2e(single, 'app')} (${e2e(single, 'forced')}) of ${single.length}. ` +
-        `Plan right: ${frac(planOk(done, 'app'), done.length)} app (${frac(planOk(done, 'forced'), done.length)} forced; main's tools in order ${frac(toolsOk(done), done.length)}). ` +
-        `Sorter entered the loop for ${frac(entered(multi), multi.length)} compound and ${frac(entered(single), single.length)} single. ` +
-        `By kind ${byKind}. Pixel 5 estimate median ${estimate('before')} s before, ${estimate('app')} s app; passes: plan ${stepSecs('plan')} s, fill ${stepSecs('fill')} s, ask ${stepSecs('ask')} s, judge ${stepSecs('judge')} s.`,
+      line: `${line('agent', tuned)}\n${line('held out', held)}\nPasses (step by step): plan ${stepSecs(all, 'plan')} s, fill ${stepSecs(all, 'fill')} s, ask ${stepSecs(all, 'ask')} s, judge ${stepSecs(all, 'judge')} s.`,
       result: {
-        misses: done
-          .filter((c) => !c.ok(results[c.id].app.effects, results[c.id].app.final))
+        misses: all.filter(mine).map((c) => ({
+          id: c.id,
+          held: !!c.held,
+          sorter: results[c.id].sorter,
+          plan: brief(results[c.id].stepReplies.join('\n')),
+          steps: (results[c.id].steps.plan ?? []).map((x) => `${x.tool}${x.each ? ' each' : ''}`),
+          effects: results[c.id].steps.effects.map(
+            (x) => `${x.tool} ${JSON.stringify(x.args)} [${x.attach}]`,
+          ),
+          final: results[c.id].steps.final.slice(0, 200),
+        })),
+        wrong: all
+          .filter((c) => !planRight(c.plan, results[c.id].steps.plan ?? null))
           .map((c) => ({
             id: c.id,
-            sorter: results[c.id].sorter,
-            plan: brief(results[c.id].planReply),
-            effects: results[c.id].app.effects.map(
-              (x) => `${x.tool} ${JSON.stringify(x.args)} [${x.attach}]`,
-            ),
-            final: results[c.id].app.final.slice(0, 200),
+            whole: brief(results[c.id].planReply),
+            steps: brief(results[c.id].stepReplies.join('\n')),
           })),
-        wrong: done
-          .filter((c) => !planRight(c.plan, results[c.id].forced.plan ?? null))
-          .map((c) => ({ id: c.id, plan: brief(results[c.id].planReply) })),
         perCase: Object.fromEntries(
-          done.map((c) => [
+          all.map((c) => [
             c.id,
             {
               before: c.ok(results[c.id].before.effects, results[c.id].before.final),
-              app: c.ok(results[c.id].app.effects, results[c.id].app.final),
-              forced: c.ok(results[c.id].forced.effects, results[c.id].forced.final),
+              plan: c.ok(results[c.id].plan.effects, results[c.id].plan.final),
+              steps: c.ok(results[c.id].steps.effects, results[c.id].steps.final),
               sorterSeveral: results[c.id].several,
-              secsApp: Math.round(secs(results[c.id].app.calls)),
+              secsSteps: Math.round(secs(results[c.id].steps.calls)),
               secsBefore: Math.round(secs(results[c.id].before.calls)),
             },
           ]),

@@ -16,6 +16,7 @@ import {
   fillRequest,
   MAX_CALLS,
   MAX_ITEMS,
+  MAX_STEPS,
   MAX_MS,
   MISSING_LINE,
   type PlanStep,
@@ -81,11 +82,17 @@ export type AgentRun<R> = {
   failed?: (step: PlanStep, e: unknown) => void;
   /** How wide an "each" step may run (agent-concurrency.ts); one item at a time without it. */
   width?: { next: () => number; took: (width: number, ms: number) => void };
+  /**
+   * One step at a time: asked after the last step of [plan] ran, with what the steps so far gave,
+   * for the next step (null: done). The run ends at [MAX_STEPS] whatever it says.
+   */
+  next?: (done: StepOutcome<R>[], plan: PlanStep[]) => Promise<PlanStep | null>;
 };
 
 const kept = (items: Item[]) => items.filter((i) => i.kind !== 'text');
 
-export async function runPlan<R>(plan: PlanStep[], o: AgentRun<R>): Promise<StepOutcome<R>[]> {
+export async function runPlan<R>(first: PlanStep[], o: AgentRun<R>): Promise<StepOutcome<R>[]> {
+  const plan = [...first];
   const now = o.now ?? Date.now;
   const t0 = now();
   const results: (StepResult | undefined)[] = [
@@ -104,7 +111,15 @@ export async function runPlan<R>(plan: PlanStep[], o: AgentRun<R>): Promise<Step
   const skipped = new Set<number>();
   let calls = 0;
   let halted = false;
-  for (let k = 0; k < plan.length; k++) {
+  for (let k = 0; ; k++) {
+    if (k >= plan.length) {
+      // The steps given ran out: one at a time, the model says the next, or that it is done.
+      if (!o.next || halted || o.stopped() || now() - t0 > MAX_MS || calls >= MAX_CALLS) break;
+      if (plan.length >= MAX_STEPS) break;
+      const more = await o.next(outcomes, plan).catch(() => null);
+      if (!more) break;
+      plan.push(more);
+    }
     const step: PlanStep = { ...plan[k] };
     const n = k + 1;
     const out = (state: StepState, result?: StepResult, raw?: R[]) => {

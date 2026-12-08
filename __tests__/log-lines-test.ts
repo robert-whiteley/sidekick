@@ -202,6 +202,7 @@ const REVIEWED: Record<string, string[]> = {
     'step.tool', // a tool name from the plan, checked against the catalog
     'planned.plan.length', // steps in the plan
     'planned.ms', // the plan pass's time
+    'r.ms', // the next step pass's time
     'i + 1', // a part's place in a several-part request
     'reason', // why the chat is being shortened: 'idle' | 'full' | …
     'c.usedTokens()',

@@ -170,9 +170,11 @@ import {
 import { notices } from './notices';
 import { beginOnlineOnce, endOnlineOnce, onlineAllowed, ONLINE_ONCE_LINE } from './online-access';
 import { splitRequest } from './multi';
-import { askStep, judgeStep, planRequest } from './agent';
+import { askStep, firstStep, judgeStep, nextStep, planRequest } from './agent';
 import {
+  AGENT_STEPWISE,
   ASK_TOOL,
+  type Done,
   guessedTools,
   type Item,
   linesAsItems,
@@ -710,6 +712,8 @@ async function answerAgent(
   onText: (full: string) => void,
   opts: Parameters<typeof answerRequest>[3],
   before?: { q: string; a: string },
+  /** One step at a time: what the next step is, given what the steps so far gave. */
+  more?: (done: Done[]) => Promise<PlanStep | null>,
 ): Promise<AnswerResult> {
   const t0 = Date.now();
   const sent: Item | null = photoNow
@@ -745,6 +749,17 @@ async function answerAgent(
     stopped: answerStopped,
     cards: cardsAsked,
     judge: judgeStep,
+    next: more
+      ? (done) =>
+          more(
+            done.map((x) => ({
+              step: x.step,
+              text: x.result?.text ?? '',
+              items: x.result?.items ?? [],
+              state: x.state,
+            })),
+          )
+      : undefined,
     begin: (n, of, _step, request) => {
       requests[n] = request;
       opts?.onPart?.(n - 1, of, request);
@@ -1564,15 +1579,31 @@ async function answerRequest(
       // The model writes a plan of steps that may use each other's results (agent.ts); said to be
       // one step ("1"), the request goes on as usual. A reply that is no plan at all falls back
       // to the independent parts (multi.ts), which cannot be given a photo.
-      const planned = await planRequest(
+      const guess = several ? guessedTools(reply) : [];
+      const sentKind = photoNow ? 'photo' : null;
+      const planned = await (AGENT_STEPWISE ? firstStep : planRequest)(
         question,
-        photoNow ? 'photo' : null,
-        several ? guessedTools(reply) : [],
+        sentKind,
+        guess,
       ).catch(() => null);
-      if (planned?.plan) console.log(`[agent] ${planned.plan.length} steps in ${planned.ms} ms`);
+      if (planned?.plan)
+        console.log(`[agent] ${planned.plan.length} first steps in ${planned.ms} ms`);
       else if (planned) console.log(`[agent] one request in ${planned.ms} ms`);
       if (planned?.plan)
-        return answerAgent(planned.plan, photoNow, onText, opts, follow ? last : undefined);
+        return answerAgent(
+          planned.plan,
+          photoNow,
+          onText,
+          opts,
+          follow ? last : undefined,
+          AGENT_STEPWISE
+            ? async (done) => {
+                const r = await nextStep(question, sentKind, guess, done);
+                console.log(`[agent] next step in ${r.ms} ms`);
+                return r.next.kind === 'step' ? r.next.step : null;
+              }
+            : undefined,
+        );
       if (!photoNow && !(planned && /^\W*1\b/.test(planned.reply))) {
         const split = await splitRequest(question).catch(() => null);
         if (split) console.log(`[multi] ${split.parts.length} part(s) in ${split.ms} ms`);
