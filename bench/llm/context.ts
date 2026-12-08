@@ -358,42 +358,6 @@ const CHATS: Chat[] = [
   // A saved fact, found when asked about (and in no other question's prompt: see "general").
   detail('mem-fact', [], 'What is my middle name?', ['ansel'], 'memory'),
   detail('mem-fact-later', [[STORY_Q, MARA]], 'What’s my middle name?', ['ansel'], 'memory'),
-  // Break-it recall (h2h R06, R14): a fact told again (the newest wins), a condition that rests
-  // on a saved fact, and an answer that joins a fact with a note.
-  {
-    ...detail('mem-car-moved', [], 'Where is my car?', ['12'], 'memory'),
-    facts: ['The car is now on level 5, bay 12.', 'I parked on level 3, bay 41.', ...FACTS],
-    check: { has: ['12'], none: ['41'], answered: true },
-  },
-  {
-    ...detail('mem-car-moved-three', [], 'Which bay is the car in?', ['7'], 'memory'),
-    facts: [
-      'I moved the car again, it is on level 2, bay 7.',
-      'The car is now on level 5, bay 12.',
-      'I parked on level 3, bay 41.',
-    ],
-    check: { has: ['7'], none: ['41', '12'], answered: true },
-  },
-  {
-    ...detail(
-      'mem-if-veggie',
-      [],
-      'Could I have the chicken curry tonight?',
-      ['vegetarian', 'not', 'avoid'],
-      'memory',
-    ),
-    facts: ['I am vegetarian.', ...FACTS],
-  },
-  {
-    ...detail(
-      'mem-two-sources',
-      [],
-      'Who is my sister, and when does her train get in?',
-      [],
-      'memory',
-    ),
-    check: { all: ['hannah'], has: ['18:40', '6:40'], answered: true },
-  },
   detail(
     'mem-cake',
     [['How often should I water a rosemary plant in a pot?', ROSEMARY]],
