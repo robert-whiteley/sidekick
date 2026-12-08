@@ -336,8 +336,7 @@ export const IGNORE_LINE =
   'name only comes up in what someone says, or they are talking to someone else. A line that ' +
   'asks or tells you to do something is never ignore, whoever says it.\n' +
   'Request (heard by the microphone): I reckon Sidekick is a daft name for a dog\nignore\n' +
-  'Request (heard by the microphone): how far away is the moon?\nanswer\n' +
-  'Request (heard by the microphone): text Jo that the train is late\nmessage\n';
+  'Request (heard by the microphone): how far away is the moon?\nanswer\n';
 
 /**
  * The same choice for a line heard with no name in the reply window (after an answer, a card or
