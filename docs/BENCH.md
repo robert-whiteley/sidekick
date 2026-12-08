@@ -157,6 +157,23 @@ next question on a Pixel 5 (phone, vc18).
 
 The old decide cases are the same 18 misses as main (`int-jump` now right). Of the new decide cases four still miss: "What is Sam Lee's phone number?" and "What is Priya Shah's mobile number?" go to lookup, "Make a 5-second video ..." to make_picture, and the heard "text Sam ..." is called ignore by the sorter. Multi: one more miss than main's run of today (`remind-event`), within the run-to-run difference seen between the two main runs.
 
+## Sorter prompt tightened, phone-check misses (8 Dec 2026)
+
+**What changed.** The kept sorter prompt was cut from 12,393 to 11,847 characters (11,870 before the phone-check change; about 3 s of prefill per 1,000 characters on the Pixel CPU): shorter lines for find_on_phone, last_photo, show_saved, calendar, phone_setting, app_setting, missed, date, help and activity, and nine overlapping examples dropped (hotspot, vaccines, Hamlet, scripted replies, wallet, fun facts by email, a late timer, "Repeat that please", the word "reminder"). The four sorter budgets in `__tests__/prompt-sizes-test.ts` were lowered to match. Dropping "Text me a short poem", "Wake me at quarter past six" and "Remind me to call the bank at 3" cost cases on the bench (`x-text-me`, `s-wake`, `mute-alarm`), so those three stayed. A sentence "no tool here can do it is answer" cost watch and health asks and was dropped.
+
+**Misses fixed by wording or by a fact of the state.** `contact_number` says phone or mobile number and never a web lookup, and the lookup line sends a person's number to it; a heard line that opened with the wake phrase (cut in code, `withoutWake`) is marked "said to you by name" and is not offered `ignore` (a bare "text Sam ..." was ignored); "who called me" takes a day; an example for a video ask and one for a fun fact (offline, a fun fact went to lookup).
+
+**Result** (model-benches, one job per bench, run 48018386276 on 965a99e; main run 47898743057 in brackets):
+
+| bench   | this branch                                         | main                   |
+| ------- | --------------------------------------------------- | ---------------------- |
+| decide  | 199/223 (held out 39/46), heard with its name 18/19 | 201/219 (40/45)        |
+| fill    | 386/450 (371 on the first try)                      | 353/413                |
+| multi   | 43/53                                               | 44/53 (43/53 on 8 Dec) |
+| context | 96/106                                              | 97/106                 |
+
+Still missing on decide: "Make a 5-second video ..." goes to make_picture. The context bench's part 1 of 4 timed out on main; the test now moves the faked clock on while a chat waits and names a chat that never finishes (`settled`), and it is scored in one job. "Who called me?" saying "That isn't possible on this phone" is the release not declaring the call-log permission (Play), not routing. The sorter's run-to-run spread is 2 to 4 cases on decide and 1 to 2 on multi.
+
 ## What the app showed, in the model's context (6 Dec 2026)
 
 **What is measured.** Cases added to `bench/llm/`: decide (`app-card-said`, `app-why-failed`, `app-notice-what`: the `help` tool is chosen), fill (the same three: `about: 'recent'`) and context (`app-note-update`, `app-note-failed`: a given turn carries an `[app] …` line and the question after it is answered from that line, kept and after a reload). Three more cases per bench ask what is on the screen (`app-screen-now`, `app-banner`, `app-dialog-what`: `help` with `about: 'screen'`). Not yet run: the scores come from the checks `scripts/ship.mjs` starts on the pull request and are added here when they are in.

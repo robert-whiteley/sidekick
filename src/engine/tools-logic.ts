@@ -403,8 +403,8 @@ export const TOOLS: ToolSpec[] = [
     desc: 'send someone a text/WhatsApp/Telegram/Signal message',
     kind: 'action',
     args: {
-      to: req('person'),
-      text: req('message, written as me'),
+      to: req('who gets it: one person, not the contact whose number is sent'),
+      text: req('message, written as me (a short lead-in when only a number is sent)'),
       app: oneOf(['whatsapp', 'sms', 'telegram', 'signal', 'auto']),
       with_contact: s('a contact whose number is part of the message'),
       attach: ATTACH,
