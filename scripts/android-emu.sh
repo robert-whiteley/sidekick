@@ -587,6 +587,12 @@ flow_decide() {
 # open, or after an update), so the app reads the sorter's prompt in and saves it; the second finds
 # the file and loads it. The log lines read are the app's own ("prefill done ... ms", "saved prompt
 # memory: ... loaded|saved ... ms") and the wait from opening the app to the finished answer.
+# What the phone says when the model never answered: is the app still running, and the crash buffer.
+kv_dump() {
+  echo "  kv_cold $1: the app's process: $(A shell pidof "$PKG" | tr -d '\r')"
+  A logcat -d -b crash -v time 2>&1 | tail -60 | cut -c1-220 | sed "s/^/  kv_cold $1 crash: /"
+  A logcat -d -v time 2>&1 | grep -aE 'kv-persist|litert|Fatal|SIGSEGV|SIGABRT|backtrace|#0[0-9] pc|signal [0-9]+' | tail -60 | cut -c1-240 | sed "s/^/  kv_cold $1 log: /"
+}
 kv_open_and_ask() {
   local tag=$1 q=$2 t0 n
   A logcat -c
@@ -595,7 +601,7 @@ kv_open_and_ask() {
   n=$(grep -ac '\[decide\]' "$LOGS/app.log")
   t0=$SECONDS
   A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  ask "$q" || { note "kv_cold $tag: no answer in time"; return 1; }
+  ask "$q" || { note "kv_cold $tag: no answer in time"; kv_dump "$tag"; return 1; }
   KV_WAIT=$((SECONDS - t0 - 3))
   A logcat -d -v time SidekickLlm:I '*:S' >"$LOGS/kv-$tag-native.log" 2>&1
   grep -a '\[decide\]' "$LOGS/app.log" | tail -n +$((n + 1)) | cut -c1-300 >"$LOGS/kv-$tag-decide.log"
