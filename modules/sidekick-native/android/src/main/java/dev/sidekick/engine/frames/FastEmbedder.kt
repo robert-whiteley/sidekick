@@ -52,6 +52,7 @@ object FastEmbedder {
       if (vision == 0L || visionPath != modelPath) {
         unloadLocked()
         vision = OrtShim.create(modelPath, threads)
+        dev.sidekick.engine.Hw.log("tinyclip", "backend" to "cpu", "threads" to threads)
         visionPath = modelPath
       }
       val shape = LongArray(8)

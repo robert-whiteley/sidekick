@@ -130,6 +130,7 @@
     <uses-native-library android:name="libOpenCL.so" android:required="false" />
     <!-- Pixels expose OpenCL only under this name (see /vendor/etc/public.libraries.txt). -->
     <uses-native-library android:name="libOpenCL-pixel.so" android:required="false" />
+    <uses-native-library android:name="libOpenCL-car.so" android:required="false" />
     <uses-native-library android:name="libvndksupport.so" android:required="false" />
     <!-- Background listening (wake word + transcripts); started only while the app is visible. -->
     <service
