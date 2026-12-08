@@ -38,6 +38,15 @@ function aliases(name: string): string[] {
  * match, then a unique "starts with". Several equal matches → null (the card asks who).
  */
 export function bestContact(said: string, list: ContactMatch[]): ContactMatch | null {
+  const top = topContacts(said, list);
+  return top.length === 1 ? top[0] : null;
+}
+
+/**
+ * The contacts that match [said] equally well and best: one is the answer, several are a
+ * question to the user ("Which Sam: Sam Lee or Sam Okafor?"), none is not found.
+ */
+export function topContacts(said: string, list: ContactMatch[]): ContactMatch[] {
   const wants = aliases(said);
   const score = (c: ContactMatch) => {
     const full = norm(c.name);
@@ -48,15 +57,14 @@ export function bestContact(said: string, list: ContactMatch[]): ContactMatch | 
     if (wants.some((w) => w.length >= 3 && full.startsWith(w))) return 1;
     return 0;
   };
-  let best: ContactMatch | null = null;
+  let best: ContactMatch[] = [];
   let bestScore = 0;
-  let tie = false;
   for (const c of list) {
     const s = score(c);
-    if (s > bestScore) [best, bestScore, tie] = [c, s, false];
-    else if (s === bestScore && s > 0) tie = true;
+    if (s > bestScore) [best, bestScore] = [[c], s];
+    else if (s === bestScore && s > 0) best.push(c);
   }
-  return bestScore > 0 && !tie ? best : null;
+  return best;
 }
 
 async function api() {
@@ -74,12 +82,18 @@ export async function contactsAllowed(ask = true): Promise<boolean> {
 }
 
 export async function findContact(said: string): Promise<ContactMatch | null> {
+  const top = await findContacts(said);
+  return top.length === 1 ? top[0] : null;
+}
+
+/** Every contact that matches [said] equally well (several: ask which); none: not found. */
+export async function findContacts(said: string): Promise<ContactMatch[]> {
   if (/^\+?[\d ()-]{6,}$/.test(said.trim())) {
-    return { name: said.trim(), phones: [said.replace(/[^\d+]/g, '')], emails: [] };
+    return [{ name: said.trim(), phones: [said.replace(/[^\d+]/g, '')], emails: [] }];
   }
   if (/^\S+@\S+\.\S+$/.test(said.trim()))
-    return { name: said.trim(), phones: [], emails: [said.trim()] };
-  if (!(await contactsAllowed())) return null;
+    return [{ name: said.trim(), phones: [], emails: [said.trim()] }];
+  if (!(await contactsAllowed())) return [];
   const Contacts = await api();
   const fields = [
     Contacts.ContactField.FULL_NAME,
@@ -99,7 +113,7 @@ export async function findContact(said: string): Promise<ContactMatch | null> {
     phones: (c.phones ?? []).map((x) => String(x.number ?? '')).filter(Boolean),
     emails: (c.emails ?? []).map((x) => String(x.address ?? '')).filter(Boolean),
   }));
-  return bestContact(said, list);
+  return topContacts(said, list);
 }
 
 /** Names for splitting "text Sam Taylor I'm late" (empty without permission; never asks). */

@@ -10,6 +10,7 @@ import {
 } from '@/engine/actions';
 import { READ_BACK_REPLY_MS } from '@/engine/readback-logic';
 import { askLlm } from '@/engine/llm';
+import { findContact } from '@/integrations/contacts';
 import { sendMessage } from '@/integrations/messages';
 import type { Draft } from '@/integrations/types';
 import * as outbox from '@/memory/outbox';
@@ -19,7 +20,7 @@ jest.mock('@/integrations/google-tasks', () => ({ syncGoogleTasks: async () => 0
 jest.mock('@/memory/followups', () => ({ onFollowupsChange: () => () => {} }));
 jest.mock('@/integrations/contacts', () => ({
   contactNameList: async () => [],
-  findContact: async () => null,
+  findContact: jest.fn(async () => null),
 }));
 jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
 jest.mock('@/integrations/native', () => ({
@@ -143,4 +144,35 @@ test('scheduled send: queued until its time, then sent; cancel removes it', asyn
   await flushOutbox({ scheduledOnly: true, now: now + 61 * 60_000 });
   expect(sendMessage).toHaveBeenCalledTimes(1);
   expect(drafts.get('x')?.status).toBe('cancelled');
+});
+
+// Pixel 5, d00fc85: "Sam Lee." after a call card said "I can't change that one by voice".
+test('a spoken name changes who a call, text or email goes to', async () => {
+  (findContact as jest.Mock).mockResolvedValueOnce({
+    name: 'Sam Lee',
+    phones: ['+441111'],
+    emails: ['sam@lee.example'],
+  });
+  drafts.put({
+    id: 'k',
+    kind: 'call',
+    title: 'Call Sam Brown',
+    fields: { name: 'Sam Brown', to: '+442222' },
+    integration: 'calls',
+    status: 'draft',
+    at: 0,
+  } as Draft);
+  beginReadBack('k');
+  modelSays({ answer: 'to', text: 'Sam Lee' });
+  const r = await answerReadBack('Sam Lee.');
+  expect(r).toMatchObject({ kind: 'reply', text: 'Call Sam Lee?', readBackId: 'k' });
+  expect(drafts.get('k')?.fields).toMatchObject({ name: 'Sam Lee', to: '+441111' });
+
+  (findContact as jest.Mock).mockResolvedValueOnce(null);
+  modelSays({ answer: 'to', text: 'Nobody' });
+  expect(await answerReadBack('Nobody')).toEqual({
+    kind: 'reply',
+    text: "I can't find Nobody in your contacts.",
+  });
+  expect(drafts.get('k')?.fields).toMatchObject({ name: 'Sam Lee' });
 });
