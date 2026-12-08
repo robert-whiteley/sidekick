@@ -630,6 +630,8 @@ async function answerRequest(
      * about the file.
      */
     attached?: boolean;
+    /** With [attached]: the model said the request is not about the file; the caller undocks it. */
+    onLeftFile?: () => void;
     /** The attached file itself, if it is kept: what "send this" attaches (share.ts). */
     attachedFile?: { path: string; name: string };
     /**
@@ -1257,8 +1259,16 @@ async function answerRequest(
     }
     if (locked) return done(UNLOCK_FIRST);
     if (opts?.attached) {
-      console.log(`[decide] about the attached file`);
-      return { text: '', usedPhoto: null, sources: [], ms: 0, ttftMs: 0, notTool: true };
+      // The model sorted the request as my own life or the web, not the file ("Where did I park?"
+      // with a story still docked, Pixel): the file is not what it is about, so it is let go and
+      // the request is answered as it would be without one. Anything else is about the file.
+      const away = decision.kind === 'lookup' || (decision.kind === 'answer' && !!decision.memory);
+      if (!away) {
+        console.log(`[decide] about the attached file`);
+        return { text: '', usedPhoto: null, sources: [], ms: 0, ttftMs: 0, notTool: true };
+      }
+      console.log(`[decide] not about the attached file: undocked`);
+      opts.onLeftFile?.();
     }
     lookupWanted = decision.kind === 'lookup';
     newsWanted = decision.kind === 'lookup' && !!decision.news;
