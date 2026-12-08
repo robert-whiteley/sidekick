@@ -171,3 +171,7 @@ goes through GitHub Actions instead, so it works the same from the cloud or the 
   `closed` to `completed` so uploads reach testers without it.
 - **Phone testing** needs the laptop (adb over Wi-Fi to the Pixel 5; `scripts/phone.sh`). The cloud
   can build and ship but can't test on a phone.
+
+## Skipping the release gate (owner decision, 8 Dec 2026)
+
+`release.yml` has a `skip_gate` input (default false). When true, the `gate` job (open `app` and `release` requirements in `docs/requirements.yml`, red or unfinished heavy checks on main) is skipped and the plan job runs. The owner decided on 8 Dec 2026: "full builds for everyone, no one uses the app now anyway, except me." Use it only on the owner's say-so: `gh workflow run release.yml -f skip_gate=true`.
