@@ -7,7 +7,7 @@ import { strToU8, zipSync } from 'fflate';
 import { decodeText, memorySource } from '@/files/bytes';
 import { fileType, sniffType } from '@/files/kinds';
 import { readFile, type FileRead } from '@/files/read';
-import { formatValue, XDate } from '@/files/sheet';
+import { csvSheet, formatValue, sheetSummary, XDate } from '@/files/sheet';
 import { readZipEntry, zipEntries } from '@/files/zip';
 
 const read = (bytes: Uint8Array, name: string, mime?: string) =>
@@ -297,4 +297,13 @@ describe('zips and other files', () => {
     );
     expect(textOf(doc)).toContain('an old Word document (.doc; save it as .docx');
   });
+});
+
+test('a column of numbers is summarised with its exact total', () => {
+  const s = csvSheet(
+    'Date,Distance km\n2026-11-02,5.2\n2026-11-09,7.0\n2026-11-16,3.5\n2026-11-23,10.1',
+    'runs',
+    false,
+  );
+  expect(sheetSummary([s])).toContain('B (Distance km): numbers, 3.5 to 10.1, total 25.8');
 });

@@ -325,11 +325,14 @@ export function describeColumn(t: Table, c: number): string {
     const nums = values.filter((v): v is number => typeof v === 'number');
     let lo = Infinity;
     let hi = -Infinity;
+    let sum = 0;
     for (const v of nums) {
       if (v < lo) lo = v;
       if (v > hi) hi = v;
+      sum += v;
     }
-    return `${label}: numbers, ${formatNumber(lo)} to ${formatNumber(hi)}`;
+    // The exact total, so a question about a column's total reads it and need not add rows up.
+    return `${label}: numbers, ${formatNumber(lo)} to ${formatNumber(hi)}, total ${formatNumber(Math.round(sum * 1e6) / 1e6)}`;
   }
   if (kind === 'dates') {
     const ds = values.filter((v): v is XDate => v instanceof XDate).map((d) => d.serial);
