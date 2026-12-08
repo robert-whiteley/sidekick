@@ -121,7 +121,8 @@ type IntegrationsNative = {
   requestBluetoothOn?(): number;
   dndAccess?(): boolean;
   openDndAccess?(): boolean;
-  setDnd?(on: boolean): boolean;
+  /** untilMs: when a timed Do Not Disturb ends (epoch ms), 0 for no end. */
+  setDnd?(on: boolean, untilMs?: number): boolean;
   canWriteSettings?(): boolean;
   openWriteSettings?(): boolean;
   /** 0-100, or -1 when automatic. */
@@ -142,6 +143,14 @@ type IntegrationsNative = {
   playFromSearch?(query: string, pkg: string, focus?: string): boolean;
   /** Seeks the playing media by [deltaMs] (negative: back); false when nothing can seek. */
   mediaSeek?(deltaMs: number): boolean;
+  // The calendar provider read directly (PhoneCalendar.kt), for when expo-calendar throws on one odd calendar.
+  /** JSON [{id, title, accessLevel, visible, synced, primary, ownerAccount, sourceType, sourceName}]. */
+  calendarList?(): string;
+  /** JSON [{id, title, start, end, allDay, location, notes, calendarId, repeats}] in those calendars. */
+  calendarEvents?(ids: string[], fromMs: number, toMs: number): string;
+  /** The new event's id, or '' when the provider refused. [fields] JSON: {title, start, end, allDay, location, timeZone, repeat: daily|weekly|monthly|yearly|'', remind: minutes or -1}. */
+  calendarInsert?(calendarId: string, fields: string): string;
+  calendarDelete?(eventId: string): boolean;
   // Phone extras (PhoneExtras.kt); optional so older builds degrade to "not on this phone".
   /** Milliseconds until full while charging, else -1. */
   chargeTimeRemaining?(): number;

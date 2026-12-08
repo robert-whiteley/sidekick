@@ -11,6 +11,7 @@ import { integrationsNative } from '@/integrations/native';
 import type { AccessId } from '@/integrations/registry';
 import type { PlannedAction } from '@/integrations/types';
 import { continueAfter } from './continue-request';
+import { whileAsking } from './permission-guard';
 import { settingById } from './settings-registry';
 
 export type { AccessId };
@@ -102,8 +103,13 @@ function androidPermission(setting: string, perms: readonly string[], why?: stri
       return allowed ? 'allowed' : neverAsk.has(setting) ? 'settings' : 'ask';
     },
     request: async () => {
+      const given = async () => {
+        const ok = await Promise.all(list.map((p) => PermissionsAndroid.check(p)));
+        return setting === 'location_access' ? ok.some(Boolean) : ok.every(Boolean);
+      };
+      if (await given()) return true;
       if (neverAsk.has(setting)) return openAppSettings();
-      const r = await PermissionsAndroid.requestMultiple([...list]);
+      const r = await whileAsking(() => PermissionsAndroid.requestMultiple([...list]));
       if (list.some((p) => r[p] === 'never_ask_again')) neverAsk.add(setting);
       return setting === 'location_access'
         ? list.some((p) => r[p] === 'granted')
@@ -179,8 +185,10 @@ const ACCESS: Record<AccessId, Access> = {
     },
     request: async () => {
       const N = await import('expo-notifications');
-      if (stateOf(await N.getPermissionsAsync()) === 'settings') return openAppSettings();
-      return (await N.requestPermissionsAsync()).granted;
+      const now = await N.getPermissionsAsync();
+      if (now.granted) return true;
+      if (stateOf(now) === 'settings') return openAppSettings();
+      return whileAsking(async () => (await N.requestPermissionsAsync()).granted);
     },
   },
   calendar: {
@@ -188,8 +196,12 @@ const ACCESS: Record<AccessId, Access> = {
     state: async () => stateOf(await calendarApi().getCalendarPermissions()),
     request: async () => {
       const Calendar = calendarApi();
-      if (stateOf(await Calendar.getCalendarPermissions()) === 'settings') return openAppSettings();
-      return (await Calendar.requestCalendarPermissions()).status === 'granted';
+      const now = await Calendar.getCalendarPermissions();
+      if (now.status === 'granted') return true;
+      if (stateOf(now) === 'settings') return openAppSettings();
+      return whileAsking(
+        async () => (await Calendar.requestCalendarPermissions()).status === 'granted',
+      );
     },
   },
   contacts: {
@@ -197,8 +209,12 @@ const ACCESS: Record<AccessId, Access> = {
     state: async () => stateOf(await contactsApi().getPermissionsAsync()),
     request: async () => {
       const Contacts = contactsApi();
-      if (stateOf(await Contacts.getPermissionsAsync()) === 'settings') return openAppSettings();
-      return (await Contacts.requestPermissionsAsync()).status === 'granted';
+      const now = await Contacts.getPermissionsAsync();
+      if (now.status === 'granted') return true;
+      if (stateOf(now) === 'settings') return openAppSettings();
+      return whileAsking(
+        async () => (await Contacts.requestPermissionsAsync()).status === 'granted',
+      );
     },
   },
   // iPhone only: the Reminders app (apple-reminders.ts), when the user chose it for reminders.
@@ -210,9 +226,12 @@ const ACCESS: Record<AccessId, Access> = {
         : 'unavailable',
     request: async () => {
       const Calendar = calendarApi();
-      if (stateOf(await Calendar.getRemindersPermissions()) === 'settings')
-        return openAppSettings();
-      return (await Calendar.requestRemindersPermissions()).status === 'granted';
+      const now = await Calendar.getRemindersPermissions();
+      if (now.status === 'granted') return true;
+      if (stateOf(now) === 'settings') return openAppSettings();
+      return whileAsking(
+        async () => (await Calendar.requestRemindersPermissions()).status === 'granted',
+      );
     },
   },
   // Changing and deleting contacts (contact-edit.ts). Android: its own permission, in the same
@@ -226,8 +245,12 @@ const ACCESS: Record<AccessId, Access> = {
     },
     request: async () => {
       if (Platform.OS !== 'android') return ACCESS.contacts.request();
+      const have = await Promise.all(CONTACT_PERMISSIONS.map((p) => PermissionsAndroid.check(p)));
+      if (have.every(Boolean)) return true;
       if (contactsRefused) return openAppSettings();
-      const r = await PermissionsAndroid.requestMultiple([...CONTACT_PERMISSIONS]);
+      const r = await whileAsking(() =>
+        PermissionsAndroid.requestMultiple([...CONTACT_PERMISSIONS]),
+      );
       contactsRefused = CONTACT_PERMISSIONS.some((p) => r[p] === 'never_ask_again');
       return CONTACT_PERMISSIONS.every((p) => r[p] === 'granted');
     },

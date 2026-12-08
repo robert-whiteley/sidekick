@@ -131,4 +131,27 @@ class BackupFileTest {
       }
     }
   }
+
+  // readNBytes(int) is Android 13+; the reader must work on a stream that returns a few bytes a time.
+  @Test
+  fun readUpToFillsFromAStreamThatReturnsLittle() {
+    val data = ByteArray(1000) { it.toByte() }
+    val slow =
+      object : java.io.InputStream() {
+        var pos = 0
+
+        override fun read(): Int = if (pos < data.size) data[pos++].toInt() and 0xff else -1
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+          if (pos >= data.size) return -1
+          val n = minOf(len, 7, data.size - pos)
+          System.arraycopy(data, pos, b, off, n)
+          pos += n
+          return n
+        }
+      }
+    assertArrayEquals(data.copyOf(300), BackupFile.readUpTo(slow, 300))
+    assertEquals(700, BackupFile.readUpTo(slow, 5000).size)
+    assertEquals(0, BackupFile.readUpTo(slow, 10).size)
+  }
 }

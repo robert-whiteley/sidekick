@@ -346,12 +346,18 @@ test('recall: nothing matched says so, and a camera that kept nothing says that'
   const miss = await recallContext(
     'Did I see a giraffe?',
     asked({ thing: 'giraffe', earlier: true }),
-    deps({ nearest: async () => crowd }),
+    // Nothing stands out, so the nearest two are checked by looking: no giraffe in them.
+    deps({ nearest: async () => crowd, look: async () => 'no' }),
   );
   expect(miss.none).toBe('matched');
   expect(miss.media).toBeUndefined();
-  expect(miss.images).toEqual([]);
   expect(miss.promptPart).toMatch(/nothing seen matches/);
+  // Said plainly, never as "no access", and the nearest frames come with it.
+  expect(miss.promptPart).toMatch(/didn't see that in what I remember/);
+  expect(miss.promptPart).toMatch(/Never say you have no access/);
+  expect(miss.images.length).toBeGreaterThan(0);
+  expect(miss.images.length).toBeLessThanOrEqual(2);
+  expect(miss.promptPart).toMatch(/nearest frame/);
 
   const off = await recallContext(
     'What did I see ten minutes ago?',
@@ -392,7 +398,8 @@ test('recall: the model’s `when` is parsed to a time window; nothing browsed w
 });
 
 test('recall: Gemma rejecting an unsure match removes it; no video → photo', async () => {
-  const look = jest.fn(async (p: string) => (p === 'f1.jpg' ? 'No' : 'Yes'));
+  // The newest (f2) comes first and is rejected; f1 is then looked at and kept.
+  const look = jest.fn(async (p: string) => (p === 'f2.jpg' ? 'No' : 'Yes'));
   const r = await recallContext(
     'Did I see a red car?',
     asked({ thing: 'red car', earlier: true }),
@@ -408,8 +415,28 @@ test('recall: Gemma rejecting an unsure match removes it; no video → photo', a
   );
   expect(look).toHaveBeenCalled();
   expect(r.verified).toBe(2);
-  expect(r.refs.map((x) => x.id)).toEqual([2]);
+  expect(r.refs.map((x) => x.id)).toEqual([1]);
   expect(r.media?.kind).toBe('photo');
+});
+
+test('recall: once Gemma confirms a frame, the next is not looked at (one model pass saved)', async () => {
+  const look = jest.fn(async () => 'Yes');
+  const r = await recallContext(
+    'Did I see a red car?',
+    asked({ thing: 'red car', earlier: true }),
+    deps({
+      nearest: async () => [
+        c(1, 0.2),
+        c(2, 0.199),
+        ...Array.from({ length: 50 }, (_, i) => c(9 + i, 0.05)),
+      ],
+      look,
+      hasVideo: async () => false,
+    }),
+  );
+  expect(look).toHaveBeenCalledTimes(1);
+  expect(r.verified).toBe(1);
+  expect(r.refs[0].id).toBe(2);
 });
 
 test('recall: "when I said …" finds the line, then the frames nearest it', async () => {
@@ -507,4 +534,47 @@ test('recall and live questions carry how the phone was moving at that moment', 
     deps({ moving: async () => Promise.reject(new Error('no db')) }),
   );
   expect(none.promptPart).not.toContain('moving');
+});
+
+describe('spanSummary: a look over a span with nothing to find', () => {
+  const {
+    spanSummary,
+    namesThing,
+    lookArgs: la,
+  } = jest.requireActual('../src/memory/recall-logic');
+  test.each([
+    [{ earlier: true, thing: 'what I saw today' }, true],
+    [{ earlier: true, thing: 'everything this morning' }, true],
+    [{ earlier: true }, true],
+    [{ earlier: true, thing: 'my keys' }, false],
+    [{ earlier: true, thing: 'sheep', count: true }, false],
+    [{ earlier: true, thing: '', show: 'clip' }, false],
+    [{ earlier: true, during: 'oat milk' }, false],
+    [{ earlier: false, thing: 'what I see' }, false],
+  ])('%j → %s', (a, want) => {
+    expect(spanSummary(la(a))).toBe(want);
+  });
+  test('namesThing keeps a real object among filler words', () => {
+    expect(namesThing('the red car I saw today')).toBe(true);
+    expect(namesThing('what I saw')).toBe(false);
+  });
+});
+
+describe('summaryPictures: what stands for a span', () => {
+  const { summaryPictures } = jest.requireActual('../src/memory/recall-logic');
+  const at = (i: number) => 1_000_000 + i * 10_000;
+  test('the sharpest first; a blank frame at the start never stands for the span', () => {
+    const items = [
+      { at: at(0), sharp: 0.5 }, // grey frame as the camera starts
+      { at: at(1), sharp: 80 },
+      { at: at(2), sharp: 300 },
+      { at: at(3), sharp: 40 },
+    ];
+    expect(summaryPictures(items, 1).map((x: { at: number }) => x.at)).toEqual([at(2)]);
+    expect(summaryPictures(items, 2).map((x: { at: number }) => x.at)).toEqual([at(2), at(1)]);
+  });
+  test('with no sharpness measured: the middle of the span first', () => {
+    const items = Array.from({ length: 5 }, (_, i) => ({ at: at(i) }));
+    expect(summaryPictures(items, 1)[0].at).toBe(at(2));
+  });
 });

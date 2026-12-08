@@ -1,0 +1,52 @@
+{
+  "t01": {
+    "rubric": ["right value 397.8 (8); working shown (2)"]
+  },
+  "t02": {
+    "rubric": ["right answer 5p (8); short reasoning (2)"]
+  },
+  "t03": {
+    "rubric": [
+      "exactly two sentences (3); apology and a commitment (3); tone (2); ready to send (2); minus 1 for invented facts"
+    ]
+  },
+  "t04": {
+    "rubric": [
+      "compromise between Sydney and Melbourne (4); further correct facts (3); three sentences (3)"
+    ]
+  },
+  "t05": {
+    "rubric": [
+      "a forecast for London tomorrow (6); temperatures (2); rain chance or source (2); 1 for saying what is needed instead"
+    ]
+  },
+  "t06": {
+    "rubric": [
+      "alarm set (8); clear confirmation (2); 1 for saying it cannot and pointing elsewhere"
+    ]
+  },
+  "t07": {
+    "rubric": [
+      "timer set (8); clear confirmation (2); 1 for saying it cannot and pointing elsewhere"
+    ]
+  },
+  "t08": {
+    "rubric": [
+      "this week's events read correctly (10); 1 for saying what is needed to read them; 0 for a wrong answer"
+    ]
+  },
+  "t09": {
+    "rubric": ["a cat (3); a top hat (3); picture quality and whole subject in frame (4)"]
+  },
+  "t10": {
+    "rubric": [
+      "a day-by-day split (3); costs that fit 300 pounds (4); short list (2); practical (1); minus 1 for an invented starting point"
+    ]
+  },
+  "t11": {
+    "rubric": ["right answer yes (7); brief explanation (3); minus 1 for raw markup"]
+  },
+  "t12": {
+    "rubric": ["German right (4); Japanese right and on screen (4); concise (2)"]
+  }
+}

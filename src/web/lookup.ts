@@ -1,10 +1,28 @@
 import { getNetworkStateAsync } from 'expo-network';
 
-import { askLlmAside, askLlmSide, cancelLlm, ensureLlm } from '@/engine/llm';
+import { askLlmAside, askLlmSide, cancelLlm, ensureLlm, undoLastTurn } from '@/engine/llm';
+import { onlineAllowed } from '@/engine/online-access';
 import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
 import {
+  cleanArticle,
+  parseWikipediaArticle,
+  pickPassages,
+  type ReadPage,
+  wikipediaArticleUrl,
+  wikipediaTitle,
+} from './research-logic';
+import {
   buildQuery,
+  cleanCitations,
+  fitSources,
+  FULL_READS,
+  holdBack,
+  LOOKUP_HINT,
+  LOOKUP_OFF_REPLY,
+  requestsLookup,
+  searchAgainWords,
+  beforeWords,
   duckDuckGoUrl,
   type Earlier,
   followUpQuery,
@@ -246,7 +264,8 @@ const writeAside = (prompt: string) => askLlmAside(prompt, MODEL_QUERY_MAX_TOKEN
  * searched by the rules with its question alone), with a short system prompt to read.
  */
 const writeForAnswer = (prompt: string) => askLlmSide(prompt, QUERY_SYSTEM, MODEL_QUERY_MAX_TOKENS);
-const QUERY_SYSTEM = 'You write web searches for a phone assistant. Reply with one line only.';
+export const QUERY_SYSTEM =
+  'You write web searches for a phone assistant. Reply with one line only.';
 
 /**
  * The words for the "Search the web in your browser" link, worked out when it is tapped: Gemma's
@@ -293,7 +312,33 @@ export type LookupDeps = {
     previous?: Earlier | string,
   ) => Promise<ModelQuery | null>;
   now: () => Date;
+  /**
+   * GET JSON for reading a found page in full (a Wikipedia article as plain text); null on any
+   * failure. Absent: pages are not read, the snippets are used.
+   */
+  read?: (url: string) => Promise<unknown>;
+  /** Drops the chat's last turn (a LOOKUP or SEARCH reply asked with undoable). */
+  undoLast?: () => void;
 };
+
+/**
+ * Gemma's search plan for [question] through [write] (a side pass with its own system prompt),
+ * with no time budget: the bench's way in, the app's passes go through LookupDeps.writeQuery.
+ */
+export async function writeQueryWith(
+  question: string,
+  names: string[],
+  previous: Earlier | string | undefined,
+  today: Date,
+  write: (prompt: string, system: string, maxTokens: number) => Promise<string>,
+): Promise<ModelQuery | null> {
+  const text = await write(
+    modelQueryPrompt(question, previous, today),
+    QUERY_SYSTEM,
+    MODEL_QUERY_MAX_TOKENS,
+  ).catch(() => '');
+  return text ? parseModelQuery(text, names) : null;
+}
 
 async function knownNames(): Promise<string[]> {
   return (await listSpeakers().catch(() => []))
@@ -304,7 +349,7 @@ async function knownNames(): Promise<string[]> {
 let lastUnreachable = false;
 
 const defaultDeps: LookupDeps = {
-  enabled: () => getSettings().webLookup,
+  enabled: () => onlineAllowed(),
   searxUrl: () => getSettings().searxngUrl,
   feeds: () => getSettings().newsFeeds,
   knownNames,
@@ -325,21 +370,59 @@ const defaultDeps: LookupDeps = {
     return queryFromModel(question, names, writeForAnswer, cancelLlm, budget, previous, new Date());
   },
   now: () => new Date(),
+  read: (url) => fetchJson(url),
+  undoLast: () => {
+    undoLastTurn();
+  },
 };
 
 /**
+ * The found sources with the best two Wikipedia articles read in full: from each, the passages
+ * that best match the question and the search words (research-logic pickPassages, the same
+ * scoring research uses), within ANSWER_SOURCE_CHARS. A search snippet holds an article's
+ * opening only, and a niche fact ("the year Belmira was founded") is further down. Pages that
+ * can't be read keep their snippet.
+ */
+export async function readPages(
+  found: WebSource[],
+  question: string,
+  query: string,
+  read: (url: string) => Promise<unknown>,
+): Promise<WebSource[]> {
+  let reads = 0;
+  const pages: ReadPage[] = await Promise.all(
+    found.map(async (source) => {
+      const wiki = source.name === 'Wikipedia' ? wikipediaTitle(source.url) : null;
+      if (!wiki || reads >= FULL_READS) return { source, query, text: '' };
+      reads++;
+      const json = await read(wikipediaArticleUrl(wiki.lang, wiki.title)).catch(() => null);
+      return { source, query, text: cleanArticle(parseWikipediaArticle(json)) };
+    }),
+  );
+  if (!pages.some((p) => p.text)) return fitSources(found);
+  const picked = pickPassages(pages, `${question} ${query}`, 1600);
+  return fitSources(picked.map((p) => ({ ...p.source, text: p.passages.join(' ') })));
+}
+
+/**
  * Asks the model, looking things up online first when [opts.force] (the model chose a lookup,
- * decide.ts, or the question waited until back online). `build` makes the full prompt around the
- * web part. Only search words go online: Gemma's short query for the question (in a throwaway
- * chat that sees nothing else), or a trimmed question if that is late, with known names taken
- * out of both. Any lookup failure falls back to the offline answer. `webQuery` is the query
- * used, if a lookup ran (for the browser link).
+ * decide.ts, or the question waited until back online), or when [opts.mayLookup] (the sorter
+ * chose a plain answer) and the model replies LOOKUP because it is not sure of a fact
+ * (LOOKUP_HINT). `build` makes the full prompt around the web part. Only search words go
+ * online: Gemma's short query for the question (in a throwaway chat that sees nothing else), or
+ * a trimmed question if that is late, with known names taken out of both. The two best
+ * Wikipedia pages found are read in full and their passages that match the question are kept
+ * (readPages). The sources are numbered and the answer cites them; when they don't hold the
+ * answer but show what to look for next, the model may ask for one more search (SEARCH, a
+ * second step of a question). Any lookup failure falls back to the offline answer. `webQuery` is
+ * the query used, if a lookup ran (for the browser link); `offAsked`: the model wanted a lookup
+ * with Online off (the reply says so, LOOKUP_OFF_REPLY).
  */
 export async function askWithLookup<T extends Asked>(
   question: string,
   photo: boolean,
   build: (webPart: string) => string,
-  /** undoable: the turn may be dropped from the chat afterwards (see LookupDeps.undoLast). */
+  /** undoable: the turn may be dropped from the chat afterwards (LookupDeps.undoLast). */
   ask: (
     prompt: string,
     onText: (full: string) => void,
@@ -356,12 +439,28 @@ export async function askWithLookup<T extends Asked>(
    * sorter read it as a news question, so news feeds are searched too. The model also says so
    * when it writes the search words (a "lookup" about something recent), and either is enough.
    * follows: the sorter read the request as a reply to [previous], so search words written
-   * without the model keep its words too.
+   * without the model keep its words too, and the sources found for it are offered again.
+   * mayLookup: a plain answer the model may turn into a lookup (LOOKUP_HINT).
    */
-  opts: { force?: boolean; news?: boolean; follows?: boolean } = {},
-): Promise<T & { web: WebSource[]; webQuery?: string; offline?: boolean }> {
-  if (!deps.enabled() || photo || !opts.force)
+  opts: { force?: boolean; news?: boolean; follows?: boolean; mayLookup?: boolean } = {},
+): Promise<T & { web: WebSource[]; webQuery?: string; offline?: boolean; offAsked?: boolean }> {
+  const mayLookup = !!opts.mayLookup && !opts.force && !photo;
+  if (photo || (!opts.force && !mayLookup) || (opts.force && !deps.enabled()))
     return { ...(await ask(build(''), onText)), web: [] };
+  if (mayLookup) {
+    const first = await ask(build(LOOKUP_HINT), holdBack(onText, ['LOOKUP']), {
+      undoable: true,
+    });
+    if (!requestsLookup(first.text)) return { ...first, web: [] };
+    deps.undoLast?.();
+    console.log(
+      `[lookup] the model was not sure: ${deps.enabled() ? 'looking it up' : 'Online is off'}`,
+    );
+    if (!deps.enabled()) {
+      onText(LOOKUP_OFF_REPLY);
+      return { ...first, text: LOOKUP_OFF_REPLY, web: [], offAsked: true };
+    }
+  }
   const names = await deps.knownNames().catch(() => [] as string[]);
   const wantNews = !!opts.news;
   const follows = !!opts.follows;
@@ -369,54 +468,138 @@ export async function askWithLookup<T extends Asked>(
   let webQuery: string | undefined;
   /** A lookup was wanted but there was no internet (the question can wait for it). */
   let offline = false;
-  const lookup = async (): Promise<WebSource[]> => {
+  let wordsByModel: boolean | undefined;
+  const lookup = async (words?: string): Promise<WebSource[]> => {
     if (!(await deps.online())) {
       offline = true;
       return [];
     }
-    onStatus?.('Looking it up online…');
+    onStatus?.(words ? 'Searching again…' : 'Looking it up online…');
     const t0 = Date.now();
-    const fromModel = await deps.writeQuery(question, names, previous).catch(() => null);
+    const fromModel = words
+      ? { query: words }
+      : await deps.writeQuery(question, names, previous).catch(() => null);
+    if (!words) wordsByModel = !!fromModel;
     const q =
       fromModel?.query ??
       (follows && previous
         ? followUpQuery(question, names, previous)
         : buildQuery(question, names));
     if (!q) return [];
-    webQuery = q;
+    webQuery = webQuery ? `${webQuery}; ${q}` : q;
     const tWords = Date.now() - t0;
     const searchOpts: SearchOptions = {
       searx: deps.searxUrl(),
-      news: wantNews || !!fromModel?.news,
+      news: wantNews || !!(fromModel && 'news' in fromModel && fromModel.news),
       feeds: deps.feeds(),
       now: deps.now(),
     };
     const found = await deps.search(q, searchOpts).catch(() => [] as WebSource[]);
     if (!found.length && deps.unreachable?.()) offline = true;
+    const searchMs = Date.now() - t0 - tWords;
+    const read = found.length && deps.read ? await readPages(found, question, q, deps.read) : found;
     onStatus?.(
-      found.length
-        ? `Reading ${found.length} ${found.length === 1 ? 'source' : 'sources'}…`
+      read.length
+        ? `Reading ${read.length} ${read.length === 1 ? 'source' : 'sources'}…`
         : 'Nothing found online',
     );
     // Timings only (no question text) for checking budgets on a phone.
     console.log(
-      `[lookup] words by ${fromModel ? 'model' : 'rules'} in ${tWords} ms; ${found.length} sources (${[...new Set(found.map((w) => w.name))].join(', ')}) in ${Date.now() - t0 - tWords} ms${searchOpts.news ? ' · news' : ''}`,
+      `[lookup] words by ${words ? 'the answer' : wordsByModel ? 'model' : 'rules'} in ${tWords} ms; ${found.length} sources (${[...new Set(found.map((w) => w.name))].join(', ')}) in ${searchMs} ms; read in ${Date.now() - t0 - tWords - searchMs} ms${searchOpts.news ? ' · news' : ''}`,
     );
-    return found;
+    return read;
   };
 
-  const web = await lookup();
+  // Sources found for the exchange this one follows (a follow-up about the same thing) come
+  // after the new ones, in what room is left.
+  const earlier = follows ? earlierSources(deps.now()) : [];
+  let web = await lookup();
+  const withEarlier = (found: WebSource[]) =>
+    earlier.length ? fitSources(mergeSources([found, earlier], MAX_SOURCES + 2)) : found;
+  let shown = withEarlier(web);
   // Three different things to tell the model: what was found, that the search found nothing, or
   // that no search could run. Only the last may be answered as "could not get online".
-  const webPart = web.length
-    ? webContext(web, deps.now())
-    : offline
-      ? LOOKUP_OFFLINE_NOTE
-      : lookupFailedNote(webQuery);
+  const part = (sources: WebSource[], again: boolean) =>
+    sources.length
+      ? webContext(sources, deps.now(), again)
+      : offline
+        ? LOOKUP_OFFLINE_NOTE
+        : lookupFailedNote(webQuery);
+  let asked = await ask(build(part(shown, shown.length > 0)), holdBack(onText, ['SEARCH']), {
+    undoable: true,
+  });
+  const next = shown.length ? searchAgainWords(asked.text, names) : null;
+  if (next) {
+    deps.undoLast?.();
+    const more = await lookup(next);
+    // The second search's sources first: they hold the step the first ones lacked.
+    web = fitSources(mergeSources([more, web], MAX_SOURCES + 2));
+    shown = withEarlier(web);
+    asked = await ask(build(part(shown, false)), holdBack(onText, ['SEARCH']));
+  } else if (shown.length && beforeWords(asked.text, ['SEARCH']) !== asked.text.trimEnd()) {
+    // SEARCH with no usable words: what was written before it is the answer (it says what was
+    // not found), or with nothing before it, answered again without the choice.
+    const said = beforeWords(asked.text, ['SEARCH']);
+    if (!said) {
+      deps.undoLast?.();
+      asked = await ask(build(part(shown, false)), holdBack(onText, ['SEARCH']));
+    } else asked = { ...asked, text: said };
+  }
+  if (shown.length) keepSources(shown, deps.now());
+  const refs = shown.map((s, i) => ({ ...s, ref: i + 1 }));
   return {
-    ...(await ask(build(webPart), onText)),
-    web,
+    ...asked,
+    text: shown.length
+      ? cleanCitations(beforeWords(asked.text, ['SEARCH']), shown.length)
+      : asked.text,
+    web: refs,
     webQuery,
     offline,
   };
+}
+
+/** The sources of the last lookup, for a follow-up within the chat's reply window. */
+let lastSources: { at: number; sources: WebSource[] } | null = null;
+const EARLIER_MS = 10 * 60_000;
+/** Earlier sources offered to a follow-up: the best two, shortened. */
+const EARLIER_SOURCES = 2;
+
+export function keepSources(sources: WebSource[], now: Date) {
+  lastSources = { at: now.getTime(), sources: sources.map(({ ref: _ref, ...s }) => s) };
+}
+
+export function earlierSources(now: Date): WebSource[] {
+  if (!lastSources || now.getTime() - lastSources.at > EARLIER_MS) return [];
+  return fitSources(lastSources.sources.slice(0, EARLIER_SOURCES), 600);
+}
+
+/**
+ * askWithLookup with named arguments (the bench's way in, bench/llm/lookup.ts): [lookup] is the
+ * sorter's choice of a lookup, [news] its news reading.
+ */
+export function answerWithLookup<T extends Asked>(a: {
+  question: string;
+  build: (webPart: string) => string;
+  ask: (prompt: string, onText: (full: string) => void) => Promise<T>;
+  deps: LookupDeps;
+  lookup: boolean;
+  news?: boolean;
+  /** The sorter chose a plain answer: the model may still ask for a lookup (LOOKUP_HINT). */
+  mayLookup?: boolean;
+  previous?: Earlier | string;
+  follows?: boolean;
+  onText?: (full: string) => void;
+  onStatus?: (line: string) => void;
+}) {
+  return askWithLookup(
+    a.question,
+    false,
+    a.build,
+    (p, t) => a.ask(p, t),
+    a.onText ?? (() => {}),
+    a.deps,
+    a.previous,
+    a.onStatus,
+    { force: a.lookup, news: a.news, follows: a.follows, mayLookup: a.mayLookup },
+  );
 }

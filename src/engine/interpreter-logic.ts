@@ -278,6 +278,31 @@ export function turnPrompt(
   heard: string,
   recent: InterpretTurn[] = [],
 ): string {
+  return turnLine(mine, theirs, side, heard, recent) + turnRules(mine, theirs, side);
+}
+
+/**
+ * The system prompt a side's turns are asked with: who is interpreting, then the rules and the
+ * reply format ([turnRules]). It never changes within a session, so the phone keeps it read in
+ * (a turn then reads only its own words, [turnLine]: 229 tokens became 34 on the emulator) and
+ * [turnLine] is the whole of the turn's question.
+ */
+export function turnSystem(
+  mine: InterpretLanguage,
+  theirs: InterpretLanguage,
+  side: InterpretSide,
+): string {
+  return `${interpretSystem(mine, theirs)}\n\n${turnRules(mine, theirs, side)}`;
+}
+
+/** The part of a turn that changes: earlier turns for context, and the line itself. */
+export function turnLine(
+  mine: InterpretLanguage,
+  theirs: InterpretLanguage,
+  side: InterpretSide,
+  heard: string,
+  recent: InterpretTurn[] = [],
+): string {
   const from = side === 'me' ? mine : theirs;
   const to = side === 'me' ? theirs : mine;
   const ctx = recent
@@ -289,12 +314,22 @@ export function turnPrompt(
     );
   const before = ctx.length ? `Conversation so far:\n${ctx.join('\n')}\n\n` : '';
   const who = side === 'me' ? 'Owner' : 'Other person';
-  const line =
+  return (
     `${before}Translate from ${from.name} into ${to.name}. Speech recognition may have small ` +
-    `errors.\n${who} (${from.name}): ${heard.slice(0, 600)}\n\n`;
+    `errors.\n${who} (${from.name}): ${heard.slice(0, 600)}\n\n`
+  );
+}
+
+/** The part of a turn that never changes for a pair and a side: what to decide and the reply format. */
+export function turnRules(
+  mine: InterpretLanguage,
+  theirs: InterpretLanguage,
+  side: InterpretSide,
+): string {
+  const from = side === 'me' ? mine : theirs;
+  const to = side === 'me' ? theirs : mine;
   if (side === 'them')
     return (
-      line +
       `Did speech recognition get their ${from.name}? When it can't make out a voice, it ` +
       `sometimes writes English words or words that make no sense together instead.\n` +
       `YES = it is ${from.name}, also with small errors, a name or a word from another language.\n` +
@@ -302,7 +337,6 @@ export function turnPrompt(
       `Reply\nHEARD: <YES or NO>\nSAY: <what they said, in ${to.name}, one line>`
     );
   return (
-    line +
     'Is the owner giving you, the interpreter (Sidekick), an instruction about the ' +
     'interpreting itself?\n' +
     'NO = it is for the other person (also requests to them like "stop at the corner", ' +

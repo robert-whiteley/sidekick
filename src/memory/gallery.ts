@@ -18,6 +18,7 @@ import { modelPath, isDownloaded } from '@/engine/downloads';
 import { EMBEDDER_FILE } from '@/engine/models';
 import { dataDir } from '@/engine/paths';
 import { readPhotoText, ocrReady } from '@/engine/photo-ocr';
+import { whileAsking } from '@/engine/permission-guard';
 import { placeName } from '@/engine/places';
 import { getSettings, updateSettings } from '@/engine/settings';
 import { mayGrowMemory } from '@/engine/storage-guard';
@@ -86,7 +87,10 @@ export async function photoAccess(): Promise<PhotoAccess> {
 export async function askPhotoAccess(): Promise<PhotoAccess> {
   try {
     const ML = await mediaLibrary();
-    const p = await ML.requestPermissionsAsync(false, ['photo']);
+    const have = await ML.getPermissionsAsync(false, ['photo']);
+    const p = have.granted
+      ? have
+      : await whileAsking(() => ML.requestPermissionsAsync(false, ['photo']));
     if (p.status !== 'granted') return 'none';
     return p.accessPrivileges === 'limited' ? 'limited' : 'all';
   } catch (e) {

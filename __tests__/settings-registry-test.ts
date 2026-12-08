@@ -95,6 +95,7 @@ describe('every setting is in the registry', () => {
     updateSettings: 'settings',
     setSwitch: 'prefs',
     connectGoogle: 'prefs',
+    connectGoogleResult: 'prefs',
     setChatChoice: 'ai_model',
     setCamera: 'camera_device',
     setAudioOverride: 'microphone',

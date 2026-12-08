@@ -76,6 +76,14 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
   ['calls', 'Who called me this morning?'],
   ['call_back', 'Call them back'],
   ['birthdays', 'Whose birthday is coming up?'],
+  ['birthdays', "How many days until Ines's birthday?", { name: /ines/i }],
+  ['texts', 'When is my parcel arriving?', { about: /parcel/i }],
+  [
+    'missed',
+    'What time did the dentist app say my appointment is?',
+    { about: /dentist|appointment/i },
+  ],
+  ['location', 'Where did I park?', { question: 'parked' }],
   ['name_place', 'What is this place called?'],
   ['stop_watching', 'Stop watching for the cat'],
   ['find_phone', 'Make my phone ring loudly'],
@@ -463,6 +471,14 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
     { earlier: true, during: /oat milk/i },
   ],
   ['look', 'What did I see when Sam was talking about the garden?', { during: /garden/i }],
+  // Past-tense questions the video flows asked: look earlier=false sent them to the live camera
+  // (android-emu video_desk and video_count, 7 Dec).
+  ['look', 'What was in the red box?', { thing: /box/i, earlier: true }],
+  ['look', 'What number was on the card?', { thing: /card/i, earlier: true }],
+  ['look', 'How many mugs were there at most?', { thing: /mug/i, earlier: true, count: true }],
+  ['look', 'How many cars crossed the road?', { thing: /car/i, earlier: true, count: true }],
+  ['look', 'How many traffic cones were there?', { thing: /cone/i, earlier: true, count: true }],
+  ['look', 'Did I pick anything up?', { earlier: true }],
 ];
 
 type Item = {
