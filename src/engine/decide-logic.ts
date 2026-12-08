@@ -540,7 +540,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
       : '') +
     'Or the phone tool that does what I ask (only when I want the phone to do that now):\n' +
     tools.map((t) => `${t.name}: ${t.desc}`).join('\n') +
-    '\nPick a tool only when I want the phone to do that now; talking about a thing, or asking for what no tool here can do, is answer. ' +
+    '\nPick a tool only when I want the phone to do that now; talking about a thing is answer. ' +
     'Asking you to text, call or email me myself is answer (you reply here).' +
     examplesFor(tools, lookup) +
     severalExamples(tools)
@@ -754,13 +754,14 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Which day of the week was 3 March 1987?', 'date'],
   // A word problem about times is answered, not a calendar or a sum (with all of wave 2 the
   // meeting-end and train questions went to calendar and calculate; cloud bench, 30 Nov).
-  ['My flight leaves at 6:10 and takes 3 hours 20 minutes. When do I land?', 'answer'],
+  ['A flight leaves at 6:10 and takes 3 hours. When does it land?', 'answer'],
+  ['Make a 10 second video of a dragon', 'answer'],
   ['What is the price of gold right now?', 'lookup'],
   ["What's in the news about AI today?", 'news'],
   ['When does my insurance renew?', 'memory'],
   // Files read earlier or on the phone are not the web (emulator h2h F08, F13: both went to lookup).
   ['Which of my two Acme invoices is bigger?', 'find_on_phone'],
-  ['What did that rowing club letter say the fee was?', 'memory'],
+  ['What did that club letter say the fee was?', 'memory'],
   ['In ten minutes tell me a joke', 'routine'],
   ['Close the interpreter', 'interpreter'],
   ['Delete everything from today', 'app_setting'],
