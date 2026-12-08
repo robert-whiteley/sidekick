@@ -11,6 +11,7 @@ import { answer, conversation, NOTES_MAY_MISS, startNewChat } from '@/engine/ass
 import { beginRequest, continueAfter, endRequest } from '@/engine/continue-request';
 import { pendingRequests } from '@/engine/pending-request';
 import { FORGOTTEN_NOTE, FORGOTTEN_NOTE_MS, noteForgotten } from '@/integrations/forget-logic';
+import { rememberFound } from '@/engine/found-item';
 
 const mockAskLlm = jest.fn(
   async (_prompt: string, _image: string | null, onText: (t: string) => void, _o?: unknown) => {
@@ -552,6 +553,22 @@ describe('several things in one request', () => {
     });
     expect(about.notTool).toBe(true);
     expect(left).not.toHaveBeenCalled();
+  });
+
+  it('a file found earlier is not offered while a file is docked: "this file" is the docked one', async () => {
+    rememberFound({
+      kind: 'file',
+      ref: 'content://x',
+      name: 'invoice.txt',
+      library: false,
+      at: Date.now(),
+    });
+    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+    await answer('What is in this file?', null, () => {}, { attached: true });
+    expect(mockDecide.mock.calls.at(-1)![1].device.found).toBe(false);
+    await answer('Share that file', null, () => {});
+    expect(mockDecide.mock.calls.at(-1)![1].device.found).toBe(true);
+    rememberFound(null);
   });
 
   it('said to be one thing after all, it runs as the sorter first read it', async () => {
