@@ -72,6 +72,7 @@ import {
 import { parseDays } from '@/integrations/alarm-logic';
 import { findContact } from '@/integrations/contacts';
 import { isOn } from '@/integrations/prefs';
+import { parseLocationQuestion } from './location-logic';
 import { phoneRows } from './phone-rows';
 import { NO_PHONE_ROWS } from './phone-rows-logic';
 import { parkedRows } from './parked-rows';
@@ -866,7 +867,7 @@ async function toolOutcome(
           ? { kind: 'answer', data: near.data }
           : { kind: 'reply', text: near.text };
       }
-      if (a.question === 'parked') {
+      if (a.question === 'parked' || parseLocationQuestion(question, now)?.kind === 'parked') {
         try {
           // What I was told about the car and the spot the car's Bluetooth marked, newest first:
           // told "it is now on level 5" after "level 3", the newer wins (the model reads the dates).
@@ -982,14 +983,17 @@ async function toolOutcome(
     }
     case 'date': {
       const out = dateTool(a as DateArgs, now);
-      // A person's birthday given as the date ("Ines's birthday"): not a date the tool can read,
-      // so it is looked up in the contacts instead.
-      const said = str(a.date);
-      if (out?.startsWith("I couldn't work out which date") && /birthday/i.test(said)) {
-        const name = said
-          .replace(/^\s*(?:the|my)\s+/i, '')
-          .replace(/(?:['’]s)?\s+birthday.*$/i, '')
-          .trim();
+      // A person's birthday asked as a date ("Ines's birthday", or the name left out of the
+      // arguments): not a date the tool can read, so it is looked up in the contacts instead.
+      const said = str(a.date) || question;
+      if (
+        (out === null || out.startsWith("I couldn't work out which date")) &&
+        /birthday/i.test(said)
+      ) {
+        const name = (
+          said.match(/(?:until|till|to|for)\s+(?:my\s+|the\s+)?(.+?)(?:['’]s)?\s+birthday/i)?.[1] ??
+          said.replace(/^\s*(?:the|my)\s+/i, '').replace(/(?:['’]s)?\s+birthday.*$/i, '')
+        ).trim();
         if (name) return extra({ type: 'birthday', name, within: 'next' });
       }
       return computed(out, "I couldn't work that date out.");
