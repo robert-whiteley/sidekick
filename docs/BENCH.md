@@ -80,6 +80,23 @@ out of the flow. In the full flow set, `file_types` fails on the CSV total (anot
 it), `qol` also fails on other branches, and `settings_by_voice` and `chat_calendar` failed once
 on a slow emulator (50 s sorter prefill) and passed or are unrelated to the loop.
 
+**Round two (latency, "twice", each over photos), 8 Dec, same bench:**
+
+- One worked plan after the first turn instead of three: no faster (32 s against 33 s), and
+  "if" went 4 to 1 of 4: three every turn kept.
+- A yes/no "is anything the request asked for still not done?" over the trace: asked first and
+  alone it stopped most runs after one step (8 of 41); asked only when the model says DONE, it
+  never said yes on the bench (24 of 41 and 10 of 15, same as without), "twice" stayed 2 of 4
+  (the model writes the whole request into the first step's words, so the trace shows nothing
+  left) and it cost about 5 s a task (38 s median). Removed.
+- An ask over several photos is run once per photo (a chat of its own each) by code: kept; no
+  change in score here (each: 0 of 2 tuned, 1 of 1 held out; the tuned misses are the sorter not
+  entering the loop at all for "look through yesterday's photos...").
+- Keeping the trace's prefix in the KV cache between turns needs a native change (a scratch
+  conversation kept across calls, in LlmEngine.kt) and is not done: median stays about 33 s on the
+  Pixel 5 estimate against the 20 s asked for. Its saving is the examples and trace re-read
+  (about 400 tokens, 7 s) on each of the next-step turns.
+
 **Prompt budgets:** planner system (rules and catalog, cached) smaller than before as the worked
 plans moved to the request; sorter budgets raised for the reworded "several" line and 3 examples.
 

@@ -14,7 +14,6 @@ import {
   type Next,
   type Item,
   isYes,
-  leftPrompt,
   JUDGE_SYSTEM,
   judgePrompt,
   parsePlan,
@@ -50,16 +49,10 @@ export async function nextStep(
   sent: 'photo' | 'file' | null,
   guess: string[],
   done: Done[],
-  again = false,
 ): Promise<{ next: Next; ms: number; reply: string }> {
   const t0 = Date.now();
   const soFar = done.map((d) => d.step);
-  const prompt = again
-    ? planPrompt(question, sent, guess, done).replace(
-        /\nStep (\d+):$/,
-        '\n(Something the request asked for is not done yet.)\nStep $1:',
-      )
-    : planPrompt(question, sent, guess, done);
+  const prompt = planPrompt(question, sent, guess, done);
   const ask = async (p: string) =>
     (
       await askLlm(p, null, () => {}, {
@@ -122,26 +115,10 @@ export async function firstStep(
 }
 
 /**
- * After a step: whether anything the request asked for is still not done (a few tokens over the
- * request and the trace, no worked plans), so a run is not called done after its first action
- * ("remind me and text him") and, when it is done, the longer next-step pass is not read at all.
- */
-export async function anythingLeft(question: string, done: Done[]): Promise<boolean> {
-  const { text } = await askLlm(leftPrompt(question, done), null, () => {}, {
-    system: JUDGE_SYSTEM,
-    maxTokens: 3,
-    scratch: true,
-    cacheSystem: true,
-  });
-  return isYes(text);
-}
-
-/**
- * The step after [done], or null when the run is done. The model says DONE in its own pass; before
- * that is accepted, a few-token yes/no over the request and the trace asks whether anything the
- * request asked for is still not done, and a yes sends it back for the step (asked as the first
- * pass of a trace: "remind me and text him" is not done after the reminder). Asked first, as the
- * only gate, the yes/no stopped most runs after one step (bench, 8 Dec).
+ * The step after [done], or null when the run is done. A few-token yes/no "is anything the request
+ * asked for still not done?" was tried before accepting the model's DONE (and as the only gate):
+ * as the only gate it stopped most runs after one step; as a check on DONE it never said yes on
+ * the bench, and cost about 5 s a task, so it is not asked (docs/BENCH.md, "Compound tasks").
  */
 export async function continueSteps(
   question: string,
@@ -150,10 +127,6 @@ export async function continueSteps(
   done: Done[],
 ): Promise<{ step: PlanStep | null; ms: number }> {
   const t0 = Date.now();
-  const first = (await nextStep(question, sent, guess, done)).next;
-  if (first.kind === 'step') return { step: first.step, ms: Date.now() - t0 };
-  if (!(await anythingLeft(question, done).catch(() => false)))
-    return { step: null, ms: Date.now() - t0 };
-  const again = (await nextStep(question, sent, guess, done, true)).next;
-  return { step: again.kind === 'step' ? again.step : null, ms: Date.now() - t0 };
+  const { next } = await nextStep(question, sent, guess, done);
+  return { step: next.kind === 'step' ? next.step : null, ms: Date.now() - t0 };
 }

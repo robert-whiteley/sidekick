@@ -9,7 +9,6 @@ import {
   guessedTools,
   fillRequest,
   isNone,
-  leftPrompt,
   isYes,
   type Item,
   linesAsItems,
@@ -378,7 +377,7 @@ describe('how many photos are read at once', () => {
     expect(plan?.[0].list).toBe(true);
   });
 
-  it('asks about several photos one at a time, and asks what is left in the trace', async () => {
+  it('asks about several photos one at a time', async () => {
     const seen: string[] = [];
     const photos: Item[] = [
       { kind: 'photo', text: 'a', path: '/a.jpg', name: 'a.jpg' },
@@ -401,10 +400,5 @@ describe('how many photos are read at once', () => {
     );
     expect(seen).toEqual(['What is on it?|a.jpg', 'What is on it?|b.jpg']);
     expect(out[1].state).toBe('done');
-    expect(
-      leftPrompt('Remind me and text Dan', [
-        { step: { tool: 'reminder', do: 'r' }, text: 'Set', items: [] },
-      ]),
-    ).toContain('1. r -> "Set"');
   });
 });
