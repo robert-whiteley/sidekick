@@ -321,7 +321,11 @@ export type Heard = {
    * follow-up window): the line is taken as said to Sidekick unless the model says otherwise.
    */
   reply?: boolean;
-  /** The line opened with the wake phrase, which was cut (withoutWake): said to Sidekick by name. */
+  /**
+   * The line opened with the wake phrase, which was cut (withoutWake): it was said to Sidekick by
+   * name, so ignore is not offered for it (a bare "text Sam ..." was ignored as talk to someone
+   * else, Pixel 5 d00fc85; the sorter's own words, "ignore, answer, message", were no better).
+   */
   named?: boolean;
 };
 
@@ -532,7 +536,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
       : '') +
     'Or the phone tool that does what I ask (only when I want the phone to do that now):\n' +
     tools.map((t) => `${t.name}: ${t.desc}`).join('\n') +
-    '\nPick a tool only when I want the phone to do that now; talking about a thing is answer. ' +
+    '\nPick a tool only when I want the phone to do that now; talking about a thing, or asking for what no tool here can do, is answer. ' +
     'Asking you to text, call or email me myself is answer (you reply here).' +
     examplesFor(tools, lookup) +
     severalExamples(tools)
@@ -828,7 +832,7 @@ export function decidePrompt(
 ): string {
   const lines = [
     ...extra.map((t) => `${t.name}: ${t.desc}\n`),
-    ...(heard ? [heard.reply ? REPLY_IGNORE_LINE : IGNORE_LINE] : []),
+    ...(heard && !heard.named ? [heard.reply ? REPLY_IGNORE_LINE : IGNORE_LINE] : []),
   ];
   const how = heard?.reply
     ? 'heard by the microphone just after your answer'
