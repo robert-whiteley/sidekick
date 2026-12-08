@@ -806,7 +806,7 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
  */
 /**
  * The state of a request made with a file docked in the chat: answer is then for what the file
- * says; a question about my own life (memory) is sorted as it would be without it, and the file is let go (assistant.ts onLeftFile).
+ * says; a question about my own life (memory) is answered as it would be without it, and the file stays attached (assistant.ts).
  */
 /**
  * The state of a request made with the live camera on: a question about something in view is look.
