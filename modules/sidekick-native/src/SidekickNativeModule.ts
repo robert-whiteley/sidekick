@@ -357,6 +357,12 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   openKeyboardSettings?(): boolean;
   /** Two-letter country (SIM, network, then language setting), or null. */
   countryCode(): string | null;
+  /** Android: the country of the mobile network the phone is on (no permission, no location), or null. */
+  networkCountry?(): string | null;
+  /** Android: the country of the SIM card, or null. */
+  simCountry?(): string | null;
+  /** Android: the connection in use is unmetered (not mobile data, not a metered hotspot). */
+  networkUnmetered?(): boolean;
   /** Developer check: transcribe a 16 kHz WAV and test it for the wake word. */
   debugTranscribe(wavPath: string): Promise<{ text: string; wake: boolean }>;
   /** Developer check: speak text with the system voice into a WAV file. */

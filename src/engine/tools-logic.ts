@@ -1006,7 +1006,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'translate',
-    desc: 'translate text into another language, or interpret a spoken conversation with someone who speaks it, or subtitle the video or audio my phone is playing',
+    desc: 'translate text into another language, or interpret a spoken conversation in it, or subtitle the video or sound my phone is playing, or download a language pack ("get French")',
     kind: 'action',
     args: {
       text: s('the text, or empty for the text in a photo (sent now or earlier in this chat)'),
@@ -1022,6 +1022,11 @@ export const TOOLS: ToolSpec[] = [
       playing: {
         type: 'boolean',
         desc: 'true for subtitles of the video or audio my phone is playing',
+      },
+      // "Download French": the language's offline pack (language-packs.ts), nothing to translate.
+      offline: {
+        type: 'boolean',
+        desc: 'true to download the language for offline use (nothing to translate)',
       },
     },
   },

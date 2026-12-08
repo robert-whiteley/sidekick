@@ -216,7 +216,9 @@ share() {
 # ---------- flows ----------
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
-  chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol)
+  chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
+  language_packs)
+# language_packs is in the default list (the search group): no model needed.
 # Only by name (not in the default list): backup, interp_turns, photo_referent.
 
 # photo_referent: an older photo, then a newer one; "translate that" and "the latest image" mean
@@ -278,6 +280,30 @@ flow_first_run() {
 flow_interpreter_closed() {
   ask 'Stop the interpreter' || return 1
   wait_for "interpreter isn.t open" 60
+}
+
+# The language packs (src/engine/language-packs.ts): the bench's made-up trip to France (Ask me
+# first: nothing is fetched) gives no card before the stay is long enough, one card with its two
+# buttons after it, none again, and the list holds the real sizes (French 154 MB shared with
+# Spanish and German, Japanese 656 MB); then the page opens and shows what the packs take.
+flow_language_packs() {
+  bench 'run=flows&only=packs'
+  wait_log '\[flows\] \{"step":"packs","ok":true' 120 || { note 'the packs step did not finish'; return 1; }
+  local line fail=0 want
+  line=$(grep -a '\[flows\] {"step":"packs"' "$LOGS/app.log" | tail -1)
+  for want in '"early":true' '"offered":"fr"' '"card":"decision"' '"buttons":\["yes","no"\]' \
+    '"queued":0' '"again":true' '"fr":"154 MB, shared with Spanish, German"' '"ja":"656 MB"'; do
+    echo "$line" | grep -q "$want" || { note "packs: no $want in: $line"; fail=1; }
+  done
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/language-packs'" >/dev/null
+  wait_for 'Language packs use' 60 || fail=1
+  # (Alphabetical with nothing installed: the first rows are on screen, French and Japanese below.)
+  for want in 'Arabic' '250 MB' 'Bulgarian' 'When you travel' 'Automatic'; do
+    has "$want" || { note "the page does not show /$want/"; fail=1; }
+  done
+  shot language_packs
+  home
+  return $fail
 }
 
 flow_pasted_table() {
@@ -565,7 +591,7 @@ flow_screens() {
   local p fail=0
   for p in settings settings/assistant settings/features settings/models settings/phone-search \
     settings/pictures settings/privacy settings/routines settings/camera settings/advanced \
-    settings/connections about storage memory whats-new; do
+    settings/connections settings/language-packs about storage memory whats-new; do
     A shell "am start -a android.intent.action.VIEW -d 'sidekick://$p'" >/dev/null
     sleep 4
     local name=screen-${p//\//-}

@@ -3241,3 +3241,31 @@ and weather to look as well, so the neutral wording stays.
   (`NotificationFilter.ownDownload`, titles recorded by `Downloads.start`); routines and the notification
   tools use the same filter.
 - Live view: a frame older than when the view opened or the app came back to the front is not shown.
+
+### Language packs (8 Dec 2026)
+
+What a language needs offline beyond Gemma (text translation needs nothing). Sizes are the download
+sizes in `src/engine/interpreter.ts` and `src/engine/models.ts`; an archive is about 1.35 times
+larger once unpacked (Canary: 154 MB to download, 207 MB unpacked).
+
+| Speech model (licence)                    | Download | Languages                                                                        |
+| ----------------------------------------- | -------- | -------------------------------------------------------------------------------- |
+| Canary 180M flash int8 (CC BY 4.0)        | 154 MB   | Spanish, French, German                                                          |
+| Parakeet TDT 0.6B v3 int8 (CC BY 4.0)     | 487 MB   | the other 21 European languages (also Listen's multilingual)                     |
+| Parakeet TDT-CTC 0.6B ja int8 (CC BY 4.0) | 656 MB   | Japanese                                                                         |
+| Dolphin small int8 (Apache-2.0)           | 250 MB   | Arabic                                                                           |
+| Whisper small int8 (MIT)                  | 375 MB   | Chinese, Korean, Turkish, Hindi, Thai, Vietnamese, Indonesian, Norwegian, Hebrew |
+
+The phone's own text-to-speech voice (Android) belongs to the phone's speech engine and is not
+counted. No model or host is new, so `THIRD_PARTY_NOTICES.md` is unchanged.
+
+Prompt budgets: the translate tool line took in "or download a language" so "download French"
+reaches it (`offline` argument, read only in the argument step). The four sorter rows grew by 24
+characters: 12,826 / 11,887 / 12,122 / 12,456 (`prompt-sizes-test.ts`). **Routing bench (model-benches, 8 Dec 2026):**
+decide 198/223 (earlier main run about 199), fill 398/452 after the retry (376 first try). The three
+new `pack-*` decide cases: 1 of 3 passes. `pack-offline` ("Can you download the German language
+pack?") and `pack-japan` ("get Japanese so it works offline") are answered or looked up instead of
+routed to translate by the small sorter, so the phrase does not yet make the model reliably
+download a pack from voice. The language packs page and the automatic travel offer do not depend on
+it. No existing translate case regressed. Next: try a clearer example in the sorter map line, or
+accept the page as the main route.

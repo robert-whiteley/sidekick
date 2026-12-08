@@ -163,13 +163,21 @@ function defaultDeps(): Deps {
       await require('./drive-backup-schedule')
         .driveBackupIfDue()
         .catch(() => {});
+      // Language packs waiting for Wi-Fi: fetched when the policy allows (language-packs.ts).
+      await require('./language-packs')
+        .afterNetwork(AppState.currentState === 'active')
+        .catch(() => {});
     },
     wantedEdges: () => {
       try {
         const { listRoutines } = require('./routines-store');
-        return (listRoutines() as { paused?: boolean; when: { type: string; edge?: NetEdge } }[])
-          .filter((r) => !r.paused && r.when.type === 'network')
-          .map((r) => r.when.edge as NetEdge);
+        return (
+          (listRoutines() as { paused?: boolean; when: { type: string; edge?: NetEdge } }[])
+            .filter((r) => !r.paused && r.when.type === 'network')
+            .map((r) => r.when.edge as NetEdge)
+            // A language pack waits for Wi-Fi: wake on Wi-Fi like a routine would.
+            .concat(require('./language-packs').queuedPacks() > 0 ? ['wifi'] : [])
+        );
       } catch {
         return [];
       }
@@ -202,10 +210,21 @@ const drop = (id: string) =>
       .filter((x) => x.id !== id),
   );
 
+function queuedPacksCount(): number {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return (require('./language-packs') as typeof import('./language-packs')).queuedPacks();
+  } catch {
+    return 0;
+  }
+}
+
 /** Tells native what is waiting and which network routines exist (plans its wake-ups). */
 export function syncOnlineNative() {
   try {
-    const waiting = d().load().filter(jobWaiting).length;
+    // Queued language packs count as waiting work: the native side then looks again every 15
+    // minutes while online, so a fetch held back for charging or battery goes on later.
+    const waiting = d().load().filter(jobWaiting).length + queuedPacksCount();
     nat()?.configure(JSON.stringify(nativeConfig(waiting, d().wantedEdges())));
   } catch (e) {
     console.log(`[online] configure: ${errorLabel(e)}`);

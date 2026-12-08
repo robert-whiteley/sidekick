@@ -8,6 +8,9 @@
  * - photo: "What is this?" with a photo, with each status line and when the first words came;
  * - models: chat-model loads, unloads and memory vectors all at once (each change waits its turn
  *   natively, so this must finish without errors).
+ * Also only by name (`only=packs`, scripts/android-emu.sh flow language_packs): the language packs'
+ * list with its real sizes, and the travel suggestion with a made-up trip to France (Ask me first,
+ * so nothing is fetched): no card before the stay is long enough, one card after it, none again.
  * Off the record: nothing is kept. Downloads the chat model and the embedder if missing.
  * `only=db,picture` runs just those steps.
  *
@@ -99,6 +102,41 @@ async function addHeardLine() {
   return { audioPath, text };
 }
 
+/** The language packs' list and the travel suggestion, with a made-up trip (nothing is fetched). */
+async function packsStep() {
+  const packs = await import('./language-packs');
+  const { STAY_MS } = await import('./language-packs-logic');
+  const { notices } = await import('./notices');
+  const { getSettings, updateSettings } = await import('./settings');
+  const rows = packs.packRows();
+  const size = (c: string) => rows.find((r) => r.pack.code === c)?.size ?? null;
+  const was = getSettings().languagePackPrefetch;
+  updateSettings({ languagePackPrefetch: 'ask' });
+  packs.forgetTravelState();
+  const trip = { network: 'FR', zone: null, locale: 'en-GB', sim: 'GB' };
+  const t = Date.now();
+  const early = packs.checkTravel(t, trip);
+  const offer = packs.checkTravel(t + STAY_MS, trip);
+  const card = notices.all.find((n) => n.key === 'pack-offer:fr');
+  const queued = packs.queuedPacks();
+  const again = packs.checkTravel(t + 2 * STAY_MS, trip);
+  notices.dismiss('pack-offer:fr');
+  packs.forgetTravelState();
+  updateSettings({ languagePackPrefetch: was });
+  return {
+    languages: rows.length,
+    fr: size('fr'),
+    ja: size('ja'),
+    used: packs.packsStorage(),
+    early: early === null,
+    offered: offer?.code ?? null,
+    card: card?.kind ?? null,
+    buttons: (card?.actions ?? []).map((a) => a.id),
+    queued,
+    again: again === null,
+  };
+}
+
 export async function runFlowsBench(log: Log, photo: string | null, only?: string): Promise<void> {
   const want = (step: string) => !only || only.split(',').includes(step);
   if (only?.split(',').includes('heard')) {
@@ -106,6 +144,13 @@ export async function runFlowsBench(log: Log, photo: string | null, only?: strin
       line(log, 'heard', { ok: true, ...(await addHeardLine()) });
     } catch (e) {
       line(log, 'heard', { ok: false, details: errorDetailsFor('flows heard', e) });
+    }
+  }
+  if (only?.split(',').includes('packs')) {
+    try {
+      line(log, 'packs', { ok: true, ...(await packsStep()) });
+    } catch (e) {
+      line(log, 'packs', { ok: false, details: errorDetailsFor('flows packs', e) });
     }
   }
   if (want('db')) {
