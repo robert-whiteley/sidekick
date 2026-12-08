@@ -188,6 +188,7 @@ const REVIEWED: Record<string, string[]> = {
   // Counts: pages in the PDF, pages straightened, lines of words read.
   'src/engine/scan.ts': ['pdf.pages', 'photos.length - asTaken', 'words'],
   'src/engine/assistant.ts': [
+    'i + 1', // a part's place in a several-part request
     'reason', // why the chat is being shortened: 'idle' | 'full' | …
     'c.usedTokens()',
     'decisionLabel(decision)', // answer | lookup | do:<tool> …
@@ -234,7 +235,17 @@ const REVIEWED: Record<string, string[]> = {
   ],
   // A backend name, a load time, a kept prompt's place in the list and its state (kept | reading |
   // none | ?).
-  'src/engine/llm.ts': ['c.backend', 'r.backend', 'r.initMs', 'i + 1', 'before'],
+  'src/engine/llm.ts': [
+    'c.backend',
+    'r.backend',
+    'r.initMs',
+    'i + 1',
+    'before',
+    'saved.backend', // cpu | gpu | npu | tensor
+    'speeds', // those, with their measured speeds
+    'best.candidate.backend',
+    'tried',
+  ],
   'src/engine/memory-pressure.ts': ['why', 'e.level', "e.freed.join(', ') || 'caches'"],
   'src/engine/model-updates.ts': ['name'], // a model file of the catalog
   'src/engine/photo-edit.ts': ['r.ms', 'r.segMs', 'r.width', 'r.height'],

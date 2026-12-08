@@ -97,7 +97,7 @@ class SpeechEngine(private var paths: SpeechPaths, keywordsFile: File) {
     Reloadable(
       load = { newAsr(asrThreadsInUse) },
       free = { it.release() },
-      onLoaded = { ms, again -> Log.i(TAG, "speech-to-text loaded${if (again) " again" else ""} in $ms ms") },
+      onLoaded = { ms, again -> Log.i(TAG, "speech-to-text loaded${if (again) " again" else ""} in $ms ms"); Hw.log("stt", "backend" to "cpu", "init" to "${ms}ms") },
     )
 
   /** Whether speech-to-text is in memory now. */

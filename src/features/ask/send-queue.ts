@@ -32,6 +32,8 @@ export type QueuedMessage = {
   setting?: string;
   /** Heard with Sidekick's name (the wake word): the whole line and whose voice, for the sorter. */
   heard?: Heard;
+  /** An action (a send, call, event, alarm…) started while it was being asked: never asked again. */
+  acted?: boolean;
 };
 
 /** Adds a message at the end; empty text is not queued, unless a photo goes with it. */
@@ -106,11 +108,24 @@ export function waitingToKeep(queue: QueuedMessage[]): string | null {
   return keep.length ? JSON.stringify(keep) : null;
 }
 
+/**
+ * What is kept for the next open: the message being asked until its answer begins, then the
+ * waiting ones. A kill while the model was still getting ready lost the first (the queue no
+ * longer held it), so it was neither asked on reopen nor in the chat.
+ */
+export const withInflight = (inflight: QueuedMessage | null, queue: QueuedMessage[]) =>
+  inflight ? [inflight, ...withoutQueued(queue, inflight.id)] : queue;
+
 const isQueued = (m: unknown): m is QueuedMessage =>
   !!m &&
   typeof (m as QueuedMessage).id === 'string' &&
   typeof (m as QueuedMessage).text === 'string' &&
   typeof (m as QueuedMessage).at === 'number';
+
+/** Kept messages whose action already started: not asked again, the chat says so instead. */
+export const interruptedOf = (kept: QueuedMessage[]) => kept.filter((m) => m.acted);
+export const askAgainOf = (kept: QueuedMessage[]) => kept.filter((m) => !m.acted);
+export const INTERRUPTED_TEXT = 'Interrupted — check before trying again.';
 
 /**
  * The kept messages a chat opens with, in the order they were sent: those sent in the last

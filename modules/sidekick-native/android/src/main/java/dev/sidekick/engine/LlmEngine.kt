@@ -106,7 +106,7 @@ data class LlmStats(
  * first one that initializes, so every phone gets the best backend it supports.
  */
 @OptIn(ExperimentalApi::class)
-class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) {
+class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, private val guardrail: BackendGuard? = null) {
   @Volatile private var engine: Engine? = null
   @Volatile private var conversation: Conversation? = null
   /** The "Off the record" chat, kept apart so nothing said there reaches the main chat. */
@@ -155,13 +155,22 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
     // Thinking (when a turn asks for it) stays out of the chat's memory: only the answer is kept.
     ExperimentalFlags.filterChannelContentFromKvCache = true
     val failures = mutableListOf<String>()
+    runCatching { guardrail?.settleCrash() }
+    GpuProbe.reportOnce()
     for (c in candidates) {
       if (!File(c.modelPath).canRead()) {
         failures += "${c.backend}: model not found at ${c.modelPath}"
         continue
       }
+      // A backend that killed the app on this build is not tried again (CPU is always tried).
+      if (guardrail?.isBad(c.backend) == true) {
+        failures += "${c.backend}: crashed the app earlier on this build; skipped"
+        Hw.log("llm", "backend" to c.backend, "skipped" to "crashed-before")
+        continue
+      }
       val start = System.nanoTime()
       try {
+        runCatching { guardrail?.starting(c.backend) }
         val config =
           EngineConfig(
             modelPath = c.modelPath,
@@ -185,9 +194,12 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
         engine = e
         val result = LlmLoadResult(c.modelPath, c.backend, (System.nanoTime() - start) / 1_000_000, failures)
         loaded = result
+        Hw.log("llm", "backend" to c.backend, "init" to "${result.initMs}ms", "fellBack" to failures.size)
         return result
       } catch (t: Throwable) {
+        runCatching { guardrail?.finished() }
         Log.w(TAG, "backend ${c.backend} failed", t)
+        Hw.log("llm", "backend" to c.backend, "failed" to (t.javaClass.simpleName))
         failures += "${c.backend}: ${t.message ?: t.javaClass.simpleName}"
       }
     }
@@ -280,6 +292,17 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
             // Free the next generate only after the callbacks have run (it may close [conv]).
             try {
               val totalMs = (System.nanoTime() - start) / 1_000_000
+              // The backend has now answered: a crash from here on is not blamed on loading it.
+              runCatching { guardrail?.finished() }
+              if (b != null) {
+                Hw.log(
+                  "llm-answer",
+                  "backend" to (loaded?.backend ?: "-"),
+                  "ttft" to "${(b.timeToFirstTokenInSecond * 1000).toLong()}ms",
+                  "prefill" to "${b.lastPrefillTokenCount}tok@${Hw.rate(b.lastPrefillTokensPerSecond)}/s",
+                  "decode" to "${b.lastDecodeTokenCount}tok@${Hw.rate(b.lastDecodeTokensPerSecond)}/s",
+                )
+              }
               if (b == null) return onFinish(LlmStats(0.0, 0, 0.0, 0, 0.0, totalMs, firstTextMs, thoughtChars, held))
               onFinish(
                 LlmStats(
@@ -578,6 +601,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String) 
     engine?.close()
     engine = null
     loaded = null
+    runCatching { guardrail?.finished() }
   }
 
   private fun backendFor(name: String): Backend =
@@ -611,7 +635,7 @@ object Engines {
 
   @Synchronized
   fun llm(ctx: Context): LlmEngine =
-    llm ?: LlmEngine(modelCacheDir(ctx), ctx.applicationInfo.nativeLibraryDir).also { llm = it }
+    llm ?: LlmEngine(modelCacheDir(ctx), ctx.applicationInfo.nativeLibraryDir, BackendGuard.forContext(ctx)).also { llm = it }
 }
 
 /**

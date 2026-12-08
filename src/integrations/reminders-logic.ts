@@ -238,6 +238,15 @@ export function namesItem(said: string, title: string, list: string | null = nul
  * common with nothing that names the thing ("what my wifi password is" and "… code is 2468"
  * share only "is") are not enough.
  */
+export function sharesTwoWords(said: string, title: string, list: string | null = null): boolean {
+  const s = thingWords(said, list);
+  const t = thingWords(title, list);
+  return (
+    s.filter((w) => t.some((x) => sameWord(w, x))).length >= 2 && sharesThing(said, title, list)
+  );
+}
+
+/** (see sharesThing) */
 export function sharesThing(said: string, title: string, list: string | null = null): boolean {
   const s = thingWords(said, list);
   const t = thingWords(title, list);

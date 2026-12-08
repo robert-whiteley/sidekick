@@ -17,7 +17,7 @@ const mockNative = {
   })),
   addListener: jest.fn(() => ({ remove: () => {} })),
   getDeviceInfo: () => ({ soc: '', totalRamMb: 8000 }),
-  kvGet: () => 'cpu',
+  kvGet: () => '{"backend":"cpu","soc":"","model":"gemma-4-E2B-it.litertlm","tried":[]}',
   kvSet: () => {},
   fileExists: () => true,
   llmLoad: jest.fn(async () => ({ backend: 'cpu' })),

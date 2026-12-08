@@ -184,6 +184,22 @@ describe('which item a request names', () => {
     expect(out).toMatchObject({ text: expect.stringMatching(/“Test bread \(shopping list\)”/) });
     expect(continueAfter).toHaveBeenCalledTimes(1);
   });
+  it('a delete with no exact match but one close item goes to the confirm card', async () => {
+    const { continueAfter } = jest.requireMock('@/engine/continue-request') as {
+      continueAfter: jest.Mock;
+    };
+    continueAfter.mockClear();
+    mockItems.mockResolvedValue([item(5, 'Water the test plants'), item(6, 'Buy potting soil')]);
+    const ask = jest.fn(async () => '{"items":[1]}');
+    const out = await remindersTool(
+      { do: 'delete', when: '', title: 'to-do about the test plants' },
+      'Delete my to-do about the test plants',
+      ask,
+      NOW,
+    );
+    expect(out).toMatchObject({ text: expect.stringMatching(/Water the test plants/) });
+    expect(continueAfter).toHaveBeenCalledTimes(1);
+  });
   it('a list named in the request: only its items, and plainly when the thing is not on it', async () => {
     mockItems.mockResolvedValue([item(2, 'Buy bread'), item(4, 'Test cheese (shopping list)')]);
     const ask = jest.fn(async () => '{"items":[]}');
