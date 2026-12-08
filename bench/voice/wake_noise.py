@@ -275,6 +275,20 @@ class Pipeline:
             decoder=k + "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
             joiner=k + "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", num_threads=1,
             keywords_file=self._kwfile(k), provider="cpu")
+        # m05: a second spotter at threshold 0.05 whose fires ("maybe") are the only untagged lines
+        # read for a missed wake word; "none": untagged lines are never read (the app before); "own": only lines in the owner's voice are read.
+        self.maybe_kws = None
+        m = self.flag_num("m")
+        if m:
+            mk = f"{k}/sidekick-keywords-m{m:02d}.txt"
+            with open(mk, "w") as f:
+                f.write(self.KEYWORDS.replace("#0.25", "#%.2f" % (m / 100)).replace("/", "\n") + "\n")
+            self.maybe_kws = so.KeywordSpotter(
+                tokens=k + "tokens.txt", encoder=k + "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+                decoder=k + "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
+                joiner=k + "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx", num_threads=1,
+                keywords_file=mk, provider="cpu")
+        self.checks = 0  # untagged lines read for the wake word
         p = f"{models}/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/"
         self.asr = so.OfflineRecognizer.from_transducer(
             encoder=p + "encoder.int8.onnx", decoder=p + "decoder.int8.onnx", joiner=p + "joiner.int8.onnx",
@@ -346,6 +360,8 @@ class Pipeline:
             parts.append(np.asarray(dn.flush().samples, np.float32))
             audio = np.concatenate(parts)
         ks = self.kws.create_stream()
+        mks = self.maybe_kws.create_stream() if self.maybe_kws else None
+        self.maybes = []
         vad = self.so.VoiceActivityDetector(self.vadcfg, buffer_size_in_seconds=120)
         wakes, lines = [], []
         fed = 0
@@ -357,6 +373,13 @@ class Pipeline:
                 if self.kws.get_result(ks):
                     wakes.append(i + WINDOW)
                     self.kws.reset_stream(ks)
+            if mks is not None:
+                mks.accept_waveform(SR, chunk)
+                while self.maybe_kws.is_ready(mks):
+                    self.maybe_kws.decode_stream(mks)
+                    if self.maybe_kws.get_result(mks):
+                        self.maybes.append(i + WINDOW)
+                        self.maybe_kws.reset_stream(mks)
             vad.accept_waveform(chunk)
             fed = i + WINDOW
             while not vad.empty():
@@ -392,6 +415,14 @@ class Pipeline:
                 continue
             # WakeCut.tag: the spotter fired inside the line (or up to 1 s after it ended).
             wake = next((w for w in wakes if s < w <= e + SR), None)
+            if wake is None and ("none" in self.flags or (self.maybe_kws and not any(s < w <= e + SR for w in self.maybes))):
+                continue
+            if wake is None and "own" in self.flags and owner is not None:
+                # own: only a line in the owner's voice is read for a missed wake word.
+                if self.owner_sim(clip, owner) < (0.30 if len(clip) >= 1.5 * SR else 0.20):
+                    continue
+            if wake is None:
+                self.checks += 1
             words, raw = self.words(clip)
             if not raw:
                 continue
@@ -472,6 +503,7 @@ def run(out, models, variants):
                 other = ids[(ids.index(c["owner"]) + 1) % len(ids)]
                 said, how = pl.ask(a, owners[other])
                 by.setdefault(f"impostor:{c['cond']}", []).append(int(said is not None))
+        print(variant, "untagged lines read:", pl.checks)
         results[variant] = {k: [sum(v), len(v)] for k, v in by.items()}
         print(variant, json.dumps(results[variant]))
     json.dump(results, open(f"{out}/results-{'+'.join(variants)}.json", "w"), indent=1)

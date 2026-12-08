@@ -408,6 +408,22 @@ own voice is in the mic when the wake word is asked.
 **Early start, no bench.** Nothing to measure in the cloud: the phone's log lines are in
 docs/retest/claude-voice-early-mic-stop.md.
 
+## Reading an untagged line for a missed wake word (8 Dec 2026)
+
+With Instructions only on, a line the spotter did not tag was dropped unread, so "Hey Sidekick, text Sam" was lost
+whenever the spotter missed. `wake_noise.py` variants (same 36 asks per cell; "none" = the app before, "new" = every untagged
+line read, `m02`/`m05`/`m10` = read only when a second spotter at that threshold fired, `own` = read only lines in the owner's voice):
+
+| variant       | asks taken, all noise cells (of 540) | untagged lines read |
+| ------------- | ------------------------------------ | ------------------- |
+| none          | 136                                  | 0                   |
+| new           | 215                                  | 503                 |
+| m02, m05, m10 | 136 (same as none)                   | 0                   |
+| own           | 215                                  | 354                 |
+
+A lower spotter bar fires on no line the 0.15 one missed, so a near-miss gate catches nothing. Gating on the owner's voice keeps
+every ask and reads 30 % fewer lines (the rest: bystanders, and lines before the owner is known).
+
 ## Voices and transcription (26 Nov 2026)
 
 **What is measured.** Eight made-up scenes with 2–4 people (book club, flat, meeting, neighbours, café,
