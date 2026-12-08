@@ -142,6 +142,7 @@ import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
 import { findOnPhone, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
+import { addReferent, referentsLine, type Referent } from './referents-logic';
 import { foundItem, rememberFound } from './found-item';
 import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
 import { NO_SCREEN, NO_WORDS, screenNow, screenWords, withScreenText } from './screen-read';
@@ -268,6 +269,25 @@ export type AnswerResult = {
  * check, 30 Nov), so the answer ("Lima") goes with it.
  */
 let lastExchange: { q: string; a: string } | undefined;
+/**
+ * The latest exchange in this chat was about a picture (a photo taken or sent here, or a camera
+ * frame). Its kept copy (recent-view.ts) is what "that", "the image" or "the latest photo" mean
+ * in the next request, ahead of any older picture memory may hold. Cleared by a new chat.
+ */
+let lastUsedPicture = false;
+/** What the chat dealt with lately (photo, file, answer, tool reply), for "that" and "it". */
+let referents: Referent[] = [];
+const noteReferent = (kind: string, q: string, a: string, offRecord: boolean) => {
+  if (offRecord || !a.trim()) return;
+  const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  referents = addReferent(referents, {
+    kind,
+    at: Date.now(),
+    gist: `asked "${clip(q, 40)}", got "${clip(a, 60)}"`,
+  });
+};
+/** The picture the latest exchange used, when it still is kept and not off the record. */
+const chatPicture = (offRecord = false) => (lastUsedPicture ? recentViewImage(offRecord) : null);
 /**
  * What a tool just did or said ("Timer set for 5 minutes."): the chat never holds a tool's reply,
  * so "Make it ten" after it had nothing to follow. The sorter reads it as the last exchange when
@@ -405,6 +425,8 @@ export function forgetConversation() {
   forgetShown();
   prepareChat({ system: answerSystem(), turns: [] });
   lastExchange = undefined;
+  lastUsedPicture = false;
+  referents = [];
   lastAction = undefined;
 }
 
@@ -422,6 +444,8 @@ export function startNewChat(now = Date.now()) {
   saveChatStart(now);
   prepareChat(chatPrompt(c.state));
   lastExchange = undefined;
+  lastUsedPicture = false;
+  referents = [];
   lastAction = undefined;
   offRecordStarted = false;
   offTurns = [];
@@ -749,6 +773,7 @@ async function answerRequest(
   const noteAction = (q: string, a: string) => {
     recordReply(q, a);
     if (!offRecord && a.trim()) lastAction = { q, a, at: Date.now() };
+    if (!opts?.routine && !opts?.part) noteReferent('result', q, a, offRecord);
   };
   const done = (text: string, link?: AnswerResult['link'], card?: ResultCard): AnswerResult => {
     if (!opts?.routine && !opts?.part) noteAction(question, text);
@@ -816,10 +841,12 @@ async function answerRequest(
     fromView: boolean,
   ): Promise<AnswerResult> => {
     let source = given;
+    // The photo sent with the request, else the one the chat's last exchange was about.
+    const shot = photoNow ?? (opts?.routine || opts?.part ? null : chatPicture(offRecord)?.path);
     if (fromView) {
-      if (!photoNow) return done(platformText('translateNeedsPhoto'));
+      if (!shot) return done(platformText('translateNeedsPhoto'));
       status('Reading the text…');
-      source = (await photoTextOrNull(photoNow)) ?? '';
+      source = (await photoTextOrNull(shot)) ?? '';
       if (!source.trim()) return done("I can't see any text to translate.");
     }
     status(`Translating into ${target}…`);
@@ -829,7 +856,13 @@ async function answerRequest(
       maxTokens: 400,
       scratch: true,
     });
-    return { text, usedPhoto: photoNow, sources: [], ms: Date.now() - t0, ttftMs: 0 };
+    return {
+      text,
+      usedPhoto: fromView ? (shot ?? null) : photoNow,
+      sources: [],
+      ms: Date.now() - t0,
+      ttftMs: 0,
+    };
   };
   let useClipboard = false;
   // The model chose to play back a recording (play_recording): the heard line's clip is shown.
@@ -1247,6 +1280,7 @@ async function answerRequest(
     const card = opts?.routine || opts?.part ? null : waitingCard();
     const chatNow = conversation();
     const last = lastTurnForFollowUp(chatNow.state.turns.at(-1));
+    const recent = opts?.routine || opts?.part ? '' : referentsLine(referents, Date.now());
     let gettingReady = false;
     // With the live camera on, what its view shows goes to the sorter: a card, menu or board in
     // view makes "What's the Wi-Fi password?" a question about it, not about the settings.
@@ -1278,6 +1312,7 @@ async function answerRequest(
           ? last
           : undefined,
       draftOpen,
+      recent,
       ...(card
         ? { card: { text: card.text, question: card.question, yes: card.yes, no: card.no } }
         : {}),
@@ -1347,6 +1382,7 @@ async function answerRequest(
         ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
         : await fillTool(question, decision.tool, {
             previous: decision.previous ?? (decision.tool === 'research' ? recentTurn : undefined),
+            recent,
           }).catch(() => null);
       // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
       // and whether the last exchange went with it (phone, vc18: "remember args remember" did
@@ -1439,8 +1475,13 @@ async function answerRequest(
   // "What did I just take a photo of?": the last photo taken or sent here, looked at again.
   // None kept (Remember photos off): the answer comes from the chat and memory, which hold
   // what was said about it.
-  const lastShot = !photoNow && lastPhotoWanted ? await latestPhoto().catch(() => null) : null;
-  const lastPhotoPath = lastShot ? keptFile(lastShot.photoPath) : null;
+  // The picture the chat's latest exchange used comes first: memory's newest photo is only the
+  // newest one saved (none when Remember photos is off, and an older one then wins).
+  const chatPic = !photoNow && lastPhotoWanted ? chatPicture(offRecord) : null;
+  const lastShot =
+    !photoNow && lastPhotoWanted && !chatPic ? await latestPhoto().catch(() => null) : null;
+  const lastPhotoPath = chatPic ? chatPic.path : lastShot ? keptFile(lastShot.photoPath) : null;
+  const lastPhotoAt = chatPic?.at ?? lastShot?.at ?? 0;
   // Memory is searched only when the model said the request needs it (decide-logic.ts
   // usesMemory): the chat holds its own turns and nothing else by default.
   // A calendar miss: the rows came first, the saved notes follow (a few) and the model chooses.
@@ -1526,9 +1567,23 @@ async function answerRequest(
       // iPhone: no live camera (ADR 0006): the chat opens its camera, the shutter sends the question.
       openCamera: (onIphone() && !liveNow()) || undefined,
     };
+  // A reply to an exchange that was about a picture is about that picture still ("what does it
+  // say?", "the text in the image"): it is looked at again, never an older one memory holds.
+  const chatShot =
+    !image &&
+    !lastPhotoPath &&
+    !liveFrame &&
+    !recall?.images.length &&
+    continuesChat &&
+    !lookNow &&
+    !opts?.routine &&
+    !opts?.part
+      ? chatPicture(offRecord)
+      : null;
   if (lastPhotoPath) image = lastPhotoPath;
   else if (liveFrame) image = liveFrame;
   else if (recall?.images.length) image = recall.images[0];
+  else if (chatShot) image = chatShot.path;
 
   // A question about the past (the arguments chose the kept pictures) gets what the camera sees
   // now beside them (recall-logic.ts otherViewLine). Not for a count (its pictures are the
@@ -1566,7 +1621,7 @@ async function answerRequest(
   // "What did I ask Sam to do?": the named person's notes, kept facts and requests.
   const person = useMemory ? await personPromptContext(question).catch(() => '') : '';
   // A camera frame answers the question: unrelated notes would only pull the model away from it.
-  const chosenImage = !!lastPhotoPath || !!liveFrame;
+  const chosenImage = !!lastPhotoPath || !!liveFrame || !!chatShot;
   if (recall?.media) opts?.onFound?.(recall.chat ?? []);
   status(memoryStatus(sources.length, recall?.images.length ?? 0, recall?.refs.length ?? 0));
   if (recall?.mode === 'recall')
@@ -1592,13 +1647,15 @@ async function answerRequest(
   const seenText = ocrPromptLine(withDistances(ocrText)) + codePromptLine(codes);
   const recallPart =
     (lastPhotoPath
-      ? `The attached image is the last photo taken in this app, at ${new Date(lastShot!.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}. Answer from it.\n`
+      ? `The attached image is the last photo taken in this app, at ${new Date(lastPhotoAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}. Answer from it.\n`
       : kept
         ? kept.line
-        : recall?.promptPart ||
-          (liveFrame
-            ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
-            : '')) +
+        : chatShot
+          ? chatShot.line
+          : recall?.promptPart ||
+            (liveFrame
+              ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
+              : '')) +
     (other?.line ?? '') +
     (lookNow && image ? VIEW_ANSWER_LINE : '');
   // A question about the app: the guide and the app's state now, written into the answer by
@@ -1839,6 +1896,20 @@ async function answerRequest(
     onText(text);
   }
   lastExchange = { q: question, a: text };
+  lastUsedPicture = !!image && !offRecord && !opts?.routine && !answerStopped();
+  if (!opts?.routine && !opts?.part && !answerStopped())
+    noteReferent(
+      opts?.attachedFile
+        ? `file ${opts.attachedFile.name}`
+        : image
+          ? photoNow
+            ? 'photo sent in the chat'
+            : 'picture looked at'
+          : 'answer',
+      question,
+      text,
+      offRecord,
+    );
   // Stopped part-way: LiteRT-LM fails every later turn of a chat whose answer was cancelled
   // ("Task cancelled" at once, phone check 28 Nov). The part-answer is kept below, and the next
   // question starts a fresh chat from the summary and the kept turns, this one included.
