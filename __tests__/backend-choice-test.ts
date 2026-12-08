@@ -19,9 +19,17 @@ const cpu: LlmCandidate = { modelPath: '/m', backend: 'cpu' };
 const gpu: LlmCandidate = { modelPath: '/m', backend: 'gpu' };
 const tensor: LlmCandidate = { modelPath: '/t', backend: 'tensor' };
 
-test('Pixel 5 numbers pick CPU: GPU reads faster but writes slower', () => {
+test('a GPU that reads many times faster wins even though it writes slower', () => {
   const best = pickFastest([
-    { candidate: gpu, stats: stats(147, 3.6) },
+    { candidate: gpu, stats: stats(300, 3.6) },
+    { candidate: cpu, stats: stats(77, 5.9) },
+  ]);
+  expect(best?.candidate.backend).toBe('gpu');
+});
+
+test('a GPU that reads only a little faster loses to the faster writer', () => {
+  const best = pickFastest([
+    { candidate: gpu, stats: stats(90, 2.9) },
     { candidate: cpu, stats: stats(77, 5.9) },
   ]);
   expect(best?.candidate.backend).toBe('cpu');

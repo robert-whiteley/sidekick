@@ -16,7 +16,7 @@ Nothing here was tried on a phone by the agent that wrote it. Read the lines fro
 4. **[DEVICE: ttft and decode tok/s, CPU vs GPU]** Pass: each answer prints
    `[hw] llm-answer backend=… ttft=…ms prefill=…tok@…/s decode=…tok@…/s`. Before: ttft warm
    1.4-1.7 s on CPU. If GPU wins the choice, its numbers must be better on "typical ms" (the
-   `[llm] gpu:` line's last number is smaller than the cpu one).
+   `[llm] gpu:` line's score, "typical", is smaller than the cpu one: a sorter pass of 3000 read and 5 written tokens plus a chat answer of 300 and 80).
 5. Restart the app. Pass: `[llm] saved choice <backend> (read/s write/s: …)` and no new test.
 
 ## A GPU that crashes the app

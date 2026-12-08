@@ -1,12 +1,15 @@
 import type { LlmBackend, LlmCandidate, LlmStats } from '../../modules/sidekick-native';
 
 /**
- * A typical Sidekick question: a photo (~300 tokens to read) and a short spoken answer (~60
- * tokens to write). Backends are ranked by how long this takes, so a chip that reads fast but
- * writes slowly (e.g. the Pixel 5 GPU) doesn't win on reading speed alone.
+ * One real request is two passes: the request sorter (about 3,000 tokens read, about 5 written)
+ * and the chat answer (about 300 read, about 80 written). Chips are ranked by the time of both
+ * together, so a chip that reads many times faster wins even if it writes slower, and one that
+ * writes fast but reads slowly (the sorter's long read) does not win on writing alone.
  */
-export const TYPICAL_READ_TOKENS = 300;
-export const TYPICAL_WRITE_TOKENS = 60;
+export const SORTER_READ_TOKENS = 3000;
+export const SORTER_WRITE_TOKENS = 5;
+export const CHAT_READ_TOKENS = 300;
+export const CHAT_WRITE_TOKENS = 80;
 
 /** Fixed calibration prompt: long enough to measure reading speed, short answer to save time. */
 export const CALIBRATION_PROMPT =
@@ -19,13 +22,12 @@ export const CALIBRATION_MAX_TOKENS = 24;
 
 export type Measurement = { candidate: LlmCandidate; stats: LlmStats };
 
-/** Estimated milliseconds for the typical question, or Infinity if the stats are unusable. */
+/** Estimated milliseconds for a sorter pass plus a chat answer, or Infinity if the stats are unusable. */
 export function typicalMs(s: LlmStats): number {
   if (!(s.prefillTokensPerSec > 0) || !(s.decodeTokensPerSec > 0)) return Infinity;
-  return (
-    (TYPICAL_READ_TOKENS / s.prefillTokensPerSec + TYPICAL_WRITE_TOKENS / s.decodeTokensPerSec) *
-    1000
-  );
+  const pass = (read: number, write: number) =>
+    (read / s.prefillTokensPerSec + write / s.decodeTokensPerSec) * 1000;
+  return pass(SORTER_READ_TOKENS, SORTER_WRITE_TOKENS) + pass(CHAT_READ_TOKENS, CHAT_WRITE_TOKENS);
 }
 
 /** The measured-fastest candidate, or null if none produced usable numbers. */
