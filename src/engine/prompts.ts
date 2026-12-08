@@ -49,6 +49,15 @@ export function systemPrompt(os: Os = currentOs(), language?: string): string {
 /** How Sidekick talks. Kept short: every token costs seconds on older phones. */
 export const SYSTEM_PROMPT = systemPrompt();
 
+/**
+ * With a camera view or a photo in a look: asked "Is this still under warranty?" the answer was
+ * the card's date alone ("valid until 30 November 2026", Pixel 5, 8 Dec). A yes-or-no question gets
+ * its yes or no first, from comparing what is read with today's date (the line before the
+ * question).
+ */
+export const VIEW_ANSWER_LINE =
+  "If the question can be answered yes or no, begin with Yes or No, then the reason from what you see, comparing any date in view with today's date.\n";
+
 /** The answer's prompt when memory was wanted and holds nothing about the question. */
 export const NOTHING_KEPT =
   "Nothing kept on this phone is about this. If it asks about the user's own life, say you " +

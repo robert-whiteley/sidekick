@@ -842,6 +842,10 @@ export function decidePrompt(
   heard?: Heard,
   /** A confirmation card waits for the user's OK (CARD_STATE). */
   card = false,
+  /** With the live camera on: what its view shows (viewLine), said before the request. */
+  view = '',
+  /** What the captions screen heard lately (captionsContext), said before the request. */
+  captions = '',
 ): string {
   const lines = [
     ...extra.map((t) => `${t.name}: ${t.desc}\n`),
@@ -869,6 +873,8 @@ export function decidePrompt(
             : '';
   const line =
     also +
+    (camera && !card && !screen && !photo && !file ? view : '') +
+    (!card && !screen && !photo && !file ? captions : '') +
     (heard
       ? `Request (${how}${VOICE_WORDS[heard.voice]}${state ? `, ${state}` : ''}): ${heard.line}`
       : `Request${state ? ` (${state})` : ''}: ${question}`);

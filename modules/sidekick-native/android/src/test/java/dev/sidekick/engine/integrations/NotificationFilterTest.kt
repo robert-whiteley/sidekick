@@ -13,7 +13,8 @@ class NotificationFilterTest {
     visibility: Int = 0,
     ongoing: Boolean = false,
     summary: Boolean = false,
-  ) = NotificationFilter.readable(pkg, own, blocked, visibility, ongoing, summary)
+    ownDownload: Boolean = false,
+  ) = NotificationFilter.readable(pkg, own, blocked, visibility, ongoing, summary, ownDownload)
 
   @Test
   fun anOrdinaryNotificationIsReadable() = assertTrue(ok())
@@ -54,5 +55,17 @@ class NotificationFilterTest {
     assertTrue(NotificationFilter.ongoing(false, 0x40, null, 0)) // FLAG_FOREGROUND_SERVICE
     assertTrue(NotificationFilter.ongoing(false, 0, "progress", 0))
     assertTrue(NotificationFilter.ongoing(false, 0, null, 100)) // a progress bar
+  }
+
+  @Test
+  fun theSystemDownloadersNoticeOfOwnDownloadsIsNotRead() {
+    val own = setOf("Sidekick: gemma.litertlm")
+    val dl = "com.android.providers.downloads"
+    assertTrue(NotificationFilter.ownDownload(dl, "Sidekick: gemma.litertlm", own))
+    assertTrue(NotificationFilter.ownDownload(dl, " Sidekick: gemma.litertlm ", own))
+    // Someone else's download, or another app using the same words, is not Sidekick's.
+    assertFalse(NotificationFilter.ownDownload(dl, "holiday.pdf", own))
+    assertFalse(NotificationFilter.ownDownload("com.whatsapp", "Sidekick: gemma.litertlm", own))
+    assertFalse(ok(ownDownload = true))
   }
 }

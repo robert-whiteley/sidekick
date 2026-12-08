@@ -15,7 +15,7 @@ import { codePromptLine } from './codes-logic';
 import { claimsSave, fixArithmetic, NO_ANSWER, NOT_SAVED } from './answer-check';
 import { forgetMeetingVoices, voicesToName } from './meeting-voices';
 import { answerRecap } from './recap';
-import { recallContext, type RecallResult, unCheckedDeps } from '@/memory/recall';
+import { recallContext, type RecallResult } from '@/memory/recall';
 import { postRoutineCard, routineRequest } from './routines-store';
 import SidekickNative from '../../modules/sidekick-native';
 import {
@@ -63,6 +63,7 @@ import {
   questionPart,
   SYSTEM_PROMPT,
   systemPrompt,
+  VIEW_ANSWER_LINE,
 } from './prompts';
 import type { ChatTurn } from '../../modules/sidekick-native';
 import { keptFile } from '@/memory/media-files';
@@ -92,6 +93,7 @@ import {
 } from '@/memory/store';
 import { exchangeText, withoutHeld } from '@/memory/search-logic';
 import { ocrPromptLine } from '@/memory/photo-text';
+import { withDistances } from '@/memory/photo-dates';
 import { photoTextOrNull } from './photo-ocr';
 import { GETTING_READY, memoryStatus } from './progress';
 import { parkedAnswerData } from './parked-data';
@@ -120,6 +122,9 @@ import { runPhotoEdit } from './photo-edit';
 import { makePicture } from './picture';
 import { answerLocation } from './location';
 import { liveCameraOn } from './live-camera';
+import { captionsHeard, captionsOn } from './captions-state';
+import { captionsContext } from './captions-logic';
+import { cameraViewLine } from './camera-view';
 import { aboutAppNow, feedbackNow } from './about-app';
 import { askFramePath } from './live-context';
 import { latestFramePaths } from '@/memory/frames';
@@ -1243,6 +1248,20 @@ async function answerRequest(
     const chatNow = conversation();
     const last = lastTurnForFollowUp(chatNow.state.turns.at(-1));
     let gettingReady = false;
+    // With the live camera on, what its view shows goes to the sorter: a card, menu or board in
+    // view makes "What's the Wi-Fi password?" a question about it, not about the settings.
+    const view =
+      !opts?.routine && !opts?.part && !photoNow && !opts?.attached && liveCameraOn()
+        ? await cameraViewLine()
+        : '';
+    // What the captions screen heard lately: "What did I just hear?" is about it.
+    const captionsNote =
+      opts?.routine || opts?.part || photoNow || opts?.attached
+        ? ''
+        : (() => {
+            const h = captionsHeard();
+            return captionsContext(h.text, h.lastAt, captionsOn(), Date.now());
+          })();
     const { decision, ms, reply, follow, several, cold, sorter } = await decideRequest(question, {
       // Not with a file attached: whether the request replies to the last exchange is one more
       // model pass before every question about the file (sheet answers took 20–36 s, phone
@@ -1273,6 +1292,8 @@ async function answerRequest(
         voices: !opts?.routine && voicesToName().length > 0,
         cameraOn:
           !opts?.routine && (liveCameraOn() || previewOpen() || !!recentViewImage(offRecord)),
+        ...(view ? { view } : {}),
+        ...(captionsNote ? { captions: captionsNote } : {}),
       },
       smartHome: !!getSettings().smartHome,
       heard: opts?.part || opts?.routine ? undefined : opts?.heard,
@@ -1509,25 +1530,19 @@ async function answerRequest(
   else if (liveFrame) image = liveFrame;
   else if (recall?.images.length) image = recall.images[0];
 
-  // Now or earlier: with the live camera on, the other view goes with the one the arguments chose
-  // (recall-logic.ts otherViewLine), and the answer picks by the question. Not for a count (its
-  // pictures are the sightings) or with a photo of the owner's own.
+  // A question about the past (the arguments chose the kept pictures) gets what the camera sees
+  // now beside them (recall-logic.ts otherViewLine). Not for a count (its pictures are the
+  // sightings) or with a photo of the owner's own.
   let other: { path: string; line: string } | null = null;
   if (lookNow && recall && image && !lastPhotoPath && !lookWanted.count && liveNow()) {
     const t1 = Date.now();
     if (recall.mode === 'recall') {
       const nowFrame = (await askFramePath()) ?? latestFramePaths(1).at(-1) ?? null;
       if (nowFrame && nowFrame !== image) other = { path: nowFrame, line: otherViewLine('now') };
-    } else if (lookWanted.thing) {
-      const past = await recallContext(
-        question,
-        { ...lookWanted, earlier: true },
-        unCheckedDeps,
-      ).catch(() => null);
-      const top = past && past.mode === 'recall' && !past.none ? past.refs[0] : undefined;
-      if (top?.path && top.path !== image)
-        other = { path: top.path, line: otherViewLine('earlier', top.at) };
     }
+    // A question about now (the model said earlier is false) gets no earlier picture: a second
+    // picture read on the phone is as long as the first (~70% more before the first word), and
+    // the memory search for it came first (a receipt's total, 21.7 s to the first word, Pixel 5).
     console.log(
       `[look] other view ${other ? (recall.mode === 'recall' ? 'now' : 'earlier') : 'none'} in ${Date.now() - t1} ms`,
     );
@@ -1574,7 +1589,7 @@ async function answerRequest(
   if (image) status('Looking at the picture…');
   // A QR code or barcode in the photo: its content for the model, and a card with its buttons.
   if (codes.length) postCodeCards(codes);
-  const seenText = ocrPromptLine(ocrText) + codePromptLine(codes);
+  const seenText = ocrPromptLine(withDistances(ocrText)) + codePromptLine(codes);
   const recallPart =
     (lastPhotoPath
       ? `The attached image is the last photo taken in this app, at ${new Date(lastShot!.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}. Answer from it.\n`
@@ -1583,7 +1598,9 @@ async function answerRequest(
         : recall?.promptPart ||
           (liveFrame
             ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
-            : '')) + (other?.line ?? '');
+            : '')) +
+    (other?.line ?? '') +
+    (lookNow && image ? VIEW_ANSWER_LINE : '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
   // Where it was asked from (a setting's page) and Off the record go with it too.

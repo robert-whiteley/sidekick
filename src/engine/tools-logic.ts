@@ -980,7 +980,9 @@ export const TOOLS: ToolSpec[] = [
     name: 'time_in',
     desc: 'the time now, here or in another city or country',
     kind: 'info',
-    args: { place: s('city or country; left out for the time here') },
+    args: {
+      place: s('a city or country the request names; leave out when it names none (the time here)'),
+    },
   },
   {
     name: 'remember',

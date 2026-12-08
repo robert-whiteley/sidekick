@@ -13,7 +13,7 @@ import { Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
 import { CaptionSession, keptTitle, savedSize } from './captions-logic';
-import { captionsOn, setCaptionsOn } from './captions-state';
+import { captionsOn, setCaptionsHeard, setCaptionsOn } from './captions-state';
 import { errorLabel } from './log';
 import { ensureMicrophone, whileAsking } from './permission-guard';
 import { getSettings } from './settings';
@@ -23,6 +23,7 @@ import { knownVoices } from '@/memory/store';
 
 /** The one session the screen shows. */
 export const captions = new CaptionSession();
+setCaptionsHeard(() => ({ text: captions.transcript(), lastAt: captions.lastAt }));
 
 let subs: { remove: () => void }[] = [];
 let startedAt = 0;
