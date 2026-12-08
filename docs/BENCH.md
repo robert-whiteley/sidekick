@@ -71,6 +71,15 @@ A 3-step task is about 30 to 35 s with a status line throughout; the whole-plan 
 10 s but gets it right half as often. The trace is not cached (only the system prompt is), so
 each turn re-reads the examples: a cache of the examples' prefix is the next saving.
 
+**Emulator (CPU, android-emu/agentic-tasks, flow `agent`):** three "work out X and text it" tasks
+in different words, each planned step by step (calculate, then a message with the sum in its
+card): 3 of 3 on the last run. Per step on the emulator: first step 4 to 38 s, each next step 3 to
+7 s, fill 5 to 18 s. The sorter did not say "several" for "work out 12 times 9 and save it in a
+note" and "work out 15% of 240 and set a timer for that many minutes" there, so those were left
+out of the flow. In the full flow set, `file_types` fails on the CSV total (another change fixes
+it), `qol` also fails on other branches, and `settings_by_voice` and `chat_calendar` failed once
+on a slow emulator (50 s sorter prefill) and passed or are unrelated to the loop.
+
 **Prompt budgets:** planner system (rules and catalog, cached) smaller than before as the worked
 plans moved to the request; sorter budgets raised for the reworded "several" line and 3 examples.
 
