@@ -766,7 +766,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Close the interpreter', 'interpreter'],
   ['Delete everything from today', 'app_setting'],
   ['What did I eat on Sunday?', 'memory'],
-  ['Wake me at quarter past six', 'alarm'],
+  ['Get Italian ready to use offline', 'translate'],
   ['Have I got anything on this Thursday?', 'calendar'],
   // The app's own chat, data and controls (phone feedback on 1.0.1; docs/BENCH.md).
   ['Wipe this conversation off the screen', 'new_chat'],
@@ -775,7 +775,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['List the people you have saved', 'show_saved'],
   ['What was in the picture I sent a minute ago?', 'last_photo'],
   ['What can you see at the moment?', 'look'],
-  ['How many cyclists did I pass?', 'look'],
   ['What else are you able to do?', 'help'],
   // Its own settings for a goal, and itself as the phone's assistant (sorter misses, wave 1).
   ['Which of your settings should I change so you answer faster?', 'help'],
