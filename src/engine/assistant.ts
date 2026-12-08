@@ -300,7 +300,7 @@ export { NOTHING_KEPT, NOTES_MAY_MISS };
  */
 export const chatSystemPrompt = () => systemPrompt(currentOs(), englishName(currentLanguage()));
 /** Thinking tokens for an answer the model asked to work out carefully (docs/BENCH.md, Thinking). */
-const THINK_BUDGET = 768;
+const THINK_BUDGET = 1536;
 
 export const answerSystem = () => chatSystemPrompt();
 /**

@@ -707,6 +707,15 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Explain how vaccines work', 'answer'],
   ['How do I work out the area of a circle?', 'answer'],
   ["What's 15% of 80?", 'calculate'],
+  // A puzzle or a problem with several steps is worked out carefully, not guessed at a glance.
+  [
+    "Dan, Eve and Flo swap hats in turn: Dan and Eve, then Eve and Flo. Who has Dan's hat?",
+    'think',
+  ],
+  [
+    'Five birds sit in a row; the owl is left of the wren and the wren is third. Which is second?',
+    'think',
+  ],
   // The weekday of a date is the phone's sum: the sorter wrote "Thursday" for "What day of the
   // week was 29 February 2025?" (a date that doesn't exist) and the answer was a day off for 25
   // December 2026 (phone, vc16, 1 Dec).
