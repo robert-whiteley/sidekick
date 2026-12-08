@@ -6,7 +6,8 @@
  * case on logcat: `[answers] {...}` / `[recall] {...}`.
  */
 import { CASES, type BenchCase } from '../../bench/answers/cases';
-import { benchMemories, recallQuestions } from '../../bench/recall/generate';
+import { benchMemories, fillerMemories, recallQuestions } from '../../bench/recall/generate';
+import { scoreWild, wildMemories, wildQuestions, wildSummary } from '../../bench/recall/wild';
 import {
   canonFromCall,
   scoreAnswer,
@@ -111,12 +112,22 @@ const countsLine = (label: string, c: StoreCounts) =>
   `[recall] counts ${label} ${JSON.stringify({ ownTotal: c.ownTotal, own: c.own, bench: c.bench, facts: c.facts, speakers: c.speakers, usedBytes: c.usedBytes, fileBytes: c.fileBytes })}`;
 
 /** Adds the recall test data padded to [total] rows (removes earlier test data first). */
-export async function loadRecallData(total: number, log: Log): Promise<void> {
+export async function loadRecallData(
+  total: number,
+  log: Log,
+  set: 'base' | 'wild' = 'base',
+): Promise<void> {
   const before = await storeCounts();
   log(countsLine('before', before));
   const removed = await clearBenchRows();
   if (removed) log(`[recall] removed ${removed} earlier bench rows`);
-  const rows = benchMemories(new Date(), total);
+  const now = new Date();
+  // 'wild': the what-people-ask set (bench/recall/wild.ts) padded with the same filler.
+  const wild = wildMemories(now);
+  const rows =
+    set === 'wild'
+      ? [...wild, ...fillerMemories(now, Math.max(0, total - wild.length))]
+      : benchMemories(now, total);
   const t0 = Date.now();
   const real = await addBenchRows(rows, {
     onProgress: (n) => {
@@ -141,9 +152,14 @@ export async function clearRecallData(log: Log): Promise<void> {
  * full answer off the record. Answers are logged only when no memory of the owner's was among
  * the notes the model saw; otherwise the text is withheld (the score is still kept).
  */
-export async function runRecallBench(log: Log, only?: string): Promise<void> {
+export async function runRecallBench(
+  log: Log,
+  only?: string,
+  set: 'base' | 'wild' = 'base',
+): Promise<void> {
   const now = new Date();
-  const qs = recallQuestions(now).filter(
+  const wildQs = set === 'wild' ? wildQuestions(now) : [];
+  const qs = (set === 'wild' ? wildQs : recallQuestions(now)).filter(
     (x) => !only || only.split(',').some((p) => x.id.startsWith(p)),
   );
   const counts = await storeCounts();
@@ -151,6 +167,7 @@ export async function runRecallBench(log: Log, only?: string): Promise<void> {
   let top4 = 0;
   let correct = 0;
   const searchMs: number[] = [];
+  const oks: Record<string, boolean> = {};
   for (const rq of qs) {
     const t0 = Date.now();
     const found = await searchMemory(rq.q, 6).catch(() => []);
@@ -185,11 +202,14 @@ export async function runRecallBench(log: Log, only?: string): Promise<void> {
       ownInContext =
         ctx.includes('own') || !!r.usedPhoto || (!r.sources.length && 'local' in r && !!r.local);
     }
-    const ok = rq.any.some((re) => new RegExp(re, 'i').test(text));
+    const wq = wildQs.find((w) => w.id === rq.id);
+    const ok = wq ? scoreWild(wq, text).ok : rq.any.some((re) => new RegExp(re, 'i').test(text));
+    oks[rq.id] = ok;
     if (ok) correct++;
     log(
       `[recall] ${JSON.stringify({
         id: rq.id,
+        ...(wq ? { cat: wq.cat } : {}),
         q: rq.q,
         ok,
         rank,
@@ -214,6 +234,7 @@ export async function runRecallBench(log: Log, only?: string): Promise<void> {
     `[recall] summary ${JSON.stringify({
       questions: qs.length,
       correct,
+      ...(set === 'wild' ? { byCategory: wildSummary(wildQs, oks) } : {}),
       foundInTop6: searchHits,
       foundInTop4: top4,
       searchMsMedian: searchMs[Math.floor(searchMs.length / 2)] ?? 0,
