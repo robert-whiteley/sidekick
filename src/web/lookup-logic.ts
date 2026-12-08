@@ -302,8 +302,9 @@ export function beforeWords(text: string, words: string[]): string {
  * (LOOKUP_OFF_REPLY) in place of a guess.
  */
 export const LOOKUP_HINT =
-  'If you are not sure of a fact this needs, reply with only the word LOOKUP. Ideas, ' +
-  'suggestions, writing, opinions and advice need no looking up: answer those yourself.\n';
+  'If you are not sure of a fact this needs (a name, date, number or anything recent), reply ' +
+  'with only the word LOOKUP. Ideas, suggestions, writing, opinions and advice need no ' +
+  'looking up: answer those yourself.\n';
 
 /** The model asked for a lookup (LOOKUP_HINT): the whole reply, or the word in capitals in it. */
 export const requestsLookup = (text: string) =>
