@@ -692,14 +692,17 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
  * before every request and other designs in docs/BENCH.md ("Several requests in one sentence").
  */
 const SEVERAL_LINE =
-  ' If I ask for several separate things at once, reply with one word for each, in order, ' +
-  'separated by commas.';
+  ' If I ask for several things at once, or one that needs another done first (look something ' +
+  'up, then send it), reply with one word for each, in order, separated by commas.';
 
 /** Made up: two things, a question with a thing, and one thing with "and" in it. */
 const SEVERAL_EXAMPLES: [string, string][] = [
   ['Turn on the torch and call Mum', 'phone_setting, call'],
   ["What's the capital of Peru, and start a 5 minute timer", 'answer, timer'],
   ['Email Jo that Max and I will come on Sunday', 'email'],
+  ['Find the photo of the boiler and send it to Pat', 'find_on_phone, message'],
+  ['Text Ana the weather for Friday', 'weather, message'],
+  ['If it snows tomorrow remind me to buy salt', 'weather, reminder'],
 ];
 
 function severalExamples(tools: ToolSpec[]): string {

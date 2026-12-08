@@ -51,6 +51,16 @@ export type PlanStep = {
   is?: string;
 };
 
+/** Tools that take the photo sent with the request themselves: no plan is asked for them. */
+export const PHOTO_TOOLS = new Set(['edit_photo', 'lens_search', 'translate']);
+
+/**
+ * Tools whose result is photos or files (what each tool gives is a fact about the tool): a plan
+ * that loops over or attaches what one of them found, and it found none, stops there. A step
+ * of any other tool gave words, and a reference to it as photos is read as the words.
+ */
+export const ITEM_TOOLS = new Set(['find_on_phone', 'memory_search', 'last_photo', 'camera']);
+
 /** The step that is the model itself: reads photos or text and says what is in it. */
 export const ASK_TOOL = 'ask';
 
@@ -64,10 +74,13 @@ export const MAX_CALLS = 14;
 
 /** A short description of each tool for the plan: the first part of its catalog line. */
 const SHORT: Record<string, string> = {
-  find_on_phone: 'find photos or files on the phone (gives photos or files)',
+  find_on_phone:
+    'find photos or files already on the phone, in the gallery or folders (gives photos or files)',
   memory_search: 'what I saw, heard, noted or was told (gives text)',
   last_photo: 'the photo I just took or sent (gives a photo)',
-  look: 'what the camera sees now or saw before',
+  look: 'what the live camera sees now, not saved photos',
+  scan: 'read a QR code or barcode with the camera',
+  app_search: 'search inside an app or the web',
   weather: 'the weather forecast (gives text)',
   contact_number: "a contact's number or email (gives text)",
   note: 'write, read, search or change my notes (gives text)',
@@ -147,7 +160,7 @@ export function planToolLines(tools: ToolSpec[] = PLAN_TOOLS): string[] {
 }
 
 /** Made up (not bench lines): a plan with a loop, one with a condition, one that is a single step. */
-export const AGENT_EXAMPLES: [string, string[]][] = [
+export const AGENT_EXAMPLES: [string, string[], 'photo'?][] = [
   [
     'Look for my photos of broken fences from this week and email Ola the sizes written on them',
     [
@@ -164,9 +177,17 @@ export const AGENT_EXAMPLES: [string, string[]][] = [
     ],
   ],
   [
-    'Turn the sign I just photographed into a text to Pat',
+    'Put every date on this flyer in my reminders',
     [
-      '{"tool":"ask","on":0,"do":"What does the sign say?"}',
+      '{"tool":"ask","on":0,"list":true,"do":"List each date on this flyer with what it is for, one per line"}',
+      '{"tool":"reminder","each":1,"do":"Remind me on that date: {item}"}',
+    ],
+    'photo',
+  ],
+  [
+    "Look up Ben's number and send it to Pat",
+    [
+      '{"tool":"contact_number","do":"What is Ben\'s number?"}',
       '{"tool":"message","do":"Text Pat: {1}"}',
     ],
   ],
@@ -175,22 +196,26 @@ export const AGENT_EXAMPLES: [string, string[]][] = [
 
 export const AGENT_SYSTEM =
   'You plan what a phone assistant does for one request. Reply with the steps, one JSON object ' +
-  'per line, in order, and nothing else. Use as few steps as possible. When the request is one ' +
-  'step, reply only 1.\n' +
+  'per line, in order, and nothing else. Use as few steps as possible, but every thing asked ' +
+  'is a step. When the request is one step, reply only 1.\n' +
   '"tool" is one of the tools below. "do" is that step as a short request in my own words and ' +
-  'language; write {N} in it where it needs what step N gave. Steps are numbered from 1. ' +
-  'Other keys, only when needed: "each":N runs the step once for every photo, file or line step ' +
-  'N gave. "attach":N sends the photos or files step N gave with a message or email. "on":N shows ' +
-  'an ask step the photos step N gave. "list":true makes each line of a reply an item. ' +
-  '"after":N with "is":"…" runs the step only if step N shows that is true. Number 0 is the ' +
-  'photo or file sent with the request.\n\nTools:\n' +
+  'language. Steps are numbered from 1. Where a step needs the words an earlier step gave, ' +
+  'write {N} in its "do". Other keys, only when needed: "each":N runs the step once for every ' +
+  'photo, file or line step N gave. "attach":N sends the photos or files a find step gave with a ' +
+  'message or email (never use it for words). "on":N shows an ask step the photos step N gave. ' +
+  '"list":true makes each line of an ask reply an item. "after":N with "is":"…" runs the step ' +
+  'only if step N shows that is true. Number 0 is the photo or file sent with the request.\n\n' +
+  'Tools:\n' +
   planToolLines().join('\n') +
   '\n\n' +
-  AGENT_EXAMPLES.map(([q, steps]) => `Request: ${q}\n${steps.join('\n')}`).join('\n\n');
+  AGENT_EXAMPLES.map(([q, steps, sent]) => `${agentPrompt(q, sent)}\n${steps.join('\n')}`).join(
+    '\n\n',
+  );
 
 /** The request as the plan pass reads it; [photo] when one came with it. */
-export const agentPrompt = (question: string, sent: 'photo' | 'file' | null = null) =>
-  `${sent ? `(A ${sent} came with the request: number 0.)\n` : ''}Request: ${question}`;
+export function agentPrompt(question: string, sent: 'photo' | 'file' | null = null): string {
+  return `${sent ? `(A ${sent} came with the request: number 0.)\n` : ''}Request: ${question}`;
+}
 
 /** Room for six short steps. */
 export const AGENT_MAX_TOKENS = 330;

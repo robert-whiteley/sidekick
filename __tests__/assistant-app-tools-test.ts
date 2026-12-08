@@ -569,6 +569,28 @@ describe('a plan of steps that use each other', () => {
     expect(mockDecide).toHaveBeenCalledTimes(1);
   });
 
+  it('asks for a plan when a photo comes with a request for an action, but not for its own tools', async () => {
+    mockDecide.mockResolvedValue({
+      decision: { kind: 'do', tool: 'message' },
+      ms: 0,
+      reply: 'message',
+    });
+    mockRunTool.mockResolvedValue({ kind: 'reply', text: 'ok' });
+    mockPlan.mockClear();
+    await answer('Text Sam the address on this sign', '/p/sign.jpg', () => {});
+    expect(mockPlan).toHaveBeenCalledTimes(1);
+    mockPlan.mockClear();
+    mockDecide.mockResolvedValue({
+      decision: { kind: 'do', tool: 'translate' },
+      ms: 0,
+      reply: 'translate',
+    });
+    await answer('Translate this', '/p/sign.jpg', () => {});
+    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+    await answer('What is this?', '/p/sign.jpg', () => {});
+    expect(mockPlan).not.toHaveBeenCalled();
+  });
+
   it('a reply that is no plan falls back to the independent parts; "1" runs one request', async () => {
     severalWords();
     asTwoParts();

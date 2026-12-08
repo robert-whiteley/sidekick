@@ -170,7 +170,7 @@ import { notices } from './notices';
 import { beginOnlineOnce, endOnlineOnce, onlineAllowed, ONLINE_ONCE_LINE } from './online-access';
 import { splitRequest } from './multi';
 import { askStep, judgeStep, planRequest } from './agent';
-import { ASK_TOOL, type Item, linesAsItems, type PlanStep } from './agent-logic';
+import { ASK_TOOL, type Item, linesAsItems, PHOTO_TOOLS, type PlanStep } from './agent-logic';
 import { ENGINE_PARALLEL_CHATS, Width } from './agent-concurrency';
 import { batteryState } from './battery';
 import { readDeviceProfile, speedTier } from './device-profile';
@@ -1493,7 +1493,15 @@ async function answerRequest(
     // each runs as a request of its own. Not with a photo or file (the request is about it), in
     // the dev bench's dry runs, or for a part itself. Said to be one thing after all, the
     // request goes on as usual with the sorter's first word.
-    if (several && !opts?.part && !opts?.attached && !opts?.dryActions) {
+    // A photo with a request for an action (a message, a reminder, a note) is a request that may
+    // need the photo read first: the plan pass is asked for it as for several words, and says "1"
+    // when it is not. The tools that take the photo themselves are left out.
+    const photoAction =
+      !!photoNow &&
+      decision.kind === 'do' &&
+      toolByName(decision.tool)?.kind === 'action' &&
+      !PHOTO_TOOLS.has(decision.tool);
+    if ((several || photoAction) && !opts?.part && !opts?.attached && !opts?.dryActions) {
       // The model writes a plan of steps that may use each other's results (agent.ts); said to be
       // one step ("1"), the request goes on as usual. A reply that is no plan at all falls back
       // to the independent parts (multi.ts), which cannot be given a photo.

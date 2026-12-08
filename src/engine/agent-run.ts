@@ -10,6 +10,8 @@
 import {
   type Item,
   isNone,
+  ITEM_TOOLS,
+  linesAsItems,
   itemRequest,
   fillRequest,
   MAX_CALLS,
@@ -89,7 +91,7 @@ export async function runPlan<R>(plan: PlanStep[], o: AgentRun<R>): Promise<Step
   let calls = 0;
   let halted = false;
   for (let k = 0; k < plan.length; k++) {
-    const step = plan[k];
+    const step: PlanStep = { ...plan[k] };
     const n = k + 1;
     const out = (state: StepState, result?: StepResult, raw?: R[]) => {
       const x: StepOutcome<R> = { n, step, state, result, raw };
@@ -104,6 +106,27 @@ export async function runPlan<R>(plan: PlanStep[], o: AgentRun<R>): Promise<Step
       continue;
     }
     o.begin?.(n, plan.length, step, fillRequest(step, results));
+    // A reference to what a step did not give, read as what it did: "attach" to a step that gave
+    // only words is {N}; "each" over a step that gave only words runs once for each of its lines.
+    const words = (r: number | undefined) =>
+      r === undefined ? '' : (results[r]?.text.trim() ?? '');
+    const gaveWords = (r: number) => !ITEM_TOOLS.has(plan[r - 1]?.tool ?? '');
+    if (
+      step.attach !== undefined &&
+      gaveWords(step.attach) &&
+      !kept(results[step.attach]?.items ?? []).length &&
+      words(step.attach)
+    ) {
+      if (!step.do.includes(`{${step.attach}}`)) step.do = `${step.do} {${step.attach}}`;
+      step.attach = undefined;
+    }
+    if (
+      step.each !== undefined &&
+      gaveWords(step.each) &&
+      !results[step.each]?.items.length &&
+      words(step.each)
+    )
+      results[step.each] = { text: words(step.each), items: linesAsItems(words(step.each)) };
     const refs = [step.each, step.attach, step.on, step.after].filter(
       (r): r is number => r !== undefined,
     );

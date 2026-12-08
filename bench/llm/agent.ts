@@ -98,6 +98,16 @@ export const toolsRight = (want: PlanWant[] | null, tools: string[]) =>
 
 test('agent', async () => {
   const rp = new Replay();
+  // The model as the flows below ask it, each call counted in the flow's trace (for times).
+  const tracedRp = Object.create(rp) as Replay;
+  tracedRp.ask = (item: string) => {
+    const ask = rp.ask(item);
+    return async (prompt, system, maxTokens, history, photo) => {
+      const text = await ask(prompt, system, maxTokens, history, photo);
+      trace.push({ stage, read: tokens(prompt.length), wrote: tokens(text.length) });
+      return text;
+    };
+  };
   let current = '';
   let trace: Call[] = [];
   let stage = '';
@@ -150,7 +160,7 @@ test('agent', async () => {
       if (label.startsWith('do:')) {
         trace = f.calls;
         mark(`agent:${c.id}:single`, 'fill');
-        const g = await fill(rp.ask(`agent:${c.id}:single`), c.q, label.slice(3));
+        const g = await fill(tracedRp.ask(`agent:${c.id}:single`), c.q, label.slice(3));
         if (!rp.done(`agent:${c.id}:single`)) f.done = false;
         else if (g.args) {
           const s = base();
@@ -179,7 +189,7 @@ test('agent', async () => {
         ids.add(id);
         trace = f.calls;
         stage = 'part';
-        const g = await part(rp, id, sp.parts[i], prev, 'reply', (x) => (current = x));
+        const g = await part(tracedRp, id, sp.parts[i], prev, 'reply', (x) => (current = x));
         if (!rp.done(id)) return { ...f, done: false };
         if (!g.label.startsWith('do:') || !g.args) {
           prev = undefined;
@@ -241,7 +251,7 @@ test('agent', async () => {
             ids.add(`agent:${c.id}:fill:${key}`);
             trace = f.calls;
             stage = 'fill';
-            const r = await fill(rp.ask(`agent:${c.id}:fill:${key}`), request, step.tool);
+            const r = await fill(tracedRp.ask(`agent:${c.id}:fill:${key}`), request, step.tool);
             if (!rp.done(`agent:${c.id}:fill:${key}`)) stuck = true;
             return r;
           })();

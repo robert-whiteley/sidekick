@@ -213,6 +213,36 @@ describe('running a plan', () => {
   });
 });
 
+describe('a reference to what a step did not give', () => {
+  const base = { stopped: () => false, judge: async () => true };
+  it('reads attach to a step that gave words as {N}, and each over words as each line', async () => {
+    const plan = parsePlan(
+      '{"tool":"weather","do":"weather now"}\n{"tool":"email","attach":1,"do":"Email Dave the weather"}\n{"tool":"ask","list":true,"do":"list dates"}\n{"tool":"reminder","each":3,"do":"Remind me: {item}"}',
+    )!;
+    const seen: string[] = [];
+    await runPlan(plan, {
+      ...base,
+      exec: async (step, request) => {
+        seen.push(request);
+        return {
+          result: {
+            text:
+              step.tool === 'weather' ? 'Rain' : step.tool === 'ask' ? '- 3 May\n- 9 May' : 'ok',
+            items: [],
+          },
+        };
+      },
+    });
+    expect(seen).toEqual([
+      'weather now',
+      'Email Dave the weather Rain',
+      'list dates',
+      'Remind me: 3 May',
+      'Remind me: 9 May',
+    ]);
+  });
+});
+
 describe('how many photos are read at once', () => {
   const fast: Conditions = {
     engineParallel: true,

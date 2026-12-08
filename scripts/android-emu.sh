@@ -217,7 +217,37 @@ share() {
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol)
-# Only by name (not in the default list): backup, interp_turns.
+# Only by name (not in the default list): backup, interp_turns, agent.
+
+# Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
+# one before it gave. Text tools only (the emulator has no gallery photos): each ends with the second
+# step's own words on the screen. By name only: `-f flows=agent` on android-emu/agent-<topic>.
+agent_case() {
+  local n
+  n=$(grep -ac '\[agent\] [0-9]* steps' "$LOGS/app.log")
+  ask "$1" || return 1
+  idle 120 || true
+  local seen=0
+  [ "$(grep -ac '\[agent\] [0-9]* steps' "$LOGS/app.log")" -gt "$n" ] && seen=1
+  shot "agent_$2"
+  if [ $seen = 0 ]; then
+    note "agent $2: no plan was written for it"
+    return 1
+  fi
+  texts 2>/dev/null | grep -qE "$3" || { note "agent $2: the screen lacks /$3/"; return 1; }
+  note "agent $2: plan run, the second step used the first one's result"
+}
+flow_agent() {
+  local fail=0
+  # A sum, then a text with the sum in it: the card shows 11.52, nothing is sent without a tap.
+  agent_case 'Work out 18% of 64 and text the answer to Sam' sum_text '11\.52' || fail=1
+  # A sum, then a timer for that many minutes.
+  agent_case 'Work out 15% of 240 and set a timer for that many minutes' sum_timer '36' || fail=1
+  # A condition the model checks: the second step runs only if the first one says so.
+  agent_case 'Check what 7 times 6 is and if it is 42 set an alarm for 6:30' if_alarm '6:30|06:30' || fail=1
+  grep -aE '\[agent\]' "$LOGS/app.log" | cut -c1-160 | sed 's/^/  app: /' | tail -30
+  return $fail
+}
 
 flow_first_run() {
   local i
