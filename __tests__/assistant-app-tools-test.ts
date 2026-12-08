@@ -531,6 +531,29 @@ describe('several things in one request', () => {
     expect(mockDecide.mock.calls.at(-1)![1]).toMatchObject({ file: true, previous: undefined });
   });
 
+  it('with a file docked, a request sorted as my own life lets the file go and is answered plainly', async () => {
+    const left = jest.fn();
+    mockDecide.mockResolvedValue({
+      decision: { kind: 'answer', memory: true },
+      ms: 0,
+      reply: 'memory',
+    });
+    const r = await answer('Where did I park?', null, () => {}, {
+      attached: true,
+      onLeftFile: left,
+    });
+    expect(left).toHaveBeenCalledTimes(1);
+    expect(r.notTool).toBeUndefined();
+    left.mockClear();
+    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+    const about = await answer('What is the total?', null, () => {}, {
+      attached: true,
+      onLeftFile: left,
+    });
+    expect(about.notTool).toBe(true);
+    expect(left).not.toHaveBeenCalled();
+  });
+
   it('said to be one thing after all, it runs as the sorter first read it', async () => {
     mockDecide.mockResolvedValue({
       decision: { kind: 'do', tool: 'timer' },

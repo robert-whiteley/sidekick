@@ -2087,6 +2087,8 @@ export function AskScreen({
         answerQuestion(modelQ, null, onAnswerText, {
           ...opts,
           attached: true,
+          // The request was not about the file: it is undocked and the next questions are plain.
+          onLeftFile: () => closeAttachment(),
           // What "send this" attaches: the kept file, or the picture itself (share.ts).
           attachedFile: att?.keptPath
             ? { path: att.keptPath, name: att.name }
