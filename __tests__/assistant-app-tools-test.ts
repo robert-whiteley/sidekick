@@ -570,6 +570,22 @@ describe('several things in one request', () => {
     expect(mockDecide.mock.calls.at(-1)![1]).toMatchObject({ file: true, previous: undefined });
   });
 
+  it("a question about my own life with a file attached gets the file's matches beside the notes", async () => {
+    mockDecide.mockResolvedValue({
+      decision: { kind: 'answer', memory: true },
+      ms: 0,
+      reply: 'memory',
+    });
+    const part =
+      'From the attached file "walk.mp4" (the parts that best match the question).\n[0:52] Speaker 1: call Priya at 5\n\n';
+    const fileMatches = jest.fn(() => part);
+    await answer('When is Priya mentioned?', null, () => {}, { attached: true, fileMatches });
+    expect(fileMatches).toHaveBeenCalledWith('When is Priya mentioned?');
+    expect(lastPrompt()).toContain(part);
+    // The file answers it, so the prompt never says nothing is kept.
+    expect(lastPrompt()).not.toMatch(/nothing (is )?(kept|saved)/i);
+  });
+
   it('with a file docked, a request sorted as my own life is answered plainly and the file stays', async () => {
     mockDecide.mockResolvedValue({
       decision: { kind: 'answer', memory: true },
