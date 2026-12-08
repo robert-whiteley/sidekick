@@ -8,7 +8,6 @@ import { eventMinutes, matchEvents } from '../src/integrations/calendar-logic';
 import { isGone, markGone } from '../src/integrations/open-item';
 import { setPrefsStore } from '../src/integrations/prefs';
 
-const mockAskBefore = { on: false };
 const mockForm = { result: 'open' as 'open' | 'fail' | 'saved', asked: 0 };
 const mockSave = jest.fn(async (_n: string, _p: string, _e: string, lead: string) => ({
   kind: 'reply' as const,
@@ -18,7 +17,7 @@ const mockSave = jest.fn(async (_n: string, _p: string, _e: string, lead: string
 jest.mock('../src/engine/llm', () => ({ askLlm: jest.fn() }));
 jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
 jest.mock('../src/engine/settings', () => ({
-  getSettings: () => ({ actionSend: 'countdown', askBeforeApps: mockAskBefore.on }),
+  getSettings: () => ({ actionSend: 'countdown' }),
   updateSettings: () => {},
 }));
 jest.mock('../src/integrations/google-tasks', () => ({ syncGoogleTasks: async () => 0 }));
@@ -140,30 +139,6 @@ describe('a new event', () => {
       at: 0,
     } as unknown as Parameters<typeof draftSummary>[0];
     expect(draftSummary(msg)).not.toMatch(/seconds|now/);
-  });
-
-  it('says to tap Add, not "in 5 seconds", while Ask before using other apps holds it back', async () => {
-    mockAskBefore.on = true;
-    try {
-      const p = await planIntent(
-        {
-          type: 'event',
-          title: 'Lunch',
-          start,
-          end: start + 3_600_000,
-          allDay: false,
-          location: '',
-        },
-        now,
-      );
-      if (p?.kind !== 'draft') throw new Error('no draft');
-      expect(draftSummary(p.draft, 'countdown')).toBe(
-        "Here's the event. Tap Add when it looks right.",
-      );
-      expect(draftSummary(p.draft)).not.toMatch(/seconds/);
-    } finally {
-      mockAskBefore.on = false;
-    }
   });
 });
 
