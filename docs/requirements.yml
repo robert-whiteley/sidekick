@@ -792,7 +792,7 @@ requirements:
       - 'PR #241'
       - 'test: __tests__/pending-request-test.ts'
       - 'test: __tests__/send-queue-test.ts'
-    device: 'docs/retest/perf-instant-queue.md and docs/retest/fix-queue-persist-chat.md: DEVICE rows'
+    device: 'docs/retest/perf-instant-queue.md: DEVICE rows (also docs/retest/fix-queue-persist-chat.md)'
     note: ' 7 Dec Pixel 5 session, part 2: perf-instant-queue.md row 1 PARTIAL (home-screen widget, not the tile: chat on screen +347 ms, model ready +1.7 s, sorter prompt +42.8 s, chat prompt +67.7 s; the chat opened scrolled to older messages, not the latest); row 2 needs a person (Quick Settings tile). PR #326 (open) opens the latest messages first.'
   - id: app-instant-open-ms
     req: 'Open to typeable in under 1 s on a Pixel 5: the box, camera, mic and attach work before any model loads; start-up services run after the first frame'
@@ -805,7 +805,7 @@ requirements:
       - 'test: __tests__/after-first-frame-test.ts'
       - 'test: __tests__/db-open-test.ts'
       - 'flow: cold_start'
-    device: 'docs/retest/perf-instant-queue.md and docs/retest/fix-queue-persist-chat.md: DEVICE rows'
+    device: 'docs/retest/perf-instant-queue.md: DEVICE rows (also docs/retest/fix-queue-persist-chat.md)'
     note: 'The re-key to the raw key now uses the native file steps: expo-file-system refused the database folder on Android, so the re-key was undone at every start and the passphrase key derivation was paid at every open (fix-queue-persist-chat.md row 2).'
   - id: app-instant-chat-load
     req: 'The latest messages of the chat show in under 300 ms after the box; the rest loads lazily'
@@ -816,7 +816,7 @@ requirements:
       - 'file: src/features/ask/chat-history.ts'
       - 'test: __tests__/start-times-test.ts'
       - 'flow: cold_start'
-    device: 'docs/retest/perf-instant-queue.md and docs/retest/fix-queue-persist-chat.md: DEVICE rows'
+    device: 'docs/retest/perf-instant-queue.md: DEVICE rows (also docs/retest/fix-queue-persist-chat.md)'
     note: 'Older messages also load when a drag or fling ends at the top (fix-queue-persist-chat.md row 3).'
   - id: app-instant-stt
     req: 'Speech to text ready with the mic while the chat model loads'
