@@ -3381,3 +3381,20 @@ that pick `look` are now counted right: with the live camera off the app looks a
 picture. The photo cases that matter most (translate that, the latest image) are fixed in code and
 the emulator flow `photo_referent` passes on the real model; the list helps the sorter less than
 the code does. Not tried: a clearer header line, or example lines in the list.
+
+**Wording of the list, 8 Dec 2026** (decide bench, 2 runs, main after #433; `RECENT_STYLE` input of model-benches):
+
+| Wording                                                                                | decide  | "that/it/the latest" |
+| -------------------------------------------------------------------------------------- | ------- | -------------------- |
+| plain (old header)                                                                     | 195/223 | 29/36                |
+| clear: says what "that", "it", "the latest" and a correction mean, "usually the first" | 195/223 | 30/36                |
+| clear plus one example line                                                            | 194/223 | 29/36                |
+| object ("that = photo, …" on the first line)                                           | 195/223 | 29/36                |
+
+Only the clearer header lifts (one case) and it is the wording now. The example line and the object
+form do not. Gains have flattened: the remaining misses are the sorter picking a tool by the verb
+(`read_messages` for "Read that out", `reply_message` for "Read the latest one again", `calendar`
+for "Move that to Friday"). "Send that to Chloe" after a photo gets `file_action`, a tool offered
+only with a file just found, so the pick is turned into a plain answer (decide.ts); the message
+tool's `attach` argument would handle it, but the sorter does not pick it. Not changed: a pick that
+cannot act now is not redirected in code, since the sorter's word is the model's decision.
