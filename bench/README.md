@@ -220,6 +220,26 @@ plus filler up to any size, and 50 questions with the expected answer words.
 - Remove: "Recall: remove" / `run=recall-clear` deletes every `bench:` row. Counts of the owner's
   own memories are logged before and after (`[recall] counts …`), never their content.
 
+### Wild recall (`bench/recall/wild.ts`)
+
+What people actually ask a memory device (research: [docs/research/recall-wild.md](../docs/research/recall-wild.md)).
+68 invented memories from every source the app reads (live glances, kept photos, shared-video
+frames, heard conversations and lines, notes, calendar, texts and notifications, contacts) and
+115 questions in 11 categories: where did I leave X, what did the sign / menu /
+whiteboard / receipt say, colour, how many in one picture, who was there, what did X say, the
+address or number someone said, two-source questions, "yesterday afternoon", counts and totals
+across a week, newest-wins updates, and nothing-captured questions that must say so.
+
+- Same loader and runner as above: `run=recall-wild-load&size=1000`, then `run=recall-wild`
+  (`&only=<id prefixes>`, e.g. `only=u-,n-`), then `run=recall-clear`. The summary line adds
+  `byCategory` (right / asked per category).
+- Scoring is `scoreWild` (no model): regexes the answer must (`any`, `all`) and must not (`none`)
+  match, a number (first number for counts, any number for totals), or "say it was not found".
+- `__tests__/recall-wild-test.ts` keeps the fixtures honest: every expected answer is in the memories
+  its question names, a stale answer is only in the older one, totals add up, windows hold.
+- Contacts are stored as notes here (the app reads them live). One-time codes are never stored by the
+  app, so `n-otp` must come back "not found".
+
 ## Research and photo edits (`bench/research/cases.ts`, `src/engine/photo-edit-bench.ts`)
 
 - Research: `sidekick://bench?run=research[&only=<ids>]` — 10 made-up research requests: does the
