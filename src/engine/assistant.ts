@@ -94,6 +94,7 @@ import { ocrPromptLine } from '@/memory/photo-text';
 import { photoTextOrNull } from './photo-ocr';
 import { GETTING_READY, memoryStatus } from './progress';
 import { parkedAnswerData } from './parked-data';
+import { parseLocationQuestion } from './location-logic';
 import { forgottenNote } from '@/integrations/forget-logic';
 import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
@@ -1026,6 +1027,14 @@ async function answerRequest(
   // A tool's own handler, given the words tools.ts wrote for it ("remind me to call Jo at 17:00",
   // "what's the weather in Leeds tomorrow"): never the user's words, which the model read.
   let noPlace: string | null = null;
+  // A question about the car that the sorter sent to memory or chat: the same rows as above.
+  if (
+    !opts?.routed &&
+    !toolData &&
+    parseLocationQuestion(question, new Date())?.kind === 'parked'
+  ) {
+    toolData = (await parkedAnswerData(new Date()).catch(() => null)) ?? toolData;
+  }
   if (opts?.routed && !opts.fileShape) {
     const loc = await answerLocation(question, { offRecord }).catch(() => null);
     // Where the car is: what I told it (facts, notes) and the location track are read together,

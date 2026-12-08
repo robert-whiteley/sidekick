@@ -831,18 +831,23 @@ export async function markFactsScanned(ids: number[]) {
  * "tomorrow" becomes that day's date), then dropped if it has no value, says nothing new, or
  * goes against a fact the owner saved (fact-extraction.ts newFacts).
  */
-export async function suggestFacts(facts: (string | { text: string; at?: number })[]) {
+export async function suggestFacts(
+  facts: (string | { text: string; at?: number; told?: boolean })[],
+) {
   const now = Date.now();
   const dated = facts.map((f) => {
-    const { text, at = now } = typeof f === 'string' ? { text: f } : f;
-    return { text: withRealDates(text, new Date(at)), at };
+    const { text, at = now, told = false } = typeof f === 'string' ? { text: f } : f;
+    return { text: withRealDates(text, new Date(at)), at, told };
   });
   const fresh = newFacts(
     dated.map((d) => d.text),
     await savedFacts(),
   );
-  for (const text of fresh)
-    await saveFact(text, 'suggested', dated.find((d) => d.text === text)!.at);
+  // Said to the assistant by the owner: kept as told, like the remember tool. Overheard: suggested.
+  for (const text of fresh) {
+    const d = dated.find((x) => x.text === text)!;
+    await saveFact(text, d.told ? 'saved' : 'suggested', d.at);
+  }
 }
 
 /** Saves a photo question: the original image is kept so detail questions can re-read it. */

@@ -49,7 +49,12 @@ export function inferFactsIfIdle(): Promise<void> {
     const kept = sensitiveOk ? facts : await withoutPrivate(facts, 'checks');
     if (cancelled) return;
     // Each fact is dated from when its line was said ("tomorrow" → that day's date).
-    await suggestFacts(kept.map((f) => ({ text: f, at: saidAt(f, lines) })));
+    await suggestFacts(
+      kept.map((f) => {
+        const at = saidAt(f, lines);
+        return { text: f, at, told: lines.some((l) => l.at === at && l.toAssistant) };
+      }),
+    );
     await markFactsScanned(lines.map((l) => l.id));
   })()
     .catch((e) => {
