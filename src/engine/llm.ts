@@ -20,8 +20,11 @@ import {
   CALIBRATION_MAX_TOKENS,
   CALIBRATION_PROMPT,
   type Measurement,
+  choiceFrom,
   orderBySaved,
+  parseChoice,
   pickFastest,
+  typicalMs,
 } from './backend-choice';
 import type { ChatStart } from './conversation';
 import { llmCandidates } from './llm-candidates';
@@ -30,7 +33,10 @@ import { SYSTEM_PROMPT } from './prompts';
 import { errorLabel } from './log';
 import { startTimes } from './start-times';
 
-const SAVED_KEY = 'llm.backend.v1';
+// v2 holds a JSON record with the chip and model it was measured on (backend-choice.ts). v1 held
+// the bare backend name, measured when the GPU could not load on a Pixel 5; it is not read again.
+const SAVED_KEY = 'llm.backend.v2';
+const OLD_SAVED_KEY = 'llm.backend.v1';
 
 let loaded: LlmLoadResult | null = null;
 let loading: Promise<LlmLoadResult> | null = null;
@@ -249,12 +255,19 @@ export const llmLoadCount = () => loads;
 
 /** Which backend this phone settled on, if it has calibrated. */
 export function savedBackend(): LlmBackend | null {
-  return SidekickNative.kvGet(SAVED_KEY) as LlmBackend | null;
+  const raw = SidekickNative.kvGet(SAVED_KEY);
+  if (!raw) return null;
+  try {
+    return (JSON.parse(raw) as { backend: LlmBackend }).backend ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Forget the calibration so the next load measures every chip again. */
 export function resetBackendChoice() {
   SidekickNative.kvSet(SAVED_KEY, null);
+  SidekickNative.kvSet(OLD_SAVED_KEY, null);
 }
 
 /**
@@ -312,11 +325,15 @@ export function ensureLlm(onStatus?: (s: string) => void): Promise<LlmLoadResult
 async function load(onStatus?: (s: string) => void): Promise<LlmLoadResult> {
   const { soc } = SidekickNative.getDeviceInfo();
   const cands = llmCandidates(soc, modelsDir());
-  const saved = savedBackend();
+  const raw = SidekickNative.kvGet(SAVED_KEY);
+  const saved = parseChoice(raw, soc, cands);
   if (saved) {
     onStatus?.('Loading model…');
-    return SidekickNative.llmLoad(orderBySaved(cands, saved));
+    const speeds = saved.tried.map((t) => `${t.backend} ${t.read}/${t.write}`).join(' ');
+    console.log(`[llm] saved choice ${saved.backend} (read/s write/s: ${speeds})`);
+    return SidekickNative.llmLoad(orderBySaved(cands, saved.backend));
   }
+  if (raw) console.log('[llm] saved chip choice is for another phone or model; testing again');
   const results: Measurement[] = [];
   for (const c of cands) {
     if (!SidekickNative.fileExists(c.modelPath)) continue;
@@ -328,7 +345,7 @@ async function load(onStatus?: (s: string) => void): Promise<LlmLoadResult> {
       });
       results.push({ candidate: c, stats });
       console.log(
-        `[llm] ${c.backend}: read ${stats.prefillTokensPerSec.toFixed(0)}/s write ${stats.decodeTokensPerSec.toFixed(1)}/s`,
+        `[llm] ${c.backend}: read ${stats.prefillTokensPerSec.toFixed(0)}/s write ${stats.decodeTokensPerSec.toFixed(1)}/s typical ${Math.round(typicalMs(stats))} ms`,
       );
     } catch (e) {
       console.log(`[llm] ${c.backend} unusable: ${errorLabel(e)}`);
@@ -337,7 +354,9 @@ async function load(onStatus?: (s: string) => void): Promise<LlmLoadResult> {
   }
   const best = pickFastest(results);
   if (!best) throw new Error('No chip on this phone could run the model.');
-  SidekickNative.kvSet(SAVED_KEY, best.candidate.backend);
+  SidekickNative.kvSet(SAVED_KEY, JSON.stringify(choiceFrom(results, best, soc, Date.now())));
+  const tried = results.map((r) => r.candidate.backend).join(' ');
+  console.log(`[llm] chosen ${best.candidate.backend} of ${tried}`);
   onStatus?.('Loading model…');
   return SidekickNative.llmLoad(orderBySaved(cands, best.candidate.backend));
 }

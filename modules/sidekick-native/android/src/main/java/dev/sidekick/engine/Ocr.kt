@@ -51,8 +51,9 @@ object Ocr {
   fun read(detPath: String, recPath: String, dictPath: String, photoPath: String): List<Line> {
     val m = load(detPath, recPath, dictPath)
     val img = ModelImage.decodeUpright(photoPath, DECODE_EDGE) ?: return emptyList()
+    val t0 = System.nanoTime()
     try {
-      return readImage(m, img)
+      return readImage(m, img).also { Hw.log("ocr-read", "backend" to "cpu", "lines" to it.size, "ms" to (System.nanoTime() - t0) / 1_000_000) }
     } finally {
       img.recycle()
       scheduleIdleUnload()
@@ -129,6 +130,7 @@ object Ocr {
       OrtShim.release(det)
       throw e
     }
+    Hw.log("ocr", "backend" to "cpu", "threads" to threads)
     return Models(det, rec, chars, key).also { models = it }
   }
 

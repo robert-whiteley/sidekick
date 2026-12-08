@@ -44,3 +44,56 @@ export function orderBySaved(cands: LlmCandidate[], saved: LlmBackend | null): L
   const first = cands.filter((c) => c.backend === saved);
   return [...first, ...cands.filter((c) => c.backend !== saved)];
 }
+
+/**
+ * What this phone measured, kept so the next start loads the winner without testing again. It
+ * carries the chip and model it was measured with: a record made for another phone (a restored
+ * backup) or another model file is ignored and the chips are timed again.
+ */
+export type SavedChoice = {
+  backend: LlmBackend;
+  soc: string;
+  model: string;
+  /** Estimated ms for the typical question on the winner, and every tested chip's speeds. */
+  typicalMs: number;
+  tried: { backend: LlmBackend; read: number; write: number }[];
+  at: number;
+};
+
+export function choiceFrom(
+  results: Measurement[],
+  best: Measurement,
+  soc: string,
+  now: number,
+): SavedChoice {
+  return {
+    backend: best.candidate.backend,
+    soc,
+    model: best.candidate.modelPath.split('/').pop() ?? '',
+    typicalMs: Math.round(typicalMs(best.stats)),
+    tried: results.map((r) => ({
+      backend: r.candidate.backend,
+      read: Math.round(r.stats.prefillTokensPerSec),
+      write: Math.round(r.stats.decodeTokensPerSec * 10) / 10,
+    })),
+    at: now,
+  };
+}
+
+/** The saved choice if it is a valid record made on this chip with a model file in [cands]. */
+export function parseChoice(
+  raw: string | null,
+  soc: string,
+  cands: LlmCandidate[],
+): SavedChoice | null {
+  if (!raw) return null;
+  try {
+    const c = JSON.parse(raw) as SavedChoice;
+    if (typeof c.backend !== 'string' || c.soc !== soc) return null;
+    const files = new Set(cands.map((x) => x.modelPath.split('/').pop()));
+    if (!files.has(c.model)) return null;
+    return c;
+  } catch {
+    return null;
+  }
+}

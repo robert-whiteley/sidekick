@@ -1,4 +1,10 @@
-import { orderBySaved, pickFastest, typicalMs } from '../src/engine/backend-choice';
+import {
+  choiceFrom,
+  orderBySaved,
+  parseChoice,
+  pickFastest,
+  typicalMs,
+} from '../src/engine/backend-choice';
 import type { LlmCandidate, LlmStats } from '../modules/sidekick-native';
 
 const stats = (read: number, write: number): LlmStats => ({
@@ -41,4 +47,31 @@ test('saved backend goes first, others stay as fallbacks', () => {
     'gpu',
   ]);
   expect(orderBySaved([gpu, cpu], null)).toEqual([gpu, cpu]);
+});
+
+describe('the choice kept per phone', () => {
+  const results = [
+    { candidate: gpu, stats: stats(147, 3.6) },
+    { candidate: cpu, stats: stats(77, 5.9) },
+  ];
+  const best = results[1];
+
+  test('it records the winner with every chip tried, and reads back on the same phone', () => {
+    const c = choiceFrom(results, best, 'lito', 1000);
+    expect(c.backend).toBe('cpu');
+    expect(c.model).toBe('m');
+    expect(c.tried).toEqual([
+      { backend: 'gpu', read: 147, write: 3.6 },
+      { backend: 'cpu', read: 77, write: 5.9 },
+    ]);
+    expect(parseChoice(JSON.stringify(c), 'lito', [cpu, gpu])?.backend).toBe('cpu');
+  });
+
+  test('a record from another chip, another model file, or an old bare name is ignored', () => {
+    const c = JSON.stringify(choiceFrom(results, best, 'lito', 1000));
+    expect(parseChoice(c, 'tensor', [cpu])).toBeNull();
+    expect(parseChoice(c, 'lito', [{ modelPath: '/x/other.litertlm', backend: 'cpu' }])).toBeNull();
+    expect(parseChoice('cpu', 'lito', [cpu])).toBeNull();
+    expect(parseChoice(null, 'lito', [cpu])).toBeNull();
+  });
 });
