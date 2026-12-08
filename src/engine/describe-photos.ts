@@ -106,6 +106,7 @@ export async function captionOneFrame(busy: boolean): Promise<boolean> {
       await savePhotoDescription(next.id, null);
       return;
     }
+    const t0 = Date.now();
     if (plan === 'load') await ensureLlm();
     if (cancelled) return;
     const { text } = await askLlmInBackground(
@@ -117,7 +118,7 @@ export async function captionOneFrame(busy: boolean): Promise<boolean> {
     if (cancelled) return; // a question interrupted: caption this frame again later
     await savePhotoDescription(next.id, parseDescription(text));
     captionsThisCharge++;
-    console.log(`[frames] captioned ${next.id}`);
+    console.log(`[frames] captioned ${next.id} in ${Date.now() - t0} ms (${plan})`);
     done = true;
   })()
     .catch((e) => console.log(`[frames] caption failed: ${errorLabel(e)}`))

@@ -22,16 +22,13 @@ import {
 } from './frames';
 import {
   bundlePrompt,
-  confidenceThreshold,
-  confidentMatches,
   imageQuestion,
   alternatesOf,
   chatMedia,
   lookPlan,
-  mergeSpaces,
-  needsVerify,
   rank,
   sightings,
+  SIGHTING_GAP_MS,
   countReply,
   glanceCount,
   glancePicks,
@@ -42,13 +39,13 @@ import {
   spanSummary,
   summaryPictures,
   spread,
-  verifyKeeps,
   verifySays,
   type Bundle,
   type HeardLine,
   type LookArgs,
   type SortMode,
 } from './recall-logic';
+import { countAcrossFrames, fuse, type Fused } from './fusion-logic';
 import { embedTextFast } from '@/engine/fast-embed';
 import { MOTION_REACH_MS, motionText } from '@/engine/location-logic';
 import { fixesBetween } from './places-store';
@@ -153,7 +150,9 @@ const EMPTY = (mode: 'live' | 'recall', sort: SortMode): RecallResult => ({
 
 /** Matches shown/considered per question; the model sees at most frameWindow images. */
 const TOP_K = 6;
-const VERIFY_MAX = 2;
+const VERIFY_MAX = 3;
+/** A count looks in at most this many frames (the best of them when none stood out). */
+const COUNT_LOOKS = 10;
 /** Model looks a count spends on the glances (seconds each on a phone). */
 const GLANCE_LOOKS = 12;
 /**
@@ -227,38 +226,49 @@ export async function recallContext(
       ? await deps.nearestGlances(fastVec, win).catch(() => [])
       : [];
   const worded: FrameHit[] = what && deps.words ? await deps.words(what, win).catch(() => []) : [];
-  // Each space is gated on its own crowd of similarities (their numbers aren't comparable). A
-  // count keeps every frame above the threshold, not only those near the best match: the gates
-  // passed one after another are not all as like the words as the clearest one (video_walk R4
-  // counted 1 of 5 gates, 7 Dec).
-  const gate = (hits: FrameHit[]) => {
-    const sims = hits.map((h) => h.sim);
-    if (!counting) return confidentMatches(hits.slice(0, 60), sims);
-    const threshold = confidenceThreshold(sims);
-    return hits.slice(0, 60).filter((h) => h.sim >= threshold);
-  };
-  const spaces = [gate(hitsA), gate(hitsB), gate(hitsC), worded].filter((l) => l.length);
-  const threshold = confidenceThreshold((hitsA.length ? hitsA : hitsB).map((h) => h.sim));
+  // Each space (the two picture models, the glances, the words read in the frames) ranks the frames
+  // on its own; the ranks are fused, and a frame is a match when some space puts it far above that
+  // space's own crowd of similarities (fusion-logic.ts: the bar moves with the question and the
+  // space, and neighbouring frames lend each other evidence). No number is compared across spaces.
+  const fused = fuse<FrameHit>([
+    { name: 'big', hits: hitsA },
+    { name: 'fast', hits: hitsB },
+    { name: 'glances', hits: hitsC },
+    { name: 'words', hits: worded, exact: true },
+  ]);
   const best = Math.max(0, ...hitsA.map((h) => h.sim), ...hitsB.map((h) => h.sim));
   const bestGlance = Math.max(0, ...hitsC.map((h) => h.sim));
   console.log(
-    `[recall] search ingested=${ingested} big=${hitsA.length} fastq=${fastVec ? 'ok' : 'none'} fast=${hitsB.length} glances=${hitsC.length} words=${worded.length} best=${best.toFixed(2)} glance=${bestGlance.toFixed(2)} confident=${spaces.map((l) => l.length).join('/') || 'none'}`,
+    `[recall] search ingested=${ingested} big=${hitsA.length} fastq=${fastVec ? 'ok' : 'none'} fast=${hitsB.length} glances=${hitsC.length} words=${worded.length} best=${best.toFixed(2)} glance=${bestGlance.toFixed(2)} confident=${fused.confident.length} votes=${fused.confident[0]?.votes ?? 0}`,
   );
-  let matches: FrameHit[] = spaces.length > 1 ? mergeSpaces(spaces) : (spaces[0] ?? []);
-  // Nothing stood out from the crowd: in a small store where the thing is in many frames (the
-  // keys in most of a short video) nothing can stand out, though the best frames hold it. The
-  // nearest few are then checked by Gemma looking at them, which decides (video_keys K1–K3,
-  // video_desk D1: best 0.76, confident none, 7 Dec).
+  // The matches in fused order; `sim` is their share of the best fused score, so ranking and
+  // "near the best" read one scale (each space's own similarities are on its own).
+  const topScore = fused.all[0]?.score || 1;
+  const share = (f: Fused<FrameHit>): FrameHit => ({ ...f, sim: f.score / topScore });
+  let matches: FrameHit[] = fused.confident.map(share);
+  // The match is sure when two spaces (or the words) found it; one space alone can be a look-alike
+  // (a giraffe question matched a sign: every question with nothing to find had one space only).
+  // Sure: two spaces agree on a frame, or the words read in it match (an exact hit stands alone).
+  const sure = fused.confident.some((f) => f.votes >= 2 || f.exact);
+  // Nothing stood out, or one space alone found it: the nearest few are checked by Gemma looking at
+  // them, which decides (video_keys K1–K3, video_desk D1: best 0.76, confident none, 7 Dec).
   let unsure = false;
-  if (!matches.length && what && plan.includes('verify')) {
+  if (what && plan.includes('verify') && !counting && (!matches.length || !sure)) {
     const seen = new Set<number>();
-    matches = [...hitsA, ...hitsB, ...hitsC]
-      .sort((a, b) => b.sim - a.sim)
+    const pool = matches.length ? matches : fused.all.map(share);
+    matches = pool
       .filter((h) => h.path && !seen.has(h.id) && !!seen.add(h.id))
       .slice(0, VERIFY_MAX);
     unsure = matches.length > 0;
-    if (unsure) console.log(`[recall] none stood out: checking the nearest ${matches.length}`);
+    if (unsure) console.log(`[recall] not sure: checking the nearest ${matches.length}`);
   }
+  // A count has no bar to lean on for a thing the picture models barely see (cars crossing a
+  // road): when no frame stood out, its best frames are the ones Gemma counts in.
+  if (counting && what && !matches.length)
+    matches = fused.all
+      .map(share)
+      .filter((h) => h.path)
+      .slice(0, COUNT_LOOKS);
 
   // Browse by time: "what did I see this morning" with nothing to find. These are picked by
   // time, not by a match, so there is nothing for Gemma to check.
@@ -303,44 +313,57 @@ export async function recallContext(
   const glancing = glances.length >= 2;
   const countLooks = counting && !!deps.count && !glancing;
   let inOnePicture: number | null = null;
-  if (
-    plan.includes('verify') &&
-    !browsed &&
-    what &&
-    !glancing &&
-    (countLooks || unsure || needsVerify(ranked, threshold))
-  ) {
+  // Gemma counts in the frames the search found (at most COUNT_LOOKS, spread through time): a frame
+  // with none drops out, and the frames' counts are put together as they come into view, a thing
+  // still in view counting once (countAcrossFrames). The picture models find the frames; the model
+  // that can read a picture does the counting.
+  let counted = false;
+  if (countLooks && plan.includes('verify') && !browsed && what) {
+    const picks = spread(
+      matches.filter((h) => h.path).sort((a, b) => a.at - b.at),
+      COUNT_LOOKS,
+    );
+    const looks: { at: number; n: number | null }[] = [];
+    const none = new Set<number>();
+    for (const [i, m] of picks.entries()) {
+      onStep?.(`Counting in picture ${i + 1} of ${picks.length}…`);
+      const n = countReply(await deps.count!(m.path!, what).catch(() => ''));
+      console.log(`[recall] count look ${i + 1}: ${n ?? 'no number'}`);
+      looks.push({ at: m.at, n });
+      if (n === 0) none.add(m.id);
+    }
+    looked = picks.length;
+    const total = countAcrossFrames(looks, SIGHTING_GAP_MS);
+    console.log(`[recall] counted over ${picks.length} frames: ${total ?? 'none'}`);
+    if (total != null && total > 0) {
+      inOnePicture = total;
+      counted = true;
+      groups = groups.filter((g) => !none.has(g.id));
+      ranked = ranked.filter((m) => !none.has(m.id));
+    } else if (total === 0) {
+      // Not one in any of them: nothing seen (the matches were like the words, not the thing).
+      ranked = [];
+      groups = [];
+    }
+  }
+  if (plan.includes('verify') && !browsed && what && !glancing && !counting && unsure) {
     const rejected = new Set<number>();
     const checked: FrameHit[] = [];
     looked = 0;
-    // One frame confirmed answers where or when; a count needs each one looked at. Each look is
-    // a model pass over a picture, seconds on the Pixel 5, where answers took 39 to 53 s against
-    // a 28 s target (7 Dec 2026).
+    // One frame confirmed answers where or when. Each look is a model pass over a picture,
+    // seconds on the Pixel 5, where answers took 39 to 53 s against a 28 s target (7 Dec 2026).
     let confirmed = false;
     for (const [i, m] of ranked.entries()) {
-      if (confirmed && !plan.includes('count')) {
-        if (!unsure) checked.push(m);
-        continue;
-      }
+      if (confirmed) continue;
       if (i >= VERIFY_MAX || !m.path) {
         checked.push(m);
         continue;
       }
       looked++;
-      const keep = countLooks
-        ? await deps.count!(m.path, what)
-            .then((reply) => {
-              const n = countReply(reply);
-              // Each picture's count, for reading a count miss on the emulator (video_count C3*).
-              console.log(`[recall] count look ${looked}: ${n ?? 'no number'}`);
-              if (n != null && n > 0) inOnePicture = Math.max(inOnePicture ?? 0, n);
-              return n == null ? !unsure : n > 0;
-            })
-            .catch(() => !unsure)
-        : await deps
-            .look(m.path, what)
-            .then(unsure ? verifySays : verifyKeeps)
-            .catch(() => !unsure);
+      const keep = await deps
+        .look(m.path, what)
+        .then(verifySays)
+        .catch(() => false);
       if (keep) checked.push(m);
       else rejected.add(m.id);
       confirmed ||= keep;
@@ -416,7 +439,7 @@ export async function recallContext(
   const top = ranked[0];
   // Over the glances the count is theirs (they see what the sightings saw, and more).
   const count = counting
-    ? glanced
+    ? glanced || counted
       ? inOnePicture!
       : seenCount(groups.length, inOnePicture)
     : undefined;
