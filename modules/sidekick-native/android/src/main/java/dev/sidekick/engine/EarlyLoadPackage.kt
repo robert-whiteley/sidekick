@@ -45,6 +45,9 @@ object EarlyLoad {
 
   fun start(ctx: Context) {
     if (!started.compareAndSet(false, true)) return
+    // First of all: Listen's mic opens now when Listen was on, not after the JS has started
+    // (EarlyListen); the speech models load on the mic's own thread and what is heard waits for them.
+    EarlyListen.atStart(ctx)
     // Beside the chat model, not behind it: the mic must not wait for the chat model's ~3 s load
     // or the ~30 s the sorter's prompt takes after it (SpeechAtStart says when this loads at all).
     Thread({ SpeechAtStart.atStart(ctx) }, "sidekick-speech-start").apply { isDaemon = true }.start()

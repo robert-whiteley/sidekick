@@ -110,6 +110,9 @@ Google's rule for new personal accounts: **12+ testers opted in for 14 days in a
 - [ ] Google Cloud Console (Sidekick project) → Google Auth Platform → Clients → **Create client** →
       Android → package `app.ondevice.sidekick` → paste the SHA-1 → Create. Keep the existing client.
       Without it, Gmail / Tasks / Drive sign-in fails in the Play-installed app.
+- [ ] For the replay (debug) build on a test phone: a second Android client for package
+      `app.ondevice.sidekick.replay` with the debug SHA-1, and your account as a test user. Steps and values:
+      `docs/store/oauth-verification.md`, "Replay and other debug builds".
 
 ## 9. Google sign-in approval (Gmail send, Tasks, Drive backup; only these features wait on it)
 

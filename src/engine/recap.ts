@@ -212,6 +212,15 @@ async function recapMedia(span: { from: number; to: number }, scenes: RecapScene
   return [strip];
 }
 
+/**
+ * The recap's pictures over [from, to), for a camera look that summarises a span (recall.ts):
+ * the same choice as a recap's strip, so the user sees them whichever tool answered.
+ */
+export async function recapStrip(from: number, to: number): Promise<ChatMedia[] | undefined> {
+  const scenes = await scenesBetween(from, to).catch(() => []);
+  return recapMedia({ from, to }, scenes);
+}
+
 export type RecapAnswer = { text: string; ms: number; local: boolean; media?: ChatMedia[] };
 
 /**

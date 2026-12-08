@@ -4,6 +4,8 @@
  * __tests__/weather-logic-test.ts. Network in weather.ts, only when Online lookup is on.
  */
 
+import type { Sky, WeatherCard } from '@/engine/cards';
+
 export const MET_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/compact';
 /**
  * MET's terms: requests must name the application; a contact email or website is recommended
@@ -12,7 +14,11 @@ export const MET_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/compa
  */
 export const MET_USER_AGENT = 'SidekickApp/1.0 (on-device assistant app)';
 export const MET_CREDIT = 'Based on data from MET Norway';
-export const MET_SOURCE_URL = 'https://api.met.no/';
+/**
+ * The page the weather source links to: MET Norway's own website, which opens in any browser.
+ * Never the api.met.no host: that is the data service, and it answers a browser with 403.
+ */
+export const MET_SOURCE_URL = 'https://www.met.no/en';
 
 /** About 1 km: enough for a forecast, not an exact position (MET allows up to 4 decimals). */
 export function roundCoord(x: number): number {
@@ -194,10 +200,21 @@ export function describeForecast(
   now: Date,
   opts: { place?: string | null; fahrenheit?: boolean; mph?: boolean } = {},
 ): string {
+  return describeParts(f, q, now, opts).text;
+}
+
+/** The words, and just their rain and wind part (what a weather card says under its figures). */
+export function describeParts(
+  f: Forecast,
+  q: WeatherQuestion,
+  now: Date,
+  opts: { place?: string | null; fahrenheit?: boolean; mph?: boolean } = {},
+): { text: string; note: string } {
   const span = spanFor(q.when, now);
   const hs = hours(f).filter((h) => h.at >= span.from && h.at < span.to);
   const where = opts.place ? ` in ${opts.place}` : '';
-  if (!hs.length) return `I don't have a forecast${where} for ${span.label} yet.`;
+  if (!hs.length)
+    return { text: `I don't have a forecast${where} for ${span.label} yet.`, note: '' };
   const deg = (c: number) =>
     opts.fahrenheit ? `${Math.round((c * 9) / 5 + 32)}°F` : `${Math.round(c)}°C`;
   const temps = hs.map((h) => h.temp).filter((x): x is number => x != null);
@@ -247,9 +264,13 @@ export function describeForecast(
       Math.abs(b.at - now.getTime()) < Math.abs(a.at - now.getTime()) ? b : a,
     );
     const words = symbolWords(cur.symbol);
-    return `Now${where}: ${cur.temp != null ? deg(cur.temp) : ''}${words ? `, ${words}` : ''}. ${rainy.length ? rainText : ''}${windy}`
-      .replace(/\s+/g, ' ')
-      .trim();
+    const note = `${rainy.length ? rainText : ''}${windy}`.trim();
+    return {
+      text: `Now${where}: ${cur.temp != null ? deg(cur.temp) : ''}${words ? `, ${words}` : ''}. ${rainy.length ? rainText : ''}${windy}`
+        .replace(/\s+/g, ' ')
+        .trim(),
+      note,
+    };
   }
   const range = temps.length
     ? hi - lo >= 2
@@ -257,7 +278,10 @@ export function describeForecast(
       : `around ${deg((hi + lo) / 2)}`
     : '';
   const head = `${span.label[0].toUpperCase()}${span.label.slice(1)}${where}: ${[sky, range].filter(Boolean).join(', ')}.`;
-  return q.rain ? `${rainText} ${head}${windy}` : `${head} ${rainText}${windy}`;
+  return {
+    text: q.rain ? `${rainText} ${head}${windy}` : `${head} ${rainText}${windy}`,
+    note: `${rainText}${windy}`.trim(),
+  };
 }
 
 /** Response caching (MET: never ask again before Expires; send If-Modified-Since). */
@@ -276,4 +300,96 @@ export function cacheKey(lat: number, lon: number): string {
 export function expiresAt(header: string | null, now: number): number {
   const t = header ? Date.parse(header) : NaN;
   return Number.isFinite(t) ? t : now + 30 * 60_000;
+}
+
+// --- The weather card ---
+
+/** MET symbol code → the sky as an icon. */
+export function skyOf(code: string | undefined): Sky {
+  const night = !!code && /_night$/.test(code);
+  const c = (code ?? '').replace(/_(day|night|polartwilight)$/, '');
+  if (/thunder/.test(c)) return 'storm';
+  if (/sleet/.test(c)) return 'sleet';
+  if (/snow/.test(c)) return 'snow';
+  if (/rain/.test(c)) return /^light/.test(c) ? 'drizzle' : 'rain';
+  if (c === 'fog') return 'fog';
+  if (c === 'cloudy') return 'cloud';
+  if (c === 'partlycloudy') return night ? 'partlyNight' : 'partly';
+  return night ? 'clearNight' : 'clear';
+}
+
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const HOURS_SHOWN = 6;
+const DAYS_SHOWN = 5;
+
+/**
+ * The forecast as a card: the temperature and sky for what was asked, a strip of hours across it
+ * and the days ahead with their high and low. [note] is the sentence about rain and wind.
+ */
+export function weatherCard(
+  f: Forecast,
+  q: WeatherQuestion,
+  now: Date,
+  opts: { place?: string | null; fahrenheit?: boolean; note?: string } = {},
+): WeatherCard | null {
+  const span = spanFor(q.when, now);
+  const all = hours(f);
+  const hs = all.filter((h) => h.at >= span.from && h.at < span.to);
+  if (!hs.length) return null;
+  const deg = (c: number) => Math.round(opts.fahrenheit ? (c * 9) / 5 + 32 : c);
+  const temps = hs.map((h) => h.temp).filter((x): x is number => x != null);
+  const cur = hs.reduce((a, b) =>
+    Math.abs(b.at - now.getTime()) < Math.abs(a.at - now.getTime()) ? b : a,
+  );
+  const mid = hs[Math.floor(hs.length / 2)];
+  const shown = q.when === 'now' ? cur : mid;
+  const step = Math.max(1, Math.ceil(hs.length / HOURS_SHOWN));
+  const rows = hs
+    .filter((h, i) => i % step === 0 && h.temp != null)
+    .slice(0, HOURS_SHOWN)
+    .map((h) => ({
+      at: hhmm(h.at),
+      temp: deg(h.temp!),
+      sky: skyOf(h.symbol),
+      ...(h.rainMm >= 0.1 ? { rainMm: Math.round(h.rainMm * 10) / 10 } : {}),
+    }));
+  // The days ahead, in the phone's days: high and low of the readings, the sky at midday.
+  const byDay = new Map<string, Hour[]>();
+  for (const h of all) {
+    const d = new Date(h.at);
+    const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    byDay.set(key, [...(byDay.get(key) ?? []), h]);
+  }
+  const days = [...byDay.values()]
+    .filter((d) => d.some((h) => h.temp != null))
+    .slice(0, DAYS_SHOWN)
+    .map((d) => {
+      const t = d.map((h) => h.temp).filter((x): x is number => x != null);
+      const noon = d.reduce((a, b) =>
+        Math.abs(new Date(b.at).getHours() - 12) < Math.abs(new Date(a.at).getHours() - 12) ? b : a,
+      );
+      return {
+        day: DAY_NAMES[new Date(d[0].at).getDay()],
+        hi: deg(Math.max(...t)),
+        lo: deg(Math.min(...t)),
+        sky: skyOf(noon.symbol),
+      };
+    });
+  const label = span.label[0].toUpperCase() + span.label.slice(1);
+  return {
+    type: 'weather',
+    ...(opts.place ? { place: opts.place } : {}),
+    when: label,
+    unit: opts.fahrenheit ? 'F' : 'C',
+    ...(q.when === 'now' && cur.temp != null
+      ? { temp: deg(cur.temp) }
+      : temps.length
+        ? { temp: deg(Math.max(...temps)), lo: deg(Math.min(...temps)) }
+        : {}),
+    sky: skyOf(shown.symbol),
+    words: symbolWords(shown.symbol).replace(/^./, (c) => c.toUpperCase()),
+    ...(opts.note ? { note: opts.note } : {}),
+    hours: rows,
+    days: days.length > 1 ? days : [],
+  };
 }

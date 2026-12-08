@@ -77,6 +77,17 @@ export function answerNowPrompt(question: string): string {
   return `No closer look is possible. Answer from what you can see in the photo, and say what you could not make out.\n${question}`;
 }
 
+/**
+ * A reply that asked for a closer look where none can be given (no photo with this question, or
+ * one too small to enlarge): the model's chat keeps its earlier LOOK replies, and a later
+ * question without a photo was answered with the bare word (android-emu video_signs L8, 7 Dec).
+ */
+export function noLookPrompt(question: string, photo: boolean): string {
+  return photo
+    ? answerNowPrompt(question)
+    : `There is no photo to enlarge. Answer in words.\n${question}`;
+}
+
 /** What may follow LOOK in a request: a number, with punctuation or the word for a part. */
 const AFTER = String.raw`(?:[\s:=#([.,;)\]\d]|part|picture)*`;
 /** The reply's first line is the request (the model sometimes adds a sentence under it). */

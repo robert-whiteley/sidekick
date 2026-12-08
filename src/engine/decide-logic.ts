@@ -515,7 +515,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
  * offered by its name alone.
  */
 const COLD_GLOSS: Record<string, string> = {
-  make_picture: 'draw a new picture',
+  make_picture: 'draw a new picture (not a chart)',
   find_on_phone: "find a photo or file in the phone's gallery or folders",
   last_photo: 'the photo just taken or sent here',
   show_saved: "show Sidekick's saved people, facts, notes, to-dos",
@@ -563,7 +563,7 @@ const COLD_GLOSS: Record<string, string> = {
   camera_setting:
     'how the live camera works: front or back (selfie), wide or tele lens, zoom, flash, brightness, self-timer, fewer pictures, detail',
   app_setting:
-    "Sidekick's own settings and permissions (online lookup, listening, privacy, voices, models, being the phone's assistant), or delete what Sidekick saved (the last hour, today, everything)",
+    "Sidekick's own settings and permissions (online lookup, listening, privacy, voices, models, being the phone's assistant), or forget what Sidekick saved (last 10 minutes, hour, today, everything)",
   missed: 'my unread notifications; clear or snooze them',
   feedback: 'a complaint, bug or wish about Sidekick',
   calculate: 'work out a sum',
@@ -715,6 +715,9 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['What is the price of gold right now?', 'lookup'],
   ["What's in the news about AI today?", 'news'],
   ['When does my insurance renew?', 'memory'],
+  // Files read earlier or on the phone are not the web (emulator h2h F08, F13: both went to lookup).
+  ['Which of my two Acme invoices is bigger?', 'find_on_phone'],
+  ['What did that rowing club letter say the fee was?', 'memory'],
   ['Email me a list of fun facts', 'answer'],
   ['My timer went off late yesterday', 'answer'],
   ['What does the word reminder mean?', 'answer'],

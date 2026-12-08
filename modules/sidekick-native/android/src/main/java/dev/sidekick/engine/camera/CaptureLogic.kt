@@ -14,9 +14,14 @@ import kotlin.math.min
  * Skips near-identical frames. A frame is reduced to a small brightness grid; it is kept when its
  * mean difference from the last kept frame (after removing overall brightness, so auto-exposure
  * alone doesn't count) is at least [threshold] (0..1), or when [maxGapMs] has passed since the last
- * kept frame (so a still scene still has a keyframe at least once a minute).
+ * kept frame (so a still scene still has a keyframe at least every [DEFAULT_GAP_MS]). A small thing moving (keys set
+ * down, a hand reaching) changes only a few cells of the grid, so the threshold is low: recalling
+ * where an object was needs a frame near the moment, not one a minute later.
  */
-class FrameDedupe(var threshold: Float = 0.04f, var maxGapMs: Long = 60_000) {
+class FrameDedupe(
+  var threshold: Float = DEFAULT_THRESHOLD,
+  var maxGapMs: Long = DEFAULT_GAP_MS,
+) {
   private var last: FloatArray? = null
   private var lastAt = Long.MIN_VALUE
 
@@ -46,6 +51,12 @@ class FrameDedupe(var threshold: Float = 0.04f, var maxGapMs: Long = 60_000) {
   }
 
   companion object {
+    /** Scene change that makes a frame new (mean grid difference, 0..1). */
+    const val DEFAULT_THRESHOLD = 0.02f
+
+    /** The longest a still scene goes without a keyframe: a minimum rate of about 7 an hour per minute. */
+    const val DEFAULT_GAP_MS = 8_000L
+
     /** Brightness grid with its mean removed, scaled to 0..1. */
     fun signature(luma: IntArray): FloatArray {
       if (luma.isEmpty()) return FloatArray(0)
@@ -312,6 +323,22 @@ object Retention {
 }
 
 /** Whether the camera should be filming now (besides heat / battery throttling). */
+/**
+ * Opening the camera again after it failed to open or sent no picture (pure, for tests). On a
+ * Pixel 5 the first Live switch-on reported the camera on while the device stayed closed
+ * (CameraUnavailable, graph closed) and nothing tried again; off and on fixed it. So: a few tries
+ * with growing waits, then a plain failure. [attempt] counts the tries made since the last frame.
+ */
+object OpenRetry {
+  val DELAYS_MS = longArrayOf(1_000, 2_000, 4_000)
+
+  /** How long until the next try, or null when the tries are used up (say it failed). */
+  fun nextDelayMs(attempt: Int): Long? = DELAYS_MS.getOrNull(attempt)
+
+  /** How long a started camera may stay silent before it counts as not opened. */
+  const val FIRST_FRAME_MS = 6_000L
+}
+
 object CaptureLogicLock {
   fun shouldFilm(userPaused: Boolean, lockPaused: Boolean) = !userPaused && !lockPaused
 }

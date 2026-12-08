@@ -1,4 +1,3 @@
-import { Camera } from 'expo-camera';
 import { PermissionsAndroid, Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
@@ -15,6 +14,7 @@ import { getSettings } from './settings';
 import { listenPlan } from './listen-mode';
 import { DEFAULT_WAKE_PHRASE, parseSentencepiece, wakeKeywordLines } from './wake-word';
 import { errorLabel } from './log';
+import { checkThenRequest, ensureMicrophone, whileAsking } from './permission-guard';
 
 const KWS_DIR = MODEL_FILES.wakeWord.unpackedCheck!.split('/')[0];
 
@@ -73,15 +73,18 @@ export function configureListening() {
 }
 
 export async function askMicPermission(): Promise<boolean> {
-  const mic = await Camera.requestMicrophonePermissionsAsync();
-  if (!mic.granted) return false;
+  if ((await ensureMicrophone()) !== 'granted') return false;
   // iPhone: push-to-talk uses Apple's on-device speech recognizer, which has its own permission.
   if (Platform.OS === 'ios') {
-    await SidekickNative.speechRequestAccess?.().catch(() => false);
+    await whileAsking(async () => SidekickNative.speechRequestAccess?.().catch(() => false));
     return true;
   }
   if (Platform.OS === 'android' && Platform.Version >= 33) {
-    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+    const notify = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
+    await checkThenRequest(
+      () => PermissionsAndroid.check(notify),
+      async () => (await PermissionsAndroid.request(notify)) === PermissionsAndroid.RESULTS.GRANTED,
+    );
   }
   // Optional: place names on memories and "pause here". Listening works without it.
   await askLocationPermission().catch(() => false);

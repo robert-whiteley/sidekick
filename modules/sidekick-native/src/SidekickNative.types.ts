@@ -85,8 +85,15 @@ export type LlmStats = {
   totalMs: number;
   /** From the request to the first answer text (thoughts excluded), ms (Android; 0 if unknown). */
   firstTextMs?: number;
+  /** Waited for the model before this pass began (set by llm.ts askLlm), ms. */
+  queuedMs?: number;
   /** Characters of thinking written before the answer (Android; 0 with thinking off). */
   thoughtChars?: number;
+  /**
+   * Tokens the chat's conversation holds after this answer (its KV cache: prompt and answer, as
+   * LiteRT-LM counts them); absent or -1 if the runtime could not say.
+   */
+  contextTokens?: number;
 };
 
 export type AppStatus = {
@@ -318,7 +325,13 @@ export type CameraStatus = {
 };
 
 export type CameraEvent =
-  | { kind: 'status'; running: boolean; userPaused?: boolean }
+  | {
+      kind: 'status';
+      running: boolean;
+      userPaused?: boolean;
+      /** Android: the first frame since the start came (the camera is really on). */
+      seeing?: boolean;
+    }
   | {
       kind: 'throttle';
       from: number;
@@ -426,4 +439,5 @@ export type FrameJournalEntry = JournalPlace & {
 };
 
 /** not-a-backup, newer, wrong-passphrase, damaged, or io (the phone could not read or write). */
-export type BackupStep = { ok: true; files: number } | { ok: false; code: string };
+/** `detail` (Android, code "io"): the kind of error the phone threw, for the log only. */
+export type BackupStep = { ok: true; files: number } | { ok: false; code: string; detail?: string };

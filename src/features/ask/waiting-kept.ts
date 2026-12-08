@@ -13,6 +13,9 @@ import { draftFromKept, type QueuedMessage, waitingFromKept, waitingToKeep } fro
 export const WAITING_KEY = 'ask.waiting.v1';
 export const DRAFT_KEY = 'ask.draft.v1';
 
+/** The words in the box are written to the phone this long after the last key. */
+export const DRAFT_KEEP_MS = 700;
+
 let keptNow: string | null | undefined;
 
 /** Keeps the waiting messages as they are now (written only when they changed). */

@@ -11,8 +11,8 @@ Not tried on a phone. Watch the log with `adb logcat -s ReactNativeJS SidekickLl
 
 ## 2. Ask by voice from the tile or widget on a cold start
 
-1. **[DEVICE: Quick Settings tile or widget, cold start]** Force-stop. Tap the Quick Settings tile (or the widget's mic).
-2. **[DEVICE: Quick Settings tile or widget, cold start]** Pass: "Listening" shows as soon as the chat is drawn, before `[start] model ready` in the log (before, it came after). Say a question; it is asked once the model is ready.
+1. **[DEVICE: Quick Settings tile or widget, cold start]** Result 7 Dec 2026 (Pixel 5): **PARTIAL**. Quick Settings needs a status-bar swipe (off limits for the harness). Used the home-screen widget instead: it has Ask and Capture, no mic. Cold start from Ask: `[start] chat on screen +347 ms`, `model ready +1669 ms`, `chat history shown +1937 ms`, `sorter prompt ready +42846 ms`, `chat prompt ready +67661 ms`. The chat opened scrolled to older messages, not the latest. Force-stop. Tap the Quick Settings tile (or the widget's mic).
+2. **[DEVICE: Quick Settings tile or widget, cold start]** Result 7 Dec 2026 (Pixel 5): **NEEDS A PERSON**. Needs the Quick Settings tile (a status-bar swipe); the widget's Ask opens the chat without the mic, so no "Listening". Pass: "Listening" shows as soon as the chat is drawn, before `[start] model ready` in the log (before, it came after). Say a question; it is asked once the model is ready.
 
 ## 3. A short absence loses nothing
 
@@ -26,3 +26,12 @@ Not tried on a phone. Watch the log with `adb logcat -s ReactNativeJS SidekickLl
 
 1. **[CLOUD: chat_start]** Double-tap Send quickly on a typed question. Pass: one question, one answer.
 2. **[CLOUD: send_queue]** While an answer is being written, send another. Pass: it waits ("Next") and is answered after; nothing is dropped.
+
+## 5. Open to typeable and the latest messages (branch claude/instant-open)
+
+1. **[EMU: cold_start]** `cold_start` flow: three cold starts. Pass: results.txt lines `cold start N: am start -W total … ms; input ready … ms; latest messages … ms`, and the typed words are in the box.
+2. **[DEVICE: Pixel 5, release build]** Force-stop. `adb shell am start -W -n dev.sidekick/.MainActivity` (the release package name), then `adb logcat -d -s ReactNativeJS | grep "\[start\]"`. Pass: `input ready` under 1000 ms and `chat history shown` within 300 ms of it. Note TotalTime beside them.
+3. **[DEVICE: Pixel 5]** Open, and type a word the moment the box shows, before `[start] model ready`. Pass: every letter appears and the keyboard never stalls; the camera button, the mic and Attach respond at once.
+4. **[DEVICE: Pixel 5]** Press Send before the model is loaded. Pass: faded "Getting ready, sends by itself" bubble, answered once when ready; kill the app after sending: it is asked on the next open (within 10 minutes), once.
+5. **[DEVICE: Pixel 5]** With a long chat (50+ exchanges): scroll to the top. Pass: older messages load above without the view jumping; `[start] deferred start done` appears a few seconds after `chat history shown`, and nothing the services do (reminders, routines, Wear) is missing.
+6. **[DEVICE: Pixel 5]** Open on an existing install after updating. Pass: first open after the update still works (the schema fingerprint differs, so the schema runs once); the second open is quicker (it does not).

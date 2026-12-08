@@ -41,6 +41,7 @@ import { cameraAskFor } from './ask-camera-logic';
 import { cameraChangeFor, lowPowerSettingFor } from './camera-settings-logic';
 import { runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
+import { alarmFromWords } from './alarm-words-logic';
 import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
@@ -48,6 +49,7 @@ import { gateTool } from './approvals';
 import { answerCard } from './continue-request';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
 import {
+  dndUntilPhrase,
   type Control,
   type PanelKind,
   RINGER_MODES,
@@ -70,6 +72,9 @@ import {
 import { parseDays } from '@/integrations/alarm-logic';
 import { findContact } from '@/integrations/contacts';
 import { isOn } from '@/integrations/prefs';
+import { phoneRows } from './phone-rows';
+import { NO_PHONE_ROWS } from './phone-rows-logic';
+import { parkedRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { parseReminderRequest, parseWhen } from '@/memory/followup-logic';
@@ -83,10 +88,14 @@ import {
   replacePrompt,
 } from '@/memory/fact-extraction';
 import { countMoments, listSpeakers, replaceFacts, savedFacts, saveFact } from '@/memory/store';
+import type { ResultCard } from './cards';
 import {
+  calculateCard,
   calculateTool,
+  convertCard,
   convertTool,
   dateTool,
+  timeInCard,
   timeInTool,
   timerRefusal,
   type DateArgs,
@@ -111,7 +120,20 @@ export type RouteOutcome =
    * done: set by a tool that acted at once (true: carried out), for the record of what
    * Sidekick did (activity.ts).
    */
-  | { kind: 'reply'; text: string; link?: { label: string; href: string }; done?: boolean }
+  | {
+      kind: 'reply';
+      text: string;
+      link?: { label: string; href: string };
+      done?: boolean;
+      /**
+       * The action's result is self-evident and the tool showed its own transient line (a chip
+       * with Undo): the chat adds no answer bubble, and the model writes nothing. Set by the
+       * tool from what it did, never from words.
+       */
+      quiet?: boolean;
+      /** The same answer as a typed card the chat draws (cards.ts); the text stays its words. */
+      card?: ResultCard;
+    }
   /** A draft card or a done action: handled like a rule's plan (read-back, countdown). */
   | { kind: 'plan'; plan: PlannedAction }
   /** Run this canonical request through the rules (reminders, routines, location, weather). */
@@ -196,9 +218,10 @@ const lazy = {
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
-const computed = (text: string | null, fail: string): RouteOutcome => ({
+const computed = (text: string | null, fail: string, card?: ResultCard | null): RouteOutcome => ({
   kind: 'reply',
   text: text ?? fail,
+  ...(text !== null && card ? { card } : {}),
 });
 
 /** The Memory page asked for: who or how much is saved there, with a button that opens it. */
@@ -342,6 +365,39 @@ async function toolOutcome(
   ctx: RouteContext,
   now: Date,
 ): Promise<RouteOutcome | null> {
+  // An alarm asked in words the sorter sent to the reminder list or the calendar.
+  if (!ctx.routine && ['reminder', 'todo_list', 'event', 'move_event', 'answer'].includes(name)) {
+    const w = alarmFromWords(question);
+    if (w?.do === 'set')
+      return toolOutcome('alarm', { do: 'set', time: w.time, days: w.days }, question, ctx, now);
+    if (w?.do === 'moveIfBefore') {
+      /* eslint-disable @typescript-eslint/no-require-imports */
+      const at = (
+        require('@/integrations/phone-status') as typeof import('@/integrations/phone-status')
+      ).nextAlarmAt();
+      /* eslint-enable @typescript-eslint/no-require-imports */
+      if (at === undefined) return toolOutcome('alarm', { do: 'next' }, question, ctx, now);
+      if (!at || at <= now.getTime())
+        return { kind: 'reply', text: 'You have no alarm set, so I changed nothing.' };
+      const d = new Date(at);
+      if (d.getHours() * 60 + d.getMinutes() >= w.before)
+        return {
+          kind: 'reply',
+          text: `Your next alarm is at ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}, not before that, so I left it.`,
+        };
+      await toolOutcome(
+        'alarm',
+        {
+          do: 'cancel',
+          time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
+        },
+        question,
+        ctx,
+        now,
+      );
+      return toolOutcome('alarm', { do: 'set', time: w.time }, question, ctx, now);
+    }
+  }
   const intent = (i: Intent) =>
     planIntent(i, now).then((p): RouteOutcome | null => (p ? { kind: 'plan', plan: p } : null));
   const extra = (e: Extra) =>
@@ -353,6 +409,15 @@ async function toolOutcome(
       t ? { kind: 'reply', text: t } : null,
     );
   const rules = (text: string): RouteOutcome => ({ kind: 'rules', text: text.trim() });
+  const phoneAnswer = async (): Promise<RouteOutcome> => {
+    const data = await phoneRows(now.getTime());
+    return data === null
+      ? {
+          kind: 'reply',
+          text: 'I can’t read your texts or notifications yet. Allow it in Settings → Connections.',
+        }
+      : { kind: 'answer', data: data || `${NO_PHONE_ROWS}\n` };
+  };
   // Off the record nothing is saved, but the chat is answered from as usual: something to
   // remember goes to the answer, so the off-the-record chat holds it ("what's my locker code?"
   // asked a moment later in it found nothing, phone vc13).
@@ -373,6 +438,7 @@ async function toolOutcome(
           what: str(a.what) || question,
           type: type === 'photo' || type === 'file' ? type : 'any',
           newest: a.newest === true,
+          several: a.several === true,
           from: a.from as number | undefined,
           to: a.to as number | undefined,
         },
@@ -484,6 +550,12 @@ async function toolOutcome(
       return { kind: 'answer', recording: true };
     case 'calendar': {
       const p = await readCalendar(str(a.when), str(a.about), now);
+      // A named appointment the calendar doesn't have may be in a text or a notification (an
+      // appointment confirmed by the dentist's app): their rows go to the answer instead.
+      if (p?.kind === 'reply' && !p.links?.length && (str(a.about).trim() || !str(a.when).trim())) {
+        const rows = await phoneRows(now.getTime()).catch(() => null);
+        if (rows) return { kind: 'answer', data: `Nothing in my calendar matched.\n${rows}` };
+      }
       return p ? { kind: 'plan', plan: p } : null;
     }
     case 'delete_event':
@@ -500,6 +572,8 @@ async function toolOutcome(
     case 'texts':
     case 'calls':
     case 'call_back': {
+      // A question to answer from them: their rows go to the answer (the model finds it).
+      if (name === 'texts' && str(a.about).trim()) return phoneAnswer();
       const range = str(a.when) ? parseTimeRangeRules(str(a.when), now) : null;
       const who = str(a.from) || null;
       const p = await planTelephony(
@@ -541,7 +615,20 @@ async function toolOutcome(
     case 'alarm': {
       const m = /^(\d{1,2})[:.](\d{2})$/.exec(str(a.time));
       const bad = !m || +m[1] > 23 || +m[2] > 59;
+      const asksNext =
+        !m &&
+        !['cancel', 'snooze', 'show'].includes(str(a.do)) &&
+        /\b(when|what time|next)\b.*\balarm/i.test(question);
       if (a.do === 'show') return intent({ type: 'showAlarms' });
+      // The next alarm is read from the phone (AlarmManager.getNextAlarmClock), not the calendar.
+      if (a.do === 'next' || asksNext) {
+        /* eslint-disable @typescript-eslint/no-require-imports */
+        const status =
+          require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        const r = await status.phoneStatusData('sound' as PhoneStatusKind, '', now.getTime());
+        return 'data' in r ? { kind: 'answer', data: r.data } : { kind: 'reply', text: r.text };
+      }
       if (a.do === 'snooze') return intent({ type: 'snoozeAlarm' });
       // "Turn off my 7am alarm": the Clock app is asked to dismiss it (no time: the next one).
       if (a.do === 'cancel')
@@ -603,6 +690,9 @@ async function toolOutcome(
     case 'read_messages':
       return intent({ type: 'readMessages', name: str(a.from) || null });
     case 'reminder': {
+      // "Remind me in 2 minutes to stretch" came with the time inside the thing and no when, so
+      // it was an undated to-do (h2h D04): the request's own words say when.
+      if (!ctx.routine && parseReminderRequest(question, now)?.dueAt) return rules(question);
       // iPhone with Apple Reminders chosen: added there; else Sidekick's own list, as before.
       const apple = await lazy.reminders().addToAppleReminders(str(a.what), str(a.when), now);
       if (apple) return { kind: 'plan', plan: apple };
@@ -698,7 +788,7 @@ async function toolOutcome(
     case 'open_app':
       return control({ type: 'openApp', name: str(a.name) });
     case 'phone_setting':
-      return control(settingControl(a));
+      return control(settingControl(a, question, now));
     case 'phone_info': {
       const day = str(a.day);
       const what = str(a.what);
@@ -753,6 +843,7 @@ async function toolOutcome(
     case 'find_phone':
       return extra(a.stop === true ? { type: 'stopRing' } : { type: 'findPhone' });
     case 'missed':
+      if (str(a.about).trim() && a.do !== 'clear' && a.do !== 'snooze') return phoneAnswer();
       // Clearing or snoozing acts on the shade; a summary only reads it (actions.ts).
       return a.do === 'clear' || a.do === 'snooze'
         ? intent({
@@ -775,6 +866,21 @@ async function toolOutcome(
         return 'data' in near
           ? { kind: 'answer', data: near.data }
           : { kind: 'reply', text: near.text };
+      }
+      if (a.question === 'parked') {
+        try {
+          // What I was told about the car and the spot the car's Bluetooth marked, newest first:
+          // told "it is now on level 5" after "level 3", the newer wins (the model reads the dates).
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const { parkedMark } = require('./location') as typeof import('./location');
+          const data = parkedRows(
+            (await savedFacts().catch(() => [])).filter((f) => f.status === 'saved'),
+            await parkedMark(now).catch(() => null),
+          );
+          if (data) return { kind: 'answer', data };
+        } catch {
+          // Nothing told and no mark can be read: the car sensor answers alone.
+        }
       }
       return rules(locationPhrase(str(a.question), str(a.place), str(a.when)));
     }
@@ -831,8 +937,9 @@ async function toolOutcome(
     case 'app_setting': {
       // Loaded on use: it reaches every part of the app the settings touch.
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { appSettingTool } = require('./app-settings') as typeof import('./app-settings');
-      return { kind: 'reply', text: await appSettingTool(a) };
+      const { appSettingResult } = require('./app-settings') as typeof import('./app-settings');
+      const r = await appSettingResult(a);
+      return { kind: 'reply', text: r.text, ...(r.quiet ? { quiet: true } : {}) };
     }
     case 'feedback':
       // Asked to send it to the makers: the email draft. Otherwise the model replies, told
@@ -853,6 +960,7 @@ async function toolOutcome(
       return computed(
         ingredientFromQuestion(question) ?? calculateTool(str(a.expression)),
         "I couldn't work that sum out.",
+        ingredientFromQuestion(question) ? null : calculateCard(str(a.expression)),
       );
     case 'convert': {
       const units = convertTool(a.amount as number, str(a.from), str(a.to), question);
@@ -860,22 +968,38 @@ async function toolOutcome(
       // Money: the day's rates (kept on the phone), the sum by code (currency.ts).
       if (units === null && from && to) {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const { currencyReply } = require('@/web/currency') as typeof import('@/web/currency');
-        return { kind: 'reply', text: await currencyReply(a.amount as number, from, to) };
+        const { currencyResult } = require('@/web/currency') as typeof import('@/web/currency');
+        const r = await currencyResult(a.amount as number, from, to);
+        return { kind: 'reply', text: r.text, ...(r.card ? { card: r.card } : {}) };
       }
       return computed(
         units,
         needsIngredient(str(a.from), str(a.to))
           ? NEEDS_INGREDIENT
           : "I can't convert between those units.",
+        // A table figure (cups to grams) is approximate: words only, no card.
+        convertCard(a.amount as number, str(a.from), str(a.to)),
       );
     }
-    case 'date':
-      return computed(dateTool(a as DateArgs, now), "I couldn't work that date out.");
+    case 'date': {
+      const out = dateTool(a as DateArgs, now);
+      // A person's birthday given as the date ("Ines's birthday"): not a date the tool can read,
+      // so it is looked up in the contacts instead.
+      const said = str(a.date);
+      if (out?.startsWith("I couldn't work out which date") && /birthday/i.test(said)) {
+        const name = said
+          .replace(/^\s*(?:the|my)\s+/i, '')
+          .replace(/(?:['’]s)?\s+birthday.*$/i, '')
+          .trim();
+        if (name) return extra({ type: 'birthday', name, within: 'next' });
+      }
+      return computed(out, "I couldn't work that date out.");
+    }
     case 'time_in':
       return computed(
         timeInTool(str(a.place), now),
         `I don't know the time zone of ${str(a.place)}.`,
+        timeInCard(str(a.place), now),
       );
     case 'remember':
       // Forgetting: only after a card that says what (forget-tool.ts), never just said.
@@ -985,7 +1109,7 @@ async function toolOutcome(
   }
 }
 
-function settingControl(a: Record<string, unknown>): Control {
+function settingControl(a: Record<string, unknown>, question = '', now = new Date()): Control {
   const setting = str(a.setting);
   const on = typeof a.on === 'boolean' ? a.on : null;
   const level = a.level as number | undefined;
@@ -993,17 +1117,24 @@ function settingControl(a: Record<string, unknown>): Control {
   switch (setting) {
     case 'torch':
       return { type: 'torch', on };
-    case 'dnd':
-      return { type: 'dnd', on: on ?? true };
+    case 'dnd': {
+      // "Until 8 tomorrow morning": the end is read from the words, not a tool argument (the
+      // sorter prompt is at its budget).
+      const phrase = dndUntilPhrase(question);
+      const end = on !== false && phrase ? parseWhen(phrase, now) : null;
+      return { type: 'dnd', on: on ?? true, ...(end ? { until: end.at } : {}) };
+    }
     case 'brightness':
       return {
         type: 'brightness',
         percent:
           level !== undefined
             ? Math.round(level)
-            : change === 'auto' || change === 'up' || change === 'down'
-              ? change
-              : 'up',
+            : change === 'max'
+              ? 100
+              : change === 'auto' || change === 'up' || change === 'down'
+                ? change
+                : 'up',
       };
     case 'volume': {
       const stream = (VOLUME_STREAMS as readonly string[]).includes(str(a.stream))

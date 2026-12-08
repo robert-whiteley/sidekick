@@ -19,7 +19,11 @@ jest.mock('react-native', () => ({
   get Platform() {
     return mockOs;
   },
-  PermissionsAndroid: { request: (p: string) => mockAsk(p), RESULTS: { GRANTED: 'granted' } },
+  PermissionsAndroid: {
+    check: async () => false,
+    request: (p: string) => mockAsk(p),
+    RESULTS: { GRANTED: 'granted' },
+  },
 }));
 jest.mock('expo', () => ({ requireOptionalNativeModule: () => null }));
 jest.mock('@/integrations/prefs', () => ({ isOn: () => true }));

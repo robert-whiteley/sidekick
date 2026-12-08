@@ -54,6 +54,36 @@ export function lookArgs(raw: unknown): LookArgs {
   };
 }
 
+/**
+ * Words that name no thing in a look's `thing` argument: seeing, time and filler words, as the
+ * model fills it for a summary ("what I saw today", "everything this morning").
+ */
+const NO_THING = new Set(
+  (
+    'what whatever which i me my we us you saw see seen seeing looked look at did do does have has ' +
+    'had been was were is are the a an all everything anything something things stuff around ' +
+    'today yesterday tonight this that morning afternoon evening night earlier ago last past ' +
+    'hour hours minute minutes day days week so far recap summary of in on during camera'
+  ).split(' '),
+);
+
+/** Whether a look's `thing` names something to find (not only seeing and time words). */
+export function namesThing(thing: string): boolean {
+  return thing
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .some((w) => w && !NO_THING.has(w));
+}
+
+/**
+ * A look over a span with nothing particular to find: what was seen then, as a whole (a recap
+ * of the camera). Decided from the arguments alone: the past, no count, no clip, no line heard,
+ * and a `thing` that names nothing. Its answer carries the recap's pictures (recap-logic.ts).
+ */
+export function spanSummary(a: LookArgs): boolean {
+  return a.earlier && !a.count && a.show !== 'clip' && !a.during && !namesThing(a.thing);
+}
+
 /** What a look does, from its arguments and from the time window the words parsed to. */
 export type RecallStep = 'live' | 'lines' | 'search' | 'browse' | 'verify' | 'count';
 
@@ -184,6 +214,25 @@ export function spread<T>(items: T[], n: number): T[] {
 }
 
 /**
+ * The pictures that stand for a span in a summary, best first: from a dozen spread through it,
+ * the sharpest (a blank or blurred frame says nothing; the camera measures sharpness), and
+ * without that number the ones nearest the middle (the ends of a span are often the camera
+ * starting or being put down). Picked by time and sharpness only, never by what they show.
+ */
+export function summaryPictures<T extends { at: number; sharp?: number | null }>(
+  items: T[],
+  n: number,
+): T[] {
+  const pool = spread(items, Math.max(12, n));
+  const mid = pool.length ? (pool[0].at + pool[pool.length - 1].at) / 2 : 0;
+  return [...pool]
+    .sort(
+      (a, b) => (b.sharp ?? -1) - (a.sharp ?? -1) || Math.abs(a.at - mid) - Math.abs(b.at - mid),
+    )
+    .slice(0, n);
+}
+
+/**
  * Gemma looking at a match only pays when the search was unsure: the best match is close to the
  * threshold, or the runner-up is about as good (which one is it?).
  */
@@ -196,6 +245,11 @@ export function needsVerify(ranked: Candidate[], threshold: number): boolean {
 /** Parses Gemma's one-word check ("yes" / "no"); anything unclear keeps the match. */
 export function verifyKeeps(reply: string): boolean {
   return !/^\W*no\b/i.test(reply.trim());
+}
+
+/** For frames that did not stand out (recall's nearest, checked): only a clear yes keeps one. */
+export function verifySays(reply: string): boolean {
+  return /^\W*yes\b/i.test(reply.trim());
 }
 
 /**
@@ -274,6 +328,8 @@ export type Bundle = {
   /** Nothing to show: "matched" (nothing confident; `closest` is the best weak one) or "kept" (the camera kept nothing then). */
   none?: 'matched' | 'kept';
   closest?: number;
+  /** Pictures attached with a no-match: the nearest frames, weak matches. */
+  nearest?: number;
   /** A clip was asked for, and whether video from then is still kept. */
   clip?: { wanted: boolean; kept: boolean };
 };
@@ -293,12 +349,20 @@ export function bundlePrompt(b: Bundle, now: number = Date.now()): string {
     const moving = b.moving ? `Phone moving: ${b.moving}.\n` : '';
     return frames + moving + heard.replace('Heard then', 'Heard just now');
   }
+  const plain =
+    'Reply in plain words, such as "I didn\'t see that in what I remember". Never say you have no access to personal information or to the camera.';
   if (b.none === 'kept')
-    return 'Camera memory: the camera kept nothing from then (it was off, paused or not saving). Say so; do not guess.\n';
-  if (b.none)
-    return `Camera memory: nothing seen matches this confidently${
-      b.closest != null ? ` (the closest, a weak match, was at ${whenText(b.closest, now)})` : ''
-    }. Say so; do not guess.\n`;
+    return `Camera memory: the camera kept nothing from then (it was off, paused or not saving). Say so; do not guess. ${plain}\n`;
+  if (b.none) {
+    const near = b.nearest
+      ? ` The attached image${b.nearest > 1 ? 's are' : ' is'} the nearest frame${b.nearest > 1 ? 's' : ''} it kept${
+          b.closest != null ? ` (the closest was at ${whenText(b.closest, now)})` : ''
+        }: say they are only the nearest, and what they show, but do not claim the thing is in them.`
+      : b.closest != null
+        ? ` (the closest, a weak match, was at ${whenText(b.closest, now)})`
+        : '';
+    return `Camera memory: nothing seen matches this confidently.${near} Do not guess. ${plain}\n`;
+  }
   const lines: string[] = [];
   const first = b.at[0];
   if (b.count != null)

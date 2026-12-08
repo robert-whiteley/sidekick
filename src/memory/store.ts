@@ -1,3 +1,4 @@
+import type { ResultCard } from '@/engine/cards';
 import { reclaimSpace, scheduleReclaim } from './reclaim';
 import { oneRunAtATime } from './one-run';
 import { contradicts, isStaleSuggestion, newFacts } from './fact-extraction';
@@ -13,6 +14,7 @@ import { guardWrite, mayGrowMemory } from '@/engine/storage-guard';
 import { isAgreement, isConsentQuestion, CONSENT_WINDOW_MS, lineFate } from './consent';
 import { EMBED_DIMS, getDb, vecParam } from './db';
 import { deleteActivity } from './activity';
+import { containsExact, likeOf, needlesOf } from './forget-scope-logic';
 import { afterMomentsDeleted, beforeMomentsDeleted, clearTimeline } from './timeline';
 import { appendSeen, captureText } from './photo-text';
 import { OCR_FOUND, OCR_NO_TEXT, readPendingPhotoText, readTextOf } from './photo-ocr';
@@ -29,6 +31,7 @@ import {
   mentionedName,
   timeWindow,
   askedPart,
+  pickRecalled,
 } from './search-logic';
 import {
   addEvidence,
@@ -1000,12 +1003,14 @@ export async function rememberExchange(
   question: string,
   answer: string,
   at = Date.now(),
+  card?: ResultCard,
 ): Promise<number> {
   const db = await getDb();
-  const r = await db.execute('INSERT INTO moments (kind, at, text) VALUES (?, ?, ?)', [
+  const r = await db.execute('INSERT INTO moments (kind, at, text, card) VALUES (?, ?, ?, ?)', [
     'answer',
     at,
     exchangeText(question, answer),
+    card ? JSON.stringify(card) : null,
   ]);
   await tagPlace(r.insertId!, here());
   return r.insertId!;
@@ -1014,10 +1019,11 @@ export async function rememberExchange(
 /** Another version of a saved answer is shown (Try again kept both): memory holds that one. */
 export async function rewriteExchange(id: number, question: string, answer: string) {
   const db = await getDb();
-  await db.execute("UPDATE moments SET text = ?, embedded = 0 WHERE id = ? AND kind = 'answer'", [
-    exchangeText(question, answer),
-    id,
-  ]);
+  // Another version's words: the card kept with the first one no longer matches.
+  await db.execute(
+    "UPDATE moments SET text = ?, card = NULL, embedded = 0 WHERE id = ? AND kind = 'answer'",
+    [exchangeText(question, answer), id],
+  );
 }
 
 /**
@@ -1194,7 +1200,7 @@ export async function searchMemory(
   question: string,
   k = 8,
   now = new Date(),
-  opts: { words?: boolean } = {},
+  opts: { words?: boolean; chat?: boolean } = {},
 ): Promise<Moment[]> {
   const db = await getDb();
   const win = timeWindow(question, now);
@@ -1257,10 +1263,14 @@ export async function searchMemory(
   const byId = new Map(r.rows.map((x) => [x.id as number, toMoment(x)]));
   // Sidekick's own text answers are not evidence: recalling them makes an old "I don't know"
   // (or an old mistake) repeat itself. Photo answers stay, since they describe what was seen.
-  const found = ids
-    .map((id) => byId.get(id))
-    .filter((m): m is Moment => !!m && m.kind !== 'answer')
-    .slice(0, k);
+  // The memory route lets a few through ([opts.chat], CHAT_RECALL_MAX), after the other notes:
+  // "what did you tell me about cooking chicken" is answered from that earlier exchange, and
+  // the answer can quote it and open it in the chat.
+  const found = pickRecalled(
+    ids.map((id) => byId.get(id)).filter((m): m is Moment => !!m),
+    k,
+    !!opts.chat,
+  );
   for (const m of found) if (m.kind === 'photo') m.withPeople = await peopleAround(m.id);
   return found;
 }
@@ -1339,11 +1349,13 @@ export async function momentsBetween(from: number, to: number, limit = 400): Pro
   return r.rows.map(toMoment).reverse();
 }
 
-export async function savedFacts(): Promise<{ id: number; text: string; status: string }[]> {
+export async function savedFacts(): Promise<
+  { id: number; text: string; status: string; at: number }[]
+> {
   const db = await getDb();
   // The owner's facts only; facts about other people are on their pages (people.ts).
   const r = await db.execute(
-    'SELECT id, text, status FROM facts WHERE speaker_id IS NULL ORDER BY at DESC',
+    'SELECT id, text, status, at FROM facts WHERE speaker_id IS NULL ORDER BY at DESC',
   );
   // Suggestions saved by older versions that today's checks reject ("My name is [Name].",
   // "Please provide the conversation…") are dropped, not shown.
@@ -1357,6 +1369,7 @@ export async function savedFacts(): Promise<{ id: number; text: string; status: 
       id: x.id as number,
       text: x.text as string,
       status: x.status as string,
+      at: x.at as number,
     }));
 }
 
@@ -1474,9 +1487,69 @@ export async function deleteSpeaker(id: number) {
   await syncOwnerVoice();
 }
 
+/** Told what was forgotten (the identifying strings), to clear what is kept elsewhere in memory. */
+export const afterFactsForgotten: ((needles: string[]) => void | Promise<void>)[] = [];
+
+/** Most memories a single code may take with it; a string common to more is only matched whole. */
+const FORGET_MAX_PER_CODE = 25;
+
+/**
+ * Forgetting a fact reaches everywhere it was kept, not only the facts list: the lines where it
+ * was said and the answers that gave it back (their text, search index and embedding), the
+ * conversation notes (summaries), text read from photos and video frames, the record of what
+ * Sidekick did, and the running chat (afterFactsForgotten). A saved note of the owner's own is
+ * theirs to delete from Notes and is not touched.
+ */
+export async function forgetFactEverywhere(texts: string[]) {
+  const needles = [...new Set(texts.flatMap(needlesOf))];
+  if (!needles.length) return;
+  const db = await getDb();
+  // LIKE only narrows the rows read; a row goes only when the exact fact or code stands in it
+  // (containsExact), so a near miss ("133071", "A3307B") is never removed.
+  const hits = async (sql: string, n: string, col: string) =>
+    (await db.execute(sql, [likeOf(n)])).rows.filter((r) => containsExact(r[col] as string, n));
+  for (const n of needles) {
+    const whole = texts.some((t) => needlesOf(t)[0] === n);
+    const moments = await hits(
+      "SELECT id, text FROM moments WHERE lower(text) LIKE ? ESCAPE '\\'",
+      n,
+      'text',
+    );
+    if (moments.length > 0 && (whole || moments.length <= FORGET_MAX_PER_CODE)) {
+      const ids = moments.map((r) => r.id as number);
+      for (let k = 0; k < ids.length; k += 200) {
+        const part = ids.slice(k, k + 200);
+        await deleteMoments(`id IN (${part.map(() => '?').join(',')})`, part);
+      }
+    } else if (moments.length > FORGET_MAX_PER_CODE) continue;
+    for (const r of await hits(
+      "SELECT id, item || ' ' || note AS t FROM activity WHERE lower(item || ' ' || note) LIKE ? ESCAPE '\\'",
+      n,
+      't',
+    ))
+      await db.execute('DELETE FROM activity WHERE id = ?', [r.id as number]);
+    for (const r of await hits(
+      "SELECT key, value FROM meta WHERE key = 'conversationNotes.live' AND lower(value) LIKE ? ESCAPE '\\'",
+      n,
+      'value',
+    ))
+      await db.execute('DELETE FROM meta WHERE key = ?', [r.key as string]);
+    for (const r of await hits(
+      "SELECT id, text FROM gallery WHERE lower(text) LIKE ? ESCAPE '\\'",
+      n,
+      'text',
+    ))
+      await db.execute("UPDATE gallery SET text = '' WHERE id = ?", [r.id as number]);
+  }
+  for (const f of afterFactsForgotten) await Promise.resolve(f(needles)).catch(() => {});
+}
+
 export async function deleteFact(id: number) {
   const db = await getDb();
+  const r = await db.execute('SELECT text FROM facts WHERE id = ?', [id]);
   await db.execute('DELETE FROM facts WHERE id = ?', [id]);
+  const text = r.rows[0]?.text as string | undefined;
+  if (text) await forgetFactEverywhere([text]);
 }
 
 export async function deleteEverything() {

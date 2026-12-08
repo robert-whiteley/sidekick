@@ -633,7 +633,10 @@ object MicLoop {
               // A lone short word that isn't Sidekick's own voice stops its output from context
               // (OwnerBarge.verified); not as the owner's, so what follows is checked as usual.
               if (ownerGate.verified(isOwner, notSidekick)) {
-                if (ownerGate.byContext) bargeIn("short word over Sidekick, taken from context", byOwner = false)
+                if (ownerGate.byContext) {
+                  ownerReply.stoppedByContext(System.currentTimeMillis())
+                  bargeIn("short word over Sidekick, taken from context", byOwner = false)
+                }
                 else bargeIn("owner's voice", byOwner = true)
               } else barge.reset()
             }
@@ -1282,7 +1285,18 @@ object MicLoop {
   // The greeting is optional: "Sidekick, …" counts as well as "Hey Sidekick, …".
   private fun startsWithWake(raw: String): Boolean = WakeCut.startsWithWake(raw, wakePhrase)
 
+  /** What was found before the JS had its listeners in (the early start: [EarlyListen]). */
+  val held = EventHold()
+
+  /** The JS has its listeners in: what was held is handed over, in order. */
+  fun jsReady() {
+    val out = held.release(System.currentTimeMillis())
+    if (out.isNotEmpty()) Log.i(TAG, "handed ${out.size} event(s) heard before the app's code was ready to it")
+    for (e in out) runCatching { listener?.invoke(e.name, e.body) }
+  }
+
   private fun emit(name: String, body: Map<String, Any?>) {
+    if (held.take(name, body, System.currentTimeMillis())) return
     runCatching { listener?.invoke(name, body) }
   }
 

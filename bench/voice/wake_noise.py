@@ -282,7 +282,7 @@ class Pipeline:
         self.spk = so.SpeakerEmbeddingExtractor(so.SpeakerEmbeddingExtractorConfig(model=f"{models}/campp.onnx", num_threads=2))
         self.vadcfg = so.VadModelConfig()
         self.vadcfg.silero_vad.model = f"{models}/silero_vad_v6.2.3.onnx"
-        self.vadcfg.silero_vad.threshold = 0.5
+        self.vadcfg.silero_vad.threshold = (self.flag_num("v") or 50) / 100  # v35: VAD threshold 0.35
         self.vadcfg.silero_vad.min_silence_duration = 0.6
         self.vadcfg.silero_vad.min_speech_duration = 0.3
         self.vadcfg.silero_vad.max_speech_duration = 25
@@ -290,9 +290,17 @@ class Pipeline:
         self.vadcfg.sample_rate = SR
         self.vadcfg.num_threads = 1
 
+    def flag_num(self, letter):
+        """The number in a flag like t15 or v35, or 0."""
+        for f in self.flags:
+            if len(f) == 3 and f[0] == letter and f[1:].isdigit():
+                return int(f[1:])
+        return 0
+
     def _kwfile(self, k):
-        path = f"{k}/sidekick-keywords-{'t15' if 't15' in self.flags else 'base'}.txt"
-        words = self.KEYWORDS.replace("#0.25", "#0.15") if "t15" in self.flags else self.KEYWORDS
+        t = self.flag_num("t")  # t15: spotter threshold 0.15, t05: 0.05 (default 0.25)
+        path = f"{k}/sidekick-keywords-{'t%02d' % t if t else 'base'}.txt"
+        words = self.KEYWORDS.replace("#0.25", "#%.2f" % (t / 100)) if t else self.KEYWORDS
         with open(path, "w") as f:
             f.write(words.replace("/", "\n") + "\n")
         return path
@@ -427,6 +435,8 @@ def run(out, models, variants):
     results = {}
     for variant in variants:
         flags = set(variant.replace("new", "t15,win").split(","))
+        if variant == "base":
+            flags = {"base"}
         pl = Pipeline(models, flags)
         owners = {}
         for c in clips:

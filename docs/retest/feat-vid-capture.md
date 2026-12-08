@@ -23,12 +23,12 @@ together in this session. Plan test numbers (live-video-plan.md section 10) are 
 
 ## Steps (Pixel 5)
 
-1. **[DEVICE: wake word with the video in front of the lens]** Live camera on, Listen on, the phone on a stand facing a screen with the test video (M2). Say
+1. **[DEVICE: wake word with the video in front of the lens]** Result 7 Dec 2026 (Pixel 5): **FAIL**. "Hey Sidekick, what is this?" while sign 2 was up: the wake word was not heard (laptop speaker, 1 try). In the same session, wake marks were right when heard (`[wake] mark ... frames=3 to 6`, then `frames ... n=3 from=ring`), but every wake question was ignored (see step 2). Live camera on, Listen on, the phone on a stand facing a screen with the test video (M2). Say
    "hey sidekick, what is this?" while sign 2 is up, then let the video move on before the answer
    comes. [L6, wake frames]
    Pass: the answer is about sign 2, not what followed. Log: `[wake] mark at T, frames=N` with N at
    least 2, then `[wake] frames at T n=3 from=ring`.
-2. **[DEVICE: latency on the Pixel with Listen]** Same, with Listen and the live camera both on, ask the L1 sign question. [L7]
+2. **[DEVICE: latency on the Pixel with Listen]** Result 7 Dec 2026 (Pixel 5): **FAIL**. Right answer now (build d00fc85, typed 3 of 3, spoken 2 of 2 heard), but slow: about 39 to 48 s, against at most about 28 s. On the old build the fast frame vectors also stopped after the camera restarted itself at 2 fps (35 min of `0 fast`) until Live was switched off and on. Same, with Listen and the live camera both on, ask the L1 sign question. [L7]
    Pass: done within about 28 s (it was 55 s). Compare with the live camera only (22 s) and with
    both off. While it runs, `adb logcat -s SidekickCapture` shows `journaled N frames` stopping
    from the wake mark to the end of the answer, then starting again.
@@ -36,7 +36,7 @@ together in this session. Plan test numbers (live-video-plan.md section 10) are 
 reason=repeat:R,blurred:B` (one line a minute). Pass: `blurred` is more than 0 while walking;
    the kept pictures in the Timeline are sharp ones. [S4 on the 30 min locked run: the journal
    count grows steadily, no stall]
-4. **[DEVICE: the mic button and the Pixel's CPU]** Press the mic button, ask nothing, wait two minutes. Pass: frames are embedded again by
+4. **[DEVICE: the mic button and the Pixel's CPU]** Result 7 Dec 2026 (Pixel 5): **PASS**. Live on, laptop video in front, mic button tapped with nothing said (it listened, then stopped by itself). While the mic was on, journal lines read "1 frames (0 embedded, 1 fast)". Afterwards "journaled 1 frames (1 embedded, 1 fast)" came back by itself at 81018 and 81128. Some later lines still show 0 big-vector embeds while the background budget is used up, but nothing stays held. Press the mic button, ask nothing, wait two minutes. Pass: frames are embedded again by
    themselves (`journaled N frames (N embedded)` returns) and the Timeline fills; nothing stays held.
 5. **[EMU]** Ask something, then another question straight away. Pass: after the second answer the held
    work resumes; Settings, Storage shows the small pictures as part of the camera's bytes.

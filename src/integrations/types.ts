@@ -6,6 +6,7 @@
  */
 
 import type { ShareItem } from './share-logic';
+import type { ResultCard } from '@/engine/cards';
 
 export type DraftKind = 'message' | 'email' | 'event' | 'call' | 'lens';
 
@@ -119,4 +120,6 @@ export type PlannedAction =
       links?: ItemLink[];
       /** A picture made for the reply (a chart), shown with it in the chat: its file's path. */
       picture?: string;
+      /** The reply as a typed card the chat draws (engine/cards.ts); the text stays its words. */
+      card?: ResultCard;
     };

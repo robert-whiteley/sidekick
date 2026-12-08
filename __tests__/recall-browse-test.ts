@@ -38,3 +38,130 @@ test('"what did I see a minute ago" browses that minute without a search or a ch
   expect(r.media).toEqual({ kind: 'photo', at: frame.at, path: '/f/7.jpg' });
   expect(r.modelQuestion).toContain('my camera saw at 14:08');
 });
+
+describe('a summary of a span carries the recap pictures', () => {
+  const strip = [
+    { momentAt: frame.at, kind: 'strip' as const, frames: [{ at: frame.at, path: '/f/7.jpg' }] },
+  ];
+
+  test('"recap what I saw today" (thing names nothing): browsed, never searched, with the strip', async () => {
+    const d = deps({ strip: jest.fn(async () => strip) });
+    const r = await recallContext(
+      'Recap what I saw today.',
+      lookArgs({ earlier: true, thing: 'what I saw today' }),
+      d,
+    );
+    expect(d.embed).not.toHaveBeenCalled();
+    expect(d.look).not.toHaveBeenCalled();
+    const start = new Date(now).setHours(0, 0, 0, 0);
+    expect(d.strip).toHaveBeenCalledWith(start, expect.any(Number));
+    expect(r.chat).toEqual(strip);
+    expect(r.media?.at).toBe(frame.at);
+  });
+
+  test('no time said: the span is today so far', async () => {
+    const d = deps({ strip: jest.fn(async () => strip) });
+    await recallContext('Sum up what the camera saw', lookArgs({ earlier: true }), d);
+    expect(d.strip).toHaveBeenCalledWith(new Date(now).setHours(0, 0, 0, 0), now.getTime() + 1);
+  });
+
+  test('a thing to find, a count or a clip is no summary: no strip', async () => {
+    for (const a of [
+      { earlier: true, thing: 'my keys', when: 'today' },
+      { earlier: true, thing: 'sheep', count: true, when: 'today' },
+      { earlier: true, when: 'today', show: 'clip' },
+    ]) {
+      const d = deps({ strip: jest.fn(async () => strip) });
+      const r = await recallContext('q', lookArgs(a), d);
+      expect(d.strip).not.toHaveBeenCalled();
+      expect(r.chat).not.toEqual(strip);
+    }
+  });
+});
+
+test('a summary shows the model its sharpest picture, not the blank one the day started with', async () => {
+  const blank = {
+    id: 1,
+    at: now.getTime() - 3_600_000,
+    sim: 0,
+    path: '/f/1.jpg',
+    text: '',
+    sharp: 0.3,
+  };
+  const road = {
+    id: 2,
+    at: now.getTime() - 1_800_000,
+    sim: 0,
+    path: '/f/2.jpg',
+    text: '',
+    sharp: 210,
+  };
+  const d = deps({ between: async () => [blank, road] });
+  const r = await recallContext(
+    'Recap what I saw today.',
+    lookArgs({ earlier: true, thing: 'what I saw today' }),
+    d,
+  );
+  expect(r.images[0]).toBe('/f/2.jpg');
+  expect(r.media?.at).toBe(road.at);
+});
+
+// A short video's store: the keys are in most frames, so no frame stands out from the crowd.
+const crowd = Array.from({ length: 30 }, (_, i) => ({
+  id: 100 + i,
+  at: now.getTime() - 600_000 + i * 2_000,
+  sim: i === 12 ? 0.77 : i === 20 ? 0.76 : 0.74,
+  path: `/f/${100 + i}.jpg`,
+  text: '',
+}));
+
+test('nothing stood out: the nearest two are checked by Gemma, and a clear yes is the answer', async () => {
+  const look = jest.fn(async (path: string) => (path === '/f/112.jpg' ? 'Yes' : 'No'));
+  const r = await recallContext(
+    'where did I leave my keys?',
+    lookArgs({ earlier: true, thing: 'keys' }),
+    deps({ nearest: async () => crowd, look }),
+  );
+  expect(look).toHaveBeenCalledTimes(2);
+  expect(r.none).toBeUndefined();
+  expect(r.media?.path).toBe('/f/112.jpg');
+});
+
+test('nothing stood out and Gemma sees it in neither: still an honest no match', async () => {
+  const look = jest.fn(async () => 'I am not sure');
+  const r = await recallContext(
+    'did I see a giraffe?',
+    lookArgs({ earlier: true, thing: 'giraffe' }),
+    deps({ nearest: async () => crowd, look }),
+  );
+  expect(look).toHaveBeenCalledTimes(2);
+  expect(r.none).toBe('matched');
+});
+
+test('a count keeps every frame above the threshold, not only those near the best', async () => {
+  // Five gates passed, 20 s apart, standing out from 40 frames of grass; the clearest is far
+  // above the others.
+  const grass = Array.from({ length: 40 }, (_, i) => ({
+    id: i,
+    at: now.getTime() - 300_000 + i * 1_000,
+    sim: 0.1 + (i % 5) * 0.002,
+    path: `/f/${i}.jpg`,
+    text: '',
+  }));
+  const gates = [0.4, 0.3, 0.29, 0.28, 0.3].map((sim, i) => ({
+    id: 200 + i,
+    at: now.getTime() - 240_000 + i * 20_000,
+    sim,
+    path: `/f/g${i}.jpg`,
+    text: '',
+  }));
+  const r = await recallContext(
+    'how many gates did I pass?',
+    lookArgs({ earlier: true, thing: 'gate', count: true }),
+    deps({
+      nearest: async () => [...gates, ...grass].sort((a, b) => b.sim - a.sim),
+      look: jest.fn(async () => 'Yes'),
+    }),
+  );
+  expect(r.count).toBe(5);
+});
