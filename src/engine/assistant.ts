@@ -1179,7 +1179,9 @@ async function answerRequest(
       photo: !!photoNow,
       file: !!opts?.attached,
       device: {
-        found: !opts?.routine && !!foundItem(),
+        // Not with a file docked in the chat: "this file" is then the docked one, not a file found
+        // earlier on the phone (emulator h2h F11: "What is in this file?" opened the invoice).
+        found: !opts?.routine && !opts?.attached && !!foundItem(),
         answer: !opts?.routine && hasAnswerToSave(),
         screen: !opts?.routine && !!screenNow(),
         voices: !opts?.routine && voicesToName().length > 0,
