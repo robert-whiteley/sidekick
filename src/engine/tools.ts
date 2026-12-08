@@ -170,6 +170,8 @@ export type RouteOutcome =
        * put in the answer prompt for this one answer, and the model answers from them.
        */
       data?: string;
+      /** Memory notes go in after the data, a few of them, and the model chooses (a calendar miss). */
+      withMemory?: boolean;
     }
   /**
    * A file with content still to be written (save_as with new content, or the attached file in
@@ -625,9 +627,16 @@ async function toolOutcome(
       const p = await readCalendar(str(a.when), str(a.about), now);
       // A named appointment the calendar doesn't have may be in a text or a notification (an
       // appointment confirmed by the dentist's app): their rows go to the answer instead.
-      if (p?.kind === 'reply' && !p.links?.length && (str(a.about).trim() || !str(a.when).trim())) {
+      // Null: a named thing with no day that the calendar lacks, as empty as a reply with no events.
+      const empty = !p || (p.kind === 'reply' && !p.links?.length);
+      if (empty && (str(a.about).trim() || !str(a.when).trim())) {
         const rows = await phoneRows(now.getTime()).catch(() => null);
-        if (rows) return { kind: 'answer', data: `Nothing in my calendar matched.\n${rows}` };
+        if (rows)
+          return {
+            kind: 'answer',
+            data: `Nothing in my calendar matched.\n${rows}`,
+            withMemory: true,
+          };
       }
       return p ? { kind: 'plan', plan: p } : null;
     }

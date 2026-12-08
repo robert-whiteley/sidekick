@@ -18,6 +18,8 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
   private var since = Long.MAX_VALUE
   /** What Sidekick said in this exchange, to recognise its own voice coming back. */
   private val said = ArrayDeque<String>()
+  /** When Sidekick's voice last stopped (-1: it is talking, or has not talked yet). */
+  private var voiceEndedAt = -1L
 
   @Synchronized
   fun state(now: Long): State {
@@ -33,6 +35,7 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
   fun speaking(sentence: String, now: Long) {
     if (state != State.SPEAKING) since = minOf(since, now)
     state = State.SPEAKING
+    voiceEndedAt = -1L
     said.addLast(sentence)
     while (said.size > MAX_SAID) said.removeFirst()
   }
@@ -42,6 +45,7 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
   fun finished(now: Long) {
     // state(now) first: a window that already closed must not reopen (e.g. Stop pressed later).
     if (state(now) == State.IDLE) return
+    if (state == State.SPEAKING) voiceEndedAt = now
     state = State.FOLLOW_UP
     followUpUntil = now + followUpMs
   }
@@ -114,6 +118,17 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
   @Synchronized
   fun isEcho(transcript: String): Boolean = isEcho(transcript, said.joinToString(" "))
 
+  /**
+   * As [isEcho], for a line that began at [segmentStartMs]: speech that began after Sidekick's voice
+   * had stopped (plus [ECHO_TAIL_MS] of room and canceller tail) is the user's, however much it
+   * repeats what was said. "Which Sam: Sam Okafor or Sam Lee?" is answered "Sam Lee."
+   */
+  @Synchronized
+  fun isEcho(transcript: String, segmentStartMs: Long): Boolean {
+    if (voiceEndedAt >= 0 && segmentStartMs > voiceEndedAt + ECHO_TAIL_MS) return false
+    return isEcho(transcript)
+  }
+
   companion object {
     const val FOLLOW_UP_MS = 8000L
     private const val MAX_SAID = 6
@@ -134,6 +149,9 @@ class Turns(private val followUpMs: Long = FOLLOW_UP_MS) {
     }
 
     const val ECHO_OVERLAP = 0.7f
+
+    /** Sound of Sidekick's voice still in the mic this long after it stopped. */
+    const val ECHO_TAIL_MS = 700L
 
     fun cosine(a: FloatArray, b: FloatArray): Float {
       if (a.size != b.size || a.isEmpty()) return 0f

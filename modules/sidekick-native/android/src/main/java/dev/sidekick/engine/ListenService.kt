@@ -98,7 +98,7 @@ class ListenService : Service() {
     if (intent == null) {
       if (cameraOn || cameraWanted(this)) resumePrompt(camera = true)
       cameraOn = false
-      active = getSharedPreferences("sidekick", Context.MODE_PRIVATE).getBoolean(PREF_ACTIVE, true)
+      active = getSharedPreferences("sidekick", Context.MODE_PRIVATE).getBoolean(PREF_ACTIVE, false)
     }
     if (!active && !cameraOn) {
       stopSelf()

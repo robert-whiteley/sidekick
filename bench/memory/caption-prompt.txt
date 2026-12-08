@@ -1,0 +1,6 @@
+Describe this camera frame for a search index. Reply in exactly this form, one line each:
+Objects: <each kind of object or animal seen, with how many of each, like chair x2, lamp x1; or none>
+Text: <any readable text copied exactly, or none>
+People: <how many people and what they are doing, or none>
+Place: <the kind of place>
+Action: <what is happening, or still>

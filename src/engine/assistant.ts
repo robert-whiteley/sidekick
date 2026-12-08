@@ -69,7 +69,6 @@ import { keptFile } from '@/memory/media-files';
 import { clipCheckWanted, clipOf, speechClipFor } from './speech-clip';
 import { type AnswerSource, givenNotes, sourceOf, usedNote } from './answer-source';
 import {
-  LOOKUP_OFF_REPLY,
   LOOKUP_OFF_REPLY_CARD,
   WEB_OFFER_MAX_TOKENS,
   WEB_OFFER_SYSTEM,
@@ -703,8 +702,11 @@ async function answerRequest(
      * about the file.
      */
     attached?: boolean;
-    /** With [attached]: the model said the request is not about the file; the caller undocks it. */
-    onLeftFile?: () => void;
+    /**
+     * With [attached]: the file's parts that best match a question (labelled, with its times),
+     * for a question answered from memory while the file is attached (shared-doc-logic.ts).
+     */
+    fileMatches?: (question: string) => string;
     /** The attached file itself, if it is kept: what "send this" attaches (share.ts). */
     attachedFile?: { path: string; name: string };
     /**
@@ -842,6 +844,7 @@ async function answerRequest(
   // Rows a tool read for this question (what Sidekick did, the places around here): in this
   // answer's prompt only, and the model answers from them.
   let toolData = '';
+  let toolWithMemory = false;
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
       case 'reply':
@@ -934,6 +937,7 @@ async function answerRequest(
         lookWanted = lookArgs(o.look === true ? {} : o.look);
         lastPhotoWanted = !!o.lastPhoto && !photoNow;
         toolData = o.data ?? '';
+        toolWithMemory = !!o.withMemory;
         return null;
       case 'research': {
         // Several searches, pages read on the phone, one report with numbered sources.
@@ -1344,31 +1348,38 @@ async function answerRequest(
     }
     if (locked) return done(UNLOCK_FIRST);
     if (opts?.attached) {
-      // The model sorted the request as my own life, not the file ("Where did I park?"
-      // with a story still docked, Pixel): the file is not what it is about, so it is let go and
-      // the request is answered as it would be without one. Anything else is about the file: a
-      // question about its text can read like a general one, and sent to the web (emulator h2h F01,
-      // F02) it would drop the file wrongly.
+      // The model sorted the request as my own life, not the file ("Where did I park?" with a
+      // story still docked, Pixel): this one is answered as it would be without a file, and the
+      // file stays attached, whatever route a question takes, until it is removed or a new chat
+      // starts. Letting it go lost it for good on one wrong sort: "When is Priya mentioned?"
+      // about a shared video was sorted as memory and the next three questions about the video had
+      // no video (video_files W2 to W5, 8 Dec 2026). Anything else is about the file: a question
+      // about its text can read like a general one (sent to the web: emulator h2h F01, F02).
       const away = decision.kind === 'answer' && !!decision.memory;
       if (!away) {
         console.log(`[decide] about the attached file`);
         return { text: '', usedPhoto: null, sources: [], ms: 0, ttftMs: 0, notTool: true };
       }
-      console.log(`[decide] not about the attached file: undocked`);
-      opts.onLeftFile?.();
+      console.log(
+        `[decide] about my own life: answered with the file's matches, the file stays attached`,
+      );
     }
     lookupWanted = decision.kind === 'lookup';
     newsWanted = decision.kind === 'lookup' && !!decision.news;
-    // A web search with Online off: say so and where to switch it on (the browser link stays).
-    if (lookupWanted && !onlineAllowed() && !photoNow) {
-      // The same Approve card as the weather's: "Just this once" or "Always allow online".
-      const how = opts?.routine ? '' : offerOnline(opts?.asked ?? question);
-      return { ...done(how ? `${LOOKUP_OFF_REPLY_CARD} ${how}` : LOOKUP_OFF_REPLY), webLink: true };
+    // A web search with Online off: answered on the phone first, as a plain answer that may still
+    // ask for a lookup when the model is not sure of a fact; only then the Approve card ("Just
+    // this once" / "Always allow online"). Going straight to the card put "Go online?" in front of
+    // questions the phone could answer itself (Pixel 5 noise tests, 1.1.0).
+    const offlineFirst = lookupWanted && !onlineAllowed() && !photoNow;
+    if (offlineFirst) {
+      console.log('[lookup] Online is off: answering on the phone first');
+      lookupWanted = false;
+      newsWanted = false;
     }
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
-    plainAnswer = decision.kind === 'answer' && !decision.memory;
+    plainAnswer = (decision.kind === 'answer' && !decision.memory) || offlineFirst;
     continuesChat = follow;
   }
 
@@ -1411,6 +1422,8 @@ async function answerRequest(
   const lastPhotoPath = lastShot ? keptFile(lastShot.photoPath) : null;
   // Memory is searched only when the model said the request needs it (decide-logic.ts
   // usesMemory): the chat holds its own turns and nothing else by default.
+  // A calendar miss: the rows came first, the saved notes follow (a few) and the model chooses.
+  if (toolWithMemory) memoryWanted = true;
   const useMemory = usesMemory({
     routed: !!opts?.routed,
     memory: memoryWanted,
@@ -1585,9 +1598,14 @@ async function answerRequest(
   // A camera frame answers the question: unrelated notes would only pull the model away from it
   // ("I have no information about what you saw"), so they stay out of the prompt.
   const notes =
-    recall?.images.length || chosenImage || aboutApp || toolData
+    recall?.images.length || chosenImage || aboutApp || (toolData && !toolWithMemory)
       ? ''
-      : memoryContext(sources, facts, sources.length, question);
+      : memoryContext(
+          sources,
+          facts,
+          toolData ? Math.min(sources.length, 3) : sources.length,
+          question,
+        );
   // The model said the answer is in the user's memory and nothing kept answers it (a fact
   // forgotten, never said): said plainly, or the model answered "I do not have access to your
   // personal information" (phone, vc16).
@@ -1604,7 +1622,13 @@ async function answerRequest(
   // Saved facts forgotten lately: the answer knows something is gone (never what), so asked
   // about it again it says it isn't saved any more (forget-logic.ts).
   const forgotten = photoNow || aboutApp || toolData ? '' : forgottenNote(Date.now());
-  const nothingKept = (onlyMemory ? (notes ? NOTES_MAY_MISS : NOTHING_KEPT) : '') + forgotten;
+  // A question about my own life with a file attached: the file's best matching parts go with
+  // the memory notes, each under its own label, and the answer takes whichever answers it.
+  const filePart = opts?.attached && memoryWanted ? (opts.fileMatches?.(question) ?? '') : '';
+  if (opts?.attached && memoryWanted)
+    console.log(`[ask] the attached file's matches ${filePart ? 'go with the notes' : 'none'}`);
+  const nothingKept =
+    (onlyMemory && !filePart ? (notes ? NOTES_MAY_MISS : NOTHING_KEPT) : '') + forgotten;
   const conv = conversation();
   if (conv.keepHistory() && chatLoad !== llmLoadCount()) conv.restart(); // the model was reloaded
   const idleBefore = conv.compactReason(Date.now()) === 'idle';
@@ -1628,7 +1652,7 @@ async function answerRequest(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionLine}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${lengthPart(question)}${questionLine}`,
     // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
     // another turn of the same chat.
     async (prompt, t, o) =>

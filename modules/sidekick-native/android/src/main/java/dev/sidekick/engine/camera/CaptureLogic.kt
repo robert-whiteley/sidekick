@@ -339,6 +339,35 @@ object OpenRetry {
   const val FIRST_FRAME_MS = 6_000L
 }
 
+/**
+ * Notices a camera whose use cases were unbound behind our back (pure, for tests). Cause found on a
+ * Pixel 5 (1.1.0): turning Live on closes the Ask screen's expo-camera preview, whose teardown
+ * calls `ProcessCameraProvider.unbindAll()` on the one provider the app shares, so our Preview and
+ * ImageAnalysis were detached about a second in, after one frame, and nothing bound them again.
+ */
+object UnbindWatch {
+  /** How often the source checks that its use cases are still bound. */
+  const val CHECK_MS = 1_000L
+
+  /** Gives up rebinding after this many in a row without a frame in between (something else keeps the camera). */
+  const val MAX_REBINDS = 5
+
+  /** A bound camera silent this long is logged as stalled (the first-frame check handles the start). */
+  const val SILENT_MS = 10_000L
+
+  enum class Action { NONE, REBIND, GIVE_UP }
+
+  /** [rebinds]: rebinds since the last frame. */
+  fun decide(bound: Boolean, rebinds: Int): Action =
+    when {
+      bound -> Action.NONE
+      rebinds >= MAX_REBINDS -> Action.GIVE_UP
+      else -> Action.REBIND
+    }
+
+  fun silent(nowMs: Long, lastFrameAtMs: Long, startedAtMs: Long) = nowMs - maxOf(lastFrameAtMs, startedAtMs) >= SILENT_MS
+}
+
 object CaptureLogicLock {
   fun shouldFilm(userPaused: Boolean, lockPaused: Boolean) = !userPaused && !lockPaused
 }

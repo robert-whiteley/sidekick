@@ -7,9 +7,12 @@ import { listSpeakers } from '@/memory/store';
 import {
   cleanArticle,
   parseWikipediaArticle,
+  parseWikipediaSearch,
   pickPassages,
+  rankCandidates,
   type ReadPage,
   wikipediaArticleUrl,
+  wikipediaSearchUrl,
   wikipediaTitle,
 } from './research-logic';
 import {
@@ -41,12 +44,11 @@ import {
   parseDuckDuckGo,
   parseSearx,
   parseModelQuery,
-  parseWikipediaPages,
   searxUrl,
   USER_AGENT,
   webContext,
   type WebSource,
-  wikipediaUrl,
+  WIKI_CANDIDATES,
 } from './lookup-logic';
 import {
   currentEventsUrl,
@@ -73,12 +75,38 @@ const REQUEST_ROOM_MS = 1000;
 // One shared view with the weather, research and shared pages (reachability.ts).
 export { netCounts, onServerReachedAgain };
 
+/**
+ * Answers kept for a while by address (in memory only, never on disk): a follow-up, the same
+ * question again or a second search that finds the same page costs no request, which also keeps
+ * the phone inside Wikimedia's per-minute limit.
+ */
+export const JSON_CACHE_MS = 10 * 60_000;
+export const JSON_CACHE_MAX = 64;
+const jsonCache = new Map<string, { at: number; json: unknown }>();
+
+/** Empties the kept answers (tests; the app forgets them on restart). */
+export function clearJsonCache() {
+  jsonCache.clear();
+}
+
 /** GET JSON with a timeout; any failure is null (the answer then stays offline). */
 export async function fetchJson(
   url: string,
   timeoutMs = LOOKUP_TIMEOUT_MS,
   doFetch?: Fetch,
 ): Promise<unknown> {
+  const kept = jsonCache.get(url);
+  if (kept && Date.now() - kept.at < JSON_CACHE_MS) return kept.json;
+  if (kept) jsonCache.delete(url);
+  const json = await fetchJsonNow(url, timeoutMs, doFetch);
+  if (json != null) {
+    jsonCache.set(url, { at: Date.now(), json });
+    if (jsonCache.size > JSON_CACHE_MAX) jsonCache.delete(jsonCache.keys().next().value!);
+  }
+  return json;
+}
+
+async function fetchJsonNow(url: string, timeoutMs: number, doFetch?: Fetch): Promise<unknown> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
@@ -145,6 +173,11 @@ export type SearchOptions = {
   /** The user's RSS/Atom feeds (https only). */
   feeds: string[];
   now: Date;
+  /**
+   * The question as asked: Wikipedia's hits are reranked against it on the phone
+   * (rankCandidates). Never sent.
+   */
+  question?: string;
 };
 
 export type Getters = {
@@ -180,8 +213,8 @@ export async function searchWeb(
   const [wiki, ddg, sx, gd, events, feedItems] = await Promise.all([
     general
       ? get
-          .json(wikipediaUrl(query))
-          .then((j) => parseWikipediaPages(j))
+          .json(wikipediaSearchUrl(query, WIKI_CANDIDATES))
+          .then((j) => rankCandidates(parseWikipediaSearch(j), opts.question ?? query, query))
           .catch(() => [])
       : [],
     general
@@ -493,6 +526,7 @@ export async function askWithLookup<T extends Asked>(
       news: wantNews || !!(fromModel && 'news' in fromModel && fromModel.news),
       feeds: deps.feeds(),
       now: deps.now(),
+      question,
     };
     const found = await deps.search(q, searchOpts).catch(() => [] as WebSource[]);
     if (!found.length && deps.unreachable?.()) offline = true;

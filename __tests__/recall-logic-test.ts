@@ -375,7 +375,7 @@ test('recall: both embedding spaces and the words read in frames are searched', 
     c(7, 0.6, 5000),
     ...Array.from({ length: 100 }, (_, i) => c(200 + i, 0.2 + (i % 10) * 0.01, i)),
   ]);
-  const words = jest.fn(async () => [c(9, 0.5, 9000)]);
+  const words = jest.fn(async () => [c(9, 0.5, 90_000)]);
   const r = await recallContext(
     'Where did I see the Oakwood sign?',
     asked({ thing: 'Oakwood sign', earlier: true, order: 'oldest' }),

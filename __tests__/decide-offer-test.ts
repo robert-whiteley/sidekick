@@ -338,7 +338,7 @@ test('a heard line says the camera is on too (Pixel 5, 7 Dec 2026: ignored 3 of 
   mockAsk.mockClear();
   await decideRequest('what does this sign say?', { heard, device: { cameraOn: true } });
   expect(mockAsk.mock.calls[0][0]).toMatch(
-    /Request \(heard by the microphone, in my voice, with the camera on\): Hey Sidekick, what does this sign say\?$/,
+    /Request \(heard by the microphone, in my voice, with the live camera on; .*\): Hey Sidekick, what does this sign say\?$/,
   );
   // With the camera off nothing is added.
   mockAsk.mockClear();
@@ -352,7 +352,9 @@ test('with the live camera on, the request says so; the kept prompt is the same'
   expect(await systemFor({ device: { cameraOn: true } })).toBe(await systemFor({}));
   mockAsk.mockClear();
   await decideRequest('What does the sign say?', { device: { cameraOn: true } });
-  expect(mockAsk.mock.calls[0][0]).toBe('Request (with the camera on): What does the sign say?');
+  expect(mockAsk.mock.calls[0][0]).toMatch(
+    /^Request \(with the live camera on; .*\): What does the sign say\?$/,
+  );
   expect(await systemFor({})).toMatch(/^look: .*what a sign in view says/m);
   // A photo sent is what the request is about, camera or not.
   mockAsk.mockClear();
