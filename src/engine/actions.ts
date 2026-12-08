@@ -887,6 +887,17 @@ export async function readCalendar(
   // A named thing with no day that isn't in the calendar ("when does my car registration run
   // out?") may be in memory instead: null lets the normal answer look there.
   if (!events.length && about.trim() && !said) return null;
+  // A day was said and the name matched nothing, but the day has events: the name was likely read
+  // into the question ("What's on my calendar next Wednesday?"). Say so and list the day's events.
+  if (!events.length && about.trim() && said && all.length) {
+    const dayCard = eventsCard(all, span, '', (e) => eventLink(e.id, e.title).open);
+    return {
+      kind: 'reply',
+      text: `Nothing in my calendar matched \u201c${about.trim()}\u201d. ${describeEvents(all, span, '')}`,
+      links: all.slice(0, MAX_LISTED).map((e) => eventLink(e.id, e.title)),
+      ...(dayCard ? { card: dayCard } : {}),
+    };
+  }
   const card = eventsCard(events, span, about.trim(), (e) => eventLink(e.id, e.title).open);
   return {
     kind: 'reply',
