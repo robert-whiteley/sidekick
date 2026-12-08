@@ -751,6 +751,22 @@ describe('finding the right page', () => {
     expect(top[0].title).toBe('Nigeen Lake');
   });
 
+  test("the search words' names don't lift a page that only mentions them", () => {
+    const hits = [
+      hit(
+        'Acquisition of Twitter by Elon Musk',
+        'Elon Musk concluded the acquisition of Twitter on October 27, 2022.',
+      ),
+      hit('Talulah Riley', 'Talulah Riley is an English actress. She was married to Elon Musk.'),
+    ];
+    const top = rankCandidates(
+      hits,
+      'Who was the last person to buy Twitter?',
+      'Elon Musk Twitter',
+    );
+    expect(top[0].title).toBe('Acquisition of Twitter by Elon Musk');
+  });
+
   test("with nothing to tell them apart, Wikipedia's order stays", () => {
     const hits = [hit('A', 'x'), hit('B', 'y'), hit('C', 'z')];
     expect(rankCandidates(hits, 'the', 'of').map((h) => h.title)).toEqual(['A', 'B']);

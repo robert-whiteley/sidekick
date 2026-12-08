@@ -583,12 +583,18 @@ export const RESEARCH_OFFLINE =
 export const RESEARCH_NO_INTERNET = "There's no internet right now, so I can't research that.";
 export const RESEARCH_NOTHING = "I couldn't find anything online for that. Try other words.";
 
-/** The question's topic words in their order, without the extra singular forms of termsOf. */
+/** Small words left out between the words of a phrase ("the jewel in the ring": jewel ring). */
+const GLUE = new Set(['in', 'of', 'a', 'an', 'to', 'as', 'at', 'on', 'by', 'is', 'it', 'or']);
+
+/**
+ * The words of [text] in order, without common and small joining words. Other short words stay
+ * ("Formula 1 World" is not "Formula E World").
+ */
 function wordsInOrder(text: string): string[] {
   return text
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length >= 3 && !STOP.has(w));
+    .filter((w) => w && !STOP.has(w) && !GLUE.has(w));
 }
 
 /** How many of the question's word pairs ("jewel ring") stand next to each other in [text]. */
@@ -619,8 +625,10 @@ export function rankCandidates(
   const terms = [...new Set([...termsOf(question), ...termsOf(query)])];
   if (!terms.length) return candidates.slice(0, max);
   const pairs = new Set<string>();
-  for (const words of [wordsInOrder(question), wordsInOrder(query)])
-    for (let i = 1; i < words.length; i++) pairs.add(`${words[i - 1]} ${words[i]}`);
+  // From the question only: the search words name things that other pages name too ("Elon
+  // Musk" on his wife's page).
+  const words = wordsInOrder(question);
+  for (let i = 1; i < words.length; i++) pairs.add(`${words[i - 1]} ${words[i]}`);
   return candidates
     .map((c, i) => {
       const titleTerms = termsOf(c.title);
@@ -633,7 +641,7 @@ export function rankCandidates(
           passageScore(`${c.title} ${c.text}`, terms) +
           1.5 * inQuestion +
           1.5 * pairsIn(`${c.title} ${c.text}`, pairs) +
-          Math.max(0, 2 - i * 0.4),
+          Math.max(0, 1 - i * 0.2),
       };
     })
     .sort((a, b) => b.s - a.s)
