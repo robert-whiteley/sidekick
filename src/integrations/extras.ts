@@ -393,40 +393,39 @@ export async function birthdaysSoon(now: Date): Promise<string[]> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { contactsAllowed } = require('./contacts') as typeof import('./contacts');
   if (!(await contactsAllowed(false))) return [];
-  const Contacts = await import('expo-contacts');
-  const rows = await Contacts.Contact.getAllDetails([
-    Contacts.ContactField.FULL_NAME,
-    Contacts.ContactField.BIRTHDAY,
-  ] as const);
-  const all: Birthday[] = [];
-  for (const c of rows) {
-    const b = c.birthday;
-    const full = (c.fullName ?? '').trim();
-    if (b && b.month && b.day && full)
-      all.push({ name: full, month: b.month, day: b.day, year: b.year });
-  }
+  const all = (await loadBirthdays(false).catch(() => null)) ?? [];
   return upcomingBirthdays(all, 'week', now)
     .slice(0, 5)
     .map((b) => birthdayLine(b, now));
 }
 
-async function birthdaysLine(
-  name: string | null,
-  within: 'next' | 'week' | 'month',
-  now: Date,
-): Promise<string> {
+/**
+ * Contacts with a birthday. Android has no birthday field in expo-contacts: it keeps the birthday
+ * as a dated entry labelled birthday (contact-edit.ts), and asking for `birthday` there rejects
+ * the whole call.
+ */
+async function loadBirthdays(
+  ask = true,
+): Promise<(Birthday & { nickname: string | null })[] | null> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { contactsAllowed, bestContact } = require('./contacts') as typeof import('./contacts');
-  if (!(await contactsAllowed())) return 'I need Contacts access to see birthdays.';
-  const Contacts = await import('expo-contacts');
-  const rows = await Contacts.Contact.getAllDetails([
-    Contacts.ContactField.FULL_NAME,
-    Contacts.ContactField.NICKNAME,
-    Contacts.ContactField.BIRTHDAY,
-  ] as const);
+  const { contactsAllowed } = require('./contacts') as typeof import('./contacts');
+  if (!(await contactsAllowed(ask))) return null;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Contacts = require('expo-contacts') as typeof import('expo-contacts');
+  const F = Contacts.ContactField;
+  const ios = Platform.OS === 'ios';
+  const rows = (await Contacts.Contact.getAllDetails(
+    (ios ? [F.FULL_NAME, F.NICKNAME, F.BIRTHDAY] : [F.FULL_NAME, F.DATES]) as never,
+    {},
+  )) as {
+    fullName?: string | null;
+    nickname?: string | null;
+    birthday?: { day?: number; month?: number; year?: number } | null;
+    dates?: { label?: string | null; date?: { day?: number; month?: number; year?: number } }[];
+  }[];
   const all: (Birthday & { nickname: string | null })[] = [];
   for (const c of rows) {
-    const b = c.birthday;
+    const b = ios ? c.birthday : c.dates?.find((d) => /birthday/i.test(d.label ?? ''))?.date;
     const full = (c.fullName ?? '').trim();
     if (!b || !b.month || !b.day || !full) continue;
     all.push({
@@ -437,11 +436,57 @@ async function birthdaysLine(
       nickname: c.nickname ?? null,
     });
   }
+  return all;
+}
+
+const asMatch = (b: Birthday & { nickname: string | null }) => ({
+  name: b.name,
+  nickname: b.nickname,
+  phones: [],
+  emails: [],
+});
+
+/**
+ * An argument the date tool could not read as a date ("Ines's birthday"): the line for the one
+ * contact it names, or null when it names none (the question is then answered as usual).
+ */
+export async function birthdayNamedIn(text: string, now: Date): Promise<string | null> {
+  if (!isOn('contacts', 'read') || !isOn('contacts', 'birthdays')) return null;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { contactNamedIn } = require('./contacts') as typeof import('./contacts');
+  const all = await loadBirthdays().catch(() => null);
+  const hit = all && contactNamedIn(text, all.map(asMatch));
+  const b = hit && all.find((x) => x.name === hit.name);
+  return b ? `${birthdayLine(b, now)}.` : null;
+}
+
+/**
+ * The line for the contact called [name] (as said: "Ines", "Mum"), or null when no contact of
+ * that name has a birthday saved (the answer may then be in what was told: "my sister Lena's").
+ */
+export async function birthdayOfNamed(name: string, now: Date): Promise<string | null | undefined> {
+  // undefined: the switch is off or access is not given: the usual reply says so.
+  if (!isOn('contacts', 'read') || !isOn('contacts', 'birthdays')) return undefined;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { bestContact } = require('./contacts') as typeof import('./contacts');
+  const all = await loadBirthdays().catch(() => null);
+  if (!all) return undefined;
+  const hit = bestContact(name, all.map(asMatch));
+  const b = hit && all.find((x) => x.name === hit.name);
+  return b ? `${birthdayLine(b, now)}.` : null;
+}
+
+async function birthdaysLine(
+  name: string | null,
+  within: 'next' | 'week' | 'month',
+  now: Date,
+): Promise<string> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { bestContact } = require('./contacts') as typeof import('./contacts');
+  const all = await loadBirthdays();
+  if (!all) return 'I need Contacts access to see birthdays.';
   if (name) {
-    const hit = bestContact(
-      name,
-      all.map((b) => ({ name: b.name, nickname: b.nickname, phones: [], emails: [] })),
-    );
+    const hit = bestContact(name, all.map(asMatch));
     const b = hit && all.find((x) => x.name === hit.name);
     return b ? `${birthdayLine(b, now)}.` : `I don’t have a birthday for ${name} in your contacts.`;
   }

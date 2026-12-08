@@ -40,7 +40,7 @@ import { runParsedCommand } from './quick-commands';
 import { editCall, type EditCall } from './photo-edit-logic';
 import { cameraAskFor } from './ask-camera-logic';
 import { cameraChangeFor, lowPowerSettingFor } from './camera-settings-logic';
-import { runExtra } from '@/integrations/extras';
+import { birthdayNamedIn, birthdayOfNamed, runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { alarmFromWords } from './alarm-words-logic';
 import { runControl } from '@/integrations/phone-controls';
@@ -944,12 +944,25 @@ async function toolOutcome(
         range: day === 'yesterday' || day === 'week' ? day : 'today',
       });
     }
-    case 'birthdays':
+    case 'birthdays': {
+      // A named person with no birthday in the contacts may be in what was told ("my sister Lena's
+      // is 2 March"): the saved notes go in with the contacts' answer and the model chooses.
+      const who = str(a.name).trim();
+      const line = who ? await birthdayOfNamed(who, now).catch(() => undefined) : undefined;
+      if (line) return computed(line, '');
+      if (who && line === null) {
+        return {
+          kind: 'answer',
+          data: `My contacts have no birthday saved for \u201c${who}\u201d.\n`,
+          withMemory: true,
+        };
+      }
       return extra({
         type: 'birthday',
         name: str(a.name) || null,
         within: (str(a.within) || 'next') as 'next',
       });
+    }
     case 'find_phone':
       return extra(a.stop === true ? { type: 'stopRing' } : { type: 'findPhone' });
     case 'missed':
@@ -1101,18 +1114,12 @@ async function toolOutcome(
       }
       if (args.ask === 'today' && /\b\d{1,2}\/\d{1,2}\/\d{4}\b/.test(question)) return null;
       const out = dateTool(args, now);
-      // A person's birthday asked as a date ("Ines's birthday", or the name left out of the
-      // arguments): not a date the tool can read, so it is looked up in the contacts instead.
-      const told = str(a.date) || question;
-      if (
-        (out === null || out.startsWith("I couldn't work out which date")) &&
-        /birthday/i.test(told)
-      ) {
-        const name = (
-          told.match(/(?:until|till|to|for)\s+(?:my\s+|the\s+)?(.+?)(?:['’]s)?\s+birthday/i)?.[1] ??
-          told.replace(/^\s*(?:the|my)\s+/i, '').replace(/(?:['’]s)?\s+birthday.*$/i, '')
-        ).trim();
-        if (name) return extra({ type: 'birthday', name, within: 'next' });
+      // A date argument the tool could not read ("Ines's birthday" for a days-until question) may
+      // name a contact: their birthday is read from the contacts, else it is answered as usual.
+      const unread = out === null || out.startsWith("I couldn't work out which date");
+      if (unread) {
+        const line = await birthdayNamedIn(str(a.date).trim() || question, now).catch(() => null);
+        if (line) return computed(line, '');
       }
       return out === null || out.startsWith("I couldn't work out which date")
         ? null

@@ -145,6 +145,9 @@ jobs:
     if: needs.plan.outputs.release == 'true' && needs.plan.outputs.built != 'true' && !inputs.apk_run_id
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      # The emulator build declares the SMS permissions (app.config.js), for the texts rows.
+      SIDEKICK_EMU_TELEPHONY: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -160,7 +163,7 @@ jobs:
         id: js
         run: |
           scripts/android-repack.sh bundle "$RUNNER_TEMP/js"
-          echo "base=emu-base-$(scripts/android-repack.sh fingerprint)-$(sha256sum < "$RUNNER_TEMP/js/assets.txt" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "base=emu-base-$(scripts/android-repack.sh fingerprint)-$(sha256sum < "$RUNNER_TEMP/js/assets.txt" | cut -c1-16)${SIDEKICK_EMU_TELEPHONY:+-sms}" >> "$GITHUB_OUTPUT"
       - id: base
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
