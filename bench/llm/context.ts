@@ -544,6 +544,8 @@ jest.mock('@/memory/store', () => {
 jest.mock('@/memory/recall', () => ({ recallContext: async () => null }));
 // Where the car is: nothing marked, no notes (the real ones open the database).
 jest.mock('@/engine/location', () => ({ parkedMark: async () => null }));
+// Texts and notifications: not read in this bench (the real ones ask the phone).
+jest.mock('@/engine/phone-rows', () => ({ phoneRows: async () => null }));
 jest.mock('@/memory/notes', () => ({ listNotes: async () => [], searchNotes: async () => [] }));
 jest.mock('@/memory/people', () => ({ personPromptContext: async () => '' }));
 jest.mock('@/memory/followups', () => ({ listFollowups: async () => [], addFollowup: jest.fn() }));
