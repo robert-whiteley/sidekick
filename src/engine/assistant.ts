@@ -702,8 +702,6 @@ async function answerRequest(
      * about the file.
      */
     attached?: boolean;
-    /** With [attached]: the model said the request is not about the file; the caller undocks it. */
-    onLeftFile?: () => void;
     /** The attached file itself, if it is kept: what "send this" attaches (share.ts). */
     attachedFile?: { path: string; name: string };
     /**
@@ -1345,18 +1343,19 @@ async function answerRequest(
     }
     if (locked) return done(UNLOCK_FIRST);
     if (opts?.attached) {
-      // The model sorted the request as my own life, not the file ("Where did I park?"
-      // with a story still docked, Pixel): the file is not what it is about, so it is let go and
-      // the request is answered as it would be without one. Anything else is about the file: a
-      // question about its text can read like a general one, and sent to the web (emulator h2h F01,
-      // F02) it would drop the file wrongly.
+      // The model sorted the request as my own life, not the file ("Where did I park?" with a
+      // story still docked, Pixel): this one is answered as it would be without a file, and the
+      // file stays attached, whatever route a question takes, until it is removed or a new chat
+      // starts. Letting it go lost it for good on one wrong sort: "When is Priya mentioned?"
+      // about a shared video was sorted as memory and the next three questions about the video had
+      // no video (video_files W2 to W5, 8 Dec 2026). Anything else is about the file: a question
+      // about its text can read like a general one (sent to the web: emulator h2h F01, F02).
       const away = decision.kind === 'answer' && !!decision.memory;
       if (!away) {
         console.log(`[decide] about the attached file`);
         return { text: '', usedPhoto: null, sources: [], ms: 0, ttftMs: 0, notTool: true };
       }
-      console.log(`[decide] not about the attached file: undocked`);
-      opts.onLeftFile?.();
+      console.log(`[decide] about my own life: answered plainly, the file stays attached`);
     }
     lookupWanted = decision.kind === 'lookup';
     newsWanted = decision.kind === 'lookup' && !!decision.news;

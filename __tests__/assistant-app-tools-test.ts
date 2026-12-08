@@ -570,32 +570,27 @@ describe('several things in one request', () => {
     expect(mockDecide.mock.calls.at(-1)![1]).toMatchObject({ file: true, previous: undefined });
   });
 
-  it('with a file docked, a request sorted as my own life lets the file go and is answered plainly', async () => {
-    const left = jest.fn();
+  it('with a file docked, a request sorted as my own life is answered plainly and the file stays', async () => {
     mockDecide.mockResolvedValue({
       decision: { kind: 'answer', memory: true },
       ms: 0,
       reply: 'memory',
     });
-    const r = await answer('Where did I park?', null, () => {}, {
-      attached: true,
-      onLeftFile: left,
-    });
-    expect(left).toHaveBeenCalledTimes(1);
+    const r = await answer('When is Priya mentioned?', null, () => {}, { attached: true });
+    // Answered here (not handed back to be read from the file), and nothing asks to undock it.
     expect(r.notTool).toBeUndefined();
-    left.mockClear();
+    expect(Object.keys(mockDecide.mock.calls.at(-1)![1])).not.toContain('onLeftFile');
+    // The next question is still sorted with the file attached and goes to it.
+    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+    const next = await answer('What does the sign at the end say?', null, () => {}, {
+      attached: true,
+    });
+    expect(next.notTool).toBe(true);
+    expect(mockDecide.mock.calls.at(-1)![1]).toMatchObject({ file: true });
     // A web pick for a question that reads general ("who do I pay?" about a letter) still reads the file.
     mockDecide.mockResolvedValue({ decision: { kind: 'lookup' }, ms: 0, reply: 'lookup' });
-    const web = await answer('Who do I pay?', null, () => {}, { attached: true, onLeftFile: left });
+    const web = await answer('Who do I pay?', null, () => {}, { attached: true });
     expect(web.notTool).toBe(true);
-    expect(left).not.toHaveBeenCalled();
-    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
-    const about = await answer('What is the total?', null, () => {}, {
-      attached: true,
-      onLeftFile: left,
-    });
-    expect(about.notTool).toBe(true);
-    expect(left).not.toHaveBeenCalled();
   });
 
   it('a file found earlier is not offered while a file is docked: "this file" is the docked one', async () => {
