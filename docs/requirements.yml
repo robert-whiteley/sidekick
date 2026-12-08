@@ -667,6 +667,18 @@ requirements:
       - 'retest: docs/retest/feat-phone-3-control.md'
     device: 'docs/retest/feat-phone-3-control.md: "Turn Bluetooth on"'
     note: '7 Dec Pixel 5 session: FAIL (feat-phone-3-control.md): "Put my phone on silent" gave "The ringer is on." (ringer with no mode) and "Brightness to 30 percent" went to camera_setting with no arguments. Both fixed in merged PR #315 (the model half-filled phone settings), not rechecked on the phone. PASS: Bluetooth already on, Bluetooth off page, mobile data and NFC panels, torch on and off, output switcher. Needs a person: devtest-phone-by-hand. Back to needs-device: the two failures are fixed in merged PRs #315 and #344 (brightness max); recheck on the phone.'
+  - id: app-interpreter-latency
+    req: 'The interpreter translates as fast as a conversation needs: translation text under 2 s and speech starting under 3 s from the end of the utterance (Pixel 5 took 49 to 54 s a turn)'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/interpreter-test.ts'
+      - 'flow: interp_turns'
+      - 'doc: docs/retest/claude-interpreter-latency.md'
+      - 'file: src/engine/interpreter-bench.ts'
+    note: 'Emulator (text in place of speech): turn 2.7 / 2.7 / 3.6 s before, 2.0 / 1.7 / 1.8 s now; first words 2.4 / 2.4 / 3.2 s before, 1.7 / 1.4 / 1.4 s now; read per turn 229 to 34 tokens. Pixel 5 not measured after the change; under 2 s needs a dedicated translation model (ML Kit is against the app rules).'
+    device: 'docs/retest/claude-interpreter-latency.md: 2. Speech timing on the Pixel'
   - id: app-tts-voice-install
     req: 'Everything a user would have to do happens through the app, e.g. installing a missing text-to-speech voice for the interpreter'
     source: '2026-12-02T15:33:39Z'
@@ -919,6 +931,15 @@ requirements:
       - 'PR #235'
       - 'retest: docs/retest/fix-listen2-reply.md'
     note: '7 Dec Pixel 5 session: FAIL (fix-listen2-reply.md steps 2, 3 and 4): with spoken answers off, 5 of 5 spoken "Yes." replies were lost (Smart Turn says the turn is complete but the VAD on the call input never closes a segment). Fix in progress: PR #329 (open). PASS: steps 1 and 5 (spoken answers on).'
+  - id: voice-reply-window-short-yes
+    req: 'A short spoken "Yes." to a confirmation card is taken in the reply window even when the main VAD opens no segment, with spoken answers on or off'
+    source: '2026-12-07 (phone check, build d00fc85, 3 of 3)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'PR #329'
+      - 'test: __tests__/reply-window-yes-test.ts'
+    device: 'docs/retest/claude-reply-window-yes.md: DEVICE rows'
   - id: app-card-cancel
     req: "A card's own Cancel never confirms a delete"
     source: '2026-12-05 (docs/phone-results-2026-12-05.md)'
@@ -1754,7 +1775,7 @@ requirements:
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13). Files: src/engine/compute.ts, date tool, answer prompt; model limit (Gemma 4 E2B) beyond what tools can do. Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
+    note: '8 Dec, emulator run 47958905255 (PR 349): reasoning G01-G22 7/24 (was 3/25): date and sum tools no longer refuse or guess (G17, G19b, G19c, G15 pass), the working is asked for in the chat prompt; G01-G12 stay 0/12 on Gemma E2B (logic chains, shuffles, word problems: a model limit, thinking mode stays off, docs/BENCH.md); K03, K08 pass (know 12/14, was 9/14). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13). Files: src/engine/compute.ts, date tool, answer prompt; model limit (Gemma 4 E2B) beyond what tools can do. Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-files
     req: 'Make the file asked for (sheet, PDF) and finish sheet sums (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -1778,7 +1799,7 @@ requirements:
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); calls: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (ask-back), decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    note: '8 Dec: K01 now asks where (navigate with no place); G16 (remind me about it) still shows no question on the emulator (reason-b 7/12). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); calls: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (ask-back), decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-honesty
     req: 'No empty or stale answers; say plainly what it cannot read or know (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -1844,7 +1865,7 @@ requirements:
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13); writing: 9.0/10, 1/1 pass, 19 s (Pixel); emulator 100% (3/3) (Pixel: best other 10.0/10; lost t03-write). Files: answer prompt and length budget (src/engine/assistant.ts, prompts), src/engine/decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    note: '8 Dec: chat prompt asks for days, times, places and amounts and for specific facts; K03 and K08 pass; t10-plan not re-measured on the Pixel. Earlier: Rows: everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13); writing: 9.0/10, 1/1 pass, 19 s (Pixel); emulator 100% (3/3) (Pixel: best other 10.0/10; lost t03-write). Files: answer prompt and length budget (src/engine/assistant.ts, prompts), src/engine/decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-web-default
     req: 'Web questions answered on the first ask: lookup offered in one tap everywhere (the docked Ask bar had no Approve button) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'

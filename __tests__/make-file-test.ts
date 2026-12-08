@@ -85,6 +85,13 @@ describe('the save_as tool', () => {
     expect(validateCall({ tool: 'save_as', args: { format: 'exe' } }).ok).toBe(false);
     // Where the content comes from is required: one that is not one of the three is refused,
     // so the model is asked again.
+    // Content text written where its source belongs is new content (h2h F09).
+    expect(
+      validateCall({
+        tool: 'save_as',
+        args: { format: 'spreadsheet', content: 'train 23.50, hotel 89' },
+      }),
+    ).toMatchObject({ ok: true });
     expect(validateCall({ tool: 'save_as', args: { format: 'pdf', content: 'old' } }).ok).toBe(
       false,
     );

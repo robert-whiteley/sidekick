@@ -12,6 +12,7 @@ import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
 import { codePromptLine } from './codes-logic';
+import { fixArithmetic, NO_ANSWER } from './answer-check';
 import { forgetMeetingVoices, voicesToName } from './meeting-voices';
 import { answerRecap } from './recap';
 import { recallContext, type RecallResult } from '@/memory/recall';
@@ -630,6 +631,8 @@ async function answerRequest(
      * about the file.
      */
     attached?: boolean;
+    /** With [attached]: the model said the request is not about the file; the caller undocks it. */
+    onLeftFile?: () => void;
     /** The attached file itself, if it is kept: what "send this" attaches (share.ts). */
     attachedFile?: { path: string; name: string };
     /**
@@ -1257,8 +1260,16 @@ async function answerRequest(
     }
     if (locked) return done(UNLOCK_FIRST);
     if (opts?.attached) {
-      console.log(`[decide] about the attached file`);
-      return { text: '', usedPhoto: null, sources: [], ms: 0, ttftMs: 0, notTool: true };
+      // The model sorted the request as my own life or the web, not the file ("Where did I park?"
+      // with a story still docked, Pixel): the file is not what it is about, so it is let go and
+      // the request is answered as it would be without one. Anything else is about the file.
+      const away = decision.kind === 'lookup' || (decision.kind === 'answer' && !!decision.memory);
+      if (!away) {
+        console.log(`[decide] about the attached file`);
+        return { text: '', usedPhoto: null, sources: [], ms: 0, ttftMs: 0, notTool: true };
+      }
+      console.log(`[decide] not about the attached file: undocked`);
+      opts.onLeftFile?.();
     }
     lookupWanted = decision.kind === 'lookup';
     newsWanted = decision.kind === 'lookup' && !!decision.news;
@@ -1606,6 +1617,29 @@ async function answerRequest(
     console.log(`[stages] ${stages.text(stats.ttftMs)}`);
   }
   let { text } = looked;
+  // Nothing written (emulator h2h: blank answers): once more in a fresh scratch turn, then say so
+  // plainly. Never a blank or a stale answer.
+  if (!text.trim() && !answerStopped() && !looked.offline && !looked.offAsked) {
+    console.log('[ask] empty answer, asking once more');
+    text = await askLlm(questionLine, image, onText, {
+      system: answerSystem(),
+      scratch: true,
+      maxTokens: 400,
+    })
+      .then((r) => r.text)
+      .catch(() => '');
+    if (!text.trim()) {
+      text = NO_ANSWER;
+      onText(text);
+    }
+  }
+  // Sums written out in the working are checked by code (answer-check.ts).
+  const checked = fixArithmetic(text);
+  if (checked !== text) {
+    console.log('[ask] a sum in the working was put right');
+    text = checked;
+    onText(text);
+  }
   // The model was not sure with Online off: the same Approve card a sorter's lookup gets
   // ("Just this once" / "Always allow online"), and the request carries on once it is on.
   if (looked.offAsked && !opts?.routine) {

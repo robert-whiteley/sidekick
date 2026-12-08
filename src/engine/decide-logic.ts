@@ -715,6 +715,9 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['What is the price of gold right now?', 'lookup'],
   ["What's in the news about AI today?", 'news'],
   ['When does my insurance renew?', 'memory'],
+  // Files read earlier or on the phone are not the web (emulator h2h F08, F13: both went to lookup).
+  ['Which of my two Acme invoices is bigger?', 'find_on_phone'],
+  ['What did that rowing club letter say the fee was?', 'memory'],
   ['Email me a list of fun facts', 'answer'],
   ['My timer went off late yesterday', 'answer'],
   ['What does the word reminder mean?', 'answer'],
@@ -763,6 +766,14 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
  * with it is said, from the app's state: without it "What is this?" read as a question about
  * what is playing.
  */
+/**
+ * The state of a request made with a file docked in the chat: answer is then for what the file
+ * says; a question about my own life (memory) or the web (lookup) is sorted as it would be without
+ * it, and the file is let go (assistant.ts onLeftFile).
+ */
+export const FILE_STATE =
+  'with a file attached: answer only if it is about that file, memory or lookup if it is not';
+
 export function decidePrompt(
   question: string,
   previous?: { q: string; a: string },
@@ -804,7 +815,7 @@ export function decidePrompt(
       : photo
         ? 'with a photo'
         : file
-          ? 'with a file attached'
+          ? FILE_STATE
           : camera
             ? 'with the camera on'
             : '';

@@ -354,6 +354,7 @@ export const TOOLS: ToolSpec[] = [
       what: req('what to look for, in a few words'),
       type: oneOf(['photo', 'file', 'any']),
       newest: { type: 'boolean', desc: 'true if the latest or most recent one is wanted' },
+      several: { type: 'boolean', desc: 'true if the request compares or adds up several files' },
       from: when('start, if a time is meant'),
       to: when('end'),
     },
@@ -1323,7 +1324,7 @@ export function fillPrompt(
 ${previous ? `${earlierLine(previous)}\n` : ''}Request: ${JSON.stringify(question)}
 Tool: ${catalogText([tool])}
 
-Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request. If this tool does not fit the request, reply {"none":true}.`;
+Reply with one JSON object of this tool's arguments, keyed by the argument names before the colons (for example ${argExample(tool)}), only those said or implied by the request, never a stand-in such as "it" or "there" for what the request does not say. If this tool does not fit the request, reply {"none":true}.`;
 }
 
 /**
@@ -1509,6 +1510,14 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
   if (call.tool === 'help') call = { tool: 'help', args: helpArgs(call.args, spec) };
   if (call.tool === 'phone_info')
     call = { tool: 'phone_info', args: phoneInfoArgs(call.args, spec) };
+  // save_as: the model wrote the content itself where the source is asked for ("train 23.50, hotel
+  // 89…", emulator h2h F09, which then went unanswered as a file): that is new content.
+  if (call.tool === 'save_as') {
+    const c = call.args.content;
+    // Only text that reads as content (several words or figures), not a wrong one-word source.
+    if (typeof c === 'string' && /[\s,;:\d]/.test(c.trim()) && c.trim().length > 8)
+      call = { tool: 'save_as', args: { ...call.args, content: 'new' } };
+  }
   const out: Record<string, unknown> = {};
   for (const [name, a] of Object.entries(spec.args)) {
     let v = call.args[name];

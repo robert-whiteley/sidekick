@@ -2980,3 +2980,16 @@ as on 4eac998 (only `make_picture` "not a chart"); the chart and forget gaps sta
 (`app-forget-span-sorter`). Kept: the `look` argument `earlier` says a question about the past is
 true (fill only; 369/419 with 6 new past-tense cases, run 47895201735; the past-tense look misses
 fell from 10 to 6).
+
+### Reasoning, depth and honesty gap package (8 Dec 2026, PR 349)
+
+Emulator h2h (Gemma E2B, CPU), before and after: reasoning G01-G22 3/25 to 7/24; know (K) 9/14 to 12/14
+(K01, K03, K08 fixed; K09, K13 are web and are not part of this package); G01-G12 stay 0/12. Fixed in code: a
+sum is calculated only from numbers the request gave (`numbersFromRequest`), unreadable dates and word
+problems go on to be answered, a weekday asked as a leap year, "N days from today", a reminder or route with
+no subject ask back, sums written in the working are re-computed (`fixArithmetic`), an empty answer is asked
+again once. Model benches (runs=3, branch vs main): decide 200/219 vs 201/219, fill 356/413 vs 361/419,
+context 96/106 vs 97/106, multi 43/53 vs 44/53: held. The prompt line asking the model to ask back cost
+context 5 points (97 to 92) and was dropped; code asks now.
+
+Prompt budgets: chat system prompt 1,306 characters with the answer-first line already on main (budget 1,340); iPhone 1,543 (1,580).

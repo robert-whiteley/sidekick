@@ -176,6 +176,21 @@ export function sidePromptCold(system: string): boolean {
   return sidePromptState(system) === 'none';
 }
 
+/**
+ * Reads [system] in now and keeps it (a side pass asked with `cacheSystem` then reads only its own
+ * words): a short background job, ahead of the sorter's long read. False where side prompts
+ * aren't kept (iPhone, older builds) or the read failed; such a pass reads it itself.
+ */
+export async function keepSidePrompt(system: string): Promise<boolean> {
+  const aside = SidekickNative.llmPrepareAside;
+  if (Platform.OS !== 'android' || !aside) return false;
+  await ensureLlm();
+  const load = loads;
+  const ok = await queue.run(true, () => aside.call(SidekickNative, system));
+  if (ok && load === loads) keptHere.add(system);
+  return ok;
+}
+
 /** Reads the kept side prompts in, in the background (a prompt already kept costs nothing). */
 export function prepareKept() {
   if (!loaded || !SidekickNative.llmIsLoaded()) return;
@@ -380,7 +395,9 @@ export async function askLlm(
   // second pass) get nothing, so no action runs and nothing more is written after Stop.
   if (stopping && !background) return { text: '', stats: NO_STATS };
   await ensureLlm();
+  const queuedAt = Date.now();
   return queue.run(background, async () => {
+    const queuedMs = Date.now() - queuedAt;
     // Dropped while it waited in the queue: it gives the model up unread.
     if (pass && pass.drops !== backgroundDrops) throw new BackgroundCancelled();
     // Checked again right before it starts: its caller asked when it queued, but passes queued
@@ -390,6 +407,7 @@ export async function askLlm(
     const t0 = Date.now();
     try {
       const r = await generateOrReload(prompt, imagePath, onText, opts);
+      r.stats = { ...r.stats, queuedMs };
       // Counted before the queue lets the next job in, so that job's check sees this one.
       if (pass) {
         const end = Date.now();
