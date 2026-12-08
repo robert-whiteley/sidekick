@@ -14,7 +14,7 @@ object Hw {
 
   /** `[hw] llm backend=gpu init=4115ms`: [workload] first, then `key=value` pairs. */
   fun line(workload: String, vararg parts: Pair<String, Any?>): String =
-    "[hw] $workload " + parts.joinToString(" ") { (k, v) -> "$k=$v" }.trim()
+    ("[hw] $workload " + parts.joinToString(" ") { (k, v) -> "$k=$v" }).trimEnd()
 
   fun log(workload: String, vararg parts: Pair<String, Any?>) {
     runCatching { Log.i(TAG, line(workload, *parts)) }
