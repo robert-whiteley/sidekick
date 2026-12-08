@@ -190,6 +190,7 @@ export async function decideRequest(
         maxTokens: 6,
         scratch: true,
         cacheSystem: !cold,
+        pass: 'sorter',
       },
     );
     // Read against every tool's name, so a tool that can't act now ("file_action" with no file

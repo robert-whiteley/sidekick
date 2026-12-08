@@ -65,6 +65,8 @@ describe('gap alarms and settings', () => {
     const setDnd = jest.fn(() => true);
     setIntegrationsNative({ dndAccess: () => true, setDnd } as never);
     const now = new Date(2026, 11, 7, 22, 0);
+    // The end time is read against the clock too: pin it, or the test fails after 8 am on 8 Dec.
+    jest.useFakeTimers({ now, doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'] });
     await runTool(
       'phone_setting',
       { setting: 'dnd', on: true },
@@ -81,6 +83,7 @@ describe('gap alarms and settings', () => {
       now,
     );
     expect(setDnd).toHaveBeenLastCalledWith(true, 0);
+    jest.useRealTimers();
   });
 
   it('"When is my next alarm?" with time unknown reads the next alarm (Pixel D19)', async () => {

@@ -162,6 +162,26 @@ requirements:
       - 'test: __tests__/answer-source-test.tsx'
       - 'file: src/memory/search-logic.ts'
     device: 'docs/retest/claude-fresh-view-recall.md: 2. Recall with a jump'
+  - id: chat-restore-tool-exchanges
+    req: 'Every exchange the user saw comes back after a restart: tool replies (translate, repeat, alarms, event cards, quiet status lines) as well as plain answers, with cards in their final state (added, cancelled, sent) and the rich formatting'
+    source: '2026-12-08 (Pixel 5 findings)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/chat-restore-test.ts'
+      - 'test: __tests__/assistant-app-tools-test.ts'
+      - 'file: src/features/ask/chat-history.ts'
+    device: 'docs/retest/fix-chat-restore-tools.md: 1. Tool exchanges after a restart'
+    note: 'Exchanges from before this build were never saved and cannot come back.'
+  - id: llm-answer-log-per-pass
+    req: 'The [hw] llm-answer log line is per generation (its own ttft) and says which pass it is for (sorter, arguments, answer)'
+    source: '2026-12-08 (Pixel 5 findings)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/llm-answer-log-test.ts'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/LlmEngine.kt'
+    device: 'docs/retest/fix-chat-restore-tools.md: 2. The llm-answer line'
   - id: chat-history-search
     req: 'Search chat: a quiet link at the top of the chat opens a search over every saved exchange, newest first, and a result opens that place in the chat'
     source: '2026-12-07 (owner)'

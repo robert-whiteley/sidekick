@@ -203,7 +203,8 @@ export type RouteContext = {
 };
 
 const defaultAsk = async (prompt: string, system: string, maxTokens: number) =>
-  (await askLlm(prompt, null, () => {}, { system, maxTokens, scratch: true })).text;
+  (await askLlm(prompt, null, () => {}, { system, maxTokens, scratch: true, pass: 'arguments' }))
+    .text;
 
 // Wave 2 tools, loaded on use: each reaches its own native module or the network.
 /* eslint-disable @typescript-eslint/no-require-imports */
