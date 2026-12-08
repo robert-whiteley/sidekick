@@ -287,6 +287,11 @@ h2h_task() {
   done
   # Back to the chat after the setup, unless the setup itself opened the assistant (gesture, tile, share).
   [[ $steps == *assist* || $steps == *tile* || $steps == *share:* ]] || home >/dev/null 2>&1 || true
+  # A task whose setup says it starts a fresh conversation (K01, G16) gets one: the menu's New chat.
+  # Without it the chat's last exchange (the task before) is read as what "it" and "there" mean.
+  if [ "$(python3 "$H2H/score.py" setup "$id" 2>/dev/null | grep -ci 'fresh')" -gt 0 ]; then
+    tap '^Menu$' >/dev/null && sleep 1 && tap '^New chat$' >/dev/null && sleep 2
+  fi
   A shell touch "$H2H_MARK"
   echo "setup_ok=$ok" >>"$meta"
   [ -n "$note_" ] && echo "setup_note=$note_" >>"$meta"
