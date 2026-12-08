@@ -17,8 +17,8 @@ const notesStore = () => require('@/memory/notes') as typeof import('@/memory/no
 export async function parkedAnswerData(now: Date): Promise<string | null> {
   const facts = await (async () => savedFacts())().catch(() => []);
   const notes = await (async () => notesStore().listNotes(8))().catch(() => []);
-  const mark = await (async () => location().parkedMark(now))().catch((e) => {
-    console.log(`[parked] no mark read: ${e instanceof Error ? e.message : String(e)}`);
+  const mark = await (async () => location().parkedMark(now))().catch(() => {
+    console.log('[parked] no mark read');
     return null;
   });
   return parkedRows(
