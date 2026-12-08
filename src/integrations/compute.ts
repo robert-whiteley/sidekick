@@ -113,9 +113,11 @@ export type DateArgs = {
  * model likes (2026-12-25, Christmas, next Friday, the end of the month: date-words.ts); one that
  * does not exist (29 February 2025) is said so. Null when arguments are missing.
  */
-export function dateTool(a: DateArgs, now: Date): string | null {
+export function dateTool(a: DateArgs, now: Date, monthFirst = false): string | null {
   const said = typeof a.date === 'string' ? a.date.trim() : '';
-  const read = said ? readDate(said, now, a.ask === 'days_since' ? 'past' : 'future') : null;
+  const read = said
+    ? readDate(said, now, a.ask === 'days_since' ? 'past' : 'future', monthFirst)
+    : null;
   if (read?.kind === 'invalid') return read.text;
   if (said && !read) return `I couldn't work out which date “${said}” is.`;
   const date = read?.date ?? null;

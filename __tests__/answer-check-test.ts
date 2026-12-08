@@ -61,3 +61,26 @@ describe('claimsSave', () => {
     expect(claimsSave('You saved it yesterday.')).toBe(false);
   });
 });
+
+describe('dates written as numbers', () => {
+  const now = new Date(2026, 11, 8);
+  const iso = (t: string, monthFirst = false) => {
+    const r = readDate(t, now, 'future', monthFirst);
+    return r?.kind === 'date' ? r.date.toDateString() : (r?.kind ?? null);
+  };
+  it('reads 1 January 2027 written out in the usual ways', () => {
+    for (const t of ['1 January 2027', 'Jan 1st 2027', '1st of January 2027', 'January 1, 2027'])
+      expect(iso(t)).toBe('Fri Jan 01 2027');
+  });
+  it('takes day first, month first by region, and a number above 12 as the day', () => {
+    expect(iso('1/1/2027')).toBe('Fri Jan 01 2027');
+    expect(iso('3/4/2027')).toBe('Sat Apr 03 2027');
+    expect(iso('3/4/2027', true)).toBe('Thu Mar 04 2027');
+    expect(iso('13/2/2027', true)).toBe('Sat Feb 13 2027');
+    expect(iso('2/13/2027')).toBe('Sat Feb 13 2027');
+    expect(iso('13.2.27')).toBe('Sat Feb 13 2027');
+  });
+  it('says a number date that does not exist', () => {
+    expect(iso('31/2/2027')).toBe('invalid');
+  });
+});

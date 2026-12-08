@@ -4,6 +4,8 @@
  * run through the app's handlers (draft cards, read-back and countdowns). Words the model gives
  * a handler (times, places) are read by code that computes, never to guess what was meant.
  */
+import { currentRegion } from '@/engine/region';
+import { MONTH_FIRST_COUNTRIES } from '@/integrations/date-words';
 import { Linking } from 'react-native';
 import {
   addContact,
@@ -1113,7 +1115,13 @@ async function toolOutcome(
         args.days = n[2].toLowerCase() === 'before' ? -Number(n[1]) : Number(n[1]);
       }
       if (args.ask === 'today' && /\b\d{1,2}\/\d{1,2}\/\d{4}\b/.test(question)) return null;
-      const out = dateTool(args, now);
+      let monthFirst = false;
+      try {
+        monthFirst = MONTH_FIRST_COUNTRIES.has((currentRegion().country ?? '').toUpperCase());
+      } catch {
+        // No region on this build: day first.
+      }
+      const out = dateTool(args, now, monthFirst);
       // A date argument the tool could not read ("Ines's birthday" for a days-until question) may
       // name a contact: their birthday is read from the contacts, else it is answered as usual.
       const unread = out === null || out.startsWith("I couldn't work out which date");
