@@ -1,0 +1,8 @@
+Copy code
+Here is an efficient, iterative Python function to find the n-th Fibonacci number (using 0-based indexing, where F(0) = 0 and F(1) = 1):
+Here is an efficient, iterative Python function to find the n-th Fibonacci number (using 0-based indexing, where cap F open paren 0 close paren equals 0 and cap F open paren 1 close paren equals 1):
+Scroll to bottom
+Why this approach? ​Time Complexity: O(n) because it loops through up to n elements once. ​Space Complexity: O(1) because it only stores the last two numbers in memory rather than generating a full list or using a heavy call stack.
+Why this approach? ​Time Complexity: cap O open paren n close paren because it loops through up to n elements once. ​Space Complexity: cap O open paren 1 close paren because it only stores the last two numbers in memory rather than generating a full list or using a heavy call stack.
+def fibonacci(n):     """Returns the n-th Fibonacci number using an iterative approach."""     if n < 0:         raise ValueError("Input must be a non-negative integer.")     if n <= 1:         return n          a, b = 0, 1     for _ in range(2, n + 1):         a, b = b, a + b     return b  # Example usage: # print(fibonacci(6))  # Output: 8 (Sequence: 0, 1, 1, 2, 3, 5, 8)
+python
