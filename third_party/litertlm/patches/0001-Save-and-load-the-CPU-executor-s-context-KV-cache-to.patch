@@ -1,4 +1,4 @@
-From 978e56fff4c48336f5a7888bcfa423ee0b2a8d14 Mon Sep 17 00:00:00 2001
+From 6fd4e71559ee146c2241b556fcdb38079fc5d160 Mon Sep 17 00:00:00 2001
 From: robert-whiteley <152287704+robert-whiteley@users.noreply.github.com>
 Date: Mon, 7 Dec 2026 19:55:33 +0000
 Subject: [PATCH 1/2] Save and load the CPU executor's context (KV cache,
@@ -489,7 +489,7 @@ index e420458..a918bbb 100644
                                   int batch_index) override;
 diff --git a/runtime/executor/llm_context_serialization.cc b/runtime/executor/llm_context_serialization.cc
 new file mode 100644
-index 0000000..1c81201
+index 0000000..69a1754
 --- /dev/null
 +++ b/runtime/executor/llm_context_serialization.cc
 @@ -0,0 +1,227 @@
@@ -622,7 +622,7 @@ index 0000000..1c81201
 +  Put<uint8_t>(out, processed->ran_decode() ? 1 : 0);
 +  // The processed ids only: the pending token is saved separately below.
 +  std::vector<int> ids = tokens.GetCopyOfTokens()[0];
-+  if (tokens.HasPendingInputToken()) ids.pop_back();
++  if (!tokens.GetNextUnprocessedToken().token.empty()) ids.pop_back();
 +  Put<uint32_t>(out, static_cast<uint32_t>(ids.size()));
 +  for (int id : ids) Put<int32_t>(out, id);
 +  const auto pending = tokens.GetNextUnprocessedToken().token;

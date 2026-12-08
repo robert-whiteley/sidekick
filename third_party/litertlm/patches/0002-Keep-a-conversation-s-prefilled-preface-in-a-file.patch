@@ -1,4 +1,4 @@
-From b1f567b554c2d8db2183b3fddd585e4b8f348d45 Mon Sep 17 00:00:00 2001
+From 62ab6e471e2a6b9a3c25d2984d9986038cac75ce Mon Sep 17 00:00:00 2001
 From: robert-whiteley <152287704+robert-whiteley@users.noreply.github.com>
 Date: Mon, 7 Dec 2026 19:55:33 +0000
 Subject: [PATCH 2/2] Keep a conversation's prefilled preface in a file
