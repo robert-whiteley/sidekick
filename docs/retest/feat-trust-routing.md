@@ -23,8 +23,8 @@ a delete request deletes").
 Only while no owner's voice is saved (a fresh install, or after Settings › People › forget my
 voice): once it is saved, other voices are turned away before the sorter.
 
-1. **[DEVICE: Listen, an unknown voice]** Listen on, say "Sidekick, what's the weather tomorrow?".
+1. **[DEVICE: Listen, an unknown voice]** Result 7 Dec 2026 (Pixel 5): **PARTIAL**. Owner's voice, "Hey Sidekick, what's the weather tomorrow?": `[decide] do:weather`, answered and spoken (pass). An unknown voice (laptop TTS "Zira") was dropped before the sorter: `not the owner's voice (similarity 0.25): not taken as a question`, by the owner-only design. "Sidekick, …" without "Hey" in the owner's voice was not heard as the wake word. Listen on, say "Sidekick, what's the weather tomorrow?".
    - Pass: it is answered (or the Online lookup card is offered), not dropped.
    - Log: `[decide] weather` and not `[decide] ignore`.
-2. **[DEVICE: Listen, a bystander]** Say to someone else "My brother says Sidekick is just a fancy timer app."
+2. **[DEVICE: Listen, a bystander]** Result 7 Dec 2026 (Pixel 5): **PASS**. Nothing answered: in the second voice the wake word fired but `not the owner's voice` dropped it; in the owner's voice it was `line not transcribed: Instructions only, and not a question`. No `[decide]` ran either time, so the sorter's ignore was not exercised. Say to someone else "My brother says Sidekick is just a fancy timer app."
    - Pass: nothing is answered (log: `[decide] ignore`).

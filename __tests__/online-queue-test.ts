@@ -1,3 +1,4 @@
+import { clearOnlineOnce, onlineAllowed } from '@/engine/online-access';
 import { notices } from '@/engine/notices';
 import {
   cancelOnline,
@@ -36,6 +37,7 @@ function setup(online: boolean, known: Record<string, { lat: number; lon: number
     started: [] as string[],
     after: 0,
     active: true,
+    allowed: [] as boolean[],
   };
   setOnlineQueueDeps({
     load: () => jobs,
@@ -44,6 +46,7 @@ function setup(online: boolean, known: Record<string, { lat: number; lon: number
     answer: async (q, job) => {
       env.answered.push(q);
       env.kinds.push(job?.kind ?? '');
+      env.allowed.push(onlineAllowed());
       return `answer to ${q}`;
     },
     remember: async (q) => void env.remembered.push(q),
@@ -232,4 +235,25 @@ it('saves a question answered after reconnecting once, from the queue', async ()
   });
   expect(rememberExchange).toHaveBeenCalledTimes(1);
   expect(rememberExchange).toHaveBeenCalledWith('who won the cup?', 'looked up who won the cup?');
+});
+
+it('a request queued on "Just this once" runs with that one yes, Online lookup staying off (qol-online-once)', async () => {
+  const env = setup(false);
+  const access =
+    jest.requireActual<typeof import('@/engine/online-access')>('@/engine/online-access');
+  clearOnlineOnce();
+  // The yes is given, the request starts, finds no internet and queues.
+  access.grantOnlineOnce('weather in leeds', T);
+  access.beginOnlineOnce('weather in leeds', T);
+  queueOnline('weather', 'weather in leeds', T);
+  expect(pendingOnline()[0].once).toBe(true);
+  // The request that queued it ends: no "looked up online" line, the grant went with the job.
+  expect(access.endOnlineOnce()).toBe(false);
+  expect(access.onlineAllowed()).toBe(false);
+
+  env.online = true;
+  await drainOnlineQueue(T + 1000);
+  expect(env.allowed).toEqual([true]);
+  // Closed again afterwards; another request is not allowed.
+  expect(access.onlineAllowed()).toBe(false);
 });

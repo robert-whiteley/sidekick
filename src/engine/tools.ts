@@ -41,6 +41,7 @@ import { cameraAskFor } from './ask-camera-logic';
 import { cameraChangeFor, lowPowerSettingFor } from './camera-settings-logic';
 import { runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
+import { alarmFromWords } from './alarm-words-logic';
 import { runControl } from '@/integrations/phone-controls';
 import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
@@ -124,6 +125,12 @@ export type RouteOutcome =
       text: string;
       link?: { label: string; href: string };
       done?: boolean;
+      /**
+       * The action's result is self-evident and the tool showed its own transient line (a chip
+       * with Undo): the chat adds no answer bubble, and the model writes nothing. Set by the
+       * tool from what it did, never from words.
+       */
+      quiet?: boolean;
       /** The same answer as a typed card the chat draws (cards.ts); the text stays its words. */
       card?: ResultCard;
     }
@@ -358,6 +365,39 @@ async function toolOutcome(
   ctx: RouteContext,
   now: Date,
 ): Promise<RouteOutcome | null> {
+  // An alarm asked in words the sorter sent to the reminder list or the calendar.
+  if (!ctx.routine && ['reminder', 'todo_list', 'event', 'move_event', 'answer'].includes(name)) {
+    const w = alarmFromWords(question);
+    if (w?.do === 'set')
+      return toolOutcome('alarm', { do: 'set', time: w.time, days: w.days }, question, ctx, now);
+    if (w?.do === 'moveIfBefore') {
+      /* eslint-disable @typescript-eslint/no-require-imports */
+      const at = (
+        require('@/integrations/phone-status') as typeof import('@/integrations/phone-status')
+      ).nextAlarmAt();
+      /* eslint-enable @typescript-eslint/no-require-imports */
+      if (at === undefined) return toolOutcome('alarm', { do: 'next' }, question, ctx, now);
+      if (!at || at <= now.getTime())
+        return { kind: 'reply', text: 'You have no alarm set, so I changed nothing.' };
+      const d = new Date(at);
+      if (d.getHours() * 60 + d.getMinutes() >= w.before)
+        return {
+          kind: 'reply',
+          text: `Your next alarm is at ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}, not before that, so I left it.`,
+        };
+      await toolOutcome(
+        'alarm',
+        {
+          do: 'cancel',
+          time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
+        },
+        question,
+        ctx,
+        now,
+      );
+      return toolOutcome('alarm', { do: 'set', time: w.time }, question, ctx, now);
+    }
+  }
   const intent = (i: Intent) =>
     planIntent(i, now).then((p): RouteOutcome | null => (p ? { kind: 'plan', plan: p } : null));
   const extra = (e: Extra) =>
@@ -574,9 +614,13 @@ async function toolOutcome(
     case 'alarm': {
       const m = /^(\d{1,2})[:.](\d{2})$/.exec(str(a.time));
       const bad = !m || +m[1] > 23 || +m[2] > 59;
+      const asksNext =
+        !m &&
+        !['cancel', 'snooze', 'show'].includes(str(a.do)) &&
+        /\b(when|what time|next)\b.*\balarm/i.test(question);
       if (a.do === 'show') return intent({ type: 'showAlarms' });
       // The next alarm is read from the phone (AlarmManager.getNextAlarmClock), not the calendar.
-      if (a.do === 'next') {
+      if (a.do === 'next' || asksNext) {
         /* eslint-disable @typescript-eslint/no-require-imports */
         const status =
           require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
@@ -645,6 +689,9 @@ async function toolOutcome(
     case 'read_messages':
       return intent({ type: 'readMessages', name: str(a.from) || null });
     case 'reminder': {
+      // "Remind me in 2 minutes to stretch" came with the time inside the thing and no when, so
+      // it was an undated to-do (h2h D04): the request's own words say when.
+      if (!ctx.routine && parseReminderRequest(question, now)?.dueAt) return rules(question);
       // iPhone with Apple Reminders chosen: added there; else Sidekick's own list, as before.
       const apple = await lazy.reminders().addToAppleReminders(str(a.what), str(a.when), now);
       if (apple) return { kind: 'plan', plan: apple };
@@ -889,8 +936,9 @@ async function toolOutcome(
     case 'app_setting': {
       // Loaded on use: it reaches every part of the app the settings touch.
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { appSettingTool } = require('./app-settings') as typeof import('./app-settings');
-      return { kind: 'reply', text: await appSettingTool(a) };
+      const { appSettingResult } = require('./app-settings') as typeof import('./app-settings');
+      const r = await appSettingResult(a);
+      return { kind: 'reply', text: r.text, ...(r.quiet ? { quiet: true } : {}) };
     }
     case 'feedback':
       // Asked to send it to the makers: the email draft. Otherwise the model replies, told

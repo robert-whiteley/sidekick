@@ -55,7 +55,9 @@ private fun backupResult(work: () -> Int): Map<String, Any> =
   } catch (e: BackupFile.BackupError) {
     mapOf("ok" to false, "code" to e.code)
   } catch (e: Throwable) {
-    mapOf("ok" to false, "code" to "io")
+    // The kind and message go to the app's log (never the passphrase or a file's content).
+    android.util.Log.w("SidekickBackup", "backup failed", e)
+    mapOf("ok" to false, "code" to "io", "detail" to "${e.javaClass.simpleName}: ${e.message ?: ""}".take(160))
   }
 
 class SidekickNativeModule : Module() {

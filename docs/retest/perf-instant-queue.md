@@ -11,8 +11,8 @@ Not tried on a phone. Watch the log with `adb logcat -s ReactNativeJS SidekickLl
 
 ## 2. Ask by voice from the tile or widget on a cold start
 
-1. **[DEVICE: Quick Settings tile or widget, cold start]** Force-stop. Tap the Quick Settings tile (or the widget's mic).
-2. **[DEVICE: Quick Settings tile or widget, cold start]** Pass: "Listening" shows as soon as the chat is drawn, before `[start] model ready` in the log (before, it came after). Say a question; it is asked once the model is ready.
+1. **[DEVICE: Quick Settings tile or widget, cold start]** Result 7 Dec 2026 (Pixel 5): **PARTIAL**. Quick Settings needs a status-bar swipe (off limits for the harness). Used the home-screen widget instead: it has Ask and Capture, no mic. Cold start from Ask: `[start] chat on screen +347 ms`, `model ready +1669 ms`, `chat history shown +1937 ms`, `sorter prompt ready +42846 ms`, `chat prompt ready +67661 ms`. The chat opened scrolled to older messages, not the latest. Force-stop. Tap the Quick Settings tile (or the widget's mic).
+2. **[DEVICE: Quick Settings tile or widget, cold start]** Result 7 Dec 2026 (Pixel 5): **NEEDS A PERSON**. Needs the Quick Settings tile (a status-bar swipe); the widget's Ask opens the chat without the mic, so no "Listening". Pass: "Listening" shows as soon as the chat is drawn, before `[start] model ready` in the log (before, it came after). Say a question; it is asked once the model is ready.
 
 ## 3. A short absence loses nothing
 
