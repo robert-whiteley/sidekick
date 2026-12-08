@@ -24,6 +24,9 @@ on:
       runs:
         description: 'Times each prompt is asked (the app samples, so runs can differ)'
         default: '1'
+      no_recent:
+        description: 'decide bench without the recent-things list in the referent cases (the run before it was added)'
+        default: ''
       parts:
         description: 'Parts per long bench (empty: decide 2, context 4, fill 2; 1: every bench in one job)'
         default: ''
@@ -103,6 +106,7 @@ jobs:
           BENCH: ${{ matrix.bench }}
           PART: ${{ matrix.part }}
           RUNS: ${{ inputs.runs || '1' }}
+          DECIDE_NO_RECENT: ${{ inputs.no_recent && '1' || '' }}
         run: |
           PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/run.sh "$BENCH" \
             "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out/$BENCH" --runs "${RUNS:-1}"
