@@ -78,6 +78,10 @@ describe('screen grab', () => {
     expect(parseScreenGrab(json({ shot: null, text: 'Bank', at: now }), now)?.shot).toBeNull();
   });
   test('rejects stale, empty, malformed and foreign paths', () => {
+    // Still there well after the old two minutes: it can be asked about later.
+    expect(parseScreenGrab(json({ shot: SHOT, text: '', at: now - 30 * 60_000 }), now)?.shot).toBe(
+      SHOT,
+    );
     expect(parseScreenGrab(null, now)).toBeNull();
     expect(parseScreenGrab('{', now)).toBeNull();
     expect(

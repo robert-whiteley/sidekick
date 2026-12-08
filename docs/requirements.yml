@@ -2223,10 +2223,12 @@ requirements:
     req: 'The Kotlin unit tests of the native module run in CI'
     source: '2026-12-07T21:00:00Z'
     kind: process
-    status: open
+    status: done
     evidence:
       - 'doc: docs/phone-results/2026-12-07-local-session.md'
-    note: '7 Dec Pixel 5 session: ci.yml runs only ./gradlew assembleRelease, so modules/sidekick-native/android/src/test is never run; they could not be run on the laptop either (no Gradle or kotlinc), so Kotlin fixes such as PR #327 are checked only by compiling. No fix in progress.'
+      - 'file: .github/workflows/ci.yml'
+      - 'retest: docs/retest/claude-kotlin-tests-ci.md'
+    note: '8 Dec: ci.yml job kotlin-tests runs ./gradlew :sidekick-native:testDebugUnitTest (after expo prebuild, Gradle cached) when native Android files change, in parallel with android-build. First run on the PR; any failing test it shows is fixed in the code or the test, never skipped.'
   - id: devtest-camera-by-hand
     req: 'Camera checks that need a person: pinch zoom, tap to focus, flash in a dark room'
     source: '2026-12-07T21:00:00Z'
