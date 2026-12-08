@@ -359,6 +359,8 @@ describe('every source of user-visible words reaches the model', () => {
       setting: 'tool',
       draftId: 'recent',
       offRecord: 'layout',
+      // A quiet reply drawn again after a restart: its words are in the chat as before.
+      info: 'text-in-chat',
       pending: 'layout',
       stopped: 'layout',
       textResult: 'recent',

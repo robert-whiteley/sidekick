@@ -38,6 +38,8 @@ class GenerateOptionsRecord : Record {
   @Field val turns: List<ChatTurnRecord>? = null
   /** More photos for the same message, after the first. */
   @Field val images: List<String>? = null
+  /** Which step of a request this is (sorter, arguments, answer): labels its log line. */
+  @Field val pass: String? = null
 }
 
 class LlmTuningRecord : Record {
@@ -158,7 +160,7 @@ class SidekickNativeModule : Module() {
       imagePath: String?,
       opts: GenerateOptionsRecord?,
       promise: Promise ->
-      val options = GenerateOptions(opts?.maxTokens, opts?.keepHistory ?: false, opts?.system, opts?.scratch ?: false, opts?.undoable ?: false, opts?.offRecord ?: false, opts?.thinkingBudget, opts?.cacheSystem ?: false, opts?.turns.toTurns(), opts?.images.orEmpty())
+      val options = GenerateOptions(opts?.maxTokens, opts?.keepHistory ?: false, opts?.system, opts?.scratch ?: false, opts?.undoable ?: false, opts?.offRecord ?: false, opts?.thinkingBudget, opts?.cacheSystem ?: false, opts?.turns.toTurns(), opts?.images.orEmpty(), opts?.pass)
       llmCalls.execute {
         try {
           llm.generate(

@@ -403,6 +403,44 @@ describe('replies from tools', () => {
     expect(mockAskLlm).not.toHaveBeenCalled();
   });
 
+  it('every tool reply is kept for the chat: plain words, buttons, a quiet status line', async () => {
+    sortedAs('show_saved');
+    const link = { label: 'Open People', href: '/memory?tab=people' };
+    mockRunTool.mockResolvedValue({ kind: 'reply', text: 'People saved (1): Ana.', link });
+    const r = await answer('Show me the people you have saved', null, () => {});
+    expect(r.momentId).toBe(7);
+    expect(mockRemember).toHaveBeenLastCalledWith(
+      'Show me the people you have saved',
+      'People saved (1): Ana.',
+      undefined,
+      undefined,
+      { link },
+    );
+    // A quiet reply (no bubble, only the status line) is kept as quiet, so it comes back as a line.
+    mockRunTool.mockResolvedValue({ kind: 'reply', text: 'Online lookup is off.', quiet: true });
+    await answer('turn online lookup off', null, () => {});
+    expect(mockRemember).toHaveBeenLastCalledWith(
+      'turn online lookup off',
+      'Online lookup is off.',
+      undefined,
+      undefined,
+      { quiet: true },
+    );
+  });
+
+  it('a reply written by the model is not kept twice, and a routine or off-the-record one not at all', async () => {
+    sortedAs('help');
+    mockRunTool.mockResolvedValue({ kind: 'answer', about: 'controls' });
+    await answer('What does the mic do?', null, () => {});
+    expect(mockRemember).toHaveBeenCalledTimes(1);
+    mockRemember.mockClear();
+    sortedAs('show_saved');
+    mockRunTool.mockResolvedValue({ kind: 'reply', text: 'People saved (1): Ana.' });
+    await answer('Show me the people', null, () => {}, { routine: true });
+    await answer('Show me the people', null, () => {}, { offTheRecord: true });
+    expect(mockRemember.mock.calls.filter((c) => c[1] === 'People saved (1): Ana.')).toEqual([]);
+  });
+
   it('a request refused for a setting that is off is kept with its Approve card', async () => {
     sortedAs('weather');
     mockRunTool.mockResolvedValue({ kind: 'rules', text: "what's the weather today" });

@@ -1,7 +1,14 @@
+import { drafts } from '@/engine/actions';
 import { loadChatStart } from '@/memory/chat-state';
 import { getDb } from '@/memory/db';
 import { ftsQuery } from '@/memory/search-logic';
-import { type ChatMessage, HISTORY_EXCHANGES, historyToMessages } from './chat-logic';
+import {
+  type ChatMessage,
+  HISTORY_EXCHANGES,
+  historyToMessages,
+  parseShown,
+  restoredDraft,
+} from './chat-logic';
 import { type ChatHit, chatHitOf } from './fresh-view';
 
 /**
@@ -18,19 +25,25 @@ export async function loadChatHistory(
   const db = await getDb();
   const since = opts.all ? 0 : loadChatStart();
   const r = await db.execute(
-    "SELECT id, at, kind, text, photo_path, card FROM moments WHERE kind IN ('answer', 'photo', 'picture') AND text LIKE 'Q: %' AND at >= ? AND at < ? ORDER BY at DESC LIMIT ?",
+    "SELECT id, at, kind, text, photo_path, card, shown FROM moments WHERE kind IN ('answer', 'photo', 'picture') AND text LIKE 'Q: %' AND at >= ? AND at < ? ORDER BY at DESC LIMIT ?",
     [since, before ?? Number.MAX_SAFE_INTEGER, exchanges],
   );
-  return historyToMessages(
-    r.rows.map((row) => ({
-      id: row.id as number,
-      at: row.at as number,
-      kind: row.kind as string,
-      text: row.text as string,
-      photoPath: (row.photo_path as string | null) ?? null,
-      card: (row.card as string | null) ?? null,
-    })),
-  );
+  const rows = r.rows.map((row) => ({
+    id: row.id as number,
+    at: row.at as number,
+    kind: row.kind as string,
+    text: row.text as string,
+    photoPath: (row.photo_path as string | null) ?? null,
+    card: (row.card as string | null) ?? null,
+    shown: (row.shown as string | null) ?? null,
+  }));
+  // A draft card saved with a reply is drawn from the live drafts: put back as it last was (one
+  // still alive in this run wins).
+  for (const row of rows) {
+    const d = parseShown(row.shown)?.draft;
+    if (d && !drafts.get(d.id)) drafts.put(restoredDraft(d));
+  }
+  return historyToMessages(rows);
 }
 
 /**
