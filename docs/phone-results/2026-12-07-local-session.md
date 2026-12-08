@@ -25,6 +25,12 @@ every model file was on disk; force-stop and reopen went straight to the chat. T
 | "What's on my calendar this week?" (typed, Allow tapped) | FAIL: "Nothing in your calendar this week." The Calendar app shows test events on 8, 9, 10 and 12 Dec; calendar sync is on and READ/WRITE_CALENDAR are granted. Not yet fixed. |
 | Adding an event                                          | FAIL: "No calendar on this phone accepts new events" (`pickCalendar` in calendar.ts found none writable), though the Google account's calendar is synced.                      |
 
+Retest 8 Dec on the replay build of main a77562c plus #367 (#347 and #352 in): "What's on my calendar this week?" lists
+the 4 events (the owner calendar logs `visible=1 modifiable=1 access=owner … write=1`): PASS. "Put lunch with Sam on
+Friday at 1 pm in my calendar" shows the card "it's added in 5 seconds unless you tap Cancel", but nothing is added
+by itself (no log line in over a minute); tapping Add writes it ("Added to your … calendar: Lunch with Sam, Fri, 11 Dec,
+13:00 to 14:00"). So writing works, and the event card's countdown never fires (the message card's does).
+
 ## Live camera fast vectors
 
 On build c2e36d9, after the camera's own restart at 2 fps (14:57), frames stopped getting fast (TinyCLIP) vectors:
@@ -42,3 +48,12 @@ Reported to the coordinator, who is fixing it (cut the line on Smart Turn's verd
 The Kotlin unit tests (modules/sidekick-native/android/src/test) are not run in CI: ci.yml runs only
 `./gradlew assembleRelease`. They could not be run on this laptop either (no Gradle or kotlinc), so Kotlin
 fixes from this session (PR #327) are checked only by compiling.
+
+## Final pass, 8 Dec (replay build main c4bea31)
+
+- Clear-data first run (and feat-int-core 2, 3, 6) not run: `scripts/claude-guard.py` blocks clearing the app's data
+  ("Never clear, uninstall or disable apps on the test phone"). An owner step: clear Sidekick Replay's storage in
+  Android Settings, then run the first-run rows.
+- Lost "Yes." (fix-listen2-reply 2) and captions: queued, they need sound (the owner asked for silence).
+- KV cache, queue, update-open rows: in docs/retest/claude-kv-cache.md and perf-instant-queue.md.
+- New: startup logs `[db] re-key undone: Error ERR_INVALID_PERMISSION … Missing … permission` (c4bea31).
