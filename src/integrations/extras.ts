@@ -452,13 +452,14 @@ export async function birthdayNamedIn(text: string, now: Date): Promise<string |
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { contactNamedIn } = require('./contacts') as typeof import('./contacts');
   const all = await loadBirthdays().catch((e) => {
-    const c = (e as { cause?: unknown; code?: unknown } | null) ?? {};
-    console.log(
-      `[tools] contacts read failed: ${e instanceof Error ? e.message : e} code=${String(c.code)} cause=${String(c.cause)}`.slice(
-        0,
-        300,
-      ),
-    );
+    const m = (
+      e instanceof Error
+        ? `${e.message} ${String((e as { cause?: unknown }).cause ?? '')}`
+        : String(e)
+    )
+      .replace(/\s+/g, ' ')
+      .slice(0, 160);
+    console.log(`[tools] contacts read failed: ${m}`);
     return null;
   });
   const hit = all && contactNamedIn(text, all.map(asMatch));
