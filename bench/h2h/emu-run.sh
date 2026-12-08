@@ -167,7 +167,9 @@ h2h_step() {
       a=${s#sms:}
       # Reading texts needs the assistant role and READ_SMS: what a person allows when asked.
       A shell cmd role add-role-holder android.app.role.ASSISTANT "$PKG" 0 >/dev/null 2>&1 || true
-      A shell pm grant "$PKG" android.permission.READ_SMS >/dev/null 2>&1 || true
+      # A sideloaded app's SMS permissions are "restricted settings" from Android 13: allowed first.
+      A shell appops set "$PKG" ACCESS_RESTRICTED_SETTINGS allow >/dev/null 2>&1 || true
+      echo "pm grant READ_SMS: $(A shell pm grant "$PKG" android.permission.READ_SMS 2>&1 | tr -d '\r' | head -2)"
       # What the phone says about it, for the log when a row finds nothing.
       echo "sms role holders: $(A shell cmd role get-role-holders android.app.role.ASSISTANT 2>&1 | tr -d '\r')"
       echo "READ_SMS: $(A shell dumpsys package "$PKG" 2>&1 | tr -d '\r' | grep -m1 'android.permission.READ_SMS')"
