@@ -228,11 +228,18 @@ describe('running a tool', () => {
     const args = { what: 'invoice from Acme', type: 'file', newest: true, from: 1, to: 2 };
     expect(await runTool('find_on_phone', args, 'my latest Acme invoice', quiet, NOW)).toEqual({
       kind: 'find',
-      req: { what: 'invoice from Acme', type: 'file', newest: true, from: 1, to: 2 },
+      req: {
+        what: 'invoice from Acme',
+        type: 'file',
+        newest: true,
+        several: false,
+        from: 1,
+        to: 2,
+      },
     });
     expect(await runTool('find_on_phone', { what: 'x', type: 'video' }, 'q', quiet, NOW)).toEqual({
       kind: 'find',
-      req: { what: 'x', type: 'any', newest: false },
+      req: { what: 'x', type: 'any', newest: false, several: false },
     });
   });
   it('sends an info tool to its own handler as canonical words', async () => {
