@@ -453,6 +453,9 @@ export async function birthdayNamedIn(text: string, now: Date): Promise<string |
   const { contactNamedIn } = require('./contacts') as typeof import('./contacts');
   const all = await loadBirthdays().catch(() => null);
   const hit = all && contactNamedIn(text, all.map(asMatch));
+  console.log(
+    `[tools] date argument names a contact: ${all?.length ?? 'no contacts access'} with birthdays, ${hit ? 'one named' : 'none named'}`,
+  );
   const b = hit && all.find((x) => x.name === hit.name);
   return b ? `${birthdayLine(b, now)}.` : null;
 }
