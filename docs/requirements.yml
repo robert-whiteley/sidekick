@@ -1943,7 +1943,7 @@ requirements:
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: web_search: 1.0/10, 0/1 pass, 18 s (Pixel); emulator 29% (4/14) (Pixel: best other 10.0/10; lost t05-web; emulator failed: W02, W05, W06, W07, W09, W11, W12, W13, W14, W16). Files: src/web/lookup.ts, src/web/research.ts, weather tool; sources beyond Wikipedia and DuckDuckGo. Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
+    note: "8 Dec (feat/web-lookup-round2): Wikipedia full-text hits with matched passages, reranked on the phone; 429 backoff and a 10-minute cache; creative asks no longer go online. Emulator web rows (W05-W15 scored): main 4/11 and 4/11, branch 4/11 (final; earlier commits 2/11, 3/11); W01-W04 and W16 need the day's answer keys. Lookup bench by hand (same pages): main 28 right 22 wrong, branch 32 / 21; false premises 0/8 against 1/8; live web median 10.2 s against 7.9 s. Still failing: W05-W07 (sunset, multi-step), W12-W15 (multi-step, false premise). Not a win yet. Expected: partly a limit. Earlier: Rows: web_search: 1.0/10, 0/1 pass, 18 s (Pixel); emulator 29% (4/14). Tables: docs/research/assistant-comparison-tables.md."
   - id: h2h-gap-clarify
     req: 'Ask when the request is ambiguous (which Sam, where is "there", remind about what) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'

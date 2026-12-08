@@ -35,38 +35,55 @@ true premises. When it fired on a real one, the answer still said "the sources d
 cost a median 2.6 s.
 
 **Results, the lookup bench** (103 questions, two of them new creative controls; Online on).
-Main is `986d0d1` and this branch is `c0077b1`. The local run reads the same kept web pages
+Main is `986d0d1` and this branch is `4dee19e`. The local run reads the same kept web pages
 for both.
 
 |                                                      | main                            | this branch         |
 | ---------------------------------------------------- | ------------------------------- | ------------------- |
-| correct / wrong (checked by hand, same pages)        | 28 / 22                         | 30 / 19             |
-| correct / wrong / not sure (model judge, same pages) | 40 / 16 / 45 of 101             | 42 / 13 / 48 of 103 |
+| correct / wrong (checked by hand, same pages)        | 28 / 22                         | 32 / 21             |
+| correct / wrong / not sure (model judge, same pages) | 40 / 16 / 45 of 101             | 41 / 16 / 46 of 103 |
 | looked up when it should (same pages)                | 75/92                           | 74/92               |
 | no lookup when not needed                            | 14/15 (a gift idea went online) | 15/15               |
-| live web, GitHub runner (model judge)                | 36 / 12 / 55 of 103             | 38 / 19 / 46 of 103 |
+| live web, GitHub runner (model judge)                | 36 / 12 / 55 of 103             | 38 / 18 / 47 of 103 |
 | live web: looked up when it should                   | 79/92                           | 72/92               |
-| live web: median s                                   | 10.2                            | 8.0                 |
+| live web: median s                                   | 10.2                            | 7.9                 |
 
-- False premises refuted, by hand: 0 of 8 on both.
+- False premises refuted, by hand: 0 of 8 on main, 1 of 8 here (Salvator Mundi: "sold at
+  Christie's").
 - Right now that were wrong or unsure on main: Emily Dickinson's birthplace, the largest
   stadium, the Titanic's years, Queen Elizabeth's age, UK clocks.
-- Wrong now: "Alastor's Game" (a page about another singer), Curie's "France" (from memory).
-- On the live web the branch commits to an answer more often (46 not sure against 55). That
+- Wrong now: "Alastor's Game" (a page about another singer), the 2026 World Cup host (Mexico),
+  the highest-paid athlete (a 2018 figure).
+- On the live web the branch commits to an answer more often (47 not sure against 55). That
   shows up as both more right and more wrong, and those rows can't be hand-checked from here.
+- The reranking was tuned in three runs: word pairs from the question, a small head start for
+  Wikipedia's own order, and framing words (known, called, named) left out. A larger head
+  start lost two right answers. Pairs taken from the search words lifted pages that only
+  mention a name.
+
+**Emulator, h2h web rows** (W05 to W15 scored; W01 to W04 and W16 need the day's answer keys):
+
+| run    | main | this branch                                       |
+| ------ | ---- | ------------------------------------------------- |
+| first  | 4/11 | 2/11 (`8a65333`: W09 and W10 lost to the ranking) |
+| second | 4/11 | 3/11 (`c0077b1`)                                  |
+| final  |      | 4/11 (`4dee19e`: W08, W09, W10, W11)              |
+
+Knowledge rows (K01 to K14): main 10/14 and 11/14; this branch 10/14 and 13/14.
 
 **Model benches** (same day, GitHub runners; main `610a51a` against this branch):
 
 - decide: 200/223 on main, 201/223 here;
 - fill: 396/451 against 398/452;
-- context: 94/106 against 97/106 (final commit);
+- context: 94/106 against 97/106;
 - honest: path 29/30, known 13/15, alone exact 7/10 on both (local, same day; the e-pi miss is
   main's too).
 
 **Still weak.**
 
 - False premises.
-- Pages that are near the topic but don't hold the fact (sq3536, mh-holst).
+- Pages that are near the topic but don't hold the fact (sq3536, mh-holst), and the emulator's
+  multi-step web rows (W12 to W14) and sunset (W07).
 - Local CPU timings moved by 2x between runs, so only the runner's medians are compared.
 - Not tried on a phone (docs/retest/feat-web-lookup-round2.md).
 
