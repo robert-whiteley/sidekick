@@ -667,6 +667,18 @@ requirements:
       - 'retest: docs/retest/feat-phone-3-control.md'
     device: 'docs/retest/feat-phone-3-control.md: "Turn Bluetooth on"'
     note: '7 Dec Pixel 5 session: FAIL (feat-phone-3-control.md): "Put my phone on silent" gave "The ringer is on." (ringer with no mode) and "Brightness to 30 percent" went to camera_setting with no arguments. Both fixed in merged PR #315 (the model half-filled phone settings), not rechecked on the phone. PASS: Bluetooth already on, Bluetooth off page, mobile data and NFC panels, torch on and off, output switcher. Needs a person: devtest-phone-by-hand. Back to needs-device: the two failures are fixed in merged PRs #315 and #344 (brightness max); recheck on the phone.'
+  - id: app-interpreter-latency
+    req: 'The interpreter translates as fast as a conversation needs: translation text under 2 s and speech starting under 3 s from the end of the utterance (Pixel 5 took 49 to 54 s a turn)'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/interpreter-test.ts'
+      - 'flow: interp_turns'
+      - 'doc: docs/retest/claude-interpreter-latency.md'
+      - 'file: src/engine/interpreter-bench.ts'
+    note: 'Emulator (text in place of speech): turn 2.7 / 2.7 / 3.6 s before, 2.0 / 1.7 / 1.8 s now; first words 2.4 / 2.4 / 3.2 s before, 1.7 / 1.4 / 1.4 s now; read per turn 229 to 34 tokens. Pixel 5 not measured after the change; under 2 s needs a dedicated translation model (ML Kit is against the app rules).'
+    device: 'docs/retest/claude-interpreter-latency.md: 2. Speech timing on the Pixel'
   - id: app-tts-voice-install
     req: 'Everything a user would have to do happens through the app, e.g. installing a missing text-to-speech voice for the interpreter'
     source: '2026-12-02T15:33:39Z'
@@ -2217,10 +2229,14 @@ requirements:
     req: 'The live camera keeps embedding frames with the fast vectors after the camera restarts itself'
     source: '2026-12-07T21:00:00Z'
     kind: app
-    status: open
+    status: needs-device
     evidence:
       - 'doc: docs/phone-results/2026-12-07-local-session.md'
-    note: '7 Dec Pixel 5 session: FAIL (phone-results doc, Live camera fast vectors): on build c2e36d9, after the camera restarted itself at 2 fps, "journaled 1 frames (0 embedded, 0 fast)" for 35 min until Live was switched off and on. FastEmbedder''s runCatching drops the error without a log line, so the cause is unknown. No fix in progress.'
+      - 'PR #356'
+      - 'retest: docs/retest/fix-fast-vectors-restart.md'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/camera/CaptureLogicTest.kt'
+    device: 'docs/retest/fix-fast-vectors-restart.md: steps 1 to 3'
+    note: '7 Dec Pixel 5 session: FAIL (phone-results doc, Live camera fast vectors): on build c2e36d9, after the camera restarted itself at 2 fps, "journaled 1 frames (0 embedded, 0 fast)" for 35 min until Live was switched off and on. Cause found: the storage check sends cameraConfigure with only its keep periods and reserve, and the native side read that over the defaults, so the model paths (fast and big) became null and the lens and rate went back to 2 fps, which restarted the camera. Fixed: a partial update keeps what it leaves out (CaptureConfig.from over the live config); a fast embed failure is now logged and reopens the session; the fast embedder restarts with the camera. Needs the Pixel retest.'
   - id: app-docked-ask-bar-cards
     req: 'The docked Ask bar shows approval and answer cards like the chat'
     source: '2026-12-07T21:00:00Z'

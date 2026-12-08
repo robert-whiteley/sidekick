@@ -217,7 +217,7 @@ share() {
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol)
-# Only by name (not in the default list): backup.
+# Only by name (not in the default list): backup, interp_turns.
 
 flow_first_run() {
   local i
@@ -645,6 +645,36 @@ flow_decide() {
   grep -ao '\[decide\] summary .*' "$LOGS/app.log" | tail -1 | sed 's/^\[decide\] summary //' |
     python3 -c 'import json, sys; s = json.load(sys.stdin); print("decide %s: %d/%d right, %d ms each" % (sys.argv[1] or "all", s["ok"], s["scored"], s["avgMs"]))' "${DECIDE_PART:-}" |
     tee -a "$LOGS/results.txt"
+}
+
+flow_interp_turns() {
+  # Translation speed of the interpreter (src/engine/interpreter-bench.ts runInterpreterLatencyBench):
+  # turns given as text through the session's own path, then the options for a faster turn; each
+  # result is an [interp-lat] line, and `ok` is a silent check of the translation's words.
+  local n
+  n=$(grep -ac '\[bench\] interpreter-turns done' "$LOGS/app.log")
+  bench 'run=interpreter-turns'
+  local end=$((SECONDS + 2700))
+  until [ "$(grep -ac '\[bench\] interpreter-turns done' "$LOGS/app.log")" -gt "$n" ]; do
+    logged 'interpreter-turns failed' && { note 'the interpreter speed bench failed'; return 1; }
+    [ $SECONDS -ge $end ] && { note 'the interpreter speed bench did not finish'; return 1; }
+    sleep 10
+  done
+  grep -ao '\[interp-lat\] {.*' "$LOGS/app.log" | cut -c14- >"$LOGS/interp-lat.jsonl"
+  # What the model was doing meanwhile (reads of prompts, loads), for reading beside the times.
+  grep -aE '\[(llm|interpret|download)\]' "$LOGS/app.log" | cut -c1-200 | tail -80 | sed 's/^/interp log: /' | tee -a "$LOGS/results.txt"
+  python3 - "$LOGS/interp-lat.jsonl" <<'PY' | tee -a "$LOGS/results.txt"
+import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1])]
+# A wrong translation fails; so does a decision the rules in the system prompt get wrong that the
+# question's own rules got right.
+now = {r["decision"]: r["ok"] for r in rows if r.get("option") == "now" and "decision" in r}
+bad = [r for r in rows if r.get("ok") is False and ("said" in r or (r.get("option") == "kept-rules" and now.get(r.get("decision")) is True))]
+for r in rows:
+    print("interp-lat", json.dumps(r, ensure_ascii=False)[:230])
+print("interp-lat: %d rows, %d with the wrong words" % (len(rows), len(bad)))
+sys.exit(1 if bad or not rows else 0)
+PY
 }
 
 # ---------- the chat flows ----------
@@ -1310,7 +1340,7 @@ case "${1:-}" in
     done
     kill "$applog" "$syslog" 2>/dev/null
     video_log_stop
-    grep -aE '\[(ask|decide|flows|bench|interpret|download|setup|llm)\]' "$LOGS/app.log" \
+    grep -aE '\[(ask|decide|flows|bench|interpret|interp-lat|download|setup|llm)\]' "$LOGS/app.log" \
       >"$LOGS/summary.log" || true
     fail=0
     grep -q '^FAIL' "$LOGS/results.txt" && fail=1

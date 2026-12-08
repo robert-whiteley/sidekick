@@ -19,7 +19,9 @@ import {
   sttEngine,
   sttWarmUp,
   theirLanguage,
+  turnLine,
   turnPrompt,
+  turnRules,
   VOICE_RECHECK_MS,
   voiceFromStatus,
   voiceRecheckDelay,
@@ -58,6 +60,27 @@ describe('languages', () => {
     expect(sttEngine(interpretLanguage('ko')!).kind).toBe('whisper');
     expect(sttEngine(interpretLanguage('en')!).kind).toBe('main');
     expect(new Set(INTERPRET_LANGUAGES.map((l) => l.code)).size).toBe(INTERPRET_LANGUAGES.length);
+  });
+});
+
+describe('turn prompt split: the line and the rules', () => {
+  it('is the line followed by the rules, the same words as before', () => {
+    for (const side of ['me', 'them'] as const) {
+      const recent = [{ side: 'me' as const, heard: 'Hello', said: 'Hola', at: 0 }];
+      expect(turnPrompt(en, es, side, 'Hi there', recent)).toBe(
+        turnLine(en, es, side, 'Hi there', recent) + turnRules(en, es, side),
+      );
+    }
+  });
+  it('has rules that do not depend on the words, so the phone can keep them read in', () => {
+    for (const side of ['me', 'them'] as const) {
+      const a = turnRules(en, es, side);
+      expect(turnPrompt(en, es, side, 'one')).toContain(a);
+      expect(turnPrompt(en, es, side, 'something else entirely')).toContain(a);
+      expect(a).not.toContain('something else');
+    }
+    expect(turnRules(en, es, 'me')).toContain('SIDEKICK:');
+    expect(turnRules(en, es, 'them')).toContain('HEARD:');
   });
 });
 
