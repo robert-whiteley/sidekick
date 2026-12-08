@@ -3,6 +3,143 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Online lookup on hard questions (7 Dec 2026)
+
+**Why.** The phone's model (Gemma 4 E2B) knows far less than a cloud model. With Online on, a
+lookup has to close that gap: look up what it is not sure of or what changes, send nothing
+personal, answer from the sources with their numbers, and say so when the search did not find
+it. With Online off it should say it can't check rather than guess.
+
+**How.** `bench/llm/lookup.ts` (cases in `lookup-cases.ts`) runs the app's own sorter, search
+words, search (`searchWeb`, Wikipedia, DuckDuckGo, GDELT), page reading and answer prompts
+through litert-lm-api (CPU), the same way the other model benches do. There are 112 questions:
+
+- 30 drawn at random from SimpleQA (OpenAI, MIT);
+- 40 from FreshQA (Apache-2.0; 8 each of never-changing one-hop, never-changing multi-hop, false
+  premise, slow-changing and fast-changing);
+- the bench's own multi-hop (8), recent (10), conditional and "is it open now" (6, against a
+  fixed now of Tuesday 8 Dec 2026, 11:00), ambiguous (6) and controls that need no lookup (12).
+
+Each question runs with Online off and on. Every web address is fetched once and kept
+(`web-cache.ts`), so all designs read the same pages. Scoring:
+
+- a gold answer found in the reply counts as correct; otherwise the same model judges the reply
+  against the gold, against the sources (changing facts), on whether the premise is refuted, or
+  on whether it asks which thing was meant;
+- "looked up when it should" counts the questions marked as needing a lookup; "no lookup when
+  not needed" counts the controls;
+- seconds are the median of the sorter, the model passes and the slowest web request (CPU
+  runner, not phone time).
+
+Main is `711fcb9` (main's lookup code with only the bench's way in); this branch is
+`feat/web-lookup-quality`. Both read the same kept web, and both are judged by the same judges.
+
+**Results, Online on (all 102 scored questions).**
+
+|                                          | main        | this branch |
+| ---------------------------------------- | ----------- | ----------- |
+| correct / wrong / not sure (model judge) | 25 / 7 / 70 | 34 / 7 / 61 |
+| correct / wrong (checked by hand)        | 18 / 11     | 23 / 12     |
+| looked up when it should                 | 71/92       | 83/92       |
+| no lookup when not needed                | 13/13       | 13/13       |
+| median seconds (CPU runner)              | 4.9         | 7.5         |
+
+**By set, Online on, checked by hand (correct / wrong).**
+
+| set                 | main  | this branch |
+| ------------------- | ----- | ----------- |
+| SimpleQA (28)       | 1 / 0 | 2 / 2       |
+| FreshQA (38)        | 7 / 6 | 7 / 6       |
+| multi-hop (8)       | 1 / 1 | 2 / 0       |
+| recent (10)         | 0 / 3 | 1 / 2       |
+| conditional (6)     | 0 / 1 | 1 / 1       |
+| ambiguous (6)       | 3 / 0 | 4 / 1       |
+| controls (6 scored) | 6 / 0 | 6 / 0       |
+
+With Online off, the hand check gives 9 correct and 4 wrong on main, against 6 correct and 4
+wrong on this branch. The difference is questions where the model now says it can't check and
+offers to go online (83 of 92 against 71), in place of answering from memory. It was right on
+three of those from memory on main, and wrong on one (Napoleon died on Elba).
+
+**What changed** (`src/web/lookup.ts`, `lookup-logic.ts`, `assistant.ts`):
+
+- The sorter's plain answers may still turn into a lookup: one line in that answer's prompt lets
+  the model reply LOOKUP when it is not sure of a fact. It is never shown or spoken.
+- The two best Wikipedia hits are read in full (one more request, median 0.37 s), and the
+  passages that match the question are kept, within 1600 characters.
+- Sources are numbered and cited as [n]. Citations past the list are taken out.
+- The model may ask for one more search when the sources show the next step (SEARCH and the
+  words), even after a sentence.
+- A follow-up gets the last lookup's sources too.
+- The answer uses only what the sources say about the very thing asked, not about something else
+  with a similar name or an older year. That line took four wrong answers away (Holst's town
+  given as Haydn's, George R. R. Martin "born in the United States", the wrong radio show, UK
+  clocks), at the cost of one new wrong answer and one right answer lost.
+
+**The model judge flatters both sides.** It took some "the sources do not say" replies as
+correct, false premises restated as fact, and stale "this year" answers as grounded. The
+hand-checked rows are the ones to compare.
+
+**Still weak.**
+
+- The search finds the wrong page for many niche questions: "Emily Dickinson birthplace" gives
+  her museum, and Belmira gives the Antioquia department. The model then honestly says it was not
+  found. This is the biggest loss on SimpleQA.
+- Wrong answers still come from a source about something else: TPUs for DeepMind's matrix
+  multiplication, the wrong Michael Jordan, a 2021 Starship flight as "the most recent".
+- False premises are rarely refuted (0 of 8): the model says the sources do not say.
+- Wikimedia answered this container's shared address with 429 about one time in five, even with
+  retries. Those pages were fetched again before the final runs, but a few are still missing on
+  both sides. GDELT never answered from here.
+- The extra 2.6 s on the CPU runner comes from the page reads (about 0.4 s), the longer answer
+  prompt, and, when the model is not sure after the sorter answered, a short LOOKUP pass first.
+  Phone time is not measured.
+- FreshQA's answers date from mid-2025, so its changing rows are judged against the sources.
+- Nothing here was tried on a phone (docs/retest/feat-web-lookup-quality.md).
+
+**The cloud run** (model-benches run 47916124955, this branch, live web from GitHub's runner):
+
+- lookup, Online on: 32 correct, 8 wrong, 61 not sure of 101 (model judge); looked up when it
+  should 83/92; no lookup when not needed 13/13; median 10.4 s on that slower runner;
+- decide 201/219 (main the same day: 201/219);
+- fill 356/413 after the retry, 321 on the first try (main: 353, 325);
+- context 95/106 (main: 97/106; the misses that differ are not ones with the new line, which
+  adds 9 tokens to a plain answer's question prompt);
+- sheet 20/20;
+- honest: path 30/30, known 13/15, tools 5/5, the same as main's code run here on the same day
+  (k-ocean is sent to a lookup by the sorter, and k-poem fails its check, on both);
+- webno: check alone held 12/14, held2 13/16 (main 13/14, 14/16; the check's prompt is
+  unchanged, and the app samples), through the sorter the same as main.
+
+## Open to typeable, and the latest messages (7 Dec 2026, branch claude/instant-open)
+
+Owner: the app took about 10 s to open on a Pixel 5 and a few seconds to show the chat. Not yet
+measured after the change: nothing here ran on a phone or on the emulator (the rules for this work
+forbid dispatching the emulator from a branch). What exists to measure it: `[start] input ready +N ms`
+(the box is drawn, the model is not needed), `[start] chat history shown +N ms` (latest messages
+drawn), `[start] deferred start done +N ms`, all in ms from the start of the app's JavaScript; and
+the emulator flow `cold_start` (scripts/android-emu.sh, in the `trust` group), which force-stops and
+starts the app three times, prints `am start -W` TotalTime and WaitTime beside those marks in
+results.txt, then types at once and checks the words are in the box. Targets: input ready under 1 s,
+latest messages under 300 ms after it. Set `COLD_INPUT_MAX_MS` / `COLD_HISTORY_MAX_MS` to fail on them.
+
+Measured here: the Android Hermes bytecode bundle (`expo export --platform android --no-minify`) is 7.6 MB. Not changed by this work; the 1 s target is about what runs at start, not the bundle's size.
+
+What was on the startup path (read from the code), and what changed:
+
+| Work                                                                                                                                                         | Before                                                                                  | Now                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 13 services (updates, quick fixes, storage, memory sampler, integrations, steps, routines, online queue, location, wave 2, wear relay, obsolete-model sweep) | all started in the home screen's first effect, on the JS thread, before the first touch | `runAfterFirstFrame` (when idle, one step per 40 ms)                                                                  |
+| Database schema (about 100 statements) and a `PRAGMA table_info` per column step                                                                             | run at every open                                                                       | run once per build: skipped when `PRAGMA user_version` holds this build's schema fingerprint                          |
+| Chat history                                                                                                                                                 | 30 exchanges (60 bubbles, all drawn) at open                                            | latest 10 exchanges first; the rest of the page when idle; older ones on scroll to the top                            |
+| Chat model load                                                                                                                                              | started in AskScreen's first effect                                                     | after first interactions (1.5 s at most); messages sent before it are queued and answered when it is ready, as before |
+| Splash                                                                                                                                                       | no `preventAutoHide` anywhere; expo-router hides it with the first frame                | unchanged                                                                                                             |
+| Send queue                                                                                                                                                   | kept across a kill for 10 minutes (waiting-kept.ts)                                     | unchanged                                                                                                             |
+
+Left as it was, on purpose: the chat model is not unloaded by a timer. Android frees it on real
+memory pressure (MemoryWatch.kt); a timer would put the 35 s sorter-prompt read back in front of the
+next question on a Pixel 5 (phone, vc18).
+
 ## What the app showed, in the model's context (6 Dec 2026)
 
 **What is measured.** Cases added to `bench/llm/`: decide (`app-card-said`, `app-why-failed`, `app-notice-what`: the `help` tool is chosen), fill (the same three: `about: 'recent'`) and context (`app-note-update`, `app-note-failed`: a given turn carries an `[app] …` line and the question after it is answered from that line, kept and after a reload). Three more cases per bench ask what is on the screen (`app-screen-now`, `app-banner`, `app-dialog-what`: `help` with `about: 'screen'`). Not yet run: the scores come from the checks `scripts/ship.mjs` starts on the pull request and are added here when they are in.
@@ -2749,3 +2886,30 @@ Decision: **no-go**, recorded with these numbers.
   route (sightings by meaning, which also counts gates and lamp posts).
   Re-run the script once recall answers the video_count group (and on photographed rather than drawn
   fixtures) before reconsidering. Nothing of the detector is in the app.
+
+### Charts and forgetting a span of minutes in the catalog (android-emu/video-fix, 7 Dec 2026)
+
+Tried and not kept (below): `save_as` naming charts ("a file or a chart (bar, pie, line)"),
+`app_setting` forgetting what Sidekick saved, heard or saw over the last minutes, `remember` "not a
+span of time", and made-up examples (`make_picture` "not a chart" is kept). Cloud runner, one run each, main's three latest runs: decide 201/219, fill
+354–357/413, context 95–96/106, multi 44/53, sheet 20/20.
+
+| Run (head)                                      | decide  | own life | state tools | fill    | context | multi | sheet   | charts (4) | forget (4) |
+| ----------------------------------------------- | ------- | -------- | ----------- | ------- | ------- | ----- | ------- | ---------- | ---------- |
+| 47833713026 (4eac998, before)                   | 201/219 | 217/252  | 52/63       | 357/413 | not run | 44/53 | not run | 0          | 0          |
+| 47859965861 (5455205, wording + 2 examples)     | 198/219 | 220/252  | 57/63       | 357/413 | 98/106  | 44/53 | 20/20   | 4          | 3          |
+| 47866599809 (eaecd40, wording only)             | 201/219 | 217/252  | 56/63       | 356/413 | 96/106  | 42/53 | 20/20   | 3          | 0          |
+| 47873344511 (c647347, wording + forget example) | 200/219 | 214/252  | 57/63       | 359/413 | 94/106  | 43/53 | 20/20   | 4          | 3          |
+
+The two made-up examples ("Forget what you picked up in the last quarter hour" → app_setting, "Plot
+those figures as a graph" → save_as) fixed the chart and forget cases but flipped unrelated ones
+(Brazil's language to lookup, "write a text I could send" to message), so they were taken out. The forget example alone (last row) cost decide and multi too, so it was
+taken out as well and the gap is open in `docs/requirements.yml` (`app-forget-span-sorter`). With
+wording alone "Forget the last 10 minutes" still goes to `remember` and the line chart to
+`make_picture`.
+
+Not kept: on both wording-only runs multi was 42/53 against main's 44, so the catalog lines are
+as on 4eac998 (only `make_picture` "not a chart"); the chart and forget gaps stay open
+(`app-forget-span-sorter`). Kept: the `look` argument `earlier` says a question about the past is
+true (fill only; 369/419 with 6 new past-tense cases, run 47895201735; the past-tense look misses
+fell from 10 to 6).

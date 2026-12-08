@@ -165,7 +165,7 @@ function interpolations(text: string): string[] {
 
 /** Safe whatever the values: a helper's output, a count, a number, or one of two fixed words. */
 const SAFE: RegExp[] = [
-  /^(errorLabel|logWord|logLabel|fileKind|argsLabel)\([^()]*(\([^()]*\)[^()]*)*\)$/,
+  /^(errorLabel|logWord|logLabel|fileKind|argsLabel|calendarLine)\([^()]*(\([^()]*\)[^()]*)*\)$/,
   /^[\w.?!()[\]]+\.length$/,
   /^.+ \? '[^'$]*' : '[^'$]*'$/,
   /^Date\.now\(\) - [\w. -]+$/,
@@ -181,7 +181,9 @@ const SAFE: RegExp[] = [
  */
 const REVIEWED: Record<string, string[]> = {
   'src/engine/store-update.ts': ['state.state'], // newer | current | unknown
+  'src/integrations/calendar.ts': ['via', 'loaded.via'], // next | legacy: the API that answered
   'src/engine/long-read.ts': ['read'], // parts read: a count
+  'src/engine/location.ts': ['posMs'], // ms the position took
   'src/engine/save-as.ts': ['spec.kind'], // bar | line | pie | scatter
   // Counts: pages in the PDF, pages straightened, lines of words read.
   'src/engine/scan.ts': ['pdf.pages', 'photos.length - asTaken', 'words'],
@@ -256,7 +258,7 @@ const REVIEWED: Record<string, string[]> = {
     'replyWindowLabel(windowState)', // one of four fixed labels (reply-window.ts)
   ],
   'src/files/read.ts': ['type', 'extOf(e.name)'], // file kind, file ending
-  'src/memory/db.ts': ["suffix || 'the file'", "moved.join(', ') || 'nothing'"], // -wal, -shm, db
+  'src/memory/db.ts': ['tKey - t0', "suffix || 'the file'", "moved.join(', ') || 'nothing'"], // -wal, -shm, db
   // Whether each fast-model file is there (true or false).
   'src/engine/fast-embed.ts': [
     'isDownloaded(FAST_EMBED_FILES.vision)',
@@ -272,7 +274,11 @@ const REVIEWED: Record<string, string[]> = {
     'dist.size',
   ],
   // Counts of matches in each search space, and the best similarity (a number).
-  'src/memory/recall.ts': ['ingested', "spaces.map((l) => l.length).join('/') || 'none'"],
+  'src/memory/recall.ts': [
+    'ingested',
+    "spaces.map((l) => l.length).join('/') || 'none'",
+    'matches.length', // how many of the nearest frames Gemma checks
+  ],
   'src/memory/photo-ocr.ts': ['momentId'],
   'src/memory/retention.ts': ['deleted'], // a count of small pictures
   'src/memory/scenes.ts': ['made'], // a count of scenes
@@ -291,6 +297,7 @@ const REVIEWED: Record<string, string[]> = {
   'src/video/player.ts': ['d.now() - t0', 'd.now() - f0', 'd.now() - a0'], // times, from an injected clock
   'src/web/lookup.ts': [
     'tWords',
+    'searchMs', // time the search took
     "[...new Set(found.map((w) => w.name))].join(', ')", // Wikipedia, DuckDuckGo …: the app's sources
   ],
   'src/web/research.ts': [

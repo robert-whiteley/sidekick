@@ -16,6 +16,7 @@ import {
   type TaskerStatus,
 } from './automations-logic';
 import { integrationsNative } from './native';
+import { whileAsking } from '@/engine/permission-guard';
 import { isOn } from './prefs';
 import type { PlannedAction } from './types';
 
@@ -54,9 +55,10 @@ async function runTasker(name: string, input: string, question: string, ask: Ask
   let status = n.taskerRun(task, input) as TaskerStatus;
   if (status === 'no_permission') {
     // Tasker's own permission, asked in place the first time; then the task runs.
-    const r = await PermissionsAndroid.request(
-      TASKER_PERMISSION as Parameters<typeof PermissionsAndroid.request>[0],
-    ).catch(() => null);
+    const tasker = TASKER_PERMISSION as Parameters<typeof PermissionsAndroid.request>[0];
+    const r = (await PermissionsAndroid.check(tasker).catch(() => false))
+      ? PermissionsAndroid.RESULTS.GRANTED
+      : await whileAsking(() => PermissionsAndroid.request(tasker)).catch(() => null);
     if (r === PermissionsAndroid.RESULTS.GRANTED) status = n.taskerRun(task, input) as TaskerStatus;
   }
   return { ...reply(taskerReply(task, status)), done: status === 'ok' };

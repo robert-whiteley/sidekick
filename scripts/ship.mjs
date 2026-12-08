@@ -355,8 +355,14 @@ if (!merged) {
   if (t.pr) tracked.push({ name: 'CI', find: () => runsOn(t.sha)[pathOf(FILES.CI)] });
   if (plan.emulator) {
     const r = now[pathOf(FILES['emulator checks'])];
-    // A run of chosen flows only is not the whole check.
-    const whole = r && !bad(r) && !jobsOf(r.id).some((j) => j.name === 'flows (chosen)');
+    // A run of chosen flows only is not the whole check, nor a finished run that ran no flows (a
+    // push run that stood aside for an earlier run of the commit, android-emu.yml's plan).
+    const jobs = r && !bad(r) ? jobsOf(r.id) : [];
+    const whole =
+      r &&
+      !bad(r) &&
+      !jobs.some((j) => j.name === 'flows (chosen)') &&
+      (r.status !== 'completed' || jobs.some((j) => /^(video-)?flows \(/.test(j.name)));
     const run = whole ? r : dispatch(FILES['emulator checks'], t.branch, t.sha);
     say(`emulator checks: ${whole ? 'already there' : 'started'} ${run.html_url}`);
     tracked.push({ name: 'emulator checks', id: run.id });

@@ -346,12 +346,18 @@ test('recall: nothing matched says so, and a camera that kept nothing says that'
   const miss = await recallContext(
     'Did I see a giraffe?',
     asked({ thing: 'giraffe', earlier: true }),
-    deps({ nearest: async () => crowd }),
+    // Nothing stands out, so the nearest two are checked by looking: no giraffe in them.
+    deps({ nearest: async () => crowd, look: async () => 'no' }),
   );
   expect(miss.none).toBe('matched');
   expect(miss.media).toBeUndefined();
-  expect(miss.images).toEqual([]);
   expect(miss.promptPart).toMatch(/nothing seen matches/);
+  // Said plainly, never as "no access", and the nearest frames come with it.
+  expect(miss.promptPart).toMatch(/didn't see that in what I remember/);
+  expect(miss.promptPart).toMatch(/Never say you have no access/);
+  expect(miss.images.length).toBeGreaterThan(0);
+  expect(miss.images.length).toBeLessThanOrEqual(2);
+  expect(miss.promptPart).toMatch(/nearest frame/);
 
   const off = await recallContext(
     'What did I see ten minutes ago?',

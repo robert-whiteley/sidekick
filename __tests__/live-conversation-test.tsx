@@ -38,7 +38,12 @@ test('while listening, the switches and the heard lines show', async () => {
 });
 
 test('lines show when they were said, with a divider between conversations', async () => {
-  const now = Date.now();
+  // Midday: within 30 minutes after midnight a new day's heading replaces the divider (by design,
+  // conversation-times-logic.ts), and this failed on every PR from 00:00 to 00:30 (8 Dec 2026).
+  const noon = new Date();
+  noon.setHours(12, 0, 0, 0);
+  const now = noon.getTime();
+  jest.spyOn(Date, 'now').mockReturnValue(now);
   liveTranscript.clear();
   liveTranscript.put({
     at: now - 30 * 60_000,
@@ -68,3 +73,5 @@ test('with Listen off the panel is gone, even with lines heard before', async ()
   expect(screen.queryByText('Show conversation')).toBeNull();
   expect(screen.queryByText(/What time is it/)).toBeNull();
 });
+
+afterEach(() => jest.restoreAllMocks());

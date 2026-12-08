@@ -44,6 +44,22 @@ object BackupFile {
   /** [code]: not-a-backup, newer, wrong-passphrase, damaged. The message is plain and safe to show. */
   class BackupError(val code: String, message: String) : Exception(message)
 
+  /**
+   * Up to [n] bytes, fewer only at the end of the stream. InputStream.readNBytes(int) does the same
+   * but exists only from Android 13 (API 33); on an older phone it threw NoSuchMethodError, which
+   * the self-check before a backup saw as a failed format check.
+   */
+  internal fun readUpTo(src: InputStream, n: Int): ByteArray {
+    val buf = ByteArray(n)
+    var got = 0
+    while (got < n) {
+      val r = src.read(buf, got, n - got)
+      if (r < 0) break
+      got += r
+    }
+    return if (got == n) buf else buf.copyOf(got)
+  }
+
   fun key(passphrase: String, salt: ByteArray, iterations: Int): SecretKeySpec {
     val spec = PBEKeySpec(passphrase.toCharArray(), salt, iterations, 256)
     try {
@@ -102,7 +118,7 @@ object BackupFile {
   private class Opener(val src: InputStream, val key: SecretKeySpec, val prefix: ByteArray, val aad: ByteArray, chunk: Int) :
     InputStream() {
     private val record = chunk + TAG
-    private var next: ByteArray = src.readNBytes(record)
+    private var next: ByteArray = readUpTo(src, record)
     private var plain = ByteArray(0)
     private var pos = 0
     private var n = 0
@@ -111,7 +127,7 @@ object BackupFile {
     private fun fill(): Boolean {
       if (done) return false
       val cur = next
-      next = src.readNBytes(record)
+      next = readUpTo(src, record)
       val last = next.isEmpty()
       if (cur.size < TAG) throw BackupError("damaged", "The backup file is incomplete.")
       try {
@@ -214,7 +230,7 @@ object BackupFile {
     var count = 0
     try {
       src.inputStream().buffered().use { raw ->
-        val header = raw.readNBytes(HEADER)
+        val header = readUpTo(raw, HEADER)
         if (header.size < HEADER || !header.copyOfRange(0, 16).contentEquals(MAGIC))
           throw BackupError("not-a-backup", "This file is not a Sidekick backup.")
         val h = ByteBuffer.wrap(header, 16, HEADER - 16)

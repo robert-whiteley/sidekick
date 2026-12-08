@@ -9,6 +9,7 @@ import type { Point } from './chat-logic';
 import { Icon } from './Icon';
 import { blurWhenKeyboardHides } from './keyboard-focus';
 import type { ChatTheme } from './theme';
+import { startTimes } from '@/engine/start-times';
 
 /**
  * The composer's button sizes (dp). Every control is its own touch target of at least 48 (the
@@ -220,6 +221,8 @@ export function Composer({
         >
           <TextInput
             ref={input}
+            // The box is drawn and takes typing: the model is not needed for it (start-times.ts).
+            onLayout={() => startTimes.mark('input ready')}
             style={[styles.input, { color: theme.text }]}
             value={value}
             onChangeText={onChange}

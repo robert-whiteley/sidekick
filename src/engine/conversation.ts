@@ -34,7 +34,9 @@ export const CHARS_PER_TOKEN = 4;
 export function historyBudgetTokens(totalRamMb: number): number {
   if (totalRamMb > 0 && totalRamMb <= 4500) return 1500;
   if (totalRamMb <= 8500) return 2500;
-  return 4000;
+  // Not more: the window is 4,096 tokens whatever the RAM, and the summaries, the system prompt
+  // and the answer's room come out of it (a budget of 4,000 was never reachable: see HARD_LIMIT_TOKENS).
+  return 3000;
 }
 
 /** The chat budget when the phone's memory isn't known (a mid-size phone). */
@@ -68,7 +70,9 @@ export function verbatimCount(turns: Turn[], keepTokens: number): number {
  * quick back-and-forth it can keep losing: then the next question starts a fresh chat from the
  * running summary and the last turns instead.
  */
-export const HARD_LIMIT_TOKENS = 3400;
+/** The model's window in tokens (LiteRT-LM's default for Gemma 4 E2B; docs/decisions/0010). */
+export const WINDOW_TOKENS = 4096;
+export const HARD_LIMIT_TOKENS = WINDOW_TOKENS - 696;
 /** Room kept for the answer itself. */
 export const ANSWER_RESERVE_TOKENS = 450;
 /** The summary pass reads at most this much of the older turns (newest kept); older ones are in memory. */
@@ -111,8 +115,20 @@ export type Turn = {
 };
 
 export type ChatState = {
-  /** Running summary of everything before [turns]. */
+  /**
+   * Running summary of what came before [turns] and after [earlier]: the recent past, in some
+   * detail.
+   */
   summary: string;
+  /**
+   * The long past in a few sentences: what [summary] was before it grew stale (see [compact]).
+   * Together they are the middle tier of whole-life context: [turns] word for word, then
+   * [summary], then [earlier], and everything else in memory search, which the model reaches
+   * through its tools. Absent in a chat saved before this tier existed.
+   */
+  earlier?: string;
+  /** Tokens of turns [summary] has absorbed since it was last folded into [earlier]. */
+  absorbed?: number;
   /** Turns not yet in the summary, oldest first. */
   turns: Turn[];
 };
@@ -147,8 +163,10 @@ export type ChatStart = { system: string; turns: ChatTurn[] };
 
 /** The model's system prompt for a fresh chat: the usual one plus the summary of what came before. */
 export function chatSystem(base: string, state: ChatState): string {
-  if (!state.summary) return base;
-  return `${base}\n\nThis is one continuing conversation with the user.\nEarlier in it (summary): ${state.summary}`;
+  if (!state.summary && !state.earlier) return base;
+  const long = state.earlier ? `\nLong ago (summary): ${state.earlier}` : '';
+  const recent = state.summary ? `\nEarlier in it (summary): ${state.summary}` : '';
+  return `${base}\n\nThis is one continuing conversation with the user.${long}${recent}`;
 }
 
 /**
@@ -195,6 +213,32 @@ export const SUMMARY_SYSTEM =
 
 export const SUMMARY_MAX_TOKENS = 200;
 
+/**
+ * Once the recent summary has absorbed this many tokens of turns it is folded into the long-past
+ * summary and starts again. One summary rewritten at every compaction loses the oldest things
+ * first and unevenly (a summary of a summary of a summary); two tiers, each written from fresh
+ * text, keep the long past short and the recent past detailed. About two windows of talk.
+ */
+export const FOLD_AFTER_TOKENS = WINDOW_TOKENS * 2;
+export const EARLIER_MAX_TOKENS = 240;
+
+/**
+ * Most tokens the summaries add to the chat's start (long past, recent, and their labels): the
+ * budget the window leaves is spent on them last, after the system prompt, the word-for-word turns
+ * and the answer's room (see the budget test in conversation-test).
+ */
+export const SUMMARIES_MAX_TOKENS = EARLIER_MAX_TOKENS + SUMMARY_MAX_TOKENS + 40;
+
+export const FOLD_SYSTEM =
+  'You keep the long-term summary of a conversation between a user and their assistant, going ' +
+  'back months or years. Write plain sentences, at most 150 words. Keep what stays true or ' +
+  'matters later: who the people are, places, standing plans, preferences, decisions, ongoing ' +
+  'projects, dated events. Drop what was only of the moment. Never invent anything. Reply with the ' +
+  'summary only.';
+
+export function foldPrompt(earlier: string, recent: string): string {
+  return `${earlier ? `Long-term summary so far: ${earlier}\n\n` : ''}Newer summary to fold in: ${recent}\n\nUpdated long-term summary:`;
+}
 export function summaryPrompt(previous: string, turns: Turn[]): string {
   const all = turns.map((t) => `User: ${t.q}\nAssistant: ${t.a}`);
   // Newest first until the cap: a long backlog must not overflow the summary pass itself.
@@ -256,9 +300,20 @@ export class Conversation {
   }
 
   /** A question was answered: [promptChars] is everything sent for it (notes included). */
-  record(q: string, a: string, promptChars: number, now: number, notes?: string) {
+  record(
+    q: string,
+    a: string,
+    promptChars: number,
+    now: number,
+    notes?: string,
+    /** The model's own count of its chat after this answer (LiteRT-LM), when it gave one. */
+    contextTokens?: number,
+  ) {
     this.state.turns.push(notes ? { q, a, at: now, notes } : { q, a, at: now });
-    this.used += tokensOf(promptChars + a.length);
+    // The runtime's count replaces the estimate: four characters a token drifts by a fifth either
+    // way (numbers, other languages, photos), and a chat past its window fails the next question.
+    if (contextTokens !== undefined && contextTokens > 0) this.used = contextTokens;
+    else this.used += tokensOf(promptChars + a.length);
     this.lastAt = now;
     this.lastSpokeAt = now;
   }
@@ -277,6 +332,35 @@ export class Conversation {
     }
     this.restart();
     return match;
+  }
+
+  /**
+   * Delete any exchange the owner removed. Its turn goes when it is among the held turns
+   * ('turn'). Otherwise it was folded into the running summary, which may still say something from
+   * it, so the summary is cleared ('summary': the caller rebuilds it from what is left) or there
+   * is nothing of it here ('none'). The model's chat starts fresh from what remains, so it never
+   * sees the deleted words again.
+   */
+  forget(q: string, a: string): 'turn' | 'summary' | 'none' {
+    const turns = this.state.turns;
+    const i = turns.findLastIndex((t) => t.a.trim() === a.trim() && t.q.trim() === q.trim());
+    let out: 'turn' | 'summary' | 'none' = 'none';
+    if (i >= 0) {
+      turns.splice(i, 1);
+      out = 'turn';
+    } else if (this.state.summary) {
+      this.state.summary = '';
+      out = 'summary';
+    }
+    this.lastAt = turns.at(-1)?.at ?? -Infinity;
+    this.restart();
+    return out;
+  }
+
+  /** The summary rebuilt after [forget] cleared it ([summary] null: nothing usable, stays empty). */
+  rebuilt(summary: string | null) {
+    if (summary) this.state.summary = summary;
+    this.restart();
   }
 
   /**
@@ -376,8 +460,17 @@ export class Conversation {
    * The first [count] turns are now in [summary] (null: nothing could be summarised); the model's
    * chat restarts from the summary and the last turns.
    */
-  compacted(summary: string | null, count: number) {
+  compacted(summary: string | null, count: number, fold?: { earlier: string }) {
+    if (fold) {
+      this.state.earlier = fold.earlier;
+      this.state.absorbed = 0;
+    }
     if (summary !== null) {
+      this.state.absorbed =
+        (this.state.absorbed ?? 0) +
+        this.state.turns
+          .slice(0, count)
+          .reduce((n, t) => n + tokensOf(t.q.length + t.a.length + (t.notes?.length ?? 0)), 0);
       this.state.summary = summary;
       this.state.turns = this.state.turns.slice(count);
     }
@@ -398,7 +491,7 @@ export class Conversation {
 
 export type CompactDeps = {
   /** Runs the summary prompt as a background model pass (yields to questions). */
-  summarise: (prompt: string) => Promise<string>;
+  summarise: (prompt: string, system?: string) => Promise<string>;
   /** Counts background passes stopped by a question: a stopped summary is cut short. */
   preemptions: () => number;
   save: (s: ChatState) => void;
@@ -421,14 +514,27 @@ export async function compact(
   try {
     const older = conv.older();
     let summary: string | null = null;
+    let fold: { earlier: string } | undefined;
+    let prior = conv.state.summary;
     if (older.length) {
       const before = deps.preemptions();
-      const reply = await deps.summarise(summaryPrompt(conv.state.summary, older));
+      // The recent summary has taken in a lot since it began: its content moves into the long-past
+      // summary (written from the pair, not from a rewrite of a rewrite) and it starts again from
+      // the turns being summarised now.
+      if (prior && (conv.state.absorbed ?? 0) >= FOLD_AFTER_TOKENS) {
+        const folded = parseSummary(
+          await deps.summarise(foldPrompt(conv.state.earlier ?? '', prior), FOLD_SYSTEM),
+        );
+        if (deps.preemptions() !== before || !folded) return false;
+        fold = { earlier: folded };
+        prior = '';
+      }
+      const reply = await deps.summarise(summaryPrompt(prior, older));
       if (deps.preemptions() !== before) return false;
       summary = parseSummary(reply);
       if (!summary) return false;
     }
-    conv.compacted(summary, older.length);
+    conv.compacted(summary, older.length, fold);
     deps.save(conv.state);
     deps.prepare?.(chatStart(base, conv.state, conv.keepTokens()));
     return true;

@@ -515,7 +515,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
  * offered by its name alone.
  */
 const COLD_GLOSS: Record<string, string> = {
-  make_picture: 'draw a new picture',
+  make_picture: 'draw a new picture (not a chart)',
   find_on_phone: "find a photo or file in the phone's gallery or folders",
   last_photo: 'the photo just taken or sent here',
   show_saved: "show Sidekick's saved people, facts, notes, to-dos",
@@ -563,7 +563,7 @@ const COLD_GLOSS: Record<string, string> = {
   camera_setting:
     'how the live camera works: front or back (selfie), wide or tele lens, zoom, flash, brightness, self-timer, fewer pictures, detail',
   app_setting:
-    "Sidekick's own settings and permissions (online lookup, listening, privacy, voices, models, being the phone's assistant), or delete what Sidekick saved (the last hour, today, everything)",
+    "Sidekick's own settings and permissions (online lookup, listening, privacy, voices, models, being the phone's assistant), or forget what Sidekick saved (last 10 minutes, hour, today, everything)",
   missed: 'my unread notifications; clear or snooze them',
   feedback: 'a complaint, bug or wish about Sidekick',
   calculate: 'work out a sum',
@@ -794,21 +794,25 @@ export function decidePrompt(
     ? 'heard by the microphone just after your answer'
     : 'heard by the microphone';
   const also = lines.length ? `Also for this request:\n${lines.join('')}` : '';
+  // The state of the app goes with a heard line too: "Hey Sidekick, what does this sign say?"
+  // with the live camera on was sorted with no word of the camera and ignored, 3 of 3 (Pixel 5,
+  // 7 Dec 2026), while the same line typed was told "with the camera on".
+  const state = card
+    ? CARD_STATE
+    : screen
+      ? 'with a screenshot of my screen'
+      : photo
+        ? 'with a photo'
+        : file
+          ? 'with a file attached'
+          : camera
+            ? 'with the camera on'
+            : '';
   const line =
     also +
     (heard
-      ? `Request (${how}${VOICE_WORDS[heard.voice]}${card ? `, ${CARD_STATE}` : ''}): ${heard.line}`
-      : card
-        ? `Request (${CARD_STATE}): ${question}`
-        : screen
-          ? `Request (with a screenshot of my screen): ${question}`
-          : photo
-            ? `Request (with a photo): ${question}`
-            : file
-              ? `Request (with a file attached): ${question}`
-              : camera
-                ? `Request (with the camera on): ${question}`
-                : `Request: ${question}`);
+      ? `Request (${how}${VOICE_WORDS[heard.voice]}${state ? `, ${state}` : ''}): ${heard.line}`
+      : `Request${state ? ` (${state})` : ''}: ${question}`);
   if (!previous) return line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (

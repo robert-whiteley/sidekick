@@ -55,7 +55,9 @@ private fun backupResult(work: () -> Int): Map<String, Any> =
   } catch (e: BackupFile.BackupError) {
     mapOf("ok" to false, "code" to e.code)
   } catch (e: Throwable) {
-    mapOf("ok" to false, "code" to "io")
+    // The kind and message go to the app's log (never the passphrase or a file's content).
+    android.util.Log.w("SidekickBackup", "backup failed", e)
+    mapOf("ok" to false, "code" to "io", "detail" to "${e.javaClass.simpleName}: ${e.message ?: ""}".take(160))
   }
 
 class SidekickNativeModule : Module() {
@@ -175,6 +177,7 @@ class SidekickNativeModule : Module() {
                   "totalMs" to s.totalMs,
                   "firstTextMs" to s.firstTextMs,
                   "thoughtChars" to s.thoughtChars,
+                  "contextTokens" to s.contextTokens,
                 )
               )
             },
@@ -530,6 +533,11 @@ class SidekickNativeModule : Module() {
     AsyncFunction("drawPicture") { ops: String, width: Int, height: Int, outPath: String ->
       Draw.png(ops, width, height, outPath)
       outPath
+    }
+
+    // A made file copied into Downloads with no picker (SaveDownload.kt); null when it cannot.
+    AsyncFunction("saveToDownloads") { path: String, name: String, mime: String ->
+      SaveDownload.save(context, path, name, mime)
     }
 
     // --- Pictures made on the phone (ImageGen.kt; which picture is decided in JS) ---

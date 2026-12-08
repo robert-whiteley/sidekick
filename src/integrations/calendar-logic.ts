@@ -4,6 +4,7 @@
  * what a delete would remove). Pure; tested in __tests__/calendar-logic-test.ts. The phone's
  * calendar itself is read and changed in calendar.ts.
  */
+import type { EventsCard } from '@/engine/cards';
 import { parseWhen } from '@/memory/followup-logic';
 
 import type { EventFields, EventRepeat } from './types';
@@ -130,6 +131,37 @@ export function describeEvents(events: CalEvent[], span: Span, about = ''): stri
     ...shown.map((e) => `• ${eventLine(e, !oneDay)}`),
     ...(more ? [`…and ${more} more.`] : []),
   ].join('\n');
+}
+
+/**
+ * The same events as a card: rows of day, time, title and place, in time order. Null when there
+ * are none (the words alone say "Nothing in your calendar today"). [open] gives each row the
+ * address that opens it in the calendar.
+ */
+export function eventsCard(
+  events: CalEvent[],
+  span: Span,
+  about = '',
+  open?: (e: CalEvent) => string | undefined,
+): EventsCard | null {
+  const sorted = [...events].sort((a, b) => a.start - b.start);
+  if (!sorted.length) return null;
+  const oneDay = span.to - span.from <= DAY;
+  const n = sorted.length;
+  const what = about ? ` for "${about}"` : '';
+  const more = n - MAX_LISTED;
+  return {
+    type: 'events',
+    heading: `${n} event${n === 1 ? '' : 's'} in your calendar ${span.label}${what}`,
+    rows: sorted.slice(0, MAX_LISTED).map((e) => ({
+      ...(oneDay ? {} : { day: dayLabel(e.start) }),
+      time: e.allDay ? 'All day' : timeLabel(e.start),
+      title: e.title || 'Event',
+      ...(e.location ? { place: e.location } : {}),
+      ...(open?.(e) ? { open: open(e) } : {}),
+    })),
+    ...(more > 0 ? { more } : {}),
+  };
 }
 
 const words = (t: string) =>
@@ -338,6 +370,103 @@ export function extraLines(f: EventFields, android: boolean): string[] {
         : `Invitees to add: ${inviteText(f.invite)}. iPhone doesn’t let apps invite people, so the event form opens and you add them there.`,
     );
   return out;
+}
+
+/**
+ * What the phone says about one calendar, whichever expo-calendar API it came through: the "next"
+ * API (shared objects) and the legacy one (plain objects) both have these fields on Android, with
+ * `accessLevel` a word ("owner") and `source.type` the account type ("com.google", "LOCAL").
+ * Every field may be missing: the filters below treat a missing flag as "yes" (iPhone has no
+ * accessLevel, a calendar without isVisible is shown) so one odd row never hides the others.
+ */
+export type CalRow = {
+  id: string;
+  title?: string | null;
+  isPrimary?: boolean | null;
+  isVisible?: boolean | null;
+  isSynced?: boolean | null;
+  allowsModifications?: boolean | null;
+  /** 'owner', 'editor', ... (a word), or the provider's number (700, 600, ...). */
+  accessLevel?: string | number | null;
+  ownerAccount?: string | null;
+  source?: { type?: string | null; name?: string | null; isLocalAccount?: boolean | null } | null;
+};
+
+const ACCESS_BY_NUMBER: Record<number, string> = {
+  800: 'root',
+  700: 'owner',
+  600: 'editor',
+  500: 'contributor',
+  400: 'override',
+  300: 'respond',
+  200: 'read',
+  100: 'freebusy',
+  0: 'none',
+};
+
+/** The access level as a lower-case word ('owner'), whether it came as a word or a number. */
+export function accessWord(level: unknown): string {
+  if (typeof level === 'number') return ACCESS_BY_NUMBER[level] ?? '';
+  return typeof level === 'string' ? level.trim().toLowerCase() : '';
+}
+
+/** Levels that let an app add and change events (CalendarContract CAL_ACCESS_*). */
+const WRITE_LEVELS = new Set(['root', 'owner', 'editor', 'contributor']);
+
+/** A calendar that takes new events: by its access level, else by its allowsModifications flag. */
+export function canWrite(c: CalRow): boolean {
+  const level = accessWord(c.accessLevel);
+  if (level) return WRITE_LEVELS.has(level);
+  return c.allowsModifications !== false;
+}
+
+/** A calendar whose events the phone's calendar app shows (Android hides the ones switched off). */
+export const canRead = (c: CalRow): boolean => c.isVisible !== false;
+
+/** Android's own account type for calendars with no account behind them (iPhone's are lower case). */
+const isLocal = (c: CalRow) => c.source?.type === 'LOCAL';
+
+/**
+ * Where a new event goes, when no calendar was named: among the calendars that take events (and
+ * are shown, unless none is), the primary one, then the one the account itself owns, then a
+ * synced one from a real account, then the first. Android has no single default calendar.
+ */
+export function pickCalendar<T extends CalRow>(cals: T[]): T | null {
+  const writable = cals.filter(canWrite);
+  const shown = writable.filter(canRead);
+  const pool = shown.length ? shown : writable;
+  const rank = (c: T) => {
+    const level = accessWord(c.accessLevel);
+    const owned =
+      level === 'owner' ||
+      level === 'root' ||
+      (!!c.ownerAccount && c.ownerAccount === c.source?.name);
+    return (
+      (c.isPrimary ? 8 : 0) +
+      (owned ? 4 : 0) +
+      (c.isSynced !== false ? 2 : 0) +
+      (isLocal(c) ? 0 : 1)
+    );
+  };
+  let best: T | null = null;
+  for (const c of pool) if (!best || rank(c) > rank(best)) best = c;
+  return best;
+}
+
+/**
+ * One calendar as a log line: the flags the choice depends on and nothing that names it (no
+ * title, no account), so a phone's log shows why a calendar was or was not used.
+ */
+export function calendarLine(c: CalRow): string {
+  const flag = (v: boolean | null | undefined) => (v == null ? '?' : v ? '1' : '0');
+  const word = (v: string | null | undefined) =>
+    (v ?? '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 24) || '-';
+  return (
+    `visible=${flag(c.isVisible)} modifiable=${flag(c.allowsModifications)} ` +
+    `access=${word(accessWord(c.accessLevel) || String(c.accessLevel ?? ''))} ` +
+    `source=${word(c.source?.type)} primary=${flag(c.isPrimary)} synced=${flag(c.isSynced)} ` +
+    `read=${canRead(c) ? 1 : 0} write=${canWrite(c) ? 1 : 0}`
+  );
 }
 
 /** The calendar a name means among [cals]: whole name first, then one that holds the words. */

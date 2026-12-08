@@ -144,6 +144,14 @@ export const Markdown = memo(function Markdown({
                 {spans(b.spans)}
               </AppText>
             );
+          case 'quote':
+            return (
+              <View key={i} style={[styles.quote, { borderLeftColor: border ?? c.border }]}>
+                <AppText variant={variant} style={[tone, styles.italic]} selectable={selectable}>
+                  {spans(b.spans)}
+                </AppText>
+              </View>
+            );
           case 'item':
             return (
               <View key={i} style={[styles.item, { marginLeft: b.indent * space.lg }]}>
@@ -215,6 +223,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.xs,
   },
   codeBody: { paddingHorizontal: space.md, paddingBottom: space.sm },
+  quote: { borderLeftWidth: 3, paddingLeft: space.md },
   item: { flexDirection: 'row', gap: space.sm },
   marker: { minWidth: space.lg },
   // Not flex: 1 (a flexBasis of 0): in a parent sized to its content, such as a chat bubble, the

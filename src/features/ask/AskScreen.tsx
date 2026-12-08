@@ -45,6 +45,7 @@ import {
   type AnswerResult as Answer,
   chooseAnswerVersion,
   DEFAULT_PHOTO_QUESTION,
+  forgetExchange,
   forgetLastExchange,
   leaveOffTheRecord,
   startNewChat,
@@ -139,7 +140,7 @@ import {
 import { captionsOn } from '@/engine/captions-state';
 import { READ_BACK_REPLY_MS } from '@/engine/readback-logic';
 import { opensReplyWindow, replyWindowLabel } from '@/engine/reply-window';
-import { getSettings } from '@/engine/settings';
+import { getSettings, onSettingsChange, updateSettings } from '@/engine/settings';
 import { StreamingSpeaker } from '@/engine/speaker';
 import { Conversation } from '@/engine/conversation';
 import { IPHONE, onIphone, platformText } from '@/engine/platform-text';
@@ -155,6 +156,18 @@ import {
 } from '@/memory/store';
 import { loadChatHistory } from './chat-history';
 import {
+  dayHeadings,
+  loadUntilMoment,
+  messageOfMoment,
+  onJumpRequest,
+  openingView,
+  lastTurnAt,
+  visibleFrom,
+} from './fresh-view';
+import { HistorySearch } from './HistorySearch';
+import { loadChatState } from '@/memory/chat-state';
+import {
+  FIRST_HISTORY_EXCHANGES,
   HISTORY_EXCHANGES,
   chatAsText,
   sharedCount,
@@ -189,6 +202,8 @@ import {
   BARGE_WAIT_MS,
   shouldSpeak,
   withoutExchange,
+  exchangeOf,
+  exchangesShown,
   withoutOffRecord,
   withVersion,
   MEMORY_TICK_MS,
@@ -205,8 +220,9 @@ import {
   withoutQueued,
   withOwed,
 } from './send-queue';
-import { keepDraft, keepWaiting, keptWaiting, takeDraft } from './waiting-kept';
+import { DRAFT_KEEP_MS, keepDraft, keepWaiting, keptWaiting, takeDraft } from './waiting-kept';
 import { startTimes } from '@/engine/start-times';
+import { whenIdle } from '@/engine/after-first-frame';
 import { ChatHeader } from './ChatHeader';
 import { chatBridge, chatTail } from './chat-bridge';
 import { LiveFrame } from './LiveFrame';
@@ -383,6 +399,27 @@ export function AskScreen({
   const [progress, setProgress] = useState('');
   /** The saved chat has been read in (no greeting flashes up before it). */
   const [historyReady, setHistoryReady] = useState(false);
+  /**
+   * A clean view (fresh-view.ts): what was said before this time is not shown (it is still in
+   * the model's chat and in memory) until "Earlier conversation" is tapped. Null: all shown.
+   */
+  const [freshFrom, setFreshFromState] = useState<number | null>(null);
+  const freshFromRef = useRef<number | null>(null);
+  const setFreshFrom = (v: number | null) => {
+    freshFromRef.current = v;
+    setFreshFromState(v);
+  };
+  const [searching, setSearching] = useState(false);
+  /** The message just jumped to, marked for a moment. */
+  const [marked, setMarked] = useState<string | null>(null);
+  const messageViews = useRef(
+    new Map<
+      string,
+      {
+        measureLayout: (to: never, ok: (x: number, y: number) => void, fail: () => void) => void;
+      } | null
+    >(),
+  );
   /** Older history: whether more may be there, and a load is running. */
   const olderRef = useRef({ more: true, loading: false });
   /** The chat is at (or near) its end: new words keep it there. Scrolled up, it stays put. */
@@ -405,6 +442,9 @@ export function AskScreen({
   const offRecordRef = useRef(false);
   /** The answer being read out (its bubble shows a mute button). */
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  /** The header's speaker button shows the "Speak answers" setting, whoever changes it. */
+  const [speakOn, setSpeakOn] = useState(() => !!getSettings().speakAnswers);
+  useEffect(() => onSettingsChange((s) => setSpeakOn(!!s.speakAnswers)), []);
   const [webUsed, setWebUsed] = useState(false);
   const captureRef = useRef<{
     photo: Promise<string | null>;
@@ -478,6 +518,7 @@ export function AskScreen({
     [clearBargeWait],
   );
   const pumpRef = useRef<() => void>(() => {});
+  const loadOlderRef = useRef<() => void>(() => {});
   const askElsewhereRef = useRef<
     (text: string, extra?: { label?: string; where?: string; setting?: string }) => void
   >(() => {});
@@ -646,23 +687,44 @@ export function AskScreen({
   useEffect(() => {
     startTimes.mark('chat on screen');
     const sub = AppState.addEventListener('change', (st) => {
-      // Back in front, they are in the box itself again (kept ones would outlive their send).
-      keepDraft(st === 'active' || editingQueuedRef.current ? '' : questionRef.current);
+      // Kept as they are at every change of state; a send or an emptied box clears them.
+      if (st !== 'active') keepDraft(editingQueuedRef.current ? '' : questionRef.current);
     });
     return () => sub.remove();
   }, []);
 
-  // Warm the model up in the background so the first question is quicker.
+  // Words typed and not sent survive the app being killed, not only a short absence: written a
+  // moment after the last key (waiting-kept.ts), cleared by a send or an emptied box. Off the
+  // record nothing is kept.
   useEffect(() => {
-    ensureLlm(setStatus)
-      .then(() => setStatus(''))
-      .catch((e) => setStatus(`Model failed to load: ${String(e)}`))
-      .finally(() => {
-        busyRef.current = false;
-        setPhase('idle');
-        // Sent while the model was loading.
-        pumpRef.current();
-      });
+    const t = setTimeout(
+      () => keepDraft(editingQueuedRef.current || offRecordRef.current ? '' : question),
+      DRAFT_KEEP_MS,
+    );
+    return () => clearTimeout(t);
+  }, [question]);
+
+  // Warm the model up in the background so the first question is quicker.
+  // It starts once the chat has been drawn and the first touches handled (the load runs natively,
+  // but reading the model file competes with the first frame for the phone's memory and storage);
+  // anything sent first is queued and answered when it is ready, and never waits on this start.
+  useEffect(() => {
+    let started = false;
+    const warm = () => {
+      if (started) return;
+      started = true;
+      ensureLlm(setStatus)
+        .then(() => setStatus(''))
+        .catch((e) => setStatus(`Model failed to load: ${String(e)}`))
+        .finally(() => {
+          busyRef.current = false;
+          setPhase('idle');
+          // Sent while the model was loading.
+          pumpRef.current();
+        });
+    };
+    const cancel = whenIdle(warm, 1500);
+    return cancel;
   }, []);
 
   // A question is about to be asked (typed, held mic, or waiting to be sent): the side prompts
@@ -796,10 +858,22 @@ export function AskScreen({
 
   // The chat continues from where it was left.
   useEffect(() => {
-    loadChatHistory()
+    // After a few hours away the chat opens clean: no history is read for the first frame (the
+    // time of the last exchange is in the saved chat state, one key read); "Earlier
+    // conversation" loads it. Otherwise the last exchanges are drawn as before.
+    const fresh = openingView(lastTurnAt(loadChatState().turns), Date.now()) === 'fresh';
+    if (fresh) {
+      setFreshFrom(Date.now());
+      setHistoryReady(true);
+      startTimes.mark('chat history shown');
+    }
+    // The latest exchanges first, so the chat is drawn at once; the rest of the page once idle.
+    (fresh ? Promise.resolve([]) : loadChatHistory(FIRST_HISTORY_EXCHANGES))
       .then((h) => {
-        olderRef.current.more = h.length > 0;
+        if (!fresh) olderRef.current.more = h.length > 0;
         setMessages((now) => [...h, ...now]);
+        if (h.length >= FIRST_HISTORY_EXCHANGES * 2)
+          whenIdle(() => setTimeout(() => loadOlderRef.current(), 600));
       })
       .catch((e) => console.log(`[chat] history failed: ${errorLabel(e)}`))
       .finally(() => {
@@ -1933,6 +2007,7 @@ export function AskScreen({
         picture: x.picture,
         link: x.link,
         links: x.links,
+        card: x.card,
       });
       holdLiveCamera(true);
       // The screen asked about, for the screen_text tool (its exact words, on demand).
@@ -2102,7 +2177,10 @@ export function AskScreen({
       // So is a text the user asked to hear ("read this screen to me").
       const readBack = !!r.readBackId || !!r.speakAloud;
       awaitingVoiceRef.current =
-        (speak || readBack) && Platform.OS === 'android' && r.text.trim().length > 0;
+        (speak || readBack) &&
+        Platform.OS === 'android' &&
+        r.text.trim().length > 0 &&
+        !(r.quiet && !voiced);
       readBackRef.current = r.readBackId && Platform.OS === 'android' ? r.readBackId : null;
       if (!awaitingVoiceRef.current) setSpeakingId(null);
       if (readBack && !speak) {
@@ -2112,7 +2190,12 @@ export function AskScreen({
         rb.finish(r.text);
       } else
         sp.finish(
-          r.parts ? `${saidBefore}${skippedText(r.parts)}`.trimEnd() : (card?.text ?? r.text),
+          r.parts
+            ? `${saidBefore}${skippedText(r.parts)}`.trimEnd()
+            : // A self-evident action typed or tapped is not read out; one asked aloud is.
+              r.quiet && !voiced
+              ? ''
+              : (card?.text ?? r.text),
         );
       // What is said next is taken as a reply, with no wake word (reply-window.ts): after a
       // spoken answer the voice's end opens the window; with nothing said (answers not spoken,
@@ -2144,13 +2227,18 @@ export function AskScreen({
             ? [{ id: `${replyId}s`, role: 'assistant' as const, text: skipped, at: Date.now() }]
             : []),
         ]);
-      else {
+      else if (r.quiet) {
+        // The tool's own status line (with Undo) says it: no answer bubble for the question.
+        setMessages((m) => m.filter((x) => x.id !== replyId));
+        setSpeakingId(null);
+      } else {
         const patch = resultPatch(r, q);
         recordOffers(patch);
         setMessages((m) =>
           patchMessage(m, replyId, {
             ...patch,
             stopped,
+            timing: r.ms > 0 ? { thoughtMs: r.ttftMs, answerMs: r.ms } : undefined,
             // A picture is saved with its drawing, so it is not a version of a written answer.
             ...(r.picture ? { versions: undefined, version: undefined } : {}),
           }),
@@ -2362,6 +2450,59 @@ export function AskScreen({
     });
   };
   // Long-press on a message: Edit, Try again (last exchange only) or Read aloud.
+  /**
+   * Delete a message and the other half of its exchange, whichever exchange it is: out of the
+   * chat and memory, and out of the model's chat, which starts fresh from what is left
+   * (assistant.ts forgetExchange). An older exchange may be inside the chat's running summary; it
+   * is rebuilt from the other exchanges shown, and the dialog says so.
+   */
+  const deleteMessage = (m: ChatMessage) => {
+    const all = messagesRef.current;
+    const gone = new Set(exchangeOf(all, m.id).map((x) => x.id));
+    if (!gone.size) return;
+    const q = all.find((x) => gone.has(x.id) && x.role === 'user');
+    const a = all.find((x) => gone.has(x.id) && x.role === 'assistant');
+    const latest = lastExchange(all);
+    const isLast = !!latest && gone.has(latest.reply.id);
+    showDialog(
+      'Delete this exchange?',
+      'The question and its answer leave the chat and memory.' +
+        (isLast
+          ? ''
+          : ' If the chat’s running summary held it, the summary is written again from what is left.'),
+      [
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            haptic('tap');
+            void (async () => {
+              const ids = [q?.momentId, a?.momentId].filter((x): x is number => x != null);
+              let how: Awaited<ReturnType<typeof forgetExchange>> = 'kept';
+              if (q && a && !a.failed && !a.pending)
+                how = await forgetExchange(
+                  { q: q.text, a: a.text, momentIds: [...new Set(ids)] },
+                  exchangesShown(all.filter((x) => !gone.has(x.id))),
+                ).catch(() => 'kept' as const);
+              setMessages((cur) => cur.filter((x) => !gone.has(x.id)));
+              if (how !== 'kept')
+                notices.post({
+                  key: 'deleted-summary',
+                  kind: 'info',
+                  fadeMs: 10_000,
+                  text:
+                    how === 'rebuilt'
+                      ? 'Deleted. The chat’s summary is being written again without it.'
+                      : 'Deleted. The chat’s summary was cleared, as it could have held it.',
+                });
+            })();
+          },
+        },
+        { text: 'Cancel', style: 'cancel' },
+      ],
+    );
+  };
+
   const onMessageAction = (m: ChatMessage, action: MessageAction) => {
     if (action === 'shareFrom') {
       // The chat from this message to its end, as it stands now: as text or as a PDF.
@@ -2393,6 +2534,10 @@ export function AskScreen({
     }
     if (action === 'previous' || action === 'next') {
       flipVersion(m.id, action === 'next' ? 1 : -1);
+      return;
+    }
+    if (action === 'delete') {
+      deleteMessage(m);
       return;
     }
     const x = lastExchange(messagesRef.current);
@@ -2431,6 +2576,7 @@ export function AskScreen({
     holdEndRef.current = () => void holdEnd();
     holdStartRef.current = (free, maxMs) => void holdStart(free, maxMs);
     pumpRef.current = pump;
+    loadOlderRef.current = loadOlder;
     askElsewhereRef.current = askFromElsewhere;
     stopRef.current = stop;
     bargeQuietRef.current = bargeQuiet;
@@ -2564,6 +2710,20 @@ export function AskScreen({
   };
 
   /**
+   * The header's speaker button: while an answer is read out it stops the voice and turns spoken
+   * answers off (a mute); otherwise it switches "Speak answers" on or off.
+   */
+  const toggleSpeaker = () => {
+    haptic('tap');
+    if (speakingId !== null) {
+      mute();
+      updateSettings({ speakAnswers: false });
+      return;
+    }
+    updateSettings({ speakAnswers: !getSettings().speakAnswers });
+  };
+
+  /**
    * New chat (header menu): the screen clears and the model starts a fresh chat; memories stay
    * and nothing saved is deleted (assistant.ts startNewChat). An answer being written stops.
    */
@@ -2593,16 +2753,18 @@ export function AskScreen({
     setStatus('');
     setProgress('');
     olderRef.current.more = false;
+    setFreshFrom(null);
     followRef.current = true;
     setShowJump(false);
   };
   newChatRef.current = newChat;
 
   /** Scrolled to the top: the exchanges before the oldest one on screen (since the last New chat). */
-  const loadOlder = () => {
+  const loadOlder = (fromNow = false) => {
     const o = olderRef.current;
     if (!o.more || o.loading) return;
-    const before = oldestSavedAt(messagesRef.current);
+    // A clean view with nothing loaded yet starts from the newest exchange saved.
+    const before = oldestSavedAt(messagesRef.current) ?? (fromNow ? Date.now() + 1 : undefined);
     if (before === undefined) return void (o.more = false);
     o.loading = true;
     loadChatHistory(HISTORY_EXCHANGES, before)
@@ -2611,12 +2773,71 @@ export function AskScreen({
         const ids = new Set(messagesRef.current.map((m) => m.id));
         const fresh = h.filter((m) => !ids.has(m.id));
         if (fresh.length) setMessages((now) => [...fresh, ...now]);
+        else if (fromNow) setFreshFrom(null);
       })
       .catch((e) => console.log(`[chat] older history failed: ${errorLabel(e)}`))
       .finally(() => {
         o.loading = false;
       });
   };
+
+  /** "Earlier conversation": the clean view lets go of what came before, newest first. */
+  const showEarlier = () => {
+    setFreshFrom(null);
+    if (oldestSavedAt(messagesRef.current) === undefined) loadOlder(true);
+  };
+
+  /**
+   * Opens the exchange saved as [momentId] in the chat: it is loaded (page by page) when it is
+   * older than what is on screen, scrolled to and marked for a moment.
+   */
+  const jumpToMoment = async (momentId: number) => {
+    setSearching(false);
+    setFreshFrom(null);
+    followRef.current = false;
+    setShowJump(true);
+    if (!messageOfMoment(messagesRef.current, momentId)) {
+      const { older } = await loadUntilMoment(momentId, messagesRef.current, (before) =>
+        loadChatHistory(HISTORY_EXCHANGES * 3, before, { all: true }),
+      ).catch(() => ({ older: [] as ChatMessage[] }));
+      if (older.length) setMessages((now) => [...older, ...now]);
+    }
+    const target = messageOfMoment(messagesRef.current, momentId);
+    if (!target) return;
+    setMarked(target.id);
+    setTimeout(() => setMarked((m) => (m === target.id ? null : m)), 2500);
+    // After the history above has been drawn.
+    setTimeout(() => {
+      const node = messageViews.current.get(target.id);
+      const inner = scroll.current?.getInnerViewRef();
+      if (!node || !inner) return;
+      node.measureLayout(
+        inner as never,
+        (_x: number, y: number) =>
+          scroll.current?.scrollTo({ y: Math.max(0, y - 24), animated: true }),
+        () => {},
+      );
+    }, 120);
+  };
+  const jumpRef = useRef(jumpToMoment);
+  jumpRef.current = jumpToMoment;
+  useEffect(() => onJumpRequest((id) => void jumpRef.current(id)), []);
+
+  // Back after a few hours: the chat is clean again, as on a fresh open (unless mid-answer).
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active') return;
+      const msgs = messagesRef.current;
+      const last = msgs.at(-1);
+      if (!last || msgs.some((m) => m.pending)) return;
+      if (openingView(last.at, Date.now()) === 'fresh') {
+        setFreshFrom(Date.now());
+        olderRef.current.more = true;
+        followRef.current = true;
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   /** Follows the answer only while the chat is at its end; scrolled up, a ↓ button jumps back. */
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -2633,7 +2854,10 @@ export function AskScreen({
     if (bottom) followRef.current = true;
     else if (draggingRef.current) followRef.current = false;
     setShowJump(!followRef.current);
-    if (draggingRef.current && nearTop(at) && at.contentHeight > at.viewHeight) loadOlder();
+    if (draggingRef.current && nearTop(at) && at.contentHeight > at.viewHeight) {
+      if (freshFromRef.current !== null) showEarlier();
+      else loadOlder();
+    }
   };
   const jumpToEnd = () => {
     followRef.current = true;
@@ -2650,11 +2874,12 @@ export function AskScreen({
   const items = useMemo(
     () =>
       [
-        ...messages.map((m) => ({ at: m.at, key: m.id, m })),
+        ...visibleFrom(messages, freshFrom).map((m) => ({ at: m.at, key: m.id, m })),
         ...noticeList.map((n) => ({ at: n.at, key: `n:${n.key}`, n })),
       ].sort((a, b) => a.at - b.at),
-    [messages, noticeList],
+    [messages, noticeList, freshFrom],
   );
+  const headings = useMemo(() => dayHeadings(items), [items]);
 
   const chips = composerChips(photo, filePending ? attachment : null, more);
   const removeChip = (key: string) => {
@@ -2711,6 +2936,9 @@ export function AskScreen({
             live={live}
             onStopLive={stopLiveCamera}
             onNewChat={newChat}
+            speakOn={speakOn}
+            speaking={speakingId !== null}
+            onSpeaker={toggleSpeaker}
           />
 
           {/* The screen from top to bottom, always in this order (each part only when in use):
@@ -2811,6 +3039,33 @@ export function AskScreen({
               // a redraw (a streaming answer, the reply dots) does not walk the whole history.
               removeClippedSubviews={Platform.OS === 'android'}
             >
+              {freshFrom !== null || items.length > 0 ? (
+                <View style={styles.earlier}>
+                  {freshFrom !== null ? (
+                    <Tappable
+                      feedback="dim"
+                      onPress={showEarlier}
+                      accessibilityRole="button"
+                      accessibilityLabel="Earlier conversation"
+                      accessibilityHint="Shows what was said before"
+                    >
+                      <AppText variant="bodySmall" style={{ color: theme.faint }}>
+                        Earlier conversation
+                      </AppText>
+                    </Tappable>
+                  ) : null}
+                  <Tappable
+                    feedback="dim"
+                    onPress={() => setSearching(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Search this chat"
+                  >
+                    <AppText variant="bodySmall" style={{ color: theme.faint }}>
+                      Search chat
+                    </AppText>
+                  </Tappable>
+                </View>
+              ) : null}
               {items.length === 0 && historyReady ? (
                 offRecord ? (
                   <AppText style={[styles.empty, { color: theme.faint }]}>
@@ -2844,7 +3099,25 @@ export function AskScreen({
               ) : null}
               {items.map((it) =>
                 'm' in it && it.m ? (
-                  <View key={it.key}>
+                  <View
+                    key={it.key}
+                    ref={(r) => void messageViews.current.set(it.m.id, r as never)}
+                    collapsable={false}
+                    style={
+                      marked === it.m.id
+                        ? [styles.marked, { backgroundColor: theme.card }]
+                        : undefined
+                    }
+                  >
+                    {headings.has(it.key) ? (
+                      <AppText
+                        variant="bodySmall"
+                        style={[styles.day, { color: theme.faint }]}
+                        accessibilityRole="header"
+                      >
+                        {headings.get(it.key)}
+                      </AppText>
+                    ) : null}
                     <MessageBubble
                       m={it.m}
                       theme={theme}
@@ -2892,6 +3165,13 @@ export function AskScreen({
                 </AppText>
               ) : null}
             </ScrollView>
+            {searching ? (
+              <HistorySearch
+                theme={theme}
+                onOpen={(id) => void jumpToMoment(id)}
+                onClose={() => setSearching(false)}
+              />
+            ) : null}
             {showJump ? (
               <Tappable
                 feedback="dim"
@@ -3027,6 +3307,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
   },
   status: { textAlign: 'center' },
+  earlier: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: space.xl,
+    paddingVertical: space.xs,
+  },
+  day: { textAlign: 'center', paddingVertical: space.sm },
+  marked: { borderRadius: radius.lg },
   greeting: { alignItems: 'center', gap: space.sm, marginTop: space.xxxl },
   chips: {
     flexDirection: 'row',

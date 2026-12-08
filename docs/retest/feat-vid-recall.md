@@ -8,9 +8,9 @@ median), and the latency table in 5.5 of the live video plan. Nothing here was t
 Set-up: Pixel 5, Listen on, Live camera on (back camera, a sign in view), the phone on a stand, screen on.
 Adb log: `adb logcat -s SidekickCamera:I SidekickMemory:I SidekickLlm:I ReactNativeJS:I`.
 
-1. **[DEVICE: Pixel latency with Listen and camera]** Leave it filming for 5 minutes so frames are waiting or being embedded.
-2. **[DEVICE: Pixel latency with Listen and camera]** Say "Hey Sidekick, what does this sign say?" (repeat 5 times, 2 minutes apart).
-3. **[DEVICE: Pixel latency with Listen and camera]** Also ask the same question typed, 5 times.
+1. **[DEVICE: Pixel latency with Listen and camera]** Result 7 Dec 2026 (Pixel 5): **PASS**. Filmed 5 minutes with Listen and Live on (replay). Fast frame vectors ran at 190 to 290 ms per frame. Leave it filming for 5 minutes so frames are waiting or being embedded.
+2. **[DEVICE: Pixel latency with Listen and camera]** Result 7 Dec 2026 (Pixel 5): **FAIL**. Build d00fc85 (includes #312 and #323): wake word heard 2 of 3, both answered. 1st: `[decide] do:look` in 7.2 s, `look thing=…` at +32 s, answer at +53 s from the wake word (48 s after question ready). 2nd: `[decide] answer` in 7.9 s, answered in 17 s. The sorter is under 15 s, but the median for the whole answer is over 28 s. (Old build c2e36d9: heard 3 of 5, all `[decide] ignore`.) Say "Hey Sidekick, what does this sign say?" (repeat 5 times, 2 minutes apart).
+3. **[DEVICE: Pixel latency with Listen and camera]** Result 7 Dec 2026 (Pixel 5): **FAIL**. Build d00fc85: 3 of 3 right ("OAKWOOD PRIMARY SCHOOL" and "Head Teacher: Mrs J. Hargreaves"), `[decide] do:look` in 4.6, 9.3 and 9.8 s, but the whole answer took about 39 to 41 s from send (argument fill 14 to 20 s, text 14 to 15 s): over 28 s. "Phone is hot: camera slowed to 1 frame every 2 seconds" showed once (36.9 °C). (Old build: 5 of 5 went to the camera tool.) Also ask the same question typed, 5 times.
 
 Pass:
 

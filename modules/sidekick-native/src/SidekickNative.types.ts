@@ -87,6 +87,11 @@ export type LlmStats = {
   firstTextMs?: number;
   /** Characters of thinking written before the answer (Android; 0 with thinking off). */
   thoughtChars?: number;
+  /**
+   * Tokens the chat's conversation holds after this answer (its KV cache: prompt and answer, as
+   * LiteRT-LM counts them); absent or -1 if the runtime could not say.
+   */
+  contextTokens?: number;
 };
 
 export type AppStatus = {
@@ -426,4 +431,5 @@ export type FrameJournalEntry = JournalPlace & {
 };
 
 /** not-a-backup, newer, wrong-passphrase, damaged, or io (the phone could not read or write). */
-export type BackupStep = { ok: true; files: number } | { ok: false; code: string };
+/** `detail` (Android, code "io"): the kind of error the phone threw, for the log only. */
+export type BackupStep = { ok: true; files: number } | { ok: false; code: string; detail?: string };

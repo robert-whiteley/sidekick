@@ -16,6 +16,8 @@ export function parseChatState(raw: string | null): ChatState {
     const v = JSON.parse(raw ?? '') as Partial<ChatState>;
     return {
       summary: typeof v.summary === 'string' ? v.summary : '',
+      ...(typeof v.earlier === 'string' && v.earlier ? { earlier: v.earlier } : {}),
+      ...(typeof v.absorbed === 'number' && v.absorbed > 0 ? { absorbed: v.absorbed } : {}),
       turns: Array.isArray(v.turns) ? v.turns.filter(isTurn) : [],
     };
   } catch {

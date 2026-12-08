@@ -332,6 +332,21 @@ test("the app's own data and chat have tools of their own, apart from the phone'
   expect(await pickFor('last_photo', { photo: true })).toEqual({ kind: 'answer' });
 });
 
+test('a heard line says the camera is on too (Pixel 5, 7 Dec 2026: ignored 3 of 3 without it)', async () => {
+  const heard = { line: 'Hey Sidekick, what does this sign say?', voice: 'owner' as const };
+  mockAsk.mockClear();
+  await decideRequest('what does this sign say?', { heard, device: { cameraOn: true } });
+  expect(mockAsk.mock.calls[0][0]).toMatch(
+    /Request \(heard by the microphone, in my voice, with the camera on\): Hey Sidekick, what does this sign say\?$/,
+  );
+  // With the camera off nothing is added.
+  mockAsk.mockClear();
+  await decideRequest('what does this sign say?', { heard });
+  expect(mockAsk.mock.calls[0][0]).toMatch(
+    /Request \(heard by the microphone, in my voice\): Hey Sidekick, what does this sign say\?$/,
+  );
+});
+
 test('with the live camera on, the request says so; the kept prompt is the same', async () => {
   expect(await systemFor({ device: { cameraOn: true } })).toBe(await systemFor({}));
   mockAsk.mockClear();

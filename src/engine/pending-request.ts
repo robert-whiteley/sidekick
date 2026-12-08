@@ -15,18 +15,47 @@
 /** How long after the refusal the setting may be switched on for the request to run again. */
 export const PENDING_WINDOW_MS = 5 * 60_000;
 
-export type PendingRequest = { question: string; setting: string; at: number };
+export type PendingRequest = {
+  question: string;
+  setting: string;
+  at: number;
+  /**
+   * The words the tool router already wrote for it ("what's the weather in Leeds tomorrow"):
+   * asked again, it goes straight to that tool's handler, without sorting and filling it a
+   * second time (two model passes, several seconds on a phone).
+   */
+  routed?: string;
+};
 
 export class PendingRequests {
   /** By what blocks them, oldest first. */
   private items = new Map<string, PendingRequest>();
   private listeners = new Set<(question: string) => void>();
+  /** Taken and handed to the chat: its routed words, until the chat asks it (routedFor). */
+  private handed: { question: string; routed: string; at: number } | null = null;
 
-  /** Keeps [question], blocked by [setting] being off. */
-  remember(question: string, setting: string, now = Date.now()) {
+  /** Keeps [question], blocked by [setting] being off; [routed]: the router's words for it. */
+  remember(question: string, setting: string, now = Date.now(), routed?: string) {
     const q = question.trim();
     this.items.delete(setting);
-    if (q) this.items.set(setting, { question: q, setting, at: now });
+    if (q)
+      this.items.set(setting, {
+        question: q,
+        setting,
+        at: now,
+        routed: routed?.trim() || undefined,
+      });
+  }
+
+  /**
+   * The router's words for [question] when it is the request just handed back to the chat
+   * (settingOn), taken out; null for any other question, or once asked.
+   */
+  routedFor(question: string, now = Date.now()): string | null {
+    const h = this.handed;
+    if (!h || h.question !== question.trim() || now - h.at > PENDING_WINDOW_MS) return null;
+    this.handed = null;
+    return h.routed;
   }
 
   /** The latest waiting request still in its window. */
@@ -44,11 +73,13 @@ export class PendingRequests {
     const p = this.items.get(setting);
     if (!p) return null;
     this.items.delete(setting);
+    this.handed = p.routed ? { question: p.question, routed: p.routed, at: now } : null;
     return p.question;
   }
 
   clear() {
     this.items.clear();
+    this.handed = null;
   }
 
   /** The chat screen asks the request again (AskScreen.tsx). */

@@ -9,6 +9,7 @@ import { Platform } from 'react-native';
 
 import { answer, conversation, NOTES_MAY_MISS, startNewChat } from '@/engine/assistant';
 import { beginRequest, continueAfter, endRequest } from '@/engine/continue-request';
+import { pendingRequests } from '@/engine/pending-request';
 import { FORGOTTEN_NOTE, FORGOTTEN_NOTE_MS, noteForgotten } from '@/integrations/forget-logic';
 
 const mockAskLlm = jest.fn(
@@ -149,6 +150,8 @@ const UNRELATED = [
   { id: 1, kind: 'note', at: 1, text: 'UNRELATED-NOTE about the garden', photoPath: null },
 ];
 let mockMoments: object[] = UNRELATED;
+/** The model replied LOOKUP to a plain answer with Online off (lookup.ts offAsked). */
+let mockOffAsked = false;
 jest.mock('@/web/lookup', () => ({
   askWithLookup: async (
     _q: string,
@@ -156,7 +159,11 @@ jest.mock('@/web/lookup', () => ({
     build: (web: string) => string,
     ask: (p: string, t: (x: string) => void) => Promise<object>,
     onText: (x: string) => void,
-  ) => ({ ...(await ask(build(''), onText)), web: [] }),
+  ) => ({
+    ...(await ask(build(''), onText)),
+    web: [],
+    ...(mockOffAsked ? { text: 'OFF', offAsked: true } : {}),
+  }),
 }));
 jest.mock('@/web/research', () => ({ research: jest.fn() }));
 
@@ -410,6 +417,29 @@ describe('replies from tools', () => {
     );
   });
 
+  it('once the setting is on, the kept request goes straight to its tool: no sorting again', async () => {
+    pendingRequests.remember(
+      'when will it next rain',
+      'online_lookup',
+      Date.now(),
+      "what's the weather today",
+    );
+    const stop = pendingRequests.onRun(() => {});
+    expect(pendingRequests.settingOn('online_lookup')).toBe(true);
+    stop();
+    mockDecide.mockClear();
+    mockLocation.mockResolvedValue({ text: 'Rain from 15:00.' });
+    const r = await answer('when will it next rain', null, () => {});
+    expect(mockDecide).not.toHaveBeenCalled();
+    expect(mockLocation.mock.calls.at(-1)?.[0]).toBe("what's the weather today");
+    expect(r.text).toBe('Rain from 15:00.');
+    // Asked once: the same words later are sorted as usual.
+    sortedAs('weather');
+    mockRunTool.mockResolvedValue({ kind: 'rules', text: "what's the weather today" });
+    await answer('when will it next rain', null, () => {});
+    expect(mockDecide).toHaveBeenCalledTimes(1);
+  });
+
   it('a routine run gets no card: it has no chat to show one in', async () => {
     sortedAs('weather');
     mockRunTool.mockResolvedValue({ kind: 'rules', text: "what's the weather today" });
@@ -520,11 +550,26 @@ describe('a web search with Online off', () => {
   it('says it is offline and where to go Online, in one sentence, without the model', async () => {
     mockDecide.mockResolvedValue({ decision: { kind: 'lookup' }, ms: 0, reply: 'lookup' });
     const r = await answer("Search the web for today's news", null, () => {});
+    // The same Approve card as the weather's ("Just this once" / "Always allow online").
     expect(r.text).toBe(
-      "I'm offline, so tap Offline above the chat to go Online and I'll search the web.",
+      'That needs the internet, and Online lookup is off. Tap Approve below to turn it on.',
     );
     expect(r.webLink).toBe(true);
     expect(mockAskLlm).not.toHaveBeenCalled();
+  });
+
+  it('the model not sure after a plain answer gets the same Approve card', async () => {
+    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+    mockOffAsked = true;
+    try {
+      const r = await answer('Who won the Penny Crane Award in 2014?', null, () => {});
+      expect(r.text).toBe(
+        'That needs the internet, and Online lookup is off. Tap Approve below to turn it on.',
+      );
+      expect(r.webLink).toBe(true);
+    } finally {
+      mockOffAsked = false;
+    }
   });
 });
 

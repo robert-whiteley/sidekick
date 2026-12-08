@@ -26,9 +26,9 @@ data class CaptureConfig(
   /** 0 = Recommended: max(2 GB, 10 % of storage). */
   val reserveMb: Long = 0,
   /** Mean brightness-grid difference (0..1) below which a frame counts as a repeat. */
-  val dedupeThreshold: Float = 0.04f,
+  val dedupeThreshold: Float = FrameDedupe.DEFAULT_THRESHOLD,
   /** A still scene still gets a keyframe this often. */
-  val keyframeMaxGapSec: Int = 60,
+  val keyframeMaxGapSec: Int = (FrameDedupe.DEFAULT_GAP_MS / 1000).toInt(),
   /** Longest edge of stored keyframes. */
   val keyframeEdge: Int = 640,
   /** How many recent frames are kept for live questions. */

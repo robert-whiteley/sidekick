@@ -1,4 +1,5 @@
 import { setGeoPack } from '@/engine/geo';
+import { humanSourceUrl } from '@/web/source-link';
 import { answerLocation, nearbyPlaces } from '@/engine/location';
 import { _resetLocationTrack, noteFix, onPlaceChange } from '@/engine/location-track';
 
@@ -36,6 +37,19 @@ jest.mock('@/engine/places', () => ({
   askLocationPermission: async () => true,
   currentRegion: () => ({ country: 'GB', admin1: null }),
   placeName: () => 'Leeds, GB',
+}));
+jest.mock('@/web/weather', () => ({
+  online: async () => true,
+  forecastUnreachable: () => false,
+  getForecast: async () => ({
+    steps: Array.from({ length: 30 }, (_, h) => ({
+      time: new Date(2026, 10, 26, h).toISOString(),
+      data: {
+        instant: { details: { air_temperature: 5 + h / 6, wind_speed: 2 } },
+        next_1_hours: { summary: { symbol_code: 'cloudy' }, details: { precipitation_amount: 0 } },
+      },
+    })),
+  }),
 }));
 jest.mock('expo-network', () => ({
   getNetworkStateAsync: async () => ({ isConnected: true, isInternetReachable: true }),
@@ -125,6 +139,15 @@ it('weather needs online lookup, and names the setting so its Approve card can b
   expect(r?.text).toMatch(/Online lookup, which is off/);
   expect(r?.text).not.toMatch(/Settings/);
   expect(r?.needs).toBe('online_lookup');
+});
+
+it('the weather comes with a card and a source that is a page a person can open', async () => {
+  mockSettings.webLookup = true;
+  const r = await answerLocation("what's the weather today", { now });
+  expect(r?.card).toMatchObject({ type: 'weather', when: 'Today', unit: 'C', sky: 'cloud' });
+  expect(r?.text).toMatch(/^Today in Leeds: cloudy/);
+  expect(r?.web?.[0]?.url).toBe('https://www.met.no/en');
+  expect(humanSourceUrl(r!.web![0].url)).toBe(r!.web![0].url);
 });
 
 it('the places near here are handed to the model as raw rows, with no answer worked out', async () => {
