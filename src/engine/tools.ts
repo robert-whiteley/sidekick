@@ -489,6 +489,7 @@ async function toolOutcome(
           what: str(a.what) || question,
           type: type === 'photo' || type === 'file' ? type : 'any',
           newest: a.newest === true,
+          several: a.several === true,
           from: a.from as number | undefined,
           to: a.to as number | undefined,
         },
@@ -606,7 +607,7 @@ async function toolOutcome(
       const p = await readCalendar(str(a.when), str(a.about), now);
       // A named appointment the calendar doesn't have may be in a text or a notification (an
       // appointment confirmed by the dentist's app): their rows go to the answer instead.
-      if (p?.kind === 'reply' && !p.links?.length && str(a.about).trim()) {
+      if (p?.kind === 'reply' && !p.links?.length && (str(a.about).trim() || !str(a.when).trim())) {
         const rows = await phoneRows(now.getTime()).catch(() => null);
         if (rows) return { kind: 'answer', data: `Nothing in my calendar matched.\n${rows}` };
       }
@@ -1038,8 +1039,20 @@ async function toolOutcome(
         convertCard(a.amount as number, str(a.from), str(a.to)),
       );
     }
-    case 'date':
-      return computed(dateTool(a as DateArgs, now), "I couldn't work that date out.");
+    case 'date': {
+      const out = dateTool(a as DateArgs, now);
+      // A person's birthday given as the date ("Ines's birthday"): not a date the tool can read,
+      // so it is looked up in the contacts instead.
+      const said = str(a.date);
+      if (out?.startsWith("I couldn't work out which date") && /birthday/i.test(said)) {
+        const name = said
+          .replace(/^\s*(?:the|my)\s+/i, '')
+          .replace(/(?:['’]s)?\s+birthday.*$/i, '')
+          .trim();
+        if (name) return extra({ type: 'birthday', name, within: 'next' });
+      }
+      return computed(out, "I couldn't work that date out.");
+    }
     case 'time_in':
       return computed(
         timeInTool(str(a.place), now),

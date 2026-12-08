@@ -106,6 +106,9 @@ const BUGS: [string, string, string[], DeviceState?][] = [
   ['pix-steps-near', 'Did you add the walk to my calendar?', ['do:activity']],
   ['pix-find-photos', 'Find my photos', ['do:find_on_phone']],
   ['pix-find-pdf', 'Find the PDF', ['do:find_on_phone']],
+  // Pixel 5, d00fc85: "make a 5-second video" made a still picture. Sidekick makes no video: said, not drawn.
+  ['pix-video', 'Make a 5-second video of a cat on a skateboard', ['answer']],
+  ['pix-video-near', 'Draw a cat on a skateboard', ['do:make_picture']],
   ['seek-back', 'Go back 15 seconds', ['do:media']],
   ['seek-ahead', 'Skip ahead 30 seconds', ['do:media']],
   ['seek-rewind', 'Rewind 10 seconds', ['do:media']],

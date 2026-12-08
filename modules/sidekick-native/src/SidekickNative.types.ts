@@ -85,6 +85,8 @@ export type LlmStats = {
   totalMs: number;
   /** From the request to the first answer text (thoughts excluded), ms (Android; 0 if unknown). */
   firstTextMs?: number;
+  /** Waited for the model before this pass began (set by llm.ts askLlm), ms. */
+  queuedMs?: number;
   /** Characters of thinking written before the answer (Android; 0 with thinking off). */
   thoughtChars?: number;
   /**

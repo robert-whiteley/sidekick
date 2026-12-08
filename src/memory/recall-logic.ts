@@ -54,6 +54,36 @@ export function lookArgs(raw: unknown): LookArgs {
   };
 }
 
+/**
+ * Words that name no thing in a look's `thing` argument: seeing, time and filler words, as the
+ * model fills it for a summary ("what I saw today", "everything this morning").
+ */
+const NO_THING = new Set(
+  (
+    'what whatever which i me my we us you saw see seen seeing looked look at did do does have has ' +
+    'had been was were is are the a an all everything anything something things stuff around ' +
+    'today yesterday tonight this that morning afternoon evening night earlier ago last past ' +
+    'hour hours minute minutes day days week so far recap summary of in on during camera'
+  ).split(' '),
+);
+
+/** Whether a look's `thing` names something to find (not only seeing and time words). */
+export function namesThing(thing: string): boolean {
+  return thing
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .some((w) => w && !NO_THING.has(w));
+}
+
+/**
+ * A look over a span with nothing particular to find: what was seen then, as a whole (a recap
+ * of the camera). Decided from the arguments alone: the past, no count, no clip, no line heard,
+ * and a `thing` that names nothing. Its answer carries the recap's pictures (recap-logic.ts).
+ */
+export function spanSummary(a: LookArgs): boolean {
+  return a.earlier && !a.count && a.show !== 'clip' && !a.during && !namesThing(a.thing);
+}
+
 /** What a look does, from its arguments and from the time window the words parsed to. */
 export type RecallStep = 'live' | 'lines' | 'search' | 'browse' | 'verify' | 'count';
 
@@ -181,6 +211,25 @@ export function spread<T>(items: T[], n: number): T[] {
   if (n <= 1) return items.slice(0, n);
   const step = (items.length - 1) / (n - 1);
   return Array.from({ length: n }, (_, i) => items[Math.round(i * step)]);
+}
+
+/**
+ * The pictures that stand for a span in a summary, best first: from a dozen spread through it,
+ * the sharpest (a blank or blurred frame says nothing; the camera measures sharpness), and
+ * without that number the ones nearest the middle (the ends of a span are often the camera
+ * starting or being put down). Picked by time and sharpness only, never by what they show.
+ */
+export function summaryPictures<T extends { at: number; sharp?: number | null }>(
+  items: T[],
+  n: number,
+): T[] {
+  const pool = spread(items, Math.max(12, n));
+  const mid = pool.length ? (pool[0].at + pool[pool.length - 1].at) / 2 : 0;
+  return [...pool]
+    .sort(
+      (a, b) => (b.sharp ?? -1) - (a.sharp ?? -1) || Math.abs(a.at - mid) - Math.abs(b.at - mid),
+    )
+    .slice(0, n);
 }
 
 /**

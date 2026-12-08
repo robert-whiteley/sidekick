@@ -1269,7 +1269,18 @@ object MicLoop {
   // The greeting is optional: "Sidekick, …" counts as well as "Hey Sidekick, …".
   private fun startsWithWake(raw: String): Boolean = WakeCut.startsWithWake(raw, wakePhrase)
 
+  /** What was found before the JS had its listeners in (the early start: [EarlyListen]). */
+  val held = EventHold()
+
+  /** The JS has its listeners in: what was held is handed over, in order. */
+  fun jsReady() {
+    val out = held.release(System.currentTimeMillis())
+    if (out.isNotEmpty()) Log.i(TAG, "handed ${out.size} event(s) heard before the app's code was ready to it")
+    for (e in out) runCatching { listener?.invoke(e.name, e.body) }
+  }
+
   private fun emit(name: String, body: Map<String, Any?>) {
+    if (held.take(name, body, System.currentTimeMillis())) return
     runCatching { listener?.invoke(name, body) }
   }
 

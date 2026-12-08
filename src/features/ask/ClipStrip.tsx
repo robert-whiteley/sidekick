@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FlatList, Image, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
 import {
   mediaLabel,
@@ -59,15 +59,13 @@ export function ClipStrip({ media, topic }: { media: ChatMedia; topic?: string }
       >
         {stripCaption(all)}
       </AppText>
+      {/* A row wraps rather than scrolling sideways: a sideways list wider than the chat, inside
+          the chat's own scroll, stopped the chat following the answer below it on Android (the
+          recap's 6 pictures hid the answer's words; emulator video_count V27, 7 Dec). */}
       {layout === 'row' ? (
-        <FlatList
-          data={shown}
-          horizontal
-          keyExtractor={(f) => `${f.at}`}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.list}
-          renderItem={({ item }) => thumb(item)}
-        />
+        <View testID="clip-row" style={styles.grid}>
+          {shown.map(thumb)}
+        </View>
       ) : (
         <View testID="clip-grid" style={styles.grid}>
           {shown.map(thumb)}
@@ -89,7 +87,6 @@ export function ClipStrip({ media, topic }: { media: ChatMedia; topic?: string }
 const styles = StyleSheet.create({
   card: { gap: space.xs, maxWidth: '100%' },
   label: { paddingHorizontal: space.xs },
-  list: { gap: space.xs, paddingHorizontal: space.xs },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, paddingHorizontal: space.xs },
   item: { width: THUMB, gap: 2 },
   thumb: {

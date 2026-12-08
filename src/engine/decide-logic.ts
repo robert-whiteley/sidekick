@@ -750,6 +750,9 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['What is the price of gold right now?', 'lookup'],
   ["What's in the news about AI today?", 'news'],
   ['When does my insurance renew?', 'memory'],
+  // Files read earlier or on the phone are not the web (emulator h2h F08, F13: both went to lookup).
+  ['Which of my two Acme invoices is bigger?', 'find_on_phone'],
+  ['What did that rowing club letter say the fee was?', 'memory'],
   ['Email me a list of fun facts', 'answer'],
   ['My timer went off late yesterday', 'answer'],
   ['What does the word reminder mean?', 'answer'],

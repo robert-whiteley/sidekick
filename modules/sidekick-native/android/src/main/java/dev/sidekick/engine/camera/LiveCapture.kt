@@ -287,6 +287,8 @@ object LiveCapture {
   private fun restartSource() {
     val ctx = app ?: return
     stopSource()
+    // The fast embedder starts afresh with the camera: its session is opened again on the next frame.
+    embedExec.execute { FastEmbedder.unload() }
     if (!running) return
     val r = rates ?: ThrottlePolicy.rates(config.sampleFps, config.videoFps, config.recordVideo, DeviceState()).also { rates = it }
     if (r.paused || !CaptureLogicLock.shouldFilm(userPaused, lockPaused)) return
@@ -568,7 +570,13 @@ object LiveCapture {
       }
       if (fast != null) {
         val tf = System.currentTimeMillis()
-        val v2 = runCatching { FastEmbedder.embedImageFile(fast, FAST_THREADS, e.getString("path")) }.getOrNull()
+        val v2 = runCatching { FastEmbedder.embedImageFile(fast, FAST_THREADS, e.getString("path")) }
+          .onFailure {
+            // Said, and a fresh session next frame: a failure here used to vanish without a word.
+            Log.w(TAG, "[frame] fast embed failed: ${it.javaClass.simpleName}: ${it.message}")
+            FastEmbedder.unload()
+          }
+          .getOrNull()
         e.put("vec2", v2?.let { JSONArray().apply { it.forEach { x -> put(x) } } } ?: JSONObject.NULL)
         if (v2 != null) {
           fastDone++

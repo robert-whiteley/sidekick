@@ -14,4 +14,5 @@ Nothing here has been tried on a real phone. Pixel 5, Notification access on, Yo
 10. **[DEVICE]** "Is airplane mode on?" Pass: `[decide]` picks `phone_info` and the reply says whether it is on (not a settings page). "Turn airplane mode on" still opens the airplane settings page.
 11. **[DEVICE: Phone controls on]** "Who called me?" and "Who called me yesterday?" Pass: `[decide]` picks `calls` and the call log is read (with Sidekick as default assistant); "What texts did I get today?" still goes to the texts.
 12. **[DEVICE: Phone search on]** "Find my photos" and "Find the PDF". Pass: `[decide]` picks `find_on_phone` and the reply is a result or "Phone search is off", never "I don't have access".
-13. **[DEVICE: Contacts allowed]** "Change Sam's number to 07700 900456" then, without tapping, "Change Sam's number to 07700 900789". Pass: one Change card, showing 900789; tapping it writes 900789.
+13. **[DEVICE]** "Make a 5-second video of a cat on a skateboard". Pass: Sidekick says it can't make videos (and may offer a picture); no picture is made unasked. "Draw a cat on a skateboard" still makes a picture.
+14. **[DEVICE: Contacts allowed]** "Change Sam's number to 07700 900456" then, without tapping, "Change Sam's number to 07700 900789". Pass: one Change card, showing 900789; tapping it writes 900789.

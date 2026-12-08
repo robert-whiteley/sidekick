@@ -205,6 +205,24 @@ class CaptureLogicTest {
     assertEquals("auto", CaptureConfig().source)
   }
 
+  @Test fun configFromJsKeepsWhatAPartialUpdateLeavesOut() {
+    // The storage check sends only retention: the model paths, lens and rate must survive it.
+    val live = CaptureConfig.from(
+      mapOf("sampleFps" to 1.0, "lens" to "wide", "fastVisionPath" to "/tiny.onnx", "embedModelPath" to "/gemma"),
+    )
+    val after = CaptureConfig.from(mapOf("keepVideoHours" to 24, "keepStillsDays" to 30, "reserveMb" to 2000), live)
+    assertEquals("/tiny.onnx", after.fastVisionPath)
+    assertEquals("/gemma", after.embedModelPath)
+    assertEquals(1f, after.sampleFps)
+    assertEquals("wide", after.lens)
+    assertEquals(24, after.keepVideoHours)
+    assertEquals(2000L, after.reserveMb)
+    assertEquals(live.copy(keepVideoHours = 24, keepStillsDays = 30, reserveMb = 2000), after)
+    // A key sent as null clears its path (the model was deleted).
+    assertEquals(null, CaptureConfig.from(mapOf("fastVisionPath" to null), live).fastVisionPath)
+    assertEquals(live, CaptureConfig.from(null, live))
+  }
+
   @Test fun nv21Converts() {
     // 2×2 frame: Y = 0, 255, 128, 128; one V/U pair at 128 (no colour).
     val data = byteArrayOf(0, 255.toByte(), 128.toByte(), 128.toByte(), 128.toByte(), 128.toByte())

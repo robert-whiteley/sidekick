@@ -40,6 +40,8 @@ export type FindRequest = {
   what: string;
   type: 'photo' | 'file' | 'any';
   newest: boolean;
+  /** The request is about several files at once (compare, add up): all that match are read. */
+  several?: boolean;
   from?: number;
   to?: number;
 };
@@ -177,7 +179,7 @@ export async function findOnPhone(
   const queryVec = await queryVector(what);
   // Only what the user allowed is in the index: photos (library or picked folders) and files.
   const k = 8;
-  const [photos, files] = await Promise.all([
+  const [photos, firstFiles] = await Promise.all([
     req.type !== 'file'
       ? searchPhotos(what, { ...range, k, queryVec }).catch(() => [])
       : Promise.resolve([]),
@@ -185,6 +187,13 @@ export async function findOnPhone(
       ? searchFiles(what, queryVec, { ...range, k }).catch(() => [])
       : Promise.resolve([]),
   ]);
+  // A date in the request ("my invoice from November") is often the one inside the file, not the
+  // day it was saved (the file's own date): nothing in that range, so the files are searched
+  // again without it (emulator h2h F07: 0 files with a November range, 2 without).
+  const files =
+    !firstFiles.length && req.type !== 'photo' && (range.from || range.to)
+      ? await searchFiles(what, queryVec, { k }).catch(() => [])
+      : firstFiles;
   const photoFound: Found[] = photos.map((p) => ({
     kind: 'photo',
     ref: p.key,
@@ -212,6 +221,11 @@ export async function findOnPhone(
     status('Choosing…');
     const reply = await ask(pickPrompt(question, found, req.newest), PICK_SYSTEM, 12);
     several = parsePicks(reply, found.length).filter((k) => found[k].kind === 'file');
+    // The model said the request is about several files, but named one: every file found is read.
+    if (req.several && several.length < 2) {
+      const all = found.flatMap((f, k) => (f.kind === 'file' ? [k] : [])).slice(0, 4);
+      if (all.length > 1) several = all;
+    }
     i = parsePick(reply, found.length);
     if (i < 0) return say("I couldn't find that on your phone.");
   }

@@ -28,13 +28,23 @@ import {
   sttWarmUp,
   theirLanguage,
   TURN_MAX_TOKENS,
+  turnLine,
   turnPrompt,
+  turnSystem,
   voiceFromStatus,
   voiceRecheckDelay,
   type VoiceState,
 } from './interpreter-logic';
 import { heardNotTheirs } from './interpreter-heard';
-import { askLlm, cancelLlm, ensureLlm } from './llm';
+import {
+  askLlm,
+  cancelLlm,
+  ensureLlm,
+  holdBackground,
+  keepSidePrompt,
+  llmLoadCount,
+  releaseBackground,
+} from './llm';
 import { errorLabel } from './log';
 import { askMicPermission } from './listen';
 import { MODEL_FILES, type ModelFile } from './models';
@@ -172,6 +182,13 @@ export type InterpretState = {
   ended: boolean;
 };
 
+/**
+ * For the speed bench (interpreter-bench.ts): [legacy] runs turns as they were before the turn
+ * prompts were kept (the rules inside every question, nothing read in ahead, the model not held),
+ * to time the two side by side. Off in the app.
+ */
+export const interpretTuning = { legacy: false };
+
 const english = interpretLanguage('en')!;
 
 let state: InterpretState = {
@@ -219,8 +236,32 @@ export function startInterpreter(theirsCode: string): boolean {
     live: null,
     notice: null,
   });
+  if (!interpretTuning.legacy) holdModel();
   void prepare();
   return true;
+}
+
+/** How often the hold on the model is renewed (the gate lets go by itself after 3 minutes). */
+const HOLD_RENEW_MS = 60_000;
+let holdTimer: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * While a session is open the model is kept free for its turns: background passes and the
+ * long reads of the sorter's and the chat's prompts (about 30 s on a Pixel 5, which cannot be
+ * stopped midway) wait, so a turn never queues behind one.
+ */
+function holdModel() {
+  holdBackground();
+  holdTimer ??= setInterval(() => {
+    if (state.active) holdBackground();
+    else releaseModel();
+  }, HOLD_RENEW_MS);
+}
+
+function releaseModel() {
+  if (holdTimer) clearInterval(holdTimer);
+  holdTimer = null;
+  releaseBackground();
 }
 
 /**
@@ -268,6 +309,7 @@ export function stopInterpreter() {
   stopSpeech();
   if (state.listening) void SidekickNative.interpretHeard?.('main', '', '').catch(() => {});
   void SidekickNative.interpretUnload?.().catch(() => {});
+  releaseModel();
   set({ active: false, turns: [], listening: null, busy: null, live: null, notice: null });
 }
 
@@ -276,6 +318,7 @@ async function prepare() {
   const theirs = state.theirs;
   voiceList = null;
   void ensureLlm().catch(() => {});
+  if (!interpretTuning.legacy) keepTurnPrompts(state.mine, theirs);
   if (Platform.OS === 'ios') {
     const can = SidekickNative.interpretCanHear?.(theirs.tag) ?? false;
     set({ stt: can ? 'ready' : 'unavailable' });
@@ -294,6 +337,24 @@ async function prepare() {
   if (state.theirs.code !== theirs.code) return;
   set({ voices: { me, them } });
   void recheckWhilePending();
+}
+
+/**
+ * Reads both sides' turn prompts in as the screen opens (a few seconds, before anything else is
+ * read), so a turn reads only its own words: the first words show about 2 s sooner on the
+ * emulator, and a turn no longer waits behind a long read of the sorter's prompt.
+ */
+function keepTurnPrompts(mine: InterpretLanguage, theirs: InterpretLanguage) {
+  void (async () => {
+    const t0 = Date.now();
+    for (const side of ['me', 'them'] as const) {
+      const ok = await keepSidePrompt(turnSystem(mine, theirs, side)).catch(() => false);
+      if (state.theirs.code !== theirs.code) return;
+      console.log(
+        `[interpret] turn prompt for the ${side === 'me' ? 'owner' : 'other person'} ${ok ? 'kept' : 'not kept'}, ${Date.now() - t0} ms`,
+      );
+    }
+  })();
 }
 
 /**
@@ -452,10 +513,19 @@ export async function finishTurn() {
     set({ busy: null, notice: "Didn't catch that. Tap the mic and try again." });
     return;
   }
+  await interpretText(side, heard, Date.now() - heardAt);
+}
+
+/**
+ * A turn whose words are already text (speech-to-text gave them; the Speed test gives them
+ * directly): translated, shown and spoken on the other side.
+ */
+export async function interpretText(side: InterpretSide, heard: string, hearMs = 0) {
+  if (!state.active) return;
   const turn: InterpretTurn = { side, heard, said: null, at: Date.now() };
   const recent = state.turns;
-  set({ turns: [...recent, turn], busy: 'translating' });
-  await translateTurn(turn, recent, Date.now() - heardAt);
+  set({ turns: [...recent, turn], busy: 'translating', listening: null, live: null });
+  await translateTurn(turn, recent, hearMs);
 }
 
 /** "Please say that again" in each language, translated once by the model (kept for the app's run). */
@@ -494,17 +564,32 @@ async function askThemAgain() {
 export type TurnTiming = {
   hearMs: number;
   translateMs: number;
+  /** From asking the model to the first words of the translation showing (null: none showed). */
+  firstTextMs: number | null;
   /** From asking the model to the first sentence going to the voice (null: nothing spoken). */
   firstSpeechMs: number | null;
+  /** Waiting for the model before the turn began (another read or answer holding it), ms. */
+  queuedMs: number;
+  /** What the model read and wrote for this turn (tokens). */
+  prefillTokens: number;
+  decodeTokens: number;
+  /** The model had been freed and was loaded again for this turn (low memory). */
+  reloaded: boolean;
 };
 
 async function translateTurn(turn: InterpretTurn, recent: InterpretTurn[], hearMs: number) {
   const { mine, theirs } = state;
-  const system = interpretSystem(mine, theirs);
+  // Its own prompt per side, kept read in (keepTurnPrompts); the question is only the words.
+  const legacy = interpretTuning.legacy;
+  const system = legacy ? interpretSystem(mine, theirs) : turnSystem(mine, theirs, turn.side);
   const t0 = Date.now();
   const to: InterpretSide = turn.side === 'me' ? 'them' : 'me';
   const token = speechToken;
   let firstSpeechMs: number | null = null;
+  let firstTextMs: number | null = null;
+  if (!legacy) holdBackground();
+  const loadsBefore = llmLoadCount();
+  let queuedMs = 0;
   // Each sentence is spoken as soon as it is written; never while it may be for Sidekick.
   const voice = new TranslationSpeech(turn.side, (sentence) => {
     if (token !== speechToken || !state.active) return;
@@ -517,25 +602,28 @@ async function translateTurn(turn: InterpretTurn, recent: InterpretTurn[], hearM
     });
   });
   try {
-    const reply = (
-      await askLlm(
-        turnPrompt(mine, theirs, turn.side, turn.heard, recent),
-        null,
-        (full) => {
-          const live = partialTranslation(full);
-          if (live && live !== state.live) set({ live });
-          voice.update(full);
-        },
-        { system, maxTokens: TURN_MAX_TOKENS, scratch: true },
-      )
-    ).text;
+    const asked = await askLlm(
+      legacy
+        ? turnPrompt(mine, theirs, turn.side, turn.heard, recent)
+        : turnLine(mine, theirs, turn.side, turn.heard, recent).trimEnd(),
+      null,
+      (full) => {
+        const live = partialTranslation(full);
+        if (live && firstTextMs === null) firstTextMs = Date.now() - t0;
+        if (live && live !== state.live) set({ live });
+        voice.update(full);
+      },
+      { system, maxTokens: TURN_MAX_TOKENS, scratch: true, cacheSystem: !legacy },
+    );
+    const reply = asked.text;
+    queuedMs = asked.stats.queuedMs ?? 0;
     if (!state.active) return;
     // The owner may have been talking to Sidekick ("that's enough, thanks"): the same reply says.
     let c = turn.side === 'me' ? parseControlReply(reply) : null;
     // Ending is asked once more on its own, so a goodbye to the other person is still translated.
     if (c?.kind === 'stop') {
       const check = await askLlm(endCheckPrompt(theirs, turn.heard), null, () => {}, {
-        system,
+        system: interpretSystem(mine, theirs),
         maxTokens: END_CHECK_MAX_TOKENS,
         scratch: true,
       });
@@ -569,7 +657,16 @@ async function translateTurn(turn: InterpretTurn, recent: InterpretTurn[], hearM
       return;
     }
     const said = parseTurnReply(reply, turn.heard);
-    const timing: TurnTiming = { hearMs, translateMs: Date.now() - t0, firstSpeechMs };
+    const timing: TurnTiming = {
+      hearMs,
+      translateMs: Date.now() - t0,
+      firstTextMs,
+      firstSpeechMs,
+      queuedMs,
+      prefillTokens: asked.stats.prefillTokens,
+      decodeTokens: asked.stats.decodeTokens,
+      reloaded: llmLoadCount() !== loadsBefore,
+    };
     lastTiming = timing;
     console.log(`[interpret] ${JSON.stringify({ side: turn.side, lang: theirs.code, ...timing })}`);
     const others = state.turns.filter((t) => t !== turn);

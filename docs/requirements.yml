@@ -551,6 +551,14 @@ requirements:
       - 'file: bench/llm/decide.ts'
       - 'test: __tests__/contact-edit-test.ts'
     device: 'docs/retest/claude-media-seek-timers.md: step 10, airplane mode state'
+  - id: pixel-video-not-picture
+    req: 'A request for a video is not answered with a still picture: Sidekick says it makes pictures only'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: bench/llm/decide.ts'
+    device: 'docs/retest/claude-media-seek-timers.md: step 14, a video request'
   - id: app-int-pim-depth
     req: 'Calendar, contacts, reminders and clock depth: create, read, update and delete inside the integrated apps from Sidekick'
     source: '2026-11-29T15:08:00Z'
@@ -755,6 +763,18 @@ requirements:
       - 'retest: docs/retest/feat-phone-3-control.md'
     device: 'docs/retest/feat-phone-3-control.md: "Turn Bluetooth on"'
     note: '7 Dec Pixel 5 session: FAIL (feat-phone-3-control.md): "Put my phone on silent" gave "The ringer is on." (ringer with no mode) and "Brightness to 30 percent" went to camera_setting with no arguments. Both fixed in merged PR #315 (the model half-filled phone settings), not rechecked on the phone. PASS: Bluetooth already on, Bluetooth off page, mobile data and NFC panels, torch on and off, output switcher. Needs a person: devtest-phone-by-hand. Back to needs-device: the two failures are fixed in merged PRs #315 and #344 (brightness max); recheck on the phone.'
+  - id: app-interpreter-latency
+    req: 'The interpreter translates as fast as a conversation needs: translation text under 2 s and speech starting under 3 s from the end of the utterance (Pixel 5 took 49 to 54 s a turn)'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/interpreter-test.ts'
+      - 'flow: interp_turns'
+      - 'doc: docs/retest/claude-interpreter-latency.md'
+      - 'file: src/engine/interpreter-bench.ts'
+    note: 'Emulator (text in place of speech): turn 2.7 / 2.7 / 3.6 s before, 2.0 / 1.7 / 1.8 s now; first words 2.4 / 2.4 / 3.2 s before, 1.7 / 1.4 / 1.4 s now; read per turn 229 to 34 tokens. Pixel 5 not measured after the change; under 2 s needs a dedicated translation model (ML Kit is against the app rules).'
+    device: 'docs/retest/claude-interpreter-latency.md: 2. Speech timing on the Pixel'
   - id: app-tts-voice-install
     req: 'Everything a user would have to do happens through the app, e.g. installing a missing text-to-speech voice for the interpreter'
     source: '2026-12-02T15:33:39Z'
@@ -905,11 +925,15 @@ requirements:
     req: 'The wake word works while the app starts; audio heard during the load is used'
     source: '2026-12-05T12:52:20Z'
     kind: app
-    status: open
+    status: needs-device
     evidence:
+      - 'retest: docs/retest/claude-voice-early-mic-stop.md'
+      - 'test: __tests__/early-listen-test.ts'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/EarlyListen.kt'
       - 'PR #237'
       - 'retest: docs/retest/fix-listen2-wake-prefill.md'
-    note: '7 Dec Pixel 5 session: FAIL (fix-listen2-wake-prefill.md step 2): a wake ask said 2.1 s after launch is never heard, because the listening service opens the mic only once the app JavaScript runs (5 to 6 s on the Pixel 5). No fix in progress (PR #326 opens the chat sooner but does not start the mic earlier). PASS: steps 1, 3 and 5 (ask 8 to 17 s after launch is used before prefill ends). Step 4 needs a person.'
+    device: 'docs/retest/claude-voice-early-mic-stop.md: DEVICE rows'
+    note: "7 Dec Pixel 5 session: FAIL (fix-listen2-wake-prefill.md step 2): a wake ask said 2.1 s after launch is never heard, because the listening service opens the mic only once the app JavaScript runs (5 to 6 s on the Pixel 5). No fix in progress (PR #326 opens the chat sooner but does not start the mic earlier). PASS: steps 1, 3 and 5 (ask 8 to 17 s after launch is used before prefill ends). Step 4 needs a person. 8 Dec: Listen's mic now opens with the app's screen (EarlyListen.kt, from EarlyLoad), from the saved Listen setting, before the JS runs; what it hears is kept while the speech models load, and a wake or question found before the JS has its listeners in is held and handed over in order (listenJsReady). Tests: EarlyListenTest.kt, __tests__/early-listen-test.ts. Not tried on the phone: claude-voice-early-mic-stop.md step 1."
   - id: app-cold-start-first-ask
     req: 'The first ask after a cold start is answered quickly (sorter prompt read in at load)'
     source: '2026-12-05T12:52:20Z'
@@ -983,13 +1007,16 @@ requirements:
     req: 'A spoken "Stop" from the owner stops the answer, including a lone short "Stop."'
     source: '2026-12-05 (docs/phone-results-2026-12-05.md)'
     kind: app
-    status: open
+    status: needs-device
     evidence:
+      - 'retest: docs/retest/claude-voice-early-mic-stop.md'
+      - 'doc: docs/BENCH.md'
       - 'PR #238'
       - 'PR #267'
       - 'retest: docs/retest/fix-listen2-stop.md'
       - 'retest: docs/retest/fix-listen2-lone-stop.md'
-    note: '7 Dec Pixel 5 session: FAIL: fix-listen2-stop.md step 5 (owner "Stop, please stop" with background talk playing: five clips at 0.22 to 0.29, all under 0.30, not stopped; no fix in progress) and step 4 (a second voice''s "Stop." did stop it, by the design accepted in fix-listen2-lone-stop step 2, so the row text needs updating). fix-listen2-lone-stop.md step 5 FAIL (another voice''s question taken as the owner''s exchange) fixed in merged PR #327, not rechecked. PASS: stop steps 3 and 6, lone-stop steps 1 to 4. PARTIAL: stop steps 1 and 2.'
+    device: 'docs/retest/claude-voice-early-mic-stop.md: DEVICE rows'
+    note: '7 Dec Pixel 5 session: FAIL: fix-listen2-stop.md step 5 (owner "Stop, please stop" with background talk playing: five clips at 0.22 to 0.29, all under 0.30, not stopped; no fix in progress) and step 4 (a second voice''s "Stop." did stop it, by the design accepted in fix-listen2-lone-stop step 2, so the row text needs updating). fix-listen2-lone-stop.md step 5 FAIL (another voice''s question taken as the owner''s exchange) fixed in merged PR #327, not rechecked. PASS: stop steps 3 and 6, lone-stop steps 1 to 4. PARTIAL: stop steps 1 and 2. 8 Dec bench (bench/voice/stop_talk.py, docs/BENCH.md Stop over talk): with a different voice for the talk, the owner''s Stop is accepted at the 0.30 floor in 60 % of cases with the talk at or under the owner''s level (echo canceller 10 dB) and 46 % up to 5 dB louder, a bystander 1 %, the talk alone 0 %. Echo cancelling is what helps most (babble at -10 dB: 58 % without, 92 % with 10 dB); trimming to speech gains about 5 points; lowering the floor to 0.25 buys 5 to 10 points of owner for 2 to 5 of false stops and was not made (the owner''s call). A one-voice rig (the laptop for both) cannot separate them by voice: step 5 needs a different voice for the talk.'
   - id: app-card-reply-heard
     req: "A card's question is said and the spoken reply is heard, also with spoken answers off"
     source: '2026-12-05 (docs/phone-results-2026-12-05.md)'
@@ -1035,8 +1062,13 @@ requirements:
     req: 'Asks are not lost in loud noise (0.4 on the test scale) or when someone talks over the owner'
     source: '2026-11-30T11:28:27Z'
     kind: app
-    status: open
-    note: "Found in the 1 Dec phone tests (0/3 at noise 0.4, 0/3 with talk-over). Still open after the 7 Dec cloud bench (bench/voice/wake_noise.py, docs/BENCH.md): asks at white 0 dB 8/36 and talked over 0/36 before and after; the small wake-word spotter and Parakeet both lose the wake word there. Done in fix/noise-overlap-research-latency: spotter threshold 0.15, owner check over windows (babble 10 dB 25 to 30/36, 5 dB 12 to 14/36, no more false accepts), the phone's noise suppressor on the mic. GTCRN enhancement and VoxLock isolation measured and dropped. Needs a stronger wake-word path (a bigger spotter, or a speech-to-text check of every line in Instructions only, which the owner must allow). Device check: docs/retest/owner-device-checks.md step 6 and docs/retest/fix-noise-overlap-research-latency.md. 7 Dec Pixel 5 session: FAIL again on the phone (owner-device-checks.md line 11): 0/3 with white noise 0.4 and 0/3 with a second voice, no [wake] at all; control without noise 1/1. Rig caveat: noise and the question come from the one laptop speaker."
+    status: needs-device
+    evidence:
+      - 'retest: docs/retest/claude-voice-early-mic-stop.md'
+      - 'doc: docs/BENCH.md'
+      - 'file: bench/voice/wake_noise.py'
+    device: 'docs/retest/claude-voice-early-mic-stop.md: DEVICE rows'
+    note: "Found in the 1 Dec phone tests (0/3 at noise 0.4, 0/3 with talk-over). Still open after the 7 Dec cloud bench (bench/voice/wake_noise.py, docs/BENCH.md): asks at white 0 dB 8/36 and talked over 0/36 before and after; the small wake-word spotter and Parakeet both lose the wake word there. Done in fix/noise-overlap-research-latency: spotter threshold 0.15, owner check over windows (babble 10 dB 25 to 30/36, 5 dB 12 to 14/36, no more false accepts), the phone's noise suppressor on the mic. GTCRN enhancement and VoxLock isolation measured and dropped. Needs a stronger wake-word path (a bigger spotter, or a speech-to-text check of every line in Instructions only, which the owner must allow). Device check: docs/retest/owner-device-checks.md step 6 and docs/retest/fix-noise-overlap-research-latency.md. 7 Dec Pixel 5 session: FAIL again on the phone (owner-device-checks.md line 11): 0/3 with white noise 0.4 and 0/3 with a second voice, no [wake] at all; control without noise 1/1. Rig caveat: noise and the question come from the one laptop speaker. 8 Dec, re-measured: documented limit of the on-device models. Asks heard: white 10/5/0/-5 dB 33/21/6/1 of 36, pink 32/21/15/2, babble 31/15/2/0, talked over 0/36 (same level and 3 dB louder). Spotter threshold 0.05 and 0.15 give the same, the voice detector at 0.35 or 0.25 changes nothing (7/36 at white 0 dB against 6), the owner check is not the limit (windows already kept). What loses the ask is the spotter and Parakeet not hearing Hey Sidekick through noise at or under 0 dB, and writing the other voice when two talk at once. GTCRN and VoxLock were measured on 7 Dec and lose more than they gain. What would fix it is a bigger wake-word model or target-speaker speech-to-text, neither of which is small enough or commercially licensed for the Pixel 5 today. The phone check is claude-voice-early-mic-stop.md step 6."
   - id: app-people-contextual-labels
     req: 'Unknown speakers get contextual labels such as "Person (asked for bread)", names update as they are learned, and people build up into profiles'
     source: '2026-11-30T13:01:04Z'
@@ -1355,12 +1387,14 @@ requirements:
     req: 'The daily recap ("my day") includes scene captions and a few keyframes'
     source: '2026-12-05 (live-video plan 2.3 item 27)'
     kind: app
-    status: open
+    status: done
     evidence:
       - 'file: src/memory/recap-logic.ts'
       - 'test: __tests__/recap-logic-test.ts'
+      - 'test: __tests__/recall-browse-test.ts'
+      - 'flow: video_count'
       - 'retest: docs/retest/feat-vid-polish.md'
-    note: 'Built (feat/vid-polish), not proven: emulator video_count row V27 misses (no [recap] pictures line; recall brings 0 frames on the emulator, 7 Dec). Done once V27 passes after the recall fix (PR #312).'
+    note: 'Pictures whichever tool answers: the recap tool, or a camera look that summarises a span (recall-logic.ts spanSummary). Emulator video_count V27 passed 8 Dec (run 47939151812): 6 pictures under "You saw 10 sheep in the field."'
   - id: app-heard-camera-look
     req: 'A spoken "Hey Sidekick, what does this sign say?" with the live camera on is sorted to look, as the same words typed are'
     source: '2026-12-07 (Pixel 5, vid-media 11)'
@@ -2291,10 +2325,14 @@ requirements:
     req: 'The live camera keeps embedding frames with the fast vectors after the camera restarts itself'
     source: '2026-12-07T21:00:00Z'
     kind: app
-    status: open
+    status: needs-device
     evidence:
       - 'doc: docs/phone-results/2026-12-07-local-session.md'
-    note: '7 Dec Pixel 5 session: FAIL (phone-results doc, Live camera fast vectors): on build c2e36d9, after the camera restarted itself at 2 fps, "journaled 1 frames (0 embedded, 0 fast)" for 35 min until Live was switched off and on. FastEmbedder''s runCatching drops the error without a log line, so the cause is unknown. No fix in progress.'
+      - 'PR #356'
+      - 'retest: docs/retest/fix-fast-vectors-restart.md'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/camera/CaptureLogicTest.kt'
+    device: 'docs/retest/fix-fast-vectors-restart.md: steps 1 to 3'
+    note: '7 Dec Pixel 5 session: FAIL (phone-results doc, Live camera fast vectors): on build c2e36d9, after the camera restarted itself at 2 fps, "journaled 1 frames (0 embedded, 0 fast)" for 35 min until Live was switched off and on. Cause found: the storage check sends cameraConfigure with only its keep periods and reserve, and the native side read that over the defaults, so the model paths (fast and big) became null and the lens and rate went back to 2 fps, which restarted the camera. Fixed: a partial update keeps what it leaves out (CaptureConfig.from over the live config); a fast embed failure is now logged and reopens the session; the fast embedder restarts with the camera. Needs the Pixel retest.'
   - id: app-docked-ask-bar-cards
     req: 'The docked Ask bar shows approval and answer cards like the chat'
     source: '2026-12-07T21:00:00Z'
@@ -2311,10 +2349,12 @@ requirements:
     req: 'The Kotlin unit tests of the native module run in CI'
     source: '2026-12-07T21:00:00Z'
     kind: process
-    status: open
+    status: done
     evidence:
       - 'doc: docs/phone-results/2026-12-07-local-session.md'
-    note: '7 Dec Pixel 5 session: ci.yml runs only ./gradlew assembleRelease, so modules/sidekick-native/android/src/test is never run; they could not be run on the laptop either (no Gradle or kotlinc), so Kotlin fixes such as PR #327 are checked only by compiling. No fix in progress.'
+      - 'file: .github/workflows/ci.yml'
+      - 'retest: docs/retest/claude-kotlin-tests-ci.md'
+    note: '8 Dec: ci.yml job kotlin-tests runs ./gradlew :sidekick-native:testDebugUnitTest (after expo prebuild, Gradle cached) when native Android files change, in parallel with android-build. First run on the PR; any failing test it shows is fixed in the code or the test, never skipped.'
   - id: devtest-camera-by-hand
     req: 'Camera checks that need a person: pinch zoom, tap to focus, flash in a dark room'
     source: '2026-12-07T21:00:00Z'
