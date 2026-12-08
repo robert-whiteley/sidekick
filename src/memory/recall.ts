@@ -106,6 +106,11 @@ export type RecallDeps = {
   /** The fast frame model (Area B), when the phone has it: the same question in its space. */
   embedFast?: (text: string) => Promise<number[] | null>;
   nearestFast?: (qv: number[], win: { from: number; to: number } | null) => Promise<FrameHit[]>;
+  /**
+   * The camera's glances (one small picture a second, the last hour) most like a fast vector,
+   * searched by their own picture vectors (one per new view). Ids are negative: no stored moment.
+   */
+  nearestGlances?: (qv: number[], win: { from: number; to: number } | null) => Promise<FrameHit[]>;
   /** Frames whose own text (OCR, caption) holds the words. */
   words?: (query: string, win: { from: number; to: number } | null) => Promise<FrameHit[]>;
   between: (from: number, to: number) => Promise<FrameHit[]>;
@@ -213,23 +218,31 @@ export async function recallContext(
   const hitsA: FrameHit[] = embedded ? await deps.nearest(embedded, win) : [];
   const fastVec = what && deps.embedFast ? await deps.embedFast(what).catch(() => null) : null;
   const hitsB: FrameHit[] = fastVec && deps.nearestFast ? await deps.nearestFast(fastVec, win) : [];
+  // The glances, searched in the same space: the kept frames are one per scene (15 for a desk video,
+  // where the keys were in two or three of them: video_desk D1, video_keys K1–K2, 8 Dec), the
+  // glances one per new view. A count has its own way over the glances (below), so not here.
+  const counting = plan.includes('count');
+  const hitsC: FrameHit[] =
+    fastVec && deps.nearestGlances && !counting
+      ? await deps.nearestGlances(fastVec, win).catch(() => [])
+      : [];
   const worded: FrameHit[] = what && deps.words ? await deps.words(what, win).catch(() => []) : [];
   // Each space is gated on its own crowd of similarities (their numbers aren't comparable). A
   // count keeps every frame above the threshold, not only those near the best match: the gates
   // passed one after another are not all as like the words as the clearest one (video_walk R4
   // counted 1 of 5 gates, 7 Dec).
-  const counting = plan.includes('count');
   const gate = (hits: FrameHit[]) => {
     const sims = hits.map((h) => h.sim);
     if (!counting) return confidentMatches(hits.slice(0, 60), sims);
     const threshold = confidenceThreshold(sims);
     return hits.slice(0, 60).filter((h) => h.sim >= threshold);
   };
-  const spaces = [gate(hitsA), gate(hitsB), worded].filter((l) => l.length);
+  const spaces = [gate(hitsA), gate(hitsB), gate(hitsC), worded].filter((l) => l.length);
   const threshold = confidenceThreshold((hitsA.length ? hitsA : hitsB).map((h) => h.sim));
   const best = Math.max(0, ...hitsA.map((h) => h.sim), ...hitsB.map((h) => h.sim));
+  const bestGlance = Math.max(0, ...hitsC.map((h) => h.sim));
   console.log(
-    `[recall] search ingested=${ingested} big=${hitsA.length} fastq=${fastVec ? 'ok' : 'none'} fast=${hitsB.length} words=${worded.length} best=${best.toFixed(2)} confident=${spaces.map((l) => l.length).join('/') || 'none'}`,
+    `[recall] search ingested=${ingested} big=${hitsA.length} fastq=${fastVec ? 'ok' : 'none'} fast=${hitsB.length} glances=${hitsC.length} words=${worded.length} best=${best.toFixed(2)} glance=${bestGlance.toFixed(2)} confident=${spaces.map((l) => l.length).join('/') || 'none'}`,
   );
   let matches: FrameHit[] = spaces.length > 1 ? mergeSpaces(spaces) : (spaces[0] ?? []);
   // Nothing stood out from the crowd: in a small store where the thing is in many frames (the
@@ -239,7 +252,7 @@ export async function recallContext(
   let unsure = false;
   if (!matches.length && what && plan.includes('verify')) {
     const seen = new Set<number>();
-    matches = [...hitsA, ...hitsB]
+    matches = [...hitsA, ...hitsB, ...hitsC]
       .sort((a, b) => b.sim - a.sim)
       .filter((h) => h.path && !seen.has(h.id) && !!seen.add(h.id))
       .slice(0, VERIFY_MAX);
@@ -372,7 +385,7 @@ export async function recallContext(
     // Honest about why: the camera kept nothing then, or nothing it kept matches.
     const span = win ?? { from: 0, to: now.getTime() + 1 };
     const kept = (await deps.anyFrames?.(span.from, span.to).catch(() => true)) ?? true;
-    const weakHits = [...hitsA, ...hitsB].sort((a, b) => b.sim - a.sim);
+    const weakHits = [...hitsA, ...hitsB, ...hitsC].sort((a, b) => b.sim - a.sim);
     const weak = weakHits[0];
     const none = kept ? 'matched' : 'kept';
     // Nothing matched: still show the nearest frames the camera kept, so the owner can see for
@@ -424,9 +437,11 @@ export async function recallContext(
     images = around.length ? around : top.path ? [top.path] : [];
     consecutive = around.length > 1;
   }
-  const read = counting
-    ? null
-    : ((await deps.readText(top.id).catch(() => '')).match(/Read: "([^"]+)"/)?.[1] ?? null);
+  // A glance (negative id) is no stored moment: no text was read in it.
+  const read =
+    counting || top.id < 0
+      ? null
+      : ((await deps.readText(top.id).catch(() => '')).match(/Read: "([^"]+)"/)?.[1] ?? null);
   const lines = (await deps.heard?.(top.at - HEARD_MS, top.at + HEARD_MS).catch(() => [])) ?? [];
   const video = await deps.hasVideo(top.at).catch(() => false);
   const place = top.place ?? null;
@@ -520,6 +535,22 @@ const phoneDeps: RecallDeps = {
   // stores; null where the phone has no such model (the frames then use EmbeddingGemma alone).
   embedFast: (text) => embedTextFast(text),
   nearestFast: (qv, win) => nearestSeenFast(qv, win ? 400 : 200, win),
+  async nearestGlances(qv, win) {
+    try {
+      const to = win?.to ?? Date.now() + 1;
+      const near = (await SidekickNative.cameraGlancesNear?.(qv, win?.from ?? 0, to, 400)) ?? [];
+      return near.map((g) => ({
+        id: -g.at,
+        at: g.at,
+        sim: g.sim,
+        path: g.path,
+        text: '',
+        place: null,
+      }));
+    } catch {
+      return [];
+    }
+  },
   words: (query, win) => wordsSeen(query, win),
   between: (from, to) => seenBetween(from, to),
   around: framePathsAround,

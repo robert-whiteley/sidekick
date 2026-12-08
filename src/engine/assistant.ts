@@ -69,7 +69,6 @@ import { keptFile } from '@/memory/media-files';
 import { clipCheckWanted, clipOf, speechClipFor } from './speech-clip';
 import { type AnswerSource, givenNotes, sourceOf, usedNote } from './answer-source';
 import {
-  LOOKUP_OFF_REPLY,
   LOOKUP_OFF_REPLY_CARD,
   WEB_OFFER_MAX_TOKENS,
   WEB_OFFER_SYSTEM,
@@ -1361,16 +1360,20 @@ async function answerRequest(
     }
     lookupWanted = decision.kind === 'lookup';
     newsWanted = decision.kind === 'lookup' && !!decision.news;
-    // A web search with Online off: say so and where to switch it on (the browser link stays).
-    if (lookupWanted && !onlineAllowed() && !photoNow) {
-      // The same Approve card as the weather's: "Just this once" or "Always allow online".
-      const how = opts?.routine ? '' : offerOnline(opts?.asked ?? question);
-      return { ...done(how ? `${LOOKUP_OFF_REPLY_CARD} ${how}` : LOOKUP_OFF_REPLY), webLink: true };
+    // A web search with Online off: answered on the phone first, as a plain answer that may still
+    // ask for a lookup when the model is not sure of a fact; only then the Approve card ("Just
+    // this once" / "Always allow online"). Going straight to the card put "Go online?" in front of
+    // questions the phone could answer itself (Pixel 5 noise tests, 1.1.0).
+    const offlineFirst = lookupWanted && !onlineAllowed() && !photoNow;
+    if (offlineFirst) {
+      console.log('[lookup] Online is off: answering on the phone first');
+      lookupWanted = false;
+      newsWanted = false;
     }
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
-    plainAnswer = decision.kind === 'answer' && !decision.memory;
+    plainAnswer = (decision.kind === 'answer' && !decision.memory) || offlineFirst;
     continuesChat = follow;
   }
 

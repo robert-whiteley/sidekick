@@ -183,6 +183,12 @@ const REVIEWED: Record<string, string[]> = {
   'src/engine/store-update.ts': ['state.state'], // newer | current | unknown
   'src/integrations/calendar.ts': ['via', 'loaded.via'], // next | legacy: the API that answered
   'src/engine/long-read.ts': ['read'], // parts read: a count
+  // The picture search's numbers: best score, bar, moments found.
+  'src/engine/shared-doc.ts': [
+    "m?.best.toFixed(3) ?? '-'",
+    "m?.bar.toFixed(3) ?? '-'",
+    'm?.moments.length ?? 0',
+  ],
   'src/engine/location.ts': ['posMs'], // ms the position took
   'src/engine/save-as.ts': ['spec.kind'], // bar | line | pie | scatter
   // Counts: pages in the PDF, pages straightened, lines of words read.

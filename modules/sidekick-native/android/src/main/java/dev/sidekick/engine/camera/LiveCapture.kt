@@ -46,6 +46,9 @@ object LiveCapture {
   private const val EMBED_RUN = 4
   /** CPU threads for the fast embedder: its frames are cheap, so two keep a burst short without a spike. */
   private const val FAST_THREADS = 2
+  /** Glance vectors made per background run, and at most before a search of the glances. */
+  private const val GLANCE_VEC_RUN = 2
+  private const val GLANCE_VEC_CATCH_UP = 8
   private const val THUMB_EDGE = 320
   private const val SHARP_EDGE = 160
   /** The frames a question is shown: 768 px (what the answer pass reads), the last 30 s, at most 8 MB. */
@@ -506,6 +509,43 @@ object LiveCapture {
     small.compress(Bitmap.CompressFormat.JPEG, GlanceStore.QUALITY, out)
     if (small !== bmp) small.recycle()
     safely { g.add(at, sig, out.toByteArray(), SystemClock.elapsedRealtime() - t0) }
+    // A new view gets a picture vector (TinyCLIP), so a question can search the glances by what
+    // they show, not only the kept frames (one per scene: 15 for a desk video where the keys were
+    // in few, video_desk D1 8 Dec). Made in the background, never while a question is answered.
+    if (config.fastVisionPath?.let { File(it).exists() } == true && g.wantVector(at, sig))
+      embedExec.execute { safely { embedGlances(GLANCE_VEC_RUN) } }
+  }
+
+  /** Makes up to [max] waiting glance vectors (between [fromMs] and [toMs]); how many it made. */
+  private fun embedGlances(max: Int, fromMs: Long = 0, toMs: Long = Long.MAX_VALUE, asked: Boolean = false): Int {
+    val g = glances ?: return 0
+    val fast = config.fastVisionPath?.takeIf { File(it).exists() } ?: return 0
+    var made = 0
+    while (made < max) {
+      // In the background the question's model comes first; a question itself waits for these.
+      if (!asked && held()) break
+      val next = g.nextWanted(fromMs, toMs) ?: break
+      val v = runCatching { FastEmbedder.embedImageFile(fast, FAST_THREADS, next.path) }
+        .onFailure { Log.w(TAG, "[glance] embed failed: ${it.javaClass.simpleName}: ${it.message}") }
+        .getOrNull() ?: continue
+      g.putVector(next.at, v)
+      made++
+    }
+    return made
+  }
+
+  /**
+   * The glances between two times most like the picture vector [q] (a question in TinyCLIP's
+   * space), best first, at most [k]: {at, path, change, sim}. Glances in the span still waiting
+   * for a vector get one first (at most [GLANCE_VEC_CATCH_UP]), so what was just seen is searched.
+   */
+  fun glancesNear(q: FloatArray, fromMs: Long, toMs: Long, k: Int): List<Map<String, Any>> {
+    val g = glances ?: return emptyList()
+    val t0 = SystemClock.elapsedRealtime()
+    val made = safely { embedGlances(GLANCE_VEC_CATCH_UP, fromMs, toMs, asked = true) } ?: 0
+    val near = g.nearest(q, fromMs, toMs, k)
+    Log.i(TAG, "[glance] search glances=${g.written} vectors=${g.vectors} caught up=$made waiting=${g.waiting()} nearest=${near.size} in ${SystemClock.elapsedRealtime() - t0} ms")
+    return near.map { (x, sim) -> mapOf("at" to x.at, "path" to x.path, "change" to x.change.toDouble(), "sim" to sim.toDouble()) }
   }
 
   /** The glances between two times (at most [n], spread; all when [n] ≤ 0), oldest first: {at, path, change}. */
