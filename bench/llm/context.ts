@@ -616,6 +616,9 @@ type Row = {
   miss: string[];
 };
 
+// Each chat runs twice, through the app's own answer path: more chats than the default 30 s.
+jest.setTimeout(300_000);
+
 test('context', async () => {
   // The chat's ten-minute idle timer would keep jest open after the last chat.
   jest.useFakeTimers({ doNotFake: ['Date', 'nextTick', 'queueMicrotask', 'setImmediate'] });
