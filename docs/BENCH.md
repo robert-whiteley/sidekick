@@ -3052,3 +3052,25 @@ Prompt budgets: chat system prompt 1,306 characters with the answer-first line a
 The one-case differences in decide and multi are inside the run-to-run spread of the sampled model. The app-forget cases that missed on main (`app-forget-*`, `app-backup-file`, `app-restore`, `app-uptodate`) pass here.
 
 **Reading.** decide, fill and multi hold (one case either way on a sampled model). context is two cases lower, both in the memory group; the notes header now also says that of two disagreeing saved facts the newer is right, and picked facts are listed newest first. Kept, on the strength of the emulator recall runs where a moved car and a forgotten code now come out right; to be watched on the next context run. The four break-it chats first added to the context bench hung parts of it in CI and were taken out (#381); decide and fill carry those cases.
+
+### Thinking on request, tried and not kept (9 Dec 2026)
+
+A `think` tool in the sorter's catalog ("work out carefully: a logic puzzle, who swapped what, a date
+riddle, a several-step word problem") ran that one answer in its own chat with thinking on (768 tokens, then
+1,536); every other answer stayed as it was. Emulator h2h, Gemma E2B on CPU, reasoning part 1 (G01-G12,
+logic chains, shuffles, word problems): 0/12 before, 0/12 with 768 and 0/12 with 1,536. The sorter picked
+`think` for 3 of 12 (G06, G07, G08) at 768 and for 1 at 1,536 after two worked examples were added; those
+answers took 80 to 100 s (against 30 to 40 s) and were wrong or cut off ("Christie tells the truth, Ka tells
+the truth, and Delbert is lying. What is your question about these statements?"). The sorter rows grew by
+about 400 characters with the tool and its examples. Same as the 27 Nov Pixel finding (Thinking above):
+at this model size, thinking costs 2 to 3 times the time and does not move the puzzles, so the tool was
+removed and G01-G12 stay a documented limit of Gemma E2B on the phone's CPU. Model benches with the tool
+(branch vs main, 1 run): fill 383/433 vs 377/427, honest equal, multi 42/53 both.
+
+Also: an attached file that could not be read is said so whatever the request was sorted as (F11 failed,
+now passes; R09, "what's my passport number", passes). A line in the web answer prompt telling it to say
+when a question takes something untrue for granted (iPhone 15 Mini, Ireland in NATO) did not move the
+lookup bench's false-premise rows (17/38 against 18/38 correct) and cost its ambiguous rows (0/5/1 against
+3/2/1 correct/wrong/not sure), so it was dropped; W15 and K09 stay failing (the sources are quoted, the
+premise is not challenged). The h2h emulator run now starts a new chat for tasks whose setup says fresh
+conversation (K01, G16), as the tasks say; before, the task before it was read as what "it" and "there" meant.
