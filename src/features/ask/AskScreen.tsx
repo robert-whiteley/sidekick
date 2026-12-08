@@ -2114,14 +2114,29 @@ export function AskScreen({
             }
             return set;
           })
-        : att
-          ? about(async () => att)
-          : answerQuestion(
-              grab ? screenQuestion(modelQ, grab) : modelQ,
-              imagePath,
-              onAnswerText,
-              opts,
-            );
+        : att?.error
+          ? // A file that could not be read: said plainly, whatever the request was sorted as (it was
+            // sorted to "make a PDF" and answered with a stale line; emulator h2h F11).
+            Promise.resolve().then(() => {
+              const text = `${att.error} Close it with the ✕ to ask about something else.`;
+              onAnswerText(text);
+              return {
+                text,
+                usedPhoto: null,
+                sources: [],
+                ms: 0,
+                ttftMs: 0,
+                local: true,
+              } as Awaited<ReturnType<typeof answerQuestion>>;
+            })
+          : att
+            ? about(async () => att)
+            : answerQuestion(
+                grab ? screenQuestion(modelQ, grab) : modelQ,
+                imagePath,
+                onAnswerText,
+                opts,
+              );
       const first = await Promise.race([answering, stalled]);
       watch.finish();
       if (first === 'stalled') {

@@ -52,6 +52,7 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
   // Sidekick's own memory, answers and screen
   memory_search: rk('read', null),
   last_photo: rk('read', null),
+  think: rk('read', null),
   show_saved: rk('read', null),
   recap: rk('read', null),
   research: rk('read', null),

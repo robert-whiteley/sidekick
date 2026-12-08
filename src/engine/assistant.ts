@@ -299,6 +299,9 @@ export { NOTHING_KEPT, NOTES_MAY_MISS };
  * tool fills, summaries) keep the English prompt: their replies are read by code.
  */
 export const chatSystemPrompt = () => systemPrompt(currentOs(), englishName(currentLanguage()));
+/** Thinking tokens for an answer the model asked to work out carefully (docs/BENCH.md, Thinking). */
+const THINK_BUDGET = 768;
+
 export const answerSystem = () => chatSystemPrompt();
 /**
  * What a fresh model chat starts with: the chat's instructions (the summary of what came before
@@ -772,6 +775,7 @@ async function answerRequest(
   /** What the model asked the camera (the look tool's arguments). */
   let lookWanted: LookArgs = lookArgs({});
   let lastPhotoWanted = false;
+  let thinkWanted = false;
   // Rows a tool read for this question (what Sidekick did, the places around here): in this
   // answer's prompt only, and the model answers from them.
   let toolData = '';
@@ -866,6 +870,7 @@ async function answerRequest(
         lookNow = !!o.look && !photoNow;
         lookWanted = lookArgs(o.look === true ? {} : o.look);
         lastPhotoWanted = !!o.lastPhoto && !photoNow;
+        thinkWanted = !!o.think && !photoNow;
         toolData = o.data ?? '';
         return null;
       case 'research': {
@@ -1576,9 +1581,13 @@ async function answerRequest(
         keep = false;
       }
       if (!answerStopped()) reachedModel = true;
+      // Worked out carefully (the model chose think): its own throwaway chat with thinking on,
+      // so the main chat is left as it was and the next turn carries on from it.
+      const thinking = thinkWanted && !picture && !offRecord;
       const ask = () =>
         askLlm(prompt, picture, t, {
           system: start.system,
+          ...(thinking ? { scratch: true, thinkingBudget: THINK_BUDGET } : {}),
           // Only a chat that starts again takes them; a kept one already holds its turns. Off
           // the record, its own exchanges so far follow the main chat's.
           turns: keep ? undefined : offRecord ? [...start.turns, ...offTurns] : start.turns,
@@ -1599,7 +1608,7 @@ async function answerRequest(
         r = await ask();
       }
       // A second pass (after an online lookup) continues the same chat.
-      if (!keep) {
+      if (!keep && !thinking) {
         if (offRecord) offRecordStarted = true;
         else {
           conv.started(startChars(start));

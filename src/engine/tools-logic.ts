@@ -367,6 +367,14 @@ export const TOOLS: ToolSpec[] = [
     args: {},
   },
   {
+    // Careful working for one answer (assistant.ts turns the model's thinking on for it): the
+    // model asks for it; it is slow, so only for what small models get wrong at a glance.
+    name: 'think',
+    desc: 'work out carefully, step by step: a logic puzzle, who-lies or who-swapped-what, a date or time riddle, or a word problem with several steps (not a plain sum, not a plan or a story)',
+    kind: 'info',
+    args: {},
+  },
+  {
     // The Memory screen's pages (src/app/memory): the page opens from a button under the reply.
     name: 'show_saved',
     desc:
@@ -1231,6 +1239,7 @@ export const NOT_IN_ROUTINES = new Set([
   'new_chat',
   'look',
   'last_photo',
+  'think',
   'show_saved',
   'feedback',
   // A found file, the chat's last answer and the screen belong to the chat, not to a routine.

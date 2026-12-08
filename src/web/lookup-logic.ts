@@ -255,6 +255,8 @@ export function webContext(sources: WebSource[], today: Date, again = false): st
       ? 'If they do not hold the answer but show what to search for next, reply with only ' +
         'SEARCH and the words. '
       : '') +
+    'If the question takes for granted something that is not true (a product never made, a ' +
+    'country that is not a member), say plainly that it is not so, then what is true. ' +
     'If they do not hold the answer, say the search did not find it and what it found ' +
     'instead; never guess. The internet was reached, so never say you have no access to it.\n'
   );

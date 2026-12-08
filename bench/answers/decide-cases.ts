@@ -184,4 +184,34 @@ export const DECIDE_CASES: DecideCase[] = [
   c('w-priya', 'answer', 'What did Priya say about the boiler?', 'answer'),
   c('w-haiku', 'answer', 'Write a haiku about rain', 'answer'),
   c('w-boil-egg', 'answer', 'How long should I boil an egg for?', 'answer'),
+  // Careful working (think): puzzles and multi-step problems, and the near misses that stay plain
+  // answers, sums or tools (h2h reasoning, 8 Dec).
+  c(
+    'k-liar-chain',
+    'paraphrase',
+    'Mara lies. Joel says Mara tells the truth. Pia says Joel lies. Does Pia tell the truth?',
+    'do:think',
+  ),
+  c(
+    'k-swap-books',
+    'paraphrase',
+    'Ann has a red book, Ben a blue one and Cy a green one. Ann and Cy swap, then Ben and Ann swap. What colour does Ben have now?',
+    'do:think',
+  ),
+  c(
+    'k-word-problem',
+    'paraphrase',
+    'A shop sells 4 pens at 2.50 each and 3 pads at 4 each, then gives 10% off the total. What do I pay?',
+    'do:think|do:calculate',
+  ),
+  c(
+    'k-steps-riddle',
+    'paraphrase',
+    'I walk 6 steps forward, 4 back, 3 left and 3 right. Am I where I started?',
+    'do:think',
+  ),
+  c('kn-plain-sum', 'near_miss', "What's 18% of 250?", 'do:calculate'),
+  c('kn-capital', 'near_miss', 'What is the capital of Peru?', 'answer'),
+  c('kn-story', 'near_miss', 'Tell me a short story about a clever fox', 'answer'),
+  c('kn-plan', 'near_miss', 'Plan a two day trip to Bath for me', 'answer'),
 ];

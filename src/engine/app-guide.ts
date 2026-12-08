@@ -402,7 +402,7 @@ export const CAN_DO: GuideAbility[] = [
   },
   {
     says: 'exact sums, unit conversions, dates and the time in other places',
-    tools: ['calculate', 'convert', 'date', 'time_in'],
+    tools: ['calculate', 'think', 'convert', 'date', 'time_in'],
   },
   {
     says:

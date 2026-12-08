@@ -162,6 +162,8 @@ export type RouteOutcome =
       /** The camera, as the model asked it (recall-logic.ts LookArgs); true: what it sees now. */
       look?: LookArgs | true;
       lastPhoto?: boolean;
+      /** Answered with the model's thinking on, for this one answer (assistant.ts). */
+      think?: boolean;
       /**
        * Raw rows a tool read for this question (what Sidekick did, the places around here):
        * put in the answer prompt for this one answer, and the model answers from them.
@@ -970,6 +972,8 @@ async function toolOutcome(
       return { kind: 'reply', text: offerNewChat() };
     case 'show_saved':
       return showSaved(str(a.page));
+    case 'think':
+      return { kind: 'answer', think: true };
     case 'last_photo':
       return { kind: 'answer', lastPhoto: true };
     case 'look':
