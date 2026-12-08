@@ -484,7 +484,9 @@ export const TOOLS: ToolSpec[] = [
     kind: 'info',
     args: {
       when: s('the day or time span as said, e.g. today, tomorrow, Friday, this week'),
-      about: s('the event’s name, only if one is named, without words like event, e.g. dentist'),
+      about: s(
+        'the event’s name, only if one is named, without words like event, e.g. dentist; left out when only a day or time is asked about',
+      ),
     },
   },
   {
@@ -748,7 +750,7 @@ export const TOOLS: ToolSpec[] = [
   SMART_HOME_TOOL,
   {
     name: 'birthdays',
-    desc: 'birthdays from contacts: when a person’s is, how many days until it, who has the next',
+    desc: 'birthdays from contacts: when a named person’s is, days until it (Ines’s), who has the next',
     kind: 'info',
     args: { name: s(), within: oneOf(['next', 'week', 'month']) },
   },
