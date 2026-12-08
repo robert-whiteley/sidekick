@@ -526,7 +526,8 @@ jest.mock('@/memory/store', () => {
           place: null,
         }));
     },
-    savedFacts: async () => mockPhone.facts.map((text, id) => ({ id, text, status: 'saved' })),
+    savedFacts: async () =>
+      mockPhone.facts.map((text, id) => ({ id, text, status: 'saved', at: 1_000_000 - id })),
     // Saved as store.ts rememberExchange saves it.
     rememberExchange: async (q: string, a: string, at = Date.now()) => {
       const id = mockPhone.moments.length + 1;
@@ -541,6 +542,9 @@ jest.mock('@/memory/store', () => {
   };
 });
 jest.mock('@/memory/recall', () => ({ recallContext: async () => null }));
+// Where the car is: nothing marked, no notes (the real ones open the database).
+jest.mock('@/engine/location', () => ({ parkedMark: async () => null }));
+jest.mock('@/memory/notes', () => ({ listNotes: async () => [], searchNotes: async () => [] }));
 jest.mock('@/memory/people', () => ({ personPromptContext: async () => '' }));
 jest.mock('@/memory/followups', () => ({ listFollowups: async () => [], addFollowup: jest.fn() }));
 
