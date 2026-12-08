@@ -94,6 +94,8 @@ export type Attachment = {
   frameNotes?: string;
   /** Pictures through the whole video, read once for the text on screen (src/video/timeline.ts). */
   screenFrames?: { path: string; atMs: number }[];
+  /** Their fast vectors, kept after the pictures are deleted: what a question looks like, where. */
+  screenVectors?: { atMs: number; v: number[] }[];
   /** The text read from them, "[0:38] PERMIT HOLDERS ONLY" (empty: none found). */
   screenText?: string;
   /** A video link's own details (title, description), said before the rest. */

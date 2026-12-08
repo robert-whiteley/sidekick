@@ -94,3 +94,16 @@ export async function embedTextFast(text: string): Promise<number[] | null> {
     return null;
   }
 }
+
+/** A picture file's fast vector (int8 numbers); null when the model is not there or it fails. */
+export async function embedImageFast(path: string): Promise<number[] | null> {
+  if (!fastVisionReady()) return null;
+  try {
+    return (
+      (await SidekickNative.embedImageFast?.(modelPath(FAST_EMBED_FILES.vision), path)) ?? null
+    );
+  } catch (e) {
+    console.log(`[frame] fast picture vector failed: ${errorLabel(e)}`);
+    return null;
+  }
+}

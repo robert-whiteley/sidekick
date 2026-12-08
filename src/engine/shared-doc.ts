@@ -20,7 +20,13 @@ import { sheetsMarkdown } from '@/files/tables';
 import type { ItemLink } from '@/integrations/types';
 import { toXlsx } from '@/files/xlsx-write';
 import { DESCRIBE_PROMPT, parseDescription } from '@/memory/photo-text';
-import { sampleTimes, screenTextLines, TIMELINE } from '@/video/timeline';
+import {
+  pictureMatchLine,
+  type PictureVector,
+  sampleTimes,
+  screenTextLines,
+  TIMELINE,
+} from '@/video/timeline';
 import { addSharedFile, readPdf } from '@/memory/sources';
 import { clipText, type WebSource } from '@/web/lookup-logic';
 import { isOnline } from '@/web/lookup';
@@ -298,16 +304,22 @@ async function startVideo(path: string, name: string, at: number): Promise<Attac
   };
 }
 
-/** The text on screen through a video: each picture read once, then deleted. */
+/**
+ * The text on screen through a video: each picture read once (and given its fast vector, for
+ * questions about what is seen), then deleted.
+ */
 async function readScreenText(
   frames: { path: string; atMs: number }[],
   onStatus: (line: string) => void,
-): Promise<string> {
+): Promise<{ text: string; vectors: PictureVector[] }> {
   // Loaded when a video is asked about (it brings the model files' paths with it).
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { photoTextOrNull } = require('./photo-ocr') as typeof import('./photo-ocr');
   const t0 = Date.now();
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { embedImageFast } = require('./fast-embed') as typeof import('./fast-embed');
   const reads: { atMs: number; text: string | null }[] = [];
+  const vectors: PictureVector[] = [];
   for (let i = 0; i < frames.length; i++) {
     onStatus(`Reading the text on screen (${i + 1} of ${frames.length})…`);
     try {
@@ -316,14 +328,16 @@ async function readScreenText(
     } catch (e) {
       console.log(`[video] ocr failed: ${errorLabel(e)}`);
     }
+    const v = answerStopped() ? null : await embedImageFast(frames[i].path);
+    if (v) vectors.push({ atMs: frames[i].atMs, v });
     SidekickNative.deleteFile(frames[i].path);
   }
   const text = screenTextLines(reads);
   const lines = text ? text.split('\n') : [];
   console.log(
-    `[video] screen text pictures=${frames.length} lines=${lines.length} in ${Date.now() - t0} ms`,
+    `[video] screen text pictures=${frames.length} lines=${lines.length} vectors=${vectors.length} in ${Date.now() - t0} ms`,
   );
-  return text;
+  return { text, vectors };
 }
 
 /** What a video's still pictures show (the chat model looks at each; once per video). */
@@ -1122,9 +1136,19 @@ async function answerVideo(
   if (frameNotes === undefined && a.frames?.length)
     frameNotes = await describeFrames(a.frames, onStatus);
   let screenText = a.screenText;
+  let screenVectors = a.screenVectors;
   if (screenText === undefined && a.screenFrames?.length)
-    screenText = await readScreenText(a.screenFrames, onStatus);
-  const body = videoText({ ...a, frameNotes, screenText });
+    ({ text: screenText, vectors: screenVectors } = await readScreenText(a.screenFrames, onStatus));
+  // Where the pictures look like what is asked ("How many gates are in this video?"): the fast
+  // picture search over the pictures read for their text, beside the speech and the stills.
+  const asked = screenVectors?.length
+    ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+      await (require('./fast-embed') as typeof import('./fast-embed')).embedTextFast(q)
+    : null;
+  const seen = asked && screenVectors ? pictureMatchLine(screenVectors, asked) : '';
+  if (screenVectors?.length)
+    console.log(`[video] picture search ${seen ? 'found' : 'none stood out'}`);
+  const body = videoText({ ...a, frameNotes, screenText }) + (seen ? `\n\n${seen}` : '');
   if (!body.trim()) {
     const text =
       "I couldn't find anything to go on in this video: no speech, and the pictures couldn't be read.";
@@ -1140,7 +1164,9 @@ async function answerVideo(
   const read = frameNotes !== a.frameNotes || screenText !== a.screenText;
   return {
     ...r,
-    update: read ? { frameNotes, frames: [], screenText, screenFrames: [] } : undefined,
+    update: read
+      ? { frameNotes, frames: [], screenText, screenFrames: [], screenVectors }
+      : undefined,
   };
 }
 
