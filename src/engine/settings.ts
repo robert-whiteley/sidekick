@@ -206,7 +206,9 @@ export const DEFAULTS: Settings = {
   understandOtherLanguages: false,
   wakePhrase: DEFAULT_WAKE_PHRASE,
   showConversation: true,
-  instructionsOnly: false,
+  // Most private on a fresh install: nothing around you is transcribed or kept until you turn it
+  // off. An existing install keeps what it had (see pinPrivacyDefaults).
+  instructionsOnly: true,
   recordConversations: true,
   consent: 'auto',
   speakAnswers: true,
@@ -285,6 +287,49 @@ export const DEFAULTS: Settings = {
 const REMOVED = ['quietSpeech', 'answerStyle'];
 
 const KEY = 'settings.v1';
+/** Set once the privacy defaults have been decided for this install (fresh or carried over). */
+const PRIVACY_KEY = 'settings.privacyDefaults.v1';
+const LAST_SEEN_KEY = 'whatsNew.lastSeenVersion';
+const LISTEN_WAS_ON_KEY = 'listen.active';
+/**
+ * What an install made before the private defaults had when the user never changed it: only these
+ * are pinned, so an update keeps the user's values and never changes them.
+ */
+const PRE_PRIVACY_DEFAULTS: Partial<Settings> = { instructionsOnly: false };
+
+function readable(raw: string | null): boolean {
+  try {
+    return typeof JSON.parse(raw ?? '') === 'object';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Once per install: a fresh install takes DEFAULTS (Instructions only on). An install that ran an
+ * earlier build keeps what it had, including the old defaults it never changed (saved now, so a
+ * later change of DEFAULTS can't move them). Never turns a privacy setting off or on for a user.
+ */
+export function pinPrivacyDefaults(saved: Partial<Settings>): Partial<Settings> {
+  try {
+    if (SidekickNative.kvGet(PRIVACY_KEY)) return saved;
+    const existing =
+      SidekickNative.kvGet(KEY) != null ||
+      SidekickNative.kvGet(LAST_SEEN_KEY) != null ||
+      SidekickNative.kvGet(LISTEN_WAS_ON_KEY) != null;
+    // A saved copy that can't be read is left alone and the private defaults apply.
+    const unreadable = SidekickNative.kvGet(KEY) != null && !readable(SidekickNative.kvGet(KEY));
+    let out = saved;
+    if (existing && !unreadable) {
+      out = { ...PRE_PRIVACY_DEFAULTS, ...saved };
+      SidekickNative.kvSet(KEY, JSON.stringify(out));
+    }
+    SidekickNative.kvSet(PRIVACY_KEY, '1');
+    return out;
+  } catch {
+    return saved;
+  }
+}
 let cache: Settings | null = null;
 const listeners = new Set<(s: Settings) => void>();
 
@@ -296,6 +341,7 @@ export function getSettings(): Settings {
   } catch {
     saved = {};
   }
+  saved = pinPrivacyDefaults(saved);
   for (const k of NOT_SAVED) delete saved[k];
   for (const k of REMOVED) delete (saved as Record<string, unknown>)[k];
   cache = { ...DEFAULTS, ...saved };

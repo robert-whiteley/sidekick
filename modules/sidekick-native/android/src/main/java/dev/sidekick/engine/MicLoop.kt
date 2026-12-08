@@ -172,9 +172,10 @@ object MicLoop {
   // "Hey Sidekick" or plain "Sidekick" (one keyword per line; gigaspeech KWS tokens).
   @Volatile var wakeKeywords = "▁HE Y ▁ SIDE K IC K :2.0 #0.15 @HEY_SIDEKICK\n▁ SIDE K IC K :2.0 #0.15 @SIDEKICK"
   @Volatile var wakePhrase = "hey sidekick"
-  @Volatile var recordAmbient = true
+  // The most private values until JS (or the saved copy) says otherwise: nothing ambient is kept.
+  @Volatile var recordAmbient = false
   /** Instructions only: transcribe nothing but wake-word questions and follow-ups. */
-  @Volatile var commandsOnly = false
+  @Volatile var commandsOnly = true
 
   /** (event name, payload) — set by the module so JS hears about wakes and questions. */
   @Volatile var listener: ((String, Map<String, Any?>) -> Unit)? = null
