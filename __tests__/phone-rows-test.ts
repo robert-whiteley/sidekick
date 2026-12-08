@@ -54,3 +54,8 @@ test('parked: told facts and the car mark, newest first; none at all is null', (
   expect(out.indexOf('level 5')).toBeLessThan(out.indexOf('High St'));
   expect(out.indexOf('High St')).toBeLessThan(out.indexOf('level 3'));
 });
+
+test('parked: a note saved from "I moved the car" is read like a fact', () => {
+  const out = parkedRows([{ text: 'I moved the car, it is now on level 5, bay 12', at }], null)!;
+  expect(out).toContain('level 5');
+});

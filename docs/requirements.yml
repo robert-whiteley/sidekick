@@ -38,7 +38,7 @@ requirements:
       - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/BackupFile.kt'
       - 'flow: backup'
     device: 'docs/retest/feat-data-restore.md: 7. The format check on the Pixel 5'
-    note: 'Pixel 5 (replay build d00fc85) logged "[backup] format check FAILED" with no exception. Cause found by reading the code, not seen on a device: BackupFile.read used InputStream.readNBytes(int), which exists only from Android 13 (API 33); on an older Android it threw NoSuchMethodError, the native side answered code io, and both of the self-check''s read checks failed without a JS exception. Replaced by readUpTo (works on API 26+). The emulator is API 35, so it cannot reproduce the failure; its flow backup proves only the happy path. Each check now logs "[backup] check <name>: ok|FAILED <reason>", and code io carries the error kind.'
+    note: 'Pixel 5 (replay build d00fc85) logged "[backup] format check FAILED" with no exception. Reproduced on the API 35 emulator (flow backup): the check "wrong passphrase refused" got code not-a-backup instead of wrong-passphrase. Cause: expo-file-system File.write is asynchronous (returns a Promise) and self-check.ts did not await it, so the first read ran before the reference file was fully written; the second read found it complete. Fixed with writeSync (also for the backup parts in backup.ts). readNBytes (Android 13+) was also replaced by readUpTo as hardening. Each check logs "[backup] check <name>: ok|FAILED <reason>". Other callers of File.write without await exist (save-as, shared-doc, share-chat, video player) and were not changed.'
   - id: backup-drive-connect
     req: 'Turning on "Back up to Google Drive" connects, or says in plain words why not, and logs the real error'
     source: '2026-12-07'
@@ -931,6 +931,15 @@ requirements:
       - 'PR #235'
       - 'retest: docs/retest/fix-listen2-reply.md'
     note: '7 Dec Pixel 5 session: FAIL (fix-listen2-reply.md steps 2, 3 and 4): with spoken answers off, 5 of 5 spoken "Yes." replies were lost (Smart Turn says the turn is complete but the VAD on the call input never closes a segment). Fix in progress: PR #329 (open). PASS: steps 1 and 5 (spoken answers on).'
+  - id: voice-reply-window-short-yes
+    req: 'A short spoken "Yes." to a confirmation card is taken in the reply window even when the main VAD opens no segment, with spoken answers on or off'
+    source: '2026-12-07 (phone check, build d00fc85, 3 of 3)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'PR #329'
+      - 'test: __tests__/reply-window-yes-test.ts'
+    device: 'docs/retest/claude-reply-window-yes.md: DEVICE rows'
   - id: app-card-cancel
     req: "A card's own Cancel never confirms a delete"
     source: '2026-12-05 (docs/phone-results-2026-12-05.md)'
@@ -1748,13 +1757,13 @@ requirements:
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: memory: 60% (3/5) (failed: R01, R06); privacy: 50% (1/2) (failed: R14). Files: src/engine/tools-logic.ts (location, memory_search, remember), src/memory/ (facts, forget, "what do you know about me"). Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    note: 'Rows: memory: 60% (3/5) (failed: R01, R06); privacy: 50% (1/2) (failed: R14). Files: src/engine/tools-logic.ts (location, memory_search, remember), src/memory/ (facts, forget, "what do you know about me"). Expected: win. Tables: docs/research/assistant-comparison-tables.md. Work (8 Dec, #350, #362, this PR): parked/where-is-my-car reads saved facts, notes and the car mark newest first; forgetting removes the exact fact or code from every store (word edges, near-miss test); "what do you know about me" gives the overview whichever Memory page the model names. Emulator recall part (4 runs, sorter sampling varies): R01 pass in 2 of 4, R03/R04/R08 pass in the last 3, R06 and R14 still fail on the emulator in the latest run. Stays open until a run wins R06 and R14.'
   - id: h2h-gap-phone-context
     req: 'Answers from texts, notifications and contacts (parcel text, dentist notification, birthday count) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: personal_context: 33% (1/3) (failed: R10, R13); notifications_read: 0% (0/1) (failed: R11); contacts: 50% (1/2) (failed: S17); calendar: 0.0/10, 0/1 pass, 30 s (Pixel); emulator 0% (0/1) (Pixel: best other 1.0/10; lost t08-calendar; emulator failed: S16). Files: src/engine/tools-logic.ts (texts, missed, birthdays, calendar), src/engine/compute.ts (days until). Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    note: 'Rows: personal_context: 33% (1/3) (failed: R10, R13); notifications_read: 0% (0/1) (failed: R11); contacts: 50% (1/2) (failed: S17); calendar: 0.0/10, 0/1 pass, 30 s (Pixel); emulator 0% (0/1) (Pixel: best other 1.0/10; lost t08-calendar; emulator failed: S16). Files: src/engine/tools-logic.ts (texts, missed, birthdays, calendar), src/engine/compute.ts (days until). Expected: win. Tables: docs/research/assistant-comparison-tables.md. Work (8 Dec, #350, #362, this PR): texts and missed take about (rows of texts and notifications, dated, to the answer); an empty calendar read falls back to them; a birthday asked as a date goes to the contacts (R13 passed on one emulator run, 11 days). R10 and R11 still fail on the emulator: the posted shell notification is not on the per-app read list and the text needs the assistant role. Open.'
   - id: h2h-gap-follow-ups
     req: 'Follow-ups keep the subject (make it 7:30, and how many people live there, the invoice, the letter) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -1771,14 +1780,24 @@ requirements:
     req: 'Make the file asked for (sheet, PDF) and finish sheet sums (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: "Rows: file_create: 0% (0/2) (failed: F09, F10); files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: src/files/xlsx-write.ts, src/engine/save-as.ts, src/engine/shared-doc.ts, query_sheet. Expected: win. Tables: docs/research/assistant-comparison-tables.md. Fix in claude/gap-files: a new numeric column's total is summed in code (sheet-query.ts); query_sheet says an overall rate is total over total; a made file is saved straight to Downloads on Android 10+ (SaveDownload.kt, no picker, which cannot choose Downloads); a request about several found files reads them all (parsePicks). Awaiting the emulator re-run of F03, F04, F09, F10, so the row stays open."
+    status: done
+    note: 'Emulator h2h files part, run 47970765099 (8 Dec 2026, commit 77761bc): F03 and F04 pass (the sheet rate and the VAT total worked out in code), F09 and F10 pass (files saved to Downloads). F06, a date from a clause, belongs to h2h-gap-follow-ups.'
+    evidence:
+      - 'PR #364'
+      - 'flow: h2h'
+      - 'test: __tests__/save-as-test.ts'
+      - 'test: __tests__/sheet-query-test.ts'
   - id: h2h-gap-file-search
     req: 'Find a file on the phone without a dead end ("Phone search is off") (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
-    status: open
-    note: "Rows: files_docs: 33% (3/9) (failed: F03, F04, F06, F07, F08, F13). Files: find_on_phone and its permission flow (src/memory/gallery.ts, folder access). Expected: win. Tables: docs/research/assistant-comparison-tables.md. Fix in claude/gap-files: with phone search off, a file question opens the phone's file picker at Downloads at once (phone-search.ts) instead of the dead end; find_on_phone says files are never a web search; memory_search covers files shared earlier (F13). Awaiting the emulator re-run of F07, F08, F13, so the row stays open."
+    status: done
+    note: 'Emulator h2h files part, run 47970765099: F07 (the file picker opens instead of the dead end), F08 (both invoices read, difference 88.30) and F13 (the shared letter, from memory not the web) pass.'
+    evidence:
+      - 'PR #364'
+      - 'flow: h2h'
+      - 'test: __tests__/gallery-logic-test.ts'
+      - 'retest: docs/retest/claude-gap-files.md'
   - id: h2h-gap-web
     req: 'Web answers found and stated (SimpleQA, AssistantBench), sunset and weather in one step (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -2427,3 +2446,24 @@ requirements:
       - 'retest: docs/retest/feat-vid-media.md'
     owner_action: "In a room with nobody else, turn Listen's speech memory on (Settings, Listen, Instructions only off), play the rig lines (docs/retest/feat-vid-rig.md R6, R7, F1, F2, F4) and say the line in feat-vid-media.md row 14, then turn it off again and write PASS or FAIL on those rows."
     note: "7 Dec Pixel 5 session, part 2: feat-vid-rig.md R6, R7, F1, F2 and F4 and feat-vid-media.md row 14 are NEEDS A PERSON: they need Listen's speech memory (Instructions only off), which records anyone in the room, and the phone session keeps it off by its privacy rule."
+  - id: settings-fields-save-on-blur
+    req: 'Settings text and number boxes keep valid input when left or when the keyboard closes (not only on Enter), and show invalid input in place instead of silently reverting it; every settings field checked'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/save-on-blur-test.tsx'
+      - 'file: src/ui/save-on-blur.ts'
+    device: 'docs/retest/claude-quiet-hours-owner-voice.md: quiet hours time box'
+    note: 'Phone, build d00fc85: the quiet-hours time was kept only on Enter and closing the keyboard put the old time back (Android closes the keyboard without a blur, so onEndEditing never ran). Fixed in quiet hours, wake word, SearXNG address, news feed address, place rename, person name and notes. Left as they were: the new-note draft and the album name (each has its own Save or Add button and is a draft, not a setting) and the chat composer.'
+  - id: voice-owner-short-clips
+    req: "Short replies in the owner's own voice are not rejected as another voice (the owner's check on short clips), while other voices are still rejected"
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/TurnsTest.kt'
+      - 'file: bench/voice/short_clips.py'
+      - 'doc: docs/BENCH.md'
+    device: 'docs/retest/claude-quiet-hours-owner-voice.md: owner voice on short replies'
+    note: 'Phone, build d00fc85: the owner''s "Sam Lee." after the wake word scored 0.16 against the short-line floor of 0.20 and was dropped. The reply after a lone wake word the owner said now counts as a reply in the owner''s exchange (OwnerReply), and replies up to 2 s (lead-in included) are judged by that exchange, not by their own voiceprint. Pooling the clip with the wake word was measured and rejected (it lets other voices through). Gap: another person whose only words after the owner''s lone wake word are one short word is taken as the owner.'

@@ -72,6 +72,7 @@ import {
 import { parseDays } from '@/integrations/alarm-logic';
 import { findContact } from '@/integrations/contacts';
 import { isOn } from '@/integrations/prefs';
+import { parseLocationQuestion } from './location-logic';
 import { phoneRows } from './phone-rows';
 import { NO_PHONE_ROWS } from './phone-rows-logic';
 import { parkedRows } from './parked-rows';
@@ -240,15 +241,18 @@ async function showSaved(page: string): Promise<RouteOutcome> {
       .filter((n): n is string => !!n);
     const shown = people.slice(0, 20);
     const more = people.length - shown.length;
-    return {
-      kind: 'reply',
-      text: people.length
-        ? `People saved (${people.length}): ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`
-        : 'No people are saved yet.',
-      link,
-    };
+    // None saved: the question may have been "what do you know about me?", so the full overview
+    // follows instead of a bare "no people".
+    if (people.length)
+      return {
+        kind: 'reply',
+        text: `People saved (${people.length}): ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`,
+        link,
+      };
   }
-  if (page === 'facts') {
+  // Any other page (the model may name Saved or Timeline for "what do you know about me?"): the
+  // same full overview, with the button to the page it named, never just "X is a page of Memory".
+  {
     // "What do you know about me?": every saved fact (not the first ten), what waits for a yes,
     // what else is kept and where, and how to take something out.
     const all = await savedFacts().catch(() => []);
@@ -279,7 +283,6 @@ async function showSaved(page: string): Promise<RouteOutcome> {
       link,
     };
   }
-  return { kind: 'reply', text: `${label} is a page of Memory.`, link };
 }
 
 /**
@@ -879,14 +882,19 @@ async function toolOutcome(
           ? { kind: 'answer', data: near.data }
           : { kind: 'reply', text: near.text };
       }
-      if (a.question === 'parked') {
+      if (a.question === 'parked' || parseLocationQuestion(question, now)?.kind === 'parked') {
         try {
           // What I was told about the car and the spot the car's Bluetooth marked, newest first:
           // told "it is now on level 5" after "level 3", the newer wins (the model reads the dates).
           // eslint-disable-next-line @typescript-eslint/no-require-imports
           const { parkedMark } = require('./location') as typeof import('./location');
+          // A note saved from "I moved the car…" is told as well as a fact.
+          const notes = await (async () => lazy.notesStore().listNotes(8))().catch(() => []);
           const data = parkedRows(
-            (await savedFacts().catch(() => [])).filter((f) => f.status === 'saved'),
+            [
+              ...(await savedFacts().catch(() => [])).filter((f) => f.status === 'saved'),
+              ...notes.map((n) => ({ text: n.text, at: n.at })),
+            ],
             await parkedMark(now).catch(() => null),
           );
           if (data) return { kind: 'answer', data };
@@ -1013,14 +1021,17 @@ async function toolOutcome(
       }
       if (args.ask === 'today' && /\b\d{1,2}\/\d{1,2}\/\d{4}\b/.test(question)) return null;
       const out = dateTool(args, now);
-      // A person's birthday given as the date ("Ines's birthday"): not a date the tool can read,
-      // so it is looked up in the contacts instead.
-      const bday = str(a.date);
-      if (out?.startsWith("I couldn't work out which date") && /birthday/i.test(bday)) {
-        const name = bday
-          .replace(/^\s*(?:the|my)\s+/i, '')
-          .replace(/(?:['’]s)?\s+birthday.*$/i, '')
-          .trim();
+      // A person's birthday asked as a date ("Ines's birthday", or the name left out of the
+      // arguments): not a date the tool can read, so it is looked up in the contacts instead.
+      const told = str(a.date) || question;
+      if (
+        (out === null || out.startsWith("I couldn't work out which date")) &&
+        /birthday/i.test(told)
+      ) {
+        const name = (
+          told.match(/(?:until|till|to|for)\s+(?:my\s+|the\s+)?(.+?)(?:['’]s)?\s+birthday/i)?.[1] ??
+          told.replace(/^\s*(?:the|my)\s+/i, '').replace(/(?:['’]s)?\s+birthday.*$/i, '')
+        ).trim();
         if (name) return extra({ type: 'birthday', name, within: 'next' });
       }
       return out === null || out.startsWith("I couldn't work out which date")

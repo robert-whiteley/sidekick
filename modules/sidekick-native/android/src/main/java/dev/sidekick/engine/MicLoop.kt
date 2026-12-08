@@ -745,6 +745,7 @@ object MicLoop {
         }
         // Smart Turn: on a short pause in a spoken question, end the turn now if it sounds finished.
         var endNow = false
+        var cutMs = 0
         if (questionMode && speechP >= 0f && (!talking || bargedIn) && !smartTurnFailed) {
           if (turnEnd.feed(speechP) == TurnEnd.Step.CHECK) {
             val id = turnEnd.pause
@@ -754,25 +755,40 @@ object MicLoop {
           turnVerdict?.let { (id, p) ->
             if (id == turnEnd.pause) {
               turnVerdict = null
-              endNow = p >= SmartTurn.COMPLETE && turnEnd.stillPaused(id) && vad.isSpeechDetected()
+              val paused = turnEnd.stillPaused(id)
+              val speech = vad.isSpeechDetected()
+              val how = TurnCut.decide(p >= SmartTurn.COMPLETE, paused, speech)
+              Log.i(TAG, "turn verdict: vad speech=$speech paused=$paused end=${how != TurnCut.How.WAIT} turn=${turnEnd.turnMs()} ms")
+              endNow = how != TurnCut.How.WAIT
+              if (how == TurnCut.How.CUT) cutMs = turnEnd.turnMs()
             }
           }
           if (endNow) {
             Log.i(TAG, "turn ended early (Smart Turn)")
-            vad.flush()
+            if (cutMs == 0) vad.flush()
           }
         } else {
           turnEnd.reset()
         }
+        val segs = ArrayList<Pair<Long, FloatArray>>()
         while (!vad.empty()) {
           val seg = vad.front()
           vad.pop()
+          segs.add(seg.start to seg.samples)
+        }
+        // Smart Turn called the turn finished but the main VAD never opened a segment for it (a
+        // short "Yes." on the call input, vc24): the line is cut from what the mic heard, once.
+        if (cutMs > 0 && segs.isEmpty()) {
+          val cut = heard.last(cutMs * (SAMPLE_RATE / 1000))
+          if (cut.isNotEmpty()) segs.add((heard.total - cut.size - vadBase) to cut)
+        }
+        for ((segRel, segSamples) in segs) {
           // The line with a little audio from just before Silero noticed it (its first word).
-          val segStart = vadBase + seg.start
+          val segStart = vadBase + segRel
           val from = PreRoll.start(segStart, lastLineEnd, PreRoll.MS * SAMPLE_RATE / 1000)
           val before = heard.range(from, segStart)
-          lastLineEnd = segStart + seg.samples.size
-          val audio = if (before.isEmpty()) seg.samples else before + seg.samples
+          lastLineEnd = segStart + segSamples.size
+          val audio = if (before.isEmpty()) segSamples else before + segSamples
           // Wall time of the line's start, counted back from now over the audio the VAD heard
           // since. It was counted forward from the VAD's last reset, which missed every chunk the
           // VAD was not fed (while Sidekick spoke, push-to-talk): times drifted minutes early
@@ -796,7 +812,7 @@ object MicLoop {
               val held = stretch
               transcribeFirst(Runnable { handleHeldLine(ctx, engine, audio, atMs, held) })
             } else if (own) {
-              Log.i(TAG, "own voice dropped (${seg.samples.size * 1000L / SAMPLE_RATE} ms)")
+              Log.i(TAG, "own voice dropped (${segSamples.size * 1000L / SAMPLE_RATE} ms)")
             }
             continue
           }
@@ -1039,8 +1055,10 @@ object MicLoop {
       val owner = OwnerVoice.centroid
       var voice: FloatArray? = null
       val short = audio.size < MIN_VOICEPRINT_SEC * SAMPLE_RATE
-      // A short reply in the follow-up window (no wake word): see OwnerAsk.acceptsLine.
-      val reply = followUp && !byWake && short
+      // A short reply in the follow-up window (no wake word), or the question that follows a lone
+      // wake word ("Hey Sidekick." ... "Sam Lee."): see OwnerAsk.acceptsLine.
+      val afterCall = wake == null && now <= awaitingQuestionUntil && !startsWithWake(raw)
+      val reply = (followUp && !byWake || afterCall) && audio.size < OwnerReply.REPLY_SEC * SAMPLE_RATE
       var isQuestion =
         if (asks && OwnerAsk.mustCheck(owner != null, ownerHeard)) {
           // A line too short for a voiceprint is repeated to the length that gets one (OwnerAsk.clip).
@@ -1091,6 +1109,9 @@ object MicLoop {
       if (isQuestion && text.isBlank()) {
         // Only the wake word so far; the question comes in the next segment.
         Log.i(TAG, "only the wake word in this line; the question comes next")
+        // It passed the owner's check above: the exchange is theirs, so the short question after it
+        // is taken without its own (unreliable) voiceprint unless another voice speaks first.
+        if (owner != null) ownerReply.ownerAsked(atMs)
         awaitingQuestionUntil = now + QUESTION_WINDOW_MS
         return
       }

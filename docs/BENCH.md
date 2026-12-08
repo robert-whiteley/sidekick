@@ -197,6 +197,32 @@ heard and then turned away as not the owner's voice), no impostor or near-miss a
 phone's own noise suppressor on the mic input (`NoiseSuppressor`, log `mic noise suppressor: on`)
 can only be measured on the phone.
 
+## Short replies and the owner's voice (7 Dec 2026, branch claude/quiet-hours-owner-voice)
+
+**Why.** On the phone (build d00fc85) the owner's "Sam Lee." scored 0.16 against their voiceprint, under the short-line floor
+of 0.20, and was dropped as "not the owner's voice".
+
+**How.** `bench/voice/short_clips.py`: CAM++ (as in the app) on 12 two-word and one-word replies by 6 Kokoro owners
+(taught from 3 clean asks, light room echo, 0.4 s lead-in as the VAD clip has) and by 6 other Kokoro voices each (72 owner
+clips, 432 other clips), scored the way MicLoop does (repeated to 0.5 s). Rerun:
+`python bench/voice/short_clips.py MODELS_DIR` (about 8 minutes on 4 cores). Synthetic voices separate better than real
+ones: the lowest owner score here is 0.30, the phone's were 0.11 to 0.16, so read the false-accept column as a floor, not as
+the phone's number.
+
+| policy on a short reply                            | owner turned away | other voice taken                                                                                       |
+| -------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------- |
+| floor 0.35 (a full line's floor)                   | 5.6%              | 1.9%                                                                                                    |
+| floor 0.20 (the short-line floor, main)            | 0.0%              | 16.9%                                                                                                   |
+| floor 0.15                                         | 0.0%              | 27.3%                                                                                                   |
+| floor 0.10                                         | 0.0%              | 47.9%                                                                                                   |
+| clip pooled with the owner's wake word, floor 0.35 | 0.0%              | 99.8%                                                                                                   |
+| the owner's exchange (this branch)                 | 0.0%              | 0% once another voice has spoken a full line; 100% for a bystander whose only words are the short reply |
+
+Pooling with the owner's own audio drags every other voice to 0.33 to 0.80 (median 0.62), so it was dropped. A lower floor
+trades the owner's misses for other voices one for one on real data (owner 0.11 to 0.16, others up to 0.25). So a short reply
+is judged by the exchange (`OwnerReply`): after a question or a lone wake word in the owner's voice, until another voice is
+heard saying a full line. The last two rows of the table are the logic of that rule, not a measurement.
+
 ## Stop over talk, and the wake word again in noise (8 Dec 2026)
 
 **Why.** Pixel 5, 7 Dec: the owner's "Stop, please stop." with background talk playing was not
@@ -2988,8 +3014,23 @@ Emulator h2h (Gemma E2B, CPU), before and after: reasoning G01-G22 3/25 to 7/24;
 sum is calculated only from numbers the request gave (`numbersFromRequest`), unreadable dates and word
 problems go on to be answered, a weekday asked as a leap year, "N days from today", a reminder or route with
 no subject ask back, sums written in the working are re-computed (`fixArithmetic`), an empty answer is asked
-again once. Model benches (runs=3, branch vs main): decide 200/219 vs 201/219, fill 356/413 vs 361/419,
-context 96/106 vs 97/106, multi 43/53 vs 44/53: held. The prompt line asking the model to ask back cost
+again once. Model benches (branch vs main, 8 Dec, after merging main's answer-first prompt): decide 206/223 vs 199/223, fill 379/427 vs 375/427, multi 42/53 vs 43/53 (context: before that merge 96/106 vs 97/106; its part 1/4 fails on main too);
+held. The prompt line asking the model to ask back cost
 context 5 points (97 to 92) and was dropped; code asks now.
 
 Prompt budgets: chat system prompt 1,306 characters with the answer-first line already on main (budget 1,340); iPhone 1,543 (1,580).
+
+### Recall and phone data: sorter wording (8 Dec 2026, model-benches on claude/gap-memory-context-2)
+
+**What changed.** `remember`, `note`, `texts` and `missed` say how a stated fact differs from a note and that a question can be looked up in texts and notifications (`about`); the birthdays line and the date line say which is which. The four sorter rows grew by 245 characters (12,684 / 11,745 / 11,980 / 12,377 from 12,325 / 11,386 / 11,621 / 12,018; `__tests__/prompt-sizes-test.ts`, 7 Dec). 13 decide cases (`own-park` to `own-lastweek`) and 4 fill cases were added, and 4 chats to the context bench.
+
+**Scores against main (same day, 1 run each).**
+
+| Bench   | main (c1c967d)                     | this branch                                                                            |
+| ------- | ---------------------------------- | -------------------------------------------------------------------------------------- |
+| decide  | 201/219; own life and bugs 218/252 | 200/223; own life and bugs 222/262 (4 of 13 new cases missed)                          |
+| fill    | 361/419 after the retry            | 367/427 after the retry                                                                |
+| multi   | 44/53 (single 23/24)               | 43/53 (single 22/24)                                                                   |
+| context | 97/106                             | not scored: parts 1 and 2 timed out in the replay stage (30 s, then 300 s); see the PR |
+
+The one-case differences in decide and multi are inside the run-to-run spread of the sampled model. The app-forget cases that missed on main (`app-forget-*`, `app-backup-file`, `app-restore`, `app-uptodate`) pass here.

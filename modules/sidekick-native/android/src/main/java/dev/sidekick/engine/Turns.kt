@@ -253,13 +253,16 @@ object OwnerAsk {
    * the owner's one-word replies were turned away 3 times in 3). It is taken when the exchange
    * is the owner's and nobody else has spoken since ([ownerContext], see [OwnerReply]), or when
    * its voiceprint reaches the full floor anyway (above every other voice's short score seen).
+   * A reply is a line of [OwnerReply.REPLY_SEC] or less, in the follow-up window or right after a
+   * lone wake word (phone, 7 Dec 2026: the owner's "Sam Lee." after "Hey Sidekick" scored 0.16
+   * against the short-line floor of 0.20 and was dropped as not the owner's voice).
    */
   fun acceptsLine(voice: FloatArray?, owner: FloatArray?, short: Boolean, reply: Boolean, ownerContext: Boolean): Boolean {
     if (owner == null) return true
     val sim = voice?.let { Turns.cosine(it, owner) }
     return when {
-      !short -> sim != null && sim >= VOICE
       reply -> ownerContext || (sim != null && sim >= VOICE)
+      !short -> sim != null && sim >= VOICE
       else -> sim != null && sim >= SHORT_VOICE
     }
   }
@@ -284,10 +287,11 @@ object OwnerAsk {
 
 /**
  * Whether the conversation going on is the owner's, for short replies in the follow-up window
+ * and after a lone wake word
  * ([OwnerAsk.acceptsLine]). The exchange is the owner's from a question their voice was found in
  * (a voiceprint at [OwnerAsk.VOICE] or more, the barge-in check, or push-to-talk, which only the
- * owner holds) until another voice is heard: a line long enough for a reliable voiceprint
- * ([OwnerBarge.MIN_VOICEPRINT_SEC]) that scores under [OwnerAsk.VOICE]. Someone else talking in
+ * owner holds, or a lone wake word taken as the owner's) until another voice is heard: a line
+ * long enough for a reliable voiceprint ([REPLY_SEC]) that scores under [OwnerAsk.VOICE]. Someone else talking in
  * the room, or a bystander's full follow-up, ends it; the owner's own short lines never do.
  *
  * Why this and not the short clip's own voiceprint: the owner and others overlap on short clips
@@ -336,8 +340,17 @@ class OwnerReply(private val keepMs: Long = KEEP_MS) {
     /** A spoken conversation's exchanges are minutes long at most; older asks no longer count. */
     const val KEEP_MS = 5 * 60_000L
 
+    /**
+     * The longest line judged as a short reply. A line's audio carries about 0.4 s of lead-in and
+     * a tail, so a two-word reply is about 1.5-2 s; under it the voiceprint cannot tell the owner
+     * from others (bench/voice/short_clips.py: fixed floors let 17-48% of other voices through, or
+     * turn the owner away), and joining the line to the owner's wake word pulled every other voice
+     * to 0.33-0.80 (99.8% let through), so the exchange is judged instead.
+     */
+    const val REPLY_SEC = 2.0f
+
     /** Whether a line at [sim] to the owner, [seconds] long, is clearly someone else's. */
-    fun isOther(sim: Float, seconds: Float): Boolean = seconds >= OwnerBarge.MIN_VOICEPRINT_SEC && sim < OwnerAsk.VOICE
+    fun isOther(sim: Float, seconds: Float): Boolean = seconds >= REPLY_SEC && sim < OwnerAsk.VOICE
 
     /** Whether a question at [sim] to the owner (null: none) shows the owner's voice. */
     fun isOwners(sim: Float?): Boolean = sim != null && sim >= OwnerAsk.VOICE
@@ -527,6 +540,23 @@ class TurnEnd(
     const val SPEECH = 0.5f
     const val QUIET = 0.35f
   }
+}
+
+/**
+ * What a Smart Turn verdict does (pure logic). The turn is finished when Smart Turn says so and
+ * the pause is still going: if the main VAD holds a segment it is flushed ([How.FLUSH]); if it
+ * holds none (vc24: a short "Yes." on the call input, Speak answers off, never opened a segment
+ * and the line was lost) the line is cut from the mic's own audio ([How.CUT], TurnEnd.turnMs).
+ */
+object TurnCut {
+  enum class How { WAIT, FLUSH, CUT }
+
+  fun decide(complete: Boolean, stillPaused: Boolean, vadSpeech: Boolean): How =
+    when {
+      !complete || !stillPaused -> How.WAIT
+      vadSpeech -> How.FLUSH
+      else -> How.CUT
+    }
 }
 
 /**

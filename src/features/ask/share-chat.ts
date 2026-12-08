@@ -21,7 +21,7 @@ async function shareFile(text: string, name: string, format: 'pdf' | 'word'): Pr
     const file = new File(dir, safeFileName(name, text, kind.ext));
     if (file.exists) file.delete();
     file.create();
-    file.write(bytes);
+    await file.write(bytes);
     if (!(await Sharing.isAvailableAsync())) return false;
     await Sharing.shareAsync(file.uri, { mimeType: kind.mime, dialogTitle: `Share ${file.name}` });
     return true;
