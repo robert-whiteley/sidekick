@@ -231,6 +231,7 @@ object Voice {
     val app = ctx.applicationContext
     endRequested = false
     pending.incrementAndGet()
+    syncSession()
     turns.speaking(text, System.currentTimeMillis())
     MicLoop.startConversation(app)
     // The voice is chosen once per answer: it never changes between its sentences.
@@ -249,6 +250,7 @@ object Voice {
         Log.w(TAG, "speak failed", t)
       } finally {
         if (pending.decrementAndGet() == 0) maybeIdle()
+        syncSession()
       }
     }
   }
@@ -273,6 +275,7 @@ object Voice {
     runCatching { system.ready()?.stop() }
     systemPending.set(0)
     volume = 1f
+    syncSession()
     turns.finished(System.currentTimeMillis())
     onIdle?.invoke()
   }
@@ -296,6 +299,9 @@ object Voice {
     track?.let { runCatching { it.setVolume(volume) } }
     if (on) Log.d(TAG, "ducked")
   }
+
+  /** The headset-button media session says PLAYING only while we speak (errors included). */
+  private fun syncSession() = dev.sidekick.engine.usb.MediaButtons.setPlaying(speaking())
 
   private fun maybeIdle() {
     if (!endRequested || speaking()) return
@@ -482,6 +488,7 @@ object Voice {
 
   private fun systemDone() {
     if (systemPending.get() > 0 && systemPending.decrementAndGet() == 0) maybeIdle()
+    syncSession()
   }
 }
 
