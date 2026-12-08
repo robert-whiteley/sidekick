@@ -50,7 +50,7 @@ export const REFERENT_CASES: ReferentCase[] = [
     'No, what does the latest image say',
     ADVERT,
     L(PHOTO, OLD_SIGN),
-    ['do:last_photo'],
+    ['do:last_photo', 'do:look'],
   ],
   ['rf-photo-german', 'Can you put the text in German', ADVERT, L(PHOTO), ['do:translate']],
   ['rf-photo-read', 'Read that out', ADVERT, L(PHOTO), ['do:last_photo', 'answer']],
