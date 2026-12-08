@@ -772,7 +772,7 @@ function examplesFor(tools: ToolSpec[], lookup: boolean): string {
  * it, and the file is let go (assistant.ts onLeftFile).
  */
 export const FILE_STATE =
-  'with a file attached; a question about what the file says is answer, one about my own life is memory';
+  'with a file attached: answer only if it is about that file, memory or lookup if it is not';
 
 export function decidePrompt(
   question: string,
