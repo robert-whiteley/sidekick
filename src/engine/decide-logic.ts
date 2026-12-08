@@ -331,11 +331,11 @@ export type Heard = {
  */
 export const IGNORE_LINE =
   'ignore: the microphone heard your name (Sidekick) in talk that is not a request to you: the ' +
-  'name only comes up in what someone says, or they are talking to someone else. Nothing is ' +
-  'asked of you and there is nothing for you to do. A question or a task said to you after your ' +
-  'name is never ignore, whoever says it.\n' +
+  'name only comes up in what someone says, or they are talking to someone else. A line that ' +
+  'asks or tells you to do something is never ignore, whoever says it.\n' +
   'Request (heard by the microphone): I reckon Sidekick is a daft name for a dog\nignore\n' +
-  'Request (heard by the microphone): Hey Sidekick, how far away is the moon?\nanswer\n';
+  'Request (heard by the microphone): how far away is the moon?\nanswer\n' +
+  'Request (heard by the microphone): text Jo that the train is late\nmessage\n';
 
 /**
  * The same choice for a line heard with no name in the reply window (after an answer, a card or
@@ -720,7 +720,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Zoom out and set a 10 second self-timer', 'camera_setting'],
   ["Don't listen in for a while", 'listening'],
   ['Let me know when a dog comes into view', 'watch'],
-  ['Repeat that please', 'repeat'],
   // Phone check (Pixel 5, d00fc85): a jump of seconds set a timer or repeated the last reply, "cancel
   // all my timers" turned off an alarm, a contact's number went to a web lookup.
   ['Go back half a minute in this song', 'media'],
@@ -733,11 +732,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Find the latest PDF from my landlord', 'find_on_phone'],
   ['Play back what Tom said in the meeting', 'play_recording'],
   ['Get me a taxi to the station', 'ride'],
-  // Asking whether a switch is on reads it; it went to phone_setting (cloud bench, 5 Dec).
-  ['Is the hotspot switched on?', 'phone_info'],
-  ['Text me a short poem', 'answer'],
   ['How does a timer app work?', 'answer'],
-  ['Explain how vaccines work', 'answer'],
   ['How do I work out the area of a circle?', 'answer'],
   ["What's 15% of 80?", 'calculate'],
   // The weekday of a date is the phone's sum: the sorter wrote "Thursday" for "What day of the
@@ -753,15 +748,10 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   // Files read earlier or on the phone are not the web (emulator h2h F08, F13: both went to lookup).
   ['Which of my two Acme invoices is bigger?', 'find_on_phone'],
   ['What did that rowing club letter say the fee was?', 'memory'],
-  ['Email me a list of fun facts', 'answer'],
-  ['My timer went off late yesterday', 'answer'],
-  ['What does the word reminder mean?', 'answer'],
   ['In ten minutes tell me a joke', 'routine'],
-  ['Who wrote Hamlet?', 'answer'],
   ['Close the interpreter', 'interpreter'],
   ['Delete everything from today', 'app_setting'],
   ['What did I eat on Sunday?', 'memory'],
-  ['Wake me at quarter past six', 'alarm'],
   ['Have I got anything on this Thursday?', 'calendar'],
   // The app's own chat, data and controls (phone feedback on 1.0.1; docs/BENCH.md).
   ['Wipe this conversation off the screen', 'new_chat'],
@@ -770,10 +760,8 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['List the people you have saved', 'show_saved'],
   ['What was in the picture I sent a minute ago?', 'last_photo'],
   ['What can you see at the moment?', 'look'],
-  ['Where did I put my wallet?', 'look'],
   ['How many cyclists did I pass?', 'look'],
   ['What else are you able to do?', 'help'],
-  ['Your replies sound scripted', 'feedback'],
   // Its own settings for a goal, and itself as the phone's assistant (sorter misses, wave 1).
   ['Which of your settings should I change so you answer faster?', 'help'],
   ['Be this phone’s assistant app from now on', 'app_setting'],
