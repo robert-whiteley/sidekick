@@ -270,6 +270,9 @@ export async function remindersTool(
     // "to-do about the test plants" for "water the test plants").
     if (!chosen.length && a.do === 'delete') {
       const close = items.filter((r) => sharesTwoWords(thing, r.title, named));
+      console.log(
+        `[reminders] no exact match for a delete: ${close.length} close of ${items.length}`,
+      );
       if (close.length === 1) chosen = close;
     }
     if (!chosen.length) {

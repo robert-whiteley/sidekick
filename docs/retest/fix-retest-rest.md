@@ -17,3 +17,10 @@
 6. **[DEVICE: Pixel 5 timing]** After a 3-part command, `[multi] N part(s) in X ms` (split) should drop well below
    the 7 Dec 51.9 s on the second use (the split prompt is now kept read in); the first use still reads it.
    Check `[decide]` of the next ordinary question is not slow (sorter prompt still kept: `[llm]` shows no new prefill).
+7. **[DEVICE: battery]** "How healthy is my battery?" Pass: `[decide] do:phone_info` with `what=battery_health` and
+   a reply "Your battery: health good, temperature … °C, … charge cycles so far." (said in code, not by the model).
+8. **[DEVICE]** "Add water the test plants to my to-do list": the item reads "Water the test plants" (no "Add").
+   "Put tea with Ines on Friday at 3" (event): the title has no "Put". Then "delete my to-do about the test plants":
+   a card naming it; the log shows `[reminders] no exact match for a delete: 1 close of N`.
+9. **[DEVICE]** "Switch to the wide camera, turn the torch on and take a photo": the third part takes a photo (a bare
+   `camera` call with neither on nor take is now asked again, not read as "off").
