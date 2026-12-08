@@ -1006,7 +1006,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'translate',
-    desc: 'translate text into another language, or interpret a spoken conversation with someone who speaks it, or subtitle the video or audio my phone is playing, or download a language',
+    desc: 'translate text into another language, or interpret a spoken conversation in it, or subtitle the video or sound my phone is playing, or download a language pack ("get French")',
     kind: 'action',
     args: {
       text: s('the text, or empty for the text in the photo'),

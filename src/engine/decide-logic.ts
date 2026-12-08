@@ -594,7 +594,7 @@ const COLD_GLOSS: Record<string, string> = {
   look: 'what the live camera sees now, or look again at its last view',
   watch: 'tell me when the camera sees something',
   find_phone: 'ring this phone',
-  speech_speed: 'how fast you speak (speech speed)',
+  speech_speed: 'how fast you speak',
   listening: 'start or stop listening around me',
   camera: 'live camera on or off, or take a photo or video with it',
   camera_setting:
@@ -608,7 +608,7 @@ const COLD_GLOSS: Record<string, string> = {
   date: 'dates: weekday of a date, days until, leap years',
   time_in: 'the time in another place',
   remember: 'remember or forget a fact I tell you',
-  translate: 'translate, interpret a conversation, or download a language',
+  translate: 'translate, interpret a conversation, or download a language pack',
   interpreter: 'stop the interpreter or change its language',
   repeat: 'say the last answer again',
   play_recording: 'hear again what someone said near me (the recording)',
