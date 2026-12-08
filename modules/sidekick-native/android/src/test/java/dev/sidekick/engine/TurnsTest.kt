@@ -264,6 +264,37 @@ class OwnerReplyTest {
   }
 
   @Test
+  fun theOwnersNameAfterALoneWakeWordIsTakenAtTheScoreItGot() {
+    // Phone, 7 Dec 2026: "Hey Sidekick." then "Sam Lee." at 0.16 was dropped as not the owner's
+    // voice (the short-line floor is 0.20). The lone wake word was the owner's (OwnerReply.ownerAsked).
+    val r = OwnerReply()
+    r.ownerAsked(1_000)
+    assertTrue(OwnerAsk.acceptsLine(at(0.16f), owner, short = true, reply = true, ownerContext = r.accepts(3_500)))
+    // Without the owner's call before it, the same score is still turned away.
+    assertFalse(OwnerAsk.acceptsLine(at(0.16f), owner, short = true, reply = true, ownerContext = OwnerReply().accepts(3_500)))
+    assertFalse(OwnerAsk.acceptsLine(at(0.16f), owner, short = true, reply = false, ownerContext = false))
+  }
+
+  @Test
+  fun aReplyJustOverTheShortLimitIsStillJudgedAsAReply() {
+    // The clip carries a lead-in and a tail: a two-word reply is 1.5-2 s, not under 1.5 s.
+    assertTrue(OwnerAsk.acceptsLine(at(0.16f), owner, short = false, reply = true, ownerContext = true))
+    // A line of its own (not a reply) needs the full floor.
+    assertFalse(OwnerAsk.acceptsLine(at(0.16f), owner, short = false, reply = false, ownerContext = true))
+    // Another voice's 1.7 s line does not end the owner's exchange; a full line of theirs does.
+    assertFalse(OwnerReply.isOther(0.10f, 1.7f))
+    assertTrue(OwnerReply.isOther(0.10f, 2.5f))
+  }
+
+  @Test
+  fun anotherVoiceBetweenTheCallAndTheReplyIsStillTurnedAway() {
+    val r = OwnerReply()
+    r.ownerAsked(1_000)
+    r.otherVoice(2_000) // a full line of someone else after the call
+    assertFalse(OwnerAsk.acceptsLine(at(0.16f), owner, short = true, reply = true, ownerContext = r.accepts(3_500)))
+  }
+
+  @Test
   fun aStopTakenFromContextEndsTheOwnersExchange() {
     // Phone, 7 Dec 2026: a second voice's "Stop." stopped the answer (from context), then its
     // "What's the weather?" at 0.16 was taken as the owner's short reply.

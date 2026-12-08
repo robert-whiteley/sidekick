@@ -1055,8 +1055,10 @@ object MicLoop {
       val owner = OwnerVoice.centroid
       var voice: FloatArray? = null
       val short = audio.size < MIN_VOICEPRINT_SEC * SAMPLE_RATE
-      // A short reply in the follow-up window (no wake word): see OwnerAsk.acceptsLine.
-      val reply = followUp && !byWake && short
+      // A short reply in the follow-up window (no wake word), or the question that follows a lone
+      // wake word ("Hey Sidekick." ... "Sam Lee."): see OwnerAsk.acceptsLine.
+      val afterCall = wake == null && now <= awaitingQuestionUntil && !startsWithWake(raw)
+      val reply = (followUp && !byWake || afterCall) && audio.size < OwnerReply.REPLY_SEC * SAMPLE_RATE
       var isQuestion =
         if (asks && OwnerAsk.mustCheck(owner != null, ownerHeard)) {
           // A line too short for a voiceprint is repeated to the length that gets one (OwnerAsk.clip).
@@ -1107,6 +1109,9 @@ object MicLoop {
       if (isQuestion && text.isBlank()) {
         // Only the wake word so far; the question comes in the next segment.
         Log.i(TAG, "only the wake word in this line; the question comes next")
+        // It passed the owner's check above: the exchange is theirs, so the short question after it
+        // is taken without its own (unreliable) voiceprint unless another voice speaks first.
+        if (owner != null) ownerReply.ownerAsked(atMs)
         awaitingQuestionUntil = now + QUESTION_WINDOW_MS
         return
       }
