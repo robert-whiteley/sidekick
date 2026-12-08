@@ -602,9 +602,14 @@ kv_open_and_ask() {
   n=$(grep -ac '\[decide\]' "$LOGS/app.log")
   t0=$SECONDS
   A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  ask "$q" || { note "kv_cold $tag: no answer in time"; kv_dump "$tag"; return 1; }
-  KV_WAIT=$((SECONDS - t0 - 3))
-  A logcat -d -v time -T "$since" SidekickLlm:I '*:S' >"$LOGS/kv-$tag-native.log" 2>&1
+  send "$q" || { note "kv_cold $tag: could not send"; return 1; }
+  # The answer is on the screen when "391" is (the question itself has no such number).
+  until texts 2>/dev/null | grep -qE '(^| )391( |$|[^0-9])'; do
+    [ $((SECONDS - t0)) -ge "$SLOW" ] && { note "kv_cold $tag: no answer in time"; break; }
+    sleep 2
+  done
+  KV_WAIT=$((SECONDS - t0))
+  A logcat -d -v time SidekickLlm:I '*:S' 2>&1 | awk -v s="$since" '($1 " " $2) >= s' >"$LOGS/kv-$tag-native.log"
   grep -a '\[decide\]' "$LOGS/app.log" | tail -n +$((n + 1)) | cut -c1-300 >"$LOGS/kv-$tag-decide.log"
   texts >"$LOGS/kv-$tag-screen.txt" 2>/dev/null || true
   shot "kv_cold_$tag"
