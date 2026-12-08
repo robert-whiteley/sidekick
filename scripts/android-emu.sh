@@ -609,6 +609,10 @@ kv_open_and_ask() {
   shot "kv_cold_$tag"
   note "kv_cold $tag: $KV_WAIT s from opening to the answer"
   grep -aE 'prefill (start|done)|saved prompt memory|kv-persist' "$LOGS/kv-$tag-native.log" | cut -c1-250 | sed "s/^/  kv_cold $tag native: /"
+  if ! grep -aqE 'prefill done: 1[0-9]{4} chars' "$LOGS/kv-$tag-native.log"; then
+    kv_dump "$tag"
+    return 1
+  fi
 }
 flow_kv_cold() {
   local q='What is 17 times 23?' dir="/data/data/$PKG/no_backup/kv-state" before after kvb kva ok=1
