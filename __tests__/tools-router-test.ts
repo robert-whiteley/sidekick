@@ -783,3 +783,23 @@ describe('an appointment the calendar does not have (h2h R11)', () => {
     expect(out).toMatchObject({ kind: 'plan' });
   });
 });
+
+describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
+  it('a calendar read with no day and nothing found looks in the texts and notifications', async () => {
+    jest
+      .mocked(readCalendar)
+      .mockResolvedValue({ kind: 'reply', text: 'Nothing in your calendar.' });
+    mockPhoneRows.mockResolvedValue('Notification from Dental: Tuesday 15 December at 10:20\n');
+    const out = await runTool('calendar', {}, 'when is my dentist', quiet, NOW);
+    expect(out).toMatchObject({ kind: 'answer' });
+  });
+  it('"Ines\u2019s birthday" given to the date tool is looked up as a birthday', async () => {
+    const { runExtra } = jest.requireMock('@/integrations/extras');
+    runExtra.mockResolvedValue({ kind: 'reply', text: 'Ines Varga on 19 December, in 12 days.' });
+    await runTool('date', { ask: 'days_until', date: 'Ines\u2019s birthday' }, 'q', quiet, NOW);
+    expect(runExtra).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'birthday', name: 'Ines' }),
+      expect.anything(),
+    );
+  });
+});
