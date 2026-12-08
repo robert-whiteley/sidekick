@@ -93,6 +93,7 @@ import { exchangeText, withoutHeld } from '@/memory/search-logic';
 import { ocrPromptLine } from '@/memory/photo-text';
 import { photoTextOrNull } from './photo-ocr';
 import { GETTING_READY, memoryStatus } from './progress';
+import { parkedAnswerData } from './parked-data';
 import { forgottenNote } from '@/integrations/forget-logic';
 import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
@@ -1027,8 +1028,12 @@ async function answerRequest(
   let noPlace: string | null = null;
   if (opts?.routed && !opts.fileShape) {
     const loc = await answerLocation(question, { offRecord }).catch(() => null);
-    noPlace = loc?.empty ? loc.text : null;
-    if (loc && !noPlace) {
+    // Where the car is: what I told it (facts, notes) and the location track are read together,
+    // the newest wins, whichever way the question got here (parked-data.ts).
+    const parkedData = loc?.parked ? await parkedAnswerData(new Date()).catch(() => null) : null;
+    if (parkedData) toolData = parkedData;
+    noPlace = loc?.empty && !parkedData ? loc.text : null;
+    if (loc && !noPlace && !parkedData) {
       // Refused because a setting is off (the weather without Online lookup): its Approve card
       // is offered here and the request runs again once it is on (pending-request.ts). A routine
       // has no chat to show a card in.
