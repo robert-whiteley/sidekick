@@ -50,12 +50,16 @@ export async function nextStep(
   sent: 'photo' | 'file' | null,
   guess: string[],
   done: Done[],
-  /** Asked again after a yes to "anything left": the worked plans are the full three. */
   again = false,
 ): Promise<{ next: Next; ms: number; reply: string }> {
   const t0 = Date.now();
   const soFar = done.map((d) => d.step);
-  const prompt = planPrompt(question, sent, guess, done, again);
+  const prompt = again
+    ? planPrompt(question, sent, guess, done).replace(
+        /\nStep (\d+):$/,
+        '\n(Something the request asked for is not done yet.)\nStep $1:',
+      )
+    : planPrompt(question, sent, guess, done);
   const ask = async (p: string) =>
     (
       await askLlm(p, null, () => {}, {
