@@ -210,6 +210,7 @@ share() {
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
   chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol)
+# Only by name (not in the default list): backup.
 
 flow_first_run() {
   local i
@@ -446,6 +447,35 @@ flow_delete_confirm() {
   # Case matters here: the field now holds DELETE, and a tap on it brings the keyboard back.
   tap '(?-i:Delete)' || return 1
   wait_gone 'Type DELETE to confirm' 60
+}
+
+# Settings → Backup and restore: set a passphrase, Save a backup file, pick a folder in the system
+# picker; the log must show every format check ok (src/backup/self-check.ts), then "made:".
+# Docs: docs/retest/feat-data-restore.md rows 1 to 4. Run by name: `-f flows=backup` on android-emu/backup.
+flow_backup() {
+  local pass='emulator passphrase 1'
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/backup'" >/dev/null
+  wait_for '^Backup and restore$' 60 || return 1
+  if has '^Passphrase$'; then
+    tap '^Passphrase$' || return 1
+    type_text "$pass"
+    # Tab to the next field: a tap on its label lands in the first field again.
+    A shell input keyevent KEYCODE_TAB
+    sleep 1
+    type_text "$pass"
+    keyboard_down
+    tap '^Set passphrase$' || return 1
+    wait_for 'Passphrase set' 30 || return 1
+  fi
+  tap '^Save a backup file$' || return 1
+  # The system folder picker: "Use this folder", then the "Allow" of its dialog.
+  wait_for '(?-i:USE THIS FOLDER|Use this folder)' 60 && tap '(?-i:USE THIS FOLDER|Use this folder)'
+  sleep 2
+  has '^(Allow|ALLOW)$' && tap '^(Allow|ALLOW)$'
+  wait_log '\[backup\] format check (passed|FAILED)' 300 || return 1
+  grep -a '\[backup\] check ' "$LOGS/app.log" | cut -c1-200 | sed 's/^/  backup: /'
+  logged '\[backup\] format check passed' || return 1
+  wait_log '\[backup\] made: ' 300
 }
 
 # The quiet action chip, "Just this once" and the speaker toggle (docs/retest/claude-qol-actions.md).

@@ -1135,6 +1135,9 @@ async function answerRequest(
   let memoryWanted: boolean | undefined;
   // The model said the request is a reply to the chat's last exchange.
   let continuesChat = false;
+  // The sorter chose a plain answer (not memory, a tool or a lookup): the model may still ask
+  // for a lookup when it is not sure of a fact (lookup-logic LOOKUP_HINT).
+  let plainAnswer = false;
   if (!opts?.routed && !opts?.forceLookup) {
     // A spoken answer to the draft just read back ("yes", "change it to …"): only while one is
     // waiting, never from a routine run (its text isn't the user's reply).
@@ -1282,6 +1285,7 @@ async function answerRequest(
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
+    plainAnswer = decision.kind === 'answer' && !decision.memory;
     continuesChat = follow;
   }
 
@@ -1536,7 +1540,25 @@ async function answerRequest(
     undefined,
     opts?.part ? opts.part.previous : recent ? lastExchange : undefined,
     status,
-    { force: lookupWanted, news: newsWanted, follows: continuesChat },
+    {
+      force: lookupWanted,
+      news: newsWanted,
+      follows: continuesChat,
+      // Only a question answered from what the model knows: not one about the app, a tool's
+      // data, the owner's memory or day, a file or a photo, nor a reply to the chat's last
+      // exchange (the chat holds what it needs, a lookup's sources included).
+      mayLookup:
+        plainAnswer &&
+        !continuesChat &&
+        !aboutApp &&
+        !toolData &&
+        !agenda &&
+        !person &&
+        !chosenImage &&
+        !recall?.refs.length &&
+        !opts?.attachedFile &&
+        !opts?.fileShape,
+    },
   );
   /** One turn of the model's chat: the prompt, with a picture or none. */
   async function askChat(
@@ -1592,6 +1614,15 @@ async function answerRequest(
   }
   const { stats, web, webQuery } = looked;
   let { text } = looked;
+  // The model was not sure with Online off: the same Approve card a sorter's lookup gets
+  // ("Just this once" / "Always allow online"), and the request carries on once it is on.
+  if (looked.offAsked && !opts?.routine) {
+    const how = offerOnline(opts?.asked ?? question);
+    if (how) {
+      text = `${LOOKUP_OFF_REPLY_CARD} ${how}`;
+      onText(text);
+    }
+  }
   // Stopped before a word of the answer: nothing is kept, so the question can be asked again
   // (Send now asks it together with the new message). The model's chat may hold the question
   // with no answer: the next question starts a fresh chat from the summary and the kept turns.
@@ -1698,7 +1729,8 @@ async function answerRequest(
     !toolData &&
     webOfferCheckWanted({
       lookupOn: onlineAllowed(),
-      lookupWanted,
+      // The model asked for a lookup itself: looked up, or said Online is off (with the link).
+      lookupWanted: lookupWanted || webQuery !== undefined || !!looked.offAsked,
       memoryWanted,
       photo: !!image,
       queuedOffline: !!looked.offline,
@@ -1730,7 +1762,9 @@ async function answerRequest(
     web,
     webQuery,
     webLink:
-      !looked.offline && !image && (onlineAllowed() ? !!webQuery && !web.length : lookupWanted),
+      !looked.offline &&
+      !image &&
+      (onlineAllowed() ? !!webQuery && !web.length : lookupWanted || !!looked.offAsked),
     waitingOnline: (looked.offline && !offRecord) || undefined,
     momentId,
     media: recall?.chat?.length ? recall.chat : wantsRecording ? speechClipFor(sources) : undefined,

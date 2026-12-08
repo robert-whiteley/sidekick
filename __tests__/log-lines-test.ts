@@ -297,6 +297,7 @@ const REVIEWED: Record<string, string[]> = {
   'src/video/player.ts': ['d.now() - t0', 'd.now() - f0', 'd.now() - a0'], // times, from an injected clock
   'src/web/lookup.ts': [
     'tWords',
+    'searchMs', // time the search took
     "[...new Set(found.map((w) => w.name))].join(', ')", // Wikipedia, DuckDuckGo …: the app's sources
   ],
   'src/web/research.ts': [
