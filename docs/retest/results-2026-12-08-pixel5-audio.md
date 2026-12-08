@@ -68,3 +68,9 @@ Privacy: Instructions only ON, Show conversation OFF throughout.
 - Note: the C03/C06/C07 routing change is not among the commits in bde5692a (#407, #408, #409, #396, #412, #414).
 - Stopped at battery 13% (floor 15%): phone-input blocks input. Sidekick was force-stopped to close the camera (camera clients empty, nothing playing). (d) noise-ask-offline and (e) the idle drain are not run.
 - Idle drain, Listen off (build 1.1.0 vc24, screen on, Wi-Fi adb): partial 21.5 min, 39 to 37%, batterystats computed 50 mAh (screen 52, CPU 11, Wi-Fi 9.9): about 5.6%/h, nearly all screen. The first 30 min run is void (Spotify was playing).
+
+## Build 25 on the charger (8 Dec, afternoon)
+
+- S21: **PASS**. 4/4 turns answered, voice 7.5 to 11.1 s after the question. The interruption ("Wait, I don't have any tomatoes.") was taken as a barge-in 3.1 s after it was said (similarity 0.76, owner's voice), the voice stopped 0.1 s later, and the next answer used it.
+- RR1 / MS5 spoken: **FAIL**, 1/1 (a second try; the first wake request was logged "Instructions only, and not a question"). "Which Sam: Sam Okafor or Sam Lee?" was asked, then the reply "Sam Lee." was dropped as "Sidekick's own words coming back (echo, 2 words)". A stuck "Sam Lee.…" bubble stays. The echo check matches a reply that repeats one of the options Sidekick just offered.
+- Store: Foreground service declaration sent for review with the four build 25 demo videos. Health apps has nothing new to declare until a bundle has the Health Connect permissions.
