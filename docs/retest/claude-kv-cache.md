@@ -53,7 +53,9 @@ The app keeps what the model remembers of the sorter's prompt (and the other pro
 with the CPU backend) in `no_backup/kv-state/` and loads it at the next cold open
 (`third_party/litertlm/README.md`). The emulator flow `kv_cold` measures it without and with the
 file in one run; this is the same on the Pixel 5. Needs a build of this branch and the 4.5 GB
-model already loaded once (CPU backend, as on the Pixel 5).
+model already loaded once (CPU backend, as on the Pixel 5). Emulator, same APK and run (`kv_cold`):
+the sorter prompt 36.5 s read in against 133 ms loaded, opening to the answer 83 s against 14 s; the
+Pixel should show about 32-35 s against well under a second.
 
 1. **[DEVICE: cold open, first ask, saved memory]** Open the app once and wait for
    `sorter prompt at start: prefill done` (the first open after the update reads the prompt in, about

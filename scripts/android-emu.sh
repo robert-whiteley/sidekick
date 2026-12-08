@@ -634,7 +634,7 @@ flow_kv_cold() {
   after=$KV_WAIT
   grep -aq 'saved prompt memory: .* loaded in' "$LOGS/kv-with-native.log" || { note 'kv_cold: no "loaded" line in the second open'; ok=0; }
   kvb=$(grep -aoE 'prefill done: 1[0-9]{4} chars.* in [0-9]+ ms' "$LOGS/kv-without-native.log" | grep -aoE '[0-9]+ ms' | head -1)
-  kva=$(grep -aoE 'prefill done: 1[0-9]{4} chars.* in [0-9]+ ms' "$LOGS/kv-with-native.log" | grep -aoE '[0-9]+ ms' | head -1)
+  kva=$(grep -aoE 'prefill done: 1[0-9]{4} chars.* in [0-9]+ ms' "$LOGS/kv-with-native.log" | grep -aoE '[0-9]+ ms' | tail -1)
   # The same question must be sorted and answered the same way with the restored memory.
   if ! diff <(sed 's/^[^ ]* [^ ]* [^ ]* //' "$LOGS/kv-without-decide.log" | grep -aoE '\[decide\] [a-z_:]+' | head -3) \
     <(sed 's/^[^ ]* [^ ]* [^ ]* //' "$LOGS/kv-with-decide.log" | grep -aoE '\[decide\] [a-z_:]+' | head -3) >/dev/null; then

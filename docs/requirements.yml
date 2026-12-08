@@ -2219,7 +2219,7 @@ requirements:
       - 'file: .github/workflows/litertlm-aar.yml'
       - 'flow: kv_cold'
     device: 'docs/retest/claude-kv-cache.md: the sorter prompt'
-    note: 'LiteRT-LM 0.20.0 (and 0.20.1, main) cannot save its KV cache (state.h Serialize/Load unimplemented); third_party/litertlm/patches implement it for the CPU backend (KV, processed tokens, step) and a conversation that loads its prefilled preface from a file. The AAR is built by litertlm-aar.yml (Bazel, NDK r28b) and committed to third_party/litertlm/maven. Android only: iOS uses Google prebuilt xcframework through the C API, which does not expose preface prefill, so it keeps reading the prompt in at each cold open. Emulator numbers in the research doc section 7; Pixel timing is the device row.'
+    note: 'LiteRT-LM 0.20.0 (and 0.20.1, main) cannot save its KV cache (state.h Serialize/Load unimplemented); third_party/litertlm/patches implement it for the CPU backend (KV, processed tokens, step) and a conversation that loads its prefilled preface from a file. The AAR is built by litertlm-aar.yml (Bazel, NDK r28b) and committed to third_party/litertlm/maven. Android only: iOS uses Google prebuilt xcframework through the C API, which does not expose preface prefill, so it keeps reading the prompt in at each cold open. Emulator (kv_cold, run 48015018835): sorter prompt 36.5 s read in vs 133 ms loaded, open to answer 83 s vs 14 s, answer and sorting unchanged; research doc section 8. Pixel timing is the device row.'
   - id: engine-continuous-context
     req: 'The one continuous chat holds the whole life as far as possible: recent turns verbatim, older summarised, past items retrieved, on a token budget with the model deciding through the catalog'
     source: '2026-12-07'

@@ -2805,3 +2805,13 @@ as on 4eac998 (only `make_picture` "not a chart"); the chart and forget gaps sta
 (`app-forget-span-sorter`). Kept: the `look` argument `earlier` says a question about the past is
 true (fill only; 369/419 with 6 new past-tense cases, run 47895201735; the past-tense look misses
 fell from 10 to 6).
+
+## 8 Dec: the patched LiteRT-LM (KV kept in a file)
+
+`decide` once on `android-emu/kv-persist` (run 48016504645): 203/219 (tune 163/174, held out
+40/45), against 201/219 on main's last runs. This bench runs the LiteRT-LM Python package, not the
+patched Android AAR, so it only shows that the app's prompts and scoring are unchanged; whether
+the patched library answers the same is what the emulator flow `kv_cold` checks (the same question
+sorted the same way and answered 391 with and without the saved memory; research doc section 8).
+The emulator: sorter prompt read in 36.5 s, loaded from the file in 133 ms; opening the app to the
+answer 83 s, then 14 s.
