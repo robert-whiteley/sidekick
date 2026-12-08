@@ -46,7 +46,11 @@ jest.mock('@/engine/app-settings', () => ({
   appSettingTool: jest.fn(async () => 'Tap Approve to turn on online lookup.'),
   appSettingResult: jest.fn(async () => ({ text: 'Tap Approve to turn on online lookup.' })),
 }));
-jest.mock('@/integrations/extras', () => ({ runExtra: jest.fn(), birthdayNamedIn: jest.fn() }));
+jest.mock('@/integrations/extras', () => ({
+  runExtra: jest.fn(),
+  birthdayNamedIn: jest.fn(),
+  birthdayOfNamed: jest.fn(),
+}));
 jest.mock('@/integrations/phone-controls', () => ({ runControl: jest.fn() }));
 jest.mock('@/integrations/prefs', () => ({ isOn: jest.fn(() => true) }));
 const mockPhoneRows = jest.fn();
@@ -947,6 +951,18 @@ describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
     expect(
       await runTool('date', { ask: 'days_until', date: 'the big day' }, 'q', quiet, NOW),
     ).toBeNull();
+  });
+  it('a named birthday that the contacts lack goes to the answer with the saved notes', async () => {
+    const { birthdayOfNamed } = jest.requireMock('@/integrations/extras');
+    birthdayOfNamed.mockResolvedValue(null);
+    const out = await runTool('birthdays', { name: 'sister' }, 'q', quiet, NOW);
+    expect(out).toMatchObject({ kind: 'answer', withMemory: true });
+  });
+  it('a named birthday that the contacts have is read out', async () => {
+    const { birthdayOfNamed } = jest.requireMock('@/integrations/extras');
+    birthdayOfNamed.mockResolvedValue('Ines Varga on 19 December, in 11 days.');
+    const out = await runTool('birthdays', { name: 'Ines' }, 'q', quiet, NOW);
+    expect(JSON.stringify(out)).toContain('in 11 days');
   });
   it('where is my car goes the parked way whichever value the model filled', async () => {
     mockParkedMark.mockResolvedValue(null);

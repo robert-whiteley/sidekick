@@ -473,6 +473,22 @@ export async function birthdayNamedIn(text: string, now: Date): Promise<string |
   return b ? `${birthdayLine(b, now)}.` : null;
 }
 
+/**
+ * The line for the contact called [name] (as said: "Ines", "Mum"), or null when no contact of
+ * that name has a birthday saved (the answer may then be in what was told: "my sister Lena's").
+ */
+export async function birthdayOfNamed(name: string, now: Date): Promise<string | null | undefined> {
+  // undefined: the switch is off or access is not given: the usual reply says so.
+  if (!isOn('contacts', 'read') || !isOn('contacts', 'birthdays')) return undefined;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { bestContact } = require('./contacts') as typeof import('./contacts');
+  const all = await loadBirthdays().catch(() => null);
+  if (!all) return undefined;
+  const hit = bestContact(name, all.map(asMatch));
+  const b = hit && all.find((x) => x.name === hit.name);
+  return b ? `${birthdayLine(b, now)}.` : null;
+}
+
 async function birthdaysLine(
   name: string | null,
   within: 'next' | 'week' | 'month',

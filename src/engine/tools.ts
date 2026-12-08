@@ -40,7 +40,7 @@ import { runParsedCommand } from './quick-commands';
 import { editCall, type EditCall } from './photo-edit-logic';
 import { cameraAskFor } from './ask-camera-logic';
 import { cameraChangeFor, lowPowerSettingFor } from './camera-settings-logic';
-import { birthdayNamedIn, runExtra } from '@/integrations/extras';
+import { birthdayNamedIn, birthdayOfNamed, runExtra } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { alarmFromWords } from './alarm-words-logic';
 import { runControl } from '@/integrations/phone-controls';
@@ -944,12 +944,25 @@ async function toolOutcome(
         range: day === 'yesterday' || day === 'week' ? day : 'today',
       });
     }
-    case 'birthdays':
+    case 'birthdays': {
+      // A named person with no birthday in the contacts may be in what was told ("my sister Lena's
+      // is 2 March"): the saved notes go in with the contacts' answer and the model chooses.
+      const who = str(a.name).trim();
+      const line = who ? await birthdayOfNamed(who, now).catch(() => undefined) : undefined;
+      if (line) return computed(line, '');
+      if (who && line === null) {
+        return {
+          kind: 'answer',
+          data: `My contacts have no birthday saved for \u201c${who}\u201d.\n`,
+          withMemory: true,
+        };
+      }
       return extra({
         type: 'birthday',
         name: str(a.name) || null,
         within: (str(a.within) || 'next') as 'next',
       });
+    }
     case 'find_phone':
       return extra(a.stop === true ? { type: 'stopRing' } : { type: 'findPhone' });
     case 'missed':
