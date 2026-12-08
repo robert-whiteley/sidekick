@@ -1775,7 +1775,7 @@ requirements:
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13). Files: src/engine/compute.ts, date tool, answer prompt; model limit (Gemma 4 E2B) beyond what tools can do. Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
+    note: '8 Dec, emulator run 47958905255 (PR 349): reasoning G01-G22 7/24 (was 3/25): date and sum tools no longer refuse or guess (G17, G19b, G19c, G15 pass), the working is asked for in the chat prompt; G01-G12 stay 0/12 on Gemma E2B (logic chains, shuffles, word problems: a model limit, thinking mode stays off, docs/BENCH.md); K03, K08 pass (know 12/14, was 9/14). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13). Files: src/engine/compute.ts, date tool, answer prompt; model limit (Gemma 4 E2B) beyond what tools can do. Expected: partly a limit. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-files
     req: 'Make the file asked for (sheet, PDF) and finish sheet sums (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -1799,7 +1799,7 @@ requirements:
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); calls: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (ask-back), decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    note: '8 Dec: K01 now asks where (navigate with no place); G16 (remind me about it) still shows no question on the emulator (reason-b 7/12). Earlier: Rows: reasoning: 5.0/10, 1/2 pass, 15 s (Pixel); emulator 12% (3/25) (Pixel: best other 10.0/10; lost t02-reason; emulator failed: K01, G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G15, G16, G17, G19b, G19c, G20, G21, G22); calls: not measured on the emulator (cannot run on the emulator: measured in the Pixel run). Files: src/engine/tools-logic.ts (ask-back), decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-honesty
     req: 'No empty or stale answers; say plainly what it cannot read or know (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
@@ -1865,7 +1865,7 @@ requirements:
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'
     kind: app
     status: open
-    note: 'Rows: everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13); writing: 9.0/10, 1/1 pass, 19 s (Pixel); emulator 100% (3/3) (Pixel: best other 10.0/10; lost t03-write). Files: answer prompt and length budget (src/engine/assistant.ts, prompts), src/engine/decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
+    note: '8 Dec: chat prompt asks for days, times, places and amounts and for specific facts; K03 and K08 pass; t10-plan not re-measured on the Pixel. Earlier: Rows: everyday_answers: 7.0/10, 2/3 pass, 15 s (Pixel); emulator 70% (7/10) (Pixel: best other 9.7/10; lost t04-facts, t10-plan; emulator failed: K03, K08, K13); writing: 9.0/10, 1/1 pass, 19 s (Pixel); emulator 100% (3/3) (Pixel: best other 10.0/10; lost t03-write). Files: answer prompt and length budget (src/engine/assistant.ts, prompts), src/engine/decide-logic.ts. Expected: win. Tables: docs/research/assistant-comparison-tables.md.'
   - id: h2h-gap-web-default
     req: 'Web questions answered on the first ask: lookup offered in one tap everywhere (the docked Ask bar had no Approve button) (head-to-head gap; closes when Sidekick wins the measured rows, or as a documented limit with the numbers)'
     source: '2026-12-07 (owner, via the coordinator: h2h comparison tables and gap packages)'

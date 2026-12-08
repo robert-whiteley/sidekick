@@ -12,6 +12,7 @@ import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
 import { codePromptLine } from './codes-logic';
+import { fixArithmetic, NO_ANSWER } from './answer-check';
 import { forgetMeetingVoices, voicesToName } from './meeting-voices';
 import { answerRecap } from './recap';
 import { recallContext, type RecallResult } from '@/memory/recall';
@@ -1616,6 +1617,29 @@ async function answerRequest(
     console.log(`[stages] ${stages.text(stats.ttftMs)}`);
   }
   let { text } = looked;
+  // Nothing written (emulator h2h: blank answers): once more in a fresh scratch turn, then say so
+  // plainly. Never a blank or a stale answer.
+  if (!text.trim() && !answerStopped() && !looked.offline && !looked.offAsked) {
+    console.log('[ask] empty answer, asking once more');
+    text = await askLlm(questionLine, image, onText, {
+      system: answerSystem(),
+      scratch: true,
+      maxTokens: 400,
+    })
+      .then((r) => r.text)
+      .catch(() => '');
+    if (!text.trim()) {
+      text = NO_ANSWER;
+      onText(text);
+    }
+  }
+  // Sums written out in the working are checked by code (answer-check.ts).
+  const checked = fixArithmetic(text);
+  if (checked !== text) {
+    console.log('[ask] a sum in the working was put right');
+    text = checked;
+    onText(text);
+  }
   // The model was not sure with Online off: the same Approve card a sorter's lookup gets
   // ("Just this once" / "Always allow online"), and the request carries on once it is on.
   if (looked.offAsked && !opts?.routine) {
