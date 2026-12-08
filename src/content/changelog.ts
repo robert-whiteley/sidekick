@@ -17,6 +17,23 @@ export type ChangelogEntry = {
 export const CHANGELOG: ChangelogEntry[] = [
   // NEXT ENTRY (scripts/changelog.mjs inserts here)
   {
+    version: '1.1.0',
+    date: '2026-12-08',
+    items: [
+      'Opens instantly; what you type while it starts is kept.',
+      'Rich cards for results, events and files.',
+      '"Just this once" looks something up online.',
+      'Sources tucked into one small chip.',
+      'Fresh chat after a gap; search earlier chats and jump to them.',
+      'See the thinking behind an answer.',
+      'Voice toggle, and mute mid-answer.',
+      'Calendar and backup fixes.',
+      'Faster interpreter and 3-part commands.',
+      'Better memory and recall, with pictures from videos.',
+      'File tasks: sheets, charts and PDFs.',
+    ],
+  },
+  {
     version: '1.0.5',
     date: '2026-12-04',
     items: [

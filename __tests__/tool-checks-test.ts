@@ -203,6 +203,17 @@ describe('a named list', () => {
       expect((mockAddItems.mock.calls[0] as unknown[])[0]).toHaveLength(3);
     }
   });
+  it("a title that came with the request's command keeps only the thing (Pixel 5, 8 Dec)", async () => {
+    expect(
+      await runTool(
+        'todo_list',
+        { do: 'add', title: 'Add water the test plants' },
+        'Add water the test plants to my to-do list',
+        ctx,
+        NOW,
+      ),
+    ).toEqual({ kind: 'rules', text: 'remind me to Water the test plants' });
+  });
   it('adds to the to-do list itself unmarked', async () => {
     expect(
       await runTool(

@@ -162,6 +162,26 @@ requirements:
       - 'test: __tests__/answer-source-test.tsx'
       - 'file: src/memory/search-logic.ts'
     device: 'docs/retest/claude-fresh-view-recall.md: 2. Recall with a jump'
+  - id: chat-restore-tool-exchanges
+    req: 'Every exchange the user saw comes back after a restart: tool replies (translate, repeat, alarms, event cards, quiet status lines) as well as plain answers, with cards in their final state (added, cancelled, sent) and the rich formatting'
+    source: '2026-12-08 (Pixel 5 findings)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/chat-restore-test.ts'
+      - 'test: __tests__/assistant-app-tools-test.ts'
+      - 'file: src/features/ask/chat-history.ts'
+    device: 'docs/retest/fix-chat-restore-tools.md: 1. Tool exchanges after a restart'
+    note: 'Exchanges from before this build were never saved and cannot come back.'
+  - id: llm-answer-log-per-pass
+    req: 'The [hw] llm-answer log line is per generation (its own ttft) and says which pass it is for (sorter, arguments, answer)'
+    source: '2026-12-08 (Pixel 5 findings)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/llm-answer-log-test.ts'
+      - 'file: modules/sidekick-native/android/src/main/java/dev/sidekick/engine/LlmEngine.kt'
+    device: 'docs/retest/fix-chat-restore-tools.md: 2. The llm-answer line'
   - id: chat-history-search
     req: 'Search chat: a quiet link at the top of the chat opens a search over every saved exchange, newest first, and a result opens that place in the chat'
     source: '2026-12-07 (owner)'
@@ -483,6 +503,15 @@ requirements:
       - 'file: bench/llm/fill.ts'
     device: 'docs/retest/claude-media-seek-timers.md: step 2, cancel all timers'
     note: 'AlarmClock.ACTION_DISMISS_TIMER only dismisses a ringing timer (API 28) and Google Clock ignores it; no public intent cancels a running countdown, so it opens the timers.'
+  - id: sorter-prompt-size
+    req: 'The kept sorter prompt stays small: its read-in costs about 3 s per 1,000 characters on the Pixel CPU, so each sorter budget only goes down unless a bench run says otherwise'
+    source: '2026-12-08'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/prompt-sizes-test.ts'
+      - 'file: docs/BENCH.md'
+    note: 'Tightened below the size before the phone-check change (kept 11,723 against 11,870); a phone number of a contact, a request for a video and a heard "text Sam ..." are said in the wording of contact_number, make_picture and the ignore line.'
   - id: digest-skip-own-ongoing
     req: 'The "what did I miss" digest skips Sidekick''s own notifications and ongoing or progress notifications (a model download)'
     source: '2026-12-07'
@@ -760,7 +789,7 @@ requirements:
       - 'PR #219'
       - 'test: __tests__/phone-status-test.ts'
       - 'retest: docs/retest/feat-phone-2-status.md'
-    note: '7 Dec Pixel 5 session: FAIL (feat-phone-2-status.md): "Is airplane mode on?" went to phone_setting and opened Android''s network page instead of answering from phone_info. fix-retest-rest: tried naming airplane mode in the phone_info line (room made by tightening other lines): decide bench 201/223 with two new cases ph-airplane-q and ph-nfc-q, both still phone_setting, so reverted; not fixed. Battery health, temperature and cycles are now one data line. PASS: Wi-Fi name, NFC on. PARTIAL: Bluetooth on (off not tried), battery health (1863 cycles right, temperature not said). Needs a person: see devtest-phone-by-hand and devtest-sim-and-accessories.'
+    note: '8 Dec retest: battery health now has its own phone_info part (battery_health) answered in code with health, temperature and cycles (fix-retest-rest.md 8); airplane/NFC state asks pass the decide bench (#383). 7 Dec Pixel 5 session: FAIL (feat-phone-2-status.md): "Is airplane mode on?" went to phone_setting and opened Android''s network page instead of answering from phone_info. fix-retest-rest: tried naming airplane mode in the phone_info line (room made by tightening other lines): decide bench 201/223 with two new cases ph-airplane-q and ph-nfc-q, both still phone_setting, so reverted; not fixed. Battery health, temperature and cycles are now one data line. PASS: Wi-Fi name, NFC on. PARTIAL: Bluetooth on (off not tried), battery health (1863 cycles right, temperature not said). Needs a person: see devtest-phone-by-hand and devtest-sim-and-accessories.'
   - id: app-phone-control
     req: 'Changes the phone where allowed: Bluetooth on and off, every volume, ringer, rotation, screen timeout, torch, brightness, Do Not Disturb, settings pages'
     source: '2026-12-05T12:52:20Z'
@@ -2426,6 +2455,19 @@ requirements:
       - 'test: __tests__/conversation-test.ts'
     device: 'docs/retest/claude-kv-cache.md: time to first word, before and after'
     note: 'LiteRT-LM 0.20.0 cannot save KV to disk (state.h Serialize/Load unimplemented), so only the in-memory prefix (kept bases, cloned per question, the live chat kept, saved turns read back at start) exists. The chat budget now uses the runtime token count. Limit written in the research doc.'
+  - id: engine-kv-persist-disk
+    req: 'Persist the stable prefix KV (the sorter prompt, and any prompt read in with no earlier turns) to app storage and load it on a cold open, so the first ask does not wait for the prompt read-in; own build of the runtime, with the work kept as patches in the repo'
+    source: '2026-12-07'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'doc: third_party/litertlm/README.md'
+      - 'doc: docs/research/kv-cache-and-continuous-context.md'
+      - 'test: modules/sidekick-native/android/src/test/java/dev/sidekick/engine/KvPersistTest.kt'
+      - 'file: .github/workflows/litertlm-aar.yml'
+      - 'flow: kv_cold'
+    device: 'docs/retest/claude-kv-cache.md: the sorter prompt'
+    note: 'LiteRT-LM 0.20.0 (and 0.20.1, main) cannot save its KV cache (state.h Serialize/Load unimplemented); third_party/litertlm/patches implement it for the CPU backend (KV, processed tokens, step) and a conversation that loads its prefilled preface from a file. The AAR is built by litertlm-aar.yml (Bazel, NDK r28b) and committed to third_party/litertlm/maven. Android only: iOS uses Google prebuilt xcframework through the C API, which does not expose preface prefill, so it keeps reading the prompt in at each cold open. Emulator (kv_cold, run 48015018835): sorter prompt 36.5 s read in vs 133 ms loaded, open to answer 83 s vs 14 s, answer and sorting unchanged; research doc section 8. Pixel timing is the device row.'
   - id: engine-continuous-context
     req: 'The one continuous chat holds the whole life as far as possible: recent turns verbatim, older summarised, past items retrieved, on a token budget with the model deciding through the catalog'
     source: '2026-12-07'

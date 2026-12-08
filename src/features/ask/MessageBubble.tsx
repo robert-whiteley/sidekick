@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { memo, useState, useSyncExternalStore } from 'react';
+import { type ComponentProps, memo, useState, useSyncExternalStore } from 'react';
 import {
   AccessibilityInfo,
   type AccessibilityActionEvent,
@@ -198,7 +198,7 @@ function AnswerActions({
  * One chat message. Memoised: while an answer streams only its own bubble re-renders, so a long
  * chat doesn't slow every new word (each word used to re-render every bubble on screen).
  */
-export const MessageBubble = memo(function MessageBubble({
+const Bubble = memo(function Bubble({
   m,
   theme,
   speaking,
@@ -468,7 +468,21 @@ export const MessageBubble = memo(function MessageBubble({
   );
 });
 
+/** A quiet tool reply drawn again after a restart: a faint small line, no bubble. */
+export const MessageBubble = memo(function MessageBubble(props: ComponentProps<typeof Bubble>) {
+  const { m, theme } = props;
+  if (!m.info) return <Bubble {...props} />;
+  return (
+    <View style={styles.info}>
+      <AppText variant="caption" style={{ color: theme.faint }}>
+        {m.text}
+      </AppText>
+    </View>
+  );
+});
+
 const styles = StyleSheet.create({
+  info: { alignSelf: 'center', paddingVertical: space.xxs },
   row: { alignItems: 'flex-start', gap: space.sm },
   rowUser: { alignItems: 'flex-end' },
   user: {

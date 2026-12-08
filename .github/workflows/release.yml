@@ -52,6 +52,10 @@ on:
         description: "Build number to use instead of the next one (re-running one platform: the first run's N)"
         type: string
         default: ''
+      skip_gate:
+        description: 'Skip the gate (open requirements, heavy checks). Owner decision 8 Dec 2026: full builds for everyone, nobody but the owner uses the app yet'
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       track:
@@ -85,8 +89,11 @@ jobs:
   # Nothing is built, uploaded or updated while a heavy check (emulator flows, model benches,
   # CodeQL) is red on main, or has not finished for this commit, nor while an app or release
   # requirement in docs/requirements.yml is open. Fix forward first.
+  # skip_gate: the owner decided on 8 Dec 2026 ("full builds for everyone, no one uses the app now
+  # anyway, except me") that a release may go out with the gate not satisfied. Off by default;
+  # plan runs when the gate is skipped.
   gate:
-    if: inputs.dry_run != true
+    if: ${{ inputs.dry_run != true && inputs.skip_gate != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
@@ -203,7 +210,8 @@ jobs:
 
   android:
     needs: plan
-    if: needs.plan.outputs.kind == 'build' && needs.plan.outputs.android != '-'
+    # A skipped gate (skip_gate) would skip this job too without the explicit status check.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.kind == 'build' && needs.plan.outputs.android != '-' }}
     runs-on: ubuntu-latest
     # All four ABIs of the C++ (llama.cpp, stable-diffusion.cpp, ggml); GitHub's limit is 6 h.
     timeout-minutes: 330
@@ -310,7 +318,7 @@ jobs:
 
   ios:
     needs: plan
-    if: needs.plan.outputs.kind == 'build' && needs.plan.outputs.ios != '-'
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.kind == 'build' && needs.plan.outputs.ios != '-' }}
     # Free for public repositories (standard runner); its Xcode is the one ci.yml builds with.
     runs-on: macos-26
     timeout-minutes: 300

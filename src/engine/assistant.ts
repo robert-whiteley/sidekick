@@ -12,7 +12,7 @@ import { readBackOn } from './hands-free';
 import { trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
 import { codePromptLine } from './codes-logic';
-import { fixArithmetic, NO_ANSWER } from './answer-check';
+import { claimsSave, fixArithmetic, NO_ANSWER, NOT_SAVED } from './answer-check';
 import { forgetMeetingVoices, voicesToName } from './meeting-voices';
 import { answerRecap } from './recap';
 import { recallContext, type RecallResult, unCheckedDeps } from '@/memory/recall';
@@ -48,11 +48,13 @@ import {
   SUMMARY_SYSTEM,
   verbatimTokens,
 } from './conversation';
+import { keepDraftAt } from './draft-keep';
 import { getSettings, onSettingsChange } from './settings';
 import { forgetShown, recordReply, shown } from './shown-state';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
 import { currentOs, IPHONE, onIphone, platformText } from './platform-text';
 import { currentLanguage } from '@/i18n';
+import type { Shown } from '@/features/ask/chat-logic';
 import { englishName } from '@/i18n/language-logic';
 import {
   lengthPart,
@@ -93,6 +95,8 @@ import { exchangeText, withoutHeld } from '@/memory/search-logic';
 import { ocrPromptLine } from '@/memory/photo-text';
 import { photoTextOrNull } from './photo-ocr';
 import { GETTING_READY, memoryStatus } from './progress';
+import { parkedAnswerData } from './parked-data';
+import { parseLocationQuestion } from './location-logic';
 import { forgottenNote } from '@/integrations/forget-logic';
 import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
@@ -531,7 +535,7 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   // What the user allows for this request ends with it; a photo sent with it is theirs to share.
   beginApprovalRequest([photoNow]);
   try {
-    return await answerRequest(...args);
+    return await keepToolReply(await answerRequest(...args), question, opts);
   } finally {
     endRequest();
     endApprovalRequest();
@@ -539,6 +543,51 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
     if (endOnlineOnce())
       notices.post({ key: 'online-once', kind: 'info', text: ONLINE_ONCE_LINE, fadeMs: 8000 });
   }
+}
+
+/**
+ * What a tool answered (a card, an alarm set, a translation, a quiet status line) is kept like any
+ * answer, with what it showed besides its words, so the chat shows it again after a restart: the
+ * one continuous chat loses no exchange. A draft card is kept in its last state (actions.ts).
+ * Replies the model wrote save themselves (their [momentId] is set).
+ */
+async function keepToolReply(
+  r: AnswerResult,
+  question: string,
+  opts: Parameters<typeof answerRequest>[3],
+): Promise<AnswerResult> {
+  const off = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
+  if (
+    !r.local ||
+    r.momentId != null ||
+    r.notTool ||
+    r.notAddressed ||
+    (!r.text.trim() && !r.quiet) ||
+    off ||
+    opts?.callerSaves ||
+    opts?.routine ||
+    opts?.dryActions ||
+    answerStopped()
+  )
+    return r;
+  const draft = r.draftId ? drafts.get(r.draftId) : undefined;
+  const shown: Shown = {
+    ...(r.quiet ? { quiet: true } : {}),
+    ...(draft ? { draft } : {}),
+    ...(r.link ? { link: r.link } : {}),
+    ...(r.links?.length ? { links: r.links } : {}),
+    ...(r.media?.length ? { media: r.media } : {}),
+  };
+  const id = await rememberExchange(
+    opts?.asked ?? question,
+    r.text,
+    undefined,
+    r.card,
+    Object.keys(shown).length ? shown : undefined,
+  ).catch(() => undefined);
+  if (id == null) return r;
+  if (r.draftId) keepDraftAt(r.draftId, id);
+  return { ...r, momentId: id };
 }
 
 /**
@@ -717,15 +766,6 @@ async function answerRequest(
   // Time words a fixed reader can't parse ("over Christmas"): the model gives the span once, and
   // search, recall, recaps and location all use it (tools.ts).
   if (!photoNow && !opts?.routed) await resolveTimeWithModel([question]).catch(() => null);
-  // A tool's reply with a result card is kept like any answer, with its card, so the chat shows
-  // the card again when it reloads (the words alone would be kept for the rest).
-  const keepCard = async (r: AnswerResult): Promise<AnswerResult> => {
-    if (!r.card || !saveHere || opts?.routine || opts?.part || answerStopped()) return r;
-    const id = await rememberExchange(opts?.asked ?? question, r.text, undefined, r.card).catch(
-      () => undefined,
-    );
-    return id == null ? r : { ...r, momentId: id };
-  };
   // Plan cards and replies from tools: read-back, countdown, the card in the chat.
   const finishPlan = (plan: PlannedAction): AnswerResult => {
     const draftId = plan.kind === 'draft' ? plan.draft.id : undefined;
@@ -820,9 +860,9 @@ async function answerRequest(
             quiet: true,
           };
         }
-        return keepCard(done(o.text, o.link, o.card));
+        return done(o.text, o.link, o.card);
       case 'plan':
-        return keepCard(finishPlan(o.plan));
+        return finishPlan(o.plan);
       case 'make_file': {
         // With a file attached, the caller holds what the new file is about (attached-file.ts).
         if (opts?.attached)
@@ -1025,10 +1065,22 @@ async function answerRequest(
   // A tool's own handler, given the words tools.ts wrote for it ("remind me to call Jo at 17:00",
   // "what's the weather in Leeds tomorrow"): never the user's words, which the model read.
   let noPlace: string | null = null;
+  // A question about the car that the sorter sent to memory or chat: the same rows as above.
+  if (
+    !opts?.routed &&
+    !toolData &&
+    parseLocationQuestion(question, new Date())?.kind === 'parked'
+  ) {
+    toolData = (await parkedAnswerData(new Date()).catch(() => null)) ?? toolData;
+  }
   if (opts?.routed && !opts.fileShape) {
     const loc = await answerLocation(question, { offRecord }).catch(() => null);
-    noPlace = loc?.empty ? loc.text : null;
-    if (loc && !noPlace) {
+    // Where the car is: what I told it (facts, notes) and the location track are read together,
+    // the newest wins, whichever way the question got here (parked-data.ts).
+    const parkedData = loc?.parked ? await parkedAnswerData(new Date()).catch(() => null) : null;
+    if (parkedData) toolData = parkedData;
+    noPlace = loc?.empty && !parkedData ? loc.text : null;
+    if (loc && !noPlace && !parkedData) {
       // Refused because a setting is off (the weather without Online lookup): its Approve card
       // is offered here and the request runs again once it is on (pending-request.ts). A routine
       // has no chat to show a card in.
@@ -1042,7 +1094,7 @@ async function answerRequest(
         if (how) loc.text = `${loc.text} ${how}`;
       }
       onText(loc.text);
-      return keepCard({
+      return {
         text: loc.text,
         usedPhoto: null,
         sources: [],
@@ -1052,7 +1104,7 @@ async function answerRequest(
         web: loc.web,
         card: loc.card,
         waitingOnline: loc.waitingOnline,
-      });
+      };
     }
     const reminder = parseReminderRequest(question, new Date());
     if (reminder) {
@@ -1124,9 +1176,12 @@ async function answerRequest(
       status,
       offRecord,
     );
-    if (saveHere && !r.waitingOnline && !r.saved && !answerStopped())
-      await rememberExchange(question, r.text).catch(() => {});
+    const linkMoment =
+      saveHere && !r.waitingOnline && !r.saved && !answerStopped()
+        ? await rememberExchange(question, r.text).catch(() => undefined)
+        : undefined;
     return {
+      momentId: linkMoment,
       text: r.text,
       usedPhoto: null,
       sources: [],
@@ -1645,6 +1700,7 @@ async function answerRequest(
           undoable: o?.undoable,
           offRecord,
           ...(parts.length ? { images: parts } : {}),
+          pass: 'answer',
         });
       let r: Awaited<ReturnType<typeof ask>>;
       try {
@@ -1684,6 +1740,7 @@ async function answerRequest(
       system: answerSystem(),
       scratch: true,
       maxTokens: 400,
+      pass: 'answer',
     })
       .then((r) => r.text)
       .catch(() => '');
@@ -1697,6 +1754,12 @@ async function answerRequest(
   if (checked !== text) {
     console.log('[ask] a sum in the working was put right');
     text = checked;
+    onText(text);
+  }
+  // Written as if it kept something: no tool did (a tool's reply never comes through here).
+  if (!toolData && !agenda && claimsSave(text)) {
+    console.log('[ask] the answer claimed a save no tool made');
+    text = NOT_SAVED;
     onText(text);
   }
   // The model was not sure with Online off: the same Approve card a sorter's lookup gets

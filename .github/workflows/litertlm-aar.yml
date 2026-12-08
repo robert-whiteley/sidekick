@@ -1,0 +1,173 @@
+name: LiteRT-LM patched AAR
+# Builds our patched LiteRT-LM (third_party/litertlm/patches on the upstream tag in
+# third_party/litertlm/VERSION) with Bazel and the NDK, and packs the result as the AAR the app
+# uses (third_party/litertlm/maven, read by modules/sidekick-native/android/build.gradle). Runs when
+# the patches change, or by hand:
+#   gh workflow run litertlm-aar.yml --ref <branch> [-f commit=false]
+# Each ABI builds in its own job (arm64-v8a for phones, x86_64 for the emulator). A cold build is
+# long (LiteRT, XNNPACK, protobuf, Rust tokenizers): each job keeps Bazel's disk cache, saved even
+# when the job runs out of time, so a second run continues where the first stopped. The last job
+# commits the AAR to the branch it ran on, unless commit=false.
+on:
+  push:
+    branches: ['claude/litertlm-**', 'main']
+    paths:
+      - 'third_party/litertlm/patches/**'
+      - 'third_party/litertlm/VERSION'
+      - '.github/workflows/litertlm-aar.yml'
+      - 'scripts/litertlm-package-aar.sh'
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Commit the AAR to the branch (false: only keep it as the run's artefact)"
+        type: boolean
+        default: true
+permissions:
+  contents: write
+concurrency:
+  group: litertlm-aar-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  NDK_VERSION: 28.1.13356709 # r28b, as upstream's build guide
+jobs:
+  build:
+    name: build ${{ matrix.abi }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            config: android_arm64
+          - abi: x86_64
+            config: android_x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Make room, and put Bazel's files on the big disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/lib/node_modules/.cache || true
+          sudo mkdir -p /mnt/bazel && sudo chown "$USER" /mnt/bazel
+          df -h / /mnt
+      - name: Upstream at the tag, with our patches
+        run: |
+          . third_party/litertlm/VERSION
+          GIT_LFS_SKIP_SMUDGE=1 git clone --quiet --depth 1 --branch "$UPSTREAM_TAG" https://github.com/google-ai-edge/LiteRT-LM.git "$RUNNER_TEMP/upstream"
+          cd "$RUNNER_TEMP/upstream"
+          # The prebuilt .so files are Git LFS objects; fetch only the ones for this ABI.
+          git lfs pull --include="*${{ matrix.config }}*"
+          git lfs ls-files | head -20
+          git -c user.email=ci@example.invalid -c user.name=ci am --quiet "$GITHUB_WORKSPACE"/third_party/litertlm/patches/*.patch
+          git log --oneline | head -5
+      - name: System packages, Rust, Bazelisk
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -yq --no-install-recommends python3-numpy patchelf ccache zlib1g-dev libssl-dev unzip zip
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          sudo curl -fsSL -o /usr/local/bin/bazelisk https://github.com/bazelbuild/bazelisk/releases/download/v1.26.0/bazelisk-linux-amd64
+          sudo chmod +x /usr/local/bin/bazelisk
+      - name: Android SDK platform and the NDK
+        run: |
+          sdk=${ANDROID_HOME:-/usr/local/lib/android/sdk}
+          yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;$NDK_VERSION" >/dev/null
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$sdk/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Bazel's cache from the last run
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/bazel-disk
+            ~/.cache/bazel-repo
+          key: litertlm-bazel-${{ matrix.abi }}-${{ hashFiles('third_party/litertlm/patches/**', 'third_party/litertlm/VERSION') }}-${{ github.run_id }}
+          restore-keys: |
+            litertlm-bazel-${{ matrix.abi }}-${{ hashFiles('third_party/litertlm/patches/**', 'third_party/litertlm/VERSION') }}-
+            litertlm-bazel-${{ matrix.abi }}-
+      # A step that runs out of time is cut off; the next run goes on from what the cache kept.
+      - name: Build the JNI library${{ matrix.abi == 'x86_64' && ' and the Kotlin classes' || '' }}
+        working-directory: ${{ runner.temp }}/upstream
+        run: |
+          targets=(//kotlin/java/com/google/ai/edge/litertlm/jni:litertlm_jni)
+          if [ "${{ matrix.abi }}" = x86_64 ]; then targets+=(//kotlin/java/com/google/ai/edge/litertlm:litertlm-android); fi
+          timeout 335m bazelisk --output_user_root=/mnt/bazel build \
+            --config=${{ matrix.config }} -c opt \
+            --define=litert_runtime_link_mode=dynamic \
+            --disk_cache="$HOME/.cache/bazel-disk" --repository_cache="$HOME/.cache/bazel-repo" \
+            --jobs=4 --verbose_failures \
+            "${targets[@]}"
+      - name: Keep Bazel's cache
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/bazel-disk
+            ~/.cache/bazel-repo
+          key: litertlm-bazel-${{ matrix.abi }}-${{ hashFiles('third_party/litertlm/patches/**', 'third_party/litertlm/VERSION') }}-${{ github.run_id }}
+      - name: Collect
+        working-directory: ${{ runner.temp }}/upstream
+        run: |
+          mkdir -p "$RUNNER_TEMP/out/${{ matrix.abi }}"
+          so=bazel-bin/kotlin/java/com/google/ai/edge/litertlm/jni/liblitertlm_jni.so
+          ls -l "$so"
+          cp "$so" "$RUNNER_TEMP/out/${{ matrix.abi }}/liblitertlm_jni.so"
+          # The JNI library links this prebuilt (an LFS file in the upstream tree) dynamically.
+          gemma=$(find . -name libGemmaModelConstraintProvider.so -path '*${{ matrix.config }}*' -not -path './bazel-*' | head -1)
+          echo "constraint provider: $gemma"
+          [ -n "$gemma" ] || { find . -name 'libGemma*' -not -path './bazel-*'; find -L bazel-out -name 'libGemma*' | head; exit 1; }
+          cp "$gemma" "$RUNNER_TEMP/out/${{ matrix.abi }}/"
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded "$RUNNER_TEMP/out/${{ matrix.abi }}/liblitertlm_jni.so"
+          ls -l "$RUNNER_TEMP/out/${{ matrix.abi }}"
+          if [ "${{ matrix.abi }}" = x86_64 ]; then
+            find bazel-bin/kotlin -name '*.aar' -o -name '*.jar' | sort
+            aar=$(find -L bazel-bin/kotlin/java/com/google/ai/edge/litertlm -maxdepth 1 -name 'litertlm-android.aar' | head -1)
+            if [ -n "$aar" ]; then
+              unzip -p "$aar" classes.jar > "$RUNNER_TEMP/out/classes.jar"
+            else
+              cp -L bazel-bin/kotlin/java/com/google/ai/edge/litertlm/liblitertlm-android.jar "$RUNNER_TEMP/out/classes.jar"
+            fi
+            unzip -l "$RUNNER_TEMP/out/classes.jar" | grep -c 'com/google/ai/edge/litertlm/' || true
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: litertlm-${{ matrix.abi }}
+          path: ${{ runner.temp }}/out
+          retention-days: 14
+  package:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: litertlm-*
+          path: built
+          merge-multiple: true
+      - run: find built -type f -exec ls -l {} +
+      - name: Pack the AAR in a Maven folder
+        run: scripts/litertlm-package-aar.sh built third_party/litertlm/maven
+      - name: Sizes (git takes files under 100 MB)
+        run: |
+          find third_party/litertlm/maven -type f -exec ls -l {} +
+          big=$(find third_party/litertlm/maven -type f -size +95M)
+          [ -z "$big" ] || { echo "::error::too big to commit: $big"; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: litertlm-maven
+          path: third_party/litertlm/maven
+          retention-days: 14
+      - name: Commit the AAR to the branch
+        if: github.event_name == 'push' || inputs.commit
+        run: |
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add third_party/litertlm/maven
+          if git diff --cached --quiet; then echo "AAR unchanged"; exit 0; fi
+          git commit -q -m "The patched LiteRT-LM AAR, built by litertlm-aar.yml ($GITHUB_SHA)"
+          git pull --rebase -q origin "$GITHUB_REF_NAME" || true
+          git push -q origin "HEAD:$GITHUB_REF_NAME"

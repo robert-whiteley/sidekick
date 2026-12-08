@@ -56,6 +56,8 @@ data class GenerateOptions(
   val turns: List<ChatTurn> = emptyList(),
   /** More photos for the same message, after [LlmEngine.generate]'s imagePath (several photos, one question). */
   val images: List<String> = emptyList(),
+  /** Which step of a request this pass is (sorter, arguments, answer), only to label its log line. */
+  val pass: String? = null,
 )
 
 /**
@@ -264,7 +266,11 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     val finish = { turn.finish() }
     val start = System.nanoTime()
     var firstTextMs = 0L
+    // The first output of THIS pass, thought or text, measured here: the runtime's own figure is
+    // kept per conversation, so every later pass of a chat repeated the first one's (phone, 7 Dec).
+    var firstTokenMs = 0L
     var thoughtChars = 0
+    val passLabel = opts.pass ?: if (opts.scratch) "side" else "answer"
     try {
       val parts = buildList {
         // Each photo gets its own shrunk copy: they are read after this list is built.
@@ -279,6 +285,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
           override fun onMessage(message: Message) {
             message.channels["thought"]?.let { thoughtChars += it.length }
             val text = message.toString()
+            if (firstTokenMs == 0L) firstTokenMs = (System.nanoTime() - start) / 1_000_000
             if (text.isNotEmpty()) {
               if (firstTextMs == 0L) firstTextMs = (System.nanoTime() - start) / 1_000_000
               onText(text)
@@ -297,8 +304,9 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
               if (b != null) {
                 Hw.log(
                   "llm-answer",
+                  "pass" to passLabel,
                   "backend" to (loaded?.backend ?: "-"),
-                  "ttft" to "${(b.timeToFirstTokenInSecond * 1000).toLong()}ms",
+                  "ttft" to "${firstTokenMs}ms",
                   "prefill" to "${b.lastPrefillTokenCount}tok@${Hw.rate(b.lastPrefillTokensPerSecond)}/s",
                   "decode" to "${b.lastDecodeTokenCount}tok@${Hw.rate(b.lastDecodeTokensPerSecond)}/s",
                 )
@@ -306,7 +314,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
               if (b == null) return onFinish(LlmStats(0.0, 0, 0.0, 0, 0.0, totalMs, firstTextMs, thoughtChars, held))
               onFinish(
                 LlmStats(
-                  ttftMs = b.timeToFirstTokenInSecond * 1000,
+                  ttftMs = firstTokenMs.toDouble(),
                   prefillTokens = b.lastPrefillTokenCount,
                   prefillTokensPerSec = b.lastPrefillTokensPerSecond,
                   decodeTokens = b.lastDecodeTokenCount,
@@ -454,13 +462,27 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     // Pixel 5, and when it is read (at the start, or only for a question) is what a cold first
     // question's time depends on.
     val what = "${system?.length ?: 0} chars${if (turns.isEmpty()) "" else ", ${turns.size} turns"} (${keyTag(key)})"
+    var kv = kvFile(system, turns)
     Log.i(TAG, "prefill start: $what")
     val start = System.nanoTime()
     try {
-      return e.createConversation(conversationConfig(system, prefill = true, turns = turns)).also {
+      val made =
+        try {
+          e.createConversation(conversationConfig(system, prefill = true, turns = turns, kvFile = kv))
+        } catch (t: Throwable) {
+          val failed = kv ?: throw t
+          // A saved memory that could not be used must not cost the prompt: read it in as before.
+          Log.w(TAG, "saved prompt memory failed; reading the prompt in: $what", t)
+          failed.delete()
+          kv = null
+          e.createConversation(conversationConfig(system, prefill = true, turns = turns))
+        }
+      return made.also {
         bases[key] = it
         keptKeys += key
-        Log.i(TAG, "prefill done: $what in ${(System.nanoTime() - start) / 1_000_000} ms")
+        val ms = (System.nanoTime() - start) / 1_000_000
+        Log.i(TAG, "prefill done: $what in $ms ms")
+        kv?.let { f -> kvDone(f, what, ms) }
       }
     } catch (t: Throwable) {
       Log.w(TAG, "prefill failed: $what after ${(System.nanoTime() - start) / 1_000_000} ms", t)
@@ -492,11 +514,46 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     }
   }
 
+  /** Whether [kvFile] existed when this prompt's read-in started (for [kvDone]'s log line). */
+  @Volatile private var kvFoundAtStart = false
+
+  /**
+   * The file that keeps what the model remembers of [system] once read in (see [KvPersist]), or null
+   * where it cannot: another backend than the CPU, a prompt that comes with earlier turns (those
+   * change with every message), or no model. The patched library loads it instead of reading the
+   * prompt when it fits, and writes it after reading the prompt otherwise.
+   */
+  private fun kvFile(system: String?, turns: List<ChatTurn>): File? {
+    if (system == null || turns.isNotEmpty()) return null
+    val r = loaded ?: return null
+    if (r.backend != KvPersist.BACKEND) return null
+    return runCatching {
+      val model = File(r.modelPath)
+      val dir = File(File(cacheDir).parentFile ?: return null, "kv-state").apply { mkdirs() }
+      val f = KvPersist.file(dir, KvPersist.key(model.name, model.length(), model.lastModified(), r.backend, tuning.maxTokens, system))
+      kvFoundAtStart = f.isFile
+      f
+    }.onFailure { Log.w(TAG, "saved prompt memory unavailable", it) }.getOrNull()
+  }
+
+  /** After a prompt's read-in with [file]: what is on disk now, and the stale files gone. */
+  private fun kvDone(file: File, what: String, ms: Long) {
+    runCatching {
+      val gone = KvPersist.prune(file.parentFile ?: return, keep = file)
+      Log.i(
+        TAG,
+        "saved prompt memory: $what ${if (kvFoundAtStart) "loaded" else "saved"} in $ms ms, ${file.length() / 1_000_000} MB" +
+          if (gone.isEmpty()) "" else ", removed ${gone.size} stale",
+      )
+    }
+  }
+
   private fun conversationConfig(
     system: String?,
     prefill: Boolean,
     thinking: ThinkingConfig? = null,
     turns: List<ChatTurn> = emptyList(),
+    kvFile: File? = null,
   ) =
     ConversationConfig(
       systemInstruction = system?.let { Contents.of(listOf(Content.Text(it))) },
@@ -505,6 +562,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
       initialMessages = turns.map { if (it.role == ChatSeed.MODEL) Message.model(it.text) else Message.user(it.text) },
       prefillPrefaceOnInit = prefill,
       thinkingConfig = thinking,
+      prefillCachePath = kvFile?.absolutePath,
     )
 
   /** Drops the prefilled base so the next question rebuilds it with the current [tuning]. */

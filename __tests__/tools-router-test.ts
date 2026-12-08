@@ -12,6 +12,7 @@ import {
   parseFillReply,
   parseRangeReply,
   parseToolReply,
+  splitSharedContact,
   TOOLS,
   validateCall,
   wantsModelRange,
@@ -616,6 +617,11 @@ describe('running a tool', () => {
   // Pixel 5, 7 Dec 2026: "Put my phone on silent" came as setting=ringer alone (the ringer went
   // on) and "Brightness to 30 percent" as camera_setting with nothing set. The schema asks the
   // model again with the reason; nothing is guessed from the words.
+  it('the camera needs on or take: a bare call is asked again, not read as off', () => {
+    expect(validateCall({ tool: 'camera', args: {} }).ok).toBe(false);
+    expect(validateCall({ tool: 'camera', args: { on: false } }).ok).toBe(true);
+    expect(validateCall({ tool: 'camera', args: { take: 'photo' } }).ok).toBe(true);
+  });
   it('the ringer needs its mode, the brightness its level, a camera setting something to change', () => {
     expect(validateCall({ tool: 'phone_setting', args: { setting: 'ringer' } })).toEqual({
       ok: false,
@@ -869,6 +875,35 @@ describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
     mockPhoneRows.mockResolvedValue('Notification from Dental: Tuesday 15 December at 10:20\n');
     const out = await runTool('calendar', {}, 'when is my dentist', quiet, NOW);
     expect(out).toMatchObject({ kind: 'answer' });
+  });
+  it('"Sam Lee Priya" is split into the recipient and the contact whose number goes', async () => {
+    const names = ['sam lee', 'priya shah'];
+    const count = async (n: string) => names.filter((c) => c.includes(n.toLowerCase())).length;
+    expect(await splitSharedContact({ to: 'Sam Lee Priya' }, count)).toEqual({
+      to: 'Sam Lee',
+      with_contact: 'Priya',
+      text: 'Priya’s number',
+    });
+    expect(await splitSharedContact({ to: 'Sam Lee', text: 'hi' }, count)).toBeNull();
+    expect(await splitSharedContact({ to: 'Sam', with_contact: 'Priya' }, count)).toBeNull();
+    expect(await splitSharedContact({ to: 'Sam Nobody' }, count)).toBeNull();
+  });
+  it('a video ask to make_picture says plainly it cannot, and offers a picture', async () => {
+    const out = await runTool(
+      'make_picture',
+      { kind: 'video', prompt: 'a dragon' },
+      'q',
+      quiet,
+      NOW,
+    );
+    expect(out).toMatchObject({ kind: 'reply' });
+    expect(JSON.stringify(out)).toContain("can't make videos");
+  });
+  it('the time with no place is the time here, from the phone clock', async () => {
+    const out = await runTool('time_in', {}, 'what time is it?', quiet, NOW);
+    expect(out).toMatchObject({ kind: 'reply' });
+    expect(JSON.stringify(out)).toMatch(/It is \d/);
+    expect(JSON.stringify(out)).not.toContain("don't know the time zone");
   });
   it('"Ines\u2019s birthday" given to the date tool is looked up as a birthday', async () => {
     const { runExtra } = jest.requireMock('@/integrations/extras');

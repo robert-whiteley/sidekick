@@ -831,18 +831,23 @@ export async function markFactsScanned(ids: number[]) {
  * "tomorrow" becomes that day's date), then dropped if it has no value, says nothing new, or
  * goes against a fact the owner saved (fact-extraction.ts newFacts).
  */
-export async function suggestFacts(facts: (string | { text: string; at?: number })[]) {
+export async function suggestFacts(
+  facts: (string | { text: string; at?: number; told?: boolean })[],
+) {
   const now = Date.now();
   const dated = facts.map((f) => {
-    const { text, at = now } = typeof f === 'string' ? { text: f } : f;
-    return { text: withRealDates(text, new Date(at)), at };
+    const { text, at = now, told = false } = typeof f === 'string' ? { text: f } : f;
+    return { text: withRealDates(text, new Date(at)), at, told };
   });
   const fresh = newFacts(
     dated.map((d) => d.text),
     await savedFacts(),
   );
-  for (const text of fresh)
-    await saveFact(text, 'suggested', dated.find((d) => d.text === text)!.at);
+  // Said to the assistant by the owner: kept as told, like the remember tool. Overheard: suggested.
+  for (const text of fresh) {
+    const d = dated.find((x) => x.text === text)!;
+    await saveFact(text, d.told ? 'saved' : 'suggested', d.at);
+  }
 }
 
 /** Saves a photo question: the original image is kept so detail questions can re-read it. */
@@ -1004,16 +1009,40 @@ export async function rememberExchange(
   answer: string,
   at = Date.now(),
   card?: ResultCard,
+  /** What the reply showed besides its words (a draft card, a quiet line, buttons): JSON. */
+  shown?: object,
 ): Promise<number> {
   const db = await getDb();
-  const r = await db.execute('INSERT INTO moments (kind, at, text, card) VALUES (?, ?, ?, ?)', [
-    'answer',
-    at,
-    exchangeText(question, answer),
-    card ? JSON.stringify(card) : null,
-  ]);
+  const r = await db.execute(
+    'INSERT INTO moments (kind, at, text, card, shown) VALUES (?, ?, ?, ?, ?)',
+    [
+      'answer',
+      at,
+      exchangeText(question, answer),
+      card ? JSON.stringify(card) : null,
+      shown ? JSON.stringify(shown) : null,
+    ],
+  );
   await tagPlace(r.insertId!, here());
   return r.insertId!;
+}
+
+/** A saved reply's draft card changed (sent, cancelled, edited): its last state is kept. */
+export async function saveShownDraft(id: number, draft: object) {
+  const db = await getDb();
+  const r = await db.execute('SELECT shown FROM moments WHERE id = ?', [id]);
+  const raw = r.rows[0]?.shown as string | null | undefined;
+  if (r.rows.length === 0) return;
+  let shown: Record<string, unknown> = {};
+  try {
+    shown = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+  } catch {
+    shown = {};
+  }
+  await db.execute('UPDATE moments SET shown = ? WHERE id = ?', [
+    JSON.stringify({ ...shown, draft }),
+    id,
+  ]);
 }
 
 /** Another version of a saved answer is shown (Try again kept both): memory holds that one. */
@@ -1021,7 +1050,7 @@ export async function rewriteExchange(id: number, question: string, answer: stri
   const db = await getDb();
   // Another version's words: the card kept with the first one no longer matches.
   await db.execute(
-    "UPDATE moments SET text = ?, card = NULL, embedded = 0 WHERE id = ? AND kind = 'answer'",
+    "UPDATE moments SET text = ?, card = NULL, shown = NULL, embedded = 0 WHERE id = ? AND kind = 'answer'",
     [exchangeText(question, answer), id],
   );
 }

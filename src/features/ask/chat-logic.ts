@@ -4,6 +4,7 @@
  */
 import type { AnswerSource } from '@/engine/answer-source';
 import { CARD_TYPES, type ResultCard } from '@/engine/cards';
+import type { Draft } from '@/integrations/types';
 import type { ChatMedia } from '@/features/media/answer-media';
 import type { WebSource } from '@/web/lookup';
 
@@ -52,6 +53,11 @@ export type ChatMessage = {
   draftId?: string;
   /** Said while Off the record: shown now, never saved, gone when the mode is left. */
   offRecord?: boolean;
+  /**
+   * A tool's quiet reply (a setting changed, an alarm set) drawn again after a restart: a faint
+   * small line, not an answer bubble (it was a status line with Undo when it happened).
+   */
+  info?: boolean;
   /** The answer is still being written. */
   pending?: boolean;
   /** Stop (or Send now) ended the answer: what was written is kept, marked as stopped. */
@@ -335,6 +341,29 @@ export function pausedLongEnough(o: {
     : o.now - o.lastWordAt >= PAUSE_STOP_MS;
 }
 
+/**
+ * A dictation (the composer's mic, words into the field) ends by itself when quiet, whatever the
+ * "stop when I pause" setting says: on 8 Dec a dictation that nobody ended ran its whole 10
+ * minutes and wrote about 500 characters of room talk into the field. The words stay to edit.
+ */
+export const DICTATION_IDLE_MS = 30_000;
+/** With no word heard at all since it began, a dictation ends sooner. */
+export const DICTATION_NO_WORDS_MS = 15_000;
+
+/** What can open a dictation: only a person's own action (a press of the mic, a screen reader's activate). */
+export type DictationTrigger = 'mic-press' | 'mic-activate';
+
+/** Whether a dictation has been quiet long enough to end. */
+export function dictationIdle(o: {
+  startedAt: number;
+  lastWordAt: number | null;
+  now: number;
+}): boolean {
+  return o.lastWordAt === null
+    ? o.now - o.startedAt >= DICTATION_NO_WORDS_MS
+    : o.now - o.lastWordAt >= DICTATION_IDLE_MS;
+}
+
 const wordsOf = (t: string) => t.trim().split(/\s+/).filter(Boolean);
 
 export const startDictation = (field: string): Dictation => ({ base: field, skip: 0, heard: '' });
@@ -368,9 +397,12 @@ export function exchangeToMessages(row: {
   photoPath?: string | null;
   /** The answer's result card as saved (JSON), drawn again here. */
   card?: string | null;
+  /** What the reply showed besides its words as saved (JSON): see [Shown]. */
+  shown?: string | null;
 }): ChatMessage[] {
   const m = QA.exec(row.text);
   if (!m) return [];
+  const shown = parseShown(row.shown);
   const media: ChatMedia[] | undefined = row.photoPath
     ? [{ momentAt: row.at, kind: 'photo', path: row.photoPath }]
     : undefined;
@@ -389,8 +421,33 @@ export function exchangeToMessages(row: {
         momentId: row.id,
       },
     ];
+  const user: ChatMessage = {
+    id: `h${row.id}q`,
+    role: 'user',
+    text: m[1],
+    at: row.at,
+    media,
+    momentId: row.id,
+  };
+  // A quiet reply was a status line with no bubble: a faint line here, and none when it had no words.
+  if (shown?.quiet)
+    return [
+      user,
+      ...(m[2].trim()
+        ? [
+            {
+              id: `h${row.id}a`,
+              role: 'assistant' as const,
+              text: m[2],
+              at: row.at,
+              info: true,
+              momentId: row.id,
+            },
+          ]
+        : []),
+    ];
   return [
-    { id: `h${row.id}q`, role: 'user', text: m[1], at: row.at, media, momentId: row.id },
+    user,
     {
       id: `h${row.id}a`,
       role: 'assistant',
@@ -398,8 +455,43 @@ export function exchangeToMessages(row: {
       at: row.at,
       momentId: row.id,
       ...(savedCard(row.card) ? { card: savedCard(row.card) } : {}),
+      ...(shown?.draft ? { draftId: shown.draft.id } : {}),
+      ...(shown?.link ? { link: shown.link } : {}),
+      ...(shown?.links?.length ? { links: shown.links } : {}),
+      ...(shown?.media?.length ? { media: shown.media } : {}),
     },
   ];
+}
+
+/** What a tool's reply showed besides its words, kept with the saved reply (memory/store.ts). */
+export type Shown = {
+  /** A status line with no bubble. */
+  quiet?: boolean;
+  /** The draft card under it, as it last was. */
+  draft?: Draft;
+  link?: ChatMessage['link'];
+  links?: ChatMessage['links'];
+  /** Files it made (a picture, an edited photo), not stored moments. */
+  media?: ChatMedia[];
+};
+
+export function parseShown(raw: string | null | undefined): Shown | undefined {
+  if (!raw) return undefined;
+  try {
+    const s = JSON.parse(raw) as Shown | null;
+    return s && typeof s === 'object' ? s : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A saved draft card as it shows after a restart. One that was still waiting for OK can never be
+ * sent now (nothing holds it), so it reads as not sent; every other state stays as it ended.
+ */
+export function restoredDraft(d: Draft): Draft {
+  if (d.status !== 'draft') return d;
+  return { ...d, status: 'cancelled', note: 'not sent', sendAt: undefined };
 }
 
 /** A saved card, when it reads as one this build draws; anything else shows the words. */

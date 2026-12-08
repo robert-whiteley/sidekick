@@ -135,9 +135,10 @@ export const LENS_TOOL: ToolSpec = {
  */
 export const PICTURE_TOOL: ToolSpec = {
   name: 'make_picture',
-  desc: 'draw, paint or make a new picture or image (not a chart, not a video)',
+  desc: 'draw or paint a picture or image, or a video or animation asked for (not a chart)',
   kind: 'info',
   args: {
+    kind: oneOf(['picture', 'video'], false, 'video for a video or animation'),
     prompt: req('what to draw, in English, with style words (photo, cartoon, watercolour…)'),
   },
 };
@@ -347,8 +348,8 @@ export const TOOLS: ToolSpec[] = [
     // Sidekick's own data (last_photo, show_saved).
     desc:
       "find a photo, screenshot, document or file in the phone's own gallery and folders (not " +
-      "Sidekick's memory, saved people or the photos taken in this chat) and say what it shows " +
-      'or says, e.g. the latest invoice and its total',
+      "Sidekick's memory or the photos taken in this chat) and say what it shows or says, " +
+      'e.g. the latest invoice and its total',
     kind: 'info',
     args: {
       what: req('what to look for, in a few words'),
@@ -362,7 +363,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Sidekick's own latest photo (assistant.ts looks at it again), never the phone's gallery.
     name: 'last_photo',
-    desc: 'a question about the photo I just took or sent in this chat (the last photo taken here in Sidekick)',
+    desc: 'a question about the photo I just took or sent in this chat',
     kind: 'info',
     args: {},
   },
@@ -370,8 +371,8 @@ export const TOOLS: ToolSpec[] = [
     // The Memory screen's pages (src/app/memory): the page opens from a button under the reply.
     name: 'show_saved',
     desc:
-      'show what Sidekick itself has saved in its Memory pages: the people it knows from my ' +
-      'conversations, facts about me, to-dos, notes, the timeline, saved items',
+      'show what Sidekick has saved in its Memory pages: people, facts about me, to-dos, notes, ' +
+      'the timeline, saved items',
     kind: 'info',
     args: { page: oneOf([...MEMORY_PAGES], true) },
   },
@@ -403,8 +404,8 @@ export const TOOLS: ToolSpec[] = [
     desc: 'send someone a text/WhatsApp/Telegram/Signal message',
     kind: 'action',
     args: {
-      to: req('person'),
-      text: req('message, written as me'),
+      to: req('who gets it: one person, not the contact whose number is sent'),
+      text: req('message, written as me (a short lead-in when only a number is sent)'),
       app: oneOf(['whatsapp', 'sms', 'telegram', 'signal', 'auto']),
       with_contact: s('a contact whose number is part of the message'),
       attach: ATTACH,
@@ -456,7 +457,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'reply_message',
-    desc: 'reply to a chat message I got (the one just read out, or from someone)',
+    desc: 'reply to a chat message I got (just read out, or from someone)',
     kind: 'action',
     args: { text: req('reply, written as me'), to: s('person, if said') },
   },
@@ -479,7 +480,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'calendar',
     // "On a day or in a week" took "What day of the week is Christmas Day?" from the date tool
     // (cloud bench, 29 Nov).
-    desc: 'say what is in my own calendar: the events, appointments and meetings I have at some time, or when one of mine is',
+    desc: 'say what is in my calendar: events, appointments and meetings at some time, or when one is',
     kind: 'info',
     args: {
       when: s('the day or time span as said, e.g. today, tomorrow, Friday, this week'),
@@ -523,7 +524,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'calls',
-    desc: 'who called or phoned me: missed calls and call history',
+    desc: 'who called or phoned me, today or on a day: missed calls and call history',
     kind: 'info',
     args: { from: s('person, as said'), missed: bool(false), when: s('time words') },
   },
@@ -538,7 +539,7 @@ export const TOOLS: ToolSpec[] = [
     desc: 'add an appointment or meeting to my calendar (not an alarm or a reminder)',
     kind: 'action',
     args: {
-      title: req(),
+      title: req('the event itself, not the command (no "put" or "add")'),
       when: req('time words, e.g. Friday at 3pm'),
       // "3pm for 30 minutes" got an hour (owner's phone, 30 Nov).
       minutes: num(1, 10080, false, 'how long it lasts, if said, e.g. 30 or 90'),
@@ -718,7 +719,14 @@ export const TOOLS: ToolSpec[] = [
     args: {
       what: {
         type: 'string',
-        values: [...PHONE_STATUS_KINDS, 'storage', 'steps', 'screen_time', 'clipboard'],
+        values: [
+          ...PHONE_STATUS_KINDS,
+          'battery_health',
+          'storage',
+          'steps',
+          'screen_time',
+          'clipboard',
+        ],
         required: true,
         desc: PHONE_INFO_HINT,
       },
@@ -882,10 +890,9 @@ export const TOOLS: ToolSpec[] = [
     name: 'app_setting',
     desc:
       "say or change one of Sidekick's own settings (privacy, listening, online lookup, " +
-      'consent, app lock, keep periods, voices, connections, models, routines, making ' +
-      'Sidekick (yourself) the phone’s assistant app), list a part of ' +
-      'Settings, or delete what Sidekick has saved in memory (the last hour, today, everything ' +
-      'with all models). Not the phone’s own settings, and not clearing the chat',
+      'consent, app lock, keep periods, voices, connections, models, routines, being ' +
+      'the phone’s assistant app), list a part of Settings, or delete what Sidekick has saved ' +
+      'in memory (the last hour, today, everything). Not the phone’s own settings, not clearing the chat',
     kind: 'action',
     args: {
       do: oneOf([...SETTING_OPS]),
@@ -903,7 +910,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'missed',
-    desc: 'short summary of my unread notifications (what I missed), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
+    desc: 'summary of my unread notifications (what I missed), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
     kind: 'info',
     args: {
       about: s('what to find'),
@@ -951,7 +958,7 @@ export const TOOLS: ToolSpec[] = [
     // The phone works the weekday out; the model's own guess was a day off ("25 December 2026
     // is a Thursday", a Friday) and gave a weekday to 29 February 2025 (phone, vc16, 1 Dec).
     name: 'date',
-    desc: "today's date, which weekday any date is (or whether the date exists), the date some days or months before or after a date (a notice period, a lease), days until or since a date I give (not a person’s birthday: that is birthdays), leap years, days in a month",
+    desc: "today's date, which weekday any date is (or whether the date exists), the date some days or months before or after a date (a notice period, a lease), days until or since a date I give (not a birthday), leap years, days in a month",
     kind: 'info',
     args: {
       ask: oneOf(
@@ -969,9 +976,9 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'time_in',
-    desc: 'the time now in another city or country',
+    desc: 'the time now, here or in another city or country',
     kind: 'info',
-    args: { place: req() },
+    args: { place: s('city or country; left out for the time here') },
   },
   {
     name: 'remember',
@@ -1040,7 +1047,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what a setting does or which to change for a goal (longer battery, speed, privacy), or its own state: version, updates, what’s new, models, storage and memory use, permissions, what it just showed',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what a setting does or which to change for a goal (battery, speed), or its own state: version, updates, what’s new, models, storage use, permissions, what it just showed',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
@@ -1094,7 +1101,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'contact_number',
-    desc: 'my contacts: who is called a name, a person’s phone number or email',
+    desc: 'my contacts: who is called a name, a person’s phone or mobile number or email (never a web lookup)',
     kind: 'info',
     args: { name: req() },
   },
@@ -1162,9 +1169,9 @@ export const TOOLS: ToolSpec[] = [
     // list", "Recap my day" and "What did I do yesterday?" (cloud bench, 29 Nov): the line
     // now says it is a question about the assistant's own past actions.
     desc:
-      'did you do it, and what have you done: asks you, the assistant, whether or what you ' +
-      'already added, sent, set, changed or deleted for me, from your own record (not what I ' +
-      'did myself or my day, and not doing it now)',
+      'did you do it, and what have you done: whether or what you already added, sent, set, ' +
+      'changed or deleted for me, from your own record (not what I did myself or my day, not ' +
+      'doing it now)',
     kind: 'info',
     args: {
       from: when('start, if a time is meant'),
@@ -1372,6 +1379,33 @@ A reply was refused (${error}). Reply with one JSON object of this tool's argume
 }
 
 /**
+ * "Text Sam Lee Priya's number" came back as one recipient, "Sam Lee Priya", and no text. When
+ * `to` is not a contact itself but splits into two names that each are exactly one contact, the
+ * first is the recipient and the second the contact whose number is shared (`with_contact`); a
+ * text left out becomes "<second>'s number". [count] says how many contacts match a name.
+ * Returns null when nothing is split.
+ */
+export async function splitSharedContact(
+  args: Record<string, unknown>,
+  count: (name: string) => Promise<number>,
+): Promise<Record<string, unknown> | null> {
+  const to = typeof args.to === 'string' ? args.to.trim() : '';
+  if (args.with_contact || !to) return null;
+  const words = to.split(/\s+/);
+  if (words.length < 2 || (await count(to)) > 0) return null;
+  for (let k = 1; k < words.length; k++) {
+    const first = words.slice(0, k).join(' ');
+    const second = words.slice(k).join(' ');
+    if ((await count(first)) === 1 && (await count(second)) === 1) {
+      const text =
+        typeof args.text === 'string' && args.text.trim() ? args.text : `${second}’s number`;
+      return { ...args, to: first, with_contact: second, text };
+    }
+  }
+  return null;
+}
+
+/**
  * The retry's arguments with what the refused first reply already had right: the retry asked
  * for the missing or wrong argument and often returned only that one, dropping the rest
  * (`earlier` came back without `thing`, vc23 bench). The retry wins where both have a value.
@@ -1501,11 +1535,19 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
   if (!spec) return { ok: false, error: `unknown tool ${call.tool}` };
   // The tool's own name written as an argument's value (open_app got "open_app" as the app, h2h D20):
   // missing, so it is asked again.
+  // Not a choice argument that has that word among its values: the remember tool's {"do":
+  // "remember"} was dropped as missing, so nothing was saved (emulator h2h recall R00a-d, R05).
+  const tool = call.tool;
   call = {
-    tool: call.tool,
+    tool,
     args: Object.fromEntries(
       Object.entries(call.args).filter(
-        ([, v]) => !(typeof v === 'string' && v.trim().toLowerCase() === call.tool),
+        ([k, v]) =>
+          !(
+            typeof v === 'string' &&
+            v.trim().toLowerCase() === tool &&
+            !spec.args[k]?.values?.includes(v.trim().toLowerCase())
+          ),
       ),
     ),
   };
@@ -1632,6 +1674,10 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
       ok: false,
       error: 'level missing: a percent, or change up, down or auto, for brightness',
     };
+  // The camera with neither on nor take set was read as "off" ("take a photo" came as a bare
+  // camera call and said "The camera is already off"; Pixel 5, 8 Dec): asked again with the reason.
+  if (call.tool === 'camera' && out.on === undefined && out.take === undefined)
+    return { ok: false, error: 'on or take missing: on true or false, or take photo or video' };
   // A camera setting with nothing set changes nothing: asked again, the model names what to
   // change, or says none ("Brightness to 30 percent" came here with no arguments; it is the
   // phone's brightness, phone_setting).
