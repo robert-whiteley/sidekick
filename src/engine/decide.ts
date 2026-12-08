@@ -173,40 +173,48 @@ export async function decideRequest(
   // Sorted as if no card waited: the card's pass said the request is about something else.
   // [heard]: the heard line, when ignore is offered for this sort.
   const sort = async (previous: { q: string; a: string } | undefined, heard: Heard | undefined) => {
-    const { text } = await askLlm(
-      decidePrompt(
-        question,
-        previous,
-        opts.photo,
-        opts.file,
-        !!opts.device?.screen && !!opts.photo,
-        extra,
-        !!opts.device?.cameraOn,
-        heard,
-        false,
-        opts.device?.view,
-        opts.device?.captions,
-        opts.recent,
-      ),
-      null,
-      () => {},
-      {
+    const prompt = decidePrompt(
+      question,
+      previous,
+      opts.photo,
+      opts.file,
+      !!opts.device?.screen && !!opts.photo,
+      extra,
+      !!opts.device?.cameraOn,
+      heard,
+      false,
+      opts.device?.view,
+      opts.device?.captions,
+      opts.recent,
+    );
+    const ask = (p: string) =>
+      askLlm(p, null, () => {}, {
         system: cold ? coldSorterSystem(kept) : keptSystem,
         // One word, or the first word and the comma after it when several things are asked.
         maxTokens: 6,
         scratch: true,
         cacheSystem: !cold,
         pass: 'sorter',
-      },
-    );
+      });
+    let { text } = await ask(prompt);
     // Read against every tool's name, so a tool that can't act now ("file_action" with no file
-    // found) is answered rather than taken for another one whose name is in it.
-    const picked = parseClassify(text, DECIDE_TOOLS, !!heard && !heard.named);
+    // found) is not taken for another one whose name is in it.
+    let picked = parseClassify(text, DECIDE_TOOLS, !!heard && !heard.named);
+    // A tool that can't act now: the model is asked once more with it named as not possible, so
+    // the request goes to the next best tool, not to a plain answer ("Send that to Chloe" after
+    // a photo picked file_action, which needs a file just found).
+    const unavailable = (d: Decision) => d.kind === 'do' && !now.some((t) => t.name === d.tool);
+    if (picked.kind === 'do' && unavailable(picked)) {
+      const again = await ask(
+        `Not possible now: ${picked.tool}. Choose another word.\n${prompt}`,
+      ).catch(() => null);
+      if (again) {
+        text = again.text;
+        picked = parseClassify(text, DECIDE_TOOLS, !!heard && !heard.named);
+      }
+    }
     return {
-      decision:
-        picked.kind === 'do' && !now.some((t) => t.name === picked.tool)
-          ? ({ kind: 'answer' } as Decision)
-          : picked,
+      decision: unavailable(picked) ? ({ kind: 'answer' } as Decision) : picked,
       reply: text.trim().slice(0, 30),
       several: saysSeveral(text),
     };

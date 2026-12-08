@@ -23,7 +23,7 @@ export const REFERENTS_MAX = 4;
 export const REFERENT_LIFE_MS = 2 * 3_600_000;
 const GIST_CHARS = 90;
 /** The wording in use. */
-const REFERENT_STYLE: ReferentStyle = 'plain';
+const REFERENT_STYLE: ReferentStyle = 'clear';
 
 const clip = (t: string, n: number) => {
   const one = t.replace(/\s+/g, ' ').trim();
