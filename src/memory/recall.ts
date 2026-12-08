@@ -151,8 +151,12 @@ const TOP_K = 6;
 const VERIFY_MAX = 2;
 /** Model looks a count spends on the glances (seconds each on a phone). */
 const GLANCE_LOOKS = 12;
-/** A kept frame can come up to 8 s after a thing came into view (the sampler's longest gap). */
-const GLANCE_PAD_MS = 8_000;
+/**
+ * Glances this long before and after the sightings: a change is kept at once, so a few seconds
+ * cover a thing coming into view (8 s, the sampler's longest gap on a still scene, reached into
+ * the flock before and counted birds as sheep: video_count C3s, 8 Dec).
+ */
+const GLANCE_PAD_MS = 4_000;
 /** Lines heard this long before and after a moment go with it. */
 const HEARD_MS = 30_000;
 /** A count's evidence shows at most this many frames. */
@@ -162,6 +166,8 @@ export async function recallContext(
   question: string,
   look: LookArgs,
   deps: RecallDeps = phoneDeps,
+  /** A new step's status line (each count look in the glances is one). */
+  onStep?: (line: string) => void,
 ): Promise<RecallResult> {
   const now = deps.now();
   const sort = sortOf(look);
@@ -271,15 +277,27 @@ export async function recallContext(
   // A count looks at its best sightings every time, asking how many are in each: a picture that
   // holds none drops out (as a "no" would) and the most in one picture counts a group seen
   // together. No more looks than a check makes (VERIFY_MAX).
-  const countLooks = counting && !!deps.count;
+  // With the camera's glances (one small picture a second, kept an hour) a count is made over
+  // them instead (below): the kept frames are one per scene and miss things that pass in a few
+  // seconds (7 cars counted as 3, video_count C3, 8 Dec).
+  const spans =
+    counting && deps.count && deps.glances && what && !browsed
+      ? sightingSpans(matches, GLANCE_PAD_MS)
+      : [];
+  const glances: Glance[] = [];
+  for (const sp of spans)
+    glances.push(...((await deps.glances!(sp.from, sp.to).catch(() => [])) ?? []));
+  const glancing = glances.length >= 2;
+  const countLooks = counting && !!deps.count && !glancing;
   let inOnePicture: number | null = null;
-  const rejected = new Set<number>();
   if (
     plan.includes('verify') &&
     !browsed &&
     what &&
+    !glancing &&
     (countLooks || unsure || needsVerify(ranked, threshold))
   ) {
+    const rejected = new Set<number>();
     const checked: FrameHit[] = [];
     looked = 0;
     // One frame confirmed answers where or when; a count needs each one looked at. Each look is
@@ -322,18 +340,16 @@ export async function recallContext(
   // per scene and miss things that pass in a few seconds (7 cars counted as 3, video_count C3,
   // 8 Dec). Gemma counts in pictures spread over the sightings' spans; held views count once and
   // new ones are added as more come into view (glanceCount).
+  // Gemma counts in glances spread over the sightings' spans: held views count once and new
+  // ones are added as more come into view (glanceCount); none in any of them is none seen. Each
+  // look is a step of its own on the status line (the chat stops an answer silent for 2 minutes).
   let glanced = 0;
-  if (countLooks && deps.glances && what && ranked.length) {
-    const spans = sightingSpans(
-      matches.filter((m) => !rejected.has(m.id)),
-      GLANCE_PAD_MS,
-    );
-    const all: Glance[] = [];
-    for (const sp of spans)
-      all.push(...((await deps.glances(sp.from, sp.to).catch(() => [])) ?? []));
+  if (glancing) {
+    const all = glances;
     const picks = glancePicks(all, GLANCE_LOOKS);
     const counted: { at: number; n: number | null }[] = [];
     for (const [i, g] of picks.entries()) {
+      onStep?.(`Counting in picture ${i + 1} of ${picks.length}…`);
       const n = countReply(await deps.count!(g.path, what).catch(() => ''));
       console.log(`[recall] glance look ${i + 1}: ${n ?? 'no number'}`);
       counted.push({ at: g.at, n });
@@ -345,6 +361,10 @@ export async function recallContext(
     if (total != null && total > 0) {
       inOnePicture = total;
       glanced = picks.length;
+    } else if (total === 0) {
+      // Not one in any of them: nothing seen (the matches were like the words, not the thing).
+      ranked = [];
+      groups = [];
     }
   }
 

@@ -1130,6 +1130,13 @@ live_start() {
 capture_answer() {
   local id=$1 q=$2 before=$3
   mkdir -p "$ANS"
+  # An answer with pictures can leave the chat short of its end (the jump button shows): go to
+  # the latest message first, as a person would, or the words are below the screen (video_count
+  # C3b/C3s/C3l, 8 Dec: only the picture labels were read).
+  if has '^Scroll to the latest message$'; then
+    tap '^Scroll to the latest message$' >/dev/null
+    sleep 2
+  fi
   ftexts 2>/dev/null >"$ANS/$id.all"
   # The last lines on screen, in the log (the screenshots are artifacts; this reads without them).
   grep -v "^\s*$" "$ANS/$id.all" | tail -14 | cut -c1-300 | sed "s/^/  screen $id: /"

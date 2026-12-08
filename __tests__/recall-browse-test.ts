@@ -238,10 +238,10 @@ describe('a count over the glances (one small picture a second)', () => {
     path: `/f/y${i}.jpg`,
     text: '',
   }));
-  // A glance a second from 8 s before to 8 s after the kept frame: cars in view 1,1,2,2,1,2,2,1,…
-  const inView = [1, 1, 2, 2, 1, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+  // A glance a second from 4 s before to 4 s after the kept frame: cars in view 1,1,2,2,1,2,2,1,1.
+  const inView = [1, 1, 2, 2, 1, 2, 2, 1, 1];
   const glanceList = inView.map((_, i) => ({
-    at: now.getTime() - 68_000 + i * 1_000,
+    at: now.getTime() - 64_000 + i * 1_000,
     path: `/g/${i}.jpg`,
     change: 0.1,
   }));
@@ -254,6 +254,7 @@ describe('a count over the glances (one small picture a second)', () => {
   });
 
   test('new ones are added as they come into view, and the answer says about', async () => {
+    const steps: string[] = [];
     const r = await recallContext(
       'how many cars crossed the road?',
       lookArgs({ earlier: true, thing: 'car', count: true }),
@@ -262,11 +263,28 @@ describe('a count over the glances (one small picture a second)', () => {
         count,
         glances,
       }),
+      (line) => steps.push(line),
     );
-    expect(glances).toHaveBeenCalledWith(kept[0].at - 8_000, kept[0].at + 8_000);
-    // 1 → 2 (+1), 2 → 1 → 2 (+1): three cars from the counts alone.
+    expect(glances).toHaveBeenCalledWith(kept[0].at - 4_000, kept[0].at + 4_000);
+    // 1 → 2 (+1), 2 → 1 → 2 (+1): three cars from the counts alone; the kept frame is not counted.
     expect(r.count).toBe(3);
-    expect(r.promptPart).toContain('about 3 car seen (counted in 12 pictures');
+    expect(count).not.toHaveBeenCalledWith('/f/c.jpg', 'car');
+    expect(r.promptPart).toContain('about 3 car seen (counted in 9 pictures');
+    expect(steps[0]).toBe('Counting in picture 1 of 9…');
+  });
+
+  test('none in any glance: nothing seen', async () => {
+    const r = await recallContext(
+      'how many cars crossed the road?',
+      lookArgs({ earlier: true, thing: 'car', count: true }),
+      deps({
+        nearest: async () => [...kept, ...field].sort((a, b) => b.sim - a.sim),
+        count: jest.fn(async () => '0'),
+        glances,
+      }),
+    );
+    expect(r.count).toBe(0);
+    expect(r.none).toBe('matched');
   });
 
   test('no glances (an iPhone, or older than an hour): the kept frames count as before', async () => {

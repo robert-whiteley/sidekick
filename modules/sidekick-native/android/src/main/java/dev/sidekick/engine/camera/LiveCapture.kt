@@ -474,13 +474,7 @@ object LiveCapture {
     lastSamplerLogAt = now
     val dropped = sampler.droppedRepeat + sampler.droppedBlurred
     Log.i(TAG, "[sampler] kept=${sampler.kept} dropped=$dropped reason=repeat:${sampler.droppedRepeat},blurred:${sampler.droppedBlurred} of $framesSeen")
-    glances?.let { g ->
-      if (g.written == 0L) return@let
-      val (files, onDisk) = g.usage()
-      val kb = g.bytes / 1024.0 / g.written
-      // Cost of the glances: size per picture, per hour at one a second, and the CPU to scale and encode one.
-      Log.i(TAG, "[glance] written=${g.written} kb/frame=${"%.1f".format(kb)} mb/hour=${"%.0f".format(kb * 3600 / 1024)} encode ms/frame=${g.encodeMs / g.written} window=$files files ${onDisk / 1024} KB")
-    }
+    logGlances()
   }
 
   @Volatile private var lastFullEventAt = 0L
@@ -516,11 +510,21 @@ object LiveCapture {
 
   /** The glances between two times (at most [n], spread; all when [n] ≤ 0), oldest first: {at, path, change}. */
   fun glanceFrames(fromMs: Long, toMs: Long, n: Int): List<Map<String, Any>> {
+    safely { logGlances() }
     val inside = glances?.between(fromMs, toMs) ?: emptyList()
     val picked =
       if (n <= 0 || inside.size <= n) inside
       else List(n) { i -> inside[(i * (inside.size - 1).toDouble() / (n - 1).coerceAtLeast(1)).toInt()] }.distinct()
     return picked.map { mapOf("at" to it.at, "path" to it.path, "change" to it.change.toDouble()) }
+  }
+
+  /** Cost of the glances: size per picture, per hour at one a second, and the CPU to scale and encode one. */
+  private fun logGlances() {
+    val g = glances ?: return
+    if (g.written == 0L) return
+    val (files, onDisk) = g.usage()
+    val kb = g.bytes / 1024.0 / g.written
+    Log.i(TAG, "[glance] written=${g.written} kb/frame=${"%.1f".format(kb)} mb/hour=${"%.0f".format(kb * 3600 / 1024)} encode ms/frame=${g.encodeMs / g.written} window=$files files ${onDisk / 1024} KB")
   }
 
   /** 32×18 brightness grid for [FrameDedupe]. */
