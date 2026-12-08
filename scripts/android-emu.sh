@@ -476,6 +476,7 @@ flow_backup() {
       tap '^Set passphrase$'
       wait_for '^Change passphrase$' 60 && break
     done
+    sleep 5
     stage 'after Set passphrase'
     has '^Change passphrase$' || return 1
   fi
@@ -484,6 +485,9 @@ flow_backup() {
   stage 'after Save a backup file'
   # The system folder picker: "Use this folder", then the "Allow" of its dialog.
   if wait_for '(?-i:USE THIS FOLDER|Use this folder)' 60; then
+    # The picker opens at the storage root, which it refuses: go into Documents first.
+    tap '^Documents$'
+    sleep 3
     tap '(?-i:USE THIS FOLDER|Use this folder)'
     sleep 2
     has '^(Allow|ALLOW)$' && tap '^(Allow|ALLOW)$'
