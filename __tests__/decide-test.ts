@@ -387,6 +387,7 @@ describe("a line the microphone heard with Sidekick's name", () => {
     expect(heardLine({ heard: ' Hey Sidekick, hi ', called: true, voice: 'owner' })).toEqual({
       line: 'hi',
       voice: 'owner',
+      named: true,
     });
     expect(heardLine({ heard: 'yes', called: false, voice: 'owner' })).toBeUndefined();
     expect(heardLine({ heard: 'Hey Sidekick', called: true })?.voice).toBe('unknown');
@@ -404,5 +405,20 @@ describe("a line the microphone heard with Sidekick's name", () => {
     expect(line('Sidekick is a daft name for a dog')).toBe('Sidekick is a daft name for a dog');
     expect(line('Hey Sidekick')).toBe('Hey Sidekick');
     expect(line('Hi Jarvis, set a timer', 'Hi Jarvis')).toBe('set a timer');
+  });
+  // The cut name is said, in the line's own words: the model reads a bare "text Sam ..." as talk
+  // to someone else otherwise (Pixel 5 bench, heard-text-sam).
+  it('says a line whose wake phrase was cut was said to Sidekick by name', () => {
+    const named = heardLine({ heard: 'Hey Sidekick, text Sam hi', called: true, voice: 'owner' });
+    const prompt = decidePrompt('', undefined, false, false, false, [], false, named);
+    expect(prompt).toContain('said to you by name');
+    // Said by name, it is a request to Sidekick: ignore is not offered for it.
+    expect(prompt).not.toContain('ignore:');
+    expect(parseClassify('ignore', DECIDE_TOOLS, false)).toEqual({ kind: 'answer' });
+    const bare = heardLine({ heard: 'Sidekick is a daft name', called: true, voice: 'owner' });
+    expect(bare?.named).toBeUndefined();
+    const barePrompt = decidePrompt('', undefined, false, false, false, [], false, bare);
+    expect(barePrompt).not.toContain('said to you by name');
+    expect(barePrompt).toContain('ignore:');
   });
 });

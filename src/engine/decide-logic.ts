@@ -321,6 +321,12 @@ export type Heard = {
    * follow-up window): the line is taken as said to Sidekick unless the model says otherwise.
    */
   reply?: boolean;
+  /**
+   * The line opened with the wake phrase, which was cut (withoutWake): it was said to Sidekick by
+   * name, so ignore is not offered for it (a bare "text Sam ..." was ignored as talk to someone
+   * else, Pixel 5 d00fc85; the sorter's own words, "ignore, answer, message", were no better).
+   */
+  named?: boolean;
 };
 
 /**
@@ -389,10 +395,13 @@ export function heardLine(
   },
   wakePhrase?: string,
 ): Heard | undefined {
-  const line = withoutWake(e.heard?.trim() ?? '', wakePhrase);
+  const raw = e.heard?.trim() ?? '';
+  const line = withoutWake(raw, wakePhrase);
   if (!line || (!e.called && !e.followUp)) return undefined;
   const voice = e.voice === 'owner' || e.voice === 'unsure' ? e.voice : 'unknown';
-  return e.called ? { line, voice } : { line, voice, reply: true };
+  return e.called
+    ? { line, voice, ...(line !== raw ? { named: true } : {}) }
+    : { line, voice, reply: true };
 }
 
 /**
@@ -526,7 +535,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'memory: a question about my own life that my saved memories answer: what I heard, said, ' +
     'did or noted, people I know, and recaps.\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not the number or email of someone in my contacts.\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not a person’s phone number or email (that is contact_number).\n' +
         'news: the latest news or headlines, in general or on a topic.\n'
       : '') +
     'Or the phone tool that does what I ask (only when I want the phone to do that now):\n' +
@@ -663,7 +672,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
     'memory: about my own life from my saved memories (what I said, did or noted, people I ' +
     'know).\n' +
     (lookup
-      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not facts that stay the same, not the number or email of someone in my contacts.\n' +
+      ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not facts that stay the same, not a person’s phone number or email (that is contact_number).\n' +
         'news: the latest news or headlines.\n'
       : '') +
     'Or the phone tool that does what I ask now:\n' +
@@ -723,7 +732,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Zoom out and set a 10 second self-timer', 'camera_setting'],
   ["Don't listen in for a while", 'listening'],
   ['Let me know when a dog comes into view', 'watch'],
-  ['Repeat that please', 'repeat'],
   // Phone check (Pixel 5, d00fc85): a jump of seconds set a timer or repeated the last reply, "cancel
   // all my timers" turned off an alarm, a contact's number went to a web lookup.
   ['Go back half a minute in this song', 'media'],
@@ -736,12 +744,9 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Find the latest PDF from my landlord', 'find_on_phone'],
   ['Play back what Tom said in the meeting', 'play_recording'],
   ['Get me a taxi to the station', 'ride'],
-  // Asking whether a switch is on reads it; it went to phone_setting (cloud bench, 5 Dec).
-  ['Is the hotspot switched on?', 'phone_info'],
   ['Text me a short poem', 'answer'],
   ['How does a timer app work?', 'answer'],
-  ['Explain how vaccines work', 'answer'],
-  ['How do I work out the area of a circle?', 'answer'],
+  ['Give me a fun fact about otters', 'answer'],
   ["What's 15% of 80?", 'calculate'],
   // The weekday of a date is the phone's sum: the sorter wrote "Thursday" for "What day of the
   // week was 29 February 2025?" (a date that doesn't exist) and the answer was a day off for 25
@@ -749,18 +754,15 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Which day of the week was 3 March 1987?', 'date'],
   // A word problem about times is answered, not a calendar or a sum (with all of wave 2 the
   // meeting-end and train questions went to calendar and calculate; cloud bench, 30 Nov).
-  ['My flight leaves at 6:10 and takes 3 hours 20 minutes. When do I land?', 'answer'],
+  ['A flight leaves at 6:10 and takes 3 hours. When does it land?', 'answer'],
+  ['Make a 10 second video of a dragon', 'answer'],
   ['What is the price of gold right now?', 'lookup'],
   ["What's in the news about AI today?", 'news'],
   ['When does my insurance renew?', 'memory'],
   // Files read earlier or on the phone are not the web (emulator h2h F08, F13: both went to lookup).
   ['Which of my two Acme invoices is bigger?', 'find_on_phone'],
-  ['What did that rowing club letter say the fee was?', 'memory'],
-  ['Email me a list of fun facts', 'answer'],
-  ['My timer went off late yesterday', 'answer'],
-  ['What does the word reminder mean?', 'answer'],
+  ['What did that club letter say the fee was?', 'memory'],
   ['In ten minutes tell me a joke', 'routine'],
-  ['Who wrote Hamlet?', 'answer'],
   ['Close the interpreter', 'interpreter'],
   ['Delete everything from today', 'app_setting'],
   ['What did I eat on Sunday?', 'memory'],
@@ -773,10 +775,8 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['List the people you have saved', 'show_saved'],
   ['What was in the picture I sent a minute ago?', 'last_photo'],
   ['What can you see at the moment?', 'look'],
-  ['Where did I put my wallet?', 'look'],
   ['How many cyclists did I pass?', 'look'],
   ['What else are you able to do?', 'help'],
-  ['Your replies sound scripted', 'feedback'],
   // Its own settings for a goal, and itself as the phone's assistant (sorter misses, wave 1).
   ['Which of your settings should I change so you answer faster?', 'help'],
   ['Be this phone’s assistant app from now on', 'app_setting'],
@@ -836,11 +836,13 @@ export function decidePrompt(
 ): string {
   const lines = [
     ...extra.map((t) => `${t.name}: ${t.desc}\n`),
-    ...(heard ? [heard.reply ? REPLY_IGNORE_LINE : IGNORE_LINE] : []),
+    ...(heard && !heard.named ? [heard.reply ? REPLY_IGNORE_LINE : IGNORE_LINE] : []),
   ];
   const how = heard?.reply
     ? 'heard by the microphone just after your answer'
-    : 'heard by the microphone';
+    : heard?.named
+      ? 'heard by the microphone, said to you by name'
+      : 'heard by the microphone';
   const also = lines.length ? `Also for this request:\n${lines.join('')}` : '';
   // The state of the app goes with a heard line too: "Hey Sidekick, what does this sign say?"
   // with the live camera on was sorted with no word of the camera and ignored, 3 of 3 (Pixel 5,

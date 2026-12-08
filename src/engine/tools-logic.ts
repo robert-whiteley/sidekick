@@ -135,7 +135,7 @@ export const LENS_TOOL: ToolSpec = {
  */
 export const PICTURE_TOOL: ToolSpec = {
   name: 'make_picture',
-  desc: 'draw, paint or make a new picture or image (not a chart, not a video)',
+  desc: 'draw or paint a still picture or image (not a chart, never a video or animation)',
   kind: 'info',
   args: {
     prompt: req('what to draw, in English, with style words (photo, cartoon, watercolour…)'),
@@ -347,8 +347,8 @@ export const TOOLS: ToolSpec[] = [
     // Sidekick's own data (last_photo, show_saved).
     desc:
       "find a photo, screenshot, document or file in the phone's own gallery and folders (not " +
-      "Sidekick's memory, saved people or the photos taken in this chat) and say what it shows " +
-      'or says, e.g. the latest invoice and its total',
+      "Sidekick's memory or the photos taken in this chat) and say what it shows or says, " +
+      'e.g. the latest invoice and its total',
     kind: 'info',
     args: {
       what: req('what to look for, in a few words'),
@@ -362,7 +362,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Sidekick's own latest photo (assistant.ts looks at it again), never the phone's gallery.
     name: 'last_photo',
-    desc: 'a question about the photo I just took or sent in this chat (the last photo taken here in Sidekick)',
+    desc: 'a question about the photo I just took or sent in this chat',
     kind: 'info',
     args: {},
   },
@@ -370,8 +370,8 @@ export const TOOLS: ToolSpec[] = [
     // The Memory screen's pages (src/app/memory): the page opens from a button under the reply.
     name: 'show_saved',
     desc:
-      'show what Sidekick itself has saved in its Memory pages: the people it knows from my ' +
-      'conversations, facts about me, to-dos, notes, the timeline, saved items',
+      'show what Sidekick has saved in its Memory pages: people, facts about me, to-dos, notes, ' +
+      'the timeline, saved items',
     kind: 'info',
     args: { page: oneOf([...MEMORY_PAGES], true) },
   },
@@ -403,8 +403,8 @@ export const TOOLS: ToolSpec[] = [
     desc: 'send someone a text/WhatsApp/Telegram/Signal message',
     kind: 'action',
     args: {
-      to: req('person'),
-      text: req('message, written as me'),
+      to: req('who gets it: one person, not the contact whose number is sent'),
+      text: req('message, written as me (a short lead-in when only a number is sent)'),
       app: oneOf(['whatsapp', 'sms', 'telegram', 'signal', 'auto']),
       with_contact: s('a contact whose number is part of the message'),
       attach: ATTACH,
@@ -456,7 +456,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'reply_message',
-    desc: 'reply to a chat message I got (the one just read out, or from someone)',
+    desc: 'reply to a chat message I got (just read out, or from someone)',
     kind: 'action',
     args: { text: req('reply, written as me'), to: s('person, if said') },
   },
@@ -479,7 +479,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'calendar',
     // "On a day or in a week" took "What day of the week is Christmas Day?" from the date tool
     // (cloud bench, 29 Nov).
-    desc: 'say what is in my own calendar: the events, appointments and meetings I have at some time, or when one of mine is',
+    desc: 'say what is in my calendar: events, appointments and meetings at some time, or when one is',
     kind: 'info',
     args: {
       when: s('the day or time span as said, e.g. today, tomorrow, Friday, this week'),
@@ -523,7 +523,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'calls',
-    desc: 'who called or phoned me: missed calls and call history',
+    desc: 'who called or phoned me, today or on a day: missed calls and call history',
     kind: 'info',
     args: { from: s('person, as said'), missed: bool(false), when: s('time words') },
   },
@@ -882,10 +882,9 @@ export const TOOLS: ToolSpec[] = [
     name: 'app_setting',
     desc:
       "say or change one of Sidekick's own settings (privacy, listening, online lookup, " +
-      'consent, app lock, keep periods, voices, connections, models, routines, making ' +
-      'Sidekick (yourself) the phone’s assistant app), list a part of ' +
-      'Settings, or delete what Sidekick has saved in memory (the last hour, today, everything ' +
-      'with all models). Not the phone’s own settings, and not clearing the chat',
+      'consent, app lock, keep periods, voices, connections, models, routines, being ' +
+      'the phone’s assistant app), list a part of Settings, or delete what Sidekick has saved ' +
+      'in memory (the last hour, today, everything). Not the phone’s own settings, not clearing the chat',
     kind: 'action',
     args: {
       do: oneOf([...SETTING_OPS]),
@@ -903,7 +902,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'missed',
-    desc: 'short summary of my unread notifications (what I missed), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
+    desc: 'summary of my unread notifications (what I missed), by person and app; or look in them for what I ask (a parcel, an appointment); or clear, snooze them',
     kind: 'info',
     args: {
       about: s('what to find'),
@@ -951,7 +950,7 @@ export const TOOLS: ToolSpec[] = [
     // The phone works the weekday out; the model's own guess was a day off ("25 December 2026
     // is a Thursday", a Friday) and gave a weekday to 29 February 2025 (phone, vc16, 1 Dec).
     name: 'date',
-    desc: "today's date, which weekday any date is (or whether the date exists), the date some days or months before or after a date (a notice period, a lease), days until or since a date I give (not a person’s birthday: that is birthdays), leap years, days in a month",
+    desc: "today's date, which weekday any date is (or whether the date exists), the date some days or months before or after a date (a notice period, a lease), days until or since a date I give (not a birthday), leap years, days in a month",
     kind: 'info',
     args: {
       ask: oneOf(
@@ -1040,7 +1039,7 @@ export const TOOLS: ToolSpec[] = [
   {
     // Answered by the model from the app guide and the app's state now (app-guide.ts).
     name: 'help',
-    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what a setting does or which to change for a goal (longer battery, speed, privacy), or its own state: version, updates, what’s new, models, storage and memory use, permissions, what it just showed',
+    desc: 'a question about Sidekick itself: what it can do, how its own buttons, screens and features work, what a setting does or which to change for a goal (battery, speed), or its own state: version, updates, what’s new, models, storage use, permissions, what it just showed',
     kind: 'info',
     args: {
       // Required, so the reply's example shows it: left optional, the model wrote other shapes
@@ -1094,7 +1093,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'contact_number',
-    desc: 'my contacts: who is called a name, a person’s phone number or email',
+    desc: 'my contacts: who is called a name, a person’s phone or mobile number or email (never a web lookup)',
     kind: 'info',
     args: { name: req() },
   },
@@ -1162,9 +1161,9 @@ export const TOOLS: ToolSpec[] = [
     // list", "Recap my day" and "What did I do yesterday?" (cloud bench, 29 Nov): the line
     // now says it is a question about the assistant's own past actions.
     desc:
-      'did you do it, and what have you done: asks you, the assistant, whether or what you ' +
-      'already added, sent, set, changed or deleted for me, from your own record (not what I ' +
-      'did myself or my day, and not doing it now)',
+      'did you do it, and what have you done: whether or what you already added, sent, set, ' +
+      'changed or deleted for me, from your own record (not what I did myself or my day, not ' +
+      'doing it now)',
     kind: 'info',
     args: {
       from: when('start, if a time is meant'),
