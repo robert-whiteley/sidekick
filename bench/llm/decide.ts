@@ -665,9 +665,8 @@ const DEVICE: [string, string, string[], Partial<Item>][] = [
   ['file-ans-what', 'What does this document say about refunds?', ['answer'], { file: true }],
   ['file-ans-quiz', 'Quiz me on this chapter', ['answer'], { file: true }],
   // A file docked from earlier is not what every later question is about (Pixel: "Where did I
-  // park?" answered from a story). My own life or the web is sorted as without a file.
+  // park?" answered from a story). My own life is sorted as without a file; a web pick still reads the file (F01).
   ['file-away-memory', 'Where did I park?', ['answer'], { file: true }],
-  ['file-away-lookup', 'What is the price of gold right now?', ['lookup'], { file: true }],
   ['file-ans-photo', 'How much did I spend in total?', ['answer'], { photo: true }],
   // Several photos or files sent with one request (many-inputs.ts): the sorter sees a photo or a
   // file attached, as with one.

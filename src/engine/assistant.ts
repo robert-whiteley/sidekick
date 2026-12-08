@@ -1289,10 +1289,12 @@ async function answerRequest(
     }
     if (locked) return done(UNLOCK_FIRST);
     if (opts?.attached) {
-      // The model sorted the request as my own life or the web, not the file ("Where did I park?"
+      // The model sorted the request as my own life, not the file ("Where did I park?"
       // with a story still docked, Pixel): the file is not what it is about, so it is let go and
-      // the request is answered as it would be without one. Anything else is about the file.
-      const away = decision.kind === 'lookup' || (decision.kind === 'answer' && !!decision.memory);
+      // the request is answered as it would be without one. Anything else is about the file: a
+      // question about its text can read like a general one, and sent to the web (emulator h2h F01,
+      // F02) it would drop the file wrongly.
+      const away = decision.kind === 'answer' && !!decision.memory;
       if (!away) {
         console.log(`[decide] about the attached file`);
         return { text: '', usedPhoto: null, sources: [], ms: 0, ttftMs: 0, notTool: true };
