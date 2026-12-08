@@ -427,21 +427,27 @@ test('the microphone refused: the button goes back, says why, and the next tap a
   await stopDictating();
 });
 
-test('a tapped mic keeps listening through a long pause: no timer ends it for minutes', async () => {
+test('a tapped mic keeps listening through a pause, and ends by itself when it stays quiet (the words stay)', async () => {
   jest.useFakeTimers();
   try {
     mockPtt.stop.mockClear();
+    mockPtt.stop.mockResolvedValue({ text: 'buy milk', voice: null });
     await render(<AskScreen />);
     await screen.findByText('Level 2, by the lift.');
     await tapMic();
-    // 1.0.1 ended a tapped mic after 12 s, cutting spoken messages off mid-sentence.
+    await heard('buy');
+    // 1.0.1 ended a tapped mic after 12 s, cutting spoken messages off mid-sentence: 20 s is fine.
     await act(async () => {
-      jest.advanceTimersByTime(5 * 60_000);
+      jest.advanceTimersByTime(20_000);
     });
     expect(screen.getByLabelText('Stop dictating')).toBeTruthy();
     expect(mockPtt.stop).not.toHaveBeenCalled();
-    await stopDictating();
+    // A dictation nobody ends stops on its own once quiet (8 Dec: one ran 10 minutes in a room).
+    await act(async () => {
+      jest.advanceTimersByTime(15_000);
+    });
     expect(mockPtt.stop).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText('Stop dictating')).toBeNull();
   } finally {
     jest.useRealTimers();
   }
