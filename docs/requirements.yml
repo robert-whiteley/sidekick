@@ -25,6 +25,17 @@
 # without installing packages.
 version: 1
 requirements:
+  # ---------------------------------------------------------------- dictation punctuation (9 Dec 2026)
+  - id: dictation-punctuation-capitals
+    req: 'Dictation, Listening lines and live captions come out with capitals and punctuation on Android and iPhone, using the most accurate on-device speech-to-text that allows commercial use'
+    source: '2026-12-09'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'file: modules/sidekick-native/ios/Speech.swift'
+      - 'doc: docs/BENCH.md'
+    device: 'docs/retest/feat-dictation-punctuation.md: 1. Dictate on the Pixel 5'
+    note: 'Android already uses Parakeet TDT 0.6B v2 (CC BY 4.0), which writes capitals and punctuation itself (checked 9 Dec on the laptop: "Well, I don''t wish to see it any more, observed Phebe, ..."); no model change. The iPhone path (SFSpeechRecognizer, on device) had addsPunctuation off, so it wrote none; now on. The phone rows check latency, accuracy and that punctuation shows.'
   # ---------------------------------------------------------------- rich answers (7 Dec 2026)
   - id: backup-file-format-check
     req: '"Save a backup file" makes a backup on every Android version: the format check before a backup must pass on the Pixel 5, and when it fails the log names which check and why'

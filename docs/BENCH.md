@@ -3807,3 +3807,20 @@ Caveats: runner CPU, not a Pixel; live web differs between runs; one sample per 
 is regex, so it under-counts good paraphrase; KNOWLEDGE_CUTOFF ('January 2025') for the
 Online-off answer is an assumption, not measured. The task hand-off is a seam
 (src/engine/deep-handoff.ts) until the tasks branch registers it; until then deep runs inline.
+
+## Speech-to-text choice and punctuation (9 Dec 2026, laptop CPU, branch claude/asr-choice)
+
+Today: Android uses Parakeet TDT 0.6B v2 int8 (482 MB download, CC BY 4.0, sherpa-onnx offline, CPU, English; v3 for other European languages) for dictation, Listening and captions, re-decoding the growing clip about every 0.7 s for live words. It writes capitals and punctuation itself: the sherpa-onnx 2.0.3 python run on its test clip gave "Well, I don't wish to see it any more, observed Phebe, turning away her eyes. It is certainly very like the old portrait." (7.4 s clip, 5.1 s cold on 4 laptop threads). iPhone uses SFSpeechRecognizer on device (Apple, no download) with `addsPunctuation` unset, which is off: no punctuation. Fixed by setting it (iOS 16+).
+
+| Option | Open ASR avg WER (English) | Punctuation and capitals | Streaming | Size | Licence | Verdict |
+|---|---|---|---|---|---|---|
+| Parakeet TDT 0.6B v2 (current, Android) | 6.05 (leaderboard) | yes | no (re-decode) | 482 MB | CC BY 4.0 | keep: best accuracy |
+| Whisper large-v3 | 7.44 | yes | no | over 1 GB | MIT | worse, far slower |
+| Whisper turbo / small / base | worse than v3 on average; earlier run in this file: small 17x slower than Parakeet ja path for turbo | yes | no | 375 MB small | MIT | not better |
+| Moonshine tiny/base | about 10 to 12 (paper figures, not re-run) | no (lowercase) | no | tens of MB | MIT | smaller, less accurate, would need a punctuation model |
+| sherpa-onnx streaming zipformer | clearly worse than Parakeet | no | yes | 70 to 300 MB | Apache-2.0 | not better |
+| iOS SFSpeechRecognizer on device | not published | yes with addsPunctuation | yes | 0 | system | keep on iPhone, punctuation on |
+| Android SpeechRecognizer on device | not published | varies by phone | yes | 0 | system | not controllable, not adopted |
+| Punctuation model after ASR (sherpa-onnx CT-transformer) | n/a | yes (Chinese/English) | n/a | about 80 MB | check | not needed on Android |
+
+Sources: Open ASR Leaderboard (arxiv.org/abs/2510.06961, huggingface.co/blog/open-asr-leaderboard). Moonshine, small and base rows are from the earlier benches in this file and model cards, not re-measured here. Decision: no model change. Phone latency and accuracy rows are in docs/retest/feat-dictation-punctuation.md.
