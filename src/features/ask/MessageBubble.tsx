@@ -290,9 +290,9 @@ const Bubble = memo(function Bubble({
           </AppText>
         </View>
       ) : null}
-      {!user && m.part ? (
-        // One of several things asked at once: which part this reply is for.
-        <AppText variant="bodySmall" style={{ color: theme.muted }}>
+      {!user && m.part && m.part.of > 1 ? (
+        // One of several things asked at once: which part this reply is for (nothing for one).
+        <AppText variant="bodySmall" numberOfLines={1} style={{ color: theme.muted }}>
           {`${m.part.index + 1} of ${m.part.of} · ${m.part.question}`}
         </AppText>
       ) : null}
