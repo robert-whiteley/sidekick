@@ -24,7 +24,7 @@ if [ "$BENCH" = vision ] && [ ! -f "$OUT/vision-cases.json" ]; then
   "$PY" -I "$HERE/vision_photos.py" "$OUT"
 fi
 # A chat's question takes several passes in turn (reply, sorter, answer): one round each.
-for round in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+for round in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do
   BENCH_DIR="$OUT" npx jest --ci --silent --testMatch "<rootDir>/bench/llm/$BENCH.ts" >"$OUT/jest-$round.log" 2>&1 ||
     { cat "$OUT/jest-$round.log"; exit 1; }
   n=$("$PY" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["items"]))' "$OUT/pending.json")
@@ -33,7 +33,7 @@ for round in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
   echo "round $round: $n prompts"
   "$PY" -I "${ASK:-$HERE/ask.py}" "$MODEL" "$OUT" "$@"
 done
-[ "$n" = 0 ] || { echo "still pending after 16 rounds" >&2; exit 1; }
+[ "$n" = 0 ] || { echo "still pending after 24 rounds" >&2; exit 1; }
 if [ -n "${PART:-}" ]; then
   [ -f "$OUT/replies.json" ] || echo '{}' >"$OUT/replies.json" # a part with none of the cases
   echo "$BENCH part $PART: $("$PY" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$OUT/replies.json") replies"
