@@ -286,7 +286,6 @@ export function statusPart(part: StatusPart, lines: string[]): string {
 export const ANDROID_PERMISSION_NAMES: Record<string, string> = {
   'android.permission.RECORD_AUDIO': 'microphone',
   'android.permission.CAMERA': 'camera',
-  'android.permission.ACCESS_FINE_LOCATION': 'precise location',
   'android.permission.ACCESS_COARSE_LOCATION': 'approximate location',
   'android.permission.ACCESS_BACKGROUND_LOCATION': 'location in the background',
   'android.permission.POST_NOTIFICATIONS': 'showing notifications',

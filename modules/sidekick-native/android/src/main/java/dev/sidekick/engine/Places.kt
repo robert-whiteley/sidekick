@@ -79,8 +79,9 @@ object Places {
   private var parkedPending = false
 
   fun hasPermission(ctx: Context): Boolean =
-    ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-      ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    // Approximate location is all the app asks for (ACCESS_FINE_LOCATION is blocked in app.json):
+    // town names need a few km, and balanced-power requests work with only this granted.
+    ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
   private fun offer(loc: Location) {
     val cur = last

@@ -73,10 +73,7 @@ const openAppSettings = async (): Promise<'later'> => {
   return 'later';
 };
 
-const LOCATION_PERMISSIONS = [
-  'android.permission.ACCESS_COARSE_LOCATION',
-  'android.permission.ACCESS_FINE_LOCATION',
-] as const;
+const LOCATION_PERMISSIONS = ['android.permission.ACCESS_COARSE_LOCATION'] as const;
 
 const CONTACT_PERMISSIONS = [
   'android.permission.READ_CONTACTS',

@@ -58,11 +58,11 @@ export async function askLocationPermission(): Promise<boolean> {
   if (Platform.OS !== 'android') return false;
   if (SidekickNative.hasLocationPermission()) return true;
   return whileAsking(async () => {
-    const r = await PermissionsAndroid.requestMultiple([
+    // Approximate location only: town names do not need a precise fix.
+    const r = await PermissionsAndroid.request(
       PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
-      PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-    ]);
-    return Object.values(r).some((v) => v === PermissionsAndroid.RESULTS.GRANTED);
+    );
+    return r === PermissionsAndroid.RESULTS.GRANTED;
   });
 }
 

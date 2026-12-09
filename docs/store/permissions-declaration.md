@@ -42,8 +42,8 @@ Not forms, so nothing to submit (and why):
 Also due, but not from this area (reported by third-party sites on Play's 2026 announcements; I could
 not open Play's own pages, so confirm on the Console before relying on it): from **27 Jan 2027** an
 app that targets Android 17 (API 37) or higher may request READ_CONTACTS only with a Play Console
-declaration that the Contact Picker cannot do the job, and ACCESS_FINE_LOCATION gets a declaration
-too. Check the `targetSdkVersion` the next Expo SDK sets before then. Sidekick reads contacts by
+declaration that the Contact Picker cannot do the job. (ACCESS_FINE_LOCATION would get one too,
+but Sidekick does not request it: it asks only for approximate location.) Check the `targetSdkVersion` the next Expo SDK sets before then. Sidekick reads contacts by
 name for "text Sam", so it would need the declaration, not the picker.
 
 Other changes seen in Play's July and October 2026 announcements (search results only): phone-call
