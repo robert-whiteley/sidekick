@@ -94,6 +94,9 @@ final class PushToTalk {
     let req = SFSpeechAudioBufferRecognitionRequest()
     req.requiresOnDeviceRecognition = true
     req.shouldReportPartialResults = true
+    // Off by default: without this the iPhone's text has no commas, full stops or question marks
+    // (iOS 16+; the app targets 16.4). Android's Parakeet writes them itself.
+    req.addsPunctuation = true
     setRequest(req)
     text = ""
     utteranceEnded = false
