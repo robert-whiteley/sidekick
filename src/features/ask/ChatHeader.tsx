@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { TaskRing } from './TaskRing';
 import type { ChatTheme } from './theme';
 import { OnlineBadge } from './WebLookupUi';
@@ -63,7 +63,7 @@ export function ChatHeader({
   const [context, setContext] = useState(false);
   // iPhone apps can't listen in the background (ADR 0006): there, Context is seeing only.
   const hearingOk = Platform.OS !== 'ios';
-  const item = (label: string, run: () => void) => (
+  const item = (label: string, icon: IconName, run: () => void) => (
     <Tappable
       key={label}
       hitSlop={0}
@@ -74,6 +74,7 @@ export function ChatHeader({
         run();
       }}
     >
+      <Icon name={icon} size={20} color={theme.icon} />
       <AppText style={{ color: theme.text }}>{label}</AppText>
     </Tappable>
   );
@@ -172,10 +173,10 @@ export function ChatHeader({
             testID="header-menu"
             style={[styles.menu, { backgroundColor: theme.card, borderColor: theme.border }]}
           >
-            {onNewChat ? item('New chat', onNewChat) : null}
-            {item('Memory', () => router.push('/memory'))}
-            {item('Live captions', () => router.push('/captions'))}
-            {item(offRecord ? 'Leave Off the record' : 'Off the record', () =>
+            {onNewChat ? item('New chat', 'edit', onNewChat) : null}
+            {item('Memory', 'history', () => router.push('/memory'))}
+            {item('Live captions', 'listen', () => router.push('/captions'))}
+            {item(offRecord ? 'Leave Off the record' : 'Off the record', 'offRecord', () =>
               onOffRecord(!offRecord),
             )}
           </View>
@@ -278,7 +279,13 @@ const styles = StyleSheet.create({
     minWidth: 200,
     elevation: 4,
   },
-  item: { paddingHorizontal: space.lg, paddingVertical: space.md },
+  item: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+  },
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
