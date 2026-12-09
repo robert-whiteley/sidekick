@@ -36,6 +36,9 @@ import { ftsQuery, fuseRankings } from '@/memory/search-logic';
 import { parseTimeRange } from '@/memory/time-range';
 import {
   leadText,
+  CHECK_SYSTEM,
+  checkPrompt,
+  isYes,
   PLAN_SYSTEM,
   searchWithRetry,
   windowWords,
@@ -246,6 +249,15 @@ export async function findOnPhone(
           ? { files: fileSearch, gallery: photoSearch }
           : { gallery: photoSearch, files: fileSearch },
     plan: (prompt) => ask(prompt, PLAN_SYSTEM, 32),
+    // A match from other words is read by the model against the request before it is shown.
+    verify: async (f) =>
+      isYes(
+        await ask(
+          checkPrompt(question, `${f.title}. ${(f.excerpt ?? '').slice(0, 240)}`),
+          CHECK_SYSTEM,
+          3,
+        ),
+      ),
   });
   const found = orderFound(outcome.items, req.newest, k);
   console.log(

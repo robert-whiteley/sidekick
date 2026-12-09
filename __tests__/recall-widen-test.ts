@@ -86,7 +86,14 @@ test('another way to say it: the model chooses, and the frames are searched agai
 test('another place: the phone’s gallery, when the model says so', async () => {
   const plan = jest.fn(async () => '2 train');
   const gallery = jest.fn(async () => ({ path: '/g/train.jpg', at: train.at, strong: true }));
-  const d = deps({ plan, gallery, nearest: async () => crowd, nearestFast: async () => crowd });
+  const look = jest.fn(async (p: string) => (p.startsWith('/g/') ? 'Yes' : 'No'));
+  const d = deps({
+    plan,
+    gallery,
+    look,
+    nearest: async () => crowd,
+    nearestFast: async () => crowd,
+  });
   const r = await recallContext(
     'latest photo of a train',
     lookArgs({ earlier: true, thing: 'train' }),
@@ -94,6 +101,26 @@ test('another place: the phone’s gallery, when the model says so', async () =>
   );
   expect(r.images).toEqual(['/g/train.jpg']);
   expect(r.promptPart).toContain('not in what the camera kept');
+});
+
+test('a gallery photo from other words that the look does not confirm is not shown', async () => {
+  const plan = jest.fn(async () => 'train');
+  const gallery = jest.fn(async () => ({ path: '/g/x.jpg', at: train.at, strong: true }));
+  const look = jest.fn(async () => 'No');
+  const d = deps({
+    plan,
+    gallery,
+    look,
+    nearest: async () => crowd,
+    nearestFast: async () => crowd,
+  });
+  const r = await recallContext(
+    'latest photo of a train',
+    lookArgs({ earlier: true, thing: 'train' }),
+    d,
+  );
+  expect(r.none).toBe('matched');
+  expect(r.images ?? []).not.toContain('/g/x.jpg');
 });
 
 test('nothing anywhere: it says so, with what was tried, and shows no invented match', async () => {

@@ -219,7 +219,25 @@ export type Outcome<T> = {
   tried: string[];
   /** Model calls made to decide the second tries. */
   calls: number;
+  /** Checks of a match reached through the model's words (see [verify]). */
+  checks: number;
 };
+
+/** The question that checks a match from other words: is it really what was asked for? */
+export function checkPrompt(question: string, found: string): string {
+  return (
+    `Request: ${question.trim().slice(0, 200)}\nFound: ${found.trim().slice(0, 300)}\n` +
+    'Is the found item exactly what the request asks for, not just something alike? Answer only yes or no.'
+  );
+}
+
+export const CHECK_SYSTEM = 'You check a search result. Answer only yes or no.';
+
+/** A yes or no reply: yes only when it starts with yes. */
+export const isYes = (reply: string) => /^\W*yes\b/i.test(reply.trim());
+
+/** The most matches from the model's words that are checked: a third is not trusted. */
+export const CHECK_MAX = 2;
 
 /**
  * Searches [first] for [query]; when that comes up empty (or only with the nearest), the wider
@@ -236,6 +254,12 @@ export async function searchWithRetry<T>(a: {
   first: SourceName;
   sources: Partial<Record<SourceName, SearchFn<T>>>;
   plan?: ((prompt: string) => Promise<string>) | null;
+  /**
+   * Whether a match found with the model's other words really is what was asked for (the app
+   * asks the model about the top hit, as the picture checks do). Without it such a match is not
+   * trusted at all: a look-alike found through a loose word is worse than "not found".
+   */
+  verify?: ((item: T, source: SourceName) => Promise<boolean>) | null;
   budget?: Budget;
   ladder?: boolean;
 }): Promise<Outcome<T>> {
@@ -270,8 +294,10 @@ export async function searchWithRetry<T>(a: {
     how: r.how.window || r.how.source !== first || r.how.query !== a.query ? r.how : null,
     tried,
     calls,
+    checks,
   });
 
+  let checks = 0;
   const firstTry = await run(first, a.query, a.win, null);
   let weak = firstTry && firstTry.items.length ? firstTry : null;
   if (firstTry?.strong) return done(firstTry, 0);
@@ -303,15 +329,21 @@ export async function searchWithRetry<T>(a: {
           source === first ? 'everything I have' : null,
           true,
         );
-        if (r?.strong) return done(r, calls);
+        if (r?.strong) {
+          // A match from other words has to pass a check, and only a few are checked.
+          if (!a.verify || checks >= CHECK_MAX) continue;
+          checks++;
+          if (await a.verify(r.items[0], source).catch(() => false)) return done(r, calls);
+          continue;
+        }
         if (!weak && r?.items.length) weak = r;
       }
     }
   }
   // Nothing real: the nearest of what was seen, marked as only that, or nothing.
   return weak
-    ? { items: weak.items, strong: false, how: null, tried, calls }
-    : { items: [], strong: false, how: null, tried, calls };
+    ? { items: weak.items, strong: false, how: null, tried, calls, checks }
+    : { items: [], strong: false, how: null, tried, calls, checks };
 }
 
 const emptyHow = (source: SourceName, query: string): Attempt => ({

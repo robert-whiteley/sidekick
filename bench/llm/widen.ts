@@ -16,6 +16,9 @@
  * (measured on a Pixel 5). Misses are in result.json.
  */
 import {
+  CHECK_SYSTEM,
+  checkPrompt,
+  isYes,
   newBudget,
   PLAN_SYSTEM,
   searchWithRetry,
@@ -95,6 +98,7 @@ test('widen', async () => {
       >;
       const replies: string[] = [];
       let ask: ((prompt: string) => Promise<string>) | null = null;
+      let verify: ((item: string) => Promise<boolean>) | null = null;
       if (mode === 'after') {
         rp.reset(id);
         const model = rp.ask(id);
@@ -102,6 +106,12 @@ test('widen', async () => {
           const r = await model(prompt, PLAN_SYSTEM, 32);
           replies.push(r);
           return r;
+        };
+        verify = async (item) => {
+          const text = ITEMS.find((i) => i.id === item)?.text ?? '';
+          const r = await model(checkPrompt(cs.request, text), CHECK_SYSTEM, 3);
+          replies.push(`check ${item}: ${r}`);
+          return isYes(r);
         };
       }
       // The case's time is what its model calls have taken so far (the budget's 5 s).
@@ -114,6 +124,7 @@ test('widen', async () => {
         first: places[0],
         sources,
         plan: ask,
+        verify,
         budget,
         ladder: mode === 'after',
       });

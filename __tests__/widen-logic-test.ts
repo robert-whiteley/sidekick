@@ -143,6 +143,7 @@ describe('searchWithRetry', () => {
       first: 'camera',
       sources: { camera: mk([old], (q) => q === 'locomotive') },
       plan,
+      verify: async () => true,
     });
     expect(r.items[0].id).toBe('train-3dec');
     expect(r.how?.query).toBe('locomotive');
@@ -160,6 +161,7 @@ describe('searchWithRetry', () => {
       first: 'camera',
       sources: { camera: mk([], () => true), gallery: mk([old], () => true) },
       plan,
+      verify: async () => true,
     });
     expect(r.how?.source).toBe('gallery');
     expect(leadText({ asked: null, how: r.how!, at: old.at, now })).toContain(
@@ -181,6 +183,50 @@ describe('searchWithRetry', () => {
     expect(plan).toHaveBeenCalledTimes(1);
     expect(r.items).toEqual([]);
     expect(r.strong).toBe(false);
+  });
+
+  test('a match from the model’s words that fails the check is not shown', async () => {
+    const verify = jest.fn(async () => false);
+    const r = await searchWithRetry<Item>({
+      question: 'q',
+      query: 'train',
+      win: null,
+      now,
+      first: 'camera',
+      sources: { camera: mk([old], (q) => q === 'locomotive') },
+      plan: async () => 'locomotive',
+      verify,
+    });
+    expect(verify).toHaveBeenCalledTimes(1);
+    expect(r.strong).toBe(false);
+    expect(r.items).toEqual([]);
+  });
+
+  test('without a check such a match is not trusted, and only two are checked', async () => {
+    const sources = { camera: mk([old], (q) => q !== 'train') };
+    const no = await searchWithRetry<Item>({
+      question: 'q',
+      query: 'train',
+      win: null,
+      now,
+      first: 'camera',
+      sources,
+      plan: async () => 'a, b',
+    });
+    expect(no.strong).toBe(false);
+    const verify = jest.fn(async () => false);
+    const r = await searchWithRetry<Item>({
+      question: 'q',
+      query: 'train',
+      win: null,
+      now,
+      first: 'camera',
+      sources,
+      plan: async () => 'a, b, c',
+      verify,
+    });
+    expect(verify).toHaveBeenCalledTimes(2);
+    expect(r.checks).toBe(2);
   });
 
   test('no usable words: nothing is invented', async () => {
