@@ -119,6 +119,8 @@ jest.mock('../modules/sidekick-native', () => ({
   },
 }));
 
+/** Saved a few minutes ago: the chat opens at its latest, not clean. */
+const T0 = Date.now() - 5 * 60_000;
 const saved = (id: number, at: number, question: string, reply: string) => [
   { id: `h${id}q`, role: 'user', text: question, at, momentId: id },
   { id: `h${id}a`, role: 'assistant', text: reply, at, momentId: id },
@@ -128,9 +130,9 @@ beforeEach(() => {
   mockHistory.mockReset();
   mockHistory.mockImplementation(async (_n?: number, before?: number) =>
     before === undefined
-      ? saved(2, 200, 'where did I park?', 'Level 2, by the lift.')
-      : before > 100
-        ? saved(1, 100, 'what is my wifi password?', 'It is on the router.')
+      ? saved(2, T0 + 200, 'where did I park?', 'Level 2, by the lift.')
+      : before > T0 + 100
+        ? saved(1, T0 + 100, 'what is my wifi password?', 'It is on the router.')
         : [],
   );
   mockNewChat.mockReset();
@@ -147,7 +149,7 @@ const send = async (text: string) => {
   await fireEvent.press(screen.getByLabelText('Send'));
 };
 
-test('a failed answer says so in its bubble, with Retry; the raw error only in the details', async () => {
+test('a failed answer says so in its bubble, with no Retry; the raw error only in the details', async () => {
   mockAnswer.mockRejectedValueOnce(new Error('LiteRT task failed with state: 13'));
   await render(<AskScreen />);
   await screen.findByText('Level 2, by the lift.');
@@ -155,17 +157,7 @@ test('a failed answer says so in its bubble, with Retry; the raw error only in t
   expect(await screen.findByText(/something went wrong and I couldn't answer/)).toBeTruthy();
   expect(screen.queryByText(/state: 13/)).toBeNull();
   expect(screen.getByText('Copy error details')).toBeTruthy();
-  mockAnswer.mockImplementationOnce(
-    async (_q: string, _p: unknown, onText: (t: string) => void) => {
-      onText('Lima.');
-      return { text: 'Lima.', usedPhoto: null, sources: [], ms: 1, ttftMs: 1 };
-    },
-  );
-  await fireEvent.press(screen.getByText('Retry'));
-  expect(await screen.findByText('Lima.')).toBeTruthy();
-  expect(mockAnswer.mock.calls[1][0]).toBe('capital of Peru?');
-  // The failed exchange is replaced, not kept beside the new one; nothing saved to forget.
-  expect(screen.getAllByText('capital of Peru?')).toHaveLength(1);
+  // No Retry: it is one continuous chat, the user simply asks again.
   expect(screen.queryByText('Retry')).toBeNull();
   expect(mockForget).not.toHaveBeenCalled();
 });
@@ -225,7 +217,7 @@ test('scrolled up while answering, the chat stays put and a button jumps to the 
   // At the top: the exchanges before the oldest one on screen.
   await fireEvent(list, 'scrollBeginDrag');
   await act(async () => scrollTo(0));
-  expect(mockHistory).toHaveBeenLastCalledWith(30, 200);
+  expect(mockHistory).toHaveBeenLastCalledWith(30, T0 + 200);
   expect(await screen.findByText('It is on the router.')).toBeTruthy();
 });
 
@@ -359,4 +351,28 @@ test('a request with several things shows one question and a reply for each part
     screen.getAllByText('Set an alarm for 7, text Sam I am late and tell me a joke'),
   ).toHaveLength(1);
   expect(screen.queryByText('Thinking…')).toBeNull();
+});
+
+describe('where the chat opens', () => {
+  const longAgo = Date.now() - 30 * 3_600_000;
+  const oldHistory = async (_n?: number, before?: number) =>
+    before === undefined || before > longAgo
+      ? saved(5, longAgo, 'old question', 'Old answer.')
+      : [];
+
+  test('after a pause the chat is empty, with no scroll into history, until Earlier conversation', async () => {
+    mockHistory.mockImplementation(oldHistory);
+    await render(<AskScreen />);
+    await screen.findByLabelText('Earlier conversation');
+    expect(screen.queryByText('Old answer.')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Earlier conversation'));
+    expect(await screen.findByText('Old answer.')).toBeTruthy();
+  });
+
+  test('without a pause it opens at the latest message, not animated into mid-history', async () => {
+    await render(<AskScreen />);
+    await screen.findByText('Level 2, by the lift.');
+    expect(screen.queryByLabelText('Earlier conversation')).toBeNull();
+    expect(screen.queryByLabelText('Scroll to the latest message')).toBeNull();
+  });
 });

@@ -152,6 +152,7 @@ requirements:
       - 'doc: docs/research/continuous-chat-resume.md'
       - 'file: src/features/ask/fresh-view.ts'
     device: 'docs/retest/claude-fresh-view-recall.md: 1. A clean chat after a gap'
+    note: 'Build 28 opened a hard (cold) start halfway up yesterday: the saved chat state had no recent turn, so the gap was never seen. Now the newest saved message decides too, the first draw never animates a scroll, and a resume after the gap scrolls to the top of the clean view. test: __tests__/ask-chat-behaviour-test.tsx (where the chat opens)'
   - id: chat-recall-jump-to-message
     req: 'Asked what Sidekick told the user earlier ("what did you tell me about cooking chicken"), the answer is drawn from that exchange and quotes it with its day as a quiet grey line; tapping it scrolls to that message in the full history, loading older pages as needed, and marks it'
     source: '2026-12-07 (owner)'
@@ -2631,6 +2632,148 @@ requirements:
       - 'doc: docs/BENCH.md'
     device: 'docs/retest/claude-quiet-hours-owner-voice.md: owner voice on short replies'
     note: 'Phone, build d00fc85: the owner''s "Sam Lee." after the wake word scored 0.16 against the short-line floor of 0.20 and was dropped. The reply after a lone wake word the owner said now counts as a reply in the owner''s exchange (OwnerReply), and replies up to 2 s (lead-in included) are judged by that exchange, not by their own voiceprint. Pooling the clip with the wake word was measured and rejected (it lets other voices through). Gap: another person whose only words after the owner''s lone wake word are one short word is taken as the owner.'
+
+  # ---------------------------------------------------------------- 9 Dec 2026: opening the app and standard phone behaviour
+  - id: ux-open-at-latest-or-clean
+    req: 'After a natural pause the app opens on an empty fresh chat with no scroll into history (older messages load only on pull, scroll up or Show earlier); without a pause it opens at the latest message, never mid-history, on a cold start and on resume'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ask-chat-behaviour-test.tsx'
+      - 'test: __tests__/fresh-view-test.tsx'
+      - 'file: src/features/ask/fresh-view.ts'
+    device: 'docs/retest/claude-open-and-standard-ux.md: A clean chat after a gap'
+  - id: ux-standard-mobile
+    req: 'Standard phone behaviour: Android back closes sheets, dialogs and the chat search first; scrim tap closes; swiping a sheet down closes it; the chat dismisses the keyboard on scroll and pulls down to load earlier messages; phone numbers and emails in messages are tappable; the screen stays awake only in live modes (camera, voice chat, captions)'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/links-in-messages-test.ts'
+      - 'file: src/ui/Sheet.tsx'
+      - 'file: src/features/ask/AskScreen.tsx'
+    device: 'docs/retest/claude-open-and-standard-ux.md: Standard phone behaviour'
+  - id: ux-menu-tap-outside
+    req: 'Tapping outside the side menu closes it'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
+    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+  - id: ux-no-new-chat-button
+    req: 'No New chat button: the chat is one continuous conversation'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
+    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+  - id: ux-no-duplicate-entry-points
+    req: 'No duplicate entry points: each action has one place in the app'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
+    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+  - id: ux-context-control
+    req: 'A Context control shows what Sidekick is using for the next answer'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
+    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+  - id: ux-voice-chat-bottom-right
+    req: 'Voice chat is the button at the bottom right'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
+    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+  - id: ux-fullscreen-camera
+    req: 'The camera opens full screen'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    device: 'docs/retest/claude-open-and-standard-ux.md: Camera'
+    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+  - id: ux-friendly-errors-only
+    req: 'Errors are shown in friendly words only; technical details only behind a Copy details button'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    device: 'docs/retest/claude-open-and-standard-ux.md: Errors'
+    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+  - id: ux-menu-icons
+    req: 'Every menu item has an icon'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
+    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+  - id: ux-larger-online-pill
+    req: 'The online pill is larger and easy to tap'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
+    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+  - id: ux-off-record-single-button
+    req: 'Off the record is a single button, not a menu of options'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
+    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+  - id: ux-no-hamburger-if-unneeded
+    req: 'No hamburger menu when nothing needs to live in it'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
+    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+  - id: ux-photo-followup-context
+    req: 'A follow-up question after a photo keeps the photo as its context'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    device: 'docs/retest/claude-open-and-standard-ux.md: Camera'
+    note: 'Built on the branches claude/capture-modes, claude/friendly-errors and claude/answer-paths; checked on the phone once they are merged'
+  - id: ux-no-retry-button
+    req: 'No Retry or Try again button on responses: it is one continuous chat, the user simply asks again'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/answer-actions-test.tsx'
+      - 'file: src/features/ask/MessageBubble.tsx'
+    device: 'docs/retest/claude-open-and-standard-ux.md: Messages'
+  - id: ux-speaker-toggle
+    req: 'The speaker icon on a message toggles: tapping it while that message is spoken stops it (it shows a stop state), and tapping again starts it'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/answer-actions-test.tsx'
+      - 'file: src/features/ask/AskScreen.tsx'
+    device: 'docs/retest/claude-open-and-standard-ux.md: Messages'
+  - id: ux-basics-sweep
+    req: 'Basic behaviours are right: no double sends from a double tap, buttons inactive while busy, copy gives feedback (tick and haptic), share carries the message text, and the voice stops when the chat is left'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/answer-actions-test.tsx'
+      - 'file: src/features/ask/AskScreen.tsx'
+    device: 'docs/retest/claude-open-and-standard-ux.md: Messages'
+  - id: ux-earlier-chat-divider
+    req: 'When earlier chat is shown after a pause (scrolling up or Show earlier), a thin rule with a centred label (when the earlier chat ended: "Yesterday, 18:21", "Mon 8 Dec, 16:05", "Today, 14:10", in the phone language) separates it from the current conversation; the day headings stay within the history'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/fresh-view-test.tsx'
+      - 'file: src/features/ask/fresh-view.ts'
+    device: 'docs/retest/claude-open-and-standard-ux.md: A clean chat after a gap'
   - id: latency-first-word-pixel5
     req: 'A plain typed question shows its first word fast on a Pixel 5, the reference phone, with an empty, a typical and a full chat: about 2 s at an empty chat, under 6 s with a last exchange and two recent things, under 7 s at a full chat (the passes before the answer are the sorter and, after an exchange, the reply check)'
     source: '2026-12-09 (owner)'

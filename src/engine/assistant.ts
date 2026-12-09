@@ -213,6 +213,8 @@ export type AnswerResult = {
   /** The request was handed to a background task (tasks.ts): its id and name, for the chat's link. */
   task?: { id: string; name: string };
   usedPhoto: string | null;
+  /** Answered on purpose without keeping it anywhere (feedback about the app). */
+  notKept?: boolean;
   sources: Moment[];
   ms: number;
   ttftMs: number;
@@ -325,6 +327,67 @@ const noteReferent = (kind: string, q: string, a: string, offRecord: boolean, pa
     ...(path ? { path } : {}),
   });
 };
+
+/** Bumped by every [recordExchange]: a request that recorded nothing itself is recorded once it ends. */
+let recordSeq = 0;
+/**
+ * The ONE place an exchange the user was given is kept, whatever path produced it (a model answer,
+ * a tool's reply, a report, a plan step, a task's step). What it keeps, unless the request is off
+ * the record: the chat turn (model-written answers: [chat]), the last exchange or the last tool
+ * reply the follow-up sorter reads, the picture it was about, and the "that" / "it" list (newest
+ * first). Memory is saved by the caller that has the moment's other details ([rememberKept]).
+ */
+function recordExchange(x: {
+  q: string;
+  a: string;
+  offRecord: boolean;
+  /** A model-written answer: a turn of the chat. Else a tool's reply or result (a last action). */
+  chat?: boolean | { promptChars: number; notes?: string; tokens?: number };
+  photo?: string | null;
+  kind?: string;
+  routine?: boolean;
+  stopped?: boolean;
+  /** The request is a step or a task's: its end records what "that" means. */
+  noReferent?: boolean;
+}): void {
+  recordSeq++;
+  const keep = !x.offRecord && !x.routine && !x.stopped;
+  if (x.chat) {
+    lastExchange = { q: x.q, a: x.a };
+    lastUsedPicture = !!x.photo && keep;
+    if (!x.offRecord && x.a.trim()) {
+      const t = typeof x.chat === 'object' ? x.chat : { promptChars: x.q.length };
+      const c = conversation();
+      c.record(x.q, x.a, t.promptChars, Date.now(), t.notes || undefined, t.tokens);
+      saveChatState(c.state);
+    }
+  } else if (!x.offRecord && x.a.trim()) {
+    lastAction = { q: x.q, a: x.a, at: Date.now() };
+  }
+  if (x.photo && keep) noteAnswerPicture(x.photo, x.offRecord);
+  if (keep && !x.noReferent)
+    noteReferent(
+      x.kind ?? (x.photo ? 'picture looked at' : x.chat ? 'answer' : 'result'),
+      x.q,
+      x.a,
+      x.offRecord,
+      x.photo ?? undefined,
+    );
+}
+
+/**
+ * An answer that arrived later (a question held until the phone was back online): the chat's
+ * context takes it like an answer given now. Its memory was saved by the caller.
+ */
+export function recordAnswerLater(q: string, a: string): void {
+  const off = getSettings().offTheRecord ?? false;
+  if (a.trim()) recordExchange({ q, a, offRecord: off, chat: true });
+}
+
+/** What was answered, kept in memory (with its picture, when it had one). */
+const rememberKept = (q: string, a: string, photo?: string | null) =>
+  photo ? rememberPhotoQuestion(photo, q, a) : rememberExchange(q, a);
+
 /** The picture the latest exchange used, when it still is kept and not off the record. */
 const chatPicture = (offRecord = false) => (lastUsedPicture ? recentViewImage(offRecord) : null);
 /**
@@ -338,7 +401,7 @@ let lastAction: { q: string; a: string; at: number } | undefined;
 function lastTurnForFollowUp(
   last: { q: string; a: string; at: number } | undefined,
 ): { q: string; a: string; at: number } | undefined {
-  return lastAction && (!last || lastAction.at > last.at) ? lastAction : last;
+  return lastAction && (!last || lastAction.at >= last.at) ? lastAction : last;
 }
 
 let chat: Conversation | null = null;
@@ -640,8 +703,14 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   beginOnlineOnce(opts?.asked ?? question);
   // What the user allows for this request ends with it; a photo sent with it is theirs to share.
   beginApprovalRequest([photoNow]);
+  const seq = recordSeq;
   try {
-    return await keepToolReply(await answerRequest(...args), question, opts);
+    return keptResult(
+      await keepToolReply(await answerRequest(...args), question, opts),
+      question,
+      opts,
+      seq,
+    );
   } finally {
     if (counted) chatEnd();
     endRequest();
@@ -650,6 +719,40 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
     if (endOnlineOnce())
       notices.post({ key: 'online-once', kind: 'info', text: ONLINE_ONCE_LINE, fadeMs: 8000 });
   }
+}
+
+/**
+ * Whatever answer the user was given and no path recorded on its own (a report, a page or file
+ * read, a recap, a translation, a card, a result of a split part) is recorded here through
+ * [recordExchange], so no answer leaves the next request without its context. [seq]: the count of
+ * records when the request began; one that recorded something itself is left as it is (never twice).
+ * A plan step or a task's step is read at its end, a request split in parts or planned is read part
+ * by part, and a routine, a stopped or an empty answer keeps nothing.
+ */
+function keptResult(
+  r: AnswerResult,
+  question: string,
+  opts: Parameters<typeof answerRequest>[3],
+  seq: number,
+): AnswerResult {
+  const off = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
+  if (
+    recordSeq !== seq ||
+    opts?.routine ||
+    opts?.agentStep ||
+    opts?.inTask ||
+    r.parts ||
+    r.task ||
+    r.notTool ||
+    r.notKept ||
+    r.notAddressed ||
+    r.waitingOnline ||
+    !r.text.trim() ||
+    answerStopped()
+  )
+    return r;
+  recordExchange({ q: question, a: r.text, offRecord: off, chat: !r.local, photo: r.usedPhoto });
+  return r;
 }
 
 /**
@@ -828,6 +931,7 @@ setNotifyDeps({
 });
 setTaskHost({
   cancel: () => SidekickNative.llmCancel(),
+  kept: (task, o, request) => void recordStepOutcome(o, request, task.offRecord),
   runStep: (step, request, input) => {
     const ctx = taskContext();
     const off = (ctx && taskById(ctx.id)?.offRecord) ?? false;
@@ -928,12 +1032,13 @@ async function execAgentStep(
     r = await answer(step.do, null, onText, { ...opts, part: { previous }, inTask: true });
   } else if (step.tool === ASK_TOOL) {
     const text = await askStep(request, input.items, onText);
-    r = { ...blankAnswer(text), items: step.list ? linesAsItems(text) : undefined };
-    // Read like any answer: kept in the chat and with its photo, so "how did you know that?" and
-    // "the guitar, I meant" find it (the scratch chat the step ran in is gone).
+    // The picture it looked at rides on the result: the step's end keeps it (recordStepEnd).
     const seen = input.items.find((i) => i.kind === 'photo' && i.path)?.path ?? null;
-    if (step.each === undefined && !step.list)
-      await keepAskedStep(request, text, seen, opts).catch(() => {});
+    r = {
+      ...blankAnswer(text),
+      usedPhoto: seen,
+      items: step.list ? linesAsItems(text) : undefined,
+    };
   } else {
     r = await answer(request, null, onText, {
       ...opts,
@@ -952,23 +1057,36 @@ async function execAgentStep(
   return { result: { text: r.text, items }, raw: r };
 }
 
-/** An "ask" step's question and answer, kept as a turn of the chat (and of memory) like a single answer's. */
-async function keepAskedStep(
-  q: string,
-  a: string,
-  photo: string | null,
-  opts: Parameters<typeof answerRequest>[3],
-): Promise<void> {
-  const off = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
-  if (off || opts?.routine || !a.trim() || answerStopped()) return;
-  const c = conversation();
-  c.record(q, a, q.length, Date.now());
-  saveChatState(c.state);
-  lastExchange = { q, a };
-  lastUsedPicture = !!photo;
-  if (photo) noteAnswerPicture(photo, off);
-  noteReferent(photo ? 'picture looked at' : 'answer', q, a, off, photo ?? undefined);
-  await (photo ? rememberPhotoQuestion(photo, q, a) : rememberExchange(q, a)).catch(() => {});
+/**
+ * A plan step that ended (in the chat or in a background task), kept once through [recordExchange]:
+ * an "ask" step is a model answer (a chat turn, its photo and memory, so "how did you know that?"
+ * and "the guitar, I meant" find it; its scratch chat is gone), any other step is what "that" and
+ * "it" can mean. Called when the step has ended, never per attempt, so a step stopped for the
+ * chat and run again is recorded once.
+ */
+export async function recordStepEnd(x: {
+  tool: string;
+  request: string;
+  text: string;
+  photos: string[];
+  seen?: string | null;
+  offRecord: boolean;
+  /** An "each" or list step: its items are the result, there is no one answer to keep. */
+  many?: boolean;
+}): Promise<void> {
+  if (x.tool === ASK_TOOL) {
+    if (x.many || !x.text.trim() || x.offRecord || answerStopped()) return;
+    recordExchange({ q: x.request, a: x.text, offRecord: false, chat: true, photo: x.seen });
+    await rememberKept(x.request, x.text, x.seen).catch(() => {});
+    return;
+  }
+  recordExchange({
+    q: x.request,
+    a: x.photos.length ? `${x.photos.length} photo(s): ${x.text}` : x.text,
+    offRecord: x.offRecord,
+    kind: x.photos.length ? 'photo' : x.tool,
+    photo: x.photos[0],
+  });
 }
 
 /**
@@ -1040,21 +1158,9 @@ async function answerAgent(
     failed: (_s, e) => console.log(`[agent] a step failed: ${errorLabel(e)}`),
     end: (x) => {
       opts?.onPartDone?.(x.n - 1, partOutcome(x, requests[x.n] ?? x.step.do, blank));
-      // What a step found is what "that" and "the latest" can mean in the next request (a photo
-      // keeps its picture, referents-logic.ts), like the result of any single request.
-      // An ask step was kept as an answer when it ended (keepAskedStep).
-      if (x.step.tool === ASK_TOOL || (x.state !== 'done' && x.state !== 'waiting')) return;
-      const off = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
-      const photos = x.result?.items.filter((i) => i.kind === 'photo' && i.path) ?? [];
-      noteReferent(
-        photos.length ? 'photo' : x.step.tool,
-        requests[x.n] ?? x.step.do,
-        photos.length
-          ? `${photos.length} photo(s): ${x.result?.text ?? ''}`
-          : (x.result?.text ?? ''),
-        off,
-        photos[0]?.path,
-      );
+      // What a step found is what "that" and "the latest" can mean in the next request.
+      if (x.state !== 'done' && x.state !== 'waiting') return;
+      void recordStepOutcome(x, requests[x.n] ?? x.step.do, opts?.offTheRecord);
     },
     exec: (step, request, input) =>
       execAgentStep(step, request, input, opts, onText, input.previous ?? before),
@@ -1070,6 +1176,24 @@ async function answerAgent(
     readBackId: parts.findLast((p) => p.result?.readBackId)?.result?.readBackId,
     parts,
   };
+}
+
+/** The step's end ([recordStepEnd]) from what the plan run gave. */
+export function recordStepOutcome(
+  x: StepOutcome<unknown>,
+  request: string,
+  offTheRecord?: boolean,
+): Promise<void> {
+  const raw = x.raw?.[0] as AnswerResult | undefined;
+  return recordStepEnd({
+    tool: x.step.tool,
+    request,
+    text: x.result?.text ?? '',
+    photos: (x.result?.items ?? []).filter((i) => i.kind === 'photo' && i.path).map((i) => i.path!),
+    seen: raw?.usedPhoto ?? null,
+    offRecord: offTheRecord ?? getSettings().offTheRecord ?? false,
+    many: x.step.each !== undefined || !!x.step.list,
+  });
 }
 
 /** A plan step's end as the chat's part (its bubble): state and the step's own result. */
@@ -1201,11 +1325,15 @@ async function answerRequest(
   const status = opts?.onStatus ?? (() => {});
   const noteAction = (q: string, a: string) => {
     recordReply(q, a);
-    if (!offRecord && a.trim()) lastAction = { q, a, at: Date.now() };
-    if (!opts?.routine && !opts?.part) noteReferent('result', q, a, offRecord);
+    recordExchange({
+      q,
+      a,
+      offRecord,
+      routine: !!opts?.routine,
+    });
   };
   const done = (text: string, link?: AnswerResult['link'], card?: ResultCard): AnswerResult => {
-    if (!opts?.routine && !opts?.part) noteAction(question, text);
+    if (!opts?.routine && !opts?.agentStep && !opts?.inTask) noteAction(question, text);
     onText(text);
     return { text, usedPhoto: null, sources: [], ms: 0, ttftMs: 0, local: true, link, card };
   };
@@ -1244,7 +1372,7 @@ async function answerRequest(
     }
     // A task never sends on a timer: its drafts wait for the user's tap, whatever the setting.
     if (draftId && !readBackId && !opts?.routine && !taskContext()) autoSend(draftId);
-    if (!opts?.routine && !opts?.part) noteAction(question, text);
+    if (!opts?.routine && !opts?.agentStep && !opts?.inTask) noteAction(question, text);
     onText(text);
     return {
       text,
@@ -2048,7 +2176,7 @@ async function answerRequest(
       onText,
       { system: answerSystem(), maxTokens: 120, scratch: true },
     );
-    return { text, usedPhoto: null, sources: [], ms: Date.now() - t0, ttftMs: 0 };
+    return { text, usedPhoto: null, sources: [], ms: Date.now() - t0, ttftMs: 0, notKept: true };
   }
 
   // "What did I just take a photo of?": the last photo taken or sent here, looked at again.
@@ -2478,21 +2606,6 @@ async function answerRequest(
     text = `${text}\n\n${queueOnline('lookup', question)}`;
     onText(text);
   }
-  lastExchange = { q: question, a: text };
-  lastUsedPicture = !!image && !offRecord && !opts?.routine && !answerStopped();
-  if (!opts?.routine && !opts?.part && !answerStopped())
-    noteReferent(
-      opts?.attachedFile
-        ? `file ${opts.attachedFile.name}`
-        : image
-          ? photoNow
-            ? 'photo sent in the chat'
-            : 'picture looked at'
-          : 'answer',
-      question,
-      text,
-      offRecord,
-    );
   // Stopped part-way: LiteRT-LM fails every later turn of a chat whose answer was cancelled
   // ("Task cancelled" at once, phone check 28 Nov). The part-answer is kept below, and the next
   // question starts a fresh chat from the summary and the kept turns, this one included.
@@ -2509,19 +2622,28 @@ async function answerRequest(
       { role: 'user' as const, text: questionPart(question, new Date()) },
       { role: 'model' as const, text },
     ].slice(-OFF_TURNS_KEPT * 2);
-  // The picture this answer was about stays in the app's own storage for a follow-up.
-  if (!offRecord && image && !opts?.routine && !answerStopped())
-    noteAnswerPicture(image, offRecord);
+  // Kept like every answer (recordExchange): the chat turn, the last exchange, the picture it was
+  // about (for a follow-up) and what "that" can mean. A step of a plan or a task is read at its end.
+  recordExchange({
+    q: question,
+    a: text,
+    offRecord,
+    chat: offRecord
+      ? true
+      : { promptChars, notes: appNotes || undefined, tokens: stats.contextTokens },
+    photo: image,
+    kind: opts?.attachedFile
+      ? `file ${opts.attachedFile.name}`
+      : image
+        ? photoNow
+          ? 'photo sent in the chat'
+          : 'picture looked at'
+        : 'answer',
+    routine: !!opts?.routine,
+    stopped: answerStopped(),
+    noReferent: !!opts?.agentStep || !!opts?.inTask,
+  });
   if (!offRecord) {
-    conv.record(
-      question,
-      text,
-      promptChars,
-      Date.now(),
-      appNotes || undefined,
-      stats.contextTokens,
-    );
-    saveChatState(conv.state);
     const reason = idleBefore ? 'idle' : conv.compactReason(Date.now(), question);
     if (reason) compactChat(reason);
     scheduleIdleCompaction();
@@ -2529,11 +2651,7 @@ async function answerRequest(
       momentId =
         (await // A live look is kept with the frame it was answered from, so "what was that tree you
         // told me about" finds the exchange and its picture later.
-        (
-          photoNow || liveFrame
-            ? rememberPhotoQuestion((photoNow ?? liveFrame)!, question, text)
-            : rememberExchange(question, text)
-        ).catch(() => undefined)) ?? undefined;
+        rememberKept(question, text, photoNow ?? liveFrame).catch(() => undefined)) ?? undefined;
   }
 
   // An answer drawn from a heard line: that line's recording, to play. The model says which
