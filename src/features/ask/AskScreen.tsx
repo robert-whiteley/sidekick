@@ -1308,7 +1308,7 @@ export function AskScreen({
       if (d) {
         dictationRef.current = null;
         const heard = text.trim() || d.heard.trim();
-        if (heard) setQuestion(dictationText(d, heard));
+        if (heard) setQuestion(dictationText(d, heard, true));
         // The Send arrow sends the field (typed words too); letting go of a held mic sends only
         // when something was heard (a press with nothing said sends nothing).
         const hasSomething =

@@ -109,8 +109,12 @@ test('sending waits for the final words, but only so long', async () => {
 });
 
 test('dictation: heard words go after what was in the box, with one space', () => {
-  expect(dictationText(startDictation(''), '  what time is it ')).toBe('what time is it');
+  expect(dictationText(startDictation(''), '  what time is it ')).toBe('What time is it');
   expect(dictationText(startDictation('Remind me'), 'at six')).toBe('Remind me at six');
+  // Already punctuated text is left as heard; a finished lower-case line gets a stop or question mark.
+  expect(dictationText(startDictation(''), 'What time is it?', true)).toBe('What time is it?');
+  expect(dictationText(startDictation(''), 'what time is it', true)).toBe('What time is it?');
+  expect(dictationText(startDictation(''), 'i need milk', true)).toBe('I need milk.');
   expect(dictationText(startDictation('Line one\n'), 'line two')).toBe('Line one\nline two');
   // Nothing heard yet: the box is unchanged.
   expect(dictationText(startDictation('Hi '), '')).toBe('Hi ');
