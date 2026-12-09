@@ -519,7 +519,7 @@ flow_folder_search() {
 # old. Run by name: `-f flows=search_widen` on android-emu/search-widen.
 flow_search_widen() {
   flow_folder_search || return 1
-  ask 'Find my latest invoice from Acme today and tell me the total' || return 1
+  ask 'Find my latest invoice from Acme today and tell me the total' 400 || return 1
   has '184[.,]5' || { note 'no 184.50 in the answer'; return 1; }
   has 'Nothing today' || { note 'the answer does not say it looked beyond today'; return 1; }
   shot search_widen
