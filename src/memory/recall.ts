@@ -23,6 +23,8 @@ import {
 import {
   bundlePrompt,
   imageQuestion,
+  namesThing,
+  whenText,
   alternatesOf,
   chatMedia,
   lookPlan,
@@ -51,6 +53,17 @@ import { MOTION_REACH_MS, motionText } from '@/engine/location-logic';
 import { fixesBetween } from './places-store';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { embedQuery, timeWindow } from './search-logic';
+import { parseTimeRange } from './time-range';
+import {
+  mayAsk,
+  newBudget,
+  PLAN_SYSTEM,
+  searchWithRetry,
+  widenedLine,
+  type Budget,
+  type SearchFn,
+  type Win,
+} from './widen-logic';
 
 /**
  * Camera recall: what the camera saw, now or earlier. The model fills the `look` tool's arguments
@@ -131,6 +144,16 @@ export type RecallDeps = {
   glances?: (from: number, to: number) => Promise<Glance[]>;
   /** Gemma looks at one image: "does it show X?" → its reply. */
   look: (imagePath: string, what: string) => Promise<string>;
+  /**
+   * The model decides what to try when a search found nothing (widen-logic.ts planPrompt):
+   * its reply to a short prompt. None: no second tries by the model.
+   */
+  plan?: (prompt: string) => Promise<string>;
+  /** The phone's gallery photos for a thing, when phone search is on (another place to look). */
+  gallery?: (
+    query: string,
+    win: Win | null,
+  ) => Promise<{ path: string; at: number; strong: boolean } | null>;
   frameWindow: () => number;
   /** How many pictures the model's call takes (one until several can be attached). */
   modelImages?: () => number;
@@ -166,18 +189,19 @@ const HEARD_MS = 30_000;
 /** A count's evidence shows at most this many frames. */
 const EVIDENCE_MAX = 8;
 
-export async function recallContext(
+async function recallOnce(
   question: string,
   look: LookArgs,
-  deps: RecallDeps = phoneDeps,
-  /** A new step's status line (each count look in the glances is one). */
+  deps: RecallDeps,
   onStep?: (line: string) => void,
+  /** A window to search instead of the one the words say (a wider try); null: everything kept. */
+  forced?: Win | null,
 ): Promise<RecallResult> {
   const now = deps.now();
   const sort = sortOf(look);
   // The time words are the model's `when` (the question's own are read when it left it empty):
   // date parsing, in code (time-range.ts).
-  let win = timeWindow(look.when || question, now);
+  let win = forced !== undefined ? forced : timeWindow(look.when || question, now);
   // A summary of a span ("recap what I saw today"): browsed by time, never searched for its
   // filler words, over today when no time was given, and shown with the recap's pictures.
   const summary = spanSummary(look);
@@ -532,6 +556,126 @@ export async function recallContext(
   };
 }
 
+/**
+ * A look that tries again when it comes up empty (widen-logic.ts). The first try is the look as
+ * asked. Nothing matched: the time window is widened in code (a day, a week, a month,
+ * everything), then the model chooses, within its budget (2 calls, about 5 s), another way to
+ * say it or another place to look (the phone's gallery); a match from a wider look says what
+ * was widened ("Nothing today; found one from 3 Dec"), and none says what was tried.
+ */
+export async function recallContext(
+  question: string,
+  look: LookArgs,
+  deps: RecallDeps = phoneDeps,
+  /** A new step's status line (each count look in the glances is one). */
+  onStep?: (line: string) => void,
+  opts: { retry?: boolean } = {},
+): Promise<RecallResult> {
+  const first = await recallOnce(question, look, deps, onStep);
+  const retry =
+    opts.retry !== false &&
+    first.mode === 'recall' &&
+    !!first.none &&
+    namesThing(look.thing) &&
+    !look.count &&
+    !look.during;
+  if (!retry) return first;
+  const now = deps.now();
+  const nowMs = now.getTime();
+  const range = parseTimeRange(look.when || question, now);
+  const win: Win | null = range ? { from: range.from, to: range.to } : null;
+  const budget: Budget = newBudget();
+  const noLook: RecallDeps = {
+    ...deps,
+    look: async () => {
+      throw new Error('not checked');
+    },
+  };
+  const budgeted: RecallDeps = {
+    ...deps,
+    look: async (path, what) => {
+      if (!mayAsk(budget)) throw new Error('no budget');
+      budget.used++;
+      return deps.look(path, what);
+    },
+  };
+  const camera: SearchFn<RecallResult> = async (q, w, ctx) => {
+    const same =
+      q === look.thing &&
+      (w?.from ?? null) === (win?.from ?? null) &&
+      (w?.to ?? null) === (win?.to ?? null);
+    const r = same
+      ? first
+      : await recallOnce(
+          question,
+          { ...look, thing: q },
+          ctx.planned ? budgeted : noLook,
+          onStep,
+          w,
+        );
+    return { items: [r], strong: !r.none };
+  };
+  const gallery: SearchFn<RecallResult> | undefined = deps.gallery
+    ? async (q, w) => {
+        const g = await deps.gallery!(q, w).catch(() => null);
+        if (!g) return { items: [], strong: false };
+        return { items: [galleryResult(g, q, nowMs, sortOf(look))], strong: g.strong };
+      }
+    : undefined;
+  const out = await searchWithRetry<RecallResult>({
+    question,
+    query: look.thing,
+    win,
+    now: nowMs,
+    first: 'camera',
+    sources: { camera, ...(gallery ? { gallery } : {}) },
+    plan: deps.plan ?? null,
+    budget,
+  });
+  console.log(
+    `[recall] retry strong=${out.strong} calls=${out.calls} tried=${out.tried.length} ${out.how ? `by ${out.how.source}/${out.how.window ?? 'same window'}` : ''}`,
+  );
+  if (out.strong && out.items[0]) {
+    const r = out.items[0];
+    const at = r.media?.at ?? r.refs[0]?.at ?? nowMs;
+    return out.how
+      ? {
+          ...r,
+          promptPart:
+            widenedLine({ asked: range?.label ?? null, how: out.how, at, now: nowMs }) +
+            r.promptPart,
+        }
+      : r;
+  }
+  // Still nothing: said with what was tried, so the answer is "not found", never a guess.
+  const extra = out.tried.slice(1);
+  return extra.length
+    ? {
+        ...first,
+        promptPart:
+          first.promptPart +
+          `I also searched again: ${extra.join('; ')}. Nothing matched. Say plainly it was not found, and what was tried.\n`,
+      }
+    : first;
+}
+
+/** A photo from the phone's gallery as a look's result (no camera frame matched). */
+function galleryResult(
+  g: { path: string; at: number },
+  what: string,
+  now: number,
+  sort: SortMode,
+): RecallResult {
+  return {
+    ...EMPTY('recall', sort),
+    images: [g.path],
+    media: { kind: 'photo', at: g.at, path: g.path },
+    chat: [{ momentAt: g.at, kind: 'photo', path: g.path }],
+    refs: [{ id: -g.at, at: g.at, path: g.path, sim: 1 }],
+    promptPart: `Camera memory: nothing the camera kept matches, but the attached image is a photo from the phone's gallery (${whenText(g.at, now)}), found for "${what}". Answer from it: say what it shows.\n`,
+  };
+}
+
 // The question vector is reused for a few seconds (assistant search embeds the same question).
 let lastEmbed: { text: string; at: number; v: number[] } | null = null;
 
@@ -619,6 +763,31 @@ const phoneDeps: RecallDeps = {
       { system: SYSTEM_PROMPT, maxTokens: 3, scratch: true },
     );
     return text;
+  },
+  // The model's choice of what to try when a search came up empty: a short side prompt, no picture.
+  async plan(prompt) {
+    const { text } = await askLlm(prompt, null, () => {}, {
+      system: PLAN_SYSTEM,
+      maxTokens: 24,
+      scratch: true,
+    });
+    return text;
+  },
+  // The phone's gallery, when the owner allowed it: another place a photo may be (gallery.ts).
+  async gallery(query, win) {
+    // Loaded on use: the gallery's code reaches the phone's media library.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const g = require('./gallery') as typeof import('./gallery');
+    if (!getSettings().sourceGallery) return null;
+    const hits = await g.searchPhotos(query, {
+      from: win?.from,
+      to: win?.to,
+      k: 3,
+      queryVec: await g.queryVector(query),
+    });
+    const top = hits.find((h) => !h.weak);
+    const path = top ? await g.shownCopy(top.key) : null;
+    return top && path ? { path, at: top.at, strong: true } : null;
   },
   frameWindow: () => (getSettings() as { frameWindow?: number }).frameWindow ?? 3,
   // One picture reaches the model until several can be attached to one message.

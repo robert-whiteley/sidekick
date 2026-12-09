@@ -220,7 +220,7 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   language_packs)
 # language_packs is in the default list (the search group): no model needed.
 # Only by name (not in the default list): backup, interp_turns, photo_referent, expect_tick,
-# expect_home, expect_textsize, agent.
+# expect_home, expect_textsize, agent, search_widen.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
 # one before it gave. Text tools only (the emulator has no gallery photos): each ends with the second
@@ -512,6 +512,17 @@ flow_folder_search() {
   home || return 1
   ask 'Find my latest invoice from Acme and tell me the total' || return 1
   has '184[.,]5' || { note 'no 184.50 in the answer'; return 1; }
+}
+
+# search_widen: a request that names a time the file is not in ("today") is searched again over
+# wider windows and says so ("Nothing today; this one is from …"): the folder-search file is days
+# old. Run by name: `-f flows=search_widen` on android-emu/search-widen.
+flow_search_widen() {
+  flow_folder_search || return 1
+  ask 'Find my latest invoice from Acme today and tell me the total' || return 1
+  has '184[.,]5' || { note 'no 184.50 in the answer'; return 1; }
+  has 'Nothing today' || { note 'the answer does not say it looked beyond today'; return 1; }
+  shot search_widen
 }
 
 flow_send_queue() {
