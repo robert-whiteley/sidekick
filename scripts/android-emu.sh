@@ -216,8 +216,11 @@ share() {
 # ---------- flows ----------
 FLOWS=(first_run interpreter_closed pasted_table file_types recording_play settings_by_voice
   web_no offline_queue folder_search send_queue delete_confirm screens idle_cpu decide
-  chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol)
-# Only by name (not in the default list): backup, interp_turns, photo_referent, agent.
+  chat_phone chat_control chat_trust chat_start chat_files cold_start rich_cards chat_calendar chat_calendar_odd qol
+  language_packs)
+# language_packs is in the default list (the search group): no model needed.
+# Only by name (not in the default list): backup, interp_turns, photo_referent, expect_tick,
+# expect_home, expect_textsize, agent.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
 # one before it gave. Text tools only (the emulator has no gallery photos): each ends with the second
@@ -275,6 +278,39 @@ flow_photo_referent() {
   return $fail
 }
 
+# expect_tick: a to-do added, then ticked off by name (docs/BENCH.md, "What people expect of an
+# assistant"): the reply says it is done, not what Sidekick did earlier (the activity tool).
+# Run by name: `-f flows=expect_tick` on android-emu/expect-tick.
+flow_expect_tick() {
+  local fail=0
+  ask 'Add buy stamps to my to-do list' || return 1
+  ask 'Tick off buy stamps' || return 1
+  shot expect_tick
+  has 'ticked off|marked .*done|done: ' || { note 'tick off: no done line'; fail=1; }
+  has "isn.t on|couldn.t tell|You asked me|I added" && { note 'tick off: read as a record of earlier actions'; fail=1; }
+  return $fail
+}
+
+# expect_home: "Take me home" is directions, never a taxi order (the sorter sent it to ride).
+# Run by name: `-f flows=expect_home` on android-emu/expect-home.
+flow_expect_home() {
+  local fail=0
+  ask 'Take me home' || return 1
+  shot expect_home
+  has 'taxi|Uber|Bolt|Lyft|Free Now|ride' && { note 'take me home: a ride was offered'; fail=1; }
+  return $fail
+}
+
+# expect_textsize: "Make the text on my phone bigger" opens the phone's text size page (or Accessibility on
+# older Android), not a chat answer. Run by name: `-f flows=expect_textsize`.
+flow_expect_textsize() {
+  ask 'Make the text on my phone bigger' || return 1
+  sleep 4
+  shot expect_textsize
+  # The phone's Settings app in front (Sidekick's own screens also say Display).
+  A shell dumpsys window | grep -a mCurrentFocus | grep -aq 'settings' || { note 'text size: the phone settings are not open'; return 1; }
+}
+
 flow_first_run() {
   local i
   for i in 1 2 3; do
@@ -312,6 +348,30 @@ flow_first_run() {
 flow_interpreter_closed() {
   ask 'Stop the interpreter' || return 1
   wait_for "interpreter isn.t open" 60
+}
+
+# The language packs (src/engine/language-packs.ts): the bench's made-up trip to France (Ask me
+# first: nothing is fetched) gives no card before the stay is long enough, one card with its two
+# buttons after it, none again, and the list holds the real sizes (French 154 MB shared with
+# Spanish and German, Japanese 656 MB); then the page opens and shows what the packs take.
+flow_language_packs() {
+  bench 'run=flows&only=packs'
+  wait_log '\[flows\] \{"step":"packs","ok":true' 120 || { note 'the packs step did not finish'; return 1; }
+  local line fail=0 want
+  line=$(grep -a '\[flows\] {"step":"packs"' "$LOGS/app.log" | tail -1)
+  for want in '"early":true' '"offered":"fr"' '"card":"decision"' '"buttons":\["yes","no"\]' \
+    '"queued":0' '"again":true' '"fr":"154 MB, shared with Spanish, German"' '"ja":"656 MB"'; do
+    echo "$line" | grep -q "$want" || { note "packs: no $want in: $line"; fail=1; }
+  done
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/language-packs'" >/dev/null
+  wait_for 'Language packs use' 60 || fail=1
+  # (Alphabetical with nothing installed: the first rows are on screen, French and Japanese below.)
+  for want in 'Arabic' '250 MB' 'Bulgarian' 'When you travel' 'Automatic'; do
+    has "$want" || { note "the page does not show /$want/"; fail=1; }
+  done
+  shot language_packs
+  home
+  return $fail
 }
 
 flow_pasted_table() {
@@ -599,7 +659,7 @@ flow_screens() {
   local p fail=0
   for p in settings settings/assistant settings/features settings/models settings/phone-search \
     settings/pictures settings/privacy settings/routines settings/camera settings/advanced \
-    settings/connections about storage memory whats-new; do
+    settings/connections settings/language-packs about storage memory whats-new; do
     A shell "am start -a android.intent.action.VIEW -d 'sidekick://$p'" >/dev/null
     sleep 4
     local name=screen-${p//\//-}

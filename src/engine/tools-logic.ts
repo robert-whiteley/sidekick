@@ -313,6 +313,7 @@ export const PHONE_PAGES = [
   'cast',
   'wallpaper',
   'night_light',
+  'text_size',
   'printing',
   'home_screen',
 ] as const;
@@ -457,7 +458,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'reply_message',
-    desc: 'reply to a chat message I got (just read out, or from someone)',
+    desc: 'reply to a chat message I got (just read out, or from someone), not reading or rewriting',
     kind: 'action',
     args: { text: req('reply, written as me'), to: s('person, if said') },
   },
@@ -571,7 +572,10 @@ export const TOOLS: ToolSpec[] = [
     desc: 'my to-do and reminders list: read out what is on it, add to it, tick one off as done, change a reminder on it, or delete some (I confirm on a card first)',
     kind: 'action',
     args: {
-      do: oneOf(['show', 'add', 'done', 'change', 'delete'], true),
+      do: {
+        ...oneOf(['show', 'add', 'done', 'change', 'delete'], true),
+        desc: 'done: tick off, check off or mark as done',
+      },
       when: s('its new time words, only when it moves'),
       // "Only the thing": the whole request came as the title (cloud bench, 29 Nov). Several
       // things: "Add apples, bread and cheese to my shopping list" kept only "cheese" (vc13).
@@ -624,7 +628,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'navigate',
-    desc: 'start turn-by-turn directions',
+    desc: 'start turn-by-turn directions (take me home, go to a place)',
     kind: 'action',
     args: {
       destination: req(),
@@ -633,9 +637,9 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'ride',
-    desc: 'order a taxi/ride',
+    desc: 'order a taxi or ride (only when a taxi, cab or ride app is said)',
     kind: 'action',
-    args: { destination: s(), app: oneOf(['uber', 'bolt', 'lyft', 'freenow']) },
+    args: { destination: s('where to, as said'), app: oneOf(['uber', 'bolt', 'lyft', 'freenow']) },
   },
   {
     name: 'app_search',
@@ -690,7 +694,7 @@ export const TOOLS: ToolSpec[] = [
       'only when I want a setting switched or opened: torch, volume, ringer (silent, vibrate), ' +
       'do not disturb, brightness, auto-rotate, screen timeout, Bluetooth or Wi-Fi on or off; or a ' +
       'page of the phone’s own settings (airplane mode, hotspot, battery saver, location, ' +
-      'display, sound; not the camera or listening)',
+      'display, text size, sound; not the camera or listening)',
     kind: 'action',
     args: {
       setting: oneOf(
@@ -750,7 +754,7 @@ export const TOOLS: ToolSpec[] = [
   SMART_HOME_TOOL,
   {
     name: 'birthdays',
-    desc: 'birthdays from contacts: when a named person’s is, days until it (Ines’s), who has the next',
+    desc: 'birthdays from contacts: when a named person’s is, days until it, who has the next',
     kind: 'info',
     args: { name: s(), within: oneOf(['next', 'week', 'month']) },
   },
@@ -861,7 +865,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'camera',
-    desc: 'switch the live camera on or off, or film or photograph what is in front',
+    desc: 'switch the live camera on or off, or film or photograph what is in front (not a screenshot)',
     kind: 'action',
     args: {
       on: bool(false),
@@ -960,7 +964,7 @@ export const TOOLS: ToolSpec[] = [
     // The phone works the weekday out; the model's own guess was a day off ("25 December 2026
     // is a Thursday", a Friday) and gave a weekday to 29 February 2025 (phone, vc16, 1 Dec).
     name: 'date',
-    desc: "today's date, which weekday any date is (or whether the date exists), the date some days or months before or after a date (a notice period, a lease), days until or since a date I give (not a birthday), leap years, days in a month",
+    desc: "today's date, which weekday any date is (or whether the date exists), the date some days or months before or after a date (a notice period, a lease), days until or since a date I give (not a person’s birthday), leap years, days in a month",
     kind: 'info',
     args: {
       ask: oneOf(
@@ -1006,7 +1010,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'translate',
-    desc: 'translate text into another language, or interpret a spoken conversation with someone who speaks it, or subtitle the video or audio my phone is playing',
+    desc: 'translate text into another language, or interpret a spoken conversation in it (help me talk to them), or subtitle the video or sound my phone is playing, or download a language pack ("get French")',
     kind: 'action',
     args: {
       text: s('the text, or empty for the text in a photo (sent now or earlier in this chat)'),
@@ -1023,6 +1027,11 @@ export const TOOLS: ToolSpec[] = [
         type: 'boolean',
         desc: 'true for subtitles of the video or audio my phone is playing',
       },
+      // "Download French": the language's offline pack (language-packs.ts), nothing to translate.
+      offline: {
+        type: 'boolean',
+        desc: 'true to download the language for offline use (nothing to translate)',
+      },
     },
   },
   {
@@ -1038,7 +1047,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'repeat',
-    desc: 'say the last answer again',
+    desc: 'say the last answer again, or read it out loud',
     kind: 'action',
     args: {},
   },
@@ -1173,9 +1182,9 @@ export const TOOLS: ToolSpec[] = [
     // list", "Recap my day" and "What did I do yesterday?" (cloud bench, 29 Nov): the line
     // now says it is a question about the assistant's own past actions.
     desc:
-      'did you do it, and what have you done: whether or what you already added, sent, set, ' +
-      'changed or deleted for me, from your own record (not what I did myself or my day, not ' +
-      'doing it now)',
+      'your own record of what you already added, sent, set, changed or deleted for me, and ' +
+      'whether you did (a question about the past; not what I did myself or my day, not ' +
+      'something to do now)',
     kind: 'info',
     args: {
       from: when('start, if a time is meant'),
@@ -1536,6 +1545,46 @@ export type Validated = { ok: true; args: Record<string, unknown> } | { ok: fals
  * Checks a call against its schema: known tool, required arguments present, types and values
  * right. Unknown arguments are dropped; empty strings count as missing.
  */
+/**
+ * A choice written as the reply's key instead of the argument's value: {"bluetooth": "off"},
+ * {"hotspot": {"on": true}}, {"text_size": {"level": "up"}} for {"setting": "bluetooth", "on":
+ * false} (seen on every retry, expectations bench e2e). When the tool's required choice is
+ * missing and exactly one key is one of its values, that key is the choice, an object under it
+ * gives the other arguments, and a flag or on/off under it is the tool's `on`. The model's own
+ * JSON read in the shape it meant, nothing from the request.
+ */
+export function choiceKeyed(
+  spec: ToolSpec,
+  args: Record<string, unknown>,
+): Record<string, unknown> {
+  // Only for a tool with an on/off argument, where the flag's value means something; the other
+  // tools' flags are read in validateCall, and a choice with details is not guessed (edit_photo).
+  if (spec.args.on?.type !== 'boolean') return args;
+  for (const [name, a] of Object.entries(spec.args)) {
+    if (
+      !a.required ||
+      !a.values ||
+      (args[name] !== undefined && args[name] !== null && args[name] !== '')
+    )
+      continue;
+    const keys = Object.keys(args).filter((k) => a.values!.includes(k.toLowerCase()));
+    if (keys.length !== 1) continue;
+    const x = args[keys[0]];
+    const out: Record<string, unknown> = { ...args };
+    delete out[keys[0]];
+    out[name] = keys[0].toLowerCase();
+    if (x && typeof x === 'object') {
+      for (const [k, v] of Object.entries(x as Record<string, unknown>))
+        if (k in spec.args && out[k] === undefined) out[k] = v;
+    } else if (spec.args.on?.type === 'boolean' && out.on === undefined) {
+      if (x === true || /^(on|true|yes)$/i.test(String(x))) out.on = true;
+      else if (x === false || /^(off|false|no)$/i.test(String(x))) out.on = false;
+    }
+    return out;
+  }
+  return args;
+}
+
 export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validated {
   const spec = tools.find((t) => t.name === call.tool);
   if (!spec) return { ok: false, error: `unknown tool ${call.tool}` };
@@ -1568,6 +1617,7 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
     if (typeof c === 'string' && /[\s,;:\d]/.test(c.trim()) && c.trim().length > 8)
       call = { tool: 'save_as', args: { ...call.args, content: 'new' } };
   }
+  call = { tool, args: choiceKeyed(spec, call.args) };
   const out: Record<string, unknown> = {};
   for (const [name, a] of Object.entries(spec.args)) {
     let v = call.args[name];

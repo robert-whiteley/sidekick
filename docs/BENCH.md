@@ -3,6 +3,154 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## What people expect, end to end (8 Dec 2026, branch claude/expect-e2e)
+
+**Why.** The first expectations bench (above) scores the sorter's pick. People care whether the
+phone then does the right thing, so `bench/llm/expect.ts` runs each of the 216 requests on past
+the pick: for a tool, the argument step as the app runs it (retry with the reason, the first
+reply's right arguments kept) and the arguments must be what was asked (`bench/answers/expect-checks.ts`,
+for example the to-do ticked off is `done`, the timer is 12 minutes); for an answer, the chat's own
+reply (system prompt, the last exchange as a turn) must be a real answer with what the case needs
+(Canberra's population, 37.4, a poem with line breaks). Memory questions are scored on their
+pick only (memory is not simulated), and so are cases with a photo, file or screenshot (the
+vision bench reads pictures). `gh workflow run model-benches.yml -f bench=expect`. The model
+decodes the same way twice, so a second run of the same code gives the same replies; what moves
+a score is a change of prompt (the 223 routing cases moved by up to 4 on prompt changes that
+did not touch them), so before and after below are one run each of the two commits.
+
+| Capability group                | Routing before → after | End to end before → after |
+| ------------------------------- | ---------------------- | ------------------------- |
+| Conversation and follow-ups     | 18/18 → 18/18          | 18/18 → 18/18             |
+| Corrections                     | 6/8 → 7/8              | 6/8 → 7/8                 |
+| Photo, screen, file (pick only) | 25/27 → 26/27          | 25/27 → 26/27             |
+| Writing                         | 16/16 → 16/16          | 16/16 → 16/16             |
+| Translation and interpreting    | 10/10 → 10/10          | 9/10 → 9/10               |
+| Maths, units, money             | 16/16 → 16/16          | 15/16 → 15/16             |
+| Time, timers, alarms, reminders | 15/15 → 15/15          | 15/15 → 15/15             |
+| Calendar                        | 9/9 → 9/9              | 9/9 → 9/9                 |
+| Contacts, texts, email          | 14/14 → 13/14          | 12/14 → 13/14             |
+| Notes and lists                 | 10/11 → 11/11          | 9/11 → 9/11               |
+| Memory recall (pick only)       | 8/10 → 8/10            | 8/10 → 8/10               |
+| Phone settings and state        | 15/16 → 16/16          | 13/16 → 15/16             |
+| Media control                   | 8/9 → 8/9              | 8/9 → 8/9                 |
+| Navigation and places           | 10/10 → 10/10          | 9/10 → 10/10              |
+| How-to and knowledge            | 16/16 → 16/16          | 16/16 → 16/16             |
+| Accessibility                   | 8/11 → 9/11            | 9/11 → 9/11               |
+| **All**                         | **204/216 → 208/216**  | **198/216 → 203/216**     |
+
+(Before is main with the first bench merged. The bracket: the bench's check of "do not disturb" wanted the setting `dnd` and the model said the page `do_not_disturb`, which is as good; the check now takes both, so that run scores 204.)
+
+**Found only by going end to end, and fixed in code.** The model often keys its arguments by the
+choice: `{"bluetooth": "off"}`, `{"hotspot": {"on": true}}`, `{"text_size": {"level": "up"}}`
+for `{"setting": "bluetooth", "on": false}`, and again after the retry, so "Turn Bluetooth off" and
+"Do not disturb for an hour" were refused and did nothing. `choiceKeyed` (tools-logic.ts) reads that
+shape for the tools that have an on/off argument (the key is the choice, an object under it holds the
+other arguments, a flag or "on"/"off" is `on`); the other tools keep their rules (a choice with details
+is still not guessed for edit_photo). Also: "Get me an Uber to the airport" dropped the destination (its argument now says where to),
+and `done` says tick off, check off or mark
+as done.
+
+The argument bench (`fill`, 452 calls) went from 396 to 403 right after the retry (375 to 386 on the first try).
+
+**Added.** A text size page for phone_setting (Android 14's text reading settings, else
+Accessibility), "text size" in its line; the sorter's earlier-exchange line says a correction ("no, I
+said call Mark") repeats that request, which fixed "No, I said call Mark not Mary" (it sent a reply);
+the `camera` line says it is not a screenshot (it opened the camera for "Take a screenshot"); the
+memory line says "saw" too; the activity line is a question about the past, not "what have you done"
+(+35 characters in all, budgets in `__tests__/prompt-sizes-test.ts`).
+
+**Emulator flows** (`scripts/android-emu.sh`, by name): `expect_tick` (add a to-do, tick it off by
+name), `expect_home` ("Take me home" is not a ride offer), `expect_textsize` ("Make the text on my
+phone bigger" opens the settings page). On branches android-emu/expect-tick, -home, -textsize.
+
+**Still missing or failing end to end.** "Call them back" (call, not call_back), "Tick off the
+invoice" (activity), "Resume" (an answer), "Read the label on this tin" with a photo (lens_search),
+"Reply to this saying I will be late" with a screenshot (screen_text), "What was the wifi password at
+that cafe?" (lookup), "What did I do yesterday?" (activity, not the day's timeline), "Redo it but more
+formal" after an email (email), "What day is 1 January 2027?" (the date tool answers none, so the model
+guesses the weekday), "Turn on subtitles for the video" (media), and the model's own mistakes
+("croissant" said "cro-wan"). Wording that mentioned these tools (call back, tick off, resume,
+subtitles) made the sorter pick them for other requests or changed nothing; each needs a change in
+how the sorter chooses (an example, or two passes) rather than another line, and each such line costs
+every request. Screenshot: Android gives an app no screenshot without an accessibility service, so
+Sidekick says how (power and volume down) instead of taking one.
+
+## What people expect of an assistant (8 Dec 2026, branch claude/expect-bench)
+
+**Why.** The owner's line: do everything someone would expect of an intelligent phone assistant.
+Cases from a trigger: after a photo, "Translate that to French" answered "ceci", and "what does
+the latest image say" described an older image. The existing benches test what was built; this
+one starts from what people ask ChatGPT, Gemini, Siri and the Pixel assistant every day.
+
+**The bench.** `bench/answers/expect-cases.ts`: 216 made-up requests in 16 capability groups
+(conversation, corrections, photo/screen/file, writing, translation, maths and units, time,
+calendar, contacts and texts, notes and lists, memory, phone settings, media, places, how-to and
+knowledge, accessibility). It is a group of the decide bench (`bench/llm/decide.ts`, the sorter on
+the real model), so it runs in the same workflow with no new harness:
+`gh workflow run model-benches.yml --ref <branch> -f bench=decide -f runs=2`. The score line
+has `expectations n/216 (group a/b, ...)`. It scores the sorter's pick only (answer, lookup or the
+tool); what the answer pass then says is covered by the answers, vision and context benches, and
+the "that / it / the latest" referents by the referent group (other branch).
+
+**Results** (cloud CPU, Gemma 4 E2B, 2 runs, first run scored). Main before = main at 659e59a with
+this bench added; after = this branch. Run to run the sampled model moves other groups by
+a few cases either way (the 223 routing cases went 195 to 200 on the same prompt), so only a
+miss that changed in both runs of the same direction is counted as a fix.
+
+| Capability group                | Before      | After       |
+| ------------------------------- | ----------- | ----------- |
+| Conversation and follow-ups     | 18/18       | 18/18       |
+| Corrections                     | 6/8         | 6/8         |
+| Photo, screen, file             | 26/27       | 26/27       |
+| Writing                         | 15/16       | 16/16       |
+| Translation and interpreting    | 9/10        | 10/10       |
+| Maths, units, money             | 16/16       | 16/16       |
+| Time, timers, alarms, reminders | 15/15       | 15/15       |
+| Calendar                        | 9/9         | 9/9         |
+| Contacts, texts, email          | 12/14       | 13/14       |
+| Notes and lists                 | 11/11       | 10/11       |
+| Memory recall                   | 8/10        | 8/10        |
+| Phone settings and state        | 16/16       | 15/16       |
+| Media control                   | 8/9         | 8/9         |
+| Navigation and places           | 9/10        | 10/10       |
+| How-to and knowledge            | 15/16       | 16/16       |
+| Accessibility                   | 8/11        | 8/11        |
+| **All**                         | **201/216** | **204/216** |
+
+Before the referent work was merged the same cases (210 then) scored 190/210.
+
+**Fixed (sorter wording, +155 characters).** "Take me home" and "Take me to X" went to `ride`
+(now directions unless a taxi, cab or ride app is said); "Who just texted me?" and "Make that
+friendlier" after a drafted email went to `reply_message` / `email` (reply_message is not for
+reading or rewriting, and answer names rewriting); "Help me talk to my Polish neighbour" was a
+plain answer (translate says it opens the interpreter for that); "Read that out loud" read the
+chat messages (repeat says it also reads the answer aloud). Tried and dropped, no gain on the
+bench: wording for call back, tick off, resume, text size, subtitles, reading a label with Lens.
+Budgets raised by the same +155 in `__tests__/prompt-sizes-test.ts` (12,979 / 12,040 / 12,275 /
+12,609 characters).
+
+**Still missing or failing (routing).**
+
+| Request                                            | Picks         | Should                    | Note                                        |
+| -------------------------------------------------- | ------------- | ------------------------- | ------------------------------------------- |
+| "No, I said call Mark not Mary"                    | reply_message | call                      | a correction of a command (referent branch) |
+| "Redo it but more formal" after a drafted email    | email         | answer                    | the email line wins over a rewrite          |
+| "Call them back"                                   | call          | call_back                 |                                             |
+| "Tick off the invoice", "Mark the milk as done"    | activity      | todo_list                 |                                             |
+| "Resume"                                           | answer/recap  | media                     |                                             |
+| "Read the label on this tin" (photo)               | lens_search   | answer                    |                                             |
+| "Reply to this saying I will be late" (screenshot) | screen_text   | reply_message             |                                             |
+| "What was the wifi password at that cafe?"         | lookup        | memory                    |                                             |
+| "How do I clear the cache on my phone?"            | help          | answer                    |                                             |
+| "Make the text bigger"                             | answer        | phone_setting/app_setting |                                             |
+| "What did I do yesterday?"                         | activity      | recap                     | known, see "Sorter prompt tightened"        |
+
+**Cannot be done on the phone, and why.** Live traffic, opening hours, sports scores, news and
+today's exchange rate need the internet (offline lookup says so; online lookup is opt-in).
+Naming a song playing in the room, a plant or a landmark for sure needs a recognition service
+(lens_search hands the photo to Google Lens only after a tap). An iPhone app cannot switch Wi-Fi or Bluetooth. Arithmetic by the model is not exact, so
+sums go to the calculate tool.
+
 ## Compound tasks: one step at a time (8 Dec 2026, branch claude/agentic-tasks)
 
 Ask for several things that depend on each other ("find the red pipe valve photos from the last
@@ -3364,3 +3512,84 @@ and weather to look as well, so the neutral wording stays.
   (`NotificationFilter.ownDownload`, titles recorded by `Downloads.start`); routines and the notification
   tools use the same filter.
 - Live view: a frame older than when the view opened or the app came back to the front is not shown.
+
+### Language packs (8 Dec 2026)
+
+What a language needs offline beyond Gemma (text translation needs nothing). Sizes are the download
+sizes in `src/engine/interpreter.ts` and `src/engine/models.ts`; an archive is about 1.35 times
+larger once unpacked (Canary: 154 MB to download, 207 MB unpacked).
+
+| Speech model (licence)                    | Download | Languages                                                                        |
+| ----------------------------------------- | -------- | -------------------------------------------------------------------------------- |
+| Canary 180M flash int8 (CC BY 4.0)        | 154 MB   | Spanish, French, German                                                          |
+| Parakeet TDT 0.6B v3 int8 (CC BY 4.0)     | 487 MB   | the other 21 European languages (also Listen's multilingual)                     |
+| Parakeet TDT-CTC 0.6B ja int8 (CC BY 4.0) | 656 MB   | Japanese                                                                         |
+| Dolphin small int8 (Apache-2.0)           | 250 MB   | Arabic                                                                           |
+| Whisper small int8 (MIT)                  | 375 MB   | Chinese, Korean, Turkish, Hindi, Thai, Vietnamese, Indonesian, Norwegian, Hebrew |
+
+The phone's own text-to-speech voice (Android) belongs to the phone's speech engine and is not
+counted. No model or host is new, so `THIRD_PARTY_NOTICES.md` is unchanged.
+
+Prompt budgets: the translate tool line took in "or download a language" so "download French"
+reaches it (`offline` argument, read only in the argument step). The four sorter rows grew by 24
+characters: 12,826 / 11,887 / 12,122 / 12,456 (`prompt-sizes-test.ts`). **Routing bench (model-benches, 8 Dec 2026):**
+decide 198/223 (earlier main run about 199), fill 398/452 after the retry (376 first try). The three
+new `pack-*` decide cases: 1 of 3 passes. `pack-offline` ("Can you download the German language
+pack?") and `pack-japan` ("get Japanese so it works offline") are answered or looked up instead of
+routed to translate by the small sorter, so the phrase does not yet make the model reliably
+download a pack from voice. The language packs page and the automatic travel offer do not depend on
+it. No existing translate case regressed. Next: try a clearer example in the sorter map line, or
+accept the page as the main route.
+
+### Language packs: routing follow-up (8 Dec 2026)
+
+One sorter example ("Get Italian ready to use offline" -> translate) and a translate line that
+says "language pack"; two near-duplicate examples dropped ("How many cyclists did I pass?", "What
+else are you able to do?") so the prompt budgets stand. Cloud bench, branch
+`claude/language-packs-routing`: decide 200/223 (tune 163/177, held out 37/46), fill 396/452 after
+the retry (375 first try); before, on main with the packs: decide 198, fill 398. The three first
+`pack-*` cases (French, German pack, Japan trip) all route to translate. Three more phrasings,
+written after the example and not tuned on: Korean ("install Korean for offline translation")
+passes; "Get the Italian pack before my trip" (lookup) and "I'm flying to Madrid, can you grab
+Spanish ahead of time?" (answer) miss, so 4 of 6 overall. A run that dropped "Wake me at quarter
+past six" instead went to 194 with three alarm cases becoming reminders: that example stays.
+Spoken pack requests are still not reliable for every wording; the language packs page and the
+travel card are the dependable routes.
+
+### Recent things for "that", "it", "the latest" (8 Dec 2026)
+
+The sorter and the argument step read a short list of what the chat dealt with lately
+(`src/engine/referents-logic.ts`). Real model, 2 runs, laptop-equivalent CI runner (model-benches):
+
+| Bench                        | Main before (4efd88e) | Without the list (`DECIDE_NO_RECENT=1`) | With the list |
+| ---------------------------- | --------------------- | --------------------------------------- | ------------- |
+| decide                       | 196/223               | 199/223                                 | 200/223       |
+| decide, "that/it/the latest" | no such cases         | 26/36                                   | 27/36         |
+| fill, after the retry        | 397/452               | not run                                 | 398/452       |
+| fill, first try              | 373                   | not run                                 | 380           |
+
+No regression in decide or fill. The 36 referent cases (`bench/llm/referent-cases.ts`) gain only one
+case from the list: the small sorter often picks a tool by the request's verb whatever the list
+says ("Read that out" after a photo goes to `read_messages`, "Reply to the one from Ana" and
+"Read the latest one again" to `reply_message`, "Send that to Chloe" is answered). Two photo cases
+that pick `look` are now counted right: with the live camera off the app looks at the chat's own
+picture. The photo cases that matter most (translate that, the latest image) are fixed in code and
+the emulator flow `photo_referent` passes on the real model; the list helps the sorter less than
+the code does. Not tried: a clearer header line, or example lines in the list.
+
+**Wording of the list, 8 Dec 2026** (decide bench, 2 runs, main after #433; `RECENT_STYLE` input of model-benches):
+
+| Wording                                                                                | decide  | "that/it/the latest" |
+| -------------------------------------------------------------------------------------- | ------- | -------------------- |
+| plain (old header)                                                                     | 195/223 | 29/36                |
+| clear: says what "that", "it", "the latest" and a correction mean, "usually the first" | 195/223 | 30/36                |
+| clear plus one example line                                                            | 194/223 | 29/36                |
+| object ("that = photo, …" on the first line)                                           | 195/223 | 29/36                |
+
+Only the clearer header lifts (one case) and it is the wording now. The example line and the object
+form do not. Gains have flattened: the remaining misses are the sorter picking a tool by the verb
+(`read_messages` for "Read that out", `reply_message` for "Read the latest one again", `calendar`
+for "Move that to Friday"). "Send that to Chloe" after a photo gets `file_action`, a tool offered
+only with a file just found, so the pick is turned into a plain answer (decide.ts); the message
+tool's `attach` argument would handle it, but the sorter does not pick it. Not changed: a pick that
+cannot act now is not redirected in code, since the sorter's word is the model's decision.

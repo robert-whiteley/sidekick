@@ -64,6 +64,17 @@ export const SETTING_DETAIL: Record<string, string> = {
     'before downloading; Off keeps the current model. A model is 1 to 4 GB and comes from ' +
     'the model hosts (Hugging Face and GitHub); nothing about you is sent. Suggest Automatic unless storage ' +
     'or data is tight.',
+  language_pack_prefetch:
+    'A language pack is what a language needs on the phone to be spoken with and heard offline: ' +
+    'its speech model (150 to 650 MB; several languages share one) and, on Android, the phone’s ' +
+    'own voice. Translating text needs none, Gemma does it. When the phone’s mobile network or ' +
+    'time zone shows you are in another country (no location is asked for or used), Sidekick ' +
+    'suggests that country’s language once. Automatic gets it by itself, only on unmetered ' +
+    'Wi-Fi, while charging or above 50% battery, with battery saver off, and only if the phone ' +
+    'keeps its free-space reserve and 1 GB more; at most two packs this way. Ask me first waits ' +
+    'for a tap on the card; Off never suggests or fetches by itself. A pack you ask for, in the ' +
+    'chat or in Settings, still downloads, on mobile data only if you say so. On an iPhone ' +
+    'there is nothing to download: iOS has its own on-device speech.',
   ask_before_apps:
     'On (the default): every time Sidekick reads another app’s data (calendar, contacts, ' +
     'messages, photos, location) or uses another app (clock, maps, music, notes), a card names ' +
@@ -360,7 +371,8 @@ export const SETTING_DETAIL: Record<string, string> = {
 
   // Interpreter
   interpreter_languages:
-    'The languages whose speech model is kept on the phone for the interpreter, so a ' +
+    'The languages whose speech model is kept on the phone for the interpreter (Settings → ' +
+    'Models → Language packs lists every language with its size, and downloads or deletes them), so a ' +
     'conversation in that language starts at once and works with no internet. Each takes ' +
     'storage; removing one may delete its model, and it downloads again on Wi-Fi when needed.',
 
@@ -475,7 +487,8 @@ export type PageId =
   | 'storage'
   | 'about'
   | 'pictures'
-  | 'routines';
+  | 'routines'
+  | 'languagePacks';
 
 export const PAGES: Record<
   PageId,
@@ -559,6 +572,16 @@ export const PAGES: Record<
     detail:
       'An optional 0.7 GB model that draws a picture from a description, on the phone, in ' +
       'about 40 seconds on a 2020 phone. Its licence terms are shown before the download.',
+  },
+  languagePacks: {
+    name: 'Language packs',
+    desc: 'Languages Sidekick can speak and hear without internet.',
+    descIos: 'Languages your iPhone can speak and hear without internet.',
+    detail:
+      'Every language Sidekick interprets, with the size of what it needs on the phone, whether ' +
+      'it is installed, and buttons to download or delete it. Several languages share one speech ' +
+      'model; it counts once. Translating text needs no pack. On an iPhone the speech comes ' +
+      'from iOS and nothing is downloaded.',
   },
   routines: {
     name: 'Routines',

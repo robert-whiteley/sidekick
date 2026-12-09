@@ -450,7 +450,7 @@ export async function downloadStt(allowMobile = false) {
 }
 
 /** The phone's offline voice for [l]. */
-async function voiceState(l: InterpretLanguage): Promise<VoiceState> {
+export async function voiceState(l: InterpretLanguage): Promise<VoiceState> {
   try {
     if (Platform.OS === 'android') {
       return voiceFromStatus(await SidekickNative.ttsVoiceStatus?.(l.tag));

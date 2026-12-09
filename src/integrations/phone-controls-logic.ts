@@ -40,6 +40,7 @@ export type PanelKind =
   | 'cast'
   | 'wallpaper'
   | 'night_light'
+  | 'text_size'
   | 'printing'
   | 'home_screen';
 
@@ -198,6 +199,7 @@ export const PANEL_NAMES: Record<PanelKind, string> = {
   cast: 'casting',
   wallpaper: 'the wallpaper',
   night_light: 'Night Light',
+  text_size: 'text size',
   printing: 'printing',
   home_screen: 'the home screen app',
 };

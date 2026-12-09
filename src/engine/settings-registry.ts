@@ -408,6 +408,20 @@ const STATIC: SettingDef[] = [
     ],
     risk: 'normal',
   }),
+  s('languagePackPrefetch', {
+    id: 'language_pack_prefetch',
+    name: 'Language packs when travelling',
+    desc: 'suggest the local language when you are in another country, and get it on Wi-Fi',
+    section: 'models',
+    type: 'choice',
+    choices: [
+      { value: 'auto', label: 'Automatic' },
+      { value: 'ask', label: 'Ask me first' },
+      { value: 'off', label: 'Off' },
+    ],
+    recommended: () => 'auto',
+    risk: 'normal',
+  }),
   s('suggestFollowups', {
     id: 'suggest_follow_ups',
     name: 'Suggest follow-ups',

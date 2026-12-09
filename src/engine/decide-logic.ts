@@ -529,10 +529,10 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     'You sort requests to a phone assistant. Reply with one word from the list below only.' +
     SEVERAL_LINE +
     '\n' +
-    'answer: a question, a chat, advice, or a request to write, explain or plan something, also ' +
+    'answer: a question, a chat, advice, or a request to write, rewrite, explain or plan something, also ' +
     'about what a tool below does (what it is or how it works); also questions about a photo or ' +
     'file that comes with the request.\n' +
-    'memory: a question about my own life that my saved memories answer: what I heard, said, ' +
+    'memory: a question about my own life that my saved memories answer: what I saw, heard, said, ' +
     'did or noted, people I know, and recaps.\n' +
     (lookup
       ? 'lookup: needs facts from the internet that I may not know or that change (prices, scores, recent events, opening hours, a term I do not know), not a person’s phone number or email (that is contact_number).\n' +
@@ -594,7 +594,7 @@ const COLD_GLOSS: Record<string, string> = {
   look: 'what the live camera sees now, or look again at its last view',
   watch: 'tell me when the camera sees something',
   find_phone: 'ring this phone',
-  speech_speed: 'how fast you speak (speech speed)',
+  speech_speed: 'how fast you speak',
   listening: 'start or stop listening around me',
   camera: 'live camera on or off, or take a photo or video with it',
   camera_setting:
@@ -608,7 +608,7 @@ const COLD_GLOSS: Record<string, string> = {
   date: 'dates: weekday of a date, days until, leap years',
   time_in: 'the time in another place',
   remember: 'remember or forget a fact I tell you',
-  translate: 'translate, or interpret a conversation',
+  translate: 'translate, interpret a conversation, or download a language pack',
   interpreter: 'stop the interpreter or change its language',
   repeat: 'say the last answer again',
   play_recording: 'hear again what someone said near me (the recording)',
@@ -770,6 +770,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Delete everything from today', 'app_setting'],
   ['What did I eat on Sunday?', 'memory'],
   ['Wake me at quarter past six', 'alarm'],
+  ['Get Italian ready to use offline', 'translate'],
   ['Have I got anything on this Thursday?', 'calendar'],
   // The app's own chat, data and controls (phone feedback on 1.0.1; docs/BENCH.md).
   ['Wipe this conversation off the screen', 'new_chat'],
@@ -778,8 +779,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['List the people you have saved', 'show_saved'],
   ['What was in the picture I sent a minute ago?', 'last_photo'],
   ['What can you see at the moment?', 'look'],
-  ['How many cyclists did I pass?', 'look'],
-  ['What else are you able to do?', 'help'],
   // Its own settings for a goal, and itself as the phone's assistant (sorter misses, wave 1).
   ['Which of your settings should I change so you answer faster?', 'help'],
   ['Be this phone’s assistant app from now on', 'app_setting'],
@@ -886,7 +885,7 @@ export function decidePrompt(
   if (!previous) return recent + line;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return (
-    `Earlier, for context only: I asked "${clip(previous.q, 200)}" and you replied ` +
+    `Earlier, for context only (a correction, "no, I said …", repeats it): I asked "${clip(previous.q, 200)}" and you replied ` +
     `"${clip(previous.a, 240)}"
 ${recent}${line}`
   );

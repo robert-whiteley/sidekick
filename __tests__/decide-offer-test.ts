@@ -499,3 +499,12 @@ describe('a card waiting: which of its own two buttons the reply chooses (decide
       expect(await cardFor('hmm', unclear, 'card')).not.toMatchObject({ tool: 'card' });
   });
 });
+
+test('a pick that cannot act now is asked again with it named, not answered plainly', async () => {
+  mockAsk.mockClear();
+  mockAsk.mockResolvedValueOnce({ text: 'file_action' }).mockResolvedValueOnce({ text: 'message' });
+  const r = await decideRequest('Send that to Chloe', { photo: false });
+  expect(r.decision).toMatchObject({ kind: 'do', tool: 'message' });
+  expect(mockAsk).toHaveBeenCalledTimes(2);
+  expect(mockAsk.mock.calls[1][0]).toContain('Not possible now: file_action');
+});

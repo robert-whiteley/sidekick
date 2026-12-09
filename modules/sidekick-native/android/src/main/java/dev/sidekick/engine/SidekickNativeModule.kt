@@ -134,6 +134,12 @@ class SidekickNativeModule : Module() {
         ?.uppercase()
     }
 
+    // Language packs (src/engine/language-packs.ts): the mobile network's country, the SIM's, and
+    // whether the connection in use is unmetered. No permission, no location, nothing sent.
+    Function("networkCountry") { TravelCountry.network(context) }
+    Function("simCountry") { TravelCountry.sim(context) }
+    Function("networkUnmetered") { TravelCountry.unmetered(context) }
+
     Function("getDeviceInfo") {
       val mem = ActivityManager.MemoryInfo()
       (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mem)

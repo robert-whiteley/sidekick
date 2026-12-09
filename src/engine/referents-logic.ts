@@ -22,6 +22,8 @@ export const REFERENTS_MAX = 4;
 /** A thing is dropped from the list after this long. */
 export const REFERENT_LIFE_MS = 2 * 3_600_000;
 const GIST_CHARS = 90;
+/** The wording in use. */
+const REFERENT_STYLE: ReferentStyle = 'clear';
 
 const clip = (t: string, n: number) => {
   const one = t.replace(/\s+/g, ' ').trim();
@@ -42,12 +44,31 @@ export function agoLabel(at: number, now: number): string {
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
 }
 
+/** How the list is worded (compared in bench/llm, docs/BENCH.md). */
+export type ReferentStyle = 'plain' | 'clear' | 'example' | 'object';
+
+/** The header and lines around the list's own lines [lines] (newest first, already numbered). */
+export function frameReferents(lines: string[], style: ReferentStyle = REFERENT_STYLE): string {
+  const body = lines.join('\n');
+  switch (style) {
+    case 'clear':
+      return `The chat dealt with these lately, newest first. "That", "it", "this", "the latest" or a correction ("no, I meant…") in the request means one of them, usually the first:\n${body}\n`;
+    case 'example':
+      return `The chat dealt with these lately, newest first. "That", "it", "this", "the latest" or a correction ("no, I meant…") in the request means one of them, usually the first:\n${body}\nFor example, "send that" after a photo means the photo; "no, the text" means the text in it.\n`;
+    case 'object':
+      return `What "that", "it" or "this" can mean (newest first, usually the first):\n${lines.map((l, i) => (i ? l : l.replace(/^1\. /, 'that = '))).join('\n')}\n`;
+    default:
+      return `Recent in this chat, newest first (what "that", "it" or "the latest" can mean):\n${body}\n`;
+  }
+}
+
 /** The numbered lines the model reads, newest first; '' when nothing is recent. */
 export function referentsLine(list: Referent[], now = Date.now()): string {
   const live = list.filter((x) => now - x.at <= REFERENT_LIFE_MS).sort((a, b) => b.at - a.at);
   if (!live.length) return '';
-  const lines = live
-    .slice(0, REFERENTS_MAX)
-    .map((x, i) => `${i + 1}. ${x.kind}, ${agoLabel(x.at, now)}: ${clip(x.gist, GIST_CHARS)}`);
-  return `Recent in this chat, newest first (what "that", "it" or "the latest" can mean):\n${lines.join('\n')}\n`;
+  return frameReferents(
+    live
+      .slice(0, REFERENTS_MAX)
+      .map((x, i) => `${i + 1}. ${x.kind}, ${agoLabel(x.at, now)}: ${clip(x.gist, GIST_CHARS)}`),
+  );
 }

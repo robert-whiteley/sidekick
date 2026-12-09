@@ -19,6 +19,6 @@ describe('referents', () => {
     expect(l).toHaveLength(REFERENTS_MAX);
     expect(addReferent(l, r('x', 3 * REFERENT_LIFE_MS))).toHaveLength(1);
     expect(referentsLine([], 0)).toBe('');
-    expect(referentsLine([r('a', 0, 'x'.repeat(500))], 0).length).toBeLessThan(260);
+    expect(referentsLine([r('a', 0, 'x'.repeat(500))], 0).length).toBeLessThan(300);
   });
 });

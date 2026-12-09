@@ -46,7 +46,11 @@ jest.mock('@/engine/app-settings', () => ({
   appSettingTool: jest.fn(async () => 'Tap Approve to turn on online lookup.'),
   appSettingResult: jest.fn(async () => ({ text: 'Tap Approve to turn on online lookup.' })),
 }));
-jest.mock('@/integrations/extras', () => ({ runExtra: jest.fn() }));
+jest.mock('@/integrations/extras', () => ({
+  runExtra: jest.fn(),
+  birthdayNamedIn: jest.fn(),
+  birthdayOfNamed: jest.fn(),
+}));
 jest.mock('@/integrations/phone-controls', () => ({ runControl: jest.fn() }));
 jest.mock('@/integrations/prefs', () => ({ isOn: jest.fn(() => true) }));
 const mockPhoneRows = jest.fn();
@@ -704,7 +708,7 @@ describe('filling one tool', () => {
     );
   });
   it('asks once more with the reason when the schema refuses the call', async () => {
-    const ask = replies('{"torch":true}', '{"setting":"torch","on":true}');
+    const ask = replies('{"light":true}', '{"setting":"torch","on":true}');
     const out = await fillTool('torch on', 'phone_setting', { ask, now: NOW });
     expect(out).toMatchObject({ tool: 'phone_setting', args: { setting: 'torch', on: true } });
     expect(ask).toHaveBeenCalledTimes(2);
@@ -928,18 +932,23 @@ describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
     );
     expect(JSON.stringify(tokyo)).toContain('Tokyo');
   });
-  it('"Ines\u2019s birthday" given to the date tool is looked up as a birthday', async () => {
-    const { runExtra } = jest.requireMock('@/integrations/extras');
-    runExtra.mockResolvedValue({ kind: 'reply', text: 'Ines Varga on 19 December, in 12 days.' });
-    await runTool('date', { ask: 'days_until', date: 'Ines\u2019s birthday' }, 'q', quiet, NOW);
-    expect(runExtra).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'birthday', name: 'Ines' }),
-      expect.anything(),
+  it('a date argument the tool cannot read that names a contact gives their birthday', async () => {
+    const { birthdayNamedIn } = jest.requireMock('@/integrations/extras');
+    birthdayNamedIn.mockResolvedValue('Ines Varga on 19 December, in 11 days.');
+    const out = await runTool(
+      'date',
+      { ask: 'days_until', date: 'Ines\u2019s birthday' },
+      'q',
+      quiet,
+      NOW,
     );
+    expect(birthdayNamedIn).toHaveBeenCalledWith('Ines\u2019s birthday', NOW);
+    expect(JSON.stringify(out)).toContain('in 11 days');
   });
-  it('the name left out of the date arguments is read from the question', async () => {
-    const { runExtra } = jest.requireMock('@/integrations/extras');
-    runExtra.mockClear();
+  it('with no date argument the question is what names the contact', async () => {
+    const { birthdayNamedIn } = jest.requireMock('@/integrations/extras');
+    birthdayNamedIn.mockClear();
+    birthdayNamedIn.mockResolvedValue('Ines Varga on 19 December, in 11 days.');
     await runTool(
       'date',
       { ask: 'days_until' },
@@ -947,10 +956,26 @@ describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
       quiet,
       NOW,
     );
-    expect(runExtra).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'birthday', name: 'Ines' }),
-      expect.anything(),
-    );
+    expect(birthdayNamedIn).toHaveBeenCalledWith('How many days until Ines\u2019s birthday?', NOW);
+  });
+  it('an unreadable date that names no contact goes on to be answered', async () => {
+    const { birthdayNamedIn } = jest.requireMock('@/integrations/extras');
+    birthdayNamedIn.mockResolvedValue(null);
+    expect(
+      await runTool('date', { ask: 'days_until', date: 'the big day' }, 'q', quiet, NOW),
+    ).toBeNull();
+  });
+  it('a named birthday that the contacts lack goes to the answer with the saved notes', async () => {
+    const { birthdayOfNamed } = jest.requireMock('@/integrations/extras');
+    birthdayOfNamed.mockResolvedValue(null);
+    const out = await runTool('birthdays', { name: 'sister' }, 'q', quiet, NOW);
+    expect(out).toMatchObject({ kind: 'answer', withMemory: true });
+  });
+  it('a named birthday that the contacts have is read out', async () => {
+    const { birthdayOfNamed } = jest.requireMock('@/integrations/extras');
+    birthdayOfNamed.mockResolvedValue('Ines Varga on 19 December, in 11 days.');
+    const out = await runTool('birthdays', { name: 'Ines' }, 'q', quiet, NOW);
+    expect(JSON.stringify(out)).toContain('in 11 days');
   });
   it('where is my car goes the parked way whichever value the model filled', async () => {
     mockParkedMark.mockResolvedValue(null);
