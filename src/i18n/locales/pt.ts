@@ -383,9 +383,17 @@ const table: Record<string, string> = {
   Stopped: 'Parado',
   'A step did not work': 'Um passo não funcionou',
   'Finishing a task step, then answering…': 'A terminar um passo da tarefa e depois respondo…',
+  'Run again': 'Executar de novo',
+  Remove: 'Remover',
   Done: 'Concluído',
+  Failed: 'Falhou',
+  Running: 'A decorrer',
+  Tasks: 'Tarefas',
   'See the task': 'Ver a tarefa',
+  'Nothing running. Ask for something with several steps and it runs here.':
+    'Nada em curso. Pede algo com vários passos e corre aqui.',
   'Notify me about tasks': 'Avisar-me sobre tarefas',
+  'Tasks, {n} open': 'Tarefas, {n} abertas',
   'Draft ready': 'Rascunho pronto',
 };
 

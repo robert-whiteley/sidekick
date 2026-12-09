@@ -341,6 +341,8 @@ describe('every source of user-visible words reaches the model', () => {
     const how: Record<keyof ChatMessage, 'text-in-chat' | 'recent' | 'tool' | 'layout'> = {
       id: 'layout',
       role: 'layout',
+      // The compact line of a task that ended; its answer is the message's text.
+      taskDone: 'layout',
       text: 'text-in-chat',
       at: 'layout',
       spoken: 'layout',

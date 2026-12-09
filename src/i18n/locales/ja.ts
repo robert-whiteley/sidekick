@@ -372,9 +372,17 @@ const table: Record<string, string> = {
   Stopped: '停止しました',
   'A step did not work': 'うまくいかなかった手順があります',
   'Finishing a task step, then answering…': 'タスクの手順を終えてから答えます…',
+  'Run again': 'もう一度実行',
+  Remove: '削除',
   Done: '完了',
+  Failed: '失敗',
+  Running: '実行中',
+  Tasks: 'タスク',
   'See the task': 'タスクを見る',
+  'Nothing running. Ask for something with several steps and it runs here.':
+    '実行中のものはありません。複数の手順が必要なことを頼むと、ここで実行されます。',
   'Notify me about tasks': 'タスクを通知する',
+  'Tasks, {n} open': 'タスク、{n}件進行中',
   'Draft ready': '下書きができました',
 };
 

@@ -746,7 +746,7 @@ async function answerParts(
 }
 
 /** Whether compound requests go to the background (tasks.ts); off in a test that wants the loop in place. */
-let onlyTasks = false;
+let onlyTasks = true;
 export function setTasksOn(on: boolean) {
   onlyTasks = on;
 }

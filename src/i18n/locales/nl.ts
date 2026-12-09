@@ -385,9 +385,17 @@ const table: Record<string, string> = {
   Stopped: 'Gestopt',
   'A step did not work': 'Een stap werkte niet',
   'Finishing a task step, then answering…': 'Ik rond een taakstap af en antwoord dan…',
+  'Run again': 'Opnieuw uitvoeren',
+  Remove: 'Verwijderen',
   Done: 'Klaar',
+  Failed: 'Mislukt',
+  Running: 'Bezig',
+  Tasks: 'Taken',
   'See the task': 'Taak bekijken',
+  'Nothing running. Ask for something with several steps and it runs here.':
+    'Er loopt niets. Vraag iets met meerdere stappen en het draait hier.',
   'Notify me about tasks': 'Mij op de hoogte brengen van taken',
+  'Tasks, {n} open': 'Taken, {n} open',
   'Draft ready': 'Concept klaar',
 };
 

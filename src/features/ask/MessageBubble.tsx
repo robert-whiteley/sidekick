@@ -36,6 +36,7 @@ import type { ChatTheme } from './theme';
 import { ResultCardView } from './ResultCard';
 import { LookupOffer } from './SourceLine';
 import { SourcesChip } from './SourcesChip';
+import { TaskLine } from './TaskLine';
 import { WebSearchLink } from './WebLookupUi';
 
 /** What a long-press can ask the chat to do with a message. */
@@ -295,6 +296,7 @@ const Bubble = memo(function Bubble({
           {`${m.part.index + 1} of ${m.part.of} · ${m.part.question}`}
         </AppText>
       ) : null}
+      {!user && m.taskDone ? <TaskLine d={m.taskDone} theme={theme} /> : null}
       {text ? (
         <Tappable
           feedback="none"

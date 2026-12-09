@@ -233,6 +233,9 @@ import { DRAFT_KEEP_MS, keepDraft, keepWaiting, keptWaiting, takeDraft } from '.
 import { startTimes } from '@/engine/start-times';
 import { whenIdle } from '@/engine/after-first-frame';
 import { ChatHeader } from './ChatHeader';
+import { onTaskPost } from '@/engine/tasks';
+import { openCount, tasksProgress } from '@/engine/tasks-logic';
+import { useTasks } from '@/features/tasks/useTasks';
 import { chatBridge, chatTail } from './chat-bridge';
 import { LiveFrame } from './LiveFrame';
 import { LiveStatus, VideoReadingRows } from './LiveStatus';
@@ -386,6 +389,43 @@ export function AskScreen({
     setQuestionState(questionRef.current);
   }, []);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // Background tasks (engine/tasks.ts): what ends or needs the user comes into this chat as the
+  // task's compact line, with its answer or its card under it, tagged with the task's name.
+  const taskList = useTasks(false).list;
+  useEffect(
+    () =>
+      onTaskPost((p) =>
+        setMessages((m) => [
+          ...m,
+          {
+            id: p.id,
+            role: 'assistant',
+            text: p.text,
+            at: p.at,
+            taskDone: {
+              id: p.taskId,
+              name: p.name,
+              line: p.line,
+              state: p.failed ? 'failed' : p.kind === 'needs' ? 'needs' : 'done',
+            },
+            ...((p.answer as { draftId?: string } | undefined)?.draftId
+              ? { draftId: (p.answer as { draftId: string }).draftId }
+              : {}),
+            ...(p.sources?.length
+              ? {
+                  web: p.sources.map((s) => ({
+                    name: s.title,
+                    title: s.title,
+                    url: s.url,
+                    text: '',
+                  })),
+                }
+              : {}),
+          } as ChatMessage,
+        ]),
+      ),
+    [],
+  );
   const messagesRef = useRef(messages);
   // Flipping an answer's versions saves the one shown (chooseAnswerVersion), one flip at a time;
   // Try again waits for it, so it takes back the version that is stored.
@@ -3061,6 +3101,8 @@ export function AskScreen({
             speakOn={speakOn}
             speaking={speakingId !== null}
             onSpeaker={toggleSpeaker}
+            tasks={openCount(taskList)}
+            tasksProgress={tasksProgress(taskList)}
           />
 
           {/* The screen from top to bottom, always in this order (each part only when in use):

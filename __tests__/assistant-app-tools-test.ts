@@ -9,7 +9,7 @@ import { Platform } from 'react-native';
 
 import type { Item, PlanStep } from '@/engine/agent-logic';
 
-import { answer, conversation, NOTES_MAY_MISS, startNewChat } from '@/engine/assistant';
+import { answer, conversation, NOTES_MAY_MISS, setTasksOn, startNewChat } from '@/engine/assistant';
 import { beginRequest, continueAfter, endRequest } from '@/engine/continue-request';
 import { pendingRequests } from '@/engine/pending-request';
 import { FORGOTTEN_NOTE, FORGOTTEN_NOTE_MS, noteForgotten } from '@/integrations/forget-logic';
@@ -513,6 +513,8 @@ const asTwoParts = () =>
   });
 
 describe('a plan of steps that use each other', () => {
+  beforeAll(() => setTasksOn(false));
+  afterAll(() => setTasksOn(true));
   const plan = (...lines: object[]) =>
     mockPlan.mockResolvedValueOnce({ plan: lines as PlanStep[], ms: 0, reply: 'plan' });
   const severalWords = () =>
