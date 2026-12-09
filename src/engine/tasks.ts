@@ -178,6 +178,7 @@ let preemptTimer: ReturnType<typeof setInterval> | null = null;
 const MAX_ABORTS = 3;
 /** A step this far through its usual time is let finish: stopping it would waste more than it saves. */
 const NEARLY_DONE = 0.7;
+const MIN_USUAL_MS = 2000;
 
 /** Tests and the bench: the chat stops a running step (on), or waits for it to end (off). */
 export function setPreempt(on: boolean) {
@@ -188,8 +189,10 @@ function mayStop(r: Running): boolean {
   // An action (a message, a call, a change) may already have started its effect: never stopped.
   if (r.tool === PART_TOOL || toolByName(r.tool)?.kind === 'action' || r.aborts >= MAX_ABORTS)
     return false;
+  // A step's usual time counts only when it is a model pass long (a tool timed alone on its own
+  // took a few ms and says nothing of the passes that fill it).
   const usual = measured(loadTimings(), r.tool);
-  return usual === null || clock() - r.s0 < usual * NEARLY_DONE;
+  return usual === null || usual < MIN_USUAL_MS || clock() - r.s0 < usual * NEARLY_DONE;
 }
 
 /** A chat answer is waiting: stop the steps that may be stopped (they run again afterwards). */

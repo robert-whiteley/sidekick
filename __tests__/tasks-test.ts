@@ -36,6 +36,7 @@ import {
   anyActive,
   drained,
   onTaskPost,
+  recordStep,
   removeTask,
   resetTasksForTest,
   resumeTask,
@@ -442,6 +443,31 @@ describe('running tasks', () => {
     chatEnd();
     await drained();
     expect(order).toEqual(['one:start1', 'one:end1', 'chat:start', 'one:start2', 'one:end2']);
+  });
+
+  it('still stops a step whose usual time is only a tool timed alone, a few ms', async () => {
+    for (let i = 0; i < 5; i++) recordStep('one', 5);
+    const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const cancel = jest.fn();
+    let runs = 0;
+    setTaskHost(
+      makeHost({
+        cancel,
+        runStep: async (s) => {
+          runs++;
+          if (runs === 1) await nap(80);
+          return { result: { text: s.tool, items: [] }, raw: { text: s.tool } };
+        },
+        next: async () => null,
+      }),
+    );
+    await startTask({ request: 'r', plan: [step('one')] });
+    await nap(20);
+    await chatEntry();
+    chatEnd();
+    await drained();
+    expect(cancel).toHaveBeenCalled();
+    expect(runs).toBe(2);
   });
 
   it('lets an action step finish before the chat answers (its effect may have started)', async () => {

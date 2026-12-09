@@ -1806,7 +1806,9 @@ async function answerRequest(
               }
             : undefined,
         );
-      if (!photoNow && !(planned && /^\W*(1|done)\b/i.test(planned.reply))) {
+      // The sorter gave a word for each of several things: said "1" by the planner, they are still
+      // asked for as parts, so none is left behind (a calculation with a text after it ran only the sum).
+      if (!photoNow && (several || !(planned && /^\W*(1|done)\b/i.test(planned.reply)))) {
         const split = await splitRequest(question).catch(() => null);
         if (split) console.log(`[multi] ${split.parts.length} part(s) in ${split.ms} ms`);
         // Several things to do is work for the background too: each part is a step of a task.
