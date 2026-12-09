@@ -371,27 +371,9 @@ const wordsOf = (t: string) => t.trim().split(/\s+/).filter(Boolean);
 
 export const startDictation = (field: string): Dictation => ({ base: field, skip: 0, heard: '' });
 
-const QUESTION_START =
-  /^(who|what|when|where|why|how|which|whose|is|are|was|were|do|does|did|can|could|should|would|will|have|has|am)\b/i;
-
-/**
- * Parakeet writes capitals and punctuation itself. If a line comes back with neither (all lower
- * case, no mark at all), a safety net: capital first letter and "I", and a closing full stop or
- * question mark. Text that has any capital or mark is left exactly as heard. A part still being
- * said (no end yet) is only capitalised, never closed, so live words don't flicker.
- */
-export function tidyDictation(said: string, final = false): string {
-  const t = said.trim();
-  if (!t || /[A-Z.,?!;:]/.test(t) || !/[a-z]/.test(t)) return t;
-  const cap = t.replace(/\bi\b/g, 'I').replace(/^./, (c) => c.toUpperCase());
-  return final ? `${cap}${QUESTION_START.test(t) ? '?' : '.'}` : cap;
-}
-
 /** The field's text with `heard` (the whole clip so far) after what was there before. */
-export function dictationText(d: Dictation, heard: string, final = false): string {
-  const raw = d.skip ? wordsOf(heard).slice(d.skip).join(' ') : heard.trim();
-  // Only a dictation into an empty box starts a sentence; after typed words it continues them.
-  const said = d.base.trim() ? raw : tidyDictation(raw, final);
+export function dictationText(d: Dictation, heard: string): string {
+  const said = d.skip ? wordsOf(heard).slice(d.skip).join(' ') : heard.trim();
   if (!said) return d.base;
   if (!d.base.trim()) return said;
   return /\s$/.test(d.base) ? `${d.base}${said}` : `${d.base} ${said}`;
