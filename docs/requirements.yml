@@ -30,14 +30,11 @@
 # referent-latest-photo, language-packs-travel, app-knows-downloads-storage,
 # vid-skip-unchanged-frames). Statuses are checked against main: done needs an evidence path that
 # exists; a fix on main that no phone has checked is needs-device; work only on a branch is open.
-# Counts: 322 items: 151 done, 110 needs-device, 3 needs-hardware, 10 owner-step, 6 declined-by-owner,
-# 42 open. Of the open ones 34 are app items, which is what the check lists as problems (they
+# Counts: 322 items: 151 done, 115 needs-device, 3 needs-hardware, 10 owner-step, 6 declined-by-owner,
+# 37 open. Of the open ones 29 are app items, which is what the check lists as problems (they
 # are real unfinished work, not mistakes in this file; CI reports them without blocking).
 #
 # OPEN items and the next step for each:
-#   ux-menu-tap-outside / ux-no-new-chat-button / ux-no-duplicate-entry-points: merge branch claude/menu-cleanup (menu close on outside tap or back, no New chat), then phone recheck
-#   ux-context-control: merge the header with Context, Tasks and More from claude/menu-cleanup (first button is on main, PR #452)
-#   ux-voice-chat-bottom-right: merge the full-width composer and voice chat barge-in from claude/menu-cleanup (first button is on main)
 #   ux-friendly-errors-only: merge claude/friendly-errors (friendly errors everywhere, recovery from model failures)
 #   app-card-reply-heard: spoken Yes with spoken answers off: rows 3 and 4 of fix-listen2-reply.md still PARTIAL; fix the call-input VAD close, rerun
 #   app-vid-live-questions: cut live-camera answers from 39-48 s to the 28 s target (sorter and argument passes), rerun feat-vid-capture
@@ -2747,42 +2744,77 @@ requirements:
     req: 'Tapping outside the side menu closes it'
     source: '2026-12-09 (owner)'
     kind: app
-    status: open
+    status: needs-device
     evidence:
-      - 'branch: claude/menu-cleanup'
-    note: 'Corrected in the 9 Dec requirements pass: not on main; being built on branch claude/menu-cleanup (menu, header and composer redesign). Next: merge it, then recheck on the phone.'
+      - 'PR #452'
+      - 'PR #455'
+      - 'PR #458'
+      - 'file: src/features/ask/ChatHeader.tsx'
+      - 'file: src/features/ask/Composer.tsx'
+      - 'file: src/features/ask/context-logic.ts'
+      - 'test: __tests__/context-logic-test.ts'
+    device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
+    note: 'Merged to main in #452, #454, #455 and #458; waiting for the phone check.'
   - id: ux-no-new-chat-button
     req: 'No New chat button: the chat is one continuous conversation'
     source: '2026-12-09 (owner)'
     kind: app
-    status: open
+    status: needs-device
     evidence:
-      - 'branch: claude/menu-cleanup'
-    note: 'Corrected in the 9 Dec requirements pass: not on main; being built on branch claude/menu-cleanup (menu, header and composer redesign). Next: merge it, then recheck on the phone.'
+      - 'PR #452'
+      - 'PR #455'
+      - 'PR #458'
+      - 'file: src/features/ask/ChatHeader.tsx'
+      - 'file: src/features/ask/Composer.tsx'
+      - 'file: src/features/ask/context-logic.ts'
+      - 'test: __tests__/context-logic-test.ts'
+    device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
+    note: 'Merged to main in #452, #454, #455 and #458; waiting for the phone check.'
   - id: ux-no-duplicate-entry-points
     req: 'No duplicate entry points: each action has one place in the app'
     source: '2026-12-09 (owner)'
     kind: app
-    status: open
+    status: needs-device
     evidence:
-      - 'branch: claude/menu-cleanup'
-    note: 'Corrected in the 9 Dec requirements pass: not on main; being built on branch claude/menu-cleanup (menu, header and composer redesign). Next: merge it, then recheck on the phone.'
+      - 'PR #452'
+      - 'PR #455'
+      - 'PR #458'
+      - 'file: src/features/ask/ChatHeader.tsx'
+      - 'file: src/features/ask/Composer.tsx'
+      - 'file: src/features/ask/context-logic.ts'
+      - 'test: __tests__/context-logic-test.ts'
+    device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
+    note: 'Merged to main in #452, #454, #455 and #458; waiting for the phone check.'
   - id: ux-context-control
     req: 'A Context control shows what Sidekick is using for the next answer'
     source: '2026-12-09 (owner)'
     kind: app
-    status: open
+    status: needs-device
     evidence:
-      - 'branch: claude/menu-cleanup'
-    note: 'Corrected in the 9 Dec requirements pass: a first Context button is on main (PR #452); the redesigned header with Context, Tasks and More is on branch claude/menu-cleanup. Next: merge the branch, then recheck on the phone.'
+      - 'PR #452'
+      - 'PR #455'
+      - 'PR #458'
+      - 'file: src/features/ask/ChatHeader.tsx'
+      - 'file: src/features/ask/Composer.tsx'
+      - 'file: src/features/ask/context-logic.ts'
+      - 'test: __tests__/context-logic-test.ts'
+    device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
+    note: 'Merged to main in #452, #454, #455 and #458; waiting for the phone check.'
   - id: ux-voice-chat-bottom-right
     req: 'Voice chat is the button at the bottom right'
     source: '2026-12-09 (owner)'
     kind: app
-    status: open
+    status: needs-device
     evidence:
-      - 'branch: claude/menu-cleanup'
-    note: 'Corrected in the 9 Dec requirements pass: a first voice chat button is on main (PR #452); the full-width composer with voice chat barge-in is on branch claude/menu-cleanup. Next: merge the branch, then recheck on the phone.'
+      - 'PR #452'
+      - 'PR #455'
+      - 'PR #458'
+      - 'file: src/features/ask/ChatHeader.tsx'
+      - 'file: src/features/ask/Composer.tsx'
+      - 'file: src/features/ask/context-logic.ts'
+      - 'test: __tests__/context-logic-test.ts'
+    device: 'docs/retest/claude-open-and-standard-ux.md: Menu and header'
+    note: 'Merged to main in #452, #454, #455 and #458; waiting for the phone check.'
   - id: ux-fullscreen-camera
     req: 'The camera opens full screen'
     source: '2026-12-09 (owner)'
