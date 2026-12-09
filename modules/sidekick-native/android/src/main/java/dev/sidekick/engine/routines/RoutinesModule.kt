@@ -18,6 +18,16 @@ class RoutinesModule : Module() {
     OnCreate { appContext.reactContext?.let { Routines.registerDynamic(it) } }
     Function("setPlan") { json: String -> Routines.setPlan(context, json) }
     Function("canExact") { Routines.canExact(context) }
+    // Background tasks (src/engine/tasks-hold.ts): keeps the app alive, as a short foreground
+    // service, while a task runs after the app leaves the screen. Started while the app is in
+    // front (Android refuses a foreground service started from the background).
+    Function("holdForTasks") {
+      runCatching {
+        context.startForegroundService(
+          Intent(context, RoutineTaskService::class.java).putExtra("payload", "{\"type\":\"tasks\"}")
+        )
+      }.isSuccess
+    }
     Function("openExactSettings") {
       if (Build.VERSION.SDK_INT >= 31) {
         context.startActivity(

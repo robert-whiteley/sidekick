@@ -76,6 +76,8 @@ export type AgentRun<R> = {
   /** The photo or file sent with the request, step 0. */
   sent?: Item | null;
   begin?: (n: number, of: number, step: PlanStep, request: string) => void;
+  /** An "each" step knows how many items it goes through (before the first one starts). */
+  total?: (n: number, of: number) => void;
   /** One item of an "each" step starts (a status line). */
   progress?: (n: number, at: number, of: number) => void;
   end?: (outcome: StepOutcome<R>) => void;
@@ -87,6 +89,11 @@ export type AgentRun<R> = {
    * for the next step (null: done). The run ends at [MAX_STEPS] whatever it says.
    */
   next?: (done: StepOutcome<R>[], plan: PlanStep[]) => Promise<PlanStep | null>;
+  /**
+   * Steps that already ran (a task resumed after the app closed): their results are taken as they
+   * were, in step order, and the run goes on from the first one not here. The plan given holds them.
+   */
+  prior?: { n: number; state: 'done' | 'waiting' | 'skipped'; result: StepResult }[];
 };
 
 const kept = (items: Item[]) => items.filter((i) => i.kind !== 'text');
@@ -122,6 +129,13 @@ export async function runPlan<R>(first: PlanStep[], o: AgentRun<R>): Promise<Ste
     }
     const step: PlanStep = { ...plan[k] };
     const n = k + 1;
+    const before = o.prior?.find((p) => p.n === n);
+    if (before) {
+      outcomes.push({ n, step, state: before.state, result: before.result });
+      results[n] = before.result;
+      if (before.state === 'skipped') skipped.add(n);
+      continue;
+    }
     const out = (state: StepState, result?: StepResult, raw?: R[]) => {
       const x: StepOutcome<R> = { n, step, state, result, raw };
       outcomes.push(x);
@@ -215,6 +229,7 @@ export async function runPlan<R>(first: PlanStep[], o: AgentRun<R>): Promise<Ste
     try {
       if (step.each !== undefined) {
         const source = (results[step.each]?.items ?? []).slice(0, MAX_ITEMS);
+        o.total?.(n, source.length);
         const lines: string[] = [];
         const keep: Item[] = [];
         const raws: R[] = [];

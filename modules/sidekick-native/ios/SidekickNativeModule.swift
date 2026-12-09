@@ -53,6 +53,23 @@ public class SidekickNativeModule: Module {
     }
 
     // Small key/value settings. Not for secrets.
+    // Background tasks (src/engine/tasks-hold.ts): asks iOS for the extra time it gives an app that
+    // goes to the background (about 30 seconds); the task goes on while it lasts.
+    Function("taskHoldBegin") { () -> Bool in
+      DispatchQueue.main.async {
+        if TaskHold.id != .invalid { return }
+        TaskHold.id = UIApplication.shared.beginBackgroundTask(withName: "sidekick-task") {
+          TaskHold.end()
+        }
+      }
+      return true
+    }
+
+    Function("taskHoldEnd") { () -> Bool in
+      DispatchQueue.main.async { TaskHold.end() }
+      return true
+    }
+
     Function("kvGet") { (key: String) -> String? in
       UserDefaults.standard.string(forKey: "sidekick." + key)
     }
@@ -580,4 +597,15 @@ public class SidekickNativeModule: Module {
 
 private final class UndoResult {
   var value = false
+}
+
+
+/// The background time iOS gave a running task (see "taskHoldBegin").
+enum TaskHold {
+  static var id: UIBackgroundTaskIdentifier = .invalid
+  static func end() {
+    if id == .invalid { return }
+    UIApplication.shared.endBackgroundTask(id)
+    id = .invalid
+  }
 }

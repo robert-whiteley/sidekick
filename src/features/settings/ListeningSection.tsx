@@ -123,6 +123,11 @@ export function ListeningSection({
             value={s.micStopsOnPause}
             onChange={(v) => set({ micStopsOnPause: v })}
           />
+          <Row
+            {...st('task_notify')}
+            value={s.taskNotify}
+            onChange={(v) => set({ taskNotify: v })}
+          />
           <Button
             title={st('forget_my_voice').label}
             danger

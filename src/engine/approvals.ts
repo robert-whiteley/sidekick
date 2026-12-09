@@ -18,6 +18,7 @@
  *
  * State only (the card is a notice, notices.ts). Tested in __tests__/approval-test.ts.
  */
+import { taskTagged } from './task-context';
 import {
   type ApprovalRequest,
   cardActions,
@@ -111,7 +112,7 @@ export function requestApproval(
       {
         key,
         kind: 'decision',
-        text: cardLines(req).join('\n'),
+        text: taskTagged(cardLines(req).join('\n')),
         approval: req,
         actions: cardActions(req),
         armAt: always ? now + APPROVE_ARM_MS : undefined,
