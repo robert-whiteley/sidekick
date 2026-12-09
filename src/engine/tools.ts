@@ -112,6 +112,7 @@ import { translateRefusal } from '@/integrations/translate';
 import { addedThings, namedList, withListMark } from '@/integrations/reminders-logic';
 import type { FindRequest } from './phone-search';
 import { lookArgs, type LookArgs } from '@/memory/recall-logic';
+import type { Measure } from '@/memory/ambient-logic';
 import { resolveAttach, type AttachContext } from '@/integrations/share';
 import { GATHERED, isAttachChoice, type ShareItem } from '@/integrations/share-logic';
 import type { FileDo, SaveContent, SaveFormat, ScreenDo } from './device-tools-logic';
@@ -191,6 +192,8 @@ export type RouteOutcome =
   /** Translate [text] (empty: the text in the photo) into [to]: the assistant runs the model. */
   | { kind: 'translate'; text: string; to: string }
   | { kind: 'recap'; req: RecapRequest }
+  /** A measure over the camera's kept frames (engine/ambient.ts). */
+  | { kind: 'ambient'; req: { measure: Measure; thing: string; when: string } }
   /** A photo or file the user allowed, found and read (phone-search.ts). */
   | { kind: 'find'; req: FindRequest }
   /** The words on the screen asked about: read out, or added to the question (screen-read.ts). */
@@ -1072,8 +1075,16 @@ async function toolOutcome(
       return showSaved(str(a.page));
     case 'last_photo':
       return { kind: 'answer', lastPhoto: true };
-    case 'look':
-      return { kind: 'answer', look: lookArgs(a) };
+    case 'look': {
+      const look = lookArgs(a);
+      // A measure over the camera's whole range (how long, how many times): the scan, not one look.
+      if (look.measure && look.thing)
+        return {
+          kind: 'ambient',
+          req: { measure: look.measure, thing: look.thing, when: look.when },
+        };
+      return { kind: 'answer', look };
+    }
     case 'calculate':
       // Cups of flour in grams handed to the sum tool: the request's own amount, units and
       // ingredient (cooking.ts), else the sum.

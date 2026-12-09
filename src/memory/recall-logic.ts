@@ -21,6 +21,8 @@ export type Candidate = {
 export type SortMode = 'best' | 'newest' | 'oldest';
 
 /** The `look` tool's arguments, as the model filled them (every one may be empty). */
+import { MEASURES, type Measure } from './ambient-logic';
+
 export type LookArgs = {
   /** What to find or read ("keys", "the sign", "gates"). */
   thing: string;
@@ -36,6 +38,8 @@ export type LookArgs = {
   show: 'photo' | 'clip';
   /** Which match first when there are several (default: the newest). */
   order: 'newest' | 'oldest';
+  /** Work over the whole range, not one look (ambient-logic.ts): how long, how many times, when, still, changes. */
+  measure: Measure | '';
 };
 
 /** The tool's arguments as the model wrote them → a complete LookArgs (nothing is guessed from words). */
@@ -51,6 +55,7 @@ export function lookArgs(raw: unknown): LookArgs {
     count: flag(o.count),
     show: o.show === 'clip' ? 'clip' : 'photo',
     order: o.order === 'oldest' ? 'oldest' : 'newest',
+    measure: (MEASURES as readonly unknown[]).includes(o.measure) ? (o.measure as Measure) : '',
   };
 }
 

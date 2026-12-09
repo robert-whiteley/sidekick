@@ -297,6 +297,7 @@ describe('running a tool', () => {
         count: false,
         show: 'photo',
         order: 'newest',
+        measure: '',
       },
     });
     // What the model asked of the camera goes on as it was written.

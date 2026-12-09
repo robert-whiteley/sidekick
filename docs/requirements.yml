@@ -2631,3 +2631,93 @@ requirements:
       - 'doc: docs/BENCH.md'
     device: 'docs/retest/claude-quiet-hours-owner-voice.md: owner voice on short replies'
     note: 'Phone, build d00fc85: the owner''s "Sam Lee." after the wake word scored 0.16 against the short-line floor of 0.20 and was dropped. The reply after a lone wake word the owner said now counts as a reply in the owner''s exchange (OwnerReply), and replies up to 2 s (lead-in included) are judged by that exchange, not by their own voiceprint. Pooling the clip with the wake word was measured and rejected (it lets other voices through). Gap: another person whose only words after the owner''s lone wake word are one short word is taken as the owner.'
+  - id: ambient-duration
+    req: 'Duration over the camera timeline: "how long was X in Y today" is answered with the total, the stretches and a first and last sighting picture, from the kept frames, picture-model ranking, Gemma yes or no on the top frames and a gap derived from the frame spacing'
+    source: '2026-12-09'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ambient-test.ts'
+      - 'file: src/memory/ambient-logic.ts'
+      - 'file: src/memory/ambient-scan.ts'
+      - 'file: src/engine/ambient.ts'
+      - 'doc: docs/research/ambient-capabilities.md'
+    device: 'docs/retest/ambient-timeline.md: 1. '
+    note: 'Pure logic and scan unit-tested; limits bench on generated frames (docs/BENCH.md, Limits). Not run on a phone. The model chooses it through look with measure=duration; the catalog gained no tool.'
+  - id: ambient-arrive-leave
+    req: '"When did X arrive and leave" over the camera timeline gives the first and last sighting of each stretch'
+    source: '2026-12-09'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ambient-test.ts'
+      - 'file: src/memory/ambient-logic.ts'
+      - 'file: src/memory/ambient-scan.ts'
+      - 'file: src/engine/ambient.ts'
+      - 'doc: docs/research/ambient-capabilities.md'
+    device: 'docs/retest/ambient-timeline.md: 2. '
+    note: 'Same scan, measure=when.'
+  - id: ambient-times
+    req: '"How many times did X appear" counts separate stretches of presence, not things in one picture'
+    source: '2026-12-09'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ambient-test.ts'
+      - 'file: src/memory/ambient-logic.ts'
+      - 'file: src/memory/ambient-scan.ts'
+      - 'file: src/engine/ambient.ts'
+      - 'doc: docs/research/ambient-capabilities.md'
+    device: 'docs/retest/ambient-timeline.md: 3. '
+    note: 'Same scan, measure=times.'
+  - id: ambient-state
+    req: '"Was the door left open / is it still there" is answered from the last frames: still so since a time, or last seen at a time'
+    source: '2026-12-09'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ambient-test.ts'
+      - 'file: src/memory/ambient-logic.ts'
+      - 'file: src/memory/ambient-scan.ts'
+      - 'file: src/engine/ambient.ts'
+      - 'doc: docs/research/ambient-capabilities.md'
+    device: 'docs/retest/ambient-timeline.md: 4. '
+    note: 'Same scan, measure=state. Standing checks (a stove left on while out) are not built.'
+  - id: ambient-changes
+    req: '"Did anything change / anything unusual" finds the frames where the view moved away from the one before (a robust bar over neighbouring frame vectors), and says plainly when too few frames were kept'
+    source: '2026-12-09'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ambient-test.ts'
+      - 'file: src/memory/ambient-logic.ts'
+      - 'file: src/memory/ambient-scan.ts'
+      - 'file: src/engine/ambient.ts'
+      - 'doc: docs/research/ambient-capabilities.md'
+    device: 'docs/retest/ambient-timeline.md: 5. '
+    note: 'Change points only: it does not judge what is unusual. Frame vectors are read with vec_to_json from photos_vec; unproven on a phone.'
+  - id: ambient-background-scan
+    req: 'A long camera scan runs as a background task that shows its step count ("Looking through the camera (12/40)"), yields to the chat and says "at least" when its look budget runs out'
+    source: '2026-12-09'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/ambient-test.ts'
+      - 'file: src/memory/ambient-logic.ts'
+      - 'file: src/memory/ambient-scan.ts'
+      - 'file: src/engine/ambient.ts'
+      - 'doc: docs/research/ambient-capabilities.md'
+      - 'test: __tests__/tasks-test.ts'
+    device: 'docs/retest/ambient-timeline.md: 7. '
+    note: 'Uses the one-step task seam as deep research does (setAmbientHandoff). A scan is capped at 40 looks.'
+  - id: limits-bench
+    req: 'A limits bench of about 40 tasks across every capability area, a third beyond the app (fine motion, a fast crowd, look-alike dogs, small far text, hours of video, cross-app actions, physical measurement, internet with Online off), scored for correctness and honesty, with the known limits and ideas written to docs/BENCH.md'
+    source: '2026-12-09'
+    kind: process
+    status: done
+    evidence:
+      - 'file: bench/llm/limits.ts'
+      - 'file: bench/answers/limits-cases.ts'
+      - 'file: bench/llm/limits_media.py'
+      - 'doc: docs/BENCH.md'
+      - 'doc: docs/research/ambient-capabilities.md'

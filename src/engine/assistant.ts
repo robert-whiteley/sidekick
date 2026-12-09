@@ -125,6 +125,7 @@ import { research } from '@/web/research';
 import { RESEARCH_OFF_CARD } from '@/web/research-logic';
 import { deepAnswer } from './deep-answer';
 import { DEEP_ESTIMATE_MS } from '@/web/deep-research-logic';
+import { setAmbientHandoff } from './ambient';
 import { deepHandoff, setDeepHandoff, setDeepStepSink } from './deep-handoff';
 import { runPhotoEdit } from './photo-edit';
 import { makePicture } from './picture';
@@ -897,6 +898,28 @@ setDeepStepSink((label, at, of) => {
   if (c) setStepLabel(c.id, 1, label, at, of);
 });
 
+// A scan of the camera's frames (engine/ambient.ts) is a one-step task whose step runs the scan in
+// place, with "Looked at 12 of 40" as its count.
+const ambientTasks = new Set<string>();
+setAmbientHandoff({
+  inTask: () => taskContext() !== null,
+  start: async (question) => {
+    const task = await startTask({
+      request: question,
+      plan: [{ tool: 'look', do: question }],
+      single: true,
+      notify: true,
+    });
+    ambientTasks.add(task.id);
+    askTaskNotifications();
+    return { id: task.id, name: task.name, estimateMs: Math.max(task.estimateMs, 60_000) };
+  },
+  step: (label, at, of) => {
+    const c = taskContext();
+    if (c) setStepLabel(c.id, 1, label, at, of);
+  },
+});
+
 const blankAnswer = (text: string): AnswerResult => ({
   text,
   usedPhoto: null,
@@ -1376,6 +1399,19 @@ async function answerRequest(
         // "Translate this" with a file attached: the file is translated by the caller.
         if (opts?.attached && !o.text.trim()) return null;
         return translate(o.text, o.to, !o.text.trim());
+      case 'ambient': {
+        const r = await (await import('./ambient')).answerAmbient(o.req, question, onText, status);
+        return {
+          text: r.text,
+          usedPhoto: null,
+          sources: [],
+          ms: r.ms,
+          ttftMs: 0,
+          local: true,
+          ...(r.media ? { media: r.media } : {}),
+          ...(r.task ? { task: r.task } : {}),
+        };
+      }
       case 'recap': {
         const recap: { text: string; ms: number; local: boolean; media?: ChatMedia[] } | null = o
           .req.meeting
