@@ -458,3 +458,44 @@ describe('deepResearch without a plan', () => {
     expect(r.text).toMatch(/Sihwa plant/);
   });
 });
+
+describe('deepResearch keeps off-topic pages out', () => {
+  test('a page that is not about the request gets no note pass and no citation', async () => {
+    let t = 0;
+    const notePrompts: string[] = [];
+    const d: DeepDeps = {
+      enabled: () => true,
+      online: async () => true,
+      knownNames: async () => [],
+      wifi: async () => true,
+      bytes: () => 0,
+      clock: () => t,
+      ask: jest.fn(async (prompt: string) => {
+        t += 5000;
+        if (prompt.includes('Plan deep')) return '{"queries":["sourdough starter feeding"]}';
+        if (prompt.includes('List up to')) {
+          notePrompts.push(prompt);
+          return '- A sourdough starter is fed flour and water every day for a week.';
+        }
+        return '';
+      }),
+      search: jest.fn(async () => [
+        src('Sourdough starter', 'https://bread.example/starter', 'sourdough starter'),
+        src('Christmas carols', 'https://carols.example/list', 'carols'),
+      ]),
+      read: jest.fn(async (s: WebSource) =>
+        s.url.includes('carols')
+          ? 'Traditional English Christmas carols include We Wish You a Merry Christmas and The First Noel.'
+          : 'A sourdough starter is fed flour and water every day for a week until it doubles after feeding.',
+      ),
+      searxUrl: () => '',
+      feeds: () => [],
+      now: () => new Date('2026-12-08T10:00:00Z'),
+      wikiLeft: () => 9,
+      wikiWaitMs: () => 0,
+    };
+    const r = await deepResearch('how to start a sourdough starter', {}, d);
+    expect(notePrompts.some((p) => p.includes('Christmas carols'))).toBe(false);
+    expect(r.web.map((w) => w.title)).toEqual(['Sourdough starter']);
+  });
+});

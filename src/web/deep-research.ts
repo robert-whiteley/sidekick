@@ -43,6 +43,8 @@ import {
   OVERVIEW_MAX_TOKENS,
   overviewPrompt,
   ownQuery,
+  PAGE_RELEVANCE,
+  pageRelevance,
   pageRelevant,
   parseGaps,
   parseNotes,
@@ -240,6 +242,16 @@ export async function deepResearch(
     else await Promise.all(these.map((q, i) => searchOne(q, base + i)));
     timings.searchMs += clock() - s0;
     if (cancelled()) break;
+    if (!found.length && round === 1) {
+      // Nothing for the plan's words: the request's own words, as plain keywords, once more.
+      const again = fallbackQueries(topic, names).filter(
+        (q) => !queries.some((e) => e.toLowerCase() === q.toLowerCase()),
+      );
+      for (const q of again.slice(0, 2)) {
+        queries.push(q);
+        await searchOne(q, queries.length - 1);
+      }
+    }
     if (!found.length) {
       if (!reachedAny && deps.unreachable?.() && !pages.length)
         return empty(RESEARCH_NO_INTERNET, { offline: true, queries });
@@ -277,7 +289,15 @@ export async function deepResearch(
     await Promise.all([reader(), reader(), reader()]);
     timings.readMs += clock() - r0;
     if (cancelled()) break;
-    pages.push(...fresh);
+    // A page that is not about the request is left out before it costs a note pass; the best
+    // one stays when none is (a thin search is better than none).
+    const rated = fresh
+      .map((f) => ({ f, rel: pageRelevance(f, topic) }))
+      .sort((x, y) => y.rel - x.rel);
+    const keep = rated.filter((x) => x.rel >= PAGE_RELEVANCE).map((x) => x.f);
+    if (!keep.length && !pages.length && rated[0]?.rel >= 0.2) keep.push(rated[0].f);
+    pages.push(...fresh.filter((f) => keep.includes(f)));
+    fresh.splice(0, fresh.length, ...fresh.filter((f) => keep.includes(f)));
 
     // One small model pass per page: the facts it gives, kept only if the page says them.
     const n0 = clock();

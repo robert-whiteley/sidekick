@@ -308,7 +308,7 @@ test(
               return s ? support(x.text, pageText.get(s.url) || s.text) >= 0.5 : false;
             }).length / claims.length
           : 0;
-        const newest = newestDate(text, src);
+        const newest = newestDate(body(text), src);
         rows.push({
           id: c.id,
           kind: c.kind,

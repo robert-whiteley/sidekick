@@ -654,6 +654,23 @@ export const deepProgress = {
 
 export const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
+/** The share of a page's words a page must have in common with the request or its search. */
+export const PAGE_RELEVANCE = 0.4;
+
+/**
+ * How much a page read is about the request: the share of the request's words, or of the words of
+ * the search that found it, in its title and best passages. A search for "sourdough starter"
+ * also finds a page on Christmas carols; one pass over such a page costs ~18 s on a phone and
+ * puts a wrong source in the report, so it is left out before the note pass.
+ */
+export function pageRelevance(
+  p: { text: string; query: string; source: WebSource },
+  topic: string,
+): number {
+  const head = `${p.source.title} ${notePassages(p, topic).slice(0, 3).join(' ')}`;
+  return Math.max(relevance(head, termsOf(topic)), relevance(head, termsOf(p.query)));
+}
+
 /** Page relevance to the request: pages that fail it are not read in the next rounds' budget. */
 export const pageRelevant = (s: WebSource, topic: string) =>
   relevance(`${s.title} ${s.text}`, termsOf(topic)) >= 0.25;
