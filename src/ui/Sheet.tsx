@@ -1,11 +1,22 @@
-import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { type ReactNode, useMemo } from 'react';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 
 import { useBottomInset, useInsets } from './insets';
 import { useOnScreen } from './on-screen';
 import { AppText } from './Text';
 import { makeStyles } from './theme';
 import { radius, space } from './tokens';
+
+/** Dragged down this far (or flicked), the handle closes the sheet. */
+const SWIPE_CLOSE_DY = 60;
 
 /**
  * A bottom sheet (the same on Android and iOS): pickers and short lists of choices slide up
@@ -28,6 +39,18 @@ export function Sheet(props: {
   // No room kept for the home indicator while the keyboard is up (it covers it).
   const bottom = useBottomInset();
   const side = useInsets();
+  // Swiping the handle and title area down closes the sheet.
+  const { onClose } = props;
+  const swipe = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_e, g) => g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+        onPanResponderRelease: (_e, g) => {
+          if (g.dy > SWIPE_CLOSE_DY || g.vy > 1) onClose();
+        },
+      }),
+    [onClose],
+  );
   return (
     <Modal
       visible={props.visible}
@@ -47,10 +70,12 @@ export function Sheet(props: {
             { paddingBottom: bottom + space.sm, marginLeft: side.left, marginRight: side.right },
           ]}
         >
-          <View style={s.grabber} />
-          <AppText variant="titleSmall" style={styles.title} accessibilityRole="header">
-            {props.title}
-          </AppText>
+          <View {...swipe.panHandlers}>
+            <View style={s.grabber} />
+            <AppText variant="titleSmall" style={styles.title} accessibilityRole="header">
+              {props.title}
+            </AppText>
+          </View>
           <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">
             {props.children}
           </ScrollView>

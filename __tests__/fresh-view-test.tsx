@@ -18,6 +18,7 @@ import {
   messageOfMoment,
   onJumpRequest,
   openingView,
+  openingViewOf,
   quoteOf,
   requestJump,
   snippetAround,
@@ -60,6 +61,12 @@ describe('the gap that opens the chat clean', () => {
     expect(openingView(lastTurnAt(turns), now)).toBe('fresh');
     expect(openingView(lastTurnAt([{ at: now - H / 2 }]), now)).toBe('recent');
     expect(openingView(lastTurnAt([]), now)).toBe('recent');
+  });
+  test('the newest saved message counts when the chat state is empty or stale', () => {
+    expect(openingViewOf(undefined, now - 30 * H, now)).toBe('fresh');
+    expect(openingViewOf(now - 30 * H, now - 10 * 60_000, now)).toBe('recent');
+    expect(openingViewOf(now - 10 * 60_000, now - 30 * H, now)).toBe('recent');
+    expect(openingViewOf(undefined, undefined, now)).toBe('recent');
   });
   test('a clean view hides what came before it and shows what is said after', () => {
     const items = [{ at: 1 }, { at: 5 }, { at: 9 }];

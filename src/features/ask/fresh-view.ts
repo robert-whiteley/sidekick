@@ -30,6 +30,19 @@ export function openingView(lastAt: number | undefined, now: number): 'fresh' | 
   return isFreshView(lastAt, now) ? 'fresh' : 'recent';
 }
 
+/**
+ * The opening view once the newest saved message is known too: the saved chat state can be empty
+ * or stale (cleared, absorbed into the summary), so the newest message on disk also counts.
+ */
+export function openingViewOf(
+  stateAt: number | undefined,
+  newestMessageAt: number | undefined,
+  now: number,
+): 'fresh' | 'recent' {
+  const times = [stateAt, newestMessageAt].filter((t): t is number => t !== undefined);
+  return openingView(times.length ? Math.max(...times) : undefined, now);
+}
+
 /** The newest time among turns (undefined when there are none). */
 export function lastTurnAt(turns: readonly { at: number }[]): number | undefined {
   let last: number | undefined;

@@ -5,16 +5,19 @@ import { pendingRequests } from '@/engine/pending-request';
 import { approvalWaiting } from '@/engine/approvals';
 import { useCameraPermissions } from 'expo-camera';
 import { router, useFocusEffect } from 'expo-router';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   AppState,
+  BackHandler,
   KeyboardAvoidingView,
   Modal,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Platform,
+  RefreshControl,
   ScrollView,
   type ScrollViewInstance,
   Share,
@@ -163,6 +166,7 @@ import {
   messageOfMoment,
   onJumpRequest,
   openingView,
+  openingViewOf,
   lastTurnAt,
   visibleFrom,
 } from './fresh-view';
@@ -478,6 +482,8 @@ export function AskScreen({
   const olderRef = useRef({ more: true, loading: false });
   /** The chat is at (or near) its end: new words keep it there. Scrolled up, it stays put. */
   const followRef = useRef(true);
+  /** The chat has been drawn once with its history: later growth scrolls with animation. */
+  const openedRef = useRef(false);
   /** The user's finger (or its fling) is moving the chat, not a programmatic scroll. */
   const draggingRef = useRef(false);
   const [showJump, setShowJump] = useState(false);
@@ -966,6 +972,11 @@ export function AskScreen({
     (fresh ? Promise.resolve([]) : loadChatHistory(FIRST_HISTORY_EXCHANGES))
       .then((h) => {
         if (!fresh) olderRef.current.more = h.length > 0;
+        // The saved state can miss the last exchange: the newest message on disk decides too.
+        const newest = h.length ? Math.max(...h.map((m) => m.at)) : undefined;
+        if (!fresh && openingViewOf(undefined, newest, Date.now()) === 'fresh') {
+          setFreshFrom(Date.now());
+        }
         setMessages((now) => [...h, ...now]);
         if (h.length >= FIRST_HISTORY_EXCHANGES * 2)
           whenIdle(() => setTimeout(() => loadOlderRef.current(), 600));
@@ -3066,6 +3077,24 @@ export function AskScreen({
   jumpRef.current = jumpToMoment;
   useEffect(() => onJumpRequest((id) => void jumpRef.current(id)), []);
 
+  // The screen stays awake only in live modes (camera, voice chat), not while idle.
+  const liveMode = cameraOn || voiceChat;
+  useEffect(() => {
+    if (!liveMode) return;
+    void activateKeepAwakeAsync('chat-live').catch(() => {});
+    return () => void deactivateKeepAwake('chat-live').catch(() => {});
+  }, [liveMode]);
+
+  // Android back closes the chat search before anything else.
+  useEffect(() => {
+    if (!searching) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSearching(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [searching]);
+
   // Back after a few hours: the chat is clean again, as on a fresh open (unless mid-answer).
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
@@ -3077,6 +3106,8 @@ export function AskScreen({
         setFreshFrom(Date.now());
         olderRef.current.more = true;
         followRef.current = true;
+        setShowJump(false);
+        scroll.current?.scrollTo({ y: 0, animated: false });
       }
     });
     return () => sub.remove();
@@ -3297,9 +3328,13 @@ export function AskScreen({
               testID="chat"
               style={styles.flex}
               contentContainerStyle={styles.chat}
-              onContentSizeChange={() =>
-                followRef.current && scroll.current?.scrollToEnd({ animated: true })
-              }
+              onContentSizeChange={() => {
+                if (!followRef.current) return;
+                // The first draw (and a clean view) opens at the end without a visible scroll.
+                const first = !openedRef.current;
+                if (historyReady) openedRef.current = true;
+                scroll.current?.scrollToEnd({ animated: !first });
+              }}
               onScroll={onScroll}
               scrollEventThrottle={100}
               onScrollBeginDrag={() => (draggingRef.current = true)}
@@ -3315,6 +3350,15 @@ export function AskScreen({
               // Older history added above keeps what is being read in place.
               maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
               keyboardShouldPersistTaps="handled"
+              // Scrolling the chat (or a tap on empty space) puts the keyboard away.
+              keyboardDismissMode="on-drag"
+              // Pull down at the top: older messages load (or "Earlier conversation" opens).
+              refreshControl={
+                <RefreshControl
+                  refreshing={false}
+                  onRefresh={() => (freshFromRef.current !== null ? showEarlier() : loadOlder())}
+                />
+              }
               // Android: messages scrolled out of sight leave the drawn tree (as FlatList does), so
               // a redraw (a streaming answer, the reply dots) does not walk the whole history.
               removeClippedSubviews={Platform.OS === 'android'}
