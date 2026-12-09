@@ -181,4 +181,29 @@ describe('the attached file beside a question answered from memory', () => {
     expect(fileMatchesPart(video, 'Where did I park?')).toBe('');
     expect(fileMatchesPart({ kind: 'text', name: 'n.txt', at: 1 }, 'Priya?')).toBe('');
   });
+
+  test('a table shares no words with a question about it: its overview with exact totals', () => {
+    const runs = {
+      kind: 'sheet' as const,
+      name: 'sk-test-runs.csv',
+      at: 1,
+      text: 'Sheet "runs":\nRow 1: Date | Distance km | Minutes\nRow 2: 2026-11-02 | 5.2 | 31',
+      summary: 'Sheet "runs": 1 row, 3 columns.\n- Distance km: numbers, 5.2 to 5.2, total 5.2',
+    };
+    const part = fileMatchesPart(runs, 'How many kilometres did I run in total?');
+    expect(part).toMatch(/^From the attached file "sk-test-runs.csv"/);
+    expect(part).toContain('Distance km: numbers, 5.2 to 5.2, total 5.2');
+    expect(part).toContain('Row 2: 2026-11-02 | 5.2 | 31');
+  });
+
+  test('a table with an overview too big for the room gives nothing', () => {
+    const big = {
+      kind: 'sheet' as const,
+      name: 'big.csv',
+      at: 1,
+      text: 'Row 1: a',
+      summary: 'x'.repeat(2000),
+    };
+    expect(fileMatchesPart(big, 'How many kilometres?')).toBe('');
+  });
 });

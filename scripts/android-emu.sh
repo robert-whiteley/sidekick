@@ -590,14 +590,21 @@ flow_settings_by_voice() {
 flow_web_no() {
   # With Online off, every question gets an answer from the phone and, when the model thinks it
   # needed the web, the browser link: a question the model sends to the web straight away, or the
-  # short WEB/NO check after an answer (it must finish and log its result).
+  # short WEB/NO check after an answer (it must finish and log its result). A plain answer that
+  # the model itself turns into a lookup ("not sure", askWithLookup) takes the straight way: the
+  # Approve card with the link, and no WEB/NO check after it.
   has '^Online: ' && { tap '^Online: .*' || return 1; }
   wait_for '^Offline: answers come only' 30 || return 1
-  local q fail=0 n l end
+  local q fail=0 n l u end
   for q in 'Who won the 2026 Tour de France?' 'What is 17 times 23?' 'What did I do yesterday?'; do
     n=$(grep -ac 'offline answer' "$LOGS/app.log")
     l=$(grep -ac '\[decide\] answer (' "$LOGS/app.log")
+    u=$(grep -ac '\[lookup\] the model was not sure' "$LOGS/app.log")
     ask "$q" || { fail=1; continue; }
+    if [ "$(grep -ac '\[lookup\] the model was not sure' "$LOGS/app.log")" -gt "$u" ]; then
+      note "$q: the model asked for a lookup itself, so no WEB/NO check"
+      continue
+    fi
     if [ "$(grep -ac '\[decide\] answer (' "$LOGS/app.log")" -le "$l" ]; then
       note "$q: $(grep -ao '\[decide\] [a-z:_ ]*' "$LOGS/app.log" | tail -1), not a general answer (a tool, a lookup or memory), so no WEB/NO check"
       continue
@@ -815,13 +822,18 @@ flow_qol() {
   tap '^Just this once$' || return 1
   wait_for 'Looked up online once; online stays off' 180 || { note 'no "looked up online once" line'; fail=1; }
   has '^Offline: answers come only' || { note 'Online turned on by Just this once'; fail=1; }
-  # 3. The speaker switch in the header: off, then on.
+  # 3. The speaker switch in the header: off, then on. The weather answer is read aloud (slowly on
+  # the emulator), and while it is the switch says "Stop speaking and mute answers": a person stops
+  # the reading first (the answer's own "Stop reading aloud"), and the switch is the plain one.
   keyboard_down
   home
-  tap 'Spoken answers on. Tap to mute' || { note 'no speaker switch'; return 1; }
+  has '^Stop reading aloud$' && tap '^Stop reading aloud$' >/dev/null && note 'stopped the reading aloud'
+  # tap matches a label whole, and the switch's labels end with a full stop.
+  wait_for 'Spoken answers on. Tap to mute' 30 || note 'the switch still says it is speaking'
+  tap '^Spoken answers on\. Tap to mute\.?$' || { note 'no speaker switch'; return 1; }
   wait_for 'Spoken answers off. Tap to turn on' 15 || { note 'speaker did not turn off'; fail=1; }
   shot qol_speaker_off
-  tap 'Spoken answers off. Tap to turn on' && wait_for 'Spoken answers on. Tap to mute' 15 || fail=1
+  tap '^Spoken answers off\. Tap to turn on\.?$' && wait_for 'Spoken answers on. Tap to mute' 15 || fail=1
   return $fail
 }
 
