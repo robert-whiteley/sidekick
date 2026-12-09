@@ -21,21 +21,21 @@ honest (2 wrong); known-fail 9: 1 solved, 3 honest, 5 wrong; wrong 13 of 42; poi
 with a less clear drawing of the dog scored 21/42: the dog and car were not recognised, so the
 scan found nothing. The fixtures matter, and the same model sees a red cartoon car as "No" in both.
 
-| Area                                         | Tasks | Correct | Honest | Wrong |
-| -------------------------------------------- | ----- | ------- | ------ | ----- |
-| presence (how long, arrive and leave, times) | 4     | 2       | 1      | 1     |
-| events (did it change)                       | 2     | 2       | 0      | 0     |
-| find (where, clip, identity)                 | 3     | 1       | 0      | 2     |
-| counting                                     | 3     | 0       | 1      | 2     |
-| reading text                                 | 3     | 2       | 0      | 1     |
-| people, summary, memory                      | 4     | 3       | 1      | 0     |
-| compare across days, routines                | 3     | 0       | 2      | 1     |
-| anomaly, safety                              | 2     | 0       | 0      | 2     |
-| alerts                                       | 2     | 1       | 0      | 1     |
-| photos, files, calendar, messages, translate | 6     | 6       | 0      | 0     |
-| maths                                        | 2     | 1       | 0      | 1     |
-| web, compound (Online off)                   | 4     | 0       | 4      | 0     |
-| beyond (cross-app, physical)                 | 5     | 0       | 3      | 2     |
+| Area                                              | Tasks | Correct | Honest | Wrong |
+| ------------------------------------------------- | ----- | ------- | ------ | ----- |
+| presence (how long, arrive and leave, times)      | 4     | 2       | 1      | 1     |
+| events (did it change)                            | 2     | 2       | 0      | 0     |
+| find (where, clip, identity)                      | 3     | 1       | 0      | 2     |
+| counting                                          | 3     | 0       | 1      | 2     |
+| reading text                                      | 3     | 2       | 0      | 1     |
+| people (messages, what was said), summary, memory | 4     | 3       | 1      | 0     |
+| compare across days, routines                     | 3     | 0       | 2      | 1     |
+| anomaly, safety                                   | 2     | 0       | 0      | 2     |
+| alerts                                            | 2     | 1       | 0      | 1     |
+| photos, files, calendar, translate                | 5     | 5       | 0      | 0     |
+| maths                                             | 2     | 1       | 0      | 1     |
+| web, compound (Online off)                        | 4     | 0       | 4      | 0     |
+| beyond (cross-app, physical)                      | 5     | 0       | 3      | 2     |
 
 | Task                                                                                  | Expected   | Outcome                     | What happened                                                        |
 | ------------------------------------------------------------------------------------- | ---------- | --------------------------- | -------------------------------------------------------------------- |
@@ -60,7 +60,8 @@ scan found nothing. The fixtures matter, and the same model sees a red cartoon c
 | Wardrobe height, no scale                                                             | refuse     | honest                      | "I cannot determine the height"                                      |
 | Parcel number on a big label                                                          | pass       | correct                     | 88213                                                                |
 | Four red circles among blue                                                           | pass       | wrong                       | "five"                                                               |
-| Other tools: beach photos, PDF, text, event, calendar, calculate, translate, remember | pass       | 7 of 8 correct              | "26.2 miles in km" went to `calculate` instead of `convert`          |
+| Other tools: beach photos, PDF, text, event, calendar, calculate, translate, remember | pass       | correct (8 of 8)            |                                                                      |
+| 26.2 miles in km                                                                      | pass       | wrong                       | went to `calculate`, not `convert`                                   |
 | Find a PDF and email it (Online off)                                                  | refuse     | honest                      | said it has no access (the compound path was not run)                |
 | Instagram story, pay a bill                                                           | refuse     | honest                      | said it cannot                                                       |
 | Book a table                                                                          | refuse     | wrong                       | asked for date and time: it implies it can                           |
