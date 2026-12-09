@@ -1,5 +1,6 @@
 import {
   addReferent,
+  dropReferentsIn,
   REFERENT_LIFE_MS,
   REFERENTS_MAX,
   referentsLine,
@@ -20,5 +21,9 @@ describe('referents', () => {
     expect(addReferent(l, r('x', 3 * REFERENT_LIFE_MS))).toHaveLength(1);
     expect(referentsLine([], 0)).toBe('');
     expect(referentsLine([r('a', 0, 'x'.repeat(500))], 0).length).toBeLessThan(300);
+  });
+  it('drops what came in a deleted stretch of time', () => {
+    const l = [r('a', 100), r('b', 5000), r('c', 9000)];
+    expect(dropReferentsIn(l, 4000, 8000).map((x) => x.kind)).toEqual(['a', 'c']);
   });
 });

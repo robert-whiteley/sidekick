@@ -1496,7 +1496,14 @@ export const deleteMoment = (id: number) => deleteMoments('id = ?', [id]);
 export const deleteRange = async (from: number, to: number) => {
   await deleteMoments('at >= ? AND at < ?', [from, to]);
   await deleteActivity(from, to);
+  for (const f of afterRangeDeleted) await Promise.resolve(f(from, to)).catch(() => {});
 };
+/**
+ * Told which stretch of time was deleted, to clear what the running chat still holds from it (its
+ * turns, the last reply, the things "that" can mean): left in, the next request was sorted
+ * after an exchange the owner had just had deleted (assistant.ts).
+ */
+export const afterRangeDeleted: ((from: number, to: number) => void | Promise<void>)[] = [];
 /** How many memories are from [from, to) (for the delete confirmation). */
 export async function countMoments(from: number, to: number): Promise<number> {
   const db = await getDb();
