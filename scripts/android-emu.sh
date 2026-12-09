@@ -289,7 +289,7 @@ quick_ttft() {
   n=$(answers)
   from=$(wc -l <"$LOGS/app.log")
   send "$1" || return 1
-  wait_answers $((n + 1)) "$SLOW" || return 1
+  wait_answers $((n + 1)) 240 || { note "hung: no answer to '$1' in 240 s"; return 1; }
   echo "  $2: $((SECONDS - t0)) s from send to the end; $(tail -n +"$from" "$LOGS/app.log" | grep -aE '\[ask\] text [0-9]+ ms ttft [1-9]' | head -1 | grep -aoE 'text [0-9]+ ms ttft [0-9]+ ms')"
   tail -n +"$from" "$LOGS/app.log" | grep -aE '\[task\] chat waited' | tail -1 | sed 's/^/    /'
 }
@@ -332,21 +332,21 @@ flow_tasks_limits() {
     wait_log "\\[bench\\] tasks chat first: " 120 || fail=1
     A shell input keyevent KEYCODE_BACK; sleep 8
     note "tasks_limits: chat first, stopping a step: $mode"
-    quick_ttft 'What is 12 times 9?' "chat, 0 tasks ($mode)"
+    quick_ttft 'What is 12 times 9?' "chat, 0 tasks ($mode)" || return 1
     idle 120 || true
     send 'Work out 15% of 240 and text the answer to Ann' || fail=1
     sleep 20
-    quick_ttft 'What is 7 times 8?' "chat, 1 task ($mode)"
-    wait_tasks || fail=1
+    quick_ttft 'What is 7 times 8?' "chat, 1 task ($mode)" || return 1
+    wait_tasks 300 || { note 'tasks_limits: hung, stopping'; return 1; }
     idle 120 || true
     h0=$(handed_tasks)
     for i in 'Work out 9 times 7 and message Sam the answer' 'Work out 25% of 80 and text the answer to Ann' 'Work out 12 times 12 and text it to Dan'; do
       send "$i" || fail=1
       sleep 15
     done
-    quick_ttft 'What is 6 times 6?' "chat, 3 tasks ($mode)"
+    quick_ttft 'What is 6 times 6?' "chat, 3 tasks ($mode)" || return 1
     [ "$(( $(handed_tasks) - h0 ))" -ge 3 ] || { note "tasks_limits: only $(( $(handed_tasks) - h0 )) of 3 multi-step requests became tasks"; fail=1; }
-    wait_tasks || fail=1
+    wait_tasks 300 || { note 'tasks_limits: hung, stopping'; return 1; }
     idle 120 || true
   done
   note 'tasks_limits: ten at once'
@@ -362,8 +362,13 @@ flow_tasks_limits() {
   done
   # Every request answered (the chat takes them one at a time), then every task ended.
   local handed=0
-  until [ $((SECONDS - t0)) -gt 2700 ]; do
+  local seen=-1 moved=$SECONDS now
+  until [ $((SECONDS - t0)) -gt 2400 ]; do
     handed=$(($(handed_tasks) - base))
+    now=$(($(task_lines '\[ask\] (text|photo|stopped|failed)') + $(ended_tasks)))
+    [ "$now" != "$seen" ] && { seen=$now; moved=$SECONDS; }
+    # Nothing answered or ended for 6 minutes: a hang, which fails now and not at the job's end.
+    [ $((SECONDS - moved)) -gt 360 ] && { note 'tasks_limits: hung, nothing moved in 6 minutes'; return 1; }
     if [ "$(task_lines '\[ask\] (text|photo|stopped|failed)')" -ge $((asked0 + 10)) ] && [ "$(ended_tasks)" -ge "$(handed_tasks)" ]; then break; fi
     has '^Allow for this request$' && tap '^Allow$' >/dev/null
     sleep 10

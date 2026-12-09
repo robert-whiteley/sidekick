@@ -610,7 +610,9 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   if (opts?.routed) return answerRequest(...args);
   // The chat comes first: a task step running now ends before this starts (chat-priority.ts), and
   // the wait says so when it is more than a second. A step of a request is never made to wait.
-  const counted = !opts?.agentStep;
+  // A step of a task (a part run as a request of its own) holds a step slot: it never waits for
+  // itself behind the chat's gate.
+  const counted = !opts?.agentStep && !opts?.inTask;
   if (counted) {
     const off = onChatWait((waiting, switching) => {
       if (waiting)
@@ -887,7 +889,7 @@ async function execAgentStep(
   if (step.tool === PART_TOOL) {
     // One part of a request that held several things: a request of its own (sorted, filled and
     // confirmed as any), given what the part before it said.
-    r = await answer(step.do, null, onText, { ...opts, part: { previous } });
+    r = await answer(step.do, null, onText, { ...opts, part: { previous }, inTask: true });
   } else if (step.tool === ASK_TOOL) {
     const text = await askStep(request, input.items, onText);
     r = { ...blankAnswer(text), items: step.list ? linesAsItems(text) : undefined };
@@ -1107,6 +1109,8 @@ async function answerRequest(
      * runs; [items] are the photos and files earlier steps found, for a message or email to carry.
      */
     agentStep?: { tool: string; items: Item[] };
+    /** Run by a task as one of its steps (not a chat answer): the chat gate does not apply. */
+    inTask?: boolean;
     /** A request that held several things: a part starts (the chat opens its own bubble). */
     onPart?: (index: number, of: number, question: string) => void;
     /** That part has ended, with its result. */
