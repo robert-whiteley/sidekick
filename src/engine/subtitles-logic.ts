@@ -56,6 +56,19 @@ export function startProblem(result: string): string | null {
   }
 }
 
+/**
+ * Subtitles of what the phone plays need Android's mediaProjection foreground service, which
+ * Google Play only allows with a demo video. Off until that video exists: the manifest has no
+ * service entry and no FOREGROUND_SERVICE_MEDIA_PROJECTION, and the UI hides the source.
+ * To turn it back on, see docs/store/permissions.md ("Turning phone audio back on").
+ */
+export const PHONE_AUDIO_SUBTITLES = false;
+
+/** Said while PHONE_AUDIO_SUBTITLES is off (the model relays it for "subtitle my video"). */
+export const NO_PLAYBACK_DISABLED =
+  'Subtitles of what the phone is playing aren’t available in this version. Live captions can ' +
+  'show what the microphone hears, so play it out loud next to the phone.';
+
 /** Said on an iPhone, and on Android before 10: what the phone does not allow. */
 export const NO_PLAYBACK_IOS =
   'An iPhone doesn’t let an app read the sound of another app or of a call, so I can’t subtitle ' +

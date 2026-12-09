@@ -14,11 +14,18 @@ import { pendingQuestions } from '@/engine/pending-question';
 import {
   LineQueue,
   MAX_WAITING_LINES,
+  NO_PLAYBACK_DISABLED,
   NO_PLAYBACK_IOS,
   startProblem,
   subtitlesTitle,
 } from '@/engine/subtitles-logic';
-import { openSubtitles, startSubtitles, stopSubtitles, subtitlesOn } from '@/engine/subtitles';
+import {
+  canSubtitlePlaying,
+  openSubtitles,
+  startSubtitles,
+  stopSubtitles,
+  subtitlesOn,
+} from '@/engine/subtitles';
 
 const mockNative = {
   supported: true,
@@ -29,6 +36,7 @@ const mockNative = {
 };
 const mockAsk = jest.fn();
 const mockPush = jest.fn();
+const mockFeature = { on: true };
 const mockPhone = { level: 'cool', downloaded: true, mic: true };
 
 jest.mock('../modules/sidekick-native', () => ({
@@ -48,6 +56,13 @@ jest.mock('../modules/sidekick-native', () => ({
     },
   },
 }));
+jest.mock('@/engine/subtitles-logic', () => {
+  const actual = jest.requireActual('@/engine/subtitles-logic');
+  return Object.defineProperty({ ...actual }, 'PHONE_AUDIO_SUBTITLES', {
+    enumerable: true,
+    get: () => mockFeature.on,
+  });
+});
 jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p) } }));
 jest.mock('expo-camera', () => ({
   Camera: {
@@ -105,6 +120,26 @@ describe('the pure parts', () => {
   it('the title names both languages, or one when nothing is translated', () => {
     expect(subtitlesTitle(german, english)).toBe('Subtitles: German → English');
     expect(subtitlesTitle(english, english)).toBe('Subtitles: English');
+  });
+});
+
+describe('while the feature is off (no mediaProjection in this build)', () => {
+  beforeEach(() => {
+    mockFeature.on = false;
+  });
+  afterEach(() => {
+    mockFeature.on = true;
+  });
+  it('the source is not offered, and the tool says it is not available', () => {
+    Platform.OS = 'android';
+    expect(canSubtitlePlaying()).toBe(false);
+    expect(openSubtitles('German')).toBe(NO_PLAYBACK_DISABLED);
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+  it('starting never reaches the phone', async () => {
+    setCaptionSource({ kind: 'playing', language: german });
+    expect(await startSubtitles()).toBe(NO_PLAYBACK_DISABLED);
+    expect(mockNative.started).toEqual([]);
   });
 });
 

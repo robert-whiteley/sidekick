@@ -72,7 +72,8 @@
         "android.permission.SEND_SMS",
         "android.permission.READ_CALL_LOG",
         "android.permission.READ_PHONE_STATE",
-        "android.permission.ANSWER_PHONE_CALLS"
+        "android.permission.ANSWER_PHONE_CALLS",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
       ],
       "permissions": ["android.permission.SCHEDULE_EXACT_ALARM", "android.permission.CALL_PHONE"]
     },

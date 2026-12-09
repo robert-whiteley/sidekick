@@ -45,8 +45,10 @@ import { ensureMicrophone } from './permission-guard';
 import { pendingQuestions } from './pending-question';
 import {
   LineQueue,
+  NO_PLAYBACK_DISABLED,
   NO_PLAYBACK_IOS,
   NO_PLAYBACK_OLD_ANDROID,
+  PHONE_AUDIO_SUBTITLES,
   startProblem,
   subtitlesTitle,
 } from './subtitles-logic';
@@ -78,7 +80,9 @@ export function onSubtitlesChange(l: () => void): () => void {
 
 /** Whether this phone can subtitle what it plays at all. */
 export const canSubtitlePlaying = () =>
-  Platform.OS === 'android' && (SidekickNative.playbackCaptureSupported?.() ?? false);
+  PHONE_AUDIO_SUBTITLES &&
+  Platform.OS === 'android' &&
+  (SidekickNative.playbackCaptureSupported?.() ?? false);
 
 /**
  * The translate tool with `playing` (tools.ts): the model named the language of what is
@@ -86,6 +90,7 @@ export const canSubtitlePlaying = () =>
  */
 export function openSubtitles(languageName: string): string {
   if (Platform.OS === 'ios') return NO_PLAYBACK_IOS;
+  if (!PHONE_AUDIO_SUBTITLES) return NO_PLAYBACK_DISABLED;
   if (!canSubtitlePlaying()) return NO_PLAYBACK_OLD_ANDROID;
   const l = theirLanguage(languageName, mine.code);
   if (!l && languageName.trim()) return `I can't subtitle ${languageName} offline yet.`;
@@ -120,6 +125,7 @@ export async function startSubtitles(): Promise<string | null> {
   const src = captionSource();
   if (src.kind !== 'playing') return 'Nothing to subtitle.';
   if (on) return null;
+  if (!PHONE_AUDIO_SUBTITLES) return NO_PLAYBACK_DISABLED;
   if (!canSubtitlePlaying())
     return Platform.OS === 'ios' ? NO_PLAYBACK_IOS : NO_PLAYBACK_OLD_ANDROID;
   const language = src.language;
