@@ -328,8 +328,8 @@ const shown = (e: Example) => `${agentPrompt(e.q, e.sent ?? null)}\n${e.steps.jo
 
 export const AGENT_SYSTEM =
   'You plan what a phone assistant does for one request. Reply with the steps, one JSON object ' +
-  'per line, in order, and nothing else. Use as few steps as possible, but every thing asked ' +
-  'is a step. When the request is one step, reply only 1.\n' +
+  'per line, in order, and nothing else. Use as few steps as possible: one per thing asked, ' +
+  'never more. When the request is one step, reply only 1.\n' +
   '"tool" is one of the tools below. "do" is that step as a short request in my own words and ' +
   'language. Steps are numbered from 1. Where a step needs the words an earlier step gave, ' +
   'write that step\'s number in braces in its "do", like {1}. Other keys, only when needed: "each":N runs the step once for every ' +
