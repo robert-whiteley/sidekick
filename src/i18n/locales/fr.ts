@@ -369,6 +369,28 @@ const table: Record<string, string> = {
   'Apps Sidekick may read': 'Apps que Sidekick peut lire',
   'Stop filming': 'Arrêter le film',
   'Delete a stretch of time': 'Supprimer une période',
+  '{n} s': '{n} s',
+  '{n} min': '{n} min',
+  'Handing this to a task: {name}, about {time}.':
+    'Je confie cela à une tâche : {name}, environ {time}.',
+  'Finding it on your phone': 'Recherche sur le téléphone',
+  Writing: 'Rédaction',
+  'Looking it up': 'Recherche',
+  'Working it out': 'Calcul',
+  'Setting it up': 'Mise en place',
+  'Working on it': 'En cours',
+  'Waiting for its turn': 'Attend son tour',
+  'Needs you': 'A besoin de vous',
+  'Done in {time}': 'Terminé en {time}',
+  'Stopped when the app closed': 'Arrêté à la fermeture de l’app',
+  'Could not finish': 'N’a pas pu aboutir',
+  Stopped: 'Arrêté',
+  'A step did not work': 'Une étape n’a pas fonctionné',
+  'Finishing a task step, then answering…': 'Je termine une étape de tâche, puis je réponds…',
+  Done: 'Terminé',
+  'See the task': 'Voir la tâche',
+  'Notify me about tasks': 'Me prévenir pour les tâches',
+  'Draft ready': 'Brouillon prêt',
 };
 
 export default table;

@@ -36,6 +36,8 @@ export type Settings = {
    * mic is tapped again.
    */
   micStopsOnPause: boolean;
+  /** A notification when a task finishes or needs the user while Sidekick is not in front. */
+  taskNotify: boolean;
   /**
    * Suggest facts about health, religion or beliefs, sexuality, politics or money (yours or other
    * people's). Off by default: the model leaves them out of its fact suggestions.
@@ -219,6 +221,7 @@ export const DEFAULTS: Settings = {
   consent: 'auto',
   speakAnswers: true,
   micStopsOnPause: false,
+  taskNotify: true,
   suggestSensitiveFacts: false,
   rememberPhotos: true,
   savePhotosToGallery: false,

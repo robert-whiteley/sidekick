@@ -88,6 +88,9 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
     why?: string;
   }>;
   /** Small persistent settings (not for secrets). */
+  /** iPhone: asks for the extra background time iOS gives (about 30 s) while a task runs. */
+  taskHoldBegin?(): boolean;
+  taskHoldEnd?(): boolean;
   kvGet(key: string): string | null;
   listenWanted(): boolean;
   kvSet(key: string, value: string | null): void;

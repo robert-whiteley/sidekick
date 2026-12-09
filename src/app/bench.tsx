@@ -39,6 +39,7 @@ import { EMBED_DIMS } from '@/memory/db';
 import { cosine } from '@/memory/voices';
 import { runBackgroundBench, runDecideBench, runThinkingBench } from '@/engine/decide-bench';
 import { runFlowsBench } from '@/engine/flows-bench';
+import { runTasksBench } from '@/engine/tasks-bench';
 
 /** The speed-test photo, bundled with the app (no download). */
 async function benchPhoto(): Promise<string | null> {
@@ -165,6 +166,7 @@ export default function BenchScreen() {
       else if (what === 'facts') await runFactsBench(quiet);
       else if (what === 'interpreter') await runInterpreterBench(quiet, only);
       else if (what === 'interpreter-turns') await runInterpreterLatencyBench(quiet);
+      else if (what === 'tasks') await runTasksBench(quiet, only);
       else if (what === 'flows')
         await runFlowsBench(quiet, await benchPhoto().catch(() => null), only);
       quiet(`[bench] ${what} done`);
