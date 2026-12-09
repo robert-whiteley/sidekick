@@ -138,6 +138,9 @@ describe('what a task says', () => {
   it('shows the step and its quantity, and the seconds', () => {
     expect(stepText(base.steps[1])).toBe('Reading (3/17)');
     expect(stepText(base.steps[0])).toBe('Finding it on your phone');
+    expect(
+      stepText({ n: 1, tool: 'research', state: 'doing', label: 'Read pages', at: 3, of: 8 }),
+    ).toBe('Read pages (3/8)');
     expect(statusLine(base, 24_000)).toBe('Reading (3/17) – 23 s');
     expect(statusLine({ ...base, state: 'queued' }, 5)).toBe('Waiting for its turn');
     expect(statusLine({ ...base, state: 'waiting', needs: 'Send the email' }, 5)).toBe(

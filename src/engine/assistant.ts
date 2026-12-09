@@ -123,6 +123,9 @@ import { urlsIn } from '@/web/link-logic';
 import { askWithLookup, type WebSource } from '@/web/lookup';
 import { research } from '@/web/research';
 import { RESEARCH_OFF_CARD } from '@/web/research-logic';
+import { deepAnswer } from './deep-answer';
+import { DEEP_ESTIMATE_MS } from '@/web/deep-research-logic';
+import { deepHandoff, setDeepHandoff, setDeepStepSink } from './deep-handoff';
 import { runPhotoEdit } from './photo-edit';
 import { makePicture } from './picture';
 import { answerLocation } from './location';
@@ -194,7 +197,7 @@ import { haltedText, runPlan, type StepOutcome } from './agent-run';
 import { chatEnd, chatEntry, onChatWait, setStepBlockedProbe } from './chat-priority';
 import { taskContext } from './task-context';
 import { handOff, handoffLine, namePrompt, NAME_SYSTEM } from './tasks-logic';
-import { recordStep, setTaskHost, startTask, taskById, timings } from './tasks';
+import { recordStep, setStepLabel, setTaskHost, startTask, taskById, timings } from './tasks';
 import { setNotifyDeps } from './tasks-notify';
 import { GATHERED } from '@/integrations/share-logic';
 import { partFailedText, type PartOutcome, partsText, runParts } from './multi-run';
@@ -854,6 +857,39 @@ setTaskHost({
   onDrafts: (cb) => drafts.subscribe(cb),
 });
 
+// Deep research as a background task: the model's research (deep) becomes a one-step task whose
+// step runs the report in place (deep-handoff.ts). Chat stays free; the done line and the
+// notification come from the task system. The step's own pass of the research tool is read as deep
+// (mine) so it is not downgraded if the model sets deep off the second time.
+const deepTasks = new Set<string>();
+setDeepHandoff({
+  inTask: () => taskContext() !== null,
+  mine: () => {
+    const c = taskContext();
+    return !!c && deepTasks.has(c.id);
+  },
+  start: async ({ question, topic, offTheRecord }) => {
+    const task = await startTask({
+      request: question,
+      plan: [{ tool: 'research', do: topic }],
+      single: true,
+      offRecord: offTheRecord,
+      notify: true,
+    });
+    deepTasks.add(task.id);
+    askTaskNotifications();
+    return {
+      id: task.id,
+      name: task.name,
+      estimateMs: Math.max(task.estimateMs, DEEP_ESTIMATE_MS),
+    };
+  },
+});
+setDeepStepSink((label, at, of) => {
+  const c = taskContext();
+  if (c) setStepLabel(c.id, 1, label, at, of);
+});
+
 const blankAnswer = (text: string): AnswerResult => ({
   text,
   usedPhoto: null,
@@ -1339,6 +1375,22 @@ async function answerRequest(
         toolWithMemory = !!o.withMemory;
         return null;
       case 'research': {
+        // The model chose depth (the tool's `deep`): rounds of searches and notes, in the
+        // background when the task system is there (deep-answer.ts).
+        if (o.deep || deepHandoff()?.mine?.())
+          return deepAnswer(o, {
+            question,
+            asked: opts?.asked ?? question,
+            routine: !!opts?.routine,
+            offRecord,
+            saveHere,
+            onText,
+            status,
+            done,
+            offerOnline,
+            queueOnline,
+            remember: rememberExchange,
+          });
         // Several searches, pages read on the phone, one report with numbered sources.
         const r = await research(o.topic, onText, status, undefined, !!o.news);
         // Online lookup is off: the same card as every online tool ("Just this once" runs it).

@@ -3724,3 +3724,46 @@ for "Move that to Friday"). "Send that to Chloe" after a photo gets `file_action
 only with a file just found, so the pick is turned into a plain answer (decide.ts); the message
 tool's `attach` argument would handle it, but the sorter does not pick it. Not changed: a pick that
 cannot act now is not redirected in code, since the sorter's word is the model's decision.
+
+## Deep research (9 Dec 2026, branch claude/deep-research)
+
+What it is: when a request needs depth ("give me a detailed analysis of X"), the model picks
+`research` with `deep` set. It plans sub-questions, searches in up to 3 rounds, reads up to 8
+pages (3 at a time), keeps per-page notes, then writes an overview and key findings from the
+notes. The timeline and "More from the sources" are built in code. Each claim is checked against
+the notes of the page it cites, citations are renumbered, and a Limits line and Sources list are
+added. Wi-Fi: 3 rounds, 8 pages, 6 MB, 270 s. Mobile data: 2 rounds, 5 pages, 2 MB, 200 s, with
+a warning. Only the existing research.ts search/read and its hosts are used; no host was added.
+
+Method: `deep` bench in model-benches (15 prompts in bench/research/deep-cases.ts: events,
+comparisons, how-tos, products), live web, one sampled run. Each prompt is answered by the
+current single-pass research ("lite") and by deep research. Time is a virtual Pixel 5 clock
+(tokens/58 + tokens/6.5 + web/3), not the runner's CPU. Citations are judged by the model (is
+the claim in the cited page's text). Coverage is regex groups per prompt. Recent counts the
+fresh-news cases (6) where the newest dated fact is within 12 months.
+
+|                          | lite        | deep (run 1)  | deep (run 3)  |
+| ------------------------ | ----------- | ------------- | ------------- |
+| coverage                 | 65%         | 65%           | 67%           |
+| citations supported      | 60/61 (98%) | 75/84 (89%)   | 84/90 (93%)   |
+| recent (of 6)            | 2           | 5             | 2             |
+| Pixel time, median / max | 62 s / 77 s | 170 s / 195 s | 132 s / 190 s |
+| pages read               | 6           | 6             | 4             |
+
+Run 2 (notes-only claim check) was 68% coverage, 79/84 (94%) citations, median 171 s. Run 1's
+recent score and run 2's were inflated by the metric reading the Limits date; fixed in run 3,
+where recency is 2/6 for both. Routing: 11 of 15 prompts went to research; 8 of the 11 deep-set
+prompts set `deep`. decide/fill benches show no regression (decide 203/223 vs 196/223 on main;
+fill 404/452 vs 403/452). Sorter catalog is 3 chars under its previous size; no budget raised.
+
+Honest reading: deep research costs about twice the time and gains little on these regex and
+judge scores. It writes more claims (10-18 per report vs 4) with a few more unsupported ones. The
+search backend often returns weak sources (general encyclopedia pages, off-topic hits), and the
+4,096-token window limits per-page notes; the page-relevance filter drops off-topic pages but
+also leaves some runs with 2-3 sources. Do not expect it to beat a good single pass until the
+sources improve.
+
+Caveats: runner CPU, not a Pixel; live web differs between runs; one sample per prompt; coverage
+is regex, so it under-counts good paraphrase; KNOWLEDGE_CUTOFF ('January 2025') for the
+Online-off answer is an assumption, not measured. The task hand-off is a seam
+(src/engine/deep-handoff.ts) until the tasks branch registers it; until then deep runs inline.

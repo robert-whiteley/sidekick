@@ -181,7 +181,7 @@ export type RouteOutcome =
    */
   | { kind: 'make_file'; ask: FileAsk }
   /** Several web searches and a short report with sources (src/web/research.ts). */
-  | { kind: 'research'; topic: string; news?: boolean }
+  | { kind: 'research'; topic: string; news?: boolean; deep?: boolean }
   /** An edited copy of the photo sent with the request (photo-edit.ts). */
   | { kind: 'edit_photo'; edit: EditCall }
   /** A card to hand the photo sent with the request to Google Lens (actions.ts planLens). */
@@ -547,7 +547,12 @@ async function toolOutcome(
     case 'screen_text':
       return { kind: 'screen', do: str(a.do) as ScreenDo };
     case 'research':
-      return { kind: 'research', topic: str(a.topic) || question, news: a.news === true };
+      return {
+        kind: 'research',
+        topic: str(a.topic) || question,
+        news: a.news === true,
+        deep: a.deep === true,
+      };
     case 'edit_photo': {
       const edit = editCall(a);
       return edit ? { kind: 'edit_photo', edit } : null;

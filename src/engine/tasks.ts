@@ -315,6 +315,13 @@ function stepPatch(x: Task, n: number, patch: Partial<TaskStep>): TaskStep[] {
   return x.steps.map((s) => (s.n === n ? { ...s, ...patch } : s));
 }
 
+/** A running step says what it is doing now ("Read pages", 4 of 8): the Tasks list shows it. */
+export function setStepLabel(id: string, n: number, label: string, at?: number, of?: number) {
+  update(id, (x) => ({
+    steps: stepPatch(x, n, { label, at: at === undefined ? undefined : at - 1, of }),
+  }));
+}
+
 async function runTask(id: string): Promise<void> {
   const h = host;
   const first = taskById(id);

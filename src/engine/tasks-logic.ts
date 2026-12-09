@@ -31,6 +31,8 @@ export type TaskStep = {
   /** Items finished and items in all, for a step that runs once for each photo or file. */
   at?: number;
   of?: number;
+  /** What the step says it is doing now, when it knows better than its tool's label (deep research). */
+  label?: string;
   ms?: number;
 };
 
@@ -213,7 +215,7 @@ export function stepLabel(tool: string): string {
 
 /** "Reading (3/17)": the label, with the quantity where the step goes through several. */
 export function stepText(s: TaskStep): string {
-  const label = stepLabel(s.tool);
+  const label = s.label ?? stepLabel(s.tool);
   return s.of && s.of > 1 ? `${label} (${s.at ?? 0}/${s.of})` : label;
 }
 
