@@ -27,6 +27,7 @@ import {
   messageRoute,
   mimeFor,
   noAttachText,
+  GATHERED,
   safeName,
   SHARE_MAX_ITEMS,
   type AttachChoice,
@@ -143,6 +144,8 @@ export type AttachContext = {
   photo?: string | null;
   /** A file attached in the chat that was kept (its path and the name shown), if any. */
   file?: { path: string; name: string; mime?: string } | null;
+  /** The photos and files earlier steps of a compound request found (agent-run.ts). */
+  gathered?: { path: string; name: string; mime?: string }[];
   now?: number;
 };
 
@@ -155,11 +158,14 @@ const baseName = (p: string) => decodeURIComponent(p.split('/').pop() || 'photo.
  * ("this"), the one find_on_phone just found ("found"), the last photo taken in Sidekick
  * ("last"), or what the person picks in the phone's own picker ("pick").
  */
-export async function resolveAttach(choice: AttachChoice, ctx: AttachContext): Promise<Attach> {
+export async function resolveAttach(
+  choice: AttachChoice | typeof GATHERED,
+  ctx: AttachContext,
+): Promise<Attach> {
   if (!canShareFiles())
     return { refusal: "This phone can't hand photos or files to another app from Sidekick." };
   const now = ctx.now ?? Date.now();
-  const none = { refusal: noAttachText(choice) };
+  const none = { refusal: noAttachText(choice === GATHERED ? 'found' : choice) };
   let items: (ShareItem | null)[] = [];
   switch (choice) {
     case 'this': {
@@ -179,6 +185,17 @@ export async function resolveAttach(choice: AttachChoice, ctx: AttachContext): P
         from = await new ML.Asset(item.ref).getUri();
       }
       items = [await copyForShare(from, item.name || 'file', 'found', null, now)];
+      break;
+    }
+    case GATHERED: {
+      if (!ctx.gathered?.length) return none;
+      if (ctx.gathered.length > SHARE_MAX_ITEMS)
+        return { refusal: `I can send up to ${SHARE_MAX_ITEMS} files at once.` };
+      items = await Promise.all(
+        ctx.gathered.map((g) =>
+          copyForShare(g.path, g.name || baseName(g.path), 'found', g.mime, now),
+        ),
+      );
       break;
     }
     case 'last': {

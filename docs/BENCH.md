@@ -151,6 +151,137 @@ Naming a song playing in the room, a plant or a landmark for sure needs a recogn
 (lens_search hands the photo to Google Lens only after a tap). An iPhone app cannot switch Wi-Fi or Bluetooth. Arithmetic by the model is not exact, so
 sums go to the calculate tool.
 
+## Compound tasks: one step at a time (8 Dec 2026, branch claude/agentic-tasks)
+
+Ask for several things that depend on each other ("find the red pipe valve photos from the last
+3 days and email them with their serial numbers to Dave") and the app does them one step at a
+time from its own tool catalog, with a status line per step.
+
+**Design (nothing per-task):**
+
+- The sorter's "several" answer, or a photo sent with an action, enters the loop. One-tool
+  requests never do, so the fast path costs nothing. A photo with one action that reads nothing
+  first (the model's first step is not an ask) goes on as one request.
+- Step by step (`AGENT_STEPWISE`): each turn the model sees a few worked traces picked for the
+  request (word, guessed-tool and photo overlap; a library of 14, 3 in the prompt) and the
+  request's own trace so far, `Step 1: {json} -> what it gave`, and continues it with the next
+  step or `DONE`. Each choice is small and it cannot "forget" the last step: it is asked each
+  time. The whole-plan design (one reply with every step) is kept (`planRequest`) and benched.
+- A step is one JSON line: `tool`, `do`, and optionally `each` (once per item of step N),
+  `attach` (send step N's photos or files), `on` (show photos to an `ask` step), `list` (reply
+  lines become items), `after`+`is` (a yes/no condition judged by the model). `{N}` and
+  `{item}` carry text; step 0 is the photo sent with the request. An `each` over a plain `ask`
+  step reads it as a list, in code.
+- Typed payloads: a step returns text plus items (photo, file, text with path/name/mime).
+  Attachments are set by code (`gathered`), never named by the model. A step that needs items
+  and gets none halts the run ("blocked") instead of sending an empty draft. A photo sent after
+  a look-through is the ones that were kept.
+- Every step goes through the normal answer path, so tool gating, draft cards and read-backs
+  still apply: side effects still ask for confirmation. `each` runs sequential fresh-context
+  sub-tasks (see below).
+- Bounds: 6 steps, 6 items, 14 model calls, 4 minutes; stoppable; results become recent
+  referents (PR 428).
+- Output checks (no grammar yet): a reply that is no step (a placeholder, a sentence, an unknown
+  tool, a reference to a later step) is asked once more with the reply begun for it
+  (`{"tool":"`), so it can only go on as a step; two bad replies end the run. LiteRT-LM's Python
+  API has constrained decoding (`ResponseFormat` json or regex, `LL_GUIDANCE` provider); the
+  Android binding the app ships does not expose it that we found, so a grammar for the tool name
+  and keys is open work (the begun reply is the stand-in).
+
+**Bench (bench/llm/agent.ts: 41 cases the prompts were tuned on, and 15 held out, written after
+and not tuned on; made-up phone; real model on CI):**
+
+|                                   | before (main: split into independent parts) | whole plan | step by step |
+| --------------------------------- | ------------------------------------------- | ---------- | ------------ |
+| 41 tuned, end to end              | 12                                          | 12         | 24           |
+| 41 tuned, compound (36)           | 8                                           | 8          | 20           |
+| 41 tuned, single-tool (5)         | 4                                           | 4          | 4            |
+| 15 held out, end to end           | 2                                           | 2          | 10           |
+| Pixel 5 estimate, median per task | 9 s                                         | 9 s        | 33 s         |
+
+The first rows are the last run; the two runs before it with three worked plans gave 24 and 20
+of 41 and 9 and 7 of 15 (about 2 cases of sampling noise). Two worked plans instead of three
+were worse (20/41, 6/15) and no faster (32 s). Whole-plan with the sorter's gate went 15, 12, 12
+over runs. By kind, tuned set (before → whole → steps): find-send 0→1→2 of 7, query-act 2→3→8
+of 13, read-act 0→0→4 of 6, if 2→2→4 of 4, twice 4→2→2 of 4, each 0→0→0 of 2, single 4→4→4 of 5.
+Held out: find-send 0→0→1 of 3, query-act 0→0→3 of 4, read-act 0→0→2 of 4, if 1→2→2 of 2,
+each 0→0→1 of 1.
+
+The bench entered the loop only for the sorter's "several" at first, which left photo cases out
+(read-act 0 of 6): it now enters as the app does, so part of the read-act gain is the bench
+matching the app. Remaining misses: the model says DONE after the first of two similar actions
+("remind me and text him"), picks `message` for `email`, stops after a find that returned
+nothing, and an `each` over photos is often not asked for.
+
+**Pixel 5 estimate** (reads about 58 tok/s, writes about 6 tok/s): next-step pass 6 to 8 s
+(about 400 tokens of examples and trace read, a step written), fill 7 s, ask 3 s, judge 1 s.
+A 3-step task is about 30 to 35 s with a status line throughout; the whole-plan design is about
+10 s but gets it right half as often. The trace is not cached (only the system prompt is), so
+each turn re-reads the examples: a cache of the examples' prefix is the next saving.
+
+**Emulator (CPU, android-emu/agentic-tasks, flow `agent`):** three "work out X and text it" tasks
+in different words, each planned step by step (calculate, then a message with the sum in its
+card): 3 of 3 on the last run. Per step on the emulator: first step 4 to 38 s, each next step 3 to
+7 s, fill 5 to 18 s. The sorter did not say "several" for "work out 12 times 9 and save it in a
+note" and "work out 15% of 240 and set a timer for that many minutes" there, so those were left
+out of the flow. In the full flow set, `file_types` fails on the CSV total (another change fixes
+it), `qol` also fails on other branches, and `settings_by_voice` and `chat_calendar` failed once
+on a slow emulator (50 s sorter prefill) and passed or are unrelated to the loop.
+
+**Round two (latency, "twice", each over photos), 8 Dec, same bench:**
+
+- One worked plan after the first turn instead of three: no faster (32 s against 33 s), and
+  "if" went 4 to 1 of 4: three every turn kept.
+- A yes/no "is anything the request asked for still not done?" over the trace: asked first and
+  alone it stopped most runs after one step (8 of 41); asked only when the model says DONE, it
+  never said yes on the bench (24 of 41 and 10 of 15, same as without), "twice" stayed 2 of 4
+  (the model writes the whole request into the first step's words, so the trace shows nothing
+  left) and it cost about 5 s a task (38 s median). Removed.
+- An ask over several photos is run once per photo (a chat of its own each) by code: kept; no
+  change in score here (each: 0 of 2 tuned, 1 of 1 held out; the tuned misses are the sorter not
+  entering the loop at all for "look through yesterday's photos...").
+- Keeping the trace's prefix in the KV cache between turns needs a native change (a scratch
+  conversation kept across calls, in LlmEngine.kt) and is not done: median stays about 33 s on the
+  Pixel 5 estimate against the 20 s asked for. Its saving is the examples and trace re-read
+  (about 400 tokens, 7 s) on each of the next-step turns.
+
+**After merging main (9 Dec, final bench, with main's sorter changes):** 41 tuned, end to end
+13 (main) → 21 step by step (compound 9 → 17 of 36); 15 held out 2 → 9; whole plan 13 and 4.
+Pixel 5 estimate median 29 s on the tuned set, 39 s on the held-out set. The decide bench with the
+merged sorter: 196 of 223, the same as main (196). The emulator's `delete_confirm` failed on
+three of four runs of this branch and passed on main's; the sorter bench is unchanged and the
+failing runs had no `[agent]` line, so it is read as the 2B model's sampling on the emulator, not
+as the loop; to recheck on a phone.
+
+**Prompt budgets:** planner system (rules and catalog, cached) smaller than before as the worked
+plans moved to the request; sorter budgets raised for the reworded "several" line and 3 examples.
+
+## Sub-tasks on one model (8 Dec 2026, bench/llm/subagents.py, CPU runner)
+
+Six serial numbers read from six photo-like texts, loaded model 1871 MB:
+
+|                                            | secs | extra RAM | right of 6                   |
+| ------------------------------------------ | ---- | --------- | ---------------------------- |
+| sequential, fresh context per item (pad 0) | 4.3  | +0 MB     | 3                            |
+| one long context (pad 0)                   | 1.0  | +0 MB     | 3 (replies were wrong lists) |
+| two chats in parallel (pad 0)              | 4.3  | +129 MB   | 3                            |
+| second model instance (pad 0)              | 4.3  | +1881 MB  | 3                            |
+| sequential, padded (pad 4)                 | 5.8  | +468 MB   | 5                            |
+| long, padded                               | 2.0  | +468 MB   | 3                            |
+| parallel, padded                           | 5.8  | +472 MB   | 5                            |
+| second instance, padded                    | 5.5  | +1979 MB  | 5                            |
+
+**Decision:** sequential sub-tasks in fresh small contexts. Parallel gives no speedup on CPU (the
+cores are already used), and a second instance costs about 2 GB for nothing. One long context
+is faster but less accurate when it must read every item. `ENGINE_PARALLEL_CHATS=false`.
+
+**Adaptive concurrency (src/engine/agent-concurrency.ts):** width decided from free RAM (a second
+chat needs ~700 MB), device speed tier, thermal level, battery/charging and low-power mode;
+1 on a Pixel 5, when warm or on low battery; starts alone, backs off if two at once are not
+faster or the phone warms. Logs `[agent] parallel N: reason`. It is unit-tested but inactive
+today because the engine serialises chats. **To check on a Pixel 5:** the log reason lines in a
+3-photo task, and that width stays 1.
+
 ## Online lookup, round 2: the right page, backoff, creative asks (8 Dec 2026)
 
 **Why.** Web was still a clear head-to-head loss. The causes: the wrong page for niche facts,

@@ -7,6 +7,8 @@
  */
 import { Platform } from 'react-native';
 
+import type { Item, PlanStep } from '@/engine/agent-logic';
+
 import { answer, conversation, NOTES_MAY_MISS, startNewChat } from '@/engine/assistant';
 import { beginRequest, continueAfter, endRequest } from '@/engine/continue-request';
 import { pendingRequests } from '@/engine/pending-request';
@@ -106,6 +108,20 @@ jest.mock('@/engine/tools', () => ({
   fillTool: async (_q: string, tool: string) => ({ offered: [tool], tool, args: {}, ms: 0 }),
   resolveTimeWithModel: async () => null,
   runTool: (...a: unknown[]) => mockRunTool(...a),
+}));
+const mockPlan = jest.fn(async () => ({
+  plan: null as PlanStep[] | null,
+  ms: 0,
+  reply: 'no plan',
+}));
+const mockAskStep = jest.fn(async (_request: string, _items: Item[]) => 'read');
+const mockJudge = jest.fn(async () => true);
+jest.mock('@/engine/agent', () => ({
+  planRequest: () => mockPlan(),
+  firstStep: () => mockPlan(),
+  continueSteps: async () => ({ step: null, ms: 0 }),
+  askStep: (request: string, items: Item[]) => mockAskStep(request, items),
+  judgeStep: () => mockJudge(),
 }));
 jest.mock('@/engine/multi', () => ({
   splitRequest: (q: string) => mockSplit(q),
@@ -486,6 +502,107 @@ describe('replies from tools', () => {
     const r = await answer('tell me the weather', null, () => {}, { routine: true });
     expect(mockOffer).not.toHaveBeenCalled();
     expect(r.text).toBe('Needs Online lookup.');
+  });
+});
+
+const asTwoParts = () =>
+  mockSplit.mockResolvedValueOnce({
+    parts: ['Set an alarm for 7', 'Text Sam I am late'],
+    ms: 0,
+    reply: '2',
+  });
+
+describe('a plan of steps that use each other', () => {
+  const plan = (...lines: object[]) =>
+    mockPlan.mockResolvedValueOnce({ plan: lines as PlanStep[], ms: 0, reply: 'plan' });
+  const severalWords = () =>
+    mockDecide.mockResolvedValue({
+      decision: { kind: 'do', tool: 'weather' },
+      ms: 0,
+      reply: 'weather, email',
+      several: true,
+    });
+
+  it("writes an earlier step into the next step's request, which is then filled as any request", async () => {
+    severalWords();
+    plan({ tool: 'weather', do: 'weather now' }, { tool: 'email', do: 'Email Dave: {1}' });
+    mockRunTool
+      .mockResolvedValueOnce({ kind: 'reply', text: 'Rain, 11 C.' })
+      .mockResolvedValueOnce({ kind: 'reply', text: 'Draft to Dave.' });
+    const r = await answer('Email the weather to Dave', null, () => {});
+    expect(mockRunTool.mock.calls.map((c) => c[2])).toEqual([
+      'weather now',
+      'Email Dave: Rain, 11 C.',
+    ]);
+    expect(mockSplit).not.toHaveBeenCalled();
+    expect(r.parts?.map((x) => x.state)).toEqual(['done', 'done']);
+    expect(r.text).toBe('Rain, 11 C.\nDraft to Dave.');
+  });
+
+  it('skips a step whose condition the model says is not true', async () => {
+    severalWords();
+    plan(
+      { tool: 'weather', do: 'weather tomorrow' },
+      { tool: 'reminder', do: 'Remind me at 8 to take an umbrella', after: 1, is: 'it will rain' },
+    );
+    mockJudge.mockResolvedValueOnce(false);
+    mockRunTool.mockResolvedValueOnce({ kind: 'reply', text: 'Dry.' });
+    const r = await answer('If it rains remind me to take an umbrella', null, () => {});
+    expect(mockRunTool).toHaveBeenCalledTimes(1);
+    expect(r.parts?.map((x) => x.state)).toEqual(['done', 'done']);
+    expect(r.parts?.[1].result?.text).toMatch(/Not needed/);
+  });
+
+  it('reads the photo sent with the request, and sends it on when a step says attach 0', async () => {
+    severalWords();
+    plan(
+      { tool: 'ask', on: 0, do: 'What does the sign say?' },
+      { tool: 'message', attach: 0, do: 'Text Sam: {1}' },
+    );
+    mockAskStep.mockResolvedValueOnce('14 Wren Lane');
+    mockRunTool.mockResolvedValueOnce({ kind: 'reply', text: 'Draft to Sam.' });
+    await answer('Text Sam the address on this sign', '/p/sign.jpg', () => {});
+    expect(mockAskStep.mock.calls[0][1].map((i) => i.path)).toEqual(['/p/sign.jpg']);
+    const call = mockRunTool.mock.calls[0];
+    expect(call[2]).toBe('Text Sam: 14 Wren Lane');
+    expect(call[1]).toMatchObject({ attach: 'gathered' });
+    expect(call[3].attach.gathered.map((g: { path: string }) => g.path)).toEqual(['/p/sign.jpg']);
+    // The sorter is not asked for a step: the plan chose the tool.
+    expect(mockDecide).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a plan when a photo comes with a request for an action, but not for its own tools', async () => {
+    mockDecide.mockResolvedValue({
+      decision: { kind: 'do', tool: 'message' },
+      ms: 0,
+      reply: 'message',
+    });
+    mockRunTool.mockResolvedValue({ kind: 'reply', text: 'ok' });
+    mockPlan.mockClear();
+    await answer('Text Sam the address on this sign', '/p/sign.jpg', () => {});
+    expect(mockPlan).toHaveBeenCalledTimes(1);
+    mockPlan.mockClear();
+    mockDecide.mockResolvedValue({
+      decision: { kind: 'do', tool: 'translate' },
+      ms: 0,
+      reply: 'translate',
+    });
+    await answer('Translate this', '/p/sign.jpg', () => {});
+    mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+    await answer('What is this?', '/p/sign.jpg', () => {});
+    expect(mockPlan).not.toHaveBeenCalled();
+  });
+
+  it('a reply that is no plan falls back to the independent parts; "1" runs one request', async () => {
+    severalWords();
+    asTwoParts();
+    mockRunTool.mockResolvedValue({ kind: 'reply', text: 'ok' });
+    await answer('Set an alarm for 7 and text Sam I am late', null, () => {});
+    expect(mockSplit).toHaveBeenCalledTimes(1);
+    mockSplit.mockClear();
+    mockPlan.mockResolvedValueOnce({ plan: null, ms: 0, reply: '1' });
+    await answer('Email Jo that Max and I will come', null, () => {});
+    expect(mockSplit).not.toHaveBeenCalled();
   });
 });
 

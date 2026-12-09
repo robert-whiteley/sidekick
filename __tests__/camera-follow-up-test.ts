@@ -120,6 +120,13 @@ jest.mock('@/engine/tools', () => ({
   resolveTimeWithModel: async () => null,
   runTool: (...a: unknown[]) => mockRunTool(...a),
 }));
+jest.mock('@/engine/agent', () => ({
+  planRequest: async () => ({ plan: null, ms: 0, reply: 'no plan' }),
+  firstStep: async () => ({ plan: null, ms: 0, reply: 'no plan' }),
+  continueSteps: async () => ({ step: null, ms: 0 }),
+  askStep: async () => '',
+  judgeStep: async () => true,
+}));
 jest.mock('@/engine/multi', () => ({
   splitRequest: (q: string) => mockSplit(q),
 }));

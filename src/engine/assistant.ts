@@ -140,7 +140,7 @@ import { record } from './activity';
 import { decideRequest } from './decide';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
-import { findOnPhone, phoneSearchOn } from './phone-search';
+import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { addReferent, referentsLine, type Referent } from './referents-logic';
 import { foundItem, rememberFound } from './found-item';
@@ -170,6 +170,23 @@ import {
 import { notices } from './notices';
 import { beginOnlineOnce, endOnlineOnce, onlineAllowed, ONLINE_ONCE_LINE } from './online-access';
 import { splitRequest } from './multi';
+import { askStep, continueSteps, firstStep, judgeStep, planRequest } from './agent';
+import {
+  AGENT_STEPWISE,
+  ASK_TOOL,
+  type Done,
+  guessedTools,
+  type Item,
+  linesAsItems,
+  PHOTO_TOOLS,
+  type PlanStep,
+} from './agent-logic';
+import { ENGINE_PARALLEL_CHATS, Width } from './agent-concurrency';
+import { batteryState } from './battery';
+import { readDeviceProfile, speedTier } from './device-profile';
+import { thermalLevel } from './background-budget';
+import { haltedText, runPlan, type StepOutcome } from './agent-run';
+import { GATHERED } from '@/integrations/share-logic';
 import { partFailedText, type PartOutcome, partsText, runParts } from './multi-run';
 import { argsLabel, errorLabel, logWord } from './log';
 
@@ -251,6 +268,11 @@ export type AnswerResult = {
    */
   parts?: PartOutcome<AnswerResult>[];
   /**
+   * What the step found, for the next step of a compound request (agent-run.ts): photos and
+   * files on the phone the app's own search found. Never shown as such.
+   */
+  items?: Item[];
+  /**
    * A file behind a link in the question that carries on as the chat's attachment: a
    * spreadsheet (the next questions are worked out on it), a recording or a video (read in the
    * background, with its progress shown).
@@ -277,13 +299,14 @@ let lastExchange: { q: string; a: string } | undefined;
 let lastUsedPicture = false;
 /** What the chat dealt with lately (photo, file, answer, tool reply), for "that" and "it". */
 let referents: Referent[] = [];
-const noteReferent = (kind: string, q: string, a: string, offRecord: boolean) => {
+const noteReferent = (kind: string, q: string, a: string, offRecord: boolean, path?: string) => {
   if (offRecord || !a.trim()) return;
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   referents = addReferent(referents, {
     kind,
     at: Date.now(),
     gist: `asked "${clip(q, 40)}", got "${clip(a, 60)}"`,
+    ...(path ? { path } : {}),
   });
 };
 /** The picture the latest exchange used, when it still is kept and not off the record. */
@@ -676,6 +699,153 @@ async function answerParts(
   };
 }
 
+/**
+ * A request that takes several steps where a step uses what an earlier one found (agent-logic.ts):
+ * each step runs as a request of its own (its own argument step, card, confirmation and
+ * permission prompt), given the earlier steps' words and the photos and files they found. A
+ * message or email still waits on its card for the user's yes. [onText] gets the step being
+ * written, alone.
+ */
+async function answerAgent(
+  plan: PlanStep[],
+  photoNow: string | null,
+  onText: (full: string) => void,
+  opts: Parameters<typeof answerRequest>[3],
+  before?: { q: string; a: string },
+  /** One step at a time: what the next step is, given what the steps so far gave. */
+  more?: (done: Done[]) => Promise<PlanStep | null>,
+): Promise<AnswerResult> {
+  const t0 = Date.now();
+  const sent: Item | null = photoNow
+    ? { kind: 'photo', text: 'the photo sent with the request', path: photoNow, name: 'photo' }
+    : null;
+  const blank = (text: string): AnswerResult => ({
+    text,
+    usedPhoto: null,
+    sources: [],
+    ms: 0,
+    ttftMs: 0,
+    local: true,
+  });
+  const requests: string[] = [];
+  // How many photos are read at once is the phone's call now (agent-concurrency.ts).
+  const profile = readDeviceProfile();
+  const power = await batteryState();
+  const width = new Width(
+    () => ({
+      engineParallel: ENGINE_PARALLEL_CHATS,
+      tier: speedTier(profile),
+      ramMb: profile.ramMb,
+      thermal: thermalLevel(),
+      batteryLevel: power.batteryLevel,
+      charging: power.charging,
+      lowPower: power.lowPowerMode,
+    }),
+    (n, why) => console.log(`[agent] parallel ${n}: ${why}`),
+  );
+  const outcomes = await runPlan<AnswerResult>(plan, {
+    sent,
+    width,
+    stopped: answerStopped,
+    cards: cardsAsked,
+    judge: judgeStep,
+    next: more
+      ? (done) =>
+          more(
+            done.map((x) => ({
+              step: x.step,
+              text: x.result?.text ?? '',
+              items: x.result?.items ?? [],
+              state: x.state,
+            })),
+          )
+      : undefined,
+    begin: (n, of, _step, request) => {
+      requests[n] = request;
+      opts?.onPart?.(n - 1, of, request);
+    },
+    progress: (n, at, of) => opts?.onStatus?.(of > 1 ? `Step ${n}: ${at} of ${of}…` : `Step ${n}…`),
+    failed: (_s, e) => console.log(`[agent] a step failed: ${errorLabel(e)}`),
+    end: (x) => {
+      opts?.onPartDone?.(x.n - 1, partOutcome(x, requests[x.n] ?? x.step.do, blank));
+      // What a step found is what "that" and "the latest" can mean in the next request (a photo
+      // keeps its picture, referents-logic.ts), like the result of any single request.
+      if (x.state !== 'done' && x.state !== 'waiting') return;
+      const off = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
+      const photos = x.result?.items.filter((i) => i.kind === 'photo' && i.path) ?? [];
+      noteReferent(
+        photos.length ? 'photo' : x.step.tool,
+        requests[x.n] ?? x.step.do,
+        photos.length
+          ? `${photos.length} photo(s): ${x.result?.text ?? ''}`
+          : (x.result?.text ?? ''),
+        off,
+        photos[0]?.path,
+      );
+    },
+    exec: async (step, request, input) => {
+      const p0 = Date.now();
+      let r: AnswerResult;
+      if (step.tool === ASK_TOOL) {
+        const text = await askStep(request, input.items, onText);
+        r = { ...blank(text), items: step.list ? linesAsItems(text) : undefined };
+      } else {
+        r = await answer(request, null, onText, {
+          ...opts,
+          part: { previous: input.previous ?? before },
+          agentStep: { tool: step.tool, items: input.items },
+        });
+      }
+      console.log(`[agent] step ${input.n}.${input.at} (${step.tool}) in ${Date.now() - p0} ms`);
+      const items =
+        r.items ??
+        (r.media ?? []).flatMap((m) =>
+          m.kind === 'photo' && m.path
+            ? [{ kind: 'photo' as const, text: '', path: m.path, name: m.path.split('/').pop() }]
+            : [],
+        );
+      return { result: { text: r.text, items }, raw: r };
+    },
+  });
+  console.log(`[agent] ${outcomes.map((o) => o.state).join(', ')}`);
+  const parts = outcomes.map((x) => partOutcome(x, requests[x.n] ?? x.step.do, blank));
+  const stopLine = haltedText(outcomes);
+  const lines = [...parts.map((p) => p.result?.text.trim() ?? ''), stopLine].filter(Boolean);
+  return {
+    ...blank(lines.join('\n')),
+    ms: Date.now() - t0,
+    ttftMs: parts[0]?.result?.ttftMs ?? 0,
+    readBackId: parts.findLast((p) => p.result?.readBackId)?.result?.readBackId,
+    parts,
+  };
+}
+
+/** A plan step's end as the chat's part (its bubble): state and the step's own result. */
+function partOutcome(
+  x: StepOutcome<AnswerResult>,
+  request: string,
+  blank: (text: string) => AnswerResult,
+): PartOutcome<AnswerResult> {
+  const raw = x.raw?.at(-1);
+  const state =
+    x.state === 'done' || x.state === 'skipped' || x.state === 'blocked'
+      ? 'done'
+      : x.state === 'waiting' || x.state === 'failed' || x.state === 'stopped'
+        ? x.state
+        : 'done';
+  const text =
+    x.state === 'skipped'
+      ? 'Not needed: that was not the case.'
+      : x.state === 'failed'
+        ? partFailedText(request)
+        : (x.result?.text ?? raw?.text ?? '');
+  return {
+    question: request,
+    state,
+    ...(x.state === 'stopped' && !text ? {} : { result: { ...(raw ?? blank(text)), text } }),
+  };
+}
+
 async function answerRequest(
   question: string,
   photoNow: string | null,
@@ -743,6 +913,11 @@ async function answerRequest(
      * after the part before it ([previous], with its result) instead of the chat's last exchange.
      */
     part?: { previous?: { q: string; a: string } };
+    /**
+     * One step of a compound request's plan (agent-run.ts): the tool is the plan's, so no sorter
+     * runs; [items] are the photos and files earlier steps found, for a message or email to carry.
+     */
+    agentStep?: { tool: string; items: Item[] };
     /** A request that held several things: a part starts (the chat opens its own bubble). */
     onPart?: (index: number, of: number, question: string) => void;
     /** That part has ended, with its result. */
@@ -1065,6 +1240,28 @@ async function answerRequest(
           lookNow = true;
           return null;
         }
+        // A step of a compound request over photos: every match, for the steps after it to read.
+        if (opts?.agentStep && o.req.type === 'photo') {
+          const list = await findPhotoList(o.req, status);
+          onText(list.text);
+          const items: Item[] = list.photos.map((p) => ({
+            kind: 'photo',
+            text: p.text,
+            path: p.path,
+            name: p.name,
+            mime: 'image/jpeg',
+          }));
+          return {
+            text: list.text,
+            usedPhoto: null,
+            sources: [],
+            ms: 0,
+            ttftMs: 0,
+            local: true,
+            items,
+            media: items.map((i) => ({ momentAt: 0, kind: 'photo' as const, path: i.path! })),
+          };
+        }
         // A photo or file the user allowed for phone search, found and read on the phone.
         const r = await findOnPhone(question, o.req, onText, status);
         return {
@@ -1296,55 +1493,65 @@ async function answerRequest(
             const h = captionsHeard();
             return captionsContext(h.text, h.lastAt, captionsOn(), Date.now());
           })();
-    const { decision, ms, reply, follow, several, cold, sorter } = await decideRequest(question, {
-      // Not with a file attached: whether the request replies to the last exchange is one more
-      // model pass before every question about the file (sheet answers took 20–36 s, phone
-      // vc17), and the file's own answer reads its last question (a sheet's lastAsk).
-      // Nor when a card waiting came after it: the card is what was said last (a tool's reply is
-      // not a chat turn), and read after an older exchange the sorter sent "Yes." to delete_event
-      // (decide bench, 2 Dec; docs/BENCH.md "A card answered in words").
-      previous: opts?.part
-        ? opts.part.previous
-        : last &&
-            !opts?.attached &&
-            chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS &&
-            !(card && card.at >= last.at)
-          ? last
-          : undefined,
-      draftOpen,
-      recent,
-      ...(card
-        ? { card: { text: card.text, question: card.question, yes: card.yes, no: card.no } }
-        : {}),
-      photo: !!photoNow,
-      file: !!opts?.attached,
-      device: {
-        // Not with a file docked in the chat: "this file" is then the docked one, not a file found
-        // earlier on the phone (emulator h2h F11: "What is in this file?" opened the invoice).
-        found: !opts?.routine && !opts?.attached && !!foundItem(),
-        answer: !opts?.routine && hasAnswerToSave(),
-        screen: !opts?.routine && !!screenNow(),
-        voices: !opts?.routine && voicesToName().length > 0,
-        cameraOn:
-          !opts?.routine && (liveCameraOn() || previewOpen() || !!recentViewImage(offRecord)),
-        ...(view ? { view } : {}),
-        ...(captionsNote ? { captions: captionsNote } : {}),
-      },
-      smartHome: !!getSettings().smartHome,
-      heard: opts?.part || opts?.routine ? undefined : opts?.heard,
-      onGettingReady: () => {
-        gettingReady = true;
-        status(GETTING_READY);
-      },
-    }).catch(() => ({
-      decision: { kind: 'answer' } as Decision,
-      ms: 0,
-      reply: '',
-      follow: false,
-      several: false,
-      cold: false,
-      sorter: null,
-    }));
+    const { decision, ms, reply, follow, several, cold, sorter } = opts?.agentStep
+      ? {
+          decision: { kind: 'do', tool: opts.agentStep.tool } as Decision,
+          ms: 0,
+          reply: '',
+          follow: false,
+          several: false,
+          cold: false,
+          sorter: null,
+        }
+      : await decideRequest(question, {
+          // Not with a file attached: whether the request replies to the last exchange is one more
+          // model pass before every question about the file (sheet answers took 20–36 s, phone
+          // vc17), and the file's own answer reads its last question (a sheet's lastAsk).
+          // Nor when a card waiting came after it: the card is what was said last (a tool's reply is
+          // not a chat turn), and read after an older exchange the sorter sent "Yes." to delete_event
+          // (decide bench, 2 Dec; docs/BENCH.md "A card answered in words").
+          previous: opts?.part
+            ? opts.part.previous
+            : last &&
+                !opts?.attached &&
+                chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS &&
+                !(card && card.at >= last.at)
+              ? last
+              : undefined,
+          draftOpen,
+          recent,
+          ...(card
+            ? { card: { text: card.text, question: card.question, yes: card.yes, no: card.no } }
+            : {}),
+          photo: !!photoNow,
+          file: !!opts?.attached,
+          device: {
+            // Not with a file docked in the chat: "this file" is then the docked one, not a file found
+            // earlier on the phone (emulator h2h F11: "What is in this file?" opened the invoice).
+            found: !opts?.routine && !opts?.attached && !!foundItem(),
+            answer: !opts?.routine && hasAnswerToSave(),
+            screen: !opts?.routine && !!screenNow(),
+            voices: !opts?.routine && voicesToName().length > 0,
+            cameraOn:
+              !opts?.routine && (liveCameraOn() || previewOpen() || !!recentViewImage(offRecord)),
+            ...(view ? { view } : {}),
+            ...(captionsNote ? { captions: captionsNote } : {}),
+          },
+          smartHome: !!getSettings().smartHome,
+          heard: opts?.part || opts?.routine ? undefined : opts?.heard,
+          onGettingReady: () => {
+            gettingReady = true;
+            status(GETTING_READY);
+          },
+        }).catch(() => ({
+          decision: { kind: 'answer' } as Decision,
+          ms: 0,
+          reply: '',
+          follow: false,
+          several: false,
+          cold: false,
+          sorter: null,
+        }));
     // Ready now: the line that said so gives way to the answer's own steps.
     if (gettingReady) status('Thinking…');
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
@@ -1360,11 +1567,52 @@ async function answerRequest(
     // each runs as a request of its own. Not with a photo or file (the request is about it), in
     // the dev bench's dry runs, or for a part itself. Said to be one thing after all, the
     // request goes on as usual with the sorter's first word.
-    if (several && !opts?.part && !photoNow && !opts?.attached && !opts?.dryActions) {
-      const split = await splitRequest(question).catch(() => null);
-      if (split) console.log(`[multi] ${split.parts.length} part(s) in ${split.ms} ms`);
-      if (split && split.parts.length > 1)
-        return answerParts(split.parts, onText, opts, follow ? last : undefined);
+    // A photo with a request for an action (a message, a reminder, a note) is a request that may
+    // need the photo read first: the plan pass is asked for it as for several words, and says "1"
+    // when it is not. The tools that take the photo themselves are left out.
+    const photoAction =
+      !!photoNow &&
+      decision.kind === 'do' &&
+      toolByName(decision.tool)?.kind === 'action' &&
+      !PHOTO_TOOLS.has(decision.tool);
+    if ((several || photoAction) && !opts?.part && !opts?.attached && !opts?.dryActions) {
+      // The model writes a plan of steps that may use each other's results (agent.ts); said to be
+      // one step ("1"), the request goes on as usual. A reply that is no plan at all falls back
+      // to the independent parts (multi.ts), which cannot be given a photo.
+      const guess = several ? guessedTools(reply) : [];
+      const sentKind = photoNow ? 'photo' : null;
+      const planned = await (AGENT_STEPWISE ? firstStep : planRequest)(
+        question,
+        sentKind,
+        guess,
+      ).catch(() => null);
+      if (planned?.plan)
+        console.log(`[agent] ${planned.plan.length} first steps in ${planned.ms} ms`);
+      else if (planned) console.log(`[agent] one request in ${planned.ms} ms`);
+      // A photo with one action that reads nothing first is one request: the usual path.
+      if (planned?.plan && !several && AGENT_STEPWISE && planned.plan[0].tool !== ASK_TOOL)
+        planned.plan = null;
+      if (planned?.plan)
+        return answerAgent(
+          planned.plan,
+          photoNow,
+          onText,
+          opts,
+          follow ? last : undefined,
+          AGENT_STEPWISE
+            ? async (done) => {
+                const r = await continueSteps(question, sentKind, guess, done);
+                console.log(`[agent] next step in ${r.ms} ms`);
+                return r.step;
+              }
+            : undefined,
+        );
+      if (!photoNow && !(planned && /^\W*(1|done)\b/i.test(planned.reply))) {
+        const split = await splitRequest(question).catch(() => null);
+        if (split) console.log(`[multi] ${split.parts.length} part(s) in ${split.ms} ms`);
+        if (split && split.parts.length > 1)
+          return answerParts(split.parts, onText, opts, follow ? last : undefined);
+      }
     }
     // Phone locked (screen off, hands-free): nothing personal until it is unlocked. Routine and
     // back-online runs are the user's own standing requests: they answer into a notification.
@@ -1394,10 +1642,18 @@ async function answerRequest(
       if (fill && fill.tool === decision.tool && !fill.error) {
         if (locked && !lockSafe(fill.tool, fill.args)) return done(UNLOCK_FIRST);
         if (opts?.dryActions) return done(`[dry] ${fill.tool} ${JSON.stringify(fill.args)}`);
+        // A step of a compound request sends what its earlier steps found: set here, by code,
+        // after the arguments were filled (the model never names a file).
+        const gathered = opts?.agentStep?.items.filter((i) => i.path);
+        if (gathered?.length && toolByName(fill.tool)?.args.attach) fill.args.attach = GATHERED;
         const outcome = await runTool(fill.tool, fill.args, question, {
           routine: opts?.routine,
           offRecord,
-          attach: { photo: photoNow, file: opts?.attachedFile },
+          attach: {
+            photo: photoNow,
+            file: opts?.attachedFile,
+            gathered: gathered?.map((i) => ({ path: i.path!, name: i.name ?? '', mime: i.mime })),
+          },
         }).catch(() => null);
         const r = outcome ? await routed(outcome) : null;
         if (r) return r;

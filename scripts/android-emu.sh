@@ -220,7 +220,41 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   language_packs)
 # language_packs is in the default list (the search group): no model needed.
 # Only by name (not in the default list): backup, interp_turns, photo_referent, expect_tick,
-# expect_home, expect_textsize.
+# expect_home, expect_textsize, agent.
+
+# Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
+# one before it gave. Text tools only (the emulator has no gallery photos): each ends with the second
+# step's own words on the screen. By name only: `-f flows=agent` on android-emu/agent-<topic>.
+agent_case() {
+  local n
+  n=$(grep -aEc '\[agent\] [0-9]+ (first )?steps' "$LOGS/app.log")
+  ask "$1" || return 1
+  idle 120 || true
+  local seen=0
+  [ "$(grep -aEc '\[agent\] [0-9]+ (first )?steps' "$LOGS/app.log")" -gt "$n" ] && seen=1
+  shot "agent_$2"
+  if [ $seen = 0 ]; then
+    note "agent $2: no plan was written for it"
+    return 1
+  fi
+  texts 2>/dev/null | grep -qE "$3" || { note "agent $2: the screen lacks /$3/"; return 1; }
+  note "agent $2: plan run, the second step used the first one's result"
+  # The draft card (a message or a timer) is answered first: its own Send would be tapped
+  # for the next question's Send otherwise.
+  tap '^Cancel$' >/dev/null 2>&1 || true
+  sleep 1
+}
+flow_agent() {
+  local fail=0
+  # A sum, then a text with the sum in it: the card shows 11.52, nothing is sent without a tap.
+  agent_case 'Work out 18% of 64 and text the answer to Sam' sum_text '11\.52' || fail=1
+  # A sum, then a text with it, in other words.
+  agent_case 'Work out 9 times 7 and message Sam the answer' sum_text3 '63' || fail=1
+  # The same shape with other words: a text to someone else.
+  agent_case 'Work out 25% of 80 and text the answer to Ann' sum_text2 '20' || fail=1
+  grep -aE '\[agent\]' "$LOGS/app.log" | cut -c1-160 | sed 's/^/  app: /' | tail -30
+  return $fail
+}
 
 # photo_referent: an older photo, then a newer one; "translate that" and "the latest image" mean
 # the newer one (the owner's phone, 1.1.0: the answer was about the word "that", then the older

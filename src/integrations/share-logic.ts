@@ -29,6 +29,12 @@ export type ShareItem = {
 /** The words the model picks from (the `attach` argument of message and email). */
 export const ATTACH_CHOICES = ['this', 'found', 'last', 'pick'] as const;
 export type AttachChoice = (typeof ATTACH_CHOICES)[number];
+/**
+ * Not a word the model picks (it is not in ATTACH_CHOICES, so no prompt names it): a compound
+ * request's plan (agent-run.ts) sets it after the arguments are filled, for the photos and files
+ * its own earlier steps found on the phone. Never a path the model wrote.
+ */
+export const GATHERED = 'gathered';
 export const isAttachChoice = (v: unknown): v is AttachChoice =>
   (ATTACH_CHOICES as readonly string[]).includes(v as string);
 
