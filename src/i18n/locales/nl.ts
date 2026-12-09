@@ -389,6 +389,7 @@ const table: Record<string, string> = {
   'See the task': 'Taak bekijken',
   'Notify me about tasks': 'Mij op de hoogte brengen van taken',
   'Draft ready': 'Concept klaar',
+  'Could be downloaded': 'Kan worden gedownload',
 };
 
 export default table;

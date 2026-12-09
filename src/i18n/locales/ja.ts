@@ -376,6 +376,7 @@ const table: Record<string, string> = {
   'See the task': 'タスクを見る',
   'Notify me about tasks': 'タスクを通知する',
   'Draft ready': '下書きができました',
+  'Could be downloaded': 'ダウンロードできます',
 };
 
 export default table;

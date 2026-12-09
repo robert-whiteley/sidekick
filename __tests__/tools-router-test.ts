@@ -52,6 +52,10 @@ jest.mock('@/integrations/extras', () => ({
   birthdayOfNamed: jest.fn(),
 }));
 jest.mock('@/integrations/phone-controls', () => ({ runControl: jest.fn() }));
+jest.mock('@/engine/app-status', () => ({
+  appStatusData: jest.fn(),
+  downloadsSummary: jest.fn(async () => undefined),
+}));
 jest.mock('@/integrations/prefs', () => ({ isOn: jest.fn(() => true) }));
 const mockPhoneRows = jest.fn();
 jest.mock('@/engine/phone-rows', () => ({ phoneRows: (n: number) => mockPhoneRows(n) }));
