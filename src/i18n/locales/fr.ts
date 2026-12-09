@@ -386,6 +386,7 @@ const table: Record<string, string> = {
   'Could not finish': 'N’a pas pu aboutir',
   Stopped: 'Arrêté',
   'A step did not work': 'Une étape n’a pas fonctionné',
+  'Switching to your chat…': 'Je passe à ton chat…',
   'Finishing a task step, then answering…': 'Je termine une étape de tâche, puis je réponds…',
   'Run again': 'Relancer',
   Remove: 'Retirer',

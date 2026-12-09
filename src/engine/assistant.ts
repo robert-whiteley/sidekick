@@ -610,8 +610,11 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   // the wait says so when it is more than a second. A step of a request is never made to wait.
   const counted = !opts?.agentStep;
   if (counted) {
-    const off = onChatWait((waiting) => {
-      if (waiting) opts?.onStatus?.(t('Finishing a task step, then answering…'));
+    const off = onChatWait((waiting, switching) => {
+      if (waiting)
+        opts?.onStatus?.(
+          switching ? t('Switching to your chat…') : t('Finishing a task step, then answering…'),
+        );
     });
     try {
       const waited = await chatEntry();
@@ -817,6 +820,7 @@ setNotifyDeps({
   },
 });
 setTaskHost({
+  cancel: () => SidekickNative.llmCancel(),
   runStep: (step, request, input) => {
     const ctx = taskContext();
     const off = (ctx && taskById(ctx.id)?.offRecord) ?? false;

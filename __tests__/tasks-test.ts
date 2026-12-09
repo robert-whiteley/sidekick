@@ -40,6 +40,7 @@ import {
   resetTasksForTest,
   resumeTask,
   settleWaiting,
+  setPreempt,
   setTaskHost,
   startTask,
   stopTask,
@@ -380,6 +381,7 @@ describe('running tasks', () => {
   });
 
   it('waits for a chat answer between steps and goes on after it', async () => {
+    setPreempt(false);
     const order: string[] = [];
     const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
     setTaskHost(
@@ -410,6 +412,62 @@ describe('running tasks', () => {
       'two:start',
       'two:end',
     ]);
+  });
+
+  it('stops a running step for a chat answer, answers first, then runs the step again', async () => {
+    const order: string[] = [];
+    const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    let cancelled = false;
+    let runs = 0;
+    setTaskHost(
+      makeHost({
+        cancel: () => {
+          cancelled = true;
+        },
+        runStep: async (s) => {
+          const n = ++runs;
+          order.push(`${s.tool}:start${n}`);
+          cancelled = false;
+          for (let i = 0; i < 20 && !cancelled; i++) await nap(10);
+          order.push(`${s.tool}:end${n}`);
+          return { result: { text: s.tool, items: [] }, raw: { text: s.tool } };
+        },
+        next: async () => null,
+      }),
+    );
+    await startTask({ request: 'r', plan: [step('one')] });
+    await nap(30);
+    await chatEntry();
+    order.push('chat:start');
+    chatEnd();
+    await drained();
+    expect(order).toEqual(['one:start1', 'one:end1', 'chat:start', 'one:start2', 'one:end2']);
+  });
+
+  it('lets an action step finish before the chat answers (its effect may have started)', async () => {
+    const order: string[] = [];
+    const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const cancel = jest.fn();
+    setTaskHost(
+      makeHost({
+        cancel,
+        runStep: async (s) => {
+          order.push(`${s.tool}:start`);
+          await nap(60);
+          order.push(`${s.tool}:end`);
+          return { result: { text: s.tool, items: [] }, raw: { text: s.tool } };
+        },
+        next: async () => null,
+      }),
+    );
+    await startTask({ request: 'r', plan: [step('message')] });
+    await nap(20);
+    await chatEntry();
+    order.push('chat:start');
+    chatEnd();
+    await drained();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(order).toEqual(['message:start', 'message:end', 'chat:start']);
   });
 
   it('puts a draft in the chat with the task name and keeps the task waiting until it is dealt with', async () => {

@@ -324,23 +324,29 @@ flow_tasks() {
 flow_tasks_limits() {
   local fail=0 t0 i
   sample_start
-  note 'tasks_limits: chat alone'
-  quick_ttft 'What is 12 times 9?' 'chat, 0 tasks'
-  idle 120 || true
-  note 'tasks_limits: chat with 1 task running'
-  send 'Work out 15% of 240 and text the answer to Ann' || fail=1
-  sleep 20
-  quick_ttft 'What is 7 times 8?' 'chat, 1 task'
-  wait_tasks || fail=1
-  idle 120 || true
-  note 'tasks_limits: chat with 3 tasks running'
-  for i in 'Work out 9 times 7 and message Sam the answer' 'Work out 25% of 80 and text the answer to Ann' 'Work out 12 times 12 and text it to Dan'; do
-    send "$i" || fail=1
-    sleep 15
+  # The chat's first word with 0, 1 and 3 tasks running: once with the chat waiting for the step
+  # running (before), once stopping it and running it again after (after; src/engine/tasks.ts).
+  local mode
+  for mode in off on; do
+    bench "run=tasks&only=preempt-$mode"
+    wait_log "\\[bench\\] tasks chat first: " 120 || fail=1
+    A shell input keyevent KEYCODE_BACK; sleep 3
+    note "tasks_limits: chat first, stopping a step: $mode"
+    quick_ttft 'What is 12 times 9?' "chat, 0 tasks ($mode)"
+    idle 120 || true
+    send 'Work out 15% of 240 and text the answer to Ann' || fail=1
+    sleep 20
+    quick_ttft 'What is 7 times 8?' "chat, 1 task ($mode)"
+    wait_tasks || fail=1
+    idle 120 || true
+    for i in 'Work out 9 times 7 and message Sam the answer' 'Work out 25% of 80 and text the answer to Ann' 'Work out 12 times 12 and text it to Dan'; do
+      send "$i" || fail=1
+      sleep 15
+    done
+    quick_ttft 'What is 6 times 6?' "chat, 3 tasks ($mode)"
+    wait_tasks || fail=1
+    idle 120 || true
   done
-  quick_ttft 'What is 6 times 6?' 'chat, 3 tasks'
-  wait_tasks || fail=1
-  idle 120 || true
   note 'tasks_limits: ten at once'
   t0=$SECONDS
   local base asked0

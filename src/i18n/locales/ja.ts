@@ -371,6 +371,7 @@ const table: Record<string, string> = {
   'Could not finish': '完了できませんでした',
   Stopped: '停止しました',
   'A step did not work': 'うまくいかなかった手順があります',
+  'Switching to your chat…': 'チャットに切り替えています…',
   'Finishing a task step, then answering…': 'タスクの手順を終えてから答えます…',
   'Run again': 'もう一度実行',
   Remove: '削除',

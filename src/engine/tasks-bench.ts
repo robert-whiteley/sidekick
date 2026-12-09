@@ -8,6 +8,7 @@
  */
 import SidekickNative from '../../modules/sidekick-native';
 import { ensureLlm } from './llm';
+import { setPreempt } from './tasks';
 import { errorLabel } from './log';
 
 const SYSTEM = 'You answer in one short sentence.';
@@ -36,6 +37,13 @@ async function pass(prompt: string): Promise<{ ms: number; chars: number }> {
 
 export async function runTasksBench(log: (line: string) => void, only?: string): Promise<void> {
   log('[bench] tasks start');
+  if (only === 'preempt-on' || only === 'preempt-off') {
+    setPreempt(only === 'preempt-on');
+    log(
+      `[bench] tasks chat first: ${only === 'preempt-on' ? 'stops a running step' : 'waits for the step'}`,
+    );
+    return;
+  }
   await ensureLlm();
   if (!only || only === 'concurrency') {
     // A first pass reads the system prompt in; it is not timed.

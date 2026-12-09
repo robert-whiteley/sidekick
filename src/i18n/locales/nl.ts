@@ -384,6 +384,7 @@ const table: Record<string, string> = {
   'Could not finish': 'Kon niet worden afgerond',
   Stopped: 'Gestopt',
   'A step did not work': 'Een stap werkte niet',
+  'Switching to your chat…': 'Overschakelen naar je chat…',
   'Finishing a task step, then answering…': 'Ik rond een taakstap af en antwoord dan…',
   'Run again': 'Opnieuw uitvoeren',
   Remove: 'Verwijderen',
