@@ -245,6 +245,14 @@ on a slow emulator (50 s sorter prefill) and passed or are unrelated to the loop
   Pixel 5 estimate against the 20 s asked for. Its saving is the examples and trace re-read
   (about 400 tokens, 7 s) on each of the next-step turns.
 
+**After merging main (9 Dec, final bench, with main's sorter changes):** 41 tuned, end to end
+13 (main) → 21 step by step (compound 9 → 17 of 36); 15 held out 2 → 9; whole plan 13 and 4.
+Pixel 5 estimate median 29 s on the tuned set, 39 s on the held-out set. The decide bench with the
+merged sorter: 196 of 223, the same as main (196). The emulator's `delete_confirm` failed on
+three of four runs of this branch and passed on main's; the sorter bench is unchanged and the
+failing runs had no `[agent]` line, so it is read as the 2B model's sampling on the emulator, not
+as the loop; to recheck on a phone.
+
 **Prompt budgets:** planner system (rules and catalog, cached) smaller than before as the worked
 plans moved to the request; sorter budgets raised for the reworded "several" line and 3 examples.
 
