@@ -1,7 +1,7 @@
 """Asks the app's chat model the prompts a bench left pending, on the CPU through LiteRT-LM's
 Python package (the app's runtime, same version), and adds the replies to replies.json.
 
-    python ask.py MODEL.litertlm BENCH_DIR [--runs N] [--greedy] [--no-prefill]
+    python ask.py MODEL.litertlm BENCH_DIR [--runs N] [--greedy] [--no-prefill] [--only RE | --skip RE]
 
 BENCH_DIR/pending.json holds {"items": [{id, prompt, system, max_tokens}]}, written by the jest
 side (replay.ts) with exactly what the app passed. Like the app's cacheSystem, each system prompt
@@ -40,7 +40,7 @@ differently in the rest (the same tokens read in two steps is not the same arith
 last bit, and one changed word changes the rest of a story), so run.sh asks that bench with
 --no-prefill.
 """
-import collections, ctypes, json, os, statistics, sys, time
+import collections, ctypes, json, os, re, statistics, sys, time
 
 import litert_lm
 
@@ -49,6 +49,12 @@ runs = int(sys.argv[sys.argv.index('--runs') + 1]) if '--runs' in sys.argv else 
 greedy = '--greedy' in sys.argv
 prefill = '--no-prefill' not in sys.argv
 items = json.load(open(f'{d}/pending.json'))['items']
+# --only RE / --skip RE: ask just the prompts whose id matches (or does not), so two models can
+# share a bench (run.sh with ASK=ask_mixed.sh: step choice on one model, the rest on the other).
+if '--only' in sys.argv:
+    items = [it for it in items if re.search(sys.argv[sys.argv.index('--only') + 1], it['id'])]
+if '--skip' in sys.argv:
+    items = [it for it in items if not re.search(sys.argv[sys.argv.index('--skip') + 1], it['id'])]
 path = f'{d}/replies.json'
 replies = json.load(open(path)) if os.path.exists(path) else {}
 
