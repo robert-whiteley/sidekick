@@ -929,6 +929,11 @@ async function execAgentStep(
   } else if (step.tool === ASK_TOOL) {
     const text = await askStep(request, input.items, onText);
     r = { ...blankAnswer(text), items: step.list ? linesAsItems(text) : undefined };
+    // Read like any answer: kept in the chat and with its photo, so "how did you know that?" and
+    // "the guitar, I meant" find it (the scratch chat the step ran in is gone).
+    const seen = input.items.find((i) => i.kind === 'photo' && i.path)?.path ?? null;
+    if (step.each === undefined && !step.list)
+      await keepAskedStep(request, text, seen, opts).catch(() => {});
   } else {
     r = await answer(request, null, onText, {
       ...opts,
@@ -945,6 +950,25 @@ async function execAgentStep(
         : [],
     );
   return { result: { text: r.text, items }, raw: r };
+}
+
+/** An "ask" step's question and answer, kept as a turn of the chat (and of memory) like a single answer's. */
+async function keepAskedStep(
+  q: string,
+  a: string,
+  photo: string | null,
+  opts: Parameters<typeof answerRequest>[3],
+): Promise<void> {
+  const off = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
+  if (off || opts?.routine || !a.trim() || answerStopped()) return;
+  const c = conversation();
+  c.record(q, a, q.length, Date.now());
+  saveChatState(c.state);
+  lastExchange = { q, a };
+  lastUsedPicture = !!photo;
+  if (photo) noteAnswerPicture(photo, off);
+  noteReferent(photo ? 'picture looked at' : 'answer', q, a, off, photo ?? undefined);
+  await (photo ? rememberPhotoQuestion(photo, q, a) : rememberExchange(q, a)).catch(() => {});
 }
 
 /**
@@ -1018,7 +1042,8 @@ async function answerAgent(
       opts?.onPartDone?.(x.n - 1, partOutcome(x, requests[x.n] ?? x.step.do, blank));
       // What a step found is what "that" and "the latest" can mean in the next request (a photo
       // keeps its picture, referents-logic.ts), like the result of any single request.
-      if (x.state !== 'done' && x.state !== 'waiting') return;
+      // An ask step was kept as an answer when it ended (keepAskedStep).
+      if (x.step.tool === ASK_TOOL || (x.state !== 'done' && x.state !== 'waiting')) return;
       const off = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
       const photos = x.result?.items.filter((i) => i.kind === 'photo' && i.path) ?? [];
       noteReferent(

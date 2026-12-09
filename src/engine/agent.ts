@@ -20,6 +20,7 @@ import {
   type PlanStep,
 } from './agent-logic';
 import { SYSTEM_PROMPT } from './prompts';
+import { toolByName } from './tools-logic';
 
 /** The plan for a request that may hold several steps: null when it is one request. */
 export async function planRequest(
@@ -104,6 +105,21 @@ export async function judgeStep(result: string, condition: string): Promise<bool
   return isYes(text);
 }
 
+/**
+ * Whether the request itself asks for [step] to be done. The planner may add a step the words
+ * never asked for (a photo question followed by "remember that", phone report, build 28): a step
+ * that changes something (an action tool) is checked with the model against the request, and
+ * dropped when the model says it was not asked. Reading tools cost nothing here. A failed check
+ * keeps the step.
+ */
+export async function askedFor(question: string, step: PlanStep): Promise<boolean> {
+  if (toolByName(step.tool)?.kind !== 'action') return true;
+  return await judgeStep(
+    `Request: ${question}`,
+    `the request asks for this to be done: ${step.do.replace(/\{\d+\}/g, '…')}`,
+  ).catch(() => true);
+}
+
 /** The first step of a request, one step at a time (null: it is one request, or no step came). */
 export async function firstStep(
   question: string,
@@ -128,5 +144,6 @@ export async function continueSteps(
 ): Promise<{ step: PlanStep | null; ms: number }> {
   const t0 = Date.now();
   const { next } = await nextStep(question, sent, guess, done);
-  return { step: next.kind === 'step' ? next.step : null, ms: Date.now() - t0 };
+  const step = next.kind === 'step' && (await askedFor(question, next.step)) ? next.step : null;
+  return { step, ms: Date.now() - t0 };
 }
