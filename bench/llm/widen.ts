@@ -98,7 +98,8 @@ test('widen', async () => {
       >;
       const replies: string[] = [];
       let ask: ((prompt: string) => Promise<string>) | null = null;
-      let verify: ((item: string) => Promise<boolean>) | null = null;
+      let verify: ((item: string, source: SourceName, word: string) => Promise<boolean>) | null =
+        null;
       if (mode === 'after') {
         rp.reset(id);
         const model = rp.ask(id);
@@ -107,9 +108,9 @@ test('widen', async () => {
           replies.push(r);
           return r;
         };
-        verify = async (item) => {
+        verify = async (item, _source, word) => {
           const text = ITEMS.find((i) => i.id === item)?.text ?? '';
-          const r = await model(checkPrompt(cs.query, text), CHECK_SYSTEM, 3);
+          const r = await model(checkPrompt(cs.query, text, word), CHECK_SYSTEM, 3);
           replies.push(`check ${item}: ${r}`);
           return isYes(r);
         };

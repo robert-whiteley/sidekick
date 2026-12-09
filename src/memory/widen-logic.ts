@@ -228,8 +228,10 @@ export type Outcome<T> = {
  * thing asked for ([thing], as the person said it)? Plain and about one thing: a small model
  * said no to a bicycle for "my bike" when the whole request was put to it.
  */
-export function checkPrompt(thing: string, found: string): string {
-  return `Found: ${found.trim().slice(0, 300)}\nDoes this show or mention ${thing.trim().slice(0, 80)}, or the same kind of thing under another name? Answer only yes or no.`;
+export function checkPrompt(thing: string, found: string, word = ''): string {
+  const also =
+    word && word.toLowerCase() !== thing.trim().toLowerCase() ? ` (also called ${word})` : '';
+  return `Found: ${found.trim().slice(0, 300)}\nThe thing asked for is ${thing.trim().slice(0, 80)}${also}. Does the found item show or mention that thing? Answer only yes or no.`;
 }
 
 export const CHECK_SYSTEM = 'You check a search result. Answer only yes or no.';
@@ -260,7 +262,7 @@ export async function searchWithRetry<T>(a: {
    * asks the model about the top hit, as the picture checks do). Without it such a match is not
    * trusted at all: a look-alike found through a loose word is worse than "not found".
    */
-  verify?: ((item: T, source: SourceName) => Promise<boolean>) | null;
+  verify?: ((item: T, source: SourceName, word: string) => Promise<boolean>) | null;
   budget?: Budget;
   ladder?: boolean;
 }): Promise<Outcome<T>> {
@@ -334,7 +336,7 @@ export async function searchWithRetry<T>(a: {
           // A match from other words has to pass a check, and only a few are checked.
           if (!a.verify || checks >= CHECK_MAX) continue;
           checks++;
-          if (await a.verify(r.items[0], source).catch(() => false)) return done(r, calls);
+          if (await a.verify(r.items[0], source, word).catch(() => false)) return done(r, calls);
           continue;
         }
         if (!weak && r?.items.length) weak = r;

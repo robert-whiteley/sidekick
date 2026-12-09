@@ -632,11 +632,18 @@ export async function recallContext(
     plan: deps.plan ?? null,
     // A camera match from other words was already checked by the look; a gallery photo is looked
     // at for the thing as asked (not the other word) before it is shown as the answer.
-    verify: async (r, source) => {
+    verify: async (r, source, word) => {
       if (source === 'camera') return true;
       const path = r.media?.path;
       if (!path) return false;
-      return /^\W*yes\b/i.test(await deps.look(path, look.thing).catch(() => ''));
+      return /^\W*yes\b/i.test(
+        await deps
+          .look(
+            path,
+            word && word !== look.thing ? `${look.thing} (also called ${word})` : look.thing,
+          )
+          .catch(() => ''),
+      );
     },
     budget,
   });

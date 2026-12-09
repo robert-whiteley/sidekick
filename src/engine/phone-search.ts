@@ -250,7 +250,7 @@ export async function findOnPhone(
           : { gallery: photoSearch, files: fileSearch },
     plan: (prompt) => ask(prompt, PLAN_SYSTEM, 32),
     // A match from other words is read by the model against the request before it is shown.
-    verify: async (f) =>
+    verify: async (f, _source, word) =>
       isYes(
         await ask(
           checkPrompt(what, `${f.title}. ${(f.excerpt ?? '').slice(0, 240)}`),
