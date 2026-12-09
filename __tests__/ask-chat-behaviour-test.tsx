@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 
+import { offerNewChat } from '@/engine/new-chat';
 import { AskScreen } from '@/features/ask/AskScreen';
 
 const mockAnswer = jest.fn();
@@ -231,8 +232,11 @@ test('scrolled up while answering, the chat stays put and a button jumps to the 
 test('New chat clears the screen, starts a fresh model chat and offers things to try', async () => {
   await render(<AskScreen />);
   await screen.findByText('Level 2, by the lift.');
-  await fireEvent.press(screen.getByLabelText('Menu'));
-  await fireEvent.press(screen.getByText('New chat'));
+  // New chat is the card the new_chat tool offers (it is no longer in the header).
+  await act(async () => {
+    offerNewChat();
+  });
+  await fireEvent.press(await screen.findByText('New chat'));
   expect(mockNewChat).toHaveBeenCalledTimes(1);
   expect(screen.queryByText('Level 2, by the lift.')).toBeNull();
   expect(screen.getByText('How can I help?')).toBeTruthy();

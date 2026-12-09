@@ -3192,7 +3192,6 @@ export function AskScreen({
             webUsed={webUsed}
             live={live}
             onToggleLive={() => void toggleLive()}
-            onNewChat={newChat}
             speakOn={speakOn}
             speaking={speakingId !== null}
             onSpeaker={toggleSpeaker}

@@ -137,7 +137,6 @@ const table: Record<string, string> = {
   'Maps and directions: Open directions': '地図と経路: 経路を開く',
   'Measure the AI chip again': 'AI チップを測り直す',
   Memory: '記憶',
-  Menu: 'メニュー',
   'Messages: Read new messages when asked': 'メッセージ: 頼まれたら新着メッセージを読む',
   'Messages: Read texts and send them directly (when Sidekick is your assistant)':
     'メッセージ: SMS を読んで直接送信（Sidekick がアシスタントのとき）',
@@ -412,6 +411,14 @@ const table: Record<string, string> = {
     '音声チャット：交互に話します。聞いて、声で答えて、停止をタップするまでまた聞きます。上のコンテキストは別のもので、バックグラウンドで聞いたり見たりします。',
   'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
     '「見る」がオンです。コンテキストでオフにするまで、カメラ越しに見続けて、見たものを覚えます。下のカメラは写真を1枚撮るだけです。',
+  More: 'その他',
+  'Live captions': 'ライブ字幕',
+  'What Sidekick remembers: you, people, notes, timeline.':
+    'Sidekickが覚えていること：あなた、人物、メモ、タイムライン。',
+  'Subtitles of speech or phone sound on screen, right now. Not saved like Context.':
+    '話し声や端末の音を、今この場で画面に字幕表示します。コンテキストのようには保存されません。',
+  'Nothing in this chat is saved while it is on':
+    'オンの間は、このチャットの内容は何も保存されません',
 };
 
 export default table;
