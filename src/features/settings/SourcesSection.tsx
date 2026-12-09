@@ -1,3 +1,4 @@
+import { friendlyMessage } from '@/engine/friendly-error';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
@@ -29,7 +30,7 @@ function useSettings(): Settings {
   return s;
 }
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const errText = friendlyMessage;
 
 /** "Your data sources": each off until turned on, each with its own permission. */
 export function SourcesSection({ onChanged }: { onChanged: () => void }) {

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
-import { AppText, ErrorDetailsButton, radius, space, TextButton } from '@/ui';
+import { AppText, radius, space, TextButton } from '@/ui';
 
 import { Icon } from './Icon';
 import type { ChatTheme } from './theme';
@@ -64,18 +64,16 @@ export function ReplyProgress({
 
 /**
  * A failed or stalled answer, inside its bubble: a plain line, Retry (asks the same question
- * again, when it can be asked again) and the raw details only behind Copy error details.
+ * again, when it can be asked again). No technical text: see friendly-error.ts.
  */
 export function ReplyError({
   message,
   theme,
   onRetry,
-  details,
 }: {
   message: string;
   theme: ChatTheme;
   onRetry?: () => void;
-  details?: () => string;
 }) {
   return (
     <View
@@ -90,7 +88,6 @@ export function ReplyError({
       </View>
       <View style={styles.errorActions}>
         {onRetry ? <TextButton title={t('Retry')} onPress={onRetry} /> : null}
-        {details ? <ErrorDetailsButton details={details} /> : null}
       </View>
     </View>
   );

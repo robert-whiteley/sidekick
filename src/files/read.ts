@@ -20,8 +20,8 @@ import { readDocx, readEpub, readOdf, readPptx, OFFICE_LIMITS } from './office';
 import { csvSheet, numbersFromText, type Sheet, sheetSummary, sheetText } from './sheet';
 import { htmlToText, rtfToText, tidy } from './text-formats';
 import { readOds, readXlsx } from './workbooks';
-import { readXls, XlsError } from './xls';
-import { NotAZip, readZipEntry, type ZipEntry, zipEntries, ZipEntryError } from './zip';
+import { readXls } from './xls';
+import { readZipEntry, type ZipEntry, zipEntries } from './zip';
 import { errorLabel } from '../engine/log';
 
 export const READ_LIMITS = {
@@ -102,8 +102,6 @@ function why(e: unknown, name: string, size: number): string {
   if (e instanceof TooBig)
     return `"${name}" is too big for me to read here (${formatBytes(size)}).`;
   if (/password/i.test(m)) return `"${name}" is password-protected, so I can't read it.`;
-  if (e instanceof XlsError || e instanceof ZipEntryError || e instanceof NotAZip)
-    return `I couldn't read "${name}": it is ${m}.`;
   return `I couldn't read "${name}": it looks damaged.`;
 }
 

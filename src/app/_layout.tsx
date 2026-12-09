@@ -12,23 +12,14 @@ import { useEffect } from 'react';
 import { Platform, Settings, StyleSheet, View } from 'react-native';
 
 import { t, useLanguage } from '@/i18n';
-import { errorDetailsFor } from '@/engine/error-details';
+import { errorLabel } from '@/engine/log';
 import { screenWhere, startShownWatch } from '@/engine/shown-watch';
 import { onScreen } from '@/ui/on-screen';
 import { logClock, startTimes } from '@/engine/start-times';
 import { chatBridge } from '@/features/ask/chat-bridge';
 import { AppLockGate } from '@/features/lock/AppLockGate';
 import { DeleteConfirmHost } from '@/features/settings/DeleteConfirmHost';
-import {
-  AppText,
-  Button,
-  type Colors,
-  DialogHost,
-  ErrorDetailsButton,
-  space,
-  useColors,
-  useScheme,
-} from '@/ui';
+import { AppText, Button, type Colors, DialogHost, space, useColors, useScheme } from '@/ui';
 
 /** Headers and screen backgrounds from the app tokens, light or dark with the phone. */
 function navTheme(dark: boolean, c: Colors) {
@@ -119,17 +110,19 @@ export default function RootLayout() {
 }
 
 /**
- * A screen that failed to draw: a plain message, Try again, and "Copy error details" (no personal
- * content) to paste into a message, instead of a blank or red screen.
+ * A screen that failed to draw: a plain message and Try again, instead of a blank or red screen.
+ * The cause goes only to the phone's own log.
  */
 export function ErrorBoundary(props: { error: Error; retry: () => Promise<void> }) {
   const c = useColors();
+  useEffect(() => {
+    console.log(`[screen] failed to draw: ${errorLabel(props.error)}`);
+  }, [props.error]);
   return (
     <View style={[boundary.page, { backgroundColor: c.bg }]}>
       <AppText variant="title">Something went wrong</AppText>
       <AppText>Sidekick hit a problem on this screen. Nothing you saved is lost.</AppText>
       <Button title={t('Try again')} variant="filled" onPress={() => void props.retry()} />
-      <ErrorDetailsButton details={() => errorDetailsFor('screen', props.error)} />
     </View>
   );
 }

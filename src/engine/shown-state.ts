@@ -28,16 +28,10 @@ export const offRecord = () => {
   }
 };
 
-/** A failed answer ([reason]: an error label, [details]: Copy error details' scrubbed text). */
-export function recordFailure(reason: string, details?: () => string): void {
+/** A failed answer ([reason]: plain words, friendly-error.ts; never the technical cause). */
+export function recordFailure(reason: string): void {
   if (offRecord()) return;
-  let d: string | undefined;
-  try {
-    d = details?.();
-  } catch {
-    d = undefined;
-  }
-  shown.record(errorEntry(reason, d));
+  shown.record(errorEntry(reason));
 }
 
 /** A reply a tool or rule wrote: the model's chat never held it. */

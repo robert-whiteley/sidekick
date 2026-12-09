@@ -8,6 +8,7 @@
  * (access.ts `contactsWrite`; the request then carries on by itself). The change is made in the
  * phone's own contacts and nothing is sent anywhere by Sidekick.
  */
+import { friendlyMessage } from '@/engine/friendly-error';
 import { Platform } from 'react-native';
 import { needAccess, accessState } from '@/engine/access';
 import { record } from '@/engine/activity';
@@ -131,7 +132,7 @@ async function refreshCopy() {
   }
 }
 
-const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const reason = (e: unknown) => friendlyMessage(e);
 
 /** The card for a change to one contact; see the file comment. */
 export async function planChangeContact(said: string, ask: ContactAsk): Promise<PlannedAction> {
@@ -165,7 +166,7 @@ export async function planChangeContact(said: string, ask: ContactAsk): Promise<
         text = changedLine(c, changes);
       } catch (e) {
         ok = false;
-        text = `${c.name} was not changed: ${reason(e)}.`;
+        text = `${c.name} was not changed. ${reason(e)}`;
       }
       record({
         tool: 'change_contact',
@@ -212,7 +213,7 @@ export async function planDeleteContact(said: string): Promise<PlannedAction> {
         text = `Deleted 1 contact: ${contactSummary(c)}.`;
       } catch (e) {
         ok = false;
-        text = `${c.name} was not deleted: ${reason(e)}.`;
+        text = `${c.name} was not deleted. ${reason(e)}`;
       }
       record({
         tool: 'delete_contact',
@@ -274,7 +275,7 @@ export async function planSaveContact(
         id = made.id;
         text = `Saved ${contactSummary(shown)} in your contacts.`;
       } catch (e) {
-        text = `${shown.name} was not saved: ${reason(e)}.`;
+        text = `${shown.name} was not saved. ${reason(e)}`;
       }
       record({
         tool: 'add_contact',

@@ -115,6 +115,12 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
   @Volatile private var offRecord: Conversation? = null
   /** Whether [before] is a copy of [offRecord] (else of [conversation]). */
   @Volatile private var beforeOffRecord = false
+  /**
+   * The conversation whose last turn failed (ERR_LLM, e.g. status 13 from the compiled-model
+   * executor): its KV cache and tensor buffers are in an unknown state, so it is never continued.
+   * The next turn closes it (not inside its own callback) and starts a fresh one.
+   */
+  @Volatile private var failed: Conversation? = null
   /** The last side task's conversation; closed at the next generate (not inside its own callback). */
   @Volatile private var scratch: Conversation? = null
   /** The chat as it was before the last undoable turn (see [undoLast]); dropped at the next chat turn. */
@@ -243,7 +249,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
           freshConversation(e, opts.system, keepBase = opts.cacheSystem, thinking = thinking).also { scratch = it }
         } else if (opts.offRecord) {
           (
-            offRecord?.takeIf { opts.keepHistory && it.isAlive }
+            offRecord?.takeIf { opts.keepHistory && it.isAlive && it !== failed }
               ?: run {
                 closeOffRecord()
                 freshConversation(e, opts.system, thinking = thinking, turns = ChatSeed.exchanges(opts.turns)).also { offRecord = it }
@@ -253,7 +259,7 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
           // Back in the main chat: the off-the-record one is over.
           closeOffRecord()
           (
-            conversation?.takeIf { opts.keepHistory && it.isAlive }
+            conversation?.takeIf { opts.keepHistory && it.isAlive && it !== failed }
               ?: run {
                 dispose(conversation, "chat")
                 conversation = null
@@ -337,6 +343,9 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
 
           override fun onError(throwable: Throwable) {
             try {
+              // A failed conversation is never reused (see [failed]); a user's own Stop is no failure.
+              if (!opts.scratch && throwable.message?.contains("cancel", ignoreCase = true) != true) failed = conv
+              Log.w(TAG, "generate failed ($passLabel, ${loaded?.backend ?: "-"})", throwable)
               onFail(throwable)
             } finally {
               finish()

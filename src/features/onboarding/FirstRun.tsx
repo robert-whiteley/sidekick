@@ -16,12 +16,12 @@ import { allRequiredFiles } from '@/engine/llm-candidates';
 import { getSettings } from '@/engine/settings';
 import { formatBytes, spaceNeeded } from '@/engine/storage';
 import { diskSpace, reserveBytes } from '@/engine/storage-monitor';
-import { errorDetailsFor } from '@/engine/error-details';
+import { friendlyMessage } from '@/engine/friendly-error';
+import { errorLabel } from '@/engine/log';
 import {
   AppText,
   Button,
   Card,
-  ErrorDetailsButton,
   firstSentence,
   makeStyles,
   ProgressBar,
@@ -61,7 +61,6 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
     if (downloaded && picked) onReady();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [downloaded, picked]);
-  const errorObj = useRef<unknown>(null);
   const mobileAllowed = useRef(false);
   const waitChosen = useRef(false);
   const gotBytes = useRef(0);
@@ -95,8 +94,8 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
         (e) => {
           if (e instanceof DownloadCancelled || run.stop) return;
           running.current = null;
-          errorObj.current = e;
-          setError(e instanceof Error ? e.message : String(e));
+          console.log(`[first-run] download failed: ${errorLabel(e)}`);
+          setError(friendlyMessage(e));
         },
       );
     },
@@ -205,9 +204,6 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
         <Card tone="danger">
           <AppText tone="danger">{error}</AppText>
           <Button title="Try again" variant="filled" block onPress={() => void decide()} />
-          <ErrorDetailsButton
-            details={() => errorDetailsFor('first-run download', errorObj.current)}
-          />
         </Card>
       ) : null}
 

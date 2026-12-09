@@ -14,6 +14,7 @@
  *   and Google Tasks sync runs (when switched on).
  * Nothing is sent to anyone without a Send tap or "send it" on a visible draft.
  */
+import { friendlyMessage } from './friendly-error';
 import { keptDraftChanged } from './draft-keep';
 import { Linking, PermissionsAndroid, Platform } from 'react-native';
 import { parseWhen } from '@/memory/followup-logic';
@@ -101,6 +102,7 @@ import { askLlm } from './llm';
 import { checkThenRequest } from './permission-guard';
 import { getSettings } from './settings';
 import { noteDraft, record } from './activity';
+import { errorLabel } from './log';
 
 export type { Draft, PlannedAction } from '@/integrations/types';
 
@@ -950,7 +952,7 @@ export async function planDeleteEvents(
           r.failed,
         );
       } catch (e) {
-        text = `Nothing was deleted: ${e instanceof Error ? e.message : String(e)}.`;
+        text = `Nothing was deleted. ${friendlyMessage(e)}`;
       }
       // One row for each event: deleted, or why not.
       for (const e of chosen)
@@ -1278,7 +1280,7 @@ export async function runAction(id: string): Promise<Draft> {
       }
     }
   } catch (e) {
-    return finish(d, 'failed', e instanceof Error ? e.message : String(e));
+    return finish(d, 'failed', friendlyMessage(e));
   }
 }
 
@@ -1354,7 +1356,8 @@ async function flushOutboxOnce(opts: { scheduledOnly?: boolean; now?: number }) 
           drafts.put({ ...d, status: 'queued', note: 'Waiting for internet' } as Draft);
         continue;
       }
-      const msg = e instanceof Error ? e.message : String(e);
+      console.log(`[outbox] send failed: ${errorLabel(e)}`);
+      const msg = friendlyMessage(e);
       await outbox.noteFailure(row.id, msg);
       if (row.tries + 1 >= 5 || d.kind === 'message') {
         await outbox.remove(row.id);

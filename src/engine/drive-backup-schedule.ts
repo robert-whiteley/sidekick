@@ -1,3 +1,4 @@
+import { friendlyMessage } from './friendly-error';
 import { getNetworkStateAsync, NetworkStateType } from 'expo-network';
 
 import SidekickNative from '../../modules/sidekick-native';
@@ -55,7 +56,7 @@ export function backupNow(): Promise<boolean> {
             ? 'Google Drive backup waits for a connection'
             : e instanceof BackupError
               ? `Google Drive backup failed: ${FAILURE_TEXT[e.code]}`
-              : `Google Drive backup failed: ${e instanceof Error ? e.message : String(e)}`,
+              : `Google Drive backup failed. ${friendlyMessage(e)}`,
         href: '/settings/privacy',
       });
       return false;

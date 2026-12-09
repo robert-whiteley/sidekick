@@ -308,7 +308,7 @@ async function fetchPack(p: Pack, q: Queued) {
         key: `pack:${p.code}`,
         app: true,
         kind: 'info',
-        text: `${p.name} wasn't downloaded: ${e.message}`,
+        text: `${p.name} wasn't downloaded. There isn't enough room on this phone.`,
         href: '/storage',
       });
     } else {

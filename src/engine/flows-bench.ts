@@ -22,7 +22,7 @@
 import SidekickNative from '../../modules/sidekick-native';
 import { answer } from './assistant';
 import { downloadFile, isDownloaded, modelPath } from './downloads';
-import { errorDetailsFor } from './error-details';
+import { errorLabel } from './log';
 import { allRequiredFiles } from './llm-candidates';
 import { ensureLlm } from './llm';
 import { EMBEDDER_FILE } from './models';
@@ -143,14 +143,14 @@ export async function runFlowsBench(log: Log, photo: string | null, only?: strin
     try {
       line(log, 'heard', { ok: true, ...(await addHeardLine()) });
     } catch (e) {
-      line(log, 'heard', { ok: false, details: errorDetailsFor('flows heard', e) });
+      line(log, 'heard', { ok: false, details: errorLabel(e) });
     }
   }
   if (only?.split(',').includes('packs')) {
     try {
       line(log, 'packs', { ok: true, ...(await packsStep()) });
     } catch (e) {
-      line(log, 'packs', { ok: false, details: errorDetailsFor('flows packs', e) });
+      line(log, 'packs', { ok: false, details: errorLabel(e) });
     }
   }
   if (want('db')) {
@@ -159,7 +159,7 @@ export async function runFlowsBench(log: Log, photo: string | null, only?: strin
       const r = await db.execute('SELECT count(*) AS n FROM moments');
       line(log, 'db', { ok: true, moments: r.rows[0]?.n ?? 0 });
     } catch (e) {
-      line(log, 'db', { ok: false, details: errorDetailsFor('flows db', e) });
+      line(log, 'db', { ok: false, details: errorLabel(e) });
     }
   }
   if (!want('picture') && !want('photo') && !want('models')) return;
@@ -171,7 +171,7 @@ export async function runFlowsBench(log: Log, photo: string | null, only?: strin
       await downloadFile(f, () => {});
       line(log, 'download', { ok: true, file: f.name, ms: Date.now() - t0 });
     } catch (e) {
-      line(log, 'download', { ok: false, file: f.name, details: errorDetailsFor('flows', e) });
+      line(log, 'download', { ok: false, file: f.name, details: errorLabel(e) });
     }
   }
 
@@ -187,7 +187,7 @@ export async function runFlowsBench(log: Log, photo: string | null, only?: strin
     try {
       line(log, step, { ok: true, ...(await timedAnswer(q, p)) });
     } catch (e) {
-      line(log, step, { ok: false, details: errorDetailsFor(`flows ${step}`, e) });
+      line(log, step, { ok: false, details: errorLabel(e) });
     }
   }
 
@@ -196,7 +196,7 @@ export async function runFlowsBench(log: Log, photo: string | null, only?: strin
       const r = await modelsAtOnce();
       line(log, 'models', { ok: r.failed.length === 0, ...r });
     } catch (e) {
-      line(log, 'models', { ok: false, details: errorDetailsFor('flows models', e) });
+      line(log, 'models', { ok: false, details: errorLabel(e) });
     }
   }
 }

@@ -344,7 +344,7 @@ object MicLoop {
       Thread({ loaded.set(runCatching { Speech.engine(ctx, wakeKeywords) }) }, "sidekick-speech-load").apply { start() }
     val chunk = FloatArray(SpeechEngine.VAD_WINDOW)
     while (loader.isAlive) {
-      val n = rec.read(chunk, 0, chunk.size, AudioRecord.READ_BLOCKING)
+      val n = FrameReader.readExact(chunk) { off, len -> rec.read(chunk, off, len, AudioRecord.READ_BLOCKING) }
       if (n <= 0) {
         Thread.sleep(10)
         continue
@@ -515,6 +515,8 @@ object MicLoop {
     var wake = engine?.newWakeStream(wakeKeywords)
     var keywordsInUse = wakeKeywords
     val chunk = FloatArray(SpeechEngine.VAD_WINDOW)
+    // One bad frame is skipped and logged; only a run of them stops listening.
+    val vadFailures = FailureBudget()
     var samplesSeen = 0L
     // Absolute index (in [heard]) of the VAD's sample 0, and where the last line ended.
     var vadBase = 0L
@@ -541,7 +543,8 @@ object MicLoop {
         // Catching up on the backlog: the recorder (about 1 s of buffer) is emptied into it as it
         // goes, so nothing newer overflows while the older audio is heard.
         if (backlog.samples > 0) backlog.pull { rec.read(it, 0, it.size, AudioRecord.READ_NON_BLOCKING) }
-        val n = backlog.take(chunk) ?: rec.read(chunk, 0, chunk.size, AudioRecord.READ_BLOCKING)
+        // Always a whole frame: the VAD fails on any other size (Frames.kt).
+        val n = backlog.take(chunk) ?: FrameReader.readExact(chunk) { off, len -> rec.read(chunk, off, len, AudioRecord.READ_BLOCKING) }
         when (health.read(n, chunk, System.currentTimeMillis())) {
           // The recorder died or went silent: opened again, or the reply that follows is lost.
           MicHealth.Step.REOPEN -> {
@@ -556,6 +559,8 @@ object MicLoop {
           }
           MicHealth.Step.OK -> {}
         }
+        // A part of a frame (the recorder gave out mid-frame) is dropped, never fed on short.
+        if (n != chunk.size) continue
         val samples = if (n == chunk.size) chunk.copyOf() else chunk.copyOf(n)
         samplesSeen += n
         val nowMs = System.currentTimeMillis()
@@ -608,7 +613,7 @@ object MicLoop {
         // A spoken question is coming: after the wake word, or a reply in a conversation.
         val questionMode = ptt == null && (nowMs <= awaitingQuestionUntil || inConversation)
         val speechP =
-          if (probVad != null && ptt == null && (talking || questionMode)) probVad.compute(probWindow.next(samples)) else -1f
+          if (probVad != null && ptt == null && (talking || questionMode)) vadFailures.guard(-1f, { Log.w(TAG, "speech check skipped a frame", it) }) { probVad.compute(probWindow.next(samples)) } else -1f
         if (talking && speechP >= 0f && engine != null && !bargedIn) {
           val action = barge.feed(speechP)
           val owner = OwnerVoice.centroid
@@ -709,7 +714,7 @@ object MicLoop {
             bargeIn("wake word")
           }
         }
-        vad.acceptWaveform(samples)
+        vadFailures.guard(Unit, { Log.w(TAG, "VAD skipped a frame", it) }) { vad.acceptWaveform(samples) }
         heard.write(samples)
         // Someone began to speak after a quiet while: speech-to-text loads again now, so it is
         // ready (or nearly) when the line ends. The line itself waits in the speech queue.
@@ -1371,7 +1376,8 @@ object MicLoop {
     runCatching { listener?.invoke(name, body) }
   }
 
-  private fun emitError(t: Throwable) = emit("onListenError", mapOf("message" to (t.message ?: t.toString())))
+  /** Only a fixed plain line goes to the app; the cause is in the log (Log.e above). */
+  private fun emitError(@Suppress("UNUSED_PARAMETER") t: Throwable) = emit("onListenError", mapOf("message" to "Listening paused"))
 
   private fun concat(chunks: List<FloatArray>): FloatArray {
     val out = FloatArray(chunks.sumOf { it.size })

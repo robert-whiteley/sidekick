@@ -31,6 +31,7 @@ import { llmCandidates } from './llm-candidates';
 import { modelsDir } from './paths';
 import { SYSTEM_PROMPT } from './prompts';
 import { errorLabel } from './log';
+import { catalogModel } from './model-catalog';
 import { startTimes } from './start-times';
 
 // v2 holds a JSON record with the chip and model it was measured on (backend-choice.ts). v1 held
@@ -359,6 +360,34 @@ async function load(onStatus?: (s: string) => void): Promise<LlmLoadResult> {
   console.log(`[llm] chosen ${best.candidate.backend} of ${tried}`);
   onStatus?.('Loading model…');
   return SidekickNative.llmLoad(orderBySaved(cands, best.candidate.backend));
+}
+
+/**
+ * After the model failed twice in a row (llm-recovery.ts): loads it again on the CPU, or, when it
+ * already runs there, the smaller model if its file is on the phone. Lasts until the next start
+ * (the saved chip choice is untouched). False when there is nothing else to run on.
+ */
+export async function reloadOnCpu(): Promise<boolean> {
+  const { soc } = SidekickNative.getDeviceInfo();
+  const here = loaded;
+  const small = `${modelsDir().replace(/\/$/, '')}/${catalogModel('gemma-4-e2b').generic.name}`;
+  const cpu = llmCandidates(soc, modelsDir()).filter((c) => c.backend === 'cpu');
+  const smallCpu = { modelPath: small, backend: 'cpu' as const };
+  const options = [...(here?.backend === 'cpu' ? [] : cpu), smallCpu].filter(
+    (c, i, all) =>
+      SidekickNative.fileExists(c.modelPath) &&
+      all.findIndex((x) => x.modelPath === c.modelPath) === i &&
+      !(here?.backend === 'cpu' && c.modelPath === here.modelPath),
+  );
+  if (!options.length) return false;
+  loaded = null;
+  keptHere.clear();
+  const r = await SidekickNative.llmLoad(options);
+  loads++;
+  loaded = r;
+  console.log(`[llm] reloaded on ${r.backend} after a failure`);
+  warmUp();
+  return true;
 }
 
 /** Sets speed knobs (for the bench). Unload and reload for threads/speculative/maxTokens. */

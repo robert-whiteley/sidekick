@@ -1,3 +1,4 @@
+import { friendlyMessage } from '@/engine/friendly-error';
 import { useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -64,9 +65,7 @@ function DeleteSheet({ req }: { req: DeleteRequest }) {
               setNote('Choose a folder for the export…');
               void exportAllData()
                 .then((r) => setNote(r ? `Exported ${r.files} files to "${r.folder}".` : ''))
-                .catch((e: unknown) =>
-                  setNote(`Export failed: ${e instanceof Error ? e.message : String(e)}`),
-                );
+                .catch((e: unknown) => setNote(`Export failed. ${friendlyMessage(e)}`));
             }}
           />
         ) : null}

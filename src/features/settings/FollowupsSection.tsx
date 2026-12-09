@@ -1,3 +1,4 @@
+import { friendlyMessage } from '@/engine/friendly-error';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 
@@ -68,7 +69,7 @@ export function FollowupsSection({ part = 'both' }: { part?: 'settings' | 'list'
     try {
       await addToCalendar(f);
     } catch (e) {
-      setMsg(`Couldn't open the calendar: ${e instanceof Error ? e.message : String(e)}`);
+      setMsg(`Couldn't open the calendar. ${friendlyMessage(e)}`);
     }
   };
 

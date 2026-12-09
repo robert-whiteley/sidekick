@@ -355,7 +355,7 @@ const Bubble = memo(function Bubble({
         />
       ) : null}
       {!user && m.failed && !m.pending ? (
-        <ReplyError message={m.failed.message} theme={theme} details={m.failed.details} />
+        <ReplyError message={m.failed.message} theme={theme} />
       ) : null}
       {versionsOnly ? (
         <View style={styles.actions}>
