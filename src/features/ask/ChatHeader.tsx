@@ -7,18 +7,25 @@ import { Icon } from './Icon';
 import { TaskRing } from './TaskRing';
 import type { ChatTheme } from './theme';
 import { OnlineBadge } from './WebLookupUi';
-import { AppText, IconButton, radius, space, Tappable, useOnScreen } from '@/ui';
+import { AppText, IconButton, radius, Sheet, space, SwitchRow, Tappable, useOnScreen } from '@/ui';
+import { contextLabel } from './context-logic';
 
-/** Top bar: menu (New chat, Memory, Live captions, Off the record), online state, background listening, Settings. */
+/**
+ * Top bar: menu (New chat, Memory, Live captions, Off the record), online state, then the
+ * continuous modes: spoken answers, live video, the ear (Listen: background wake word and notes),
+ * Tasks and Settings. Voice chat (talk back and forth) and the one-off camera and mic are in the
+ * composer at the bottom.
+ */
 export function ChatHeader({
   theme,
   offRecord,
   onOffRecord,
   listening,
   onListen,
+  onQuickContext,
   webUsed,
   live = false,
-  onStopLive,
+  onToggleLive,
   onNewChat,
   speakOn,
   speaking = false,
@@ -29,12 +36,16 @@ export function ChatHeader({
   theme: ChatTheme;
   offRecord: boolean;
   onOffRecord: (on: boolean) => void;
+  /** Hearing (Listen) is on. */
   listening: boolean;
   onListen: () => void;
+  /** Long press on Context: everything off, or the last combination back. */
+  onQuickContext?: () => void;
   webUsed: boolean;
   /** Live camera memory is running (also with the camera view closed): tap to stop. */
   live?: boolean;
-  onStopLive?: () => void;
+  /** Seeing: starts or stops live camera memory (continuous video). */
+  onToggleLive?: () => void;
   /** Clears the screen and starts the model on a fresh chat (memories stay). */
   onNewChat?: () => void;
   /** "Speak answers" (Settings → Listening and voice) is on. */
@@ -49,6 +60,9 @@ export function ChatHeader({
   tasksProgress?: number;
 }) {
   const [menu, setMenu] = useState(false);
+  const [context, setContext] = useState(false);
+  // iPhone apps can't listen in the background (ADR 0006): there, Context is seeing only.
+  const hearingOk = Platform.OS !== 'ios';
   const item = (label: string, run: () => void) => (
     <Tappable
       key={label}
@@ -79,20 +93,6 @@ export function ChatHeader({
             accessibilityLabel={t('Menu')}
           />
           <OnlineBadge used={webUsed} />
-          {live ? (
-            <Tappable
-              onPress={onStopLive}
-              feedback="dim"
-              style={[styles.live, { backgroundColor: theme.danger }]}
-              accessibilityRole="button"
-              accessibilityLabel={t('Live camera on. Tap to stop.')}
-            >
-              <View style={[styles.dot, { backgroundColor: theme.bg }]} />
-              <AppText variant="badge" style={{ color: theme.bg }}>
-                Live
-              </AppText>
-            </Tappable>
-          ) : null}
           <View style={styles.right}>
             {onSpeaker ? (
               <IconButton
@@ -111,18 +111,25 @@ export function ChatHeader({
                 }
               />
             ) : null}
-            {/* iPhone apps can't listen in the background (ADR 0006): hold the mic instead. */}
-            {Platform.OS !== 'ios' && (
+            {/* Context: Sidekick's hearing and seeing in the background, one button (a sheet with
+                two switches). One-off camera and mic, and voice chat, are at the bottom. */}
+            <View>
               <IconButton
-                name="listen"
+                name="context"
                 size={20}
                 color={theme.icon}
-                selected={listening}
-                role="switch"
-                onPress={onListen}
-                accessibilityLabel={t('Listen in the background')}
+                selected={listening || live}
+                onPress={() => setContext(true)}
+                onLongPress={onQuickContext}
+                accessibilityLabel={contextLabel({ hearing: listening, seeing: live }, hearingOk)}
               />
-            )}
+              {listening || live ? (
+                <View style={styles.senses} pointerEvents="none">
+                  {listening ? <Icon name="listen" size={11} color={theme.text} /> : null}
+                  {live ? <Icon name="camera" size={11} color={theme.text} /> : null}
+                </View>
+              ) : null}
+            </View>
             <View>
               <IconButton
                 name="clock"
@@ -174,6 +181,35 @@ export function ChatHeader({
           </View>
         ) : null}
       </View>
+      <Sheet
+        visible={context}
+        title={t('Context')}
+        onClose={() => setContext(false)}
+        summary="Hearing and Seeing switches"
+      >
+        <AppText variant="bodySmall" tone="muted">
+          {t('Context is how Sidekick understands what is going on around you.')}
+        </AppText>
+        {hearingOk ? (
+          <SwitchRow
+            title={t('Hearing')}
+            supporting={t('Listens for your wake word and remembers what is said around you.')}
+            value={listening}
+            onChange={onListen}
+          />
+        ) : null}
+        {onToggleLive ? (
+          <SwitchRow
+            title={t('Seeing')}
+            supporting={t('Looks through the camera and remembers what it sees.')}
+            value={live}
+            onChange={onToggleLive}
+          />
+        ) : null}
+        <AppText variant="caption" tone="muted" style={styles.privacy}>
+          {t('All of it stays on this phone. Nothing is uploaded.')}
+        </AppText>
+      </Sheet>
       {offRecord ? (
         <Tappable
           hitSlop={0}
@@ -201,15 +237,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xs,
   },
   right: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center' },
-  live: {
+  senses: {
+    position: 'absolute',
+    right: 2,
+    bottom: 4,
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.xs,
-    borderRadius: radius.md,
-    paddingHorizontal: space.sm,
-    paddingVertical: space.xxs,
+    gap: 1,
   },
-  dot: { width: 8, height: 8, borderRadius: 4 },
+  privacy: { paddingVertical: space.md },
   ring: {
     position: 'absolute',
     top: 0,

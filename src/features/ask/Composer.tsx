@@ -148,6 +148,8 @@ export function Composer({
   onStopDictating,
   cameraOn,
   onCamera,
+  voiceChat = false,
+  onVoiceChat,
   onAttach,
   attached = false,
   large = false,
@@ -174,6 +176,9 @@ export function Composer({
   onStopDictating?: () => void;
   cameraOn: boolean;
   onCamera: () => void;
+  /** Voice chat (continuous talk, answers spoken) is running: its button becomes Stop. */
+  voiceChat?: boolean;
+  onVoiceChat?: () => void;
   onAttach?: () => void;
   /** A photo or file waits above the field (ComposerAttachments): Send shows, even with no words. */
   attached?: boolean;
@@ -196,21 +201,17 @@ export function Composer({
     <View>
       {micOn ? <ListeningLine theme={theme} since={micSince} hint={micHint} /> : null}
       <View style={[styles.row, { gap: size.gap }]}>
-        {(!hasText && !micOn) || cameraOn ? (
+        {!hasText && !micOn && !voiceChat ? (
           <Tappable
             feedback="dim"
             hitSlop={0}
             onPress={onCamera}
-            style={[button, { backgroundColor: cameraOn ? theme.accent : theme.field }]}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: cameraOn }}
+            style={[button, { backgroundColor: theme.field }]}
+            accessibilityRole="button"
             accessibilityLabel={t('Camera')}
+            accessibilityHint={t('Opens the camera full screen to take one photo')}
           >
-            <Icon
-              name={cameraOn ? 'cameraOff' : 'camera'}
-              size={size.icon}
-              color={cameraOn ? theme.bg : theme.icon}
-            />
+            <Icon name="camera" size={size.icon} color={theme.icon} />
           </Tappable>
         ) : null}
         <View
@@ -315,6 +316,28 @@ export function Composer({
             color={micOn || micMain ? theme.bg : theme.icon}
           />
         </Tappable>
+        {onVoiceChat && (voiceChat || (!hasText && !micOn && !dictating)) ? (
+          <Tappable
+            feedback="dim"
+            hitSlop={0}
+            onPress={onVoiceChat}
+            style={[button, { backgroundColor: voiceChat ? theme.danger : theme.field }]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: voiceChat }}
+            accessibilityLabel={voiceChat ? t('Stop voice chat') : t('Voice chat')}
+            accessibilityHint={
+              voiceChat
+                ? undefined
+                : t('Talk back and forth: I listen, answer out loud and listen again')
+            }
+          >
+            <Icon
+              name={voiceChat ? 'stop' : 'voiceChat'}
+              size={size.icon}
+              color={voiceChat ? theme.bg : theme.icon}
+            />
+          </Tappable>
+        ) : null}
         {canSend ? (
           <Tappable
             feedback="dim"

@@ -78,17 +78,17 @@ export const CONTROLS: GuideControl[] = [
   {
     id: 'camera-view',
     says:
-      'In the camera view, the Live memory switch turns the live camera on: Sidekick then sees ' +
-      'what the camera sees, can answer about it and can watch for things. A red dot shows ' +
-      'by it while on; switch it off to stop.',
+      'The camera button opens the camera full screen for one photo. Context (top right), ' +
+      'Seeing switch: live video, so Sidekick sees what the camera sees, can answer about ' +
+      'it and can watch for things. Switch it off to stop.',
     detail: 'Video and frames stay on the phone. Filming uses battery and storage while it is on.',
     file: CHAT,
-    marks: ["t('Take photo')", "accessibilityLabel={t('Close camera')}", "t('Live camera memory')"],
+    marks: ["t('Take photo')", "accessibilityLabel={t('Close camera')}"],
     ios:
-      'In the camera view, the Live switch turns the live camera on: while Sidekick is open ' +
-      'it sees what the camera sees, can answer about it and can watch for things. Nothing ' +
-      'is recorded or kept, and it stops seeing when the app leaves the screen. Switch it ' +
-      'off to stop.',
+      'The camera button opens the camera full screen for one photo. Context (top right), ' +
+      'Seeing switch: while Sidekick is open it sees what the camera sees, can answer about ' +
+      'it and can watch for things. Nothing is recorded or kept; it stops when the app ' +
+      'leaves the screen.',
   },
   {
     id: 'camera-controls',
@@ -130,13 +130,13 @@ export const CONTROLS: GuideControl[] = [
   {
     id: 'listen',
     says:
-      'Ear button (top right): Listen. Sidekick listens in the background, keeps notes of ' +
-      'conversations and answers to its wake phrase. Tap again to stop.',
+      'Context button (top right): Hearing listens in the background, keeps notes of ' +
+      'conversations and answers to its wake phrase.',
     detail:
       'Everything heard is turned into text on the phone; nothing is sent anywhere. It uses ' +
       'more battery while on.',
     file: HEADER,
-    marks: ["accessibilityLabel={t('Listen in the background')}"],
+    marks: ["t('Hearing')"],
     androidOnly: true,
   },
   {
@@ -149,7 +149,7 @@ export const CONTROLS: GuideControl[] = [
     id: 'live-badge',
     says: '',
     file: HEADER,
-    marks: ["accessibilityLabel={t('Live camera on. Tap to stop.')}"],
+    marks: ["t('Seeing')"],
     androidOnly: true,
   },
   {

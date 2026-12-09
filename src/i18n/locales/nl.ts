@@ -129,8 +129,6 @@ const table: Record<string, string> = {
   'When you travel': 'Als je reist',
   'Large downloads on mobile data': 'Grote downloads via mobiele data',
   Licences: 'Licenties',
-  'Listen in the background': 'Op de achtergrond luisteren',
-  'Live camera memory': 'Live camerageheugen',
   'Live camera on. Tap to stop.': 'Live camera aan. Tik om te stoppen.',
   'Live conversation notes': 'Live gespreksnotities',
   Location: 'Locatie',
@@ -362,7 +360,6 @@ const table: Record<string, string> = {
   'Notifications permission': 'Meldingstoestemming',
   'Permission to start calls': 'Toestemming om te bellen',
   'Photos permission': 'Fototoestemming',
-  'Live camera': 'Livecamera',
   'Search engine for opened searches': 'Zoekmachine voor geopende zoekopdrachten',
   'Apps Sidekick may read': 'Apps die Sidekick mag lezen',
   'Stop filming': 'Stop met filmen',
@@ -399,6 +396,37 @@ const table: Record<string, string> = {
   'Tasks, {n} open': 'Taken, {n} open',
   'Draft ready': 'Concept klaar',
   'Could be downloaded': 'Kan worden gedownload',
+  'Voice chat': 'Spraakchat',
+  'Stop voice chat': 'Spraakchat stoppen',
+  'Voice chat: listening': 'Spraakchat: ik luister',
+  'Voice chat: one moment': 'Spraakchat: een moment',
+  'Voice chat: speaking': 'Spraakchat: ik spreek',
+  'Voice chat: thinking': 'Spraakchat: ik denk na',
+  'Talk back and forth: I listen, answer out loud and listen again':
+    'Heen en weer praten: ik luister, antwoord hardop en luister weer',
+  'Opens the camera full screen to take one photo':
+    'Opent de camera op volledig scherm voor één foto',
+  Context: 'Context',
+  'Context: hearing on, seeing off': 'Context: horen aan, zien uit',
+  'Context: hearing off, seeing on': 'Context: horen uit, zien aan',
+  'Context: hearing on, seeing on': 'Context: horen aan, zien aan',
+  'Context: hearing off, seeing off': 'Context: horen uit, zien uit',
+  'Context: seeing on': 'Context: zien aan',
+  'Context: seeing off': 'Context: zien uit',
+  'Context is how Sidekick understands what is going on around you.':
+    'Context is hoe Sidekick begrijpt wat er om je heen gebeurt.',
+  Hearing: 'Horen',
+  'Listens for your wake word and remembers what is said around you.':
+    'Luistert naar je activeringswoord en onthoudt wat er om je heen gezegd wordt.',
+  Seeing: 'Zien',
+  'Looks through the camera and remembers what it sees.':
+    'Kijkt door de camera en onthoudt wat hij ziet.',
+  'All of it stays on this phone. Nothing is uploaded.':
+    'Alles blijft op deze telefoon. Er wordt niets geüpload.',
+  'Voice chat: we talk back and forth. I listen, answer out loud, then listen again until you tap Stop. Context at the top is different: it is my hearing and seeing in the background.':
+    'Spraakchat: we praten heen en weer. Ik luister, antwoord hardop en luister dan weer tot je op Stop tikt. Context bovenaan is iets anders: het is mijn horen en zien op de achtergrond.',
+  'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
+    'Zien staat aan: ik blijf door de camera kijken en onthoud wat ik zie, tot je het uitzet bij Context. De camera onderaan maakt maar één foto.',
 };
 
 export default table;

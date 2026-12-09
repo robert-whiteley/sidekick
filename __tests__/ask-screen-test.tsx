@@ -538,7 +538,8 @@ test('the first press on Listen explains it once, above the chat; a message sent
   try {
     await render(<AskScreen />);
     await screen.findByText('Level 2, by the lift.');
-    await fireEvent.press(screen.getByLabelText('Listen in the background'));
+    await fireEvent.press(screen.getByLabelText(/^Context: hearing off/));
+    await fireEvent.press(screen.getByLabelText('Hearing'));
     expect(await screen.findByText(/^Listen is on with Instructions only: /)).toBeTruthy();
     // Fixed above the chat, not among the messages.
     const drawn = JSON.stringify(screen.toJSON());
@@ -558,14 +559,13 @@ test('the first press on Listen explains it once, above the chat; a message sent
   }
 });
 
-test('the camera sits at the top of the screen, above the chat', async () => {
+test('the camera opens full screen (a modal over the chat)', async () => {
   mockCamera.granted = true;
   await render(<AskScreen />);
   await screen.findByText('Level 2, by the lift.');
   await fireEvent.press(screen.getByLabelText('Camera'));
-  const drawn = JSON.stringify(screen.toJSON());
-  expect(drawn.indexOf('Take photo')).toBeGreaterThan(0);
-  expect(drawn.indexOf('Take photo')).toBeLessThan(drawn.indexOf('Level 2, by the lift.'));
+  expect(screen.getByLabelText('Take photo')).toBeTruthy();
+  expect(screen.getByLabelText('Close camera')).toBeTruthy();
 });
 
 test('said to Sidekick while it is answering: it waits its turn and is answered, nothing is stopped', async () => {
@@ -649,8 +649,7 @@ test('the Listen button follows the real microphone when it is stopped from the 
     mockListening.on = true;
     await render(<AskScreen />);
     expect(await screen.findByText('Level 2, by the lift.')).toBeTruthy();
-    const on = () =>
-      screen.getByLabelText('Listen in the background').props.accessibilityState?.checked;
+    const on = () => !!screen.queryByLabelText(/^Context: hearing on/);
     expect(on()).toBe(true);
     mockListening.on = false; // Stop pressed in the notification
     await act(async () => {
@@ -664,10 +663,11 @@ test('the Listen button follows the real microphone when it is stopped from the 
   }
 });
 
-test('the iPhone has no background Listen button (hold the mic instead)', async () => {
+test('the iPhone has no Hearing switch in Context (hold the mic instead)', async () => {
   await render(<AskScreen />);
   expect(await screen.findByText('Level 2, by the lift.')).toBeTruthy();
-  expect(screen.queryByLabelText('Listen in the background')).toBeNull();
+  expect(screen.queryByLabelText(/hearing/)).toBeNull();
+  expect(screen.getByLabelText(/^Context: seeing/)).toBeTruthy();
 });
 
 test('typed while answering: queued in order, then each answered in turn', async () => {

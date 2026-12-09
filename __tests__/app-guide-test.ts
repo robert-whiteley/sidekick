@@ -71,7 +71,7 @@ describe('the controls', () => {
     expect(part).toMatch(/Camera button/);
     expect(part).toMatch(/Paperclip/);
     expect(part).toMatch(/Menu button.*New chat.*Memory.*Off the record/s);
-    expect(part).toMatch(/Ear button.*Listen/s);
+    expect(part).toMatch(/Context button.*Hearing/s);
   });
 });
 
@@ -128,7 +128,7 @@ describe('what it can do', () => {
     expect(part).not.toMatch(ANDROID_ONLY_WORDS);
     expect(part).not.toMatch(/Ear button|routines:|draw a new picture|phone controls/);
     expect(part).toMatch(/This is the iPhone app: the live camera sees only while the app is open/);
-    expect(part).toMatch(/Live switch/);
+    expect(part).toMatch(/Seeing switch/);
     expect(part).not.toMatch(/Live memory|storage while it is on/);
     expect(part).toMatch(/Microphone button/);
   });
