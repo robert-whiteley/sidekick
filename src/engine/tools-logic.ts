@@ -1077,7 +1077,7 @@ export const TOOLS: ToolSpec[] = [
         // {about: 'settings', setting: id}.
         values: [...HELP_PARTS, ...SETTING_IDS, ...Object.keys(SETTING_GROUPS)],
         required: true,
-        desc: 'resources: anything downloaded or to download (models, voices, languages: “what have you downloaded”, “what else can I download”), space used or free, deleting to free space, memory, battery; features: what it can do, how its buttons and screens work; settings: which setting to change; version: its version, updates, what’s new; permissions: allowed, switched on; recent: notes, cards, errors just shown; screen: what is on screen now; or one setting’s id',
+        desc: 'features: what it can do, how its buttons and screens work; settings: which setting to change; version: its version, updates, what’s new; resources: what is downloaded (models, voices, languages), what else could be, space used or free and what to delete, memory, battery; permissions: allowed, switched on; recent: notes, cards, errors just shown; screen: what is on screen now; or one setting’s id',
       },
     },
   },
