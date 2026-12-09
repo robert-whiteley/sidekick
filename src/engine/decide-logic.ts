@@ -749,7 +749,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Get me a taxi to the station', 'ride'],
   ['Text me a short poem', 'answer'],
   ['How does a timer app work?', 'answer'],
-  ['Give me a fun fact about otters', 'answer'],
   ["What's 15% of 80?", 'calculate'],
   // The weekday of a date is the phone's sum: the sorter wrote "Thursday" for "What day of the
   // week was 29 February 2025?" (a date that doesn't exist) and the answer was a day off for 25
@@ -768,6 +767,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['In ten minutes tell me a joke', 'routine'],
   ['Close the interpreter', 'interpreter'],
   ['Delete everything from today', 'app_setting'],
+  ['Turn on online lookup', 'app_setting'],
   ['What did I eat on Sunday?', 'memory'],
   ['Wake me at quarter past six', 'alarm'],
   ['Get Italian ready to use offline', 'translate'],
@@ -781,7 +781,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['What can you see at the moment?', 'look'],
   // Its own settings for a goal, and itself as the phone's assistant (sorter misses, wave 1).
   ['Which of your settings should I change so you answer faster?', 'help'],
-  ['Turn on online lookup', 'app_setting'],
+  ['Be this phone’s assistant app from now on', 'app_setting'],
   // Not kept: an example of the "Ask about this" form ('About the “Speak answers” setting
   // (speak_answers): is it worth turning on?') set "…: should I change it?" right and cost four
   // others (190 of 202; cloud bench, 29 Nov; docs/BENCH.md).
