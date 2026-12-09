@@ -781,7 +781,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['What can you see at the moment?', 'look'],
   // Its own settings for a goal, and itself as the phone's assistant (sorter misses, wave 1).
   ['Which of your settings should I change so you answer faster?', 'help'],
-  ['Be this phone’s assistant app from now on', 'app_setting'],
+  ['Turn on online lookup', 'app_setting'],
   // Not kept: an example of the "Ask about this" form ('About the “Speak answers” setting
   // (speak_answers): is it worth turning on?') set "…: should I change it?" right and cost four
   // others (190 of 202; cloud bench, 29 Nov; docs/BENCH.md).

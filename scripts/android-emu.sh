@@ -670,11 +670,12 @@ flow_qol() {
   keyboard_down
   home
   has '^Stop reading aloud$' && tap '^Stop reading aloud$' >/dev/null && note 'stopped the reading aloud'
+  # tap matches a label whole, and the switch's labels end with a full stop.
   wait_for 'Spoken answers on. Tap to mute' 30 || note 'the switch still says it is speaking'
-  tap 'Spoken answers on. Tap to mute' || { note 'no speaker switch'; return 1; }
+  tap '^Spoken answers on\. Tap to mute\.?$' || { note 'no speaker switch'; return 1; }
   wait_for 'Spoken answers off. Tap to turn on' 15 || { note 'speaker did not turn off'; fail=1; }
   shot qol_speaker_off
-  tap 'Spoken answers off. Tap to turn on' && wait_for 'Spoken answers on. Tap to mute' 15 || fail=1
+  tap '^Spoken answers off\. Tap to turn on\.?$' && wait_for 'Spoken answers on. Tap to mute' 15 || fail=1
   return $fail
 }
 

@@ -33,6 +33,14 @@ const NOTE = 'result, 4 min ago: asked "What did I miss?", got "Ana messaged you
 const CAL =
   'result, 1 min ago: asked "What\'s on tomorrow?", got "Dentist at 9, lunch with Tom at 1"';
 const ANSWER = 'answer, 1 min ago: asked "Capital of Peru?", got "Lima."';
+const TABLE = {
+  q: 'What is the total cost for each team? Team\tCost Red 31.49 Blue 33.35',
+  a: 'Team → SUM of Cost\nBlue: 33.35\nRed: 31.49\nGreen: 15.24\nTotal: 80.08',
+};
+const TABLE_LIST =
+  'result, 1 min ago: asked "What is the total cost for each team…", got "Team → SUM of Cost Blue: 33.35 Red…"';
+const INTERP_LIST =
+  'result, 2 min ago: asked "Stop the interpreter", got "The interpreter isn\'t open."';
 const VIEW = 'picture looked at, just now: asked "What is that?", got "A grey box on a pole"';
 
 export const REFERENT_CASES: ReferentCase[] = [
@@ -262,4 +270,20 @@ export const REFERENT_CASES: ReferentCase[] = [
   // A request about something else is not pulled to the list.
   ['rf-none-weather', 'What is the weather tomorrow?', ADVERT, L(PHOTO), ['do:weather']],
   ['rf-none-timer', 'Set a timer for ten minutes', ADVERT, L(PHOTO), ['do:timer']],
+  // A setting named like a tool: with an earlier answer listed, "Turn on online lookup" went to
+  // lookup, or to help about settings (emulator settings_by_voice, 9 Dec 2026).
+  [
+    'rf-none-online-on',
+    'Turn on online lookup',
+    TABLE,
+    L(TABLE_LIST, INTERP_LIST),
+    ['do:app_setting'],
+  ],
+  [
+    'rf-none-online-off',
+    'Turn off online lookup',
+    TABLE,
+    L(TABLE_LIST, INTERP_LIST),
+    ['do:app_setting'],
+  ],
 ];
