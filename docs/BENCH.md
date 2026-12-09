@@ -28,8 +28,8 @@ Estimated first word, plain question, Pixel 5:
 | Chat                                            | Passes | reply | sorter | answer | Before (main) | After (this branch) |
 | ----------------------------------------------- | ------ | ----- | ------ | ------ | ------------- | ------------------- |
 | empty (no last exchange, nothing listed)        | 2      | -     | 0.8 s  | 0.7 s  | 1.5 s         | 1.5 s               |
-| typical (last exchange, 2 things listed)        | 3      | 2.3 s | 2.5 s  | 0.7 s  | 5.9 s         | 5.5 s               |
-| full (last exchange, 4 things listed, 12 turns) | 3      | 2.3 s | 3.5 s  | 0.7 s  | 6.9 s         | 6.5 s               |
+| typical (last exchange, 2 things listed)        | 3      | 2.3 s | 1.9 s  | 0.7 s  | 5.9 s         | 4.9 s               |
+| full (last exchange, 4 things listed, 12 turns) | 3      | 2.3 s | 2.9 s  | 0.7 s  | 6.9 s         | 5.9 s               |
 
 So the empty chat meets the 2 s goal; with a chat going, the reply check and the list of recent
 things are two thirds of the wait. Decoding a 100-token answer adds about 14 s on top, whatever
@@ -77,6 +77,15 @@ the context: the first word is what can feel instant; the rest is the model's wr
 2. **The reply check reads less**: the question's first 120 characters and the last 150 of the
    answer (was 200 and the first 240). The end of an answer is where the offer or the question back
    is; about 40 tokens less, 0.4 s.
+
+3. **The recent-things header moved into the kept sorter prompt.** What the list means ("that",
+   "it", "the latest", a correction means one of them, usually the first) is one sentence in the
+   kept prompt (`REFERENTS_NOTE`, +139 characters, the four sorter budgets raised on 9 Dec in
+   `prompt-sizes-test`, with the owner's say-so for this one change), read in once; each request
+   reads a short header ("Recent in this chat, newest first:") and the lines: about 45 tokens,
+   0.8 to 0.9 s less on every request with something listed. The fill prompt keeps its full header
+   (its system prompt does not carry the sentence). The decide bench's referent cases use the short
+   header too.
 
 **Scores** (model-benches, this branch against main, one run each): see the PR for the run.
 

@@ -46,7 +46,7 @@ const referents = (n: number): Referent[] =>
 /** The passes of a plain typed question, in order, with what each reads and writes. */
 function plainChat(previous: boolean, listed: number) {
   const prev = previous ? { q: longQ, a: longA } : undefined;
-  const recent = referentsLine(referents(listed), NOW);
+  const recent = referentsLine(referents(listed), NOW, 'listed');
   const stages = [
     ...(prev ? [{ name: 'reply', chars: replyPrompt(q, prev).length, written: 1 }] : []),
     {
@@ -76,8 +76,8 @@ function plainChat(previous: boolean, listed: number) {
 describe('first word of a plain typed question, Pixel 5 estimate', () => {
   test.each([
     ['empty chat', false, 0, 2600],
-    ['typical chat (last exchange, two things listed)', true, 2, 6600],
-    ['full chat (last exchange, four things listed)', true, 4, 8400],
+    ['typical chat (last exchange, two things listed)', true, 2, 5300],
+    ['full chat (last exchange, four things listed)', true, 4, 6300],
   ])('%s', (_name, previous, listed, ceiling) => {
     const r = plainChat(previous as boolean, listed as number);
     // eslint-disable-next-line no-console
