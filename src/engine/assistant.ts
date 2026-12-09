@@ -1882,6 +1882,9 @@ async function answerRequest(
     const chatNow = conversation();
     const last = lastTurnForFollowUp(chatNow.state.turns.at(-1));
     const recent = opts?.routine || opts?.part ? '' : referentsLine(referents, Date.now());
+    // The sorter's list has a short header: what it means is in its kept prompt.
+    const recentSorted =
+      opts?.routine || opts?.part ? '' : referentsLine(referents, Date.now(), 'listed');
     let gettingReady = false;
     // With the live camera on, what its view shows goes to the sorter: a card, menu or board in
     // view makes "What's the Wi-Fi password?" a question about it, not about the settings.
@@ -1923,7 +1926,7 @@ async function answerRequest(
               ? last
               : undefined,
           draftOpen,
-          recent,
+          recent: recentSorted,
           ...(card
             ? { card: { text: card.text, question: card.question, yes: card.yes, no: card.no } }
             : {}),

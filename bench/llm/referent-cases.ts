@@ -16,7 +16,8 @@ export type ReferentCase = [
   want: string[],
 ];
 
-const STYLE = (process.env.RECENT_STYLE || undefined) as ReferentStyle | undefined;
+// The sorter's list: a short header, what it means being in its kept prompt (REFERENTS_NOTE).
+const STYLE = (process.env.RECENT_STYLE || 'listed') as ReferentStyle;
 const L = (...lines: string[]) =>
   frameReferents(
     lines.map((x, i) => `${i + 1}. ${x}`),

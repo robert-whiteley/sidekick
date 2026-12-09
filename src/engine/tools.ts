@@ -1383,6 +1383,9 @@ export async function fillTool(
 ): Promise<ToolPick | null> {
   const spec = toolByName(tool);
   if (!spec) return null;
+  // A tool with no arguments has nothing to fill: the sorter's pick stands and the whole pass (a
+  // prompt read and a reply written, 4 s or more on a Pixel 5) is not run (docs/BENCH.md, Latency).
+  if (!Object.keys(spec.args).length) return { offered: [tool], tool, args: {}, ms: 0 };
   const t0 = Date.now();
   const ask = ctx.ask ?? defaultAsk;
   const prompt = fillPrompt(question, ctx.now ?? new Date(), spec, ctx.previous, ctx.recent);

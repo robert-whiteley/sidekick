@@ -3,6 +3,97 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Latency: how soon a typed question answers (9 Dec 2026, branch claude/latency)
+
+**Reference phone: Pixel 5** (CPU, Gemma 4 E2B, 6 threads: reads about 58 tokens a second, writes
+about 7; the kept prompts are cloned for about 0.15 s, see LiteRT-LM 0.20.0 below). If it is fast
+there it is fast on most phones. Nothing below was timed on a phone: the stage times are worked
+out from the prompts the app really builds (`__tests__/latency-budget-test.ts` prints them as
+`[latency]` lines and fails when a prompt grows the wait). The device rows are in
+`docs/retest/claude-latency.md` and `docs/requirements.yml`.
+
+**Where the time goes.** A plain typed question is up to three model passes in series before the
+first word, and only the new tokens of each are read, because the sorter's and the chat's long
+prompts are kept read in (cloned, not re-read):
+
+| Pass (serial)                                         | What it reads                                                            | Written          |
+| ----------------------------------------------------- | ------------------------------------------------------------------------ | ---------------- |
+| 1. reply check (only after an exchange within 10 min) | the last exchange (cut) and the request                                  | 1 token (A/B)    |
+| 2. sorter                                             | the list of recent things (up to 4 lines, ~55-token header), the request | 3-6 tokens       |
+| 3. answer                                             | date line and the request (notes only when the sorter said memory)       | the answer       |
+| (tool requests) fill                                  | the tool's arguments prompt                                              | up to 140 tokens |
+
+Estimated first word, plain question, Pixel 5:
+
+| Chat                                            | Passes | reply | sorter | answer | Before (main) | After (this branch) |
+| ----------------------------------------------- | ------ | ----- | ------ | ------ | ------------- | ------------------- |
+| empty (no last exchange, nothing listed)        | 2      | -     | 0.8 s  | 0.7 s  | 1.5 s         | 1.5 s               |
+| typical (last exchange, 2 things listed)        | 3      | 2.3 s | 1.9 s  | 0.7 s  | 5.9 s         | 4.9 s               |
+| full (last exchange, 4 things listed, 12 turns) | 3      | 2.3 s | 2.9 s  | 0.7 s  | 6.9 s         | 5.9 s               |
+
+So the empty chat meets the 2 s goal; with a chat going, the reply check and the list of recent
+things are two thirds of the wait. Decoding a 100-token answer adds about 14 s on top, whatever
+the context: the first word is what can feel instant; the rest is the model's writing speed.
+
+**Kept the same, with the reason.**
+
+- **Prefix / KV reuse is already there and is not what costs the time.** The chat, the sorter, the
+  reply check and the fill each have their system prompt cloned from a prefilled base (a patched
+  LiteRT-LM keeps the CPU base on disk, 133 ms to load against 36 s to read, 8 Dec above), and the
+  chat keeps its own turns in the model between questions. The earlier kv-thread check (Pixel 5,
+  7 Dec: first word 1446 ms before, 1451 and 1479 ms after) showed no gain because the fixed prompts
+  were already cloned; what is read per question is the part that changes: the exchange before,
+  the list of recent things, the request. That part cannot be a cached prefix (it differs every
+  turn) and LiteRT-LM 0.20.0 has no way to extend a clone with more tokens except by reading
+  them. Not changed.
+- **Compaction is bounded and already off the question's path.** Chat budget 1,500 / 2,500 /
+  3,000 tokens by RAM (Pixel 5: 2,500), 40% of it word for word, at most 12 turns, a recent summary
+  (200 tokens) and a long-past summary (240), folded after two windows. A restart reads at most about
+  the budget plus 480 tokens, and it is read in the background right after a compaction
+  (`prepareChat`), so the next question finds it done; only a question that arrives while it is being
+  read waits (2,500 tokens is about 45 s at 58 tokens a second, the case the full-chat estimate does
+  not include). `latency-budget-test` checks that the start is the same size for 12 turns or 60.
+- **Speculative answer while routing, or the answer model emitting the tool call:** not done. One
+  chat on one CPU engine runs one pass at a time (`ENGINE_PARALLEL_CHATS` false), so streaming an
+  answer while the sorter runs would only delay the sorter; and folding the sorter into the answer
+  prompt moves the 11,000-character sorter prompt and its 223 bench cases into a different prompt,
+  which needs a bench round of its own.
+- **E2B or E4B.** Measured (9 Dec, models for task steps): E4B reads 3 times and writes 2 times
+  slower than E2B (49.5 / 13.8 against 156 / 28.8 tok/s on a runner) and holds 1.4 GB more, for 51
+  against 44 of 56 first steps. The catalog keeps adapting by RAM (E4B recommended from 11 GB, E2B
+  everywhere else, E4B a pick in Settings); a second model beside the chat costs the chat 55-67%
+  on its first word, so a split (E2B routes, E4B answers) is not offered. Pixel 5 is E2B.
+- **Decoding settings and GPU:** sorter replies are capped at 6 tokens, the reply check 3. The
+  backend (GPU or CPU) is measured on the phone at the first run and the faster kept
+  (`backend-choice.ts`); nothing to change without a phone.
+
+**Changed.**
+
+1. **No fill pass for a tool with no arguments** (`fillTool`: last_photo, clipboard, call_back,
+   repeat, play_recording, new_chat, scan, list_watches). The sorter's pick stands. Saves one whole
+   pass, reading the arguments prompt and writing a reply (4 s or more on a Pixel 5; the fill's
+   "not this tool" way out is gone for these eight). The fill bench asks the model directly and
+   does not change.
+2. **The reply check reads less**: the question's first 120 characters and the last 150 of the
+   answer (was 200 and the first 240). The end of an answer is where the offer or the question back
+   is; about 40 tokens less, 0.4 s.
+
+3. **The recent-things header moved into the kept sorter prompt.** What the list means ("that",
+   "it", "the latest", a correction means one of them, usually the first) is one sentence in the
+   kept prompt (`REFERENTS_NOTE`, +139 characters, the four sorter budgets raised on 9 Dec in
+   `prompt-sizes-test`, with the owner's say-so for this one change), read in once; each request
+   reads a short header ("Recent in this chat, newest first:") and the lines: about 45 tokens,
+   0.8 to 0.9 s less on every request with something listed. The fill prompt keeps its full header
+   (its system prompt does not carry the sentence). The decide bench's referent cases use the short
+   header too.
+
+**Scores** (model-benches run 48384445631, this branch on 9 Dec, one run each, against main's runs the same day, 48381775437 and 48365176679): decide 194/223 (main 196; held out 37/46 against 38; "that"/"it"/"the latest" 30/36 against 29; follow-ups 13/15 both), fill 413/464 (main 414 and 412), context 95/106 (main 92 and 95), agent end to end step by step 23 of 41 (baseline 25; the run-to-run spread of the sampled model is a few cases), gate: the reply pass 11/12 follow-ups and 210/219 unrelated, unchanged. Held; no regression outside that spread.
+
+**Not measured, to do on a phone** (`docs/retest/claude-latency.md`): the three first-word times
+above, and the no-argument tool's `[decide] ... in 0 ms`. Next levers, each needing a bench round:
+the 55-token header of the recent-things list moved into the kept sorter prompt (about 1 s at a
+full chat), and the reply check folded into the sorter's own pass (about 2.3 s).
+
 ## Searches that come up empty try again (9 Dec 2026, branch claude/search-widen)
 
 Replay bench `widen` (bench/llm/widen.ts): 39 cases where the first try finds nothing, 29 of them

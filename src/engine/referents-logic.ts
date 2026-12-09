@@ -49,12 +49,17 @@ export function agoLabel(at: number, now: number): string {
 }
 
 /** How the list is worded (compared in bench/llm, docs/BENCH.md). */
-export type ReferentStyle = 'plain' | 'clear' | 'example' | 'object';
+export type ReferentStyle = 'plain' | 'clear' | 'example' | 'object' | 'listed';
 
 /** The header and lines around the list's own lines [lines] (newest first, already numbered). */
 export function frameReferents(lines: string[], style: ReferentStyle = REFERENT_STYLE): string {
   const body = lines.join('\n');
   switch (style) {
+    // What the list means is in the kept sorter prompt (REFERENTS_NOTE, decide-logic.ts), read
+    // once: a request reads only the short header and the lines (about 45 tokens less, ~0.8 s on
+    // a Pixel 5, every request).
+    case 'listed':
+      return `Recent in this chat, newest first:\n${body}\n`;
     case 'clear':
       return `The chat dealt with these lately, newest first. "That", "it", "this", "the latest" or a correction ("no, I meant…") in the request means one of them, usually the first:\n${body}\n`;
     case 'example':
@@ -67,7 +72,7 @@ export function frameReferents(lines: string[], style: ReferentStyle = REFERENT_
 }
 
 /** The numbered lines the model reads, newest first; '' when nothing is recent. */
-export function referentsLine(list: Referent[], now = Date.now()): string {
+export function referentsLine(list: Referent[], now = Date.now(), style?: ReferentStyle): string {
   // Newest first; the list is kept oldest first, so two things at one instant: the later one first.
   const live = list
     .map((x, i) => ({ x, i }))
@@ -79,5 +84,6 @@ export function referentsLine(list: Referent[], now = Date.now()): string {
     live
       .slice(0, REFERENTS_MAX)
       .map((x, i) => `${i + 1}. ${x.kind}, ${agoLabel(x.at, now)}: ${clip(x.gist, GIST_CHARS)}`),
+    style,
   );
 }

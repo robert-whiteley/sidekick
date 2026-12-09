@@ -500,8 +500,11 @@ export const REPLY_SYSTEM =
     .join('\n\n');
 
 export function replyPrompt(question: string, previous: { q: string; a: string }): string {
-  const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
-  return replyCase(clip(previous.q, 200), clip(previous.a, 240), question);
+  // Read at about 58 tokens a second on a Pixel 5, so only what decides it: what was asked (its
+  // start) and how the answer ended (an offer, a question back), not the middle of a long answer.
+  const head = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  const tail = (t: string, n: number) => (t.length > n ? `…${t.slice(-n)}` : t);
+  return replyCase(head(previous.q, 120), tail(previous.a, 150), question);
 }
 
 /** The reply pass's letter: A is a reply. Anything else stands alone. */
@@ -522,6 +525,13 @@ export function classifySystem(tools: ToolSpec[] = DECIDE_TOOLS): string {
  * The classifier with each tool's one-line description (variant "catalog"): read once and kept
  * (the prefix cache), so a question costs only its own words and one word of reply.
  */
+/**
+ * What the list of recent things (referents-logic.ts, 'listed' style) means, said once in the kept
+ * prompt: the same words the list carried before each request (style 'clear').
+ */
+export const REFERENTS_NOTE =
+  ' When a list of recent things in the chat comes with a request, "that", "it", "this", "the latest" or a correction ("no, I meant…") means one of them, usually the first.';
+
 export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): string {
   return (
     // "From the list below": told only "one word", the sorter answered date questions in one
@@ -542,6 +552,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
     tools.map((t) => `${t.name}: ${t.desc}`).join('\n') +
     '\nPick a tool only when I want the phone to do that now; talking about a thing is answer. ' +
     'Asking you to text, call or email me myself is answer (you reply here).' +
+    REFERENTS_NOTE +
     examplesFor(tools, lookup) +
     severalExamples(tools)
   );
@@ -680,6 +691,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
       .map((t) => (COLD_GLOSS[t.name] ? `${t.name}: ${COLD_GLOSS[t.name]}` : t.name))
       .join('\n') +
     '\nTalking about a thing is answer. Asking you to text, call or email me myself is answer.' +
+    REFERENTS_NOTE +
     (examples.length ? `\nExamples:\n${examples.join('\n')}` : '') +
     severalExamples(tools)
   );
