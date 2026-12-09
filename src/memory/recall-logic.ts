@@ -7,6 +7,7 @@
  */
 
 import { toChatMedia, type ChatMedia } from '@/features/media/answer-media';
+import { MEASURES, type Measure } from './ambient-logic';
 
 /** One stored frame or photo that the question's vector was compared with. */
 export type Candidate = {
@@ -21,8 +22,6 @@ export type Candidate = {
 export type SortMode = 'best' | 'newest' | 'oldest';
 
 /** The `look` tool's arguments, as the model filled them (every one may be empty). */
-import { MEASURES, type Measure } from './ambient-logic';
-
 export type LookArgs = {
   /** What to find or read ("keys", "the sign", "gates"). */
   thing: string;

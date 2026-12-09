@@ -125,7 +125,7 @@ import { research } from '@/web/research';
 import { RESEARCH_OFF_CARD } from '@/web/research-logic';
 import { deepAnswer } from './deep-answer';
 import { DEEP_ESTIMATE_MS } from '@/web/deep-research-logic';
-import { setAmbientHandoff } from './ambient';
+import { setAmbientHandoff } from './ambient-handoff';
 import { deepHandoff, setDeepHandoff, setDeepStepSink } from './deep-handoff';
 import { runPhotoEdit } from './photo-edit';
 import { makePicture } from './picture';

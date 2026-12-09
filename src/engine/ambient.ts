@@ -16,6 +16,7 @@ import type { Measure } from '@/memory/ambient-logic';
 import { embedQuery, timeWindow } from '@/memory/search-logic';
 import { embedTextFast } from './fast-embed';
 import { isDownloaded, modelPath } from './downloads';
+import { ambientHandoff } from './ambient-handoff';
 import { askLlm } from './llm';
 import { EMBEDDER_FILE } from './models';
 import { SYSTEM_PROMPT } from './prompts';
@@ -27,17 +28,6 @@ export type AmbientAnswer = {
   ms: number;
   media?: ChatMedia[];
   task?: { id: string; name: string };
-};
-
-/** The task system's seam (set in assistant.ts, as deep-handoff.ts is for research). */
-export type AmbientHandoff = {
-  inTask: () => boolean;
-  start: (question: string) => Promise<{ id: string; name: string; estimateMs: number } | null>;
-  step: (label: string, at?: number, of?: number) => void;
-};
-let handoff: AmbientHandoff | null = null;
-export const setAmbientHandoff = (h: AmbientHandoff | null) => {
-  handoff = h;
 };
 
 /** The range asked, today when the model gave none (a stretch from midnight to now). */
@@ -111,6 +101,7 @@ export async function answerAmbient(
   status: (line: string) => void,
   now = new Date(),
 ): Promise<AmbientAnswer> {
+  const handoff = ambientHandoff();
   if (handoff && !handoff.inTask() && req.measure !== 'changes') {
     const started = await handoff.start(question).catch(() => null);
     if (started) {
@@ -127,7 +118,7 @@ export async function answerAmbient(
       phoneScan,
       (n, of) => {
         status(`Looked at ${n} of up to ${of} frames…`);
-        handoff?.step('Looking through the camera', n, of);
+        ambientHandoff()?.step('Looking through the camera', n, of);
       },
       LOOK_BUDGET,
     );

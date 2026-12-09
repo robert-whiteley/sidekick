@@ -47,6 +47,7 @@ test('the look arguments are read as the model wrote them, with no words guessed
     count: false,
     show: 'photo',
     order: 'newest',
+    measure: '',
   });
   expect(
     lookArgs({
@@ -65,6 +66,7 @@ test('the look arguments are read as the model wrote them, with no words guessed
     count: true,
     show: 'clip',
     order: 'oldest',
+    measure: '',
   });
   // Anything else is the default, never a guess.
   expect(lookArgs({ show: 'video', order: 'best', earlier: 'yes', thing: 5 })).toEqual(
