@@ -220,7 +220,8 @@ FLOWS=(first_run interpreter_closed pasted_table file_types recording_play setti
   language_packs)
 # language_packs is in the default list (the search group): no model needed.
 # Only by name (not in the default list): backup, interp_turns, photo_referent, expect_tick,
-# expect_home, expect_textsize, agent, downloads.
+# expect_home, expect_textsize, agent, downloads, tasks, tasks_limits, tasks_concurrency,
+# search_widen.
 
 # Compound requests (src/engine/agent.ts): the model writes a plan of steps and a step uses what the
 # one before it gave. Text tools only (the emulator has no gallery photos): each ends with the second
@@ -254,6 +255,126 @@ flow_agent() {
   agent_case 'Work out 25% of 80 and text the answer to Ann' sum_text2 '20' || fail=1
   grep -aE '\[agent\]' "$LOGS/app.log" | cut -c1-160 | sed 's/^/  app: /' | tail -30
   return $fail
+}
+
+# ---------- background tasks (src/engine/tasks.ts; docs/BENCH.md "Background tasks") ----------
+# mem_kb: the app's proportional memory now. therm: the phone's thermal status (0 none … 6 shutdown).
+mem_kb() { A shell dumpsys meminfo "$PKG" 2>/dev/null | grep -a -m1 'TOTAL' | grep -aoE '[0-9]+' | head -1; }
+therm() { A shell dumpsys thermalservice 2>/dev/null | grep -a -m1 'Thermal Status' | grep -aoE '[0-9]+' | head -1; }
+# sample_start / sample_stop: memory and heat every 10 s into $LOGS/tasks-samples.txt.
+sample_start() {
+  : >"$LOGS/tasks-samples.txt"
+  ( while true; do echo "$(date +%s) $(mem_kb) $(therm)" >>"$LOGS/tasks-samples.txt"; sleep 10; done ) &
+  SAMPLER=$!
+}
+sample_stop() {
+  kill "$SAMPLER" 2>/dev/null
+  awk 'NF==3 {if ($2>m) m=$2; if ($3>h) h=$3; n++} END {printf "  samples %d, peak memory %d MB, hottest status %d\n", n, m/1024, h}' "$LOGS/tasks-samples.txt"
+}
+task_lines() { grep -aEc "$1" "$LOGS/app.log" 2>/dev/null || echo 0; }
+# wait_tasks <handed off count> [<seconds>]: until that many tasks ended (done, waiting or failed).
+wait_tasks() {
+  local end=$((SECONDS + ${2:-$SLOW}))
+  until [ "$(task_lines '\[task\] (done|waiting|failed|[a-z, ]+ in [0-9]+ ms)')" -ge "$1" ]; do
+    [ $SECONDS -ge $end ] && { note "timed out waiting for $1 tasks"; return 1; }
+    has '^Allow for this request$' && tap '^Allow$' >/dev/null
+    sleep 5
+  done
+}
+# The chat's own time to first word for a quick question, from the log line the chat writes.
+quick_ttft() {
+  local n t0=$SECONDS
+  n=$(answers)
+  send "$1" || return 1
+  wait_answers $((n + 1)) "$SLOW" || return 1
+  echo "  $2: $((SECONDS - t0)) s from send to the end; $(grep -aE '\[ask\] (text)' "$LOGS/app.log" | tail -1 | grep -aoE 'text [0-9]+ ms ttft [0-9]+ ms')"
+  grep -aE '\[task\] chat waited' "$LOGS/app.log" | tail -1 | sed 's/^/    /'
+}
+
+# tasks: a compound request is handed off with a line (name and estimate), the Tasks button opens a
+# list with the task's steps ticked, its result comes into the chat tagged with the task's name, and
+# the text it drafted waits for a tap (nothing is sent). By name: `-f flows=tasks` on android-emu/tasks-<part>.
+flow_tasks() {
+  local fail=0 h
+  h=$(task_lines '\[task\] handed off')
+  ask 'Work out 18% of 64 and text the answer to Sam' || return 1
+  shot tasks_handoff
+  [ "$(task_lines '\[task\] handed off')" -gt "$h" ] || { note 'tasks: not handed off'; fail=1; }
+  has 'Handing this to a task' || { note 'tasks: no handoff line in the chat'; fail=1; }
+  wait_tasks 1 || fail=1
+  idle 120 || true
+  shot tasks_chat
+  has '11\.52' || { note 'tasks: the sum is not in the chat'; fail=1; }
+  tap '^Tasks' >/dev/null 2>&1 || tap 'Tasks' >/dev/null 2>&1 || { note 'tasks: no Tasks button'; fail=1; }
+  sleep 3
+  shot tasks_page
+  has 'Running|Needs you|Done' || { note 'tasks: the page has no group'; fail=1; }
+  A shell input keyevent KEYCODE_BACK; sleep 2
+  # Never sent without a tap: the draft is still a card.
+  has '^Send$' && note 'tasks: the draft waits on its Send card (not tapped)'
+  grep -aE '\[task\]' "$LOGS/app.log" | cut -c1-160 | sed 's/^/  app: /' | tail -20
+  return $fail
+}
+
+# tasks_limits: ten mixed requests in one go, then how the chat answers with 0, 1 and 3 tasks running.
+# Prints the numbers docs/BENCH.md "Background tasks" records. By name: `-f flows=tasks_limits`.
+flow_tasks_limits() {
+  local fail=0 t0 i
+  sample_start
+  note 'tasks_limits: chat alone'
+  quick_ttft 'What is 12 times 9?' 'chat, 0 tasks'
+  idle 120 || true
+  note 'tasks_limits: chat with 1 task running'
+  send 'Work out 15% of 240 and text the answer to Ann' || fail=1
+  sleep 20
+  quick_ttft 'What is 7 times 8?' 'chat, 1 task'
+  wait_tasks 1 || fail=1
+  idle 120 || true
+  note 'tasks_limits: chat with 3 tasks running'
+  for i in 'Work out 9 times 7 and message Sam the answer' 'Work out 25% of 80 and text the answer to Ann' 'Work out 12 times 12 and text it to Dan'; do
+    send "$i" || fail=1
+    sleep 15
+  done
+  quick_ttft 'What is 6 times 6?' 'chat, 3 tasks'
+  wait_tasks 5 || fail=1
+  idle 120 || true
+  note 'tasks_limits: ten at once'
+  t0=$SECONDS
+  local base
+  base=$(task_lines '\[task\] handed off')
+  for i in 'Work out 18% of 64 and text the answer to Sam' 'Set a timer for 5 minutes' 'Work out 9 times 7 and message Sam the answer' \
+    'Add milk to my to-do list' 'Work out 25% of 80 and text the answer to Ann' 'What is 15 plus 27?' \
+    'Work out 12 times 12 and text it to Dan' 'Remind me at 6 pm to call Dan' 'Work out 30% of 90 and message Ann the answer' 'Set an alarm for 7 am'; do
+    send "$i" || fail=1
+    sleep 2
+  done
+  wait_log '\[ask\] (text|photo|stopped|failed)' 60 || true
+  local handed=0
+  until [ $((SECONDS - t0)) -gt 1500 ]; do
+    handed=$(($(task_lines '\[task\] handed off') - base))
+    [ "$(task_lines '\[task\] (done|waiting|failed)')" -ge $((handed + 0)) ] && [ "$handed" -gt 0 ] && idle 30 >/dev/null 2>&1 && break
+    sleep 10
+  done
+  note "tasks_limits: ten sent; $handed handed off; $((SECONDS - t0)) s in all"
+  shot tasks_limits_chat
+  tap '^Tasks' >/dev/null 2>&1; sleep 3; shot tasks_limits_page
+  sample_stop
+  echo "  ended: $(task_lines '\[task\] [a-z, ]+ in [0-9]+ ms') of $handed; failed: $(task_lines '\[task\] [a-z, ]*failed')"
+  grep -aE '\[task\] (handed off|step|width|chat waited|[a-z, ]+ in )' "$LOGS/app.log" | cut -c1-140 | sed 's/^/  app: /' | tail -80
+  return $fail
+}
+
+# tasks_concurrency: can two conversations on the one engine run at once, and is it faster?
+# Reads the in-app bench's lines and the app's memory before and after. By name: `-f flows=tasks_concurrency`.
+flow_tasks_concurrency() {
+  local before after
+  before=$(mem_kb)
+  bench 'run=tasks&only=concurrency'
+  wait_log '\[bench\] tasks concurrency: ' 900 || return 1
+  after=$(mem_kb)
+  grep -aE '\[bench\] tasks concurrency' "$LOGS/app.log" | sed 's/^/  /'
+  echo "  memory: $((before / 1024)) MB before, $((after / 1024)) MB after"
+  return 0
 }
 
 # photo_referent: an older photo, then a newer one; "translate that" and "the latest image" mean
@@ -519,6 +640,18 @@ flow_folder_search() {
   home || return 1
   ask 'Find my latest invoice from Acme and tell me the total' || return 1
   has '184[.,]5' || { note 'no 184.50 in the answer'; return 1; }
+}
+
+# search_widen: a request that names a time the file is not in ("today") is searched again over
+# wider windows and says so ("Nothing today; this one is from …"): the folder-search file is days
+# old. Run by name: `-f flows=search_widen` on android-emu/search-widen.
+flow_search_widen() {
+  # The search path with the retry in it still finds and answers (the model gives no time here, so
+  # the widening itself is covered by the unit tests and the replay bench).
+  flow_folder_search || return 1
+  ask 'Find my latest invoice from Acme today and tell me the total' 400 || return 1
+  has '184[.,]5' || { note 'no 184.50 in the answer'; return 1; }
+  shot search_widen
 }
 
 # downloads: "what have you downloaded" is answered from the inventory (src/engine/inventory.ts), and

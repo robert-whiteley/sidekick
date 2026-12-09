@@ -24,6 +24,12 @@ export const SETTING_DETAIL: Record<string, string> = {
     'On: after you tap the mic, listening stops by itself when you pause for a few seconds, ' +
     'and what you said waits in the box for you to send. Off: it listens until you tap the mic ' +
     'again, which suits long dictation. Holding the mic always listens only while held.',
+  task_notify:
+    'On: a notification tells you when a task you handed over finishes, or when it needs your ' +
+    'tap (a message to send, a permission), while Sidekick is not open. Nothing shows while the ' +
+    'app is open: the chat has it. The notification names the task and nothing else, and it is ' +
+    'made on this phone. You can also ask for one for a single task ("tell me when the valve ' +
+    'email is done"), which works with this off.',
   understand_other_languages:
     'Sidekick speaks English. With this on it also hears 24 other European languages around ' +
     'you (French, German, Spanish, Polish, Ukrainian and more) and shows an English ' +

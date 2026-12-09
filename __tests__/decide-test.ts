@@ -256,7 +256,7 @@ test('memory is searched only when the model said the request needs it', () => {
 // clock" picked alarm, and "set an alarm" picked reminder, whose line named alarms.
 test('the sorter keeps research for a research request and talk about a tool as an answer', () => {
   const sys = catalogSystem();
-  expect(sys).toMatch(/^research: only when I ask you to research a topic/m);
+  expect(sys).toMatch(/^research: only when I ask you to research or analyse a topic/m);
   expect(sys).toMatch(/^answer: .*about what a tool below does \(what it is or how it works\)/m);
   expect(sys).toMatch(
     /phone tool that does what I ask \(only when I want the phone to do that now\)/,

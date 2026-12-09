@@ -51,6 +51,8 @@ export type RoutinePayload =
       pkg?: string | null;
     }
   | { type: 'charging' | 'unlock' }
+  /** The app is kept alive for a background task (tasks-hold.ts). */
+  | { type: 'tasks' }
   | { type: 'device'; name?: string; bluetooth?: boolean }
   | { type: 'place'; place: string; edge: 'enter' | 'leave' }
   | { type: 'network'; online: boolean; wifi: boolean; at?: number };
@@ -191,6 +193,13 @@ async function dispatch(p: RoutinePayload, now: number) {
     }
     case 'place':
       return onPlace(p.edge, p.place, now);
+    case 'tasks': {
+      // The service stays until the tasks are done (or its time is up): this only waits.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { drained } = require('./tasks') as typeof import('./tasks');
+      await drained();
+      return;
+    }
     case 'network': {
       // Back online: what waited for the internet goes first (online-queue.ts), then routines.
       // eslint-disable-next-line @typescript-eslint/no-require-imports

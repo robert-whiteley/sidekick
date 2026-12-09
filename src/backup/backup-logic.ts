@@ -117,6 +117,8 @@ export const KV_THIS_PHONE: Record<string, string> = {
   'packs.sighting.v1': 'the country this phone was seen in a moment ago',
   'packs.auto.v1': 'the language packs this phone fetched by itself',
   'assist.last': 'the last assistant gesture',
+  'tasks.v1': 'tasks of this phone: one running when it closed cannot be resumed elsewhere',
+  'task-timings.v1': 'step times measured on this phone',
   'listen.intro.v1': 'a notice already shown',
   'listen.active': 'whether Listen is on now: a restored phone never starts listening by itself',
   'settings.privacyDefaults.v1': 'whether this install pinned its privacy defaults',

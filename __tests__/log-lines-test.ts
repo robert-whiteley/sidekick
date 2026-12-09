@@ -197,6 +197,8 @@ const REVIEWED: Record<string, string[]> = {
   // Counts: pages in the PDF, pages straightened, lines of words read.
   'src/engine/scan.ts': ['pdf.pages', 'photos.length - asTaken', 'words'],
   'src/engine/assistant.ts': [
+    'waited', // a time
+    'task.estimateMs', // a time, from the phone's own measured step times
     'n', // a width: 1 or 2
     'why', // a fixed reason for it (agent-concurrency.ts)
     'input.n', // a plan step's number
@@ -278,6 +280,15 @@ const REVIEWED: Record<string, string[]> = {
     'shownLines',
     'queue.dropped',
   ],
+  // Counts, the plan's tool names (a fixed catalog), step states and times; nothing the person said.
+  'src/engine/tasks.ts': [
+    'input.n',
+    'input.at',
+    'step.tool',
+    'clock() - s0',
+    "outcomes.map((o) => o.state).join(', ')",
+    'end - t0',
+  ],
   'src/engine/routines.ts': ['r.id'], // "r" + time + random, not what was said
   // src: " · N memories"; voiceMs: a time; why: a fixed reason (notSpokenWhy).
   'src/features/ask/AskScreen.tsx': [
@@ -333,6 +344,20 @@ const REVIEWED: Record<string, string[]> = {
     'tWords',
     'searchMs', // time the search took
     "[...new Set(found.map((w) => w.name))].join(', ')", // Wikipedia, DuckDuckGo …: the app's sources
+  ],
+  // Deep research: counts, times and the reason it stopped (a fixed word), never the topic.
+  'src/web/deep-research.ts': [
+    'round',
+    'noted',
+    'dropped',
+    'timings.planMs',
+    'timings.searchMs',
+    'timings.readMs',
+    'timings.noteMs',
+    'timings.writeMs',
+    'elapsed()',
+    'used()',
+    'stopped',
   ],
   'src/web/research.ts': [
     'pagesRead',
