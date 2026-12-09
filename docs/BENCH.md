@@ -3,6 +3,25 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Searches that come up empty try again (9 Dec 2026, branch claude/search-widen)
+
+Replay bench `widen` (bench/llm/widen.ts): 39 cases where the first try finds nothing, 29 of them
+with a wider try that finds it (12 time window, 10 other words, 7 other place), 10 where nothing
+exists and the answer must say so. Code widens the window (a day, a week, a month, everything);
+the model is asked once for other words, and code tries them in every place.
+
+|        | found | nothing-exists said honestly | median time | model calls / searches per case |
+| ------ | ----- | ---------------------------- | ----------- | ------------------------------- |
+| before | 0/29  | 10/10                        | 0.08 s      | 0 / 1                           |
+| after  | 27/29 | 9/10                         | 1.34 s      | 0.69 / 4.31                     |
+
+By kind after: window 12/12, other words 9/10, other place 6/7. Misses: "the lorry" (the words
+came back, the stored text matched none), "pharmacy receipt" (synonyms drifted to prescription),
+and one nothing case ("mortgage statement") that matched a utility statement.
+
+Lesson: a numbered menu of places and words found 12/29; asking only for synonyms and letting
+code choose the places found 27/29.
+
 ## What people expect, end to end (8 Dec 2026, branch claude/expect-e2e)
 
 **Why.** The first expectations bench (above) scores the sorter's pick. People care whether the
