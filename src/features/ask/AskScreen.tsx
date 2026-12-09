@@ -11,6 +11,7 @@ import {
   AccessibilityInfo,
   AppState,
   KeyboardAvoidingView,
+  Modal,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Platform,
@@ -31,7 +32,7 @@ import {
   space,
   Tappable,
   TextButton,
-  Toggle,
+  useInsets,
   useKeyboardUp,
   useScheme,
   useOnScreen,
@@ -144,7 +145,7 @@ import { opensReplyWindow, replyWindowLabel } from '@/engine/reply-window';
 import { getSettings, onSettingsChange, updateSettings } from '@/engine/settings';
 import { StreamingSpeaker } from '@/engine/speaker';
 import { Conversation } from '@/engine/conversation';
-import { IPHONE, onIphone, platformText } from '@/engine/platform-text';
+import { IPHONE, platformText } from '@/engine/platform-text';
 import { embedWhenIdle } from '@/memory/embed-idle';
 import { indexPhotosWhenIdle } from '@/memory/gallery';
 import { syncSourcesIfDue } from '@/memory/sources';
@@ -243,7 +244,12 @@ import { Composer } from './Composer';
 
 import { LiveConversation } from './LiveConversation';
 import { ListenIntro } from './ListenIntro';
-import { listenIntroText, takeListenIntro } from './listen-intro';
+import {
+  quickContext as quickContextPlan,
+  readLastContext,
+  saveLastContext,
+} from './context-logic';
+import { listenIntroText, MODE_INTRO, takeListenIntro, takeModeIntro } from './listen-intro';
 import { DraftCard } from './DraftCard';
 import { cardSince, setRerunner } from '@/engine/continue-request';
 import { type PartOutcome, skippedText } from '@/engine/multi-run';
@@ -321,6 +327,8 @@ const MIC_HINT = {
   /** Dictating into the field: the mic is the Send arrow, with Stop dictating beside it. */
   send: 'Tap Send when done',
   release: 'Let go to send, slide away to keep',
+  /** Voice chat: a pause ends your turn. */
+  voiceChat: 'Pause when done',
 };
 
 const stripFile = (uri?: string) => uri?.replace(/^file:\/\//, '') ?? null;
@@ -654,7 +662,7 @@ export function AskScreen({
       ? `Bar above the field: ${attachment.kind} "${attachment.name}" attached to the next message`
       : screen && 'Bar above the field: a screenshot of another screen waits for a question',
   );
-  useOnScreen('chat:listening', listening && 'Listen is on (the ear button at the top)');
+  useOnScreen('chat:listening', listening && 'Hearing is on (Context button at the top)');
   useOnScreen('chat:live', live && 'The live camera is on above the chat');
   // Opened hands-free (tile, widget, assistant) or the mic was tapped: a tap, or a timeout, ends it.
   const handsFree = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -712,7 +720,7 @@ export function AskScreen({
         holdEndRef.current();
         return;
       }
-      if (!getSettings().micStopsOnPause || !handsFree.current) return;
+      if ((!getSettings().micStopsOnPause && !voiceChatRef.current) || !handsFree.current) return;
       if (pausedLongEnough({ ...heardRef.current, now: Date.now() })) holdEndRef.current();
     }, 500);
     return () => clearInterval(t);
@@ -721,6 +729,9 @@ export function AskScreen({
   const listenStartingRef = useRef(false);
   /** The first time Listen is switched on: what it does and where its notes go. */
   const [listenIntro, setListenIntro] = useState(false);
+  /** First use of voice chat or the live camera: what it is, once (listen-intro.ts). */
+  const [modeHint, setModeHint] = useState<string | null>(null);
+  const insets = useInsets();
   const noticeList = useNotices();
   const dark = useScheme() === 'dark' || offRecord;
   // The keyboard covers the home indicator / navigation bar, so no room is kept for it then.
@@ -1108,6 +1119,7 @@ export function AskScreen({
   const captureEntry = entry?.kind === 'capture';
   const cameraOn = (useCamera || captureEntry) && permission?.granted === true;
   const busy = phase !== 'idle';
+  useOnScreen('modal:camera', cameraOn && 'Full-screen camera open: shutter, flip and close');
 
   const toggleCamera = async () => {
     if (useCamera) {
@@ -1119,6 +1131,8 @@ export function AskScreen({
       setStatus('Camera permission is needed.');
       return;
     }
+    // The recorder holds the camera while Live runs: one app can't hold it twice.
+    if (live) stopLiveCamera();
     setUseCamera(true);
   };
 
@@ -1143,8 +1157,23 @@ export function AskScreen({
       return;
     }
     // The preview hands the camera to the recorder: one app can't hold it twice.
+    setUseCamera(false);
     setCameraReady(false);
     if (!startLiveCamera()) setStatus("Couldn't start the live camera.");
+    else if (takeModeIntro('live')) setModeHint(MODE_INTRO.live());
+  };
+
+  // Long press on the Context button: everything off (remembered), or the last combination back.
+  const quickContext = async () => {
+    const hearingOk = Platform.OS !== 'ios';
+    const plan = quickContextPlan(
+      { hearing: listening, seeing: live },
+      readLastContext(SidekickNative),
+      hearingOk,
+    );
+    if (plan.remember) saveLastContext(SidekickNative, plan.remember);
+    if (hearingOk && plan.next.hearing !== listening) await toggleListening();
+    if (plan.next.seeing !== live) await toggleLive();
   };
 
   // Switched off while its start still waits (the permission prompt is up): the start undoes
@@ -1293,10 +1322,17 @@ export function AskScreen({
         await ask();
         return;
       }
-      if (!text) {
-        setStatus("I didn't catch that.");
+      if (voiceDiscardRef.current) {
+        voiceDiscardRef.current = false;
+        setStatus('');
         return;
       }
+      if (!text) {
+        setStatus("I didn't catch that.");
+        voiceMissRef.current++;
+        return;
+      }
+      voiceMissRef.current = 0;
       setStatus('');
       await ask(text);
     } catch (e) {
@@ -1307,6 +1343,64 @@ export function AskScreen({
       dictationSendingRef.current = false;
     }
   };
+
+  // Voice chat (the button at the bottom right): tap to start; it listens until you pause, asks
+  // (the same ask() path as the mic, answered aloud), and listens again once the answer has been
+  // said. Stop ends it. Not the ear (Listen): that one listens to the room for the wake word
+  // all day; this one is a conversation with Sidekick, only while it is open on screen.
+  const [voiceChat, setVoiceChat] = useState(false);
+  const voiceChatRef = useRef(false);
+  const voiceMissRef = useRef(0);
+  const voiceDiscardRef = useRef(false);
+  const stopVoiceChat = () => {
+    if (!voiceChatRef.current) return;
+    voiceChatRef.current = false;
+    setVoiceChat(false);
+    voiceMissRef.current = 0;
+    if (holdingRef.current && pttOnRef.current) {
+      voiceDiscardRef.current = true;
+      void holdEnd();
+    }
+    if (phase === 'thinking' || phase === 'answering') stop();
+    speaker.current?.stop();
+    setSpeakingId(null);
+    setStatus('');
+  };
+  const toggleVoiceChat = () => {
+    if (voiceChatRef.current) return stopVoiceChat();
+    startVoiceChat();
+    if (takeModeIntro('voice')) setModeHint(MODE_INTRO.voice());
+  };
+  const startVoiceChat = () => {
+    if (voiceChatRef.current || holdingRef.current || dictationSendingRef.current) return;
+    // The answers are spoken: Speak answers is turned on for it (the speaker button turns it off).
+    if (!getSettings().speakAnswers) updateSettings({ speakAnswers: true });
+    voiceChatRef.current = true;
+    voiceMissRef.current = 0;
+    setVoiceChat(true);
+  };
+  // Each turn: once nothing is being answered or said, listen (a pause ends the turn). Two turns in
+  // a row with nothing said end the chat, so a forgotten voice chat never listens for ever.
+  useEffect(() => {
+    if (!voiceChat || holding || phase !== 'idle' || speakingId !== null) return;
+    if (voiceMissRef.current >= 2) {
+      voiceChatRef.current = false;
+      voiceMissRef.current = 0;
+      setVoiceChat(false);
+      setStatus('Voice chat ended: I heard nothing.');
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (!voiceChatRef.current || holdingRef.current) return;
+      void holdStart(true, MIC_TAP_MAX_MS, false).then(() =>
+        setMic((m) => ({ ...m, hint: MIC_HINT.voiceChat })),
+      );
+    }, 500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- holdStart is recreated each render
+  }, [voiceChat, holding, phase, speakingId]);
+  // The screen goes away or another page opens over it: the chat ends with it.
+  useEffect(() => () => void (voiceChatRef.current = false), []);
 
   // Mic: tap to dictate, then tap the Send arrow it turned into (stops and sends) or Stop
   // dictating (the words stay to edit); or hold to talk and let go to send, sliding away first to
@@ -3094,9 +3188,10 @@ export function AskScreen({
             onOffRecord={setOffRecord}
             listening={listening}
             onListen={() => void toggleListening()}
+            onQuickContext={() => void quickContext()}
             webUsed={webUsed}
             live={live}
-            onStopLive={stopLiveCamera}
+            onToggleLive={() => void toggleLive()}
             onNewChat={newChat}
             speakOn={speakOn}
             speaking={speakingId !== null}
@@ -3112,27 +3207,15 @@ export function AskScreen({
               what the next message is about (attached file or screenshot bar) · editing banner ·
               photo / file waiting to be sent · the composer. Everything fixed lines up on the
               same side margin. */}
-          {cameraOn ? (
+          {/* Live camera memory (the video button at the top): the newest frame above the chat. */}
+          {live ? (
             <View style={styles.cameraBox}>
-              {live ? (
-                <LiveFrame />
-              ) : (
-                <AskCameraView
-                  ref={camera}
-                  onReady={() => setCameraReady(true)}
-                  mute={clipMute}
-                  count={shotCount}
-                  filming={filming}
-                />
-              )}
-              {live ? <LiveStatus visible={focused} /> : null}
-              {/* Android: live camera memory (it films in the background and remembers). iPhone:
-                  the live camera sees and keeps pictures only while the app is open (ADR 0006). */}
-              {/* A labelled switch, not a badge: it was taken for a status (phone check, 30 Nov). */}
+              <LiveFrame />
+              <LiveStatus visible={focused} />
               <View style={styles.liveToggle}>
                 <View style={styles.liveText}>
                   <View style={styles.liveTitle}>
-                    {live ? <View style={styles.liveDot} /> : null}
+                    <View style={styles.liveDot} />
                     <AppText variant="label" tone="onMedia">
                       {platformText('liveSwitch')}
                     </AppText>
@@ -3141,36 +3224,62 @@ export function AskScreen({
                     {platformText('liveSwitchHint')}
                   </AppText>
                 </View>
-                <Toggle
-                  value={live}
-                  onChange={() => void toggleLive()}
-                  accessibilityLabel={onIphone() ? t('Live camera') : t('Live camera memory')}
-                  accessibilityHint={platformText('liveSwitchHint')}
-                />
               </View>
               <IconButton
                 name="close"
                 size={22}
                 color={MEDIA.onMedia}
                 style={styles.cameraClose}
+                onPress={stopLiveCamera}
+                accessibilityLabel={t('Live camera on. Tap to stop.')}
+              />
+            </View>
+          ) : null}
+
+          {/* The camera button (bottom left): one photo, in a full-screen camera. */}
+          <Modal
+            visible={cameraOn}
+            animationType="fade"
+            statusBarTranslucent
+            navigationBarTranslucent
+            onRequestClose={() => void toggleCamera()}
+          >
+            <View
+              style={[styles.cameraFull, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
+            >
+              <AskCameraView
+                ref={camera}
+                onReady={() => setCameraReady(true)}
+                mute={clipMute}
+                count={shotCount}
+                filming={filming}
+              />
+              <IconButton
+                name="close"
+                size={22}
+                color={MEDIA.onMedia}
+                style={[styles.cameraClose, { top: insets.top + space.xs }]}
                 onPress={() => void toggleCamera()}
                 accessibilityLabel={t('Close camera')}
               />
-              {live ? null : (
-                <Tappable
-                  feedback="dim"
-                  hitSlop={0}
-                  style={[styles.shutter, (capturing || filming) && styles.shutterOn]}
-                  onPress={() => void takeShot()}
-                  onLongPress={filming ? undefined : captureStart}
-                  onPressOut={() => void captureEnd()}
-                  accessibilityRole="button"
-                  accessibilityLabel={filming ? t('Stop filming') : t('Take photo')}
-                  accessibilityHint="The photo waits in the message box until you send. Hold to save it to memory with a voice note instead."
-                />
-              )}
+              <Tappable
+                feedback="dim"
+                hitSlop={0}
+                style={[
+                  styles.shutter,
+                  styles.shutterFull,
+                  { bottom: insets.bottom + space.lg },
+                  (capturing || filming) && styles.shutterOn,
+                ]}
+                onPress={() => void takeShot()}
+                onLongPress={filming ? undefined : captureStart}
+                onPressOut={() => void captureEnd()}
+                accessibilityRole="button"
+                accessibilityLabel={filming ? t('Stop filming') : t('Take photo')}
+                accessibilityHint="The photo waits in the message box until you send. Hold to save it to memory with a voice note instead."
+              />
             </View>
-          ) : null}
+          </Modal>
 
           {listenIntro && listening ? (
             <ListenIntro
@@ -3178,6 +3287,7 @@ export function AskScreen({
               onDismiss={() => setListenIntro(false)}
             />
           ) : null}
+          {modeHint ? <ListenIntro text={modeHint} onDismiss={() => setModeHint(null)} /> : null}
           <VideoReadingRows />
           <LiveConversation listening={listening} compact={cameraOn} visible={focused} />
 
@@ -3420,6 +3530,22 @@ export function AskScreen({
 
           <ComposerAttachments chips={chips} onRemove={removeChip} />
 
+          {voiceChat ? (
+            <View style={styles.voiceBar} accessibilityLiveRegion="polite">
+              <View style={[styles.voiceDot, { backgroundColor: theme.danger }]} />
+              <AppText variant="bodySmall" style={[styles.flex, { color: theme.text }]}>
+                {holding
+                  ? t('Voice chat: listening')
+                  : phase === 'idle' && speakingId === null
+                    ? t('Voice chat: one moment')
+                    : speakingId !== null
+                      ? t('Voice chat: speaking')
+                      : t('Voice chat: thinking')}
+              </AppText>
+              <TextButton title={t('Stop voice chat')} onPress={stopVoiceChat} />
+            </View>
+          ) : null}
+
           <Composer
             theme={theme}
             value={question}
@@ -3447,8 +3573,9 @@ export function AskScreen({
               haptic('tap');
               void holdEnd('keep');
             }}
-            cameraOn={cameraOn}
             onCamera={() => void toggleCamera()}
+            voiceChat={voiceChat}
+            onVoiceChat={toggleVoiceChat}
             onAttach={attachFile}
             attached={chips.length > 0}
             large={handsFreeMode}
@@ -3518,6 +3645,15 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     overflow: 'hidden',
   },
+  cameraFull: { flex: 1, backgroundColor: MEDIA.media },
+  shutterFull: { width: 72, height: 72, borderRadius: 36 },
+  voiceBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.lg,
+  },
+  voiceDot: { width: 10, height: 10, borderRadius: 5 },
   cameraClose: {
     position: 'absolute',
     top: space.xs,

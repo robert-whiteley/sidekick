@@ -128,8 +128,6 @@ const table: Record<string, string> = {
   'When you travel': '旅行するとき',
   'Large downloads on mobile data': 'モバイルデータでの大きなダウンロード',
   Licences: 'ライセンス',
-  'Listen in the background': 'バックグラウンドで聞く',
-  'Live camera memory': 'ライブカメラの記憶',
   'Live camera on. Tap to stop.': 'ライブカメラがオンです。タップで停止。',
   'Live conversation notes': 'ライブ会話メモ',
   Location: '位置情報',
@@ -350,7 +348,6 @@ const table: Record<string, string> = {
   'Notifications permission': '通知の許可',
   'Permission to start calls': '通話を開始する許可',
   'Photos permission': '写真の許可',
-  'Live camera': 'ライブカメラ',
   'Search engine for opened searches': '開く検索に使う検索エンジン',
   'Apps Sidekick may read': 'Sidekickが読み取れるアプリ',
   'Stop filming': '撮影を停止',
@@ -386,6 +383,35 @@ const table: Record<string, string> = {
   'Tasks, {n} open': 'タスク、{n}件進行中',
   'Draft ready': '下書きができました',
   'Could be downloaded': 'ダウンロードできます',
+  'Voice chat': '音声チャット',
+  'Stop voice chat': '音声チャットを停止',
+  'Voice chat: listening': '音声チャット：聞いています',
+  'Voice chat: one moment': '音声チャット：少々お待ちください',
+  'Voice chat: speaking': '音声チャット：話しています',
+  'Voice chat: thinking': '音声チャット：考えています',
+  'Talk back and forth: I listen, answer out loud and listen again':
+    '交互に話す：聞いて、声で答えて、また聞きます',
+  'Opens the camera full screen to take one photo': 'カメラを全画面で開いて写真を1枚撮ります',
+  Context: 'コンテキスト',
+  'Context: hearing on, seeing off': 'コンテキスト：聞く オン、見る オフ',
+  'Context: hearing off, seeing on': 'コンテキスト：聞く オフ、見る オン',
+  'Context: hearing on, seeing on': 'コンテキスト：聞く オン、見る オン',
+  'Context: hearing off, seeing off': 'コンテキスト：聞く オフ、見る オフ',
+  'Context: seeing on': 'コンテキスト：見る オン',
+  'Context: seeing off': 'コンテキスト：見る オフ',
+  'Context is how Sidekick understands what is going on around you.':
+    'コンテキストは、Sidekickが身の回りの状況を理解するための仕組みです。',
+  Hearing: '聞く',
+  'Listens for your wake word and remembers what is said around you.':
+    'ウェイクワードを待ち受け、周りで話されたことを覚えます。',
+  Seeing: '見る',
+  'Looks through the camera and remembers what it sees.': 'カメラ越しに見て、見たものを覚えます。',
+  'All of it stays on this phone. Nothing is uploaded.':
+    'すべてこのスマートフォンの中に保存され、何もアップロードされません。',
+  'Voice chat: we talk back and forth. I listen, answer out loud, then listen again until you tap Stop. Context at the top is different: it is my hearing and seeing in the background.':
+    '音声チャット：交互に話します。聞いて、声で答えて、停止をタップするまでまた聞きます。上のコンテキストは別のもので、バックグラウンドで聞いたり見たりします。',
+  'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
+    '「見る」がオンです。コンテキストでオフにするまで、カメラ越しに見続けて、見たものを覚えます。下のカメラは写真を1枚撮るだけです。',
 };
 
 export default table;

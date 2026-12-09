@@ -75,6 +75,7 @@ describe('every banner, sheet, dialog, toast and error text is on the list', () 
   it('each full-screen Modal registers itself (a new one must be added here and register)', () => {
     const modals = all.filter((f) => /<Modal\b/.test(code(f.s))).map((f) => f.p);
     expect(modals.sort()).toEqual([
+      'features/ask/AskScreen.tsx',
       'features/ask/ScreenCrop.tsx',
       'features/media/MomentPlayer.tsx',
       'ui/Dialog.tsx',

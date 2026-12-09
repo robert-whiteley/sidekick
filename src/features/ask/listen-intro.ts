@@ -4,6 +4,7 @@
  * (kept in the app's key-value store), and dismissible. The words follow the Listen settings.
  * Pure text; tested in __tests__/listen-intro-test.ts.
  */
+import { t } from '@/i18n';
 import SidekickNative from '../../../modules/sidekick-native';
 
 const KEY = 'listen.intro.v1';
@@ -49,3 +50,30 @@ export const LISTEN_SWITCH_HINTS = {
   instructionsOnly: 'Only hear what I say to Sidekick',
   showConversation: 'Show what is heard, here',
 };
+
+/**
+ * The first time voice chat (the button beside the mic) or the live camera (the video button at the
+ * top) is used, a notice says what it is and how it differs from its neighbour, once each.
+ */
+export const MODE_INTRO = {
+  voice: () =>
+    t(
+      'Voice chat: we talk back and forth. I listen, answer out loud, then listen again until you tap Stop. Context at the top is different: it is my hearing and seeing in the background.',
+    ),
+  live: () =>
+    t(
+      'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.',
+    ),
+};
+
+/** True the first time `mode` is used only. */
+export function takeModeIntro(mode: 'voice' | 'live', kv: Kv = SidekickNative): boolean {
+  try {
+    const key = mode === 'voice' ? 'voice.intro.v1' : 'live.intro.v1';
+    if (kv.kvGet(key)) return false;
+    kv.kvSet(key, 'shown');
+    return true;
+  } catch {
+    return false;
+  }
+}

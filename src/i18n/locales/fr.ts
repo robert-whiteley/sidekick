@@ -131,8 +131,6 @@ const table: Record<string, string> = {
   'When you travel': 'En voyage',
   'Large downloads on mobile data': 'Gros téléchargements en données mobiles',
   Licences: 'Licences',
-  'Listen in the background': 'Écouter en arrière-plan',
-  'Live camera memory': 'Mémoire de la caméra en direct',
   'Live camera on. Tap to stop.': 'Caméra en direct activée. Touchez pour arrêter.',
   'Live conversation notes': 'Notes de conversation en direct',
   Location: 'Lieu',
@@ -364,7 +362,6 @@ const table: Record<string, string> = {
   'Notifications permission': 'Autorisation des notifications',
   'Permission to start calls': 'Autorisation de lancer des appels',
   'Photos permission': 'Autorisation des photos',
-  'Live camera': 'Caméra en direct',
   'Search engine for opened searches': 'Moteur de recherche pour les recherches ouvertes',
   'Apps Sidekick may read': 'Apps que Sidekick peut lire',
   'Stop filming': 'Arrêter le film',
@@ -401,6 +398,37 @@ const table: Record<string, string> = {
   'Tasks, {n} open': 'Tâches, {n} ouvertes',
   'Draft ready': 'Brouillon prêt',
   'Could be downloaded': 'Peut être téléchargé',
+  'Voice chat': 'Chat vocal',
+  'Stop voice chat': 'Arrêter le chat vocal',
+  'Voice chat: listening': 'Chat vocal : j’écoute',
+  'Voice chat: one moment': 'Chat vocal : un instant',
+  'Voice chat: speaking': 'Chat vocal : je parle',
+  'Voice chat: thinking': 'Chat vocal : je réfléchis',
+  'Talk back and forth: I listen, answer out loud and listen again':
+    'Parler à tour de rôle : j’écoute, je réponds à voix haute et j’écoute de nouveau',
+  'Opens the camera full screen to take one photo':
+    'Ouvre l’appareil photo en plein écran pour une photo',
+  Context: 'Contexte',
+  'Context: hearing on, seeing off': 'Contexte : écoute activée, vue désactivée',
+  'Context: hearing off, seeing on': 'Contexte : écoute désactivée, vue activée',
+  'Context: hearing on, seeing on': 'Contexte : écoute activée, vue activée',
+  'Context: hearing off, seeing off': 'Contexte : écoute désactivée, vue désactivée',
+  'Context: seeing on': 'Contexte : vue activée',
+  'Context: seeing off': 'Contexte : vue désactivée',
+  'Context is how Sidekick understands what is going on around you.':
+    'Le contexte, c’est la façon dont Sidekick comprend ce qui se passe autour de vous.',
+  Hearing: 'Écoute',
+  'Listens for your wake word and remembers what is said around you.':
+    'Guette votre mot d’activation et retient ce qui se dit autour de vous.',
+  Seeing: 'Vue',
+  'Looks through the camera and remembers what it sees.':
+    'Regarde par la caméra et retient ce qu’elle voit.',
+  'All of it stays on this phone. Nothing is uploaded.':
+    'Tout reste sur ce téléphone. Rien n’est envoyé.',
+  'Voice chat: we talk back and forth. I listen, answer out loud, then listen again until you tap Stop. Context at the top is different: it is my hearing and seeing in the background.':
+    'Chat vocal : nous parlons à tour de rôle. J’écoute, je réponds à voix haute, puis j’écoute de nouveau jusqu’à ce que vous touchiez Arrêter. Contexte, en haut, est différent : c’est mon écoute et ma vue en arrière-plan.',
+  'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
+    'La vue est activée : je continue de regarder par la caméra et je retiens ce que je vois, jusqu’à ce que vous la désactiviez dans Contexte. L’appareil photo en bas ne prend qu’une photo.',
 };
 
 export default table;

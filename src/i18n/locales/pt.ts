@@ -129,8 +129,6 @@ const table: Record<string, string> = {
   'When you travel': 'Quando você viaja',
   'Large downloads on mobile data': 'Downloads grandes com dados móveis',
   Licences: 'Licenças',
-  'Listen in the background': 'Ouvir em segundo plano',
-  'Live camera memory': 'Memória da câmera ao vivo',
   'Live camera on. Tap to stop.': 'Câmera ao vivo ligada. Toque para parar.',
   'Live conversation notes': 'Notas de conversa ao vivo',
   Location: 'Localização',
@@ -360,7 +358,6 @@ const table: Record<string, string> = {
   'Notifications permission': 'Permissão de notificações',
   'Permission to start calls': 'Permissão para iniciar chamadas',
   'Photos permission': 'Permissão de fotos',
-  'Live camera': 'Câmera ao vivo',
   'Search engine for opened searches': 'Mecanismo de busca para as buscas abertas',
   'Apps Sidekick may read': 'Apps que o Sidekick pode ler',
   'Stop filming': 'Parar de filmar',
@@ -397,6 +394,35 @@ const table: Record<string, string> = {
   'Tasks, {n} open': 'Tarefas, {n} abertas',
   'Draft ready': 'Rascunho pronto',
   'Could be downloaded': 'Pode ser transferido',
+  'Voice chat': 'Chat de voz',
+  'Stop voice chat': 'Parar o chat de voz',
+  'Voice chat: listening': 'Chat de voz: a ouvir',
+  'Voice chat: one moment': 'Chat de voz: um momento',
+  'Voice chat: speaking': 'Chat de voz: a falar',
+  'Voice chat: thinking': 'Chat de voz: a pensar',
+  'Talk back and forth: I listen, answer out loud and listen again':
+    'Falar à vez: ouço, respondo em voz alta e volto a ouvir',
+  'Opens the camera full screen to take one photo': 'Abre a câmara em ecrã inteiro para uma foto',
+  Context: 'Contexto',
+  'Context: hearing on, seeing off': 'Contexto: audição ligada, visão desligada',
+  'Context: hearing off, seeing on': 'Contexto: audição desligada, visão ligada',
+  'Context: hearing on, seeing on': 'Contexto: audição ligada, visão ligada',
+  'Context: hearing off, seeing off': 'Contexto: audição desligada, visão desligada',
+  'Context: seeing on': 'Contexto: visão ligada',
+  'Context: seeing off': 'Contexto: visão desligada',
+  'Context is how Sidekick understands what is going on around you.':
+    'O contexto é como o Sidekick percebe o que se passa à tua volta.',
+  Hearing: 'Audição',
+  'Listens for your wake word and remembers what is said around you.':
+    'Ouve a tua palavra de ativação e lembra-se do que é dito à tua volta.',
+  Seeing: 'Visão',
+  'Looks through the camera and remembers what it sees.': 'Olha pela câmara e lembra-se do que vê.',
+  'All of it stays on this phone. Nothing is uploaded.':
+    'Tudo fica neste telemóvel. Nada é enviado.',
+  'Voice chat: we talk back and forth. I listen, answer out loud, then listen again until you tap Stop. Context at the top is different: it is my hearing and seeing in the background.':
+    'Chat de voz: falamos à vez. Ouço, respondo em voz alta e volto a ouvir até tocares em Parar. O contexto no topo é diferente: é a minha audição e visão em segundo plano.',
+  'Seeing is on: I keep looking through the camera and remember what I see, until you switch it off in Context. The camera at the bottom takes just one photo.':
+    'A visão está ligada: continuo a olhar pela câmara e lembro-me do que vejo, até a desligares em Contexto. A câmara em baixo tira só uma foto.',
 };
 
 export default table;
