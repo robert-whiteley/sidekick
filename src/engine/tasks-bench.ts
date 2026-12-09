@@ -35,6 +35,7 @@ async function pass(prompt: string): Promise<{ ms: number; chars: number }> {
 }
 
 export async function runTasksBench(log: (line: string) => void, only?: string): Promise<void> {
+  log('[bench] tasks start');
   await ensureLlm();
   if (!only || only === 'concurrency') {
     // A first pass reads the system prompt in; it is not timed.
@@ -42,7 +43,7 @@ export async function runTasksBench(log: (line: string) => void, only?: string):
     const a = await pass(A);
     const b = await pass(B);
     log(
-      `tasks concurrency alone: A ${a.ms} ms, B ${b.ms} ms, together if run in turn ${a.ms + b.ms} ms`,
+      `[bench] tasks concurrency alone: A ${a.ms} ms, B ${b.ms} ms, together if run in turn ${a.ms + b.ms} ms`,
     );
     const t0 = Date.now();
     const both = await Promise.allSettled([pass(A), pass(B)]);
@@ -52,9 +53,9 @@ export async function runTasksBench(log: (line: string) => void, only?: string):
         ? `${r.value.ms} ms ${r.value.chars} chars`
         : `failed ${errorLabel(r.reason)}`,
     );
-    log(`tasks concurrency started together: ${ms} ms in all (${ok.join('; ')})`);
+    log(`[bench] tasks concurrency started together: ${ms} ms in all (${ok.join('; ')})`);
     log(
-      `tasks concurrency: ${ms < (a.ms + b.ms) * 0.8 ? 'faster together' : 'no faster together'}`,
+      `[bench] tasks concurrency: ${ms < (a.ms + b.ms) * 0.8 ? 'faster together' : 'no faster together'}`,
     );
   }
 }
