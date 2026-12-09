@@ -2,6 +2,9 @@
  * The model files a bench needs, as the app downloads them (src/engine/models.ts and the
  * interpreter's speech files), with their SHA-256: written to MANIFEST for fetch.py.
  *   FILES=llm   Gemma 4 E2B, the app's chat model
+ *   FILES=llm-step  bench only (docs/BENCH.md, "Models for task steps"): E2B beside the models a task
+ *               step could use instead: E4B (the app's) and two small ones, from the same Hugging Face
+ *               community, pinned to a commit: FunctionGemma 270M and Qwen3 0.6B
  *   FILES=stt   the app's speech-to-text for the interpreter bench's languages: Parakeet v2
  *               (English), v3 (European languages), Parakeet ja and Dolphin small (Arabic)
  *   FILES=tts   bench only, for the made-up audio (gen_audio.py): Kokoro and Piper voices
@@ -51,8 +54,24 @@ const TTS: ModelFile[] = [
   },
 ];
 
+const SMALL: ModelFile[] = [
+  {
+    name: 'functiongemma-270m.litertlm',
+    url: 'https://huggingface.co/litert-community/functiongemma-mobile-actions_q8_ekv1024.litertlm/resolve/5683618019f1025f4dd567d26f58dc0ebb6244f2/mobile-actions_q8_ekv1024.litertlm',
+    sha256: '92109695f911d1872fa8ae07c1e3ff0ed70f2c3d1690d410ec6db8587c2ab409',
+    bytes: 284426240,
+  },
+  {
+    name: 'qwen3-0.6b.litertlm',
+    url: 'https://huggingface.co/litert-community/Qwen3-0.6B/resolve/8d42ab5f1db14cad987fac57aeb17d070f9e180d/Qwen3-0.6B.litertlm',
+    sha256: 'c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108',
+    bytes: 613722264,
+  },
+];
+
 const SETS: Record<string, ModelFile[]> = {
   llm: [MODEL_FILES.gemmaGeneric],
+  'llm-step': [MODEL_FILES.gemmaGeneric, MODEL_FILES.gemmaE4B, ...SMALL],
   stt: [
     MODEL_FILES.speechToText,
     MODEL_FILES.speechToTextMulti,

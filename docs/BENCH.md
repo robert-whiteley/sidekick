@@ -316,6 +316,72 @@ faster or the phone warms. Logs `[agent] parallel N: reason`. It is unit-tested 
 today because the engine serialises chats. **To check on a Pixel 5:** the log reason lines in a
 3-photo task, and that width stays 1.
 
+## Models for task steps: main, small or larger (9 Dec 2026, bench/llm/submodel.sh, CPU runner)
+
+**Question.** Should the steps of a background task (step choice, filling a tool, reading, the
+yes/no checks) run on the main model, on a smaller faster one resident beside it, or on the larger
+one on big phones? Run on a GitHub runner (4 vCPU, no GPU), `submodel` (speed, memory, contention,
+step choice) and `agent` (the compound-task bench, steps on the second model with `-f
+step_model=e4b`). The first-step scores were run again on a 4-core dev box: the same for both Gemma 4 models (44 and 51), 30 for FunctionGemma as function calls.
+
+|                                                       | main (E2B)      | larger (E4B)    | FunctionGemma 270M                                                                                                                                             | Qwen3 0.6B                    |
+| ----------------------------------------------------- | --------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| licence                                               | Apache-2.0      | Apache-2.0      | Gemma terms (commercial use allowed, use policy passes on); the official LiteRT builds are gated (401 without a signed-in token), a community re-upload is not | Apache-2.0                    |
+| file, held in memory                                  | 2.6 GB, 2554 MB | 3.7 GB, 3928 MB | 284 MB, 412 MB                                                                                                                                                 | 614 MB, 1741 MB               |
+| load                                                  | 3.1 s           | 2.8 s           | 0.3 s                                                                                                                                                          | 0.8 s                         |
+| read / write tokens a second                          | 156 / 28.8      | 49.5 / 13.8     | 543 / 103                                                                                                                                                      | too slow to count / 12.9      |
+| first word of a step prompt                           | 8.2 s           | 25.7 s          | 1.5 s (a cut prompt: the real one does not fit its 1024-token context)                                                                                         | 13.9 s                        |
+| first step right, of 56 (held out 15)                 | 44 (13)         | 51 (15)         | 0 as the app asks; 27 (7) as function calls, the wanted tool always among 12                                                                                   | 0 (no reply inside 90 tokens) |
+| whole compound bench, step by step (41 + 15 held out) | 21 + 9 = 30     | 30 + 7 = 37     | not run (cannot take the prompt)                                                                                                                               | not run                       |
+| the bench's run time                                  | 16 min          | 78 min          |                                                                                                                                                                |                               |
+
+Two models resident (main plus small, the chat asked while the small one reads step after step on
+two of the four cores):
+
+|                      | memory  | chat first word alone, then beside | chat write speed alone, then beside |
+| -------------------- | ------- | ---------------------------------- | ----------------------------------- |
+| main + FunctionGemma | 2320 MB | 5.1 s, 8.4 s (+67%)                | 29.1, 15.8 (-46%)                   |
+| main + Qwen3 0.6B    | 4278 MB | 8.4 s, 13.0 s (+55%)               | 29.0, 15.3 (-47%)                   |
+
+**What this says.**
+
+- No small model can choose the step. FunctionGemma needs its own function-call format, has a
+  1024-token context (the step prompt is 1280 tokens, the tool list alone is more) and, with the
+  tools cut to 12 and the right one always among them, picked right in 27 to 30 of 56 against
+  the main model's 44 of 56 on all of them. It also makes up tools (`mail`, `save`) and arguments.
+  Qwen3 0.6B was slower than the main model on a CPU (its build is not a quantised one) and gave no
+  reply in time. The Gemma 3 270M builds are gated and a 270M model is no better placed.
+- The larger model is the more accurate one: 51 against 44 of 56 for the first step (all 15
+  held-out cases), 37 against 30 of 56 end to end. It reads 3 times and writes 2 times slower and
+  holds 1.4 GB more. The held-out end-to-end count was 7 against 9 of 15: one run each, the
+  sampler differs between runs, so the 2 cases are noise, not a finding.
+- A second model beside the chat is not free: the chat's first word was 55 to 67% later and its
+  writing speed fell by almost half while the small model read, because the cores are shared (the
+  CPU case; the app's chat on a phone GPU is the case to check on a device, and an emulator, which
+  has no GPU, would show the CPU case again). Sequential steps on the loaded model cost no extra
+  memory; two models cost 0.4 to 1.7 GB for a model that cannot do the job.
+
+**Decision: the same model, chosen by the phone.** Task steps use the main model, one at a time,
+as they do today. Nothing in this round beats it: the small models are less accurate (by a wide
+margin) and both cost the chat speed while they run; the larger one is better but slow, and it is
+already the _main_ model where it fits: the catalog (model-catalog.ts) recommends it from 11 GB
+of RAM, so on those phones the steps get it with no second model. A task on a phone with the main
+model at E2B therefore does not load the larger one beside it (6.5 GB resident, a chat half as
+fast while it reads); someone who wants better task steps on a 12 GB phone has that in
+Settings, Chat model. No change to src/ was made, `ENGINE_PARALLEL_CHATS` stays false, no model
+is added to the downloads and THIRD_PARTY_NOTICES is unchanged. If a small model that is trained
+for this prompt, ungated and at least as accurate on this bench ever appears, `submodel.sh`
+(speed, memory, contention, first step) and `ask_mixed.py` (the steps on a second model in the
+agent bench) are what to run it with.
+
+**Reproduce:** `gh workflow run model-benches.yml --ref <branch> -f bench=submodel`, and `-f
+bench=agent -f step_model=e4b` against `-f bench=agent` (a regular expression of prompt ids
+instead of `e4b` sends just those to the second model). Dispatch them one after the other: the
+agent runs with and without `step_model` do not cancel each other, but two of the same do.
+Not measured: the emulator and a phone, since a second resident engine does not exist in the
+native module (LlmQueue runs one chat); and a Gemma 3 270M build, which cannot be downloaded
+without a Hugging Face login.
+
 ## Online lookup, round 2: the right page, backoff, creative asks (8 Dec 2026)
 
 **Why.** Web was still a clear head-to-head loss. The causes: the wrong page for niche facts,
