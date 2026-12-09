@@ -231,7 +231,12 @@ export type Outcome<T> = {
 export function checkPrompt(thing: string, found: string, word = ''): string {
   const also =
     word && word.toLowerCase() !== thing.trim().toLowerCase() ? ` (also called ${word})` : '';
-  return `Found: ${found.trim().slice(0, 300)}\nThe thing asked for is ${thing.trim().slice(0, 80)}${also}. Does the found item show or mention that thing? Answer only yes or no.`;
+  return (
+    'Is the found item the thing asked for, or the same kind of thing under another name?\n' +
+    'Found: a hound running on a beach\nAsked: puppy (also called dog)\nAnswer: yes\n' +
+    'Found: a pie on a table\nAsked: bread (also called loaf)\nAnswer: no\n' +
+    `Found: ${found.trim().slice(0, 300)}\nAsked: ${thing.trim().slice(0, 80)}${also}\nAnswer:`
+  );
 }
 
 export const CHECK_SYSTEM = 'You check a search result. Answer only yes or no.';
