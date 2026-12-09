@@ -5,6 +5,7 @@ import {
   downloadedLines,
   freeLines,
   inventoryLines,
+  inventorySummary,
   spaceLines,
   type Readings,
 } from '@/engine/inventory-logic';
@@ -180,5 +181,13 @@ describe('the inventory', () => {
     const lines = inventoryLines(buildInventory(base()));
     expect(lines.every((l) => /^[A-Z]/.test(l))).toBe(true);
     expect(lines.join('\n').length).toBeLessThan(4500);
+  });
+
+  test('the short summary that rides with other help answers has downloads, what is left and free space', () => {
+    const t = inventorySummary(buildInventory(base()));
+    expect(t).toMatch(/^Downloads and space/);
+    expect(t).toMatch(/Downloaded/);
+    expect(t).toMatch(/Phone storage: .* free of /);
+    expect(t.length).toBeLessThan(2500);
   });
 });

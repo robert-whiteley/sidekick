@@ -414,3 +414,17 @@ export function spaceLines(inv: Inventory): string[] {
 export function inventoryLines(inv: Inventory): string[] {
   return [...downloadedLines(inv), ...availableLines(inv), ...spaceLines(inv), ...freeLines(inv)];
 }
+
+/**
+ * A short summary alongside any help answer that is not the resources part, so a question about
+ * downloads or space is answered from facts whichever part the model chose.
+ */
+export function inventorySummary(inv: Inventory): string {
+  const space = spaceLines(inv);
+  return [
+    'Downloads and space (use only if the question is about them):',
+    ...downloadedLines(inv),
+    ...availableLines(inv).slice(0, 1),
+    space[space.length - 1],
+  ].join('\n');
+}

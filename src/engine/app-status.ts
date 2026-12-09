@@ -27,7 +27,7 @@ import {
   versionLines,
 } from './app-status-logic';
 import { isDownloaded } from './downloads';
-import { inventoryLines } from './inventory-logic';
+import { inventoryLines, inventorySummary } from './inventory-logic';
 import { readInventory } from './inventory';
 import { pageSettingLines } from './app-settings';
 import { noticeEntry } from './shown';
@@ -147,6 +147,13 @@ async function versionPart(): Promise<string> {
       Date.now(),
     ),
   );
+}
+
+/** The short downloads and space summary that rides along with the other help answers. Never throws. */
+export async function downloadsSummary(): Promise<string | undefined> {
+  return readInventory()
+    .then(inventorySummary)
+    .catch(() => undefined);
 }
 
 async function resourcesPart(): Promise<string> {
