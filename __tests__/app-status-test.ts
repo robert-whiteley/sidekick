@@ -223,3 +223,33 @@ describe('the help tool', () => {
     }
   });
 });
+
+describe('the resources part reads the inventory when it has one', () => {
+  const readings = {
+    models: [{ label: 'old model row', bytes: 1e9, installed: true }],
+    storage: [{ label: 'Video', bytes: 2e9 }],
+    disk: { free: 5e9, total: 64e9 },
+    memoryNow: null,
+    memoryPeak: null,
+    memoryDays: [],
+    phoneRam: null,
+    cpuMs: null,
+    upMs: null,
+  };
+  it('puts the inventory lines in place of the model and storage lines', () => {
+    const lines = resourceLines({
+      ...readings,
+      inventory: [
+        'Downloaded (1 item, about 2.6 GB on the phone): the chat model',
+        'Phone storage: 5.0 GB free of 64.0 GB',
+      ],
+    });
+    expect(lines[0]).toContain('Downloaded (1 item');
+    expect(lines.join('\n')).not.toContain('old model row');
+    expect(lines.join('\n')).not.toContain('Models installed');
+  });
+  it('keeps the older lines when the inventory could not be read', () => {
+    const lines = resourceLines({ ...readings, inventory: undefined });
+    expect(lines[0]).toContain('Models installed');
+  });
+});

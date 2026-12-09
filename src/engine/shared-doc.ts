@@ -25,6 +25,8 @@ import {
   pictureMatches,
   countPictures,
   countAcrossMoments,
+  evenMoments,
+  parseThing,
   pictureMatchLine,
   type PictureVector,
   sampleTimes,
@@ -390,6 +392,17 @@ async function pictureVectors(
   return vectors;
 }
 
+/** What the question looks for in the video's pictures, in a few words (null: nothing to find). */
+async function pictureThing(q: string): Promise<string | null> {
+  const r = await askLlm(
+    `A question about a video: "${q}"\nWhat thing does it ask to find or count in the pictures? Reply with the thing in one to three words, or none.`,
+    null,
+    () => {},
+    { maxTokens: 8, scratch: true },
+  ).catch(() => null);
+  return r ? parseThing(r.text) : null;
+}
+
 /**
  * "How many gates are in this video?": Gemma counts in the pictures at the moments the search
  * found, and the numbers add across moments (video_files W4 answered from the speech and four
@@ -403,8 +416,10 @@ async function countInVideo(
   neutral: number[] | null,
   q: string,
   onStatus: (line: string) => void,
+  spread = false,
 ): Promise<string> {
-  const { moments } = pictureMatches(vectors, asked, neutral);
+  const found = pictureMatches(vectors, asked, neutral).moments;
+  const moments = found.length || !spread ? found : evenMoments(pictures);
   const picks = countPictures(pictures, moments);
   if (!picks.length) return '';
   const t0 = Date.now();
@@ -413,7 +428,7 @@ async function countInVideo(
     if (answerStopped()) break;
     onStatus(`Counting in picture ${i + 1} of ${picks.length}…`);
     const r = await askLlm(
-      `This is one picture from a video. The question about the video: "${q}" How many of the things the question asks about are in this picture? Answer with one number only.`,
+      `This is one picture from a video. The question about the video: "${q}" How many of the things the question asks about are in this picture? Count only those: things that merely look alike are not counted, and none is 0. Answer with one number only.`,
       p.path,
       () => {},
       { maxTokens: 4, scratch: true },
@@ -1242,7 +1257,10 @@ async function answerVideo(
   const pictures = a.pictureFrames;
   // Where the pictures look like what is asked ("How many gates are in this video?"): the fast
   // picture search over the pictures read for their text, beside the speech and the stills.
-  const asked = screenVectors?.length ? await fastText().embedTextFast(q) : null;
+  // The model says what the question looks for in a few words ("gates"): the search is for that
+  // noun, which a picture matches better than a whole question (W4's sentence matched nothing).
+  const thing = screenVectors?.length ? await pictureThing(q) : null;
+  const asked = screenVectors?.length ? await fastText().embedTextFast(thing ?? q) : null;
   const neutral = asked ? await fastText().embedTextFast(NEUTRAL_QUESTION) : null;
   const seen = asked && screenVectors ? pictureMatchLine(screenVectors, asked, neutral) : '';
   if (screenVectors?.length) {
@@ -1253,9 +1271,11 @@ async function answerVideo(
   }
   // A count is made by the model that can read a picture, in the pictures at the moments the
   // search found (the search alone finds where, not how many).
+  // When no moment stands out but the model named a thing to find, the count is made over
+  // pictures spread evenly through the video (a reply that is no number adds nothing).
   const counted =
-    seen && screenVectors && asked && pictures?.length
-      ? await countInVideo(pictures, screenVectors, asked, neutral, q, onStatus)
+    screenVectors && asked && pictures?.length && (seen || thing)
+      ? await countInVideo(pictures, screenVectors, asked, neutral, q, onStatus, !seen)
       : '';
   const body = videoText({ ...a, frameNotes, screenText }) + (seen ? `\n\n${seen}` : '') + counted;
   if (!body.trim()) {

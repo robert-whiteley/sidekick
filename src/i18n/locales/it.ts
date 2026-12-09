@@ -394,6 +394,7 @@ const table: Record<string, string> = {
   'Notify me about tasks': 'Avvisami sulle attività',
   'Tasks, {n} open': 'Attività, {n} aperte',
   'Draft ready': 'Bozza pronta',
+  'Could be downloaded': 'Si può scaricare',
 };
 
 export default table;

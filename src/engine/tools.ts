@@ -1198,11 +1198,16 @@ async function toolOutcome(
         const { appStatusData } = require('./app-status') as typeof import('./app-status');
         return { kind: 'answer', data: await appStatusData(str(a.about) as StatusPart) };
       }
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { downloadsSummary } = require('./app-status') as typeof import('./app-status');
       return {
         kind: 'answer',
         // A setting named: a settings question, whatever else was filled.
         about: str(a.setting) || str(a.about) === 'settings' ? 'settings' : 'both',
         setting: str(a.setting) || undefined,
+        // What is downloaded and the free space, whichever part the model chose: a small model
+        // often picks features for "what have you downloaded?".
+        data: await downloadsSummary(),
       };
     case 'scan':
       return command({ type: 'scan' });
