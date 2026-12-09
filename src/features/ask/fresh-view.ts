@@ -30,6 +30,19 @@ export function openingView(lastAt: number | undefined, now: number): 'fresh' | 
   return isFreshView(lastAt, now) ? 'fresh' : 'recent';
 }
 
+/**
+ * The opening view once the newest saved message is known too: the saved chat state can be empty
+ * or stale (cleared, absorbed into the summary), so the newest message on disk also counts.
+ */
+export function openingViewOf(
+  stateAt: number | undefined,
+  newestMessageAt: number | undefined,
+  now: number,
+): 'fresh' | 'recent' {
+  const times = [stateAt, newestMessageAt].filter((t): t is number => t !== undefined);
+  return openingView(times.length ? Math.max(...times) : undefined, now);
+}
+
 /** The newest time among turns (undefined when there are none). */
 export function lastTurnAt(turns: readonly { at: number }[]): number | undefined {
   let last: number | undefined;
@@ -60,6 +73,42 @@ export function dayHeadings(
     prev = day;
   }
   return out;
+}
+
+/** The day word in the phone's language ("Yesterday", "Hier"), a date for older days. */
+function dayWord(at: number, now: number): string {
+  const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
+  if (days === 0 || days === 1) {
+    try {
+      const w = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(-days, 'day');
+      return w.charAt(0).toLocaleUpperCase() + w.slice(1);
+    } catch {
+      // no Intl relative words: the English ones below
+    }
+  }
+  return dayLabel(at, new Date(now));
+}
+
+/**
+ * The divider between the earlier conversation and this one: a rule with when the earlier chat
+ * ended ("Yesterday, 18:21", "Mon 8 Dec, 16:05", "Today, 14:10"). Null when nothing came before
+ * [sessionStart] (or the chat has not been opened to it).
+ */
+export function sessionDivider(
+  items: readonly { at: number }[],
+  sessionStart: number | null,
+  now: number,
+): { at: number; label: string } | null {
+  if (sessionStart === null) return null;
+  let prev: number | undefined;
+  for (const m of items)
+    if (m.at < sessionStart && (prev === undefined || m.at > prev)) prev = m.at;
+  if (prev === undefined) return null;
+  const clock = new Date(prev).toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  return { at: sessionStart, label: `${dayWord(prev, now)}, ${clock}` };
 }
 
 /** The message a recalled exchange shows as: the answer (the question when it has no answer). */

@@ -123,9 +123,9 @@ describe('speaker toggle and mute (qol-voice-toggle-mute)', () => {
 });
 
 describe('chat basics (qol-basics)', () => {
-  it('long-press offers copy, share, retry, edit and delete', () => {
+  it('long-press offers copy, share, edit and delete (no retry)', () => {
     const b = source('src/features/ask/MessageBubble.tsx');
-    for (const w of ["'Copy'", "'Share'", "'Try again'", "'Edit'", "'Delete'"])
+    for (const w of ["'Copy'", "'Share'", "'Edit'", "'Delete'"])
       expect({ w, has: b.includes(w) }).toEqual({ w, has: true });
     expect(source('src/features/ask/AskScreen.tsx')).toContain("action === 'delete'");
   });
