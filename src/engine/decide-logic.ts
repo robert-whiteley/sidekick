@@ -749,6 +749,7 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['Get me a taxi to the station', 'ride'],
   ['Text me a short poem', 'answer'],
   ['How does a timer app work?', 'answer'],
+  ['Give me a fun fact about otters', 'answer'],
   ["What's 15% of 80?", 'calculate'],
   // The weekday of a date is the phone's sum: the sorter wrote "Thursday" for "What day of the
   // week was 29 February 2025?" (a date that doesn't exist) and the answer was a day off for 25
@@ -767,7 +768,6 @@ export const DECIDE_EXAMPLES: [string, string][] = [
   ['In ten minutes tell me a joke', 'routine'],
   ['Close the interpreter', 'interpreter'],
   ['Delete everything from today', 'app_setting'],
-  ['Turn on online lookup', 'app_setting'],
   ['What did I eat on Sunday?', 'memory'],
   ['Wake me at quarter past six', 'alarm'],
   ['Get Italian ready to use offline', 'translate'],

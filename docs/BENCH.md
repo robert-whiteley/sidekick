@@ -3,6 +3,29 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Searches that come up empty try again (9 Dec 2026, branch claude/search-widen)
+
+Replay bench `widen` (bench/llm/widen.ts): 39 cases where the first try finds nothing, 29 of them
+with a wider try that finds it (12 time window, 10 other words, 7 other place), 10 where nothing
+exists and the answer must say so. Code widens the window (a day, a week, a month, everything);
+the model is asked once for other words, code tries them in every place, and a match from those
+words is shown only if the model confirms it is the thing asked (a picture is looked at, a file
+is read against the request; at most two are checked).
+
+|                            | found        | nothing-exists said honestly | median time  | model calls / searches per case |
+| -------------------------- | ------------ | ---------------------------- | ------------ | ------------------------------- |
+| before                     | 0/29         | 10/10                        | 0.08 s       | 0 / 1                           |
+| after, no check            | 25 to 27/29  | 7 to 9/10                    | 0.7 to 1.3 s | 0.69 / 4.3                      |
+| after, with check (2 runs) | 27/29, 27/29 | 10/10, 10/10                 | 1.7 s        | 0.69 / 4.4                      |
+
+By kind after: window 12/12, other words 9/10, other place 6/7. Misses: "the lorry" (the stored
+text matched none of the words) and "pharmacy receipt" (synonyms drifted to prescription).
+
+Lessons: a menu of places found 12/29; asking only for synonyms found 27/29 but let look-alikes
+through (a utility statement for a mortgage statement). A check asked of the whole request, or as
+"exactly what was asked", said no to correct matches (bicycle for "bike": 14/29 found); a check
+about the thing as said, with one yes and one no example, held both numbers.
+
 ## Counting in video, and why no detector (9 Dec 2026, branch claude/video-counting)
 
 **What changed.** A past-tense count ("how many did I pass") looks back over the stretch, the
@@ -3702,6 +3725,45 @@ only with a file just found, so the pick is turned into a plain answer (decide.t
 tool's `attach` argument would handle it, but the sorter does not pick it. Not changed: a pick that
 cannot act now is not redirected in code, since the sorter's word is the model's decision.
 
-## "Turn on online lookup" with things listed from the chat (9 Dec 2026)
+## Deep research (9 Dec 2026, branch claude/deep-research)
 
-Emulator `settings_by_voice` failed on main for a day: with the chat's recent things listed (`referentsLine`), "Turn on online lookup" was sorted as lookup (5 of 5 on the laptop model with a table answer and the interpreter listed) or as help about settings (the emulator), and no Approve card came. With nothing listed it was app_setting 5 of 5; "Turn off online lookup" was right in both. The example "Give me a fun fact about otters" (answer) is replaced by "Turn on online lookup" (app_setting), placed after "Delete everything from today": the kept prompt is 10 characters shorter and the budgets stand. 5 of 5 right in each listed state. Where it is placed counts: the same example in the slot of "Be this phone’s assistant app from now on" (the first try) fixed it but cost own life and bugs 284 to 280 and expectations 205 to 201; in the slot of the otters example it stayed lookup; a line in the recent-things header ("A request about something else is not about them") changed nothing. Full decide bench, main against this change (deterministic): routing 196 of 223 both, own life and bugs 284 of 328 against 285, expectations 205 of 216 against 204, listed-things cases 31 of 36 on main (without the two new ones) and 33 of 38 here (both new ones right). Cases `rf-none-online-on` and `rf-none-online-off` keep it.
+What it is: when a request needs depth ("give me a detailed analysis of X"), the model picks
+`research` with `deep` set. It plans sub-questions, searches in up to 3 rounds, reads up to 8
+pages (3 at a time), keeps per-page notes, then writes an overview and key findings from the
+notes. The timeline and "More from the sources" are built in code. Each claim is checked against
+the notes of the page it cites, citations are renumbered, and a Limits line and Sources list are
+added. Wi-Fi: 3 rounds, 8 pages, 6 MB, 270 s. Mobile data: 2 rounds, 5 pages, 2 MB, 200 s, with
+a warning. Only the existing research.ts search/read and its hosts are used; no host was added.
+
+Method: `deep` bench in model-benches (15 prompts in bench/research/deep-cases.ts: events,
+comparisons, how-tos, products), live web, one sampled run. Each prompt is answered by the
+current single-pass research ("lite") and by deep research. Time is a virtual Pixel 5 clock
+(tokens/58 + tokens/6.5 + web/3), not the runner's CPU. Citations are judged by the model (is
+the claim in the cited page's text). Coverage is regex groups per prompt. Recent counts the
+fresh-news cases (6) where the newest dated fact is within 12 months.
+
+|                          | lite        | deep (run 1)  | deep (run 3)  |
+| ------------------------ | ----------- | ------------- | ------------- |
+| coverage                 | 65%         | 65%           | 67%           |
+| citations supported      | 60/61 (98%) | 75/84 (89%)   | 84/90 (93%)   |
+| recent (of 6)            | 2           | 5             | 2             |
+| Pixel time, median / max | 62 s / 77 s | 170 s / 195 s | 132 s / 190 s |
+| pages read               | 6           | 6             | 4             |
+
+Run 2 (notes-only claim check) was 68% coverage, 79/84 (94%) citations, median 171 s. Run 1's
+recent score and run 2's were inflated by the metric reading the Limits date; fixed in run 3,
+where recency is 2/6 for both. Routing: 11 of 15 prompts went to research; 8 of the 11 deep-set
+prompts set `deep`. decide/fill benches show no regression (decide 203/223 vs 196/223 on main;
+fill 404/452 vs 403/452). Sorter catalog is 3 chars under its previous size; no budget raised.
+
+Honest reading: deep research costs about twice the time and gains little on these regex and
+judge scores. It writes more claims (10-18 per report vs 4) with a few more unsupported ones. The
+search backend often returns weak sources (general encyclopedia pages, off-topic hits), and the
+4,096-token window limits per-page notes; the page-relevance filter drops off-topic pages but
+also leaves some runs with 2-3 sources. Do not expect it to beat a good single pass until the
+sources improve.
+
+Caveats: runner CPU, not a Pixel; live web differs between runs; one sample per prompt; coverage
+is regex, so it under-counts good paraphrase; KNOWLEDGE_CUTOFF ('January 2025') for the
+Online-off answer is an assumption, not measured. The task hand-off is a seam
+(src/engine/deep-handoff.ts) until the tasks branch registers it; until then deep runs inline.
