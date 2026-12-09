@@ -2631,3 +2631,39 @@ requirements:
       - 'doc: docs/BENCH.md'
     device: 'docs/retest/claude-quiet-hours-owner-voice.md: owner voice on short replies'
     note: 'Phone, build d00fc85: the owner''s "Sam Lee." after the wake word scored 0.16 against the short-line floor of 0.20 and was dropped. The reply after a lone wake word the owner said now counts as a reply in the owner''s exchange (OwnerReply), and replies up to 2 s (lead-in included) are judged by that exchange, not by their own voiceprint. Pooling the clip with the wake word was measured and rejected (it lets other voices through). Gap: another person whose only words after the owner''s lone wake word are one short word is taken as the owner.'
+  - id: latency-first-word-pixel5
+    req: 'A plain typed question shows its first word fast on a Pixel 5, the reference phone, with an empty, a typical and a full chat: about 2 s at an empty chat, under 6 s with a last exchange and two recent things, under 7 s at a full chat (the passes before the answer are the sorter and, after an exchange, the reply check)'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/latency-budget-test.ts'
+      - 'doc: docs/BENCH.md'
+    device: 'docs/retest/claude-latency.md: first word, full chat'
+    note: 'Estimated from the app''s real prompts at the Pixel 5''s measured 58 tokens a second read and 7 written; not measured on the phone. The 2 s goal is met at an empty chat only: the reply check (about 2.3 s) and the recent-things list (up to 1.7 s) are what is left.'
+  - id: latency-empty-chat-first-word
+    req: 'Plain question at an empty chat: first word within 3 s of Send on a Pixel 5'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/latency-budget-test.ts'
+    device: 'docs/retest/claude-latency.md: first word, empty chat'
+  - id: latency-no-arg-tool-no-fill-pass
+    req: 'A tool with no arguments is run on the sorter''s pick with no second model pass to fill arguments'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: needs-device
+    evidence:
+      - 'test: __tests__/tools-router-test.ts'
+      - 'file: src/engine/tools.ts'
+    device: 'docs/retest/claude-latency.md: no-argument tool'
+  - id: latency-bounded-restart
+    req: 'However long the chat, a restarted chat reads a bounded start (summaries, a share of the budget in recent turns), read in the background after a compaction, so the next question does not wait for it'
+    source: '2026-12-09 (owner)'
+    kind: app
+    status: done
+    evidence:
+      - 'test: __tests__/latency-budget-test.ts'
+      - 'test: __tests__/conversation-test.ts'
+      - 'file: src/engine/conversation.ts'

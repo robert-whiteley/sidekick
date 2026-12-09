@@ -500,8 +500,11 @@ export const REPLY_SYSTEM =
     .join('\n\n');
 
 export function replyPrompt(question: string, previous: { q: string; a: string }): string {
-  const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
-  return replyCase(clip(previous.q, 200), clip(previous.a, 240), question);
+  // Read at about 58 tokens a second on a Pixel 5, so only what decides it: what was asked (its
+  // start) and how the answer ended (an offer, a question back), not the middle of a long answer.
+  const head = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  const tail = (t: string, n: number) => (t.length > n ? `…${t.slice(-n)}` : t);
+  return replyCase(head(previous.q, 120), tail(previous.a, 150), question);
 }
 
 /** The reply pass's letter: A is a reply. Anything else stands alone. */

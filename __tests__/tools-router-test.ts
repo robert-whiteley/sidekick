@@ -1001,3 +1001,12 @@ describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
     expect(out).toMatchObject({ kind: 'reply', text: expect.stringContaining('likes tea') });
   });
 });
+
+describe('a tool with no arguments is not filled by the model', () => {
+  test('the sorters pick stands and no pass is run', async () => {
+    const ask = jest.fn();
+    const r = await fillTool('Repeat that', 'repeat', { ask });
+    expect(r).toMatchObject({ tool: 'repeat', args: {}, ms: 0 });
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
