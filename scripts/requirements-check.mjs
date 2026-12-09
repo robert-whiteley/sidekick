@@ -3,7 +3,7 @@
 //   node scripts/requirements-check.mjs [--root <dir>] [--list]
 //
 // Fails (exit 1) when an `app` or `release` requirement is `open`, a `done` one has no evidence
-// (or names a file that does not exist), a `needs-device` one does not point at a [DEVICE] row
+// (or none of its evidence is a path that exists), a `needs-device` one does not point at a [DEVICE] row
 // of docs/retest, a `declined-by-owner` one has no quote, an `owner-step` one does not say what
 // the owner must do (owner_action), a `needs-hardware` one does not name the hardware, or an
 // entry is malformed. `owner-step` (only the owner can do it: a store form, a console click) and
@@ -133,6 +133,7 @@ export function parseLedger(text) {
 function evidenceError(e, root) {
   if (/^PR #\d+\b/.test(e)) return null;
   if (/^flow: \S+/.test(e)) return null;
+  if (/^branch: \S+$/.test(e)) return null; // work in flight: only for items that are not done
   const m = /^(test|doc|retest|file): (\S+)$/.exec(e);
   if (!m) return `evidence "${e}" is not "PR #N", "flow: <name>" or "test|doc|retest|file: <path>"`;
   if (!existsSync(join(root, m[2]))) return `evidence names ${m[2]}, which does not exist`;
@@ -164,7 +165,14 @@ export function checkLedger(ledger, root) {
       const err = evidenceError(e, root);
       if (err) bad(err);
     }
-    if (r.status === 'done' && !(r.evidence ?? []).length) bad('done without evidence');
+    if (r.status === 'done') {
+      const ev = r.evidence ?? [];
+      if (!ev.length) bad('done without evidence');
+      else if (ev.some((e) => e.startsWith('branch: ')))
+        bad('done cannot rest on a branch: merge it first');
+      else if (!ev.some((e) => /^(test|doc|retest|file): /.test(e)))
+        bad('done needs at least one evidence path (test, file, doc or retest) that exists');
+    }
     if (r.status === 'open' && BLOCKING.includes(r.kind))
       bad(`open ${r.kind} requirement: ${r.req}`);
     if (r.status === 'needs-device') {

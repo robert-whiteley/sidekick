@@ -98,6 +98,36 @@ describe('requirements-check', () => {
     expect(r.stderr).toContain('is not "PR #N"');
   });
 
+  it('fails done that has only a PR number or a branch as evidence', () => {
+    let r = check([
+      '--root',
+      repo(ledger(item("    kind: app\n    status: done\n    evidence:\n      - 'PR #12'"))),
+    ]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('done needs at least one evidence path');
+    r = check([
+      '--root',
+      repo(
+        ledger(
+          item(
+            "    kind: app\n    status: done\n    evidence:\n      - 'test: __tests__/a-test.ts'\n      - 'branch: claude/x'",
+          ),
+        ),
+      ),
+    ]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('done cannot rest on a branch');
+    r = check([
+      '--root',
+      repo(
+        ledger(
+          item("    kind: process\n    status: open\n    evidence:\n      - 'branch: claude/x'"),
+        ),
+      ),
+    ]);
+    expect(r.status).toBe(0);
+  });
+
   it('needs-device must point at a retest file with a [DEVICE] row', () => {
     const ok = check([
       '--root',
@@ -213,7 +243,7 @@ describe('requirements-check', () => {
           item("    kind: process\n    status: open\n    note: 'later'"),
           `  - id: x-two\n    req: 'B'\n    source: '2026-12-01'\n    kind: release\n    status: owner-step\n    owner_action: 'Apply for production in Play Console'`,
           `  - id: x-three\n    req: 'C'\n    source: '2026-12-01'\n    kind: app\n    status: needs-hardware\n    hardware: 'two microphones at once'`,
-          `  - id: x-four\n    req: 'D'\n    source: '2026-12-01'\n    kind: app\n    status: done\n    evidence:\n      - 'PR #1'`,
+          `  - id: x-four\n    req: 'D'\n    source: '2026-12-01'\n    kind: app\n    status: done\n    evidence:\n      - 'test: __tests__/a-test.ts'`,
         ),
       ),
     ]);

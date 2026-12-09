@@ -25,6 +25,9 @@ jobs:
       - run: npm run format:check
       - run: npm test -- --ci
       - run: npx expo-doctor
+      - name: Requirements ledger report (warning only, never blocks)
+        continue-on-error: true
+        run: node scripts/requirements-check.mjs --list
 
   # Which native builds this change needs: JavaScript-only changes skip both (they ship as an
   # over-the-air update and can't break the native build).
